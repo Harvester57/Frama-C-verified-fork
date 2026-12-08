@@ -135,6 +135,7 @@ def main() -> int:
     # 4. Verify LF endings on all fork-added scripts, workflows, and dune files
     extra_dirs = [
         FORK_ROOT / "verified" / "scripts",
+        FORK_ROOT / "verified" / "docker",
         FORK_ROOT / "src" / "verified_cores",
         FORK_ROOT / "src" / "verified_engine_cores",
         FORK_ROOT / "src" / "verified_non_eva_cores",

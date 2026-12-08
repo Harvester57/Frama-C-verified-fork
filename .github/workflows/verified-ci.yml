@@ -13,6 +13,14 @@ on:
         description: "Run the 11 upstream Eva/RTE/WP ptests suites"
         type: boolean
         default: true
+      build_docker:
+        description: "Build official and verified Docker images (and push to GHCR)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  packages: write
 
 concurrency:
   group: verified-ci-${{ github.ref }}
@@ -59,7 +67,6 @@ jobs:
         with:
           ocaml-compiler: 5.5.x
           opam-pin: false
-          dune-cache: true
 
       - name: Install Frama-C opam dependencies
         run: |
@@ -103,3 +110,137 @@ jobs:
           path: |
             verified_ci_report.json
             verified_ci_summary.md
+
+  build-docker-images:
+    name: Build Official & Verified Docker Images
+    needs:
+      - manifest-and-hygiene
+      - build-and-assess
+    if: github.event_name != 'workflow_dispatch' || inputs.build_docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout verified fork source
+        uses: actions/checkout@v4
+        with:
+          path: verified-src
+
+      - name: Checkout official upstream baseline (master)
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          path: official-src
+
+      - name: Compute image repository and tags
+        id: meta
+        run: |
+          IMAGE_REPO="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          OFFICIAL_SHA="$(git -C official-src rev-parse --short=10 HEAD)"
+          VERIFIED_SHA="$(git -C verified-src rev-parse --short=10 HEAD)"
+          echo "image_repo=${IMAGE_REPO}" >> "$GITHUB_OUTPUT"
+          echo "official_sha=${OFFICIAL_SHA}" >> "$GITHUB_OUTPUT"
+          echo "verified_sha=${VERIFIED_SHA}" >> "$GITHUB_OUTPUT"
+          echo "[docker] repo=${IMAGE_REPO} official=${OFFICIAL_SHA} verified=${VERIFIED_SHA}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build official Frama-C Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: official-src
+          file: verified-src/verified/docker/Dockerfile
+          build-args: |
+            BUILD_FLAVOR=official
+            GIT_REVISION=${{ steps.meta.outputs.official_sha }}
+          tags: |
+            ${{ steps.meta.outputs.image_repo }}:official
+            ${{ steps.meta.outputs.image_repo }}:official-${{ steps.meta.outputs.official_sha }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=framac-docker
+          cache-to: type=gha,mode=max,scope=framac-docker
+
+      - name: Build verified Frama-C Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: verified-src
+          file: verified-src/verified/docker/Dockerfile
+          build-args: |
+            BUILD_FLAVOR=verified
+            GIT_REVISION=${{ steps.meta.outputs.verified_sha }}
+          tags: |
+            ${{ steps.meta.outputs.image_repo }}:verified
+            ${{ steps.meta.outputs.image_repo }}:verified-${{ steps.meta.outputs.verified_sha }}
+            ${{ steps.meta.outputs.image_repo }}:latest
+          load: true
+          push: false
+          cache-from: type=gha,scope=framac-docker
+          cache-to: type=gha,mode=max,scope=framac-docker
+
+      - name: Smoke-test official and verified containers side by side
+        env:
+          IMAGE_REPO: ${{ steps.meta.outputs.image_repo }}
+        run: |
+          set -euo pipefail
+          echo "=== Official container ==="
+          docker run --rm "${IMAGE_REPO}:official" frama-c -version
+          docker run --rm "${IMAGE_REPO}:official" bash -lc \
+            'echo "int main(void) { /*@ assert 1 + 2 == 2; */ return 0; }" > /tmp/t.c && cd /tmp && e-acsl-gcc -c t.c && (./a.out.e-acsl 2>&1 || true) | grep -q "Assertion failed"'
+
+          echo "=== Verified container ==="
+          docker run --rm "${IMAGE_REPO}:verified" frama-c -version
+          docker run --rm "${IMAGE_REPO}:verified" bash -lc \
+            'frama-c -no-unicode -eva-domains help | grep -q "verified-equality" && frama-c -no-unicode -eva-domains help | grep -q "verified-multidim"'
+
+          echo "=== Side-by-side live defect check (#106 pow(NaN, 0) == 1) ==="
+          OFF_OUT="$(docker run --rm -i "${IMAGE_REPO}:official" bash -lc 'cat > /tmp/k106.c && frama-c -no-unicode /tmp/k106.c -eva -warn-special-float none -then -report-csv /tmp/out.csv >/dev/null && cat /tmp/out.csv' < verified-src/verified/tests/kernel/k106_pow_nan.c)"
+          VER_OUT="$(docker run --rm -i "${IMAGE_REPO}:verified" bash -lc 'cat > /tmp/k106.c && frama-c -no-unicode /tmp/k106.c -eva -warn-special-float none -then -report-csv /tmp/out.csv >/dev/null && cat /tmp/out.csv' < verified-src/verified/tests/kernel/k106_pow_nan.c)"
+          echo "[official #106]"; echo "${OFF_OUT}"
+          echo "[verified #106]"; echo "${VER_OUT}"
+          echo "${OFF_OUT}" | grep -E $'\t19\t.*(Dead|Invalid)'
+          echo "${VER_OUT}" | grep -E $'\t19\t.*Valid'
+          ! echo "${VER_OUT}" | grep -q "Dead"
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push official and verified Docker images to GHCR
+        if: github.event_name != 'pull_request'
+        env:
+          IMAGE_REPO: ${{ steps.meta.outputs.image_repo }}
+          OFFICIAL_SHA: ${{ steps.meta.outputs.official_sha }}
+          VERIFIED_SHA: ${{ steps.meta.outputs.verified_sha }}
+        run: |
+          set -euo pipefail
+          for tag in \
+            "official" \
+            "official-${OFFICIAL_SHA}" \
+            "verified" \
+            "verified-${VERIFIED_SHA}" \
+            "latest"; do
+            docker push "${IMAGE_REPO}:${tag}"
+          done
+
+      - name: Publish Docker image summary
+        if: always()
+        env:
+          IMAGE_REPO: ${{ steps.meta.outputs.image_repo }}
+          OFFICIAL_SHA: ${{ steps.meta.outputs.official_sha }}
+          VERIFIED_SHA: ${{ steps.meta.outputs.verified_sha }}
+        run: |
+          OFF_SIZE="$(docker image inspect --format='{{.Size}}' "${IMAGE_REPO}:official" 2>/dev/null | awk '{printf "%.1f MB", $1/1048576}' || echo "n/a")"
+          VER_SIZE="$(docker image inspect --format='{{.Size}}' "${IMAGE_REPO}:verified" 2>/dev/null | awk '{printf "%.1f MB", $1/1048576}' || echo "n/a")"
+          {
+            echo "## Ready-to-Use Docker Images"
+            echo ""
+            echo "| Flavor | Tags | Image Size | Notes |"
+            echo "| :--- | :--- | ---: | :--- |"
+            echo "| **Verified Frama-C** | \`${IMAGE_REPO}:latest\`, \`:verified\`, \`:verified-${VERIFIED_SHA}\` | ${VER_SIZE} | 21 Rocq cores + 8 built-in verified Eva domains + Why3/Alt-Ergo/Z3/CVC5 |"
+            echo "| **Official Frama-C** | \`${IMAGE_REPO}:official\`, \`:official-${OFFICIAL_SHA}\` | ${OFF_SIZE} | Matching clean upstream \`master\` baseline on identical OCaml 5.5 stack |"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -26,6 +26,23 @@ frama-c -eva-domains help
 frama-c program.c -eva -eva-domains cvalue,verified-sign,verified-equality,verified-symbolic-locs,verified-taint,verified-octagon,verified-gauges,verified-bitwise,verified-multidim
 ```
 
+### Ready-to-Use Docker Images (Official & Verified)
+
+CI automatically builds, smoke-tests side by side, and publishes two matching ready-to-use containers (sharing the exact same OCaml `5.5`, Why3, Alt-Ergo `2.6.4`, Z3, and CVC5 base image via [`./verified/docker/Dockerfile`](./verified/docker/Dockerfile)) to GitHub Container Registry:
+
+- **Verified Frama-C:** `ghcr.io/harvester57/frama-c-verified-fork:latest` (also tagged `:verified` and `:verified-<sha>`)
+- **Official Frama-C baseline (`master`):** `ghcr.io/harvester57/frama-c-verified-fork:official` (also tagged `:official-<sha>`)
+
+```bash
+# Run the verified fork directly on a local C project
+docker run --rm -v "$PWD:/workspace" ghcr.io/harvester57/frama-c-verified-fork:latest \
+  frama-c program.c -eva -eva-domains cvalue,verified-equality,verified-taint
+
+# Run the matching official upstream Frama-C baseline side by side
+docker run --rm -v "$PWD:/workspace" ghcr.io/harvester57/frama-c-verified-fork:official \
+  frama-c program.c -eva -eva-domains cvalue,equality,taint
+```
+
 ### Verification Status and TCB Boundary
 
 - **Self-contained assessment suite** ([`./verified/scripts/run_fork_assessment.py`](./verified/scripts/run_fork_assessment.py)):
@@ -47,7 +64,7 @@ python3 verified/scripts/audit_manifest.py
 ```
 
 - **Automated GitHub Actions CI:**
-  - [`./.github/workflows/verified-ci.yml`](./.github/workflows/verified-ci.yml): Runs on every push/PR to `verified-main` (manifest/hygiene audit, full OCaml `5.5` build & install, all verified defect/control suites, and the 11 upstream `ptests` suites).
+  - [`./.github/workflows/verified-ci.yml`](./.github/workflows/verified-ci.yml): Runs on every push/PR to `verified-main` (manifest/hygiene audit, full OCaml `5.5` build & install, all verified defect/control suites, all 11 upstream `ptests` suites, and clean Docker image builds + side-by-side smoke tests + GHCR publishing for both `:official` and `:verified`/`:latest`).
   - [`./.github/workflows/upstream-reassess.yml`](./.github/workflows/upstream-reassess.yml): Runs a fast 6-hourly check against both `origin/master` and live upstream Frama-C `master` (plus weekly forced re-assessment and manual `workflow_dispatch` on any upstream branch, tag, or commit). Whenever new upstream commits appear on either `origin/master` or live upstream Frama-C, it performs a trial merge via [`./verified/scripts/reassess_upstream.py`](./verified/scripts/reassess_upstream.py), reports any conflicts on our 44 patched files, builds and runs the full assessment suite on clean merges, and opens or updates a single deduplicated `upstream-reassess` GitHub issue if action is needed.
 
 ---

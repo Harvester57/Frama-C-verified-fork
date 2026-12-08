@@ -1,0 +1,11 @@
+.git
+.github
+_build
+_opam
+.pytest_cache
+.mypy_cache
+.ruff_cache
+*.tar
+*.tar.gz
+verified/tests
+**/__pycache__

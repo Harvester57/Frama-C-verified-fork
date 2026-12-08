@@ -188,7 +188,6 @@ jobs:
         with:
           ocaml-compiler: 5.5.x
           opam-pin: false
-          dune-cache: true
 
       - name: Install Frama-C opam dependencies
         if: steps.merge.outputs.merge_status != 'conflict'
