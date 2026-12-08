@@ -1,0 +1,240 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing assigns.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[eva:thread] assigns.c:30: New thread: jobs1, fun f1, parent <main>, args {0}
+[eva:thread] assigns.c:30: Start thread jobs1
+[eva:thread] assigns.c:31: New thread: jobs2, fun f2, parent <main>, args {0}
+[eva:thread] assigns.c:31: Start thread jobs2
+[eva:global-accesses] 
+  Globals accessed by thread:
+    jobs1:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: assigns.c:30 <- main
+    jobs2:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: assigns.c:31 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs1 starting at f1, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f1 for thread jobs1
+[eva] using specification for function g1
+[eva:global-accesses] 
+  Globals accessed by thread:
+    a: write by jobs1 at assigns.c:20 <- f1
+    b: read by jobs1 at assigns.c:20 <- f1
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs1
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs2 starting at f2, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f2 for thread jobs2
+[eva] using specification for function g2
+[eva:global-accesses] 
+  Globals accessed by thread:
+    a: read by jobs2 at assigns.c:25 <- f2
+    b: write by jobs2 at assigns.c:25 <- f2
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs2
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:iteration] 
+  Concurrent imprecise accesses have changed: before
+    \nothing
+  vs.
+    a; b
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 2 (potential shared vars
+    changed).
+[eva:thread] Thread <main>, fun main
+[eva:thread] assigns.c:30: Thread jobs1, fun f1, parent <main>, args {0}
+[eva:thread] assigns.c:31: Thread jobs2, fun f2, parent <main>, args {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    jobs1:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: assigns.c:30 <- main
+    jobs2:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: assigns.c:31 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {a, b}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs1 starting at f1, iteration 2 (potential shared vars
+    changed and interferences changed).
+[eva:debug:interferences] assigns.c:20: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    a: write by jobs1 at assigns.c:20 <- f1
+    b: read by jobs1 at assigns.c:20 <- f1
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs1
+    concurrent writes:
+      g1(); assigns.c:20 <- f1
+    shared bases: {a, b}
+    interferences by location:
+      assigns.c:20:
+        # cvalue: a ∈ [--..--]
+                  b ∈ {0} 
+    interferences by mutexes:
+      {}:
+        # cvalue: a ∈ [--..--]
+                  b ∈ {0}
+[eva:thread-fixpoint] 
+  Analyzing thread jobs2 starting at f2, iteration 2 (potential shared vars
+    changed and interferences changed).
+[eva:debug:interferences] assigns.c:25: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    a: read by jobs2 at assigns.c:25 <- f2
+    b: write by jobs2 at assigns.c:25 <- f2
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs2
+    concurrent writes:
+      g2(); assigns.c:25 <- f2
+    shared bases: {a, b}
+    interferences by location:
+      assigns.c:25:
+        # cvalue: a ∈ [--..--]
+                  b ∈ [--..--] 
+    interferences by mutexes:
+      {}:
+        # cvalue: a ∈ [--..--]
+                  b ∈ [--..--]
+[eva:shared-memory:values] jobs2 reads  a ∈ [--..--]  // assigns.c:25
+[eva:shared-memory:values] jobs1 reads  b ∈ {0}  // assigns.c:20
+[eva:shared-memory:values] jobs1 writes  a ∈ [--..--]  // assigns.c:20
+[eva:shared-memory:values] jobs2 writes  b ∈ [--..--]  // assigns.c:25
+[eva:shared-memory:iteration] 
+  Concurrent precise var accesses have changed: before
+    \nothing
+  vs.
+    a; b
+[eva:shared-memory:values] Write summary for jobs1 (updated): a ∈ [--..--]
+[eva:shared-memory:values] Write summary for jobs2 (updated): b ∈ [--..--]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 3 (interferences
+    changed).
+[eva:thread] assigns.c:31: 
+  New context for jobs2, fun f2, parent <main>, args {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    jobs1:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: assigns.c:30 <- main
+    jobs2:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: assigns.c:31 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {a, b}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs1 starting at f1, iteration 3 (shared vars values
+    changed and interferences changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    a: write by jobs1 at assigns.c:20 <- f1
+    b: read by jobs1 at assigns.c:20 <- f1
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs1
+    concurrent writes:
+      g1(); assigns.c:20 <- f1
+    shared bases: {a, b}
+    interferences by location:
+      assigns.c:20:
+        # cvalue: a ∈ [--..--]
+                  b ∈ [--..--] 
+    interferences by mutexes:
+      {}:
+        # cvalue: a ∈ [--..--]
+                  b ∈ [--..--]
+[eva:thread-fixpoint] 
+  Analyzing thread jobs2 starting at f2, iteration 3 (shared vars values
+    changed, thread initial memory state changed and interferences changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    a: read by jobs2 at assigns.c:25 <- f2
+    b: write by jobs2 at assigns.c:25 <- f2
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs2
+    concurrent writes:
+      g2(); assigns.c:25 <- f2
+    shared bases: {a, b}
+    interferences by location:
+      assigns.c:25:
+        # cvalue: a ∈ [--..--]
+                  b ∈ [--..--] 
+    interferences by mutexes:
+      {}:
+        # cvalue: a ∈ [--..--]
+                  b ∈ [--..--]
+[eva:shared-memory:values] jobs1 reads  b ∈ [--..--]  // assigns.c:20
+[eva:shared-memory:values] Write summary for jobs1: a ∈ [--..--]
+[eva:shared-memory:values] Write summary for jobs2: b ∈ [--..--]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 4 (interferences
+    changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    jobs1:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: assigns.c:30 <- main
+    jobs2:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: assigns.c:31 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {a, b}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:values] Write summary for jobs1: a ∈ [--..--]
+[eva:shared-memory:values] Write summary for jobs2: b ∈ [--..--]
+[eva:thread-fixpoint] Analysis performed in 4 iterations
+[eva:shared-memory:zone] Shared memory: a; b
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    a  unprotected
+    b  unprotected
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    b: Read by jobs1, Write by jobs2: unprotected
+    a: Read by jobs2, Write by jobs1: unprotected
+[eva:shared-memory:mutex-details] 
+  Statements needing manual synchronisation
+  assigns.c:20 (for b)
+  assigns.c:25 (for a)
+[eva:data-races] 
+  Possible read/write data races:
+    b:
+      read by jobs1 at assigns.c:20, unprotected
+      write by jobs2 at assigns.c:25, unprotected
+    a:
+      read by jobs2 at assigns.c:25, unprotected
+      write by jobs1 at assigns.c:20, unprotected

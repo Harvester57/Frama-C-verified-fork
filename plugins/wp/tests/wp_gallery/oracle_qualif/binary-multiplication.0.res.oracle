@@ -1,0 +1,42 @@
+# frama-c -wp -wp-rte [...]
+[kernel] Parsing binary-multiplication.c (with preprocessing)
+[wp] Running WP plugin...
+[wp] Warning: Skipped RTE guards: unaligned pointers (\aligned not supported)
+[wp] Warning: Skipped RTE guards: invalid function pointer calls (\valid_function not supported)
+[rte:annot] annotating function BinaryMultiplication
+[wp] [Valid] Goal BinaryMultiplication_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal BinaryMultiplication_terminates (Cfg) (Trivial)
+[wp] 21 goals scheduled
+[wp] [Valid] typed_lemma_ax1_ok (Alt-Ergo) (Cached)
+[wp] [Valid] typed_lemma_ax4_ok (Alt-Ergo) (Cached)
+[wp] [Valid] typed_lemma_ax5_ok (Alt-Ergo) (Cached)
+[wp] [Valid] typed_lemma_ax7_ok (Alt-Ergo) (Cached)
+[wp] [Valid] typed_lemma_sizeof_ok_ok (Qed)
+[wp] [Valid] typed_BinaryMultiplication_ensures_product (Alt-Ergo) (Cached)
+[wp] [Valid] typed_BinaryMultiplication_assert_a1_ok_deductible (Alt-Ergo) (Cached)
+[wp] [Valid] typed_BinaryMultiplication_loop_invariant_inv1_ok_established (Qed)
+[wp] [Valid] typed_BinaryMultiplication_loop_invariant_inv1_ok_preserved (Alt-Ergo) (Cached)
+[wp] [Valid] typed_BinaryMultiplication_loop_invariant_inv2_ok_established (Alt-Ergo) (Cached)
+[wp] [Valid] typed_BinaryMultiplication_loop_invariant_inv2_ok_preserved (Alt-Ergo) (Cached)
+[wp] [Valid] typed_BinaryMultiplication_assert_a2_ok (Alt-Ergo) (Cached)
+[wp] [Valid] typed_BinaryMultiplication_assert_a3_ok (Alt-Ergo) (Cached)
+[wp] [Valid] typed_BinaryMultiplication_assert_a4_ok (Alt-Ergo) (Cached)
+[wp] [Valid] typed_BinaryMultiplication_assert_a5_ok (Alt-Ergo) (Cached)
+[wp] [Valid] typed_BinaryMultiplication_assert_dm (Alt-Ergo) (Cached)
+[wp] [Valid] typed_BinaryMultiplication_assert_rm (Alt-Ergo) (Cached)
+[wp] [Valid] typed_BinaryMultiplication_assert_a6_ok (Alt-Ergo) (Cached)
+[wp] [Valid] typed_BinaryMultiplication_loop_assigns (Qed)
+[wp] [Valid] typed_BinaryMultiplication_loop_variant_positive (Qed)
+[wp] [Valid] typed_BinaryMultiplication_loop_variant_decrease (Alt-Ergo) (Cached)
+[wp] Proved goals:   23 / 23
+  Terminating:     1
+  Unreachable:     1
+  Qed:             4
+  Alt-Ergo:       17
+------------------------------------------------------------
+ Axiomatics                WP     Alt-Ergo  Total   Success
+  Axiomatic mult            1        4        5       100%
+------------------------------------------------------------
+ Functions                 WP     Alt-Ergo  Total   Success
+  BinaryMultiplication      5       13       18       100%
+------------------------------------------------------------

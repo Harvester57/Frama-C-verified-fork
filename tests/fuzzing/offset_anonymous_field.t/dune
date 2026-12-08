@@ -1,0 +1,9 @@
+(executable
+ (name offset_anonymous_field)
+ (libraries frama-c.kernel crowbar crowbar_utils)
+ (flags -open Frama_c_kernel :standard -w -9))
+
+(rule
+ (alias runtest)
+ (target (dir failed_cases))
+ (action (run ./offset_anonymous_field.exe)))

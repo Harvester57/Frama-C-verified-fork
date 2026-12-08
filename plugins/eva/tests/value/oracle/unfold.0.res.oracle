@@ -1,0 +1,38 @@
+[kernel] Parsing unfold.i (no preprocessing)
+[kernel] unfold.i:53: Warning: 
+  ignoring unfolding directive (not an understood constant expression)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  nondet ∈ [--..--]
+[eva:partition] unfold.i:35: starting to merge loop iterations
+[eva:alarm] unfold.i:38: Warning: signed overflow. assert -2147483648 ≤ j - 1;
+[eva:alarm] unfold.i:36: Warning: signed overflow. assert G + i ≤ 2147483647;
+[eva:alarm] unfold.i:67: Warning: 
+  loop invariant got status invalid (stopping propagation).
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function main:
+  c ∈ {0}
+  G ∈ [17739..2147483647]
+  i ∈ {257}
+  MAX ∈ {12}
+  JMAX ∈ {5}
+  j ∈ [-2147483648..-123]
+  k ∈ {13}
+  S ∈ {479001600}
+[from] Computing for function main
+[from] Done for function main
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function main:
+  NO EFFECTS
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function main:
+    c; G; i; MAX; JMAX; j; k; S; tmp; i_0; tmp_unfold_3752; tmp_unfold_3760;
+    tmp_unfold_3768; tmp_unfold_3776; tmp_unfold_3784; tmp_unfold_3792;
+    tmp_unfold_3800; tmp_unfold_3808; tmp_unfold_3816; tmp_unfold_3824
+[inout] Inputs for function main:
+    nondet

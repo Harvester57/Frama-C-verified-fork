@@ -1,0 +1,314 @@
+# frama-c -wp [...]
+[kernel] Parsing inductive.i (no preprocessing)
+[wp] Running WP plugin...
+[wp] 3 goals scheduled
+---------------------------------------------
+--- Context 'typed' Cluster 'Compound' 
+---------------------------------------------
+theory Compound
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  function shift_sint32 (p:addr) (k:int) : addr = shift p k
+  
+  function shiftfield_F1__list_next (p:addr) : addr = shift p 1
+  
+end
+[wp:print-generated] Debug: 
+  theory WP
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.memaddr.MemAddr *)
+    
+    (* use wp.generated.Compound *)
+    
+    inductive P_reachable (int -> int) (addr -> addr) addr addr =
+      | Q_P_reachable_root_reachable :
+          forall malloc:int -> int, mptr:addr -> addr, root:addr.
+           P_reachable malloc mptr root root
+      | Q_P_reachable_next_reachable :
+          forall malloc:int -> int, mptr:addr -> addr, root:addr, node:addr.
+           valid_rw malloc root 2 ->
+           P_reachable malloc mptr (get mptr (shiftfield_F1__list_next root))
+           node -> P_reachable malloc mptr root node
+    
+    lemma Q_test_one_label :
+      forall malloc:int -> int, mptr:addr -> addr, malloc1:int -> int, mptr1:
+       addr -> addr, l1:addr, l2:addr.
+       P_reachable malloc1 mptr1 l1 l2 -> not P_reachable malloc mptr l1 l2
+    
+    (* use frama_c_wp.cdiv.Cdiv *)
+    
+    inductive P_is_gcd int int int =
+      | Q_P_is_gcd_gcd_zero : forall n:int. P_is_gcd n 0 n
+      | Q_P_is_gcd_gcd_succ :
+          forall a:int, b:int, d:int. P_is_gcd b (mod a b) d -> P_is_gcd a b d
+    
+    lemma Q_test_no_label :
+      forall a:int, b:int, d:int. P_is_gcd a b d -> not P_is_gcd b d a
+    
+    predicate P_same_array (mint:addr -> int) (mint1:addr -> int) (a:addr) (b:
+      addr) (begin1:int) (end1:int) =
+      forall i:int.
+       begin1 <= i ->
+       i < end1 -> get mint1 (shift_sint32 a i) = get mint (shift_sint32 b i)
+    
+    predicate P_swap (mint:addr -> int) (mint1:addr -> int) (a:addr) (b:addr)
+      (begin1:int) (i:int) (j:int) (end1:int) =
+      get mint1 (shift_sint32 a i) = get mint (shift_sint32 b j) /\
+      get mint1 (shift_sint32 a j) = get mint (shift_sint32 b i) /\
+      begin1 <= i /\
+      i < j /\
+      j < end1 /\
+      (forall i1:int.
+        not i1 = i ->
+        not j = i1 ->
+        begin1 <= i1 ->
+        i1 < end1 ->
+        get mint1 (shift_sint32 a i1) = get mint (shift_sint32 b i1))
+    
+    inductive P_same_elements (addr -> int) (addr -> int) addr addr int int =
+      | Q_P_same_elements_refl :
+          forall mint:addr -> int, mint1:addr -> int, a:addr, b:addr, begin1:
+           int, end1:int.
+           P_same_array mint mint1 a b begin1 end1 ->
+           P_same_elements mint mint1 a b begin1 end1
+      | Q_P_same_elements_swap :
+          forall mint:addr -> int, mint1:addr -> int, a:addr, b:addr, begin1:
+           int, i:int, j:int, end1:int.
+           P_swap mint mint1 a b begin1 i j end1 ->
+           P_same_elements mint mint1 a b begin1 end1
+      | Q_P_same_elements_trans :
+          forall mint:addr -> int, mint1:addr -> int, mint2:addr -> int, a:
+           addr, b:addr, c:addr, begin1:int, end1:int.
+           P_same_elements mint mint1 b c begin1 end1 ->
+           P_same_elements mint1 mint2 a b begin1 end1 ->
+           P_same_elements mint mint2 a c begin1 end1
+    
+  end
+  
+  goal wp :
+    forall t:addr -> int, t1:addr -> int, t2:addr -> int, a:addr, a1:addr, i:
+     int, i1:int, i2:int, i3:int.
+     P_same_elements t1 t2 a a1 i i2 -> not P_same_elements t t1 a1 a i1 i3
+[wp:print-generated] Debug: 
+  theory WP1
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cdiv.Cdiv *)
+    
+    inductive P_is_gcd1 int int int =
+      | Q_P_is_gcd_gcd_zero1 : forall n:int. P_is_gcd1 n 0 n
+      | Q_P_is_gcd_gcd_succ1 :
+          forall a:int, b:int, d:int.
+           P_is_gcd1 b (mod a b) d -> P_is_gcd1 a b d
+    
+  end
+  
+  goal wp :
+    forall i:int, i1:int, i2:int. P_is_gcd1 i i1 i2 -> not P_is_gcd1 i1 i2 i
+[wp:print-generated] Debug: 
+  theory WP2
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cdiv.Cdiv *)
+    
+    inductive P_is_gcd2 int int int =
+      | Q_P_is_gcd_gcd_zero2 : forall n:int. P_is_gcd2 n 0 n
+      | Q_P_is_gcd_gcd_succ2 :
+          forall a:int, b:int, d:int.
+           P_is_gcd2 b (mod a b) d -> P_is_gcd2 a b d
+    
+    lemma Q_test_no_label1 :
+      forall a:int, b:int, d:int. P_is_gcd2 a b d -> not P_is_gcd2 b d a
+    
+    (* use frama_c_wp.memaddr.MemAddr *)
+    
+    (* use wp.generated.Compound *)
+    
+    inductive P_reachable1 (int -> int) (addr -> addr) addr addr =
+      | Q_P_reachable_root_reachable1 :
+          forall malloc:int -> int, mptr:addr -> addr, root:addr.
+           P_reachable1 malloc mptr root root
+      | Q_P_reachable_next_reachable1 :
+          forall malloc:int -> int, mptr:addr -> addr, root:addr, node:addr.
+           valid_rw malloc root 2 ->
+           P_reachable1 malloc mptr (get mptr (shiftfield_F1__list_next root))
+           node -> P_reachable1 malloc mptr root node
+    
+  end
+  
+  goal wp :
+    forall t:int -> int, t1:int -> int, t2:addr -> addr, t3:addr -> addr, a:
+     addr, a1:addr. P_reachable1 t1 t3 a a1 -> not P_reachable1 t t2 a a1
+[wp] 3 goals generated
+------------------------------------------------------------
+  Global
+------------------------------------------------------------
+
+Cluster Axiomatic {
+  
+  Inductive P_reachable
+    (Malloc_0 : int[])
+    (Mptr_0 : addr[addr])
+    (root_0 : addr)
+    (node_0 : addr) =
+    Axiom root_reachable:
+      forall Malloc_0: int[].
+      forall Mptr_0: addr[addr].
+      forall root_0: addr.
+      (P_reachable Malloc_0 Mptr_0 root_0 root_0)
+    Axiom next_reachable:
+      forall Malloc_0: int[].
+      forall Mptr_0: addr[addr].
+      forall root_0: addr.
+      forall node_0: addr.
+      (valid_rw Malloc_0 root_0 2)
+      -> (P_reachable Malloc_0 Mptr_0
+           Mptr_0[(shiftfield_F1__list_next root_0)] node_0)
+      -> (P_reachable Malloc_0 Mptr_0 root_0 node_0)
+  
+  Predicate P_reachable (Malloc_0 : int[]) (Mptr_0 : addr[addr])
+    (root_0 : addr) (node_0 : addr)
+  
+  Predicate P_reachable (root_0 : addr) (node_0 : addr)
+  
+  Inductive P_is_gcd
+    (a_0 : int)
+    (b_0 : int)
+    (d_0 : int) =
+    Axiom gcd_zero: forall n_0: int. (P_is_gcd n_0 0 n_0)
+    Axiom gcd_succ:
+      forall a_0: int.
+      forall b_0: int.
+      forall d_0: int.
+      (P_is_gcd b_0 (a_0 mod b_0) d_0) -> (P_is_gcd a_0 b_0 d_0)
+  
+  Predicate P_is_gcd (a_0 : int) (b_0 : int) (d_0 : int)
+  
+  Predicate P_is_gcd (a_0 : int) (b_0 : int) (d_0 : int)
+  
+  Inductive P_same_elements
+    (Mint_1 : int[addr])
+    (Mint_0 : int[addr])
+    (a_0 : addr)
+    (b_0 : addr)
+    (begin_0 : int)
+    (end_0 : int) =
+    Axiom refl:
+      forall Mint_0: int[addr].
+      forall Mint_1: int[addr].
+      forall a_0: addr.
+      forall b_0: addr.
+      forall begin_0: int.
+      forall end_0: int.
+      (P_same_array Mint_0 Mint_1 a_0 b_0 begin_0 end_0)
+      -> (P_same_elements Mint_0 Mint_1 a_0 b_0 begin_0 end_0)
+    Axiom swap:
+      forall Mint_0: int[addr].
+      forall Mint_1: int[addr].
+      forall a_0: addr.
+      forall b_0: addr.
+      forall begin_0: int.
+      forall i_0: int.
+      forall j_0: int.
+      forall end_0: int.
+      (P_swap Mint_0 Mint_1 a_0 b_0 begin_0 i_0 j_0 end_0)
+      -> (P_same_elements Mint_0 Mint_1 a_0 b_0 begin_0 end_0)
+    Axiom trans:
+      forall Mint_0: int[addr].
+      forall Mint_2: int[addr].
+      forall Mint_1: int[addr].
+      forall a_0: addr.
+      forall b_0: addr.
+      forall c_0: addr.
+      forall begin_0: int.
+      forall end_0: int.
+      (P_same_elements Mint_0 Mint_2 b_0 c_0 begin_0 end_0)
+      -> (P_same_elements Mint_2 Mint_1 a_0 b_0 begin_0 end_0)
+      -> (P_same_elements Mint_0 Mint_1 a_0 c_0 begin_0 end_0)
+  
+  Predicate P_same_elements (Mint_1 : int[addr]) (Mint_0 : int[addr])
+    (a_0 : addr) (b_0 : addr) (begin_0 : int) (end_0 : int)
+  
+  Predicate P_swap (Mint_0 : int[addr]) (Mint_1 : int[addr]) (a_0 : addr)
+    (b_0 : addr) (begin_0 : int) (i_0 : int) (j_0 : int) (end_0 : int)
+    = (Mint_1[(shift_sint32 a_0 i_0)]=Mint_0[(shift_sint32 b_0 j_0)])
+      /\ (Mint_1[(shift_sint32 a_0 j_0)]=Mint_0[(shift_sint32 b_0 i_0)])
+      /\ (begin_0<=i_0) /\ (i_0<j_0) /\ (j_0<end_0)
+      /\ (forall i_1:int.
+          (i_1!=i_0) -> (i_1!=j_0) -> (begin_0<=i_1) -> (i_1<end_0)
+          -> (Mint_1[(shift_sint32 a_0 i_1)]=Mint_0[(shift_sint32 b_0 i_1)]))
+  
+  Predicate P_same_array (Mint_0 : int[addr]) (Mint_1 : int[addr])
+    (a_0 : addr) (b_0 : addr) (begin_0 : int) (end_0 : int)
+    = forall i_0:int.
+      (begin_0<=i_0) -> (i_0<end_0)
+      -> (Mint_1[(shift_sint32 a_0 i_0)]=Mint_0[(shift_sint32 b_0 i_0)])
+  
+  Predicate P_same_elements (a_0 : addr) (b_0 : addr) (begin_0 : int)
+    (end_0 : int)
+  
+  Lemma test_one_label:
+    forall Malloc_0: int[].
+    forall Mptr_0: addr[addr].
+    forall Malloc_1: int[].
+    forall Mptr_1: addr[addr].
+    forall l1_0: addr.
+    forall l2_0: addr.
+    (P_reachable Malloc_1 Mptr_1 l1_0 l2_0)
+    -> (not (P_reachable Malloc_0 Mptr_0 l1_0 l2_0))
+  
+  Lemma test_no_label:
+    forall a_0: int.
+    forall b_0: int.
+    forall d_0: int.
+    (P_is_gcd a_0 b_0 d_0) -> (not (P_is_gcd b_0 d_0 a_0))
+  
+  Lemma test_multilabel:
+    forall Mint_0: int[addr].
+    forall Mint_1: int[addr].
+    forall Mint_2: int[addr].
+    forall a_0: addr.
+    forall b_0: addr.
+    forall b1_0: int.
+    forall b2_0: int.
+    forall e1_0: int.
+    forall e2_0: int.
+    (P_same_elements Mint_1 Mint_2 a_0 b_0 b1_0 e1_0)
+    -> (not (P_same_elements Mint_0 Mint_1 b_0 a_0 b2_0 e2_0))
+  
+}
+
+Cluster Compound {
+  
+  Function shiftfield_F1__list_next (p_0 : addr) : addr = (shift p_0 1)
+  
+  Function shift_sint32 (p_0 : addr) (k_0 : int) : addr = (shift p_0 k_0)
+  
+}
+
+Goal Lemma 'test_multilabel':
+Assume Lemmas: 'test_one_label' 'test_no_label'
+Assume { Have: P_same_elements(Mint_1, Mint_2, a, b, b1_0, e1_0). }
+Prove: !P_same_elements(Mint_0, Mint_1, b, a, b2_0, e2_0).
+
+------------------------------------------------------------
+
+Goal Lemma 'test_no_label':
+Assume { Have: P_is_gcd(a, b, d). }
+Prove: !P_is_gcd(b, d, a).
+
+------------------------------------------------------------
+
+Goal Lemma 'test_one_label':
+Assume Lemmas: 'test_no_label'
+Assume { Have: P_reachable(Malloc_1, Mptr_1, l1_0, l2_0). }
+Prove: !P_reachable(Malloc_0, Mptr_0, l1_0, l2_0).
+
+------------------------------------------------------------

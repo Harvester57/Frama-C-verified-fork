@@ -1,0 +1,119 @@
+[kernel] Parsing assigns.i (no preprocessing)
+[region] Function call_byref:
+  R0001: -R-- B[64] (int) 32b ;
+  R0002: -R-- k (int) 32b (singleton) ;
+  R0003: -RW- a (int *) 64b (*R0001) (singleton) (allocated) (garbage) ;
+  R0004: -RW- __retres (int) 32b (singleton) (allocated) ;
+  R0005: --W- \result (int) 32b ;
+[region] annotating function call_byref
+[region] Function byref:
+  R0001: -R-- p (int **) 64b (*R0002) (singleton) ;
+  R0002: --W- (int *) 64b (*R0003) ;
+  R0003: ---- 0b ;
+  R0004: -R-- q (int *) 64b (*R0003) (singleton) ;
+  R0005: -R-- k (int) 32b (singleton) ;
+[region] Function call_copy:
+  R0001: ---- a b 320b (allocated) (garbage) ;
+[region] annotating function call_copy
+[region] Function copy:
+  R0001: -R-- p (struct S *) 64b (*R0002) (singleton) ;
+  R0002: ---- 0b ;
+  R0003: -R-- q (struct S *) 64b (*R0002) (singleton) ;
+[region] Function call_field:
+  R0001: ---- s 320b { .f: R0002; #256b; } (singleton) (allocated) (garbage) ;
+  R0002: --W- (int *) 64b (*R0003) (singleton) (allocated) (garbage) ;
+  R0003: ---- a 32b (singleton) (allocated) (garbage) ;
+[region] annotating function call_field
+[region] Function set_field:
+  R0001: -R-- p (struct S *) 64b (*R0002) (singleton) ;
+  R0002: ---- 320b { .f: R0003; #256b; } ;
+  R0003: --W- (int *) 64b (*R0004) ;
+  R0004: ---- 0b ;
+  R0005: -R-- q (int *) 64b (*R0004) (singleton) ;
+[region:froms] assigns.i:8: Warning: 
+  Missing \from in assigns to pointer location(s)
+[region] Function call_imprecise:
+  R0001: ---- B 2048b (singleton) ;
+  R0002: -R-- k (int) 32b (singleton) ;
+  R0003: -RW- a (int *) 64b (*R0004) (singleton) (allocated) (garbage) ;
+  R0004: -R-- (int) 32b ;
+  R0005: -RW- __retres (int) 32b (singleton) (allocated) ;
+  R0006: --W- \result (int) 32b ;
+[region] annotating function call_imprecise
+[region:froms] assigns.i:8: Warning: 
+  Missing \from in assigns to pointer location(s)
+[region] Function imprecise:
+  R0001: -R-- p (int **) 64b (*R0002) (singleton) ;
+  R0002: --W- (int *) 64b ;
+[region:froms] assigns.i:17: Warning: 
+  Missing assigns \result \from for returned pointer
+[region] Function call_imprecise_result:
+  R0001: ---- B 2048b (singleton) ;
+  R0002: -R-- k (int) 32b (singleton) ;
+  R0003: -RW- tmp (int *) 64b (*R0004) (singleton) (allocated) ;
+  R0004: ---- 0b ;
+  R0005: --W- \result (int *) 64b (*R0004) ;
+[region] annotating function call_imprecise_result
+[region:froms] assigns.i:17: Warning: 
+  Missing assigns \result \from for returned pointer
+[region] Function imprecise_result:
+  R0001: ---- \result 0b ;
+[region] Function call_malloc:
+  R0001: -R-- n (int) 32b (singleton) ;
+  R0002: -RW- tmp (int *) 64b (*R0003) (singleton) (allocated) ;
+  R0003: ---- 0b ;
+  R0004: --W- \result (int *) 64b (*R0003) ;
+[region] annotating function call_malloc
+[region] Function malloc:
+  R0001: --W- \result (int *) 64b ;
+[region] Function call_range:
+  R0001: ---- s 320b { #64b; .g: R0002[4]; } (singleton) (allocated)
+    (garbage) ;
+  R0002: --W- (int *) 64b (*R0003) (allocated) (garbage) ;
+  R0003: ---- a 32b (singleton) (allocated) (garbage) ;
+[region] annotating function call_range
+[region] Function set_range:
+  R0001: -R-- p (struct S *) 64b (*R0002) (singleton) ;
+  R0002: ---- 320b { #64b; .g: R0003[4]; } ;
+  R0003: --W- (int *) 64b (*R0004) ;
+  R0004: ---- 0b ;
+  R0005: -R-- q (int *) 64b (*R0004) (singleton) ;
+[region:froms] assigns.i:21: Warning: 
+  No pointer found in assigns-\from to pointer location(s)
+[region] Function call_suspiscious:
+  R0001: -R-- k (int) 32b (singleton) ;
+  R0002: -RW- tmp (int *) 64b (*R0003) (singleton) (allocated) ;
+  R0003: ---- 0b ;
+  R0004: --W- \result (int *) 64b (*R0003) ;
+[region] annotating function call_suspiscious
+[region:froms] assigns.i:21: Warning: 
+  No pointer found in assigns-\from to pointer location(s)
+[region] Function suspicious:
+  R0001: -R-- p (int) 32b (singleton) ;
+  R0002: --W- \result (int *) 64b ;
+[region] Function call_write:
+  R0001: ---- a 320b { .f: R0002; .g: R0004[4]; } (singleton) (allocated)
+    (garbage) ;
+  R0002: --W- (int *) 64b (*R0003) (singleton) (allocated) (garbage) ;
+  R0003: ---- b 32b (singleton) (allocated) (garbage) ;
+  R0004: --W- (int *) 64b (*R0003) (allocated) (garbage) ;
+[region] annotating function call_write
+[region] Function write:
+  R0001: -R-- p (struct S *) 64b (*R0002) (singleton) ;
+  R0002: ---- 320b { .f: R0003; .g: R0005[4]; } ;
+  R0003: --W- (int *) 64b (*R0004) ;
+  R0004: ---- 0b ;
+  R0005: --W- (int *) 64b (*R0004) ;
+  R0006: -R-- q (int *) 64b (*R0004) (singleton) ;
+[region] Function caller_result:
+  R0001: -R-- B[64] (int) 32b ;
+  R0002: -R-- k (int) 32b (singleton) ;
+  R0003: IRW- a (int *) 64b (*R0001) (singleton) (allocated) ;
+  R0004: -RW- __retres (int) 32b (singleton) (allocated) ;
+  R0005: --W- \result (int) 32b ;
+[region] annotating function caller_result
+[region] Function result:
+  R0001: -R-- q (int *) 64b (*R0002) (singleton) ;
+  R0002: ---- 0b ;
+  R0003: -R-- k (int) 32b (singleton) ;
+  R0004: --W- \result (int *) 64b (*R0002) ;

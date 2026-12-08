@@ -1,0 +1,235 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with builtins only
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing interrupt.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main_interrupt_one_shot
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main_interrupt_one_shot
+[eva:thread] 
+  New thread: <interrupt_handler interrupt_oneshot>, fun interrupt_oneshot
+[eva:thread] New context for <main>, fun main_interrupt_one_shot
+[eva:thread] 
+  New context for <interrupt_handler interrupt_oneshot>, fun interrupt_oneshot
+[eva:show] interrupt.c:18: Frama_C_show_each_locked: {0}
+[eva:global-accesses] Globals accessed by thread:
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main_interrupt_one_shot, iteration 1
+    (thread initial memory state changed).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of main_interrupt_one_shot for thread <main>
+[eva:thread] Thread <main>, fun main_interrupt_one_shot
+[eva:show] interrupt.c:18: Frama_C_show_each_locked: {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received:
+      read by <main> at interrupt.c:18 <- main_interrupt_one_shot
+      read by <main> at interrupt.c:19 <- main_interrupt_one_shot
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_oneshot> starting at interrupt_oneshot,
+    iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of interrupt_oneshot for thread <interrupt_handler interrupt_oneshot>
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received:
+      write by <interrupt_handler interrupt_oneshot> at interrupt.c:9 <-
+        interrupt_oneshot
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_oneshot>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:iteration] 
+  Concurrent imprecise accesses have changed: before
+    \nothing
+  vs.
+    interrupt_received
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main_interrupt_one_shot, iteration 2
+    (potential shared vars changed).
+[eva:show] interrupt.c:18: Frama_C_show_each_locked: {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received:
+      read by <main> at interrupt.c:18 <- main_interrupt_one_shot
+      read by <main> at interrupt.c:19 <- main_interrupt_one_shot
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {interrupt_received}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_oneshot> starting at interrupt_oneshot,
+    iteration 2 (potential shared vars changed and interferences changed).
+[eva:debug:interferences] interrupt.c:9: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received:
+      write by <interrupt_handler interrupt_oneshot> at interrupt.c:9 <-
+        interrupt_oneshot
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_oneshot>
+    concurrent writes:
+      interrupt_received = 1; interrupt.c:9 <- interrupt_oneshot
+    shared bases: {interrupt_received}
+    interferences by location:
+      interrupt.c:9:
+        # cvalue: interrupt_received ∈ {1} 
+    interferences by mutexes:
+      {}:
+        # cvalue: interrupt_received ∈ {1}
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received ∈ {0}  // interrupt.c:18
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received ∈ {0}  // interrupt.c:19
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_oneshot> writes  interrupt_received ∈ {1} 
+  // interrupt.c:9
+[eva:shared-memory:iteration] 
+  Concurrent precise var accesses have changed: before
+    \nothing
+  vs.
+    interrupt_received
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_oneshot> (updated):
+  interrupt_received ∈ {1}
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main_interrupt_one_shot, iteration 3
+    (shared vars values changed and interferences changed).
+[eva:show] interrupt.c:18: Frama_C_show_each_locked: {0; 1}
+[eva:debug:interferences] interrupt.c:19: Debug: 
+  inject threads interferences at this point
+[eva:show] interrupt.c:20: Frama_C_show_each: {1}
+[eva:debug:interferences] interrupt.c:21: Debug: 
+  inject threads interferences at this point
+[eva:show] interrupt.c:22: Frama_C_show_each: {0; 1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received:
+      read by <main> at interrupt.c:18 <- main_interrupt_one_shot
+      read by <main> at interrupt.c:19 <- main_interrupt_one_shot
+      read by <main> at interrupt.c:20 <- main_interrupt_one_shot
+      read by <main> at interrupt.c:22 <- main_interrupt_one_shot
+      write by <main> at interrupt.c:21 <- main_interrupt_one_shot
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+      interrupt_received = 0; interrupt.c:21 <- main_interrupt_one_shot
+    shared bases: {interrupt_received}
+    interferences by location:
+      interrupt.c:21:
+        # cvalue: interrupt_received ∈ {0; 1} 
+    interferences by mutexes:
+      {}:
+        # cvalue: interrupt_received ∈ {0; 1}
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_oneshot> starting at interrupt_oneshot,
+    iteration 3 (interferences changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received:
+      write by <interrupt_handler interrupt_oneshot> at interrupt.c:9 <-
+        interrupt_oneshot
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_oneshot>
+    concurrent writes:
+      interrupt_received = 1; interrupt.c:9 <- interrupt_oneshot
+    shared bases: {interrupt_received}
+    interferences by location:
+      interrupt.c:9:
+        # cvalue: interrupt_received ∈ {0; 1} 
+    interferences by mutexes:
+      {}:
+        # cvalue: interrupt_received ∈ {0; 1}
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received ∈ {0; 1}  // interrupt.c:18
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received ∈ {0; 1}  // interrupt.c:19
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received ∈ {1}  // interrupt.c:20
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received ∈ {0; 1}  // interrupt.c:22
+[eva:shared-memory:values] 
+  <main> writes  interrupt_received ∈ {0; 1}  // interrupt.c:21
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_oneshot> writes  interrupt_received ∈ {0; 1} 
+  // interrupt.c:9
+[eva:shared-memory:values] 
+  Write summary for <main> (updated): interrupt_received ∈ {0; 1}
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_oneshot> (updated):
+  interrupt_received ∈ {0; 1}
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main_interrupt_one_shot, iteration 4
+    (shared vars values changed and interferences changed).
+[eva:show] interrupt.c:18: Frama_C_show_each_locked: {0; 1}
+[eva:show] interrupt.c:20: Frama_C_show_each: {0; 1}
+[eva:show] interrupt.c:22: Frama_C_show_each: {0; 1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received:
+      read by <main> at interrupt.c:18 <- main_interrupt_one_shot
+      read by <main> at interrupt.c:19 <- main_interrupt_one_shot
+      read by <main> at interrupt.c:20 <- main_interrupt_one_shot
+      read by <main> at interrupt.c:22 <- main_interrupt_one_shot
+      write by <main> at interrupt.c:21 <- main_interrupt_one_shot
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+      interrupt_received = 0; interrupt.c:21 <- main_interrupt_one_shot
+    shared bases: {interrupt_received}
+    interferences by location:
+      interrupt.c:21:
+        # cvalue: interrupt_received ∈ {0; 1} 
+    interferences by mutexes:
+      {}:
+        # cvalue: interrupt_received ∈ {0; 1}
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received ∈ {0; 1}  // interrupt.c:20
+[eva:shared-memory:values] 
+  Write summary for <main>: interrupt_received ∈ {0; 1}
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_oneshot>:
+  interrupt_received ∈ {0; 1}
+[eva:thread-fixpoint] Analysis performed in 4 iterations
+[eva:shared-memory:zone] Shared memory: interrupt_received
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    interrupt_received  unprotected
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    interrupt_received:
+      Read by <main>, Write by <interrupt_handler interrupt_oneshot>:
+        unprotected
+[eva:shared-memory:mutex-details] 
+  Statements needing manual synchronisation
+  interrupt.c:18 (for interrupt_received)
+  interrupt.c:19 (for interrupt_received)
+  interrupt.c:20 (for interrupt_received)
+  interrupt.c:22 (for interrupt_received)
+[eva:data-races] 
+  Possible read/write data races:
+    interrupt_received:
+      read by <main> at interrupt.c:18, unprotected
+      read by <main> at interrupt.c:19, unprotected
+      read by <main> at interrupt.c:20, unprotected
+      read by <main> at interrupt.c:22, unprotected
+      write by <interrupt_handler interrupt_oneshot> at interrupt.c:9,
+         unprotected
+      write by <main> at interrupt.c:21, unprotected

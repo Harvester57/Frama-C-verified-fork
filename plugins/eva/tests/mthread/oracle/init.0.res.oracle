@@ -1,0 +1,36 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with builtins only
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing init.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[eva:mutex] init.c:22: Initializing mutex locks[0]
+[eva:mutex] init.c:22: Initializing mutex locks[1]
+[eva:mutex] init.c:22: Initializing mutex locks[2]
+[eva:mutex] init.c:25: Initializing mutex mu1
+[eva:mutex] init.c:25: Initializing mutex mu2
+[eva:mutex] init.c:25: Initializing mutex mu3
+[eva:mutex] init.c:29: Initializing mutex 0
+[eva] init.c:29: Warning: 
+  Trying to initialize mutex 0, but it might already be unlocked (and initialized).
+[eva] init.c:15: Warning: The mutex 0 is already registered.
+[eva:global-accesses] Globals accessed by thread:
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] Analysis performed in 0 iterations
+[eva:shared-memory:zone] Shared memory: \nothing
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    none
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    none
+[eva:data-races] 
+  Possible read/write data races:
+    none

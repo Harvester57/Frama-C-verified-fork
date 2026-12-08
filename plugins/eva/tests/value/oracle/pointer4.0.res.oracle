@@ -1,0 +1,30 @@
+[kernel] Warning: Absolute valid range 0-0x7 includes NULL pointer 0.
+[kernel] Parsing pointer4.i (no preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  &0[rbits 0 to 63] ∈ [--..--]
+  d ∈ {0}
+  e[0..9] ∈ {0}
+  c ∈ {0}
+[eva:partition] pointer4.i:12: starting to merge loop iterations
+[eva:alarm] pointer4.i:15: Warning: 
+  out of bounds write. assert \valid((int *)0x0 + c);
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function main:
+  NON TERMINATING FUNCTION
+[from] Computing for function main
+[from] Non-terminating function main (no dependencies)
+[from] Done for function main
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function main:
+  NON TERMINATING - NO EFFECTS
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function main:
+    &0[0..7]; d; e[0]; c
+[inout] Inputs for function main:
+    c

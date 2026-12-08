@@ -1,0 +1,591 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing utf8_names.c (with preprocessing)
+[kernel:typing:int-conversion] utf8_names.c:23: Warning: 
+  Conversion from a pointer to an integer without an explicit cast
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread] New thread: <main>, fun main
+[eva:mutex] Initializing mutex mutex / "𐍅"
+[eva:thread] New thread: job / "𐍅" f1, fun f1, parent <main>, args {0}
+[eva:thread] Start thread job / "𐍅" f1
+[eva:thread] New thread: job / "𐍅" f2, fun f2, parent <main>, args {0}
+[eva:thread] Start thread job / "𐍅" f2
+[eva:message-queue] 
+  Receiving message on queue / "𐍅", max size 20, stored in &buf.
+  No value to receive (yet?).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    job2:
+      read by <main> at utf8_names.c:56 <- main
+      write by <main> at utf8_names.c:55 <- main
+    queue: read by <main> at utf8_names.c:60 <- main
+    c: read by <main> at utf8_names.c:59 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f1 for thread job / "𐍅" f1
+[eva:alarm] utf8_names.c:23: Warning: 
+  pointer downcast.
+  assert (unsigned long)(&"\"\360\220\215\205\" /0"[*from]) ≤ 2147483647;
+[eva:mutex] Lock mutex / "𐍅"
+[eva:mutex] Release mutex / "𐍅"
+[eva:message-queue] 
+  Sending message on queue / "𐍅", content
+  [0] ∈ {34}
+  [1] ∈ {-16}
+  [2] ∈ {-112}
+  [3] ∈ {-115}
+  [4] ∈ {-123}
+  [5] ∈ {34}
+  [6] ∈ {32}
+  [7] ∈ {47}
+  [8] ∈ {49}
+  [9..19] ∈ {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    mutex:
+      read by job / "𐍅" f1 at utf8_names.c:28 <- f1
+      read by job / "𐍅" f1 at utf8_names.c:30 <- f1
+    queue: read by job / "𐍅" f1 at utf8_names.c:33 <- f1
+    a: write by job / "𐍅" f1 at utf8_names.c:27 <- f1
+    b: read by job / "𐍅" f1 at utf8_names.c:23 <- g :: utf8_names.c:27 <- f1
+    c: write by job / "𐍅" f1 at utf8_names.c:29 <- f1
+    "\"\360\220\215\205\" /1"[0..8]:
+      read by job / "𐍅" f1 at FRAMAC_SHARE/libc/string.c:212 <-
+        strcpy :: utf8_names.c:32 <- f1
+      read by job / "𐍅" f1 at FRAMAC_SHARE/libc/string.c:213 <-
+        strcpy :: utf8_names.c:32 <- f1
+    "\"\360\220\215\205\" /1"[9]:
+      read by job / "𐍅" f1 at FRAMAC_SHARE/libc/string.c:212 <-
+        strcpy :: utf8_names.c:32 <- f1
+[eva:debug:interferences] Debug: 
+  Interferences from thread job / "𐍅" f1
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f2 for thread job / "𐍅" f2
+[eva:message-queue] 
+  Sending message on queue / "𐍅", content
+  [0] ∈ {34}
+  [1] ∈ {-16}
+  [2] ∈ {-112}
+  [3] ∈ {-115}
+  [4] ∈ {-123}
+  [5] ∈ {34}
+  [6] ∈ {32}
+  [7] ∈ {47}
+  [8] ∈ {50}
+  [9..19] ∈ {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    mutex:
+      read by job / "𐍅" f2 at utf8_names.c:38 <- f2
+      read by job / "𐍅" f2 at utf8_names.c:40 <- f2
+    queue: read by job / "𐍅" f2 at utf8_names.c:43 <- f2
+    a: read by job / "𐍅" f2 at utf8_names.c:23 <- g :: utf8_names.c:37 <- f2
+    b: write by job / "𐍅" f2 at utf8_names.c:37 <- f2
+    c: write by job / "𐍅" f2 at utf8_names.c:39 <- f2
+    "\"\360\220\215\205\" /2"[0..8]:
+      read by job / "𐍅" f2 at FRAMAC_SHARE/libc/string.c:212 <-
+        strcpy :: utf8_names.c:42 <- f2
+      read by job / "𐍅" f2 at FRAMAC_SHARE/libc/string.c:213 <-
+        strcpy :: utf8_names.c:42 <- f2
+    "\"\360\220\215\205\" /2"[9]:
+      read by job / "𐍅" f2 at FRAMAC_SHARE/libc/string.c:212 <-
+        strcpy :: utf8_names.c:42 <- f2
+[eva:debug:interferences] Debug: 
+  Interferences from thread job / "𐍅" f2
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:iteration] 
+  Concurrent imprecise accesses have changed: before
+    \nothing
+  vs.
+    a; b; c
+[eva:thread] Thread <main>, fun main
+[eva:thread] Thread job / "𐍅" f1, fun f1, parent <main>, args {0}
+[eva:thread] Thread job / "𐍅" f2, fun f2, parent <main>, args {0}
+[eva:message-queue] 
+  Receiving message on queue / "𐍅", max size 20, stored in &buf.
+  Possible  values:
+  From thread job / "𐍅" f1:
+  [0] ∈ {34}
+  [1] ∈ {-16}
+  [2] ∈ {-112}
+  [3] ∈ {-115}
+  [4] ∈ {-123}
+  [5] ∈ {34}
+  [6] ∈ {32}
+  [7] ∈ {47}
+  [8] ∈ {49}
+  [9..19] ∈ {0}
+  From thread job / "𐍅" f2:
+  [0] ∈ {34}
+  [1] ∈ {-16}
+  [2] ∈ {-112}
+  [3] ∈ {-115}
+  [4] ∈ {-123}
+  [5] ∈ {34}
+  [6] ∈ {32}
+  [7] ∈ {47}
+  [8] ∈ {50}
+  [9..19] ∈ {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    job2:
+      read by <main> at utf8_names.c:56 <- main
+      write by <main> at utf8_names.c:55 <- main
+    queue: read by <main> at utf8_names.c:60 <- main
+    c: read by <main> at utf8_names.c:59 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {a, b, c}
+    interferences by location:
+    interferences by mutexes:
+[eva:debug:interferences] utf8_names.c:23: Debug: 
+  inject threads interferences at this point
+[eva:debug:interferences] utf8_names.c:27: Debug: 
+  inject threads interferences at this point
+[eva:debug:interferences] utf8_names.c:29: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    mutex:
+      read by job / "𐍅" f1 at utf8_names.c:28 <- f1
+      read by job / "𐍅" f1 at utf8_names.c:30 <- f1
+    queue: read by job / "𐍅" f1 at utf8_names.c:33 <- f1
+    a: write by job / "𐍅" f1 at utf8_names.c:27 <- f1
+    b: read by job / "𐍅" f1 at utf8_names.c:23 <- g :: utf8_names.c:27 <- f1
+    c: write by job / "𐍅" f1 at utf8_names.c:29 <- f1
+    "\"\360\220\215\205\" /1"[0..8]:
+      read by job / "𐍅" f1 at FRAMAC_SHARE/libc/string.c:212 <-
+        strcpy :: utf8_names.c:32 <- f1
+      read by job / "𐍅" f1 at FRAMAC_SHARE/libc/string.c:213 <-
+        strcpy :: utf8_names.c:32 <- f1
+    "\"\360\220\215\205\" /1"[9]:
+      read by job / "𐍅" f1 at FRAMAC_SHARE/libc/string.c:212 <-
+        strcpy :: utf8_names.c:32 <- f1
+[eva:debug:interferences] Debug: 
+  Interferences from thread job / "𐍅" f1
+    concurrent writes:
+      a = g(& b); utf8_names.c:27 <- f1
+      c = 1; utf8_names.c:29 <- f1
+    shared bases: {a, b, c}
+    interferences by location:
+      utf8_names.c:27:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈ {0}
+        c ∈ {0} 
+      utf8_names.c:29:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈ {0}
+        c ∈ {1} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈ {0}
+        c ∈ {0} 
+      { mutex / "𐍅" }:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈ {0}
+        c ∈ {1}
+[eva:debug:interferences] utf8_names.c:37: Debug: 
+  inject threads interferences at this point
+[eva:debug:interferences] utf8_names.c:39: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    mutex:
+      read by job / "𐍅" f2 at utf8_names.c:38 <- f2
+      read by job / "𐍅" f2 at utf8_names.c:40 <- f2
+    queue: read by job / "𐍅" f2 at utf8_names.c:43 <- f2
+    a: read by job / "𐍅" f2 at utf8_names.c:23 <- g :: utf8_names.c:37 <- f2
+    b: write by job / "𐍅" f2 at utf8_names.c:37 <- f2
+    c: write by job / "𐍅" f2 at utf8_names.c:39 <- f2
+    "\"\360\220\215\205\" /2"[0..8]:
+      read by job / "𐍅" f2 at FRAMAC_SHARE/libc/string.c:212 <-
+        strcpy :: utf8_names.c:42 <- f2
+      read by job / "𐍅" f2 at FRAMAC_SHARE/libc/string.c:213 <-
+        strcpy :: utf8_names.c:42 <- f2
+    "\"\360\220\215\205\" /2"[9]:
+      read by job / "𐍅" f2 at FRAMAC_SHARE/libc/string.c:212 <-
+        strcpy :: utf8_names.c:42 <- f2
+[eva:debug:interferences] Debug: 
+  Interferences from thread job / "𐍅" f2
+    concurrent writes:
+      b = g(& a); utf8_names.c:37 <- f2
+      c = 2; utf8_names.c:39 <- f2
+    shared bases: {a, b, c}
+    interferences by location:
+      utf8_names.c:37:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {0; 1} 
+      utf8_names.c:39:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {2} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {0; 1} 
+      { mutex / "𐍅" }:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {2}
+[eva:shared-memory:values] 
+  job / "𐍅" f2 reads 
+  a ∈
+   {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+    (origin: Arithmetic {utf8_names.c:23}) }}
+   // utf8_names.c:23
+[eva:shared-memory:values] job / "𐍅" f1 reads  b ∈ {0}  // utf8_names.c:23
+[eva:shared-memory:values] <main> reads  c ∈ {0}  // utf8_names.c:59
+[eva:shared-memory:values] 
+  job / "𐍅" f1 writes 
+  a ∈
+   {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+    (origin: Arithmetic {utf8_names.c:23}) }}
+   // utf8_names.c:27
+[eva:shared-memory:values] 
+  job / "𐍅" f2 writes 
+  b ∈
+   {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+    (origin: Arithmetic {utf8_names.c:23}) }}
+   // utf8_names.c:37
+[eva:shared-memory:values] job / "𐍅" f1 writes  c ∈ {1}  // utf8_names.c:29
+[eva:shared-memory:values] job / "𐍅" f2 writes  c ∈ {2}  // utf8_names.c:39
+[eva:shared-memory:iteration] 
+  Concurrent precise var accesses have changed: before
+    \nothing
+  vs.
+    a; b; c
+[eva:shared-memory:values] 
+  Write summary for job / "𐍅" f1 (updated):
+  a ∈
+   {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+    (origin: Arithmetic {utf8_names.c:23}) }}
+  c ∈ {1}
+[eva:shared-memory:values] 
+  Write summary for job / "𐍅" f2 (updated):
+  b ∈
+   {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+    (origin: Arithmetic {utf8_names.c:23}) }}
+  c ∈ {2}
+[eva:thread] New context for job / "𐍅" f2, fun f2, parent <main>, args {0}
+[eva:debug:interferences] utf8_names.c:59: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    job2:
+      read by <main> at utf8_names.c:56 <- main
+      write by <main> at utf8_names.c:55 <- main
+    queue: read by <main> at utf8_names.c:60 <- main
+    c: read by <main> at utf8_names.c:59 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {a, b, c}
+    interferences by location:
+    interferences by mutexes:
+[eva:global-accesses] 
+  Globals accessed by thread:
+    mutex:
+      read by job / "𐍅" f1 at utf8_names.c:28 <- f1
+      read by job / "𐍅" f1 at utf8_names.c:30 <- f1
+    queue: read by job / "𐍅" f1 at utf8_names.c:33 <- f1
+    a: write by job / "𐍅" f1 at utf8_names.c:27 <- f1
+    b: read by job / "𐍅" f1 at utf8_names.c:23 <- g :: utf8_names.c:27 <- f1
+    c: write by job / "𐍅" f1 at utf8_names.c:29 <- f1
+    "\"\360\220\215\205\" /1"[0..8]:
+      read by job / "𐍅" f1 at FRAMAC_SHARE/libc/string.c:212 <-
+        strcpy :: utf8_names.c:32 <- f1
+      read by job / "𐍅" f1 at FRAMAC_SHARE/libc/string.c:213 <-
+        strcpy :: utf8_names.c:32 <- f1
+    "\"\360\220\215\205\" /1"[9]:
+      read by job / "𐍅" f1 at FRAMAC_SHARE/libc/string.c:212 <-
+        strcpy :: utf8_names.c:32 <- f1
+[eva:debug:interferences] Debug: 
+  Interferences from thread job / "𐍅" f1
+    concurrent writes:
+      a = g(& b); utf8_names.c:27 <- f1
+      c = 1; utf8_names.c:29 <- f1
+    shared bases: {a, b, c}
+    interferences by location:
+      utf8_names.c:27:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {0; 1; 2} 
+      utf8_names.c:29:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {1} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {0; 1; 2} 
+      { mutex / "𐍅" }:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    mutex:
+      read by job / "𐍅" f2 at utf8_names.c:38 <- f2
+      read by job / "𐍅" f2 at utf8_names.c:40 <- f2
+    queue: read by job / "𐍅" f2 at utf8_names.c:43 <- f2
+    a: read by job / "𐍅" f2 at utf8_names.c:23 <- g :: utf8_names.c:37 <- f2
+    b: write by job / "𐍅" f2 at utf8_names.c:37 <- f2
+    c: write by job / "𐍅" f2 at utf8_names.c:39 <- f2
+    "\"\360\220\215\205\" /2"[0..8]:
+      read by job / "𐍅" f2 at FRAMAC_SHARE/libc/string.c:212 <-
+        strcpy :: utf8_names.c:42 <- f2
+      read by job / "𐍅" f2 at FRAMAC_SHARE/libc/string.c:213 <-
+        strcpy :: utf8_names.c:42 <- f2
+    "\"\360\220\215\205\" /2"[9]:
+      read by job / "𐍅" f2 at FRAMAC_SHARE/libc/string.c:212 <-
+        strcpy :: utf8_names.c:42 <- f2
+[eva:debug:interferences] Debug: 
+  Interferences from thread job / "𐍅" f2
+    concurrent writes:
+      b = g(& a); utf8_names.c:37 <- f2
+      c = 2; utf8_names.c:39 <- f2
+    shared bases: {a, b, c}
+    interferences by location:
+      utf8_names.c:37:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {0; 1; 2} 
+      utf8_names.c:39:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {2} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {0; 1; 2} 
+      { mutex / "𐍅" }:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {2}
+[eva:shared-memory:values] 
+  job / "𐍅" f1 reads 
+  b ∈
+   {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+    (origin: Arithmetic {utf8_names.c:23}) }}
+   // utf8_names.c:23
+[eva:shared-memory:values] <main> reads  c ∈ {0; 1; 2}  // utf8_names.c:59
+[eva:shared-memory:values] 
+  Write summary for job / "𐍅" f1:
+  a ∈
+   {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+    (origin: Arithmetic {utf8_names.c:23}) }}
+  c ∈ {1}
+[eva:shared-memory:values] 
+  Write summary for job / "𐍅" f2:
+  b ∈
+   {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+    (origin: Arithmetic {utf8_names.c:23}) }}
+  c ∈ {2}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    job2:
+      read by <main> at utf8_names.c:56 <- main
+      write by <main> at utf8_names.c:55 <- main
+    queue: read by <main> at utf8_names.c:60 <- main
+    c: read by <main> at utf8_names.c:59 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {a, b, c}
+    interferences by location:
+    interferences by mutexes:
+[eva:global-accesses] 
+  Globals accessed by thread:
+    mutex:
+      read by job / "𐍅" f1 at utf8_names.c:28 <- f1
+      read by job / "𐍅" f1 at utf8_names.c:30 <- f1
+    queue: read by job / "𐍅" f1 at utf8_names.c:33 <- f1
+    a: write by job / "𐍅" f1 at utf8_names.c:27 <- f1
+    b: read by job / "𐍅" f1 at utf8_names.c:23 <- g :: utf8_names.c:27 <- f1
+    c: write by job / "𐍅" f1 at utf8_names.c:29 <- f1
+    "\"\360\220\215\205\" /1"[0..8]:
+      read by job / "𐍅" f1 at FRAMAC_SHARE/libc/string.c:212 <-
+        strcpy :: utf8_names.c:32 <- f1
+      read by job / "𐍅" f1 at FRAMAC_SHARE/libc/string.c:213 <-
+        strcpy :: utf8_names.c:32 <- f1
+    "\"\360\220\215\205\" /1"[9]:
+      read by job / "𐍅" f1 at FRAMAC_SHARE/libc/string.c:212 <-
+        strcpy :: utf8_names.c:32 <- f1
+[eva:debug:interferences] Debug: 
+  Interferences from thread job / "𐍅" f1
+    concurrent writes:
+      a = g(& b); utf8_names.c:27 <- f1
+      c = 1; utf8_names.c:29 <- f1
+    shared bases: {a, b, c}
+    interferences by location:
+      utf8_names.c:27:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {0; 1; 2} 
+      utf8_names.c:29:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {1} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {0; 1; 2} 
+      { mutex / "𐍅" }:
+        # cvalue:
+        a ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        b ∈
+         {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+          (origin: Arithmetic {utf8_names.c:23}) }}
+        c ∈ {1}
+[eva:shared-memory:values] 
+  Write summary for job / "𐍅" f1:
+  a ∈
+   {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+    (origin: Arithmetic {utf8_names.c:23}) }}
+  c ∈ {1}
+[eva:shared-memory:values] 
+  Write summary for job / "𐍅" f2:
+  b ∈
+   {{ garbled mix of &{"\"\360\220\215\205\" /0"}
+    (origin: Arithmetic {utf8_names.c:23}) }}
+  c ∈ {2}
+[eva:shared-memory:zone] Shared memory: a; b; c
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    a  unprotected
+    b  unprotected
+    c  write protected by mutex / "𐍅", read unprotected
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    c:
+      Read by <main>, Write by job / "𐍅" f2: unprotected
+      Read by <main>, Write by job / "𐍅" f1: unprotected
+    b: Read by job / "𐍅" f1, Write by job / "𐍅" f2: unprotected
+    a: Read by job / "𐍅" f2, Write by job / "𐍅" f1: unprotected
+[eva:shared-memory:mutex-details] 
+  Statements needing manual synchronisation
+  utf8_names.c:23 (for a; b)
+  utf8_names.c:59 (for c)
+[eva:data-races] 
+  Possible read/write data races:
+    c:
+      read by <main> at utf8_names.c:59, unprotected
+      write by job / "𐍅" f2 at utf8_names.c:39, protected by mutex / "𐍅"
+      write by job / "𐍅" f1 at utf8_names.c:29, protected by mutex / "𐍅"
+    b:
+      read by job / "𐍅" f1 at utf8_names.c:23, unprotected
+      write by job / "𐍅" f2 at utf8_names.c:37, unprotected
+    a:
+      read by job / "𐍅" f2 at utf8_names.c:23, unprotected
+      write by job / "𐍅" f1 at utf8_names.c:27, unprotected

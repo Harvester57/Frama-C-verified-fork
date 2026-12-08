@@ -1,0 +1,8 @@
+MACRO: EVA_PLUGINS eva,from,inout,scope,callgraph
+MACRO: EVA_TEST -eva @EVA_OPTIONS@ -out -input -deps
+
+PLUGIN: @EVA_PLUGINS@
+OPT: @EVA_TEST@
+
+# Late declaration to allow redefinition of EVA_OPTIONS in subsidiary test_config files
+MACRO: EVA_OPTIONS -machdep x86_32 -eva-msg-key=progress,-summary

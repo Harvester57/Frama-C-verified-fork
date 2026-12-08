@@ -1,0 +1,34 @@
+# frama-c -wp [...]
+[kernel] Parsing dangling.i (no preprocessing)
+[wp] Running WP plugin...
+[wp] [Valid] Goal main_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal main_terminates (Cfg) (Trivial)
+[wp] Warning: Missing RTE guards
+[wp] [Valid] Goal non_base_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal non_base_terminates (Cfg) (Trivial)
+[wp] dangling.i:27: Warning: Unsupported dangling non pointer
+[wp] 13 goals scheduled
+[wp] [Valid] typed_main_assert (Qed)
+[wp] [Valid] typed_main_assert_2 (Qed)
+[wp] [Valid] typed_main_assert_3 (Alt-Ergo) (Cached)
+[wp] [Valid] typed_main_assert_4 (Qed)
+[wp] [Valid] typed_main_assert_5 (Alt-Ergo) (Cached)
+[wp] [Valid] typed_main_assert_6 (Qed)
+[wp] [Valid] typed_main_assert_7 (Alt-Ergo) (Cached)
+[wp] [Unsuccess] typed_main_check (Alt-Ergo) (Cached) (Degenerated)
+[wp] [Unsuccess] typed_main_check_sanity_check_ko (Alt-Ergo) (Cached)
+[wp] [Valid] typed_non_base_assert (Alt-Ergo) (Cached)
+[wp] [Valid] typed_non_base_assert_2 (Qed)
+[wp] [Valid] typed_non_base_assert_3 (Alt-Ergo) (Cached)
+[wp] [Valid] typed_non_base_assert_4 (Qed)
+[wp] Proved goals:   15 / 17
+  Terminating:     2
+  Unreachable:     2
+  Qed:             6
+  Alt-Ergo:        5
+  Unsuccess:       2
+------------------------------------------------------------
+ Functions                 WP     Alt-Ergo  Total   Success
+  main                      6        3       11      81.8%
+  non_base                  4        2        6       100%
+------------------------------------------------------------

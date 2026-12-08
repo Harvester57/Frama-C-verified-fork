@@ -1,0 +1,505 @@
+[kernel] Parsing memset.c (with preprocessing)
+[kernel] memset.c:46: Warning: 
+  A.QUESTION: char * does not match int * (different integer types:
+  'char' and 'int')
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:initial-state] 
+  creating variable S_incomplete_type with imprecise size (type struct incomplete [2])
+[eva:unknown-size] memset.c:29: Warning: 
+  during initialization of variable 'incomplete_type', size of
+  type 'struct incomplete' cannot be computed
+  (abstract type 'struct incomplete')
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  &16[rbits 0 to 1799] ∈ [--..--]
+  t1[0..99] ∈ {0}
+  t2[0..99] ∈ {0}
+  t3[0..99] ∈ {0}
+  t4[0..99] ∈ {0}
+  t5[0..99] ∈ {0}
+  t6[0..99] ∈ {0}
+  t7[0..99] ∈ {0}
+  t8[0..99] ∈ {0}
+  t9[0..99] ∈ {0}
+  t10[0..99] ∈ {0}
+  t11[0..99] ∈ {0}
+  t12[0..99] ∈ {0}
+  ts[0..4] ∈ {0}
+  incomplete_type ∈ {{ NULL ; (struct incomplete *)&S_incomplete_type }}
+  vol ∈ [--..--]
+  S_incomplete_type[bits 0 to ..] ∈ [--..--] or UNINITIALIZED
+[eva:progress] 
+  computing for function test <- main.
+  Called from memset.c:113.
+[eva:progress] memset.c:33: Call to builtin memset
+[eva:progress] memset.c:33: 
+  function memset: precondition 'valid_s' got status valid.
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/string.h:167: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function memset
+[eva:alarm] memset.c:34: Warning: 
+  pointer downcast. assert (unsigned int)(&(t2[0])) ≤ 2147483647;
+[eva:garbled-mix:write] memset.c:34: 
+  Assigning imprecise value to s because of arithmetic operation on addresses.
+[eva:progress] memset.c:34: Call to builtin memset
+[eva:alarm] memset.c:34: Warning: 
+  function memset: precondition 'valid_s' got status unknown.
+[eva:progress] memset.c:35: Call to builtin memset
+[eva:alarm] memset.c:35: Warning: 
+  function memset: precondition 'valid_s' got status unknown.
+[eva:imprecision] memset.c:35: 
+  Call to builtin precise_memset(({{ (void *)&t3[10] }},{17},{{ (size_t)&t1 }})) failed; size is imprecise
+[eva:progress] memset.c:38: Call to builtin memset
+[eva:alarm] memset.c:38: Warning: 
+  function memset: precondition 'valid_s' got status invalid.
+[eva:alarm] memset.c:41: Warning: 
+  pointer downcast. assert (unsigned int)(&(t1[0])) ≤ 2147483647;
+[eva:progress] memset.c:41: Call to builtin memset
+[eva:progress] memset.c:41: 
+  function memset: precondition 'valid_s' got status valid.
+[eva:imprecision] memset.c:41: 
+  Call to builtin precise_memset(({{ (void *)&t5 }},{{ (int)&t1 }},{400})) failed; value to write is imprecise
+[eva:garbled-mix:write] memset.c:41: 
+  Builtin memset: assigning imprecise value to t5[0]
+  because of misaligned read of addresses.
+[eva:progress] memset.c:44: Call to builtin memset
+[eva:progress] memset.c:44: 
+  function memset: precondition 'valid_s' got status valid.
+[eva:imprecision] memset.c:44: 
+  Call to builtin precise_memset(({{ (void *)&t6[10] ; (void *)&t7 }},{34},
+                                  {16})) failed; destination is not exact
+[eva:progress] memset.c:47: Call to builtin memset
+[eva:alarm] memset.c:47: Warning: 
+  function memset: precondition 'valid_s' got status unknown.
+[eva:partition] memset.c:50: starting to merge loop iterations
+[eva:progress] memset.c:54: Call to builtin memset
+[eva:alarm] memset.c:54: Warning: 
+  function memset: precondition 'valid_s' got status unknown.
+[eva:imprecision] memset.c:54: 
+  Call to builtin precise_memset(({{ &t9 + [80..--],0%4 }},{2302},{4})) failed; destination is not exact
+[eva:progress] memset.c:58: Call to builtin memset
+[eva:progress] memset.c:58: 
+  function memset: precondition 'valid_s' got status valid.
+[eva:imprecision] memset.c:58: 
+  Call to builtin precise_memset(({{ (void *)&t10[4] }},{136},{12; 36})) failed; size is imprecise
+[eva:progress] memset.c:65: Call to builtin memset
+[eva:progress] memset.c:65: 
+  function memset: precondition 'valid_s' got status valid.
+[eva:imprecision] memset.c:65: 
+  Call to builtin precise_memset(({{ (void *)&t11{[2], [3]} }},{153},{8; 16})) failed; size is imprecise
+[eva:progress] memset.c:68: Call to builtin memset
+[eva:progress] memset.c:68: 
+  function memset: precondition 'valid_s' got status valid.
+[eva:alarm] memset.c:71: Warning: assertion 'Assume' got status unknown.
+[eva:progress] memset.c:72: Call to builtin memset
+[eva:progress] memset.c:72: 
+  function memset: precondition 'valid_s' got status valid.
+[eva:imprecision] memset.c:72: 
+  Call to builtin precise_memset(({{ &t12 + [0..384],0%32 }},{1},{4})) failed; destination is not exact
+[eva:progress] memset.c:74: Call to builtin memset
+[eva:progress] memset.c:74: 
+  function memset: precondition 'valid_s' got status valid.
+[eva:imprecision] memset.c:74: 
+  Call to builtin precise_memset(({{ (void *)&t1 }},{1},{0})) failed; size is negative or null
+[eva:progress] memset.c:75: Call to builtin memset
+[eva:alarm] memset.c:75: Warning: 
+  function memset: precondition 'valid_s' got status unknown.
+[eva:imprecision] memset.c:75: 
+  Call to builtin precise_memset(({{ NULL ; (void *)&S_incomplete_type }},
+                                  {65},{1})) failed; destination type and size differ
+[eva:progress] memset.c:77: Call to builtin memset
+[eva:progress] memset.c:77: 
+  function memset: precondition 'valid_s' got status valid.
+[eva:imprecision] memset.c:77: 
+  Call to builtin precise_memset(({16},{66},{2})) failed; destination has an unknown form
+[eva:progress] Recording results for test
+[from] Computing for function test
+[from] Done for function test
+[eva:progress] Done for function test
+[eva:progress] 
+  computing for function uninit <- main.
+  Called from memset.c:114.
+[eva:alarm] memset.c:85: Warning: 
+  accessing uninitialized left-value. assert \initialized(&x);
+[eva:alarm] memset.c:89: Warning: 
+  accessing uninitialized left-value. assert \initialized(&x);
+[eva:progress] memset.c:89: Call to builtin memset
+[eva:progress] memset.c:89: 
+  function memset: precondition 'valid_s' got status valid.
+[eva:progress] Recording results for uninit
+[from] Computing for function uninit
+[from] Done for function uninit
+[eva:progress] Done for function uninit
+[eva:progress] 
+  computing for function memset_weak_base <- main.
+  Called from memset.c:115.
+[eva:progress] memset.c:101: Call to builtin malloc
+[eva:malloc:new] memset.c:101: 
+  allocating weak variable __malloc_w_memset_weak_base_l101
+[eva:progress] memset.c:106: Call to builtin memset
+[eva:progress] memset.c:106: 
+  function memset: precondition 'valid_s' got status valid.
+[eva:imprecision] memset.c:106: 
+  Call to builtin precise_memset(({{ (void *)&__malloc_w_memset_weak_base_l101 }},
+                                  {0},{12})) failed; destination is not exact
+[eva:alarm] memset.c:107: Warning: 
+  accessing uninitialized left-value. assert \initialized(&s->ptr);
+[eva:progress] Recording results for memset_weak_base
+[from] Computing for function memset_weak_base
+[from] Done for function memset_weak_base
+[eva:progress] Done for function memset_weak_base
+[eva:locals-escaping] memset.c:115: Warning: 
+  locals {x} escaping the scope of memset_weak_base through __malloc_w_memset_weak_base_l101
+[eva:progress] Recording results for main
+[from] Computing for function main
+[from] Done for function main
+[eva:progress] Done for function main
+[eva] memset.c:85: assertion 'Eva,initialization' got final status invalid.
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function memset_weak_base:
+  __fc_heap_status ∈ [--..--]
+  errno ∈ [--..--]
+  x ∈ {42} or UNINITIALIZED
+  s ∈ {{ &__malloc_w_memset_weak_base_l101[0] }}
+  q ∈ {{ NULL ; &x }}
+  __malloc_w_memset_weak_base_l101[0].i ∈ {0; 421} or UNINITIALIZED
+                                  [0].c ∈ {0; 1} or UNINITIALIZED
+                                  [0].[bits 40 to 63] ∈ {0} or UNINITIALIZED
+                                  [0].ptr ∈ {{ NULL ; &x }} or UNINITIALIZED
+[eva:final-states] Values at end of function test:
+  &16[rbits 0 to 15] ∈ {66} repeated %8 
+     [rbits 16 to 1799] ∈ [--..--]
+  t1[0..99] ∈ {286331153}
+  t2[0..99] ∈ {303174162}
+  t3[0..9] ∈ {0}
+    [10..99]# ∈ {0; 17} repeated %8 
+  t4[0..99] ∈ {0}
+  t5[0..99] ∈
+    {{ garbled mix of &{t1} (origin: Misaligned read {memset.c:41}) }}
+  t6[0..9] ∈ {0}
+    [10..13]# ∈ {0; 34} repeated %8 
+    [14..99] ∈ {0}
+  t7[0..3]# ∈ {0; 34} repeated %8 
+    [4..99] ∈ {0}
+  t8[0..3] ∈ {572662306}
+    [4..99] ∈ {0}
+  t9[0..19] ∈ {0}
+    [20..99]# ∈ {0; 254} repeated %8 
+  t10[0..3] ∈ {0}
+     [4..6]# ∈ {136} repeated %8 
+     [7..12]# ∈ {0; 136} repeated %8 
+     [13..99] ∈ {0}
+  t11[0..1] ∈ {0}
+     [2]# ∈ {0; 153} repeated %8 
+     [3]# ∈ {153} repeated %8 
+     [4..6]# ∈ {0; 153} repeated %8 
+     [7..99] ∈ {0}
+  t12[0]# ∈ {0; 1} repeated %8 
+     [1..7] ∈ {0}
+     [8]# ∈ {0; 1} repeated %8 
+     [9..15] ∈ {0}
+     [16]# ∈ {0; 1} repeated %8 
+     [17..23] ∈ {0}
+     [24]# ∈ {0; 1} repeated %8 
+     [25..31] ∈ {0}
+     [32]# ∈ {0; 1} repeated %8 
+     [33..39] ∈ {0}
+     [40]# ∈ {0; 1} repeated %8 
+     [41..47] ∈ {0}
+     [48]# ∈ {0; 1} repeated %8 
+     [49..55] ∈ {0}
+     [56]# ∈ {0; 1} repeated %8 
+     [57..63] ∈ {0}
+     [64]# ∈ {0; 1} repeated %8 
+     [65..71] ∈ {0}
+     [72]# ∈ {0; 1} repeated %8 
+     [73..79] ∈ {0}
+     [80]# ∈ {0; 1} repeated %8 
+     [81..87] ∈ {0}
+     [88]# ∈ {0; 1} repeated %8 
+     [89..95] ∈ {0}
+     [96]# ∈ {0; 1} repeated %8 
+     [97..99] ∈ {0}
+  ts[0].f1 ∈ {-2; 0}
+    [0].[bits 8 to 15] ∈ {0; 254}
+    [0].f2 ∈ {-258; 0}
+    [0]{.f3; .f4[0..2]} ∈ {-16843010; 0}
+    [1].f1 ∈ {-2; 0}
+    [1].[bits 8 to 15] ∈ {0; 254}
+    [1].f2 ∈ {-258; 0}
+    [1]{.f3; .f4[0..2]} ∈ {-16843010; 0}
+    [2].f1 ∈ {-2; 0}
+    [2].[bits 8 to 15] ∈ {0; 254}
+    [2].f2 ∈ {-258; 0}
+    [2]{.f3; .f4[0..2]} ∈ {-16843010; 0}
+    [3].f1 ∈ {-2; 0}
+    [3].[bits 8 to 15] ∈ {0; 254}
+    [3].f2 ∈ {-258; 0}
+    [3]{.f3; .f4[0..2]} ∈ {-16843010; 0}
+    [4].f1 ∈ {-2; 0}
+    [4].[bits 8 to 15] ∈ {0; 254}
+    [4].f2 ∈ {-258; 0}
+    [4]{.f3; .f4[0..2]} ∈ {-16843010; 0}
+  dst ∈ {{ (void *)&t1 }}
+  p ∈ {{ &t11{[2], [3]} }}
+  s ∈ {12; 36}
+  s1 ∈ {8; 16}
+  k ∈ [0..12]
+  absolute_valid_range ∈ {16}
+  S_incomplete_type[bits 0 to 7] ∈ {65}
+                   [bits 8 to ..] ∈ [--..--] or UNINITIALIZED
+[eva:final-states] Values at end of function uninit:
+  x ∈ {{ (void *)&a }}
+  a ∈ {0}
+[eva:final-states] Values at end of function main:
+  &16[rbits 0 to 15] ∈ {66} repeated %8 
+     [rbits 16 to 1799] ∈ [--..--]
+  __fc_heap_status ∈ [--..--]
+  errno ∈ [--..--]
+  t1[0..99] ∈ {286331153}
+  t2[0..99] ∈ {303174162}
+  t3[0..9] ∈ {0}
+    [10..99]# ∈ {0; 17} repeated %8 
+  t4[0..99] ∈ {0}
+  t5[0..99] ∈
+    {{ garbled mix of &{t1} (origin: Misaligned read {memset.c:41}) }}
+  t6[0..9] ∈ {0}
+    [10..13]# ∈ {0; 34} repeated %8 
+    [14..99] ∈ {0}
+  t7[0..3]# ∈ {0; 34} repeated %8 
+    [4..99] ∈ {0}
+  t8[0..3] ∈ {572662306}
+    [4..99] ∈ {0}
+  t9[0..19] ∈ {0}
+    [20..99]# ∈ {0; 254} repeated %8 
+  t10[0..3] ∈ {0}
+     [4..6]# ∈ {136} repeated %8 
+     [7..12]# ∈ {0; 136} repeated %8 
+     [13..99] ∈ {0}
+  t11[0..1] ∈ {0}
+     [2]# ∈ {0; 153} repeated %8 
+     [3]# ∈ {153} repeated %8 
+     [4..6]# ∈ {0; 153} repeated %8 
+     [7..99] ∈ {0}
+  t12[0]# ∈ {0; 1} repeated %8 
+     [1..7] ∈ {0}
+     [8]# ∈ {0; 1} repeated %8 
+     [9..15] ∈ {0}
+     [16]# ∈ {0; 1} repeated %8 
+     [17..23] ∈ {0}
+     [24]# ∈ {0; 1} repeated %8 
+     [25..31] ∈ {0}
+     [32]# ∈ {0; 1} repeated %8 
+     [33..39] ∈ {0}
+     [40]# ∈ {0; 1} repeated %8 
+     [41..47] ∈ {0}
+     [48]# ∈ {0; 1} repeated %8 
+     [49..55] ∈ {0}
+     [56]# ∈ {0; 1} repeated %8 
+     [57..63] ∈ {0}
+     [64]# ∈ {0; 1} repeated %8 
+     [65..71] ∈ {0}
+     [72]# ∈ {0; 1} repeated %8 
+     [73..79] ∈ {0}
+     [80]# ∈ {0; 1} repeated %8 
+     [81..87] ∈ {0}
+     [88]# ∈ {0; 1} repeated %8 
+     [89..95] ∈ {0}
+     [96]# ∈ {0; 1} repeated %8 
+     [97..99] ∈ {0}
+  ts[0].f1 ∈ {-2; 0}
+    [0].[bits 8 to 15] ∈ {0; 254}
+    [0].f2 ∈ {-258; 0}
+    [0]{.f3; .f4[0..2]} ∈ {-16843010; 0}
+    [1].f1 ∈ {-2; 0}
+    [1].[bits 8 to 15] ∈ {0; 254}
+    [1].f2 ∈ {-258; 0}
+    [1]{.f3; .f4[0..2]} ∈ {-16843010; 0}
+    [2].f1 ∈ {-2; 0}
+    [2].[bits 8 to 15] ∈ {0; 254}
+    [2].f2 ∈ {-258; 0}
+    [2]{.f3; .f4[0..2]} ∈ {-16843010; 0}
+    [3].f1 ∈ {-2; 0}
+    [3].[bits 8 to 15] ∈ {0; 254}
+    [3].f2 ∈ {-258; 0}
+    [3]{.f3; .f4[0..2]} ∈ {-16843010; 0}
+    [4].f1 ∈ {-2; 0}
+    [4].[bits 8 to 15] ∈ {0; 254}
+    [4].f2 ∈ {-258; 0}
+    [4]{.f3; .f4[0..2]} ∈ {-16843010; 0}
+  S_incomplete_type[bits 0 to 7] ∈ {65}
+                   [bits 8 to ..] ∈ [--..--] or UNINITIALIZED
+  __malloc_w_memset_weak_base_l101[0].i ∈ {0; 421} or UNINITIALIZED
+                                  [0].c ∈ {0; 1} or UNINITIALIZED
+                                  [0].[bits 40 to 63] ∈ {0} or UNINITIALIZED
+                                  [0].ptr ∈
+                                  {0} or UNINITIALIZED or ESCAPINGADDR
+[from] ====== DISPLAYING CALLWISE DEPENDENCIES ======
+[from] call to malloc at memset.c:101 (by memset_weak_base):
+  __fc_heap_status FROM __fc_heap_status; size (and SELF)
+  errno FROM __fc_heap_status; size
+  \result FROM __fc_heap_status; size
+[from] call to memset at memset.c:106 (by memset_weak_base):
+  __malloc_w_memset_weak_base_l101[0] FROM c (and SELF)
+  \result FROM s
+[from] call to memset at memset.c:33 (by test):
+  t1[0..99] FROM c
+  \result FROM s
+[from] call to memset at memset.c:34 (by test):
+  t2[0..99] FROM c
+  \result FROM s
+[from] call to memset at memset.c:35 (by test):
+  t3[10..99] FROM c (and SELF)
+  \result FROM s
+[from] call to memset at memset.c:38 (by test):
+  t4[1..99] FROM c
+  \result FROM s
+[from] call to memset at memset.c:41 (by test):
+  t5[0..99] FROM c
+  \result FROM s
+[from] call to memset at memset.c:44 (by test):
+  t6[10..13] FROM c (and SELF)
+  t7[0..3] FROM c (and SELF)
+  \result FROM s
+[from] call to memset at memset.c:47 (by test):
+  t8[0..3] FROM c
+  \result FROM s
+[from] call to memset at memset.c:54 (by test):
+  t9[20..99] FROM c (and SELF)
+  \result FROM s
+[from] call to memset at memset.c:58 (by test):
+  t10[4..6] FROM c
+     [7..12] FROM c (and SELF)
+  \result FROM s
+[from] call to memset at memset.c:65 (by test):
+  t11{[2]; [4..6]} FROM c (and SELF)
+     [3] FROM c
+  \result FROM s
+[from] call to memset at memset.c:68 (by test):
+  ts[0..4] FROM c
+  \result FROM s
+[from] call to memset at memset.c:72 (by test):
+  t12{[0]; [8]; [16]; [24]; [32]; [40]; [48]; [56]; [64]; [72]; [80]; [88];
+      [96]}
+     FROM c (and SELF)
+  \result FROM s
+[from] call to memset at memset.c:74 (by test):
+  \result FROM s
+[from] call to memset at memset.c:75 (by test):
+  S_incomplete_type[bits 0 to 7] FROM c
+  \result FROM s
+[from] call to memset at memset.c:77 (by test):
+  &16[0..1] FROM c
+  \result FROM s
+[from] call to memset at memset.c:89 (by uninit):
+  a FROM c
+  \result FROM s
+[from] call to test at memset.c:113 (by main):
+  &16[0..1] FROM \nothing
+  t1[0..99] FROM \nothing
+  t2[0..99] FROM \nothing
+  t3[10..99] FROM \nothing (and SELF)
+  t4[1..99] FROM vol (and SELF)
+  t5[0..99] FROM \nothing
+  t6[10..13] FROM \nothing (and SELF)
+  t7[0..3] FROM \nothing (and SELF)
+  t8[0..3] FROM \nothing
+  t9[20..99] FROM \nothing (and SELF)
+  t10[4..6] FROM \nothing
+     [7..12] FROM \nothing (and SELF)
+  t11{[2]; [4..6]} FROM \nothing (and SELF)
+     [3] FROM \nothing
+  t12{[0]; [8]; [16]; [24]; [32]; [40]; [48]; [56]; [64]; [72]; [80]; [88];
+      [96]}
+     FROM \nothing (and SELF)
+  ts[0..4] FROM vol (and SELF)
+  S_incomplete_type[bits 0 to 7] FROM \nothing
+[from] call to uninit at memset.c:114 (by main):
+  NO EFFECTS
+[from] call to memset_weak_base at memset.c:115 (by main):
+  __fc_heap_status FROM __fc_heap_status (and SELF)
+  errno FROM __fc_heap_status
+  __malloc_w_memset_weak_base_l101[0] FROM __fc_heap_status (and SELF)
+[from] entry point:
+  &16[0..1] FROM \nothing
+  __fc_heap_status FROM __fc_heap_status (and SELF)
+  errno FROM __fc_heap_status
+  t1[0..99] FROM \nothing
+  t2[0..99] FROM \nothing
+  t3[10..99] FROM \nothing (and SELF)
+  t4[1..99] FROM vol (and SELF)
+  t5[0..99] FROM \nothing
+  t6[10..13] FROM \nothing (and SELF)
+  t7[0..3] FROM \nothing (and SELF)
+  t8[0..3] FROM \nothing
+  t9[20..99] FROM \nothing (and SELF)
+  t10[4..6] FROM \nothing
+     [7..12] FROM \nothing (and SELF)
+  t11{[2]; [4..6]} FROM \nothing (and SELF)
+     [3] FROM \nothing
+  t12{[0]; [8]; [16]; [24]; [32]; [40]; [48]; [56]; [64]; [72]; [80]; [88];
+      [96]}
+     FROM \nothing (and SELF)
+  ts[0..4] FROM vol (and SELF)
+  S_incomplete_type[bits 0 to 7] FROM \nothing
+  __malloc_w_memset_weak_base_l101[0] FROM __fc_heap_status (and SELF)
+[from] ====== END OF CALLWISE DEPENDENCIES ======
+[inout] Out (internal) for function memset_weak_base:
+    __fc_heap_status; errno; x; s; q; __malloc_w_memset_weak_base_l101[0]
+[inout] Inputs for function memset_weak_base:
+    __fc_heap_status; __malloc_w_memset_weak_base_l101[0].ptr
+[inout] InOut (internal) for function memset_weak_base:
+  Operational inputs:
+    __fc_heap_status; __malloc_w_memset_weak_base_l101[0].ptr
+  Operational inputs on termination:
+    __fc_heap_status; __malloc_w_memset_weak_base_l101[0].ptr
+  Sure outputs:
+    errno; s; q
+[inout] Out (internal) for function test:
+    &16[0..1]; t1[0..99]; t2[0..99]; t3[10..99]; t4[1..99]; t5[0..99];
+    t6[10..13]; t7[0..3]; t8[0..3]; t9[20..99]; t10[4..12]; t11[2..6];
+    t12{[0]; [8]; [16]; [24]; [32]; [40]; [48]; [56]; [64]; [72]; [80]; [88];
+        [96]}; ts[0..4]; dst; p; tmp_0; s; s1; k; absolute_valid_range;
+    S_incomplete_type[bits 0 to 7]
+[inout] Inputs for function test:
+    incomplete_type; vol
+[inout] InOut (internal) for function test:
+  Operational inputs:
+    incomplete_type; vol
+  Operational inputs on termination:
+    incomplete_type; vol
+  Sure outputs:
+    &16[0..1]; t1[0..99]; t2[0..99]; t5[0..99]; t8[0..3]; t10[4..6]; t11[3];
+    dst; p; tmp_0; s; s1; k; absolute_valid_range;
+    S_incomplete_type[bits 0 to 7]
+[inout] Out (internal) for function uninit:
+    x; a
+[inout] Inputs for function uninit:
+    vol
+[inout] InOut (internal) for function uninit:
+  Operational inputs:
+    vol; x
+  Operational inputs on termination:
+    vol; x
+  Sure outputs:
+    a
+[inout] Out (internal) for function main:
+    &16[0..1]; __fc_heap_status; errno; t1[0..99]; t2[0..99]; t3[10..99];
+    t4[1..99]; t5[0..99]; t6[10..13]; t7[0..3]; t8[0..3]; t9[20..99];
+    t10[4..12]; t11[2..6];
+    t12{[0]; [8]; [16]; [24]; [32]; [40]; [48]; [56]; [64]; [72]; [80]; [88];
+        [96]}; ts[0..4]; S_incomplete_type[bits 0 to 7];
+    __malloc_w_memset_weak_base_l101[0]
+[inout] Inputs for function main:
+    __fc_heap_status; incomplete_type; vol;
+    __malloc_w_memset_weak_base_l101[0].ptr
+[inout] InOut (internal) for function main:
+  Operational inputs:
+    __fc_heap_status; incomplete_type; vol;
+    __malloc_w_memset_weak_base_l101[0].ptr
+  Operational inputs on termination:
+    __fc_heap_status; incomplete_type; vol;
+    __malloc_w_memset_weak_base_l101[0].ptr
+  Sure outputs:
+    &16[0..1]; errno; t1[0..99]; t2[0..99]; t5[0..99]; t8[0..3]; t10[4..6];
+    t11[3]; S_incomplete_type[bits 0 to 7]

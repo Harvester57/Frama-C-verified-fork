@@ -1,0 +1,111 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing simple.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[eva:mutex] simple.c:44: Initializing mutex lock
+[eva:thread] simple.c:46: New thread: job1, fun f1, parent <main>, args {{ &b }}
+[eva:thread] simple.c:46: Start thread job1
+[eva:thread] simple.c:47: New thread: job2, fun f2, parent <main>, args {{ &a }}
+[eva:thread] simple.c:47: Start thread job2
+[eva:mutex] simple.c:49: Lock lock
+[eva:mutex] simple.c:51: Release lock
+[eva:global-accesses] 
+  Globals accessed by thread:
+    a: read by <main> at simple.c:50 <- main
+    b: read by <main> at simple.c:50 <- main
+    c: read by <main> at simple.c:50 <- main
+    v: read by <main> at simple.c:50 <- main
+    job1:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: simple.c:46 <- main
+    job2:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: simple.c:47 <- main
+    lock:
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: simple.c:49 <- main
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: simple.c:51 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread job1 starting at f1, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f1 for thread job1
+[eva:mutex] simple.c:22: Lock lock
+[eva] using specification for function g1
+[eva:mutex] simple.c:27: Release lock
+[eva:global-accesses] 
+  Globals accessed by thread:
+    a: write by job1 at simple.c:23 <- f1
+    b: write by job1 at simple.c:24 <- f1
+    c: write by job1 at simple.c:25 <- f1
+    e: write by job1 at simple.c:28 <- f1
+    v: write by job1 at simple.c:26 <- f1
+    lock:
+      read by job1 at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: simple.c:22 <- f1
+      read by job1 at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: simple.c:27 <- f1
+[eva:debug:interferences] Debug: 
+  Interferences from thread job1
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread job2 starting at f2, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f2 for thread job2
+[eva:mutex] simple.c:33: Lock lock
+[eva] using specification for function g2
+[eva:mutex] simple.c:38: Release lock
+[eva:global-accesses] 
+  Globals accessed by thread:
+    a: write by job2 at simple.c:35 <- f2
+    b: write by job2 at simple.c:34 <- f2
+    c: write by job2 at simple.c:36 <- f2
+    d: write by job2 at simple.c:39 <- f2
+    v: write by job2 at simple.c:37 <- f2
+    lock:
+      read by job2 at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: simple.c:33 <- f2
+      read by job2 at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: simple.c:38 <- f2
+[eva:debug:interferences] Debug: 
+  Interferences from thread job2
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:iteration] 
+  Concurrent imprecise accesses have changed: before
+    \nothing
+  vs.
+    a; b; c; v
+[eva] Warning: Analysis stopped after 1 iterations.
+  Remaining to do:
+  Thread <main>, fun main: potential shared vars changed
+  Thread job1, fun f1, parent <main>, args {{ &b }}: potential shared vars
+    changed
+  Thread job2, fun f2, parent <main>, args {{ &a }}: potential shared vars
+    changed
+[eva:shared-memory:zone] Shared memory: \nothing
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    none
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    none
+[eva:data-races] 
+  Possible read/write data races:
+    none

@@ -1,0 +1,43 @@
+[kernel] Parsing gcc-torture.c (with preprocessing)
+[kernel:typing:implicit-function-declaration] gcc-torture.c:11: Warning: 
+  Calling undeclared function abort. Old style K&R code?
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  
+[eva:progress] 
+  computing for function fnear <- main.
+  Called from gcc-torture.c:10.
+[eva:show] gcc-torture.c:4: 
+  Frama_C_domain_show_each:
+  x : # cvalue: {-1.}
+  y : # cvalue: {-1.}
+[eva:progress] Recording results for fnear
+[eva:progress] Done for function fnear
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function fnear:
+  t ∈ {0}
+[eva:final-states] Values at end of function main:
+  __retres ∈ {0}
+[from] Computing for function fnear
+[from] Done for function fnear
+[from] Computing for function main
+[from] Done for function main
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function fnear:
+  \result FROM x; y
+[from] Function main:
+  \result FROM \nothing
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function fnear:
+    t; tmp
+[inout] Inputs for function fnear:
+    \nothing
+[inout] Out (internal) for function main:
+    tmp; __retres
+[inout] Inputs for function main:
+    \nothing

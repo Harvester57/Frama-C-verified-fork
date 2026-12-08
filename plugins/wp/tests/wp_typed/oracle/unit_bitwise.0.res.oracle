@@ -1,0 +1,981 @@
+# frama-c -wp [...]
+[kernel] Parsing unit_bitwise.c (with preprocessing)
+[wp] Running WP plugin...
+[wp] [Valid] Goal band1_uchar_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal band1_uchar_terminates (Cfg) (Trivial)
+[wp] Warning: Missing RTE guards
+[wp] [Valid] Goal band1_uint_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal band1_uint_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal band1_ulong_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal band1_ulong_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal band1_ushort_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal band1_ushort_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal band_char_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal band_char_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal band_int_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal band_int_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal band_uchar_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal band_uchar_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal band_uint_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal band_uint_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal bnot_char_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal bnot_char_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal bnot_int_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal bnot_int_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal bnot_uchar_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal bnot_uchar_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal bnot_uint_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal bnot_uint_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal bor_char_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal bor_char_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal bor_int_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal bor_int_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal bor_uchar_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal bor_uchar_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal bor_uint_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal bor_uint_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal bxor_char_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal bxor_char_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal bxor_int_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal bxor_int_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal bxor_uchar_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal bxor_uchar_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal bxor_uint_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal bxor_uint_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal cast_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal cast_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal lshift_char_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal lshift_char_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal lshift_int_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal lshift_int_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal lshift_uchar_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal lshift_uchar_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal lshift_uint_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal lshift_uint_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal rshift_char_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal rshift_char_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal rshift_int_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal rshift_int_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal rshift_uchar_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal rshift_uchar_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal rshift_uint_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal rshift_uint_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal shift_negative_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal shift_negative_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal shift_zero_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal shift_zero_terminates (Cfg) (Trivial)
+------------------------------------------------------------
+  Global
+------------------------------------------------------------
+
+Goal Lemma 'band_sint8':
+Assume Lemmas: 'bor_sint8' 'bxor_sint8' 'bnot_sint8'
+Let x_1 = x land y. Assume { Have: is_sint8(x). Have: is_sint8(y). }
+Prove: to_sint8(x_1) = x_1.
+
+------------------------------------------------------------
+
+Goal Lemma 'band_uint8':
+Assume Lemmas: 'bor_uint8' 'blsr_sint8' 'band_sint8' 'bor_sint8' 'bxor_sint8'
+  'bnot_sint8'
+Let x_1 = x land y. Assume { Have: is_uint8(x). Have: is_uint8(y). }
+Prove: to_uint8(x_1) = x_1.
+
+------------------------------------------------------------
+
+Goal Lemma 'blsr_sint8':
+Assume Lemmas: 'band_sint8' 'bor_sint8' 'bxor_sint8' 'bnot_sint8'
+Let x_1 = lsr(x, y).
+Assume { Have: 0 <= y. Have: is_sint8(x). Have: is_sint8(y). }
+Prove: to_sint8(x_1) = x_1.
+
+------------------------------------------------------------
+
+Goal Lemma 'blsr_uint8':
+Assume Lemmas: 'band_uint8' 'bor_uint8' 'blsr_sint8' 'band_sint8' 'bor_sint8'
+  'bxor_sint8' 'bnot_sint8'
+Let x_1 = lsr(x, y).
+Assume { Have: 0 <= y. Have: is_uint8(x). Have: is_uint8(y). }
+Prove: to_uint8(x_1) = x_1.
+
+------------------------------------------------------------
+
+Goal Lemma 'bnot_sint8':
+Let x_1 = lnot(x). Assume { Have: is_sint8(x). }
+Prove: to_sint8(x_1) = x_1.
+
+------------------------------------------------------------
+
+Goal Lemma 'bor_sint8':
+Assume Lemmas: 'bxor_sint8' 'bnot_sint8'
+Let x_1 = x lor y. Assume { Have: is_sint8(x). Have: is_sint8(y). }
+Prove: to_sint8(x_1) = x_1.
+
+------------------------------------------------------------
+
+Goal Lemma 'bor_uint8':
+Assume Lemmas: 'blsr_sint8' 'band_sint8' 'bor_sint8' 'bxor_sint8'
+  'bnot_sint8'
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Lemma 'bxor_sint8':
+Assume Lemmas: 'bnot_sint8'
+Let x_1 = x lxor y. Assume { Have: is_sint8(x). Have: is_sint8(y). }
+Prove: to_sint8(x_1) = x_1.
+
+------------------------------------------------------------
+
+Goal Lemma 'land_abs':
+Assume Lemmas: 'land_com' 'land_assoc' 'blsr_uint8' 'band_uint8' 'bor_uint8'
+  'blsr_sint8' 'band_sint8' 'bor_sint8' 'bxor_sint8' 'bnot_sint8'
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Lemma 'land_assoc':
+Assume Lemmas: 'blsr_uint8' 'band_uint8' 'bor_uint8' 'blsr_sint8'
+  'band_sint8' 'bor_sint8' 'bxor_sint8' 'bnot_sint8'
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Lemma 'land_com':
+Assume Lemmas: 'land_assoc' 'blsr_uint8' 'band_uint8' 'bor_uint8'
+  'blsr_sint8' 'band_sint8' 'bor_sint8' 'bxor_sint8' 'bnot_sint8'
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Lemma 'land_stb':
+Assume Lemmas: 'land_abs' 'land_com' 'land_assoc' 'blsr_uint8' 'band_uint8'
+  'bor_uint8' 'blsr_sint8' 'band_sint8' 'bor_sint8' 'bxor_sint8' 'bnot_sint8'
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Check Lemma 'lor_3_ko':
+Assume Lemmas: 'lxor_com' 'lxor_assoc' 'lor_stb' 'lor_neu' 'lor_com'
+  'lor_assoc' 'land_stb' 'land_abs' 'land_com' 'land_assoc' 'blsr_uint8'
+  'band_uint8' 'bor_uint8' 'blsr_sint8' 'band_sint8' 'bor_sint8' 'bxor_sint8'
+  'bnot_sint8'
+Assume { Have: (6 land (1 lor y lor z)) = 6. }
+Prove: (6 land y) = 6.
+
+------------------------------------------------------------
+
+Goal Lemma 'lor_assoc':
+Assume Lemmas: 'land_stb' 'land_abs' 'land_com' 'land_assoc' 'blsr_uint8'
+  'band_uint8' 'bor_uint8' 'blsr_sint8' 'band_sint8' 'bor_sint8' 'bxor_sint8'
+  'bnot_sint8'
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Lemma 'lor_com':
+Assume Lemmas: 'lor_assoc' 'land_stb' 'land_abs' 'land_com' 'land_assoc'
+  'blsr_uint8' 'band_uint8' 'bor_uint8' 'blsr_sint8' 'band_sint8' 'bor_sint8'
+  'bxor_sint8' 'bnot_sint8'
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Lemma 'lor_neu':
+Assume Lemmas: 'lor_com' 'lor_assoc' 'land_stb' 'land_abs' 'land_com'
+  'land_assoc' 'blsr_uint8' 'band_uint8' 'bor_uint8' 'blsr_sint8'
+  'band_sint8' 'bor_sint8' 'bxor_sint8' 'bnot_sint8'
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Lemma 'lor_stb':
+Assume Lemmas: 'lor_neu' 'lor_com' 'lor_assoc' 'land_stb' 'land_abs'
+  'land_com' 'land_assoc' 'blsr_uint8' 'band_uint8' 'bor_uint8' 'blsr_sint8'
+  'band_sint8' 'bor_sint8' 'bxor_sint8' 'bnot_sint8'
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Check Lemma 'lsl_0_cmp_ko':
+Assume Lemmas: 'lxor_com' 'lxor_assoc' 'lor_stb' 'lor_neu' 'lor_com'
+  'lor_assoc' 'land_stb' 'land_abs' 'land_com' 'land_assoc' 'blsr_uint8'
+  'band_uint8' 'bor_uint8' 'blsr_sint8' 'band_sint8' 'bor_sint8' 'bxor_sint8'
+  'bnot_sint8'
+Assume { Have: 0 <= a. Have: a <= 1. }
+Prove: lsl(a, 1) <= a.
+
+------------------------------------------------------------
+
+Goal Check Lemma 'lsl_0_eq_ko':
+Assume Lemmas: 'lxor_com' 'lxor_assoc' 'lor_stb' 'lor_neu' 'lor_com'
+  'lor_assoc' 'land_stb' 'land_abs' 'land_com' 'land_assoc' 'blsr_uint8'
+  'band_uint8' 'bor_uint8' 'blsr_sint8' 'band_sint8' 'bor_sint8' 'bxor_sint8'
+  'bnot_sint8'
+Assume { Have: 0 <= a. Have: a <= 1. }
+Prove: lsl(a, 1) != a.
+
+------------------------------------------------------------
+
+Goal Check Lemma 'lsr_negative_ko':
+Assume Lemmas: 'lxor_com' 'lxor_assoc' 'lor_stb' 'lor_neu' 'lor_com'
+  'lor_assoc' 'land_stb' 'land_abs' 'land_com' 'land_assoc' 'blsr_uint8'
+  'band_uint8' 'bor_uint8' 'blsr_sint8' 'band_sint8' 'bor_sint8' 'bxor_sint8'
+  'bnot_sint8'
+Prove: false.
+
+------------------------------------------------------------
+
+Goal Lemma 'lxor_assoc':
+Assume Lemmas: 'lor_stb' 'lor_neu' 'lor_com' 'lor_assoc' 'land_stb'
+  'land_abs' 'land_com' 'land_assoc' 'blsr_uint8' 'band_uint8' 'bor_uint8'
+  'blsr_sint8' 'band_sint8' 'bor_sint8' 'bxor_sint8' 'bnot_sint8'
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Lemma 'lxor_com':
+Assume Lemmas: 'lxor_assoc' 'lor_stb' 'lor_neu' 'lor_com' 'lor_assoc'
+  'land_stb' 'land_abs' 'land_com' 'land_assoc' 'blsr_uint8' 'band_uint8'
+  'bor_uint8' 'blsr_sint8' 'band_sint8' 'bor_sint8' 'bxor_sint8' 'bnot_sint8'
+Prove: true.
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function band1_uchar
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", lines 114-118) in 'band1_uchar':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", lines 114-118) in 'band1_uchar':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 116):
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 117):
+Prove: true.
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function band1_uint
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", lines 49-53) in 'band1_uint':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", lines 49-53) in 'band1_uint':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 51):
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 52):
+Prove: true.
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function band1_ulong
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", lines 167-171) in 'band1_ulong':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", lines 167-171) in 'band1_ulong':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 169):
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 170):
+Prove: true.
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function band1_ushort
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", lines 162-166) in 'band1_ushort':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", lines 162-166) in 'band1_ushort':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 164):
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 165):
+Prove: true.
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function band_char
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 87) in 'band_char':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'band_char':
+Let x = a land b. Assume { Type: is_sint8(a) /\ is_sint8(b). }
+Prove: to_sint8(x) = x.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 87) in 'band_char':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function band_int
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", lines 18-22) in 'band_int':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'band_int':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", lines 18-22) in 'band_int':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 19):
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Assertion 'ko' ("unit_bitwise.c", line 20):
+Assume { Type: is_sint32(a). }
+Prove: (281 land a) <= 172.
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function band_uchar
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 122) in 'band_uchar':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'band_uchar':
+Let x = a land b. Assume { Type: is_uint8(a) /\ is_uint8(b). }
+Prove: to_uint8(x) = x.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 122) in 'band_uchar':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function band_uint
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 57) in 'band_uint':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'band_uint':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 57) in 'band_uint':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function bnot_char
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 99) in 'bnot_char':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'bnot_char':
+Let x = lnot(a). Assume { Type: is_sint8(a). }
+Prove: to_sint8(x) = x.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 99) in 'bnot_char':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function bnot_int
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 34) in 'bnot_int':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'bnot_int':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 34) in 'bnot_int':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function bnot_uchar
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 136) in 'bnot_uchar':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'bnot_uchar':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Post-condition 'ko' in 'bnot_uchar':
+Let x = lnot(a). Assume { Type: is_uint8(a). }
+Prove: to_uint8(x) = x.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 136) in 'bnot_uchar':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function bnot_uint
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 71) in 'bnot_uint':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'bnot_uint':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Post-condition 'ko' in 'bnot_uint':
+Let x = lnot(a). Assume { Type: is_uint32(a). }
+Prove: to_uint32(x) = x.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 71) in 'bnot_uint':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function bor_char
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 91) in 'bor_char':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'bor_char':
+Let x = a lor b. Assume { Type: is_sint8(a) /\ is_sint8(b). }
+Prove: to_sint8(x) = x.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 91) in 'bor_char':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function bor_int
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 26) in 'bor_int':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'bor_int':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 26) in 'bor_int':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function bor_uchar
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 126) in 'bor_uchar':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'bor_uchar':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 126) in 'bor_uchar':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function bor_uint
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 61) in 'bor_uint':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'bor_uint':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 61) in 'bor_uint':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function bxor_char
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 95) in 'bxor_char':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'bxor_char':
+Let x = a lxor b. Assume { Type: is_sint8(a) /\ is_sint8(b). }
+Prove: to_sint8(x) = x.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 95) in 'bxor_char':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function bxor_int
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 30) in 'bxor_int':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'bxor_int':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 30) in 'bxor_int':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function bxor_uchar
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 131) in 'bxor_uchar':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'bxor_uchar':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'bxor_uchar':
+Let x = a lxor b. Assume { Type: is_uint8(a) /\ is_uint8(b). }
+Prove: to_uint8(x) = x.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 131) in 'bxor_uchar':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function bxor_uint
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 66) in 'bxor_uint':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'bxor_uint':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'bxor_uint':
+Let x = a lxor b. Assume { Type: is_uint32(a) /\ is_uint32(b). }
+Prove: to_uint32(x) = x.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 66) in 'bxor_uint':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function cast
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", lines 175-189) in 'cast':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'cast':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", lines 175-189) in 'cast':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 176):
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 177):
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 178):
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 180):
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 181):
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 182):
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Assertion 'ok' ("unit_bitwise.c", line 184):
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Assertion 'ko' ("unit_bitwise.c", line 186):
+Let x = to_sint8(c). Assume { Type: is_uint8(c). }
+Prove: to_uint32(x) = x.
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function lshift_char
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 103) in 'lshift_char':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'lshift_char':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 103) in 'lshift_char':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function lshift_int
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 38) in 'lshift_int':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'lshift_int':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 38) in 'lshift_int':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function lshift_uchar
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 140) in 'lshift_uchar':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'lshift_uchar':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 140) in 'lshift_uchar':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function lshift_uint
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 75) in 'lshift_uint':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'lshift_uint':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 75) in 'lshift_uint':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function rshift_char
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 107) in 'rshift_char':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'rshift_char':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 107) in 'rshift_char':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function rshift_int
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 42) in 'rshift_int':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'rshift_int':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 42) in 'rshift_int':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function rshift_uchar
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 144) in 'rshift_uchar':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'rshift_uchar':
+Let x = lsr(a, n). Assume { Type: is_uint8(a) /\ is_uint8(n). }
+Prove: to_uint8(x) = x.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 144) in 'rshift_uchar':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function rshift_uint
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 79) in 'rshift_uint':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ok' in 'rshift_uint':
+Prove: true.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 79) in 'rshift_uint':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function shift_negative
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 206) in 'shift_negative':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ko' in 'shift_negative':
+Assume {
+  Type: is_sint32(a) /\ is_sint32(lsr(a, 1)).
+  (* Pre-condition *)
+  Have: ((-3) <= a) /\ (a <= (-2)).
+}
+Prove: (-2) <= a.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 206) in 'shift_negative':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Assigns nothing in 'shift_negative':
+Effect at line 206
+Prove: true.
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function shift_zero
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "unit_bitwise.c", line 198) in 'shift_zero':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'ko' in 'shift_zero':
+Assume {
+  Type: is_uint32(a) /\ is_uint32(lsr(a, 1)).
+  (* Pre-condition *)
+  Have: 0 < a.
+}
+Prove: 2 <= a.
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "unit_bitwise.c", line 198) in 'shift_zero':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------

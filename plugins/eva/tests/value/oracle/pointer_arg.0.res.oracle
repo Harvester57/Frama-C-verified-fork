@@ -1,0 +1,53 @@
+[kernel] Parsing pointer_arg.i (no preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  v ∈ [--..--]
+[eva:alarm] pointer_arg.i:10: Warning: 
+  out of bounds write. assert \valid(arg + 0);
+[eva:alarm] pointer_arg.i:11: Warning: 
+  out of bounds write. assert \valid(arg + 1);
+[eva:alarm] pointer_arg.i:12: Warning: 
+  out of bounds write. assert \valid(arg + 2);
+[eva] pointer_arg.i:12: Warning: 
+  all target addresses were invalid. This path is assumed to be dead.
+[eva:alarm] pointer_arg.i:13: Warning: 
+  out of bounds write. assert \valid(arg + 1000);
+[eva] pointer_arg.i:13: Warning: 
+  all target addresses were invalid. This path is assumed to be dead.
+[eva:alarm] pointer_arg.i:14: Warning: 
+  out of bounds write. assert \valid(arg + argc);
+[eva:alarm] pointer_arg.i:17: Warning: 
+  out of bounds write. assert \valid(argv + 1);
+[eva:alarm] pointer_arg.i:21: Warning: 
+  out of bounds read. assert \valid_read(argv + 0);
+[eva:alarm] pointer_arg.i:21: Warning: 
+  out of bounds write. assert \valid(*(argv + 0) + 0);
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] pointer_arg.i:12: assertion 'Eva,mem_access' got final status invalid.
+[eva] pointer_arg.i:13: assertion 'Eva,mem_access' got final status invalid.
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function main:
+  __retres ∈ {0}
+  S_argv[0] ∈ {{ &S_0_S_argv[0] }}
+        [1] ∈ {{ NULL ; "5069" ; &S_1_S_argv[0] }}
+  S_0_S_argv[0] ∈ {48}
+            [1] ∈ [--..--]
+  S_arg[0] ∈ {0; 4}
+       [1] ∈ {1; 4}
+[from] Computing for function main
+[from] Done for function main
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function main:
+  S_argv[0..1] FROM v; argv (and SELF)
+  S_0_S_argv[0] FROM v; argv; S_argv[0]
+  S_arg[0..1] FROM arg; argc
+  \result FROM \nothing
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function main:
+    __retres; S_argv[0..1]; S_0_S_argv[0]; S_arg[0..1]
+[inout] Inputs for function main:
+    v; S_argv[0]

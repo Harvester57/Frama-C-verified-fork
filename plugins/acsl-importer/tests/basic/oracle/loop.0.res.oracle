@@ -1,0 +1,256 @@
+[kernel] Parsing loop.i (no preprocessing)
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop conditions in file: loop ...
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #1 of function "while1".
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #2 of function "sum".
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #2 of function "job".
+[acsl-import] Loop condition of loop #3 of function "job" was not unrolled since there is a loop annotation.
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #4 of function "job".
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #5 of function "job".
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #6 of function "job".
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #7 of function "job".
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #8 of function "job".
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #9 of function "job".
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #10 of function "job".
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #11 of function "job".
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #12 of function "job".
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #13 of function "job".
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #14 of function "job".
+[acsl-import:trace-transformations] Debug: 
+  Unrolling loop condition of loop #15 of function "job".
+[acsl-import:trace-job] Debug: Start ACSL_importer plugin...
+[acsl-import] Debug: Importing...
+[acsl-import:trace-inputs] Debug: Looking for file: ./loop.acsl
+[acsl-import:trace-actions] Debug: Set current module to "loop"
+[acsl-import:trace-actions] Debug: Set current scope to file
+[acsl-import:trace-tables] Debug: Clear macro table from file scope
+[acsl-import:trace-actions] Debug: MODULE loop
+[acsl-import:trace-actions] Debug: Set current scope to function
+[acsl-import:trace-tables] Debug: Clear macro table from function scope
+[acsl-import:trace-actions] Debug: Set current function to "sum"
+[acsl-import:trace-tables] Debug: Indexing the C symbol table...
+[acsl-import:trace-symbols] Debug: FunDecl: "f_extern"
+[acsl-import:trace-symbols] Debug: Fun: "while1"
+[acsl-import:trace-symbols] Debug: Fun: "sum"
+[acsl-import:trace-symbols] Debug: Fun: "job"
+[acsl-import:trace-actions] Debug: FUNCTION sum
+[acsl-import:trace-table] Debug: Computing loop body table for function "sum"
+[acsl-import:trace-pasting] Debug: 
+  Adding invariant annotation:
+  invariant i ≤ a;
+[acsl-import:trace-table] Debug: Computing loop index table for function "sum"
+[acsl-import:trace-pasting] Debug: 
+  Converting invariant into loop invariant for loop #1
+[acsl-import:trace-pasting] Debug: 
+  Adding invariant annotation:
+  invariant j ≤ b;
+[acsl-import:trace-pasting] Debug: 
+  Converting invariant into loop invariant for loop #2
+[acsl-import:trace-actions] Debug: Set current scope to function
+[acsl-import:trace-tables] Debug: Clear macro table from function scope
+[acsl-import:trace-actions] Debug: Set current function to "while1"
+[acsl-import:trace-actions] Debug: FUNCTION while1
+[acsl-import:trace-table] Debug: Computing loop body table for function "while1"
+[acsl-import:trace-pasting] Debug: 
+  Adding invariant annotation:
+  invariant i ≥ 0 ∧ i < m;
+[acsl-import:trace-table] Debug: 
+  Computing loop index table for function "while1"
+[acsl-import:trace-pasting] Debug: 
+  Converting invariant into loop invariant for loop #1
+[acsl-import:trace-actions] Debug: Set current scope to function
+[acsl-import:trace-tables] Debug: Clear macro table from function scope
+[acsl-import:trace-actions] Debug: Set current function to "job"
+[acsl-import:trace-actions] Debug: FUNCTION job
+[acsl-import:trace-table] Debug: Computing loop body table for function "job"
+[acsl-import:trace-pasting] Debug: 
+  Adding invariant annotation:
+  invariant i > 0;
+[acsl-import:trace-table] Debug: Computing loop index table for function "job"
+[acsl-import:trace-pasting] Debug: 
+  Converting invariant into loop invariant for loop #1
+[acsl-import] Success for loop.acsl
+[acsl-import:trace-tables] Debug: Clear macro table from file scope
+[acsl-import:trace-table] Debug: Clear symbol table
+[acsl-import:trace-table] Debug: Clear loop index table
+[acsl-import:trace-table] Debug: Clear loop body table
+[acsl-import:trace-table] Debug: Clear asm call table
+[acsl-import:trace-table] Debug: Clear function call tables
+[acsl-import] Done: 1 file.
+[acsl-import:trace-job] Debug: Start ACSL_importer plugin...
+[acsl-import:trace-job] Debug: Stop ACSL_importer plugin...
+[acsl-import:trace-job] Debug: Stop ACSL_importer plugin...
+/* Generated by Frama-C */
+extern int f_extern(int i);
+
+int while1(int m, int v)
+{
+  int i = 0;
+  int r = 0;
+  if (r < v) 
+    if (i < m) 
+      /*@ loop invariant i ≥ 0 ∧ i < m; */
+      while (1) {
+        {
+          r = f_extern(i);
+          i ++;
+        }
+        if (r < v) {
+          if (! (i < m)) break;
+        }
+        else break;
+      }
+  return r;
+}
+
+int sum(int a, int b)
+{
+  int i = 0;
+  int r = 0;
+  /*@ loop invariant i ≤ a; */
+  while (1) {
+    {
+      r ++;
+      i ++;
+    }
+    if (! (i < a)) break;
+  }
+  {
+    int j = 0;
+    if (j < b) 
+      /*@ loop invariant j ≤ b; */
+      while (1) {
+        {
+          r ++;
+          j ++;
+        }
+        if (! (j < b)) break;
+      }
+  }
+  return r;
+}
+
+void job(int n)
+{
+  int i = 0;
+  /*@ loop invariant i > 0; */
+  while (1) {
+    {
+      i ++;
+    }
+    if (! (i < n)) break;
+  }
+  i = 0;
+  L0:
+  /*@ assigns i; */
+  L1: L2: if (i < n) 
+            while (1) {
+              {
+                i ++;
+              }
+              if (! (i < n)) break;
+            }
+  /*@ loop assigns \nothing; */
+  while (1) {
+    break;
+  }
+  while (1) {
+    break;
+  }
+  while (1) {
+    break;
+    i ++;
+  }
+  if (i < n) 
+    while (1) {
+      {
+        break;
+      }
+      if (! (i < n)) break;
+    }
+  if (i < n) 
+    while (1) {
+      {
+        break;
+        i ++;
+      }
+      if (! (i < n)) break;
+    }
+  i = 1;
+  while (1) {
+    break;
+  }
+  i = 2;
+  while (1) {
+    break;
+    i ++;
+  }
+  i = 3;
+  if (i < n) 
+    while (1) {
+      {
+        break;
+      }
+      if (! (i < n)) break;
+    }
+  i = 4;
+  if (i < n) 
+    while (1) {
+      {
+        break;
+        i ++;
+      }
+      if (! (i < n)) break;
+    }
+  {
+    int i_0 = 10;
+    while (1) {
+      break;
+    }
+  }
+  {
+    int i_1 = 20;
+    while (1) {
+      break;
+      i_1 ++;
+    }
+  }
+  {
+    int i_2 = 30;
+    if (i_2 < n) 
+      while (1) {
+        {
+          break;
+        }
+        if (! (i_2 < n)) break;
+      }
+  }
+  {
+    int i_3 = 40;
+    if (i_3 < n) 
+      while (1) {
+        {
+          break;
+          i_3 ++;
+        }
+        if (! (i_3 < n)) break;
+      }
+  }
+  return;
+}
+
+

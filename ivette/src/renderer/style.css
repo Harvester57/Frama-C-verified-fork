@@ -1,0 +1,429 @@
+/* -------------------------------------------------------------------------- */
+/* --- Main Frame                                                         --- */
+/* -------------------------------------------------------------------------- */
+
+.sidebar-view {
+    height: 100%;
+    overflow-x: hidden;
+    overflow-y: hidden;
+}
+
+.sidebar-items {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+.sidebar-ruler {
+    width: 120px;
+    height: 0px;
+}
+
+.sidebar-items.dome-color-frame {
+    background: var(--background-intense);
+}
+
+.sidebar-items.dome-color-frame.sidebar-items-collapsed {
+    border-right: solid 1px var(--border-discrete);
+}
+
+.sidebar-selector {
+    display: flex;
+    justify-content: center;
+    margin: 0px;
+    min-height: 40px;
+    min-width: 35px;
+    text-align: center;
+    border-left: solid 3px transparent;
+}
+
+.sidebar-selector-label {
+    padding-top: 6px;
+}
+
+.sidebar-selector-label {
+    display: inline-block;
+    margin: 5px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.sidebar-selector:hover {
+    background-color: var(--default-button-hover);
+}
+
+.sidebar-selector-selected {
+    background-color: var(--background-profound);
+    border-color: var(--selected-button-img);
+}
+
+.sidebar-selector-settings {
+    border-left: none;
+}
+
+.sidebar-selector-footer {
+    margin-top: auto;
+}
+
+.component-info {
+    color: var(--text);
+    min-width: 50px;
+    padding-top: 4px;
+    font-size: smaller;
+}
+
+.toolbar {
+    height: 34px;
+    box-sizing: border-box;
+    flex-wrap: nowrap;
+    border-bottom-color: var(--background-profound);
+}
+
+.toolbar > .dome-xToolBar-inset:first-child {
+    display: none;
+}
+
+.labview-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    align-self: stretch;
+    overflow-x: hidden;
+    overflow-y: hidden;
+    padding: 0px;
+    background: var(--background);
+    border-right: solid 1px var(--border-discrete);
+    gap: 0;
+}
+
+/* Clipped horizontal viewport for the laboratory tab strip. */
+.labview-tabs-viewport {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: flex-end;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+}
+
+.labview-tabs-viewport-scroll-left {
+    border-left: solid 1px var(--border-discrete);
+}
+
+.labview-tabs-viewport-scroll-right {
+    border-right: solid 1px var(--border-discrete);
+}
+
+/* Long non-wrapping row containing the actual laboratory tab buttons. */
+.labview-tabs-content {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    width: max-content;
+    min-width: 100%;
+    padding-top: 2px;
+    margin-bottom: -1px;
+}
+
+/* DnD wrapper around each tab; keep it sized like a regular tab item. */
+.labview-tab-item {
+    flex: 0 0 auto;
+    display: flex;
+}
+
+/* DnD.DragSource adds an inner div; keep that wrapper in the flex row too. */
+.labview-tab-item > div {
+    display: flex;
+}
+
+/* Ref anchor used for measuring whether a tab is clipped by the viewport. */
+.labview-tab-anchor {
+    display: flex;
+}
+
+/* Fixed scroll controls at both ends of the tab area. */
+.dome-xIcon.labview-tab-scroll {
+    flex: 0 0 21px;
+    align-self: center;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 21px;
+    height: 21px;
+    margin: 0px 2px;
+    padding: 4px;
+}
+
+.dome-xIcon.labview-tab-scroll > svg {
+    position: static;
+}
+
+.toolbar-tools {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+}
+
+.statusbar {
+    height: 26px;
+}
+
+/* Compact group linking the server status indicator and control buttons. */
+.server-controls {
+    flex: 0 0 auto;
+    min-height: 20px;
+    height: 20px;
+    border-radius: 5px;
+    background: var(--background-profound);
+    outline: 1px solid var(--border-discrete);
+}
+
+/* Remove the default toolbar group inset after the status separator. */
+.server-controls .dome-xToolBar-buttongroup {
+    margin: 0px 2px 0px 2px;
+}
+
+/* Keep server control buttons smaller than regular toolbar buttons. */
+.server-controls .dome-xToolBar-control {
+    height: 18px;
+    padding-top: 1px;
+    padding-bottom: 1px;
+}
+
+/* Keep the separator aligned with the 35px sidebar selector column. */
+.server-controls .dome-xToolBar-separator {
+    flex-basis: 6px;
+}
+
+.server-controls .dome-xToolBar-vrule {
+    left: 0px;
+}
+
+/* Fixed-width status slot prevents icon changes from shifting the controls. */
+.server-status {
+    flex: 0 0 30px;
+    display: grid;
+    place-items: center;
+    cursor: default;
+    height: 18px;
+    margin: 0px;
+    padding: 0px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* --- Styling LabViews                                                   --- */
+/* -------------------------------------------------------------------------- */
+
+.labview-field {
+    position: relative;
+    left: -8px;
+}
+
+.labview-content {
+    height: 100%;
+    background: var(--background);
+}
+
+.labview-titlebar {
+    background: var(--background-profound);
+    height: 24px
+}
+
+.labview-titlebar .dome-xIcon {
+    cursor: pointer;
+}
+
+.labview-handle {
+    flex: 1 1 auto;
+}
+
+.labview-close:hover {
+    fill: var(--negative-color);
+}
+
+.labview-icon {
+    fill: var(--info-text);
+}
+
+/* -------------------------------------------------------------------------- */
+/* --- Styling Notification Stack                                         --- */
+/* -------------------------------------------------------------------------- */
+
+.labview-notification-stack {
+    position: fixed;
+    z-index: 2;
+    right: 0px;
+    bottom: 25px;
+    background: transparent;
+    padding: 2px;
+    display: flex;
+    flex-direction: column;
+    border: var(--border);
+}
+
+.labview-notification-item {
+    flex: 1 1 auto;
+    max-width: 400px;
+    border: thin solid var(--border);
+    border-radius: 8px;
+    margin: 2px 1px 2px 0px;
+    padding: 3px 15px 1px 4px;
+}
+
+.labview-notification-message {
+    background: var(--primary-color);
+}
+
+.labview-notification-message:hover {
+    background: var(--primary-button-hover);
+}
+
+.labview-notification-warning {
+    background: var(--warning-color);
+}
+
+.labview-notification-warning:hover {
+    background: var(--warning-button-hover);
+}
+
+.labview-notification-error {
+    background: var(--negative-color);
+}
+
+.labview-notification-error:hover {
+    background: var(--negative-button-hover);
+}
+
+/* -------------------------------------------------------------------------- */
+/* --- Styling PanelLayoutSelector                                        --- */
+/* -------------------------------------------------------------------------- */
+
+.labview-layout-menu {
+    background: var(--background-softer);
+    box-shadow: 0px 0px 0px 1px var(--background-intense);
+    border-radius: 8px;
+    outline: none;
+    margin: 2px;
+    padding: 2px;
+    position: fixed;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.labview-layout-quarter {
+    justify-self: center;
+    border-radius: 4px;
+    padding: 2px 4px 2px 4px;
+}
+
+.labview-layout-action {
+    border: none;
+    position: relative;
+    width: 70px;
+    padding: 2px 0px 2px 6px;
+    background: var(--background-softer);
+}
+
+
+.labview-layout-action:hover {
+    background: var(--background-profound-hover);
+    border-radius: 4px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* --- Dock & Tabs                                                        --- */
+/* -------------------------------------------------------------------------- */
+
+.labview-tab {
+    position: relative;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    fill: var(--info-text);
+    color: var(--info-text);
+    font-size: smaller;
+    font-weight: normal;
+    line-height: 1;
+    height: 28px;
+    min-width: 120px;
+    margin: 0;
+    padding: 5px 8px 5px 10px;
+    border: solid 1px var(--border-discrete);
+    border-bottom-color: var(--background);
+    border-radius: 0px;
+    box-shadow: none;
+    background: var(--background);
+    gap: 3px;
+}
+
+.labview-tab.dome-selected {
+    color: var(--text);
+    fill: var(--text);
+    background: var(--background-profound);
+    border-color: var(--border);
+    border-bottom-color: var(--background-profound);
+    border-top-color: var(--selected-button-img);
+    box-shadow: inset 0px 1px 0px var(--selected-button-img);
+    z-index: 1;
+}
+
+.labview-tab.dome-selected:hover {
+    background: var(--background-profound);
+}
+
+.labview-tab:hover {
+    fill: var(--text);
+    color: var(--text);
+    background: var(--background-softer);
+}
+
+.labview-tab-closing {
+    fill: var(--info-text-discrete);
+}
+
+.labview-tab:not(:hover) .labview-tab-closing {
+    visibility: hidden;
+}
+
+.labview-docked {
+    font-size: smaller;
+    background: var(--background-softer);
+    padding: 2px 8px 2px 2px;
+    border-radius: 5px;
+}
+
+.labview-docked.alert {
+    color: var(--warning);
+}
+
+.labview-docked.disabled {
+    color: var(--disabled-text);
+}
+
+.labview-docked.disabled svg {
+    fill: var(--disabled-text);
+}
+
+.labview-docked:hover {
+    background: var(--background-profound-hover);
+}
+
+.labview-docked svg {
+    bottom: 0px !important;
+    height: 8px;
+}
+
+/* -------------------------------------------------------------------------- */

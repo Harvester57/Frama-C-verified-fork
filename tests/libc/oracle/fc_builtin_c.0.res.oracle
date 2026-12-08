@@ -1,0 +1,165 @@
+[kernel] Parsing fc_builtin_c.c (with preprocessing)
+[kernel:parser:decimal-float] fc_builtin_c.c:29: Warning: 
+  Floating-point constant 0x1.e71b63f3ba7b580af1a52d2a73796dp3321L is not represented exactly. Will use inf (printed as inf).
+  (warn-once: no further messages from category 'parser:decimal-float' will be emitted)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  
+[eva:progress] 
+  computing for function Frama_C_interval <- main.
+  Called from fc_builtin_c.c:8.
+[eva:progress] 
+  computing for function Frama_C_update_entropy <- Frama_C_interval <- main.
+  Called from FRAMAC_SHARE/libc/__fc_builtin.c:68.
+[eva:progress] Recording results for Frama_C_update_entropy
+[eva:progress] Done for function Frama_C_update_entropy
+[eva:progress] Recording results for Frama_C_interval
+[eva:progress] Done for function Frama_C_interval
+[eva:progress] fc_builtin_c.c:9: assertion 'bounds' got status valid.
+[eva:alarm] fc_builtin_c.c:10: Warning: 
+  assertion 'sampling,unknown' got status unknown.
+[eva:progress] 
+  computing for function Frama_C_char_interval <- main.
+  Called from fc_builtin_c.c:12.
+[eva:progress] 
+  computing for function Frama_C_interval <- Frama_C_char_interval <- main.
+  Called from FRAMAC_SHARE/libc/__fc_builtin.c:79.
+[eva:progress] FRAMAC_SHARE/libc/__fc_builtin.c:68: 
+  Reusing old results for call to Frama_C_update_entropy
+[eva:progress] Recording results for Frama_C_interval
+[eva:progress] Done for function Frama_C_interval
+[eva:progress] Recording results for Frama_C_char_interval
+[eva:progress] Done for function Frama_C_char_interval
+[eva:progress] fc_builtin_c.c:13: assertion 'bounds' got status valid.
+[eva:alarm] fc_builtin_c.c:14: Warning: 
+  assertion 'sampling,unknown' got status unknown.
+[eva:progress] 
+  computing for function Frama_C_unsigned_int_interval <- main.
+  Called from fc_builtin_c.c:16.
+[eva:progress] FRAMAC_SHARE/libc/__fc_builtin.c:125: 
+  Reusing old results for call to Frama_C_update_entropy
+[eva:progress] Recording results for Frama_C_unsigned_int_interval
+[eva:progress] Done for function Frama_C_unsigned_int_interval
+[eva:progress] fc_builtin_c.c:17: assertion 'bounds' got status valid.
+[eva:alarm] fc_builtin_c.c:18: Warning: 
+  assertion 'sampling,unknown' got status unknown.
+[eva:progress] 
+  computing for function Frama_C_float_interval <- main.
+  Called from fc_builtin_c.c:20.
+[eva:progress] FRAMAC_SHARE/libc/__fc_builtin.c:89: 
+  Reusing old results for call to Frama_C_update_entropy
+[eva:progress] Recording results for Frama_C_float_interval
+[eva:progress] Done for function Frama_C_float_interval
+[eva:progress] fc_builtin_c.c:21: assertion 'bounds' got status valid.
+[eva:alarm] fc_builtin_c.c:22: Warning: 
+  assertion 'sampling,unknown' got status unknown.
+[eva:progress] 
+  computing for function Frama_C_double_interval <- main.
+  Called from fc_builtin_c.c:25.
+[eva:progress] FRAMAC_SHARE/libc/__fc_builtin.c:95: 
+  Reusing old results for call to Frama_C_update_entropy
+[eva:progress] Recording results for Frama_C_double_interval
+[eva:progress] Done for function Frama_C_double_interval
+[eva:progress] fc_builtin_c.c:26: assertion 'bounds' got status valid.
+[eva:alarm] fc_builtin_c.c:27: Warning: 
+  assertion 'sampling,unknown' got status unknown.
+[eva:alarm] fc_builtin_c.c:29: Warning: 
+  non-finite long double value.
+  assert \is_finite(0x1.e71b63f3ba7b580af1a52d2a73796dp3321L);
+[eva:alarm] fc_builtin_c.c:30: Warning: 
+  non-finite long double value. assert \is_finite(1e2000L);
+[eva:alarm] fc_builtin_c.c:31: Warning: 
+  non-finite long double value. assert \is_finite(one_e_2000);
+[eva:alarm] fc_builtin_c.c:31: Warning: 
+  non-finite long double value. assert \is_finite(one_e_1000);
+[eva:progress] 
+  computing for function Frama_C_long_double_interval <- main.
+  Called from fc_builtin_c.c:31.
+[eva:progress] FRAMAC_SHARE/libc/__fc_builtin.c:101: 
+  Reusing old results for call to Frama_C_update_entropy
+[eva:alarm] FRAMAC_SHARE/libc/__fc_builtin.c:102: Warning: 
+  non-finite long double value. assert \is_finite(min);
+[eva:alarm] FRAMAC_SHARE/libc/__fc_builtin.c:102: Warning: 
+  non-finite long double value. assert \is_finite(max);
+[eva:alarm] FRAMAC_SHARE/libc/__fc_builtin.c:102: Warning: 
+  non-finite long double value.
+  assert \is_finite(tmp);
+  (tmp from Frama_C_entropy_source?min:max)
+[eva:progress] Recording results for Frama_C_long_double_interval
+[eva:progress] Done for function Frama_C_long_double_interval
+[eva:alarm] fc_builtin_c.c:32: Warning: assertion 'bounds' got status unknown.
+[eva:alarm] fc_builtin_c.c:33: Warning: 
+  assertion 'sampling,unknown' got status unknown.
+[eva:progress] 
+  computing for function Frama_C_long_interval <- main.
+  Called from fc_builtin_c.c:35.
+[eva:progress] FRAMAC_SHARE/libc/__fc_builtin.c:137: 
+  Reusing old results for call to Frama_C_update_entropy
+[eva:progress] Recording results for Frama_C_long_interval
+[eva:progress] Done for function Frama_C_long_interval
+[eva:progress] fc_builtin_c.c:36: assertion 'bounds' got status valid.
+[eva:alarm] fc_builtin_c.c:37: Warning: 
+  assertion 'sampling,unknown' got status unknown.
+[eva:progress] 
+  computing for function Frama_C_unsigned_long_interval <- main.
+  Called from fc_builtin_c.c:40.
+[eva:progress] FRAMAC_SHARE/libc/__fc_builtin.c:149: 
+  Reusing old results for call to Frama_C_update_entropy
+[eva:progress] Recording results for Frama_C_unsigned_long_interval
+[eva:progress] Done for function Frama_C_unsigned_long_interval
+[eva:progress] fc_builtin_c.c:41: assertion 'bounds' got status valid.
+[eva:alarm] fc_builtin_c.c:42: Warning: 
+  assertion 'sampling,unknown' got status unknown.
+[eva:progress] fc_builtin_c.c:49: 
+  assertion '__WORDSIZE_is_defined' got status valid.
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] fc_builtin_c.c:29: 
+  assertion 'Eva,is_nan_or_infinite' got final status invalid.
+[eva] fc_builtin_c.c:30: 
+  assertion 'Eva,is_nan_or_infinite' got final status invalid.
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function Frama_C_update_entropy:
+  Frama_C_entropy_source ∈ [--..--]
+[eva:final-states] Values at end of function Frama_C_double_interval:
+  Frama_C_entropy_source ∈ [--..--]
+[eva:final-states] Values at end of function Frama_C_float_interval:
+  Frama_C_entropy_source ∈ [--..--]
+[eva:final-states] Values at end of function Frama_C_interval:
+  Frama_C_entropy_source ∈ [--..--]
+  r ∈ [-127..2147483627]
+  aux ∈ [--..--]
+[eva:final-states] Values at end of function Frama_C_char_interval:
+  Frama_C_entropy_source ∈ [--..--]
+  __retres ∈ [-127..123]
+[eva:final-states] Values at end of function Frama_C_long_double_interval:
+  Frama_C_entropy_source ∈ [--..--]
+[eva:final-states] Values at end of function Frama_C_long_interval:
+  Frama_C_entropy_source ∈ [--..--]
+  r ∈ [-2147483648..-2]
+  aux ∈ [--..--]
+[eva:final-states] Values at end of function Frama_C_unsigned_int_interval:
+  Frama_C_entropy_source ∈ [--..--]
+  r ∈ [2147483647..4294967295]
+  aux ∈ [--..--]
+[eva:final-states] Values at end of function Frama_C_unsigned_long_interval:
+  Frama_C_entropy_source ∈ [--..--]
+  r ∈ {2147483646; 2147483647; 2147483648}
+  aux ∈ [--..--]
+[eva:final-states] Values at end of function main:
+  Frama_C_entropy_source ∈ [--..--]
+  i ∈ {1073741823}
+  c ∈ {42}
+  ui ∈ {4294957295}
+  f ∈ {1.5}
+  one_e_100 ∈ {1e+100}
+  d ∈ [12345678901.2 .. 12345678901.2]
+  one_e_1000 ∈ [1.79769313486e+308 .. inf]
+  one_e_2000 ∈ [1.79769313486e+308 .. inf]
+  ld ∈ [1.79769313486e+308 .. inf]
+  l ∈ {-3}
+  ul ∈ {2147483647}
+  w ∈ {32}
+  __retres ∈ {0}

@@ -1,0 +1,183 @@
+EVERY ASSERTION SHOULD PRINT ITS DATA IN EXECUTION LOG
+printed_data.c: In function 'main'
+printed_data.c:70: Assertion valid:
+	\let x = int_bool; \true.
+	With values at failure point:
+	- int_bool: 1
+printed_data.c: In function 'main'
+printed_data.c:72: Assertion valid:
+	\let x = int_char; \true.
+	With values at failure point:
+	- int_char: 127
+printed_data.c: In function 'main'
+printed_data.c:74: Assertion valid:
+	\let x = int_schar; \true.
+	With values at failure point:
+	- int_schar: 127
+printed_data.c: In function 'main'
+printed_data.c:76: Assertion valid:
+	\let x = int_uchar; \true.
+	With values at failure point:
+	- int_uchar: 255
+printed_data.c: In function 'main'
+printed_data.c:78: Assertion valid:
+	\let x = int_int; \true.
+	With values at failure point:
+	- int_int: 2147483647
+printed_data.c: In function 'main'
+printed_data.c:80: Assertion valid:
+	\let x = int_uint; \true.
+	With values at failure point:
+	- int_uint: 4294967295
+printed_data.c: In function 'main'
+printed_data.c:82: Assertion valid:
+	\let x = int_short; \true.
+	With values at failure point:
+	- int_short: 32767
+printed_data.c: In function 'main'
+printed_data.c:84: Assertion valid:
+	\let x = int_ushort; \true.
+	With values at failure point:
+	- int_ushort: 65535
+printed_data.c: In function 'main'
+printed_data.c:86: Assertion valid:
+	\let x = int_long; \true.
+	With values at failure point:
+	- int_long: 9223372036854775807
+printed_data.c: In function 'main'
+printed_data.c:88: Assertion valid:
+	\let x = int_ulong; \true.
+	With values at failure point:
+	- int_ulong: 18446744073709551615
+printed_data.c: In function 'main'
+printed_data.c:90: Assertion valid:
+	\let x = int_llong; \true.
+	With values at failure point:
+	- int_llong: 9223372036854775807
+printed_data.c: In function 'main'
+printed_data.c:92: Assertion valid:
+	\let x = int_ullong; \true.
+	With values at failure point:
+	- int_ullong: 18446744073709551615
+printed_data.c: In function 'main'
+printed_data.c:94: Assertion valid:
+	\let int_mpz = (0x7fffffffffffffffLL * 2ULL + 1ULL) + 1;
+int_mpz != 0x7fffffffffffffffLL * 2ULL + 1ULL.
+	With values at failure point:
+	- int_mpz: 18446744073709551616
+printed_data.c: In function 'main'
+printed_data.c:99: Assertion valid:
+	\let x = real_float; \true.
+	With values at failure point:
+	- real_float: 3.402823e+38
+printed_data.c: In function 'main'
+printed_data.c:101: Assertion valid:
+	\let x = real_double; \true.
+	With values at failure point:
+	- real_double: 1.797693e+308
+printed_data.c: In function 'main'
+printed_data.c:103: Assertion valid:
+	\let x = real_ldouble; \true.
+	With values at failure point:
+	- real_ldouble: 1.189731e+4932
+printed_data.c: In function 'main'
+printed_data.c:105: Assertion valid:
+	\let real_mpq = 0.1; real_mpq != 1.
+	With values at failure point:
+	- real_mpq: 1/10
+printed_data.c: In function 'main'
+printed_data.c:110: Assertion valid:
+	ptr != (void *)0.
+	With values at failure point:
+	- ptr: 0x000000
+printed_data.c: In function 'main'
+printed_data.c:114: Assertion valid:
+	array1 != array2.
+	With values at failure point:
+	- array2: <array>
+		- address: 0x000000
+	- array1: <array>
+		- address: 0x000000
+printed_data.c: In function 'main'
+printed_data.c:119: Assertion valid:
+	&f != &g.
+	With values at failure point:
+	- &g: 0x000000
+	- &f: 0x000000
+printed_data.c: In function 'main'
+printed_data.c:124: Assertion valid:
+	\let x = struct1; \true.
+	With values at failure point:
+	- struct1: <struct>
+printed_data.c: In function 'main'
+printed_data.c:129: Assertion valid:
+	\let x = union1; \true.
+	With values at failure point:
+	- union1: <union>
+printed_data.c: In function 'main'
+printed_data.c:134: Assertion valid:
+	\let x = enum_bool; \true.
+	With values at failure point:
+	- enum_bool: <enum> 1
+printed_data.c: In function 'main'
+printed_data.c:136: Assertion valid:
+	\let x = enum_char; \true.
+	With values at failure point:
+	- enum_char: <enum> 127
+printed_data.c: In function 'main'
+printed_data.c:138: Assertion valid:
+	\let x = enum_schar; \true.
+	With values at failure point:
+	- enum_schar: <enum> 127
+printed_data.c: In function 'main'
+printed_data.c:140: Assertion valid:
+	\let x = enum_uchar; \true.
+	With values at failure point:
+	- enum_uchar: <enum> 255
+printed_data.c: In function 'main'
+printed_data.c:142: Assertion valid:
+	\let x = enum_int; \true.
+	With values at failure point:
+	- enum_int: <enum> 2147483647
+printed_data.c: In function 'main'
+printed_data.c:144: Assertion valid:
+	\let x = enum_uint; \true.
+	With values at failure point:
+	- enum_uint: <enum> 4294967295
+printed_data.c: In function 'main'
+printed_data.c:146: Assertion valid:
+	\let x = enum_short; \true.
+	With values at failure point:
+	- enum_short: <enum> 32767
+printed_data.c: In function 'main'
+printed_data.c:148: Assertion valid:
+	\let x = enum_ushort; \true.
+	With values at failure point:
+	- enum_ushort: <enum> 65535
+printed_data.c: In function 'main'
+printed_data.c:150: Assertion valid:
+	\let x = enum_long; \true.
+	With values at failure point:
+	- enum_long: <enum> 9223372036854775807
+printed_data.c: In function 'main'
+printed_data.c:152: Assertion valid:
+	\let x = enum_ulong; \true.
+	With values at failure point:
+	- enum_ulong: <enum> 18446744073709551615
+printed_data.c: In function 'main'
+printed_data.c:154: Assertion valid:
+	\let x = enum_llong; \true.
+	With values at failure point:
+	- enum_llong: <enum> 9223372036854775807
+printed_data.c: In function 'main'
+printed_data.c:156: Assertion valid:
+	\let x = enum_ullong; \true.
+	With values at failure point:
+	- enum_ullong: <enum> 18446744073709551615
+printed_data.c: In function 'main'
+printed_data.c:162: Assertion valid:
+	\let c = a + b; a != b && c == a + b.
+	With values at failure point:
+	- c: 5
+	- b: 3
+	- a: 2

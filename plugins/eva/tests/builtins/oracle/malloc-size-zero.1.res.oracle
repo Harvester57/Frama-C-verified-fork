@@ -1,0 +1,84 @@
+[kernel] Parsing malloc-size-zero.c (with preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  foo ∈ [--..--]
+[eva:progress] 
+  computing for function my_calloc <- main.
+  Called from malloc-size-zero.c:16.
+[eva:progress] malloc-size-zero.c:10: Call to builtin malloc
+[eva:malloc:new] malloc-size-zero.c:10: allocating variable __malloc_main_l16
+[eva:progress] Recording results for my_calloc
+[eva:progress] Done for function my_calloc
+[eva:show] malloc-size-zero.c:20: Frama_C_show_each_not_NULL_p1:
+[eva:alarm] malloc-size-zero.c:24: Warning: 
+  pointer comparison. assert \pointer_comparable(p1 + 1,(char *)0);
+[eva:progress] 
+  computing for function my_calloc <- main.
+  Called from malloc-size-zero.c:29.
+[eva:progress] malloc-size-zero.c:10: Call to builtin malloc
+[eva:malloc:new] malloc-size-zero.c:10: allocating variable __malloc_main_l29
+[eva:progress] Recording results for my_calloc
+[eva:progress] Done for function my_calloc
+[eva:partition] malloc-size-zero.c:27: starting to merge loop iterations
+[eva:progress] 
+  computing for function my_calloc <- main.
+  Called from malloc-size-zero.c:29.
+[eva:progress] malloc-size-zero.c:10: Call to builtin malloc
+[eva:malloc:weak] malloc-size-zero.c:10: 
+  marking variable `__malloc_main_l29' as weak
+[eva:progress] Recording results for my_calloc
+[eva:progress] Done for function my_calloc
+[eva:show] malloc-size-zero.c:33: 
+  Frama_C_dump_each:
+  # cvalue:
+  __fc_heap_status ∈ [--..--]
+  errno ∈ [--..--]
+  __fc_rand_max ∈ {2147483647}
+  __fc_random48_init ∈ {0}
+  foo ∈ [--..--]
+  p1 ∈ {{ &__malloc_main_l16[0] }}
+  q1 ∈ {{ &__malloc_w_main_l29[0] }} or UNINITIALIZED
+  __malloc_main_l16∈ ∅
+  __malloc_w_main_l29∈ ∅
+  ==END OF DUMP==
+[eva:alarm] malloc-size-zero.c:35: Warning: 
+  out of bounds write. assert \valid(p1);
+[eva] malloc-size-zero.c:35: Warning: 
+  all target addresses were invalid. This path is assumed to be dead.
+[eva:progress] malloc-size-zero.c:37: Call to builtin free
+[eva:progress] malloc-size-zero.c:37: 
+  function free: precondition 'freeable' got status valid.
+[eva:debug:malloc] malloc-size-zero.c:37: Debug: 
+  strong free on bases: {__malloc_main_l16}
+[eva:show] malloc-size-zero.c:39: Frama_C_show_each: {{ &__malloc_w_main_l29 }}
+[eva:progress] malloc-size-zero.c:40: assertion got status valid.
+[eva:alarm] malloc-size-zero.c:42: Warning: 
+  accessing uninitialized left-value. assert \initialized(&q1);
+[eva:alarm] malloc-size-zero.c:42: Warning: 
+  out of bounds write. assert \valid(q1);
+[eva] malloc-size-zero.c:42: Warning: 
+  all target addresses were invalid. This path is assumed to be dead.
+[eva:alarm] malloc-size-zero.c:44: Warning: 
+  accessing uninitialized left-value. assert \initialized(&q1);
+[eva:progress] malloc-size-zero.c:44: Call to builtin free
+[eva:progress] malloc-size-zero.c:44: 
+  function free: precondition 'freeable' got status valid.
+[eva:debug:malloc] malloc-size-zero.c:44: Debug: 
+  weak free on bases: {__malloc_w_main_l29}
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] malloc-size-zero.c:35: 
+  assertion 'Eva,mem_access' got final status invalid.
+[eva] malloc-size-zero.c:42: 
+  assertion 'Eva,mem_access' got final status invalid.
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function my_calloc:
+  __fc_heap_status ∈ [--..--]
+  errno ∈ [--..--]
+[eva:final-states] Values at end of function main:
+  __fc_heap_status ∈ [--..--]
+  errno ∈ [--..--]
+  p1 ∈ ESCAPINGADDR
+  q1 ∈ {{ &__malloc_w_main_l29[0] }} or ESCAPINGADDR

@@ -1,0 +1,105 @@
+[e-acsl] beginning translation.
+[e-acsl] rte.c:161: Warning: 
+  cannot create the pointer alignment guard of (int (*)[])ptr_t because int [] is an incomplete type
+[e-acsl] rte.c:167: Warning: 
+  E-ACSL construct `R to Int' is not yet supported. Ignoring annotation.
+[e-acsl] rte.c:177: Warning: 
+  RTE guard "invalid pointer":
+              \null == struct_s.b + (0 .. 1) ||
+              \object_pointer(struct_s.b + (0 .. 1)) cannot be translated because construct 'range' is not supported yet. Ignoring RTE guard.
+[e-acsl] rte.c:177: Warning: 
+  E-ACSL construct `range' is not yet supported. Ignoring annotation.
+[e-acsl] translation done in project "e-acsl".
+[eva:alarm] rte.c:127: Warning: 
+  signed downcast. assert -2147483648 <= __gen_e_acsl__3;
+[eva:alarm] rte.c:127: Warning: 
+  signed downcast. assert __gen_e_acsl__3 <= 2147483647;
+[eva:alarm] rte.c:127: Warning: 
+  signed overflow. assert 1 + (int)__gen_e_acsl__3 <= 2147483647;
+[eva:alarm] rte.c:127: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:132: Warning: 
+  non-finite double value. assert \is_finite(__gen_e_acsl_div_3);
+[eva:alarm] rte.c:132: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:134: Warning: 
+  function __gen_e_acsl_test, behavior bhvr: precondition \forall integer var;
+                                                            0 <= var < k ==>
+                                                            var % k == var got status unknown.
+[eva:alarm] rte.c:134: Warning: 
+  function __gen_e_acsl_test, behavior bhvr: precondition \exists integer var;
+                                                            0 <= var < l &&
+                                                            var % l == var got status unknown.
+[eva:alarm] rte.c:54: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:46: Warning: 
+  assertion 'E_ACSL,division by zero' got status unknown.
+[eva:alarm] rte.c:56: Warning: 
+  assertion 'E_ACSL,division by zero' got status unknown.
+[eva:alarm] rte.c:66: Warning: signed overflow. assert sum + i <= 2147483647;
+[eva:alarm] rte.c:64: Warning: 
+  assertion 'E_ACSL,division by zero' got status unknown.
+[eva:alarm] rte.c:82: Warning: 
+  accessing uninitialized left-value. assert \initialized(&a[k]);
+[eva:alarm] rte.c:80: Warning: 
+  assertion 'E_ACSL,index out of bounds' got status unknown.
+[eva:alarm] rte.c:80: Warning: 
+  assertion 'E_ACSL,uninitialized' got status unknown.
+[eva:alarm] rte.c:80: Warning: 
+  assertion 'E_ACSL,division by zero' got status unknown.
+[eva:alarm] rte.c:80: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:80: Warning: loop invariant got status unknown.
+[eva:alarm] rte.c:80: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:80: Warning: 
+  accessing uninitialized left-value.
+  assert \initialized(&a[__gen_e_acsl_i_2]);
+[eva:alarm] rte.c:142: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:142: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:143: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:143: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:154: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:158: Warning: assertion got status unknown.
+[eva:alarm] rte.c:161: Warning: 
+  signed overflow. assert -9223372036854775808 <= __gen_e_acsl__7 - 1;
+[eva:alarm] rte.c:161: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:161: Warning: 
+  assertion 'E_ACSL,uninitialized' got status unknown.
+[eva:alarm] rte.c:161: Warning: 
+  assertion 'E_ACSL,memory access' got status unknown.
+[eva:alarm] rte.c:161: Warning: assertion got status unknown.
+[eva:alarm] rte.c:164: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:164: Warning: assertion got status unknown.
+[eva:alarm] rte.c:173: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:173: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:173: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:177: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:177: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:177: Warning: assertion got status unknown.
+[eva:alarm] rte.c:32: Warning: 
+  assertion 'E_ACSL,invalid pointer' got status unknown.
+[eva:alarm] rte.c:32: Warning: 
+  assertion 'E_ACSL,pointer alignment' got status unknown.
+[eva:alarm] rte.c:32: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:32: Warning: 
+  assertion 'E_ACSL,uninitialized' got status unknown.
+[eva:alarm] rte.c:32: Warning: 
+  assertion 'E_ACSL,memory access' got status unknown.
+[eva:alarm] rte.c:107: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] rte.c:107: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.

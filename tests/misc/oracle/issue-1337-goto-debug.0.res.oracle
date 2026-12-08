@@ -1,0 +1,213 @@
+[kernel] Parsing issue-1337-goto-debug.i (no preprocessing)
+[kernel:typing:global] Debug: createGlobal: x
+[kernel:typing:global] Debug: 
+  makeGlobalVarinfo isadef=true vi.vname=x(21), vreferenced=false
+[kernel:typing:global] Debug: x not in the env already
+[kernel:typing:global] Debug: first definition for x(21)
+[kernel:typing:global] Debug: Definition of f at issue-1337-goto-debug.i:7:6-7
+[kernel:typing:global] Debug: 
+  makeGlobalVarinfo isadef=true vi.vname=f(22), vreferenced=false
+[kernel:typing:global] Debug: f not in the env already
+[kernel:typing:chunk] Debug: 
+  Concat:
+  
+  
+  {}
+  WITH
+  
+  
+  {/*()  <- 
+   Calls:
+   
+   */
+   goto L;}
+  LEADS TO
+  
+  
+  {/*()  <- 
+   Calls:
+   
+   */
+   goto L;}
+[kernel:typing:chunk] Debug: 
+  Removing x from chunk
+  /* UNDEFINED ORDER */
+  
+  
+  {}
+[kernel:typing:cast] Debug: no cast to perform
+[kernel:typing:cast] Debug: no cast to perform
+[kernel:typing:cast] Debug: no cast to perform
+[kernel:typing:chunk] Debug: 
+  Concat:
+  
+  
+  {}
+  WITH
+  /* UNDEFINED ORDER */
+  
+  
+  {/*() x <- 
+   Calls:
+   
+   */
+   x += 1;}
+  LEADS TO
+  
+  
+  {/*() x <- 
+   Calls:
+   
+   */
+   x += 1;}
+[kernel:typing:chunk] Debug: 
+  Concat:
+  
+  
+  {/*()  <- 
+   Calls:
+   
+   */
+   goto L;}
+  WITH
+  
+  
+  {/*() x <- 
+   Calls:
+   
+   */
+   x += 1;}
+  LEADS TO
+  
+  
+  {/*()  <- 
+   Calls:
+   
+   */
+   goto L;;
+   /*() x <- 
+   Calls:
+   
+   */
+   x += 1;}
+[kernel:typing:chunk] Debug: 
+  Removing x from chunk
+  /* UNDEFINED ORDER */
+  
+  
+  {}
+[kernel:typing:cast] Debug: no cast to perform
+[kernel:typing:cast] Debug: no cast to perform
+[kernel:typing:cast] Debug: no cast to perform
+[kernel:typing:chunk] Debug: 
+  Concat:
+  
+  
+  {}
+  WITH
+  /* UNDEFINED ORDER */
+  
+  
+  {/*() x <- 
+   Calls:
+   
+   */
+   x += 1;}
+  LEADS TO
+  
+  
+  {/*() x <- 
+   Calls:
+   
+   */
+   x += 1;}
+[kernel:typing:chunk] Debug: 
+  Concat:
+  
+  
+  {/*()  <- 
+   Calls:
+   
+   */
+   goto L;;
+   /*() x <- 
+   Calls:
+   
+   */
+   x += 1;}
+  WITH
+  
+  
+  {/*() x <- 
+   Calls:
+   
+   */
+   L: x += 1;}
+  LEADS TO
+  
+  
+  {/*()  <- 
+   Calls:
+   
+   */
+   goto L;;
+   /*() x <- 
+   Calls:
+   
+   */
+   x += 1;;
+   /*() x <- 
+   Calls:
+   
+   */
+   L: x += 1;}
+[kernel:typing:chunk] Debug: 
+  Concat:
+  
+  
+  {/*()  <- 
+   Calls:
+   
+   */
+   goto L;;
+   /*() x <- 
+   Calls:
+   
+   */
+   x += 1;;
+   /*() x <- 
+   Calls:
+   
+   */
+   L: x += 1;}
+  WITH
+  
+  
+  {/*()  <- 
+   Calls:
+   
+   */
+   return;}
+  LEADS TO
+  
+  
+  {/*()  <- 
+   Calls:
+   
+   */
+   goto L;;
+   /*() x <- 
+   Calls:
+   
+   */
+   x += 1;;
+   /*() x <- 
+   Calls:
+   
+   */
+   L: x += 1;;
+   /*()  <- 
+   Calls:
+   
+   */
+   return;}

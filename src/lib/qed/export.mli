@@ -1,0 +1,148 @@
+(**************************************************************************)
+(*                                                                        *)
+(*  SPDX-License-Identifier LGPL-2.1                                      *)
+(*  Copyright (C)                                                         *)
+(*  CEA (Commissariat à l'énergie atomique et aux énergies alternatives)  *)
+(*                                                                        *)
+(**************************************************************************)
+
+(* -------------------------------------------------------------------------- *)
+(* --- Exportation to Foreign Languages                                   --- *)
+(* -------------------------------------------------------------------------- *)
+
+(** Export Engine Factory *)
+
+open Format
+open Logic
+open Plib
+open Engine
+
+val cmode : mode -> cmode
+val amode : mode -> amode
+val pmode : mode -> pmode
+val tmode : 'a datatype -> mode
+val ctau  : 'a datatype -> cmode
+
+val link_name : link -> string
+val is_identifier : string -> bool
+val sanitize : to_lowercase:bool -> string -> string
+
+module Make(T : Term) :
+sig
+
+  open T
+  module TauMap : Map.S with type key = tau
+  module Env : Env with type term := term
+
+  type trigger = (var,Fun.t) ftrigger
+  type typedef = (tau,Field.t,Fun.t) ftypedef
+
+  class virtual engine :
+    object
+
+      method sanitize : string -> string
+      method virtual datatype : ADT.t -> string
+      method virtual field : Field.t -> string
+      method virtual link : Fun.t -> link
+
+      method env : Env.t
+      (** A safe copy of the environment *)
+
+      method set_env : Env.t -> unit
+      (** Set the environment *)
+
+      method marks : Env.t * T.marks
+      (** The current environment with empty marks *)
+
+      method lookup : term -> scope
+      method set_env : Env.t -> unit
+      method scope : Env.t -> (unit -> unit) -> unit
+      method local : (unit -> unit) -> unit
+      method global : (unit -> unit) -> unit
+      method bind : var -> string
+      method find : var -> string
+
+      method virtual t_int  : string
+      method virtual t_real : string
+      method virtual t_bool : string
+      method virtual t_prop : string
+      method virtual t_atomic : tau -> bool
+      method virtual pp_tvar : int printer
+      method virtual pp_array : tau printer
+      method virtual pp_farray : tau printer2
+      method virtual pp_datatype : ADT.t -> tau list printer
+      method pp_subtau : tau printer
+
+      method mode : mode
+      method with_mode : mode -> (mode -> unit) -> unit
+
+      method virtual e_true : cmode -> string
+      method virtual e_false : cmode -> string
+      method virtual pp_int : amode -> Z.t printer
+      method virtual pp_real : Q.t printer
+
+      method virtual op_spaced : string -> bool
+      method virtual callstyle : callstyle
+      method virtual pp_apply : cmode -> term -> term list printer
+      method pp_fun : cmode -> Fun.t -> term list printer
+      method is_atomic : term -> bool
+
+      method virtual op_scope : amode -> string option
+      method virtual op_real_of_int : op
+      method virtual op_add : amode -> op
+      method virtual op_sub : amode -> op
+      method virtual op_mul : amode -> op
+      method virtual op_div : amode -> op
+      method virtual op_mod : amode -> op
+      method virtual op_minus : amode -> op
+      method pp_times : formatter -> Z.t -> term -> unit
+
+      method virtual op_equal : cmode -> op
+      method virtual op_noteq : cmode -> op
+      method virtual op_eq  : cmode -> amode -> op
+      method virtual op_neq : cmode -> amode -> op
+      method virtual op_lt  : cmode -> amode -> op
+      method virtual op_leq : cmode -> amode -> op
+
+      method virtual pp_array_cst : formatter -> tau -> term -> unit
+      method virtual pp_array_get : formatter -> term -> term -> unit
+      method virtual pp_array_set : formatter -> term -> term -> term -> unit
+
+      method virtual pp_get_field : formatter -> term -> Field.t -> unit
+      method virtual pp_def_fields : record printer
+
+      method virtual op_not   : cmode -> op
+      method virtual op_and   : cmode -> op
+      method virtual op_or    : cmode -> op
+      method virtual op_imply : cmode -> op
+      method virtual op_equiv : cmode -> op
+
+      method pp_not : term printer
+      method pp_imply : formatter -> term list -> term -> unit
+      method pp_equal : term printer2
+      method pp_noteq : term printer2
+
+      method virtual pp_conditional : formatter -> term -> term -> term -> unit
+
+      method virtual pp_forall : tau -> string list printer
+      method virtual pp_exists : tau -> string list printer
+      method virtual pp_lambda : (string * tau) list printer
+
+      method shared : term -> bool
+      method shareable : term -> bool
+      method subterms : (term -> unit) -> term -> unit
+      method virtual pp_let : formatter -> pmode -> string -> term -> unit
+      method pp_atom : term printer
+      method pp_flow : term printer
+      method pp_repr : term printer
+
+      method pp_tau : tau printer
+      method pp_var : string printer
+      method pp_term : term printer
+      method pp_prop : term printer
+      method pp_sort : term printer
+      method pp_expr : tau -> term printer
+
+    end
+
+end

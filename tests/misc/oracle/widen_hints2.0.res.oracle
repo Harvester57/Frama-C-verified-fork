@@ -1,0 +1,117 @@
+[kernel] Parsing widen_hints2.c (with preprocessing)
+[eva:debug:widen-hints] Debug: computing global widen hints
+[eva:debug:widen-hints] widen_hints2.c:46: Debug: 
+  adding global hint from annotation: m, { 2 } (for all statements)
+[eva:debug:widen-hints] widen_hints2.c:60: Debug: 
+  adding global hint from annotation: y_0, { 2 } (for all statements)
+[eva:debug:widen-hints] widen_hints2.c:20: Debug: 
+  adding hint from annotation: for all variables, { 88 } (for all statements)
+[eva:debug:widen-hints] widen_hints2.c:47: Debug: 
+  adding hint from annotation: y_0, { 5 } (for all statements)
+[eva:debug:widen-hints] widen_hints2.c:49: Debug: 
+  adding hint from annotation: a, { 2 } (for all statements)
+[eva:debug:widen-hints] widen_hints2.c:51: Debug: 
+  adding hint from annotation: a, { 88 } (for all statements)
+[eva:debug:widen-hints] widen_hints2.c:57: Debug: 
+  adding hint from annotation: c, { 88 } (for all statements)
+[eva:debug:widen-hints] widen_hints2.c:58: Debug: 
+  adding hint from annotation: y_0, { 1 } (for all statements)
+[eva:debug:widen-hints] widen_hints2.c:70: Debug: 
+  adding hint from annotation: c_0, { 88 } (for all statements)
+[eva:debug:widen-hints] widen_hints2.c:78: Debug: 
+  adding hint from annotation: glob, { 88 } (for all statements)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  t[0..99] ∈ {0}
+  x ∈ {9}
+  glob ∈ {0}
+  y ∈ {0}
+[eva:debug:widen-hints] widen_hints2.c:48: Debug: 
+  computing dynamic hints for statement 43
+[eva:debug:widen-hints] widen_hints2.c:48: Debug: 
+  computing dynamic hints for statement 45
+[eva:debug:widen-hints] widen_hints2.c:50: Debug: 
+  computing dynamic hints for statement 48
+[eva:debug:widen-hints] widen_hints2.c:52: Debug: 
+  computing dynamic hints for statement 54
+[eva:partition] widen_hints2.c:50: starting to merge loop iterations
+[eva:partition] widen_hints2.c:52: starting to merge loop iterations
+[eva:debug:widen-hints] widen_hints2.c:63: Debug: 
+  computing dynamic hints for statement 66
+[eva:partition] widen_hints2.c:63: starting to merge loop iterations
+[eva:partition] widen_hints2.c:64: starting to merge loop iterations
+[eva:debug:widen-hints] widen_hints2.c:72: Debug: 
+  computing dynamic hints for statement 82
+[eva:partition] widen_hints2.c:72: starting to merge loop iterations
+[eva:partition] widen_hints2.c:73: starting to merge loop iterations
+[eva:debug:widen-hints] widen_hints2.c:79: Debug: 
+  computing dynamic hints for statement 97
+[eva:partition] widen_hints2.c:79: starting to merge loop iterations
+[eva:partition] widen_hints2.c:80: starting to merge loop iterations
+[eva:progress] 
+  computing for function f <- main.
+  Called from widen_hints2.c:85.
+[eva:debug:widen-hints] widen_hints2.c:22: Debug: 
+  computing dynamic hints for statement 4
+[eva:partition] widen_hints2.c:22: starting to merge loop iterations
+[eva:partition] widen_hints2.c:23: starting to merge loop iterations
+[eva:progress] Recording results for f
+[eva:progress] Done for function f
+[eva:progress] 
+  computing for function g <- main.
+  Called from widen_hints2.c:86.
+[eva:partition] widen_hints2.c:34: starting to merge loop iterations
+[eva:partition] widen_hints2.c:35: starting to merge loop iterations
+[eva:progress] Recording results for g
+[eva:progress] Done for function g
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function f:
+  tf[0..85] ∈ {1} or UNINITIALIZED
+    [86..99] ∈ UNINITIALIZED
+  m ∈ {10}
+  n ∈ {43}
+[eva:final-states] Values at end of function g:
+  tg[0..85] ∈ {1} or UNINITIALIZED
+    [86..99] ∈ UNINITIALIZED
+  m ∈ {10}
+  n ∈ {43}
+[eva:final-states] Values at end of function main:
+  t[0..85] ∈ {0; 1}
+   [86..99] ∈ {0}
+  glob ∈ {87; 88}
+  m ∈ {10}
+  n ∈ {43}
+  __retres ∈ {0}
+[from] Computing for function f
+[from] Done for function f
+[from] Computing for function g
+[from] Done for function g
+[from] Computing for function main
+[from] Done for function main
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function f:
+  NO EFFECTS
+[from] Function g:
+  NO EFFECTS
+[from] Function main:
+  t[0..85] FROM \nothing (and SELF)
+  glob FROM \nothing
+  \result FROM \nothing
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function f:
+    tf[0..85]; m; n; a; b
+[inout] Inputs for function f:
+    \nothing
+[inout] Out (internal) for function g:
+    tg[0..85]; m; n; ll; kk
+[inout] Inputs for function g:
+    \nothing
+[inout] Out (internal) for function main:
+    t[0..85]; glob; m; n; a; b; c; d; c_0; d_0; j; __retres
+[inout] Inputs for function main:
+    glob

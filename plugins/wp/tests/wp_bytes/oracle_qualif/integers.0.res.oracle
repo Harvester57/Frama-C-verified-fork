@@ -1,0 +1,88 @@
+# frama-c -wp -wp-model 'Bytes (Raw)' -wp-timeout 45 [...]
+[kernel] Parsing integers.i (no preprocessing)
+[wp] Running WP plugin...
+[wp] [Valid] Goal cast_from_bytes_to_signed_neg_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal cast_from_bytes_to_signed_neg_terminates (Cfg) (Trivial)
+[wp] Warning: Missing RTE guards
+[wp] [Valid] Goal cast_from_bytes_to_signed_pos_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal cast_from_bytes_to_signed_pos_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal cast_from_bytes_to_unsigned_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal cast_from_bytes_to_unsigned_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal cast_unsigned_signed_neg_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal cast_unsigned_signed_neg_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal cast_unsigned_signed_pos_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal cast_unsigned_signed_pos_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal signed_neg_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal signed_neg_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal signed_pos_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal signed_pos_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal unsigned_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal unsigned_terminates (Cfg) (Trivial)
+[wp] 52 goals scheduled
+[wp] [Valid] bytes_raw_unsigned_check (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_unsigned_check_2 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_unsigned_check_3 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_unsigned_check_4 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_unsigned_check_5 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_unsigned_check_6 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_unsigned_check_7 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_unsigned_check_8 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_pos_check (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_pos_check_2 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_pos_check_3 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_pos_check_4 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_pos_check_5 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_pos_check_6 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_pos_check_7 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_pos_check_8 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_neg_check (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_neg_check_2 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_neg_check_3 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_neg_check_4 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_neg_check_5 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_neg_check_6 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_neg_check_7 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_signed_neg_check_8 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_unsigned_signed_pos_check (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_unsigned_signed_pos_check_2 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_unsigned_signed_pos_check_3 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_unsigned_signed_pos_check_4 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_unsigned_signed_neg_check (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_unsigned_signed_neg_check_2 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_unsigned_signed_neg_check_3 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_unsigned_signed_neg_check_4 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_unsigned_check (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_unsigned_check_2 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_unsigned_check_3 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_unsigned_check_4 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_unsigned_check_5 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_unsigned_check_6 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_unsigned_check_7 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_signed_pos_check (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_signed_pos_check_2 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_signed_pos_check_3 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_signed_pos_check_4 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_signed_pos_check_5 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_signed_pos_check_6 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_signed_pos_check_7 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_signed_neg_check (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_signed_neg_check_2 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_signed_neg_check_3 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_signed_neg_check_4 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_signed_neg_check_5 (Alt-Ergo) (Cached)
+[wp] [Valid] bytes_raw_cast_from_bytes_to_signed_neg_check_6 (Alt-Ergo) (Cached)
+[wp] Proved goals:   68 / 68
+  Terminating:     8
+  Unreachable:     8
+  Alt-Ergo:       52
+------------------------------------------------------------
+ Functions                 WP     Alt-Ergo  Total   Success
+  unsigned_                 2        8       10       100%
+  signed_pos                2        8       10       100%
+  signed_neg                2        8       10       100%
+  cast_unsigned_signed_pos   2       4        6       100%
+  cast_unsigned_signed_neg   2       4        6       100%
+  cast_from_bytes_to_unsigned   2    7        9       100%
+  cast_from_bytes_to_signed_pos   2   7       9       100%
+  cast_from_bytes_to_signed_neg   2   6       8       100%
+------------------------------------------------------------

@@ -1,0 +1,40 @@
+/* -------------------------------------------------------------------------- */
+/* --- About Frama-c - Options                                            --- */
+/* -------------------------------------------------------------------------- */
+
+.modal-framac-options {
+  height: 85vh;
+  min-width: 85vw;
+}
+
+.framac-options {
+  width: 100%;
+  height: 100%;
+
+  .framac-options-forms {
+    height: 100%;
+
+    .ka-wrapper,
+    .ka-content,
+    .dome-xBoxes-vbox { height: 100%;}
+
+    .dome-xSideBarSection {
+      &:has(.dome-xForm-label.field-is-set){
+        .dome-xSideBarSection-title label {
+          color: var(--primary-color)
+        }
+      }
+      &:has(> .dome-xSideBarSection-content .modified) {
+        .dome-xSideBarSection-title label {
+          color: var(--warning)
+        }
+      }
+      .dome-xSideBarSection-content {
+        padding-left: 5px;
+      }
+    }
+
+  }
+
+  label.field-is-set { color: var(--primary-color) }
+}

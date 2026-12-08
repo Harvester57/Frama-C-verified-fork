@@ -1,0 +1,370 @@
+[kernel] Parsing sizeof.c (with preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  nondet ∈ [--..--]
+  sz_str ∈ {0}
+  sz_typ ∈ {0}
+  align_str ∈ {0}
+  align_typ ∈ {0}
+  s1 ∈ {0}
+  i ∈ [--..--]
+[eva:progress] 
+  computing for function main1 <- main.
+  Called from sizeof.c:93.
+[eva:progress] sizeof.c:15: assertion got status valid.
+[eva:progress] sizeof.c:19: assertion got status valid.
+[eva:progress] sizeof.c:22: assertion got status valid.
+[eva:progress] Recording results for main1
+[eva:progress] Done for function main1
+[eva:progress] 
+  computing for function main2 <- main.
+  Called from sizeof.c:94.
+[eva:alarm] sizeof.c:37: Warning: 
+  pointer downcast. assert (unsigned int)(&s1) ≤ 2147483647;
+[eva:garbled-mix:write] sizeof.c:37: 
+  Assigning imprecise value to p because of arithmetic operation on addresses.
+[eva:alarm] sizeof.c:38: Warning: 
+  unaligned pointer creation. assert \aligned(p,alignof(struct s));
+[eva:alarm] sizeof.c:38: Warning: 
+  accessing out of bounds index.
+  assert (unsigned int)((unsigned int)sizeof(int [10]) - (unsigned int)i) < 10;
+[eva:alarm] sizeof.c:38: Warning: 
+  out of bounds write.
+  assert
+  \valid(&p->t[(unsigned int)((unsigned int)sizeof(int [10]) - (unsigned int)i)]);
+[eva:alarm] sizeof.c:39: Warning: 
+  unaligned pointer creation. assert \aligned(p,alignof(struct s));
+[eva:alarm] sizeof.c:39: Warning: 
+  accessing out of bounds index.
+  assert (unsigned int)((unsigned int)sizeof(int [10]) - (unsigned int)i) < 10;
+[eva:alarm] sizeof.c:39: Warning: 
+  out of bounds write.
+  assert
+  \valid(&p->t[(unsigned int)((unsigned int)sizeof(int [10]) - (unsigned int)i)]);
+[eva:progress] Recording results for main2
+[eva:progress] Done for function main2
+[eva:progress] 
+  computing for function sizeof_void <- main.
+  Called from sizeof.c:95.
+[eva:progress] Recording results for sizeof_void
+[eva:progress] Done for function sizeof_void
+[eva:progress] 
+  computing for function f <- main.
+  Called from sizeof.c:96.
+[eva:progress] Recording results for f
+[eva:progress] Done for function f
+[eva:progress] 
+  computing for function fsize3 <- main.
+  Called from sizeof.c:97.
+[eva:progress] sizeof.c:56: assertion 'alloca_bounds' got status valid.
+[eva:progress] sizeof.c:56: Call to builtin __fc_vla_alloc
+[eva:malloc:new] sizeof.c:56: allocating variable __malloc_fsize3_l56
+[eva:progress] sizeof.c:56: Call to builtin __fc_vla_free
+[eva:progress] Recording results for fsize3
+[eva:progress] Done for function fsize3
+[eva:malloc:automatic-free] sizeof.c:97: 
+  freeing automatic bases: {__malloc_fsize3_l56}
+[eva:progress] 
+  computing for function sizeof_vla_type <- main.
+  Called from sizeof.c:98.
+[eva:show] sizeof.c:68: Frama_C_show_each_42: {42}
+[eva:show] sizeof.c:70: Frama_C_show_each_200: {200}
+[eva:show] sizeof.c:73: Frama_C_show_each_120: {120}
+[eva:show] sizeof.c:76: Frama_C_show_each_0_80: [0..80],0%4
+[eva:show] sizeof.c:81: Frama_C_show_each_32_400: [32..400],0%4
+[eva:alarm] sizeof.c:84: Warning: division by zero. assert y ≢ 0;
+[eva:alarm] sizeof.c:86: Warning: signed overflow. assert x + 1 ≤ 2147483647;
+[eva:alarm] sizeof.c:89: Warning: 
+  unsigned overflow. assert sizeof(int [max]) ≤ 4294967295;
+[eva:progress] Recording results for sizeof_vla_type
+[eva:progress] Done for function sizeof_vla_type
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva:garbled-mix:summary] 
+  Origins of garbled mix generated during analysis:
+    sizeof.c:37: arithmetic operation on addresses
+      (read in 1 statement, propagated through 1 statement)
+      garbled mix of &{s1}
+[eva] sizeof.c:86: assertion 'Eva,signed_overflow' got final status invalid.
+[scope:rm_asserts] removing 1 assertion(s)
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function f:
+  
+[eva:final-states] Values at end of function fsize3:
+  b ∈ ESCAPINGADDR
+  __lengthof_b ∈ {8}
+  __retres ∈ {8}
+[eva:final-states] Values at end of function main1:
+  sz_str ∈ {4}
+  sz_typ ∈ {1}
+  align_str ∈ {1}
+  align_typ ∈ {4}
+[eva:final-states] Values at end of function main2:
+  s1 ∈ [--..--]
+  p ∈ {{ &s1 + [-36..36],0%4 }}
+[eva:final-states] Values at end of function sizeof_vla_type:
+  x ∈ {2147483647}
+  y ∈ [1..9]
+  z ∈ {0; 1; 2}
+  size ∈ [--..--]
+  max ∈ {4294967295}
+[eva:final-states] Values at end of function sizeof_void:
+  size_void ∈ {1}
+  size_ptr ∈ {4}
+  size_void_expr ∈ {1}
+  align_void ∈ {1}
+  align_ptr ∈ {4}
+  align_void_expr ∈ {1}
+[eva:final-states] Values at end of function main:
+  sz_str ∈ {4}
+  sz_typ ∈ {1}
+  align_str ∈ {1}
+  align_typ ∈ {4}
+  s1 ∈ [--..--]
+  r ∈ {8}
+[from] Computing for function f
+[from] Done for function f
+[from] Computing for function fsize3
+[from] Computing for function __fc_vla_alloc <-fsize3
+[from] Done for function __fc_vla_alloc
+[from] Computing for function __fc_vla_free <-fsize3
+[from] Done for function __fc_vla_free
+[from] Done for function fsize3
+[from] Computing for function main1
+[from] Done for function main1
+[from] Computing for function main2
+[from] Done for function main2
+[from] Computing for function sizeof_vla_type
+[from] Done for function sizeof_vla_type
+[from] Computing for function sizeof_void
+[from] Done for function sizeof_void
+[from] Computing for function main
+[from] Done for function main
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function __fc_vla_alloc:
+  \result FROM \nothing
+[from] Function __fc_vla_free:
+  NO EFFECTS
+[from] Function f:
+  NO EFFECTS
+[from] Function fsize3:
+  \result FROM n
+[from] Function main1:
+  sz_str FROM \nothing
+  sz_typ FROM \nothing
+  align_str FROM \nothing
+  align_typ FROM \nothing
+[from] Function main2:
+  s1 FROM i (and SELF)
+[from] Function sizeof_vla_type:
+  NO EFFECTS
+[from] Function sizeof_void:
+  NO EFFECTS
+[from] Function main:
+  sz_str FROM \nothing
+  sz_typ FROM \nothing
+  align_str FROM \nothing
+  align_typ FROM \nothing
+  s1 FROM i (and SELF)
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function f:
+    \nothing
+[inout] Inputs for function f:
+    \nothing
+[inout] Out (internal) for function fsize3:
+    b; __lengthof_b; __retres
+[inout] Inputs for function fsize3:
+    \nothing
+[inout] Out (internal) for function main1:
+    sz_str; sz_typ; align_str; align_typ
+[inout] Inputs for function main1:
+    \nothing
+[inout] Out (internal) for function main2:
+    s1; p
+[inout] Inputs for function main2:
+    i
+[inout] Out (internal) for function sizeof_vla_type:
+    x; y; z; size; max
+[inout] Inputs for function sizeof_vla_type:
+    nondet
+[inout] Out (internal) for function sizeof_void:
+    size_void; size_ptr; size_void_expr; align_void; align_ptr; align_void_expr
+[inout] Inputs for function sizeof_void:
+    \nothing
+[inout] Out (internal) for function main:
+    sz_str; sz_typ; align_str; align_typ; s1; r; tmp
+[inout] Inputs for function main:
+    nondet; i
+/* Generated by Frama-C */
+#include "stddef.h"
+struct s {
+   int t[10] ;
+};
+unsigned int volatile nondet;
+int sz_str;
+int sz_typ;
+int align_str;
+int align_typ;
+void main1(void)
+{
+  sz_str = (int)sizeof("ONE");
+  /*@ assert sz_str ≡ sizeof("ONE"); */ ;
+  align_str = (int)__alignof__("FOO");
+  sz_typ = (int)sizeof(char);
+  /*@ assert sz_typ ≡ sizeof(char); */ ;
+  align_typ = (int)__alignof__(char *);
+  /*@ assert sizeof("BLA") ≢ sizeof("FOOBAR"); */ ;
+  return;
+}
+
+struct s s1;
+int volatile i;
+void main2(void)
+{
+  /*@ assert Eva: pointer_downcast: (unsigned int)(&s1) ≤ 2147483647; */
+  struct s *p = (& s1 + (int)(& s1)) - (int)(& s1);
+  /*@ assert Eva: pointer_alignment: \aligned(p,alignof(struct s)); */
+  /*@ assert
+        Eva: index_bound:
+          (unsigned int)((unsigned int)sizeof(int [10]) - (unsigned int)i) <
+          10;
+  */
+  /*@ assert
+        Eva: mem_access:
+          \valid(&p->t[(unsigned int)((unsigned int)sizeof(int [10]) -
+                                      (unsigned int)i)]);
+  */
+  p->t[sizeof(s1.t) - (unsigned int)i] = 1;
+  /*@ assert Eva: pointer_alignment: \aligned(p,alignof(struct s)); */
+  /*@ assert
+        Eva: index_bound:
+          (unsigned int)((unsigned int)sizeof(int [10]) - (unsigned int)i) <
+          10;
+  */
+  /*@ assert
+        Eva: mem_access:
+          \valid(&p->t[(unsigned int)((unsigned int)sizeof(int [10]) -
+                                      (unsigned int)i)]);
+  */
+  p->t[sizeof(s1.t) - (unsigned int)i] = 2;
+  return;
+}
+
+void sizeof_void(void)
+{
+  void *p;
+  int size_void = (int)sizeof(void);
+  int size_ptr = (int)sizeof(p);
+  int size_void_expr = (int)sizeof(*p);
+  int align_void = (int)__alignof__(void);
+  int align_ptr = (int)__alignof__(p);
+  int align_void_expr = (int)__alignof__(*p);
+  return;
+}
+
+void f(int sz)
+{
+  return;
+}
+
+/*@ assigns \nothing;
+    frees p; */
+ __attribute__((__FC_BUILTIN__)) void __fc_vla_free(void *p);
+
+/*@ assigns \result;
+    assigns \result \from \nothing;
+    allocates \result; */
+ __attribute__((__FC_BUILTIN__)) void *__fc_vla_alloc(unsigned int size);
+
+unsigned int fsize3(int n)
+{
+  unsigned int __retres;
+  unsigned int __lengthof_b;
+  /*@
+  assert
+    alloca_bounds: 0 < (unsigned int)sizeof(char) * (int)(n + 3) ≤ 4294967295;
+   */
+  ;
+  __lengthof_b = (unsigned int)(n + 3);
+  char *b = __fc_vla_alloc(sizeof(char) * __lengthof_b);
+  __retres = sizeof(char) * __lengthof_b;
+  __fc_vla_free((void *)b);
+  return __retres;
+}
+
+/*@ assigns \result;
+    assigns \result \from \nothing; */
+extern int ( /* missing proto */ Frama_C_show_each_42)();
+
+/*@ assigns \result;
+    assigns \result \from \nothing; */
+extern int ( /* missing proto */ Frama_C_show_each_200)();
+
+/*@ assigns \result;
+    assigns \result \from \nothing; */
+extern int ( /* missing proto */ Frama_C_show_each_120)();
+
+/*@ assigns \result;
+    assigns \result \from \nothing; */
+extern int ( /* missing proto */ Frama_C_show_each_0_80)();
+
+/*@ assigns \result;
+    assigns \result \from \nothing; */
+extern int ( /* missing proto */ Frama_C_show_each_32_400)();
+
+void sizeof_vla_type(void)
+{
+  int x;
+  int y;
+  int z;
+  size_t size;
+  x = 42;
+  size = sizeof(char [x]);
+  Frama_C_show_each_42(size);
+  size = sizeof(int [x + 8]);
+  Frama_C_show_each_200(size);
+  x = 3;
+  y = 4;
+  z = 5;
+  size = sizeof(short [x][y][z]);
+  Frama_C_show_each_120(size);
+  x = (int)(nondet % (unsigned int)21);
+  size = sizeof(int [x]);
+  Frama_C_show_each_0_80(size);
+  x = (int)(nondet % (unsigned int)9);
+  y = (int)(nondet % (unsigned int)5 + (unsigned int)6);
+  z = (int)(nondet % (unsigned int)3);
+  size = sizeof(short [x + 2][y - z][2]);
+  Frama_C_show_each_32_400(size);
+  y = (int)(nondet % (unsigned int)10);
+  /*@ assert Eva: division_by_zero: y ≢ 0; */
+  size = sizeof(int [x / y]);
+  x = 2147483647;
+  if (nondet) 
+    /*@ assert Eva: signed_overflow: x + 1 ≤ 2147483647; */
+    size = sizeof(int [x + 1][2]);
+  size_t max = 4294967295U;
+  if (nondet) size = sizeof(char [max]);
+  if (nondet) 
+    /*@ assert Eva: unsigned_overflow: sizeof(int [max]) ≤ 4294967295; */
+    size = sizeof(int [max]);
+  return;
+}
+
+void main(int *p, int *q, int j)
+{
+  unsigned int tmp;
+  main1();
+  main2();
+  sizeof_void();
+  f((int)(sizeof(*p) * (unsigned int)j));
+  tmp = fsize3(5);
+  int r = (int)tmp;
+  sizeof_vla_type();
+  return;
+}
+
+

@@ -1,0 +1,4 @@
+16a17,19
+> [kernel:typing:long-double-unsupported] Warning: 
+>   Numerors.Value does not support the long double format.It will instead use the double format.
+>   (warn-once: no further messages from category 'typing:long-double-unsupported' will be emitted)

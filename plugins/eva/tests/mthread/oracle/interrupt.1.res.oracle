@@ -1,0 +1,151 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with builtins only
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing interrupt.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main_interrupt_incr
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main_interrupt_incr
+[eva:thread] New thread: <interrupt_handler interrupt_incr>, fun interrupt_incr
+[eva:thread] New context for <main>, fun main_interrupt_incr
+[eva:thread] 
+  New context for <interrupt_handler interrupt_incr>, fun interrupt_incr
+[eva:show] interrupt.c:33: Frama_C_show_each: {0}
+[eva:global-accesses] Globals accessed by thread:
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main_interrupt_incr, iteration 1 (thread
+    initial memory state changed).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of main_interrupt_incr for thread <main>
+[eva:thread] Thread <main>, fun main_interrupt_incr
+[eva:show] interrupt.c:33: Frama_C_show_each: {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received: read by <main> at interrupt.c:33 <- main_interrupt_incr
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_incr> starting at interrupt_incr,
+    iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of interrupt_incr for thread <interrupt_handler interrupt_incr>
+[eva:alarm] interrupt.c:29: Warning: 
+  signed overflow. assert interrupt_received + 1 ≤ 2147483647;
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received:
+      read by <interrupt_handler interrupt_incr> at interrupt.c:29 <-
+        interrupt_incr
+      write by <interrupt_handler interrupt_incr> at interrupt.c:29 <-
+        interrupt_incr
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_incr>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:iteration] 
+  Concurrent imprecise accesses have changed: before
+    \nothing
+  vs.
+    interrupt_received
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main_interrupt_incr, iteration 2
+    (potential shared vars changed).
+[eva:show] interrupt.c:33: Frama_C_show_each: {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received: read by <main> at interrupt.c:33 <- main_interrupt_incr
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {interrupt_received}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_incr> starting at interrupt_incr,
+    iteration 2 (potential shared vars changed and interferences changed).
+[eva:debug:interferences] interrupt.c:29: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received:
+      read by <interrupt_handler interrupt_incr> at interrupt.c:29 <-
+        interrupt_incr
+      write by <interrupt_handler interrupt_incr> at interrupt.c:29 <-
+        interrupt_incr
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_incr>
+    concurrent writes:
+      /*@ assert Eva: signed_overflow: interrupt_received + 1 ≤ 2147483647; */
+      interrupt_received ++; interrupt.c:29 <- interrupt_incr
+    shared bases: {interrupt_received}
+    interferences by location:
+      interrupt.c:29:
+        # cvalue: interrupt_received ∈ [1..2147483647] 
+    interferences by mutexes:
+      {}:
+        # cvalue: interrupt_received ∈ [1..2147483647]
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received ∈ {0}  // interrupt.c:33
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_incr> reads 
+  interrupt_received ∈ [0..2147483647]  // interrupt.c:29
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_incr> writes 
+  interrupt_received ∈ [1..2147483647]  // interrupt.c:29
+[eva:shared-memory:iteration] 
+  Concurrent precise var accesses have changed: before
+    \nothing
+  vs.
+    interrupt_received
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_incr> (updated):
+  interrupt_received ∈ [1..2147483647]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main_interrupt_incr, iteration 3 (shared
+    vars values changed and interferences changed).
+[eva:show] interrupt.c:33: Frama_C_show_each: [0..2147483647]
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received: read by <main> at interrupt.c:33 <- main_interrupt_incr
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {interrupt_received}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received ∈ [0..2147483647]  // interrupt.c:33
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_incr>:
+  interrupt_received ∈ [1..2147483647]
+[eva:thread-fixpoint] Analysis performed in 3 iterations
+[eva:shared-memory:zone] Shared memory: interrupt_received
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    interrupt_received  unprotected
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    interrupt_received:
+      Read by <main>, Write by <interrupt_handler interrupt_incr>: unprotected
+[eva:shared-memory:mutex-details] 
+  Statements needing manual synchronisation
+  interrupt.c:33 (for interrupt_received)
+[eva:data-races] 
+  Possible read/write data races:
+    interrupt_received:
+      read by <interrupt_handler interrupt_incr> at interrupt.c:29, unprotected
+      read by <main> at interrupt.c:33, unprotected
+      write by <interrupt_handler interrupt_incr> at interrupt.c:29,
+         unprotected

@@ -1,0 +1,37 @@
+[e-acsl] beginning translation.
+[e-acsl] FRAMAC_SHARE/libc/signal.h:151: Warning: 
+  E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
+[e-acsl] FRAMAC_SHARE/libc/signal.h:120: Warning: 
+  E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
+[e-acsl] FRAMAC_SHARE/libc/signal.h:120: Warning: 
+  E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
+[e-acsl] FRAMAC_SHARE/libc/signal.h:120: Warning: 
+  E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
+[e-acsl] translation done in project "e-acsl".
+[eva:alarm] signal_handlers.c:17: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] signal_handlers.c:17: Warning: assertion got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/signal.h:120: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/signal.h:130: Warning: 
+  assertion 'E_ACSL,index out of bounds' got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/signal.h:131: Warning: 
+  assertion 'E_ACSL,index out of bounds' got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/signal.h:133: Warning: 
+  assertion 'E_ACSL,index out of bounds' got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/signal.h:133: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/signal.h:138: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/signal.h:144: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/signal.h:133: Warning: 
+  function __gen_e_acsl_signal: postcondition 'handler_saved_if_ok' got status unknown.
+[eva:alarm] signal_handlers.c:20: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] signal_handlers.c:23: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] signal_handlers.c:25: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] signal_handlers.c:25: Warning: 
+  assertion 'status_changed' got status unknown.

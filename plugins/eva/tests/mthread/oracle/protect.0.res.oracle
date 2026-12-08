@@ -1,0 +1,164 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing protect.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[eva:mutex] protect.c:19: Initializing mutex lock1
+[eva:mutex] protect.c:20: Initializing mutex lock2
+[eva:thread] protect.c:22: New thread: tjob, fun job, parent <main>, args {0}
+[eva:thread] protect.c:22: Start thread tjob
+[eva:mutex] protect.c:24: Lock lock1
+[eva:mutex] protect.c:26: Release lock1
+[eva:mutex] protect.c:28: Lock lock2
+[eva:mutex] protect.c:30: Release lock2
+[eva:global-accesses] 
+  Globals accessed by thread:
+    lock1:
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: protect.c:24 <- main
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: protect.c:26 <- main
+    lock2:
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: protect.c:28 <- main
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: protect.c:30 <- main
+    t[1]: write by <main> at protect.c:25 <- main
+    t[3]: write by <main> at protect.c:29 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread tjob starting at job, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of job for thread tjob
+[eva:global-accesses] 
+  Globals accessed by thread:
+    t[0..9]: read by tjob at protect.c:12 <- job
+[eva:debug:interferences] Debug: 
+  Interferences from thread tjob
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:iteration] 
+  Concurrent imprecise accesses have changed: before
+    \nothing
+  vs.
+    t{[1]; [3]}
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 2 (potential shared vars
+    changed).
+[eva:thread] Thread <main>, fun main
+[eva:thread] protect.c:22: Thread tjob, fun job, parent <main>, args {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    lock1:
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: protect.c:24 <- main
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: protect.c:26 <- main
+    lock2:
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: protect.c:28 <- main
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: protect.c:30 <- main
+    t[1]: write by <main> at protect.c:25 <- main
+    t[3]: write by <main> at protect.c:29 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+      t[1] = 1; protect.c:25 <- main
+      t[3] = 4; protect.c:29 <- main
+    shared bases: {t}
+    interferences by location:
+      protect.c:25:
+        # cvalue: t[0] ∈ {0}
+                   [1] ∈ {1}
+                   [2..9] ∈ {0} 
+      protect.c:29:
+        # cvalue: t[0] ∈ {0}
+                   [1] ∈ {1}
+                   [2] ∈ {0}
+                   [3] ∈ {4}
+                   [4..9] ∈ {0} 
+    interferences by mutexes:
+      { lock1 }:
+        # cvalue: t[0] ∈ {0}
+                   [1] ∈ {1}
+                   [2..9] ∈ {0} 
+      { lock2 }:
+        # cvalue: t[0] ∈ {0}
+                   [1] ∈ {1}
+                   [2] ∈ {0}
+                   [3] ∈ {4}
+                   [4..9] ∈ {0}
+[eva:thread-fixpoint] 
+  Analyzing thread tjob starting at job, iteration 2 (potential shared vars
+    changed and interferences changed).
+[eva:debug:interferences] protect.c:12: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    t[0..9]: read by tjob at protect.c:12 <- job
+[eva:debug:interferences] Debug: 
+  Interferences from thread tjob
+    concurrent writes:
+    shared bases: {t}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:values] tjob reads  t[1] ∈ {0; 1}  // protect.c:12
+[eva:shared-memory:values] tjob reads  t[3] ∈ {0; 4}  // protect.c:12
+[eva:shared-memory:values] <main> writes  t[1] ∈ {1}  // protect.c:25
+[eva:shared-memory:values] <main> writes  t[3] ∈ {4}  // protect.c:29
+[eva:shared-memory:iteration] 
+  Concurrent precise var accesses have changed: before
+    \nothing
+  vs.
+    t{[1]; [3]}
+[eva:shared-memory:values] 
+  Write summary for <main> (updated): t[1] ∈ {1}
+                                       [3] ∈ {4}
+[eva:thread-fixpoint] 
+  Analyzing thread tjob starting at job, iteration 3 (shared vars values
+    changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    t[0..9]: read by tjob at protect.c:12 <- job
+[eva:debug:interferences] Debug: 
+  Interferences from thread tjob
+    concurrent writes:
+    shared bases: {t}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:values] 
+  Write summary for <main>: t[1] ∈ {1}
+                             [3] ∈ {4}
+[eva:thread-fixpoint] Analysis performed in 3 iterations
+[eva:shared-memory:zone] Shared memory: t{[1]; [3]}
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    t[1]  write protected by lock1, read unprotected
+     [3]  write protected by lock2, read unprotected
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    t[3]: Read by tjob, Write by <main>: unprotected
+    t[1]: Read by tjob, Write by <main>: unprotected
+[eva:shared-memory:mutex-details] 
+  Statements needing manual synchronisation
+  protect.c:12 (for t{[1]; [3]})
+[eva:data-races] 
+  Possible read/write data races:
+    t[3]:
+      read by tjob at protect.c:12, unprotected
+      write by <main> at protect.c:29, protected by lock2
+    t[1]:
+      read by tjob at protect.c:12, unprotected
+      write by <main> at protect.c:25, protected by lock1

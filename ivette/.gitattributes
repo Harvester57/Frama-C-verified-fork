@@ -1,0 +1,20 @@
+########################
+# HEADER_SPEC: .ignore #
+########################
+
+/configure.js header_spec=.ignore
+/sandboxer.js header_spec=.ignore
+/.eslint* header_spec=.ignore
+/*.yml header_spec=.ignore
+/src/dome/doc/template/static/fonts/*-webfont.* header_spec=.ignore
+/src/dome/template/git-ignore header_spec=.ignore
+/src/dome/doc/template/tmpl/*.tmpl header_spec=.ignore
+/src/dome/template/*.templ header_spec=.ignore
+/src/dome/doc/**/*.js header_spec=.ignore
+/src/dome/doc/**/*.txt header_spec=.ignore
+/src/dome/**/*.el header_spec=.ignore
+/**/*.css header_spec=.ignore
+/**/*.html header_spec=.ignore
+/**/*.json header_spec=.ignore
+/**/*.lua header_spec=.ignore
+/*.lock header_spec=.ignore

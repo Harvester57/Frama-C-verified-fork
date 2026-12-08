@@ -1,0 +1,6 @@
+FRAMAC_SHARE := $(shell frama-c -print-share-path)
+PLUGIN_NAME:= ViewCfg
+PLUGIN_CMO:=  cfg_options cfg_core cfg_register
+PLUGIN_GUI_CMO:=  cfg_gui
+PLUGIN_DEPENDENCIES:=eva
+include $(FRAMAC_SHARE)/Makefile.dynamic

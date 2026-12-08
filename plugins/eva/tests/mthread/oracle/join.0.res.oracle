@@ -1,0 +1,62 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing join.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[eva:thread] join.c:21: New thread: th1, fun t1, parent <main>, args {0}
+[eva:thread] join.c:21: Start thread th1
+[eva:thread] join.c:22: New thread: th2, fun t2, parent <main>, args {0}
+[eva:thread] join.c:22: Start thread th2
+[eva:global-accesses] 
+  Globals accessed by thread:
+    th1:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: join.c:21 <- main
+    th2:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: join.c:22 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread th1 starting at t1, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of t1 for thread th1
+[eva:thread] join.c:10: Thread exiting with value {1}
+[eva:global-accesses] Globals accessed by thread:
+[eva:debug:interferences] Debug: 
+  Interferences from thread th1
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread th2 starting at t2, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of t2 for thread th2
+[eva:thread] join.c:15: Thread exiting with value {2}
+[eva:global-accesses] Globals accessed by thread:
+[eva:debug:interferences] Debug: 
+  Interferences from thread th2
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] Analysis performed in 1 iterations
+[eva:shared-memory:zone] Shared memory: \nothing
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    none
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    none
+[eva:data-races] 
+  Possible read/write data races:
+    none

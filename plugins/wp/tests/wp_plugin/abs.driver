@@ -1,0 +1,1 @@
+logic integer ABS (integer) = "abs.Abs.my_abs" ;

@@ -1,0 +1,2 @@
+logic index   Add( index , addr , integer ) := "hadd" ;
+logic integer Get( index , addr )           := "hget" ;

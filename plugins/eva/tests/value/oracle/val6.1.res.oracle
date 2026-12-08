@@ -1,0 +1,38 @@
+[kernel] Parsing val6.i (no preprocessing)
+[eva] Analyzing a complete application starting at f1
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  &1[rbits 0 to 8388599] ∈ [--..--]
+  c ∈ {0}
+  a ∈ {0}
+  b ∈ {0}
+  y ∈ {0}
+  x ∈ {0}
+[eva:progress] Recording results for f1
+[eva:progress] Done for function f1
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function f1:
+  &1[rbits 0 to 127] ∈ [--..--]
+    [rbits 128 to 135] ∈ {27}
+    [rbits 136 to 143] ∈ [--..--]
+    [rbits 144 to 151] ∈ {0}
+    [rbits 152 to 8388599] ∈ [--..--]
+  b ∈ {19}
+  x ∈ {19}
+  __retres ∈ {0}
+[from] Computing for function f1
+[from] Done for function f1
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function f1:
+  &1[16] FROM \nothing
+    [18] FROM c
+  b FROM c
+  x FROM c
+  \result FROM \nothing
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function f1:
+    &1{[16]; [18]}; b; x; __retres
+[inout] Inputs for function f1:
+    c; b; x

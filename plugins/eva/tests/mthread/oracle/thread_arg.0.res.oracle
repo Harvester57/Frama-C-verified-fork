@@ -1,0 +1,615 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing thread_arg.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[eva:mutex] thread_arg.c:33: Initializing mutex locks[0]
+[eva:mutex] thread_arg.c:33: Initializing mutex locks[1]
+[eva:thread] thread_arg.c:37: 
+  New thread: jobs[0], fun job, parent <main>, args {0}
+[eva:thread] thread_arg.c:37: Start thread jobs[0]
+[eva:thread] thread_arg.c:37: 
+  New thread: jobs[1], fun job, parent <main>, args {1}
+[eva:thread] thread_arg.c:37: Start thread jobs[1]
+[eva:mutex] thread_arg.c:42: Lock locks[0]
+[eva:mutex] thread_arg.c:42: Lock locks[1]
+[eva:mutex] thread_arg.c:48: Release locks[0]
+[eva:mutex] thread_arg.c:48: Release locks[1]
+[eva:global-accesses] 
+  Globals accessed by thread:
+    locks[0..1]:
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:42 <- main
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:48 <- main
+    jobs[0..1]:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: thread_arg.c:37 <- main
+    vars[0..1]: read by <main> at thread_arg.c:45 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[0] starting at job, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of job for thread jobs[0]
+[eva:mutex] thread_arg.c:25: Lock locks[0]
+[eva] using specification for function Frama_C_interval
+[eva:mutex] thread_arg.c:27: Release locks[0]
+[eva:global-accesses] 
+  Globals accessed by thread:
+    Frama_C_entropy_source:
+      read by jobs[0] at thread_arg.c:26 <- job
+      write by jobs[0] at thread_arg.c:26 <- job
+    locks[0]:
+      read by jobs[0] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:25 <- job
+      read by jobs[0] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:27 <- job
+    vars[0]:
+      read by jobs[0] at thread_arg.c:26 <- job
+      write by jobs[0] at thread_arg.c:26 <- job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[0]
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[1] starting at job, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of job for thread jobs[1]
+[eva:mutex] thread_arg.c:25: Lock locks[1]
+[eva:mutex] thread_arg.c:27: Release locks[1]
+[eva:global-accesses] 
+  Globals accessed by thread:
+    Frama_C_entropy_source:
+      read by jobs[1] at thread_arg.c:26 <- job
+      write by jobs[1] at thread_arg.c:26 <- job
+    locks[1]:
+      read by jobs[1] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:25 <- job
+      read by jobs[1] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:27 <- job
+    vars[1]:
+      read by jobs[1] at thread_arg.c:26 <- job
+      write by jobs[1] at thread_arg.c:26 <- job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[1]
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:iteration] 
+  Concurrent imprecise accesses have changed: before
+    \nothing
+  vs.
+    Frama_C_entropy_source; vars[0..1]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 2 (potential shared vars
+    changed).
+[eva:thread] Thread <main>, fun main
+[eva:thread] thread_arg.c:37: Thread jobs[0], fun job, parent <main>, args {0}
+[eva:thread] thread_arg.c:37: Thread jobs[1], fun job, parent <main>, args {1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    locks[0..1]:
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:42 <- main
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:48 <- main
+    jobs[0..1]:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: thread_arg.c:37 <- main
+    vars[0..1]: read by <main> at thread_arg.c:45 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {Frama_C_entropy_source, vars}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[0] starting at job, iteration 2 (potential shared vars
+    changed and interferences changed).
+[eva:debug:interferences] thread_arg.c:26: Debug: 
+  inject threads interferences at this point
+[eva:debug:interferences] thread_arg.c:26: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    Frama_C_entropy_source:
+      read by jobs[0] at thread_arg.c:26 <- job
+      write by jobs[0] at thread_arg.c:26 <- job
+    locks[0]:
+      read by jobs[0] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:25 <- job
+      read by jobs[0] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:27 <- job
+    vars[0]:
+      read by jobs[0] at thread_arg.c:26 <- job
+      write by jobs[0] at thread_arg.c:26 <- job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[0]
+    concurrent writes:
+      tmp = Frama_C_interval(0,10); thread_arg.c:26 <- job
+      vars[i] += tmp; thread_arg.c:26 <- job
+    shared bases: {Frama_C_entropy_source, vars}
+    interferences by location:
+      thread_arg.c:26:
+        # cvalue: Frama_C_entropy_source ∈ [--..--]
+                  vars[0..1] ∈ {0} 
+      thread_arg.c:26:
+        # cvalue: Frama_C_entropy_source ∈ [--..--]
+                  vars[0] ∈ [0..10]
+                      [1] ∈ {0} 
+    interferences by mutexes:
+      { locks[0] }:
+        # cvalue: Frama_C_entropy_source ∈ [--..--]
+                  vars[0] ∈ [0..10]
+                      [1] ∈ {0}
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[1] starting at job, iteration 2 (potential shared vars
+    changed and interferences changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    Frama_C_entropy_source:
+      read by jobs[1] at thread_arg.c:26 <- job
+      write by jobs[1] at thread_arg.c:26 <- job
+    locks[1]:
+      read by jobs[1] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:25 <- job
+      read by jobs[1] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:27 <- job
+    vars[1]:
+      read by jobs[1] at thread_arg.c:26 <- job
+      write by jobs[1] at thread_arg.c:26 <- job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[1]
+    concurrent writes:
+      tmp = Frama_C_interval(0,10); thread_arg.c:26 <- job
+      vars[i] += tmp; thread_arg.c:26 <- job
+    shared bases: {Frama_C_entropy_source, vars}
+    interferences by location:
+      thread_arg.c:26:
+        # cvalue: Frama_C_entropy_source ∈ [--..--]
+                  vars[0] ∈ [0..10]
+                      [1] ∈ {0} 
+      thread_arg.c:26:
+        # cvalue: Frama_C_entropy_source ∈ [--..--]
+                  vars[0..1] ∈ [0..10] 
+    interferences by mutexes:
+      { locks[1] }:
+        # cvalue: Frama_C_entropy_source ∈ [--..--]
+                  vars[0..1] ∈ [0..10]
+[eva:shared-memory:values] 
+  jobs[0] reads  Frama_C_entropy_source ∈ [--..--]  // thread_arg.c:26
+[eva:shared-memory:values] 
+  jobs[1] reads  Frama_C_entropy_source ∈ [--..--]  // thread_arg.c:26
+[eva:shared-memory:values] <main> reads  vars[0] ∈ {0}  // thread_arg.c:45
+[eva:shared-memory:values] jobs[0] reads  vars[0] ∈ {0}  // thread_arg.c:26
+[eva:shared-memory:values] <main> reads  vars[1] ∈ {0}  // thread_arg.c:45
+[eva:shared-memory:values] jobs[1] reads  vars[1] ∈ {0}  // thread_arg.c:26
+[eva:shared-memory:values] 
+  jobs[0] writes  Frama_C_entropy_source ∈ [--..--]  // thread_arg.c:26
+[eva:shared-memory:values] 
+  jobs[1] writes  Frama_C_entropy_source ∈ [--..--]  // thread_arg.c:26
+[eva:shared-memory:values] 
+  jobs[0] writes  vars[0] ∈ [0..10]  // thread_arg.c:26
+[eva:shared-memory:values] 
+  jobs[1] writes  vars[1] ∈ [0..10]  // thread_arg.c:26
+[eva:shared-memory:iteration] 
+  Concurrent precise var accesses have changed: before
+    \nothing
+  vs.
+    Frama_C_entropy_source; vars[0..1]
+[eva:shared-memory:values] 
+  Write summary for jobs[0] (updated):
+  Frama_C_entropy_source ∈ [--..--]
+  vars[0] ∈ [0..10]
+[eva:shared-memory:values] 
+  Write summary for jobs[1] (updated):
+  Frama_C_entropy_source ∈ [--..--]
+  vars[1] ∈ [0..10]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 3 (shared vars values
+    changed and interferences changed).
+[eva:thread] thread_arg.c:37: 
+  New context for jobs[1], fun job, parent <main>, args {1}
+[eva:debug:interferences] thread_arg.c:45: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    locks[0..1]:
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:42 <- main
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:48 <- main
+    jobs[0..1]:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: thread_arg.c:37 <- main
+    vars[0..1]: read by <main> at thread_arg.c:45 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {Frama_C_entropy_source, vars}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[0] starting at job, iteration 3 (shared vars values
+    changed and interferences changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    Frama_C_entropy_source:
+      read by jobs[0] at thread_arg.c:26 <- job
+      write by jobs[0] at thread_arg.c:26 <- job
+    locks[0]:
+      read by jobs[0] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:25 <- job
+      read by jobs[0] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:27 <- job
+    vars[0]:
+      read by jobs[0] at thread_arg.c:26 <- job
+      write by jobs[0] at thread_arg.c:26 <- job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[0]
+    concurrent writes:
+      tmp = Frama_C_interval(0,10); thread_arg.c:26 <- job
+      vars[i] += tmp; thread_arg.c:26 <- job
+    shared bases: {Frama_C_entropy_source, vars}
+    interferences by location:
+      thread_arg.c:26:
+        # cvalue: Frama_C_entropy_source ∈ [--..--]
+                  vars[0..1] ∈ [0..10] 
+      thread_arg.c:26:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0] ∈ [0..20]
+            [1] ∈ [0..10] 
+    interferences by mutexes:
+      { locks[0] }:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0] ∈ [0..20]
+            [1] ∈ [0..10]
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[1] starting at job, iteration 3 (shared vars values
+    changed, thread initial memory state changed and interferences changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    Frama_C_entropy_source:
+      read by jobs[1] at thread_arg.c:26 <- job
+      write by jobs[1] at thread_arg.c:26 <- job
+    locks[1]:
+      read by jobs[1] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:25 <- job
+      read by jobs[1] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:27 <- job
+    vars[1]:
+      read by jobs[1] at thread_arg.c:26 <- job
+      write by jobs[1] at thread_arg.c:26 <- job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[1]
+    concurrent writes:
+      tmp = Frama_C_interval(0,10); thread_arg.c:26 <- job
+      vars[i] += tmp; thread_arg.c:26 <- job
+    shared bases: {Frama_C_entropy_source, vars}
+    interferences by location:
+      thread_arg.c:26:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0] ∈ [0..20]
+            [1] ∈ [0..10] 
+      thread_arg.c:26:
+        # cvalue: Frama_C_entropy_source ∈ [--..--]
+                  vars[0..1] ∈ [0..20] 
+    interferences by mutexes:
+      { locks[1] }:
+        # cvalue: Frama_C_entropy_source ∈ [--..--]
+                  vars[0..1] ∈ [0..20]
+[eva:shared-memory:values] <main> reads  vars[0] ∈ [0..10]  // thread_arg.c:45
+[eva:shared-memory:values] 
+  jobs[0] reads  vars[0] ∈ [0..10]  // thread_arg.c:26
+[eva:shared-memory:values] <main> reads  vars[1] ∈ [0..10]  // thread_arg.c:45
+[eva:shared-memory:values] 
+  jobs[1] reads  vars[1] ∈ [0..10]  // thread_arg.c:26
+[eva:shared-memory:values] 
+  jobs[0] writes  vars[0] ∈ [0..20]  // thread_arg.c:26
+[eva:shared-memory:values] 
+  jobs[1] writes  vars[1] ∈ [0..20]  // thread_arg.c:26
+[eva:shared-memory:values] 
+  Write summary for jobs[0] (updated):
+  Frama_C_entropy_source ∈ [--..--]
+  vars[0] ∈ [0..2147483647]
+[eva:shared-memory:values] 
+  Write summary for jobs[1] (updated):
+  Frama_C_entropy_source ∈ [--..--]
+  vars[1] ∈ [0..2147483647]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 4 (shared vars values
+    changed and interferences changed).
+[eva:alarm] thread_arg.c:45: Warning: 
+  signed overflow. assert sum + vars[i_2] ≤ 2147483647;
+[eva:global-accesses] 
+  Globals accessed by thread:
+    locks[0..1]:
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:42 <- main
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:48 <- main
+    jobs[0..1]:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: thread_arg.c:37 <- main
+    vars[0..1]: read by <main> at thread_arg.c:45 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {Frama_C_entropy_source, vars}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[0] starting at job, iteration 4 (shared vars values
+    changed and interferences changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    Frama_C_entropy_source:
+      read by jobs[0] at thread_arg.c:26 <- job
+      write by jobs[0] at thread_arg.c:26 <- job
+    locks[0]:
+      read by jobs[0] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:25 <- job
+      read by jobs[0] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:27 <- job
+    vars[0]:
+      read by jobs[0] at thread_arg.c:26 <- job
+      write by jobs[0] at thread_arg.c:26 <- job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[0]
+    concurrent writes:
+      tmp = Frama_C_interval(0,10); thread_arg.c:26 <- job
+      vars[i] += tmp; thread_arg.c:26 <- job
+    shared bases: {Frama_C_entropy_source, vars}
+    interferences by location:
+      thread_arg.c:26:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0] ∈ [0..20]
+            [1] ∈ [0..2147483647] 
+      thread_arg.c:26:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0] ∈ [0..30]
+            [1] ∈ [0..2147483647] 
+    interferences by mutexes:
+      { locks[0] }:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0] ∈ [0..30]
+            [1] ∈ [0..2147483647]
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[1] starting at job, iteration 4 (shared vars values
+    changed, thread initial memory state changed and interferences changed).
+[eva:alarm] thread_arg.c:26: Warning: 
+  signed overflow.
+  assert vars[i] + tmp ≤ 2147483647;
+  (tmp from Frama_C_interval(0, 10))
+[eva:global-accesses] 
+  Globals accessed by thread:
+    Frama_C_entropy_source:
+      read by jobs[1] at thread_arg.c:26 <- job
+      write by jobs[1] at thread_arg.c:26 <- job
+    locks[1]:
+      read by jobs[1] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:25 <- job
+      read by jobs[1] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:27 <- job
+    vars[1]:
+      read by jobs[1] at thread_arg.c:26 <- job
+      write by jobs[1] at thread_arg.c:26 <- job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[1]
+    concurrent writes:
+      tmp = Frama_C_interval(0,10); thread_arg.c:26 <- job
+      /*@ assert Eva: signed_overflow: vars[i] + tmp ≤ 2147483647; */
+      vars[i] += tmp; thread_arg.c:26 <- job
+    shared bases: {Frama_C_entropy_source, vars}
+    interferences by location:
+      thread_arg.c:26:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0..1] ∈ [0..2147483647] 
+      thread_arg.c:26:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0..1] ∈ [0..2147483647] 
+    interferences by mutexes:
+      { locks[1] }:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0..1] ∈ [0..2147483647]
+[eva:shared-memory:values] 
+  <main> reads  vars[0] ∈ [0..2147483647]  // thread_arg.c:45
+[eva:shared-memory:values] 
+  jobs[0] reads  vars[0] ∈ [0..20]  // thread_arg.c:26
+[eva:shared-memory:values] 
+  <main> reads  vars[1] ∈ [0..2147483647]  // thread_arg.c:45
+[eva:shared-memory:values] 
+  jobs[1] reads  vars[1] ∈ [0..2147483647]  // thread_arg.c:26
+[eva:shared-memory:values] 
+  jobs[0] writes  vars[0] ∈ [0..30]  // thread_arg.c:26
+[eva:shared-memory:values] 
+  jobs[1] writes  vars[1] ∈ [0..2147483647]  // thread_arg.c:26
+[eva:shared-memory:values] 
+  Write summary for jobs[0]:
+  Frama_C_entropy_source ∈ [--..--]
+  vars[0] ∈ [0..2147483647]
+[eva:shared-memory:values] 
+  Write summary for jobs[1]:
+  Frama_C_entropy_source ∈ [--..--]
+  vars[1] ∈ [0..2147483647]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 5 (interferences
+    changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    locks[0..1]:
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:42 <- main
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:48 <- main
+    jobs[0..1]:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: thread_arg.c:37 <- main
+    vars[0..1]: read by <main> at thread_arg.c:45 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {Frama_C_entropy_source, vars}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[0] starting at job, iteration 5 (interferences
+    changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    Frama_C_entropy_source:
+      read by jobs[0] at thread_arg.c:26 <- job
+      write by jobs[0] at thread_arg.c:26 <- job
+    locks[0]:
+      read by jobs[0] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:25 <- job
+      read by jobs[0] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:27 <- job
+    vars[0]:
+      read by jobs[0] at thread_arg.c:26 <- job
+      write by jobs[0] at thread_arg.c:26 <- job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[0]
+    concurrent writes:
+      tmp = Frama_C_interval(0,10); thread_arg.c:26 <- job
+      /*@ assert Eva: signed_overflow: vars[i] + tmp ≤ 2147483647; */
+      vars[i] += tmp; thread_arg.c:26 <- job
+    shared bases: {Frama_C_entropy_source, vars}
+    interferences by location:
+      thread_arg.c:26:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0..1] ∈ [0..2147483647] 
+      thread_arg.c:26:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0..1] ∈ [0..2147483647] 
+    interferences by mutexes:
+      { locks[0] }:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0..1] ∈ [0..2147483647]
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[1] starting at job, iteration 5 (interferences
+    changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    Frama_C_entropy_source:
+      read by jobs[1] at thread_arg.c:26 <- job
+      write by jobs[1] at thread_arg.c:26 <- job
+    locks[1]:
+      read by jobs[1] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:25 <- job
+      read by jobs[1] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:27 <- job
+    vars[1]:
+      read by jobs[1] at thread_arg.c:26 <- job
+      write by jobs[1] at thread_arg.c:26 <- job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[1]
+    concurrent writes:
+      tmp = Frama_C_interval(0,10); thread_arg.c:26 <- job
+      /*@ assert Eva: signed_overflow: vars[i] + tmp ≤ 2147483647; */
+      vars[i] += tmp; thread_arg.c:26 <- job
+    shared bases: {Frama_C_entropy_source, vars}
+    interferences by location:
+      thread_arg.c:26:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0..1] ∈ [0..2147483647] 
+      thread_arg.c:26:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0..1] ∈ [0..2147483647] 
+    interferences by mutexes:
+      { locks[1] }:
+        # cvalue:
+        Frama_C_entropy_source ∈ [--..--]
+        vars[0..1] ∈ [0..2147483647]
+[eva:shared-memory:values] 
+  jobs[0] reads  vars[0] ∈ [0..2147483647]  // thread_arg.c:26
+[eva:shared-memory:values] 
+  jobs[0] writes  vars[0] ∈ [0..2147483647]  // thread_arg.c:26
+[eva:shared-memory:values] 
+  Write summary for jobs[0]:
+  Frama_C_entropy_source ∈ [--..--]
+  vars[0] ∈ [0..2147483647]
+[eva:shared-memory:values] 
+  Write summary for jobs[1]:
+  Frama_C_entropy_source ∈ [--..--]
+  vars[1] ∈ [0..2147483647]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 6 (interferences
+    changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    locks[0..1]:
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: thread_arg.c:42 <- main
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: thread_arg.c:48 <- main
+    jobs[0..1]:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: thread_arg.c:37 <- main
+    vars[0..1]: read by <main> at thread_arg.c:45 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {Frama_C_entropy_source, vars}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:values] 
+  Write summary for jobs[0]:
+  Frama_C_entropy_source ∈ [--..--]
+  vars[0] ∈ [0..2147483647]
+[eva:shared-memory:values] 
+  Write summary for jobs[1]:
+  Frama_C_entropy_source ∈ [--..--]
+  vars[1] ∈ [0..2147483647]
+[eva:thread-fixpoint] Analysis performed in 6 iterations
+[eva:shared-memory:zone] Shared memory: Frama_C_entropy_source; vars[0..1]
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    Frama_C_entropy_source  protected by (?)locks[0] (?)locks[1]
+    vars[0]
+         write protected by locks[0], read protected by locks[0] (?)locks[1]
+        [1]
+         write protected by locks[1], read protected by (?)locks[0] locks[1]
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    vars[1]: Read by <main>, Write by jobs[1]: protected by locks[1]
+    vars[0]: Read by <main>, Write by jobs[0]: protected by locks[0]
+    Frama_C_entropy_source:
+      Read by jobs[1], Write by jobs[0]: unprotected
+      Read by jobs[0], Write by jobs[1]: unprotected
+[eva:shared-memory:mutex-details] 
+  Statements needing manual synchronisation
+  thread_arg.c:26 (for Frama_C_entropy_source)
+[eva:data-races] 
+  Possible read/write data races:
+    Frama_C_entropy_source:
+      read by jobs[0] at thread_arg.c:26, protected by locks[0]
+      read by jobs[1] at thread_arg.c:26, protected by locks[1]
+      write by jobs[0] at thread_arg.c:26, protected by locks[0]
+      write by jobs[1] at thread_arg.c:26, protected by locks[1]

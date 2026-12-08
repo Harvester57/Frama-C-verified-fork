@@ -1,0 +1,58 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing messy_init.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[kernel:annot:missing-spec] messy_init.c:15: Warning: 
+  Neither code nor specification for function random, generating default
+  assigns. See -generated-spec-* options for more info.
+[eva] using specification for function random
+[eva:mutex] messy_init.c:16: Initializing mutex lock
+[eva:mutex] messy_init.c:19: Lock lock
+[eva:thread] messy_init.c:22: New thread: job, fun fjob, parent <main>, args {0}
+[eva:thread] messy_init.c:22: Start thread job
+[eva:thread] messy_init.c:22: Thread job, fun fjob, parent <main>, args {0}
+[eva:thread] messy_init.c:22: 
+  New context for job, fun fjob, parent <main>, args {0}
+[eva:global-accesses] Globals accessed by thread:
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread job starting at fjob, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of fjob for thread job
+[eva] messy_init.c:10: Warning: Trying to lock a possibly uninitialized mutex.
+[eva] messy_init.c:10: Warning: 
+  Trying to lock mutex lock, but unable to check its precise status (internal value {0; 1} should be 1).
+[eva:mutex] messy_init.c:10: Lock lock
+[eva] FRAMAC_SHARE/eva/mthread_pthread.c:46: Warning: Not a valid mutex id '0'.
+[eva:global-accesses] 
+  Globals accessed by thread:
+    lock:
+      read by job at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: messy_init.c:10 <- fjob
+[eva:debug:interferences] Debug: 
+  Interferences from thread job
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] Analysis performed in 1 iterations
+[eva:shared-memory:zone] Shared memory: \nothing
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    none
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    none
+[eva:data-races] 
+  Possible read/write data races:
+    none

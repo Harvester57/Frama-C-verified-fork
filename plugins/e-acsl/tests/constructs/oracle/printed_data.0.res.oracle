@@ -1,0 +1,24 @@
+[kernel:parser:decimal-float] printed_data.c:102: Warning: 
+  Floating-point constant 0x1.fffffffffffffffep+16383L is not represented exactly. Will use inf (printed as inf).
+  (warn-once: no further messages from category 'parser:decimal-float' will be emitted)
+[e-acsl] beginning translation.
+[e-acsl] printed_data.c:110: Warning: 
+  cannot create the pointer alignment guard of ptr because void is an incomplete type
+[e-acsl] translation done in project "e-acsl".
+[eva:alarm] printed_data.c:94: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] printed_data.c:99: Warning: assertion got status unknown.
+[eva:alarm] printed_data.c:101: Warning: assertion got status unknown.
+[eva:alarm] printed_data.c:102: Warning: 
+  non-finite long double value.
+  assert \is_finite(0x1.fffffffffffffffep+16383L);
+[eva:alarm] printed_data.c:103: Warning: 
+  non-finite long double value. assert \is_finite(real_ldouble);
+[eva:alarm] printed_data.c:103: Warning: 
+  non-finite long double value. assert \is_finite(real_ldouble);
+[eva:alarm] printed_data.c:103: Warning: assertion got status unknown.
+[eva:alarm] printed_data.c:105: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] printed_data.c:114: Warning: assertion got status unknown.
+[eva:alarm] printed_data.c:124: Warning: assertion got status unknown.
+[eva:alarm] printed_data.c:129: Warning: assertion got status unknown.

@@ -1,0 +1,401 @@
+[kernel] Parsing stdatomic_c.c (with preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  
+[eva:progress] 
+  computing for function test_atomic_int <- main.
+  Called from stdatomic_c.c:46.
+[eva:progress] 
+  computing for function __fc_atomic_init_marker <- test_atomic_int <- main.
+  Called from stdatomic_c.c:6.
+[eva:progress] Recording results for __fc_atomic_init_marker
+[eva:progress] Done for function __fc_atomic_init_marker
+[eva:progress] 
+  computing for function atomic_thread_fence <- test_atomic_int <- main.
+  Called from stdatomic_c.c:8.
+[eva:progress] Recording results for atomic_thread_fence
+[eva:progress] Done for function atomic_thread_fence
+[eva:progress] 
+  computing for function atomic_signal_fence <- test_atomic_int <- main.
+  Called from stdatomic_c.c:9.
+[eva:progress] Recording results for atomic_signal_fence
+[eva:progress] Done for function atomic_signal_fence
+[eva:progress] 
+  computing for function __fc_atomic_is_lock_free <- test_atomic_int <- main.
+  Called from stdatomic_c.c:10.
+[eva:progress] 
+  computing for function Frama_C_nondet <- __fc_atomic_is_lock_free <- 
+                          test_atomic_int <- main.
+  Called from FRAMAC_SHARE/libc/stdatomic.c:22.
+[eva] using specification for function Frama_C_nondet
+[eva:progress] Done for function Frama_C_nondet
+[eva:progress] Recording results for __fc_atomic_is_lock_free
+[eva:progress] Done for function __fc_atomic_is_lock_free
+[eva:progress] 
+  computing for function __fc_atomic_store_marker <- test_atomic_int <- main.
+  Called from stdatomic_c.c:11.
+[eva:progress] Recording results for __fc_atomic_store_marker
+[eva:progress] Done for function __fc_atomic_store_marker
+[eva:progress] 
+  computing for function __fc_atomic_store_explicit_marker <- 
+                          test_atomic_int <- main.
+  Called from stdatomic_c.c:12.
+[eva:progress] Recording results for __fc_atomic_store_explicit_marker
+[eva:progress] Done for function __fc_atomic_store_explicit_marker
+[eva:progress] 
+  computing for function __fc_atomic_load <- test_atomic_int <- main.
+  Called from stdatomic_c.c:13.
+[eva:progress] Recording results for __fc_atomic_load
+[eva:progress] Done for function __fc_atomic_load
+[eva:progress] 
+  computing for function __fc_atomic_load_explicit <- test_atomic_int <- main.
+  Called from stdatomic_c.c:14.
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:46: 
+  Reusing old results for call to __fc_atomic_load
+[eva:progress] Recording results for __fc_atomic_load_explicit
+[eva:progress] Done for function __fc_atomic_load_explicit
+[eva:progress] 
+  computing for function __fc_atomic_exchange <- test_atomic_int <- main.
+  Called from stdatomic_c.c:15.
+[eva:progress] Recording results for __fc_atomic_exchange
+[eva:progress] Done for function __fc_atomic_exchange
+[eva:progress] 
+  computing for function __fc_atomic_exchange_explicit <- test_atomic_int <- 
+                          main.
+  Called from stdatomic_c.c:16.
+[eva:progress] 
+  computing for function __fc_atomic_exchange <- 
+                          __fc_atomic_exchange_explicit <- test_atomic_int <- 
+                          main.
+  Called from FRAMAC_SHARE/libc/stdatomic.c:76.
+[eva:progress] Recording results for __fc_atomic_exchange
+[eva:progress] Done for function __fc_atomic_exchange
+[eva:progress] Recording results for __fc_atomic_exchange_explicit
+[eva:progress] Done for function __fc_atomic_exchange_explicit
+[eva:progress] 
+  computing for function __fc_atomic_compare_exchange_strong <- 
+                          test_atomic_int <- main.
+  Called from stdatomic_c.c:17.
+[eva:progress] 
+  computing for function memcmp <- __fc_atomic_compare_exchange_strong <- 
+                          test_atomic_int <- main.
+  Called from FRAMAC_SHARE/libc/stdatomic.c:82.
+[eva] using specification for function memcmp
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:82: 
+  function memcmp: precondition 'valid_s1' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:82: 
+  function memcmp: precondition 'valid_s2' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:82: 
+  function memcmp: precondition 'initialization,s1' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:82: 
+  function memcmp: precondition 'initialization,s2' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:82: 
+  function memcmp: precondition 'danglingness,s1' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:82: 
+  function memcmp: precondition 'danglingness,s2' got status valid.
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/string.h:63: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function memcmp
+[eva:progress] Done for function memcmp
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:83: Call to builtin memcpy
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:83: 
+  function memcpy: precondition 'valid_dest' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:83: 
+  function memcpy: precondition 'valid_src' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:83: 
+  function memcpy: precondition 'separation' got status valid.
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/string.h:134: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function memcmp
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:84: Call to builtin memcpy
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:84: 
+  function memcpy: precondition 'valid_dest' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:84: 
+  function memcpy: precondition 'valid_src' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:84: 
+  function memcpy: precondition 'separation' got status valid.
+[eva:progress] Recording results for __fc_atomic_compare_exchange_strong
+[eva:progress] Done for function __fc_atomic_compare_exchange_strong
+[eva:progress] 
+  computing for function __fc_atomic_compare_exchange_strong_explicit <- 
+                          test_atomic_int <- main.
+  Called from stdatomic_c.c:18.
+[eva:progress] 
+  computing for function __fc_atomic_compare_exchange_strong <- 
+                          __fc_atomic_compare_exchange_strong_explicit <- 
+                          test_atomic_int <- main.
+  Called from FRAMAC_SHARE/libc/stdatomic.c:93.
+[eva:progress] 
+  computing for function memcmp <- __fc_atomic_compare_exchange_strong <- 
+                          __fc_atomic_compare_exchange_strong_explicit <- 
+                          test_atomic_int <- main.
+  Called from FRAMAC_SHARE/libc/stdatomic.c:82.
+[eva:progress] Done for function memcmp
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:83: Call to builtin memcpy
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:84: Call to builtin memcpy
+[eva:progress] Recording results for __fc_atomic_compare_exchange_strong
+[eva:progress] Done for function __fc_atomic_compare_exchange_strong
+[eva:progress] 
+  Recording results for __fc_atomic_compare_exchange_strong_explicit
+[eva:progress] Done for function __fc_atomic_compare_exchange_strong_explicit
+[eva:progress] 
+  computing for function __fc_atomic_compare_exchange_weak <- 
+                          test_atomic_int <- main.
+  Called from stdatomic_c.c:21.
+[eva:progress] 
+  computing for function __fc_atomic_compare_exchange_strong <- 
+                          __fc_atomic_compare_exchange_weak <- 
+                          test_atomic_int <- main.
+  Called from FRAMAC_SHARE/libc/stdatomic.c:99.
+[eva:progress] 
+  computing for function memcmp <- __fc_atomic_compare_exchange_strong <- 
+                          __fc_atomic_compare_exchange_weak <- 
+                          test_atomic_int <- main.
+  Called from FRAMAC_SHARE/libc/stdatomic.c:82.
+[eva:progress] Done for function memcmp
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:83: Call to builtin memcpy
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:84: Call to builtin memcpy
+[eva:progress] Recording results for __fc_atomic_compare_exchange_strong
+[eva:progress] Done for function __fc_atomic_compare_exchange_strong
+[eva:progress] Recording results for __fc_atomic_compare_exchange_weak
+[eva:progress] Done for function __fc_atomic_compare_exchange_weak
+[eva:progress] 
+  computing for function __fc_atomic_compare_exchange_weak_explicit <- 
+                          test_atomic_int <- main.
+  Called from stdatomic_c.c:22.
+[eva:progress] 
+  computing for function __fc_atomic_compare_exchange_strong <- 
+                          __fc_atomic_compare_exchange_weak_explicit <- 
+                          test_atomic_int <- main.
+  Called from FRAMAC_SHARE/libc/stdatomic.c:107.
+[eva:progress] 
+  computing for function memcmp <- __fc_atomic_compare_exchange_strong <- 
+                          __fc_atomic_compare_exchange_weak_explicit <- 
+                          test_atomic_int <- main.
+  Called from FRAMAC_SHARE/libc/stdatomic.c:82.
+[eva:progress] Done for function memcmp
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:83: Call to builtin memcpy
+[eva:progress] FRAMAC_SHARE/libc/stdatomic.c:84: Call to builtin memcpy
+[eva:progress] Recording results for __fc_atomic_compare_exchange_strong
+[eva:progress] Done for function __fc_atomic_compare_exchange_strong
+[eva:progress] Recording results for __fc_atomic_compare_exchange_weak_explicit
+[eva:progress] Done for function __fc_atomic_compare_exchange_weak_explicit
+[eva:progress] 
+  computing for function __fc_atomic_fetch_add <- test_atomic_int <- main.
+  Called from stdatomic_c.c:25.
+[eva:progress] Recording results for __fc_atomic_fetch_add
+[eva:progress] Done for function __fc_atomic_fetch_add
+[eva:progress] 
+  computing for function __fc_atomic_fetch_add_explicit <- test_atomic_int <- 
+                          main.
+  Called from stdatomic_c.c:26.
+[eva:progress] 
+  computing for function __fc_atomic_fetch_add <- 
+                          __fc_atomic_fetch_add_explicit <- test_atomic_int <- 
+                          main.
+  Called from FRAMAC_SHARE/libc/stdatomic.c:136.
+[eva:progress] Recording results for __fc_atomic_fetch_add
+[eva:progress] Done for function __fc_atomic_fetch_add
+[eva:progress] Recording results for __fc_atomic_fetch_add_explicit
+[eva:progress] Done for function __fc_atomic_fetch_add_explicit
+[eva:progress] 
+  computing for function __fc_atomic_fetch_sub <- test_atomic_int <- main.
+  Called from stdatomic_c.c:27.
+[eva:progress] Recording results for __fc_atomic_fetch_sub
+[eva:progress] Done for function __fc_atomic_fetch_sub
+[eva:progress] 
+  computing for function __fc_atomic_fetch_sub_explicit <- test_atomic_int <- 
+                          main.
+  Called from stdatomic_c.c:28.
+[eva:progress] 
+  computing for function __fc_atomic_fetch_sub <- 
+                          __fc_atomic_fetch_sub_explicit <- test_atomic_int <- 
+                          main.
+  Called from FRAMAC_SHARE/libc/stdatomic.c:160.
+[eva:progress] Recording results for __fc_atomic_fetch_sub
+[eva:progress] Done for function __fc_atomic_fetch_sub
+[eva:progress] Recording results for __fc_atomic_fetch_sub_explicit
+[eva:progress] Done for function __fc_atomic_fetch_sub_explicit
+[eva:progress] 
+  computing for function __fc_atomic_fetch_or <- test_atomic_int <- main.
+  Called from stdatomic_c.c:29.
+[eva:progress] Recording results for __fc_atomic_fetch_or
+[eva:progress] Done for function __fc_atomic_fetch_or
+[eva:progress] 
+  computing for function __fc_atomic_fetch_or_explicit <- test_atomic_int <- 
+                          main.
+  Called from stdatomic_c.c:30.
+[eva:progress] 
+  computing for function __fc_atomic_fetch_or <- 
+                          __fc_atomic_fetch_or_explicit <- test_atomic_int <- 
+                          main.
+  Called from FRAMAC_SHARE/libc/stdatomic.c:184.
+[eva:progress] Recording results for __fc_atomic_fetch_or
+[eva:progress] Done for function __fc_atomic_fetch_or
+[eva:progress] Recording results for __fc_atomic_fetch_or_explicit
+[eva:progress] Done for function __fc_atomic_fetch_or_explicit
+[eva:progress] 
+  computing for function __fc_atomic_fetch_xor <- test_atomic_int <- main.
+  Called from stdatomic_c.c:31.
+[eva:progress] Recording results for __fc_atomic_fetch_xor
+[eva:progress] Done for function __fc_atomic_fetch_xor
+[eva:progress] 
+  computing for function __fc_atomic_fetch_xor_explicit <- test_atomic_int <- 
+                          main.
+  Called from stdatomic_c.c:32.
+[eva:progress] 
+  computing for function __fc_atomic_fetch_xor <- 
+                          __fc_atomic_fetch_xor_explicit <- test_atomic_int <- 
+                          main.
+  Called from FRAMAC_SHARE/libc/stdatomic.c:214.
+[eva:progress] Recording results for __fc_atomic_fetch_xor
+[eva:progress] Done for function __fc_atomic_fetch_xor
+[eva:progress] Recording results for __fc_atomic_fetch_xor_explicit
+[eva:progress] Done for function __fc_atomic_fetch_xor_explicit
+[eva:progress] 
+  computing for function __fc_atomic_fetch_and <- test_atomic_int <- main.
+  Called from stdatomic_c.c:33.
+[eva:progress] Recording results for __fc_atomic_fetch_and
+[eva:progress] Done for function __fc_atomic_fetch_and
+[eva:progress] 
+  computing for function __fc_atomic_fetch_and_explicit <- test_atomic_int <- 
+                          main.
+  Called from stdatomic_c.c:34.
+[eva:progress] 
+  computing for function __fc_atomic_fetch_and <- 
+                          __fc_atomic_fetch_and_explicit <- test_atomic_int <- 
+                          main.
+  Called from FRAMAC_SHARE/libc/stdatomic.c:244.
+[eva:progress] Recording results for __fc_atomic_fetch_and
+[eva:progress] Done for function __fc_atomic_fetch_and
+[eva:progress] Recording results for __fc_atomic_fetch_and_explicit
+[eva:progress] Done for function __fc_atomic_fetch_and_explicit
+[eva:progress] 
+  computing for function atomic_flag_test_and_set <- test_atomic_int <- main.
+  Called from stdatomic_c.c:36.
+[eva:progress] Recording results for atomic_flag_test_and_set
+[eva:progress] Done for function atomic_flag_test_and_set
+[eva:progress] 
+  computing for function atomic_flag_test_and_set_explicit <- 
+                          test_atomic_int <- main.
+  Called from stdatomic_c.c:37.
+[eva:progress] Recording results for atomic_flag_test_and_set_explicit
+[eva:progress] Done for function atomic_flag_test_and_set_explicit
+[eva:progress] 
+  computing for function atomic_flag_clear <- test_atomic_int <- main.
+  Called from stdatomic_c.c:38.
+[eva:progress] Recording results for atomic_flag_clear
+[eva:progress] Done for function atomic_flag_clear
+[eva:progress] 
+  computing for function atomic_flag_clear_explicit <- test_atomic_int <- main.
+  Called from stdatomic_c.c:39.
+[eva:progress] Recording results for atomic_flag_clear_explicit
+[eva:progress] Done for function atomic_flag_clear_explicit
+[eva:progress] Recording results for test_atomic_int
+[eva:progress] Done for function test_atomic_int
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function __fc_atomic_exchange:
+  r ∈ {43; 44}
+  a ∈ {44}
+[eva:final-states] Values at end of function __fc_atomic_exchange_explicit:
+  a ∈ {44}
+[eva:final-states] Values at end of function __fc_atomic_fetch_add:
+  r ∈ [44..108]
+  a ∈ [104..169]
+[eva:final-states] Values at end of function __fc_atomic_fetch_add_explicit:
+  a ∈ {165; 166; 167; 168; 169}
+[eva:final-states] Values at end of function __fc_atomic_fetch_and:
+  r ∈ {64; 68; 104; 106; 108}
+  a ∈ {64; 68}
+[eva:final-states] Values at end of function __fc_atomic_fetch_and_explicit:
+  a ∈ {64; 68}
+[eva:final-states] Values at end of function __fc_atomic_fetch_or:
+  r ∈ [40..108]
+  a ∈ {104; 105; 106; 107; 108; 109}
+[eva:final-states] Values at end of function __fc_atomic_fetch_or_explicit:
+  a ∈ {105; 107; 109}
+[eva:final-states] Values at end of function __fc_atomic_fetch_sub:
+  r ∈ [103..169]
+  a ∈ [40..107]
+[eva:final-states] Values at end of function __fc_atomic_fetch_sub_explicit:
+  a ∈ {40; 41; 42; 43; 44}
+[eva:final-states] Values at end of function __fc_atomic_fetch_xor:
+  r ∈ {41; 43; 47; 105; 107; 109}
+  a ∈ {41; 43; 47; 104; 106; 108}
+[eva:final-states] Values at end of function __fc_atomic_fetch_xor_explicit:
+  a ∈ {104; 106; 108}
+[eva:final-states] Values at end of function __fc_atomic_init_marker:
+  
+[eva:final-states] Values at end of function __fc_atomic_is_lock_free:
+  Frama_C_entropy_source ∈ [--..--]
+  __retres ∈ {0; 1}
+[eva:final-states] Values at end of function __fc_atomic_load:
+  __retres ∈ {43}
+[eva:final-states] Values at end of function __fc_atomic_load_explicit:
+  
+[eva:final-states] Values at end of function __fc_atomic_store_explicit_marker:
+  
+[eva:final-states] Values at end of function __fc_atomic_store_marker:
+  
+[eva:final-states] Values at end of function atomic_flag_clear:
+  flag ∈ {0}
+[eva:final-states] Values at end of function atomic_flag_clear_explicit:
+  flag ∈ {0}
+[eva:final-states] Values at end of function atomic_flag_test_and_set:
+  r ∈ {0}
+  flag.__fc_val ∈ {1}
+[eva:final-states] Values at end of function atomic_flag_test_and_set_explicit:
+  r ∈ {1}
+  flag.__fc_val ∈ {1}
+[eva:final-states] Values at end of function atomic_signal_fence:
+  
+[eva:final-states] Values at end of function atomic_thread_fence:
+  
+[eva:final-states] 
+  Values at end of function __fc_atomic_compare_exchange_strong:
+  r ∈ [--..--]
+  a ∈ {44; 45; 46; 47; 48}
+  aa ∈ {44; 45; 46; 47; 51}
+  __retres ∈ {0; 1}
+[eva:final-states] 
+  Values at end of function __fc_atomic_compare_exchange_strong_explicit:
+  a ∈ {44; 45; 46}
+  aa ∈ {44; 45; 51}
+[eva:final-states] Values at end of function __fc_atomic_compare_exchange_weak:
+  a ∈ {44; 45; 46; 47}
+  aa ∈ {44; 45; 46; 51}
+[eva:final-states] 
+  Values at end of function __fc_atomic_compare_exchange_weak_explicit:
+  a ∈ {44; 45; 46; 47; 48}
+  aa ∈ {44; 45; 46; 47; 51}
+[eva:final-states] Values at end of function test_atomic_int:
+  Frama_C_entropy_source ∈ [--..--]
+  a ∈ {64; 68}
+  aa ∈ {44; 45; 46; 47; 51}
+  c ∈ {42}
+  b1 ∈ {0; 1}
+  d ∈ {43}
+  e ∈ {43}
+  f ∈ {43}
+  g ∈ {44}
+  b2 ∈ {0; 1}
+  b3 ∈ {0; 1}
+  b4 ∈ {0; 1}
+  b5 ∈ {0; 1}
+  add1 ∈ {44; 45; 46; 47; 48}
+  add2 ∈ {104; 105; 106; 107; 108}
+  sub1 ∈ {165; 166; 167; 168; 169}
+  sub2 ∈ {103; 104; 105; 106; 107}
+  or1 ∈ {40; 41; 42; 43; 44}
+  or2 ∈ {104; 105; 106; 107; 108}
+  xor1 ∈ {105; 107; 109}
+  xor2 ∈ {41; 43; 47}
+  and1 ∈ {104; 106; 108}
+  and2 ∈ {64; 68}
+  flag ∈ {0}
+  b6 ∈ {0}
+  b7 ∈ {1}
+[eva:final-states] Values at end of function main:
+  Frama_C_entropy_source ∈ [--..--]

@@ -1,0 +1,593 @@
+# frama-c -wp -wp-rte [...]
+[kernel] Parsing chunk_typing_usable.i (no preprocessing)
+[wp] Running WP plugin...
+[wp] Warning: Skipped RTE guards: unaligned pointers (\aligned not supported)
+[wp] Warning: Skipped RTE guards: invalid function pointer calls (\valid_function not supported)
+[rte:annot] annotating function usable_axiom
+[rte:annot] annotating function usable_lemma
+[wp] [Valid] Goal usable_axiom_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal usable_axiom_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal usable_lemma_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal usable_lemma_terminates (Cfg) (Trivial)
+[wp] 3 goals scheduled
+---------------------------------------------
+--- Context 'typed' Cluster 'Chunk' 
+---------------------------------------------
+theory Chunk
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  (* use frama_c_wp.cint.Cint *)
+  
+  predicate is_sint32_chunk (m:addr -> int) =
+    forall a:addr. is_sint32 (get m a)
+  
+end
+---------------------------------------------
+--- Context 'typed' Cluster 'Compound' 
+---------------------------------------------
+theory Compound
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  function shift_sint32 (p:addr) (k:int) : addr = shift p k
+  
+end
+---------------------------------------------
+--- Context 'typed' Cluster 'A_Occ' 
+---------------------------------------------
+theory A_Occ
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  function L_occ (addr -> int) int addr int int : int
+  
+  (* use wp.generated.Chunk *)
+  
+  axiom Q_empty :
+    forall mint:addr -> int, v:int, p:addr, f:int, t:int.
+     t <= f -> is_sint32_chunk mint -> is_sint32 v -> L_occ mint v p f t = 0
+  
+  (* use wp.generated.Compound *)
+  
+  axiom Q_is :
+    forall mint:addr -> int, v:int, p:addr, f:int, t:int.
+     get mint (shift_sint32 p ((- 1) + t)) = v ->
+     f < t ->
+     is_sint32_chunk mint ->
+     is_sint32 v ->
+     is_sint32 (get mint (shift_sint32 p ((- 1) + t))) ->
+     (1 + L_occ mint v p f ((- 1) + t)) = L_occ mint v p f t
+  
+  axiom Q_isnt :
+    forall mint:addr -> int, v:int, p:addr, f:int, t:int.
+     not get mint (shift_sint32 p ((- 1) + t)) = v ->
+     f < t ->
+     is_sint32_chunk mint ->
+     is_sint32 v ->
+     is_sint32 (get mint (shift_sint32 p ((- 1) + t))) ->
+     L_occ mint v p f ((- 1) + t) = L_occ mint v p f t
+  
+end
+[wp:print-generated] Debug: 
+  theory WP
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.memaddr.MemAddr *)
+    
+    (* use wp.generated.Chunk *)
+    
+    (* use wp.generated.A_Occ *)
+    
+  end
+  
+  goal wp :
+    forall t:addr -> int, i:int, a:addr, i1:int, i2:int, i3:int.
+     i <= i1 ->
+     i1 <= i2 ->
+     is_sint32_chunk t ->
+     is_sint32 i3 ->
+     (L_occ t i3 a i i1 + L_occ t i3 a i1 i2) = L_occ t i3 a i i2
+---------------------------------------------
+--- Context 'typed_usable_axiom' Cluster 'Chunk' 
+---------------------------------------------
+theory Chunk1
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  (* use frama_c_wp.cint.Cint *)
+  
+  predicate is_sint32_chunk1 (m:addr -> int) =
+    forall a:addr. is_sint32 (get m a)
+  
+end
+---------------------------------------------
+--- Context 'typed_usable_axiom' Cluster 'Compound' 
+---------------------------------------------
+theory Compound1
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  function shift_sint321 (p:addr) (k:int) : addr = shift p k
+  
+end
+---------------------------------------------
+--- Context 'typed_usable_axiom' Cluster 'A_Occ' 
+---------------------------------------------
+theory A_Occ1
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  function L_occ1 (addr -> int) int addr int int : int
+  
+  (* use wp.generated.Chunk1 *)
+  
+  axiom Q_empty1 :
+    forall mint:addr -> int, v:int, p:addr, f:int, t:int.
+     t <= f ->
+     is_sint32_chunk1 mint -> is_sint32 v -> L_occ1 mint v p f t = 0
+  
+  (* use wp.generated.Compound1 *)
+  
+  axiom Q_is1 :
+    forall mint:addr -> int, v:int, p:addr, f:int, t:int.
+     get mint (shift_sint321 p ((- 1) + t)) = v ->
+     f < t ->
+     is_sint32_chunk1 mint ->
+     is_sint32 v ->
+     is_sint32 (get mint (shift_sint321 p ((- 1) + t))) ->
+     (1 + L_occ1 mint v p f ((- 1) + t)) = L_occ1 mint v p f t
+  
+  axiom Q_isnt1 :
+    forall mint:addr -> int, v:int, p:addr, f:int, t:int.
+     not get mint (shift_sint321 p ((- 1) + t)) = v ->
+     f < t ->
+     is_sint32_chunk1 mint ->
+     is_sint32 v ->
+     is_sint32 (get mint (shift_sint321 p ((- 1) + t))) ->
+     L_occ1 mint v p f ((- 1) + t) = L_occ1 mint v p f t
+  
+end
+---------------------------------------------
+--- Context 'typed_usable_axiom' Cluster 'Axiomatic1' 
+---------------------------------------------
+theory Axiomatic1
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  (* use wp.generated.Chunk1 *)
+  
+  (* use wp.generated.A_Occ1 *)
+  
+  lemma Q_provable_lemma :
+    forall mint:addr -> int, v:int, p:addr, f:int, s:int, t:int.
+     f <= s ->
+     s <= t ->
+     is_sint32_chunk1 mint ->
+     is_sint32 v ->
+     (L_occ1 mint v p f s + L_occ1 mint v p s t) = L_occ1 mint v p f t
+  
+end
+[wp:print-generated] Debug: 
+  theory WP1
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use wp.generated.Axiomatic1 *)
+    
+  end
+  
+  goal wp :
+    forall t:addr -> int, a:addr, i:int, i1:int, i2:int.
+     let x = (- 1) + i1 in
+     not get t (shift_sint321 a x) = i2 ->
+     i < i1 ->
+     region (a.base) <= 0 ->
+     i1 <= 1000 ->
+     is_sint32_chunk1 t ->
+     is_uint32 i ->
+     is_uint32 i1 -> is_sint32 i2 -> L_occ1 t i2 a i x = L_occ1 t i2 a i i1
+---------------------------------------------
+--- Context 'typed_usable_lemma' Cluster 'Chunk' 
+---------------------------------------------
+theory Chunk2
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  (* use frama_c_wp.cint.Cint *)
+  
+  predicate is_sint32_chunk2 (m:addr -> int) =
+    forall a:addr. is_sint32 (get m a)
+  
+end
+---------------------------------------------
+--- Context 'typed_usable_lemma' Cluster 'Compound' 
+---------------------------------------------
+theory Compound2
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  function shift_sint322 (p:addr) (k:int) : addr = shift p k
+  
+end
+---------------------------------------------
+--- Context 'typed_usable_lemma' Cluster 'A_Occ' 
+---------------------------------------------
+theory A_Occ2
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  function L_occ2 (addr -> int) int addr int int : int
+  
+  (* use wp.generated.Chunk2 *)
+  
+  axiom Q_empty2 :
+    forall mint:addr -> int, v:int, p:addr, f:int, t:int.
+     t <= f ->
+     is_sint32_chunk2 mint -> is_sint32 v -> L_occ2 mint v p f t = 0
+  
+  (* use wp.generated.Compound2 *)
+  
+  axiom Q_is2 :
+    forall mint:addr -> int, v:int, p:addr, f:int, t:int.
+     get mint (shift_sint322 p ((- 1) + t)) = v ->
+     f < t ->
+     is_sint32_chunk2 mint ->
+     is_sint32 v ->
+     is_sint32 (get mint (shift_sint322 p ((- 1) + t))) ->
+     (1 + L_occ2 mint v p f ((- 1) + t)) = L_occ2 mint v p f t
+  
+  axiom Q_isnt2 :
+    forall mint:addr -> int, v:int, p:addr, f:int, t:int.
+     not get mint (shift_sint322 p ((- 1) + t)) = v ->
+     f < t ->
+     is_sint32_chunk2 mint ->
+     is_sint32 v ->
+     is_sint32 (get mint (shift_sint322 p ((- 1) + t))) ->
+     L_occ2 mint v p f ((- 1) + t) = L_occ2 mint v p f t
+  
+end
+---------------------------------------------
+--- Context 'typed_usable_lemma' Cluster 'Axiomatic1' 
+---------------------------------------------
+theory Axiomatic11
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  (* use wp.generated.Chunk2 *)
+  
+  (* use wp.generated.A_Occ2 *)
+  
+  lemma Q_provable_lemma1 :
+    forall mint:addr -> int, v:int, p:addr, f:int, s:int, t:int.
+     f <= s ->
+     s <= t ->
+     is_sint32_chunk2 mint ->
+     is_sint32 v ->
+     (L_occ2 mint v p f s + L_occ2 mint v p s t) = L_occ2 mint v p f t
+  
+end
+[wp:print-generated] Debug: 
+  theory WP2
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use wp.generated.Axiomatic11 *)
+    
+  end
+  
+  goal wp :
+    forall t:addr -> int, a:addr, i:int, i1:int, i2:int, i3:int.
+     i < i3 ->
+     i3 <= i1 ->
+     region (a.base) <= 0 ->
+     is_sint32_chunk2 t ->
+     is_uint32 i ->
+     is_uint32 i1 ->
+     is_uint32 i3 ->
+     is_sint32 i2 ->
+     (L_occ2 t i2 a i i3 + L_occ2 t i2 a i3 i1) = L_occ2 t i2 a i i1
+[wp] 3 goals generated
+------------------------------------------------------------
+  Global
+------------------------------------------------------------
+
+Cluster A_Occ {
+  
+  Function L_occ (Mint_0 : int[addr]) (value_0 : int) (p_0 : addr)
+    (f_0 : int) (t_0 : int) : int
+  
+  Axiom isnt:
+    forall Mint_0: int[addr].
+    forall v_0: int.
+    forall p_0: addr.
+    forall f_0: int.
+    forall t_0: int.
+    let x_0 = (t_0-1) in
+    let x_1 = Mint_0[(shift_sint32 p_0 x_0)] in
+    (x_1!=v_0) -> (f_0<t_0) -> (is_sint32_chunk Mint_0) -> (is_sint32 v_0)
+    -> (is_sint32 x_1)
+    -> ((L_occ Mint_0 v_0 p_0 f_0 x_0)=(L_occ Mint_0 v_0 p_0 f_0 t_0))
+  
+  Axiom is:
+    forall Mint_0: int[addr].
+    forall v_0: int.
+    forall p_0: addr.
+    forall f_0: int.
+    forall t_0: int.
+    let x_0 = (t_0-1) in
+    let x_1 = Mint_0[(shift_sint32 p_0 x_0)] in
+    (x_1=v_0) -> (f_0<t_0) -> (is_sint32_chunk Mint_0) -> (is_sint32 v_0)
+    -> (is_sint32 x_1)
+    -> ((1+(L_occ Mint_0 v_0 p_0 f_0 x_0))=(L_occ Mint_0 v_0 p_0 f_0 t_0))
+  
+  Axiom empty:
+    forall Mint_0: int[addr].
+    forall v_0: int.
+    forall p_0: addr.
+    forall f_0: int.
+    forall t_0: int.
+    (t_0<=f_0) -> (is_sint32_chunk Mint_0) -> (is_sint32 v_0)
+    -> ((L_occ Mint_0 v_0 p_0 f_0 t_0)=0)
+  
+}
+
+Cluster Axiomatic1 {
+  
+  Lemma provable_lemma:
+    forall Mint_0: int[addr].
+    forall v_0: int.
+    forall p_0: addr.
+    forall f_0: int.
+    forall s_0: int.
+    forall t_0: int.
+    (f_0<=s_0) -> (s_0<=t_0) -> (is_sint32_chunk Mint_0) -> (is_sint32 v_0)
+    -> (((L_occ Mint_0 v_0 p_0 f_0 s_0)+(L_occ Mint_0 v_0 p_0 s_0 t_0))=
+        (L_occ Mint_0 v_0 p_0 f_0 t_0))
+  
+}
+
+Cluster Chunk {
+  
+  Predicate is_sint32_chunk (m_0 : int[addr])
+    = forall a_0:addr. (is_sint32 m_0[a_0])
+  
+}
+
+Cluster Compound {
+  
+  Function shift_sint32 (p_0 : addr) (k_0 : int) : addr = (shift p_0 k_0)
+  
+}
+
+Goal Lemma 'provable_lemma':
+Assume {
+  Have: f <= s.
+  Have: s <= t.
+  Have: is_sint32_chunk(Mint_0).
+  Have: is_sint32(v).
+}
+Prove: (L_occ(Mint_0, v, p, f, s) + L_occ(Mint_0, v, p, s, t))
+         = L_occ(Mint_0, v, p, f, t).
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function usable_axiom
+------------------------------------------------------------
+
+Cluster A_Occ {
+  
+  Function L_occ (Mint_0 : int[addr]) (value_0 : int) (p_0 : addr)
+    (f_0 : int) (t_0 : int) : int
+  
+  Axiom isnt:
+    forall Mint_0: int[addr].
+    forall v_0: int.
+    forall p_0: addr.
+    forall f_0: int.
+    forall t_0: int.
+    let x_0 = (t_0-1) in
+    let x_1 = Mint_0[(shift_sint32 p_0 x_0)] in
+    (x_1!=v_0) -> (f_0<t_0) -> (is_sint32_chunk Mint_0) -> (is_sint32 v_0)
+    -> (is_sint32 x_1)
+    -> ((L_occ Mint_0 v_0 p_0 f_0 x_0)=(L_occ Mint_0 v_0 p_0 f_0 t_0))
+  
+  Axiom is:
+    forall Mint_0: int[addr].
+    forall v_0: int.
+    forall p_0: addr.
+    forall f_0: int.
+    forall t_0: int.
+    let x_0 = (t_0-1) in
+    let x_1 = Mint_0[(shift_sint32 p_0 x_0)] in
+    (x_1=v_0) -> (f_0<t_0) -> (is_sint32_chunk Mint_0) -> (is_sint32 v_0)
+    -> (is_sint32 x_1)
+    -> ((1+(L_occ Mint_0 v_0 p_0 f_0 x_0))=(L_occ Mint_0 v_0 p_0 f_0 t_0))
+  
+  Axiom empty:
+    forall Mint_0: int[addr].
+    forall v_0: int.
+    forall p_0: addr.
+    forall f_0: int.
+    forall t_0: int.
+    (t_0<=f_0) -> (is_sint32_chunk Mint_0) -> (is_sint32 v_0)
+    -> ((L_occ Mint_0 v_0 p_0 f_0 t_0)=0)
+  
+}
+
+Cluster Axiomatic1 {
+  
+  Lemma provable_lemma:
+    forall Mint_0: int[addr].
+    forall v_0: int.
+    forall p_0: addr.
+    forall f_0: int.
+    forall s_0: int.
+    forall t_0: int.
+    (f_0<=s_0) -> (s_0<=t_0) -> (is_sint32_chunk Mint_0) -> (is_sint32 v_0)
+    -> (((L_occ Mint_0 v_0 p_0 f_0 s_0)+(L_occ Mint_0 v_0 p_0 s_0 t_0))=
+        (L_occ Mint_0 v_0 p_0 f_0 t_0))
+  
+}
+
+Cluster Chunk {
+  
+  Predicate is_sint32_chunk (m_1 : int[addr])
+    = forall a_0:addr. (is_sint32 m_1[a_0])
+  
+}
+
+Cluster Compound {
+  
+  Function shift_sint32 (p_0 : addr) (k_0 : int) : addr = (shift p_0 k_0)
+  
+}
+
+Goal Termination-condition (generated by Frama-C kernel from "chunk_typing_usable.i", lines 31-33) in 'usable_axiom':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition ("chunk_typing_usable.i", line 29, characters 11-73) in 'usable_axiom':
+Let x = e - 1.
+Assume {
+  Type: is_sint32_chunk(Mint_0) /\ is_uint32(b) /\ is_uint32(e).
+  (* Heap *)
+  Type: region(a.base) <= 0.
+  (* Goal *)
+  When: (Mint_0[shift_sint32(a, x)] != i) /\ is_sint32(i).
+  (* Pre-condition *)
+  Have: (b < e) /\ (e <= 1000).
+}
+Prove: L_occ(Mint_0, i, a, b, x) = L_occ(Mint_0, i, a, b, e).
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "chunk_typing_usable.i", lines 31-33) in 'usable_axiom':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function usable_lemma
+------------------------------------------------------------
+
+Cluster A_Occ {
+  
+  Function L_occ (Mint_0 : int[addr]) (value_0 : int) (p_0 : addr)
+    (f_0 : int) (t_0 : int) : int
+  
+  Axiom isnt:
+    forall Mint_0: int[addr].
+    forall v_0: int.
+    forall p_0: addr.
+    forall f_0: int.
+    forall t_0: int.
+    let x_0 = (t_0-1) in
+    let x_1 = Mint_0[(shift_sint32 p_0 x_0)] in
+    (x_1!=v_0) -> (f_0<t_0) -> (is_sint32_chunk Mint_0) -> (is_sint32 v_0)
+    -> (is_sint32 x_1)
+    -> ((L_occ Mint_0 v_0 p_0 f_0 x_0)=(L_occ Mint_0 v_0 p_0 f_0 t_0))
+  
+  Axiom is:
+    forall Mint_0: int[addr].
+    forall v_0: int.
+    forall p_0: addr.
+    forall f_0: int.
+    forall t_0: int.
+    let x_0 = (t_0-1) in
+    let x_1 = Mint_0[(shift_sint32 p_0 x_0)] in
+    (x_1=v_0) -> (f_0<t_0) -> (is_sint32_chunk Mint_0) -> (is_sint32 v_0)
+    -> (is_sint32 x_1)
+    -> ((1+(L_occ Mint_0 v_0 p_0 f_0 x_0))=(L_occ Mint_0 v_0 p_0 f_0 t_0))
+  
+  Axiom empty:
+    forall Mint_0: int[addr].
+    forall v_0: int.
+    forall p_0: addr.
+    forall f_0: int.
+    forall t_0: int.
+    (t_0<=f_0) -> (is_sint32_chunk Mint_0) -> (is_sint32 v_0)
+    -> ((L_occ Mint_0 v_0 p_0 f_0 t_0)=0)
+  
+}
+
+Cluster Axiomatic1 {
+  
+  Lemma provable_lemma:
+    forall Mint_0: int[addr].
+    forall v_0: int.
+    forall p_0: addr.
+    forall f_0: int.
+    forall s_0: int.
+    forall t_0: int.
+    (f_0<=s_0) -> (s_0<=t_0) -> (is_sint32_chunk Mint_0) -> (is_sint32 v_0)
+    -> (((L_occ Mint_0 v_0 p_0 f_0 s_0)+(L_occ Mint_0 v_0 p_0 s_0 t_0))=
+        (L_occ Mint_0 v_0 p_0 f_0 t_0))
+  
+}
+
+Cluster Chunk {
+  
+  Predicate is_sint32_chunk (m_2 : int[addr])
+    = forall a_0:addr. (is_sint32 m_2[a_0])
+  
+}
+
+Cluster Compound {
+  
+  Function shift_sint32 (p_0 : addr) (k_0 : int) : addr = (shift p_0 k_0)
+  
+}
+
+Goal Termination-condition (generated by Frama-C kernel from "chunk_typing_usable.i", lines 45-47) in 'usable_lemma':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition ("chunk_typing_usable.i", line 43, characters 11-70) in 'usable_lemma':
+Assume {
+  Type: is_sint32_chunk(Mint_0) /\ is_uint32(b) /\ is_uint32(e) /\
+      is_uint32(s).
+  (* Heap *)
+  Type: region(a.base) <= 0.
+  (* Goal *)
+  When: is_sint32(i).
+  (* Pre-condition *)
+  Have: (b < s) /\ (s <= e).
+}
+Prove: (L_occ(Mint_0, i, a, b, s) + L_occ(Mint_0, i, a, s, e))
+         = L_occ(Mint_0, i, a, b, e).
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "chunk_typing_usable.i", lines 45-47) in 'usable_lemma':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------

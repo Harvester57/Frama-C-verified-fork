@@ -1,0 +1,14 @@
+24d23
+< [eva:show] interferences.c:135: Frama_C_show_each_main_end: {0}, {0}
+99d97
+< [eva:show] interferences.c:135: Frama_C_show_each_main_end: {0}, {0}
+231d228
+< [eva:show] interferences.c:135: Frama_C_show_each_main_end: {0; 1}, {0; 1}
+333d329
+< [eva:show] interferences.c:135: Frama_C_show_each_main_end: {0; 1}, {0; 1; 2}
+436,437d431
+< [eva:show] interferences.c:135: 
+<   Frama_C_show_each_main_end: {0; 1}, [0..2147483647]
+543,544d536
+< [eva:show] interferences.c:135: 
+<   Frama_C_show_each_main_end: {0; 1}, [0..2147483647]

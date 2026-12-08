@@ -1,0 +1,1329 @@
+[kernel] Parsing argz_c.c (with preprocessing)
+[eva:precision-settings] 
+  Option -eva-precision 6 detected, automatic configuration of the analysis:
+    option -eva-min-loop-unroll set to 0 (default value).
+    option -eva-auto-loop-unroll set to 192.
+    option -eva-widening-delay set to 4.
+    option -eva-partition-path set to 1.
+    option -eva-slevel set to 160.
+    option -eva-ilevel set to 64.
+    option -eva-plevel set to 200 (default value).
+    option -eva-subdivide-non-linear set to 120.
+    option -eva-remove-redundant-alarms set to true (default value).
+    option -eva-domains set to 'cvalue,equality,gauges,octagon,symbolic-locations'.
+    option -eva-split-return set to 'auto'.
+    option -eva-equality-through-calls set to 'formals' (default value).
+    option -eva-octagon-through-calls set to false (default value).
+[eva:split-return] 
+  Splitting return states on:
+    \return(malloc) == 0 (auto)
+    \return(realloc) == 0 (auto)
+    \return(memchr) == 0 (auto)
+    \return(memrchr) == 0 (auto)
+    \return(rawmemchr) == 0 (auto)
+    \return(memcpy) == 0 (auto)
+    \return(mempcpy) == 0 (auto)
+    \return(memmove) == 0 (auto)
+    \return(memset) == 0 (auto)
+    \return(strchr) == 0 (auto)
+    \return(strrchr) == 0 (auto)
+    \return(strstr) == 0 (auto)
+    \return(strerror) == 0 (auto)
+    \return(strcpy) == 0 (auto)
+    \return(strncpy) == 0 (auto)
+    \return(stpcpy) == 0 (auto)
+    \return(strcat) == 0 (auto)
+    \return(strncat) == 0 (auto)
+    \return(strdup) == 0 (auto)
+    \return(strndup) == 0 (auto)
+    \return(strsignal) == 0 (auto)
+    \return(argz_count) == 0, 6 (auto)
+    \return(argz_append) == 0, 6 (auto)
+    \return(argz_add) == 0, 6 (auto)
+    \return(argz_insert) == 0, 6 (auto)
+    \return(argz_replace) == 0, 6 (auto)
+    \return(argz_next) == 0 (auto)
+    \return(Frama_C_nondet_ptr) == 0 (auto)
+    \return(Frama_C_malloc_fresh) == 0 (auto)
+    \return(char_equal_ignore_case) == 0 (auto)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  
+[eva:progress] 
+  computing for function argz_create <- main.
+  Called from argz_c.c:20.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:227: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:227: 
+  function strlen: precondition 'valid_string_s' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:227: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:227: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:232: Call to builtin malloc
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:232: 
+  allocating variable __malloc_argz_create_l232
+[eva:progress] 
+  computing for function stpcpy <- argz_create <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:237.
+[eva:progress] Recording results for stpcpy
+[eva:progress] Done for function stpcpy
+[eva:progress] 
+  computing for function stpcpy <- argz_create <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:237.
+[eva:progress] Recording results for stpcpy
+[eva:progress] Done for function stpcpy
+[eva:progress] 
+  computing for function stpcpy <- argz_create <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:237.
+[eva:progress] Recording results for stpcpy
+[eva:progress] Done for function stpcpy
+[eva:progress] Recording results for argz_create
+[eva:progress] Done for function argz_create
+[eva:progress] 
+  computing for function exit <- main.
+  Called from argz_c.c:21.
+[eva] using specification for function exit
+[eva:progress] Done for function exit
+[eva:progress] argz_c.c:22: assertion got status valid.
+[eva:progress] argz_c.c:23: Call to builtin free
+[eva:progress] argz_c.c:23: 
+  function free: precondition 'freeable' got status valid.
+[eva:progress] 
+  computing for function argz_create_sep <- main.
+  Called from argz_c.c:25.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:183: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:183: 
+  function strlen: precondition 'valid_string_s' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:189: Call to builtin malloc
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:189: 
+  allocating variable __malloc_argz_create_sep_l189
+[eva:progress] Recording results for argz_create_sep
+[eva:progress] Done for function argz_create_sep
+[eva:progress] 
+  computing for function exit <- main.
+  Called from argz_c.c:26.
+[eva:progress] Done for function exit
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:27.
+[eva] using specification for function __FC_assert
+[eva:progress] argz_c.c:27: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] 
+  computing for function argz_count <- main.
+  Called from argz_c.c:28.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:247: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:247: 
+  function strlen: precondition 'valid_string_s' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:247: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:247: Call to builtin strlen
+[eva:progress] Recording results for argz_count
+[eva:progress] Done for function argz_count
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:29.
+[eva:progress] argz_c.c:29: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] 
+  computing for function argz_add <- main.
+  Called from argz_c.c:30.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:269: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:269: 
+  function strlen: precondition 'valid_string_s' got status valid.
+[eva:progress] 
+  computing for function argz_append <- argz_add <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:269.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:258: Call to builtin realloc
+[eva:progress] FRAMAC_SHARE/libc/argz.c:258: 
+  function realloc: precondition 'freeable' got status valid.
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:258: 
+  allocating variable __realloc_argz_append_l258
+[eva:progress] FRAMAC_SHARE/libc/argz.c:260: Call to builtin memcpy
+[eva:progress] FRAMAC_SHARE/libc/argz.c:260: 
+  function memcpy: precondition 'valid_dest' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:260: 
+  function memcpy: precondition 'valid_src' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:260: 
+  function memcpy: precondition 'separation' got status valid.
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/string.h:134: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function memcmp
+[eva:progress] Recording results for argz_append
+[eva:progress] Done for function argz_append
+[eva:progress] Recording results for argz_add
+[eva:progress] Done for function argz_add
+[eva:progress] 
+  computing for function exit <- main.
+  Called from argz_c.c:31.
+[eva:progress] Done for function exit
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:32.
+[eva:progress] argz_c.c:32: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] 
+  computing for function argz_add_sep <- main.
+  Called from argz_c.c:33.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:274: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:274: 
+  function strlen: precondition 'valid_string_s' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:280: Call to builtin realloc
+[eva:progress] FRAMAC_SHARE/libc/argz.c:280: 
+  function realloc: precondition 'freeable' got status valid.
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:280: 
+  allocating variable __realloc_argz_add_sep_l280
+[eva:progress] Recording results for argz_add_sep
+[eva:progress] Done for function argz_add_sep
+[eva:progress] 
+  computing for function exit <- main.
+  Called from argz_c.c:34.
+[eva:progress] Done for function exit
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:35.
+[eva:progress] argz_c.c:35: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] 
+  computing for function argz_count <- main.
+  Called from argz_c.c:36.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:247: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:247: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:247: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:247: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:247: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:247: Call to builtin strlen
+[eva:progress] Recording results for argz_count
+[eva:progress] Done for function argz_count
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:37.
+[eva:progress] argz_c.c:37: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] 
+  computing for function argz_append <- main.
+  Called from argz_c.c:38.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:258: Call to builtin realloc
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:258: 
+  allocating variable __realloc_argz_append_l258_0
+[eva:progress] FRAMAC_SHARE/libc/argz.c:260: Call to builtin memcpy
+[eva:progress] Recording results for argz_append
+[eva:progress] Done for function argz_append
+[eva:progress] 
+  computing for function exit <- main.
+  Called from argz_c.c:39.
+[eva:progress] Done for function exit
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:40.
+[eva:progress] argz_c.c:40: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] 
+  computing for function argz_add <- main.
+  Called from argz_c.c:41.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:269: Call to builtin strlen
+[eva:progress] 
+  computing for function argz_append <- argz_add <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:269.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:258: Call to builtin realloc
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:258: 
+  allocating variable __realloc_argz_append_l258_1
+[eva:progress] FRAMAC_SHARE/libc/argz.c:260: Call to builtin memcpy
+[eva:progress] Recording results for argz_append
+[eva:progress] Done for function argz_append
+[eva:progress] Recording results for argz_add
+[eva:progress] Done for function argz_add
+[eva:progress] 
+  computing for function exit <- main.
+  Called from argz_c.c:42.
+[eva:progress] Done for function exit
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:43.
+[eva:progress] argz_c.c:43: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] 
+  computing for function argz_replace <- main.
+  Called from argz_c.c:45.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:59: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:59: 
+  function strlen: precondition 'valid_string_s' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:59: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:59: 
+  function strlen: precondition 'valid_string_s' got status valid.
+[eva:progress] 
+  computing for function argz_next <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:61.
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] 
+  computing for function strstr <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:62.
+[eva:progress] Recording results for strstr
+[eva:progress] Done for function strstr
+[eva:progress] 
+  computing for function argz_next <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:61.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:116: Call to builtin strchr
+[eva:progress] FRAMAC_SHARE/libc/argz.c:116: 
+  function strchr: precondition 'valid_string_s' got status valid.
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/string.h:218: 
+  cannot evaluate ACSL term, unsupported logic var p
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] 
+  computing for function strstr <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:62.
+[eva:progress] Recording results for strstr
+[eva:progress] Done for function strstr
+[eva:progress] 
+  computing for function argz_next <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:61.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:116: Call to builtin strchr
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] 
+  computing for function strstr <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:62.
+[eva:progress] Recording results for strstr
+[eva:progress] Done for function strstr
+[eva:progress] 
+  computing for function argz_next <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:61.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:116: Call to builtin strchr
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] 
+  computing for function strstr <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:62.
+[eva:progress] Recording results for strstr
+[eva:progress] Done for function strstr
+[eva:progress] 
+  computing for function strndup <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:66.
+[eva:loop-unroll:auto] FRAMAC_SHARE/libc/string.c:333: Automatic loop unrolling.
+[eva:progress] FRAMAC_SHARE/libc/string.c:336: Call to builtin malloc
+[eva:malloc:new] FRAMAC_SHARE/libc/string.c:336: 
+  allocating variable __malloc_strndup_l336
+[eva:progress] FRAMAC_SHARE/libc/string.c:341: Call to builtin memcpy
+[eva:progress] FRAMAC_SHARE/libc/string.c:341: 
+  function memcpy: precondition 'valid_dest' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/string.c:341: 
+  function memcpy: precondition 'valid_src' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/string.c:341: 
+  function memcpy: precondition 'separation' got status valid.
+[eva:progress] Recording results for strndup
+[eva:progress] Done for function strndup
+[eva:progress] 
+  computing for function str_append <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:69.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:36: Call to builtin realloc
+[eva:progress] FRAMAC_SHARE/libc/argz.c:36: 
+  function realloc: precondition 'freeable' got status valid.
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:36: 
+  allocating variable __realloc_str_append_l36
+[eva:progress] 
+  computing for function mempcpy <- str_append <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:39.
+[eva:loop-unroll:auto] FRAMAC_SHARE/libc/string.c:40: Automatic loop unrolling.
+[eva:progress] Recording results for mempcpy
+[eva:progress] Done for function mempcpy
+[eva:progress] FRAMAC_SHARE/libc/argz.c:43: Call to builtin free
+[eva:progress] FRAMAC_SHARE/libc/argz.c:43: 
+  function free: precondition 'freeable' got status valid.
+[eva:progress] Recording results for str_append
+[eva:progress] Done for function str_append
+[eva:progress] 
+  computing for function strstr <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:71.
+[eva:progress] Recording results for strstr
+[eva:progress] Done for function strstr
+[eva:progress] FRAMAC_SHARE/libc/argz.c:76: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:76: 
+  function strlen: precondition 'valid_string_s' got status valid.
+[eva:progress] 
+  computing for function str_append <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:76.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:36: Call to builtin realloc
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:36: 
+  allocating variable __realloc_str_append_l36_0
+[eva:progress] 
+  computing for function mempcpy <- str_append <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:39.
+[eva:progress] Recording results for mempcpy
+[eva:progress] Done for function mempcpy
+[eva:progress] FRAMAC_SHARE/libc/argz.c:43: Call to builtin free
+[eva:progress] Recording results for str_append
+[eva:progress] Done for function str_append
+[eva:progress] 
+  computing for function argz_append <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:85.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:258: Call to builtin realloc
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:258: 
+  allocating variable __realloc_argz_append_l258_2
+[eva:progress] FRAMAC_SHARE/libc/argz.c:260: Call to builtin memcpy
+[eva:progress] Recording results for argz_append
+[eva:progress] Done for function argz_append
+[eva:progress] 
+  computing for function argz_add <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:89.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:269: Call to builtin strlen
+[eva:progress] 
+  computing for function argz_append <- argz_add <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:269.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:258: Call to builtin realloc
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:258: 
+  allocating variable __realloc_argz_append_l258_3
+[eva:progress] FRAMAC_SHARE/libc/argz.c:260: Call to builtin memcpy
+[eva:progress] Recording results for argz_append
+[eva:progress] Done for function argz_append
+[eva:progress] Recording results for argz_add
+[eva:progress] Done for function argz_add
+[eva:progress] FRAMAC_SHARE/libc/argz.c:90: Call to builtin free
+[eva:progress] FRAMAC_SHARE/libc/argz.c:90: 
+  function free: precondition 'freeable' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:90: Call to builtin free
+[eva:progress] FRAMAC_SHARE/libc/argz.c:90: Call to builtin free
+[eva:progress] 
+  computing for function argz_next <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:61.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:116: Call to builtin strchr
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] 
+  computing for function strstr <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:62.
+[eva:progress] Recording results for strstr
+[eva:progress] Done for function strstr
+[eva:progress] 
+  computing for function argz_add <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:97.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:269: Call to builtin strlen
+[eva:progress] 
+  computing for function argz_append <- argz_add <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:269.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:258: Call to builtin realloc
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:258: 
+  allocating variable __realloc_argz_append_l258_4
+[eva:progress] FRAMAC_SHARE/libc/argz.c:260: Call to builtin memcpy
+[eva:progress] Recording results for argz_append
+[eva:progress] Done for function argz_append
+[eva:progress] Recording results for argz_add
+[eva:progress] Done for function argz_add
+[eva:progress] 
+  computing for function argz_next <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:61.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:116: Call to builtin strchr
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] 
+  computing for function strstr <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:62.
+[eva:progress] Recording results for strstr
+[eva:progress] Done for function strstr
+[eva:progress] 
+  computing for function argz_add <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:97.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:269: Call to builtin strlen
+[eva:progress] 
+  computing for function argz_append <- argz_add <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:269.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:258: Call to builtin realloc
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:258: 
+  allocating variable __realloc_argz_append_l258_5
+[eva:progress] FRAMAC_SHARE/libc/argz.c:260: Call to builtin memcpy
+[eva:progress] Recording results for argz_append
+[eva:progress] Done for function argz_append
+[eva:progress] Recording results for argz_add
+[eva:progress] Done for function argz_add
+[eva:progress] 
+  computing for function argz_next <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:61.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:116: Call to builtin strchr
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] 
+  computing for function strstr <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:62.
+[eva:progress] Recording results for strstr
+[eva:progress] Done for function strstr
+[eva:progress] 
+  computing for function argz_add <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:97.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:269: Call to builtin strlen
+[eva:progress] 
+  computing for function argz_append <- argz_add <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:269.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:258: Call to builtin realloc
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:258: 
+  allocating variable __realloc_argz_append_l258_6
+[eva:progress] FRAMAC_SHARE/libc/argz.c:260: Call to builtin memcpy
+[eva:progress] Recording results for argz_append
+[eva:progress] Done for function argz_append
+[eva:progress] Recording results for argz_add
+[eva:progress] Done for function argz_add
+[eva:progress] 
+  computing for function argz_next <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:61.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:116: Call to builtin strchr
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] 
+  computing for function strstr <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:62.
+[eva:progress] Recording results for strstr
+[eva:progress] Done for function strstr
+[eva:progress] 
+  computing for function strndup <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:66.
+[eva:progress] FRAMAC_SHARE/libc/string.c:336: Call to builtin malloc
+[eva:malloc:new] FRAMAC_SHARE/libc/string.c:336: 
+  allocating variable __malloc_strndup_l336_0
+[eva:progress] FRAMAC_SHARE/libc/string.c:341: Call to builtin memcpy
+[eva:progress] Recording results for strndup
+[eva:progress] Done for function strndup
+[eva:progress] 
+  computing for function str_append <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:69.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:36: Call to builtin realloc
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:36: 
+  allocating variable __realloc_str_append_l36_1
+[eva:progress] 
+  computing for function mempcpy <- str_append <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:39.
+[eva:progress] Recording results for mempcpy
+[eva:progress] Done for function mempcpy
+[eva:progress] FRAMAC_SHARE/libc/argz.c:43: Call to builtin free
+[eva:progress] Recording results for str_append
+[eva:progress] Done for function str_append
+[eva:progress] 
+  computing for function strstr <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:71.
+[eva:progress] Recording results for strstr
+[eva:progress] Done for function strstr
+[eva:progress] FRAMAC_SHARE/libc/argz.c:76: Call to builtin strlen
+[eva:progress] 
+  computing for function str_append <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:76.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:36: Call to builtin realloc
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:36: 
+  allocating variable __realloc_str_append_l36_2
+[eva:progress] 
+  computing for function mempcpy <- str_append <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:39.
+[eva:progress] Recording results for mempcpy
+[eva:progress] Done for function mempcpy
+[eva:progress] FRAMAC_SHARE/libc/argz.c:43: Call to builtin free
+[eva:progress] Recording results for str_append
+[eva:progress] Done for function str_append
+[eva:progress] 
+  computing for function argz_add <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:89.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:269: Call to builtin strlen
+[eva:progress] 
+  computing for function argz_append <- argz_add <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:269.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:258: Call to builtin realloc
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:258: 
+  allocating variable __realloc_argz_append_l258_7
+[eva:progress] FRAMAC_SHARE/libc/argz.c:260: Call to builtin memcpy
+[eva:progress] Recording results for argz_append
+[eva:progress] Done for function argz_append
+[eva:progress] Recording results for argz_add
+[eva:progress] Done for function argz_add
+[eva:progress] FRAMAC_SHARE/libc/argz.c:90: Call to builtin free
+[eva:progress] FRAMAC_SHARE/libc/argz.c:90: Call to builtin free
+[eva:progress] 
+  computing for function argz_next <- argz_replace <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:61.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:116: Call to builtin strchr
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] FRAMAC_SHARE/libc/argz.c:102: Call to builtin free
+[eva:progress] FRAMAC_SHARE/libc/argz.c:102: 
+  function free: precondition 'freeable' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:107: Call to builtin free
+[eva:progress] FRAMAC_SHARE/libc/argz.c:107: 
+  function free: precondition 'freeable' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:107: Call to builtin free
+[eva:progress] FRAMAC_SHARE/libc/argz.c:107: Call to builtin free
+[eva:progress] FRAMAC_SHARE/libc/argz.c:107: Call to builtin free
+[eva:progress] FRAMAC_SHARE/libc/argz.c:107: Call to builtin free
+[eva:progress] Recording results for argz_replace
+[eva:progress] Done for function argz_replace
+[eva:progress] 
+  computing for function exit <- main.
+  Called from argz_c.c:46.
+[eva:progress] Done for function exit
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:47.
+[eva:progress] argz_c.c:47: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:48.
+[eva:progress] argz_c.c:48: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] 
+  computing for function argz_next <- main.
+  Called from argz_c.c:49.
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:50.
+[eva:progress] argz_c.c:50: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] 
+  computing for function argz_next <- main.
+  Called from argz_c.c:52.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:116: Call to builtin strchr
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] 
+  computing for function argz_delete <- main.
+  Called from argz_c.c:54.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:171: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:171: 
+  function strlen: precondition 'valid_string_s' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:173: Call to builtin memmove
+[eva:progress] FRAMAC_SHARE/libc/argz.c:173: 
+  function memmove: precondition 'valid_dest' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:173: 
+  function memmove: precondition 'valid_src' got status valid.
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/string.h:157: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function memcmp
+[eva:progress] Recording results for argz_delete
+[eva:progress] Done for function argz_delete
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:55.
+[eva:progress] argz_c.c:55: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] 
+  computing for function argz_next <- main.
+  Called from argz_c.c:56.
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] 
+  computing for function argz_next <- main.
+  Called from argz_c.c:58.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:116: Call to builtin strchr
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] 
+  computing for function argz_next <- main.
+  Called from argz_c.c:58.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:116: Call to builtin strchr
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:60.
+[eva:progress] argz_c.c:60: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] 
+  computing for function argz_delete <- main.
+  Called from argz_c.c:61.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:171: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:173: Call to builtin memmove
+[eva:progress] Recording results for argz_delete
+[eva:progress] Done for function argz_delete
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:62.
+[eva:progress] argz_c.c:62: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] 
+  computing for function argz_next <- main.
+  Called from argz_c.c:63.
+[eva:progress] Recording results for argz_next
+[eva:progress] Done for function argz_next
+[eva:progress] 
+  computing for function argz_insert <- main.
+  Called from argz_c.c:64.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:140: Call to builtin strlen
+[eva:progress] FRAMAC_SHARE/libc/argz.c:140: 
+  function strlen: precondition 'valid_string_s' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:144: Call to builtin realloc
+[eva:progress] FRAMAC_SHARE/libc/argz.c:144: 
+  function realloc: precondition 'freeable' got status valid.
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:144: 
+  allocating variable __realloc_argz_insert_l144
+[eva:progress] FRAMAC_SHARE/libc/argz.c:148: Call to builtin memmove
+[eva:progress] FRAMAC_SHARE/libc/argz.c:148: 
+  function memmove: precondition 'valid_dest' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:148: 
+  function memmove: precondition 'valid_src' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:149: Call to builtin memmove
+[eva:progress] FRAMAC_SHARE/libc/argz.c:149: 
+  function memmove: precondition 'valid_dest' got status valid.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:149: 
+  function memmove: precondition 'valid_src' got status valid.
+[eva:progress] Recording results for argz_insert
+[eva:progress] Done for function argz_insert
+[eva:progress] 
+  computing for function exit <- main.
+  Called from argz_c.c:65.
+[eva:progress] Done for function exit
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:66.
+[eva:progress] argz_c.c:66: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] 
+  computing for function argz_insert <- main.
+  Called from argz_c.c:67.
+[eva:progress] 
+  computing for function argz_add <- argz_insert <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:129.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:269: Call to builtin strlen
+[eva:progress] 
+  computing for function argz_append <- argz_add <- argz_insert <- main.
+  Called from FRAMAC_SHARE/libc/argz.c:269.
+[eva:progress] FRAMAC_SHARE/libc/argz.c:258: Call to builtin realloc
+[eva:malloc:new] FRAMAC_SHARE/libc/argz.c:258: 
+  allocating variable __realloc_argz_append_l258_8
+[eva:progress] FRAMAC_SHARE/libc/argz.c:260: Call to builtin memcpy
+[eva:progress] Recording results for argz_append
+[eva:progress] Done for function argz_append
+[eva:progress] Recording results for argz_add
+[eva:progress] Done for function argz_add
+[eva:progress] Recording results for argz_insert
+[eva:progress] Done for function argz_insert
+[eva:progress] 
+  computing for function exit <- main.
+  Called from argz_c.c:68.
+[eva:progress] Done for function exit
+[eva:progress] 
+  computing for function __FC_assert <- main.
+  Called from argz_c.c:69.
+[eva:progress] argz_c.c:69: 
+  function __FC_assert: precondition 'nonnull_c' got status valid.
+[eva:progress] Done for function __FC_assert
+[eva:progress] argz_c.c:71: Call to builtin free
+[eva:progress] argz_c.c:71: 
+  function free: precondition 'freeable' got status valid.
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function mempcpy:
+  i ∈ {0; 3}
+  __retres ∈
+          {{ (void *)&__realloc_str_append_l36[3] ;
+             (void *)&__realloc_str_append_l36_0[3] ;
+             (void *)&__realloc_str_append_l36_1[3] ;
+             (void *)&__realloc_str_append_l36_2[3] }}
+  __realloc_str_append_l36[0] ∈ {98}
+                          [1] ∈ {108}
+                          [2] ∈ {97}
+                          [3] ∈ UNINITIALIZED
+  __realloc_str_append_l36_1[0] ∈ {98}
+                            [1] ∈ {108}
+                            [2] ∈ {97}
+                            [3] ∈ UNINITIALIZED
+[eva:final-states] Values at end of function argz_append:
+  dst ∈
+     {{ NULL ; &__realloc_argz_append_l258_2[0] ;
+        &__realloc_argz_append_l258_3[0] ; &__realloc_argz_append_l258_4[0] ;
+        &__realloc_argz_append_l258_5[0] ; &__realloc_argz_append_l258_6[0] ;
+        &__realloc_argz_append_l258_7[0] }}
+  dst_len ∈ {0; 7; 11; 14; 17; 19; 23}
+  new_argz_len ∈ {7; 10; 11; 14; 17; 18; 19; 21; 23; 24}
+  new_argz ∈
+          {{ NULL ; &__realloc_argz_append_l258[0] ;
+             &__realloc_argz_append_l258_0[0] ;
+             &__realloc_argz_append_l258_1[0] ;
+             &__realloc_argz_append_l258_2[0] ;
+             &__realloc_argz_append_l258_3[0] ;
+             &__realloc_argz_append_l258_4[0] ;
+             &__realloc_argz_append_l258_5[0] ;
+             &__realloc_argz_append_l258_6[0] ;
+             &__realloc_argz_append_l258_7[0] ;
+             &__realloc_argz_append_l258_8[0] }}
+  argz ∈
+      {{ &__malloc_argz_create_sep_l189[0] ; &__realloc_argz_append_l258[0] ;
+         &__realloc_argz_add_sep_l280[0] ; &__realloc_argz_append_l258_0[0] ;
+         &__realloc_argz_append_l258_1[0] ; &__realloc_argz_insert_l144[0] ;
+         &__realloc_argz_append_l258_8[0] }}
+  len ∈ {7; 10; 16; 18; 21; 24}
+  __retres ∈ {0; 12}
+  __realloc_argz_append_l258[0] ∈ {97}
+                            [1] ∈ {0}
+                            [2] ∈ {98}
+                            [3] ∈ {0}
+                            [4] ∈ {99}
+                            [5] ∈ {100}
+                            [6] ∈ {0}
+                            [7] ∈ {101}
+                            [8] ∈ {102}
+                            [9] ∈ {0}
+  __realloc_argz_append_l258_0[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+                              [7] ∈ {101}
+                              [8] ∈ {102}
+                              [9] ∈ {0}
+                              [10] ∈ {103}
+                              [11] ∈ {104}
+                              [12] ∈ {0}
+                              [13] ∈ {105}
+                              [14] ∈ {106}
+                              [15] ∈ {0}
+                              [16] ∈ {107}
+                              [17] ∈ {0}
+  __realloc_argz_append_l258_1[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+                              [7] ∈ {101}
+                              [8] ∈ {102}
+                              [9] ∈ {0}
+                              [10] ∈ {103}
+                              [11] ∈ {104}
+                              [12] ∈ {0}
+                              [13] ∈ {105}
+                              [14] ∈ {106}
+                              [15] ∈ {0}
+                              [16] ∈ {107}
+                              [17] ∈ {0}
+                              [18] ∈ {101}
+                              [19] ∈ {102}
+                              [20] ∈ {0}
+  __realloc_argz_append_l258_2[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+  __realloc_argz_append_l258_3[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+                              [7] ∈ {98}
+                              [8] ∈ {108}
+                              [9] ∈ {97}
+                              [10] ∈ {0}
+  __realloc_argz_append_l258_4[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+                              [7] ∈ {98}
+                              [8] ∈ {108}
+                              [9] ∈ {97}
+                              [10] ∈ {0}
+                              [11] ∈ {103}
+                              [12] ∈ {104}
+                              [13] ∈ {0}
+  __realloc_argz_append_l258_5[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+                              [7] ∈ {98}
+                              [8] ∈ {108}
+                              [9] ∈ {97}
+                              [10] ∈ {0}
+                              [11] ∈ {103}
+                              [12] ∈ {104}
+                              [13] ∈ {0}
+                              [14] ∈ {105}
+                              [15] ∈ {106}
+                              [16] ∈ {0}
+  __realloc_argz_append_l258_6[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+                              [7] ∈ {98}
+                              [8] ∈ {108}
+                              [9] ∈ {97}
+                              [10] ∈ {0}
+                              [11] ∈ {103}
+                              [12] ∈ {104}
+                              [13] ∈ {0}
+                              [14] ∈ {105}
+                              [15] ∈ {106}
+                              [16] ∈ {0}
+                              [17] ∈ {107}
+                              [18] ∈ {0}
+  __realloc_argz_append_l258_7[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+                              [7] ∈ {98}
+                              [8] ∈ {108}
+                              [9] ∈ {97}
+                              [10] ∈ {0}
+                              [11] ∈ {103}
+                              [12] ∈ {104}
+                              [13] ∈ {0}
+                              [14] ∈ {105}
+                              [15] ∈ {106}
+                              [16] ∈ {0}
+                              [17] ∈ {107}
+                              [18] ∈ {0}
+                              [19] ∈ {98}
+                              [20] ∈ {108}
+                              [21] ∈ {97}
+                              [22] ∈ {0}
+  __realloc_argz_append_l258_8[0] ∈ {109}
+                              [1] ∈ {110}
+                              [2] ∈ {111}
+                              [3] ∈ {0}
+                              [4] ∈ {97}
+                              [5] ∈ {0}
+                              [6] ∈ {99}
+                              [7] ∈ {100}
+                              [8] ∈ {0}
+                              [9] ∈ {103}
+                              [10] ∈ {104}
+                              [11] ∈ {0}
+                              [12] ∈ {105}
+                              [13] ∈ {106}
+                              [14] ∈ {0}
+                              [15] ∈ {107}
+                              [16] ∈ {0}
+                              [17] ∈ {98}
+                              [18] ∈ {108}
+                              [19] ∈ {97}
+                              [20] ∈ {0}
+                              [21..22] ∈ {122}
+                              [23] ∈ {0}
+[eva:final-states] Values at end of function stpcpy:
+  i ∈ {2; 4}
+  __retres ∈ {{ &__malloc_argz_create_l232{[4], [7], [12]} }}
+  __malloc_argz_create_l232[0] ∈ {116}
+                           [1] ∈ {104}
+                           [2] ∈ {105}
+                           [3] ∈ {115}
+                           [4] ∈ {0}
+                           [5] ∈ {105} or UNINITIALIZED
+                           [6] ∈ {115} or UNINITIALIZED
+                           [7] ∈ {0} or UNINITIALIZED
+                           [8] ∈ {97} or UNINITIALIZED
+                           [9] ∈ {114} or UNINITIALIZED
+                           [10] ∈ {103} or UNINITIALIZED
+                           [11] ∈ {122} or UNINITIALIZED
+                           [12] ∈ {0} or UNINITIALIZED
+[eva:final-states] Values at end of function str_append:
+  new_len ∈ {3}
+  new_to ∈
+        {{ NULL ; &__realloc_str_append_l36[0] ;
+           &__realloc_str_append_l36_0[0] ; &__realloc_str_append_l36_1[0] ;
+           &__realloc_str_append_l36_2[0] }}
+  to_len ∈ {0; 3}
+  to ∈
+    {{ NULL ; &__realloc_str_append_l36[0] ; &__realloc_str_append_l36_0[0] ;
+       &__realloc_str_append_l36_1[0] ; &__realloc_str_append_l36_2[0] }}
+  __realloc_str_append_l36[0] ∈ {98}
+                          [1] ∈ {108}
+                          [2] ∈ {97}
+                          [3] ∈ {0}
+  __realloc_str_append_l36_0[0] ∈ {98}
+                            [1] ∈ {108}
+                            [2] ∈ {97}
+                            [3] ∈ {0}
+  __realloc_str_append_l36_1[0] ∈ {98}
+                            [1] ∈ {108}
+                            [2] ∈ {97}
+                            [3] ∈ {0}
+  __realloc_str_append_l36_2[0] ∈ {98}
+                            [1] ∈ {108}
+                            [2] ∈ {97}
+                            [3] ∈ {0}
+[eva:final-states] Values at end of function argz_next:
+  entry ∈
+       {{ NULL ;
+          &__realloc_argz_append_l258_1{[2], [4], [7], [10], [13], [16],
+                                        [18], [21]} ;
+          &__realloc_argz_append_l258_7{[2], [5]} }}
+  __retres ∈
+          {{ NULL ;
+             &__realloc_argz_append_l258_1{[0], [2], [4], [7], [10], [13],
+                                           [16], [18]} ;
+             &__realloc_argz_append_l258_7{[0], [2], [5]} }}
+[eva:final-states] Values at end of function argz_add:
+  dst ∈
+     {{ &__realloc_argz_append_l258_2[0] ; &__realloc_argz_append_l258_3[0] ;
+        &__realloc_argz_append_l258_4[0] ; &__realloc_argz_append_l258_5[0] ;
+        &__realloc_argz_append_l258_6[0] ;
+        &__realloc_argz_append_l258_7[0] }}
+  dst_len ∈ {7; 11; 14; 17; 19; 23}
+  argz ∈
+      {{ &__malloc_argz_create_sep_l189[0] ; &__realloc_argz_append_l258[0] ;
+         &__realloc_argz_append_l258_0[0] ;
+         &__realloc_argz_append_l258_1[0] ; &__realloc_argz_insert_l144[0] ;
+         &__realloc_argz_append_l258_8[0] }}
+  len ∈ {7; 10; 18; 21; 24}
+  __realloc_argz_append_l258[0] ∈ {97}
+                            [1] ∈ {0}
+                            [2] ∈ {98}
+                            [3] ∈ {0}
+                            [4] ∈ {99}
+                            [5] ∈ {100}
+                            [6] ∈ {0}
+                            [7] ∈ {101}
+                            [8] ∈ {102}
+                            [9] ∈ {0}
+  __realloc_argz_append_l258_1[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+                              [7] ∈ {101}
+                              [8] ∈ {102}
+                              [9] ∈ {0}
+                              [10] ∈ {103}
+                              [11] ∈ {104}
+                              [12] ∈ {0}
+                              [13] ∈ {105}
+                              [14] ∈ {106}
+                              [15] ∈ {0}
+                              [16] ∈ {107}
+                              [17] ∈ {0}
+                              [18] ∈ {101}
+                              [19] ∈ {102}
+                              [20] ∈ {0}
+  __realloc_argz_append_l258_3[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+                              [7] ∈ {98}
+                              [8] ∈ {108}
+                              [9] ∈ {97}
+                              [10] ∈ {0}
+  __realloc_argz_append_l258_4[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+                              [7] ∈ {98}
+                              [8] ∈ {108}
+                              [9] ∈ {97}
+                              [10] ∈ {0}
+                              [11] ∈ {103}
+                              [12] ∈ {104}
+                              [13] ∈ {0}
+  __realloc_argz_append_l258_5[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+                              [7] ∈ {98}
+                              [8] ∈ {108}
+                              [9] ∈ {97}
+                              [10] ∈ {0}
+                              [11] ∈ {103}
+                              [12] ∈ {104}
+                              [13] ∈ {0}
+                              [14] ∈ {105}
+                              [15] ∈ {106}
+                              [16] ∈ {0}
+  __realloc_argz_append_l258_6[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+                              [7] ∈ {98}
+                              [8] ∈ {108}
+                              [9] ∈ {97}
+                              [10] ∈ {0}
+                              [11] ∈ {103}
+                              [12] ∈ {104}
+                              [13] ∈ {0}
+                              [14] ∈ {105}
+                              [15] ∈ {106}
+                              [16] ∈ {0}
+                              [17] ∈ {107}
+                              [18] ∈ {0}
+  __realloc_argz_append_l258_7[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+                              [7] ∈ {98}
+                              [8] ∈ {108}
+                              [9] ∈ {97}
+                              [10] ∈ {0}
+                              [11] ∈ {103}
+                              [12] ∈ {104}
+                              [13] ∈ {0}
+                              [14] ∈ {105}
+                              [15] ∈ {106}
+                              [16] ∈ {0}
+                              [17] ∈ {107}
+                              [18] ∈ {0}
+                              [19] ∈ {98}
+                              [20] ∈ {108}
+                              [21] ∈ {97}
+                              [22] ∈ {0}
+  __realloc_argz_append_l258_8[0] ∈ {109}
+                              [1] ∈ {110}
+                              [2] ∈ {111}
+                              [3] ∈ {0}
+                              [4] ∈ {97}
+                              [5] ∈ {0}
+                              [6] ∈ {99}
+                              [7] ∈ {100}
+                              [8] ∈ {0}
+                              [9] ∈ {103}
+                              [10] ∈ {104}
+                              [11] ∈ {0}
+                              [12] ∈ {105}
+                              [13] ∈ {106}
+                              [14] ∈ {0}
+                              [15] ∈ {107}
+                              [16] ∈ {0}
+                              [17] ∈ {98}
+                              [18] ∈ {108}
+                              [19] ∈ {97}
+                              [20] ∈ {0}
+                              [21..22] ∈ {122}
+                              [23] ∈ {0}
+[eva:final-states] Values at end of function argz_add_sep:
+  nlen ∈ {6}
+  argz ∈ {{ NULL ; &__realloc_argz_add_sep_l280[0] }}
+  len ∈ {10; 16}
+  __retres ∈ {0; 12}
+  __realloc_argz_add_sep_l280[0] ∈ {97}
+                             [1] ∈ {0}
+                             [2] ∈ {98}
+                             [3] ∈ {0}
+                             [4] ∈ {99}
+                             [5] ∈ {100}
+                             [6] ∈ {0}
+                             [7] ∈ {101}
+                             [8] ∈ {102}
+                             [9] ∈ {0}
+                             [10] ∈ {103}
+                             [11] ∈ {104}
+                             [12] ∈ {0}
+                             [13] ∈ {105}
+                             [14] ∈ {106}
+                             [15] ∈ {0}
+[eva:final-states] Values at end of function argz_count:
+  argz ∈
+      {{ &__malloc_argz_create_sep_l189[7] ;
+         &__realloc_argz_add_sep_l280[16] }}
+  len ∈ {0}
+  count ∈ {3; 6}
+[eva:final-states] Values at end of function argz_create:
+  errno ∈ [--..--]
+  __fc_heap_status ∈ [--..--]
+  argc ∈ {3}
+  tlen ∈ {13}
+  ap ∈ {{ &argv[3] }} or UNINITIALIZED
+  p ∈ {{ &__malloc_argz_create_l232[13] }} or UNINITIALIZED
+  argz ∈ {{ NULL ; &__malloc_argz_create_l232[0] }}
+  len ∈ {13} or UNINITIALIZED
+  __retres ∈ {0; 12}
+  __malloc_argz_create_l232[0] ∈ {116}
+                           [1] ∈ {104}
+                           [2] ∈ {105}
+                           [3] ∈ {115}
+                           [4] ∈ {0}
+                           [5] ∈ {105}
+                           [6] ∈ {115}
+                           [7] ∈ {0}
+                           [8] ∈ {97}
+                           [9] ∈ {114}
+                           [10] ∈ {103}
+                           [11] ∈ {122}
+                           [12] ∈ {0}
+[eva:final-states] Values at end of function argz_create_sep:
+  errno ∈ [--..--]
+  __fc_heap_status ∈ [--..--]
+  nlen ∈ {7; 8}
+  argz ∈ {{ NULL ; &__malloc_argz_create_sep_l189[0] }}
+  len ∈ {7; 13}
+  __retres ∈ {0; 12}
+  __malloc_argz_create_sep_l189[0] ∈ {97}
+                               [1] ∈ {0}
+                               [2] ∈ {98}
+                               [3] ∈ {0}
+                               [4] ∈ {99}
+                               [5] ∈ {100}
+                               [6] ∈ {0}
+                               [7] ∈ UNINITIALIZED
+[eva:final-states] Values at end of function argz_delete:
+  len ∈ {17; 21}
+  __realloc_argz_append_l258_7[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {99}
+                              [3] ∈ {100}
+                              [4] ∈ {0}
+                              [5] ∈ {98; 103}
+                              [6] ∈ {104; 108}
+                              [7] ∈ {0; 97}
+                              [8] ∈ {0; 105}
+                              [9] ∈ {103; 106}
+                              [10] ∈ {0; 104}
+                              [11] ∈ {0; 107}
+                              [12] ∈ {0; 105}
+                              [13] ∈ {98; 106}
+                              [14] ∈ {0; 108}
+                              [15] ∈ {97; 107}
+                              [16] ∈ {0}
+                              [17] ∈ {98}
+                              [18] ∈ {108}
+                              [19] ∈ {97}
+                              [20] ∈ {0}
+                              [21] ∈ {97}
+                              [22] ∈ {0}
+[eva:final-states] Values at end of function argz_insert:
+  before ∈
+        {{ NULL ; &__realloc_argz_append_l258_7[0] ;
+           &__realloc_argz_insert_l144[0] }}
+  argz ∈
+      {{ &__realloc_argz_append_l258_7[0] ; &__realloc_argz_insert_l144[0] ;
+         &__realloc_argz_append_l258_8[0] }}
+  len ∈ {17; 21; 24}
+  p ∈ {{ &__realloc_argz_append_l258_7[0] }} or ESCAPINGADDR
+  __retres ∈ {0; 12}
+  __realloc_argz_insert_l144[0] ∈ {109}
+                            [1] ∈ {110}
+                            [2] ∈ {111}
+                            [3] ∈ {0}
+                            [4] ∈ {97}
+                            [5] ∈ {0}
+                            [6] ∈ {99}
+                            [7] ∈ {100}
+                            [8] ∈ {0}
+                            [9] ∈ {103}
+                            [10] ∈ {104}
+                            [11] ∈ {0}
+                            [12] ∈ {105}
+                            [13] ∈ {106}
+                            [14] ∈ {0}
+                            [15] ∈ {107}
+                            [16] ∈ {0}
+                            [17] ∈ {98}
+                            [18] ∈ {108}
+                            [19] ∈ {97}
+                            [20] ∈ {0}
+  __realloc_argz_append_l258_8[0] ∈ {109}
+                              [1] ∈ {110}
+                              [2] ∈ {111}
+                              [3] ∈ {0}
+                              [4] ∈ {97}
+                              [5] ∈ {0}
+                              [6] ∈ {99}
+                              [7] ∈ {100}
+                              [8] ∈ {0}
+                              [9] ∈ {103}
+                              [10] ∈ {104}
+                              [11] ∈ {0}
+                              [12] ∈ {105}
+                              [13] ∈ {106}
+                              [14] ∈ {0}
+                              [15] ∈ {107}
+                              [16] ∈ {0}
+                              [17] ∈ {98}
+                              [18] ∈ {108}
+                              [19] ∈ {97}
+                              [20] ∈ {0}
+                              [21..22] ∈ {122}
+                              [23] ∈ {0}
+[eva:final-states] Values at end of function strndup:
+  errno ∈ [--..--]
+  __fc_heap_status ∈ [--..--]
+  l ∈ {0}
+  p ∈ {{ NULL ; &__malloc_strndup_l336 ; &__malloc_strndup_l336_0 }}
+  __retres ∈ {{ NULL ; &__malloc_strndup_l336 ; &__malloc_strndup_l336_0 }}
+  __malloc_strndup_l336 ∈ {0}
+  __malloc_strndup_l336_0 ∈ {0}
+[eva:final-states] Values at end of function strstr:
+  __retres ∈ {{ NULL ; &__realloc_argz_append_l258_1{[7], [18]} }}
+[eva:final-states] Values at end of function argz_replace:
+  errno ∈ [--..--]
+  __fc_heap_status ∈ [--..--]
+  er ∈ {0; 12}
+  argz ∈
+      {{ &__realloc_argz_append_l258_1[0] ;
+         &__realloc_argz_append_l258_7[0] }}
+  len ∈ {21; 23}
+  replace_count ∈ {2; 3}
+  __realloc_argz_append_l258_7[0] ∈ {97}
+                              [1] ∈ {0}
+                              [2] ∈ {98}
+                              [3] ∈ {0}
+                              [4] ∈ {99}
+                              [5] ∈ {100}
+                              [6] ∈ {0}
+                              [7] ∈ {98}
+                              [8] ∈ {108}
+                              [9] ∈ {97}
+                              [10] ∈ {0}
+                              [11] ∈ {103}
+                              [12] ∈ {104}
+                              [13] ∈ {0}
+                              [14] ∈ {105}
+                              [15] ∈ {106}
+                              [16] ∈ {0}
+                              [17] ∈ {107}
+                              [18] ∈ {0}
+                              [19] ∈ {98}
+                              [20] ∈ {108}
+                              [21] ∈ {97}
+                              [22] ∈ {0}
+[eva:final-states] Values at end of function main:
+  errno ∈ [--..--]
+  __fc_heap_status ∈ [--..--]
+  res ∈ {0}
+  argv[0] ∈ {{ "this" }}
+      [1] ∈ {{ "is" }}
+      [2] ∈ {{ "argz" }}
+      [3] ∈ {0}
+  argz ∈ ESCAPINGADDR
+  len ∈ {24}
+  replace_count ∈ {3}
+  p ∈ ESCAPINGADDR
+  __retres ∈ {0}

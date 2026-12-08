@@ -1,0 +1,8 @@
+[e-acsl] beginning translation.
+[e-acsl] array_overflow.c:36: Warning: 
+  cannot create the pointer alignment guard of (int (*)[])ap because int [] is an incomplete type
+[e-acsl] translation done in project "e-acsl".
+[eva:alarm] array_overflow.c:36: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] array_overflow.c:43: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.

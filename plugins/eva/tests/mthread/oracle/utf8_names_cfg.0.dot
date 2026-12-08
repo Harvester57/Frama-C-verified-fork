@@ -1,0 +1,151 @@
+// Concatenated dot files. Generate all graphs with `dot -Tpng -O file.dot`
+// They will be named file.dot.png, file.dot.2.png, etc.
+
+// Graph for <main>
+digraph G {
+  fontsize=9;
+  center=1;
+  v94 [URL="#", fillcolor="#00000000", shape=box, color="#00000055",
+       label="Start: main", style="filled", ];
+  v85 [URL="code.html#sid553", fillcolor="#FFFFFFFF", shape=box,
+       color="#FF0000FF", label="Creating queue queue / \"𐍅\" (size 2)",
+       style="filled", ];
+  v86 [URL="code.html#sid554", fillcolor="#FFFFFFFF", shape=box,
+       color="#FF0000FF", label="Create thread job / \"𐍅\" f1",
+       style="filled", ];
+  v87 [URL="code.html#sid555", fillcolor="#FFFFFFFF", shape=box,
+       color="#FF0000FF", label="Start thread job / \"𐍅\" f1",
+       style="filled", ];
+  v88 [URL="code.html#sid556", fillcolor="#FFFFFFFF", shape=box,
+       color="#FF0000FF", label="Create thread job / \"𐍅\" f2",
+       style="filled", ];
+  v89 [URL="code.html#sid557", fillcolor="#FFFFFFFF", shape=box,
+       color="#FF0000FF", label="Start thread job / \"𐍅\" f2",
+       style="filled", ];
+  v90 [URL="code.html#sid559", fillcolor="#FFFFFFFF", shape=box,
+       color="#000000FF", label="while(1)", style="filled", ];
+  v91 [URL="code.html#sid561", fillcolor="#CCCCFFFF", shape=box,
+       color="#000000FF", label="if (c == 0)\nreads c", style="filled", ];
+  v93 [URL="code.html#sid564", fillcolor="#FFFFFFFF", shape=box,
+       color="#FF0000FF",
+       label="Receiving\nmessage\non queue / \"𐍅\",\nmax size 20,\nstored in &buf.",
+       style="filled", ];
+  v92 [URL="code.html#sid718", fillcolor="#FFFFFFFF", shape=box,
+       color="#000000FF", label="exit", style="filled", ];
+  v84 [URL="#", fillcolor="#FFFFFFFF", shape=plaintext, color="#000000FF",
+       label="", style="invis", ];
+  
+  
+  v94 -> v85 [dir=forward, ];
+  v85 -> v86 [dir=forward, ];
+  v86 -> v87 [dir=forward, ];
+  v87 -> v88 [dir=forward, ];
+  v88 -> v89 [dir=forward, ];
+  v89 -> v90 [dir=forward, ];
+  v90 -> v91 [dir=forward, ];
+  v91 -> v93 [label="then", dir=forward, ];
+  v91 -> v92 [label="else", dir=forward, ];
+  v90 -> v93 [dir=back, ];
+  v92 -> v84 [dir=forward, ];
+  
+  }
+
+// Graph for job / "𐍅" f1
+digraph G {
+  fontsize=9;
+  center=1;
+  v104 [URL="#", fillcolor="#00000000", shape=box, color="#00000055",
+        label="Start: f1", style="filled", ];
+  v96 [URL="code.html#sid534", fillcolor="#CCCCFFFF", shape=box,
+       color="#AAAAAAFF", label="Call a = g(& b);\nwrites a", style="filled", ];
+  v102 [URL="code.html#sid532", fillcolor="#CCCCFFFF", shape=box,
+        color="#000000FF",
+        label="/*@ assert\n      Eva: pointer_downcast:\n        (unsigned long)(&\"\\\"\\360\\220\\215\\205\\\" /0\"[*from]) <= 2147483647;\n*/\n__retres = (int)(& \"\\\"\\360\\220\\215\\205\\\" /0\"[*from]);\nreads b",
+        style="filled", ];
+  v103 [URL="code.html#sid712", fillcolor="#FFFFFFFF", shape=box,
+        color="#AAAAAAFF", label="return", style="filled", ];
+  v97 [URL="code.html#sid535", fillcolor="#FFFFFFFF", shape=box,
+       color="#FF0000FF", label="Lock mutex / \"𐍅\"", style="filled", ];
+  v98 [URL="code.html#sid536", fillcolor="#CCCCFFFF", shape=box,
+       color="#000000FF", label="c = 1;\nwrites c", style="filled", ];
+  v99 [URL="code.html#sid537", fillcolor="#FFFFFFFF", shape=box,
+       color="#FF0000FF", label="Release mutex / \"𐍅\"", style="filled", ];
+  v100 [URL="code.html#sid540", fillcolor="#FFFFFFFF", shape=box,
+        color="#FF0000FF",
+        label="Sending\nmessage\non queue / \"𐍅\",\ncontent\n[0] IN {34}\n[1] IN {-16}\n[2] IN {-112}\n[3] IN {-115}\n[4] IN {-123}\n[5] IN {34}\n[6] IN {32}\n[7] IN {47}\n[8] IN {49}\n[9..19] IN {0}",
+        style="filled", ];
+  v101 [URL="code.html#sid714", fillcolor="#FFFFFFFF", shape=box,
+        color="#000000FF", label="exit", style="filled", ];
+  v95 [URL="#", fillcolor="#FFFFFFFF", shape=plaintext, color="#000000FF",
+       label="", style="invis", ];
+  
+  
+  v104 -> v96 [dir=forward, ];
+  v96 -> v102 [weight=200, dir=forward, ];
+  v102 -> v103 [dir=forward, ];
+  v103 -> v97 [dir=forward, ];
+  v96 -> v103 [weight=1, dir=none, style="dotted", ];
+  v97 -> v98 [dir=forward, ];
+  v98 -> v99 [dir=forward, ];
+  v99 -> v100 [dir=forward, ];
+  v100 -> v101 [dir=forward, ];
+  v101 -> v95 [dir=forward, ];
+  
+  }
+
+// Graph for job / "𐍅" f2
+digraph G {
+  fontsize=9;
+  center=1;
+  v83 [URL="#", fillcolor="#00000000", shape=box, color="#00000055",
+       label="Start: f2", style="filled", ];
+  v75 [URL="code.html#sid543", fillcolor="#CCCCFFFF", shape=box,
+       color="#AAAAAAFF", label="Call b = g(& a);\nwrites b", style="filled", ];
+  v81 [URL="code.html#sid532", fillcolor="#CCCCFFFF", shape=box,
+       color="#000000FF",
+       label="/*@ assert\n      Eva: pointer_downcast:\n        (unsigned long)(&\"\\\"\\360\\220\\215\\205\\\" /0\"[*from]) <= 2147483647;\n*/\n__retres = (int)(& \"\\\"\\360\\220\\215\\205\\\" /0\"[*from]);\nreads a",
+       style="filled", ];
+  v82 [URL="code.html#sid712", fillcolor="#FFFFFFFF", shape=box,
+       color="#AAAAAAFF", label="return", style="filled", ];
+  v76 [URL="code.html#sid544", fillcolor="#FFFFFFFF", shape=box,
+       color="#FF0000FF", label="Lock mutex / \"𐍅\"", style="filled", ];
+  v77 [URL="code.html#sid545", fillcolor="#CCCCFFFF", shape=box,
+       color="#000000FF", label="c = 2;\nwrites c", style="filled", ];
+  v78 [URL="code.html#sid546", fillcolor="#FFFFFFFF", shape=box,
+       color="#FF0000FF", label="Release mutex / \"𐍅\"", style="filled", ];
+  v79 [URL="code.html#sid549", fillcolor="#FFFFFFFF", shape=box,
+       color="#FF0000FF",
+       label="Sending\nmessage\non queue / \"𐍅\",\ncontent\n[0] IN {34}\n[1] IN {-16}\n[2] IN {-112}\n[3] IN {-115}\n[4] IN {-123}\n[5] IN {34}\n[6] IN {32}\n[7] IN {47}\n[8] IN {50}\n[9..19] IN {0}",
+       style="filled", ];
+  v80 [URL="code.html#sid716", fillcolor="#FFFFFFFF", shape=box,
+       color="#000000FF", label="exit", style="filled", ];
+  v74 [URL="#", fillcolor="#FFFFFFFF", shape=plaintext, color="#000000FF",
+       label="", style="invis", ];
+  
+  
+  v83 -> v75 [dir=forward, ];
+  v75 -> v81 [weight=200, dir=forward, ];
+  v81 -> v82 [dir=forward, ];
+  v82 -> v76 [dir=forward, ];
+  v75 -> v82 [weight=1, dir=none, style="dotted", ];
+  v76 -> v77 [dir=forward, ];
+  v77 -> v78 [dir=forward, ];
+  v78 -> v79 [dir=forward, ];
+  v79 -> v80 [dir=forward, ];
+  v80 -> v74 [dir=forward, ];
+  
+  }
+
+// Graph for thread_inheritance_graph
+digraph G {
+  "<main>" [label="<main>", ];
+  "job / \"𐍅\" f1" [label="job / \"𐍅\" f1", ];
+  "job / \"𐍅\" f2" [label="job / \"𐍅\" f2", ];
+  
+  
+  edge [style="solid", ];
+  "<main>" -> "job / \"𐍅\" f1";
+  "<main>" -> "job / \"𐍅\" f2";
+  
+  }
+

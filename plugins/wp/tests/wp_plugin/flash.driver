@@ -1,0 +1,7 @@
+// Axiomatic RD
+logic integer RD_access( index , addr ) := "INDEX_access" ;
+logic index   RD_update( index , addr ) := "INDEX_update" ;
+
+// Axiomatic WR
+logic integer WR_access( index , addr ) := "INDEX_access" ;
+logic index   WR_update( index , addr ) := "INDEX_update" ;

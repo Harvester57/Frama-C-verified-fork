@@ -1,0 +1,44 @@
+[kernel] Parsing val6.i (no preprocessing)
+[eva] Analyzing a complete application starting at f
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  &1[rbits 0 to 8388599] ∈ [--..--]
+  c ∈ {0}
+  a ∈ {0}
+  b ∈ {0}
+  y ∈ {0}
+  x ∈ {0}
+[eva:alarm] val6.i:13: Warning: 
+  pointer downcast. assert (unsigned int)c ≤ 2147483647;
+[eva:progress] Recording results for f
+[eva:progress] Done for function f
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function f:
+  &1[rbits 0 to 151] ∈ [--..--]
+    [rbits 152 to 183] ∈ {{ (? *)&b }}
+    [rbits 184 to 8388599] ∈ [--..--]
+  c ∈ {{ &b }}
+  a ∈ {98}
+  b[bits 0 to 7] ∈ {97}
+   [bits 8 to 31]# ∈ {{ (? *)&a }}%32, bits 8 to 31 
+  y ∈ {{ &b }}
+  x ∈ {{ (int)&b }}
+  __retres ∈ {0}
+[from] Computing for function f
+[from] Done for function f
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function f:
+  &1[19..22] FROM \nothing
+  c FROM \nothing
+  a FROM \nothing
+  b FROM \nothing
+  y FROM \nothing
+  x FROM \nothing
+  \result FROM \nothing
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function f:
+    &1[19..22]; c; a; b; y; x; __retres
+[inout] Inputs for function f:
+    &1[19..22]; c; x

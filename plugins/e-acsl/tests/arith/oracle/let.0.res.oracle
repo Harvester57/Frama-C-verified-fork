@@ -1,0 +1,12 @@
+[e-acsl] beginning translation.
+[e-acsl] let.c:44: Warning: 
+  E-ACSL construct `let-binding on array or pointer' is not yet supported.
+  Ignoring annotation.
+[e-acsl] translation done in project "e-acsl".
+[eva:alarm] let.c:34: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] let.c:40: Warning: assertion got status unknown.
+[eva:alarm] let.c:44: Warning: assertion got status unknown.
+[eva:alarm] let.c:46: Warning: assertion got status unknown.
+[eva:alarm] let.c:51: Warning: assertion got status unknown.
+[eva:alarm] let.c:58: Warning: assertion got status unknown.

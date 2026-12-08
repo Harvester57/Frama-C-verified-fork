@@ -1,0 +1,20 @@
+[e-acsl] beginning translation.
+[e-acsl:analysis:inductive] Debug: 
+  extracting predicate from sorted_decr using mode: complete
+[e-acsl] sorted.c:33: Warning: 
+  no assigns clause generated for function sorted_decr because pointers as arguments is not yet supported
+[e-acsl] translation done in project "e-acsl".
+[eva:alarm] sorted.c:15: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] sorted.c:15: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] sorted.c:18: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] sorted.c:22: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] sorted.c:23: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] sorted.c:24: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] sorted.c:33: Warning: assertion got status unknown.
+[eva:alarm] sorted.c:34: Warning: assertion got status unknown.

@@ -1,0 +1,1 @@
+logic integer gcd(integer, integer) = "number.Gcd.gcd" ;

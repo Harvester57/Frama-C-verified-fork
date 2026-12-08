@@ -1,0 +1,43 @@
+[kernel] Parsing coverage.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/libc/string.c (with preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  
+[eva:progress] 
+  computing for function strlen <- main.
+  Called from coverage.c:9.
+[eva:progress] Recording results for strlen
+[eva:progress] Done for function strlen
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function strlen:
+  i ∈ {6}
+[eva:final-states] Values at end of function main:
+  s ∈ {{ "blabli" }}
+  l ∈ {6}
+[metrics:eva:coverage] 
+  Eva coverage statistics
+  =======================
+  Syntactically reachable functions = 1 (out of 1)
+  Semantically reached functions = 1
+  Coverage estimation = 100.0%
+[metrics:eva:reached-stmts] 
+  Statements analyzed by Eva
+  --------------------------
+  5 stmts in analyzed functions, 5 stmts analyzed (100.0%)
+  main: 5 stmts out of 5 (100.0%)
+[metrics:eva:coverage] 
+  Eva coverage statistics
+  =======================
+  Syntactically reachable functions = 2 (out of 30)
+  Semantically reached functions = 2
+  Coverage estimation = 100.0%
+[metrics:eva:reached-stmts] 
+  Statements analyzed by Eva
+  --------------------------
+  11 stmts in analyzed functions, 11 stmts analyzed (100.0%)
+  main: 5 stmts out of 5 (100.0%)
+  strlen: 6 stmts out of 6 (100.0%)

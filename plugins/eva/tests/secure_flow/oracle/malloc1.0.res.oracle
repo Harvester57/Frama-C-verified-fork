@@ -1,0 +1,31 @@
+[kernel] Expanding arguments from test_options.txt
+[kernel] Parsing malloc1.c (with preprocessing)
+[from] Computing for function main
+[from] Computing for function malloc <-main
+[from] Done for function malloc
+[from] Computing for function calloc <-main
+[from] Done for function calloc
+[from] Done for function main
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function calloc:
+  __fc_heap_status FROM __fc_heap_status; nmemb; size (and SELF)
+  errno FROM __fc_heap_status; nmemb; size
+  \result FROM __fc_heap_status; nmemb; size
+[from] Function malloc:
+  __fc_heap_status FROM __fc_heap_status; size (and SELF)
+  errno FROM __fc_heap_status; size
+  \result FROM __fc_heap_status; size
+[from] Function main:
+  __fc_heap_status FROM __fc_heap_status (and SELF)
+  errno FROM __fc_heap_status
+  __malloc_main_l15[0..1] FROM __fc_heap_status
+  __calloc_main_l19[0] FROM __fc_heap_status
+  __malloc_main_l22.b FROM __fc_heap_status; secret
+  \result FROM \nothing
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function main:
+    __fc_heap_status; errno; p; q; r; __retres; __malloc_main_l15[0..1];
+    __calloc_main_l19[0]; __malloc_main_l22.b
+[inout] Inputs for function main:
+    __fc_heap_status; secret

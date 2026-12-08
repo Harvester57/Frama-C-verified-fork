@@ -1,0 +1,581 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with builtins only
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing interrupt.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main_interrupt_cross_incr
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main_interrupt_cross_incr
+[eva:thread] 
+  New thread: <interrupt_handler interrupt_cross_incr1>,
+  fun interrupt_cross_incr1
+[eva:thread] 
+  New thread: <interrupt_handler interrupt_cross_incr2>,
+  fun interrupt_cross_incr2
+[eva:thread] New context for <main>, fun main_interrupt_cross_incr
+[eva:thread] 
+  New context for <interrupt_handler interrupt_cross_incr2>,
+    fun interrupt_cross_incr2
+[eva:thread] 
+  New context for <interrupt_handler interrupt_cross_incr1>,
+    fun interrupt_cross_incr1
+[eva:show] interrupt.c:49: Frama_C_show_each_a: {0}
+[eva:show] interrupt.c:52: Frama_C_show_each_b: {0}
+[eva:global-accesses] Globals accessed by thread:
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main_interrupt_cross_incr, iteration 1
+    (thread initial memory state changed).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of main_interrupt_cross_incr for thread <main>
+[eva:thread] Thread <main>, fun main_interrupt_cross_incr
+[eva:show] interrupt.c:49: Frama_C_show_each_a: {0}
+[eva:show] interrupt.c:52: Frama_C_show_each_b: {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      read by <main> at interrupt.c:58 <- main_interrupt_cross_incr
+    interrupt_received_b:
+      read by <main> at interrupt.c:59 <- main_interrupt_cross_incr
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_cross_incr1> starting at interrupt_cross_incr1,
+    iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of interrupt_cross_incr1 for thread <interrupt_handler interrupt_cross_incr1>
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      write by <interrupt_handler interrupt_cross_incr1> at interrupt.c:41 <-
+        interrupt_cross_incr1
+    interrupt_received_b:
+      read by <interrupt_handler interrupt_cross_incr1> at interrupt.c:41 <-
+        interrupt_cross_incr1
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_cross_incr1>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_cross_incr2> starting at interrupt_cross_incr2,
+    iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of interrupt_cross_incr2 for thread <interrupt_handler interrupt_cross_incr2>
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      read by <interrupt_handler interrupt_cross_incr2> at interrupt.c:45 <-
+        interrupt_cross_incr2
+    interrupt_received_b:
+      write by <interrupt_handler interrupt_cross_incr2> at interrupt.c:45 <-
+        interrupt_cross_incr2
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_cross_incr2>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:iteration] 
+  Concurrent imprecise accesses have changed: before
+    \nothing
+  vs.
+    interrupt_received_a; interrupt_received_b
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main_interrupt_cross_incr, iteration 2
+    (potential shared vars changed).
+[eva:show] interrupt.c:49: Frama_C_show_each_a: {0}
+[eva:show] interrupt.c:52: Frama_C_show_each_b: {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      read by <main> at interrupt.c:58 <- main_interrupt_cross_incr
+    interrupt_received_b:
+      read by <main> at interrupt.c:59 <- main_interrupt_cross_incr
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {interrupt_received_a, interrupt_received_b}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_cross_incr1> starting at interrupt_cross_incr1,
+    iteration 2 (potential shared vars changed and interferences changed).
+[eva:debug:interferences] interrupt.c:41: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      write by <interrupt_handler interrupt_cross_incr1> at interrupt.c:41 <-
+        interrupt_cross_incr1
+    interrupt_received_b:
+      read by <interrupt_handler interrupt_cross_incr1> at interrupt.c:41 <-
+        interrupt_cross_incr1
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_cross_incr1>
+    concurrent writes:
+      interrupt_received_a = interrupt_received_b + 1; interrupt.c:41 <-
+        interrupt_cross_incr1
+    shared bases: {interrupt_received_a, interrupt_received_b}
+    interferences by location:
+      interrupt.c:41:
+        # cvalue: interrupt_received_a ∈ {1}
+                  interrupt_received_b ∈ {0} 
+    interferences by mutexes:
+      {}:
+        # cvalue: interrupt_received_a ∈ {1}
+                  interrupt_received_b ∈ {0}
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_cross_incr2> starting at interrupt_cross_incr2,
+    iteration 2 (potential shared vars changed and interferences changed).
+[eva:debug:interferences] interrupt.c:45: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      read by <interrupt_handler interrupt_cross_incr2> at interrupt.c:45 <-
+        interrupt_cross_incr2
+    interrupt_received_b:
+      write by <interrupt_handler interrupt_cross_incr2> at interrupt.c:45 <-
+        interrupt_cross_incr2
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_cross_incr2>
+    concurrent writes:
+      interrupt_received_b = interrupt_received_a + 1; interrupt.c:45 <-
+        interrupt_cross_incr2
+    shared bases: {interrupt_received_a, interrupt_received_b}
+    interferences by location:
+      interrupt.c:45:
+        # cvalue: interrupt_received_a ∈ {0; 1}
+                  interrupt_received_b ∈ {1; 2} 
+    interferences by mutexes:
+      {}:
+        # cvalue: interrupt_received_a ∈ {0; 1}
+                  interrupt_received_b ∈ {1; 2}
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received_a ∈ {0}  // interrupt.c:58
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr2> reads 
+  interrupt_received_a ∈ {0; 1}  // interrupt.c:45
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received_b ∈ {0}  // interrupt.c:59
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr1> reads  interrupt_received_b ∈ {0} 
+  // interrupt.c:41
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr1> writes  interrupt_received_a ∈ {1} 
+  // interrupt.c:41
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr2> writes 
+  interrupt_received_b ∈ {1; 2}  // interrupt.c:45
+[eva:shared-memory:iteration] 
+  Concurrent precise var accesses have changed: before
+    \nothing
+  vs.
+    interrupt_received_a; interrupt_received_b
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_cross_incr1> (updated):
+  interrupt_received_a ∈ {1}
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_cross_incr2> (updated):
+  interrupt_received_b ∈ {1; 2}
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main_interrupt_cross_incr, iteration 3
+    (shared vars values changed and interferences changed).
+[eva:debug:interferences] interrupt.c:58: Debug: 
+  inject threads interferences at this point
+[eva:show] interrupt.c:49: Frama_C_show_each_a: {0; 1}
+[eva:debug:interferences] interrupt.c:59: Debug: 
+  inject threads interferences at this point
+[eva:show] interrupt.c:52: Frama_C_show_each_b: {0; 1; 2}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      read by <main> at interrupt.c:58 <- main_interrupt_cross_incr
+    interrupt_received_b:
+      read by <main> at interrupt.c:59 <- main_interrupt_cross_incr
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {interrupt_received_a, interrupt_received_b}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_cross_incr1> starting at interrupt_cross_incr1,
+    iteration 3 (shared vars values changed and interferences changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      write by <interrupt_handler interrupt_cross_incr1> at interrupt.c:41 <-
+        interrupt_cross_incr1
+    interrupt_received_b:
+      read by <interrupt_handler interrupt_cross_incr1> at interrupt.c:41 <-
+        interrupt_cross_incr1
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_cross_incr1>
+    concurrent writes:
+      interrupt_received_a = interrupt_received_b + 1; interrupt.c:41 <-
+        interrupt_cross_incr1
+    shared bases: {interrupt_received_a, interrupt_received_b}
+    interferences by location:
+      interrupt.c:41:
+        # cvalue:
+        interrupt_received_a ∈ {1; 2; 3}
+        interrupt_received_b ∈ {0; 1; 2} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        interrupt_received_a ∈ {1; 2; 3}
+        interrupt_received_b ∈ {0; 1; 2}
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_cross_incr2> starting at interrupt_cross_incr2,
+    iteration 3 (shared vars values changed and interferences changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      read by <interrupt_handler interrupt_cross_incr2> at interrupt.c:45 <-
+        interrupt_cross_incr2
+    interrupt_received_b:
+      write by <interrupt_handler interrupt_cross_incr2> at interrupt.c:45 <-
+        interrupt_cross_incr2
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_cross_incr2>
+    concurrent writes:
+      interrupt_received_b = interrupt_received_a + 1; interrupt.c:45 <-
+        interrupt_cross_incr2
+    shared bases: {interrupt_received_a, interrupt_received_b}
+    interferences by location:
+      interrupt.c:45:
+        # cvalue:
+        interrupt_received_a ∈ {0; 1; 2; 3}
+        interrupt_received_b ∈ {1; 2; 3; 4} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        interrupt_received_a ∈ {0; 1; 2; 3}
+        interrupt_received_b ∈ {1; 2; 3; 4}
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received_a ∈ {0; 1}  // interrupt.c:58
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr2> reads 
+  interrupt_received_a ∈ {0; 1; 2; 3}  // interrupt.c:45
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received_b ∈ {0; 1; 2}  // interrupt.c:59
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr1> reads 
+  interrupt_received_b ∈ {0; 1; 2}  // interrupt.c:41
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr1> writes 
+  interrupt_received_a ∈ {1; 2; 3}  // interrupt.c:41
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr2> writes 
+  interrupt_received_b ∈ {1; 2; 3; 4}  // interrupt.c:45
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_cross_incr1> (updated):
+  interrupt_received_a ∈ {1; 2; 3}
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_cross_incr2> (updated):
+  interrupt_received_b ∈ [1..2147483647]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main_interrupt_cross_incr, iteration 4
+    (shared vars values changed and interferences changed).
+[eva:show] interrupt.c:49: Frama_C_show_each_a: {0; 1; 2; 3}
+[eva:show] interrupt.c:52: Frama_C_show_each_b: {0; 1; 2; 3; 4}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      read by <main> at interrupt.c:58 <- main_interrupt_cross_incr
+    interrupt_received_b:
+      read by <main> at interrupt.c:59 <- main_interrupt_cross_incr
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {interrupt_received_a, interrupt_received_b}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_cross_incr1> starting at interrupt_cross_incr1,
+    iteration 4 (shared vars values changed and interferences changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      write by <interrupt_handler interrupt_cross_incr1> at interrupt.c:41 <-
+        interrupt_cross_incr1
+    interrupt_received_b:
+      read by <interrupt_handler interrupt_cross_incr1> at interrupt.c:41 <-
+        interrupt_cross_incr1
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_cross_incr1>
+    concurrent writes:
+      interrupt_received_a = interrupt_received_b + 1; interrupt.c:41 <-
+        interrupt_cross_incr1
+    shared bases: {interrupt_received_a, interrupt_received_b}
+    interferences by location:
+      interrupt.c:41:
+        # cvalue:
+        interrupt_received_a ∈ {1; 2; 3; 4; 5}
+        interrupt_received_b ∈ {0; 1; 2; 3; 4} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        interrupt_received_a ∈ {1; 2; 3; 4; 5}
+        interrupt_received_b ∈ {0; 1; 2; 3; 4}
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_cross_incr2> starting at interrupt_cross_incr2,
+    iteration 4 (shared vars values changed and interferences changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      read by <interrupt_handler interrupt_cross_incr2> at interrupt.c:45 <-
+        interrupt_cross_incr2
+    interrupt_received_b:
+      write by <interrupt_handler interrupt_cross_incr2> at interrupt.c:45 <-
+        interrupt_cross_incr2
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_cross_incr2>
+    concurrent writes:
+      interrupt_received_b = interrupt_received_a + 1; interrupt.c:45 <-
+        interrupt_cross_incr2
+    shared bases: {interrupt_received_a, interrupt_received_b}
+    interferences by location:
+      interrupt.c:45:
+        # cvalue:
+        interrupt_received_a ∈ {0; 1; 2; 3; 4; 5}
+        interrupt_received_b ∈ {1; 2; 3; 4; 5; 6} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        interrupt_received_a ∈ {0; 1; 2; 3; 4; 5}
+        interrupt_received_b ∈ {1; 2; 3; 4; 5; 6}
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received_a ∈ {0; 1; 2; 3}  // interrupt.c:58
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr2> reads 
+  interrupt_received_a ∈ {0; 1; 2; 3; 4; 5}  // interrupt.c:45
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received_b ∈ {0; 1; 2; 3; 4}  // interrupt.c:59
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr1> reads 
+  interrupt_received_b ∈ {0; 1; 2; 3; 4}  // interrupt.c:41
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr1> writes 
+  interrupt_received_a ∈ {1; 2; 3; 4; 5}  // interrupt.c:41
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr2> writes 
+  interrupt_received_b ∈ {1; 2; 3; 4; 5; 6}  // interrupt.c:45
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_cross_incr1> (updated):
+  interrupt_received_a ∈ [1..2147483647]
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_cross_incr2>:
+  interrupt_received_b ∈ [1..2147483647]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main_interrupt_cross_incr, iteration 5
+    (shared vars values changed and interferences changed).
+[eva:show] interrupt.c:49: Frama_C_show_each_a: {0; 1; 2; 3; 4; 5}
+[eva:show] interrupt.c:52: Frama_C_show_each_b: {0; 1; 2; 3; 4; 5; 6}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      read by <main> at interrupt.c:58 <- main_interrupt_cross_incr
+    interrupt_received_b:
+      read by <main> at interrupt.c:59 <- main_interrupt_cross_incr
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {interrupt_received_a, interrupt_received_b}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_cross_incr1> starting at interrupt_cross_incr1,
+    iteration 5 (interferences changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      write by <interrupt_handler interrupt_cross_incr1> at interrupt.c:41 <-
+        interrupt_cross_incr1
+    interrupt_received_b:
+      read by <interrupt_handler interrupt_cross_incr1> at interrupt.c:41 <-
+        interrupt_cross_incr1
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_cross_incr1>
+    concurrent writes:
+      interrupt_received_a = interrupt_received_b + 1; interrupt.c:41 <-
+        interrupt_cross_incr1
+    shared bases: {interrupt_received_a, interrupt_received_b}
+    interferences by location:
+      interrupt.c:41:
+        # cvalue:
+        interrupt_received_a ∈ [1..2147483647]
+        interrupt_received_b ∈ [0..2147483647] 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        interrupt_received_a ∈ [1..2147483647]
+        interrupt_received_b ∈ [0..2147483647]
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_cross_incr2> starting at interrupt_cross_incr2,
+    iteration 5 (shared vars values changed and interferences changed).
+[eva:alarm] interrupt.c:45: Warning: 
+  signed overflow. assert interrupt_received_a + 1 ≤ 2147483647;
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      read by <interrupt_handler interrupt_cross_incr2> at interrupt.c:45 <-
+        interrupt_cross_incr2
+    interrupt_received_b:
+      write by <interrupt_handler interrupt_cross_incr2> at interrupt.c:45 <-
+        interrupt_cross_incr2
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_cross_incr2>
+    concurrent writes:
+      /*@ assert Eva: signed_overflow: interrupt_received_a + 1 ≤ 2147483647;
+      */
+      interrupt_received_b = interrupt_received_a + 1; interrupt.c:45 <-
+        interrupt_cross_incr2
+    shared bases: {interrupt_received_a, interrupt_received_b}
+    interferences by location:
+      interrupt.c:45:
+        # cvalue:
+        interrupt_received_a ∈ [0..2147483647]
+        interrupt_received_b ∈ [1..2147483647] 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        interrupt_received_a ∈ [0..2147483647]
+        interrupt_received_b ∈ [1..2147483647]
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received_a ∈ {0; 1; 2; 3; 4; 5}  // interrupt.c:58
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr2> reads 
+  interrupt_received_a ∈ [0..2147483647]  // interrupt.c:45
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received_b ∈ {0; 1; 2; 3; 4; 5; 6}  // interrupt.c:59
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr1> reads 
+  interrupt_received_b ∈ {0; 1; 2; 3; 4; 5; 6}  // interrupt.c:41
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr1> writes 
+  interrupt_received_a ∈ {1; 2; 3; 4; 5; 6; 7}  // interrupt.c:41
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr2> writes 
+  interrupt_received_b ∈ [1..2147483647]  // interrupt.c:45
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_cross_incr1>:
+  interrupt_received_a ∈ [1..2147483647]
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_cross_incr2>:
+  interrupt_received_b ∈ [1..2147483647]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main_interrupt_cross_incr, iteration 6
+    (interferences changed).
+[eva:show] interrupt.c:49: Frama_C_show_each_a: [0..2147483647]
+[eva:show] interrupt.c:52: Frama_C_show_each_b: [0..2147483647]
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      read by <main> at interrupt.c:58 <- main_interrupt_cross_incr
+    interrupt_received_b:
+      read by <main> at interrupt.c:59 <- main_interrupt_cross_incr
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {interrupt_received_a, interrupt_received_b}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt_cross_incr1> starting at interrupt_cross_incr1,
+    iteration 6 (interferences changed).
+[eva:alarm] interrupt.c:41: Warning: 
+  signed overflow. assert interrupt_received_b + 1 ≤ 2147483647;
+[eva:global-accesses] 
+  Globals accessed by thread:
+    interrupt_received_a:
+      write by <interrupt_handler interrupt_cross_incr1> at interrupt.c:41 <-
+        interrupt_cross_incr1
+    interrupt_received_b:
+      read by <interrupt_handler interrupt_cross_incr1> at interrupt.c:41 <-
+        interrupt_cross_incr1
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt_cross_incr1>
+    concurrent writes:
+      /*@ assert Eva: signed_overflow: interrupt_received_b + 1 ≤ 2147483647;
+      */
+      interrupt_received_a = interrupt_received_b + 1; interrupt.c:41 <-
+        interrupt_cross_incr1
+    shared bases: {interrupt_received_a, interrupt_received_b}
+    interferences by location:
+      interrupt.c:41:
+        # cvalue:
+        interrupt_received_a ∈ [1..2147483647]
+        interrupt_received_b ∈ [0..2147483647] 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        interrupt_received_a ∈ [1..2147483647]
+        interrupt_received_b ∈ [0..2147483647]
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received_a ∈ [0..2147483647]  // interrupt.c:58
+[eva:shared-memory:values] 
+  <main> reads  interrupt_received_b ∈ [0..2147483647]  // interrupt.c:59
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr1> reads 
+  interrupt_received_b ∈ [0..2147483647]  // interrupt.c:41
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt_cross_incr1> writes 
+  interrupt_received_a ∈ [1..2147483647]  // interrupt.c:41
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_cross_incr1>:
+  interrupt_received_a ∈ [1..2147483647]
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt_cross_incr2>:
+  interrupt_received_b ∈ [1..2147483647]
+[eva:thread-fixpoint] Analysis performed in 6 iterations
+[eva:shared-memory:zone] 
+  Shared memory: interrupt_received_a; interrupt_received_b
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    interrupt_received_a  unprotected
+    interrupt_received_b  unprotected
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    interrupt_received_b:
+      Read by <interrupt_handler interrupt_cross_incr1>,
+        Write by <interrupt_handler interrupt_cross_incr2>: unprotected
+      Read by <main>, Write by <interrupt_handler interrupt_cross_incr2>:
+        unprotected
+    interrupt_received_a:
+      Read by <interrupt_handler interrupt_cross_incr2>,
+        Write by <interrupt_handler interrupt_cross_incr1>: unprotected
+      Read by <main>, Write by <interrupt_handler interrupt_cross_incr1>:
+        unprotected
+[eva:shared-memory:mutex-details] 
+  Statements needing manual synchronisation
+  interrupt.c:41 (for interrupt_received_b)
+  interrupt.c:45 (for interrupt_received_a)
+  interrupt.c:58 (for interrupt_received_a)
+  interrupt.c:59 (for interrupt_received_b)
+[eva:data-races] 
+  Possible read/write data races:
+    interrupt_received_b:
+      read by <main> at interrupt.c:59, unprotected
+      read by <interrupt_handler interrupt_cross_incr1> at interrupt.c:41,
+         unprotected
+      write by <interrupt_handler interrupt_cross_incr2> at interrupt.c:45,
+         unprotected
+    interrupt_received_a:
+      read by <interrupt_handler interrupt_cross_incr2> at interrupt.c:45,
+         unprotected
+      read by <main> at interrupt.c:58, unprotected
+      write by <interrupt_handler interrupt_cross_incr1> at interrupt.c:41,
+         unprotected

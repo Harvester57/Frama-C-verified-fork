@@ -1,0 +1,40 @@
+[e-acsl] beginning translation.
+[e-acsl] Concurrency function 'pthread_create' found. Turning on option --e-acsl-concurrency.
+[e-acsl] Due to the large number of function pointers in concurrent
+  code, the memory tracking dataflow analysis is deactivated
+  when activating the concurrency support of E-ACSL.
+[e-acsl] FRAMAC_SHARE/libc/pthread.h:398: Warning: 
+  cannot create the pointer alignment guard of *retval because void is an incomplete type
+[e-acsl] FRAMAC_SHARE/libc/pthread.h:410: Warning: 
+  cannot create the pointer alignment guard of *retval because void is an incomplete type
+[e-acsl] FRAMAC_SHARE/libc/pthread.h:350: Warning: 
+  cannot create the pointer alignment guard of arg because void is an incomplete type
+[e-acsl] FRAMAC_SHARE/libc/pthread.h:350: Warning: 
+  cannot create the pointer alignment guard of arg because void is an incomplete type
+[e-acsl] FRAMAC_SHARE/libc/pthread.h:397: Warning: 
+  E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
+[e-acsl] FRAMAC_SHARE/libc/pthread.h:397: Warning: 
+  E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
+[e-acsl] FRAMAC_SHARE/libc/pthread.h:349: Warning: 
+  E-ACSL construct `\valid_function' is not yet supported. Ignoring annotation.
+[e-acsl] FRAMAC_SHARE/libc/pthread.h:347: Warning: 
+  E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
+[e-acsl] translation done in project "e-acsl".
+[eva:alarm] FRAMAC_SHARE/libc/pthread.h:354: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/pthread.h:347: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/pthread.h:350: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/pthread.h:354: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/pthread.h:354: Warning: 
+  function __gen_e_acsl_pthread_create: postcondition 'initialization,success_or_error' got status unknown.
+[eva:alarm] sequential_threads.c:35: Warning: 
+  accessing uninitialized left-value. assert \initialized(&t);
+[eva:alarm] FRAMAC_SHARE/libc/pthread.h:401: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/pthread.h:350: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] sequential_threads.c:39: Warning: 
+  accessing uninitialized left-value. assert \initialized(&t);

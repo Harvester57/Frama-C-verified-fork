@@ -1,0 +1,13 @@
+[kernel] Parsing unknown_sizeof.i (no preprocessing)
+[eva] Analyzing a complete application starting at main2
+[eva:progress] Computing initial state
+[eva:unknown-size] unknown_sizeof.i:8: Warning: 
+  during initialization of variable 's', size of type 'struct s' cannot be
+  computed (abstract type 'struct s')
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  s.[bits 0 to ..] ∈ {0} or UNINITIALIZED
+[eva] unknown_sizeof.i:24: User Error: 
+  Function argument *((struct s *)((char *)(& s) + 1)) has unknown size. Aborting
+[eva] Clean up partial results.
+[kernel] Plug-in eva aborted: invalid user input.

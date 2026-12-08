@@ -1,0 +1,335 @@
+(**************************************************************************)
+(*                                                                        *)
+(*  SPDX-License-Identifier LGPL-2.1                                      *)
+(*  Copyright (C)                                                         *)
+(*  CEA (Commissariat à l'énergie atomique et aux énergies alternatives)  *)
+(*                                                                        *)
+(**************************************************************************)
+
+open Eval
+
+let product_category =
+  Self.register_message_category ~group:Domain "domain_product" ~help:"inactive category"
+
+module Make
+    (Context  : Abstract_context.S)
+    (Value    : Abstract_value.S with type context = Context.t)
+    (Location : Abstract_location.S with type value = Value.t)
+    (Left  : Abstract.Domain.Internal
+     with type context = Context.t
+      and type value = Value.t
+      and type location = Location.location)
+    (Right : Abstract.Domain.Internal
+     with type context = Context.t
+      and type value = Value.t
+      and type location = Location.location)
+= struct
+
+  type context = Context.t
+  type value = Value.t
+  type location = Location.location
+
+  type origin = {
+    left:  reductness * Left.origin option;
+    right: reductness * Right.origin option;
+  }
+
+  include Datatype.Pair_with_collections (Left) (Right)
+  type state = t
+  let name = Left.name ^ " * " ^ Right.name
+
+  let structure = Abstract.Domain.Node (Left.structure, Right.structure)
+
+  let log_category = product_category
+
+  let top = Left.top, Right.top
+  let is_included (left1, right1) (left2, right2) =
+    Left.is_included left1 left2 && Right.is_included right1 right2
+  let join (left1, right1) (left2, right2) =
+    Left.join left1 left2, Right.join right1 right2
+  let widen kf stmt (left1, right1) (left2, right2) =
+    Left.widen kf stmt left1 left2, Right.widen kf stmt right1 right2
+
+  let narrow (left1, right1) (left2, right2) =
+    Left.narrow left1 left2 >>- fun left ->
+    Right.narrow right1 right2 >>-: fun right ->
+    (left, right)
+
+
+  let merge (eval1, alarms1) (eval2, alarms2) =
+    match Alarmset.inter alarms1 alarms2 with
+    | `Inconsistent -> `Bottom, Alarmset.none
+    | `Value alarms ->
+      let value =
+        eval1 >>- fun (v1, o1) ->
+        eval2 >>- fun (v2, o2) ->
+        Value.narrow v1 v2 >>-: fun value ->
+        let left =
+          if Value.equal value v1 then Unreduced
+          else if Value.equal v1 Value.top then Created else Reduced
+        and right =
+          if Value.equal value v2 then Unreduced
+          else if Value.equal v2 Value.top then Created else Reduced
+        in
+        let origin = {left = left, o1; right = right, o2} in
+        value, Some origin
+      in
+      value, alarms
+
+  let extract_expr ~oracle context (left, right) expr =
+    merge
+      (Left.extract_expr ~oracle context left expr)
+      (Right.extract_expr ~oracle context right expr)
+
+  let extract_lval ~oracle context (left, right) lval location =
+    merge
+      (Left.extract_lval ~oracle context left lval location)
+      (Right.extract_lval ~oracle context right lval location)
+
+  let backward_location (left, right) lval loc value =
+    (* TODO: Loc.narrow *)
+    Left.backward_location left lval loc value >>- fun (loc, value1) ->
+    Right.backward_location right lval loc value >>- fun (loc, value2) ->
+    Value.narrow value1 value2 >>-: fun value ->
+    loc, value
+
+  let reduce_further (left, right) expr value =
+    List.append
+      (Left.reduce_further left expr value)
+      (Right.reduce_further right expr value)
+
+  let build_context (left, right) =
+    let open Lattice_bounds.Bottom.Operators in
+    let* left  = Left.build_context  left  in
+    let* right = Right.build_context right in
+    Context.narrow left right
+
+  let lift_record side record =
+    let origin = Option.map side record.origin in
+    let reductness =
+      match record.reductness, origin with
+      | Unreduced, Some (reduced, _) -> reduced
+      | Unreduced, None -> Unreduced (* This case should not happen. *)
+      | Reduced, Some (Created, _) -> Created
+      | _ as x, _ -> x
+    in
+    let origin = Option.fold ~some:snd ~none:None origin in
+    { record with origin; reductness }
+
+  let lift_valuation side valuation =
+    let find expr =
+      match valuation.Abstract_domain.find expr with
+      | `Value record -> `Value (lift_record side record)
+      | `Top -> `Top
+    in
+    let fold f acc =
+      valuation.Abstract_domain.fold
+        (fun expr record acc -> f expr (lift_record side record) acc)
+        acc
+    in
+    Abstract_domain.{ valuation with find; fold; }
+
+  let left_val = lift_valuation (fun o -> o.left)
+  let right_val = lift_valuation (fun o -> o.right)
+
+
+  let update valuation (left, right) =
+    Left.update (left_val valuation) left >>- fun left ->
+    Right.update (right_val valuation) right >>-: fun right ->
+    left, right
+
+  let assign ~pos lv expr value valuation (left, right) =
+    Left.assign ~pos lv expr value (left_val valuation) left >>- fun left ->
+    Right.assign ~pos lv expr value (right_val valuation) right >>-: fun right ->
+    left, right
+
+  let assume ~pos expr positive valuation (left, right) =
+    Left.assume ~pos expr positive (left_val valuation) left >>- fun left ->
+    Right.assume ~pos expr positive (right_val valuation) right >>-: fun right ->
+    left, right
+
+  let finalize_call ~pos call recursion ~pre ~post =
+    let pre_left, pre_right = pre
+    and left_state, right_state = post in
+    Left.finalize_call ~pos call recursion ~pre:pre_left ~post:left_state
+    >>- fun left ->
+    Right.finalize_call ~pos call recursion ~pre:pre_right ~post:right_state
+    >>-: fun right ->
+    left, right
+
+  let start_call ~pos call recursion valuation (left, right) =
+    Left.start_call ~pos call recursion (left_val valuation) left
+    >>- fun left ->
+    Right.start_call ~pos call recursion (right_val valuation) right
+    >>-: fun right ->
+    left, right
+
+  let show_expr =
+    let (|-) f g = fun fmt exp -> f fmt exp; g fmt exp in
+    let show_expr_one_side category name show_expr = fun fmt exp ->
+      if Self.is_message_category_enabled category
+      then Format.fprintf fmt "@,@]@[<v># %s: @[<hov>%a@]" name show_expr exp
+    in
+    let right_log = Right.log_category
+    and left_log = Left.log_category in
+    match left_log = product_category,
+          right_log = product_category with
+    | true, true ->
+      (fun valuation (left, right) ->
+         Left.show_expr (left_val valuation) left |-
+         Right.show_expr (right_val valuation) right)
+    | true, false ->
+      (fun valuation (left, right) ->
+         Left.show_expr (left_val valuation) left |-
+         show_expr_one_side right_log Right.name
+           (Right.show_expr (right_val valuation) right))
+    | false, true ->
+      (fun valuation (left, right) ->
+         show_expr_one_side left_log Left.name
+           (Left.show_expr (left_val valuation) left) |-
+         Right.show_expr (right_val valuation) right)
+    | false, false ->
+      (fun valuation (left, right) ->
+         show_expr_one_side left_log Left.name
+           (Left.show_expr (left_val valuation) left) |-
+         show_expr_one_side right_log Right.name
+           (Right.show_expr (right_val valuation) right))
+
+  let pretty =
+    let print_one_side fmt category name dump state =
+      if Self.is_message_category_enabled category
+      then Format.fprintf fmt "# %s:@ @[<hv>%a@]@ " name dump state
+    in
+    let right_log = Right.log_category
+    and left_log = Left.log_category in
+    match left_log = product_category,
+          right_log = product_category with
+    | true, true ->
+      (fun fmt (left, right) ->
+         Left.pretty fmt left;
+         Right.pretty fmt right)
+    | true, false ->
+      (fun fmt (left, right) ->
+         Left.pretty fmt left;
+         print_one_side fmt right_log Right.name Right.pretty right)
+    | false, true ->
+      (fun fmt (left, right) ->
+         print_one_side fmt left_log Left.name Left.pretty left;
+         Right.pretty fmt right)
+    | false, false ->
+      (fun fmt (left, right) ->
+         print_one_side fmt left_log Left.name Left.pretty left;
+         print_one_side fmt right_log Right.name Right.pretty right)
+
+
+  let logic_assign assign location (left, right) =
+    let left_assign, right_assign =
+      match assign with
+      | None -> None, None
+      | Some (assign, (left, right)) -> Some (assign, left), Some (assign, right)
+    in
+    Left.logic_assign left_assign location left,
+    Right.logic_assign right_assign location right
+
+  let lift_logic_env f logic_env =
+    Abstract_domain.{ states = (fun label -> f (logic_env.states label));
+                      result = logic_env.result; }
+
+  let split_logic_env logic_env =
+    lift_logic_env fst logic_env, lift_logic_env snd logic_env
+
+  let evaluate_predicate logic_environment (left, right) pred =
+    let left_env, right_env = split_logic_env logic_environment in
+    let left_status = Left.evaluate_predicate left_env left pred
+    and right_status = Right.evaluate_predicate right_env right pred in
+    match Alarmset.Status.inter left_status right_status with
+    | `Inconsistent ->
+      (* This may happen when the product of states has no concretization.
+         We would need an "Inconsistent" status to be precise, but it should
+         not be usable by the domains. *)
+      Abstract_interp.True
+    | `Value status -> status
+
+  let reduce_by_predicate logic_environment (left, right) pred positive =
+    let left_env, right_env = split_logic_env logic_environment in
+    Left.reduce_by_predicate left_env left pred positive >>- fun left ->
+    Right.reduce_by_predicate right_env right pred positive >>-: fun right ->
+    left, right
+
+  let interpret_acsl_extension extension env (left, right) =
+    let left_env, right_env = split_logic_env env in
+    Left.interpret_acsl_extension extension left_env left,
+    Right.interpret_acsl_extension extension right_env right
+
+  let enter_scope kind vars (left, right) =
+    Left.enter_scope kind vars left, Right.enter_scope kind vars right
+  let leave_scope kf vars (left, right) =
+    Left.leave_scope kf vars left, Right.leave_scope kf vars right
+
+  let enter_loop stmt (left, right) =
+    Left.enter_loop stmt left, Right.enter_loop stmt right
+  let incr_loop_counter stmt (left, right) =
+    Left.incr_loop_counter stmt left, Right.incr_loop_counter stmt right
+  let leave_loop stmt (left, right) =
+    Left.leave_loop stmt left, Right.leave_loop stmt right
+
+  let empty () = Left.empty (), Right.empty ()
+  let initialize_variable lval loc ~initialized init_value (left, right) =
+    Left.initialize_variable lval loc ~initialized init_value left,
+    Right.initialize_variable lval loc ~initialized init_value right
+  let initialize_variable_using_type kind varinfo (left, right) =
+    Left.initialize_variable_using_type kind varinfo left,
+    Right.initialize_variable_using_type kind varinfo right
+
+
+  let relate bases (left, right) =
+    Base.SetLattice.join (Left.relate bases left) (Right.relate bases right)
+
+  let filter bases (left, right) =
+    Left.filter bases left, Right.filter bases right
+
+  let project bases (left, right) =
+    Left.project bases left, Right.project bases right
+
+  let reuse bases ~current_input ~previous_output =
+    let left_input, right_input = current_input
+    and left_output, right_output = previous_output in
+    Left.reuse bases ~current_input:left_input ~previous_output:left_output,
+    Right.reuse bases ~current_input:right_input ~previous_output:right_output
+
+  let overwrite bases ~on ~by =
+    let left_on, right_on = on
+    and left_by, right_by = by in
+    Left.overwrite bases ~on:left_on ~by:left_by,
+    Right.overwrite bases ~on:right_on ~by:right_by
+
+  module Store = struct
+    let set_state ?callstack control_point (left, right) =
+      Left.Store.set_state ?callstack control_point left;
+      Right.Store.set_state ?callstack control_point right
+
+    let get_state ?callstack control_point =
+      let left = Left.Store.get_state ?callstack control_point
+      and right = Right.Store.get_state ?callstack control_point in
+      match left, right with
+      | `Bottom, _ | _, `Bottom -> `Bottom
+      | `Value l, `Value r -> `Value (l, r)
+      | `Value left, `Top -> `Value (left, Right.top)
+      | `Top, `Value right -> `Value (Left.top, right)
+      | `Top, `Top -> `Top
+
+    let callstacks control_point =
+      match Left.Store.callstacks control_point with
+      | `Top -> Right.Store.callstacks control_point
+      | `Value _ as x -> x
+
+    let is_computed () = Left.Store.is_computed () && Right.Store.is_computed ()
+  end
+
+  let post_analysis = function
+    | `Bottom -> Left.post_analysis `Bottom; Right.post_analysis `Bottom
+    | `Value (left, right) ->
+      Left.post_analysis (`Value left);
+      Right.post_analysis (`Value right)
+
+end

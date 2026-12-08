@@ -1,0 +1,239 @@
+157a158,159
+> [eva:progress] allocated.c:82: Call to builtin malloc
+> [eva:malloc:new] allocated.c:82: allocating variable __malloc_main_l82_7
+174a177,179
+>   strong free on bases: {__malloc_main_l82_7}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+189a195,197
+>   strong free on bases: {__malloc_main_l82_7}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+204a213,215
+>   strong free on bases: {__malloc_main_l82_7}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+218,219c229,231
+< [eva:progress] allocated.c:82: Call to builtin malloc
+< [eva:malloc:new] allocated.c:82: allocating variable __malloc_main_l82_7
+---
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_7}
+267a280,291
+> [eva:progress] allocated.c:82: Call to builtin malloc
+> [eva:malloc:new] allocated.c:82: allocating variable __malloc_main_l82_32
+> [eva:progress] allocated.c:82: Call to builtin malloc
+> [eva:malloc:new] allocated.c:82: allocating variable __malloc_main_l82_33
+> [eva:progress] allocated.c:82: Call to builtin malloc
+> [eva:malloc:new] allocated.c:82: allocating variable __malloc_main_l82_34
+> [eva:progress] allocated.c:82: Call to builtin malloc
+> [eva:malloc:new] allocated.c:82: allocating variable __malloc_main_l82_35
+> [eva:progress] allocated.c:82: Call to builtin malloc
+> [eva:malloc:new] allocated.c:82: allocating variable __malloc_main_l82_36
+> [eva:progress] allocated.c:82: Call to builtin malloc
+> [eva:malloc:new] allocated.c:82: allocating variable __malloc_main_l82_37
+270d293
+< [eva:partition] allocated.c:84: Trace partitioning superposing up to 300 states
+274,276d296
+<   strong free on bases: {__malloc_main_l82_7}
+< [eva:progress] allocated.c:87: Call to builtin free
+< [eva:debug:malloc] allocated.c:87: Debug: 
+349c369,384
+<   strong free on bases: {__malloc_main_l82_7}
+---
+>   strong free on bases: {__malloc_main_l82_32}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_33}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_34}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_35}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_36}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_37}
+424c459,474
+<   strong free on bases: {__malloc_main_l82_7}
+---
+>   strong free on bases: {__malloc_main_l82_32}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_33}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_34}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_35}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_36}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_37}
+499c549,564
+<   strong free on bases: {__malloc_main_l82_7}
+---
+>   strong free on bases: {__malloc_main_l82_32}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_33}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_34}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_35}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_36}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_37}
+574c639,654
+<   strong free on bases: {__malloc_main_l82_7}
+---
+>   strong free on bases: {__malloc_main_l82_32}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_33}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_34}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_35}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_36}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_37}
+649c729,744
+<   strong free on bases: {__malloc_main_l82_7}
+---
+>   strong free on bases: {__malloc_main_l82_32}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_33}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_34}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_35}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_36}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_37}
+724c819,834
+<   strong free on bases: {__malloc_main_l82_7}
+---
+>   strong free on bases: {__malloc_main_l82_32}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_33}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_34}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_35}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_36}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_37}
+799c909,924
+<   strong free on bases: {__malloc_main_l82_7}
+---
+>   strong free on bases: {__malloc_main_l82_32}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_33}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_34}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_35}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_36}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_37}
+871a997,1015
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_32}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_33}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_34}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_35}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_36}
+> [eva:progress] allocated.c:87: Call to builtin free
+> [eva:debug:malloc] allocated.c:87: Debug: 
+>   strong free on bases: {__malloc_main_l82_37}
+> [eva:partition] allocated.c:81: Trace partitioning superposing up to 500 states
+1000,1002c1144,1145
+<   __malloc_main_l82_7[0] ∈ {21} or UNINITIALIZED
+<                      [1] ∈ {24} or UNINITIALIZED
+<                      [2] ∈ {27} or UNINITIALIZED
+---
+>   __malloc_main_l82_7[0] ∈ {14} or UNINITIALIZED
+>                      [1] ∈ {17} or UNINITIALIZED
+1074a1218,1235
+>   __malloc_main_l82_32[0] ∈ {21} or UNINITIALIZED
+>                       [1] ∈ {24} or UNINITIALIZED
+>                       [2] ∈ {27} or UNINITIALIZED
+>   __malloc_main_l82_33[0] ∈ {21} or UNINITIALIZED
+>                       [1] ∈ {24} or UNINITIALIZED
+>                       [2] ∈ {27} or UNINITIALIZED
+>   __malloc_main_l82_34[0] ∈ {21} or UNINITIALIZED
+>                       [1] ∈ {24} or UNINITIALIZED
+>                       [2] ∈ {27} or UNINITIALIZED
+>   __malloc_main_l82_35[0] ∈ {21} or UNINITIALIZED
+>                       [1] ∈ {24} or UNINITIALIZED
+>                       [2] ∈ {27} or UNINITIALIZED
+>   __malloc_main_l82_36[0] ∈ {21} or UNINITIALIZED
+>                       [1] ∈ {24} or UNINITIALIZED
+>                       [2] ∈ {27} or UNINITIALIZED
+>   __malloc_main_l82_37[0] ∈ {21} or UNINITIALIZED
+>                       [1] ∈ {24} or UNINITIALIZED
+>                       [2] ∈ {27} or UNINITIALIZED
+1120c1281
+<   __malloc_main_l82_7[0..2] FROM __fc_heap_status; nondet (and SELF)
+---
+>   __malloc_main_l82_7[0..1] FROM __fc_heap_status; nondet (and SELF)
+1144a1306,1311
+>   __malloc_main_l82_32[0..2] FROM __fc_heap_status; nondet (and SELF)
+>   __malloc_main_l82_33[0..2] FROM __fc_heap_status; nondet (and SELF)
+>   __malloc_main_l82_34[0..2] FROM __fc_heap_status; nondet (and SELF)
+>   __malloc_main_l82_35[0..2] FROM __fc_heap_status; nondet (and SELF)
+>   __malloc_main_l82_36[0..2] FROM __fc_heap_status; nondet (and SELF)
+>   __malloc_main_l82_37[0..2] FROM __fc_heap_status; nondet (and SELF)
+1168c1335
+<     __malloc_main_l82_6[0..1]; __malloc_main_l82_7[0..2];
+---
+>     __malloc_main_l82_6[0..1]; __malloc_main_l82_7[0..1];
+1180a1348,1350
+>     __malloc_main_l82_32[0..2]; __malloc_main_l82_33[0..2];
+>     __malloc_main_l82_34[0..2]; __malloc_main_l82_35[0..2];
+>     __malloc_main_l82_36[0..2]; __malloc_main_l82_37[0..2];

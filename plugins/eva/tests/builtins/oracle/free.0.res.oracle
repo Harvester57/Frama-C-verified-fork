@@ -1,0 +1,159 @@
+[kernel] Parsing free.c (with preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  v ∈ [--..--]
+[eva:progress] 
+  computing for function main1 <- main.
+  Called from free.c:44.
+[eva:progress] free.c:8: Call to builtin malloc
+[eva:malloc:new] free.c:8: allocating variable __malloc_main1_l8
+[eva:progress] free.c:10: Call to builtin malloc
+[eva:malloc:new] free.c:10: allocating variable __malloc_main1_l10
+[eva:show] free.c:13: 
+  Frama_C_dump_each:
+  # cvalue:
+  __fc_heap_status ∈ [--..--]
+  errno ∈ [--..--]
+  __fc_rand_max ∈ {2147483647}
+  __fc_random48_init ∈ {0}
+  v ∈ [--..--]
+  p ∈ {{ &__malloc_main1_l8[0] }}
+  q ∈ {{ &__malloc_main1_l10[0] }}
+  r ∈ {{ &__malloc_main1_l8[0] ; &__malloc_main1_l10[0] }}
+  tmp_1 ∈ {{ &__malloc_main1_l8[0] ; &__malloc_main1_l10[0] }}
+  u ∈ UNINITIALIZED
+  t ∈ UNINITIALIZED
+  s ∈ UNINITIALIZED
+  __malloc_main1_l8[0] ∈ UNINITIALIZED
+                   [1] ∈ {1}
+                   [2..9] ∈ UNINITIALIZED
+  __malloc_main1_l10[0..1] ∈ UNINITIALIZED
+                    [2] ∈ {2}
+                    [3..9] ∈ UNINITIALIZED
+  ==END OF DUMP==
+[eva:progress] free.c:14: Call to builtin free
+[eva:progress] free.c:14: 
+  function free: precondition 'freeable' got status valid.
+[eva:debug:malloc] free.c:14: Debug: 
+  weak free on bases: {__malloc_main1_l8, __malloc_main1_l10}
+[eva:progress] free.c:16: Call to builtin malloc
+[eva:malloc:new] free.c:16: allocating variable __malloc_main1_l16
+[eva:progress] free.c:18: Call to builtin free
+[eva:progress] free.c:18: 
+  function free: precondition 'freeable' got status valid.
+[eva:debug:malloc] free.c:18: Debug: strong free on bases: {__malloc_main1_l16}
+[eva:progress] free.c:21: Call to builtin free
+[eva:progress] free.c:21: 
+  function free: precondition 'freeable' got status valid.
+[eva:debug:malloc] free.c:21: Debug: strong free on bases: {}
+[eva:progress] free.c:23: Call to builtin malloc
+[eva:malloc:new] free.c:23: allocating variable __malloc_main1_l23
+[eva:progress] free.c:26: Call to builtin free
+[eva:progress] free.c:26: 
+  function free: precondition 'freeable' got status valid.
+[eva:debug:malloc] free.c:26: Debug: weak free on bases: {__malloc_main1_l23}
+[eva:progress] Recording results for main1
+[eva:progress] Done for function main1
+[eva:progress] 
+  computing for function main2 <- main.
+  Called from free.c:45.
+[eva:progress] free.c:35: Call to builtin malloc
+[eva:malloc:new] free.c:35: allocating variable __malloc_main2_l35
+[eva:progress] free.c:39: Call to builtin free
+[eva:progress] free.c:39: 
+  function free: precondition 'freeable' got status valid.
+[eva:debug:malloc] free.c:39: Debug: strong free on bases: {__malloc_main2_l35}
+[eva:progress] Recording results for main2
+[eva:progress] Done for function main2
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function main1:
+  __fc_heap_status ∈ [--..--]
+  errno ∈ [--..--]
+  p ∈ {{ &__malloc_main1_l8[0] }} or ESCAPINGADDR
+  q ∈ {{ &__malloc_main1_l10[0] }} or ESCAPINGADDR
+  r ∈ {{ &__malloc_main1_l8[0] ; &__malloc_main1_l10[0] }} or ESCAPINGADDR
+  u ∈ ESCAPINGADDR
+  t ∈ {0}
+  s ∈ {{ NULL ; &__malloc_main1_l23[0] }} or ESCAPINGADDR
+  __malloc_main1_l8[0] ∈ UNINITIALIZED
+                   [1] ∈ {1}
+                   [2..9] ∈ UNINITIALIZED
+  __malloc_main1_l10[0..1] ∈ UNINITIALIZED
+                    [2] ∈ {2}
+                    [3..9] ∈ UNINITIALIZED
+  __malloc_main1_l23[0..3] ∈ UNINITIALIZED
+                    [4] ∈ {4}
+                    [5..9] ∈ UNINITIALIZED
+[eva:final-states] Values at end of function main2:
+  __fc_heap_status ∈ [--..--]
+  errno ∈ [--..--]
+  p ∈ ESCAPINGADDR
+  i ∈ {1}
+[eva:final-states] Values at end of function main:
+  __fc_heap_status ∈ [--..--]
+  errno ∈ [--..--]
+  __malloc_main1_l8[0] ∈ UNINITIALIZED
+                   [1] ∈ {1}
+                   [2..9] ∈ UNINITIALIZED
+  __malloc_main1_l10[0..1] ∈ UNINITIALIZED
+                    [2] ∈ {2}
+                    [3..9] ∈ UNINITIALIZED
+  __malloc_main1_l23[0..3] ∈ UNINITIALIZED
+                    [4] ∈ {4}
+                    [5..9] ∈ UNINITIALIZED
+[from] Computing for function main1
+[from] Computing for function malloc <-main1
+[from] Done for function malloc
+[from] Computing for function free <-main1
+[from] Done for function free
+[from] Done for function main1
+[from] Computing for function main2
+[from] Done for function main2
+[from] Computing for function main
+[from] Done for function main
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function free:
+  __fc_heap_status FROM __fc_heap_status (and SELF)
+[from] Function malloc:
+  __fc_heap_status FROM __fc_heap_status; size (and SELF)
+  errno FROM __fc_heap_status; size
+  \result FROM __fc_heap_status; size
+[from] Function main1:
+  __fc_heap_status FROM __fc_heap_status (and SELF)
+  errno FROM __fc_heap_status
+  __malloc_main1_l8[1] FROM __fc_heap_status
+  __malloc_main1_l10[2] FROM __fc_heap_status
+  __malloc_main1_l16[3] FROM __fc_heap_status
+  __malloc_main1_l23[4] FROM __fc_heap_status
+[from] Function main2:
+  __fc_heap_status FROM __fc_heap_status (and SELF)
+  errno FROM __fc_heap_status
+  __malloc_main2_l35 FROM __fc_heap_status
+[from] Function main:
+  __fc_heap_status FROM __fc_heap_status; v (and SELF)
+  errno FROM __fc_heap_status; v (and SELF)
+  __malloc_main1_l8[1] FROM __fc_heap_status; v (and SELF)
+  __malloc_main1_l10[2] FROM __fc_heap_status; v (and SELF)
+  __malloc_main1_l16[3] FROM __fc_heap_status; v (and SELF)
+  __malloc_main1_l23[4] FROM __fc_heap_status; v (and SELF)
+  __malloc_main2_l35 FROM __fc_heap_status; v (and SELF)
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function main1:
+    __fc_heap_status; errno; p; q; r; tmp_1; u; t; s; __malloc_main1_l8[1];
+    __malloc_main1_l10[2]; __malloc_main1_l16[3]; __malloc_main1_l23[4]
+[inout] Inputs for function main1:
+    __fc_heap_status; v
+[inout] Out (internal) for function main2:
+    __fc_heap_status; errno; p; i; __malloc_main2_l35
+[inout] Inputs for function main2:
+    __fc_heap_status
+[inout] Out (internal) for function main:
+    __fc_heap_status; errno; __malloc_main1_l8[1]; __malloc_main1_l10[2];
+    __malloc_main1_l16[3]; __malloc_main1_l23[4]; __malloc_main2_l35
+[inout] Inputs for function main:
+    __fc_heap_status; v

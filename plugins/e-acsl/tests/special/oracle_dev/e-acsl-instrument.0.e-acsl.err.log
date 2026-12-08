@@ -1,0 +1,26 @@
+e-acsl-instrument.c: In function 'instrument2'
+e-acsl-instrument.c:32: Warning: no sound verdict for E-ACSL RTE (guess: ok).
+	the considered predicate is:
+	pointer alignment:
+		\aligned(p,4)
+e-acsl-instrument.c: In function 'instrument2'
+e-acsl-instrument.c:32: Warning: no sound verdict for Precondition (guess: ok).
+	the considered predicate is:
+	\valid(p)
+e-acsl-instrument.c: In function 'uninstrument2'
+e-acsl-instrument.c:16: Warning: no sound verdict for E-ACSL RTE (guess: ok).
+	the considered predicate is:
+	pointer alignment:
+		\aligned(p,4)
+e-acsl-instrument.c: In function 'uninstrument2'
+e-acsl-instrument.c:16: Warning: no sound verdict for Precondition (guess: ok).
+	the considered predicate is:
+	\valid(p)
+e-acsl-instrument.c: In function 'main'
+e-acsl-instrument.c:60: Warning: no sound verdict for Assertion (guess: ok).
+	the considered predicate is:
+	\initialized(&x)
+e-acsl-instrument.c: In function 'main'
+e-acsl-instrument.c:61: Warning: no sound verdict for Assertion (guess: ok).
+	the considered predicate is:
+	\initialized(&y)

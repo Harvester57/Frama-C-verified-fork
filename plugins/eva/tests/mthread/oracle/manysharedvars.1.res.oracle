@@ -1,0 +1,2742 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing manysharedvars.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[eva:mutex] manysharedvars.c:42: Initializing mutex lock
+[eva:thread] manysharedvars.c:43: 
+  New thread: jobs, fun f, parent <main>, args {0}
+[eva:thread] manysharedvars.c:43: Start thread jobs
+[eva:mutex] manysharedvars.c:46: Lock lock
+[eva:mutex] manysharedvars.c:49: Release lock
+[eva:global-accesses] 
+  Globals accessed by thread:
+    s{[0].data; [1].data; [2].data; [3].data; [4].data; [5].data; [6].data;
+      [7].data; [8].data; [9].data; [10].data; [11].data; [12].data; [13].data;
+      [14].data; [15].data; [16].data; [17].data; [18].data; [19].data;
+      [20].data; [21].data; [22].data; [23].data; [24].data; [25].data;
+      [26].data; [27].data; [28].data; [29].data; [30].data; [31].data;
+      [32].data; [33].data; [34].data; [35].data; [36].data; [37].data;
+      [38].data; [39].data; [40].data; [41].data; [42].data; [43].data;
+      [44].data; [45].data; [46].data; [47].data; [48].data; [49].data;
+      [50].data; [51].data; [52].data; [53].data; [54].data; [55].data;
+      [56].data; [57].data; [58].data; [59].data; [60].data; [61].data;
+      [62].data; [63].data; [64].data; [65].data; [66].data; [67].data;
+      [68].data; [69].data; [70].data; [71].data; [72].data; [73].data;
+      [74].data; [75].data; [76].data; [77].data; [78].data; [79].data;
+      [80].data; [81].data; [82].data; [83].data; [84].data; [85].data;
+      [86].data; [87].data; [88].data; [89].data; [90].data; [91].data;
+      [92].data; [93].data; [94].data; [95].data; [96].data; [97].data;
+      [98].data; [99].data; [100].data; [101].data; [102].data; [103].data;
+      [104].data; [105].data; [106].data; [107].data; [108].data; [109].data;
+      [110].data; [111].data; [112].data; [113].data; [114].data; [115].data;
+      [116].data; [117].data; [118].data; [119].data; [120].data; [121].data;
+      [122].data; [123].data; [124].data; [125].data; [126].data; [127].data}:
+      read by <main> at manysharedvars.c:47 <- main
+    s{[0].data2; [1].data2; [2].data2; [3].data2; [4].data2; [5].data2;
+      [6].data2; [7].data2; [8].data2; [9].data2; [10].data2; [11].data2;
+      [12].data2; [13].data2; [14].data2; [15].data2; [16].data2; [17].data2;
+      [18].data2; [19].data2; [20].data2; [21].data2; [22].data2; [23].data2;
+      [24].data2; [25].data2; [26].data2; [27].data2; [28].data2; [29].data2;
+      [30].data2; [31].data2; [32].data2; [33].data2; [34].data2; [35].data2;
+      [36].data2; [37].data2; [38].data2; [39].data2; [40].data2; [41].data2;
+      [42].data2; [43].data2; [44].data2; [45].data2; [46].data2; [47].data2;
+      [48].data2; [49].data2; [50].data2; [51].data2; [52].data2; [53].data2;
+      [54].data2; [55].data2; [56].data2; [57].data2; [58].data2; [59].data2;
+      [60].data2; [61].data2; [62].data2; [63].data2; [64].data2; [65].data2;
+      [66].data2; [67].data2; [68].data2; [69].data2; [70].data2; [71].data2;
+      [72].data2; [73].data2; [74].data2; [75].data2; [76].data2; [77].data2;
+      [78].data2; [79].data2; [80].data2; [81].data2; [82].data2; [83].data2;
+      [84].data2; [85].data2; [86].data2; [87].data2; [88].data2; [89].data2;
+      [90].data2; [91].data2; [92].data2; [93].data2; [94].data2; [95].data2;
+      [96].data2; [97].data2; [98].data2; [99].data2; [100].data2; [101].data2;
+      [102].data2; [103].data2; [104].data2; [105].data2; [106].data2;
+      [107].data2; [108].data2; [109].data2; [110].data2; [111].data2;
+      [112].data2; [113].data2; [114].data2; [115].data2; [116].data2;
+      [117].data2; [118].data2; [119].data2; [120].data2; [121].data2;
+      [122].data2; [123].data2; [124].data2; [125].data2; [126].data2;
+      [127].data2}: read by <main> at manysharedvars.c:48 <- main
+    lock:
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: manysharedvars.c:46 <- main
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: manysharedvars.c:49 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs starting at f, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f for thread jobs
+[eva:mutex] manysharedvars.c:28: Lock lock
+[eva:mutex] manysharedvars.c:31: Release lock
+[eva:global-accesses] 
+  Globals accessed by thread:
+    s{[0].data; [1].data; [2].data; [3].data; [4].data; [5].data; [6].data;
+      [7].data; [8].data; [9].data; [10].data; [11].data; [12].data; [13].data;
+      [14].data; [15].data; [16].data; [17].data; [18].data; [19].data;
+      [20].data; [21].data; [22].data; [23].data; [24].data; [25].data;
+      [26].data; [27].data; [28].data; [29].data; [30].data; [31].data;
+      [32].data; [33].data; [34].data; [35].data; [36].data; [37].data;
+      [38].data; [39].data; [40].data; [41].data; [42].data; [43].data;
+      [44].data; [45].data; [46].data; [47].data; [48].data; [49].data;
+      [50].data; [51].data; [52].data; [53].data; [54].data; [55].data;
+      [56].data; [57].data; [58].data; [59].data; [60].data; [61].data;
+      [62].data; [63].data; [64].data; [65].data; [66].data; [67].data;
+      [68].data; [69].data; [70].data; [71].data; [72].data; [73].data;
+      [74].data; [75].data; [76].data; [77].data; [78].data; [79].data;
+      [80].data; [81].data; [82].data; [83].data; [84].data; [85].data;
+      [86].data; [87].data; [88].data; [89].data; [90].data; [91].data;
+      [92].data; [93].data; [94].data; [95].data; [96].data; [97].data;
+      [98].data; [99].data; [100].data; [101].data; [102].data; [103].data;
+      [104].data; [105].data; [106].data; [107].data; [108].data; [109].data;
+      [110].data; [111].data; [112].data; [113].data; [114].data; [115].data;
+      [116].data; [117].data; [118].data; [119].data; [120].data; [121].data;
+      [122].data; [123].data; [124].data; [125].data; [126].data; [127].data}:
+      read by jobs at manysharedvars.c:29 <- f
+      write by jobs at manysharedvars.c:29 <- f
+    s{[0].data2; [1].data2; [2].data2; [3].data2; [4].data2; [5].data2;
+      [6].data2; [7].data2; [8].data2; [9].data2; [10].data2; [11].data2;
+      [12].data2; [13].data2; [14].data2; [15].data2; [16].data2; [17].data2;
+      [18].data2; [19].data2; [20].data2; [21].data2; [22].data2; [23].data2;
+      [24].data2; [25].data2; [26].data2; [27].data2; [28].data2; [29].data2;
+      [30].data2; [31].data2; [32].data2; [33].data2; [34].data2; [35].data2;
+      [36].data2; [37].data2; [38].data2; [39].data2; [40].data2; [41].data2;
+      [42].data2; [43].data2; [44].data2; [45].data2; [46].data2; [47].data2;
+      [48].data2; [49].data2; [50].data2; [51].data2; [52].data2; [53].data2;
+      [54].data2; [55].data2; [56].data2; [57].data2; [58].data2; [59].data2;
+      [60].data2; [61].data2; [62].data2; [63].data2; [64].data2; [65].data2;
+      [66].data2; [67].data2; [68].data2; [69].data2; [70].data2; [71].data2;
+      [72].data2; [73].data2; [74].data2; [75].data2; [76].data2; [77].data2;
+      [78].data2; [79].data2; [80].data2; [81].data2; [82].data2; [83].data2;
+      [84].data2; [85].data2; [86].data2; [87].data2; [88].data2; [89].data2;
+      [90].data2; [91].data2; [92].data2; [93].data2; [94].data2; [95].data2;
+      [96].data2; [97].data2; [98].data2; [99].data2; [100].data2; [101].data2;
+      [102].data2; [103].data2; [104].data2; [105].data2; [106].data2;
+      [107].data2; [108].data2; [109].data2; [110].data2; [111].data2;
+      [112].data2; [113].data2; [114].data2; [115].data2; [116].data2;
+      [117].data2; [118].data2; [119].data2; [120].data2; [121].data2;
+      [122].data2; [123].data2; [124].data2; [125].data2; [126].data2;
+      [127].data2}:
+      read by jobs at manysharedvars.c:30 <- f
+      write by jobs at manysharedvars.c:30 <- f
+    lock:
+      read by jobs at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: manysharedvars.c:28 <- f
+      read by jobs at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: manysharedvars.c:31 <- f
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:iteration] 
+  Concurrent imprecise accesses have changed: before
+    \nothing
+  vs.
+    s[0..127]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 2 (potential shared vars
+    changed).
+[eva:thread] Thread <main>, fun main
+[eva:thread] manysharedvars.c:43: Thread jobs, fun f, parent <main>, args {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    s{[0].data; [1].data; [2].data; [3].data; [4].data; [5].data; [6].data;
+      [7].data; [8].data; [9].data; [10].data; [11].data; [12].data; [13].data;
+      [14].data; [15].data; [16].data; [17].data; [18].data; [19].data;
+      [20].data; [21].data; [22].data; [23].data; [24].data; [25].data;
+      [26].data; [27].data; [28].data; [29].data; [30].data; [31].data;
+      [32].data; [33].data; [34].data; [35].data; [36].data; [37].data;
+      [38].data; [39].data; [40].data; [41].data; [42].data; [43].data;
+      [44].data; [45].data; [46].data; [47].data; [48].data; [49].data;
+      [50].data; [51].data; [52].data; [53].data; [54].data; [55].data;
+      [56].data; [57].data; [58].data; [59].data; [60].data; [61].data;
+      [62].data; [63].data; [64].data; [65].data; [66].data; [67].data;
+      [68].data; [69].data; [70].data; [71].data; [72].data; [73].data;
+      [74].data; [75].data; [76].data; [77].data; [78].data; [79].data;
+      [80].data; [81].data; [82].data; [83].data; [84].data; [85].data;
+      [86].data; [87].data; [88].data; [89].data; [90].data; [91].data;
+      [92].data; [93].data; [94].data; [95].data; [96].data; [97].data;
+      [98].data; [99].data; [100].data; [101].data; [102].data; [103].data;
+      [104].data; [105].data; [106].data; [107].data; [108].data; [109].data;
+      [110].data; [111].data; [112].data; [113].data; [114].data; [115].data;
+      [116].data; [117].data; [118].data; [119].data; [120].data; [121].data;
+      [122].data; [123].data; [124].data; [125].data; [126].data; [127].data}:
+      read by <main> at manysharedvars.c:47 <- main
+    s{[0].data2; [1].data2; [2].data2; [3].data2; [4].data2; [5].data2;
+      [6].data2; [7].data2; [8].data2; [9].data2; [10].data2; [11].data2;
+      [12].data2; [13].data2; [14].data2; [15].data2; [16].data2; [17].data2;
+      [18].data2; [19].data2; [20].data2; [21].data2; [22].data2; [23].data2;
+      [24].data2; [25].data2; [26].data2; [27].data2; [28].data2; [29].data2;
+      [30].data2; [31].data2; [32].data2; [33].data2; [34].data2; [35].data2;
+      [36].data2; [37].data2; [38].data2; [39].data2; [40].data2; [41].data2;
+      [42].data2; [43].data2; [44].data2; [45].data2; [46].data2; [47].data2;
+      [48].data2; [49].data2; [50].data2; [51].data2; [52].data2; [53].data2;
+      [54].data2; [55].data2; [56].data2; [57].data2; [58].data2; [59].data2;
+      [60].data2; [61].data2; [62].data2; [63].data2; [64].data2; [65].data2;
+      [66].data2; [67].data2; [68].data2; [69].data2; [70].data2; [71].data2;
+      [72].data2; [73].data2; [74].data2; [75].data2; [76].data2; [77].data2;
+      [78].data2; [79].data2; [80].data2; [81].data2; [82].data2; [83].data2;
+      [84].data2; [85].data2; [86].data2; [87].data2; [88].data2; [89].data2;
+      [90].data2; [91].data2; [92].data2; [93].data2; [94].data2; [95].data2;
+      [96].data2; [97].data2; [98].data2; [99].data2; [100].data2; [101].data2;
+      [102].data2; [103].data2; [104].data2; [105].data2; [106].data2;
+      [107].data2; [108].data2; [109].data2; [110].data2; [111].data2;
+      [112].data2; [113].data2; [114].data2; [115].data2; [116].data2;
+      [117].data2; [118].data2; [119].data2; [120].data2; [121].data2;
+      [122].data2; [123].data2; [124].data2; [125].data2; [126].data2;
+      [127].data2}: read by <main> at manysharedvars.c:48 <- main
+    lock:
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: manysharedvars.c:46 <- main
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: manysharedvars.c:49 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {s}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs starting at f, iteration 2 (potential shared vars
+    changed and interferences changed).
+[eva:debug:interferences] manysharedvars.c:29: Debug: 
+  inject threads interferences at this point
+[eva:debug:interferences] manysharedvars.c:30: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    s{[0].data; [1].data; [2].data; [3].data; [4].data; [5].data; [6].data;
+      [7].data; [8].data; [9].data; [10].data; [11].data; [12].data; [13].data;
+      [14].data; [15].data; [16].data; [17].data; [18].data; [19].data;
+      [20].data; [21].data; [22].data; [23].data; [24].data; [25].data;
+      [26].data; [27].data; [28].data; [29].data; [30].data; [31].data;
+      [32].data; [33].data; [34].data; [35].data; [36].data; [37].data;
+      [38].data; [39].data; [40].data; [41].data; [42].data; [43].data;
+      [44].data; [45].data; [46].data; [47].data; [48].data; [49].data;
+      [50].data; [51].data; [52].data; [53].data; [54].data; [55].data;
+      [56].data; [57].data; [58].data; [59].data; [60].data; [61].data;
+      [62].data; [63].data; [64].data; [65].data; [66].data; [67].data;
+      [68].data; [69].data; [70].data; [71].data; [72].data; [73].data;
+      [74].data; [75].data; [76].data; [77].data; [78].data; [79].data;
+      [80].data; [81].data; [82].data; [83].data; [84].data; [85].data;
+      [86].data; [87].data; [88].data; [89].data; [90].data; [91].data;
+      [92].data; [93].data; [94].data; [95].data; [96].data; [97].data;
+      [98].data; [99].data; [100].data; [101].data; [102].data; [103].data;
+      [104].data; [105].data; [106].data; [107].data; [108].data; [109].data;
+      [110].data; [111].data; [112].data; [113].data; [114].data; [115].data;
+      [116].data; [117].data; [118].data; [119].data; [120].data; [121].data;
+      [122].data; [123].data; [124].data; [125].data; [126].data; [127].data}:
+      read by jobs at manysharedvars.c:29 <- f
+      write by jobs at manysharedvars.c:29 <- f
+    s{[0].data2; [1].data2; [2].data2; [3].data2; [4].data2; [5].data2;
+      [6].data2; [7].data2; [8].data2; [9].data2; [10].data2; [11].data2;
+      [12].data2; [13].data2; [14].data2; [15].data2; [16].data2; [17].data2;
+      [18].data2; [19].data2; [20].data2; [21].data2; [22].data2; [23].data2;
+      [24].data2; [25].data2; [26].data2; [27].data2; [28].data2; [29].data2;
+      [30].data2; [31].data2; [32].data2; [33].data2; [34].data2; [35].data2;
+      [36].data2; [37].data2; [38].data2; [39].data2; [40].data2; [41].data2;
+      [42].data2; [43].data2; [44].data2; [45].data2; [46].data2; [47].data2;
+      [48].data2; [49].data2; [50].data2; [51].data2; [52].data2; [53].data2;
+      [54].data2; [55].data2; [56].data2; [57].data2; [58].data2; [59].data2;
+      [60].data2; [61].data2; [62].data2; [63].data2; [64].data2; [65].data2;
+      [66].data2; [67].data2; [68].data2; [69].data2; [70].data2; [71].data2;
+      [72].data2; [73].data2; [74].data2; [75].data2; [76].data2; [77].data2;
+      [78].data2; [79].data2; [80].data2; [81].data2; [82].data2; [83].data2;
+      [84].data2; [85].data2; [86].data2; [87].data2; [88].data2; [89].data2;
+      [90].data2; [91].data2; [92].data2; [93].data2; [94].data2; [95].data2;
+      [96].data2; [97].data2; [98].data2; [99].data2; [100].data2; [101].data2;
+      [102].data2; [103].data2; [104].data2; [105].data2; [106].data2;
+      [107].data2; [108].data2; [109].data2; [110].data2; [111].data2;
+      [112].data2; [113].data2; [114].data2; [115].data2; [116].data2;
+      [117].data2; [118].data2; [119].data2; [120].data2; [121].data2;
+      [122].data2; [123].data2; [124].data2; [125].data2; [126].data2;
+      [127].data2}:
+      read by jobs at manysharedvars.c:30 <- f
+      write by jobs at manysharedvars.c:30 <- f
+    lock:
+      read by jobs at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: manysharedvars.c:28 <- f
+      read by jobs at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: manysharedvars.c:31 <- f
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs
+    concurrent writes:
+      (s[i].data) ++; manysharedvars.c:29 <- f
+      s[i].data2 += 3; manysharedvars.c:30 <- f
+    shared bases: {s}
+    interferences by location:
+      manysharedvars.c:29:
+        # cvalue:
+        s[0].data ∈ {1}
+         [0].data2 ∈ {0; 3}
+         [1].data ∈ {0; 1}
+         [1].data2 ∈ {0; 3}
+         [2].data ∈ {0; 1}
+         [2].data2 ∈ {0; 3}
+         [3].data ∈ {0; 1}
+         [3].data2 ∈ {0; 3}
+         [4].data ∈ {0; 1}
+         [4].data2 ∈ {0; 3}
+         [5].data ∈ {0; 1}
+         [5].data2 ∈ {0; 3}
+         [6].data ∈ {0; 1}
+         [6].data2 ∈ {0; 3}
+         [7].data ∈ {0; 1}
+         [7].data2 ∈ {0; 3}
+         [8].data ∈ {0; 1}
+         [8].data2 ∈ {0; 3}
+         [9].data ∈ {0; 1}
+         [9].data2 ∈ {0; 3}
+         [10].data ∈ {0; 1}
+         [10].data2 ∈ {0; 3}
+         [11].data ∈ {0; 1}
+         [11].data2 ∈ {0; 3}
+         [12].data ∈ {0; 1}
+         [12].data2 ∈ {0; 3}
+         [13].data ∈ {0; 1}
+         [13].data2 ∈ {0; 3}
+         [14].data ∈ {0; 1}
+         [14].data2 ∈ {0; 3}
+         [15].data ∈ {0; 1}
+         [15].data2 ∈ {0; 3}
+         [16].data ∈ {0; 1}
+         [16].data2 ∈ {0; 3}
+         [17].data ∈ {0; 1}
+         [17].data2 ∈ {0; 3}
+         [18].data ∈ {0; 1}
+         [18].data2 ∈ {0; 3}
+         [19].data ∈ {0; 1}
+         [19].data2 ∈ {0; 3}
+         [20].data ∈ {0; 1}
+         [20].data2 ∈ {0; 3}
+         [21].data ∈ {0; 1}
+         [21].data2 ∈ {0; 3}
+         [22].data ∈ {0; 1}
+         [22].data2 ∈ {0; 3}
+         [23].data ∈ {0; 1}
+         [23].data2 ∈ {0; 3}
+         [24].data ∈ {0; 1}
+         [24].data2 ∈ {0; 3}
+         [25].data ∈ {0; 1}
+         [25].data2 ∈ {0; 3}
+         [26].data ∈ {0; 1}
+         [26].data2 ∈ {0; 3}
+         [27].data ∈ {0; 1}
+         [27].data2 ∈ {0; 3}
+         [28].data ∈ {0; 1}
+         [28].data2 ∈ {0; 3}
+         [29].data ∈ {0; 1}
+         [29].data2 ∈ {0; 3}
+         [30].data ∈ {0; 1}
+         [30].data2 ∈ {0; 3}
+         [31].data ∈ {0; 1}
+         [31].data2 ∈ {0; 3}
+         [32].data ∈ {0; 1}
+         [32].data2 ∈ {0; 3}
+         [33].data ∈ {0; 1}
+         [33].data2 ∈ {0; 3}
+         [34].data ∈ {0; 1}
+         [34].data2 ∈ {0; 3}
+         [35].data ∈ {0; 1}
+         [35].data2 ∈ {0; 3}
+         [36].data ∈ {0; 1}
+         [36].data2 ∈ {0; 3}
+         [37].data ∈ {0; 1}
+         [37].data2 ∈ {0; 3}
+         [38].data ∈ {0; 1}
+         [38].data2 ∈ {0; 3}
+         [39].data ∈ {0; 1}
+         [39].data2 ∈ {0; 3}
+         [40].data ∈ {0; 1}
+         [40].data2 ∈ {0; 3}
+         [41].data ∈ {0; 1}
+         [41].data2 ∈ {0; 3}
+         [42].data ∈ {0; 1}
+         [42].data2 ∈ {0; 3}
+         [43].data ∈ {0; 1}
+         [43].data2 ∈ {0; 3}
+         [44].data ∈ {0; 1}
+         [44].data2 ∈ {0; 3}
+         [45].data ∈ {0; 1}
+         [45].data2 ∈ {0; 3}
+         [46].data ∈ {0; 1}
+         [46].data2 ∈ {0; 3}
+         [47].data ∈ {0; 1}
+         [47].data2 ∈ {0; 3}
+         [48].data ∈ {0; 1}
+         [48].data2 ∈ {0; 3}
+         [49].data ∈ {0; 1}
+         [49].data2 ∈ {0; 3}
+         [50].data ∈ {0; 1}
+         [50].data2 ∈ {0; 3}
+         [51].data ∈ {0; 1}
+         [51].data2 ∈ {0; 3}
+         [52].data ∈ {0; 1}
+         [52].data2 ∈ {0; 3}
+         [53].data ∈ {0; 1}
+         [53].data2 ∈ {0; 3}
+         [54].data ∈ {0; 1}
+         [54].data2 ∈ {0; 3}
+         [55].data ∈ {0; 1}
+         [55].data2 ∈ {0; 3}
+         [56].data ∈ {0; 1}
+         [56].data2 ∈ {0; 3}
+         [57].data ∈ {0; 1}
+         [57].data2 ∈ {0; 3}
+         [58].data ∈ {0; 1}
+         [58].data2 ∈ {0; 3}
+         [59].data ∈ {0; 1}
+         [59].data2 ∈ {0; 3}
+         [60].data ∈ {0; 1}
+         [60].data2 ∈ {0; 3}
+         [61].data ∈ {0; 1}
+         [61].data2 ∈ {0; 3}
+         [62].data ∈ {0; 1}
+         [62].data2 ∈ {0; 3}
+         [63].data ∈ {0; 1}
+         [63].data2 ∈ {0; 3}
+         [64].data ∈ {0; 1}
+         [64].data2 ∈ {0; 3}
+         [65].data ∈ {0; 1}
+         [65].data2 ∈ {0; 3}
+         [66].data ∈ {0; 1}
+         [66].data2 ∈ {0; 3}
+         [67].data ∈ {0; 1}
+         [67].data2 ∈ {0; 3}
+         [68].data ∈ {0; 1}
+         [68].data2 ∈ {0; 3}
+         [69].data ∈ {0; 1}
+         [69].data2 ∈ {0; 3}
+         [70].data ∈ {0; 1}
+         [70].data2 ∈ {0; 3}
+         [71].data ∈ {0; 1}
+         [71].data2 ∈ {0; 3}
+         [72].data ∈ {0; 1}
+         [72].data2 ∈ {0; 3}
+         [73].data ∈ {0; 1}
+         [73].data2 ∈ {0; 3}
+         [74].data ∈ {0; 1}
+         [74].data2 ∈ {0; 3}
+         [75].data ∈ {0; 1}
+         [75].data2 ∈ {0; 3}
+         [76].data ∈ {0; 1}
+         [76].data2 ∈ {0; 3}
+         [77].data ∈ {0; 1}
+         [77].data2 ∈ {0; 3}
+         [78].data ∈ {0; 1}
+         [78].data2 ∈ {0; 3}
+         [79].data ∈ {0; 1}
+         [79].data2 ∈ {0; 3}
+         [80].data ∈ {0; 1}
+         [80].data2 ∈ {0; 3}
+         [81].data ∈ {0; 1}
+         [81].data2 ∈ {0; 3}
+         [82].data ∈ {0; 1}
+         [82].data2 ∈ {0; 3}
+         [83].data ∈ {0; 1}
+         [83].data2 ∈ {0; 3}
+         [84].data ∈ {0; 1}
+         [84].data2 ∈ {0; 3}
+         [85].data ∈ {0; 1}
+         [85].data2 ∈ {0; 3}
+         [86].data ∈ {0; 1}
+         [86].data2 ∈ {0; 3}
+         [87].data ∈ {0; 1}
+         [87].data2 ∈ {0; 3}
+         [88].data ∈ {0; 1}
+         [88].data2 ∈ {0; 3}
+         [89].data ∈ {0; 1}
+         [89].data2 ∈ {0; 3}
+         [90].data ∈ {0; 1}
+         [90].data2 ∈ {0; 3}
+         [91].data ∈ {0; 1}
+         [91].data2 ∈ {0; 3}
+         [92].data ∈ {0; 1}
+         [92].data2 ∈ {0; 3}
+         [93].data ∈ {0; 1}
+         [93].data2 ∈ {0; 3}
+         [94].data ∈ {0; 1}
+         [94].data2 ∈ {0; 3}
+         [95].data ∈ {0; 1}
+         [95].data2 ∈ {0; 3}
+         [96].data ∈ {0; 1}
+         [96].data2 ∈ {0; 3}
+         [97].data ∈ {0; 1}
+         [97].data2 ∈ {0; 3}
+         [98].data ∈ {0; 1}
+         [98].data2 ∈ {0; 3}
+         [99].data ∈ {0; 1}
+         [99].data2 ∈ {0; 3}
+         [100].data ∈ {0; 1}
+         [100].data2 ∈ {0; 3}
+         [101].data ∈ {0; 1}
+         [101].data2 ∈ {0; 3}
+         [102].data ∈ {0; 1}
+         [102].data2 ∈ {0; 3}
+         [103].data ∈ {0; 1}
+         [103].data2 ∈ {0; 3}
+         [104].data ∈ {0; 1}
+         [104].data2 ∈ {0; 3}
+         [105].data ∈ {0; 1}
+         [105].data2 ∈ {0; 3}
+         [106].data ∈ {0; 1}
+         [106].data2 ∈ {0; 3}
+         [107].data ∈ {0; 1}
+         [107].data2 ∈ {0; 3}
+         [108].data ∈ {0; 1}
+         [108].data2 ∈ {0; 3}
+         [109].data ∈ {0; 1}
+         [109].data2 ∈ {0; 3}
+         [110].data ∈ {0; 1}
+         [110].data2 ∈ {0; 3}
+         [111].data ∈ {0; 1}
+         [111].data2 ∈ {0; 3}
+         [112].data ∈ {0; 1}
+         [112].data2 ∈ {0; 3}
+         [113].data ∈ {0; 1}
+         [113].data2 ∈ {0; 3}
+         [114].data ∈ {0; 1}
+         [114].data2 ∈ {0; 3}
+         [115].data ∈ {0; 1}
+         [115].data2 ∈ {0; 3}
+         [116].data ∈ {0; 1}
+         [116].data2 ∈ {0; 3}
+         [117].data ∈ {0; 1}
+         [117].data2 ∈ {0; 3}
+         [118].data ∈ {0; 1}
+         [118].data2 ∈ {0; 3}
+         [119].data ∈ {0; 1}
+         [119].data2 ∈ {0; 3}
+         [120].data ∈ {0; 1}
+         [120].data2 ∈ {0; 3}
+         [121].data ∈ {0; 1}
+         [121].data2 ∈ {0; 3}
+         [122].data ∈ {0; 1}
+         [122].data2 ∈ {0; 3}
+         [123].data ∈ {0; 1}
+         [123].data2 ∈ {0; 3}
+         [124].data ∈ {0; 1}
+         [124].data2 ∈ {0; 3}
+         [125].data ∈ {0; 1}
+         [125].data2 ∈ {0; 3}
+         [126].data ∈ {0; 1}
+         [126].data2 ∈ {0; 3}
+         [127].data ∈ {0; 1}
+         [127].data2 ∈ {0} 
+      manysharedvars.c:30:
+        # cvalue:
+        s[0].data ∈ {1}
+         [0].data2 ∈ {3}
+         [1].data ∈ {0; 1}
+         [1].data2 ∈ {0; 3}
+         [2].data ∈ {0; 1}
+         [2].data2 ∈ {0; 3}
+         [3].data ∈ {0; 1}
+         [3].data2 ∈ {0; 3}
+         [4].data ∈ {0; 1}
+         [4].data2 ∈ {0; 3}
+         [5].data ∈ {0; 1}
+         [5].data2 ∈ {0; 3}
+         [6].data ∈ {0; 1}
+         [6].data2 ∈ {0; 3}
+         [7].data ∈ {0; 1}
+         [7].data2 ∈ {0; 3}
+         [8].data ∈ {0; 1}
+         [8].data2 ∈ {0; 3}
+         [9].data ∈ {0; 1}
+         [9].data2 ∈ {0; 3}
+         [10].data ∈ {0; 1}
+         [10].data2 ∈ {0; 3}
+         [11].data ∈ {0; 1}
+         [11].data2 ∈ {0; 3}
+         [12].data ∈ {0; 1}
+         [12].data2 ∈ {0; 3}
+         [13].data ∈ {0; 1}
+         [13].data2 ∈ {0; 3}
+         [14].data ∈ {0; 1}
+         [14].data2 ∈ {0; 3}
+         [15].data ∈ {0; 1}
+         [15].data2 ∈ {0; 3}
+         [16].data ∈ {0; 1}
+         [16].data2 ∈ {0; 3}
+         [17].data ∈ {0; 1}
+         [17].data2 ∈ {0; 3}
+         [18].data ∈ {0; 1}
+         [18].data2 ∈ {0; 3}
+         [19].data ∈ {0; 1}
+         [19].data2 ∈ {0; 3}
+         [20].data ∈ {0; 1}
+         [20].data2 ∈ {0; 3}
+         [21].data ∈ {0; 1}
+         [21].data2 ∈ {0; 3}
+         [22].data ∈ {0; 1}
+         [22].data2 ∈ {0; 3}
+         [23].data ∈ {0; 1}
+         [23].data2 ∈ {0; 3}
+         [24].data ∈ {0; 1}
+         [24].data2 ∈ {0; 3}
+         [25].data ∈ {0; 1}
+         [25].data2 ∈ {0; 3}
+         [26].data ∈ {0; 1}
+         [26].data2 ∈ {0; 3}
+         [27].data ∈ {0; 1}
+         [27].data2 ∈ {0; 3}
+         [28].data ∈ {0; 1}
+         [28].data2 ∈ {0; 3}
+         [29].data ∈ {0; 1}
+         [29].data2 ∈ {0; 3}
+         [30].data ∈ {0; 1}
+         [30].data2 ∈ {0; 3}
+         [31].data ∈ {0; 1}
+         [31].data2 ∈ {0; 3}
+         [32].data ∈ {0; 1}
+         [32].data2 ∈ {0; 3}
+         [33].data ∈ {0; 1}
+         [33].data2 ∈ {0; 3}
+         [34].data ∈ {0; 1}
+         [34].data2 ∈ {0; 3}
+         [35].data ∈ {0; 1}
+         [35].data2 ∈ {0; 3}
+         [36].data ∈ {0; 1}
+         [36].data2 ∈ {0; 3}
+         [37].data ∈ {0; 1}
+         [37].data2 ∈ {0; 3}
+         [38].data ∈ {0; 1}
+         [38].data2 ∈ {0; 3}
+         [39].data ∈ {0; 1}
+         [39].data2 ∈ {0; 3}
+         [40].data ∈ {0; 1}
+         [40].data2 ∈ {0; 3}
+         [41].data ∈ {0; 1}
+         [41].data2 ∈ {0; 3}
+         [42].data ∈ {0; 1}
+         [42].data2 ∈ {0; 3}
+         [43].data ∈ {0; 1}
+         [43].data2 ∈ {0; 3}
+         [44].data ∈ {0; 1}
+         [44].data2 ∈ {0; 3}
+         [45].data ∈ {0; 1}
+         [45].data2 ∈ {0; 3}
+         [46].data ∈ {0; 1}
+         [46].data2 ∈ {0; 3}
+         [47].data ∈ {0; 1}
+         [47].data2 ∈ {0; 3}
+         [48].data ∈ {0; 1}
+         [48].data2 ∈ {0; 3}
+         [49].data ∈ {0; 1}
+         [49].data2 ∈ {0; 3}
+         [50].data ∈ {0; 1}
+         [50].data2 ∈ {0; 3}
+         [51].data ∈ {0; 1}
+         [51].data2 ∈ {0; 3}
+         [52].data ∈ {0; 1}
+         [52].data2 ∈ {0; 3}
+         [53].data ∈ {0; 1}
+         [53].data2 ∈ {0; 3}
+         [54].data ∈ {0; 1}
+         [54].data2 ∈ {0; 3}
+         [55].data ∈ {0; 1}
+         [55].data2 ∈ {0; 3}
+         [56].data ∈ {0; 1}
+         [56].data2 ∈ {0; 3}
+         [57].data ∈ {0; 1}
+         [57].data2 ∈ {0; 3}
+         [58].data ∈ {0; 1}
+         [58].data2 ∈ {0; 3}
+         [59].data ∈ {0; 1}
+         [59].data2 ∈ {0; 3}
+         [60].data ∈ {0; 1}
+         [60].data2 ∈ {0; 3}
+         [61].data ∈ {0; 1}
+         [61].data2 ∈ {0; 3}
+         [62].data ∈ {0; 1}
+         [62].data2 ∈ {0; 3}
+         [63].data ∈ {0; 1}
+         [63].data2 ∈ {0; 3}
+         [64].data ∈ {0; 1}
+         [64].data2 ∈ {0; 3}
+         [65].data ∈ {0; 1}
+         [65].data2 ∈ {0; 3}
+         [66].data ∈ {0; 1}
+         [66].data2 ∈ {0; 3}
+         [67].data ∈ {0; 1}
+         [67].data2 ∈ {0; 3}
+         [68].data ∈ {0; 1}
+         [68].data2 ∈ {0; 3}
+         [69].data ∈ {0; 1}
+         [69].data2 ∈ {0; 3}
+         [70].data ∈ {0; 1}
+         [70].data2 ∈ {0; 3}
+         [71].data ∈ {0; 1}
+         [71].data2 ∈ {0; 3}
+         [72].data ∈ {0; 1}
+         [72].data2 ∈ {0; 3}
+         [73].data ∈ {0; 1}
+         [73].data2 ∈ {0; 3}
+         [74].data ∈ {0; 1}
+         [74].data2 ∈ {0; 3}
+         [75].data ∈ {0; 1}
+         [75].data2 ∈ {0; 3}
+         [76].data ∈ {0; 1}
+         [76].data2 ∈ {0; 3}
+         [77].data ∈ {0; 1}
+         [77].data2 ∈ {0; 3}
+         [78].data ∈ {0; 1}
+         [78].data2 ∈ {0; 3}
+         [79].data ∈ {0; 1}
+         [79].data2 ∈ {0; 3}
+         [80].data ∈ {0; 1}
+         [80].data2 ∈ {0; 3}
+         [81].data ∈ {0; 1}
+         [81].data2 ∈ {0; 3}
+         [82].data ∈ {0; 1}
+         [82].data2 ∈ {0; 3}
+         [83].data ∈ {0; 1}
+         [83].data2 ∈ {0; 3}
+         [84].data ∈ {0; 1}
+         [84].data2 ∈ {0; 3}
+         [85].data ∈ {0; 1}
+         [85].data2 ∈ {0; 3}
+         [86].data ∈ {0; 1}
+         [86].data2 ∈ {0; 3}
+         [87].data ∈ {0; 1}
+         [87].data2 ∈ {0; 3}
+         [88].data ∈ {0; 1}
+         [88].data2 ∈ {0; 3}
+         [89].data ∈ {0; 1}
+         [89].data2 ∈ {0; 3}
+         [90].data ∈ {0; 1}
+         [90].data2 ∈ {0; 3}
+         [91].data ∈ {0; 1}
+         [91].data2 ∈ {0; 3}
+         [92].data ∈ {0; 1}
+         [92].data2 ∈ {0; 3}
+         [93].data ∈ {0; 1}
+         [93].data2 ∈ {0; 3}
+         [94].data ∈ {0; 1}
+         [94].data2 ∈ {0; 3}
+         [95].data ∈ {0; 1}
+         [95].data2 ∈ {0; 3}
+         [96].data ∈ {0; 1}
+         [96].data2 ∈ {0; 3}
+         [97].data ∈ {0; 1}
+         [97].data2 ∈ {0; 3}
+         [98].data ∈ {0; 1}
+         [98].data2 ∈ {0; 3}
+         [99].data ∈ {0; 1}
+         [99].data2 ∈ {0; 3}
+         [100].data ∈ {0; 1}
+         [100].data2 ∈ {0; 3}
+         [101].data ∈ {0; 1}
+         [101].data2 ∈ {0; 3}
+         [102].data ∈ {0; 1}
+         [102].data2 ∈ {0; 3}
+         [103].data ∈ {0; 1}
+         [103].data2 ∈ {0; 3}
+         [104].data ∈ {0; 1}
+         [104].data2 ∈ {0; 3}
+         [105].data ∈ {0; 1}
+         [105].data2 ∈ {0; 3}
+         [106].data ∈ {0; 1}
+         [106].data2 ∈ {0; 3}
+         [107].data ∈ {0; 1}
+         [107].data2 ∈ {0; 3}
+         [108].data ∈ {0; 1}
+         [108].data2 ∈ {0; 3}
+         [109].data ∈ {0; 1}
+         [109].data2 ∈ {0; 3}
+         [110].data ∈ {0; 1}
+         [110].data2 ∈ {0; 3}
+         [111].data ∈ {0; 1}
+         [111].data2 ∈ {0; 3}
+         [112].data ∈ {0; 1}
+         [112].data2 ∈ {0; 3}
+         [113].data ∈ {0; 1}
+         [113].data2 ∈ {0; 3}
+         [114].data ∈ {0; 1}
+         [114].data2 ∈ {0; 3}
+         [115].data ∈ {0; 1}
+         [115].data2 ∈ {0; 3}
+         [116].data ∈ {0; 1}
+         [116].data2 ∈ {0; 3}
+         [117].data ∈ {0; 1}
+         [117].data2 ∈ {0; 3}
+         [118].data ∈ {0; 1}
+         [118].data2 ∈ {0; 3}
+         [119].data ∈ {0; 1}
+         [119].data2 ∈ {0; 3}
+         [120].data ∈ {0; 1}
+         [120].data2 ∈ {0; 3}
+         [121].data ∈ {0; 1}
+         [121].data2 ∈ {0; 3}
+         [122].data ∈ {0; 1}
+         [122].data2 ∈ {0; 3}
+         [123].data ∈ {0; 1}
+         [123].data2 ∈ {0; 3}
+         [124].data ∈ {0; 1}
+         [124].data2 ∈ {0; 3}
+         [125].data ∈ {0; 1}
+         [125].data2 ∈ {0; 3}
+         [126].data ∈ {0; 1}
+         [126].data2 ∈ {0; 3}
+         [127].data ∈ {0; 1}
+         [127].data2 ∈ {0; 3} 
+    interferences by mutexes:
+      { lock }:
+        # cvalue:
+        s[0].data ∈ {1}
+         [0].data2 ∈ {0; 3}
+         [1].data ∈ {0; 1}
+         [1].data2 ∈ {0; 3}
+         [2].data ∈ {0; 1}
+         [2].data2 ∈ {0; 3}
+         [3].data ∈ {0; 1}
+         [3].data2 ∈ {0; 3}
+         [4].data ∈ {0; 1}
+         [4].data2 ∈ {0; 3}
+         [5].data ∈ {0; 1}
+         [5].data2 ∈ {0; 3}
+         [6].data ∈ {0; 1}
+         [6].data2 ∈ {0; 3}
+         [7].data ∈ {0; 1}
+         [7].data2 ∈ {0; 3}
+         [8].data ∈ {0; 1}
+         [8].data2 ∈ {0; 3}
+         [9].data ∈ {0; 1}
+         [9].data2 ∈ {0; 3}
+         [10].data ∈ {0; 1}
+         [10].data2 ∈ {0; 3}
+         [11].data ∈ {0; 1}
+         [11].data2 ∈ {0; 3}
+         [12].data ∈ {0; 1}
+         [12].data2 ∈ {0; 3}
+         [13].data ∈ {0; 1}
+         [13].data2 ∈ {0; 3}
+         [14].data ∈ {0; 1}
+         [14].data2 ∈ {0; 3}
+         [15].data ∈ {0; 1}
+         [15].data2 ∈ {0; 3}
+         [16].data ∈ {0; 1}
+         [16].data2 ∈ {0; 3}
+         [17].data ∈ {0; 1}
+         [17].data2 ∈ {0; 3}
+         [18].data ∈ {0; 1}
+         [18].data2 ∈ {0; 3}
+         [19].data ∈ {0; 1}
+         [19].data2 ∈ {0; 3}
+         [20].data ∈ {0; 1}
+         [20].data2 ∈ {0; 3}
+         [21].data ∈ {0; 1}
+         [21].data2 ∈ {0; 3}
+         [22].data ∈ {0; 1}
+         [22].data2 ∈ {0; 3}
+         [23].data ∈ {0; 1}
+         [23].data2 ∈ {0; 3}
+         [24].data ∈ {0; 1}
+         [24].data2 ∈ {0; 3}
+         [25].data ∈ {0; 1}
+         [25].data2 ∈ {0; 3}
+         [26].data ∈ {0; 1}
+         [26].data2 ∈ {0; 3}
+         [27].data ∈ {0; 1}
+         [27].data2 ∈ {0; 3}
+         [28].data ∈ {0; 1}
+         [28].data2 ∈ {0; 3}
+         [29].data ∈ {0; 1}
+         [29].data2 ∈ {0; 3}
+         [30].data ∈ {0; 1}
+         [30].data2 ∈ {0; 3}
+         [31].data ∈ {0; 1}
+         [31].data2 ∈ {0; 3}
+         [32].data ∈ {0; 1}
+         [32].data2 ∈ {0; 3}
+         [33].data ∈ {0; 1}
+         [33].data2 ∈ {0; 3}
+         [34].data ∈ {0; 1}
+         [34].data2 ∈ {0; 3}
+         [35].data ∈ {0; 1}
+         [35].data2 ∈ {0; 3}
+         [36].data ∈ {0; 1}
+         [36].data2 ∈ {0; 3}
+         [37].data ∈ {0; 1}
+         [37].data2 ∈ {0; 3}
+         [38].data ∈ {0; 1}
+         [38].data2 ∈ {0; 3}
+         [39].data ∈ {0; 1}
+         [39].data2 ∈ {0; 3}
+         [40].data ∈ {0; 1}
+         [40].data2 ∈ {0; 3}
+         [41].data ∈ {0; 1}
+         [41].data2 ∈ {0; 3}
+         [42].data ∈ {0; 1}
+         [42].data2 ∈ {0; 3}
+         [43].data ∈ {0; 1}
+         [43].data2 ∈ {0; 3}
+         [44].data ∈ {0; 1}
+         [44].data2 ∈ {0; 3}
+         [45].data ∈ {0; 1}
+         [45].data2 ∈ {0; 3}
+         [46].data ∈ {0; 1}
+         [46].data2 ∈ {0; 3}
+         [47].data ∈ {0; 1}
+         [47].data2 ∈ {0; 3}
+         [48].data ∈ {0; 1}
+         [48].data2 ∈ {0; 3}
+         [49].data ∈ {0; 1}
+         [49].data2 ∈ {0; 3}
+         [50].data ∈ {0; 1}
+         [50].data2 ∈ {0; 3}
+         [51].data ∈ {0; 1}
+         [51].data2 ∈ {0; 3}
+         [52].data ∈ {0; 1}
+         [52].data2 ∈ {0; 3}
+         [53].data ∈ {0; 1}
+         [53].data2 ∈ {0; 3}
+         [54].data ∈ {0; 1}
+         [54].data2 ∈ {0; 3}
+         [55].data ∈ {0; 1}
+         [55].data2 ∈ {0; 3}
+         [56].data ∈ {0; 1}
+         [56].data2 ∈ {0; 3}
+         [57].data ∈ {0; 1}
+         [57].data2 ∈ {0; 3}
+         [58].data ∈ {0; 1}
+         [58].data2 ∈ {0; 3}
+         [59].data ∈ {0; 1}
+         [59].data2 ∈ {0; 3}
+         [60].data ∈ {0; 1}
+         [60].data2 ∈ {0; 3}
+         [61].data ∈ {0; 1}
+         [61].data2 ∈ {0; 3}
+         [62].data ∈ {0; 1}
+         [62].data2 ∈ {0; 3}
+         [63].data ∈ {0; 1}
+         [63].data2 ∈ {0; 3}
+         [64].data ∈ {0; 1}
+         [64].data2 ∈ {0; 3}
+         [65].data ∈ {0; 1}
+         [65].data2 ∈ {0; 3}
+         [66].data ∈ {0; 1}
+         [66].data2 ∈ {0; 3}
+         [67].data ∈ {0; 1}
+         [67].data2 ∈ {0; 3}
+         [68].data ∈ {0; 1}
+         [68].data2 ∈ {0; 3}
+         [69].data ∈ {0; 1}
+         [69].data2 ∈ {0; 3}
+         [70].data ∈ {0; 1}
+         [70].data2 ∈ {0; 3}
+         [71].data ∈ {0; 1}
+         [71].data2 ∈ {0; 3}
+         [72].data ∈ {0; 1}
+         [72].data2 ∈ {0; 3}
+         [73].data ∈ {0; 1}
+         [73].data2 ∈ {0; 3}
+         [74].data ∈ {0; 1}
+         [74].data2 ∈ {0; 3}
+         [75].data ∈ {0; 1}
+         [75].data2 ∈ {0; 3}
+         [76].data ∈ {0; 1}
+         [76].data2 ∈ {0; 3}
+         [77].data ∈ {0; 1}
+         [77].data2 ∈ {0; 3}
+         [78].data ∈ {0; 1}
+         [78].data2 ∈ {0; 3}
+         [79].data ∈ {0; 1}
+         [79].data2 ∈ {0; 3}
+         [80].data ∈ {0; 1}
+         [80].data2 ∈ {0; 3}
+         [81].data ∈ {0; 1}
+         [81].data2 ∈ {0; 3}
+         [82].data ∈ {0; 1}
+         [82].data2 ∈ {0; 3}
+         [83].data ∈ {0; 1}
+         [83].data2 ∈ {0; 3}
+         [84].data ∈ {0; 1}
+         [84].data2 ∈ {0; 3}
+         [85].data ∈ {0; 1}
+         [85].data2 ∈ {0; 3}
+         [86].data ∈ {0; 1}
+         [86].data2 ∈ {0; 3}
+         [87].data ∈ {0; 1}
+         [87].data2 ∈ {0; 3}
+         [88].data ∈ {0; 1}
+         [88].data2 ∈ {0; 3}
+         [89].data ∈ {0; 1}
+         [89].data2 ∈ {0; 3}
+         [90].data ∈ {0; 1}
+         [90].data2 ∈ {0; 3}
+         [91].data ∈ {0; 1}
+         [91].data2 ∈ {0; 3}
+         [92].data ∈ {0; 1}
+         [92].data2 ∈ {0; 3}
+         [93].data ∈ {0; 1}
+         [93].data2 ∈ {0; 3}
+         [94].data ∈ {0; 1}
+         [94].data2 ∈ {0; 3}
+         [95].data ∈ {0; 1}
+         [95].data2 ∈ {0; 3}
+         [96].data ∈ {0; 1}
+         [96].data2 ∈ {0; 3}
+         [97].data ∈ {0; 1}
+         [97].data2 ∈ {0; 3}
+         [98].data ∈ {0; 1}
+         [98].data2 ∈ {0; 3}
+         [99].data ∈ {0; 1}
+         [99].data2 ∈ {0; 3}
+         [100].data ∈ {0; 1}
+         [100].data2 ∈ {0; 3}
+         [101].data ∈ {0; 1}
+         [101].data2 ∈ {0; 3}
+         [102].data ∈ {0; 1}
+         [102].data2 ∈ {0; 3}
+         [103].data ∈ {0; 1}
+         [103].data2 ∈ {0; 3}
+         [104].data ∈ {0; 1}
+         [104].data2 ∈ {0; 3}
+         [105].data ∈ {0; 1}
+         [105].data2 ∈ {0; 3}
+         [106].data ∈ {0; 1}
+         [106].data2 ∈ {0; 3}
+         [107].data ∈ {0; 1}
+         [107].data2 ∈ {0; 3}
+         [108].data ∈ {0; 1}
+         [108].data2 ∈ {0; 3}
+         [109].data ∈ {0; 1}
+         [109].data2 ∈ {0; 3}
+         [110].data ∈ {0; 1}
+         [110].data2 ∈ {0; 3}
+         [111].data ∈ {0; 1}
+         [111].data2 ∈ {0; 3}
+         [112].data ∈ {0; 1}
+         [112].data2 ∈ {0; 3}
+         [113].data ∈ {0; 1}
+         [113].data2 ∈ {0; 3}
+         [114].data ∈ {0; 1}
+         [114].data2 ∈ {0; 3}
+         [115].data ∈ {0; 1}
+         [115].data2 ∈ {0; 3}
+         [116].data ∈ {0; 1}
+         [116].data2 ∈ {0; 3}
+         [117].data ∈ {0; 1}
+         [117].data2 ∈ {0; 3}
+         [118].data ∈ {0; 1}
+         [118].data2 ∈ {0; 3}
+         [119].data ∈ {0; 1}
+         [119].data2 ∈ {0; 3}
+         [120].data ∈ {0; 1}
+         [120].data2 ∈ {0; 3}
+         [121].data ∈ {0; 1}
+         [121].data2 ∈ {0; 3}
+         [122].data ∈ {0; 1}
+         [122].data2 ∈ {0; 3}
+         [123].data ∈ {0; 1}
+         [123].data2 ∈ {0; 3}
+         [124].data ∈ {0; 1}
+         [124].data2 ∈ {0; 3}
+         [125].data ∈ {0; 1}
+         [125].data2 ∈ {0; 3}
+         [126].data ∈ {0; 1}
+         [126].data2 ∈ {0; 3}
+         [127].data ∈ {0; 1}
+         [127].data2 ∈ {0; 3}
+[eva:shared-memory:values] 
+  <main> reads 
+  s[0].data ∈ {0}
+   [1].data ∈ {0}
+   [2].data ∈ {0}
+   [3].data ∈ {0}
+   [4].data ∈ {0}
+   [5].data ∈ {0}
+   [6].data ∈ {0}
+   [7].data ∈ {0}
+   [8].data ∈ {0}
+   [9].data ∈ {0}
+   [10].data ∈ {0}
+   [11].data ∈ {0}
+   [12].data ∈ {0}
+   [13].data ∈ {0}
+   [14].data ∈ {0}
+   [15].data ∈ {0}
+   [16].data ∈ {0}
+   [17].data ∈ {0}
+   [18].data ∈ {0}
+   [19].data ∈ {0}
+   [20].data ∈ {0}
+   [21].data ∈ {0}
+   [22].data ∈ {0}
+   [23].data ∈ {0}
+   [24].data ∈ {0}
+   [25].data ∈ {0}
+   [26].data ∈ {0}
+   [27].data ∈ {0}
+   [28].data ∈ {0}
+   [29].data ∈ {0}
+   [30].data ∈ {0}
+   [31].data ∈ {0}
+   [32].data ∈ {0}
+   [33].data ∈ {0}
+   [34].data ∈ {0}
+   [35].data ∈ {0}
+   [36].data ∈ {0}
+   [37].data ∈ {0}
+   [38].data ∈ {0}
+   [39].data ∈ {0}
+   [40].data ∈ {0}
+   [41].data ∈ {0}
+   [42].data ∈ {0}
+   [43].data ∈ {0}
+   [44].data ∈ {0}
+   [45].data ∈ {0}
+   [46].data ∈ {0}
+   [47].data ∈ {0}
+   [48].data ∈ {0}
+   [49].data ∈ {0}
+   [50].data ∈ {0}
+   [51].data ∈ {0}
+   [52].data ∈ {0}
+   [53].data ∈ {0}
+   [54].data ∈ {0}
+   [55].data ∈ {0}
+   [56].data ∈ {0}
+   [57].data ∈ {0}
+   [58].data ∈ {0}
+   [59].data ∈ {0}
+   [60].data ∈ {0}
+   [61].data ∈ {0}
+   [62].data ∈ {0}
+   [63].data ∈ {0}
+   [64].data ∈ {0}
+   [65].data ∈ {0}
+   [66].data ∈ {0}
+   [67].data ∈ {0}
+   [68].data ∈ {0}
+   [69].data ∈ {0}
+   [70].data ∈ {0}
+   [71].data ∈ {0}
+   [72].data ∈ {0}
+   [73].data ∈ {0}
+   [74].data ∈ {0}
+   [75].data ∈ {0}
+   [76].data ∈ {0}
+   [77].data ∈ {0}
+   [78].data ∈ {0}
+   [79].data ∈ {0}
+   [80].data ∈ {0}
+   [81].data ∈ {0}
+   [82].data ∈ {0}
+   [83].data ∈ {0}
+   [84].data ∈ {0}
+   [85].data ∈ {0}
+   [86].data ∈ {0}
+   [87].data ∈ {0}
+   [88].data ∈ {0}
+   [89].data ∈ {0}
+   [90].data ∈ {0}
+   [91].data ∈ {0}
+   [92].data ∈ {0}
+   [93].data ∈ {0}
+   [94].data ∈ {0}
+   [95].data ∈ {0}
+   [96].data ∈ {0}
+   [97].data ∈ {0}
+   [98].data ∈ {0}
+   [99].data ∈ {0}
+   [100].data ∈ {0}
+   [101].data ∈ {0}
+   [102].data ∈ {0}
+   [103].data ∈ {0}
+   [104].data ∈ {0}
+   [105].data ∈ {0}
+   [106].data ∈ {0}
+   [107].data ∈ {0}
+   [108].data ∈ {0}
+   [109].data ∈ {0}
+   [110].data ∈ {0}
+   [111].data ∈ {0}
+   [112].data ∈ {0}
+   [113].data ∈ {0}
+   [114].data ∈ {0}
+   [115].data ∈ {0}
+   [116].data ∈ {0}
+   [117].data ∈ {0}
+   [118].data ∈ {0}
+   [119].data ∈ {0}
+   [120].data ∈ {0}
+   [121].data ∈ {0}
+   [122].data ∈ {0}
+   [123].data ∈ {0}
+   [124].data ∈ {0}
+   [125].data ∈ {0}
+   [126].data ∈ {0}
+   [127].data ∈ {0}
+   // manysharedvars.c:47
+[eva:shared-memory:values] 
+  jobs reads 
+  s[0].data ∈ {0; 1}
+   [1].data ∈ {0; 1}
+   [2].data ∈ {0; 1}
+   [3].data ∈ {0; 1}
+   [4].data ∈ {0; 1}
+   [5].data ∈ {0; 1}
+   [6].data ∈ {0; 1}
+   [7].data ∈ {0; 1}
+   [8].data ∈ {0; 1}
+   [9].data ∈ {0; 1}
+   [10].data ∈ {0; 1}
+   [11].data ∈ {0; 1}
+   [12].data ∈ {0; 1}
+   [13].data ∈ {0; 1}
+   [14].data ∈ {0; 1}
+   [15].data ∈ {0; 1}
+   [16].data ∈ {0; 1}
+   [17].data ∈ {0; 1}
+   [18].data ∈ {0; 1}
+   [19].data ∈ {0; 1}
+   [20].data ∈ {0; 1}
+   [21].data ∈ {0; 1}
+   [22].data ∈ {0; 1}
+   [23].data ∈ {0; 1}
+   [24].data ∈ {0; 1}
+   [25].data ∈ {0; 1}
+   [26].data ∈ {0; 1}
+   [27].data ∈ {0; 1}
+   [28].data ∈ {0; 1}
+   [29].data ∈ {0; 1}
+   [30].data ∈ {0; 1}
+   [31].data ∈ {0; 1}
+   [32].data ∈ {0; 1}
+   [33].data ∈ {0; 1}
+   [34].data ∈ {0; 1}
+   [35].data ∈ {0; 1}
+   [36].data ∈ {0; 1}
+   [37].data ∈ {0; 1}
+   [38].data ∈ {0; 1}
+   [39].data ∈ {0; 1}
+   [40].data ∈ {0; 1}
+   [41].data ∈ {0; 1}
+   [42].data ∈ {0; 1}
+   [43].data ∈ {0; 1}
+   [44].data ∈ {0; 1}
+   [45].data ∈ {0; 1}
+   [46].data ∈ {0; 1}
+   [47].data ∈ {0; 1}
+   [48].data ∈ {0; 1}
+   [49].data ∈ {0; 1}
+   [50].data ∈ {0; 1}
+   [51].data ∈ {0; 1}
+   [52].data ∈ {0; 1}
+   [53].data ∈ {0; 1}
+   [54].data ∈ {0; 1}
+   [55].data ∈ {0; 1}
+   [56].data ∈ {0; 1}
+   [57].data ∈ {0; 1}
+   [58].data ∈ {0; 1}
+   [59].data ∈ {0; 1}
+   [60].data ∈ {0; 1}
+   [61].data ∈ {0; 1}
+   [62].data ∈ {0; 1}
+   [63].data ∈ {0; 1}
+   [64].data ∈ {0; 1}
+   [65].data ∈ {0; 1}
+   [66].data ∈ {0; 1}
+   [67].data ∈ {0; 1}
+   [68].data ∈ {0; 1}
+   [69].data ∈ {0; 1}
+   [70].data ∈ {0; 1}
+   [71].data ∈ {0; 1}
+   [72].data ∈ {0; 1}
+   [73].data ∈ {0; 1}
+   [74].data ∈ {0; 1}
+   [75].data ∈ {0; 1}
+   [76].data ∈ {0; 1}
+   [77].data ∈ {0; 1}
+   [78].data ∈ {0; 1}
+   [79].data ∈ {0; 1}
+   [80].data ∈ {0; 1}
+   [81].data ∈ {0; 1}
+   [82].data ∈ {0; 1}
+   [83].data ∈ {0; 1}
+   [84].data ∈ {0; 1}
+   [85].data ∈ {0; 1}
+   [86].data ∈ {0; 1}
+   [87].data ∈ {0; 1}
+   [88].data ∈ {0; 1}
+   [89].data ∈ {0; 1}
+   [90].data ∈ {0; 1}
+   [91].data ∈ {0; 1}
+   [92].data ∈ {0; 1}
+   [93].data ∈ {0; 1}
+   [94].data ∈ {0; 1}
+   [95].data ∈ {0; 1}
+   [96].data ∈ {0; 1}
+   [97].data ∈ {0; 1}
+   [98].data ∈ {0; 1}
+   [99].data ∈ {0; 1}
+   [100].data ∈ {0; 1}
+   [101].data ∈ {0; 1}
+   [102].data ∈ {0; 1}
+   [103].data ∈ {0; 1}
+   [104].data ∈ {0; 1}
+   [105].data ∈ {0; 1}
+   [106].data ∈ {0; 1}
+   [107].data ∈ {0; 1}
+   [108].data ∈ {0; 1}
+   [109].data ∈ {0; 1}
+   [110].data ∈ {0; 1}
+   [111].data ∈ {0; 1}
+   [112].data ∈ {0; 1}
+   [113].data ∈ {0; 1}
+   [114].data ∈ {0; 1}
+   [115].data ∈ {0; 1}
+   [116].data ∈ {0; 1}
+   [117].data ∈ {0; 1}
+   [118].data ∈ {0; 1}
+   [119].data ∈ {0; 1}
+   [120].data ∈ {0; 1}
+   [121].data ∈ {0; 1}
+   [122].data ∈ {0; 1}
+   [123].data ∈ {0; 1}
+   [124].data ∈ {0; 1}
+   [125].data ∈ {0; 1}
+   [126].data ∈ {0; 1}
+   [127].data ∈ {0; 1}
+   // manysharedvars.c:29
+[eva:shared-memory:values] 
+  <main> reads 
+  s[0].data2 ∈ {0}
+   [1].data2 ∈ {0}
+   [2].data2 ∈ {0}
+   [3].data2 ∈ {0}
+   [4].data2 ∈ {0}
+   [5].data2 ∈ {0}
+   [6].data2 ∈ {0}
+   [7].data2 ∈ {0}
+   [8].data2 ∈ {0}
+   [9].data2 ∈ {0}
+   [10].data2 ∈ {0}
+   [11].data2 ∈ {0}
+   [12].data2 ∈ {0}
+   [13].data2 ∈ {0}
+   [14].data2 ∈ {0}
+   [15].data2 ∈ {0}
+   [16].data2 ∈ {0}
+   [17].data2 ∈ {0}
+   [18].data2 ∈ {0}
+   [19].data2 ∈ {0}
+   [20].data2 ∈ {0}
+   [21].data2 ∈ {0}
+   [22].data2 ∈ {0}
+   [23].data2 ∈ {0}
+   [24].data2 ∈ {0}
+   [25].data2 ∈ {0}
+   [26].data2 ∈ {0}
+   [27].data2 ∈ {0}
+   [28].data2 ∈ {0}
+   [29].data2 ∈ {0}
+   [30].data2 ∈ {0}
+   [31].data2 ∈ {0}
+   [32].data2 ∈ {0}
+   [33].data2 ∈ {0}
+   [34].data2 ∈ {0}
+   [35].data2 ∈ {0}
+   [36].data2 ∈ {0}
+   [37].data2 ∈ {0}
+   [38].data2 ∈ {0}
+   [39].data2 ∈ {0}
+   [40].data2 ∈ {0}
+   [41].data2 ∈ {0}
+   [42].data2 ∈ {0}
+   [43].data2 ∈ {0}
+   [44].data2 ∈ {0}
+   [45].data2 ∈ {0}
+   [46].data2 ∈ {0}
+   [47].data2 ∈ {0}
+   [48].data2 ∈ {0}
+   [49].data2 ∈ {0}
+   [50].data2 ∈ {0}
+   [51].data2 ∈ {0}
+   [52].data2 ∈ {0}
+   [53].data2 ∈ {0}
+   [54].data2 ∈ {0}
+   [55].data2 ∈ {0}
+   [56].data2 ∈ {0}
+   [57].data2 ∈ {0}
+   [58].data2 ∈ {0}
+   [59].data2 ∈ {0}
+   [60].data2 ∈ {0}
+   [61].data2 ∈ {0}
+   [62].data2 ∈ {0}
+   [63].data2 ∈ {0}
+   [64].data2 ∈ {0}
+   [65].data2 ∈ {0}
+   [66].data2 ∈ {0}
+   [67].data2 ∈ {0}
+   [68].data2 ∈ {0}
+   [69].data2 ∈ {0}
+   [70].data2 ∈ {0}
+   [71].data2 ∈ {0}
+   [72].data2 ∈ {0}
+   [73].data2 ∈ {0}
+   [74].data2 ∈ {0}
+   [75].data2 ∈ {0}
+   [76].data2 ∈ {0}
+   [77].data2 ∈ {0}
+   [78].data2 ∈ {0}
+   [79].data2 ∈ {0}
+   [80].data2 ∈ {0}
+   [81].data2 ∈ {0}
+   [82].data2 ∈ {0}
+   [83].data2 ∈ {0}
+   [84].data2 ∈ {0}
+   [85].data2 ∈ {0}
+   [86].data2 ∈ {0}
+   [87].data2 ∈ {0}
+   [88].data2 ∈ {0}
+   [89].data2 ∈ {0}
+   [90].data2 ∈ {0}
+   [91].data2 ∈ {0}
+   [92].data2 ∈ {0}
+   [93].data2 ∈ {0}
+   [94].data2 ∈ {0}
+   [95].data2 ∈ {0}
+   [96].data2 ∈ {0}
+   [97].data2 ∈ {0}
+   [98].data2 ∈ {0}
+   [99].data2 ∈ {0}
+   [100].data2 ∈ {0}
+   [101].data2 ∈ {0}
+   [102].data2 ∈ {0}
+   [103].data2 ∈ {0}
+   [104].data2 ∈ {0}
+   [105].data2 ∈ {0}
+   [106].data2 ∈ {0}
+   [107].data2 ∈ {0}
+   [108].data2 ∈ {0}
+   [109].data2 ∈ {0}
+   [110].data2 ∈ {0}
+   [111].data2 ∈ {0}
+   [112].data2 ∈ {0}
+   [113].data2 ∈ {0}
+   [114].data2 ∈ {0}
+   [115].data2 ∈ {0}
+   [116].data2 ∈ {0}
+   [117].data2 ∈ {0}
+   [118].data2 ∈ {0}
+   [119].data2 ∈ {0}
+   [120].data2 ∈ {0}
+   [121].data2 ∈ {0}
+   [122].data2 ∈ {0}
+   [123].data2 ∈ {0}
+   [124].data2 ∈ {0}
+   [125].data2 ∈ {0}
+   [126].data2 ∈ {0}
+   [127].data2 ∈ {0}
+   // manysharedvars.c:48
+[eva:shared-memory:values] 
+  jobs reads 
+  s[0].data2 ∈ {0; 3}
+   [1].data2 ∈ {0; 3}
+   [2].data2 ∈ {0; 3}
+   [3].data2 ∈ {0; 3}
+   [4].data2 ∈ {0; 3}
+   [5].data2 ∈ {0; 3}
+   [6].data2 ∈ {0; 3}
+   [7].data2 ∈ {0; 3}
+   [8].data2 ∈ {0; 3}
+   [9].data2 ∈ {0; 3}
+   [10].data2 ∈ {0; 3}
+   [11].data2 ∈ {0; 3}
+   [12].data2 ∈ {0; 3}
+   [13].data2 ∈ {0; 3}
+   [14].data2 ∈ {0; 3}
+   [15].data2 ∈ {0; 3}
+   [16].data2 ∈ {0; 3}
+   [17].data2 ∈ {0; 3}
+   [18].data2 ∈ {0; 3}
+   [19].data2 ∈ {0; 3}
+   [20].data2 ∈ {0; 3}
+   [21].data2 ∈ {0; 3}
+   [22].data2 ∈ {0; 3}
+   [23].data2 ∈ {0; 3}
+   [24].data2 ∈ {0; 3}
+   [25].data2 ∈ {0; 3}
+   [26].data2 ∈ {0; 3}
+   [27].data2 ∈ {0; 3}
+   [28].data2 ∈ {0; 3}
+   [29].data2 ∈ {0; 3}
+   [30].data2 ∈ {0; 3}
+   [31].data2 ∈ {0; 3}
+   [32].data2 ∈ {0; 3}
+   [33].data2 ∈ {0; 3}
+   [34].data2 ∈ {0; 3}
+   [35].data2 ∈ {0; 3}
+   [36].data2 ∈ {0; 3}
+   [37].data2 ∈ {0; 3}
+   [38].data2 ∈ {0; 3}
+   [39].data2 ∈ {0; 3}
+   [40].data2 ∈ {0; 3}
+   [41].data2 ∈ {0; 3}
+   [42].data2 ∈ {0; 3}
+   [43].data2 ∈ {0; 3}
+   [44].data2 ∈ {0; 3}
+   [45].data2 ∈ {0; 3}
+   [46].data2 ∈ {0; 3}
+   [47].data2 ∈ {0; 3}
+   [48].data2 ∈ {0; 3}
+   [49].data2 ∈ {0; 3}
+   [50].data2 ∈ {0; 3}
+   [51].data2 ∈ {0; 3}
+   [52].data2 ∈ {0; 3}
+   [53].data2 ∈ {0; 3}
+   [54].data2 ∈ {0; 3}
+   [55].data2 ∈ {0; 3}
+   [56].data2 ∈ {0; 3}
+   [57].data2 ∈ {0; 3}
+   [58].data2 ∈ {0; 3}
+   [59].data2 ∈ {0; 3}
+   [60].data2 ∈ {0; 3}
+   [61].data2 ∈ {0; 3}
+   [62].data2 ∈ {0; 3}
+   [63].data2 ∈ {0; 3}
+   [64].data2 ∈ {0; 3}
+   [65].data2 ∈ {0; 3}
+   [66].data2 ∈ {0; 3}
+   [67].data2 ∈ {0; 3}
+   [68].data2 ∈ {0; 3}
+   [69].data2 ∈ {0; 3}
+   [70].data2 ∈ {0; 3}
+   [71].data2 ∈ {0; 3}
+   [72].data2 ∈ {0; 3}
+   [73].data2 ∈ {0; 3}
+   [74].data2 ∈ {0; 3}
+   [75].data2 ∈ {0; 3}
+   [76].data2 ∈ {0; 3}
+   [77].data2 ∈ {0; 3}
+   [78].data2 ∈ {0; 3}
+   [79].data2 ∈ {0; 3}
+   [80].data2 ∈ {0; 3}
+   [81].data2 ∈ {0; 3}
+   [82].data2 ∈ {0; 3}
+   [83].data2 ∈ {0; 3}
+   [84].data2 ∈ {0; 3}
+   [85].data2 ∈ {0; 3}
+   [86].data2 ∈ {0; 3}
+   [87].data2 ∈ {0; 3}
+   [88].data2 ∈ {0; 3}
+   [89].data2 ∈ {0; 3}
+   [90].data2 ∈ {0; 3}
+   [91].data2 ∈ {0; 3}
+   [92].data2 ∈ {0; 3}
+   [93].data2 ∈ {0; 3}
+   [94].data2 ∈ {0; 3}
+   [95].data2 ∈ {0; 3}
+   [96].data2 ∈ {0; 3}
+   [97].data2 ∈ {0; 3}
+   [98].data2 ∈ {0; 3}
+   [99].data2 ∈ {0; 3}
+   [100].data2 ∈ {0; 3}
+   [101].data2 ∈ {0; 3}
+   [102].data2 ∈ {0; 3}
+   [103].data2 ∈ {0; 3}
+   [104].data2 ∈ {0; 3}
+   [105].data2 ∈ {0; 3}
+   [106].data2 ∈ {0; 3}
+   [107].data2 ∈ {0; 3}
+   [108].data2 ∈ {0; 3}
+   [109].data2 ∈ {0; 3}
+   [110].data2 ∈ {0; 3}
+   [111].data2 ∈ {0; 3}
+   [112].data2 ∈ {0; 3}
+   [113].data2 ∈ {0; 3}
+   [114].data2 ∈ {0; 3}
+   [115].data2 ∈ {0; 3}
+   [116].data2 ∈ {0; 3}
+   [117].data2 ∈ {0; 3}
+   [118].data2 ∈ {0; 3}
+   [119].data2 ∈ {0; 3}
+   [120].data2 ∈ {0; 3}
+   [121].data2 ∈ {0; 3}
+   [122].data2 ∈ {0; 3}
+   [123].data2 ∈ {0; 3}
+   [124].data2 ∈ {0; 3}
+   [125].data2 ∈ {0; 3}
+   [126].data2 ∈ {0; 3}
+   [127].data2 ∈ {0; 3}
+   // manysharedvars.c:30
+[eva:shared-memory:values] 
+  jobs writes 
+  s[0].data ∈ {0; 1}
+   [1].data ∈ {0; 1}
+   [2].data ∈ {0; 1}
+   [3].data ∈ {0; 1}
+   [4].data ∈ {0; 1}
+   [5].data ∈ {0; 1}
+   [6].data ∈ {0; 1}
+   [7].data ∈ {0; 1}
+   [8].data ∈ {0; 1}
+   [9].data ∈ {0; 1}
+   [10].data ∈ {0; 1}
+   [11].data ∈ {0; 1}
+   [12].data ∈ {0; 1}
+   [13].data ∈ {0; 1}
+   [14].data ∈ {0; 1}
+   [15].data ∈ {0; 1}
+   [16].data ∈ {0; 1}
+   [17].data ∈ {0; 1}
+   [18].data ∈ {0; 1}
+   [19].data ∈ {0; 1}
+   [20].data ∈ {0; 1}
+   [21].data ∈ {0; 1}
+   [22].data ∈ {0; 1}
+   [23].data ∈ {0; 1}
+   [24].data ∈ {0; 1}
+   [25].data ∈ {0; 1}
+   [26].data ∈ {0; 1}
+   [27].data ∈ {0; 1}
+   [28].data ∈ {0; 1}
+   [29].data ∈ {0; 1}
+   [30].data ∈ {0; 1}
+   [31].data ∈ {0; 1}
+   [32].data ∈ {0; 1}
+   [33].data ∈ {0; 1}
+   [34].data ∈ {0; 1}
+   [35].data ∈ {0; 1}
+   [36].data ∈ {0; 1}
+   [37].data ∈ {0; 1}
+   [38].data ∈ {0; 1}
+   [39].data ∈ {0; 1}
+   [40].data ∈ {0; 1}
+   [41].data ∈ {0; 1}
+   [42].data ∈ {0; 1}
+   [43].data ∈ {0; 1}
+   [44].data ∈ {0; 1}
+   [45].data ∈ {0; 1}
+   [46].data ∈ {0; 1}
+   [47].data ∈ {0; 1}
+   [48].data ∈ {0; 1}
+   [49].data ∈ {0; 1}
+   [50].data ∈ {0; 1}
+   [51].data ∈ {0; 1}
+   [52].data ∈ {0; 1}
+   [53].data ∈ {0; 1}
+   [54].data ∈ {0; 1}
+   [55].data ∈ {0; 1}
+   [56].data ∈ {0; 1}
+   [57].data ∈ {0; 1}
+   [58].data ∈ {0; 1}
+   [59].data ∈ {0; 1}
+   [60].data ∈ {0; 1}
+   [61].data ∈ {0; 1}
+   [62].data ∈ {0; 1}
+   [63].data ∈ {0; 1}
+   [64].data ∈ {0; 1}
+   [65].data ∈ {0; 1}
+   [66].data ∈ {0; 1}
+   [67].data ∈ {0; 1}
+   [68].data ∈ {0; 1}
+   [69].data ∈ {0; 1}
+   [70].data ∈ {0; 1}
+   [71].data ∈ {0; 1}
+   [72].data ∈ {0; 1}
+   [73].data ∈ {0; 1}
+   [74].data ∈ {0; 1}
+   [75].data ∈ {0; 1}
+   [76].data ∈ {0; 1}
+   [77].data ∈ {0; 1}
+   [78].data ∈ {0; 1}
+   [79].data ∈ {0; 1}
+   [80].data ∈ {0; 1}
+   [81].data ∈ {0; 1}
+   [82].data ∈ {0; 1}
+   [83].data ∈ {0; 1}
+   [84].data ∈ {0; 1}
+   [85].data ∈ {0; 1}
+   [86].data ∈ {0; 1}
+   [87].data ∈ {0; 1}
+   [88].data ∈ {0; 1}
+   [89].data ∈ {0; 1}
+   [90].data ∈ {0; 1}
+   [91].data ∈ {0; 1}
+   [92].data ∈ {0; 1}
+   [93].data ∈ {0; 1}
+   [94].data ∈ {0; 1}
+   [95].data ∈ {0; 1}
+   [96].data ∈ {0; 1}
+   [97].data ∈ {0; 1}
+   [98].data ∈ {0; 1}
+   [99].data ∈ {0; 1}
+   [100].data ∈ {0; 1}
+   [101].data ∈ {0; 1}
+   [102].data ∈ {0; 1}
+   [103].data ∈ {0; 1}
+   [104].data ∈ {0; 1}
+   [105].data ∈ {0; 1}
+   [106].data ∈ {0; 1}
+   [107].data ∈ {0; 1}
+   [108].data ∈ {0; 1}
+   [109].data ∈ {0; 1}
+   [110].data ∈ {0; 1}
+   [111].data ∈ {0; 1}
+   [112].data ∈ {0; 1}
+   [113].data ∈ {0; 1}
+   [114].data ∈ {0; 1}
+   [115].data ∈ {0; 1}
+   [116].data ∈ {0; 1}
+   [117].data ∈ {0; 1}
+   [118].data ∈ {0; 1}
+   [119].data ∈ {0; 1}
+   [120].data ∈ {0; 1}
+   [121].data ∈ {0; 1}
+   [122].data ∈ {0; 1}
+   [123].data ∈ {0; 1}
+   [124].data ∈ {0; 1}
+   [125].data ∈ {0; 1}
+   [126].data ∈ {0; 1}
+   [127].data ∈ {0; 1}
+   // manysharedvars.c:29
+[eva:shared-memory:values] 
+  jobs writes 
+  s[0].data2 ∈ {0; 3}
+   [1].data2 ∈ {0; 3}
+   [2].data2 ∈ {0; 3}
+   [3].data2 ∈ {0; 3}
+   [4].data2 ∈ {0; 3}
+   [5].data2 ∈ {0; 3}
+   [6].data2 ∈ {0; 3}
+   [7].data2 ∈ {0; 3}
+   [8].data2 ∈ {0; 3}
+   [9].data2 ∈ {0; 3}
+   [10].data2 ∈ {0; 3}
+   [11].data2 ∈ {0; 3}
+   [12].data2 ∈ {0; 3}
+   [13].data2 ∈ {0; 3}
+   [14].data2 ∈ {0; 3}
+   [15].data2 ∈ {0; 3}
+   [16].data2 ∈ {0; 3}
+   [17].data2 ∈ {0; 3}
+   [18].data2 ∈ {0; 3}
+   [19].data2 ∈ {0; 3}
+   [20].data2 ∈ {0; 3}
+   [21].data2 ∈ {0; 3}
+   [22].data2 ∈ {0; 3}
+   [23].data2 ∈ {0; 3}
+   [24].data2 ∈ {0; 3}
+   [25].data2 ∈ {0; 3}
+   [26].data2 ∈ {0; 3}
+   [27].data2 ∈ {0; 3}
+   [28].data2 ∈ {0; 3}
+   [29].data2 ∈ {0; 3}
+   [30].data2 ∈ {0; 3}
+   [31].data2 ∈ {0; 3}
+   [32].data2 ∈ {0; 3}
+   [33].data2 ∈ {0; 3}
+   [34].data2 ∈ {0; 3}
+   [35].data2 ∈ {0; 3}
+   [36].data2 ∈ {0; 3}
+   [37].data2 ∈ {0; 3}
+   [38].data2 ∈ {0; 3}
+   [39].data2 ∈ {0; 3}
+   [40].data2 ∈ {0; 3}
+   [41].data2 ∈ {0; 3}
+   [42].data2 ∈ {0; 3}
+   [43].data2 ∈ {0; 3}
+   [44].data2 ∈ {0; 3}
+   [45].data2 ∈ {0; 3}
+   [46].data2 ∈ {0; 3}
+   [47].data2 ∈ {0; 3}
+   [48].data2 ∈ {0; 3}
+   [49].data2 ∈ {0; 3}
+   [50].data2 ∈ {0; 3}
+   [51].data2 ∈ {0; 3}
+   [52].data2 ∈ {0; 3}
+   [53].data2 ∈ {0; 3}
+   [54].data2 ∈ {0; 3}
+   [55].data2 ∈ {0; 3}
+   [56].data2 ∈ {0; 3}
+   [57].data2 ∈ {0; 3}
+   [58].data2 ∈ {0; 3}
+   [59].data2 ∈ {0; 3}
+   [60].data2 ∈ {0; 3}
+   [61].data2 ∈ {0; 3}
+   [62].data2 ∈ {0; 3}
+   [63].data2 ∈ {0; 3}
+   [64].data2 ∈ {0; 3}
+   [65].data2 ∈ {0; 3}
+   [66].data2 ∈ {0; 3}
+   [67].data2 ∈ {0; 3}
+   [68].data2 ∈ {0; 3}
+   [69].data2 ∈ {0; 3}
+   [70].data2 ∈ {0; 3}
+   [71].data2 ∈ {0; 3}
+   [72].data2 ∈ {0; 3}
+   [73].data2 ∈ {0; 3}
+   [74].data2 ∈ {0; 3}
+   [75].data2 ∈ {0; 3}
+   [76].data2 ∈ {0; 3}
+   [77].data2 ∈ {0; 3}
+   [78].data2 ∈ {0; 3}
+   [79].data2 ∈ {0; 3}
+   [80].data2 ∈ {0; 3}
+   [81].data2 ∈ {0; 3}
+   [82].data2 ∈ {0; 3}
+   [83].data2 ∈ {0; 3}
+   [84].data2 ∈ {0; 3}
+   [85].data2 ∈ {0; 3}
+   [86].data2 ∈ {0; 3}
+   [87].data2 ∈ {0; 3}
+   [88].data2 ∈ {0; 3}
+   [89].data2 ∈ {0; 3}
+   [90].data2 ∈ {0; 3}
+   [91].data2 ∈ {0; 3}
+   [92].data2 ∈ {0; 3}
+   [93].data2 ∈ {0; 3}
+   [94].data2 ∈ {0; 3}
+   [95].data2 ∈ {0; 3}
+   [96].data2 ∈ {0; 3}
+   [97].data2 ∈ {0; 3}
+   [98].data2 ∈ {0; 3}
+   [99].data2 ∈ {0; 3}
+   [100].data2 ∈ {0; 3}
+   [101].data2 ∈ {0; 3}
+   [102].data2 ∈ {0; 3}
+   [103].data2 ∈ {0; 3}
+   [104].data2 ∈ {0; 3}
+   [105].data2 ∈ {0; 3}
+   [106].data2 ∈ {0; 3}
+   [107].data2 ∈ {0; 3}
+   [108].data2 ∈ {0; 3}
+   [109].data2 ∈ {0; 3}
+   [110].data2 ∈ {0; 3}
+   [111].data2 ∈ {0; 3}
+   [112].data2 ∈ {0; 3}
+   [113].data2 ∈ {0; 3}
+   [114].data2 ∈ {0; 3}
+   [115].data2 ∈ {0; 3}
+   [116].data2 ∈ {0; 3}
+   [117].data2 ∈ {0; 3}
+   [118].data2 ∈ {0; 3}
+   [119].data2 ∈ {0; 3}
+   [120].data2 ∈ {0; 3}
+   [121].data2 ∈ {0; 3}
+   [122].data2 ∈ {0; 3}
+   [123].data2 ∈ {0; 3}
+   [124].data2 ∈ {0; 3}
+   [125].data2 ∈ {0; 3}
+   [126].data2 ∈ {0; 3}
+   [127].data2 ∈ {0; 3}
+   // manysharedvars.c:30
+[eva:shared-memory:iteration] 
+  Concurrent precise var accesses have changed: before
+    \nothing
+  vs.
+    s[0..127]
+[eva:shared-memory:values] 
+  Write summary for jobs (updated):
+  s[0].data ∈ {0; 1}
+   [0].data2 ∈ {0; 3}
+   [1].data ∈ {0; 1}
+   [1].data2 ∈ {0; 3}
+   [2].data ∈ {0; 1}
+   [2].data2 ∈ {0; 3}
+   [3].data ∈ {0; 1}
+   [3].data2 ∈ {0; 3}
+   [4].data ∈ {0; 1}
+   [4].data2 ∈ {0; 3}
+   [5].data ∈ {0; 1}
+   [5].data2 ∈ {0; 3}
+   [6].data ∈ {0; 1}
+   [6].data2 ∈ {0; 3}
+   [7].data ∈ {0; 1}
+   [7].data2 ∈ {0; 3}
+   [8].data ∈ {0; 1}
+   [8].data2 ∈ {0; 3}
+   [9].data ∈ {0; 1}
+   [9].data2 ∈ {0; 3}
+   [10].data ∈ {0; 1}
+   [10].data2 ∈ {0; 3}
+   [11].data ∈ {0; 1}
+   [11].data2 ∈ {0; 3}
+   [12].data ∈ {0; 1}
+   [12].data2 ∈ {0; 3}
+   [13].data ∈ {0; 1}
+   [13].data2 ∈ {0; 3}
+   [14].data ∈ {0; 1}
+   [14].data2 ∈ {0; 3}
+   [15].data ∈ {0; 1}
+   [15].data2 ∈ {0; 3}
+   [16].data ∈ {0; 1}
+   [16].data2 ∈ {0; 3}
+   [17].data ∈ {0; 1}
+   [17].data2 ∈ {0; 3}
+   [18].data ∈ {0; 1}
+   [18].data2 ∈ {0; 3}
+   [19].data ∈ {0; 1}
+   [19].data2 ∈ {0; 3}
+   [20].data ∈ {0; 1}
+   [20].data2 ∈ {0; 3}
+   [21].data ∈ {0; 1}
+   [21].data2 ∈ {0; 3}
+   [22].data ∈ {0; 1}
+   [22].data2 ∈ {0; 3}
+   [23].data ∈ {0; 1}
+   [23].data2 ∈ {0; 3}
+   [24].data ∈ {0; 1}
+   [24].data2 ∈ {0; 3}
+   [25].data ∈ {0; 1}
+   [25].data2 ∈ {0; 3}
+   [26].data ∈ {0; 1}
+   [26].data2 ∈ {0; 3}
+   [27].data ∈ {0; 1}
+   [27].data2 ∈ {0; 3}
+   [28].data ∈ {0; 1}
+   [28].data2 ∈ {0; 3}
+   [29].data ∈ {0; 1}
+   [29].data2 ∈ {0; 3}
+   [30].data ∈ {0; 1}
+   [30].data2 ∈ {0; 3}
+   [31].data ∈ {0; 1}
+   [31].data2 ∈ {0; 3}
+   [32].data ∈ {0; 1}
+   [32].data2 ∈ {0; 3}
+   [33].data ∈ {0; 1}
+   [33].data2 ∈ {0; 3}
+   [34].data ∈ {0; 1}
+   [34].data2 ∈ {0; 3}
+   [35].data ∈ {0; 1}
+   [35].data2 ∈ {0; 3}
+   [36].data ∈ {0; 1}
+   [36].data2 ∈ {0; 3}
+   [37].data ∈ {0; 1}
+   [37].data2 ∈ {0; 3}
+   [38].data ∈ {0; 1}
+   [38].data2 ∈ {0; 3}
+   [39].data ∈ {0; 1}
+   [39].data2 ∈ {0; 3}
+   [40].data ∈ {0; 1}
+   [40].data2 ∈ {0; 3}
+   [41].data ∈ {0; 1}
+   [41].data2 ∈ {0; 3}
+   [42].data ∈ {0; 1}
+   [42].data2 ∈ {0; 3}
+   [43].data ∈ {0; 1}
+   [43].data2 ∈ {0; 3}
+   [44].data ∈ {0; 1}
+   [44].data2 ∈ {0; 3}
+   [45].data ∈ {0; 1}
+   [45].data2 ∈ {0; 3}
+   [46].data ∈ {0; 1}
+   [46].data2 ∈ {0; 3}
+   [47].data ∈ {0; 1}
+   [47].data2 ∈ {0; 3}
+   [48].data ∈ {0; 1}
+   [48].data2 ∈ {0; 3}
+   [49].data ∈ {0; 1}
+   [49].data2 ∈ {0; 3}
+   [50].data ∈ {0; 1}
+   [50].data2 ∈ {0; 3}
+   [51].data ∈ {0; 1}
+   [51].data2 ∈ {0; 3}
+   [52].data ∈ {0; 1}
+   [52].data2 ∈ {0; 3}
+   [53].data ∈ {0; 1}
+   [53].data2 ∈ {0; 3}
+   [54].data ∈ {0; 1}
+   [54].data2 ∈ {0; 3}
+   [55].data ∈ {0; 1}
+   [55].data2 ∈ {0; 3}
+   [56].data ∈ {0; 1}
+   [56].data2 ∈ {0; 3}
+   [57].data ∈ {0; 1}
+   [57].data2 ∈ {0; 3}
+   [58].data ∈ {0; 1}
+   [58].data2 ∈ {0; 3}
+   [59].data ∈ {0; 1}
+   [59].data2 ∈ {0; 3}
+   [60].data ∈ {0; 1}
+   [60].data2 ∈ {0; 3}
+   [61].data ∈ {0; 1}
+   [61].data2 ∈ {0; 3}
+   [62].data ∈ {0; 1}
+   [62].data2 ∈ {0; 3}
+   [63].data ∈ {0; 1}
+   [63].data2 ∈ {0; 3}
+   [64].data ∈ {0; 1}
+   [64].data2 ∈ {0; 3}
+   [65].data ∈ {0; 1}
+   [65].data2 ∈ {0; 3}
+   [66].data ∈ {0; 1}
+   [66].data2 ∈ {0; 3}
+   [67].data ∈ {0; 1}
+   [67].data2 ∈ {0; 3}
+   [68].data ∈ {0; 1}
+   [68].data2 ∈ {0; 3}
+   [69].data ∈ {0; 1}
+   [69].data2 ∈ {0; 3}
+   [70].data ∈ {0; 1}
+   [70].data2 ∈ {0; 3}
+   [71].data ∈ {0; 1}
+   [71].data2 ∈ {0; 3}
+   [72].data ∈ {0; 1}
+   [72].data2 ∈ {0; 3}
+   [73].data ∈ {0; 1}
+   [73].data2 ∈ {0; 3}
+   [74].data ∈ {0; 1}
+   [74].data2 ∈ {0; 3}
+   [75].data ∈ {0; 1}
+   [75].data2 ∈ {0; 3}
+   [76].data ∈ {0; 1}
+   [76].data2 ∈ {0; 3}
+   [77].data ∈ {0; 1}
+   [77].data2 ∈ {0; 3}
+   [78].data ∈ {0; 1}
+   [78].data2 ∈ {0; 3}
+   [79].data ∈ {0; 1}
+   [79].data2 ∈ {0; 3}
+   [80].data ∈ {0; 1}
+   [80].data2 ∈ {0; 3}
+   [81].data ∈ {0; 1}
+   [81].data2 ∈ {0; 3}
+   [82].data ∈ {0; 1}
+   [82].data2 ∈ {0; 3}
+   [83].data ∈ {0; 1}
+   [83].data2 ∈ {0; 3}
+   [84].data ∈ {0; 1}
+   [84].data2 ∈ {0; 3}
+   [85].data ∈ {0; 1}
+   [85].data2 ∈ {0; 3}
+   [86].data ∈ {0; 1}
+   [86].data2 ∈ {0; 3}
+   [87].data ∈ {0; 1}
+   [87].data2 ∈ {0; 3}
+   [88].data ∈ {0; 1}
+   [88].data2 ∈ {0; 3}
+   [89].data ∈ {0; 1}
+   [89].data2 ∈ {0; 3}
+   [90].data ∈ {0; 1}
+   [90].data2 ∈ {0; 3}
+   [91].data ∈ {0; 1}
+   [91].data2 ∈ {0; 3}
+   [92].data ∈ {0; 1}
+   [92].data2 ∈ {0; 3}
+   [93].data ∈ {0; 1}
+   [93].data2 ∈ {0; 3}
+   [94].data ∈ {0; 1}
+   [94].data2 ∈ {0; 3}
+   [95].data ∈ {0; 1}
+   [95].data2 ∈ {0; 3}
+   [96].data ∈ {0; 1}
+   [96].data2 ∈ {0; 3}
+   [97].data ∈ {0; 1}
+   [97].data2 ∈ {0; 3}
+   [98].data ∈ {0; 1}
+   [98].data2 ∈ {0; 3}
+   [99].data ∈ {0; 1}
+   [99].data2 ∈ {0; 3}
+   [100].data ∈ {0; 1}
+   [100].data2 ∈ {0; 3}
+   [101].data ∈ {0; 1}
+   [101].data2 ∈ {0; 3}
+   [102].data ∈ {0; 1}
+   [102].data2 ∈ {0; 3}
+   [103].data ∈ {0; 1}
+   [103].data2 ∈ {0; 3}
+   [104].data ∈ {0; 1}
+   [104].data2 ∈ {0; 3}
+   [105].data ∈ {0; 1}
+   [105].data2 ∈ {0; 3}
+   [106].data ∈ {0; 1}
+   [106].data2 ∈ {0; 3}
+   [107].data ∈ {0; 1}
+   [107].data2 ∈ {0; 3}
+   [108].data ∈ {0; 1}
+   [108].data2 ∈ {0; 3}
+   [109].data ∈ {0; 1}
+   [109].data2 ∈ {0; 3}
+   [110].data ∈ {0; 1}
+   [110].data2 ∈ {0; 3}
+   [111].data ∈ {0; 1}
+   [111].data2 ∈ {0; 3}
+   [112].data ∈ {0; 1}
+   [112].data2 ∈ {0; 3}
+   [113].data ∈ {0; 1}
+   [113].data2 ∈ {0; 3}
+   [114].data ∈ {0; 1}
+   [114].data2 ∈ {0; 3}
+   [115].data ∈ {0; 1}
+   [115].data2 ∈ {0; 3}
+   [116].data ∈ {0; 1}
+   [116].data2 ∈ {0; 3}
+   [117].data ∈ {0; 1}
+   [117].data2 ∈ {0; 3}
+   [118].data ∈ {0; 1}
+   [118].data2 ∈ {0; 3}
+   [119].data ∈ {0; 1}
+   [119].data2 ∈ {0; 3}
+   [120].data ∈ {0; 1}
+   [120].data2 ∈ {0; 3}
+   [121].data ∈ {0; 1}
+   [121].data2 ∈ {0; 3}
+   [122].data ∈ {0; 1}
+   [122].data2 ∈ {0; 3}
+   [123].data ∈ {0; 1}
+   [123].data2 ∈ {0; 3}
+   [124].data ∈ {0; 1}
+   [124].data2 ∈ {0; 3}
+   [125].data ∈ {0; 1}
+   [125].data2 ∈ {0; 3}
+   [126].data ∈ {0; 1}
+   [126].data2 ∈ {0; 3}
+   [127].data ∈ {0; 1}
+   [127].data2 ∈ {0; 3}
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 3 (shared vars values
+    changed and interferences changed).
+[eva:debug:interferences] manysharedvars.c:47: Debug: 
+  inject threads interferences at this point
+[eva:debug:interferences] manysharedvars.c:48: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    s{[0].data; [1].data; [2].data; [3].data; [4].data; [5].data; [6].data;
+      [7].data; [8].data; [9].data; [10].data; [11].data; [12].data; [13].data;
+      [14].data; [15].data; [16].data; [17].data; [18].data; [19].data;
+      [20].data; [21].data; [22].data; [23].data; [24].data; [25].data;
+      [26].data; [27].data; [28].data; [29].data; [30].data; [31].data;
+      [32].data; [33].data; [34].data; [35].data; [36].data; [37].data;
+      [38].data; [39].data; [40].data; [41].data; [42].data; [43].data;
+      [44].data; [45].data; [46].data; [47].data; [48].data; [49].data;
+      [50].data; [51].data; [52].data; [53].data; [54].data; [55].data;
+      [56].data; [57].data; [58].data; [59].data; [60].data; [61].data;
+      [62].data; [63].data; [64].data; [65].data; [66].data; [67].data;
+      [68].data; [69].data; [70].data; [71].data; [72].data; [73].data;
+      [74].data; [75].data; [76].data; [77].data; [78].data; [79].data;
+      [80].data; [81].data; [82].data; [83].data; [84].data; [85].data;
+      [86].data; [87].data; [88].data; [89].data; [90].data; [91].data;
+      [92].data; [93].data; [94].data; [95].data; [96].data; [97].data;
+      [98].data; [99].data; [100].data; [101].data; [102].data; [103].data;
+      [104].data; [105].data; [106].data; [107].data; [108].data; [109].data;
+      [110].data; [111].data; [112].data; [113].data; [114].data; [115].data;
+      [116].data; [117].data; [118].data; [119].data; [120].data; [121].data;
+      [122].data; [123].data; [124].data; [125].data; [126].data; [127].data}:
+      read by <main> at manysharedvars.c:47 <- main
+    s{[0].data2; [1].data2; [2].data2; [3].data2; [4].data2; [5].data2;
+      [6].data2; [7].data2; [8].data2; [9].data2; [10].data2; [11].data2;
+      [12].data2; [13].data2; [14].data2; [15].data2; [16].data2; [17].data2;
+      [18].data2; [19].data2; [20].data2; [21].data2; [22].data2; [23].data2;
+      [24].data2; [25].data2; [26].data2; [27].data2; [28].data2; [29].data2;
+      [30].data2; [31].data2; [32].data2; [33].data2; [34].data2; [35].data2;
+      [36].data2; [37].data2; [38].data2; [39].data2; [40].data2; [41].data2;
+      [42].data2; [43].data2; [44].data2; [45].data2; [46].data2; [47].data2;
+      [48].data2; [49].data2; [50].data2; [51].data2; [52].data2; [53].data2;
+      [54].data2; [55].data2; [56].data2; [57].data2; [58].data2; [59].data2;
+      [60].data2; [61].data2; [62].data2; [63].data2; [64].data2; [65].data2;
+      [66].data2; [67].data2; [68].data2; [69].data2; [70].data2; [71].data2;
+      [72].data2; [73].data2; [74].data2; [75].data2; [76].data2; [77].data2;
+      [78].data2; [79].data2; [80].data2; [81].data2; [82].data2; [83].data2;
+      [84].data2; [85].data2; [86].data2; [87].data2; [88].data2; [89].data2;
+      [90].data2; [91].data2; [92].data2; [93].data2; [94].data2; [95].data2;
+      [96].data2; [97].data2; [98].data2; [99].data2; [100].data2; [101].data2;
+      [102].data2; [103].data2; [104].data2; [105].data2; [106].data2;
+      [107].data2; [108].data2; [109].data2; [110].data2; [111].data2;
+      [112].data2; [113].data2; [114].data2; [115].data2; [116].data2;
+      [117].data2; [118].data2; [119].data2; [120].data2; [121].data2;
+      [122].data2; [123].data2; [124].data2; [125].data2; [126].data2;
+      [127].data2}: read by <main> at manysharedvars.c:48 <- main
+    lock:
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: manysharedvars.c:46 <- main
+      read by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: manysharedvars.c:49 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {s}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:values] 
+  <main> reads 
+  s[0].data ∈ {0; 1}
+   [1].data ∈ {0; 1}
+   [2].data ∈ {0; 1}
+   [3].data ∈ {0; 1}
+   [4].data ∈ {0; 1}
+   [5].data ∈ {0; 1}
+   [6].data ∈ {0; 1}
+   [7].data ∈ {0; 1}
+   [8].data ∈ {0; 1}
+   [9].data ∈ {0; 1}
+   [10].data ∈ {0; 1}
+   [11].data ∈ {0; 1}
+   [12].data ∈ {0; 1}
+   [13].data ∈ {0; 1}
+   [14].data ∈ {0; 1}
+   [15].data ∈ {0; 1}
+   [16].data ∈ {0; 1}
+   [17].data ∈ {0; 1}
+   [18].data ∈ {0; 1}
+   [19].data ∈ {0; 1}
+   [20].data ∈ {0; 1}
+   [21].data ∈ {0; 1}
+   [22].data ∈ {0; 1}
+   [23].data ∈ {0; 1}
+   [24].data ∈ {0; 1}
+   [25].data ∈ {0; 1}
+   [26].data ∈ {0; 1}
+   [27].data ∈ {0; 1}
+   [28].data ∈ {0; 1}
+   [29].data ∈ {0; 1}
+   [30].data ∈ {0; 1}
+   [31].data ∈ {0; 1}
+   [32].data ∈ {0; 1}
+   [33].data ∈ {0; 1}
+   [34].data ∈ {0; 1}
+   [35].data ∈ {0; 1}
+   [36].data ∈ {0; 1}
+   [37].data ∈ {0; 1}
+   [38].data ∈ {0; 1}
+   [39].data ∈ {0; 1}
+   [40].data ∈ {0; 1}
+   [41].data ∈ {0; 1}
+   [42].data ∈ {0; 1}
+   [43].data ∈ {0; 1}
+   [44].data ∈ {0; 1}
+   [45].data ∈ {0; 1}
+   [46].data ∈ {0; 1}
+   [47].data ∈ {0; 1}
+   [48].data ∈ {0; 1}
+   [49].data ∈ {0; 1}
+   [50].data ∈ {0; 1}
+   [51].data ∈ {0; 1}
+   [52].data ∈ {0; 1}
+   [53].data ∈ {0; 1}
+   [54].data ∈ {0; 1}
+   [55].data ∈ {0; 1}
+   [56].data ∈ {0; 1}
+   [57].data ∈ {0; 1}
+   [58].data ∈ {0; 1}
+   [59].data ∈ {0; 1}
+   [60].data ∈ {0; 1}
+   [61].data ∈ {0; 1}
+   [62].data ∈ {0; 1}
+   [63].data ∈ {0; 1}
+   [64].data ∈ {0; 1}
+   [65].data ∈ {0; 1}
+   [66].data ∈ {0; 1}
+   [67].data ∈ {0; 1}
+   [68].data ∈ {0; 1}
+   [69].data ∈ {0; 1}
+   [70].data ∈ {0; 1}
+   [71].data ∈ {0; 1}
+   [72].data ∈ {0; 1}
+   [73].data ∈ {0; 1}
+   [74].data ∈ {0; 1}
+   [75].data ∈ {0; 1}
+   [76].data ∈ {0; 1}
+   [77].data ∈ {0; 1}
+   [78].data ∈ {0; 1}
+   [79].data ∈ {0; 1}
+   [80].data ∈ {0; 1}
+   [81].data ∈ {0; 1}
+   [82].data ∈ {0; 1}
+   [83].data ∈ {0; 1}
+   [84].data ∈ {0; 1}
+   [85].data ∈ {0; 1}
+   [86].data ∈ {0; 1}
+   [87].data ∈ {0; 1}
+   [88].data ∈ {0; 1}
+   [89].data ∈ {0; 1}
+   [90].data ∈ {0; 1}
+   [91].data ∈ {0; 1}
+   [92].data ∈ {0; 1}
+   [93].data ∈ {0; 1}
+   [94].data ∈ {0; 1}
+   [95].data ∈ {0; 1}
+   [96].data ∈ {0; 1}
+   [97].data ∈ {0; 1}
+   [98].data ∈ {0; 1}
+   [99].data ∈ {0; 1}
+   [100].data ∈ {0; 1}
+   [101].data ∈ {0; 1}
+   [102].data ∈ {0; 1}
+   [103].data ∈ {0; 1}
+   [104].data ∈ {0; 1}
+   [105].data ∈ {0; 1}
+   [106].data ∈ {0; 1}
+   [107].data ∈ {0; 1}
+   [108].data ∈ {0; 1}
+   [109].data ∈ {0; 1}
+   [110].data ∈ {0; 1}
+   [111].data ∈ {0; 1}
+   [112].data ∈ {0; 1}
+   [113].data ∈ {0; 1}
+   [114].data ∈ {0; 1}
+   [115].data ∈ {0; 1}
+   [116].data ∈ {0; 1}
+   [117].data ∈ {0; 1}
+   [118].data ∈ {0; 1}
+   [119].data ∈ {0; 1}
+   [120].data ∈ {0; 1}
+   [121].data ∈ {0; 1}
+   [122].data ∈ {0; 1}
+   [123].data ∈ {0; 1}
+   [124].data ∈ {0; 1}
+   [125].data ∈ {0; 1}
+   [126].data ∈ {0; 1}
+   [127].data ∈ {0; 1}
+   // manysharedvars.c:47
+[eva:shared-memory:values] 
+  <main> reads 
+  s[0].data2 ∈ {0; 3}
+   [1].data2 ∈ {0; 3}
+   [2].data2 ∈ {0; 3}
+   [3].data2 ∈ {0; 3}
+   [4].data2 ∈ {0; 3}
+   [5].data2 ∈ {0; 3}
+   [6].data2 ∈ {0; 3}
+   [7].data2 ∈ {0; 3}
+   [8].data2 ∈ {0; 3}
+   [9].data2 ∈ {0; 3}
+   [10].data2 ∈ {0; 3}
+   [11].data2 ∈ {0; 3}
+   [12].data2 ∈ {0; 3}
+   [13].data2 ∈ {0; 3}
+   [14].data2 ∈ {0; 3}
+   [15].data2 ∈ {0; 3}
+   [16].data2 ∈ {0; 3}
+   [17].data2 ∈ {0; 3}
+   [18].data2 ∈ {0; 3}
+   [19].data2 ∈ {0; 3}
+   [20].data2 ∈ {0; 3}
+   [21].data2 ∈ {0; 3}
+   [22].data2 ∈ {0; 3}
+   [23].data2 ∈ {0; 3}
+   [24].data2 ∈ {0; 3}
+   [25].data2 ∈ {0; 3}
+   [26].data2 ∈ {0; 3}
+   [27].data2 ∈ {0; 3}
+   [28].data2 ∈ {0; 3}
+   [29].data2 ∈ {0; 3}
+   [30].data2 ∈ {0; 3}
+   [31].data2 ∈ {0; 3}
+   [32].data2 ∈ {0; 3}
+   [33].data2 ∈ {0; 3}
+   [34].data2 ∈ {0; 3}
+   [35].data2 ∈ {0; 3}
+   [36].data2 ∈ {0; 3}
+   [37].data2 ∈ {0; 3}
+   [38].data2 ∈ {0; 3}
+   [39].data2 ∈ {0; 3}
+   [40].data2 ∈ {0; 3}
+   [41].data2 ∈ {0; 3}
+   [42].data2 ∈ {0; 3}
+   [43].data2 ∈ {0; 3}
+   [44].data2 ∈ {0; 3}
+   [45].data2 ∈ {0; 3}
+   [46].data2 ∈ {0; 3}
+   [47].data2 ∈ {0; 3}
+   [48].data2 ∈ {0; 3}
+   [49].data2 ∈ {0; 3}
+   [50].data2 ∈ {0; 3}
+   [51].data2 ∈ {0; 3}
+   [52].data2 ∈ {0; 3}
+   [53].data2 ∈ {0; 3}
+   [54].data2 ∈ {0; 3}
+   [55].data2 ∈ {0; 3}
+   [56].data2 ∈ {0; 3}
+   [57].data2 ∈ {0; 3}
+   [58].data2 ∈ {0; 3}
+   [59].data2 ∈ {0; 3}
+   [60].data2 ∈ {0; 3}
+   [61].data2 ∈ {0; 3}
+   [62].data2 ∈ {0; 3}
+   [63].data2 ∈ {0; 3}
+   [64].data2 ∈ {0; 3}
+   [65].data2 ∈ {0; 3}
+   [66].data2 ∈ {0; 3}
+   [67].data2 ∈ {0; 3}
+   [68].data2 ∈ {0; 3}
+   [69].data2 ∈ {0; 3}
+   [70].data2 ∈ {0; 3}
+   [71].data2 ∈ {0; 3}
+   [72].data2 ∈ {0; 3}
+   [73].data2 ∈ {0; 3}
+   [74].data2 ∈ {0; 3}
+   [75].data2 ∈ {0; 3}
+   [76].data2 ∈ {0; 3}
+   [77].data2 ∈ {0; 3}
+   [78].data2 ∈ {0; 3}
+   [79].data2 ∈ {0; 3}
+   [80].data2 ∈ {0; 3}
+   [81].data2 ∈ {0; 3}
+   [82].data2 ∈ {0; 3}
+   [83].data2 ∈ {0; 3}
+   [84].data2 ∈ {0; 3}
+   [85].data2 ∈ {0; 3}
+   [86].data2 ∈ {0; 3}
+   [87].data2 ∈ {0; 3}
+   [88].data2 ∈ {0; 3}
+   [89].data2 ∈ {0; 3}
+   [90].data2 ∈ {0; 3}
+   [91].data2 ∈ {0; 3}
+   [92].data2 ∈ {0; 3}
+   [93].data2 ∈ {0; 3}
+   [94].data2 ∈ {0; 3}
+   [95].data2 ∈ {0; 3}
+   [96].data2 ∈ {0; 3}
+   [97].data2 ∈ {0; 3}
+   [98].data2 ∈ {0; 3}
+   [99].data2 ∈ {0; 3}
+   [100].data2 ∈ {0; 3}
+   [101].data2 ∈ {0; 3}
+   [102].data2 ∈ {0; 3}
+   [103].data2 ∈ {0; 3}
+   [104].data2 ∈ {0; 3}
+   [105].data2 ∈ {0; 3}
+   [106].data2 ∈ {0; 3}
+   [107].data2 ∈ {0; 3}
+   [108].data2 ∈ {0; 3}
+   [109].data2 ∈ {0; 3}
+   [110].data2 ∈ {0; 3}
+   [111].data2 ∈ {0; 3}
+   [112].data2 ∈ {0; 3}
+   [113].data2 ∈ {0; 3}
+   [114].data2 ∈ {0; 3}
+   [115].data2 ∈ {0; 3}
+   [116].data2 ∈ {0; 3}
+   [117].data2 ∈ {0; 3}
+   [118].data2 ∈ {0; 3}
+   [119].data2 ∈ {0; 3}
+   [120].data2 ∈ {0; 3}
+   [121].data2 ∈ {0; 3}
+   [122].data2 ∈ {0; 3}
+   [123].data2 ∈ {0; 3}
+   [124].data2 ∈ {0; 3}
+   [125].data2 ∈ {0; 3}
+   [126].data2 ∈ {0; 3}
+   [127].data2 ∈ {0; 3}
+   // manysharedvars.c:48
+[eva:shared-memory:values] 
+  Write summary for jobs:
+  s[0].data ∈ {0; 1}
+   [0].data2 ∈ {0; 3}
+   [1].data ∈ {0; 1}
+   [1].data2 ∈ {0; 3}
+   [2].data ∈ {0; 1}
+   [2].data2 ∈ {0; 3}
+   [3].data ∈ {0; 1}
+   [3].data2 ∈ {0; 3}
+   [4].data ∈ {0; 1}
+   [4].data2 ∈ {0; 3}
+   [5].data ∈ {0; 1}
+   [5].data2 ∈ {0; 3}
+   [6].data ∈ {0; 1}
+   [6].data2 ∈ {0; 3}
+   [7].data ∈ {0; 1}
+   [7].data2 ∈ {0; 3}
+   [8].data ∈ {0; 1}
+   [8].data2 ∈ {0; 3}
+   [9].data ∈ {0; 1}
+   [9].data2 ∈ {0; 3}
+   [10].data ∈ {0; 1}
+   [10].data2 ∈ {0; 3}
+   [11].data ∈ {0; 1}
+   [11].data2 ∈ {0; 3}
+   [12].data ∈ {0; 1}
+   [12].data2 ∈ {0; 3}
+   [13].data ∈ {0; 1}
+   [13].data2 ∈ {0; 3}
+   [14].data ∈ {0; 1}
+   [14].data2 ∈ {0; 3}
+   [15].data ∈ {0; 1}
+   [15].data2 ∈ {0; 3}
+   [16].data ∈ {0; 1}
+   [16].data2 ∈ {0; 3}
+   [17].data ∈ {0; 1}
+   [17].data2 ∈ {0; 3}
+   [18].data ∈ {0; 1}
+   [18].data2 ∈ {0; 3}
+   [19].data ∈ {0; 1}
+   [19].data2 ∈ {0; 3}
+   [20].data ∈ {0; 1}
+   [20].data2 ∈ {0; 3}
+   [21].data ∈ {0; 1}
+   [21].data2 ∈ {0; 3}
+   [22].data ∈ {0; 1}
+   [22].data2 ∈ {0; 3}
+   [23].data ∈ {0; 1}
+   [23].data2 ∈ {0; 3}
+   [24].data ∈ {0; 1}
+   [24].data2 ∈ {0; 3}
+   [25].data ∈ {0; 1}
+   [25].data2 ∈ {0; 3}
+   [26].data ∈ {0; 1}
+   [26].data2 ∈ {0; 3}
+   [27].data ∈ {0; 1}
+   [27].data2 ∈ {0; 3}
+   [28].data ∈ {0; 1}
+   [28].data2 ∈ {0; 3}
+   [29].data ∈ {0; 1}
+   [29].data2 ∈ {0; 3}
+   [30].data ∈ {0; 1}
+   [30].data2 ∈ {0; 3}
+   [31].data ∈ {0; 1}
+   [31].data2 ∈ {0; 3}
+   [32].data ∈ {0; 1}
+   [32].data2 ∈ {0; 3}
+   [33].data ∈ {0; 1}
+   [33].data2 ∈ {0; 3}
+   [34].data ∈ {0; 1}
+   [34].data2 ∈ {0; 3}
+   [35].data ∈ {0; 1}
+   [35].data2 ∈ {0; 3}
+   [36].data ∈ {0; 1}
+   [36].data2 ∈ {0; 3}
+   [37].data ∈ {0; 1}
+   [37].data2 ∈ {0; 3}
+   [38].data ∈ {0; 1}
+   [38].data2 ∈ {0; 3}
+   [39].data ∈ {0; 1}
+   [39].data2 ∈ {0; 3}
+   [40].data ∈ {0; 1}
+   [40].data2 ∈ {0; 3}
+   [41].data ∈ {0; 1}
+   [41].data2 ∈ {0; 3}
+   [42].data ∈ {0; 1}
+   [42].data2 ∈ {0; 3}
+   [43].data ∈ {0; 1}
+   [43].data2 ∈ {0; 3}
+   [44].data ∈ {0; 1}
+   [44].data2 ∈ {0; 3}
+   [45].data ∈ {0; 1}
+   [45].data2 ∈ {0; 3}
+   [46].data ∈ {0; 1}
+   [46].data2 ∈ {0; 3}
+   [47].data ∈ {0; 1}
+   [47].data2 ∈ {0; 3}
+   [48].data ∈ {0; 1}
+   [48].data2 ∈ {0; 3}
+   [49].data ∈ {0; 1}
+   [49].data2 ∈ {0; 3}
+   [50].data ∈ {0; 1}
+   [50].data2 ∈ {0; 3}
+   [51].data ∈ {0; 1}
+   [51].data2 ∈ {0; 3}
+   [52].data ∈ {0; 1}
+   [52].data2 ∈ {0; 3}
+   [53].data ∈ {0; 1}
+   [53].data2 ∈ {0; 3}
+   [54].data ∈ {0; 1}
+   [54].data2 ∈ {0; 3}
+   [55].data ∈ {0; 1}
+   [55].data2 ∈ {0; 3}
+   [56].data ∈ {0; 1}
+   [56].data2 ∈ {0; 3}
+   [57].data ∈ {0; 1}
+   [57].data2 ∈ {0; 3}
+   [58].data ∈ {0; 1}
+   [58].data2 ∈ {0; 3}
+   [59].data ∈ {0; 1}
+   [59].data2 ∈ {0; 3}
+   [60].data ∈ {0; 1}
+   [60].data2 ∈ {0; 3}
+   [61].data ∈ {0; 1}
+   [61].data2 ∈ {0; 3}
+   [62].data ∈ {0; 1}
+   [62].data2 ∈ {0; 3}
+   [63].data ∈ {0; 1}
+   [63].data2 ∈ {0; 3}
+   [64].data ∈ {0; 1}
+   [64].data2 ∈ {0; 3}
+   [65].data ∈ {0; 1}
+   [65].data2 ∈ {0; 3}
+   [66].data ∈ {0; 1}
+   [66].data2 ∈ {0; 3}
+   [67].data ∈ {0; 1}
+   [67].data2 ∈ {0; 3}
+   [68].data ∈ {0; 1}
+   [68].data2 ∈ {0; 3}
+   [69].data ∈ {0; 1}
+   [69].data2 ∈ {0; 3}
+   [70].data ∈ {0; 1}
+   [70].data2 ∈ {0; 3}
+   [71].data ∈ {0; 1}
+   [71].data2 ∈ {0; 3}
+   [72].data ∈ {0; 1}
+   [72].data2 ∈ {0; 3}
+   [73].data ∈ {0; 1}
+   [73].data2 ∈ {0; 3}
+   [74].data ∈ {0; 1}
+   [74].data2 ∈ {0; 3}
+   [75].data ∈ {0; 1}
+   [75].data2 ∈ {0; 3}
+   [76].data ∈ {0; 1}
+   [76].data2 ∈ {0; 3}
+   [77].data ∈ {0; 1}
+   [77].data2 ∈ {0; 3}
+   [78].data ∈ {0; 1}
+   [78].data2 ∈ {0; 3}
+   [79].data ∈ {0; 1}
+   [79].data2 ∈ {0; 3}
+   [80].data ∈ {0; 1}
+   [80].data2 ∈ {0; 3}
+   [81].data ∈ {0; 1}
+   [81].data2 ∈ {0; 3}
+   [82].data ∈ {0; 1}
+   [82].data2 ∈ {0; 3}
+   [83].data ∈ {0; 1}
+   [83].data2 ∈ {0; 3}
+   [84].data ∈ {0; 1}
+   [84].data2 ∈ {0; 3}
+   [85].data ∈ {0; 1}
+   [85].data2 ∈ {0; 3}
+   [86].data ∈ {0; 1}
+   [86].data2 ∈ {0; 3}
+   [87].data ∈ {0; 1}
+   [87].data2 ∈ {0; 3}
+   [88].data ∈ {0; 1}
+   [88].data2 ∈ {0; 3}
+   [89].data ∈ {0; 1}
+   [89].data2 ∈ {0; 3}
+   [90].data ∈ {0; 1}
+   [90].data2 ∈ {0; 3}
+   [91].data ∈ {0; 1}
+   [91].data2 ∈ {0; 3}
+   [92].data ∈ {0; 1}
+   [92].data2 ∈ {0; 3}
+   [93].data ∈ {0; 1}
+   [93].data2 ∈ {0; 3}
+   [94].data ∈ {0; 1}
+   [94].data2 ∈ {0; 3}
+   [95].data ∈ {0; 1}
+   [95].data2 ∈ {0; 3}
+   [96].data ∈ {0; 1}
+   [96].data2 ∈ {0; 3}
+   [97].data ∈ {0; 1}
+   [97].data2 ∈ {0; 3}
+   [98].data ∈ {0; 1}
+   [98].data2 ∈ {0; 3}
+   [99].data ∈ {0; 1}
+   [99].data2 ∈ {0; 3}
+   [100].data ∈ {0; 1}
+   [100].data2 ∈ {0; 3}
+   [101].data ∈ {0; 1}
+   [101].data2 ∈ {0; 3}
+   [102].data ∈ {0; 1}
+   [102].data2 ∈ {0; 3}
+   [103].data ∈ {0; 1}
+   [103].data2 ∈ {0; 3}
+   [104].data ∈ {0; 1}
+   [104].data2 ∈ {0; 3}
+   [105].data ∈ {0; 1}
+   [105].data2 ∈ {0; 3}
+   [106].data ∈ {0; 1}
+   [106].data2 ∈ {0; 3}
+   [107].data ∈ {0; 1}
+   [107].data2 ∈ {0; 3}
+   [108].data ∈ {0; 1}
+   [108].data2 ∈ {0; 3}
+   [109].data ∈ {0; 1}
+   [109].data2 ∈ {0; 3}
+   [110].data ∈ {0; 1}
+   [110].data2 ∈ {0; 3}
+   [111].data ∈ {0; 1}
+   [111].data2 ∈ {0; 3}
+   [112].data ∈ {0; 1}
+   [112].data2 ∈ {0; 3}
+   [113].data ∈ {0; 1}
+   [113].data2 ∈ {0; 3}
+   [114].data ∈ {0; 1}
+   [114].data2 ∈ {0; 3}
+   [115].data ∈ {0; 1}
+   [115].data2 ∈ {0; 3}
+   [116].data ∈ {0; 1}
+   [116].data2 ∈ {0; 3}
+   [117].data ∈ {0; 1}
+   [117].data2 ∈ {0; 3}
+   [118].data ∈ {0; 1}
+   [118].data2 ∈ {0; 3}
+   [119].data ∈ {0; 1}
+   [119].data2 ∈ {0; 3}
+   [120].data ∈ {0; 1}
+   [120].data2 ∈ {0; 3}
+   [121].data ∈ {0; 1}
+   [121].data2 ∈ {0; 3}
+   [122].data ∈ {0; 1}
+   [122].data2 ∈ {0; 3}
+   [123].data ∈ {0; 1}
+   [123].data2 ∈ {0; 3}
+   [124].data ∈ {0; 1}
+   [124].data2 ∈ {0; 3}
+   [125].data ∈ {0; 1}
+   [125].data2 ∈ {0; 3}
+   [126].data ∈ {0; 1}
+   [126].data2 ∈ {0; 3}
+   [127].data ∈ {0; 1}
+   [127].data2 ∈ {0; 3}
+[eva:thread-fixpoint] Analysis performed in 3 iterations
+[eva:shared-memory:zone] Shared memory: s[0..127]
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    s[0..127]  protected by lock
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    s{[0].data2; [1].data2; [2].data2; [3].data2; [4].data2; [5].data2;
+      [6].data2; [7].data2; [8].data2; [9].data2; [10].data2; [11].data2;
+      [12].data2; [13].data2; [14].data2; [15].data2; [16].data2; [17].data2;
+      [18].data2; [19].data2; [20].data2; [21].data2; [22].data2; [23].data2;
+      [24].data2; [25].data2; [26].data2; [27].data2; [28].data2; [29].data2;
+      [30].data2; [31].data2; [32].data2; [33].data2; [34].data2; [35].data2;
+      [36].data2; [37].data2; [38].data2; [39].data2; [40].data2; [41].data2;
+      [42].data2; [43].data2; [44].data2; [45].data2; [46].data2; [47].data2;
+      [48].data2; [49].data2; [50].data2; [51].data2; [52].data2; [53].data2;
+      [54].data2; [55].data2; [56].data2; [57].data2; [58].data2; [59].data2;
+      [60].data2; [61].data2; [62].data2; [63].data2; [64].data2; [65].data2;
+      [66].data2; [67].data2; [68].data2; [69].data2; [70].data2; [71].data2;
+      [72].data2; [73].data2; [74].data2; [75].data2; [76].data2; [77].data2;
+      [78].data2; [79].data2; [80].data2; [81].data2; [82].data2; [83].data2;
+      [84].data2; [85].data2; [86].data2; [87].data2; [88].data2; [89].data2;
+      [90].data2; [91].data2; [92].data2; [93].data2; [94].data2; [95].data2;
+      [96].data2; [97].data2; [98].data2; [99].data2; [100].data2; [101].data2;
+      [102].data2; [103].data2; [104].data2; [105].data2; [106].data2;
+      [107].data2; [108].data2; [109].data2; [110].data2; [111].data2;
+      [112].data2; [113].data2; [114].data2; [115].data2; [116].data2;
+      [117].data2; [118].data2; [119].data2; [120].data2; [121].data2;
+      [122].data2; [123].data2; [124].data2; [125].data2; [126].data2;
+      [127].data2}:
+      Read by <main>, Write by jobs: protected by lock
+    s{[0].data; [1].data; [2].data; [3].data; [4].data; [5].data; [6].data;
+      [7].data; [8].data; [9].data; [10].data; [11].data; [12].data; [13].data;
+      [14].data; [15].data; [16].data; [17].data; [18].data; [19].data;
+      [20].data; [21].data; [22].data; [23].data; [24].data; [25].data;
+      [26].data; [27].data; [28].data; [29].data; [30].data; [31].data;
+      [32].data; [33].data; [34].data; [35].data; [36].data; [37].data;
+      [38].data; [39].data; [40].data; [41].data; [42].data; [43].data;
+      [44].data; [45].data; [46].data; [47].data; [48].data; [49].data;
+      [50].data; [51].data; [52].data; [53].data; [54].data; [55].data;
+      [56].data; [57].data; [58].data; [59].data; [60].data; [61].data;
+      [62].data; [63].data; [64].data; [65].data; [66].data; [67].data;
+      [68].data; [69].data; [70].data; [71].data; [72].data; [73].data;
+      [74].data; [75].data; [76].data; [77].data; [78].data; [79].data;
+      [80].data; [81].data; [82].data; [83].data; [84].data; [85].data;
+      [86].data; [87].data; [88].data; [89].data; [90].data; [91].data;
+      [92].data; [93].data; [94].data; [95].data; [96].data; [97].data;
+      [98].data; [99].data; [100].data; [101].data; [102].data; [103].data;
+      [104].data; [105].data; [106].data; [107].data; [108].data; [109].data;
+      [110].data; [111].data; [112].data; [113].data; [114].data; [115].data;
+      [116].data; [117].data; [118].data; [119].data; [120].data; [121].data;
+      [122].data; [123].data; [124].data; [125].data; [126].data; [127].data}:
+      Read by <main>, Write by jobs: protected by lock
+[eva:data-races] 
+  Possible read/write data races:
+    none

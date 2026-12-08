@@ -1,0 +1,110 @@
+[kernel] Parsing shift_neg.c (with preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  rand ∈ [--..--]
+[eva:progress] 
+  computing for function Frama_C_interval <- main.
+  Called from shift_neg.c:17.
+[eva] using specification for function Frama_C_interval
+[eva:progress] shift_neg.c:17: 
+  function Frama_C_interval: precondition 'order' got status valid.
+[eva:progress] Done for function Frama_C_interval
+[eva:progress] 
+  computing for function Frama_C_interval <- main.
+  Called from shift_neg.c:21.
+[eva:progress] shift_neg.c:21: 
+  function Frama_C_interval: precondition 'order' got status valid.
+[eva:progress] Done for function Frama_C_interval
+[eva:alarm] shift_neg.c:22: Warning: 
+  invalid LHS operand for left shift. assert 0 ≤ x;
+[eva:show] shift_neg.c:23: Frama_C_show_each_left_shift: [0..12], [0..48],0%4
+[eva:progress] 
+  computing for function Frama_C_interval <- main.
+  Called from shift_neg.c:24.
+[eva:progress] shift_neg.c:24: 
+  function Frama_C_interval: precondition 'order' got status valid.
+[eva:progress] Done for function Frama_C_interval
+[eva:show] shift_neg.c:26: 
+  Frama_C_show_each_right_shift: [-8..12], {-2; -1; 0; 1; 2; 3}
+[eva:alarm] shift_neg.c:29: Warning: 
+  invalid LHS operand for left shift. assert 0 ≤ (int)(-44);
+[eva:show] shift_neg.c:36: Frama_C_show_each_neg_right_shift: {-1}, {-6}
+[eva:show] shift_neg.c:39: 
+  Frama_C_show_each: {-3}, {{ ">>" }}, {2}, {{ "=" }}, {-1}
+[eva:show] shift_neg.c:40: 
+  Frama_C_show_each: {-63}, {{ ">>" }}, {2}, {{ "=" }}, {-16}
+[eva:show] shift_neg.c:41: 
+  Frama_C_show_each: {-64}, {{ ">>" }}, {2}, {{ "=" }}, {-16}
+[eva:show] shift_neg.c:42: 
+  Frama_C_show_each: {-65}, {{ ">>" }}, {2}, {{ "=" }}, {-17}
+[eva:progress] 
+  computing for function Frama_C_interval <- main.
+  Called from shift_neg.c:44.
+[eva:progress] shift_neg.c:44: 
+  function Frama_C_interval: precondition 'order' got status valid.
+[eva:progress] Done for function Frama_C_interval
+[eva:show] shift_neg.c:45: 
+  Frama_C_show_each: [-65..-3], {{ ">>" }}, {2}, {{ "=" }}, [-17..-1]
+[eva:progress] 
+  computing for function Frama_C_interval <- main.
+  Called from shift_neg.c:47.
+[eva:progress] shift_neg.c:47: 
+  function Frama_C_interval: precondition 'order' got status valid.
+[eva:progress] Done for function Frama_C_interval
+[eva:show] shift_neg.c:48: 
+  Frama_C_show_each: {-3}, {{ ">>" }}, [2..10], {{ "=" }}, {-1}
+[eva:show] shift_neg.c:49: 
+  Frama_C_show_each: {-63}, {{ ">>" }}, [2..10], {{ "=" }}, [-16..-1]
+[eva:show] shift_neg.c:50: 
+  Frama_C_show_each: {-64}, {{ ">>" }}, [2..10], {{ "=" }}, [-16..-1]
+[eva:show] shift_neg.c:51: 
+  Frama_C_show_each: {-65}, {{ ">>" }}, [2..10], {{ "=" }}, [-17..-1]
+[eva:show] shift_neg.c:53: 
+  Frama_C_show_each: [-65..-3], {{ ">>" }}, [2..10], {{ "=" }}, [-17..-1]
+[eva:progress] 
+  computing for function Frama_C_interval <- main.
+  Called from shift_neg.c:55.
+[eva:progress] shift_neg.c:55: 
+  function Frama_C_interval: precondition 'order' got status valid.
+[eva:progress] Done for function Frama_C_interval
+[eva:show] shift_neg.c:56: 
+  Frama_C_show_each: [-65..3], {{ ">>" }}, [2..10], {{ "=" }}, [-17..0]
+[eva:progress] 
+  computing for function Frama_C_interval <- main.
+  Called from shift_neg.c:58.
+[eva:progress] shift_neg.c:58: 
+  function Frama_C_interval: precondition 'order' got status valid.
+[eva:progress] Done for function Frama_C_interval
+[eva:show] shift_neg.c:59: 
+  Frama_C_show_each: [-65..-3], {{ ">>" }}, [-2..10], {{ "=" }}, [-65..-1]
+[eva:show] shift_neg.c:61: 
+  Frama_C_show_each: [-65..3], {{ ">>" }}, [-2..10], {{ "=" }}, [-65..3]
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] shift_neg.c:29: assertion 'Eva,shift' got final status invalid.
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function main:
+  Frama_C_entropy_source ∈ [--..--]
+  x ∈ [-65..-3]
+  y ∈ [2..10]
+  r ∈ {-2; -1; 0; 1; 2; 3}
+  xz ∈ [-65..3]
+  yz ∈ [-2..10]
+[from] Computing for function main
+[from] Computing for function Frama_C_interval <-main
+[from] Done for function Frama_C_interval
+[from] Done for function main
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function Frama_C_interval:
+  Frama_C_entropy_source FROM Frama_C_entropy_source (and SELF)
+  \result FROM Frama_C_entropy_source; min; max
+[from] Function main:
+  Frama_C_entropy_source FROM Frama_C_entropy_source (and SELF)
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function main:
+    Frama_C_entropy_source; x; y; r; k; i; j; xz; yz
+[inout] Inputs for function main:
+    Frama_C_entropy_source; rand

@@ -1,0 +1,16 @@
+[kernel] Parsing error_end_decl.i (no preprocessing)
+[kernel] error_end_decl.i:7: User Error: 
+  syntax error:
+  Location: "error_end_decl.i", lines 7-12
+  5     
+  6     /*@ assigns *p \from \nothing; */
+  
+  7     void f(char *p)
+  8     
+  9     /*@
+  10      assigns \result \from \nothing;
+  11      ensures \result == 0;
+  12    */
+  
+  13    char g(char *p);
+[kernel] Frama-C aborted: invalid user input.

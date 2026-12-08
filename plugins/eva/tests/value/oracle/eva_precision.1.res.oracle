@@ -1,0 +1,43 @@
+[kernel] Parsing eva_precision.i (no preprocessing)
+[eva:precision-settings] 
+  Option -eva-precision 3 detected, automatic configuration of the analysis:
+    option -eva-min-loop-unroll set to 0 (default value).
+    option -eva-auto-loop-unroll set to 64.
+    option -eva-widening-delay set to 2.
+    option -eva-partition-path set to 0 (default value).
+    option -eva-slevel set to 35.
+    option -eva-ilevel set to 24.
+    option -eva-plevel set to 70.
+    option -eva-subdivide-non-linear set to 60.
+    option -eva-remove-redundant-alarms set to true (default value).
+    option -eva-domains set to 'cvalue,equality,gauges,symbolic-locations'.
+    option -eva-split-return set to '' (default value).
+    option -eva-equality-through-calls set to 'none'.
+    option -eva-octagon-through-calls set to false (default value).
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  nondet ∈ [--..--]
+[eva:loop-unroll:auto] eva_precision.i:23: Automatic loop unrolling.
+[eva:show] eva_precision.i:33: Frama_C_show_each_42: {42}
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function main:
+  t[0..63] ∈ [0..99]
+  index ∈ [0..63]
+  r ∈ [0..99]
+  k ∈ [0..162]
+  diff ∈ [-99..162]
+[from] Computing for function main
+[from] Done for function main
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function main:
+  NO EFFECTS
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function main:
+    t[0..63]; i; index; r; k; diff
+[inout] Inputs for function main:
+    nondet

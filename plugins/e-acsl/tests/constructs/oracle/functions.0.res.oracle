@@ -1,0 +1,90 @@
+[e-acsl] beginning translation.
+[e-acsl] functions.c:144: Warning: 
+  E-ACSL construct `function application' is not yet supported.
+  Ignoring annotation.
+[e-acsl] functions.c:143: Warning: 
+  E-ACSL construct `function application' is not yet supported.
+  Ignoring annotation.
+[e-acsl] functions.c:126: Warning: 
+  E-ACSL construct `function application' is not yet supported.
+  Ignoring annotation.
+[e-acsl] functions.c:151: Warning: 
+  no assigns clause generated for function f6 because pointers as arguments is not yet supported
+[e-acsl] functions.c:156: Warning: 
+  E-ACSL construct `predicate with labels' is not yet supported.
+  Ignoring annotation.
+[e-acsl] functions.c:157: Warning: 
+  E-ACSL construct `logic functions with labels' is not yet supported.
+  Ignoring annotation.
+[e-acsl] translation done in project "e-acsl".
+[eva:alarm] functions.c:123: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] functions.c:127: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] functions.c:128: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] functions.c:143: Warning: assertion got status unknown.
+[eva:alarm] functions.c:149: Warning: 
+  non-finite double value. assert \is_finite(__gen_e_acsl_div_2);
+[eva:alarm] functions.c:149: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status invalid.
+[eva:alarm] functions.c:149: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] functions.c:150: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] functions.c:45: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status invalid.
+[eva:alarm] functions.c:151: Warning: 
+  non-finite double value. assert \is_finite(__gen_e_acsl__12);
+[eva:alarm] functions.c:151: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] functions.c:152: Warning: assertion got status unknown.
+[eva:alarm] functions.c:54: Warning: 
+  assertion 'E_ACSL,division by zero' got status unknown.
+[eva:alarm] functions.c:154: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] functions.c:156: Warning: assertion got status unknown.
+[eva:alarm] functions.c:157: Warning: assertion got status unknown.
+[eva:alarm] functions.c:162: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] functions.c:166: Warning: assertion got status unknown.
+[eva:alarm] functions.c:167: Warning: assertion got status unknown.
+[eva:alarm] functions.c:168: Warning: assertion got status unknown.
+[eva] functions.c:81: Warning: 
+  Using specification of function __gen_e_acsl_Issue105
+  for recursive calls of depth 10. Analysis of function __gen_e_acsl_Issue105
+  is thus incomplete and its soundness relies on the written specification.
+[eva] functions.c:82: Warning: 
+  Using specification of function __gen_e_acsl_Issue105
+  for recursive calls of depth 10. Analysis of function __gen_e_acsl_Issue105
+  is thus incomplete and its soundness relies on the written specification.
+[eva:alarm] functions.c:169: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] functions.c:169: Warning: assertion got status unknown.
+[eva:alarm] functions.c:170: Warning: assertion got status unknown.
+[eva:alarm] functions.c:173: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] functions.c:173: Warning: assertion got status unknown.
+[eva:alarm] functions.c:174: Warning: assertion got status unknown.
+[eva:alarm] functions.c:175: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] functions.c:175: Warning: assertion got status unknown.
+[eva:alarm] functions.c:176: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] functions.c:176: Warning: assertion got status unknown.
+[eva:alarm] functions.c:102: Warning: 
+  assertion 'E_ACSL,division by zero' got status unknown.
+[eva:alarm] functions.c:177: Warning: assertion got status unknown.
+[eva:alarm] functions.c:178: Warning: assertion got status unknown.
+[eva:alarm] functions.c:179: Warning: assertion got status unknown.
+[eva:alarm] functions.c:180: Warning: assertion got status unknown.
+[eva] functions.c:117: Warning: 
+  Using specification of function __gen_e_acsl_rf6
+  for recursive calls of depth 10. Analysis of function __gen_e_acsl_rf6
+  is thus incomplete and its soundness relies on the written specification.
+[eva:alarm] functions.c:181: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] functions.c:181: Warning: assertion got status unknown.
+[eva:alarm] functions.c:183: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] functions.c:183: Warning: assertion got status unknown.

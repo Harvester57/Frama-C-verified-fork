@@ -1,0 +1,57 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing late_start.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[eva:thread] late_start.c:32: New thread: job1, fun f1, parent <main>, args {0}
+[eva:thread] late_start.c:33: New thread: job2, fun f2, parent <main>, args {0}
+[eva:thread] Start thread job2
+[eva:global-accesses] Globals accessed by thread:
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] Thread job1 has been created but not started. Skipping.
+[eva:thread-fixpoint] 
+  Analyzing thread job2 starting at f2, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f2 for thread job2
+[eva:thread] late_start.c:27: Start thread job1
+[eva:global-accesses] 
+  Globals accessed by thread:
+    job1: read by job2 at late_start.c:27 <- f2
+[eva:debug:interferences] Debug: 
+  Interferences from thread job2
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread job1 starting at f1, iteration 2 (thread initial memory
+    state changed).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f1 for thread job1
+[eva:global-accesses] Globals accessed by thread:
+[eva:debug:interferences] Debug: 
+  Interferences from thread job1
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] Analysis performed in 2 iterations
+[eva:shared-memory:zone] Shared memory: \nothing
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    none
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    none
+[eva:data-races] 
+  Possible read/write data races:
+    none

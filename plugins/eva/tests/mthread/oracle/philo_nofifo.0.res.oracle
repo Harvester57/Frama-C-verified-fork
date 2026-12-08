@@ -1,0 +1,221 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing philo_nofifo.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[eva:mutex] philo_nofifo.c:31: Initializing mutex locks[0]
+[eva:mutex] philo_nofifo.c:31: Initializing mutex locks[1]
+[eva:mutex] philo_nofifo.c:31: Initializing mutex locks[2]
+[eva:mutex] philo_nofifo.c:31: Initializing mutex locks[3]
+[eva:mutex] philo_nofifo.c:31: Initializing mutex locks[4]
+[eva:thread] philo_nofifo.c:37: 
+  New thread: jobs[0], fun job, parent <main>, args {0}
+[eva:thread] philo_nofifo.c:37: Start thread jobs[0]
+[eva:thread] philo_nofifo.c:37: 
+  New thread: jobs[1], fun job, parent <main>, args {1}
+[eva:thread] philo_nofifo.c:37: Start thread jobs[1]
+[eva:thread] philo_nofifo.c:37: 
+  New thread: jobs[2], fun job, parent <main>, args {2}
+[eva:thread] philo_nofifo.c:37: Start thread jobs[2]
+[eva:thread] philo_nofifo.c:37: 
+  New thread: jobs[3], fun job, parent <main>, args {3}
+[eva:thread] philo_nofifo.c:37: Start thread jobs[3]
+[eva:thread] philo_nofifo.c:37: 
+  New thread: jobs[4], fun job, parent <main>, args {4}
+[eva:thread] philo_nofifo.c:37: Start thread jobs[4]
+[eva:global-accesses] 
+  Globals accessed by thread:
+    jobs[0..4]:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: philo_nofifo.c:37 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[0] starting at job, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of job for thread jobs[0]
+[eva:mutex] philo_nofifo.c:12: Lock locks[4]
+[eva:mutex] philo_nofifo.c:13: Lock locks[1]
+[eva:mutex] philo_nofifo.c:14: Release locks[1]
+[eva:mutex] philo_nofifo.c:15: Release locks[4]
+[eva:global-accesses] 
+  Globals accessed by thread:
+    locks[1]:
+      read by jobs[0] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: philo_nofifo.c:13 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+      read by jobs[0] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: philo_nofifo.c:14 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+    locks[4]:
+      read by jobs[0] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: philo_nofifo.c:12 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+      read by jobs[0] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: philo_nofifo.c:15 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[0]
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[1] starting at job, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of job for thread jobs[1]
+[eva:mutex] philo_nofifo.c:12: Lock locks[0]
+[eva:mutex] philo_nofifo.c:13: Lock locks[2]
+[eva:mutex] philo_nofifo.c:14: Release locks[2]
+[eva:mutex] philo_nofifo.c:15: Release locks[0]
+[eva:global-accesses] 
+  Globals accessed by thread:
+    locks[0]:
+      read by jobs[1] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: philo_nofifo.c:12 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+      read by jobs[1] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: philo_nofifo.c:15 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+    locks[2]:
+      read by jobs[1] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: philo_nofifo.c:13 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+      read by jobs[1] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: philo_nofifo.c:14 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[1]
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[2] starting at job, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of job for thread jobs[2]
+[eva:mutex] philo_nofifo.c:12: Lock locks[1]
+[eva:mutex] philo_nofifo.c:13: Lock locks[3]
+[eva:mutex] philo_nofifo.c:14: Release locks[3]
+[eva:mutex] philo_nofifo.c:15: Release locks[1]
+[eva:global-accesses] 
+  Globals accessed by thread:
+    locks[1]:
+      read by jobs[2] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: philo_nofifo.c:12 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+      read by jobs[2] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: philo_nofifo.c:15 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+    locks[3]:
+      read by jobs[2] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: philo_nofifo.c:13 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+      read by jobs[2] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: philo_nofifo.c:14 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[2]
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[3] starting at job, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of job for thread jobs[3]
+[eva:mutex] philo_nofifo.c:12: Lock locks[2]
+[eva:mutex] philo_nofifo.c:13: Lock locks[4]
+[eva:mutex] philo_nofifo.c:14: Release locks[4]
+[eva:mutex] philo_nofifo.c:15: Release locks[2]
+[eva:global-accesses] 
+  Globals accessed by thread:
+    locks[2]:
+      read by jobs[3] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: philo_nofifo.c:12 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+      read by jobs[3] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: philo_nofifo.c:15 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+    locks[4]:
+      read by jobs[3] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: philo_nofifo.c:13 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+      read by jobs[3] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: philo_nofifo.c:14 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[3]
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs[4] starting at job, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of job for thread jobs[4]
+[eva:mutex] philo_nofifo.c:12: Lock locks[3]
+[eva:mutex] philo_nofifo.c:13: Lock locks[0]
+[eva:mutex] philo_nofifo.c:14: Release locks[0]
+[eva:mutex] philo_nofifo.c:15: Release locks[3]
+[eva:global-accesses] 
+  Globals accessed by thread:
+    locks[0]:
+      read by jobs[4] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: philo_nofifo.c:13 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+      read by jobs[4] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: philo_nofifo.c:14 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+    locks[3]:
+      read by jobs[4] at FRAMAC_SHARE/eva/mthread_pthread.c:46 <-
+        pthread_mutex_lock :: philo_nofifo.c:12 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+      read by jobs[4] at FRAMAC_SHARE/eva/mthread_pthread.c:56 <-
+        pthread_mutex_unlock :: philo_nofifo.c:15 <-
+        aux :: philo_nofifo.c:24 <-
+        job
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs[4]
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] Analysis performed in 1 iterations
+[eva:shared-memory:zone] Shared memory: \nothing
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    none
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    none
+[eva:data-races] 
+  Possible read/write data races:
+    none

@@ -1,0 +1,6 @@
+60a61
+> [eva:partition] alias.i:260: starting to merge loop iterations
+171c172
+<   y ∈ {0; 3; 77}
+---
+>   y ∈ {77}

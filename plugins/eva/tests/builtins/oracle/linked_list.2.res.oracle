@@ -1,0 +1,1074 @@
+[kernel] Parsing linked_list.c (with preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  MEMORY[0..0x3FF] ∈ {0}
+  malloc_next_free ∈ {0}
+[eva:show] linked_list.c:40: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[0..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ UNINITIALIZED
+  head ∈ {0}
+  i ∈ {1}
+  malloc_next_free ∈ {0}
+  ==END OF DUMP==
+[eva:progress] 
+  computing for function malloc <- main.
+  Called from linked_list.c:41.
+[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:613: Warning: 
+  function malloc, behavior allocation: postcondition 'allocation' got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:614: Warning: 
+  function malloc, behavior allocation: postcondition 'alignment' got status unknown.
+[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:615: Warning: 
+  function malloc, behavior allocation: postcondition 'errno_same' got status unknown.
+[eva:progress] Recording results for malloc
+[eva:progress] Done for function malloc
+[eva:show] linked_list.c:42: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[0..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY }}
+  head ∈ {0}
+  i ∈ {1}
+  malloc_next_free ∈ {8}
+  ==END OF DUMP==
+[eva:alarm] linked_list.c:43: Warning: 
+  unaligned pointer creation. assert \aligned(curr,alignof(item));
+[eva:alarm] linked_list.c:44: Warning: 
+  unaligned pointer creation. assert \aligned(curr,alignof(item));
+[eva:alarm] linked_list.c:45: Warning: 
+  unaligned pointer creation. assert \aligned(curr,alignof(item));
+[eva:show] linked_list.c:40: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY }}
+  head ∈ {{ (item *)&MEMORY }}
+  i ∈ {2}
+  malloc_next_free ∈ {8}
+  ==END OF DUMP==
+[eva:progress] 
+  computing for function malloc <- main.
+  Called from linked_list.c:41.
+[eva:progress] Recording results for malloc
+[eva:progress] Done for function malloc
+[eva:show] linked_list.c:42: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[8] }}
+  head ∈ {{ (item *)&MEMORY }}
+  i ∈ {2}
+  malloc_next_free ∈ {16}
+  ==END OF DUMP==
+[eva:alarm] linked_list.c:44: Warning: 
+  unaligned pointer creation. assert \aligned(head,alignof(item));
+[eva:show] linked_list.c:40: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [16..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[8] }}
+  head ∈ {{ (item *)&MEMORY[8] }}
+  i ∈ {3}
+  malloc_next_free ∈ {16}
+  ==END OF DUMP==
+[eva:progress] 
+  computing for function malloc <- main.
+  Called from linked_list.c:41.
+[eva:progress] Recording results for malloc
+[eva:progress] Done for function malloc
+[eva:show] linked_list.c:42: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [16..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[16] }}
+  head ∈ {{ (item *)&MEMORY[8] }}
+  i ∈ {3}
+  malloc_next_free ∈ {24}
+  ==END OF DUMP==
+[eva:show] linked_list.c:40: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [24..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[16] }}
+  head ∈ {{ (item *)&MEMORY[16] }}
+  i ∈ {4}
+  malloc_next_free ∈ {24}
+  ==END OF DUMP==
+[eva:progress] 
+  computing for function malloc <- main.
+  Called from linked_list.c:41.
+[eva:progress] Recording results for malloc
+[eva:progress] Done for function malloc
+[eva:show] linked_list.c:42: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [24..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[24] }}
+  head ∈ {{ (item *)&MEMORY[16] }}
+  i ∈ {4}
+  malloc_next_free ∈ {32}
+  ==END OF DUMP==
+[eva:show] linked_list.c:40: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [bits 192 to 223] ∈ {4}
+        [bits 224 to 255] ∈ {{ (? *)&MEMORY[16] }}
+        [32..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[24] }}
+  head ∈ {{ (item *)&MEMORY[24] }}
+  i ∈ {5}
+  malloc_next_free ∈ {32}
+  ==END OF DUMP==
+[eva:progress] 
+  computing for function malloc <- main.
+  Called from linked_list.c:41.
+[eva:progress] Recording results for malloc
+[eva:progress] Done for function malloc
+[eva:show] linked_list.c:42: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [bits 192 to 223] ∈ {4}
+        [bits 224 to 255] ∈ {{ (? *)&MEMORY[16] }}
+        [32..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[32] }}
+  head ∈ {{ (item *)&MEMORY[24] }}
+  i ∈ {5}
+  malloc_next_free ∈ {40}
+  ==END OF DUMP==
+[eva:show] linked_list.c:40: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [bits 192 to 223] ∈ {4}
+        [bits 224 to 255] ∈ {{ (? *)&MEMORY[16] }}
+        [bits 256 to 0x11F] ∈ {5}
+        [bits 0x120 to 0x13F] ∈ {{ (? *)&MEMORY[24] }}
+        [40..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[32] }}
+  head ∈ {{ (item *)&MEMORY[32] }}
+  i ∈ {6}
+  malloc_next_free ∈ {40}
+  ==END OF DUMP==
+[eva:progress] 
+  computing for function malloc <- main.
+  Called from linked_list.c:41.
+[eva:progress] Recording results for malloc
+[eva:progress] Done for function malloc
+[eva:show] linked_list.c:42: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [bits 192 to 223] ∈ {4}
+        [bits 224 to 255] ∈ {{ (? *)&MEMORY[16] }}
+        [bits 256 to 0x11F] ∈ {5}
+        [bits 0x120 to 0x13F] ∈ {{ (? *)&MEMORY[24] }}
+        [40..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[40] }}
+  head ∈ {{ (item *)&MEMORY[32] }}
+  i ∈ {6}
+  malloc_next_free ∈ {48}
+  ==END OF DUMP==
+[eva:show] linked_list.c:40: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [bits 192 to 223] ∈ {4}
+        [bits 224 to 255] ∈ {{ (? *)&MEMORY[16] }}
+        [bits 256 to 0x11F] ∈ {5}
+        [bits 0x120 to 0x13F] ∈ {{ (? *)&MEMORY[24] }}
+        [bits 0x140 to 0x15F] ∈ {6}
+        [bits 0x160 to 0x17F] ∈ {{ (? *)&MEMORY[32] }}
+        [48..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[40] }}
+  head ∈ {{ (item *)&MEMORY[40] }}
+  i ∈ {7}
+  malloc_next_free ∈ {48}
+  ==END OF DUMP==
+[eva:progress] 
+  computing for function malloc <- main.
+  Called from linked_list.c:41.
+[eva:progress] Recording results for malloc
+[eva:progress] Done for function malloc
+[eva:show] linked_list.c:42: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [bits 192 to 223] ∈ {4}
+        [bits 224 to 255] ∈ {{ (? *)&MEMORY[16] }}
+        [bits 256 to 0x11F] ∈ {5}
+        [bits 0x120 to 0x13F] ∈ {{ (? *)&MEMORY[24] }}
+        [bits 0x140 to 0x15F] ∈ {6}
+        [bits 0x160 to 0x17F] ∈ {{ (? *)&MEMORY[32] }}
+        [48..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[48] }}
+  head ∈ {{ (item *)&MEMORY[40] }}
+  i ∈ {7}
+  malloc_next_free ∈ {56}
+  ==END OF DUMP==
+[eva:show] linked_list.c:40: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [bits 192 to 223] ∈ {4}
+        [bits 224 to 255] ∈ {{ (? *)&MEMORY[16] }}
+        [bits 256 to 0x11F] ∈ {5}
+        [bits 0x120 to 0x13F] ∈ {{ (? *)&MEMORY[24] }}
+        [bits 0x140 to 0x15F] ∈ {6}
+        [bits 0x160 to 0x17F] ∈ {{ (? *)&MEMORY[32] }}
+        [bits 0x180 to 0x19F] ∈ {7}
+        [bits 0x1A0 to 0x1BF] ∈ {{ (? *)&MEMORY[40] }}
+        [56..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[48] }}
+  head ∈ {{ (item *)&MEMORY[48] }}
+  i ∈ {8}
+  malloc_next_free ∈ {56}
+  ==END OF DUMP==
+[eva:progress] 
+  computing for function malloc <- main.
+  Called from linked_list.c:41.
+[eva:progress] Recording results for malloc
+[eva:progress] Done for function malloc
+[eva:show] linked_list.c:42: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [bits 192 to 223] ∈ {4}
+        [bits 224 to 255] ∈ {{ (? *)&MEMORY[16] }}
+        [bits 256 to 0x11F] ∈ {5}
+        [bits 0x120 to 0x13F] ∈ {{ (? *)&MEMORY[24] }}
+        [bits 0x140 to 0x15F] ∈ {6}
+        [bits 0x160 to 0x17F] ∈ {{ (? *)&MEMORY[32] }}
+        [bits 0x180 to 0x19F] ∈ {7}
+        [bits 0x1A0 to 0x1BF] ∈ {{ (? *)&MEMORY[40] }}
+        [56..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[56] }}
+  head ∈ {{ (item *)&MEMORY[48] }}
+  i ∈ {8}
+  malloc_next_free ∈ {64}
+  ==END OF DUMP==
+[eva:show] linked_list.c:40: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [bits 192 to 223] ∈ {4}
+        [bits 224 to 255] ∈ {{ (? *)&MEMORY[16] }}
+        [bits 256 to 0x11F] ∈ {5}
+        [bits 0x120 to 0x13F] ∈ {{ (? *)&MEMORY[24] }}
+        [bits 0x140 to 0x15F] ∈ {6}
+        [bits 0x160 to 0x17F] ∈ {{ (? *)&MEMORY[32] }}
+        [bits 0x180 to 0x19F] ∈ {7}
+        [bits 0x1A0 to 0x1BF] ∈ {{ (? *)&MEMORY[40] }}
+        [bits 0x1C0 to 0x1DF] ∈ {8}
+        [bits 0x1E0 to 0x1FF] ∈ {{ (? *)&MEMORY[48] }}
+        [64..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[56] }}
+  head ∈ {{ (item *)&MEMORY[56] }}
+  i ∈ {9}
+  malloc_next_free ∈ {64}
+  ==END OF DUMP==
+[eva:progress] 
+  computing for function malloc <- main.
+  Called from linked_list.c:41.
+[eva:progress] Recording results for malloc
+[eva:progress] Done for function malloc
+[eva:show] linked_list.c:42: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [bits 192 to 223] ∈ {4}
+        [bits 224 to 255] ∈ {{ (? *)&MEMORY[16] }}
+        [bits 256 to 0x11F] ∈ {5}
+        [bits 0x120 to 0x13F] ∈ {{ (? *)&MEMORY[24] }}
+        [bits 0x140 to 0x15F] ∈ {6}
+        [bits 0x160 to 0x17F] ∈ {{ (? *)&MEMORY[32] }}
+        [bits 0x180 to 0x19F] ∈ {7}
+        [bits 0x1A0 to 0x1BF] ∈ {{ (? *)&MEMORY[40] }}
+        [bits 0x1C0 to 0x1DF] ∈ {8}
+        [bits 0x1E0 to 0x1FF] ∈ {{ (? *)&MEMORY[48] }}
+        [64..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[64] }}
+  head ∈ {{ (item *)&MEMORY[56] }}
+  i ∈ {9}
+  malloc_next_free ∈ {72}
+  ==END OF DUMP==
+[eva:show] linked_list.c:40: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [bits 192 to 223] ∈ {4}
+        [bits 224 to 255] ∈ {{ (? *)&MEMORY[16] }}
+        [bits 256 to 0x11F] ∈ {5}
+        [bits 0x120 to 0x13F] ∈ {{ (? *)&MEMORY[24] }}
+        [bits 0x140 to 0x15F] ∈ {6}
+        [bits 0x160 to 0x17F] ∈ {{ (? *)&MEMORY[32] }}
+        [bits 0x180 to 0x19F] ∈ {7}
+        [bits 0x1A0 to 0x1BF] ∈ {{ (? *)&MEMORY[40] }}
+        [bits 0x1C0 to 0x1DF] ∈ {8}
+        [bits 0x1E0 to 0x1FF] ∈ {{ (? *)&MEMORY[48] }}
+        [bits 0x200 to 0x21F] ∈ {9}
+        [bits 0x220 to 0x23F] ∈ {{ (? *)&MEMORY[56] }}
+        [72..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[64] }}
+  head ∈ {{ (item *)&MEMORY[64] }}
+  i ∈ {10}
+  malloc_next_free ∈ {72}
+  ==END OF DUMP==
+[eva:progress] 
+  computing for function malloc <- main.
+  Called from linked_list.c:41.
+[eva:progress] Recording results for malloc
+[eva:progress] Done for function malloc
+[eva:show] linked_list.c:42: 
+  Frama_C_dump_each:
+  # cvalue:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [bits 192 to 223] ∈ {4}
+        [bits 224 to 255] ∈ {{ (? *)&MEMORY[16] }}
+        [bits 256 to 0x11F] ∈ {5}
+        [bits 0x120 to 0x13F] ∈ {{ (? *)&MEMORY[24] }}
+        [bits 0x140 to 0x15F] ∈ {6}
+        [bits 0x160 to 0x17F] ∈ {{ (? *)&MEMORY[32] }}
+        [bits 0x180 to 0x19F] ∈ {7}
+        [bits 0x1A0 to 0x1BF] ∈ {{ (? *)&MEMORY[40] }}
+        [bits 0x1C0 to 0x1DF] ∈ {8}
+        [bits 0x1E0 to 0x1FF] ∈ {{ (? *)&MEMORY[48] }}
+        [bits 0x200 to 0x21F] ∈ {9}
+        [bits 0x220 to 0x23F] ∈ {{ (? *)&MEMORY[56] }}
+        [72..0x3FF] ∈ {0}
+  errno ∈ [--..--]
+  stderr ∈ {{ &__fc_initial_stderr }}
+  stdin ∈ {{ &__fc_initial_stdin }}
+  stdout ∈ {{ &__fc_initial_stdout }}
+  __fc_fopen[0..15] ∈ {0}
+  __fc_tmpnam[0..19] ∈ {0}
+  __fc_heap_status ∈ [--..--]
+  __fc_ctermid[0..8] ∈ {0}
+  __fc_cuserid[0..8] ∈ {0}
+  Frama_C_entropy_source ∈ [--..--]
+  __fc_rand_max ∈ {0x7FFFFFFF}
+  __fc_random48_init ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stderr.__fc_FILE_id ∈ {2}
+                     .__fc_FILE_data ∈ {0}
+  __fc_initial_stdin ∈ {0}
+  _scanf_possible_errors[0] ∈ {11}
+                        [1] ∈ {9}
+                        [2] ∈ {84}
+                        [3] ∈ {4}
+                        [4] ∈ {22}
+                        [5] ∈ {5}
+                        [6] ∈ {12}
+                        [7] ∈ {6}
+                        [8] ∈ {75}
+  curr ∈ {{ (item *)&MEMORY[72] }}
+  head ∈ {{ (item *)&MEMORY[64] }}
+  i ∈ {10}
+  malloc_next_free ∈ {80}
+  ==END OF DUMP==
+[eva:alarm] linked_list.c:48: Warning: 
+  unaligned pointer creation. assert \aligned(head,alignof(item));
+[eva:alarm] linked_list.c:50: Warning: 
+  unaligned pointer creation. assert \aligned(curr,alignof(item));
+[eva:alarm] linked_list.c:51: Warning: 
+  unaligned pointer creation. assert \aligned(curr,alignof(item));
+[eva:progress] 
+  computing for function printf_va_1 <- main.
+  Called from linked_list.c:51.
+[eva] using specification for function printf
+[eva:progress] linked_list.c:51: 
+  function printf_va_1: precondition got status valid.
+[eva:progress] Done for function printf_va_1
+[eva:alarm] linked_list.c:52: Warning: 
+  unaligned pointer creation. assert \aligned(curr,alignof(item));
+[eva:alarm] linked_list.c:52: Warning: 
+  unaligned pointer creation.
+  assert \aligned(curr->next,alignof(struct list_el));
+[eva:progress] 
+  computing for function printf_va_1 <- main.
+  Called from linked_list.c:51.
+[eva:progress] Done for function printf_va_1
+[eva:progress] 
+  computing for function printf_va_1 <- main.
+  Called from linked_list.c:51.
+[eva:progress] Done for function printf_va_1
+[eva:progress] 
+  computing for function printf_va_1 <- main.
+  Called from linked_list.c:51.
+[eva:progress] Done for function printf_va_1
+[eva:progress] 
+  computing for function printf_va_1 <- main.
+  Called from linked_list.c:51.
+[eva:progress] Done for function printf_va_1
+[eva:progress] 
+  computing for function printf_va_1 <- main.
+  Called from linked_list.c:51.
+[eva:progress] Done for function printf_va_1
+[eva:progress] 
+  computing for function printf_va_1 <- main.
+  Called from linked_list.c:51.
+[eva:progress] Done for function printf_va_1
+[eva:progress] 
+  computing for function printf_va_1 <- main.
+  Called from linked_list.c:51.
+[eva:progress] Done for function printf_va_1
+[eva:progress] 
+  computing for function printf_va_1 <- main.
+  Called from linked_list.c:51.
+[eva:progress] Done for function printf_va_1
+[eva:progress] 
+  computing for function printf_va_1 <- main.
+  Called from linked_list.c:51.
+[eva:progress] Done for function printf_va_1
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[scope:rm_asserts] removing 4 assertion(s)
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function malloc:
+  malloc_next_free ∈ [8..80],0%8
+  __retres ∈ {{ &MEMORY + [0..72],0%8 }}
+[eva:final-states] Values at end of function main:
+  MEMORY[bits 0 to 31] ∈ {1}
+        [4..7] ∈ {0}
+        [bits 64 to 95] ∈ {2}
+        [bits 96 to 127] ∈ {{ (? *)&MEMORY }}
+        [bits 128 to 159] ∈ {3}
+        [bits 160 to 191] ∈ {{ (? *)&MEMORY[8] }}
+        [bits 192 to 223] ∈ {4}
+        [bits 224 to 255] ∈ {{ (? *)&MEMORY[16] }}
+        [bits 256 to 0x11F] ∈ {5}
+        [bits 0x120 to 0x13F] ∈ {{ (? *)&MEMORY[24] }}
+        [bits 0x140 to 0x15F] ∈ {6}
+        [bits 0x160 to 0x17F] ∈ {{ (? *)&MEMORY[32] }}
+        [bits 0x180 to 0x19F] ∈ {7}
+        [bits 0x1A0 to 0x1BF] ∈ {{ (? *)&MEMORY[40] }}
+        [bits 0x1C0 to 0x1DF] ∈ {8}
+        [bits 0x1E0 to 0x1FF] ∈ {{ (? *)&MEMORY[48] }}
+        [bits 0x200 to 0x21F] ∈ {9}
+        [bits 0x220 to 0x23F] ∈ {{ (? *)&MEMORY[56] }}
+        [bits 0x240 to 0x25F] ∈ {10}
+        [bits 0x260 to 0x27F] ∈ {{ (? *)&MEMORY[64] }}
+        [80..0x3FF] ∈ {0}
+  __fc_initial_stdout.__fc_FILE_id ∈ {1}
+                     .__fc_FILE_data ∈ [--..--]
+  curr ∈ {0}
+  head ∈ {{ (item *)&MEMORY[72] }}
+  i ∈ {11}
+  malloc_next_free ∈ {80}
+[from] Computing for function malloc
+[from] Done for function malloc
+[from] Computing for function main
+[from] Computing for function printf_va_1 <-main
+[from] Done for function printf_va_1
+[from] Done for function main
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function malloc:
+  malloc_next_free FROM size; malloc_next_free
+  \result FROM size; malloc_next_free
+[from] Function printf_va_1:
+  __fc_initial_stdout.__fc_FILE_data
+                     FROM __fc_initial_stdout; param0 (and SELF)
+  \result FROM __fc_initial_stdout; param0
+[from] Function main:
+  MEMORY{[0..3]; [8..11]; [16..19]; [24..27]; [32..35]; [40..43]; [48..51];
+         [56..59]; [64..67]; [72..75]}
+        FROM malloc_next_free (and SELF)
+        {[4..7]; [12..15]; [20..23]; [28..31]; [36..39]; [44..47]; [52..55];
+         [60..63]; [68..71]; [76..79]}
+        FROM malloc_next_free (and SELF)
+  __fc_initial_stdout.__fc_FILE_data
+                     FROM MEMORY[0..79]; __fc_initial_stdout;
+                          malloc_next_free (and SELF)
+  malloc_next_free FROM malloc_next_free (and SELF)
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function malloc:
+    malloc_next_free; __retres
+[inout] Inputs for function malloc:
+    malloc_next_free
+[inout] Out (internal) for function main:
+    MEMORY[0..79]; __fc_initial_stdout.__fc_FILE_data; curr; head; i;
+    malloc_next_free
+[inout] Inputs for function main:
+    MEMORY[0..79]; __fc_initial_stdout; malloc_next_free

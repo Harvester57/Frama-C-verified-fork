@@ -1,0 +1,330 @@
+[kernel] Parsing top_pdg_input.c (with preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  nondet ∈ [--..--]
+  tab[0] ∈ {0}
+     [1] ∈ {7}
+  S ∈ {0}
+  G ∈ {0}
+[eva:progress] 
+  computing for function f1 <- main.
+  Called from top_pdg_input.c:38.
+[eva:progress] 
+  computing for function no_results <- f1 <- main.
+  Called from top_pdg_input.c:13.
+[eva:progress] Recording results for no_results
+[eva:progress] Done for function no_results
+[eva:progress] Recording results for f1
+[eva:progress] Done for function f1
+[eva:progress] 
+  computing for function f2 <- main.
+  Called from top_pdg_input.c:39.
+[eva:progress] 
+  computing for function no_results <- f2 <- main.
+  Called from top_pdg_input.c:20.
+[eva:progress] Recording results for no_results
+[eva:progress] Done for function no_results
+[eva:progress] Recording results for f2
+[eva:progress] Done for function f2
+[eva:alarm] top_pdg_input.c:40: Warning: 
+  out of bounds read. assert \valid_read(p_str + i);
+[eva:alarm] top_pdg_input.c:40: Warning: 
+  out of bounds read. assert \valid_read(p_str + 0);
+[eva:progress] 
+  computing for function strlen <- main.
+  Called from top_pdg_input.c:40.
+[eva:alarm] top_pdg_input.c:31: Warning: 
+  out of bounds read. assert \valid_read(q);
+[eva:partition] top_pdg_input.c:31: starting to merge loop iterations
+[eva:alarm] top_pdg_input.c:31: Warning: 
+  signed overflow. assert k + 1 ≤ 2147483647;
+[eva:progress] Recording results for strlen
+[eva:progress] Done for function strlen
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] top_pdg_input.c:40: assertion 'Eva,mem_access' got final status invalid.
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function f1:
+Cannot filter: dumping raw memory (including unchanged variables)
+  nondet ∈ [--..--]
+  tab[0] ∈ {0}
+     [1] ∈ {7}
+  S ∈ {0}
+  G ∈ {1}
+  i ∈ {1}
+  v ∈ {1; 7}
+  tmp_0 ∈ {1; 7}
+  p_str ∈ {{ NULL ; &S_p_str[0] }}
+  i ∈ UNINITIALIZED
+  tmp_0 ∈ UNINITIALIZED
+  tmp_1 ∈ UNINITIALIZED
+  tmp_2 ∈ UNINITIALIZED
+  S_p_str[0] ∈ {{ NULL ; &S_0_S_p_str[0] }}
+         [1] ∈ {{ NULL ; &S_1_S_p_str[0] }}
+  S_0_S_p_str[0..1] ∈ [--..--]
+  S_1_S_p_str[0..1] ∈ [--..--]
+[eva:final-states] Values at end of function f2:
+Cannot filter: dumping raw memory (including unchanged variables)
+  nondet ∈ [--..--]
+  tab[0] ∈ {0}
+     [1] ∈ {7}
+  S.a ∈ {2}
+   .t[0..4] ∈ {0}
+  G ∈ {1}
+  i ∈ {1}
+  s.a ∈ {2}
+   .t[0..4] ∈ {0}
+  tmp_0 ∈ {0; 1}
+  p_str ∈ {{ NULL ; &S_p_str[0] }}
+  i ∈ {1; 7}
+  tmp_0 ∈ UNINITIALIZED
+  tmp_1 ∈ UNINITIALIZED
+  tmp_2 ∈ UNINITIALIZED
+  __retres ∈ {2; 3}
+  S_p_str[0] ∈ {{ NULL ; &S_0_S_p_str[0] }}
+         [1] ∈ {{ NULL ; &S_1_S_p_str[0] }}
+  S_0_S_p_str[0..1] ∈ [--..--]
+  S_1_S_p_str[0..1] ∈ [--..--]
+[eva:final-states] Values at end of function strlen:
+  q ∈ {{ &S_0_S_p_str{[0], [1]} }}
+  k ∈ [0..2147483647]
+[eva:final-states] Values at end of function main:
+Cannot filter: dumping raw memory (including unchanged variables)
+  nondet ∈ [--..--]
+  tab[0] ∈ {0}
+     [1] ∈ {7}
+  S.a ∈ {2}
+   .t[0..4] ∈ {0}
+  G ∈ {1}
+  p_str ∈ {{ &S_p_str[0] }}
+  i ∈ {3; 4; 9; 10}
+  tmp_0 ∈ {2; 3}
+  tmp_1 ∈ {{ NULL ; &S_0_S_p_str[0] }}
+  tmp_2 ∈ [0..2147483647]
+  S_p_str[0] ∈ {{ NULL ; &S_0_S_p_str[0] }}
+         [1] ∈ {{ NULL ; &S_1_S_p_str[0] }}
+  S_0_S_p_str[0..1] ∈ [--..--]
+  S_1_S_p_str[0..1] ∈ [--..--]
+[from] Computing for function no_results
+[from] Done for function no_results
+[from] Computing for function f1
+[from] Done for function f1
+[from] Computing for function f2
+[from] Done for function f2
+[from] Computing for function strlen
+[from] Done for function strlen
+[from] Computing for function main
+[from] Done for function main
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function no_results:
+  FROMTOP
+  \result FROM ANYTHING(origin:Unknown)
+[from] Function f1:
+  FROMTOP
+  \result FROM ANYTHING(origin:Unknown)
+[from] Function f2:
+  FROMTOP
+  \result FROM ANYTHING(origin:Unknown)
+[from] Function strlen:
+  \result FROM p; S_0_S_p_str[0..1]
+[from] Function main:
+  FROMTOP
+  \result FROM ANYTHING(origin:Unknown)
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function no_results:
+    __retres
+[inout] Inputs for function no_results:
+    \nothing
+[inout] Out (internal) for function f1:
+    ANYTHING(origin:Unknown)
+[inout] Inputs for function f1:
+    nondet; tab[1]; G
+[inout] Out (internal) for function f2:
+    ANYTHING(origin:Unknown)
+[inout] Inputs for function f2:
+    nondet; S
+[inout] Out (internal) for function strlen:
+    q; k
+[inout] Inputs for function strlen:
+    S_0_S_p_str[0..1]
+[inout] Out (internal) for function main:
+    ANYTHING(origin:Unknown)
+[inout] Inputs for function main:
+    nondet; tab[1]; S; G; S_p_str[0]; S_0_S_p_str[0..1]
+[pdg] computing for function no_results
+[pdg] Top for function no_results
+[pdg] computing for function f1
+[pdg] Warning: too imprecise value analysis : abort
+[pdg] Top for function f1
+[pdg] computing for function f2
+[pdg] Warning: too imprecise value analysis : abort
+[pdg] Top for function f2
+[pdg] computing for function strlen
+[pdg] done for function strlen
+[pdg] computing for function main
+[pdg] Warning: too imprecise value analysis : abort
+[pdg] Top for function main
+[pdg] ====== PDG GRAPH COMPUTED ======
+[pdg] PDG for no_results
+ Top PDG
+[pdg] PDG for f1
+ Top PDG
+[pdg] PDG for f2
+ Top PDG
+[pdg] PDG for strlen
+ {n21}: InCtrl
+ {n22}: VarDecl : p
+   -[a--]-> 23
+ {n23}: In1
+   -[a--]-> 22
+ {n24}: VarDecl : q
+ {n25}: VarDecl : k
+ {n26}: int k = 0;
+   -[-c-]-> 21
+   -[a--]-> 25
+ {n27}: q = p;
+   -[-c-]-> 21
+   -[--d]-> 22
+   -[--d]-> 23
+   -[a--]-> 24
+ {n28}: while(1)
+   -[-c-]-> 21
+   -[-c-]-> 28
+   -[-c-]-> 29
+   -[-c-]-> 32
+ {n29}: *q
+   -[-c-]-> 21
+   -[--d]-> 24
+   -[--d]-> 27
+   -[-c-]-> 28
+   -[-c-]-> 29
+   -[--d]-> 31
+   -[-c-]-> 32
+   -[--d]-> 35
+ {n30}: k ++;
+   -[-c-]-> 21
+   -[a-d]-> 25
+   -[--d]-> 26
+   -[-c-]-> 28
+   -[-c-]-> 29
+   -[--d]-> 30
+   -[-c-]-> 32
+ {n31}: q ++;
+   -[-c-]-> 21
+   -[a-d]-> 24
+   -[--d]-> 27
+   -[-c-]-> 28
+   -[-c-]-> 29
+   -[--d]-> 31
+   -[-c-]-> 32
+ {n32}: break;
+   -[-c-]-> 21
+   -[-c-]-> 28
+   -[-c-]-> 29
+   -[-c-]-> 32
+ {n33}: return k;
+   -[-c-]-> 21
+   -[--d]-> 25
+   -[--d]-> 26
+   -[--d]-> 30
+ {n34}: OutRet
+   -[--d]-> 33
+ {n35}: In(S_0_S_p_str[0..1])
+[pdg] PDG for main
+ Top PDG
+[eva] Analyzing a complete application starting at main_asm
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  nondet ∈ [--..--]
+  tab[0] ∈ {0}
+     [1] ∈ {7}
+  S ∈ {0}
+  G ∈ {0}
+[eva:progress] 
+  computing for function fun_asm <- main_asm.
+  Called from top_pdg_input.c:51.
+[eva] top_pdg_input.c:45: Warning: 
+  assuming assembly code has no effects in function fun_asm
+[eva:progress] Recording results for fun_asm
+[eva:progress] Done for function fun_asm
+[eva:progress] Recording results for main_asm
+[eva:progress] Done for function main_asm
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function fun_asm:
+  __retres ∈ {4}
+[eva:final-states] Values at end of function main_asm:
+  j ∈ {3}
+[from] Computing for function fun_asm
+[from] Done for function fun_asm
+[from] Computing for function main_asm
+[from] Done for function main_asm
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function fun_asm:
+  \result FROM i
+[from] Function main_asm:
+  \result FROM \nothing
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function fun_asm:
+    __retres
+[inout] Inputs for function fun_asm:
+    \nothing
+[inout] Out (internal) for function main_asm:
+    j; tmp
+[inout] Inputs for function main_asm:
+    \nothing
+[pdg] computing for function fun_asm
+[pdg] top_pdg_input.c:45: Warning: Ignoring inline assembly code
+[pdg] done for function fun_asm
+[pdg] computing for function main_asm
+[pdg] done for function main_asm
+[pdg] ====== PDG GRAPH COMPUTED ======
+[pdg] PDG for fun_asm
+ {n49}: InCtrl
+ {n50}: VarDecl : i
+   -[a--]-> 51
+ {n51}: In1
+   -[a--]-> 50
+ {n52}: VarDecl : __retres
+ {n53}: __asm__ ("BLA");
+   -[-c-]-> 49
+ {n54}: __retres = i + 1;
+   -[-c-]-> 49
+   -[--d]-> 50
+   -[--d]-> 51
+   -[a--]-> 52
+ {n55}: return __retres;
+   -[-c-]-> 49
+   -[--d]-> 52
+   -[--d]-> 54
+ {n56}: OutRet
+   -[--d]-> 55
+[pdg] PDG for main_asm
+ {n57}: InCtrl
+ {n58}: VarDecl : j
+ {n59}: VarDecl : tmp
+ {n60}: int j = 3;
+   -[-c-]-> 57
+   -[a--]-> 58
+ {n61}: Call55-InCtrl : tmp = fun_asm(j);
+   -[-c-]-> 57
+ {n62}: Call55-In1 : tmp = fun_asm(j);
+   -[-c-]-> 57
+   -[--d]-> 58
+   -[--d]-> 60
+   -[-c-]-> 61
+ {n63}: Call55-OutRet : tmp = fun_asm(j);
+   -[-c-]-> 57
+   -[a--]-> 59
+   -[-c-]-> 61
+   -[--d]-> 62
+ {n64}: return tmp;
+   -[-c-]-> 57
+   -[--d]-> 59
+   -[--d]-> 63
+ {n65}: OutRet
+   -[--d]-> 64

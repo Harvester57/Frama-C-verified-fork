@@ -1,0 +1,13 @@
+[kernel] Parsing ghost_else_bad_oneline.i (no preprocessing)
+[kernel] ghost_else_bad_oneline.i:8: User Error: 
+  syntax error:
+  Location: "ghost_else_bad_oneline.i", line 8, character 19,
+            before or at token: 
+  
+  6       if (x) {
+  7         x++;
+  8       } //@ ghost else
+                          ^
+  9       y++;
+  10    }
+[kernel] Frama-C aborted: invalid user input.

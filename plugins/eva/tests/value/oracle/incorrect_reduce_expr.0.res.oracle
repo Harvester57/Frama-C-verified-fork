@@ -1,0 +1,16 @@
+[kernel] Parsing incorrect_reduce_expr.i (no preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  &32[rbits 0 to 39] ∈ [--..--]
+  t[0..4] ∈ {0}
+  p ∈ {0}
+  x ∈ {0}
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function main:
+  &32[rbits 0 to 39] ∈ [--..--]
+  p ∈ {32; 36}
+  x ∈ {13}

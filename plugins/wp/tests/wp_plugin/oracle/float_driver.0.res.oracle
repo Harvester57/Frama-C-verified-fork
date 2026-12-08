@@ -1,0 +1,350 @@
+# frama-c -wp [...]
+[kernel] Parsing float_driver.i (no preprocessing)
+[wp] Running WP plugin...
+[wp] [Valid] Goal for_double_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal for_double_terminates (Cfg) (Trivial)
+[wp] Warning: Missing RTE guards
+[wp] [Valid] Goal for_float_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal for_float_terminates (Cfg) (Trivial)
+[wp] 20 goals scheduled
+[wp:print-generated] Debug: 
+  theory WP
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp :
+    forall f:t. eq_f64 (add_f64 f (0x1.0p0:t)) (round_double RNE (of_f64 f))
+[wp:print-generated] Debug: 
+  theory WP1
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp :
+    forall f:t. eq_f64 (add_f64 f (0x1.0p0:t)) (round_double RNA (of_f64 f))
+[wp:print-generated] Debug: 
+  theory WP2
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp :
+    forall f:t. eq_f64 (add_f64 f (0x1.0p0:t)) (round_double RTZ (of_f64 f))
+[wp:print-generated] Debug: 
+  theory WP3
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp :
+    forall f:t. eq_f64 (add_f64 f (0x1.0p0:t)) (round_double RTP (of_f64 f))
+[wp:print-generated] Debug: 
+  theory WP4
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp :
+    forall f:t. eq_f64 (add_f64 f (0x1.0p0:t)) (round_double RTN (of_f64 f))
+[wp:print-generated] Debug: 
+  theory WP5
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp : forall f:t. is_finite_f64 (add_f64 f (0x1.0p0:t))
+[wp:print-generated] Debug: 
+  theory WP6
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp : forall f:t. is_infinite_f64 (add_f64 f (0x1.0p0:t))
+[wp:print-generated] Debug: 
+  theory WP7
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp : forall f:t. is_NaN_f64 (add_f64 f (0x1.0p0:t))
+[wp:print-generated] Debug: 
+  theory WP8
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp : forall f:t. is_positive_infinite_f64 (add_f64 f (0x1.0p0:t))
+[wp:print-generated] Debug: 
+  theory WP9
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp : forall f:t. is_negative_infinite_f64 (add_f64 f (0x1.0p0:t))
+[wp:print-generated] Debug: 
+  theory WP10
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp :
+    forall f:t1. eq_f32 (add_f32 f (0x1.0p0:t1)) (round_float RNE (of_f32 f))
+[wp:print-generated] Debug: 
+  theory WP11
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp :
+    forall f:t1. eq_f32 (add_f32 f (0x1.0p0:t1)) (round_float RNA (of_f32 f))
+[wp:print-generated] Debug: 
+  theory WP12
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp :
+    forall f:t1. eq_f32 (add_f32 f (0x1.0p0:t1)) (round_float RTZ (of_f32 f))
+[wp:print-generated] Debug: 
+  theory WP13
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp :
+    forall f:t1. eq_f32 (add_f32 f (0x1.0p0:t1)) (round_float RTP (of_f32 f))
+[wp:print-generated] Debug: 
+  theory WP14
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp :
+    forall f:t1. eq_f32 (add_f32 f (0x1.0p0:t1)) (round_float RTN (of_f32 f))
+[wp:print-generated] Debug: 
+  theory WP15
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp : forall f:t1. is_finite_f32 (add_f32 f (0x1.0p0:t1))
+[wp:print-generated] Debug: 
+  theory WP16
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp : forall f:t1. is_infinite_f32 (add_f32 f (0x1.0p0:t1))
+[wp:print-generated] Debug: 
+  theory WP17
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp : forall f:t1. is_NaN_f32 (add_f32 f (0x1.0p0:t1))
+[wp:print-generated] Debug: 
+  theory WP18
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp : forall f:t1. is_positive_infinite_f32 (add_f32 f (0x1.0p0:t1))
+[wp:print-generated] Debug: 
+  theory WP19
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.cfloat.Cfloat *)
+    
+  end
+  
+  goal wp : forall f:t1. is_negative_infinite_f32 (add_f32 f (0x1.0p0:t1))
+[wp] 20 goals generated
+------------------------------------------------------------
+  Function for_double
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "float_driver.i", lines 20-22) in 'for_double':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'DBL_RNE' in 'for_double':
+Prove: eq_f64(add_f64(x, to_fq64(1.0)), round_double(RNE, of_f64(x))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'DBL_RNA' in 'for_double':
+Prove: eq_f64(add_f64(x, to_fq64(1.0)), round_double(RNA, of_f64(x))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'DBL_RTZ' in 'for_double':
+Prove: eq_f64(add_f64(x, to_fq64(1.0)), round_double(RTZ, of_f64(x))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'DBL_RTP' in 'for_double':
+Prove: eq_f64(add_f64(x, to_fq64(1.0)), round_double(RTP, of_f64(x))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'DBL_RTN' in 'for_double':
+Prove: eq_f64(add_f64(x, to_fq64(1.0)), round_double(RTN, of_f64(x))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'DBL_FIN' in 'for_double':
+Prove: is_finite_f64(add_f64(x, to_fq64(1.0))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'DBL_INF' in 'for_double':
+Prove: is_infinite_f64(add_f64(x, to_fq64(1.0))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'DBL_NAN' in 'for_double':
+Prove: is_NaN_f64(add_f64(x, to_fq64(1.0))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'DBL_PINF' in 'for_double':
+Prove: is_positive_infinite_f64(add_f64(x, to_fq64(1.0))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'DBL_MINF' in 'for_double':
+Prove: is_negative_infinite_f64(add_f64(x, to_fq64(1.0))).
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "float_driver.i", lines 20-22) in 'for_double':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+------------------------------------------------------------
+  Function for_float
+------------------------------------------------------------
+
+Goal Termination-condition (generated by Frama-C kernel from "float_driver.i", lines 36-38) in 'for_float':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Post-condition 'FLT_RNE' in 'for_float':
+Prove: eq_f32(add_f32(x, to_fq32(1.0)), round_float(RNE, of_f32(x))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'FLT_RNA' in 'for_float':
+Prove: eq_f32(add_f32(x, to_fq32(1.0)), round_float(RNA, of_f32(x))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'FLT_RTZ' in 'for_float':
+Prove: eq_f32(add_f32(x, to_fq32(1.0)), round_float(RTZ, of_f32(x))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'FLT_RTP' in 'for_float':
+Prove: eq_f32(add_f32(x, to_fq32(1.0)), round_float(RTP, of_f32(x))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'FLT_RTN' in 'for_float':
+Prove: eq_f32(add_f32(x, to_fq32(1.0)), round_float(RTN, of_f32(x))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'FLT_FIN' in 'for_float':
+Prove: is_finite_f32(add_f32(x, to_fq32(1.0))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'FLT_INF' in 'for_float':
+Prove: is_infinite_f32(add_f32(x, to_fq32(1.0))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'FLT_NAN' in 'for_float':
+Prove: is_NaN_f32(add_f32(x, to_fq32(1.0))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'FLT_PINF' in 'for_float':
+Prove: is_positive_infinite_f32(add_f32(x, to_fq32(1.0))).
+
+------------------------------------------------------------
+
+Goal Post-condition 'FLT_MINF' in 'for_float':
+Prove: is_negative_infinite_f32(add_f32(x, to_fq32(1.0))).
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "float_driver.i", lines 36-38) in 'for_float':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------

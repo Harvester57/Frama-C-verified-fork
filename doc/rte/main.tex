@@ -1,0 +1,29 @@
+\documentclass{frama-c-book}
+
+\usepackage{ifthen}
+
+\newcommand{\framacversion}%
+           {\input{../../VERSION} (\input{../../VERSION_CODENAME}\unskip)}
+
+\input{macros_modern}
+
+\renewcommand{\labelitemii}{$\triangleright$}
+%==============================================================================
+
+\title{RTE\\\bigskip Runtime Error Annotation Generation}
+\author{Philippe Herrmann, Julien Signoles and Allan Blanchard}
+
+\fcversion{\framacversion}
+
+\cclicence{by-sa}
+\copyrightstarts{2010}
+
+\begin{document}
+\sloppy
+\emergencystretch 3em
+
+\maketitle
+
+\input{rte.tex}
+
+\end{document}

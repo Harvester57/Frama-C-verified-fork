@@ -1,0 +1,5 @@
+[kernel] Parsing float_gcc_builtins.c (with preprocessing)
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:115: Warning: 
+  Calling undeclared function __builtin_isinf. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:121: Warning: 
+  Calling undeclared function __builtin_isnan. Old style K&R code?

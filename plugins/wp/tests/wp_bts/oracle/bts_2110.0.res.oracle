@@ -1,0 +1,77 @@
+# frama-c -wp [...]
+[kernel] Parsing bts_2110.i (no preprocessing)
+[wp] Running WP plugin...
+[kernel:annot:missing-spec] bts_2110.i:22: Warning: 
+  Neither code nor explicit exits and terminates for function myRead,
+  generating default clauses. See -generated-spec-* options for more info.
+[wp] Warning: Missing RTE guards
+[wp] 3 goals scheduled
+[wp] [Generated] Goal typed_myMain_exits (Qed)
+---------------------------------------------
+--- Context 'typed_myMain' Cluster 'Compound' 
+---------------------------------------------
+theory Compound
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  function shiftfield_F2_A_dummy (p:addr) : addr = shift p 0
+  
+  (* use wp.generated.A *)
+  
+  function Load_S2_A (p:addr) (mint:addr -> int) : A =
+    A'mk (get mint (shiftfield_F2_A_dummy p))
+  
+  function shiftfield_F1_FD_pos (p:addr) : addr = shift p 0
+  
+  axiom Q_Load_S2_A_framed :
+    forall mint:addr -> int, mint1:addr -> int, p:addr.
+     get mint1 p = get mint p -> Load_S2_A p mint1 = Load_S2_A p mint
+  
+end
+---------------------------------------------
+--- Context 'typed_myMain' Cluster 'S2_A' 
+---------------------------------------------
+theory S2_A
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use wp.generated.A *)
+  
+  (* use frama_c_wp.cint.Cint *)
+  
+  predicate IsS2_A (s:A) = is_sint32 (dummy s)
+  
+  predicate EqS2_A (s:A) (s1:A) = dummy s1 = dummy s
+  
+end
+[wp:print-generated] Debug: 
+  theory WP
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.memaddr.MemAddr *)
+    
+    (* use wp.generated.Compound *)
+    
+    (* use frama_c_wp.cint.Cint *)
+    
+    (* use wp.generated.S2_A *)
+    
+    (* use frama_c_wp.memory.Memory *)
+    
+  end
+  
+  goal wp :
+    forall t:addr -> int, t1:addr -> int, a:addr, a1:addr, i:int.
+     let a2 = shiftfield_F1_FD_pos a1 in
+     let x = get t a2 in
+     let a3 = Load_S2_A a t in
+     let a4 = Load_S2_A a (set (memcpy t a t1 a 1) a2 i) in
+     not x = i ->
+     region (a.base) <= 0 ->
+     region (a1.base) <= 0 ->
+     is_sint32 i -> IsS2_A a3 -> is_sint32 x -> IsS2_A a4 -> EqS2_A a4 a3
+[wp] [Generated] Goal typed_myMain_terminates (Qed)
+[wp] 3 goals generated

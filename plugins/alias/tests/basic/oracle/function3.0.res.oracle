@@ -1,0 +1,27 @@
+[kernel] Parsing function3.c (with preprocessing)
+[alias] analysing function: f1
+[alias] analysing instruction: int *tmp = x;
+[alias] May-aliases after instruction int *tmp = x; are { x; tmp }
+[alias] analysing instruction: x = y;
+[alias] May-aliases after instruction x = y; are { x; y; tmp }
+[alias] analysing instruction: y = tmp;
+[alias] May-aliases after instruction y = tmp; are { x; y; tmp }
+[alias] analysing instruction: __retres = (void *)0;
+[alias] May-aliases after instruction __retres = (void *)0; are { x; y; tmp }
+[alias] May-aliases at the end of function f1: { x; y; tmp }
+[alias] analysing function: main
+[alias] analysing instruction: int *a = (int *)0;
+[alias] May-aliases after instruction int *a = (int *)0; are <none>
+[alias] analysing instruction: int *b = (int *)0;
+[alias] May-aliases after instruction int *b = (int *)0; are <none>
+[alias] analysing instruction: int *c = (int *)0;
+[alias] May-aliases after instruction int *c = (int *)0; are <none>
+[alias] analysing instruction: int *d = (int *)0;
+[alias] May-aliases after instruction int *d = (int *)0; are <none>
+[alias] analysing instruction: f1(a,b);
+[alias] May-aliases after instruction f1(a,b); are { a; b }
+[alias] analysing instruction: f1(c,d);
+[alias] May-aliases after instruction f1(c,d); are { a; b } { c; d }
+[alias] analysing instruction: __retres = 0;
+[alias] May-aliases after instruction __retres = 0; are { a; b } { c; d }
+[alias] May-aliases at the end of function main: { a; b } { c; d }

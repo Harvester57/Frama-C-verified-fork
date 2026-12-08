@@ -1,0 +1,43 @@
+[e-acsl] beginning translation.
+[e-acsl] bts1390.c:8: Warning: 
+  cannot create the pointer alignment guard of buf because void const is an incomplete type
+[e-acsl] bts1390.c:9: Warning: 
+  cannot create the pointer alignment guard of \result because void is an incomplete type
+[e-acsl] bts1390.c:9: Warning: 
+  cannot create the pointer alignment guard of buf because void const is an incomplete type
+[e-acsl] bts1390.c:11: Warning: 
+  cannot create the pointer alignment guard of buf because void const is an incomplete type
+[e-acsl] bts1390.c:12: Warning: 
+  cannot create the pointer alignment guard of \result because void is an incomplete type
+[e-acsl] translation done in project "e-acsl".
+[eva:builtins:missing-spec] bts1390.c:13: Warning: 
+  The builtin for function memchr will not be used, as its frama-c libc specification is not available.
+[eva:alarm] bts1390.c:8: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] bts1390.c:8: Warning: 
+  assertion 'E_ACSL,signed downcast' got status unknown.
+[eva:alarm] bts1390.c:8: Warning: 
+  assertion 'E_ACSL,pointer alignment' got status unknown.
+[eva:alarm] bts1390.c:8: Warning: 
+  assertion 'E_ACSL,memory access' got status unknown.
+[eva:alarm] bts1390.c:11: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] bts1390.c:11: Warning: 
+  assertion 'E_ACSL,signed downcast' got status unknown.
+[eva:alarm] bts1390.c:11: Warning: 
+  assertion 'E_ACSL,pointer alignment' got status unknown.
+[eva:alarm] bts1390.c:11: Warning: 
+  assertion 'E_ACSL,memory access' got status unknown.
+[eva:alarm] bts1390.c:9: Warning: 
+  assertion 'E_ACSL,pointer alignment' got status unknown.
+[eva:alarm] bts1390.c:9: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] bts1390.c:9: Warning: 
+  assertion 'E_ACSL,pointer alignment' got status unknown.
+[eva:alarm] bts1390.c:9: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] bts1390.c:9: Warning: 
+  assertion 'E_ACSL,memory access' got status unknown.
+[eva:alarm] bts1390.c:12: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] bts1390.c:17: Warning: out of bounds read. assert \valid_read(s);

@@ -1,0 +1,142 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing read_all.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[kernel:annot:missing-spec] read_all.c:25: Warning: 
+  Neither code nor specification for function random, generating default
+  assigns. See -generated-spec-* options for more info.
+[eva] using specification for function random
+[eva:thread] read_all.c:27: 
+  New thread: jobs, fun f, parent <main>, args [0..18446744073709551615]
+[eva:thread] read_all.c:27: Start thread jobs
+[eva] read_all.c:29: User Error: 
+  read of the whole memory. Ignoring to allow Mthread to continue, but the analysis is unsound.
+[eva] using specification for function g
+[eva:assigns:missing-result] read_all.c:16: Warning: 
+  no 'assigns \result \from ...' clause specified for function g
+[eva:assigns:missing] read_all.c:15: User Error: 
+  no \from part for clause 'assigns *p, r;'.
+  Assuming \from \nothing so that the analysis can continue, but be aware this is probably incorrect.
+[eva:global-accesses] 
+  Globals accessed by thread:
+    r: write by <main> at read_all.c:29 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs starting at f, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f for thread jobs
+[eva] read_all.c:19: User Error: 
+  read of the whole memory. Ignoring to allow Mthread to continue, but the analysis is unsound.
+[eva:global-accesses] 
+  Globals accessed by thread:
+    r: write by jobs at read_all.c:19 <- f
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:iteration] 
+  Concurrent imprecise accesses have changed: before
+    \nothing
+  vs.
+    r
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 2 (potential shared vars
+    changed).
+[eva:thread] Thread <main>, fun main
+[eva:thread] read_all.c:27: 
+  Thread jobs, fun f, parent <main>, args [0..18446744073709551615]
+[eva:global-accesses] 
+  Globals accessed by thread:
+    r: write by <main> at read_all.c:29 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+      r = g(); read_all.c:29 <- main
+    shared bases: {r}
+    interferences by location:
+      read_all.c:29:
+        # cvalue: r ∈ [--..--] 
+    interferences by mutexes:
+      {}:
+        # cvalue: r ∈ [--..--]
+[eva:thread-fixpoint] 
+  Analyzing thread jobs starting at f, iteration 2 (potential shared vars
+    changed and interferences changed).
+[eva:debug:interferences] read_all.c:19: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    r: write by jobs at read_all.c:19 <- f
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs
+    concurrent writes:
+      g(); read_all.c:19 <- f
+    shared bases: {r}
+    interferences by location:
+      read_all.c:19:
+        # cvalue: r ∈ [--..--] 
+    interferences by mutexes:
+      {}:
+        # cvalue: r ∈ [--..--]
+[eva:shared-memory:values] <main> writes  r ∈ [--..--]  // read_all.c:29
+[eva:shared-memory:values] jobs writes  r ∈ [--..--]  // read_all.c:19
+[eva:shared-memory:iteration] 
+  Concurrent precise var accesses have changed: before
+    \nothing
+  vs.
+    r
+[eva:shared-memory:values] Write summary for <main> (updated): r ∈ [--..--]
+[eva:shared-memory:values] Write summary for jobs (updated): r ∈ [--..--]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 3 (interferences
+    changed).
+[eva:debug:interferences] read_all.c:29: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    r: write by <main> at read_all.c:29 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+      r = g(); read_all.c:29 <- main
+    shared bases: {r}
+    interferences by location:
+      read_all.c:29:
+        # cvalue: r ∈ [--..--] 
+    interferences by mutexes:
+      {}:
+        # cvalue: r ∈ [--..--]
+[eva:shared-memory:values] Write summary for <main>: r ∈ [--..--]
+[eva:shared-memory:values] Write summary for jobs: r ∈ [--..--]
+[eva:thread-fixpoint] Analysis performed in 3 iterations
+[eva:shared-memory:zone] Shared memory: r
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    r  write unprotected, read unaccessed
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    r:
+[eva:data-races] 
+  Possible read/write data races:
+    none
+[eva:data-races] 
+  Possible write/write data races:
+    r:
+      write by jobs at read_all.c:19, unprotected
+      write by <main> at read_all.c:29, unprotected
+      write by <main> at read_all.c:29, unprotected
+[eva] Deferred error message was emitted during execution:
+  read_all.c:29: read of the whole memory. Ignoring to allow Mthread to continue, but the analysis is unsound.
+[kernel] Plug-in eva aborted: invalid user input.

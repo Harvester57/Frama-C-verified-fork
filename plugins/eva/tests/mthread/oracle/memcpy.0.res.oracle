@@ -1,0 +1,276 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing memcpy.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[eva:thread] memcpy.c:39: New thread: tjob0, fun job0, parent <main>, args {0}
+[eva:thread] memcpy.c:39: Start thread tjob0
+[eva:thread] memcpy.c:46: New thread: tjob1, fun job1, parent <main>, args {0}
+[eva:thread] memcpy.c:46: Start thread tjob1
+[eva:thread] memcpy.c:47: New thread: tjob2, fun job2, parent <main>, args {0}
+[eva:thread] memcpy.c:47: Start thread tjob2
+[eva:global-accesses] 
+  Globals accessed by thread:
+    tjob0:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: memcpy.c:39 <- main
+    tjob1:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: memcpy.c:46 <- main
+    tjob2:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: memcpy.c:47 <- main
+    shared:
+      write by <main> at memcpy.c:41 <- main
+      write by <main> at memcpy.c:42 <- main
+      write by <main> at memcpy.c:43 <- main
+      write by <main> at memcpy.c:44 <- main
+      write by <main> at memcpy.c:49 <- main
+      write by <main> at memcpy.c:50 <- main
+    a:
+      write by <main> at memcpy.c:41 <- main
+      write by <main> at memcpy.c:49 <- main
+    b:
+      write by <main> at memcpy.c:42 <- main
+      write by <main> at memcpy.c:50 <- main
+    c: write by <main> at memcpy.c:43 <- main
+    d: write by <main> at memcpy.c:44 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread tjob0 starting at job0, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of job0 for thread tjob0
+[eva:global-accesses] Globals accessed by thread:
+[eva:debug:interferences] Debug: 
+  Interferences from thread tjob0
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread tjob1 starting at job1, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of job1 for thread tjob1
+[eva:global-accesses] 
+  Globals accessed by thread:
+    a: read by tjob1 at memcpy.c:27 <- job1
+    c: read by tjob1 at memcpy.c:27 <- job1
+[eva:debug:interferences] Debug: 
+  Interferences from thread tjob1
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread tjob2 starting at job2, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of job2 for thread tjob2
+[eva:global-accesses] 
+  Globals accessed by thread:
+    b: read by tjob2 at memcpy.c:32 <- job2
+    d: read by tjob2 at memcpy.c:32 <- job2
+[eva:debug:interferences] Debug: 
+  Interferences from thread tjob2
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:iteration] 
+  Concurrent imprecise accesses have changed: before
+    \nothing
+  vs.
+    a; b; c; d
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 2 (potential shared vars
+    changed).
+[eva:thread] Thread <main>, fun main
+[eva:thread] memcpy.c:39: Thread tjob0, fun job0, parent <main>, args {0}
+[eva:thread] memcpy.c:46: Thread tjob1, fun job1, parent <main>, args {0}
+[eva:thread] memcpy.c:47: Thread tjob2, fun job2, parent <main>, args {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    tjob0:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: memcpy.c:39 <- main
+    tjob1:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: memcpy.c:46 <- main
+    tjob2:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: memcpy.c:47 <- main
+    shared:
+      write by <main> at memcpy.c:41 <- main
+      write by <main> at memcpy.c:42 <- main
+      write by <main> at memcpy.c:43 <- main
+      write by <main> at memcpy.c:44 <- main
+      write by <main> at memcpy.c:49 <- main
+      write by <main> at memcpy.c:50 <- main
+    a:
+      write by <main> at memcpy.c:41 <- main
+      write by <main> at memcpy.c:49 <- main
+    b:
+      write by <main> at memcpy.c:42 <- main
+      write by <main> at memcpy.c:50 <- main
+    c: write by <main> at memcpy.c:43 <- main
+    d: write by <main> at memcpy.c:44 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+      memcpy((void *)(& a),(void *)(& x),sizeof(int)); memcpy.c:41 <- main
+      memcpy((void *)(& b),(void *)(& x),sizeof(int)); memcpy.c:42 <- main
+      memcpy((void *)(& c),(void *)(& x),sizeof(int)); memcpy.c:43 <- main
+      memcpy((void *)(& d),(void *)(& x),sizeof(int)); memcpy.c:44 <- main
+      memcpy((void *)(& a),(void *)(& x),sizeof(int)); memcpy.c:49 <- main
+      memcpy((void *)(& b),(void *)(& x),sizeof(int)); memcpy.c:50 <- main
+    shared bases: {a, b, c, d}
+    interferences by location:
+      memcpy.c:41:
+        # cvalue: a ∈ {3}
+                  b ∈ {0}
+                  c ∈ {0}
+                  d ∈ {0} 
+      memcpy.c:42:
+        # cvalue: a ∈ {3}
+                  b ∈ {3}
+                  c ∈ {0}
+                  d ∈ {0} 
+      memcpy.c:43:
+        # cvalue: a ∈ {3}
+                  b ∈ {3}
+                  c ∈ {3}
+                  d ∈ {0} 
+      memcpy.c:44:
+        # cvalue: a ∈ {3}
+                  b ∈ {3}
+                  c ∈ {3}
+                  d ∈ {3} 
+      memcpy.c:49:
+        # cvalue: a ∈ {3}
+                  b ∈ {3}
+                  c ∈ {3}
+                  d ∈ {3} 
+      memcpy.c:50:
+        # cvalue: a ∈ {3}
+                  b ∈ {3}
+                  c ∈ {3}
+                  d ∈ {3} 
+    interferences by mutexes:
+      {}:
+        # cvalue: a ∈ {3}
+                  b ∈ {0; 3}
+                  c ∈ {0; 3}
+                  d ∈ {0; 3}
+[eva:thread-fixpoint] 
+  Analyzing thread tjob0 starting at job0, iteration 2 (interferences changed).
+[eva:global-accesses] Globals accessed by thread:
+[eva:debug:interferences] Debug: 
+  Interferences from thread tjob0
+    concurrent writes:
+    shared bases: {a, b, c, d}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread tjob1 starting at job1, iteration 2 (potential shared vars
+    changed and interferences changed).
+[eva:debug:interferences] memcpy.c:27: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    a: read by tjob1 at memcpy.c:27 <- job1
+    c: read by tjob1 at memcpy.c:27 <- job1
+[eva:debug:interferences] Debug: 
+  Interferences from thread tjob1
+    concurrent writes:
+    shared bases: {a, b, c, d}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread tjob2 starting at job2, iteration 2 (potential shared vars
+    changed and interferences changed).
+[eva:debug:interferences] memcpy.c:32: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    b: read by tjob2 at memcpy.c:32 <- job2
+    d: read by tjob2 at memcpy.c:32 <- job2
+[eva:debug:interferences] Debug: 
+  Interferences from thread tjob2
+    concurrent writes:
+    shared bases: {a, b, c, d}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:values] tjob1 reads  a ∈ {3}  // memcpy.c:27
+[eva:shared-memory:values] tjob2 reads  b ∈ {0; 3}  // memcpy.c:32
+[eva:shared-memory:values] 
+  <main> writes  a# ∈ {0; 3} repeated %8   // memcpy.c:49
+[eva:shared-memory:values] 
+  <main> writes  b# ∈ {0; 3} repeated %8   // memcpy.c:50
+[eva:shared-memory:iteration] 
+  Concurrent precise var accesses have changed: before
+    \nothing
+  vs.
+    a; b
+[eva:shared-memory:values] 
+  Write summary for <main> (updated):
+  a# ∈ {0; 3} repeated %8 
+  b# ∈ {0; 3} repeated %8
+[eva:thread-fixpoint] 
+  Analyzing thread tjob1 starting at job1, iteration 3 (shared vars values
+    changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    a: read by tjob1 at memcpy.c:27 <- job1
+    c: read by tjob1 at memcpy.c:27 <- job1
+[eva:debug:interferences] Debug: 
+  Interferences from thread tjob1
+    concurrent writes:
+    shared bases: {a, b, c, d}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread tjob2 starting at job2, iteration 3 (shared vars values
+    changed).
+[eva:global-accesses] 
+  Globals accessed by thread:
+    b: read by tjob2 at memcpy.c:32 <- job2
+    d: read by tjob2 at memcpy.c:32 <- job2
+[eva:debug:interferences] Debug: 
+  Interferences from thread tjob2
+    concurrent writes:
+    shared bases: {a, b, c, d}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:values] tjob1 reads  a ∈ [0..50529027],0%3  // memcpy.c:27
+[eva:shared-memory:values] 
+  Write summary for <main>: a# ∈ {0; 3} repeated %8 
+                            b# ∈ {0; 3} repeated %8
+[eva:thread-fixpoint] Analysis performed in 3 iterations
+[eva:shared-memory:zone] Shared memory: a; b
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    a  unprotected
+    b  unprotected
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    b: Read by tjob2, Write by <main>: unprotected
+    a: Read by tjob1, Write by <main>: unprotected
+[eva:shared-memory:mutex-details] 
+  Statements needing manual synchronisation
+  memcpy.c:32 (for b)
+[eva:data-races] 
+  Possible read/write data races:
+    b:
+      read by tjob2 at memcpy.c:32, unprotected
+      write by <main> at memcpy.c:50, unprotected
+    a:
+      read by tjob1 at memcpy.c:27, unprotected
+      write by <main> at memcpy.c:49, unprotected

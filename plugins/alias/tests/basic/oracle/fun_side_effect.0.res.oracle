@@ -1,0 +1,15 @@
+[kernel] Parsing fun_side_effect.c (with preprocessing)
+[alias] analysing global variable definition: a = {};
+[alias] May-aliases after global variable definition a are <none>
+[alias] analysing global variable definition: b = {};
+[alias] May-aliases after global variable definition b are <none>
+[alias] analysing function: f
+[alias] analysing instruction: b = a;
+[alias] May-aliases after instruction b = a; are { a; b }
+[alias] May-aliases at the end of function f: { a; b }
+[alias] analysing function: main
+[alias] analysing instruction: f();
+[alias] May-aliases after instruction f(); are { a; b }
+[alias] analysing instruction: __retres = 0;
+[alias] May-aliases after instruction __retres = 0; are { a; b }
+[alias] May-aliases at the end of function main: { a; b }

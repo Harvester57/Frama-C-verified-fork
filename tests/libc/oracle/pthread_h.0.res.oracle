@@ -1,0 +1,134 @@
+[kernel] Parsing pthread_h.c (with preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  retval ∈ {0}
+  v ∈ [--..--]
+[eva:progress] 
+  computing for function pthread_create <- main.
+  Called from pthread_h.c:20.
+[eva] using specification for function pthread_create
+[eva:progress] pthread_h.c:20: 
+  function pthread_create: precondition 'valid_thread' got status valid.
+[eva:progress] pthread_h.c:20: 
+  function pthread_create: precondition 'valid_null_attr' got status valid.
+[eva:progress] pthread_h.c:20: 
+  function pthread_create: precondition 'valid_routine' got status valid.
+[eva:progress] pthread_h.c:20: 
+  function pthread_create: precondition 'valid_null_arg' got status valid.
+[eva:progress] Done for function pthread_create
+[eva:progress] 
+  computing for function printf_va_2 <- main.
+  Called from pthread_h.c:22.
+[eva] using specification for function printf
+[eva:progress] pthread_h.c:22: 
+  function printf_va_2: precondition got status valid.
+[eva:progress] Done for function printf_va_2
+[eva:progress] 
+  computing for function printf_va_2 <- main.
+  Called from pthread_h.c:22.
+[eva:progress] Done for function printf_va_2
+[eva:progress] 
+  computing for function printf_va_2 <- main.
+  Called from pthread_h.c:22.
+[eva:progress] Done for function printf_va_2
+[eva:progress] 
+  computing for function printf_va_3 <- main.
+  Called from pthread_h.c:25.
+[eva:progress] pthread_h.c:25: 
+  function printf_va_3: precondition got status valid.
+[eva:progress] Done for function printf_va_3
+[eva:progress] 
+  computing for function pthread_setname_np <- main.
+  Called from pthread_h.c:26.
+[eva] using specification for function pthread_setname_np
+[eva:progress] pthread_h.c:26: 
+  function pthread_setname_np: precondition 'valid_name' got status valid.
+[eva:progress] Done for function pthread_setname_np
+[eva:progress] 
+  computing for function pthread_getname_np <- main.
+  Called from pthread_h.c:29.
+[eva] using specification for function pthread_getname_np
+[eva:progress] pthread_h.c:29: 
+  function pthread_getname_np: precondition 'valid_name' got status valid.
+[eva:progress] Done for function pthread_getname_np
+[eva:progress] 
+  computing for function printf_va_4 <- main.
+  Called from pthread_h.c:30.
+[eva:alarm] pthread_h.c:30: Warning: 
+  function printf_va_4: precondition valid_read_string(param0) got status unknown.
+[eva:progress] pthread_h.c:30: 
+  function printf_va_4: precondition valid_read_string(format) got status valid.
+[eva:progress] Done for function printf_va_4
+[eva:progress] 
+  computing for function start_routine <- main.
+  Called from pthread_h.c:35.
+[eva:progress] 
+  computing for function printf_va_1 <- start_routine <- main.
+  Called from pthread_h.c:11.
+[eva:progress] pthread_h.c:11: 
+  function printf_va_1: precondition got status valid.
+[eva:progress] Done for function printf_va_1
+[eva:progress] Recording results for start_routine
+[eva:progress] Done for function start_routine
+[eva:progress] 
+  computing for function pthread_join <- main.
+  Called from pthread_h.c:37.
+[eva] using specification for function pthread_join
+[eva:progress] pthread_h.c:37: 
+  function pthread_join: precondition 'valid_or_null_retval' got status valid.
+[eva:progress] Done for function pthread_join
+[eva:progress] 
+  computing for function printf_va_5 <- main.
+  Called from pthread_h.c:39.
+[eva:progress] pthread_h.c:39: 
+  function printf_va_5: precondition got status valid.
+[eva:progress] Done for function printf_va_5
+[eva:progress] 
+  computing for function printf_va_5 <- main.
+  Called from pthread_h.c:39.
+[eva:progress] Done for function printf_va_5
+[eva:progress] 
+  computing for function printf_va_5 <- main.
+  Called from pthread_h.c:39.
+[eva:progress] Done for function printf_va_5
+[eva:progress] 
+  computing for function pthread_kill <- main.
+  Called from pthread_h.c:40.
+[eva] using specification for function pthread_kill
+[eva:progress] Done for function pthread_kill
+[eva:progress] 
+  computing for function pthread_kill <- main.
+  Called from pthread_h.c:40.
+[eva:progress] Done for function pthread_kill
+[eva:progress] 
+  computing for function pthread_kill <- main.
+  Called from pthread_h.c:40.
+[eva:progress] Done for function pthread_kill
+[eva:alarm] pthread_h.c:43: Warning: 
+  unaligned pointer creation. assert \aligned(retv,alignof(int));
+[eva:alarm] pthread_h.c:43: Warning: 
+  out of bounds read. assert \valid_read(retv);
+[eva:progress] 
+  computing for function printf_va_6 <- main.
+  Called from pthread_h.c:43.
+[eva:progress] pthread_h.c:43: 
+  function printf_va_6: precondition got status valid.
+[eva:progress] Done for function printf_va_6
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function start_routine:
+  retval ∈ {43}
+  __retres ∈ {{ (void *)&retval }}
+  S___fc_stdout[0..1] ∈ [--..--]
+[eva:final-states] Values at end of function main:
+  retval ∈ {0; 43}
+  thread ∈ [--..--] or UNINITIALIZED
+  thread_arg ∈ {42}
+  r ∈ [--..--]
+  buf[0..15] ∈ [--..--] or UNINITIALIZED
+  retv ∈ {{ NULL + [--..--] ; &retval }} or UNINITIALIZED
+  __retres ∈ {0; 1}
+  S___fc_stdout[0..1] ∈ [--..--]

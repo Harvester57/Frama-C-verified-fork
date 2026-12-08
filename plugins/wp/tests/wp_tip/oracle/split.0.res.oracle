@@ -1,0 +1,762 @@
+# frama-c -wp [...]
+[kernel] Parsing split.i (no preprocessing)
+[wp] Running WP plugin...
+[kernel:annot:missing-spec] split.i:27: Warning: 
+  Neither code nor explicit exits and terminates for function gen_P, generating
+  default clauses. See -generated-spec-* options for more info.
+[kernel:annot:missing-spec] split.i:31: Warning: 
+  Neither code nor explicit exits and terminates for function gen_Q, generating
+  default clauses. See -generated-spec-* options for more info.
+[wp] [Valid] Goal test_goal_and_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_goal_and_terminates (Cfg) (Trivial)
+[wp] Warning: Missing RTE guards
+[wp] [Valid] Goal test_goal_eq_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_goal_eq_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_goal_ex_and_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_goal_ex_and_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_goal_ex_if_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_goal_ex_if_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_goal_ex_imply_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_goal_ex_imply_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_goal_ex_or_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_goal_ex_or_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_goal_if_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_goal_if_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_goal_neq_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_goal_neq_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_inside_leq_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_inside_leq_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_inside_lt_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_inside_lt_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_inside_neq_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_inside_neq_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_step_and_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_step_and_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_step_fa_and_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_step_fa_and_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_step_fa_if_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_step_fa_if_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_step_fa_or_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_step_fa_or_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_step_if_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_step_if_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_step_leq_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_step_leq_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_step_lt_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_step_lt_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_step_neq_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_step_neq_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_step_or_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_step_or_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_step_peq_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_step_peq_terminates (Cfg) (Trivial)
+[wp] [Valid] Goal test_step_pneq_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal test_step_pneq_terminates (Cfg) (Trivial)
+[wp] 25 goals scheduled
+[wp] [Valid] typed_test_step_branch_terminates (Qed)
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 37, characters 13-14) in 'test_step_branch':
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    If a < b
+    Then { (* Call 'gen_P' *) Have: P_P. }
+    Else { (* Call 'gen_Q' *) Have: P_Q. }
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp] [Valid] typed_test_step_branch_exits (Qed)
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 47, characters 13-14) in 'test_step_or':
+  Assume { (* Pre-condition *) Have: P_P \/ P_Q \/ P_R. }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 51, characters 13-14) in 'test_step_and':
+  Assume { (* Pre-condition *) Have: P_P /\ P_Q /\ P_R. }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 55, characters 13-14) in 'test_step_peq':
+  Assume { (* Pre-condition *) Have: L_LQ <-> L_LP. }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 59, characters 13-14) in 'test_step_pneq':
+  Assume { (* Pre-condition *) Have: !(L_LQ <-> L_LP). }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 63, characters 13-14) in 'test_step_neq':
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Pre-condition *)
+    Have: b != a.
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 67, characters 13-14) in 'test_step_leq':
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Pre-condition *)
+    Have: a <= b.
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 71, characters 13-14) in 'test_step_lt':
+  Assume { Type: is_sint32(a) /\ is_sint32(b). (* Pre-condition *) Have: a < b.
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 75, characters 13-14) in 'test_step_if':
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Pre-condition *)
+    Have: if (a < b) then P_P else P_Q.
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 79, characters 13-14) in 'test_step_fa_if':
+  Assume {
+    (* Heap *)
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Pre-condition *)
+    Have: forall i : Z. if (a < b) then (P_P /\ P_Pi(i)) else (P_Q /\ P_Qi(i)).
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 83, characters 13-14) in 'test_step_fa_or':
+  Assume {
+    (* Pre-condition *)
+    Have: forall i : Z. P_P \/ P_Q \/ P_R \/ P_Pi(i) \/ P_Qi(i).
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 87, characters 13-14) in 'test_step_fa_and':
+  Assume {
+    (* Pre-condition *)
+    Have: forall i : Z. P_P /\ P_Q /\ P_R /\ P_Pi(i) /\ P_Qi(i).
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 91, characters 13-14) in 'test_inside_leq':
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Pre-condition *)
+    Have: P_P /\ (a <= b).
+  }
+  Prove: P_Q.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 95, characters 13-14) in 'test_inside_lt':
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Pre-condition *)
+    Have: P_P /\ (a < b).
+  }
+  Prove: P_Q.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 99, characters 13-14) in 'test_inside_neq':
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Pre-condition *)
+    Have: P_P /\ (b != a).
+  }
+  Prove: P_Q.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 103, characters 13-24) in 'test_goal_and':
+  Assume { (* Pre-condition *) Have: P_S. }
+  Prove: P_P /\ P_Q /\ P_R.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 107, characters 13-21) in 'test_goal_eq':
+  Assume { (* Pre-condition *) Have: P_S. }
+  Prove: L_LQ <-> L_LP.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 111, characters 13-21) in 'test_goal_neq':
+  Assume { (* Pre-condition *) Have: P_S. }
+  Prove: !(L_LQ <-> L_LP).
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 115, characters 13-28) in 'test_goal_if':
+  Assume { Type: is_sint32(a) /\ is_sint32(b). (* Pre-condition *) Have: P_S. }
+  Prove: if (a < b) then P_P else P_Q.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 119, characters 13-57) in 'test_goal_ex_and':
+  Assume { (* Pre-condition *) Have: P_S. }
+  Prove: exists i : Z. P_P /\ P_Q /\ P_Pi(i) /\ P_Qi(i).
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 123, characters 13-57) in 'test_goal_ex_or':
+  Assume { (* Pre-condition *) Have: P_S. }
+  Prove: exists i : Z. P_P \/ P_Q \/ P_Pi(i) \/ P_Qi(i).
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 127, characters 13-66) in 'test_goal_ex_if':
+  Assume {
+    (* Heap *)
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Pre-condition *)
+    Have: P_S.
+  }
+  Prove: exists i : Z. if (a < b) then (P_Pi(i) /\ P_Qi(i)) else (P_P /\ P_Q).
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  Goal Post-condition ("split.i", line 131, characters 13-53) in 'test_goal_ex_imply':
+  Assume { (* Pre-condition *) Have: P_S. }
+  Prove: exists i : Z. (P_Q -> (P_Pi(i) -> P_Qi(i))).
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_branch_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_branch_ensures-0 (generated by WP):
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Then *)
+    When: a < b.
+    (* Call 'gen_P' *)
+    Have: P_P.
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_branch_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_branch_ensures-1 (generated by WP):
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Else *)
+    When: b <= a.
+    (* Call 'gen_Q' *)
+    Have: P_Q.
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_step_branch_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_step_or_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_or_ensures-0 (generated by WP):
+  Assume { (* Case 1/3 *) When: P_P. }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_or_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_or_ensures-1 (generated by WP):
+  Assume { (* Case 2/3 *) When: P_Q. }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_or_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_or_ensures-2 (generated by WP):
+  Assume { (* Case 3/3 *) When: P_R. }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_step_or_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_step_and_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_and_ensures-0 (generated by WP):
+  Assume {
+    (* Pre-condition *)
+    Have: P_P.
+    (* Pre-condition *)
+    Have: P_Q.
+    (* Pre-condition *)
+    Have: P_R.
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_step_and_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_step_peq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_peq_ensures-0 (generated by WP):
+  Assume { (* Both True *) When: L_LP /\ L_LQ. }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_peq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_peq_ensures-1 (generated by WP):
+  Assume { (* Both False *) When: (!L_LP) /\ (!L_LQ). }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_step_peq_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_step_pneq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_pneq_ensures-0 (generated by WP):
+  Assume { (* True/False *) When: (!L_LP) /\ L_LQ. }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_pneq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_pneq_ensures-1 (generated by WP):
+  Assume { (* False/True *) When: L_LP /\ (!L_LQ). }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_step_pneq_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_step_neq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_neq_ensures-0 (generated by WP):
+  Assume { Type: is_sint32(a) /\ is_sint32(b). (* Lt *) When: b < a. }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_neq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_neq_ensures-1 (generated by WP):
+  Prove: true.
+  Prover Qed returns Valid
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_neq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_neq_ensures-2 (generated by WP):
+  Assume { Type: is_sint32(a) /\ is_sint32(b). (* Gt *) When: a < b. }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_step_neq_ensures (Tactic) (Qed 1/3)
+[wp:script:allgoals] Debug: 
+  typed_test_step_leq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_leq_ensures-0 (generated by WP):
+  Assume { Type: is_sint32(a) /\ is_sint32(b). (* Lt *) When: a < b. }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_leq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_leq_ensures-1 (generated by WP):
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_leq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_leq_ensures-2 (generated by WP):
+  Prove: true.
+  Prover Qed returns Valid
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_step_leq_ensures (Tactic) (Qed 1/3)
+[wp:script:allgoals] Debug: 
+  typed_test_step_lt_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_lt_ensures-0 (generated by WP):
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Lt *)
+    When: (2 + a) <= b.
+    (* Pre-condition *)
+    Have: a < b.
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_lt_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_lt_ensures-1 (generated by WP):
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_lt_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_lt_ensures-2 (generated by WP):
+  Prove: true.
+  Prover Qed returns Valid
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_step_lt_ensures (Tactic) (Qed 1/3)
+[wp:script:allgoals] Debug: 
+  typed_test_step_if_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_if_ensures-0 (generated by WP):
+  Assume { Type: is_sint32(a) /\ is_sint32(b). (* Then *) When: P_P /\ (a < b).
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_if_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_if_ensures-1 (generated by WP):
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Else *)
+    When: P_Q /\ (b <= a).
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_step_if_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_step_fa_if_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_fa_if_ensures-0 (generated by WP):
+  Assume {
+    (* Heap *)
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Then *)
+    When: P_P /\ (a < b) /\ P_Pi(i).
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_fa_if_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_fa_if_ensures-1 (generated by WP):
+  Assume {
+    (* Heap *)
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Else *)
+    When: P_Q /\ (b <= a) /\ P_Qi(i).
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_step_fa_if_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_step_fa_or_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_fa_or_ensures-0 (generated by WP):
+  Assume { (* Goal 1/2 *) When: P_P \/ P_Q \/ P_R. }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_step_fa_or_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_fa_or_ensures-1 (generated by WP):
+  Assume { (* Goal 2/2 *) When: forall i : Z. P_Pi(i) \/ P_Qi(i). }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_step_fa_or_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_step_fa_and_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_step_fa_and_ensures-0 (generated by WP):
+  Assume {
+    (* Split (distrib forall and) *)
+    When: P_P /\ P_Q /\ P_R /\ (forall i : Z. P_Pi(i)) /\
+        (forall i : Z. P_Qi(i)).
+  }
+  Prove: P_S.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_step_fa_and_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_inside_leq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_inside_leq_ensures-0 (generated by WP):
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Lt *)
+    When: a < b.
+    (* Pre-condition *)
+    Have: P_P.
+  }
+  Prove: P_Q.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_inside_leq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_inside_leq_ensures-1 (generated by WP):
+  Assume { (* Pre-condition *) Have: P_P. }
+  Prove: P_Q.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_inside_leq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_inside_leq_ensures-2 (generated by WP):
+  Prove: true.
+  Prover Qed returns Valid
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_inside_leq_ensures (Tactic) (Qed 1/3)
+[wp:script:allgoals] Debug: 
+  typed_test_inside_lt_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_inside_lt_ensures-0 (generated by WP):
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Lt *)
+    When: (2 + a) <= b.
+    (* Pre-condition *)
+    Have: P_P /\ (a < b).
+  }
+  Prove: P_Q.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_inside_lt_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_inside_lt_ensures-1 (generated by WP):
+  Assume { (* Pre-condition *) Have: P_P. }
+  Prove: P_Q.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_inside_lt_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_inside_lt_ensures-2 (generated by WP):
+  Prove: true.
+  Prover Qed returns Valid
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_inside_lt_ensures (Tactic) (Qed 1/3)
+[wp:script:allgoals] Debug: 
+  typed_test_inside_neq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_inside_neq_ensures-0 (generated by WP):
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Lt *)
+    When: b < a.
+    (* Pre-condition *)
+    Have: P_P.
+  }
+  Prove: P_Q.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_inside_neq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_inside_neq_ensures-1 (generated by WP):
+  Prove: true.
+  Prover Qed returns Valid
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_inside_neq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_inside_neq_ensures-2 (generated by WP):
+  Assume {
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Gt *)
+    When: a < b.
+    (* Pre-condition *)
+    Have: P_P.
+  }
+  Prove: P_Q.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_inside_neq_ensures (Tactic) (Qed 1/3)
+[wp:script:allgoals] Debug: 
+  typed_test_goal_and_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_and_ensures-0 (generated by WP):
+  Assume { (* Pre-condition *) Have: P_S. }
+  Prove: P_P.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_goal_and_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_and_ensures-1 (generated by WP):
+  Assume { (* Pre-condition *) Have: P_S. }
+  Prove: P_Q.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_goal_and_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_and_ensures-2 (generated by WP):
+  Assume { (* Pre-condition *) Have: P_S. }
+  Prove: P_R.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_goal_and_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_goal_eq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_eq_ensures-0 (generated by WP):
+  Assume { Have: L_LQ. (* Pre-condition *) Have: P_S. }
+  Prove: L_LP.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_goal_eq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_eq_ensures-1 (generated by WP):
+  Assume { Have: L_LP. (* Pre-condition *) Have: P_S. }
+  Prove: L_LQ.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_goal_eq_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_goal_neq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_neq_ensures-0 (generated by WP):
+  Assume { Have: L_LQ. (* Pre-condition *) Have: P_S. }
+  Prove: !L_LP.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_goal_neq_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_neq_ensures-1 (generated by WP):
+  Assume { Have: L_LP. (* Pre-condition *) Have: P_S. }
+  Prove: !L_LQ.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_goal_neq_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_goal_if_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_if_ensures-0 (generated by WP):
+  Assume {
+    Have: a < b.
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Pre-condition *)
+    Have: P_S.
+  }
+  Prove: P_P.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_goal_if_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_if_ensures-1 (generated by WP):
+  Assume {
+    Have: b <= a.
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Pre-condition *)
+    Have: P_S.
+  }
+  Prove: P_Q.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_goal_if_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_goal_ex_and_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_ex_and_ensures-0 (generated by WP):
+  Assume { (* Pre-condition *) Have: P_S. }
+  Prove: P_P /\ P_Q.
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_goal_ex_and_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_ex_and_ensures-1 (generated by WP):
+  Assume { (* Pre-condition *) Have: P_S. }
+  Prove: exists i : Z. P_Pi(i) /\ P_Qi(i).
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_goal_ex_and_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_goal_ex_or_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_ex_or_ensures-0 (generated by WP):
+  Assume { (* Pre-condition *) Have: P_S. }
+  Prove: P_P \/ P_Q \/ (exists i : Z. P_Pi(i)) \/ (exists i : Z. P_Qi(i)).
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_goal_ex_or_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_goal_ex_if_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_ex_if_ensures-0 (generated by WP):
+  Assume {
+    Have: a < b.
+    (* Heap *)
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Pre-condition *)
+    Have: P_S.
+  }
+  Prove: exists i : Z. P_Pi(i) /\ P_Qi(i).
+  
+  ------------------------------------------------------------
+[wp:script:allgoals] Debug: 
+  typed_test_goal_ex_if_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_ex_if_ensures-1 (generated by WP):
+  Assume {
+    Have: b <= a.
+    (* Heap *)
+    Type: is_sint32(a) /\ is_sint32(b).
+    (* Pre-condition *)
+    Have: P_S.
+  }
+  Prove: P_P /\ P_Q.
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_goal_ex_if_ensures (Tactic) (Qed)
+[wp:script:allgoals] Debug: 
+  typed_test_goal_ex_imply_ensures subgoal:
+  
+  Goal Wp.Tactical.typed_test_goal_ex_imply_ensures-0 (generated by WP):
+  Assume {
+    Have: P_Q.
+    Have: forall i : Z. P_Pi(i).
+    (* Pre-condition *)
+    Have: P_S.
+  }
+  Prove: exists i : Z. P_Qi(i).
+  
+  ------------------------------------------------------------
+[wp] [Unsuccess] typed_test_goal_ex_imply_ensures (Tactic) (Qed)
+[wp] Proved goals:   46 / 69
+  Terminating:    22
+  Unreachable:    22
+  Qed:             2
+  Unsuccess:      23

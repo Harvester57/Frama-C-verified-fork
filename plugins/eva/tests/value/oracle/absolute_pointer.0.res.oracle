@@ -1,0 +1,68 @@
+[kernel] Warning: Absolute valid range 0-0x3 includes NULL pointer 0.
+[kernel] Parsing absolute_pointer.c (with preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  &0[rbits 0 to 31] ∈ [--..--]
+  R ∈ {0}
+  nondet ∈ [--..--]
+[eva:progress] 
+  computing for function crash <- main.
+  Called from absolute_pointer.c:20.
+[eva:progress] 
+  computing for function f <- crash <- main.
+  Called from absolute_pointer.c:14.
+[eva:progress] Recording results for f
+[eva:progress] Done for function f
+[eva:alarm] absolute_pointer.c:14: Warning: 
+  out of bounds write. assert \valid(tmp);
+                       (tmp from f())
+[eva] absolute_pointer.c:14: Warning: 
+  all target addresses were invalid. This path is assumed to be dead.
+[eva:progress] Recording results for crash
+[eva:progress] Done for function crash
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] absolute_pointer.c:14: 
+  assertion 'Eva,mem_access' got final status invalid.
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function f:
+  __retres ∈ {100}
+[eva:final-states] Values at end of function crash:
+  NON TERMINATING FUNCTION
+[eva:final-states] Values at end of function main:
+  &0[rbits 0 to 7] ∈ {2}
+    [rbits 8 to 15] ∈ [--..--]
+    [rbits 16 to 23] ∈ {2}
+    [rbits 24 to 31] ∈ [--..--]
+  R ∈ [--..--]
+[from] Computing for function f
+[from] Done for function f
+[from] Computing for function crash
+[from] Non-terminating function crash (no dependencies)
+[from] Done for function crash
+[from] Computing for function main
+[from] Done for function main
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function f:
+  \result FROM \nothing
+[from] Function crash:
+  NON TERMINATING - NO EFFECTS
+[from] Function main:
+  &0{[0]; [2]} FROM \nothing
+  R FROM &0[3]
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function f:
+    __retres
+[inout] Inputs for function f:
+    \nothing
+[inout] Out (internal) for function crash:
+    v; tmp
+[inout] Inputs for function crash:
+    \nothing
+[inout] Out (internal) for function main:
+    &0{[0]; [2]}; R
+[inout] Inputs for function main:
+    &0{[1]; [3]}

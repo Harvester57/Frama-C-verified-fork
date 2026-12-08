@@ -1,0 +1,26 @@
+52,53d51
+< [eva:alarm] pointer_alignment.c:76: Warning: 
+<   unaligned pointer creation. assert \aligned((void *)any_mod2,alignof(int));
+56,59d53
+< [eva:alarm] pointer_alignment.c:80: Warning: 
+<   unaligned pointer creation. assert \aligned((void *)any_mod2,alignof(long));
+< [eva:alarm] pointer_alignment.c:82: Warning: 
+<   unaligned pointer creation. assert \aligned((void *)any_mod4,alignof(long));
+297,298c291,292
+<   i_ptr ∈ [0..196],0%4
+<   l_ptr ∈ [0..392],0%8
+---
+>   i_ptr ∈ [0..192],0%8
+>   l_ptr ∈ [0..384],0%32
+300,301c294,295
+<   any_mod2 ∈ [0..192],0%8
+<   any_mod4 ∈ [0..392],0%8
+---
+>   any_mod2 ∈ [0..192],0%16
+>   any_mod4 ∈ [0..384],0%32
+306,307c300,301
+<   i_ptr ∈ [0..196],0%4
+<   l_ptr ∈ [0..392],0%8
+---
+>   i_ptr ∈ [0..192],0%8
+>   l_ptr ∈ [0..384],0%32

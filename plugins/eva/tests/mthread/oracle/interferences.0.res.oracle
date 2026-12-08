@@ -1,0 +1,1091 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing interferences.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[eva:thread] New thread: <interrupt_handler interrupt>, fun interrupt
+[eva:thread] New context for <main>, fun main
+[eva:thread] New context for <interrupt_handler interrupt>, fun interrupt
+[eva:show] interferences.c:56: Frama_C_show_each_main_start: {0}, {0}, {0}
+[eva:thread] interferences.c:59: 
+  New thread: job1, fun fjob1, parent <main>, args {0}
+[eva:thread] interferences.c:59: Start thread job1
+[eva:thread] interferences.c:63: 
+  New thread: job2, fun fjob2, parent <main>, args {0}
+[eva:thread] interferences.c:63: Start thread job2
+[eva:thread] interferences.c:64: 
+  New thread: job3, fun fjob3, parent <main>, args {0}
+[eva:thread] interferences.c:64: Start thread job3
+[eva:show] interferences.c:47: Frama_C_show_each_a: {1}
+[eva:show] interferences.c:48: Frama_C_show_each_b: {0}
+[eva:show] interferences.c:49: Frama_C_show_each_c: {0}
+[eva:show] interferences.c:50: Frama_C_show_each_shared_a: {1}
+[eva:show] interferences.c:51: Frama_C_show_each_shared_b: {0}
+[eva:show] interferences.c:52: Frama_C_show_each_shared_c: {0}
+[eva:show] interferences.c:67: Frama_C_show_each_main_end: {1}, {0}, {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by <main> at interferences.c:50 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+      write by <main> at interferences.c:61 <- main
+    shared_b:
+      read by <main> at interferences.c:51 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+    shared_c:
+      read by <main> at interferences.c:52 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 1 (thread initial memory
+    state changed).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of main for thread <main>
+[eva:thread] Thread <main>, fun main
+[eva:show] interferences.c:56: Frama_C_show_each_main_start: {0}, {0}, {0}
+[eva:thread] interferences.c:59: Thread job1, fun fjob1, parent <main>, args {0}
+[eva:thread] interferences.c:59: 
+  New context for job1, fun fjob1, parent <main>, args {0}
+[eva:thread] interferences.c:63: Thread job2, fun fjob2, parent <main>, args {0}
+[eva:thread] interferences.c:63: 
+  New context for job2, fun fjob2, parent <main>, args {0}
+[eva:thread] interferences.c:64: Thread job3, fun fjob3, parent <main>, args {0}
+[eva:thread] interferences.c:64: 
+  New context for job3, fun fjob3, parent <main>, args {0}
+[eva:show] interferences.c:47: Frama_C_show_each_a: {1}
+[eva:show] interferences.c:48: Frama_C_show_each_b: {0}
+[eva:show] interferences.c:49: Frama_C_show_each_c: {0}
+[eva:show] interferences.c:50: Frama_C_show_each_shared_a: {1}
+[eva:show] interferences.c:51: Frama_C_show_each_shared_b: {0}
+[eva:show] interferences.c:52: Frama_C_show_each_shared_c: {0}
+[eva:show] interferences.c:67: Frama_C_show_each_main_end: {1}, {0}, {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by <main> at interferences.c:50 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:56 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+      write by <main> at interferences.c:61 <- main
+    shared_b:
+      read by <main> at interferences.c:51 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:56 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+    shared_c:
+      read by <main> at interferences.c:52 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:56 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt> starting at interrupt,
+    iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of interrupt for thread <interrupt_handler interrupt>
+[eva:show] interferences.c:14: Frama_C_show_each_interrupt_start: {0}, {0}, {0}
+[eva:show] interferences.c:16: Frama_C_show_each_interrupt_end: {0}, {1}, {0}
+[eva:show] interferences.c:14: 
+  Frama_C_show_each_interrupt_start: {0}, {0; 1}, {0}
+[eva:show] interferences.c:16: Frama_C_show_each_interrupt_end: {0}, {1}, {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by <interrupt_handler interrupt> at interferences.c:14 <- interrupt
+      read by <interrupt_handler interrupt> at interferences.c:16 <- interrupt
+    shared_b:
+      read by <interrupt_handler interrupt> at interferences.c:14 <- interrupt
+      read by <interrupt_handler interrupt> at interferences.c:16 <- interrupt
+      write by <interrupt_handler interrupt> at interferences.c:15 <- interrupt
+    shared_c:
+      read by <interrupt_handler interrupt> at interferences.c:14 <- interrupt
+      read by <interrupt_handler interrupt> at interferences.c:16 <- interrupt
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread job1 starting at fjob1, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of fjob1 for thread job1
+[eva:show] interferences.c:20: Frama_C_show_each_fjob1_start: {0}, {0}, {0}
+[eva:show] interferences.c:23: Frama_C_show_each_fjob1_end: {0}, {2}, {1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by job1 at interferences.c:20 <- fjob1
+      read by job1 at interferences.c:23 <- fjob1
+    shared_b:
+      read by job1 at interferences.c:20 <- fjob1
+      read by job1 at interferences.c:23 <- fjob1
+      write by job1 at interferences.c:21 <- fjob1
+    shared_c:
+      read by job1 at interferences.c:20 <- fjob1
+      read by job1 at interferences.c:23 <- fjob1
+      write by job1 at interferences.c:22 <- fjob1
+[eva:debug:interferences] Debug: 
+  Interferences from thread job1
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread job2 starting at fjob2, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of fjob2 for thread job2
+[eva:show] interferences.c:28: Frama_C_show_each_fjob2_start: {1}, {0}, {0}
+[eva:show] interferences.c:31: Frama_C_show_each_fjob2_end: {3}, {0}, {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by job2 at interferences.c:28 <- fjob2
+      read by job2 at interferences.c:31 <- fjob2
+      write by job2 at interferences.c:29 <- fjob2
+    shared_b:
+      read by job2 at interferences.c:28 <- fjob2
+      read by job2 at interferences.c:31 <- fjob2
+    shared_c:
+      read by job2 at interferences.c:28 <- fjob2
+      read by job2 at interferences.c:30 <- fjob2
+      read by job2 at interferences.c:31 <- fjob2
+[eva:debug:interferences] Debug: 
+  Interferences from thread job2
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread job3 starting at fjob3, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of fjob3 for thread job3
+[eva:show] interferences.c:36: Frama_C_show_each_fjob3_start: {1}, {0}, {0}
+[eva:show] interferences.c:38: Frama_C_show_each_fjob3_end: {2}, {0}, {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by job3 at interferences.c:36 <- fjob3
+      read by job3 at interferences.c:38 <- fjob3
+      write by job3 at interferences.c:37 <- fjob3
+    shared_b:
+      read by job3 at interferences.c:36 <- fjob3
+      read by job3 at interferences.c:38 <- fjob3
+    shared_c:
+      read by job3 at interferences.c:36 <- fjob3
+      read by job3 at interferences.c:38 <- fjob3
+[eva:debug:interferences] Debug: 
+  Interferences from thread job3
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:iteration] 
+  Concurrent imprecise accesses have changed: before
+    \nothing
+  vs.
+    shared_a; shared_b; shared_c
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 2 (potential shared vars
+    changed).
+[eva:show] interferences.c:56: Frama_C_show_each_main_start: {0}, {0}, {0}
+[eva:show] interferences.c:47: Frama_C_show_each_a: {1}
+[eva:show] interferences.c:48: Frama_C_show_each_b: {0}
+[eva:show] interferences.c:49: Frama_C_show_each_c: {0}
+[eva:show] interferences.c:50: Frama_C_show_each_shared_a: {1}
+[eva:show] interferences.c:51: Frama_C_show_each_shared_b: {0}
+[eva:show] interferences.c:52: Frama_C_show_each_shared_c: {0}
+[eva:show] interferences.c:67: Frama_C_show_each_main_end: {1}, {0}, {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by <main> at interferences.c:50 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:56 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+      write by <main> at interferences.c:61 <- main
+    shared_b:
+      read by <main> at interferences.c:51 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:56 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+    shared_c:
+      read by <main> at interferences.c:52 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:56 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+      shared_a = 1; interferences.c:61 <- main
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:61:
+        # cvalue: shared_a ∈ {1}
+                  shared_b ∈ {0}
+                  shared_c ∈ {0} 
+    interferences by mutexes:
+      {}:
+        # cvalue: shared_a ∈ {1}
+                  shared_b ∈ {0}
+                  shared_c ∈ {0}
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt> starting at interrupt,
+    iteration 2 (potential shared vars changed and interferences changed).
+[eva:show] interferences.c:14: 
+  Frama_C_show_each_interrupt_start: {0; 1}, {0}, {0}
+[eva:debug:interferences] interferences.c:15: Debug: 
+  inject threads interferences at this point
+[eva:show] interferences.c:16: Frama_C_show_each_interrupt_end: {0; 1}, {1}, {0}
+[eva:show] interferences.c:14: 
+  Frama_C_show_each_interrupt_start: {0; 1}, {0; 1}, {0}
+[eva:show] interferences.c:16: Frama_C_show_each_interrupt_end: {0; 1}, {1}, {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by <interrupt_handler interrupt> at interferences.c:14 <- interrupt
+      read by <interrupt_handler interrupt> at interferences.c:16 <- interrupt
+    shared_b:
+      read by <interrupt_handler interrupt> at interferences.c:14 <- interrupt
+      read by <interrupt_handler interrupt> at interferences.c:16 <- interrupt
+      write by <interrupt_handler interrupt> at interferences.c:15 <- interrupt
+    shared_c:
+      read by <interrupt_handler interrupt> at interferences.c:14 <- interrupt
+      read by <interrupt_handler interrupt> at interferences.c:16 <- interrupt
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt>
+    concurrent writes:
+      shared_b = 1; interferences.c:15 <- interrupt
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:15:
+        # cvalue: shared_a ∈ {0; 1}
+                  shared_b ∈ {1}
+                  shared_c ∈ {0} 
+    interferences by mutexes:
+      {}:
+        # cvalue: shared_a ∈ {0; 1}
+                  shared_b ∈ {1}
+                  shared_c ∈ {0}
+[eva:thread-fixpoint] 
+  Analyzing thread job1 starting at fjob1, iteration 2 (potential shared vars
+    changed and interferences changed).
+[eva:show] interferences.c:20: 
+  Frama_C_show_each_fjob1_start: {0; 1}, {0; 1}, {0}
+[eva:debug:interferences] interferences.c:21: Debug: 
+  inject threads interferences at this point
+[eva:debug:interferences] interferences.c:22: Debug: 
+  inject threads interferences at this point
+[eva:show] interferences.c:23: 
+  Frama_C_show_each_fjob1_end: {0; 1}, {0; 1; 2}, {1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by job1 at interferences.c:20 <- fjob1
+      read by job1 at interferences.c:23 <- fjob1
+    shared_b:
+      read by job1 at interferences.c:20 <- fjob1
+      read by job1 at interferences.c:23 <- fjob1
+      write by job1 at interferences.c:21 <- fjob1
+    shared_c:
+      read by job1 at interferences.c:20 <- fjob1
+      read by job1 at interferences.c:23 <- fjob1
+      write by job1 at interferences.c:22 <- fjob1
+[eva:debug:interferences] Debug: 
+  Interferences from thread job1
+    concurrent writes:
+      shared_b = 2; interferences.c:21 <- fjob1
+      shared_c = 1; interferences.c:22 <- fjob1
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:21:
+        # cvalue: shared_a ∈ {0; 1}
+                  shared_b ∈ {0; 1; 2}
+                  shared_c ∈ {0} 
+      interferences.c:22:
+        # cvalue: shared_a ∈ {0; 1}
+                  shared_b ∈ {0; 1; 2}
+                  shared_c ∈ {1} 
+    interferences by mutexes:
+      {}:
+        # cvalue: shared_a ∈ {0; 1}
+                  shared_b ∈ {0; 1; 2}
+                  shared_c ∈ {0; 1}
+[eva:thread-fixpoint] 
+  Analyzing thread job2 starting at fjob2, iteration 2 (potential shared vars
+    changed and interferences changed).
+[eva:show] interferences.c:28: 
+  Frama_C_show_each_fjob2_start: {0; 1}, {0; 1; 2}, {0; 1}
+[eva:debug:interferences] interferences.c:29: Debug: 
+  inject threads interferences at this point
+[eva:debug:interferences] interferences.c:30: Debug: 
+  inject threads interferences at this point
+[eva:show] interferences.c:31: 
+  Frama_C_show_each_fjob2_end: {0; 1; 3}, {0; 1; 2}, {0; 1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by job2 at interferences.c:28 <- fjob2
+      read by job2 at interferences.c:31 <- fjob2
+      write by job2 at interferences.c:29 <- fjob2
+    shared_b:
+      read by job2 at interferences.c:28 <- fjob2
+      read by job2 at interferences.c:31 <- fjob2
+    shared_c:
+      read by job2 at interferences.c:28 <- fjob2
+      read by job2 at interferences.c:30 <- fjob2
+      read by job2 at interferences.c:31 <- fjob2
+[eva:debug:interferences] Debug: 
+  Interferences from thread job2
+    concurrent writes:
+      shared_a = 3; interferences.c:29 <- fjob2
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:29:
+        # cvalue: shared_a ∈ {0; 1; 3}
+                  shared_b ∈ {0; 1; 2}
+                  shared_c ∈ {0; 1} 
+    interferences by mutexes:
+      {}:
+        # cvalue: shared_a ∈ {0; 1; 3}
+                  shared_b ∈ {0; 1; 2}
+                  shared_c ∈ {0; 1}
+[eva:thread-fixpoint] 
+  Analyzing thread job3 starting at fjob3, iteration 2 (potential shared vars
+    changed and interferences changed).
+[eva:show] interferences.c:36: 
+  Frama_C_show_each_fjob3_start: {0; 1; 3}, {0; 1; 2}, {0; 1}
+[eva:debug:interferences] interferences.c:37: Debug: 
+  inject threads interferences at this point
+[eva:show] interferences.c:38: 
+  Frama_C_show_each_fjob3_end: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by job3 at interferences.c:36 <- fjob3
+      read by job3 at interferences.c:38 <- fjob3
+      write by job3 at interferences.c:37 <- fjob3
+    shared_b:
+      read by job3 at interferences.c:36 <- fjob3
+      read by job3 at interferences.c:38 <- fjob3
+    shared_c:
+      read by job3 at interferences.c:36 <- fjob3
+      read by job3 at interferences.c:38 <- fjob3
+[eva:debug:interferences] Debug: 
+  Interferences from thread job3
+    concurrent writes:
+      shared_a = 2; interferences.c:37 <- fjob3
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:37:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1}
+[eva:shared-memory:values] <main> reads  shared_a ∈ {0}  // interferences.c:56
+[eva:shared-memory:values] <main> reads  shared_a ∈ {1}  // interferences.c:66
+[eva:shared-memory:values] <main> reads  shared_a ∈ {1}  // interferences.c:67
+[eva:shared-memory:values] <main> reads  shared_a ∈ {1}  // interferences.c:50
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt> reads  shared_a ∈ {0; 1}  // interferences.c:14
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt> reads  shared_a ∈ {0; 1}  // interferences.c:16
+[eva:shared-memory:values] 
+  job1 reads  shared_a ∈ {0; 1}  // interferences.c:20
+[eva:shared-memory:values] 
+  job1 reads  shared_a ∈ {0; 1}  // interferences.c:23
+[eva:shared-memory:values] 
+  job2 reads  shared_a ∈ {0; 1}  // interferences.c:28
+[eva:shared-memory:values] 
+  job2 reads  shared_a ∈ {0; 1; 3}  // interferences.c:31
+[eva:shared-memory:values] 
+  job3 reads  shared_a ∈ {0; 1; 3}  // interferences.c:36
+[eva:shared-memory:values] 
+  job3 reads  shared_a ∈ {0; 1; 2; 3}  // interferences.c:38
+[eva:shared-memory:values] <main> reads  shared_b ∈ {0}  // interferences.c:56
+[eva:shared-memory:values] <main> reads  shared_b ∈ {0}  // interferences.c:66
+[eva:shared-memory:values] <main> reads  shared_b ∈ {0}  // interferences.c:67
+[eva:shared-memory:values] <main> reads  shared_b ∈ {0}  // interferences.c:51
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt> reads  shared_b ∈ {0; 1}  // interferences.c:14
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt> reads  shared_b ∈ {1}  // interferences.c:16
+[eva:shared-memory:values] 
+  job1 reads  shared_b ∈ {0; 1}  // interferences.c:20
+[eva:shared-memory:values] 
+  job1 reads  shared_b ∈ {0; 1; 2}  // interferences.c:23
+[eva:shared-memory:values] 
+  job2 reads  shared_b ∈ {0; 1; 2}  // interferences.c:28
+[eva:shared-memory:values] 
+  job2 reads  shared_b ∈ {0; 1; 2}  // interferences.c:31
+[eva:shared-memory:values] 
+  job3 reads  shared_b ∈ {0; 1; 2}  // interferences.c:36
+[eva:shared-memory:values] 
+  job3 reads  shared_b ∈ {0; 1; 2}  // interferences.c:38
+[eva:shared-memory:values] <main> reads  shared_c ∈ {0}  // interferences.c:56
+[eva:shared-memory:values] <main> reads  shared_c ∈ {0}  // interferences.c:66
+[eva:shared-memory:values] <main> reads  shared_c ∈ {0}  // interferences.c:67
+[eva:shared-memory:values] <main> reads  shared_c ∈ {0}  // interferences.c:52
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt> reads  shared_c ∈ {0}  // interferences.c:14
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt> reads  shared_c ∈ {0}  // interferences.c:16
+[eva:shared-memory:values] job1 reads  shared_c ∈ {0}  // interferences.c:20
+[eva:shared-memory:values] job1 reads  shared_c ∈ {1}  // interferences.c:23
+[eva:shared-memory:values] 
+  job2 reads  shared_c ∈ {0; 1}  // interferences.c:28
+[eva:shared-memory:values] 
+  job2 reads  shared_c ∈ {0; 1}  // interferences.c:30
+[eva:shared-memory:values] 
+  job2 reads  shared_c ∈ {0; 1}  // interferences.c:31
+[eva:shared-memory:values] 
+  job3 reads  shared_c ∈ {0; 1}  // interferences.c:36
+[eva:shared-memory:values] 
+  job3 reads  shared_c ∈ {0; 1}  // interferences.c:38
+[eva:shared-memory:values] 
+  <main> writes  shared_a ∈ {1}  // interferences.c:61
+[eva:shared-memory:values] 
+  job2 writes  shared_a ∈ {0; 1; 3}  // interferences.c:29
+[eva:shared-memory:values] 
+  job3 writes  shared_a ∈ {0; 1; 2; 3}  // interferences.c:37
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt> writes  shared_b ∈ {1}  // interferences.c:15
+[eva:shared-memory:values] 
+  job1 writes  shared_b ∈ {0; 1; 2}  // interferences.c:21
+[eva:shared-memory:values] job1 writes  shared_c ∈ {1}  // interferences.c:22
+[eva:shared-memory:iteration] 
+  Concurrent precise var accesses have changed: before
+    \nothing
+  vs.
+    shared_a; shared_b; shared_c
+[eva:shared-memory:values] Write summary for <main> (updated): shared_a ∈ {1}
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt> (updated): shared_b ∈ {1}
+[eva:shared-memory:values] 
+  Write summary for job1 (updated): shared_b ∈ {0; 1; 2}
+                                    shared_c ∈ {1}
+[eva:shared-memory:values] 
+  Write summary for job2 (updated): shared_a ∈ {0; 1; 3}
+[eva:shared-memory:values] 
+  Write summary for job3 (updated): shared_a ∈ {0; 1; 2; 3}
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 3 (shared vars values
+    changed and interferences changed).
+[eva:show] interferences.c:56: 
+  Frama_C_show_each_main_start: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:debug:interferences] interferences.c:61: Debug: 
+  inject threads interferences at this point
+[eva:debug:interferences] interferences.c:66: Debug: 
+  inject threads interferences at this point
+[eva:show] interferences.c:47: Frama_C_show_each_a: {0; 1; 2; 3}
+[eva:show] interferences.c:48: Frama_C_show_each_b: {0; 1; 2}
+[eva:show] interferences.c:49: Frama_C_show_each_c: {0; 1}
+[eva:show] interferences.c:50: Frama_C_show_each_shared_a: {0; 1; 2; 3}
+[eva:show] interferences.c:51: Frama_C_show_each_shared_b: {0; 1; 2}
+[eva:show] interferences.c:52: Frama_C_show_each_shared_c: {0; 1}
+[eva:show] interferences.c:67: 
+  Frama_C_show_each_main_end: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by <main> at interferences.c:50 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:56 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+      write by <main> at interferences.c:61 <- main
+    shared_b:
+      read by <main> at interferences.c:51 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:56 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+    shared_c:
+      read by <main> at interferences.c:52 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:56 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+      shared_a = 1; interferences.c:61 <- main
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:61:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1}
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt> starting at interrupt,
+    iteration 3 (shared vars values changed and interferences changed).
+[eva:show] interferences.c:14: 
+  Frama_C_show_each_interrupt_start: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:show] interferences.c:16: 
+  Frama_C_show_each_interrupt_end: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by <interrupt_handler interrupt> at interferences.c:14 <- interrupt
+      read by <interrupt_handler interrupt> at interferences.c:16 <- interrupt
+    shared_b:
+      read by <interrupt_handler interrupt> at interferences.c:14 <- interrupt
+      read by <interrupt_handler interrupt> at interferences.c:16 <- interrupt
+      write by <interrupt_handler interrupt> at interferences.c:15 <- interrupt
+    shared_c:
+      read by <interrupt_handler interrupt> at interferences.c:14 <- interrupt
+      read by <interrupt_handler interrupt> at interferences.c:16 <- interrupt
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt>
+    concurrent writes:
+      shared_b = 1; interferences.c:15 <- interrupt
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:15:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1}
+[eva:thread-fixpoint] 
+  Analyzing thread job1 starting at fjob1, iteration 3 (shared vars values
+    changed, thread initial memory state changed and interferences changed).
+[eva:show] interferences.c:20: 
+  Frama_C_show_each_fjob1_start: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:show] interferences.c:23: 
+  Frama_C_show_each_fjob1_end: {0; 1; 2; 3}, {0; 1; 2}, {1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by job1 at interferences.c:20 <- fjob1
+      read by job1 at interferences.c:23 <- fjob1
+    shared_b:
+      read by job1 at interferences.c:20 <- fjob1
+      read by job1 at interferences.c:23 <- fjob1
+      write by job1 at interferences.c:21 <- fjob1
+    shared_c:
+      read by job1 at interferences.c:20 <- fjob1
+      read by job1 at interferences.c:23 <- fjob1
+      write by job1 at interferences.c:22 <- fjob1
+[eva:debug:interferences] Debug: 
+  Interferences from thread job1
+    concurrent writes:
+      shared_b = 2; interferences.c:21 <- fjob1
+      shared_c = 1; interferences.c:22 <- fjob1
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:21:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1} 
+      interferences.c:22:
+        # cvalue: shared_a ∈ {0; 1; 2; 3}
+                  shared_b ∈ {0; 1; 2}
+                  shared_c ∈ {1} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1}
+[eva:thread-fixpoint] 
+  Analyzing thread job2 starting at fjob2, iteration 3 (shared vars values
+    changed, thread initial memory state changed and interferences changed).
+[eva:show] interferences.c:28: 
+  Frama_C_show_each_fjob2_start: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:show] interferences.c:31: 
+  Frama_C_show_each_fjob2_end: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by job2 at interferences.c:28 <- fjob2
+      read by job2 at interferences.c:31 <- fjob2
+      write by job2 at interferences.c:29 <- fjob2
+    shared_b:
+      read by job2 at interferences.c:28 <- fjob2
+      read by job2 at interferences.c:31 <- fjob2
+    shared_c:
+      read by job2 at interferences.c:28 <- fjob2
+      read by job2 at interferences.c:30 <- fjob2
+      read by job2 at interferences.c:31 <- fjob2
+[eva:debug:interferences] Debug: 
+  Interferences from thread job2
+    concurrent writes:
+      shared_a = 3; interferences.c:29 <- fjob2
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:29:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1}
+[eva:thread-fixpoint] 
+  Analyzing thread job3 starting at fjob3, iteration 3 (shared vars values
+    changed, thread initial memory state changed and interferences changed).
+[eva:show] interferences.c:36: 
+  Frama_C_show_each_fjob3_start: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:show] interferences.c:38: 
+  Frama_C_show_each_fjob3_end: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by job3 at interferences.c:36 <- fjob3
+      read by job3 at interferences.c:38 <- fjob3
+      write by job3 at interferences.c:37 <- fjob3
+    shared_b:
+      read by job3 at interferences.c:36 <- fjob3
+      read by job3 at interferences.c:38 <- fjob3
+    shared_c:
+      read by job3 at interferences.c:36 <- fjob3
+      read by job3 at interferences.c:38 <- fjob3
+[eva:debug:interferences] Debug: 
+  Interferences from thread job3
+    concurrent writes:
+      shared_a = 2; interferences.c:37 <- fjob3
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:37:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1}
+[eva:shared-memory:values] 
+  <main> reads  shared_a ∈ {0; 1; 2; 3}  // interferences.c:56
+[eva:shared-memory:values] 
+  <main> reads  shared_a ∈ {0; 1; 2; 3}  // interferences.c:66
+[eva:shared-memory:values] 
+  <main> reads  shared_a ∈ {0; 1; 2; 3}  // interferences.c:67
+[eva:shared-memory:values] 
+  <main> reads  shared_a ∈ {0; 1; 2; 3}  // interferences.c:50
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt> reads  shared_a ∈ {0; 1; 2; 3} 
+  // interferences.c:14
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt> reads  shared_a ∈ {0; 1; 2; 3} 
+  // interferences.c:16
+[eva:shared-memory:values] 
+  job1 reads  shared_a ∈ {0; 1; 2; 3}  // interferences.c:20
+[eva:shared-memory:values] 
+  job1 reads  shared_a ∈ {0; 1; 2; 3}  // interferences.c:23
+[eva:shared-memory:values] 
+  job2 reads  shared_a ∈ {0; 1; 2; 3}  // interferences.c:28
+[eva:shared-memory:values] 
+  job2 reads  shared_a ∈ {0; 1; 2; 3}  // interferences.c:31
+[eva:shared-memory:values] 
+  job3 reads  shared_a ∈ {0; 1; 2; 3}  // interferences.c:36
+[eva:shared-memory:values] 
+  <main> reads  shared_b ∈ {0; 1; 2}  // interferences.c:56
+[eva:shared-memory:values] 
+  <main> reads  shared_b ∈ {0; 1; 2}  // interferences.c:66
+[eva:shared-memory:values] 
+  <main> reads  shared_b ∈ {0; 1; 2}  // interferences.c:67
+[eva:shared-memory:values] 
+  <main> reads  shared_b ∈ {0; 1; 2}  // interferences.c:51
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt> reads  shared_b ∈ {0; 1; 2} 
+  // interferences.c:14
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt> reads  shared_b ∈ {0; 1; 2} 
+  // interferences.c:16
+[eva:shared-memory:values] 
+  job1 reads  shared_b ∈ {0; 1; 2}  // interferences.c:20
+[eva:shared-memory:values] 
+  <main> reads  shared_c ∈ {0; 1}  // interferences.c:56
+[eva:shared-memory:values] 
+  <main> reads  shared_c ∈ {0; 1}  // interferences.c:66
+[eva:shared-memory:values] 
+  <main> reads  shared_c ∈ {0; 1}  // interferences.c:67
+[eva:shared-memory:values] 
+  <main> reads  shared_c ∈ {0; 1}  // interferences.c:52
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt> reads  shared_c ∈ {0; 1}  // interferences.c:14
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt> reads  shared_c ∈ {0; 1}  // interferences.c:16
+[eva:shared-memory:values] 
+  job1 reads  shared_c ∈ {0; 1}  // interferences.c:20
+[eva:shared-memory:values] 
+  <main> writes  shared_a ∈ {0; 1; 2; 3}  // interferences.c:61
+[eva:shared-memory:values] 
+  job2 writes  shared_a ∈ {0; 1; 2; 3}  // interferences.c:29
+[eva:shared-memory:values] 
+  <interrupt_handler interrupt> writes  shared_b ∈ {0; 1; 2} 
+  // interferences.c:15
+[eva:shared-memory:values] 
+  Write summary for <main> (updated): shared_a ∈ {0; 1; 2; 3}
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt> (updated):
+  shared_b ∈ {0; 1; 2}
+[eva:shared-memory:values] 
+  Write summary for job1: shared_b ∈ {0; 1; 2}
+                          shared_c ∈ {1}
+[eva:shared-memory:values] 
+  Write summary for job2 (updated): shared_a ∈ {0; 1; 2; 3}
+[eva:shared-memory:values] Write summary for job3: shared_a ∈ {0; 1; 2; 3}
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 4 (shared vars values
+    changed and interferences changed).
+[eva:show] interferences.c:56: 
+  Frama_C_show_each_main_start: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:show] interferences.c:47: Frama_C_show_each_a: {0; 1; 2; 3}
+[eva:show] interferences.c:48: Frama_C_show_each_b: {0; 1; 2}
+[eva:show] interferences.c:49: Frama_C_show_each_c: {0; 1}
+[eva:show] interferences.c:50: Frama_C_show_each_shared_a: {0; 1; 2; 3}
+[eva:show] interferences.c:51: Frama_C_show_each_shared_b: {0; 1; 2}
+[eva:show] interferences.c:52: Frama_C_show_each_shared_c: {0; 1}
+[eva:show] interferences.c:67: 
+  Frama_C_show_each_main_end: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by <main> at interferences.c:50 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:56 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+      write by <main> at interferences.c:61 <- main
+    shared_b:
+      read by <main> at interferences.c:51 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:56 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+    shared_c:
+      read by <main> at interferences.c:52 <-
+        print :: interferences.c:66 <- main
+      read by <main> at interferences.c:56 <- main
+      read by <main> at interferences.c:66 <- main
+      read by <main> at interferences.c:67 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+      shared_a = 1; interferences.c:61 <- main
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:61:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1}
+[eva:thread-fixpoint] 
+  Analyzing thread <interrupt_handler interrupt> starting at interrupt,
+    iteration 4 (shared vars values changed and interferences changed).
+[eva:show] interferences.c:14: 
+  Frama_C_show_each_interrupt_start: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:show] interferences.c:16: 
+  Frama_C_show_each_interrupt_end: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by <interrupt_handler interrupt> at interferences.c:14 <- interrupt
+      read by <interrupt_handler interrupt> at interferences.c:16 <- interrupt
+    shared_b:
+      read by <interrupt_handler interrupt> at interferences.c:14 <- interrupt
+      read by <interrupt_handler interrupt> at interferences.c:16 <- interrupt
+      write by <interrupt_handler interrupt> at interferences.c:15 <- interrupt
+    shared_c:
+      read by <interrupt_handler interrupt> at interferences.c:14 <- interrupt
+      read by <interrupt_handler interrupt> at interferences.c:16 <- interrupt
+[eva:debug:interferences] Debug: 
+  Interferences from thread <interrupt_handler interrupt>
+    concurrent writes:
+      shared_b = 1; interferences.c:15 <- interrupt
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:15:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1}
+[eva:thread-fixpoint] 
+  Analyzing thread job1 starting at fjob1, iteration 4 (shared vars values
+    changed and interferences changed).
+[eva:show] interferences.c:20: 
+  Frama_C_show_each_fjob1_start: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:show] interferences.c:23: 
+  Frama_C_show_each_fjob1_end: {0; 1; 2; 3}, {0; 1; 2}, {1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by job1 at interferences.c:20 <- fjob1
+      read by job1 at interferences.c:23 <- fjob1
+    shared_b:
+      read by job1 at interferences.c:20 <- fjob1
+      read by job1 at interferences.c:23 <- fjob1
+      write by job1 at interferences.c:21 <- fjob1
+    shared_c:
+      read by job1 at interferences.c:20 <- fjob1
+      read by job1 at interferences.c:23 <- fjob1
+      write by job1 at interferences.c:22 <- fjob1
+[eva:debug:interferences] Debug: 
+  Interferences from thread job1
+    concurrent writes:
+      shared_b = 2; interferences.c:21 <- fjob1
+      shared_c = 1; interferences.c:22 <- fjob1
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:21:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1} 
+      interferences.c:22:
+        # cvalue: shared_a ∈ {0; 1; 2; 3}
+                  shared_b ∈ {0; 1; 2}
+                  shared_c ∈ {1} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1}
+[eva:thread-fixpoint] 
+  Analyzing thread job2 starting at fjob2, iteration 4 (shared vars values
+    changed).
+[eva:show] interferences.c:28: 
+  Frama_C_show_each_fjob2_start: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:show] interferences.c:31: 
+  Frama_C_show_each_fjob2_end: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by job2 at interferences.c:28 <- fjob2
+      read by job2 at interferences.c:31 <- fjob2
+      write by job2 at interferences.c:29 <- fjob2
+    shared_b:
+      read by job2 at interferences.c:28 <- fjob2
+      read by job2 at interferences.c:31 <- fjob2
+    shared_c:
+      read by job2 at interferences.c:28 <- fjob2
+      read by job2 at interferences.c:30 <- fjob2
+      read by job2 at interferences.c:31 <- fjob2
+[eva:debug:interferences] Debug: 
+  Interferences from thread job2
+    concurrent writes:
+      shared_a = 3; interferences.c:29 <- fjob2
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:29:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1}
+[eva:thread-fixpoint] 
+  Analyzing thread job3 starting at fjob3, iteration 4 (shared vars values
+    changed).
+[eva:show] interferences.c:36: 
+  Frama_C_show_each_fjob3_start: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:show] interferences.c:38: 
+  Frama_C_show_each_fjob3_end: {0; 1; 2; 3}, {0; 1; 2}, {0; 1}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    shared_a:
+      read by job3 at interferences.c:36 <- fjob3
+      read by job3 at interferences.c:38 <- fjob3
+      write by job3 at interferences.c:37 <- fjob3
+    shared_b:
+      read by job3 at interferences.c:36 <- fjob3
+      read by job3 at interferences.c:38 <- fjob3
+    shared_c:
+      read by job3 at interferences.c:36 <- fjob3
+      read by job3 at interferences.c:38 <- fjob3
+[eva:debug:interferences] Debug: 
+  Interferences from thread job3
+    concurrent writes:
+      shared_a = 2; interferences.c:37 <- fjob3
+    shared bases: {shared_a, shared_b, shared_c}
+    interferences by location:
+      interferences.c:37:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1} 
+    interferences by mutexes:
+      {}:
+        # cvalue:
+        shared_a ∈ {0; 1; 2; 3}
+        shared_b ∈ {0; 1; 2}
+        shared_c ∈ {0; 1}
+[eva:shared-memory:values] Write summary for <main>: shared_a ∈ {0; 1; 2; 3}
+[eva:shared-memory:values] 
+  Write summary for <interrupt_handler interrupt>: shared_b ∈ {0; 1; 2}
+[eva:shared-memory:values] 
+  Write summary for job1: shared_b ∈ {0; 1; 2}
+                          shared_c ∈ {1}
+[eva:shared-memory:values] Write summary for job2: shared_a ∈ {0; 1; 2; 3}
+[eva:shared-memory:values] Write summary for job3: shared_a ∈ {0; 1; 2; 3}
+[eva:thread-fixpoint] Analysis performed in 4 iterations
+[eva:shared-memory:zone] Shared memory: shared_a; shared_b; shared_c
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    shared_a  unprotected
+    shared_b  unprotected
+    shared_c  unprotected
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    shared_c:
+      Read by job3, Write by job1: unprotected
+      Read by job2, Write by job1: unprotected
+      Read by <interrupt_handler interrupt>, Write by job1: unprotected
+      Read by <main>, Write by job1: unprotected
+    shared_b:
+      Read by job3, Write by job1: unprotected
+      Read by job3, Write by <interrupt_handler interrupt>: unprotected
+      Read by job2, Write by job1: unprotected
+      Read by job2, Write by <interrupt_handler interrupt>: unprotected
+      Read by job1, Write by <interrupt_handler interrupt>: unprotected
+      Read by <interrupt_handler interrupt>, Write by job1: unprotected
+      Read by <main>, Write by job1: unprotected
+      Read by <main>, Write by <interrupt_handler interrupt>: unprotected
+    shared_a:
+      Read by job3, Write by job2: unprotected
+      Read by job3, Write by <main>: unprotected
+      Read by job2, Write by job3: unprotected
+      Read by job2, Write by <main>: unprotected
+      Read by job1, Write by job3: unprotected
+      Read by job1, Write by job2: unprotected
+      Read by job1, Write by <main>: unprotected
+      Read by <interrupt_handler interrupt>, Write by job3: unprotected
+      Read by <interrupt_handler interrupt>, Write by job2: unprotected
+      Read by <interrupt_handler interrupt>, Write by <main>: unprotected
+      Read by <main>, Write by job3: unprotected
+      Read by <main>, Write by job2: unprotected
+[eva:shared-memory:mutex-details] 
+  Statements needing manual synchronisation
+  interferences.c:14 (for shared_a; shared_b; shared_c)
+  interferences.c:16 (for shared_a; shared_b; shared_c)
+  interferences.c:20 (for shared_a; shared_b)
+  interferences.c:23 (for shared_a; shared_b)
+  interferences.c:28 (for shared_a; shared_b; shared_c)
+  interferences.c:30 (for shared_c)
+  interferences.c:31 (for shared_a; shared_b; shared_c)
+  interferences.c:36 (for shared_a; shared_b; shared_c)
+  interferences.c:38 (for shared_a; shared_b; shared_c)
+  interferences.c:50 (for shared_a)
+  interferences.c:51 (for shared_b)
+  interferences.c:52 (for shared_c)
+  interferences.c:56 (for shared_a; shared_b; shared_c)
+  interferences.c:66 (for shared_a; shared_b; shared_c)
+  interferences.c:67 (for shared_a; shared_b; shared_c)
+[eva:data-races] 
+  Possible read/write data races:
+    shared_c:
+      read by <main> at interferences.c:56, unprotected
+      read by <main> at interferences.c:66, unprotected
+      read by <main> at interferences.c:67, unprotected
+      read by <main> at interferences.c:52, unprotected
+      read by <interrupt_handler interrupt> at interferences.c:14, unprotected
+      read by <interrupt_handler interrupt> at interferences.c:16, unprotected
+      read by job1 at interferences.c:20, unprotected
+      read by job1 at interferences.c:23, unprotected
+      read by job2 at interferences.c:28, unprotected
+      read by job2 at interferences.c:30, unprotected
+      read by job2 at interferences.c:31, unprotected
+      read by job3 at interferences.c:36, unprotected
+      read by job3 at interferences.c:38, unprotected
+      write by job1 at interferences.c:22, unprotected
+    shared_b:
+      read by <main> at interferences.c:56, unprotected
+      read by <main> at interferences.c:66, unprotected
+      read by <main> at interferences.c:67, unprotected
+      read by <main> at interferences.c:51, unprotected
+      read by <interrupt_handler interrupt> at interferences.c:14, unprotected
+      read by <interrupt_handler interrupt> at interferences.c:16, unprotected
+      read by job1 at interferences.c:20, unprotected
+      read by job1 at interferences.c:23, unprotected
+      read by job2 at interferences.c:28, unprotected
+      read by job2 at interferences.c:31, unprotected
+      read by job3 at interferences.c:36, unprotected
+      read by job3 at interferences.c:38, unprotected
+      write by <interrupt_handler interrupt> at interferences.c:15, unprotected
+      write by job1 at interferences.c:21, unprotected
+    shared_a:
+      read by <main> at interferences.c:56, unprotected
+      read by <main> at interferences.c:66, unprotected
+      read by <main> at interferences.c:67, unprotected
+      read by <main> at interferences.c:50, unprotected
+      read by <interrupt_handler interrupt> at interferences.c:14, unprotected
+      read by <interrupt_handler interrupt> at interferences.c:16, unprotected
+      read by job1 at interferences.c:20, unprotected
+      read by job1 at interferences.c:23, unprotected
+      read by job2 at interferences.c:28, unprotected
+      read by job2 at interferences.c:31, unprotected
+      read by job3 at interferences.c:36, unprotected
+      read by job3 at interferences.c:38, unprotected
+      write by <main> at interferences.c:61, unprotected
+      write by job2 at interferences.c:29, unprotected
+      write by job3 at interferences.c:37, unprotected

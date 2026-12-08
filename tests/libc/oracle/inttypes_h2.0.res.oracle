@@ -1,0 +1,172 @@
+[kernel] Parsing inttypes_h2.c (with preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  nondet ∈ [--..--]
+[eva:progress] 
+  computing for function imaxdiv <- main.
+  Called from inttypes_h2.c:11.
+[eva] using specification for function imaxdiv
+[eva:progress] inttypes_h2.c:11: 
+  function imaxdiv: precondition 'no_div_by_zero' got status valid.
+[eva:alarm] inttypes_h2.c:11: Warning: 
+  function imaxdiv: precondition 'no_overflow' got status invalid.
+[eva:progress] Done for function imaxdiv
+[eva:progress] 
+  computing for function imaxdiv <- main.
+  Called from inttypes_h2.c:17.
+[eva:alarm] inttypes_h2.c:17: Warning: 
+  function imaxdiv: precondition 'no_div_by_zero' got status invalid.
+[eva:progress] inttypes_h2.c:17: 
+  function imaxdiv: no state left, precondition 'no_overflow' got status valid.
+[eva:progress] Done for function imaxdiv
+[eva:progress] 
+  computing for function imaxdiv <- main.
+  Called from inttypes_h2.c:22.
+[eva:progress] inttypes_h2.c:22: 
+  function imaxdiv: precondition 'no_div_by_zero' got status valid.
+[eva:progress] inttypes_h2.c:22: 
+  function imaxdiv: precondition 'no_overflow' got status valid.
+[eva:progress] Done for function imaxdiv
+[eva:progress] inttypes_h2.c:23: assertion got status valid.
+[eva:progress] inttypes_h2.c:24: assertion got status valid.
+[eva:progress] 
+  computing for function imaxabs <- main.
+  Called from inttypes_h2.c:26.
+[eva] using specification for function imaxabs
+[eva:progress] inttypes_h2.c:26: 
+  function imaxabs: precondition 'abs_representable' got status valid.
+[eva:progress] Done for function imaxabs
+[eva:progress] inttypes_h2.c:27: assertion got status valid.
+[eva:progress] 
+  computing for function imaxabs <- main.
+  Called from inttypes_h2.c:28.
+[eva:progress] inttypes_h2.c:28: 
+  function imaxabs: precondition 'abs_representable' got status valid.
+[eva:progress] Done for function imaxabs
+[eva:progress] inttypes_h2.c:29: assertion got status valid.
+[eva:progress] 
+  computing for function imaxabs <- main.
+  Called from inttypes_h2.c:30.
+[eva:progress] inttypes_h2.c:30: 
+  function imaxabs: precondition 'abs_representable' got status valid.
+[eva:progress] Done for function imaxabs
+[eva:progress] inttypes_h2.c:31: assertion got status valid.
+[eva:progress] 
+  computing for function strtoimax <- main.
+  Called from inttypes_h2.c:35.
+[eva] using specification for function strtoimax
+[eva:progress] inttypes_h2.c:35: 
+  function strtoimax: precondition 'valid_string_nptr' got status valid.
+[eva:progress] inttypes_h2.c:35: 
+  function strtoimax: precondition 'separation' got status valid.
+[eva:progress] inttypes_h2.c:35: 
+  function strtoimax: precondition 'base_range' got status valid.
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:273: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:281: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:292: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:306: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:311: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
+[eva:progress] inttypes_h2.c:35: 
+  function strtoimax, behavior in_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
+[eva:progress] inttypes_h2.c:35: 
+  function strtoimax, behavior out_of_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
+[eva:progress] Done for function strtoimax
+[eva:progress] 
+  computing for function strtoumax <- main.
+  Called from inttypes_h2.c:36.
+[eva] using specification for function strtoumax
+[eva:progress] inttypes_h2.c:36: 
+  function strtoumax: precondition 'valid_string_nptr' got status valid.
+[eva:progress] inttypes_h2.c:36: 
+  function strtoumax: precondition 'separation' got status valid.
+[eva:progress] inttypes_h2.c:36: 
+  function strtoumax: precondition 'base_range' got status valid.
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:338: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:346: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:357: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:371: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:376: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
+[eva:progress] inttypes_h2.c:36: 
+  function strtoumax, behavior in_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
+[eva:progress] inttypes_h2.c:36: 
+  function strtoumax, behavior out_of_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
+[eva:progress] Done for function strtoumax
+[eva:progress] 
+  computing for function wcstoimax <- main.
+  Called from inttypes_h2.c:40.
+[eva] using specification for function wcstoimax
+[eva:progress] inttypes_h2.c:40: 
+  function wcstoimax: precondition 'valid_string_nptr' got status valid.
+[eva:progress] inttypes_h2.c:40: 
+  function wcstoimax: precondition 'separation' got status valid.
+[eva:progress] inttypes_h2.c:40: 
+  function wcstoimax: precondition 'base_range' got status valid.
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:403: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function wcs_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:411: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function wcs_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:422: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function wcs_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:436: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function wcs_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:441: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function wcs_to_integer
+[eva:progress] inttypes_h2.c:40: 
+  function wcstoimax, behavior in_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
+[eva:progress] inttypes_h2.c:40: 
+  function wcstoimax, behavior out_of_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
+[eva:progress] Done for function wcstoimax
+[eva:progress] 
+  computing for function wcstoumax <- main.
+  Called from inttypes_h2.c:41.
+[eva] using specification for function wcstoumax
+[eva:progress] inttypes_h2.c:41: 
+  function wcstoumax: precondition 'valid_string_nptr' got status valid.
+[eva:progress] inttypes_h2.c:41: 
+  function wcstoumax: precondition 'separation' got status valid.
+[eva:progress] inttypes_h2.c:41: 
+  function wcstoumax: precondition 'base_range' got status valid.
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:468: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function wcs_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:476: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function wcs_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:487: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function wcs_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:501: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function wcs_to_integer
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/inttypes.h:506: 
+  cannot evaluate ACSL term, unsupported ACSL construct: logic function wcs_to_integer
+[eva:progress] inttypes_h2.c:41: 
+  function wcstoumax, behavior in_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
+[eva:progress] inttypes_h2.c:41: 
+  function wcstoumax, behavior out_of_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
+[eva:progress] Done for function wcstoumax
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function main:
+  errno ∈ [--..--]
+  a ∈ {0}
+  b ∈ {4611686018427387903}
+  r.quot ∈ {2}
+   .rem ∈ {1}
+  onetwothreefourab ∈ {{ "1234ab" }}
+  endptr ∈ {{ "1234ab"{[0], [1], [2], [3], [4], [5], [6]} }} or UNINITIALIZED
+  imax ∈ [--..--]
+  umax ∈ [--..--]
+  onetwothreefourab_w ∈ {{ L"1234ab" }}
+  endptr_w ∈ {{ L"1234ab" + [0..24] }} or UNINITIALIZED
+  wimax ∈ [--..--]
+  wumax ∈ [--..--]

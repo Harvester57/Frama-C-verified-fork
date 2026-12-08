@@ -1,0 +1,109 @@
+[kernel] Parsing float_gcc_builtins.c (with preprocessing)
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:57: Warning: 
+  Calling undeclared function __builtin_inff32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:58: Warning: 
+  Calling undeclared function __builtin_huge_valf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:59: Warning: 
+  Calling undeclared function __builtin_nanf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:60: Warning: 
+  Calling undeclared function __builtin_nansf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:61: Warning: 
+  Calling undeclared function __builtin_fabsf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:62: Warning: 
+  Calling undeclared function __builtin_copysignf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:63: Warning: 
+  Calling undeclared function __builtin_acoshf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:64: Warning: 
+  Calling undeclared function __builtin_acosf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:65: Warning: 
+  Calling undeclared function __builtin_asinhf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:66: Warning: 
+  Calling undeclared function __builtin_asinf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:67: Warning: 
+  Calling undeclared function __builtin_atanhf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:68: Warning: 
+  Calling undeclared function __builtin_atanf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:69: Warning: 
+  Calling undeclared function __builtin_cbrtf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:70: Warning: 
+  Calling undeclared function __builtin_coshf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:71: Warning: 
+  Calling undeclared function __builtin_cosf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:72: Warning: 
+  Calling undeclared function __builtin_erfcf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:73: Warning: 
+  Calling undeclared function __builtin_erff32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:74: Warning: 
+  Calling undeclared function __builtin_exp2f32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:75: Warning: 
+  Calling undeclared function __builtin_expf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:76: Warning: 
+  Calling undeclared function __builtin_expm1f32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:77: Warning: 
+  Calling undeclared function __builtin_lgammaf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:78: Warning: 
+  Calling undeclared function __builtin_log10f32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:79: Warning: 
+  Calling undeclared function __builtin_log1pf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:80: Warning: 
+  Calling undeclared function __builtin_log2f32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:81: Warning: 
+  Calling undeclared function __builtin_logbf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:82: Warning: 
+  Calling undeclared function __builtin_logf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:83: Warning: 
+  Calling undeclared function __builtin_nextafterf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:84: Warning: 
+  Calling undeclared function __builtin_sinhf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:85: Warning: 
+  Calling undeclared function __builtin_sinf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:86: Warning: 
+  Calling undeclared function __builtin_tanhf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:87: Warning: 
+  Calling undeclared function __builtin_tanf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:88: Warning: 
+  Calling undeclared function __builtin_tgammaf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:89: Warning: 
+  Calling undeclared function __builtin_atan2f32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:90: Warning: 
+  Calling undeclared function __builtin_fdimf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:91: Warning: 
+  Calling undeclared function __builtin_fmodf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:92: Warning: 
+  Calling undeclared function __builtin_frexpf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:93: Warning: 
+  Calling undeclared function __builtin_ldexpf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:94: Warning: 
+  Calling undeclared function __builtin_hypotf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:95: Warning: 
+  Calling undeclared function __builtin_ilogbf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:96: Warning: 
+  Calling undeclared function __builtin_llrintf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:97: Warning: 
+  Calling undeclared function __builtin_llroundf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:98: Warning: 
+  Calling undeclared function __builtin_lrintf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:99: Warning: 
+  Calling undeclared function __builtin_lroundf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:100: Warning: 
+  Calling undeclared function __builtin_modff32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:101: Warning: 
+  Calling undeclared function __builtin_powf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:102: Warning: 
+  Calling undeclared function __builtin_remainderf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:103: Warning: 
+  Calling undeclared function __builtin_remquof32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:104: Warning: 
+  Calling undeclared function __builtin_scalblnf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:105: Warning: 
+  Calling undeclared function __builtin_scalbnf32. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:115: Warning: 
+  Calling undeclared function __builtin_isinf. Old style K&R code?
+[kernel:typing:implicit-function-declaration] float_gcc_builtins.c:121: Warning: 
+  Calling undeclared function __builtin_isnan. Old style K&R code?
+[eva:alarm] float_gcc_builtins.c:131: Warning: 
+  overflow in conversion from floating-point to integer.
+  assert inf_cst < 2147483648;
+[eva:alarm] float_gcc_builtins.c:134: Warning: 
+  overflow in conversion from floating-point to integer.
+  assert -inf_cst < 2147483648;

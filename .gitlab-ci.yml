@@ -1,0 +1,939 @@
+################################################################################
+### STAGES
+
+stages:
+  - prepare
+  - build
+  - tests
+  - distrib
+  - compatibility
+  - release
+  - publish
+
+################################################################################
+### DEFAULT JOB PARAMETERS
+
+default:
+  interruptible: true
+  tags: [ nix-v2 ]
+
+# All pipelines are enabled (including merge request pipelines), except on:
+# - branches other than master or stable (pipelines are created on MR instead)
+# - tags (can't reliably find related commits in external plug-ins)
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'push'
+       && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH && $CI_COMMIT_BRANCH != $DEFAULT
+      when: never
+    - if: $CI_COMMIT_TAG
+      when: never
+    - when: always
+
+################################################################################
+### VARIABLES
+
+variables:
+  # CI global configuration
+  DEFAULT: "master"
+  OCAML: "5.5"
+  NODE: "24"
+  # Specific options for Opam
+  OPAM_OPTS: "--with-test --with-doc"
+  # CI mode configuration
+  PUBLISH: "no"
+  RELEASE: "no"
+
+################################################################################
+### ONLY/EXCEPT TEMPLATES
+
+.build_template: &manual_when_not_special_pipeline
+  except:
+    refs:
+      - schedules
+    variables:
+      - $RELEASE == "yes"
+  when: manual
+
+.build_template: &when_release
+  only:
+    variables:
+      - $RELEASE == "yes"
+
+.build_template: &when_weekly
+  only:
+    variables:
+      - $WEEKLY == "yes"
+    refs:
+      - schedules
+
+.build_template: &when_nightly
+  only:
+    variables:
+      - $NIGHTLY == "yes"
+    refs:
+      - schedules
+
+.build_template: &when_publish
+  only:
+    variables:
+      - $PUBLISH == "yes"
+
+################################################################################
+### PREPARE
+
+check-stable-pipeline:
+  stage: prepare
+  script:
+    - ./nix/check-stable-pipeline.sh
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+
+check-makefile:
+  stage: prepare
+  script:
+    - ./nix/shell-checkers.sh "make --warn-undefined-variables help > /dev/null 2> errors && [[ "$(cat errors)" == "" ]]"
+
+check-no-old-frama-c:
+  stage: prepare
+  script:
+    - (! git merge-base --is-ancestor a1e186c68a6418a53b3dc06237f49e8dcbf75f4a HEAD)
+    - git merge-base --is-ancestor a35d2118fe6999dddce9e1847eff626fae9cc37c HEAD
+
+.build_template: &do_not_stop_pipeline_template
+  stage: prepare
+  interruptible: false
+  script:
+    - echo "This pipeline won't be interrupted"
+
+unstoppable-pipeline:
+  <<: *do_not_stop_pipeline_template
+  only:
+    variables:
+      - $DEFAULT == $CI_COMMIT_REF_NAME
+
+do-not-stop-pipeline:
+  <<: *do_not_stop_pipeline_template
+  when: manual
+  except:
+    variables:
+      - $DEFAULT == $CI_COMMIT_REF_NAME
+
+check-publish:
+  stage: prepare
+  script: >
+    [[ "$RELEASE" == "no" ]] &&
+    [[ "$DEFAULT" == "$CI_COMMIT_REF_NAME" ]] &&
+    [[ "$DEFAULT" == "master" ]]
+  <<: *when_publish
+
+check-release:
+  stage: prepare
+  script:
+    - ./nix/frama-c-public/check-release.sh
+  <<: *when_release
+
+# Observed: when several shell with same dependencies are started, deadlock may
+#           occur when building these dependencies. We build these dependencies
+#           before running the rest of the pipeline to avoid that.
+prepare-shell-checkers:
+  stage: prepare
+  script:
+    - ./nix/shell-checkers.sh "true"
+
+prepare-wp-cache:
+  stage: prepare
+  script:
+    - ./nix/wp-cache.nix.sh
+  artifacts:
+    paths:
+      - ./nix/wp-cache.nix
+
+################################################################################
+### LINT
+
+.build_template: &lint_template
+  script:
+    - ./nix/shell-checkers.sh "make -f share/Makefile.linting check-lint LINTCK_EXTRA=-s"
+    - ./nix/shell-checkers.sh "typos --config=dev/_typos.toml"
+    - ./nix/shell-checkers.sh "./dev/check-shebangs.sh"
+
+.build_template: &headers_template
+  script:
+    - ./nix/shell-checkers.sh "make -f share/Makefile.headers check-headers"
+
+check-lint:
+  stage: build
+  allow_failure: true
+  <<: *lint_template
+
+check-headers:
+  stage: build
+  allow_failure: true
+  <<: *headers_template
+
+################################################################################
+### BUILD
+
+frama-c:
+  stage: build
+  script:
+    - ./nix/build-proxy.sh frama-c
+  artifacts:
+    when: on_failure
+    paths:
+      - commits.nix
+      - results.log
+    expire_in: 1 day
+
+ivette:
+  stage: build
+  image: 'registry.frama-c.com/frama-c/frama-c:$OCAML'
+  script:
+    - dune build -j2 @install
+    - make -C ivette api
+    - make -C ivette check-lint
+    - make -C ivette dist
+  tags:
+    - docker
+
+################################################################################
+### TESTS
+
+.build_template: &coverage_artifacts
+  artifacts:
+    name: coverage-$CI_JOB_NAME
+    paths:
+      - _bisect/*.tar.xz
+    expire_in: 24h
+
+.build_template: &coverage
+  variables:
+    OUT: "_bisect"
+  <<: *coverage_artifacts
+
+e-acsl-tests:
+  stage: tests
+  script:
+    - ./nix/build-proxy.sh e-acsl-tests
+  <<: *coverage
+
+.build_template: &eva_template
+  stage: tests
+  script:
+    - ./nix/build-proxy.sh eva-$CONFIG-tests
+  <<: *coverage_artifacts
+  # Do not add OUT here, the parallel rule in Eva domains overload variables
+
+eva-default-tests:
+  variables:
+    CONFIG: "default"
+    OUT:    "_bisect"
+  <<: *eva_template
+
+.build_template: &eva_domains
+  parallel:
+    matrix:
+      - OUT: "_bisect"
+        CONFIG: [
+          "apron",
+          "bitwise",
+          "equality",
+          "gauges",
+          "multidim",
+          "numerors",
+          "octagon",
+          "symblocs"
+        ]
+
+eva-domains:
+  <<: *eva_template
+  <<: *eva_domains
+
+kernel-tests:
+  stage: tests
+  script:
+    - ./nix/build-proxy.sh kernel-tests
+  <<: *coverage
+
+fuzzing-tests:
+  stage: tests
+  script:
+    - ./nix/build-proxy.sh fuzzing-tests
+  allow_failure: true
+  <<: *manual_when_not_special_pipeline
+
+fuzzing-tests-weekly:
+  stage: tests
+  script:
+    - ./nix/build-proxy.sh fuzzing-tests
+  allow_failure: true
+  <<: *when_weekly
+
+plugins-tests:
+  stage: tests
+  script:
+    - ./nix/build-proxy.sh plugins-tests
+  <<: *coverage
+
+wp-tests:
+  stage: tests
+  script:
+    - ./nix/build-proxy.sh wp-tests
+  <<: *coverage
+
+ivette-tests:
+  stage: tests
+  image: 'registry.frama-c.com/frama-c/frama-c:$OCAML'
+  when: manual
+  script:
+    - dune build -j2 @install
+    - make -C ivette api
+    - make -C ivette dist
+    - cd ivette
+    - xvfb-run --auto-servernum -e /dev/stdout -s "-screen 0 1920x1080x24 -ac -nolisten tcp -nolisten unix" dune exec -- yarn playwright test --headed
+  artifacts:
+    paths:
+      - ivette/tests/test-results
+      - ivette/screenshots
+    when: always
+    expire_in: 1 day
+  tags:
+    - docker
+
+external-plugins:
+  stage: tests
+  script:
+    - ./nix/external-plugin-ci.sh $PLUGIN
+  parallel:
+    matrix:
+      - PLUGIN: [
+          "caveat-importer",
+          "context-from-precondition",
+          "frama-clang",
+          "genassigns",
+          "meta",
+          "minimal",
+          "pathcrawler",
+          "security",
+          "synchrone"
+        ]
+
+# The unitcheck external plugin is incompatible with OCaml 5.2. When the minimum
+# supported OCaml version becomes 5.3, move unitcheck in the job above.
+external-unitcheck:
+  stage: tests
+  except:
+    variables:
+      - $OCAML == "5.2"
+  script:
+    - ./nix/external-plugin-ci.sh unitcheck
+
+ivette-plugins:
+  stage: tests
+  image: 'registry.frama-c.com/frama-c/frama-c:$OCAML'
+  script:
+    # Following command is needed due to recent git releases which enforce stricter
+    # permission controls w.r.t ownership of '.git'
+    - git config --global --add safe.directory $PWD
+    - ./nix/ivette-plugins-ci.sh
+  tags:
+    - docker
+  # The unitcheck external plugin is incompatible with OCaml 5.2. Remove this
+  # rule when the minimum supported OCaml version becomes 5.3.
+  except:
+    variables:
+      - $OCAML == "5.2"
+
+################################################################################
+### DISTRIB
+
+# API documentation
+
+.build_template: &api_build_template
+  stage: distrib
+  variables:
+    OUT: "api"
+  script:
+    - ./nix/build-proxy.sh api-doc
+
+.build_template: &api_artifacts_template
+  artifacts:
+    paths:
+      - api/frama-c-api.tar.gz
+      - api/frama-c-api-json.tar.gz
+      - api/frama-c-server-api.tar.gz
+    expire_in: 7 days # Note: the LAST artifact of the ref is always kept
+
+api:
+  <<: *api_build_template
+
+api-artifacts:
+  <<: *api_build_template
+  <<: *api_artifacts_template
+  <<: *manual_when_not_special_pipeline
+
+api-nightly:
+  <<: *api_build_template
+  <<: *api_artifacts_template
+  <<: *when_publish
+
+api-for-release:
+  <<: *api_build_template
+  <<: *api_artifacts_template
+  <<: *when_release
+
+# Build distribution tarball
+
+build-distrib-tarball:
+  stage: distrib
+  variables:
+    OPEN_SOURCE: "yes"
+    CI_LINK: "yes"
+    HDRCK: "frama-c-hdrck"
+  script:
+    - ./nix/shell-checkers.sh "./dev/make-distrib.sh"
+  artifacts:
+    paths:
+      - ./frama-c.tar.gz
+    expire_in: 1 week
+
+# Build bundles
+
+.build_template: &bundle_config
+  variables:
+    BUNDLE_EXTERNAL_PLUGINS: "meta:frama-c/meta"
+
+## Build linux bundle
+.build_template: &bundle_docker_setup
+  image: 'registry.frama-c.com/frama-c/frama-c:release'
+
+.build_template: &linux_bundle
+  <<: *bundle_config
+  script:
+    - ./dev/build-bundle.sh
+  artifacts:
+    paths:
+      - ./*.run
+    expire_in: 1 week
+
+.build_template: &linux_x86_64_bundle
+  stage: distrib
+  variables:
+    BUNDLE_ARCH: "linux-x86-64"
+    BUNDLE_EXT:  "run"
+  <<: *bundle_docker_setup
+  <<: *linux_bundle
+  tags:
+    - docker
+
+build-linux-x86-64-bundle:
+  <<: *linux_x86_64_bundle
+  <<: *manual_when_not_special_pipeline
+
+build-linux-x86-64-bundle-release:
+  <<: *linux_x86_64_bundle
+  <<: *when_release
+
+## Build macOS bundle
+
+.build_template: &macos_bundle
+  <<: *bundle_config
+  stage: distrib
+  variables:
+    BUNDLE_EXT: "pkg"
+  script:
+    # Note, no GUI for macOS, we use the Electron DMG
+    - ./dev/build-bundle.sh --no-gui
+  artifacts:
+    paths:
+      - ./*.pkg
+    expire_in: 1 week
+  parallel:
+    matrix:
+      - BUNDLE_ARCH: [macos-x86, macos-arm]
+  tags:
+    - ${BUNDLE_ARCH}
+
+build-macos-bundle:
+  <<: *macos_bundle
+  <<: *manual_when_not_special_pipeline
+
+build-macos-bundle-release:
+  <<: *macos_bundle
+  <<: *when_release
+
+# Build ivette macOS dmg
+
+.build_template: &ivette_macos_build_template
+  stage: distrib
+  script:
+    # TS
+    - export NVM_DIR="$HOME/.nvm"
+    - . "$NVM_DIR/nvm.sh"
+    - nvm install $NODE
+    - nvm use $NODE
+    - corepack enable
+    # Opam
+    - opam switch create --empty .
+    - eval $(opam env --switch=. --set-switch)
+    - opam pin . -n -k path
+    - opam install headache -y
+    - opam install --jobs 2 --deps-only . -y
+    # Build Frama-C API
+    - dune build -j2 @install
+    - make -C ivette api
+    # Build Ivette
+    - make -C ivette dist-macOS
+    - mv ivette/dist/Frama-C\ GUI-universal.dmg ./frama-c-gui-macos-universal.dmg
+  artifacts:
+    paths:
+      - ./*.dmg
+  tags:
+    - macos-arm
+
+build-ivette-macos-package:
+  <<: *ivette_macos_build_template
+  <<: *manual_when_not_special_pipeline
+
+build-ivette-macos-package-release:
+  <<: *ivette_macos_build_template
+  <<: *when_release
+
+# Coverage
+
+coverage:
+  stage: distrib
+  variables:
+    BISECT_DIR: "_bisect"
+  script:
+    - ./nix/shell-checkers.sh "./nix/coverage.sh"
+  coverage: '/Coverage: \d+\.\d+\%/'
+  artifacts:
+    expose_as: 'Coverage summary'
+    paths:
+      - coverage-summary.txt
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: report.xml
+    expire_in: 1 week
+
+# Check files header
+
+assert-headers:
+  stage: distrib
+  <<: *headers_template
+
+# Lint files
+
+assert-lint:
+  stage: distrib
+  <<: *lint_template
+
+# Manuals
+
+.build_template: &manuals_build_template
+  stage: distrib
+  variables:
+    OUT: "manuals"
+  script:
+    - ./nix/build-proxy.sh manuals
+
+.build_template: &manuals_artifacts_template
+  artifacts:
+    paths:
+      - manuals/*.pdf
+      - manuals/*.tar.gz
+      - manuals/*.txt
+    expire_in: 7 days # Note: the LAST artifact of the ref is always kept
+
+manuals:
+  <<: *manuals_build_template
+
+manuals-artifacts:
+  <<: *manuals_build_template
+  <<: *manuals_artifacts_template
+  <<: *manual_when_not_special_pipeline
+
+manuals-nightly:
+  <<: *manuals_build_template
+  <<: *manuals_artifacts_template
+  <<: *when_publish
+
+manuals-for-release:
+  <<: *manuals_build_template
+  <<: *manuals_artifacts_template
+  <<: *when_release
+
+# Release artifacts
+
+release-content:
+  stage: distrib
+  script:
+    - ./nix/shell-checkers.sh "./dev/build-release.sh"
+  needs:
+    - api-for-release
+    - build-distrib-tarball
+    - build-linux-x86-64-bundle-release
+    - build-macos-bundle-release
+    - build-ivette-macos-package-release
+    - manuals-for-release
+  artifacts:
+    paths:
+      - website
+      - wiki
+      - opam-repository
+      - release-data.json
+  <<: *when_release
+
+################################################################################
+### COMPATIBILITY
+
+# Internalized plugins tests
+
+.build_template: &internal_template
+  stage: compatibility
+  script:
+    - ./nix/internal-tests.sh
+
+internal:
+  <<: *internal_template
+  when: manual
+  except:
+    - schedules
+
+internal-nightly:
+  <<: *internal_template
+  # The Opam target may affect this job
+  timeout: 2h
+  <<: *when_nightly
+
+# Linux ARM & MacOS
+
+.build_template: &additional_arch_template
+  stage: compatibility
+  variables:
+    FRAMAC_TESTING: "no"
+  script:
+    - opam update
+    - opam switch create --empty .
+    - eval $(opam env --switch=. --set-switch)
+    # Note: we use this to get an exact version corresponding to a minor version
+    - opam pin add ocaml $(grep $OCAML nix/ocaml-versions.txt) -n
+    - opam install . --deps-only --with-test -y
+    - dune build @install
+    - dune exec -- frama-c-ptests tests plugins/*/tests
+    - dune build @ptests_config
+  timeout: 4h
+  tags:
+    - ${ARCH}
+
+additional-arch:
+  <<: *additional_arch_template
+  <<: *manual_when_not_special_pipeline
+  parallel:
+    matrix:
+      - ARCH: [linux-arm, macos-x86, macos-arm]
+
+additional-arch-nightly:
+  <<: *additional_arch_template
+  <<: *when_nightly
+  parallel:
+    matrix:
+      - ARCH: [linux-arm, macos-x86, macos-arm]
+
+additional-arch-release:
+  <<: *additional_arch_template
+  <<: *when_release
+  parallel:
+    matrix:
+      - ARCH: [linux-arm, macos-x86, macos-arm]
+
+# OCaml versions
+
+.build_template: &ocaml_always_additional_versions_template
+  parallel:
+    matrix:
+      - OCAML: ["5.2"]
+
+# Uncomment this block when there are intermediate versions to check manually
+# Beware that some targets may fail if the target job does not provide the
+# version (for example Opam provide version N but Nix does not)
+.build_template: &ocaml_manual_additional_versions_template
+  parallel:
+    matrix:
+      - OCAML: ["5.3", "5.4"]
+  when: manual
+
+.build_template: &ocaml_versions_template
+  stage: compatibility
+  script:
+    - ./nix/build-proxy.sh default-config-tests
+
+ocaml-versions:
+  <<: *ocaml_versions_template
+  <<: *ocaml_always_additional_versions_template
+  # in schedules, each OCAML is tested in its own complete pipeline
+  except:
+    - schedules
+
+# Uncomment this section when there are additional versions of OCaml to test
+ocaml-versions-more:
+  <<: *ocaml_versions_template
+  <<: *ocaml_manual_additional_versions_template
+
+ocaml-versions-nightly:
+  <<: *ocaml_versions_template
+  <<: *ocaml_always_additional_versions_template
+  # in publish schedule, we still check additional versions of OCaml
+  <<: *when_publish
+
+# Opam pin
+
+.build_template: &opam_pin_template
+  stage: compatibility
+  image: 'registry.frama-c.com/frama-c/frama-c:no-deps-$OCAML'
+  script:
+    - apt update
+    - opam pin . -n -k path
+    - opam install --jobs 2 frama-c $OPAM_OPTS
+    - frama-c --plugins
+  tags:
+    - docker
+
+opam-pin:
+  <<: *opam_pin_template
+  <<: *manual_when_not_special_pipeline
+
+opam-pin-manual:
+  <<: *opam_pin_template
+  <<: *ocaml_manual_additional_versions_template
+
+opam-pin-nightly:
+  <<: *opam_pin_template
+  <<: *when_nightly
+
+opam-pin-release:
+  <<: *opam_pin_template
+  <<: *when_release
+
+.build_template: &opam_pin_minimal_template
+  stage: compatibility
+  image: 'registry.frama-c.com/frama-c/frama-c:no-deps-$OCAML'
+  variables:
+    OPAMDOWNLOADJOBS: "1"
+    OPAMERRLOGLEN: "0"
+    OPAMSOLVERTIMEOUT: "500"
+    OPAMPRECISETRACKING: "1"
+  script:
+    - apt update
+    - export OPAMCRITERIA="-removed,-count[avoid-version,changed],-count[version-lag,request],-count[version-lag,changed],-count[missing-depexts,changed],-changed"
+    - export OPAMFIXUPCRITERIA="-removed,-count[avoid-version,changed],-count[version-lag,request],-count[version-lag,changed],-count[missing-depexts,changed],-changed"
+    - export OPAMUPGRADECRITERIA="-removed,-count[avoid-version,changed],-count[version-lag,request],-count[version-lag,changed],-count[missing-depexts,changed],-changed"
+    - opam pin . -n -k path
+    - opam update --depexts
+    - export OPAMCRITERIA="+removed,+count[version-lag,solution]"
+    - export OPAMFIXUPCRITERIA="+removed,+count[version-lag,solution]"
+    - export OPAMUPGRADECRITERIA="+removed,+count[version-lag,solution]"
+    - export OPAMEXTERNALSOLVER="builtin-0install"
+    - opam update --depexts
+    - opam reinstall --jobs 2 frama-c
+    - frama-c --plugins
+  timeout: 2h
+  tags:
+    - docker
+
+opam-pin-minimal:
+  <<: *opam_pin_minimal_template
+  <<: *manual_when_not_special_pipeline
+
+opam-pin-minimal-nightly:
+  <<: *opam_pin_minimal_template
+  <<: *when_nightly
+
+opam-pin-minimal-release:
+  <<: *opam_pin_minimal_template
+  <<: *when_release
+
+# Distrib
+
+.build_template: &src_distrib_tests_template
+  stage: compatibility
+  variables:
+    DIR: "extracted"
+  script:
+    - mkdir $DIR && tar -xzf frama-c.tar.gz --strip-components 1 -C ./extracted
+    - ./nix/build-proxy.sh src-distrib-tests
+  # The Opam target may affect this job
+  timeout: 2h
+
+src-distrib-tests:
+  <<: *src_distrib_tests_template
+  <<: *manual_when_not_special_pipeline
+
+src-distrib-tests-nightly:
+  <<: *src_distrib_tests_template
+  <<: *when_nightly
+
+src-distrib-tests-release:
+  <<: *src_distrib_tests_template
+  <<: *when_release
+
+################################################################################
+### RELEASE
+
+.build_template: &prepare_ssh_template
+  before_script:
+    - export GIT_SSH=$PWD/nix/frama-c-public/ssh.sh
+
+release-branch:
+  stage: release
+  variables:
+    REPOSITORY: "frama-c"
+  <<: *prepare_ssh_template
+  script:
+    - (! git merge-base --is-ancestor a1e186c68a6418a53b3dc06237f49e8dcbf75f4a origin/$CI_COMMIT_REF_NAME)
+    - BRANCH="$CI_COMMIT_REF_NAME" nix-shell -p coreutils openssh --run './nix/frama-c-public/publish-branch.sh'
+    # Note: BRANCH must be defined here, since we cannot *evaluate* a variable in 'variables'
+  <<: *when_release
+  when: manual
+  interruptible: false
+
+release-create:
+  stage: release
+  <<: *prepare_ssh_template
+  script:
+    - nix-shell -p git git-lfs coreutils openssh curl --run './nix/frama-c-public/publish-release.sh'
+  needs:
+    - release-branch
+    - release-content
+  <<: *when_release
+  when: manual
+  interruptible: false
+
+release-opam:
+  stage: release
+  <<: *prepare_ssh_template
+  script:
+    - nix-shell -p git git-lfs coreutils openssh --run './nix/frama-c-public/publish-opam.sh'
+  <<: *when_release
+  interruptible: false
+
+release-website:
+  stage: release
+  <<: *prepare_ssh_template
+  script:
+    - nix-shell -p git git-lfs coreutils openssh --run './nix/frama-c-public/publish-website.sh'
+  <<: *when_release
+  interruptible: false
+
+release-wiki:
+  stage: release
+  <<: *prepare_ssh_template
+  script:
+    - nix-shell -p git git-lfs coreutils openssh --run './nix/frama-c-public/publish-wiki.sh'
+  <<: *when_release
+  interruptible: false
+
+################################################################################
+### PUBLISH
+
+# publish stage is used to push the current master branch of Frama-C and
+# associated plugins from the internal frama-c group to the public pub group.
+#
+# For that, it uses the 'frama-ci-deployment-key' publish key. Thus, to publish
+# a new plugin (while keeping its main repository internal), you can add a new
+# target to this stage, adapting the script for MetAcsl or Frama-Clang to your
+# own plugin.
+#
+# You must also activate the publish key on both frama-c/my_plugin
+# and pub/my_plugin repositories (the former should be read-only, the latter
+# must provide write access to the publish key).
+# Do not forget to trigger the target only on schedules, so that all public
+# repositories stay synchronized.
+
+# This template is meant to allow manual publication when runners related to
+# additional architectures are offline and we really want to publish something
+# even if a few tests might be broken on macOS, or ARM, or Windows ...
+.build_template: &manual_publish_condition
+  needs: # we at least want classic distribution components to work on linux
+    - ocaml-versions-nightly
+    - opam-pin-minimal-nightly
+    - opam-pin-nightly
+    - src-distrib-tests-nightly
+
+.build_template: &publish_frama_c_template
+  stage: publish
+  variables:
+    BRANCH: "master"
+    REPOSITORY: "frama-c"
+  <<: *prepare_ssh_template
+  script:
+    - (! git merge-base --is-ancestor a1e186c68a6418a53b3dc06237f49e8dcbf75f4a origin/master)
+    -  nix-shell -p coreutils openssh --run './nix/frama-c-public/publish-branch.sh'
+  <<: *when_publish
+  interruptible: false
+
+publish-frama-c:
+  <<: *publish_frama_c_template
+
+publish-frama-c-manual:
+  <<: *publish_frama_c_template
+  <<: *manual_publish_condition
+  when: manual
+
+.build_template: &publish_fclang_template
+  stage: publish
+  variables:
+    BRANCH: "master"
+    REPOSITORY: "frama-clang"
+  <<: *prepare_ssh_template
+  script:
+    - nix-shell -p coreutils openssh --run './nix/frama-c-public/publish-branch.sh'
+  <<: *when_publish
+  interruptible: false
+
+publish-fclang:
+  <<: *publish_fclang_template
+
+publish-fclang-manual:
+  <<: *publish_fclang_template
+  <<: *manual_publish_condition
+  when: manual
+
+.build_template: &publish_meta_template
+  stage: publish
+  variables:
+    BRANCH: "master"
+    REPOSITORY: "meta"
+  <<: *prepare_ssh_template
+  script:
+    - nix-shell -p coreutils openssh --run './nix/frama-c-public/publish-branch.sh'
+  <<: *when_publish
+  interruptible: false
+
+publish-meta:
+  <<: *publish_meta_template
+
+publish-meta-manual:
+  <<: *publish_meta_template
+  <<: *manual_publish_condition
+  when: manual
+
+.build_template: &publish_frama_c_api_template
+  stage: publish
+  <<: *prepare_ssh_template
+  script:
+    - nix-shell -p coreutils openssh --run './nix/frama-c-public/publish-api.sh'
+  only:
+    variables:
+      - $PUBLISH == "yes"
+  interruptible: false
+
+publish-frama-c-api:
+  <<: *publish_frama_c_api_template
+
+publish-frama-c-api-manual:
+  <<: *publish_frama_c_api_template
+  <<: *manual_publish_condition
+  when: manual

@@ -1,0 +1,2 @@
+PLUGIN:
+ENABLED_IF: %{read:@PTEST_SUITE_DIR@/../../python-3.10-available}

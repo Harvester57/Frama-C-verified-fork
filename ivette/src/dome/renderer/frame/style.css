@@ -1,0 +1,633 @@
+/* -------------------------------------------------------------------------- */
+/* --- Tabs & Tab Style Sheet                                             --- */
+/* -------------------------------------------------------------------------- */
+
+/* Tabs Bar */
+
+.dome-xTabsBar {
+    flex: 0 1 auto ;
+    flex-flow: row wrap ;
+    position: relative ;
+    height: 20px ;
+    width: calc( 100% + 1px ); /* hides last border */
+    display: flex ;
+    border-width: 1px ;
+    border-bottom-style: solid ;
+}
+
+/* Tab Content */
+
+.dome-xTab-content {
+    width: 100% ;
+    height: 100% ;
+}
+
+/* Tab Item */
+
+.dome-xTab {
+    display: flex;
+    position: relative ;
+    font-size: 10px ;
+    text-align: center ;
+    padding: 4px ;
+    border-color: inherit ;
+    border-width: 1px ;
+    border-top-style: none ;
+    border-bottom-style: none ;
+    border-left-style: none ;
+    border-right-style: solid ;
+    height: 100%;
+}
+
+.dome-xTab.dome-active {
+    flex: 1 1 auto ;
+    background: var(--background-intense);
+}
+
+.dome-xTab.dome-inactive {
+    flex: 0 1 150px ;
+    color: var(--text-discrete) ;
+    border-color: var(--border) ;
+    background: var(--background-profound);
+}
+
+.dome-xTab.dome-inactive:hover {
+    background: var(--background-profound-hover);
+}
+
+.dome-xTab-icon {
+    flex: 0 0 12px;
+    border-radius: 4px ;
+}
+
+.dome-xTab-icon:hover {
+    background: var(--background-button-hover);
+}
+
+.dome-xTab-icon.dome-inactive {
+    fill: var()
+}
+
+.dome-xTab-label {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dome-xTab-filler {
+    flex: 1 1 0px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* --- Styling SideBars                                                   --- */
+/* -------------------------------------------------------------------------- */
+
+.dome-xSideBar {
+    display: flex;
+    flex-direction: column;
+    width: 100% ;
+    height: 100% ;
+    overflow-x: hidden ;
+    overflow-y: auto ;
+    padding: 0px ;
+
+    &.dome-color-frame {
+      background: var(--background-sidebar);
+    }
+
+    .dome-xSideBarTitle {
+      border-bottom: solid 1px var(--border-discrete);
+      background-color: var(--background-sidebar);
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* --- SideBar Section                                                    --- */
+/* -------------------------------------------------------------------------- */
+
+.dome-xSideBarSection {
+    display: block ;
+    padding: 0px ;
+    padding-top: 3px;
+}
+
+.dome-xSideBarSection-title {
+    position: sticky ;
+    z-index: +1;
+    top: 0px ;
+    padding-top: 0px;
+    padding-bottom: 0px ;
+    padding-left: 3px ;
+    padding-right: 2px ;
+    display: flex ;
+    flex-flow: row nowrap ;
+    align-items: center ;
+    justify-content: space-between;
+    background: var(--background-sidebar) ;
+}
+
+.dome-xSideBarSection-infos {
+    font-size: smaller;
+    color: var(--info-text-discrete);
+    padding-left: 4px;
+    padding-right: 4px;
+    display: block;
+}
+
+.dome-xSideBarSection-filterButton {
+  margin: 0px;
+  padding: 3px;
+}
+
+.dome-xSideBarSection-hideshow {
+    flex: 0 0 ;
+    margin: 1px ;
+    color: var(--info-text) ;
+    width: 32px ;
+    font-weight: normal ;
+    display: inline ;
+    visibility: hidden ;
+}
+
+.dome-xSideBarSection-title:hover .dome-xSideBarSection-hideshow {
+    visibility: visible ;
+}
+
+.dome-xSideBarSection-content {
+    overflow: hidden ;
+    transition: max-height 250ms ease-in-out ;
+}
+
+.dome-xSideBarSection-content > .dome-xBoxButton {
+  margin-left: 20px;
+  margin-right: 10px;
+  margin-top: 7px;
+  color: var(--info-text);
+  fill: var(--info-text);
+  display: flex;
+}
+
+.dome-xSection-title {
+  padding: 5px 10px;
+  font-size: 1.2em;
+  margin-bottom: 5px;
+}
+
+.dome-separator {
+  border-bottom: solid 1px var(--disabled-text);
+}
+
+/* -------------------------------------------------------------------------- */
+/* --- SideBar Items                                                      --- */
+/* -------------------------------------------------------------------------- */
+
+.dome-xSideBarItem {
+    padding-left: 2px ;
+    padding-right: 2px ;
+    display: flex ;
+    flex-flow: row nowrap ;
+    align-items: center ;
+    scroll-margin-top: 30px;
+
+    &:hover { background-color: var(--background-softer); }
+}
+
+.dome-xSideBarItem.dome-active {
+    background: var(--background-profound) ;
+}
+
+.dome-xSideBarItem > .dome-xLabel {
+    flex: 1 1 ;
+    display: flex;
+    align-items: center;
+    overflow: hidden ;
+    text-overflow: ellipsis ;
+    padding-left: 12px ;
+}
+
+.dome-xSideBarItem.dome-disabled > .dome-xLabel {
+    color: var(--disabled-text) ;
+    fill:  var(--disabled-text) ;
+}
+
+.dome-xSideBarItem > .dome-xLabel:last-child {
+    margin-right: 20px ;
+}
+
+.dome-xSideBarItem > .dome-xBadge {
+    flex: 0 0 ;
+}
+
+/* -------------------------------------------------------------------------- */
+/* --- Styling ToolBars                                                   --- */
+/* -------------------------------------------------------------------------- */
+
+.dome-xToolBar {
+    flex: 0 0 auto ;
+    width: 100% ;
+    min-height: 24px ;
+    display: flex ;
+    flex-direction: row ;
+    flex-wrap: wrap ;
+    align-items: center ;
+    border-width: 1px ;
+    border-bottom-style: solid ;
+}
+
+.dome-xToolBar:last-child {
+    border-top-style: solid ;
+    border-bottom-style: none ;
+}
+
+/* -------------------------------------------------------------------------- */
+/* --- Styling ToolBar Group                                              --- */
+/* -------------------------------------------------------------------------- */
+
+.dome-xToolBar-group {
+    flex: 1 0 auto ;
+    min-height: 24px ;
+    display: flex ;
+    flex-direction: row ;
+    flex-wrap: nowrap;
+    align-items: center ;
+    margin-left: 2px ;
+    margin-right: 2px ;
+}
+
+/* -------------------------------------------------------------------------- */
+/* --- Styling ToolBar Spaces                                             --- */
+/* -------------------------------------------------------------------------- */
+
+.dome-xToolBar-inset {
+    flex: 0 1 5px ;
+}
+
+/* The leading inset is first; remove the second child's stacked margin. */
+.dome-xToolBar > :nth-child(2) {
+    margin-left: 0 ;
+}
+
+/* The trailing inset is last; remove the penultimate child's stacked margin. */
+.dome-xToolBar > :nth-last-child(2) {
+    margin-right: 0 ;
+}
+
+.dome-xToolBar-space {
+    flex: 0 1 20px ;
+}
+
+.dome-xToolBar-filler {
+    flex: 1 1 20px ;
+}
+
+.dome-xToolBar-separator + .dome-xToolBar-separator {
+    display: none ;
+}
+
+.dome-xToolBar-separator {
+    flex: 0 0 10px ;
+    align-self: center ;
+}
+
+.dome-xToolBar-vrule {
+    width: 1px ;
+    position: relative ;
+    left: 4px ;
+    height: 18px ;
+}
+
+.dome-xToolBar-vrule {
+    background: var(--splitter) ;
+}
+
+/* -------------------------------------------------------------------------- */
+/* --- Styling ToolBar Search Field                                       --- */
+/* -------------------------------------------------------------------------- */
+
+.dome-xToolBar-searchComponent {
+  overflow: visible;
+}
+
+.dome-xToolBar-searchField {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  margin: 2px 1px 2px 1px;
+  padding: 0;
+  overflow: hidden;
+  font-size: 13px;
+  width: 228px;
+  border-radius: 12px;
+  transition: width 0.4s ease-in-out;
+  z-Index: +1;
+}
+
+.dome-xToolBar-searchField:focus-within {
+  width: 228px !important;
+  box-shadow: 0 0 2px var(--border-discrete);
+}
+
+.dome-xToolBar-searchField div.dome-xToolBar-modeSelection {
+  position: relative;
+  padding: 3px 8px 0px 8px;
+  cursor: pointer;
+}
+
+.dome-xToolBar-searchField SVG.dome-xToolBar-modeIcon {
+  position: relative;
+}
+
+/* Style the search box inside the navigation bar */
+.dome-xToolBar-searchField input[type=search] {
+  border: none;
+  border-top-right-radius: 12px;
+  border-bottom-right-radius: 12px;
+  text-indent: 4px;
+  height: 21px;
+  width: 200px;
+  outline: none;
+  background: var(--background-softer);
+  color: var(--text);
+}
+
+.dome-xToolBar-searchField input[type=search]:disabled {
+  background: var(--background-profound);
+  color: var(--disabled-text);
+  opacity: 30%;
+}
+
+.dome-xToolBar-searchComponent div.dome-xToolBar-suggestions {
+  position: absolute;
+  overflow-x: hidden;
+  overflow-y: auto;
+  max-height: 120px;
+  z-index: +10;
+  width: 0px;
+  background: var(--background-alterning-odd);
+  width: 100% ;
+}
+
+.dome-xToolBar-searchComponent:focus-within div.dome-xToolBar-suggestions {
+  width: 230px;
+  border: solid thin var(--border);
+}
+
+.dome-xToolBar-searchItem {
+  display: flex ;
+  width: 100% ;
+  margin-left: 0px ;
+  margin-right: 0px ;
+  padding-left: 4px ;
+  padding-right: 2px ;
+}
+
+.dome-xToolBar-searchItem:hover, .dome-xToolBar-searchIndex {
+  background: var(--selected-element) !important;
+}
+
+.dome-xToolBar-searchItem:nth-child(even) {
+  background: var(--background-alterning-even);
+}
+
+.dome-xToolBar-searchMode {
+  background: var(--primary-color);
+  fill: var(--text-discrete);
+}
+
+.dome-xToolBar-disabledMode {
+  background: var(--background-profound);
+  fill: var(--disabled-text);
+}
+
+/* -------------------------------------------------------------------------- */
+/* --- Side Panel                                                         --- */
+/* -------------------------------------------------------------------------- */
+.dome-xPanel {
+  position: absolute;
+  z-index: 1000;
+  background-color: var(--background-intense);
+  transition: transform .5s ease-in-out, opacity .5s;
+
+  button:hover,
+  button:hover label {
+    cursor: pointer;
+  }
+
+  &::-webkit-scrollbar { display: none; }
+
+  &.dome-xPanel-open {
+    transform: translate(0);
+    opacity: 1;
+  }
+
+  &.dome-xPanel-left,
+  &.dome-xPanel-right {
+    top: 5px;
+    max-height: calc(100% - 10px);
+    max-width: 350px;
+    overflow-y: auto;
+
+    .dome-xPanelTitle {
+      width: 100%;
+      z-index: 1;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0px;
+      background-color: var(--background-intense);
+      border-bottom: solid 1px var(--border-discrete);
+      padding: 5px;
+      font-size: 1.1em;
+      margin-bottom: 10px;
+    }
+  }
+
+  &.dome-xPanel-left {
+    border-radius: 0 10px 10px 0;
+
+    &.dome-xPanel-close {
+      transform: translateX(-350px);
+      opacity: 0;
+    }
+  }
+
+  &.dome-xPanel-right {
+    right: 0;
+    border-radius: 10px 0 0 10px;
+
+    &.dome-xPanel-close {
+      transform: translateX(350px);
+      opacity: 0;
+    }
+  }
+
+  &.dome-xPanel-top,
+  &.dome-xPanel-bottom {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    width: calc(100% - 10px);
+    left:5px;
+    max-height: 200px;
+    overflow-x: scroll;
+
+    .dome-xPanelTitle { display: none; }
+
+    label,
+    .dome-xPanel-list {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+  }
+
+  &.dome-xPanel-top {
+    overflow-x: auto;
+    border-radius: 0 0 10px 10px;
+
+    &.dome-xPanel-close {
+      transform: translateY(-350px);
+      opacity: 0;
+    }
+  }
+
+  &.dome-xPanel-bottom {
+    bottom: 0;
+    border-radius: 10px 10px 0 0;
+
+    &.dome-xPanel-close {
+      transform: translateY(350px);
+      opacity: 0;
+    }
+  }
+
+  .dome-xPanel-list {
+    .dome-xPanel-element {
+      margin:5px;
+      padding: 2px 10px;
+      background-color: var(--background);
+      border-radius: 5px;
+
+      &.dome-active {
+        background-color: var(--background-profound);
+      }
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* --- Tree                                                               --- */
+/* -------------------------------------------------------------------------- */
+
+@keyframes dome-xTree-arrow { to { rotate: -90deg; } }
+@keyframes dome-xTree-arrow-down { from { rotate: -90deg; } }
+
+.dome-xTree-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.dome-xTree {
+  background-color: inherit;
+  padding-bottom: 5px;
+
+  &.dome-xTree-sticky .dome-xTree-node.dome-xTree-has-subtree {
+    position: sticky;
+    top: 0px;
+    z-index: 100;
+  }
+
+  .dome-xTree-subtree.dome-xTree-subtree-hidden,
+  .dome-xTree-subtree.dome-xTree-subtree-hidden *{
+    height: 0;
+    visibility: hidden;
+  }
+
+  .dome-xTree-node-container.dome-xTree-node-hidden {
+    display: none;
+  }
+
+  .dome-xTree-node {
+    display: flex;
+    align-items: center;
+    flex-direction: row;
+    background-color: inherit;
+    justify-content: space-between;
+    border-radius: 7px;
+    gap: 10px;
+    background-color: var(--background-sidebar);
+
+    &>div {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: nowrap;
+      align-items: center;
+
+      &:first-child { min-width: 0; }
+      &:last-child {
+        justify-content: center;
+        flex: 0;
+      }
+    }
+
+    &:hover {
+      cursor: pointer;
+      background-color: var(--background-softer);
+    }
+
+    &.dome-xTree-selected,
+    &.dome-xTree-selected.dome-xTree-show-children {
+      background-color: var(--background-interaction);
+    }
+
+    &.dome-xTree-show-children {
+      &>div .dome-xTree-folding-button svg {
+        animation: dome-xTree-arrow-down .3s linear;
+      }
+    }
+    &.dome-xTree-hide-children {
+      &>div .dome-xTree-folding-button svg {
+        animation: forwards dome-xTree-arrow .3s linear;
+      }
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* --- Pinned  icon                                                       --- */
+/* -------------------------------------------------------------------------- */
+
+.dome-xIcon-pinned-content {
+  padding: 5px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+
+  &>div {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+
+    .message {
+      display: flex;
+      flex-direction: row;
+      gap: 5px;
+    }
+
+    .action {
+      min-width: 13px;
+      margin-left: 15px;
+    }
+
+    .dome-xButton-led {
+      height: 8px;
+      width: 8px;
+    }
+  }
+}

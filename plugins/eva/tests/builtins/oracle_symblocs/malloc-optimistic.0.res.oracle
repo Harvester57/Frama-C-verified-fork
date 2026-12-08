@@ -1,0 +1,250 @@
+534,535d533
+< [eva:alarm] malloc-optimistic.c:79: Warning: 
+<   accessing uninitialized left-value. assert \initialized(p + i);
+557c555
+<   k ∈ {-2; -1}
+---
+>   k ∈ {-1}
+594c592
+<   k ∈ {-1; 0}
+---
+>   k ∈ {0}
+633c631
+<   k ∈ {0; 1}
+---
+>   k ∈ {1}
+674c672
+<   k ∈ {1; 2}
+---
+>   k ∈ {2}
+717c715
+<   k ∈ {2; 3}
+---
+>   k ∈ {3}
+762c760
+<   k ∈ {3; 4}
+---
+>   k ∈ {4}
+809c807
+<   k ∈ {4; 5}
+---
+>   k ∈ {5}
+858c856
+<   k ∈ {5; 6}
+---
+>   k ∈ {6}
+909c907
+<   k ∈ {6; 7}
+---
+>   k ∈ {7}
+1836,1837d1833
+< [eva:alarm] malloc-optimistic.c:92: Warning: 
+<   accessing uninitialized left-value. assert \initialized(p + i);
+2029,2030d2024
+< [eva:alarm] malloc-optimistic.c:105: Warning: 
+<   accessing uninitialized left-value. assert \initialized(p + i);
+2063c2057
+<   k ∈ {-2; -1}
+---
+>   k ∈ {-1}
+2122c2116
+<   k ∈ {-1; 0}
+---
+>   k ∈ {0}
+2183c2177
+<   k ∈ {0; 1}
+---
+>   k ∈ {1}
+2246c2240
+<   k ∈ {1; 2}
+---
+>   k ∈ {2}
+2311c2305
+<   k ∈ {2; 3}
+---
+>   k ∈ {3}
+2378c2372
+<   k ∈ {3; 4}
+---
+>   k ∈ {4}
+2447c2441
+<   k ∈ {4; 5}
+---
+>   k ∈ {5}
+2518c2512
+<   k ∈ {5; 6}
+---
+>   k ∈ {6}
+2591c2585
+<   k ∈ {6; 7}
+---
+>   k ∈ {7}
+2666c2660
+<   k ∈ {7; 8}
+---
+>   k ∈ {8}
+2743c2737
+<   k ∈ {8; 9}
+---
+>   k ∈ {9}
+2822c2816
+<   k ∈ {9; 10}
+---
+>   k ∈ {10}
+2903c2897
+<   k ∈ {10; 11}
+---
+>   k ∈ {11}
+2986c2980
+<   k ∈ {11; 12}
+---
+>   k ∈ {12}
+3029c3023
+<   k ∈ {12; 13}
+---
+>   k ∈ {13}
+3075c3069
+<   k ∈ {12; 13; 14}
+---
+>   k ∈ {13; 14}
+3120c3114
+<   k ∈ {12; 13; 14; 15}
+---
+>   k ∈ {13; 14; 15}
+3165c3159
+<   k ∈ [12..97]
+---
+>   k ∈ [13..97]
+3224c3218
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {-20; 1}
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {1}
+3233c3227
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {-20; 1; 2}
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {2}
+3242c3236
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {-20; 1; 2; 3}
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {3}
+3251c3245
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {-20; 1; 2; 3; 4}
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {4}
+3260c3254
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {-20; 1; 2; 3; 4; 5}
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {5}
+3269c3263
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {-20; 1; 2; 3; 4; 5; 6}
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {6}
+3278,3279c3272
+< [eva:show] malloc-optimistic.c:122: 
+<   Frama_C_show_each: {-20; 1; 2; 3; 4; 5; 6; 7}
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {7}
+3288c3281
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..8]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {8}
+3297c3290
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..9]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {9}
+3306c3299
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..10]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {10}
+3315c3308
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..11]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {11}
+3324c3317
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..12]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {12}
+3333c3326
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..13]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {13}
+3342c3335
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..14]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {14}
+3351c3344
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..15]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {15}
+3360c3353
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..16]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {16}
+3369c3362
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..17]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {17}
+3378c3371
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..18]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {18}
+3387c3380
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..19]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {19}
+3396c3389
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..20]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {20}
+3405c3398
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..21]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {21}
+3414c3407
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..22]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {22}
+3423c3416
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..23]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {23}
+3432c3425
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..24]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {24}
+3441c3434
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..25]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {25}
+3450c3443
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..26]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {26}
+3459c3452
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..27]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {27}
+3468c3461
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..28]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {28}
+3477c3470
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..29]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {29}
+3486c3479
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..30]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {30}
+3496c3489
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..31]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {30; 31}
+3505c3498
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..32]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: {30; 31; 32}
+3514c3507
+< [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [-20..99]
+---
+> [eva:show] malloc-optimistic.c:122: Frama_C_show_each: [30..99]

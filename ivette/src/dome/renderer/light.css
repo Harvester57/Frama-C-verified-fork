@@ -1,0 +1,195 @@
+@media (prefers-color-scheme: light) {
+  :root {
+    --text: #333333;
+    --text-discrete: #606060;
+    --disabled-text: #b0b0b0;
+    --disabled-text-control: #a0a0a0;
+    --info-text: #777;
+    --info-text-discrete: #888;
+    --text-highlighted: blue;
+
+    --caret-color: black;
+    --code-hover: lightgreen;
+    --code-select: #ffda95;
+    --code-select-hover: orange;
+    --dead-code: #999;
+    --non-terminating: #fb4e4a;
+    --highlighted-marker: #ffff66;
+    --code-bullet: #ddd;
+
+    --border: #afafaf;
+    --border-discrete: #d0d0d0;
+    --splitter: var(--border-discrete);
+
+    --background: #e6e6e6;
+    --background-profound: #c0c0c0;
+    --background-profound-hover: #c6c6c6;
+    --background-disabled: #a0a0a0;
+    --background-disabled-hover: #a6a6a6;
+    --background-intense: #dcdcdc;
+    --background-softer: #f0f0f0;
+    --background-sidebar: #d5d5d5;
+    --background-button-hover: #c0c0c0;
+    --background-alterning-odd: #fdfdfd;
+    --background-alterning-even: #efefef;
+    --background-interaction: white;
+    --background-report: white;
+    --background-block-form: #cacaca;
+    --background-popup: #eaeaea;
+
+    --selected-element: #8ce0fb;
+    --checked-element: #54abef;
+
+    /* LED */
+    --default-led-img: radial-gradient(circle at center, #9fd2f9, #81c9ff);
+    --positive-led-img: radial-gradient(circle at center, #50c140, #279c16);
+    --negative-led-img: radial-gradient(circle at center, #ff5b56, #f75a55c7);
+    --warning-led-img: radial-gradient(circle at center, #ffc749, #ecd44f);
+
+    /** Color kind */
+    --default-color: #c8c8c8;
+    --primary-color: #78b8f5;
+    --positive-color: #72ad7b;
+    --negative-color: #f27a73;
+    --warning-color: #e5ad62;
+
+    /** Color kind hover */
+    --default-color-hover: #d2d2d2;
+    --primary-color-hover: #8ac3f7;
+    --positive-color-hover: #82ba8a;
+    --negative-color-hover: #f58b85;
+    --warning-color-hover: #edba75;
+
+    /** Color kind selected */
+    --default-color-selected: #bcbcbc;
+    --primary-color-selected: #68acf1;
+    --positive-color-selected: #68a572;
+    --negative-color-selected: #ed6c65;
+    --warning-color-selected: #dda255;
+
+    /** Color kind active */
+    --default-color-active: #c2c2c2;
+    --primary-color-active: #70b1f3;
+    --positive-color-active: #6daa77;
+    --negative-color-active: #ef716a;
+    --warning-color-active: #e2a85c;
+
+    /** Color kind disabled */
+    --default-color-disabled: #d0d0d0;
+    --primary-color-disabled: #a9cbed;
+    --positive-color-disabled: #a8c9ad;
+    --negative-color-disabled: #edaaa7;
+    --warning-color-disabled: #e8d6a8;
+
+    /** Color kind border */
+    --default-border-color: #666666;
+    --primary-border-color: #2475b8;
+    --negative-border-color: #a52a25;
+    --positive-border-color: #23612d;
+    --warning-border-color: #946200;
+
+    --grid-layout-holder: lightblue;
+    --grid-layout-target: #64b4f0;
+
+    --error: darkorange;
+    --warning: darkorange;
+
+    --meter-optimum:  linear-gradient(to bottom, #4a0 0%, #8f0 20%, #4a0 100%);
+    --meter-subopti:  linear-gradient(to bottom, #aa0 0%, #ff0 20%, #aa0 100%);
+    --meter-evenless: linear-gradient(to bottom, #a40 0%, #f80 20%, #a40 100%);
+
+    --studia-search-mode: #c5dc19;
+
+    --eva-evaluation-mode: #dc8fe1;
+    --eva-state-before: #95f5ff;
+    --eva-state-after: #fff819;
+    --eva-state-then: #c8e06e;
+    --eva-state-else: #ff834e;
+    --eva-probes-pinned: #cbe4cb;
+    --eva-probes-pinned-focused: #02da02;
+    --eva-probes-transient: #fff0d5;
+    --eva-probes-transient-focused: orange;
+    --eva-alarms-true: green;
+    --eva-alarms-false: #fb4e4a;
+    --eva-alarms-unknown: darkorange;
+
+    --mthread-button-thread: #c086f7;
+    --mthread-button-mutex: #e57373;
+    --mthread-button-message: #81c784;
+    --mthread-button-variable: #6ec2f3;
+
+    --codemirror-comment: #aa5500;
+    --codemirror-type: #008855;
+    --codemirror-number: #116644;
+    --codemirror-keyword: #770088;
+    --codemirror-def: #0000ff;
+
+    --status-dead : #000000;
+    --status-valid : #499E00;
+    --status-invalid: #FF0000;
+    --status-unknown: #FFE62E;
+    --status-never-tried: #FFFFFF;
+    --status-inconsistent: #FF00FF;
+
+    --status-valid-but-dead: linear-gradient(to right, var(--status-valid) 49%, var(--status-dead) 51%);
+    --status-invalid-but-dead: linear-gradient(to right, var(--status-invalid) 49%, var(--status-dead) 51%);
+    --status-unknown-but-dead: linear-gradient(to right, var(--status-unknown) 49%, var(--status-dead) 51%);
+
+    --status-valid-under-hyp: linear-gradient(to right, var(--status-valid) 49%, var(--status-unknown) 51%);
+    --status-considered-valid: linear-gradient(to right, var(--status-valid) 49%, #73BBBB 51%);
+    --status-invalid-under-hyp: linear-gradient(to right, var(--status-invalid) 49%, var(--status-unknown) 51%);
+
+    /* node background colors */
+    --graph-bg-color-default: #ffffff;
+    --graph-bg-color-white: #ffffff;
+    --graph-bg-color-grey: #cccccc;
+    --graph-bg-color-dark: #666666;
+    --graph-bg-color-primary: dodgerblue;
+    --graph-bg-color-selected: deepskyblue;
+    --graph-bg-color-green: lime;
+    --graph-bg-color-orange: #ffa700;
+    --graph-bg-color-red: red;
+    --graph-bg-color-yellow: yellow;
+    --graph-bg-color-blue: cyan;
+    --graph-bg-color-pink: hotpink;
+    /* cluster background colors */
+    --graph-sg-color-default: #eeeeee;
+    --graph-sg-color-white: #eeeeee;
+    --graph-sg-color-grey: #cccccc;
+    --graph-sg-color-dark: #aaaaaa;
+    --graph-sg-color-primary: #4fc3f7;
+    --graph-sg-color-selected: #90caf9;
+    --graph-sg-color-green: #AED581;
+    --graph-sg-color-orange: #FFCC80;
+    --graph-sg-color-red: #ff6e6e;
+    --graph-sg-color-yellow: #fff59d;
+    --graph-sg-color-blue: #bbdefb;
+    --graph-sg-color-pink: #f8bbd0;
+    /** foreground colors */
+    --graph-fg-color-default: black;
+    --graph-fg-color-white: black;
+    --graph-fg-color-grey: black;
+    --graph-fg-color-dark: white;
+    --graph-fg-color-primary: white;
+    --graph-fg-color-selected: black;
+    --graph-fg-color-green: black;
+    --graph-fg-color-orange: black;
+    --graph-fg-color-red: white;
+    --graph-fg-color-yellow: black;
+    --graph-fg-color-blue: black;
+    --graph-fg-color-pink: white;
+    /** edge colors */
+    --graph-ed-color-default: #000000; /* black */
+    --graph-ed-color-white: #CCCCCC;
+    --graph-ed-color-grey: #888888;
+    --graph-ed-color-dark: #000000; /* black */
+    --graph-ed-color-primary: #1E90FF; /* dodgerblue */
+    --graph-ed-color-selected: #00BFFF; /* deepskyblue */
+    --graph-ed-color-green: #00FF00; /* green */
+    --graph-ed-color-orange: #FFA500; /* orange */
+    --graph-ed-color-red: #FF0000; /* red */
+    --graph-ed-color-yellow: #E5E100;
+    --graph-ed-color-blue: #00BFFF; /* deepskyblue */
+    --graph-ed-color-pink: #FF82AB; /* palevioletred1 */
+  }
+}

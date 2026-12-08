@@ -1,0 +1,4 @@
+(test
+ (name integer_bb_pretty)
+ (libraries frama-c.kernel crowbar crowbar_utils)
+ (flags -open Frama_c_kernel :standard -w -9))

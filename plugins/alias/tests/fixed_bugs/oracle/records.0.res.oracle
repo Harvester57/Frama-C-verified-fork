@@ -1,0 +1,44 @@
+[kernel] Parsing records.c (with preprocessing)
+[alias] analysing global variable definition: __fc_heap_status = {};
+[alias] May-aliases after global variable definition __fc_heap_status are <none>
+[alias] analysing global variable definition: x = {};
+[alias] May-aliases after global variable definition x are <none>
+[alias] analysing global variable definition: a = {};
+[alias] May-aliases after global variable definition a are <none>
+[alias] analysing global variable definition: b = {};
+[alias] May-aliases after global variable definition b are <none>
+[alias] analysing global variable definition: n = {};
+[alias] May-aliases after global variable definition n are <none>
+[alias] analysing global variable definition: z = {};
+[alias] May-aliases after global variable definition z are <none>
+[alias] analysing global variable definition: q = {};
+[alias] May-aliases after global variable definition q are <none>
+[alias] analysing global variable definition: t = {};
+[alias] May-aliases after global variable definition t are <none>
+[alias] analysing global variable definition: __fc_lit_string1 = "%d\n%d\n";
+[alias] May-aliases after global variable definition __fc_lit_string1 are <none>
+[alias] analysing function: main
+[alias] analysing instruction: a = & x;
+[alias] May-aliases after instruction a = & x; are <none>
+[alias] analysing instruction: t.field = a;
+[alias] May-aliases after instruction t.field = a; are { a; t.field }
+[alias] analysing instruction: z = & t;
+[alias] May-aliases after instruction z = & t; are { z->field; a; t.field }
+[alias] analysing instruction: q = z;
+[alias] May-aliases after instruction q = z; are
+  { z->field; q->field; a; t.field } { z; q }
+[alias] analysing instruction: b = z->field;
+[alias] May-aliases after instruction b = z->field; are
+  { z->field; q->field; a; b; t.field } { z; q }
+[alias] analysing instruction: n = q->field;
+[alias] May-aliases after instruction n = q->field; are
+  { z->field; q->field; a; b; n; t.field } { z; q }
+[alias] analysing instruction: printf("%d\n%d\n",a == b,a == n);
+[alias:undefined:fn] records.c:21: Warning: function printf has no definition
+[alias] May-aliases after instruction printf("%d\n%d\n",a == b,a == n); are
+  { z->field; q->field; a; b; n; t.field } { z; q }
+[alias] analysing instruction: __retres = 0;
+[alias] May-aliases after instruction __retres = 0; are
+  { z->field; q->field; a; b; n; t.field } { z; q }
+[alias] May-aliases at the end of function main:
+  { z->field; q->field; a; b; n; t.field } { z; q }

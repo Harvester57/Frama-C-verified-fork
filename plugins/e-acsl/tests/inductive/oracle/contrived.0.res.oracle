@@ -1,0 +1,92 @@
+[e-acsl] beginning translation.
+[e-acsl:analysis:inductive] Debug: 
+  extracting predicate from use_multimode using mode: complete
+[e-acsl:analysis:inductive] Debug: 
+  extracting function from multimode with mode: incomplete in 2
+[e-acsl:analysis:inductive] Debug: 
+  extracting function from multimode with mode: incomplete in 3
+[e-acsl] Warning: Negative verdicts of use_multimode might be unsound
+[e-acsl:analysis:inductive] Debug: 
+  extracting predicate from multimode using mode: complete
+[e-acsl:analysis:inductive] Debug: 
+  extracting predicate from simple_complex_argument using mode: complete
+[e-acsl:analysis:inductive] Debug: 
+  extracting predicate from conds using mode: incomplete in 3
+[e-acsl:analysis:inductive] Debug: 
+  extracting function from conds with mode: incomplete in 3
+[e-acsl] Warning: Negative verdicts of conds might be unsound
+[e-acsl:analysis:inductive] Debug: 
+  extracting predicate from use_var_bind_and_subst using mode: complete
+[e-acsl:analysis:inductive] Debug: 
+  extracting predicate from fibo using mode: incomplete in 2
+[e-acsl:analysis:inductive] Debug: 
+  extracting function from fibo with mode: incomplete in 2
+[e-acsl] Warning: Negative verdicts of fibo might be unsound
+[e-acsl:analysis:inductive] Debug: 
+  extracting predicate from use_var_use_bind_and_subst using mode: complete
+[e-acsl:analysis:inductive] Debug: 
+  extracting predicate from bind_twice using mode: incomplete in 3
+[e-acsl:analysis:inductive] Debug: 
+  extracting function from bind_twice with mode: incomplete in 3
+[e-acsl] Warning: Negative verdicts of bind_twice might be unsound
+[e-acsl:analysis:inductive] Debug: 
+  extracting predicate from subst_let using mode: complete
+[e-acsl:analysis:inductive] Debug: 
+  extracting predicate from dupl using mode: incomplete in 2
+[e-acsl:analysis:inductive] Debug: 
+  extracting function from dupl with mode: incomplete in 2
+[e-acsl] Warning: Negative verdicts of dupl might be unsound
+[e-acsl:analysis:inductive] no valid mode found for: eqA
+[e-acsl] Warning: Unable to extract executable code from inductive definition of eqA.
+  See language reference manual for details on the supported forms.
+[e-acsl:analysis:inductive] no valid mode found for: eqB
+[e-acsl] Warning: Unable to extract executable code from inductive definition of eqB.
+  See language reference manual for details on the supported forms.
+[e-acsl:analysis:inductive] Debug: 
+  extracting predicate from eqC using mode: incomplete in 2
+[e-acsl:analysis:inductive] Debug: 
+  extracting function from eqC with mode: incomplete in 2
+[e-acsl] Warning: Negative verdicts of eqC might be unsound
+[e-acsl] contrived.c:113: Warning: 
+  E-ACSL construct
+  `inductive definitions outside of subset described in the reference manual'
+  is not yet supported.
+  Ignoring annotation.
+[e-acsl] contrived.c:114: Warning: 
+  E-ACSL construct
+  `inductive definitions outside of subset described in the reference manual'
+  is not yet supported.
+  Ignoring annotation.
+[e-acsl] translation done in project "e-acsl".
+[eva:alarm] contrived.c:104: Warning: assertion got status unknown.
+[eva:alarm] contrived.c:105: Warning: assertion got status unknown.
+[eva:alarm] contrived.c:106: Warning: assertion got status unknown.
+[eva] contrived.c:31: Warning: 
+  Using specification of function __gen_e_acsl_conds_fun3_2
+  for recursive calls of depth 5.
+  Analysis of function __gen_e_acsl_conds_fun3_2 is thus incomplete
+  and its soundness relies on the written specification.
+[eva] contrived.c:31: Warning: 
+  Using specification of function __gen_e_acsl_conds_fun3
+  for recursive calls of depth 5. Analysis of function __gen_e_acsl_conds_fun3
+  is thus incomplete and its soundness relies on the written specification.
+[eva:alarm] contrived.c:30: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status invalid.
+[eva:alarm] contrived.c:107: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] contrived.c:107: Warning: assertion got status unknown.
+[eva:alarm] contrived.c:108: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] contrived.c:108: Warning: assertion got status unknown.
+[eva:alarm] contrived.c:109: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status unknown.
+[eva:alarm] contrived.c:109: Warning: assertion got status unknown.
+[eva:alarm] contrived.c:110: Warning: assertion got status unknown.
+[eva:alarm] contrived.c:111: Warning: assertion got status unknown.
+[eva:alarm] contrived.c:72: Warning: 
+  assertion 'E_ACSL,division by zero' got status unknown.
+[eva:alarm] contrived.c:112: Warning: assertion got status unknown.
+[eva:alarm] contrived.c:113: Warning: assertion got status unknown.
+[eva:alarm] contrived.c:114: Warning: assertion got status unknown.
+[eva:alarm] contrived.c:115: Warning: 
+  function __e_acsl_assert, behavior blocking: precondition got status invalid.

@@ -1,0 +1,120 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing null.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[eva:thread] null.c:24: New thread: tjob0, fun job0, parent <main>, args {0}
+[eva:thread] null.c:24: Start thread tjob0
+[eva:alarm] null.c:27: Warning: 
+  out of bounds read. assert \valid_read((char *)i);
+[eva:global-accesses] 
+  Globals accessed by thread:
+    &100[0..100]: read by <main> at null.c:27 <- main
+    v: read by <main> at null.c:26 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread tjob0 starting at job0, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of job0 for thread tjob0
+[eva:alarm] null.c:16: Warning: out of bounds write. assert \valid((char *)i);
+[eva:global-accesses] 
+  Globals accessed by thread:
+    &100[0..100]: write by tjob0 at null.c:16 <- job0
+    v: read by tjob0 at null.c:15 <- job0
+[eva:debug:interferences] Debug: 
+  Interferences from thread tjob0
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:iteration] 
+  Concurrent imprecise accesses have changed: before
+    \nothing
+  vs.
+    &100[0..100]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 2 (potential shared vars
+    changed).
+[eva:thread] Thread <main>, fun main
+[eva:thread] null.c:24: Thread tjob0, fun job0, parent <main>, args {0}
+[eva:global-accesses] 
+  Globals accessed by thread:
+    &100[0..100]: read by <main> at null.c:27 <- main
+    v: read by <main> at null.c:26 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {&100}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread tjob0 starting at job0, iteration 2 (potential shared vars
+    changed and interferences changed).
+[eva:debug:interferences] null.c:16: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    &100[0..100]: write by tjob0 at null.c:16 <- job0
+    v: read by tjob0 at null.c:15 <- job0
+[eva:debug:interferences] Debug: 
+  Interferences from thread tjob0
+    concurrent writes:
+      /*@ assert Eva: mem_access: \valid((char *)i); */
+      *((char *)i) = (char)1; null.c:16 <- job0
+    shared bases: {&100}
+    interferences by location:
+      null.c:16:
+        # cvalue: &100[rbits 0 to 807] ∈ [--..--] 
+    interferences by mutexes:
+      {}:
+        # cvalue: &100[rbits 0 to 807] ∈ [--..--]
+[eva:shared-memory:values] 
+  <main> reads  &100[rbits 0 to 807] ∈ [--..--]  // null.c:27
+[eva:shared-memory:values] 
+  tjob0 writes  &100[rbits 0 to 807] ∈ [--..--]  // null.c:16
+[eva:shared-memory:iteration] 
+  Concurrent precise var accesses have changed: before
+    \nothing
+  vs.
+    &100[0..100]
+[eva:shared-memory:values] 
+  Write summary for tjob0 (updated): &100[rbits 0 to 807] ∈ [--..--]
+[eva:thread-fixpoint] 
+  Analyzing thread <main> starting at main, iteration 3 (shared vars values
+    changed and interferences changed).
+[eva:debug:interferences] null.c:27: Debug: 
+  inject threads interferences at this point
+[eva:global-accesses] 
+  Globals accessed by thread:
+    &100[0..100]: read by <main> at null.c:27 <- main
+    v: read by <main> at null.c:26 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {&100}
+    interferences by location:
+    interferences by mutexes:
+[eva:shared-memory:values] 
+  Write summary for tjob0: &100[rbits 0 to 807] ∈ [--..--]
+[eva:thread-fixpoint] Analysis performed in 3 iterations
+[eva:shared-memory:zone] Shared memory: &100[0..100]
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    &100[0..100]  unprotected
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    &100[0..100]: Read by <main>, Write by tjob0: unprotected
+[eva:data-races] 
+  Possible read/write data races:
+    &100[0..100]:
+      read by <main> at null.c:27, unprotected
+      write by tjob0 at null.c:16, unprotected

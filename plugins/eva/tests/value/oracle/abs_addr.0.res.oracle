@@ -1,0 +1,49 @@
+[kernel] Parsing abs_addr.i (no preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  &131072[rbits 0 to 1048575] ∈ [--..--]
+  AutoTest[0..999] ∈ {0}
+[eva:progress] 
+  computing for function TstRomUcmm <- main.
+  Called from abs_addr.i:46:3-15.
+[eva:partition] abs_addr.i:18: starting to merge loop iterations
+[eva:partition] abs_addr.i:32: starting to merge loop iterations
+[eva:progress] Recording results for TstRomUcmm
+[eva:progress] Done for function TstRomUcmm
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function TstRomUcmm:
+  AutoTest[0..72] ∈ {0}
+          [73] ∈ {0; 1}
+          [74..999] ∈ {0}
+  rom ∈ [--..--] or UNINITIALIZED
+  chkrom ∈ [--..--]
+  ptrom ∈ {262142}
+  __retres ∈ {0; 1}
+[eva:final-states] Values at end of function main:
+  AutoTest[0..72] ∈ {0}
+          [73] ∈ {0; 1}
+          [74..999] ∈ {0}
+[from] Computing for function TstRomUcmm
+[from] Done for function TstRomUcmm
+[from] Computing for function main
+[from] Done for function main
+[from] ====== DEPENDENCIES COMPUTED ======
+  These dependencies hold at termination for the executions that terminate:
+[from] Function TstRomUcmm:
+  AutoTest[73] FROM &131072[0..131071] (and SELF)
+  \result FROM &131072[0..131071]; AutoTest[73]
+[from] Function main:
+  AutoTest[73] FROM &131072[0..131071] (and SELF)
+[from] ====== END OF DEPENDENCIES ======
+[inout] Out (internal) for function TstRomUcmm:
+    AutoTest[73]; rom; chkrom; ptrom; __retres
+[inout] Inputs for function TstRomUcmm:
+    &131072[0..131071]; AutoTest[73]
+[inout] Out (internal) for function main:
+    AutoTest[73]
+[inout] Inputs for function main:
+    &131072[0..131071]; AutoTest[73]

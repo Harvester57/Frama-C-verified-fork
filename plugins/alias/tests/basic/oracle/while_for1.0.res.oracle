@@ -1,0 +1,22 @@
+[kernel] Parsing while_for1.c (with preprocessing)
+[alias] analysing global variable definition: __fc_heap_status = {};
+[alias] May-aliases after global variable definition __fc_heap_status are <none>
+[alias] analysing global variable definition: errno = {};
+[alias] May-aliases after global variable definition errno are <none>
+[alias] analysing global variable definition: __fc_rand_max =
+  (unsigned long)2147483647;
+[alias] May-aliases after global variable definition __fc_rand_max are <none>
+[alias] analysing global variable definition: __fc_random48_init = {};
+[alias] May-aliases after global variable definition __fc_random48_init are <none>
+[alias] analysing function: main
+[alias] analysing instruction: int *s = (int *)0;
+[alias] May-aliases after instruction int *s = (int *)0; are <none>
+[alias] analysing instruction: int idx = 0;
+[alias] May-aliases after instruction int idx = 0; are <none>
+[alias] analysing instruction: s = (int *)malloc((size_t)idx);
+[alias] May-aliases after instruction s = (int *)malloc((size_t)idx); are <none>
+[alias] analysing instruction: idx ++;
+[alias] May-aliases after instruction idx ++; are <none>
+[alias] analysing instruction: __retres = 0;
+[alias] May-aliases after instruction __retres = 0; are <none>
+[alias] May-aliases at the end of function main: <none>

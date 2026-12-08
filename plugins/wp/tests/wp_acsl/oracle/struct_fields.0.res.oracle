@@ -1,0 +1,269 @@
+# frama-c -wp -wp-rte [...]
+[kernel] Parsing struct_fields.i (no preprocessing)
+[wp] Running WP plugin...
+[wp] Warning: Skipped RTE guards: unaligned pointers (\aligned not supported)
+[wp] Warning: Skipped RTE guards: invalid function pointer calls (\valid_function not supported)
+[rte:annot] annotating function foo
+[wp] [Valid] Goal foo_exits (Cfg) (Unreachable)
+[wp] [Valid] Goal foo_terminates (Cfg) (Trivial)
+[wp] 2 goals scheduled
+---------------------------------------------
+--- Context 'typed_foo' Cluster 'S1_X' 
+---------------------------------------------
+theory S1_X
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use wp.generated.X *)
+  
+  (* use frama_c_wp.cint.Cint *)
+  
+  predicate IsS1_X (s:X) =
+    is_sint8 (a s) /\ is_sint16 (b s) /\ is_sint32 (c s)
+  
+end
+---------------------------------------------
+--- Context 'typed_foo' Cluster 'Chunk' 
+---------------------------------------------
+theory Chunk
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  (* use frama_c_wp.cint.Cint *)
+  
+  predicate is_sint8_chunk (m:addr -> int) =
+    forall a1:addr. is_sint8 (get m a1)
+  
+  predicate is_sint16_chunk (m:addr -> int) =
+    forall a1:addr. is_sint16 (get m a1)
+  
+  predicate is_sint32_chunk (m:addr -> int) =
+    forall a1:addr. is_sint32 (get m a1)
+  
+end
+---------------------------------------------
+--- Context 'typed_foo' Cluster 'Compound' 
+---------------------------------------------
+theory Compound
+  
+  (* use why3.BuiltIn.BuiltIn *)
+  
+  (* use frama_c_wp.memaddr.MemAddr *)
+  
+  function shiftfield_F1_X_a (p:addr) : addr = shift p 0
+  
+  function shiftfield_F1_X_b (p:addr) : addr = shift p 1
+  
+  function shiftfield_F1_X_c (p:addr) : addr = shift p 2
+  
+  (* use wp.generated.X *)
+  
+  function Load_S1_X (p:addr) (mchar:addr -> int) (mint:addr -> int) (mint1:
+    addr -> int) : X =
+    X'mk (get mchar (shiftfield_F1_X_a p)) (get mint (shiftfield_F1_X_b p))
+    (get mint1 (shiftfield_F1_X_c p))
+  
+  (* use wp.generated.Init_X *)
+  
+  function Load_Init_S1_X (p:addr) (init:addr -> bool) : Init_X =
+    Init_X'mk (get init (shiftfield_F1_X_a p))
+    (get init (shiftfield_F1_X_b p)) (get init (shiftfield_F1_X_c p))
+  
+  (* use frama_c_wp.memory.Memory *)
+  
+  axiom Q_Load_S1_X_framed :
+    forall mchar:addr -> int, mchar1:addr -> int, mint:addr -> int, mint1:
+     addr -> int, mint2:addr -> int, mint3:addr -> int, p:addr.
+     eqmem mchar mchar1 p 3 ->
+     eqmem mint mint2 p 3 ->
+     eqmem mint1 mint3 p 3 ->
+     Load_S1_X p mchar1 mint2 mint3 = Load_S1_X p mchar mint mint1
+  
+  axiom Q_Load_Init_S1_X_framed :
+    forall init:addr -> bool, init1:addr -> bool, p:addr.
+     eqmem init init1 p 3 -> Load_Init_S1_X p init1 = Load_Init_S1_X p init
+  
+end
+[wp:print-generated] Debug: 
+  theory WP
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.memaddr.MemAddr *)
+    
+    (* use wp.generated.X *)
+    
+    (* use wp.generated.S1_X *)
+    
+    (* use wp.generated.Chunk *)
+    
+    (* use frama_c_wp.memory.Memory *)
+    
+    (* use wp.generated.Compound *)
+    
+  end
+  
+  goal wp :
+    forall t:addr -> bool, t1:int -> int, t2:addr -> int, t3:addr -> int, t4:
+     addr -> int, a1:addr, x:X.
+     region (a1.base) <= 0 ->
+     IsS1_X x ->
+     is_sint16_chunk t3 ->
+     is_sint32_chunk t4 ->
+     is_sint8_chunk t2 ->
+     linked t1 ->
+     sconst t2 ->
+     scinit t -> IsS1_X (Load_S1_X a1 t2 t3 t4) -> valid_rd t1 a1 3
+[wp:print-generated] Debug: 
+  theory WP1
+    
+    (* use why3.BuiltIn.BuiltIn *)
+    
+    (* use frama_c_wp.memaddr.MemAddr *)
+    
+    (* use wp.generated.Chunk *)
+    
+    (* use frama_c_wp.memory.Memory *)
+    
+    (* use wp.generated.S1_X *)
+    
+    (* use wp.generated.Compound *)
+    
+  end
+  
+  goal wp :
+    forall t:addr -> bool, t1:int -> int, t2:addr -> int, t3:addr -> int, t4:
+     addr -> int, a1:addr.
+     region (a1.base) <= 0 ->
+     is_sint16_chunk t3 ->
+     is_sint32_chunk t4 ->
+     is_sint8_chunk t2 ->
+     linked t1 ->
+     sconst t2 ->
+     scinit t ->
+     valid_rd t1 a1 3 -> IsS1_X (Load_S1_X a1 t2 t3 t4) -> valid_rw t1 a1 3
+[wp] 2 goals generated
+------------------------------------------------------------
+  Function foo
+------------------------------------------------------------
+
+Cluster Chunk {
+  
+  Predicate is_sint32_chunk (m_2 : int[addr])
+    = forall a_0:addr. (is_sint32 m_2[a_0])
+  
+  Predicate is_sint16_chunk (m_1 : int[addr])
+    = forall a_0:addr. (is_sint16 m_1[a_0])
+  
+  Predicate is_sint8_chunk (m_0 : int[addr])
+    = forall a_0:addr. (is_sint8 m_0[a_0])
+  
+}
+
+Cluster Compound {
+  
+  Function Load_Init_S1_X (p_0 : addr) (Init_0 : bool[addr]) : Init_X
+    = {
+         a = Init_0[(shiftfield_F1_X_a p_0)] ;
+         b = Init_0[(shiftfield_F1_X_b p_0)] ;
+         c = Init_0[(shiftfield_F1_X_c p_0)]
+      }
+  
+  Function Load_S1_X (p_0 : addr) (Mchar_0 : int[addr]) (Mint_0 : int[addr])
+    (Mint_1 : int[addr]) : X
+    = {
+         a = Mchar_0[(shiftfield_F1_X_a p_0)] ;
+         b = Mint_0[(shiftfield_F1_X_b p_0)] ;
+         c = Mint_1[(shiftfield_F1_X_c p_0)]
+      }
+  
+  Function shiftfield_F1_X_c (p_2 : addr) : addr = (shift p_2 2)
+  
+  Function shiftfield_F1_X_b (p_1 : addr) : addr = (shift p_1 1)
+  
+  Function shiftfield_F1_X_a (p_0 : addr) : addr = (shift p_0 0)
+  
+  Axiom Load_Init_S1_X_framed:
+    forall Init_1: bool[addr].
+    forall Init_2: bool[addr].
+    forall p_0: addr.
+    (eqmem Init_1 Init_2 p_0 3)
+    -> ((Load_Init_S1_X p_0 Init_2)=(Load_Init_S1_X p_0 Init_1))
+  
+  Axiom Load_S1_X_framed:
+    forall Mchar_1: int[addr].
+    forall Mchar_2: int[addr].
+    forall Mint_2: int[addr].
+    forall Mint_3: int[addr].
+    forall Mint_4: int[addr].
+    forall Mint_5: int[addr].
+    forall p_0: addr.
+    (eqmem Mchar_1 Mchar_2 p_0 3) -> (eqmem Mint_2 Mint_4 p_0 3)
+    -> (eqmem Mint_3 Mint_5 p_0 3)
+    -> ((Load_S1_X p_0 Mchar_2 Mint_4 Mint_5)=
+        (Load_S1_X p_0 Mchar_1 Mint_2 Mint_3))
+  
+}
+
+Cluster S1_X {
+  
+  Predicate IsS1_X (S_0 : X)
+    = (is_sint8 S_0.a) /\ (is_sint16 S_0.b) /\ (is_sint32 S_0.c)
+  
+}
+
+Goal Termination-condition (generated by Frama-C kernel from "struct_fields.i", lines 14-17) in 'foo':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Exit-condition (generated by Frama-C kernel from "struct_fields.i", lines 14-17) in 'foo':
+Prove: true.
+Prover CFG returns Valid
+
+------------------------------------------------------------
+
+Goal Assertion 'rte,mem_access' ("struct_fields.i", line 15, characters 12-13):
+Assume {
+  Type: IsS1_X(r) /\ is_sint16_chunk(Mint_0) /\ is_sint32_chunk(Mint_1) /\
+      is_sint8_chunk(Mchar_0) /\
+      IsS1_X(Load_S1_X(p, Mchar_0, Mint_0, Mint_1)).
+  (* Heap *)
+  Type: (region(p.base) <= 0) /\ linked(Malloc_0) /\ sconst(Mchar_0) /\
+      scinit(Init_0).
+  Type: IsS1_X(r) /\ is_sint16_chunk(Mint_0) /\ is_sint32_chunk(Mint_1) /\
+      is_sint8_chunk(Mchar_0).
+  Type: IsS1_X(r) /\ is_sint16_chunk(Mint_0) /\ is_sint32_chunk(Mint_1) /\
+      is_sint8_chunk(Mchar_0).
+}
+Prove: valid_rd(Malloc_0, p, 3).
+
+------------------------------------------------------------
+
+Goal Assertion 'rte,mem_access' ("struct_fields.i", line 16, characters 8-9):
+Let a = Load_S1_X(p, Mchar_0, Mint_0, Mint_1).
+Assume {
+  Type: IsS1_X(r) /\ is_sint16_chunk(Mint_0) /\ is_sint32_chunk(Mint_1) /\
+      is_sint8_chunk(Mchar_0) /\ IsS1_X(a).
+  (* Heap *)
+  Type: (region(p.base) <= 0) /\ linked(Malloc_0) /\ sconst(Mchar_0) /\
+      scinit(Init_0).
+  Type: IsS1_X(r) /\ is_sint16_chunk(Mint_0) /\ is_sint32_chunk(Mint_1) /\
+      is_sint8_chunk(Mchar_0).
+  Type: IsS1_X(r) /\ is_sint16_chunk(Mint_0) /\ is_sint32_chunk(Mint_1) /\
+      is_sint8_chunk(Mchar_0).
+  Type: IsS1_X(r) /\ is_sint16_chunk(Mint_0) /\ is_sint32_chunk(Mint_1) /\
+      is_sint8_chunk(Mchar_0).
+  (* Assertion 'rte,mem_access' *)
+  Have: valid_rd(Malloc_0, p, 3).
+  (* Initializer *)
+  Init: Load_Init_S1_X(p, Init_0) = Init_r_0.
+  (* Initializer *)
+  Init: a = r.
+}
+Prove: valid_rw(Malloc_0, p, 3).
+
+------------------------------------------------------------

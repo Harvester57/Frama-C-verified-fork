@@ -1,0 +1,9 @@
+(lang dune 3.15)
+(context
+ (default
+  (name bench)
+  (profile bench)
+  (instrument_with landmarks)
+  (env
+    (_ (env-vars ("OCAML_LANDMARKS" "auto")))))
+)

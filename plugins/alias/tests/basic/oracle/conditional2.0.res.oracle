@@ -1,0 +1,19 @@
+[kernel] Parsing conditional2.c (with preprocessing)
+[alias] analysing function: main
+[alias] analysing instruction: b = & c;
+[alias] May-aliases after instruction b = & c; are { *(*b); *c } { *b; c }
+[alias] analysing instruction: c = & d;
+[alias] May-aliases after instruction c = & d; are { *(*b); *c; d } { *b; c }
+[alias] analysing instruction: d = & e;
+[alias] May-aliases after instruction d = & e; are { *(*b); *c; d } { *b; c }
+[alias] analysing instruction: a = b;
+[alias] May-aliases after instruction a = b; are
+  { *(*a); *(*b); *c; d } { *a; *b; c } { a; b }
+[alias] analysing instruction: a = & c;
+[alias] May-aliases after instruction a = & c; are
+  { *(*a); *(*b); *c; d } { *a; *b; c } { a; b }
+[alias] analysing instruction: __retres = 0;
+[alias] May-aliases after instruction __retres = 0; are
+  { *(*a); *(*b); *c; d } { *a; *b; c } { a; b }
+[alias] May-aliases at the end of function main:
+  { *(*a); *(*b); *c; d } { *a; *b; c } { a; b }

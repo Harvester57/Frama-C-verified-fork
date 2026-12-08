@@ -1,0 +1,141 @@
+[kernel] Expanding arguments from mthread_test_options.txt
+[eva] Preparing sources for the analysis of concurrent program with lib pthreads
+[kernel] Parsing FRAMAC_SHARE/eva/mthread.c (with preprocessing)
+[kernel] Parsing FRAMAC_SHARE/eva/mthread_pthread.c (with preprocessing)
+[kernel] Parsing sharedarray.c (with preprocessing)
+[eva] Found concurrency builtins: enabling mthread domain
+[eva] Analyzing a complete application starting at main
+[eva:thread-fixpoint] First analysis of main thread
+[eva:thread] New thread: <main>, fun main
+[eva:thread] sharedarray.c:55: 
+  New thread: jobs1, fun f1, parent <main>, args {0}
+[eva:thread] sharedarray.c:55: Start thread jobs1
+[eva:thread] sharedarray.c:56: 
+  New thread: jobs2, fun f2, parent <main>, args {0}
+[eva:thread] sharedarray.c:56: Start thread jobs2
+[eva:thread] sharedarray.c:57: 
+  New thread: jobs3, fun f3, parent <main>, args {0}
+[eva:thread] sharedarray.c:57: Start thread jobs3
+[eva:thread] sharedarray.c:58: 
+  New thread: jobs4, fun f4, parent <main>, args {0}
+[eva:thread] sharedarray.c:58: Start thread jobs4
+[eva:thread] sharedarray.c:59: 
+  New thread: jobs5, fun f5, parent <main>, args {0}
+[eva:thread] sharedarray.c:59: Start thread jobs5
+[eva:thread] sharedarray.c:60: 
+  New thread: jobs6, fun f6, parent <main>, args {0}
+[eva:thread] sharedarray.c:60: Start thread jobs6
+[eva:global-accesses] 
+  Globals accessed by thread:
+    jobs1:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: sharedarray.c:55 <- main
+    jobs2:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: sharedarray.c:56 <- main
+    jobs3:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: sharedarray.c:57 <- main
+    jobs4:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: sharedarray.c:58 <- main
+    jobs5:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: sharedarray.c:59 <- main
+    jobs6:
+      write by <main> at FRAMAC_SHARE/eva/mthread_pthread.c:19 <-
+        pthread_create :: sharedarray.c:60 <- main
+[eva:debug:interferences] Debug: 
+  Interferences from thread <main>
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs1 starting at f1, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f1 for thread jobs1
+[eva:global-accesses] 
+  Globals accessed by thread:
+    t[1]: write by jobs1 at sharedarray.c:22 <- f1
+    t[2]: write by jobs1 at sharedarray.c:23 <- f1
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs1
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs2 starting at f2, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f2 for thread jobs2
+[eva:global-accesses] 
+  Globals accessed by thread:
+    t[1]: write by jobs2 at sharedarray.c:28 <- f2
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs2
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs3 starting at f3, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f3 for thread jobs3
+[eva:global-accesses] 
+  Globals accessed by thread:
+    t[0..3]: write by jobs3 at sharedarray.c:33 <- f3
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs3
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs4 starting at f4, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f4 for thread jobs4
+[eva:global-accesses] 
+  Globals accessed by thread:
+    tt[0..25]: write by jobs4 at sharedarray.c:39 <- f4
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs4
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs5 starting at f5, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f5 for thread jobs5
+[eva:global-accesses] 
+  Globals accessed by thread:
+    tt[0..25]: write by jobs5 at sharedarray.c:45 <- f5
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs5
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] 
+  Analyzing thread jobs6 starting at f6, iteration 1 (first iteration).
+[eva:debug:interferences] Debug: 
+  inject threads interferences at the start of f6 for thread jobs6
+[eva:global-accesses] Globals accessed by thread:
+[eva:debug:interferences] Debug: 
+  Interferences from thread jobs6
+    concurrent writes:
+    shared bases: {}
+    interferences by location:
+    interferences by mutexes:
+[eva:thread-fixpoint] Analysis performed in 1 iterations
+[eva:shared-memory:zone] Shared memory: \nothing
+[eva:shared-memory:mutex] 
+  Mutexes protecting access to shared memory:
+    none
+[eva:shared-memory:mutex-details] 
+  Detailed shared memory protections:
+    none
+[eva:data-races] 
+  Possible read/write data races:
+    none
