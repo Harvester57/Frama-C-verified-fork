@@ -46,7 +46,7 @@
     "d3-selection": "^3",
     "diff": "^5",
     "framer-motion": "12.6.3",
-    "lodash": "^4.17.23",
+    "lodash": "^4.18.1",
     "react": "^18",
     "react-activation": "^0.13.4",
     "react-code-blocks": "0.1.6",
@@ -83,7 +83,7 @@
     "@typescript-eslint/eslint-plugin": "^7.4.0",
     "@typescript-eslint/parser": "^7.4.0",
     "@vitejs/plugin-react": "^4.2.1",
-    "electron": "^40",
+    "electron": "^42",
     "electron-builder": "^26",
     "electron-builder-squirrel-windows": "^25.0.0-alpha.5",
     "electron-devtools-installer": "^4.0.0",
@@ -98,7 +98,7 @@
     "prettier": "^3.2.4",
     "typedoc": "^0.26.6",
     "typescript": "^5",
-    "vite": "^5.0.12",
+    "vite": "^6.4.5",
     "vite-plugin-commonjs-externals": "^0.1.4"
   },
   "resolutions": {
