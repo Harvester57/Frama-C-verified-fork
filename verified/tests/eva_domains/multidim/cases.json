@@ -1,0 +1,163 @@
+{
+  "domain": "multidim",
+  "native_domain": "multidim",
+  "verified_domain": "verified-multidim",
+  "cases": [
+    {
+      "id": "24-union-padding",
+      "issue": 24,
+      "role": "defect",
+      "file": "24_union_padding.c",
+      "args": ["-eva-warn-key", "experimental=inactive"],
+      "truth": "u.i is 0x01020300 when u.c == 0. Native multidim drops union padding in Typed_memory.raw and marks the branch Dead; verified-multidim proves Valid.",
+      "expect": {
+        "native": [{"line": 13, "status": ["Dead", "Invalid", "Invalid or unreachable"]}],
+        "verified": [{"line": 13, "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "25-copy-loses-referers",
+      "issue": 25,
+      "role": "defect",
+      "file": "25_copy_loses_referers.c",
+      "args": ["-eva-warn-key", "experimental=inactive"],
+      "truth": "Struct copy preserves t.a[3] == 7 after i = 5. Native multidim omits destination referer registration and marks r == 7 Dead; verified-multidim stays sound.",
+      "expect": {
+        "native": [{"line": 13, "status": ["Dead", "Invalid", "Invalid or unreachable"]}],
+        "verified": [{"line": 13, "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "26-unsigned-wrap-bound",
+      "issue": 26,
+      "role": "defect",
+      "file": "26_unsigned_wrap_bound.c",
+      "args": ["-eva-warn-key", "experimental=inactive"],
+      "truth": "Unsigned wraparound 1u + 4294967295u == 0u sets a[0] = 7. Native multidim ignores modulo 2^32 wrap and marks r == 7 Dead; verified-multidim guards wraparound.",
+      "expect": {
+        "native": [{"line": 9, "status": ["Dead", "Invalid", "Invalid or unreachable"]}],
+        "verified": [{"line": 9, "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "27-unsigned-wrap-incr",
+      "issue": 27,
+      "role": "defect",
+      "file": "27_unsigned_wrap_incr.c",
+      "args": ["-eva-warn-key", "experimental=inactive"],
+      "truth": "i-- at 0u wraps to UINT_MAX; a[0] remains 7. Native multidim shifts symbolic bound in Z and marks r == 7 Dead; verified-multidim guards wraparound.",
+      "expect": {
+        "native": [{"line": 10, "status": ["Dead", "Invalid", "Invalid or unreachable"]}],
+        "verified": [{"line": 10, "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "28-scope-drops-referers",
+      "issue": 28,
+      "role": "defect",
+      "file": "28_scope_drops_referers.c",
+      "args": ["-eva-warn-key", "experimental=inactive"],
+      "truth": "eva_domain_scope drops untracked variable i's referers in native multidim, leaving a's bound stale after i = 5; verified-multidim preserves referers.",
+      "expect": {
+        "native": [{"line": 11, "status": ["Dead", "Invalid", "Invalid or unreachable"]}],
+        "verified": [{"line": 11, "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "29-pointer-index-range",
+      "issue": 29,
+      "role": "defect",
+      "file": "29_pointer_index_range.c",
+      "args": ["-eva-warn-key", "experimental=inactive"],
+      "truth": "p[5] = 7 through unsigned char pointer writes m[1][1] = 7. Native multidim omits inner array bounds check in add_index and marks r == 7 Dead; verified-multidim checks bounds.",
+      "expect": {
+        "native": [{"line": 9, "status": ["Dead", "Invalid", "Invalid or unreachable"]}],
+        "verified": [{"line": 9, "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "30-linearity-addrof",
+      "issue": 30,
+      "role": "defect",
+      "file": "30_linearity_addrof.c",
+      "args": ["-eva-warn-key", "experimental=inactive"],
+      "truth": "a[&b[j] - &b[0]] depends on j; after j = 5, a[5] == 0. Native multidim Bound.linearity ignores AddrOf indices and marks x == 0 Dead; verified-multidim tracks them.",
+      "expect": {
+        "native": [{"line": 12, "status": ["Dead", "Invalid", "Invalid or unreachable"]}],
+        "verified": [{"line": 12, "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "31-memexec-stale-bounds",
+      "issue": 31,
+      "role": "defect",
+      "file": "31_memexec_stale_bounds.c",
+      "args": ["-eva-warn-key", "experimental=inactive"],
+      "truth": "Memexec reuse of inc() modifies g without invalidating caller array a's symbolic bound in native multidim; verified-multidim invalidates stale bounds.",
+      "expect": {
+        "native": [{"line": 18, "status": ["Dead", "Invalid", "Invalid or unreachable"]}],
+        "verified": [{"line": 18, "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "multidim-crash-oracle-addrof",
+      "issue": null,
+      "role": "defect",
+      "file": "crash_oracle_addrof.c",
+      "args": ["-eva-warn-key", "experimental=inactive"],
+      "truth": "Index expression i + (p - b) aborts native multidim in Cell_oracle (exit 4); verified-multidim rejects unsupported pointer-diff bounds soundly without crashing.",
+      "expect": {
+        "native": [{"crash": true}],
+        "verified": [{"line": 11, "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "multidim-crash-partition-empty",
+      "issue": null,
+      "role": "defect",
+      "file": "crash_partition_empty.c",
+      "args": ["-eva-warn-key", "experimental=inactive"],
+      "truth": "array_partition a, 0, i with i == 0 trips Assert_failure at segmentation.ml:517 on i = 1 in native multidim; verified-multidim handles empty segmentations cleanly.",
+      "expect": {
+        "native": [{"crash": true}],
+        "verified": [{"line": 10, "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "ctl-loop-init-bounds",
+      "issue": null,
+      "role": "control",
+      "file": "ctl_loop_init_bounds.c",
+      "args": ["-eva-auto-loop-unroll", "0", "-eva-warn-key", "experimental=inactive"],
+      "truth": "Loop initializes all 200 elements of a to 42. cvalue alone leaves Unknown; both multidim domains prove Valid.",
+      "expect": {
+        "native": [{"line": 15, "status": ["Valid"]}],
+        "verified": [{"line": 15, "status": ["Valid"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "ctl-struct-array-field",
+      "issue": null,
+      "role": "control",
+      "file": "ctl_struct_array_field.c",
+      "args": ["-eva-auto-loop-unroll", "0", "-eva-warn-key", "experimental=inactive"],
+      "truth": "Loop initializes struct fields x=1, y=2 across 200 elements. cvalue alone leaves Unknown; both multidim domains prove Valid.",
+      "expect": {
+        "native": [{"line": 18, "status": ["Valid"]}],
+        "verified": [{"line": 18, "status": ["Valid"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "ctl-array-partition-init",
+      "issue": null,
+      "role": "control",
+      "file": "ctl_array_partition_init.c",
+      "args": ["-eva-auto-loop-unroll", "0", "-eva-warn-key", "experimental=inactive"],
+      "truth": "Explicit array_partition splits a into [0..99]=10 and [100..199]=20. cvalue alone leaves Unknown; both multidim domains prove Valid.",
+      "expect": {
+        "native": [{"line": 20, "status": ["Valid"]}],
+        "verified": [{"line": 20, "status": ["Valid"]}, {"crash": false}]
+      }
+    }
+  ]
+}

@@ -1,0 +1,281 @@
+{
+  "track1_cases": "../../reproducers/taint/cases.json",
+  "track1_flipped": {
+    "34-memexec-acsl": {
+      "native": "Valid",
+      "patched": "Unknown"
+    },
+    "48-slevel-one-sided": {
+      "native": "Valid",
+      "patched": "Unknown"
+    }
+  },
+  "engine_cases": [
+    {
+      "id": "e34-nested-hit",
+      "issue": 34,
+      "role": "defect",
+      "file": "e34_nested_hit.c",
+      "args": [],
+      "line": 26,
+      "expect": {
+        "native": "Valid",
+        "patched": "Unknown"
+      },
+      "truth": "Every call to g taints gv, including the one inside the second f(), so gv is tainted."
+    },
+    {
+      "id": "e34-nested-hit-control",
+      "issue": 34,
+      "role": "control",
+      "file": "e34_nested_hit.c",
+      "args": [],
+      "line": 27,
+      "expect": {
+        "native": "Valid",
+        "patched": "Valid"
+      },
+      "truth": "f only stores the constant 1 into x outside any tainted test, so x is untainted."
+    },
+    {
+      "id": "e34-partial-array",
+      "issue": 34,
+      "role": "control",
+      "file": "e34_partial_array.c",
+      "args": [],
+      "line": 19,
+      "expect": {
+        "native": "Unknown",
+        "patched": "Unknown"
+      },
+      "truth": "The caller taints a[0] before the second call and f does not touch it, so a[0] is tainted (cache-key side of the fix)."
+    },
+    {
+      "id": "e34-partial-array-control",
+      "issue": 34,
+      "role": "control",
+      "file": "e34_partial_array.c",
+      "args": [],
+      "line": 20,
+      "expect": {
+        "native": "Valid",
+        "patched": "Valid"
+      },
+      "truth": "f only stores the constant 1 into x, so x is untainted."
+    },
+    {
+      "id": "e48-later-write",
+      "issue": 48,
+      "role": "defect",
+      "file": "e48_later_write.c",
+      "args": [
+        "-eva-slevel",
+        "10"
+      ],
+      "line": 17,
+      "expect": {
+        "native": "Valid",
+        "patched": "Unknown"
+      },
+      "truth": "x is 42 iff secret == 0, so x is tainted."
+    },
+    {
+      "id": "e48-later-write-control",
+      "issue": 48,
+      "role": "control",
+      "file": "e48_later_write.c",
+      "args": [
+        "-eva-slevel",
+        "10"
+      ],
+      "line": 18,
+      "expect": {
+        "native": "Valid",
+        "patched": "Valid"
+      },
+      "truth": "a = 1 executes on every path, so a is untainted."
+    },
+    {
+      "id": "e48-nested-else",
+      "issue": 48,
+      "role": "defect",
+      "file": "e48_nested_else.c",
+      "args": [
+        "-eva-slevel",
+        "10"
+      ],
+      "line": 18,
+      "expect": {
+        "native": "Valid",
+        "patched": "Unknown"
+      },
+      "truth": "x is 42 iff secret == 0, so x is tainted."
+    },
+    {
+      "id": "e48-outer-loop",
+      "issue": 48,
+      "role": "defect",
+      "file": "e48_outer_loop.c",
+      "args": [
+        "-eva-slevel",
+        "10"
+      ],
+      "line": 18,
+      "expect": {
+        "native": "Valid",
+        "patched": "Unknown"
+      },
+      "truth": "x is 42 iff secret == 0 on the last iteration, so x is tainted."
+    },
+    {
+      "id": "e48-postdom-call",
+      "issue": 48,
+      "role": "defect",
+      "file": "e48_postdom_call.c",
+      "args": [
+        "-eva-slevel",
+        "10"
+      ],
+      "line": 17,
+      "expect": {
+        "native": "Valid",
+        "patched": "Unknown"
+      },
+      "truth": "store(p) writes x iff secret == 0, so x is tainted."
+    },
+    {
+      "id": "e48-postdom-return",
+      "issue": 48,
+      "role": "control",
+      "file": "e48_postdom_return.c",
+      "args": [
+        "-eva-slevel",
+        "10"
+      ],
+      "line": 20,
+      "expect": {
+        "native": "Unknown",
+        "patched": "Unknown"
+      },
+      "truth": "choose() returns &x iff secret == 0, so x is tainted (native already joins the traces at the return)."
+    },
+    {
+      "id": "e48-tainted-loop",
+      "issue": 48,
+      "role": "defect",
+      "file": "e48_tainted_loop.c",
+      "args": [
+        "-eva-slevel",
+        "10"
+      ],
+      "line": 17,
+      "expect": {
+        "native": "Valid",
+        "patched": "Unknown"
+      },
+      "truth": "The loop runs iff secret > 0, so x is 42 iff secret <= 0 and x is tainted."
+    },
+    {
+      "id": "e48-untainted-split",
+      "issue": 48,
+      "role": "control",
+      "file": "e48_untainted_split.c",
+      "args": [
+        "-eva-slevel",
+        "10"
+      ],
+      "line": 16,
+      "expect": {
+        "native": "Valid",
+        "patched": "Valid"
+      },
+      "truth": "Nothing depends on secret, so x is untainted and the engine must not lose this precision."
+    },
+    {
+      "id": "e48-split-annot",
+      "issue": 48,
+      "role": "defect",
+      "file": "e48_split_annot.c",
+      "args": [
+        "-eva-slevel",
+        "10"
+      ],
+      "line": 19,
+      "expect": {
+        "native": "Valid",
+        "patched": "Unknown"
+      },
+      "truth": "x is 42 iff secret == 0, so x is tainted."
+    },
+    {
+      "id": "e48-tainted-break",
+      "issue": 48,
+      "role": "defect",
+      "file": "e48_tainted_break.c",
+      "args": [
+        "-eva-slevel",
+        "10"
+      ],
+      "line": 20,
+      "expect": {
+        "native": "Valid",
+        "patched": "Unknown"
+      },
+      "truth": "x is 42 iff secret == 0, so x is tainted."
+    },
+    {
+      "id": "e48-tainted-continue",
+      "issue": 48,
+      "role": "defect",
+      "file": "e48_tainted_continue.c",
+      "args": [
+        "-eva-slevel",
+        "10"
+      ],
+      "line": 20,
+      "expect": {
+        "native": "Valid",
+        "patched": "Unknown"
+      },
+      "truth": "x is 42 iff secret == 0, so x is tainted."
+    },
+    {
+      "id": "e48-partition-history",
+      "issue": 48,
+      "role": "defect",
+      "file": "e48_partition_history.c",
+      "args": [
+        "-eva-partition-history",
+        "2"
+      ],
+      "line": 18,
+      "expect": {
+        "native": "Valid",
+        "patched": "Unknown"
+      },
+      "truth": "x is 42 iff secret == 0, so x is tainted."
+    }
+  ],
+  "ptests_classification": {
+    "plugins/eva/tests/secure_flow/malloc3.0": {
+      "category": "soundness_fix",
+      "reason": "With -eva-slevel 3 native evaluates the checks security_status(p) == private and security_status(q) == private (lines 20-21) on each trace of the three-way branch on secret and reports them invalid, although p and q concretely depend on secret (a per-trace #48 verdict). The patched engine joins the traces at the post-dominator and never reports them invalid (consolidated status Unknown in both runs). The joined pointers make the writes *p = 1 and *q = 2 raise two Unknown memory-access alarms (cvalue precision)."
+    },
+    "plugins/eva/tests/secure_flow/loop3.0": {
+      "category": "precision",
+      "reason": "Tainted break inside an slevel-unrolled loop: the loop head post-dominates the tainted test, so the states reaching it on one visit are joined. Two per-evaluation 'got status valid' progress messages of the assertions at lines 20-21 disappear; the consolidated statuses of every property are unchanged (Unknown)."
+    },
+    "plugins/eva/tests/secure_flow/loop4.0": {
+      "category": "precision",
+      "reason": "Tainted continue inside an slevel-unrolled loop: the merge at the loop head adds a 'starting to merge loop iterations' message and reorders progress messages; the set of status messages and the consolidated statuses are unchanged."
+    },
+    "plugins/eva/tests/secure_flow/loop5.0": {
+      "category": "precision",
+      "reason": "Same shape as loop4 (tainted jump inside an slevel-unrolled loop): one extra 'starting to merge loop iterations' message and reordered progress messages; status messages and consolidated statuses unchanged."
+    },
+    "plugins/eva/tests/value/taint.0": {
+      "category": "precision",
+      "reason": "Every taint dump status and every check/assertion status is unchanged. The loop at taint.c:84 has a tainted test post-dominated by its head, so auto-loop-unroll iterations are joined there: two signed-overflow alarms, one split-limit warning and the final values x in [8..2147483647], y in [10..2147483647] instead of {11}, {10}. The call to taints at line 250 runs its taint annotations, which now belong to the Mem_exec cache key, so it is recomputed instead of reused (same result)."
+    }
+  }
+}

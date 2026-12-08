@@ -272,11 +272,14 @@ class split =
             let cases = [ "Necessity" , p ; "Sufficiency" , q ] in
             Applicable (Tactical.split cases)
           | Neq(x,y) when (F.is_prop x) && (F.is_prop y) ->
+            (* Verified drop-in (WpVc_core, issue #232): emit the required p \/ q
+               subgoal alongside p -> ~q and q -> ~p (matching api_tac_split). *)
             feedback#set_title "Split (xor)" ;
             feedback#set_descr "Turn dis-equivalence into implications" ;
             let p = F.p_bool (F.e_imply [x] (e_not y)) in
             let q = F.p_bool (F.e_imply [y] (e_not x)) in
-            let cases = [ "Necessity" , p ; "Sufficiency" , q ] in
+            let r = F.p_bool (F.e_or [x; y]) in
+            let cases = [ "Or" , r ; "Necessity" , p ; "Sufficiency" , q ] in
             Applicable (Tactical.split cases)
           | If(c,p,q) -> (* Split + intro *)
             feedback#set_title "Split (if)" ;

@@ -1,0 +1,4 @@
+[ { "header": "Lemma", "tactic": "Wp.lemma", "params": { "lemma": { "id": "lm" } },
+    "select": { "select": "clause-goal",
+                "target": "0<x_0", "pattern": "<0$x" },
+    "children": {} } ]

@@ -29,7 +29,7 @@
   (optional)
   (public_name frama-c-rtegen.core)
   (flags -open Frama_c_kernel :standard -w -9)
-  (libraries frama-c.kernel
+  (libraries frama-c.verified_non_eva_cores frama-c.kernel
    (select eva_analysis.ml from
     (frama-c-eva.core -> eva_analysis.enabled.ml)
     (                 -> eva_analysis.disabled.ml)))

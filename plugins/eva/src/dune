@@ -40,7 +40,7 @@
  (optional)
  (public_name frama-c-eva.core)
  (flags -open Frama_c_kernel :standard)
- (libraries frama-c.kernel)
+ (libraries frama-c.kernel frama-c.verified_engine_cores)
  (instrumentation (backend landmarks))
  (instrumentation (backend bisect_ppx))
  (preprocess (pps ppx_deriving.eq ppx_deriving.ord frama-c.ppx_z_literals)))

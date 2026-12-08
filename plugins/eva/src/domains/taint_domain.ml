@@ -807,6 +807,16 @@ end
 
 include Domain
 
+(* Engine drop-in (#48): the sids of the tainted assume statements of each
+   namespace, queried by the trace partitioning. *)
+let () =
+  let sids set = List.map (fun s -> s.sid) (Stmt.Set.elements set) in
+  Engine_taint_hooks.register_assume_probe key (function
+      | `Top -> []
+      | `Value map ->
+        LatticeMultiTaint.TaintNamespace.fold
+          (fun _ taint acc -> sids taint.assume_stmts :: acc) map [])
+
 (* Registers the domain. *)
 let registered =
   let name = "taint"
@@ -1104,6 +1114,8 @@ module TaintLogic = struct
           Printer.pp_term term;
         state_map
       | Some (under, over) ->
+        (* Engine drop-in (#34): Mem_exec must know the bases written here. *)
+        Engine_taint_hooks.record_logic_written (Memory_zone.get_bases over);
         if not (Memory_zone.equal under over)
         then
           Self.warning ~wkey ~current:true ~once:true

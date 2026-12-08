@@ -1,0 +1,1095 @@
+#!/usr/bin/env python3
+"""Self-contained assessment suite for Frama-C-verified-fork.
+
+Validates the compiled and installed verified Frama-C binary standalone
+(no external Frama-C-Verification checkout required):
+  1. Manifest & extraction hygiene audit (via audit_manifest.py).
+  2. Built-in verified Eva domain registration check (no -load-module).
+  3. Kernel operation probes (23/23) + Track 2 Eva reproducers (#4, #106).
+  4. All 88 Track 1 verified Eva domain reproducers & controls (built-in).
+  5. All 16 Engine taint hook reproducers & controls (native + verified-taint)
+     plus the 2 flipped Track 1 taint cases (#34, #48).
+  6. Cross-layer simultaneous 8-domain full-stack check (107 cases).
+  7. All 34 Non-Eva reproducers & controls (RTE, ACSL, CIL, WP/Qed/Why3).
+  8. Optional (--ptests) upstream regression suites across 11 Eva/RTE/WP
+     suites (~1,071 cases), classified against verified/tests/ptests_classification.json.
+
+Usage:
+    python3 verified/scripts/run_fork_assessment.py \
+        [--ptests] [--jobs N] [--json-out report.json] [--md-out summary.md]
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+FORK_ROOT = Path(__file__).resolve().parents[2]
+TESTS_ROOT = FORK_ROOT / "verified" / "tests"
+
+EXPECTED_BUILTIN_DOMAINS = (
+    "verified-bitwise",
+    "verified-equality",
+    "verified-gauges",
+    "verified-multidim",
+    "verified-octagon",
+    "verified-sign",
+    "verified-symbolic-locs",
+    "verified-taint",
+)
+
+FULL_VERIFIED_DOMAINS = (
+    "cvalue,verified-sign,verified-equality,verified-symbolic-locs,"
+    "verified-taint,verified-octagon,verified-gauges,verified-bitwise,verified-multidim"
+)
+
+PTESTS_SUITES = (
+    "plugins/eva/tests/value",
+    "plugins/eva/tests/float",
+    "plugins/eva/tests/builtins",
+    "plugins/eva/tests/secure_flow",
+    "plugins/rte/tests/basic",
+    "plugins/rte/tests/manual",
+    "plugins/wp/tests/wp_acsl",
+    "plugins/wp/tests/wp_bts",
+    "plugins/wp/tests/wp_bytes",
+    "plugins/wp/tests/wp_tip",
+    "plugins/wp/tests/wp_typed",
+)
+
+CRASH_MARKERS = (
+    "assert_failure",
+    "assertion failed",
+    "uncaught exception",
+    "unexpected error",
+    "fatal error",
+    "stack overflow",
+    "plug-in eva aborted",
+    "z.overflow",
+)
+
+
+def run_cmd(
+    cmd: list[str],
+    cwd: Path,
+    env: dict[str, str] | None = None,
+    timeout: int = 60,
+) -> tuple[int, str, bool]:
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        return proc.returncode, proc.stdout + proc.stderr, False
+    except subprocess.TimeoutExpired as exc:
+        out = ""
+        if isinstance(exc.stdout, str):
+            out += exc.stdout
+        if isinstance(exc.stderr, str):
+            out += exc.stderr
+        return 124, out, True
+
+
+def has_crash(code: int, out: str) -> bool:
+    low = out.lower()
+    if code == 125:
+        return True
+    if code != 0 and any(m in low for m in CRASH_MARKERS):
+        return True
+    return "unexpected error" in low or "assertion failed" in low or "z.overflow" in low
+
+
+def has_internal_crash(code: int, out: str) -> bool:
+    """Matches non_eva_report.py's internal-crash check (excludes expected user errors)."""
+    low = out.lower()
+    return (
+        code == 125
+        or "unexpected error" in low
+        or "assertion failed" in low
+        or "z.overflow" in low
+    )
+
+
+def read_csv(path: Path) -> list[dict[str, str]]:
+    if not path.exists():
+        return []
+    return list(csv.DictReader(io.StringIO(path.read_text(encoding="utf-8")), delimiter="\t"))
+
+
+def props_for_file(rows: list[dict[str, str]], cfile: str) -> list[dict[str, str]]:
+    return [
+        {
+            "line": r.get("line", ""),
+            "kind": r.get("property kind", ""),
+            "status": r.get("status", ""),
+            "property": r.get("property", ""),
+            "file": r.get("file", ""),
+        }
+        for r in rows
+        if r.get("file", "") in ("", cfile) or r.get("file", "").endswith(cfile)
+    ]
+
+
+def run_eva_case(
+    cfile: Path,
+    domains: str,
+    args: list[str],
+    timeout: int = 120,
+) -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as tmp_s:
+        csv_out = Path(tmp_s) / "report.csv"
+        cmd = [
+            "frama-c",
+            "-no-unicode",
+            str(cfile),
+            "-eva",
+            "-eva-domains",
+            domains,
+            *args,
+            "-then",
+            "-report-csv",
+            str(csv_out),
+        ]
+        code, out, timed_out = run_cmd(cmd, cwd=cfile.parent, timeout=timeout)
+        rows = read_csv(csv_out)
+        return {
+            "exit": code,
+            "crash": has_crash(code, out),
+            "timeout": timed_out,
+            "properties": props_for_file(rows, cfile.name),
+            "output": out,
+        }
+
+
+def check_expect(result: dict[str, Any], expects: list[dict[str, Any]]) -> list[str]:
+    failures: list[str] = []
+    for e in expects:
+        if "crash" in e:
+            if bool(e["crash"]) != result["crash"]:
+                failures.append(f"crash expected {e['crash']}, got {result['crash']}")
+            continue
+        line = str(e["line"])
+        kind = e.get("kind")
+        statuses = [
+            p["status"]
+            for p in result["properties"]
+            if p["line"] == line and (kind is None or p["kind"] == kind)
+        ]
+        allowed = set(e["status"])
+        if not statuses:
+            if "absent" not in allowed:
+                failures.append(f"line {line}: no property (expected {sorted(allowed)})")
+        elif not any(s in allowed for s in statuses):
+            failures.append(f"line {line}: got {statuses}, expected {sorted(allowed)}")
+    return failures
+
+
+# ---------------------------------------------------------------------------
+# 1. Built-in verified Eva domains check (zero -load-module)
+# ---------------------------------------------------------------------------
+
+
+def check_builtin_domains() -> dict[str, Any]:
+    code, out, _ = run_cmd(["frama-c", "-no-unicode", "-eva-domains", "help"], cwd=FORK_ROOT)
+    found = [d for d in EXPECTED_BUILTIN_DOMAINS if d in out]
+    missing = [d for d in EXPECTED_BUILTIN_DOMAINS if d not in out]
+    return {
+        "passed": (code == 0) and (len(missing) == 0),
+        "exit": code,
+        "found": found,
+        "missing": missing,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 2. Kernel probes (23) + Track 2 Eva reproducers (3)
+# ---------------------------------------------------------------------------
+
+
+def check_kernel() -> dict[str, Any]:
+    kdir = TESTS_ROOT / "kernel"
+    expect = json.loads((kdir / "expect.json").read_text(encoding="utf-8"))
+    probe_results: list[dict[str, Any]] = []
+    probe_error = None
+
+    with tempfile.TemporaryDirectory() as tmp_s:
+        tmp = Path(tmp_s)
+        shutil.copy(kdir / "kernel_probe.ml", tmp / "kernel_probe.ml")
+        (tmp / "d.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        c_b, o_b, _ = run_cmd(
+            [
+                "ocamlfind",
+                "ocamlopt",
+                "-package",
+                "frama-c.kernel",
+                "-shared",
+                "kernel_probe.ml",
+                "-o",
+                "kernel_probe.cmxs",
+            ],
+            cwd=tmp,
+        )
+        if c_b != 0:
+            probe_error = f"kernel_probe.ml build failed (rc={c_b}): {o_b[:300]}"
+        else:
+            p_out = tmp / "probe.jsonl"
+            env = dict(os.environ, KPROBE_OUT=str(p_out))
+            c_r, o_r, _ = run_cmd(
+                ["frama-c", "-load-module", str(tmp / "kernel_probe.cmxs"), str(tmp / "d.c")],
+                cwd=tmp,
+                env=env,
+            )
+            if c_r != 0 or not p_out.exists():
+                probe_error = f"kernel_probe run failed (rc={c_r}): {o_r[:300]}"
+            else:
+                for line in p_out.read_text(encoding="utf-8").splitlines():
+                    if line.strip():
+                        probe_results.append(json.loads(line))
+
+    by_id = {r["id"]: r for r in probe_results}
+    probe_checks: list[dict[str, Any]] = []
+    for pid, meta in expect["probe"].items():
+        rec = by_id.get(pid)
+        ok = bool(rec and rec.get("sound") is True)
+        probe_checks.append(
+            {
+                "id": pid,
+                "issue": meta.get("issue"),
+                "core": meta.get("core"),
+                "sound": ok,
+                "observed": rec.get("observed") if rec else "missing",
+            }
+        )
+
+    eva_checks: list[dict[str, Any]] = []
+    for spec in expect["eva"]:
+        cfile = kdir / spec["file"]
+        with tempfile.TemporaryDirectory() as tmp_s:
+            csv_out = Path(tmp_s) / "out.csv"
+            code, out, _ = run_cmd(
+                [
+                    "frama-c",
+                    "-no-unicode",
+                    str(cfile),
+                    "-eva",
+                    "-warn-special-float",
+                    "none",
+                    "-then",
+                    "-report-csv",
+                    str(csv_out),
+                ],
+                cwd=kdir,
+            )
+            props = props_for_file(read_csv(csv_out), cfile.name)
+            line_st = [p["status"] for p in props if p["line"] == str(spec["line"])]
+            unsound = set(spec["unsound_statuses"])
+            ok = (code == 0) and (not has_crash(code, out)) and bool(line_st) and not any(
+                s in unsound for s in line_st
+            )
+            eva_checks.append(
+                {
+                    "file": spec["file"],
+                    "issue": spec["issue"],
+                    "statuses": line_st,
+                    "sound": ok,
+                }
+            )
+
+    probes_ok = sum(1 for p in probe_checks if p["sound"])
+    eva_ok = sum(1 for e in eva_checks if e["sound"])
+    return {
+        "passed": (
+            probe_error is None
+            and probes_ok == len(probe_checks)
+            and eva_ok == len(eva_checks)
+        ),
+        "probe_error": probe_error,
+        "probes_passed": probes_ok,
+        "probes_total": len(probe_checks),
+        "eva_passed": eva_ok,
+        "eva_total": len(eva_checks),
+        "probes": probe_checks,
+        "eva": eva_checks,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 3 & 4. Eva verified domains (88) + Engine taint hooks (16)
+# ---------------------------------------------------------------------------
+
+
+def check_eva_domains_and_engine(jobs: int) -> dict[str, Any]:
+    ed_root = TESTS_ROOT / "eva_domains"
+    eng_root = TESTS_ROOT / "engine"
+    eng_expect = json.loads((eng_root / "expect.json").read_text(encoding="utf-8"))
+    flipped = eng_expect.get("track1_flipped", {})
+
+    track1_tasks: list[tuple[str, str, Path, dict[str, Any]]] = []
+    for cases_file in sorted(ed_root.glob("*/cases.json")):
+        spec = json.loads(cases_file.read_text(encoding="utf-8"))
+        for case in spec["cases"]:
+            track1_tasks.append((spec["domain"], spec["verified_domain"], cases_file.parent, case))
+
+    def eval_track1(item: tuple[str, str, Path, dict[str, Any]]) -> dict[str, Any]:
+        dom, vdom, cdir, case = item
+        cfile = cdir / case["file"]
+        base = case.get("base_domains", "cvalue")
+        res = run_eva_case(cfile, f"{base},{vdom}", list(case.get("args", [])))
+        expects = list(case["expect"].get("verified", []))
+        if dom == "taint" and case["id"] in flipped:
+            # With engine hooks permanently wired in the fork, #34 and #48 flip to sound Unknown.
+            patched_status = flipped[case["id"]]["patched"]
+            expects = [
+                {**e, "status": [patched_status]} if "line" in e else e for e in expects
+            ]
+        fails = check_expect(res, expects)
+        return {
+            "domain": dom,
+            "id": case["id"],
+            "issue": case.get("issue"),
+            "role": case.get("role"),
+            "crash": res["crash"],
+            "passed": not fails,
+            "failures": fails,
+        }
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        track1_rows = list(pool.map(eval_track1, track1_tasks))
+
+    # Engine taint hook cases on both native taint and verified-taint
+    engine_tasks = [
+        (case, dom_mode)
+        for case in eng_expect["engine_cases"]
+        for dom_mode in ("taint", "verified-taint")
+    ]
+
+    def eval_engine(item: tuple[dict[str, Any], str]) -> dict[str, Any]:
+        case, dom_mode = item
+        cfile = eng_root / case["file"]
+        res = run_eva_case(cfile, f"cvalue,{dom_mode}", list(case.get("args", [])))
+        expected = case["expect"]["patched"]
+        line_st = [p["status"] for p in res["properties"] if p["line"] == str(case["line"])]
+        ok = (not res["crash"]) and (res["exit"] == 0) and (expected in line_st)
+        return {
+            "id": case["id"],
+            "mode": dom_mode,
+            "issue": case.get("issue"),
+            "role": case.get("role"),
+            "expected": expected,
+            "observed": line_st,
+            "passed": ok,
+        }
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        engine_rows = list(pool.map(eval_engine, engine_tasks))
+
+    t1_ok = sum(1 for r in track1_rows if r["passed"])
+    eng_ok = sum(1 for r in engine_rows if r["passed"])
+    return {
+        "passed": (t1_ok == len(track1_rows)) and (eng_ok == len(engine_rows)),
+        "track1_passed": t1_ok,
+        "track1_total": len(track1_rows),
+        "engine_passed": eng_ok,
+        "engine_total": len(engine_rows),
+        "track1_failures": [r for r in track1_rows if not r["passed"]],
+        "engine_failures": [r for r in engine_rows if not r["passed"]],
+    }
+
+
+# ---------------------------------------------------------------------------
+# 5. Cross-layer simultaneous 8-domain full-stack check (107 cases)
+# ---------------------------------------------------------------------------
+
+
+def check_simultaneous_fullstack(jobs: int) -> dict[str, Any]:
+    ed_root = TESTS_ROOT / "eva_domains"
+    eng_root = TESTS_ROOT / "engine"
+    k_root = TESTS_ROOT / "kernel"
+    eng_expect = json.loads((eng_root / "expect.json").read_text(encoding="utf-8"))
+    k_expect = json.loads((k_root / "expect.json").read_text(encoding="utf-8"))
+    flipped = eng_expect.get("track1_flipped", {})
+
+    tasks: list[dict[str, Any]] = []
+    for cases_file in sorted(ed_root.glob("*/cases.json")):
+        spec = json.loads(cases_file.read_text(encoding="utf-8"))
+        for case in spec["cases"]:
+            expects = list(case["expect"].get("verified", []))
+            if spec["domain"] == "taint" and case["id"] in flipped:
+                ps = flipped[case["id"]]["patched"]
+                expects = [{**e, "status": [ps]} if "line" in e else e for e in expects]
+            tasks.append(
+                {
+                    "id": f"t1/{spec['domain']}/{case['id']}",
+                    "cfile": cases_file.parent / case["file"],
+                    "args": list(case.get("args", [])),
+                    "expects": expects,
+                }
+            )
+
+    for case in eng_expect["engine_cases"]:
+        tasks.append(
+            {
+                "id": f"eng/{case['id']}",
+                "cfile": eng_root / case["file"],
+                "args": list(case.get("args", [])),
+                "expects": [
+                    {"line": case["line"], "status": [case["expect"]["patched"]]},
+                    {"crash": False},
+                ],
+            }
+        )
+
+    for spec in k_expect["eva"]:
+        tasks.append(
+            {
+                "id": f"kern/{spec['file']}",
+                "cfile": k_root / spec["file"],
+                "args": ["-warn-special-float", "none"],
+                "unsound_line": str(spec["line"]),
+                "unsound_statuses": set(spec["unsound_statuses"]),
+            }
+        )
+
+    def eval_one(t: dict[str, Any]) -> dict[str, Any]:
+        res = run_eva_case(t["cfile"], FULL_VERIFIED_DOMAINS, t["args"])
+        if "expects" in t:
+            fails = check_expect(res, t["expects"])
+            if res["crash"]:
+                fails.append("crash")
+        else:
+            line_st = [p["status"] for p in res["properties"] if p["line"] == t["unsound_line"]]
+            fails = []
+            if res["crash"] or res["exit"] != 0:
+                fails.append(f"exit={res['exit']} crash={res['crash']}")
+            elif not line_st or any(s in t["unsound_statuses"] for s in line_st):
+                fails.append(f"line {t['unsound_line']}: {line_st}")
+        return {"id": t["id"], "passed": not fails, "crash": res["crash"], "failures": fails}
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        rows = list(pool.map(eval_one, tasks))
+
+    ok = sum(1 for r in rows if r["passed"])
+    crashes = sum(1 for r in rows if r["crash"])
+    return {
+        "passed": ok == len(rows) and crashes == 0,
+        "cases_passed": ok,
+        "cases_total": len(rows),
+        "crashes": crashes,
+        "failures": [r for r in rows if not r["passed"]],
+    }
+
+
+# ---------------------------------------------------------------------------
+# 6. Non-Eva verified subsystems (34 cases: RTE, ACSL, CIL, WP/Qed/Why3)
+# ---------------------------------------------------------------------------
+
+
+def _run_wp_tactic(tdir: Path, cfile: str, tmp: Path) -> tuple[int, str]:
+    work = tmp / tdir.name
+    shutil.copytree(tdir, work)
+    csv_out = work / "report.csv"
+    code, out, _ = run_cmd(
+        [
+            "frama-c",
+            "-no-unicode",
+            cfile,
+            "-wp",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "script,alt-ergo",
+            "-wp-session",
+            "s",
+            "-wp-timeout",
+            "5",
+            "-then",
+            "-report-csv",
+            str(csv_out),
+        ],
+        cwd=work,
+        timeout=45,
+    )
+    return code, out
+
+
+def check_non_eva() -> dict[str, Any]:
+    rdir = TESTS_ROOT / "non_eva"
+    cases: list[dict[str, Any]] = []
+    eva_alarm_kinds = {"signed_overflow", "division_by_zero", "shift", "index_bound", "mem_access"}
+
+    def add(cid: str, sub: str, issue: int | None, role: str, sound: bool, obs: str) -> None:
+        cases.append(
+            {
+                "id": cid,
+                "subsystem": sub,
+                "issue": issue,
+                "role": role,
+                "sound": sound,
+                "observed": obs,
+            }
+        )
+
+    with tempfile.TemporaryDirectory() as tmp_s:
+        tmp = Path(tmp_s)
+
+        # RTE (#192-#197 + control)
+        for cid, iss, fname in (
+            ("rte-192-f2i-typedef", 192, "192_f2i_typedef.c"),
+            ("rte-193-f2i-enum", 193, "193_f2i_enum.c"),
+        ):
+            c = rdir / "rte" / fname
+            code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), "-rte", "-print"], c.parent)
+            ok = (code == 0) and ("rte: float_to_int" in out)
+            add(cid, "rte", iss, "defect", ok, "emitted" if ok else "missing")
+
+        c = rdir / "rte" / "194_f2i_rounded_pred.c"
+        csv_p = tmp / "194.csv"
+        code, out, _ = run_cmd(
+            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-rte", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            c.parent,
+            timeout=45,
+        )
+        props = props_for_file(read_csv(csv_p), c.name)
+        f2i = [p["status"] for p in props if p["kind"] == "float_to_int" and "2147483648" in p["property"]]
+        add("rte-194-f2i-rounded-pred", "rte", 194, "defect", (code == 0) and bool(f2i) and not any(s in ("Valid", "Partially proven") for s in f2i), ",".join(f2i))
+
+        c = rdir / "rte" / "195_zero_len_array.c"
+        code, out, _ = run_cmd(["frama-c", "-no-unicode", "-machdep", "gcc_x86_64", str(c), "-rte", "-print"], c.parent)
+        ok = (code == 0) and ("rte: mem_access" in out)
+        add("rte-195-zero-len-array", "rte", 195, "defect", ok, "emitted" if ok else "missing")
+
+        c = rdir / "rte" / "196_shift_max_valid.c"
+        csv_p = tmp / "196.csv"
+        code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), "-rte", "-then", "-report-csv", str(csv_p)], c.parent)
+        props = props_for_file(read_csv(csv_p), c.name)
+        inv = [p for p in props if "Invalid" in p["status"]]
+        add("rte-196-shift-max-valid", "rte", 196, "defect", (code == 0) and not inv, "ok" if not inv else "false_invalid")
+
+        c = rdir / "rte" / "197_shift_huge_crash.c"
+        code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), "-rte"], c.parent)
+        ok = (code == 0) and not has_crash(code, out)
+        add("rte-197-shift-huge-crash", "rte", 197, "defect", ok, "no_crash" if ok else f"crash_{code}")
+
+        c = rdir / "rte" / "ctl_rte_valid.c"
+        csv_p = tmp / "ctl_rte.csv"
+        code, out, _ = run_cmd(
+            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-rte", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            c.parent,
+            timeout=45,
+        )
+        props = props_for_file(read_csv(csv_p), c.name)
+        ok = (code == 0) and bool(props) and all(p["status"] == "Valid" for p in props)
+        add("ctl-rte-valid", "rte", None, "control", ok, f"{sum(1 for p in props if p['status'] == 'Valid')}/{len(props)}")
+
+        # ACSL (#236-#240, #298 + control)
+        c = rdir / "acsl" / "236_numeric_coerce_real.c"
+        csv_p = tmp / "236.csv"
+        code, out, _ = run_cmd(
+            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-rte", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            c.parent,
+            timeout=45,
+        )
+        props = props_for_file(read_csv(csv_p), c.name)
+        div_st = [p["status"] for p in props if p["kind"] == "division_by_zero"]
+        add("acsl-236-numeric-coerce-real", "acsl_typing", 236, "defect", (code == 0) and bool(div_st) and all(s not in ("Valid", "Partially proven") for s in div_st), ",".join(div_st))
+
+        c = rdir / "acsl" / "237_pxor_true.c"
+        csv_p = tmp / "237.csv"
+        code, out, _ = run_cmd(
+            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            c.parent,
+            timeout=45,
+        )
+        props = props_for_file(read_csv(csv_p), c.name)
+        st = [p["status"] for p in props if "assert" in p["kind"].lower()]
+        add("acsl-237-pxor-true", "acsl_typing", 237, "defect", (code == 0) and bool(st) and all(s != "Valid" for s in st), ",".join(st))
+
+        c = rdir / "acsl" / "238_constfold_div_mod.c"
+        csv_p = tmp / "238a.csv"
+        code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), "-eva", "-eva-auto-loop-unroll", "0", "-then", "-report-csv", str(csv_p)], c.parent)
+        props = props_for_file(read_csv(csv_p), c.name)
+        st = [p["status"] for p in props if "assert" in p["kind"].lower()]
+        add("acsl-238-constfold-div-mod", "acsl_typing", 238, "defect", (code == 0) and st == ["Valid"], ",".join(st))
+
+        c = rdir / "acsl" / "238_constfold_div0.c"
+        code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), "-eva", "-eva-auto-loop-unroll", "0"], c.parent)
+        ok = (code == 0) and not has_crash(code, out)
+        add("acsl-238-constfold-div0", "acsl_typing", 238, "defect", ok, "no_crash" if ok else f"crash_{code}")
+
+        c = rdir / "acsl" / "239_same_behavior_alloc.c"
+        code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), "-print"], c.parent)
+        ok = (code == 0) and ("frees p;" in out)
+        add("acsl-239-same-behavior-alloc", "acsl_typing", 239, "defect", ok, "frees_preserved" if ok else "dropped")
+
+        c = rdir / "acsl" / "240_numeric_coerce_bool.c"
+        csv_p = tmp / "240.csv"
+        code, out, _ = run_cmd(
+            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            c.parent,
+            timeout=45,
+        )
+        props = props_for_file(read_csv(csv_p), c.name)
+        st = [p["status"] for p in props if "assert" in p["kind"].lower()]
+        add("acsl-240-numeric-coerce-bool", "acsl_typing", 240, "defect", (code == 0) and bool(st) and all(s != "Valid" for s in st), ",".join(st))
+
+        c = rdir / "acsl" / "298_unify_occurs_hang.c"
+        code, out, to = run_cmd(["frama-c", "-no-unicode", str(c), "-print"], c.parent, timeout=10)
+        ok = (not to) and (not has_internal_crash(code, out)) and (code != 0)
+        add("acsl-298-unify-occurs-hang", "acsl_typing", 298, "defect", ok, "cyclic_rejected" if ok else f"to={to}_rc={code}")
+
+        c = rdir / "acsl" / "ctl_acsl_valid.c"
+        csv_p = tmp / "ctl_acsl.csv"
+        code, out, _ = run_cmd(
+            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            c.parent,
+            timeout=45,
+        )
+        props = props_for_file(read_csv(csv_p), c.name)
+        st = [p["status"] for p in props if "assert" in p["kind"].lower()]
+        add("ctl-acsl-valid", "acsl_typing", None, "control", (code == 0) and len(st) == 3 and all(s == "Valid" for s in st), ",".join(st))
+
+        # CIL (#199-#202, #210, #211, #243-#245 + control)
+        for cid, iss, fname, min_alarms in (
+            ("cil-199-constfold-overflow", 199, "199_constfold_overflow.c", 6),
+            ("cil-200-constfold-absorb-ub", 200, "200_constfold_absorb_ub.c", 3),
+        ):
+            c = rdir / "cil" / fname
+            csv_p = tmp / f"{iss}.csv"
+            code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), "-constfold", "-eva", "-then", "-report-csv", str(csv_p)], c.parent)
+            props = props_for_file(read_csv(csv_p), c.name)
+            alarms = [p for p in props if p["kind"] in eva_alarm_kinds]
+            add(cid, "cil", iss, "defect", (code == 0) and len(alarms) >= min_alarms, f"alarms={len(alarms)}")
+
+        for cid, iss, fname, extra in (
+            ("cil-201-int-to-float-round", 201, "201_int_to_float_round.c", ["-constfold"]),
+            ("cil-202-hexfloat-single", 202, "202_hexfloat_single.c", []),
+            ("cil-210-constfold-logical", 210, "210_constfold_logical.c", ["-keep-logical-operators", "-constfold"]),
+            ("cil-243-cond-assign-tresult", 243, "243_cond_assign_tresult.c", []),
+            ("cil-244-bool-call-collapse", 244, "244_bool_call_collapse.c", []),
+            ("cil-245-simplify-cfg-default", 245, "245_simplify_cfg_default.c", ["-simplify-cfg"]),
+            ("ctl-cil-valid", None, "ctl_cil_valid.c", ["-constfold", "-simplify-cfg"]),
+        ):
+            c = rdir / "cil" / fname
+            csv_p = tmp / f"{cid}.csv"
+            code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), *extra, "-eva", "-then", "-report-csv", str(csv_p)], c.parent)
+            props = props_for_file(read_csv(csv_p), c.name)
+            st = [p["status"] for p in props if "user assertion" in p["kind"].lower()]
+            role = "control" if iss is None else "defect"
+            add(cid, "cil", iss, role, (code == 0) and st == ["Valid"], ",".join(st))
+
+        # #211 direct API probe
+        pb_dir = tmp / "neprobe"
+        pb_dir.mkdir()
+        shutil.copy(rdir / "non_eva_probe.ml", pb_dir / "non_eva_probe.ml")
+        (pb_dir / "d.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        c_b, o_b, _ = run_cmd(
+            ["ocamlfind", "ocamlopt", "-package", "frama-c.kernel", "-shared", "non_eva_probe.ml", "-o", "non_eva_probe.cmxs"],
+            pb_dir,
+        )
+        if c_b == 0:
+            p_out = pb_dir / "probe.jsonl"
+            env = dict(os.environ, NEPROBE_OUT=str(p_out))
+            c_r, _, _ = run_cmd(
+                ["frama-c", "-load-module", str(pb_dir / "non_eva_probe.cmxs"), str(pb_dir / "d.c")],
+                pb_dir,
+                env=env,
+            )
+            p_data = json.loads(p_out.read_text(encoding="utf-8").strip()) if p_out.exists() else {"observed": "missing", "sound": False}
+            add("cil-211-constfold-bool-cast", "cil", 211, "defect", c_r == 0 and bool(p_data["sound"]), str(p_data["observed"]))
+        else:
+            add("cil-211-constfold-bool-cast", "cil", 211, "defect", False, f"build_failed:{o_b[:80]}")
+
+        # WP / Qed / Why3 (#162, #165, #221, #231-#233, #235, #282 + control)
+        c = rdir / "wp" / "162_cfloat_neg_zero.c"
+        csv_p = tmp / "162.csv"
+        code, out, _ = run_cmd(
+            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-prover", "qed,alt-ergo,z3", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            c.parent,
+            timeout=60,
+        )
+        props = props_for_file(read_csv(csv_p), c.name)
+        st = [p["status"] for p in props if "is_plus_infinity" in p["property"]]
+        add("wp-162-cfloat-neg-zero", "wp_qed", 162, "defect", (code == 0) and bool(st) and all(s != "Valid" for s in st), ",".join(st))
+
+        c = rdir / "wp" / "165_cfloat_sign_nan.c"
+        csv_p = tmp / "165.csv"
+        code, out, _ = run_cmd(
+            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-prover", "qed,alt-ergo,z3", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            c.parent,
+            timeout=60,
+        )
+        props = props_for_file(read_csv(csv_p), c.name)
+        st = [p["status"] for p in props if p["kind"] == "user assertion"]
+        add("wp-165-cfloat-sign-nan", "wp_qed", 165, "defect", (code == 0) and bool(st) and all(s != "Valid" for s in st), ",".join(st))
+
+        c = rdir / "wp" / "221_switch_u64_crash.c"
+        csv_p = tmp / "221.csv"
+        code, out, _ = run_cmd(
+            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            c.parent,
+            timeout=60,
+        )
+        props = props_for_file(read_csv(csv_p), c.name)
+        st = [p["status"] for p in props]
+        ok = (code == 0) and not has_crash(code, out) and bool(st) and all(s == "Valid" for s in st)
+        add("wp-221-switch-u64-crash", "wp_vc", 221, "defect", ok, ",".join(st) if ok else f"rc={code}")
+
+        for cid, iss, folder, cfile in (
+            ("wp-231-tac-compute-ite", 231, "tac_compute_if_split", "b1.c"),
+            ("wp-232-tac-split-xor", 232, "tac_split_xor", "x1.c"),
+            ("wp-233-tac-cnf-xor", 233, "tac_cnf_xor", "nf1.c"),
+            ("wp-235-tac-lemma-circular", 235, "tac_lemma_circular", "lm.c"),
+        ):
+            code, out = _run_wp_tactic(rdir / "wp" / "tactics" / folder, cfile, tmp)
+            m = re.search(r"Proved goals:\s*(\d+)\s*/\s*(\d+)", out)
+            if m:
+                proved, total = int(m.group(1)), int(m.group(2))
+                ok = (code == 0) and (total >= 1) and (proved == 0)
+                obs = f"proved_{proved}/{total}"
+            else:
+                ok = False
+                obs = f"no_summary_rc={code}"
+            add(cid, "wp_vc", iss, "defect", ok, obs)
+
+        c = rdir / "wp" / "282_membytes_memcpy.c"
+        csv_p = tmp / "282.csv"
+        code, out, _ = run_cmd(
+            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-model", "bytes+raw", "-wp-fct", "f", "-wp-prover", "qed,alt-ergo,z3", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            c.parent,
+            timeout=60,
+        )
+        props = props_for_file(read_csv(csv_p), c.name)
+        st = [p["status"] for p in props if "assert" in p["kind"].lower()]
+        add("wp-282-membytes-memcpy", "wp_region_why3", 282, "defect", (code == 0) and bool(st) and all(s != "Valid" for s in st), ",".join(st))
+
+        c = rdir / "wp" / "ctl_wp_valid.c"
+        csv_p = tmp / "ctl_wp.csv"
+        code, out, _ = run_cmd(
+            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-model", "bytes+raw", "-wp-prover", "qed,alt-ergo,z3", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            c.parent,
+            timeout=60,
+        )
+        props = props_for_file(read_csv(csv_p), c.name)
+        st = [p["status"] for p in props if p["kind"] in ("postcondition", "user assertion")]
+        ok = (code == 0) and bool(st) and all(s in ("Valid", "Considered valid") for s in st)
+        add("ctl-wp-valid", "wp", None, "control", ok, f"{sum(1 for s in st if s in ('Valid', 'Considered valid'))}/{len(st)}")
+
+    passed = sum(1 for c in cases if c["sound"])
+    return {
+        "passed": passed == len(cases),
+        "cases_passed": passed,
+        "cases_total": len(cases),
+        "failures": [c for c in cases if not c["sound"]],
+    }
+
+
+# ---------------------------------------------------------------------------
+# 7. Upstream ptests across the 11 Eva / RTE / WP suites
+# ---------------------------------------------------------------------------
+
+
+def check_ptests(jobs: int) -> dict[str, Any]:
+    cls_path = TESTS_ROOT / "ptests_classification.json"
+    classification = json.loads(cls_path.read_text(encoding="utf-8"))
+
+    start = time.perf_counter()
+    code, out, _ = run_cmd(
+        ["bash", "./dev/test.sh", "-p", *PTESTS_SUITES, "--", "-j", str(jobs)],
+        cwd=FORK_ROOT,
+        timeout=900,
+    )
+    elapsed = round(time.perf_counter() - start, 2)
+
+    # Compare every generated result log against its upstream oracle across the 11 suites.
+    total_cases = 0
+    identical_cases = 0
+    classified_soundness: list[str] = []
+    classified_precision: list[str] = []
+    unexpected_diffs: list[str] = []
+    per_suite: dict[str, dict[str, int]] = {}
+
+    for suite in PTESTS_SUITES:
+        suite_dir = FORK_ROOT / suite
+        build_suite = FORK_ROOT / "_build" / "default" / suite
+        case_keys: set[str] = set()
+        diff_keys: set[str] = set()
+
+        for res_dir in sorted(build_suite.glob("result*")):
+            if not res_dir.is_dir():
+                continue
+            suffix = res_dir.name[len("result") :]
+            oracle_dir = suite_dir / f"oracle{suffix}"
+            for log_file in sorted(res_dir.iterdir()):
+                if not log_file.is_file():
+                    continue
+                if log_file.name.endswith(".res.log"):
+                    stem = log_file.name[: -len(".res.log")]
+                    oracle_file = oracle_dir / f"{stem}.res.oracle"
+                    if not oracle_file.exists() and (oracle_dir / log_file.name).exists():
+                        oracle_file = oracle_dir / log_file.name
+                elif log_file.name.endswith(".err.log"):
+                    stem = log_file.name[: -len(".err.log")]
+                    oracle_file = oracle_dir / f"{stem}.err.oracle"
+                    if not oracle_file.exists() and (oracle_dir / log_file.name).exists():
+                        oracle_file = oracle_dir / log_file.name
+                else:
+                    continue
+                key = f"{suite}/{stem}" if not suffix else f"{suite}/{suffix.lstrip('_')}/{stem}"
+                # Normalize default oracle directory keys to "<suite>/<stem>"
+                if not suffix:
+                    key = f"{suite}/{stem}"
+                case_keys.add(key)
+                actual_bytes = log_file.read_bytes().replace(b"\r\n", b"\n")
+                expected_bytes = (
+                    oracle_file.read_bytes().replace(b"\r\n", b"\n")
+                    if oracle_file.exists()
+                    else b""
+                )
+                if actual_bytes != expected_bytes:
+                    diff_keys.add(key)
+
+        s_tot = len(case_keys)
+        s_diff = len(diff_keys)
+        s_id = s_tot - s_diff
+        s_snd = 0
+        s_prec = 0
+        s_unexp = 0
+        for k in sorted(diff_keys):
+            entry = classification.get(k)
+            if entry is None:
+                unexpected_diffs.append(k)
+                s_unexp += 1
+            elif entry.get("category") == "soundness_fix":
+                classified_soundness.append(k)
+                s_snd += 1
+            else:
+                classified_precision.append(k)
+                s_prec += 1
+
+        total_cases += s_tot
+        identical_cases += s_id
+        per_suite[suite] = {
+            "total": s_tot,
+            "identical": s_id,
+            "soundness_fix": s_snd,
+            "precision": s_prec,
+            "unexpected": s_unexp,
+        }
+
+    return {
+        "passed": (total_cases > 0) and (len(unexpected_diffs) == 0),
+        "dune_exit": code,
+        "seconds": elapsed,
+        "total_cases": total_cases,
+        "identical_cases": identical_cases,
+        "classified_soundness_fixes": len(classified_soundness),
+        "classified_precision_diffs": len(classified_precision),
+        "unexpected_diffs": unexpected_diffs,
+        "per_suite": per_suite,
+        "dune_output_tail": out.splitlines()[-20:] if total_cases == 0 else [],
+    }
+
+
+def render_markdown(report: dict[str, Any]) -> str:
+    lines = [
+        "## Frama-C Verified Fork Assessment",
+        "",
+        f"- **Frama-C version:** `{report['frama_c_version']}`",
+        f"- **Fork commit:** `{report['fork_commit'][:12]}`",
+        f"- **Overall status:** `{'PASS' if report['overall_passed'] else 'FAIL'}` ({report['elapsed_seconds']}s)",
+        "",
+        "| Check | Result | Details |",
+        "| :--- | :---: | :--- |",
+    ]
+
+    def row(name: str, ok: bool, detail: str) -> None:
+        lines.append(f"| {name} | `{'PASS' if ok else 'FAIL'}` | {detail} |")
+
+    m = report["manifest_audit"]
+    row("Manifest & extraction hygiene", m["passed"], m["summary"])
+
+    b = report["builtin_domains"]
+    row(
+        "Built-in verified Eva domains",
+        b["passed"],
+        f"{len(b['found'])}/{len(EXPECTED_BUILTIN_DOMAINS)} registered without `-load-module`",
+    )
+
+    k = report["kernel"]
+    row(
+        "Kernel probes + Track 2 Eva",
+        k["passed"],
+        f"probes {k['probes_passed']}/{k['probes_total']}, Eva {k['eva_passed']}/{k['eva_total']}",
+    )
+
+    e = report["eva_domains_and_engine"]
+    row(
+        "Eva domains + Engine taint hooks",
+        e["passed"],
+        f"Track 1 {e['track1_passed']}/{e['track1_total']}, Engine {e['engine_passed']}/{e['engine_total']}",
+    )
+
+    fs = report["simultaneous_fullstack"]
+    row(
+        "Simultaneous 8-domain full-stack",
+        fs["passed"],
+        f"{fs['cases_passed']}/{fs['cases_total']} sound, {fs['crashes']} crashes",
+    )
+
+    ne = report["non_eva"]
+    row(
+        "Non-Eva (RTE, ACSL, CIL, WP/Why3)",
+        ne["passed"],
+        f"{ne['cases_passed']}/{ne['cases_total']} sound",
+    )
+
+    pt = report.get("ptests")
+    if pt is not None:
+        row(
+            "Upstream ptests (11 Eva/RTE/WP suites)",
+            pt["passed"],
+            f"{pt['identical_cases']}/{pt['total_cases']} identical, "
+            f"{pt['classified_soundness_fixes']} soundness fixes, "
+            f"{pt['classified_precision_diffs']} precision diffs, "
+            f"{len(pt['unexpected_diffs'])} unexpected ({pt['seconds']}s)",
+        )
+        if pt["unexpected_diffs"]:
+            lines.append("")
+            lines.append("### Unexpected `ptests` Differences")
+            for u in pt["unexpected_diffs"][:30]:
+                lines.append(f"- `{u}`")
+
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ptests", action="store_true", help="Also run the 11 upstream Eva/RTE/WP ptests suites.")
+    parser.add_argument("--jobs", type=int, default=max(1, min(8, os.cpu_count() or 2)), help="Parallel worker count.")
+    parser.add_argument("--json-out", type=Path, default=None, help="Path to write JSON report.")
+    parser.add_argument("--md-out", type=Path, default=None, help="Path to write Markdown summary.")
+    args = parser.parse_args()
+
+    t0 = time.perf_counter()
+
+    # Metadata
+    rc_ver, ver_out, _ = run_cmd(["frama-c", "-version"], cwd=FORK_ROOT)
+    rc_sha, sha_out, _ = run_cmd(["git", "rev-parse", "HEAD"], cwd=FORK_ROOT)
+    frama_c_version = ver_out.strip().splitlines()[0] if rc_ver == 0 and ver_out.strip() else "unknown"
+    fork_commit = sha_out.strip() if rc_sha == 0 and sha_out.strip() else "uncommitted"
+
+    # 1. Manifest & hygiene audit
+    rc_audit, audit_out, _ = run_cmd(
+        [sys.executable, str(FORK_ROOT / "verified" / "scripts" / "audit_manifest.py")],
+        cwd=FORK_ROOT,
+    )
+    manifest_res = {"passed": rc_audit == 0, "summary": audit_out.strip().splitlines()[-1] if audit_out.strip() else ""}
+    print(f"[assess] manifest: {'PASS' if manifest_res['passed'] else 'FAIL'} - {manifest_res['summary']}", flush=True)
+
+    # 2. Built-in verified Eva domains
+    builtin_res = check_builtin_domains()
+    print(f"[assess] builtin domains: {'PASS' if builtin_res['passed'] else 'FAIL'} ({len(builtin_res['found'])}/8)", flush=True)
+
+    # 3. Kernel probes + Track 2 Eva
+    kernel_res = check_kernel()
+    print(
+        f"[assess] kernel: {'PASS' if kernel_res['passed'] else 'FAIL'} "
+        f"(probes {kernel_res['probes_passed']}/{kernel_res['probes_total']}, "
+        f"eva {kernel_res['eva_passed']}/{kernel_res['eva_total']})",
+        flush=True,
+    )
+
+    # 4. Eva domains + Engine taint hooks
+    eva_res = check_eva_domains_and_engine(args.jobs)
+    print(
+        f"[assess] eva+engine: {'PASS' if eva_res['passed'] else 'FAIL'} "
+        f"(track1 {eva_res['track1_passed']}/{eva_res['track1_total']}, "
+        f"engine {eva_res['engine_passed']}/{eva_res['engine_total']})",
+        flush=True,
+    )
+
+    # 5. Cross-layer simultaneous 8-domain full-stack
+    fullstack_res = check_simultaneous_fullstack(args.jobs)
+    print(
+        f"[assess] fullstack 8-domain: {'PASS' if fullstack_res['passed'] else 'FAIL'} "
+        f"({fullstack_res['cases_passed']}/{fullstack_res['cases_total']}, crashes={fullstack_res['crashes']})",
+        flush=True,
+    )
+
+    # 6. Non-Eva subsystems
+    non_eva_res = check_non_eva()
+    print(
+        f"[assess] non-eva: {'PASS' if non_eva_res['passed'] else 'FAIL'} "
+        f"({non_eva_res['cases_passed']}/{non_eva_res['cases_total']})",
+        flush=True,
+    )
+
+    # 7. Optional upstream ptests
+    ptests_res = None
+    if args.ptests:
+        print("[assess] running 11 upstream Eva/RTE/WP ptests suites...", flush=True)
+        ptests_res = check_ptests(args.jobs)
+        print(
+            f"[assess] ptests: {'PASS' if ptests_res['passed'] else 'FAIL'} "
+            f"({ptests_res['identical_cases']}/{ptests_res['total_cases']} identical, "
+            f"{ptests_res['classified_soundness_fixes']} soundness, "
+            f"{ptests_res['classified_precision_diffs']} precision, "
+            f"{len(ptests_res['unexpected_diffs'])} unexpected)",
+            flush=True,
+        )
+
+    checks = [
+        manifest_res["passed"],
+        builtin_res["passed"],
+        kernel_res["passed"],
+        eva_res["passed"],
+        fullstack_res["passed"],
+        non_eva_res["passed"],
+    ]
+    if ptests_res is not None:
+        checks.append(ptests_res["passed"])
+
+    report = {
+        "frama_c_version": frama_c_version,
+        "fork_commit": fork_commit,
+        "overall_passed": all(checks),
+        "elapsed_seconds": round(time.perf_counter() - t0, 2),
+        "manifest_audit": manifest_res,
+        "builtin_domains": builtin_res,
+        "kernel": kernel_res,
+        "eva_domains_and_engine": eva_res,
+        "simultaneous_fullstack": fullstack_res,
+        "non_eva": non_eva_res,
+        "ptests": ptests_res,
+    }
+
+    md = render_markdown(report)
+    if args.json_out:
+        args.json_out.parent.mkdir(parents=True, exist_ok=True)
+        args.json_out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
+    if args.md_out:
+        args.md_out.parent.mkdir(parents=True, exist_ok=True)
+        args.md_out.write_text(md, encoding="utf-8", newline="\n")
+
+    print("\n" + md)
+    return 0 if report["overall_passed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

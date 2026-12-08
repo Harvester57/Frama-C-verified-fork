@@ -1,0 +1,203 @@
+{
+  "domain": "equality",
+  "native_domain": "equality",
+  "verified_domain": "verified-equality",
+  "cases": [
+    {
+      "id": "21-addr-index",
+      "issue": 21,
+      "role": "defect",
+      "file": "21_addr_index.c",
+      "args": [],
+      "truth": "After i = i + 1, q = &a[i] is the element after p, so eq == 0 in every execution.",
+      "expect": {
+        "native": [{"line": 21, "kind": "user assertion", "status": ["Invalid", "Invalid or unreachable", "Dead"]}],
+        "verified": [{"line": 21, "kind": "user assertion", "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "21-addr-field",
+      "issue": 21,
+      "role": "defect",
+      "file": "21_addr_field.c",
+      "args": [],
+      "truth": "After ptr = &s3, q = &s3.y differs from p (&s1.y or &s2.y), so eq == 0 in every execution.",
+      "expect": {
+        "native": [{"line": 21, "kind": "user assertion", "status": ["Invalid", "Invalid or unreachable", "Dead"]}],
+        "verified": [{"line": 21, "kind": "user assertion", "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "21-startof",
+      "issue": 21,
+      "role": "defect",
+      "file": "21_startof.c",
+      "args": [],
+      "truth": "After i = i + 1, q = m[i] is the row after p, so eq == 0 in every execution.",
+      "expect": {
+        "native": [{"line": 20, "kind": "user assertion", "status": ["Invalid", "Invalid or unreachable", "Dead"]}],
+        "verified": [{"line": 20, "kind": "user assertion", "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "21-control-addr",
+      "issue": 21,
+      "role": "control",
+      "file": "21_control_addr.c",
+      "args": [],
+      "truth": "i is never written after p = &a[i] and t = a[i], so when t == 30 a[i] is 30 and &a[i] == p.",
+      "expect": {
+        "native": [
+          {"line": 20, "kind": "user assertion", "status": ["Valid"]},
+          {"line": 23, "kind": "user assertion", "status": ["Valid"]}
+        ],
+        "verified": [
+          {"line": 20, "kind": "user assertion", "status": ["Valid"]},
+          {"line": 23, "kind": "user assertion", "status": ["Valid"]}
+        ]
+      }
+    },
+    {
+      "id": "22-rec-unscope",
+      "issue": 22,
+      "role": "defect",
+      "file": "22_rec_unscope.c",
+      "args": ["-eva-unroll-recursive-calls", "2"],
+      "truth": "The recursive call stores 99 into the caller's x while y stays 1 or 2, so out_diff is 97 or 98, never 0.",
+      "expect": {
+        "native": [{"line": 25, "kind": "user assertion", "status": ["Invalid", "Invalid or unreachable", "Dead"]}],
+        "verified": [{"line": 25, "kind": "user assertion", "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "22-control-rec",
+      "issue": 22,
+      "role": "control",
+      "file": "22_control_rec.c",
+      "args": ["-eva-unroll-recursive-calls", "2"],
+      "truth": "The recursive frames write only their locals and g3, so g1 == g2 still holds in main and w == 1 when g1 == 1.",
+      "expect": {
+        "native": [{"line": 33, "kind": "user assertion", "status": ["Valid"]}],
+        "verified": [{"line": 33, "kind": "user assertion", "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "181-rec-substitution",
+      "issue": 181,
+      "role": "defect",
+      "file": "new_rec_substitution.c",
+      "args": ["-eva-unroll-recursive-calls", "2"],
+      "truth": "The recursive call stores 99 into the caller's formal a while b stays 1 or 2, so d = a - b is 97 or 98.",
+      "expect": {
+        "native": [{"line": 28, "kind": "user assertion", "status": ["Invalid", "Invalid or unreachable", "Dead"]}],
+        "verified": [{"line": 28, "kind": "user assertion", "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "23-union-concat",
+      "issue": 23,
+      "role": "not-reproduced",
+      "file": "23_union_concat.c",
+      "args": [],
+      "truth": "Every test is false (all g are equal), so after the call g3 == g4 and w == 0 whenever g3 == 0.",
+      "expect": {
+        "native": [{"line": 36, "kind": "user assertion", "status": ["Valid"]}],
+        "verified": [{"line": 36, "kind": "user assertion", "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "117-signed-zero",
+      "issue": 117,
+      "role": "defect",
+      "file": "117_signed_zero.c",
+      "args": ["-warn-special-float", "none"],
+      "truth": "In the branch a > 0, t = 1.0 * -(-0.0) = +0.0, so r = 1.0 / t = +inf and r > 0.",
+      "expect": {
+        "native": [{"line": 24, "kind": "user assertion", "status": ["Invalid", "Invalid or unreachable"]}],
+        "verified": [{"line": 24, "kind": "user assertion", "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "117-control-same-zero",
+      "issue": 117,
+      "role": "control",
+      "file": "117_control_same_zero.c",
+      "args": ["-warn-special-float", "none"],
+      "truth": "In the branch a > 0, t = 1.0 * -0.0 = -0.0, so r = 1.0 / t = -inf and r < 0.",
+      "expect": {
+        "native": [{"line": 24, "kind": "user assertion", "status": ["Valid"]}],
+        "verified": [{"line": 24, "kind": "user assertion", "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "198-eq-free",
+      "issue": 198,
+      "role": "defect",
+      "file": "198_eq_free.c",
+      "args": [],
+      "truth": "When nd != 0, p is freed while q == p, so reading q at line 21 is undefined behavior and a sound analysis must emit !\\dangling(&q).",
+      "expect": {
+        "native": [
+          {"line": 21, "kind": "dangling_pointer", "status": ["absent"]}
+        ],
+        "verified": [
+          {"line": 21, "kind": "dangling_pointer", "status": ["Unknown"]},
+          {"crash": false}
+        ]
+      }
+    },
+    {
+      "id": "198-eq-scope",
+      "issue": 198,
+      "role": "defect",
+      "file": "198_eq_scope.c",
+      "args": [],
+      "truth": "When nd != 0, y goes out of scope while q == p == &y, so reading q at line 21 is undefined behavior and a sound analysis must emit !\\dangling(&q).",
+      "expect": {
+        "native": [
+          {"line": 21, "kind": "dangling_pointer", "status": ["absent"]}
+        ],
+        "verified": [
+          {"line": 21, "kind": "dangling_pointer", "status": ["Unknown"]},
+          {"crash": false}
+        ]
+      }
+    },
+    {
+      "id": "198-control-eq-free",
+      "issue": 198,
+      "role": "control",
+      "file": "198_control_eq_free.c",
+      "args": [],
+      "truth": "All reads of q and p occur before free(p), so when r == &x, p == &x (ok == 1) holds with zero dangling-pointer alarms; cvalue alone leaves ok == 1 Unknown.",
+      "expect": {
+        "native": [
+          {"line": 17, "kind": "dangling_pointer", "status": ["absent"]},
+          {"line": 21, "kind": "user assertion", "status": ["Valid"]}
+        ],
+        "verified": [
+          {"line": 17, "kind": "dangling_pointer", "status": ["absent"]},
+          {"line": 21, "kind": "user assertion", "status": ["Valid"]}
+        ]
+      }
+    },
+    {
+      "id": "198-control-eq-scope",
+      "issue": 198,
+      "role": "control",
+      "file": "198_control_eq_scope.c",
+      "args": [],
+      "truth": "All reads of q and p occur inside y's block while y is live, so when r == &y, p == &y (ok == 1) holds with zero dangling-pointer alarms; cvalue alone leaves ok == 1 Unknown.",
+      "expect": {
+        "native": [
+          {"line": 18, "kind": "dangling_pointer", "status": ["absent"]},
+          {"line": 21, "kind": "user assertion", "status": ["Valid"]}
+        ],
+        "verified": [
+          {"line": 18, "kind": "dangling_pointer", "status": ["absent"]},
+          {"line": 21, "kind": "user assertion", "status": ["Valid"]}
+        ]
+      }
+    }
+  ]
+}

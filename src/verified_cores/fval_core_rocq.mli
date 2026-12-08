@@ -1,0 +1,325 @@
+
+val negb : bool -> bool
+
+
+
+module Pos :
+ sig
+  type mask =
+  | IsNul
+  | IsPos of Zarith_shim.z
+  | IsNeg
+ end
+
+module Coq_Pos :
+ sig
+ end
+
+module Z :
+ sig
+ end
+
+module Coq_Z :
+ sig
+ end
+
+type fprec =
+| Single
+| Double
+
+val prec_of : fprec -> Zarith_shim.z
+
+val emax_of : fprec -> Zarith_shim.z
+
+type flt = float
+
+type relation =
+| Lt
+| Le
+| Gt
+| Ge
+| Eq
+| Ne
+
+val flt_pos_zero : Zarith_shim.z -> Zarith_shim.z -> flt
+
+val flt_neg_zero : Zarith_shim.z -> Zarith_shim.z -> flt
+
+val flt_pos_inf : Zarith_shim.z -> Zarith_shim.z -> flt
+
+val flt_neg_inf : Zarith_shim.z -> Zarith_shim.z -> flt
+
+val flt_min_fin : Zarith_shim.z -> Zarith_shim.z -> flt
+
+val flt_leb : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool
+
+val flt_ltb : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool
+
+val flt_eqb : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool
+
+val flt_min : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt
+
+val flt_max : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt
+
+val flt_next_ieee : Zarith_shim.z -> Zarith_shim.z -> flt -> flt
+
+val flt_prev_ieee : Zarith_shim.z -> Zarith_shim.z -> flt -> flt
+
+
+
+type fval =
+| FNaN
+| FItv of flt * flt * bool
+
+type 'a or_bottom =
+| Bottom
+| Value of 'a
+
+type truth =
+| True
+| False
+| Unknown
+
+val add_nan : Zarith_shim.z -> Zarith_shim.z -> fval -> fval
+
+val add_pos_infinity : Zarith_shim.z -> Zarith_shim.z -> fval -> fval
+
+val add_neg_infinity : Zarith_shim.z -> Zarith_shim.z -> fval -> fval
+
+val nearest_le_flt_acc :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt option -> flt list -> flt
+  option
+
+val nearest_le_flt :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt list -> flt option
+
+val nearest_ge_flt_acc :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt option -> flt list -> flt
+  option
+
+val nearest_ge_flt :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt list -> flt option
+
+val widen_down_bound :
+  Zarith_shim.z -> Zarith_shim.z -> flt list -> flt -> flt
+
+val widen_up_bound : Zarith_shim.z -> Zarith_shim.z -> flt list -> flt -> flt
+
+val join_opt :
+  Zarith_shim.z -> Zarith_shim.z -> fval option -> fval option -> fval option
+
+val round_integral_fval :
+  Zarith_shim.z -> Zarith_shim.z -> int -> fval -> fval
+
+val split_sign_bounds :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> (flt * flt)
+  option * (flt * flt) option
+
+val combine_quadrants :
+  Zarith_shim.z -> Zarith_shim.z -> (flt -> flt -> flt -> flt -> fval) -> fval
+  -> fval -> fval
+
+val mul_pp :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> flt -> fval
+
+val div_pp :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> flt -> fval
+
+val flt_ieee_ltb : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool
+
+val flt_ieee_leb : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool
+
+val flt_ieee_eqb : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool
+
+val flt_is_a_zero : Zarith_shim.z -> Zarith_shim.z -> flt -> bool
+
+val inv_truth : truth -> truth
+
+val opposite_rel : relation -> relation
+
+val ob_join :
+  Zarith_shim.z -> Zarith_shim.z -> fval or_bottom -> fval or_bottom -> fval
+  or_bottom
+
+val bwd_neg_fval : Zarith_shim.z -> Zarith_shim.z -> fval -> fval
+
+val forward_eq :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> flt -> truth
+
+val forward_le :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> flt -> truth
+
+val forward_lt :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> flt -> truth
+
+val backward_le_aux :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> fval or_bottom
+
+val backward_le :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> fval or_bottom
+
+val backward_lt :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> fval or_bottom
+
+val backward_ge_aux :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> fval or_bottom
+
+val backward_ge :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> fval or_bottom
+
+val backward_gt :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> fval or_bottom
+
+val backward_comp_left_true_finite :
+  Zarith_shim.z -> Zarith_shim.z -> relation -> flt -> flt -> flt -> flt ->
+  fval or_bottom
+
+val backward_comp_no_nan :
+  Zarith_shim.z -> Zarith_shim.z -> (flt -> flt -> flt -> flt -> fval
+  or_bottom) -> fval -> fval -> fval or_bottom
+
+val backward_comp_with_nan :
+  Zarith_shim.z -> Zarith_shim.z -> (flt -> flt -> flt -> flt -> fval
+  or_bottom) -> fval -> fval -> fval or_bottom
+
+val contains_infinity : Zarith_shim.z -> Zarith_shim.z -> fval -> bool
+
+val backward_add_one :
+  Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval or_bottom
+
+val forward_cast_gen :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> fval ->
+  fval
+
+val forward_cast_s2d : fval -> fval
+
+val forward_cast_d2s : fval -> fval
+
+val forward_cast_id : Zarith_shim.z -> Zarith_shim.z -> fval -> fval
+
+val backward_cast_narrow_gen :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> fval ->
+  fval or_bottom
+
+val backward_cast_s2d : fval -> fval or_bottom
+
+val backward_cast_widen_gen :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> fval ->
+  fval or_bottom
+
+val backward_cast_d2s : fval -> fval or_bottom
+
+val backward_cast_id :
+  Zarith_shim.z -> Zarith_shim.z -> fval -> fval or_bottom
+
+val min_int : bool -> Zarith_shim.z -> Zarith_shim.z
+
+val max_int : bool -> Zarith_shim.z -> Zarith_shim.z
+
+type trunc_bound =
+| TB_Underflow
+| TB_InRange of Zarith_shim.z
+| TB_Overflow
+
+val classify_trunc_bound :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> flt ->
+  trunc_bound
+
+val default_prec : Zarith_shim.z
+
+val default_emax : Zarith_shim.z
+
+val nan : fval
+
+val pos_infinity : fprec -> fval
+
+val neg_infinity : fprec -> fval
+
+val singleton : fprec -> flt -> fval
+
+val inject : fprec -> bool -> flt -> flt -> fval or_bottom
+
+val top : fprec -> fval
+
+val top_finite : fprec -> fval
+
+val is_included : fval -> fval -> bool
+
+val join : fval -> fval -> fval
+
+val narrow : fval -> fval -> fval or_bottom
+
+val widen : fprec -> flt list -> fval -> fval -> fval
+
+val is_finite : fval -> truth
+
+val is_infinite : fval -> truth
+
+val is_not_nan : fval -> truth
+
+val is_negative : fval -> truth
+
+val contains_a_zero : fval -> bool
+
+val contains_pos_zero : fval -> bool
+
+val contains_neg_zero : fval -> bool
+
+val contains_non_zero : fval -> bool
+
+val contains_pos_infinity : fval -> bool
+
+val contains_neg_infinity : fval -> bool
+
+val contains_nan : fval -> bool
+
+val neg : fval -> fval
+
+val abs : fprec -> fval -> fval
+
+val add : fprec -> fval -> fval -> fval
+
+val sub : fprec -> fval -> fval -> fval
+
+val mul : fprec -> fval -> fval -> fval
+
+val div : fprec -> fval -> fval -> fval
+
+val sqrt : fprec -> fval -> fval
+
+val floor : fprec -> fval -> fval
+
+val ceil : fprec -> fval -> fval
+
+val trunc : fprec -> fval -> fval
+
+val round : fprec -> fval -> fval
+
+val forward_comp : relation -> fval -> fval -> truth
+
+val backward_comp_left_true :
+  relation -> fprec -> fval -> fval -> fval or_bottom
+
+val backward_comp_left_false :
+  relation -> fprec -> fval -> fval -> fval or_bottom
+
+val backward_is_finite : fprec -> bool -> fval -> fval or_bottom
+
+val backward_is_infinite : fprec -> bool -> fval -> fval or_bottom
+
+val backward_is_nan : bool -> fval -> fval or_bottom
+
+val backward_add : fprec -> fval -> fval -> fval -> (fval * fval) or_bottom
+
+val backward_sub : fprec -> fval -> fval -> fval -> (fval * fval) or_bottom
+
+val forward_cast : fprec -> fprec -> fval -> fval
+
+val backward_cast : fprec -> fprec -> fval -> fval or_bottom
+
+val cast_int_to_float :
+  fprec -> Zarith_shim.z option -> Zarith_shim.z option -> fval
+
+val cast_float_to_int :
+  fprec -> bool -> Zarith_shim.z -> fval -> (Zarith_shim.z * Zarith_shim.z)
+  or_bottom

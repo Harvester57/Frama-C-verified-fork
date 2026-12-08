@@ -1,0 +1,10 @@
+; Extracted, Rocq-verified non-Eva cores linked into Frama-C's kernel, RTE,
+; CIL, ACSL typing, and WP/Qed subsystems by dropin-integration/non_eva_patch/.
+; The .ml/.mli files in this directory are copied read-only from the verified
+; stage directories by apply_non_eva_patch.sh; they are never edited.
+
+(library
+ (name frama_c_verified_non_eva_cores)
+ (public_name frama-c.verified_non_eva_cores)
+ (flags :standard -w -a)
+ (libraries zarith))

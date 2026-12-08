@@ -421,12 +421,82 @@ let normalize integral fractional exponent format =
 let is_hexadecimal s =
   Stdlib.(String.length s >= 2 && s.[0] = '0' && (s.[1] = 'X' || s.[1] = 'x'))
 
+let parse_hex_single_verified (s : string) : float option =
+  (* Verified drop-in (Cil_core, issue #202): parse single-precision hex float
+     directly via Cil_core_rocq.api_hex_single_bits without binary64 double rounding. *)
+  let open Stdlib in
+  let len = String.length s in
+  if len < 4 then None
+  else
+    let neg, i0 =
+      match s.[0] with
+      | '-' -> true, 1
+      | '+' -> false, 1
+      | _ -> false, 0
+    in
+    if i0 + 2 >= len || s.[i0] <> '0' || (s.[i0+1] <> 'x' && s.[i0+1] <> 'X') then None
+    else
+      let rec find_p i =
+        if i >= len then None
+        else if s.[i] = 'p' || s.[i] = 'P' then Some i
+        else find_p (i + 1)
+      in
+      match find_p (i0 + 2) with
+      | None -> None
+      | Some pi ->
+        let mant_s = String.sub s (i0 + 2) (pi - (i0 + 2)) in
+        let exp_s = String.sub s (pi + 1) (len - pi - 1) in
+        let exp_s =
+          let el = String.length exp_s in
+          if el > 0 && (exp_s.[el-1] = 'f' || exp_s.[el-1] = 'F')
+          then String.sub exp_s 0 (el - 1)
+          else exp_s
+        in
+        match int_of_string_opt exp_s with
+        | None -> None
+        | Some exp_val ->
+          let m_acc = ref Z.zero in
+          let frac_digits = ref 0 in
+          let seen_dot = ref false in
+          let ok = ref true in
+          String.iter (fun ch ->
+            if ch = '.' then (if !seen_dot then ok := false else seen_dot := true)
+            else
+              let d =
+                if ch >= '0' && ch <= '9' then Char.code ch - Char.code '0'
+                else if ch >= 'a' && ch <= 'f' then 10 + Char.code ch - Char.code 'a'
+                else if ch >= 'A' && ch <= 'F' then 10 + Char.code ch - Char.code 'A'
+                else -1
+              in
+              if d < 0 then ok := false
+              else begin
+                m_acc := Z.add (Z.shift_left !m_acc 4) (Z.of_int d);
+                if !seen_dot then incr frac_digits
+              end) mant_s;
+          if not !ok then None
+          else if Z.equal !m_acc Z.zero then Some (if neg then -0.0 else 0.0)
+          else
+            let bin_exp = Z.of_int (exp_val - 4 * !frac_digits) in
+            let bits = Frama_c_verified_non_eva_cores.Cil_core_rocq.api_hex_single_bits !m_acc bin_exp in
+            let mask = Z.pred (Z.shift_left Z.one 32) in
+            let u = Z.logand bits mask in
+            let s32 = if Z.geq u (Z.shift_left Z.one 31) then Z.sub u (Z.shift_left Z.one 32) else u in
+            let f = Int32.float_of_bits (Z.to_int32 s32) in
+            Some (if neg then -. f else f)
+
 let parse_hexadecimal (type f) ~(format : f format) s =
   let open Option.Operators in
   let current  = get_rounding_mode () in
   set_rounding_mode Nearest_even ;
-  let* nearest = float_of_string_opt s in
-  let  nearest = represents ~float:nearest ~in_format:format in
+  let* nearest_f =
+    match format with
+    | Single | Float32 ->
+      (match parse_hex_single_verified s with
+       | Some f -> Some f
+       | None -> float_of_string_opt s)
+    | _ -> float_of_string_opt s
+  in
+  let  nearest = represents ~float:nearest_f ~in_format:format in
   set_rounding_mode Downward ;
   let* lower   = float_of_string_opt s in
   let  lower   = represents ~float:lower   ~in_format:format in

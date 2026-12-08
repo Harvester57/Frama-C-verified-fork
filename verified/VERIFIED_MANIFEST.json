@@ -1,0 +1,791 @@
+{
+  "schema_version": 1,
+  "dropin_version": "v3",
+  "source_repo": "https://github.com/Harvester57/Frama-C-verification",
+  "source_commit": "90ca6ed5aa096ce69e7253a80e9e1ea39c72db1c0f6d1f4dd0403e53fb5abfb6",
+  "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
+  "upstream_base_commit": "e9c3c961dae8d4a036c381712a9182337e0fe11c",
+  "core_count": 21,
+  "builtin_eva_domains": [
+    "verified-sign",
+    "verified-equality",
+    "verified-taint",
+    "verified-symbolic-locs",
+    "verified-octagon",
+    "verified-gauges",
+    "verified-bitwise",
+    "verified-multidim"
+  ],
+  "patched_upstream_files": {
+    "kernel": [
+      "src/kernel/dune",
+      "src/kernel/services/abstract_interp/base.ml",
+      "src/kernel/services/abstract_interp/cvalue.ml",
+      "src/kernel/services/abstract_interp/float_interval.ml",
+      "src/kernel/services/abstract_interp/float_interval.mli",
+      "src/kernel/services/abstract_interp/fval.ml",
+      "src/kernel/services/abstract_interp/int_interval.ml",
+      "src/kernel/services/abstract_interp/int_val.ml",
+      "src/kernel/services/abstract_interp/ival.ml",
+      "src/kernel/services/abstract_interp/lmap.ml",
+      "src/kernel/services/abstract_interp/lmap_bitwise.ml",
+      "src/kernel/services/abstract_interp/locations.ml",
+      "src/kernel/services/abstract_interp/offsetmap.ml"
+    ],
+    "engine": [
+      "plugins/eva/src/domains/taint_domain.ml",
+      "plugins/eva/src/dune",
+      "plugins/eva/src/engine/mem_exec.ml",
+      "plugins/eva/src/partitioning/partition.ml",
+      "plugins/eva/src/partitioning/partition.mli",
+      "plugins/eva/src/partitioning/trace_partitioning.ml",
+      "plugins/eva/src/utils/engine_taint_hooks.ml",
+      "plugins/eva/src/utils/engine_taint_hooks.mli"
+    ],
+    "non_eva": [
+      "plugins/rte/src/dune",
+      "plugins/rte/src/rte.ml",
+      "plugins/rte/src/visit.ml",
+      "plugins/wp/share/why3/frama_c_wp/cfloat.mlw",
+      "plugins/wp/share/why3/frama_c_wp/membytesgen.ml",
+      "plugins/wp/src/Cfloat.ml",
+      "plugins/wp/src/ProverScript.ml",
+      "plugins/wp/src/TacCompute.ml",
+      "plugins/wp/src/TacLemma.ml",
+      "plugins/wp/src/TacLemma.mli",
+      "plugins/wp/src/TacSplit.ml",
+      "plugins/wp/src/WpTac.ml",
+      "plugins/wp/src/cfgWP.ml",
+      "plugins/wp/src/dune",
+      "src/kernel/internals/typing/cabs2cil.ml",
+      "src/kernel/internals/typing/cfg.ml",
+      "src/kernel/services/ast_data/alarms.ml",
+      "src/kernel/services/ast_queries/cil.ml",
+      "src/kernel/services/ast_queries/logic_const.ml",
+      "src/kernel/services/ast_queries/logic_typing.ml",
+      "src/kernel/services/ast_queries/logic_utils.ml",
+      "src/lib/dune",
+      "src/lib/floating_point/typed_float.ml"
+    ]
+  },
+  "patched_upstream_file_count": 44,
+  "cores": [
+    {
+      "core": "Ival_core",
+      "stage": "ival-verified",
+      "module": "ival_core_rocq",
+      "layer": "kernel",
+      "library": "frama-c.verified_cores",
+      "files": [
+        "src/verified_cores/ival_core_rocq.ml",
+        "src/verified_cores/ival_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Fval_core",
+      "stage": "fval-verified",
+      "module": "fval_core_rocq",
+      "layer": "kernel",
+      "library": "frama-c.verified_cores",
+      "files": [
+        "src/verified_cores/fval_core_rocq.ml",
+        "src/verified_cores/fval_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "BuiltinsFloat_core",
+      "stage": "builtins-float-verified",
+      "module": "builtins_float_core_rocq",
+      "layer": "kernel",
+      "library": "frama-c.verified_cores",
+      "files": [
+        "src/verified_cores/builtins_float_core_rocq.ml",
+        "src/verified_cores/builtins_float_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Cvalue_core",
+      "stage": "cvalue-verified",
+      "module": "cvalue_core_rocq",
+      "layer": "kernel",
+      "library": "frama-c.verified_cores",
+      "files": [
+        "src/verified_cores/cvalue_core_rocq.ml",
+        "src/verified_cores/cvalue_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Offsetmap_core",
+      "stage": "offsetmap-verified",
+      "module": "offsetmap_core_rocq",
+      "layer": "kernel",
+      "library": "frama-c.verified_cores",
+      "files": [
+        "src/verified_cores/offsetmap_core_rocq.ml",
+        "src/verified_cores/offsetmap_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Model_core",
+      "stage": "model-verified",
+      "module": "model_core_rocq",
+      "layer": "kernel",
+      "library": "frama-c.verified_cores",
+      "files": [
+        "src/verified_cores/model_core_rocq.ml",
+        "src/verified_cores/model_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Taint_core",
+      "stage": "taint-verified",
+      "module": "taint_core_rocq",
+      "layer": "engine",
+      "library": "frama-c.verified_engine_cores",
+      "files": [
+        "src/verified_engine_cores/taint_core_rocq.ml",
+        "src/verified_engine_cores/taint_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Rte_core",
+      "stage": "rte-verified",
+      "module": "rte_core_rocq",
+      "layer": "non_eva",
+      "library": "frama-c.verified_non_eva_cores",
+      "files": [
+        "src/verified_non_eva_cores/rte_core_rocq.ml",
+        "src/verified_non_eva_cores/rte_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "AcslTyping_core",
+      "stage": "acsl-typing-verified",
+      "module": "acsl_typing_core_rocq",
+      "layer": "non_eva",
+      "library": "frama-c.verified_non_eva_cores",
+      "files": [
+        "src/verified_non_eva_cores/acsl_typing_core_rocq.ml",
+        "src/verified_non_eva_cores/acsl_typing_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Cil_core",
+      "stage": "cil-verified",
+      "module": "cil_core_rocq",
+      "layer": "non_eva",
+      "library": "frama-c.verified_non_eva_cores",
+      "files": [
+        "src/verified_non_eva_cores/cil_core_rocq.ml",
+        "src/verified_non_eva_cores/cil_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "CilTransform_core",
+      "stage": "cil-transform-verified",
+      "module": "cil_transform_core_rocq",
+      "layer": "non_eva",
+      "library": "frama-c.verified_non_eva_cores",
+      "files": [
+        "src/verified_non_eva_cores/cil_transform_core_rocq.ml",
+        "src/verified_non_eva_cores/cil_transform_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "WpQed_core",
+      "stage": "wp-qed-verified",
+      "module": "wp_qed_core_rocq",
+      "layer": "non_eva",
+      "library": "frama-c.verified_non_eva_cores",
+      "files": [
+        "src/verified_non_eva_cores/wp_qed_core_rocq.ml",
+        "src/verified_non_eva_cores/wp_qed_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "WpVc_core",
+      "stage": "wp-vc-verified",
+      "module": "wp_vc_core_rocq",
+      "layer": "non_eva",
+      "library": "frama-c.verified_non_eva_cores",
+      "files": [
+        "src/verified_non_eva_cores/wp_vc_core_rocq.ml",
+        "src/verified_non_eva_cores/wp_vc_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "WpRegionWhy3_core",
+      "stage": "wp-region-why3-verified",
+      "module": "wp_region_why3_core_rocq",
+      "layer": "non_eva",
+      "library": "frama-c.verified_non_eva_cores",
+      "files": [
+        "src/verified_non_eva_cores/wp_region_why3_core_rocq.ml",
+        "src/verified_non_eva_cores/wp_region_why3_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "InoutSign_core",
+      "stage": "inout-sign-verified",
+      "module": "inout_sign_core_rocq",
+      "layer": "eva_domains",
+      "library": "frama-c-verified-eva.cores",
+      "files": [
+        "plugins/verified_eva_domains/cores/inout_sign_core_rocq.ml",
+        "plugins/verified_eva_domains/cores/inout_sign_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Equality_core",
+      "stage": "equality-verified",
+      "module": "equality_core_rocq",
+      "layer": "eva_domains",
+      "library": "frama-c-verified-eva.cores",
+      "files": [
+        "plugins/verified_eva_domains/cores/equality_core_rocq.ml",
+        "plugins/verified_eva_domains/cores/equality_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "SymbolicLocs_core",
+      "stage": "symbolic-locs-verified",
+      "module": "symbolic_locs_core_rocq",
+      "layer": "eva_domains",
+      "library": "frama-c-verified-eva.cores",
+      "files": [
+        "plugins/verified_eva_domains/cores/symbolic_locs_core_rocq.ml",
+        "plugins/verified_eva_domains/cores/symbolic_locs_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Octagons_core",
+      "stage": "octagons-verified",
+      "module": "octagons_core_rocq",
+      "layer": "eva_domains",
+      "library": "frama-c-verified-eva.cores",
+      "files": [
+        "plugins/verified_eva_domains/cores/octagons_core_rocq.ml",
+        "plugins/verified_eva_domains/cores/octagons_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Gauges_core",
+      "stage": "gauges-verified",
+      "module": "gauges_core_rocq",
+      "layer": "eva_domains",
+      "library": "frama-c-verified-eva.cores",
+      "files": [
+        "plugins/verified_eva_domains/cores/gauges_core_rocq.ml",
+        "plugins/verified_eva_domains/cores/gauges_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "BitwiseOffsm_core",
+      "stage": "bitwise-offsm-verified",
+      "module": "bitwise_offsm_rocq",
+      "layer": "eva_domains",
+      "library": "frama-c-verified-eva.cores",
+      "files": [
+        "plugins/verified_eva_domains/cores/bitwise_offsm_rocq.ml",
+        "plugins/verified_eva_domains/cores/bitwise_offsm_rocq.mli"
+      ]
+    },
+    {
+      "core": "MultidimGlue_core",
+      "stage": "multidim-glue-verified",
+      "module": "multidim_glue_rocq",
+      "layer": "eva_domains",
+      "library": "frama-c-verified-eva.cores",
+      "files": [
+        "plugins/verified_eva_domains/cores/multidim_glue_rocq.ml",
+        "plugins/verified_eva_domains/cores/multidim_glue_rocq.mli"
+      ]
+    }
+  ],
+  "files": [
+    {
+      "path": "plugins/verified_eva_domains/cores/bitwise_offsm_rocq.ml",
+      "source": "bitwise-offsm-verified/rocq/extracted/bitwise_offsm_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "bitwise-offsm-verified",
+      "core": "BitwiseOffsm_core",
+      "sha256": "c1fc8ec11ec955a012b4f40b6e6ebb6b5fe2af3be531af52f6291e171e7e8c1e"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/bitwise_offsm_rocq.mli",
+      "source": "bitwise-offsm-verified/rocq/extracted/bitwise_offsm_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "bitwise-offsm-verified",
+      "core": "BitwiseOffsm_core",
+      "sha256": "9a93fede25b8ba0bd09140f4162fac02844f254771c9fc8806d86c6f6f9b7374"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/equality_core_rocq.ml",
+      "source": "equality-verified/rocq/extracted/equality_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "equality-verified",
+      "core": "Equality_core",
+      "sha256": "0ebda32b26f5f51d7938cd6dd8a1b7376c844c8f977e250432306d8393f21607"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/equality_core_rocq.mli",
+      "source": "equality-verified/rocq/extracted/equality_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "equality-verified",
+      "core": "Equality_core",
+      "sha256": "1b897ff5f4498664492883334cbe6b11c619fc32848bd0e81a75a43619e63b41"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/gauges_core_rocq.ml",
+      "source": "gauges-verified/rocq/extracted/gauges_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "gauges-verified",
+      "core": "Gauges_core",
+      "sha256": "99428f183436ee4b8a429b9645f74fa89438b1425c07649016438afe37a135b1"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/gauges_core_rocq.mli",
+      "source": "gauges-verified/rocq/extracted/gauges_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "gauges-verified",
+      "core": "Gauges_core",
+      "sha256": "35cb9ed12cd2df4b88fd37943da5c2599129d6fa9767824571d201a59f3f90a7"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/inout_sign_core_rocq.ml",
+      "source": "inout-sign-verified/rocq/extracted/inout_sign_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "inout-sign-verified",
+      "core": "InoutSign_core",
+      "sha256": "35bfdf0ad78629a58a4fdee607ef3a987948a26adaa6ba0c499e8cb71db6b83f"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/inout_sign_core_rocq.mli",
+      "source": "inout-sign-verified/rocq/extracted/inout_sign_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "inout-sign-verified",
+      "core": "InoutSign_core",
+      "sha256": "b638912c43a96280e63b135cd8d5a57220df5ad3b7615a4d9e071940d2b6734c"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/multidim_glue_rocq.ml",
+      "source": "multidim-glue-verified/rocq/extracted/multidim_glue_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "multidim-glue-verified",
+      "core": "MultidimGlue_core",
+      "sha256": "44f3162b918ab6ac49c04e81da39958ac583f19acf7a6178a16faa32afe51ecf"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/multidim_glue_rocq.mli",
+      "source": "multidim-glue-verified/rocq/extracted/multidim_glue_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "multidim-glue-verified",
+      "core": "MultidimGlue_core",
+      "sha256": "b8b73164dee2384fa078f45edaf8e3eb4304f0e141c891c3d126ee75604022e7"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/octagons_core_rocq.ml",
+      "source": "octagons-verified/rocq/extracted/octagons_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "octagons-verified",
+      "core": "Octagons_core",
+      "sha256": "6acef64ace774adc9895f1774fcf6940fdea22d45334640b76ef7bfaf6e11a54"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/octagons_core_rocq.mli",
+      "source": "octagons-verified/rocq/extracted/octagons_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "octagons-verified",
+      "core": "Octagons_core",
+      "sha256": "a89b78d12fe685a9fe3ecd64d942ed2d270cc033fcb770f2b200192d55a3f9b7"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/symbolic_locs_core_rocq.ml",
+      "source": "symbolic-locs-verified/rocq/extracted/symbolic_locs_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "symbolic-locs-verified",
+      "core": "SymbolicLocs_core",
+      "sha256": "1b57c1f3878f5de694f7b3a5e17e3b764d81eb5b669478e8e824011dfe010e83"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/symbolic_locs_core_rocq.mli",
+      "source": "symbolic-locs-verified/rocq/extracted/symbolic_locs_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "symbolic-locs-verified",
+      "core": "SymbolicLocs_core",
+      "sha256": "3a1ec7d1079febf7820e36c6f05f4b687d7546d1848a965dfe44354b497d9560"
+    },
+    {
+      "path": "plugins/verified_eva_domains/src/dropin_glue.ml",
+      "source": "dropin-integration/eva_plugins/common/dropin_glue.ml",
+      "kind": "adapter",
+      "layer": "eva_domains",
+      "sha256": "56766183aee9efb6bcc575b01ff972aa06ae549f8738de48c25aa23bd2d48a6e"
+    },
+    {
+      "path": "plugins/verified_eva_domains/src/verified_bitwise.ml",
+      "source": "dropin-integration/eva_plugins/verified_bitwise/verified_bitwise.ml",
+      "kind": "adapter",
+      "layer": "eva_domains",
+      "overlay_applied": false,
+      "sha256": "bf0af998cc709ee60a22286c47ba1b02dd560129d563d4fd5089e35c4216d362"
+    },
+    {
+      "path": "plugins/verified_eva_domains/src/verified_equality.ml",
+      "source": "dropin-integration/eva_plugins/verified_equality/verified_equality.ml",
+      "kind": "adapter",
+      "layer": "eva_domains",
+      "overlay_applied": false,
+      "sha256": "d947a5b23f6f48624b02e76fd1caf89678d70ea202dae741d70b56f42f1a08c8"
+    },
+    {
+      "path": "plugins/verified_eva_domains/src/verified_gauges.ml",
+      "source": "dropin-integration/eva_plugins/verified_gauges/verified_gauges.ml",
+      "kind": "adapter",
+      "layer": "eva_domains",
+      "overlay_applied": false,
+      "sha256": "1feb589402c17883387ef3650496693bcd1adf5ef277043097515376be9852a3"
+    },
+    {
+      "path": "plugins/verified_eva_domains/src/verified_multidim.ml",
+      "source": "dropin-integration/eva_plugins/verified_multidim/verified_multidim.ml",
+      "kind": "adapter",
+      "layer": "eva_domains",
+      "overlay_applied": false,
+      "sha256": "b3a6f4906b4db3d0b942bc3d17168b18156bf504c857a2b9bb4641500546e86a"
+    },
+    {
+      "path": "plugins/verified_eva_domains/src/verified_octagon.ml",
+      "source": "dropin-integration/eva_plugins/verified_octagon/verified_octagon.ml",
+      "kind": "adapter",
+      "layer": "eva_domains",
+      "overlay_applied": false,
+      "sha256": "3f6e6defb4bc65a3fdf95efe342151a8761c98d42a33e24ec76563bfbfb98a8e"
+    },
+    {
+      "path": "plugins/verified_eva_domains/src/verified_sign.ml",
+      "source": "dropin-integration/eva_plugins/verified_sign/verified_sign.ml",
+      "kind": "adapter",
+      "layer": "eva_domains",
+      "overlay_applied": false,
+      "sha256": "223142b6132a044a6ccb7a39b271080019a877e2437ed5331112e2c23829d86c"
+    },
+    {
+      "path": "plugins/verified_eva_domains/src/verified_symbolic_locs.ml",
+      "source": "dropin-integration/eva_plugins/verified_symbolic_locs/verified_symbolic_locs.ml",
+      "kind": "adapter",
+      "layer": "eva_domains",
+      "overlay_applied": false,
+      "sha256": "fcff685c67d0c84ecd1160314b4df4f4034d88a5e794a25007cfd1f31cfa464c"
+    },
+    {
+      "path": "plugins/verified_eva_domains/src/verified_taint.ml",
+      "source": "dropin-integration/eva_plugins/verified_taint/verified_taint.ml",
+      "kind": "adapter",
+      "layer": "eva_domains",
+      "overlay_applied": true,
+      "sha256": "24e78771fce3ee4ab730c81b9c22faee2001f772a8ef563166deff7281af79a2"
+    },
+    {
+      "path": "src/verified_cores/builtins_float_core_rocq.ml",
+      "source": "builtins-float-verified/rocq/extracted/builtins_float_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "kernel",
+      "stage": "builtins-float-verified",
+      "core": "BuiltinsFloat_core",
+      "sha256": "4d4e8d67cd1aa3fd76269c7558decabbe36f40576481aafbacfea5ea782f07a0"
+    },
+    {
+      "path": "src/verified_cores/builtins_float_core_rocq.mli",
+      "source": "builtins-float-verified/rocq/extracted/builtins_float_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "kernel",
+      "stage": "builtins-float-verified",
+      "core": "BuiltinsFloat_core",
+      "sha256": "9cc289e3727d2d779d8375b86b80226cd52d209045cab7d057d807dca6bb18bc"
+    },
+    {
+      "path": "src/verified_cores/cvalue_core_rocq.ml",
+      "source": "cvalue-verified/rocq/extracted/cvalue_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "kernel",
+      "stage": "cvalue-verified",
+      "core": "Cvalue_core",
+      "sha256": "fd9755444781d0f8c1c861e8bc8f64eb69bc26927106519f424aa98eb1c04666"
+    },
+    {
+      "path": "src/verified_cores/cvalue_core_rocq.mli",
+      "source": "cvalue-verified/rocq/extracted/cvalue_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "kernel",
+      "stage": "cvalue-verified",
+      "core": "Cvalue_core",
+      "sha256": "eb392966b16dcf8318ebf6c0f5f28ac6817dbaf43c426345e8137a011e2a8136"
+    },
+    {
+      "path": "src/verified_cores/float_shim.ml",
+      "source": "fval-verified/rocq/float_shim.ml",
+      "kind": "audited_shim",
+      "layer": "kernel",
+      "sha256": "caee97fa1ed22cb2f037526c9631eea6ab8f7f01ad39753520649c5a1370a4bf"
+    },
+    {
+      "path": "src/verified_cores/float_shim_stubs.c",
+      "source": "fval-verified/rocq/float_shim_stubs.c",
+      "kind": "audited_shim",
+      "layer": "kernel",
+      "sha256": "ca37392c481018275f38cab5c2f27445939a30a39a32a5835ec23159f23db9c6"
+    },
+    {
+      "path": "src/verified_cores/fval_core_rocq.ml",
+      "source": "fval-verified/rocq/extracted/fval_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "kernel",
+      "stage": "fval-verified",
+      "core": "Fval_core",
+      "sha256": "d2b395ced405afaa91e81baa1afdb61bb122d58c94be3bfdc2037cd3ca1c6a10"
+    },
+    {
+      "path": "src/verified_cores/fval_core_rocq.mli",
+      "source": "fval-verified/rocq/extracted/fval_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "kernel",
+      "stage": "fval-verified",
+      "core": "Fval_core",
+      "sha256": "42d9f5cb187dcc091b4317380965c21e44a94e866f7fce4e08a10a1a9814768a"
+    },
+    {
+      "path": "src/verified_cores/ival_core_rocq.ml",
+      "source": "ival-verified/rocq/extracted/ival_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "kernel",
+      "stage": "ival-verified",
+      "core": "Ival_core",
+      "sha256": "1a87fada0d92f6abba98b3f288214d707ca8e259f243eaf02c843c98a6b3dc89"
+    },
+    {
+      "path": "src/verified_cores/ival_core_rocq.mli",
+      "source": "ival-verified/rocq/extracted/ival_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "kernel",
+      "stage": "ival-verified",
+      "core": "Ival_core",
+      "sha256": "abbc1d3fccd8306f9d23167bb46538f5c2ef88eb922a7ccf09c73b77058ad615"
+    },
+    {
+      "path": "src/verified_cores/model_core_rocq.ml",
+      "source": "model-verified/rocq/extracted/model_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "kernel",
+      "stage": "model-verified",
+      "core": "Model_core",
+      "sha256": "7cfb64ab95a81bae1ee15d75d9e40d58b3bcda7ce11dda62c63dc2e423a14bbb"
+    },
+    {
+      "path": "src/verified_cores/model_core_rocq.mli",
+      "source": "model-verified/rocq/extracted/model_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "kernel",
+      "stage": "model-verified",
+      "core": "Model_core",
+      "sha256": "df8c9a628b6f8313f47ae9f0e48e1917588fd1e2358f7f8f07e7701906628178"
+    },
+    {
+      "path": "src/verified_cores/offsetmap_core_rocq.ml",
+      "source": "offsetmap-verified/rocq/extracted/offsetmap_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "kernel",
+      "stage": "offsetmap-verified",
+      "core": "Offsetmap_core",
+      "sha256": "7e8998d3338f3be42cdc1eacfb5daf20b3a2a60012970f64429b7727a4a8dbe2"
+    },
+    {
+      "path": "src/verified_cores/offsetmap_core_rocq.mli",
+      "source": "offsetmap-verified/rocq/extracted/offsetmap_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "kernel",
+      "stage": "offsetmap-verified",
+      "core": "Offsetmap_core",
+      "sha256": "962069126eed411cdedc026cf412a64e471c865d569d686e72c67c1c10bf8120"
+    },
+    {
+      "path": "src/verified_cores/zarith_shim.ml",
+      "source": "fval-verified/rocq/zarith_shim.ml",
+      "kind": "audited_shim",
+      "layer": "kernel",
+      "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
+    },
+    {
+      "path": "src/verified_engine_cores/taint_core_rocq.ml",
+      "source": "taint-verified/rocq/extracted/taint_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "engine",
+      "stage": "taint-verified",
+      "core": "Taint_core",
+      "sha256": "5716d1a14100304778ca3f5ed3cd36a1f5a0682bf73eff1f23c9b89c61e9584f"
+    },
+    {
+      "path": "src/verified_engine_cores/taint_core_rocq.mli",
+      "source": "taint-verified/rocq/extracted/taint_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "engine",
+      "stage": "taint-verified",
+      "core": "Taint_core",
+      "sha256": "789492c07a23946cd797d4144a628aefb04e4df7f146b7114f22a508f58314de"
+    },
+    {
+      "path": "src/verified_engine_cores/zarith_shim.ml",
+      "source": "taint-verified/rocq/zarith_shim.ml",
+      "kind": "audited_shim",
+      "layer": "engine",
+      "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
+    },
+    {
+      "path": "src/verified_non_eva_cores/acsl_typing_core_rocq.ml",
+      "source": "acsl-typing-verified/rocq/extracted/acsl_typing_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "non_eva",
+      "stage": "acsl-typing-verified",
+      "core": "AcslTyping_core",
+      "sha256": "1335c0b3aaa14ec6827bb6a2bcc40e9fc4e58f42f1c2cf65b8c318ba50da4008"
+    },
+    {
+      "path": "src/verified_non_eva_cores/acsl_typing_core_rocq.mli",
+      "source": "acsl-typing-verified/rocq/extracted/acsl_typing_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "non_eva",
+      "stage": "acsl-typing-verified",
+      "core": "AcslTyping_core",
+      "sha256": "c7a770ee0e291e9fe2412d7da1fdf808565041f8c0e4051182a1418a59116c75"
+    },
+    {
+      "path": "src/verified_non_eva_cores/cil_core_rocq.ml",
+      "source": "cil-verified/rocq/extracted/cil_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "non_eva",
+      "stage": "cil-verified",
+      "core": "Cil_core",
+      "sha256": "5900aadf46fd3dc01f4fca4a5066d7e7c397c46f316c8eb649a11211151788a6"
+    },
+    {
+      "path": "src/verified_non_eva_cores/cil_core_rocq.mli",
+      "source": "cil-verified/rocq/extracted/cil_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "non_eva",
+      "stage": "cil-verified",
+      "core": "Cil_core",
+      "sha256": "f1601aadb003f2b19ead0d42351fe1a16a6e903dece94e8998d36738889f1a45"
+    },
+    {
+      "path": "src/verified_non_eva_cores/cil_transform_core_rocq.ml",
+      "source": "cil-transform-verified/rocq/extracted/cil_transform_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "non_eva",
+      "stage": "cil-transform-verified",
+      "core": "CilTransform_core",
+      "sha256": "6865975e331f2a035397d8374d31f82a691c5c4a00f4099abd2f6605c39688ec"
+    },
+    {
+      "path": "src/verified_non_eva_cores/cil_transform_core_rocq.mli",
+      "source": "cil-transform-verified/rocq/extracted/cil_transform_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "non_eva",
+      "stage": "cil-transform-verified",
+      "core": "CilTransform_core",
+      "sha256": "4c6e60b32bb9036035b3ca9439865fd1d8f94a9448d1d5eef405f6e2f06de473"
+    },
+    {
+      "path": "src/verified_non_eva_cores/rte_core_rocq.ml",
+      "source": "rte-verified/rocq/extracted/rte_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "non_eva",
+      "stage": "rte-verified",
+      "core": "Rte_core",
+      "sha256": "518caa85d519f87fcdf47849da685c68b6cf1c6cd5b552e8df91bb77c9235b0f"
+    },
+    {
+      "path": "src/verified_non_eva_cores/rte_core_rocq.mli",
+      "source": "rte-verified/rocq/extracted/rte_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "non_eva",
+      "stage": "rte-verified",
+      "core": "Rte_core",
+      "sha256": "fc23705400f63d363dc1a49a8c8fb6776c6d4e49c55df144642bd1d6429ca849"
+    },
+    {
+      "path": "src/verified_non_eva_cores/wp_qed_core_rocq.ml",
+      "source": "wp-qed-verified/rocq/extracted/wp_qed_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "non_eva",
+      "stage": "wp-qed-verified",
+      "core": "WpQed_core",
+      "sha256": "da23525ebc53cb28756f6c869f60e637f0d5cbbfed8cee794babb8501443ba17"
+    },
+    {
+      "path": "src/verified_non_eva_cores/wp_qed_core_rocq.mli",
+      "source": "wp-qed-verified/rocq/extracted/wp_qed_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "non_eva",
+      "stage": "wp-qed-verified",
+      "core": "WpQed_core",
+      "sha256": "4e13232f3636f7aa2c20004eb5e14cf2bceefbdff6865bc80fd6b024d1cabfb1"
+    },
+    {
+      "path": "src/verified_non_eva_cores/wp_region_why3_core_rocq.ml",
+      "source": "wp-region-why3-verified/rocq/extracted/wp_region_why3_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "non_eva",
+      "stage": "wp-region-why3-verified",
+      "core": "WpRegionWhy3_core",
+      "sha256": "4e5e30dffd2be58c09a3fb300321ca75e5d6e112080090af7c5650ab24ad1d0c"
+    },
+    {
+      "path": "src/verified_non_eva_cores/wp_region_why3_core_rocq.mli",
+      "source": "wp-region-why3-verified/rocq/extracted/wp_region_why3_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "non_eva",
+      "stage": "wp-region-why3-verified",
+      "core": "WpRegionWhy3_core",
+      "sha256": "9f77d2a57f4ed3c1028565e716444032149ef0dc7e8e09bce9351c907e1fc5a8"
+    },
+    {
+      "path": "src/verified_non_eva_cores/wp_vc_core_rocq.ml",
+      "source": "wp-vc-verified/rocq/extracted/wp_vc_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "non_eva",
+      "stage": "wp-vc-verified",
+      "core": "WpVc_core",
+      "sha256": "7948921b239326a88e970403a9e8fdf9970e91a24f3fa3c8b1a826cd7da75d14"
+    },
+    {
+      "path": "src/verified_non_eva_cores/wp_vc_core_rocq.mli",
+      "source": "wp-vc-verified/rocq/extracted/wp_vc_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "non_eva",
+      "stage": "wp-vc-verified",
+      "core": "WpVc_core",
+      "sha256": "c3d3065193ba555af1545ea9dee8ed3291ec225bf59fdc7559b7f6692bacccc0"
+    },
+    {
+      "path": "src/verified_non_eva_cores/zarith_shim.ml",
+      "source": "fval-verified/rocq/zarith_shim.ml",
+      "kind": "audited_shim",
+      "layer": "non_eva",
+      "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
+    }
+  ]
+}

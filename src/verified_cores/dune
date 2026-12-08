@@ -1,0 +1,14 @@
+; Extracted, Rocq-verified cores linked into the Frama-C kernel by the
+; Frama-C-Verification drop-in patch. The .ml/.mli/.c files of this directory
+; are copied from the *-verified/rocq/ stages by apply_kernel_patch.sh; they
+; are never edited. Warnings are disabled for generated code only.
+
+(library
+ (name frama_c_verified_cores)
+ (public_name frama-c.verified_cores)
+ (flags :standard -w -a)
+ (libraries zarith)
+ (foreign_stubs
+  (language c)
+  (names float_shim_stubs)
+  (flags :standard -O2 -frounding-math)))

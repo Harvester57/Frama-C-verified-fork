@@ -1663,7 +1663,10 @@ module Make
               then true, abs_max
               else false, node_abs_max
             in
-            let new_node_size = write_max -~ new_offset in
+            (* Verified drop-in (Offsetmap_core, issue #7): write_max and
+               new_offset are inclusive bit indices, so node bit-width is
+               Z.succ (write_max -~ new_offset). *)
+            let new_node_size = Z.succ (write_max -~ new_offset) in
             let new_r, new_m, new_v =
               let joined_value = V.join v_node v in
               (* If the write has the same size and alignment as the existing
@@ -1791,8 +1794,11 @@ module Make
   (* Returns [true] iff [update_aux_tr_offsets] will approximate the set
      of offsets written *)
   let update_aux_tr_offsets_approximates offsets size =
+    (* Verified drop-in (Offsetmap_core, issue #5): Tr_offset.Overlap
+       over-approximates by topifying the entire written span, matching
+       Offsetmap_core_rocq.om_update_under. *)
     match offsets with
-    | Tr_offset.Overlap _ -> false
+    | Tr_offset.Overlap _ -> true
     | Tr_offset.Interval(mn, mx, period) ->
       let number = Z.succ ((mx -~ mn) /~ period) in
       let plevel = !plevel in
@@ -2016,7 +2022,10 @@ module Make
 
   (** pastes [from] (of size [size]) at all [offsets] in [dst] *)
   let paste_slice ~validity ~exact ~from:src ~size ~offsets dst =
+    (* Verified drop-in (Offsetmap_core, om_paste_slice): guard bottom offsets
+       before calling Ival.min_max_r_mod so Error_Bottom is never raised. *)
     if Z.is_zero size then (* nothing to do *) `Value dst
+    else if Ival.is_bottom offsets then `Bottom
     else
       let size_ok =
         Ival.is_singleton_int offsets

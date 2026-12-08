@@ -1,0 +1,11 @@
+; Extracted, Rocq-verified Taint_core linked into Eva by the
+; Frama-C-Verification engine drop-in patch (engine_patch/). The .ml/.mli
+; files of this directory are copied from taint-verified/rocq/ by
+; apply_engine_patch.sh; they are never edited. Warnings are disabled for
+; generated code only.
+
+(library
+ (name frama_c_verified_engine_cores)
+ (public_name frama-c.verified_engine_cores)
+ (flags :standard -w -a)
+ (libraries zarith))

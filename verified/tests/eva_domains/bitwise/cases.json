@@ -1,0 +1,67 @@
+{
+  "domain": "bitwise",
+  "native_domain": "bitwise",
+  "verified_domain": "verified-bitwise",
+  "cases": [
+    {
+      "id": "41-shift-cast-strengthen",
+      "issue": 41,
+      "role": "defect",
+      "file": "41_shift_cast_strengthen.c",
+      "args": [],
+      "truth": "s1 has fixed byte 0x55 at bits [8..15]; right shift by 8 and cast to unsigned char yields 0x55. Native bitwise omits strengthen_v after shift/cast and leaves Unknown; verified-bitwise proves Valid.",
+      "expect": {
+        "native": [{"line": 12, "status": ["Unknown"]}],
+        "verified": [{"line": 12, "status": ["Valid"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "41-lshift-cast-strengthen",
+      "issue": 41,
+      "role": "defect",
+      "file": "41_lshift_cast_strengthen.c",
+      "args": [],
+      "truth": "s1 has fixed byte 0x5A at bits [8..15]; left shift by 8, right shift by 16, and cast to unsigned char yields 0x5A. Native bitwise leaves Unknown; verified-bitwise proves Valid.",
+      "expect": {
+        "native": [{"line": 13, "status": ["Unknown"]}],
+        "verified": [{"line": 13, "status": ["Valid"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "ctl-bor-known-bits",
+      "issue": null,
+      "role": "control",
+      "file": "ctl_bor_known_bits.c",
+      "args": [],
+      "truth": "Bitwise OR fixes byte 2 to 0x5A and AND extracts it. cvalue alone leaves Unknown; both bitwise domains prove Valid.",
+      "expect": {
+        "native": [{"line": 10, "status": ["Valid"]}],
+        "verified": [{"line": 10, "status": ["Valid"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "ctl-bxor-toggle",
+      "issue": null,
+      "role": "control",
+      "file": "ctl_bxor_toggle.c",
+      "args": [],
+      "truth": "Bitwise XOR of known 0xAA with 0x55 yields 0xFF in byte 2. cvalue alone leaves Unknown; both bitwise domains prove Valid.",
+      "expect": {
+        "native": [{"line": 10, "status": ["Valid"]}],
+        "verified": [{"line": 10, "status": ["Valid"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "ctl-bnot-bits",
+      "issue": null,
+      "role": "control",
+      "file": "ctl_bnot_bits.c",
+      "args": [],
+      "truth": "Bitwise NOT inverts known byte 0x5A to 0xA5. cvalue alone leaves Unknown; both bitwise domains prove Valid.",
+      "expect": {
+        "native": [{"line": 10, "status": ["Valid"]}],
+        "verified": [{"line": 10, "status": ["Valid"]}, {"crash": false}]
+      }
+    }
+  ]
+}

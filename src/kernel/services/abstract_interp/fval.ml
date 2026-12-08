@@ -132,7 +132,7 @@ module F = struct
       f
 end
 
-include Float_interval.Make (Fc_float)
+include Float_interval.Fc_verified
 
 let top = top Real
 

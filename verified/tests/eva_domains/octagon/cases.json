@@ -1,0 +1,91 @@
+{
+  "domain": "octagon",
+  "native_domain": "octagon",
+  "verified_domain": "verified-octagon",
+  "cases": [
+    {
+      "id": "9-self-indirect",
+      "issue": 9,
+      "role": "defect",
+      "file": "9_self_indirect.c",
+      "args": [],
+      "truth": "When a[0] == 0 initially, a[a[0]] = a[a[0]] + 1 updates a[0] to 1 so a[a[0]] then reads a[1] == 2 and diff == 2 != 1.",
+      "expect": {
+        "native": [{"line": 19, "status": ["Valid"]}],
+        "verified": [{"line": 19, "status": ["Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "9-control-non-aliasing",
+      "issue": 9,
+      "role": "control",
+      "file": "9_control_non_aliasing.c",
+      "args": [],
+      "truth": "Index i does not alias a[1..2], so a[i] - z == 1 holds in every execution; cvalue alone leaves it Unknown.",
+      "expect": {
+        "native": [{"line": 15, "status": ["Valid"]}],
+        "verified": [{"line": 15, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "10-minuspp-unscaled",
+      "issue": 10,
+      "role": "defect",
+      "file": "10_minuspp_unscaled.c",
+      "args": [],
+      "truth": "For i == 5 and j == 4, p - q == 1 holds on int* pointers, so reached becomes 1; reached == 0 is false.",
+      "expect": {
+        "native": [{"line": 23, "status": ["Valid"]}],
+        "verified": [{"line": 23, "status": ["Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "10-control-minuspp-valid",
+      "issue": 10,
+      "role": "control",
+      "file": "10_control_minuspp_valid.c",
+      "args": [],
+      "truth": "p = a + i and q = p + 1 inside a[16], so p < q holds in every execution; cvalue alone leaves it Unknown.",
+      "expect": {
+        "native": [{"line": 15, "status": ["Valid"]}],
+        "verified": [{"line": 15, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "32-rec-finalize-modified",
+      "issue": 32,
+      "role": "defect",
+      "file": "32_rec_finalize_modified.c",
+      "args": ["-eva-unroll-recursive-calls", "2"],
+      "truth": "rec(0, &x) overwrites caller's x with 10 or 20, so x == 10 is reachable and reached becomes 1; reached == 0 is false.",
+      "expect": {
+        "native": [{"line": 35, "status": ["Dead", "Valid", "Invalid or unreachable"]}],
+        "verified": [{"line": 35, "status": ["Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "32-control-rec-unchanged",
+      "issue": 32,
+      "role": "control",
+      "file": "32_control_rec_unchanged.c",
+      "args": ["-eva-unroll-recursive-calls", "2"],
+      "truth": "The recursive call writes only global g, so caller's y - x == 1 survives finalize_call; cvalue alone leaves it Unknown.",
+      "expect": {
+        "native": [{"line": 20, "status": ["Valid"]}],
+        "verified": [{"line": 20, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "ctl-eval-ne",
+      "issue": 9,
+      "role": "control",
+      "file": "ctl_eval_ne.c",
+      "args": [],
+      "truth": "y = x + 1 implies x != y (ne == 1); native octagon leaves ne == 1 Unknown (bug_octagon_eval_ne_missing), while verified-octagon proves it Valid.",
+      "expect": {
+        "native": [{"line": 13, "status": ["Unknown"]}],
+        "verified": [{"line": 13, "status": ["Valid"]}]
+      }
+    }
+  ]
+}

@@ -51,9 +51,19 @@ let jconfigure (console : #Tactical.feedback) jtactic goal =
   | None -> None
   | Some(tactical,selection) ->
     console#set_title "%s" tactical#title ;
+    let goal_lemma =
+      match Wpo.get_property goal with
+      | Property.IPLemma { Property.il_name; _ } -> Some il_name
+      | _ -> None
+    in
+    let prev_lemma = !TacLemma.current_goal_lemma in
+    TacLemma.current_goal_lemma := goal_lemma ;
     let verdict =
-      try Lang.local ~pool:console#pool (tactical#select console) selection
-      with Not_found | Exit -> Not_applicable
+      Fun.protect
+        ~finally:(fun () -> TacLemma.current_goal_lemma := prev_lemma)
+        (fun () ->
+           try Lang.local ~pool:console#pool (tactical#select console) selection
+           with Not_found | Exit -> Not_applicable)
     in
     begin
       match verdict with

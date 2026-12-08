@@ -129,6 +129,9 @@ struct
     exception Result_is_top
 
     let add_binding ~exact mem (loc: Locations.t) v =
+      (* Verified drop-in (Model_core, issue #14): strong updates require a
+         single target location (matching Model_core_rocq.api_m_add_binding). *)
+      let exact = exact && Locations.cardinal_zero_or_one loc in
       let had_non_bottom = ref false in
       let result = ref mem in
       let aux origin b offsets =
@@ -468,6 +471,10 @@ struct
     let paste_offsetmap ~from ~dst_addr ~size ~exact m =
       let loc_dst = Locations.make dst_addr (`Value size) in
       assert (Z.leq Z.zero size);
+      (* Verified drop-in (Model_core, issue #17): pasting 0 bits into a
+         reachable state leaves it unchanged even for garbled destinations
+         (matching Model_core_rocq.api_m_paste_offsetmap). *)
+      if Z.is_zero size then true, m else
       let exact = exact && Locations.cardinal_zero_or_one loc_dst in
       (* TODO: do we want to alter exact here? *)
       let had_non_bottom = ref false in
@@ -700,10 +707,18 @@ struct
           with NarrowReturnsBottom -> Bottom
   end
 
-  let merge ~into t = match into, t with
-    | Bottom, _ | _, Bottom
-    | Top, _ | _, Top -> t
+  let merge ~into t =
+    (* Verified drop-in (Model_core, issue #16): delegate Top/Bottom merge
+       semantics to Model_core_rocq.api_m_merge so merge ~into:Top preserves Top. *)
+    match into, t with
     | Map into, Map m -> Map (M.merge into m)
+    | _ ->
+      let module MC = Frama_c_verified_cores.Model_core_rocq in
+      let to_mc = function Bottom -> MC.MBottom | Top -> MC.MTop | Map _ -> MC.MMap [] in
+      (match MC.api_m_merge (to_mc into) (to_mc t) with
+       | MC.MBottom -> Bottom
+       | MC.MTop -> Top
+       | MC.MMap _ -> t)
 
   let pretty_diff fmt m1 m2 =
     match m1, m2 with

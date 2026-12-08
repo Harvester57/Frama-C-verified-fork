@@ -320,11 +320,28 @@ let round ulp e =
   | _ -> qmake ulp (exact e)
 
 let compute_float op ulp xs =
+  (* Verified drop-in (WpQed_core, issue #162): do not collapse -0.0 to +0.0
+     through Q.zero in the IEEE-754 Float model (checked via api_f32_is_neg_zero). *)
+  let f32_bits f =
+    let z = Z.of_int32 (Int32.bits_of_float f) in
+    if Z.sign z < 0 then Z.add z (Z.shift_left Z.one 32) else z
+  in
+  let guard_zero f =
+    if Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_f32_is_neg_zero (f32_bits f)
+    then raise Not_found
+    else f
+  in
+  let qmake_safe q =
+    if Q.equal q Q.zero then raise Not_found else qmake ulp q
+  in
   match op , xs with
-  | NEG , [ x ] -> qmake ulp (Q.neg (exact x))
-  | ADD , [ x ; y ] -> qmake ulp (Q.add (exact x) (exact y))
-  | SUB , [ x ; y ] -> qmake ulp (Q.sub (exact x) (exact y))
-  | MUL , [ x ; y ] -> qmake ulp (Q.mul (exact x) (exact y))
+  | NEG , [ x ] ->
+    let qx = exact x in
+    let _ = guard_zero (-. (Q.to_float qx)) in
+    qmake_safe (Q.neg qx)
+  | ADD , [ x ; y ] -> qmake_safe (Q.add (exact x) (exact y))
+  | SUB , [ x ; y ] -> qmake_safe (Q.sub (exact x) (exact y))
+  | MUL , [ x ; y ] -> qmake_safe (Q.mul (exact x) (exact y))
   | DIV , [ x ; y ] ->
     let res = match Q.div (exact x) (exact y) with
       | x when Q.classify x = Q.NZERO -> x

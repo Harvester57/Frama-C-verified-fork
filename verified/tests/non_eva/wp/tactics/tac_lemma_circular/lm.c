@@ -1,0 +1,1 @@
+/*@ lemma lm: \forall integer x; x > 0; */

@@ -1,0 +1,379 @@
+{
+  "domain": "taint",
+  "native_domain": "taint",
+  "verified_domain": "verified-taint",
+  "cases": [
+    {
+      "id": "33-rec-unscope",
+      "issue": 33,
+      "role": "defect",
+      "file": "33_rec_unscope.c",
+      "args": ["-eva-unroll-recursive-calls", "2"],
+      "truth": "rec(1) copies its own local loc, which holds secret, into out after the recursive call, so out == secret and out is tainted.",
+      "expect": {
+        "native": [{"line": 35, "status": ["Valid"]}],
+        "verified": [{"line": 35, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "33-rec-unscope-control",
+      "issue": 33,
+      "role": "control",
+      "file": "33_rec_unscope.c",
+      "args": ["-eva-unroll-recursive-calls", "2"],
+      "truth": "depth_seen only receives values of n (1 and 0), which do not depend on secret, so depth_seen is untainted.",
+      "expect": {
+        "native": [{"line": 36, "status": ["Valid"]}],
+        "verified": [{"line": 36, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "33-rec-addr-taken",
+      "issue": 33,
+      "role": "defect",
+      "file": "33_rec_addr_taken.c",
+      "args": ["-eva-unroll-recursive-calls", "3"],
+      "truth": "The deepest frame of rec_leak stores secret2 into its caller's local through a pointer and every frame copies it back, so out2 == secret2 and out2 is tainted.",
+      "expect": {
+        "native": [{"line": 43, "status": ["Valid"]}],
+        "verified": [{"line": 43, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "33-rec-addr-taken-control",
+      "issue": 33,
+      "role": "control",
+      "file": "33_rec_addr_taken.c",
+      "args": ["-eva-unroll-recursive-calls", "3"],
+      "truth": "rec_addr only stores values of n into its locals and into out, so out does not depend on secret2 and is untainted.",
+      "expect": {
+        "native": [{"line": 44, "status": ["Valid"]}],
+        "verified": [{"line": 44, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "33-rec-args-swap",
+      "issue": 33,
+      "role": "defect",
+      "file": "33_rec_args.c",
+      "args": ["-eva-unroll-recursive-calls", "3"],
+      "truth": "swap(1, secret, 0) calls swap(0, 0, secret), whose b is secret, so out2 == secret and out2 is tainted.",
+      "expect": {
+        "native": [{"line": 45, "status": ["Valid"]}],
+        "verified": [{"line": 45, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "33-rec-args-swap-expr",
+      "issue": 33,
+      "role": "defect",
+      "file": "33_rec_args.c",
+      "args": ["-eva-unroll-recursive-calls", "3"],
+      "truth": "swap_expr(1, secret, 0) calls swap_expr(0, 0 + 0, secret + 0), whose b is secret, so out3 == secret and out3 is tainted.",
+      "expect": {
+        "native": [{"line": 46, "status": ["Valid"]}],
+        "verified": [{"line": 46, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "33-rec-args-pass",
+      "issue": 33,
+      "role": "control",
+      "file": "33_rec_args.c",
+      "args": ["-eva-unroll-recursive-calls", "3"],
+      "truth": "pass(1, secret) passes s unchanged to pass(0, s), which stores it into out1, so out1 == secret and out1 is tainted.",
+      "expect": {
+        "native": [{"line": 44, "status": ["Unknown"]}],
+        "verified": [{"line": 44, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "33-rec-args-control",
+      "issue": 33,
+      "role": "control",
+      "file": "33_rec_args.c",
+      "args": ["-eva-unroll-recursive-calls", "3"],
+      "truth": "depth only receives values of n, which do not depend on secret, so depth is untainted.",
+      "expect": {
+        "native": [{"line": 47, "status": ["Valid"]}],
+        "verified": [{"line": 47, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "34-memexec-acsl",
+      "issue": 34,
+      "role": "defect",
+      "file": "34_memexec_acsl.c",
+      "args": [],
+      "truth": "Each call to f executes the ACSL annotation taint g, so g is tainted after the second call.",
+      "expect": {
+        "native": [{"line": 32, "status": ["Valid"]}],
+        "verified": [{"line": 32, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "34-memexec-acsl-first-call",
+      "issue": 34,
+      "role": "control",
+      "file": "34_memexec_acsl.c",
+      "args": [],
+      "truth": "The first call to f (a cache miss) executes taint g, so g is tainted after it.",
+      "expect": {
+        "native": [{"line": 28, "status": ["Unknown"]}],
+        "verified": [{"line": 28, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "34-memexec-acsl-no-memexec",
+      "issue": 34,
+      "role": "control",
+      "file": "34_memexec_acsl.c",
+      "args": ["-eva-no-memexec"],
+      "truth": "Without the Mem_exec cache the second call is analysed again and g is tainted after it.",
+      "expect": {
+        "native": [{"line": 32, "status": ["Unknown"]}],
+        "verified": [{"line": 32, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "34-memexec-acsl-control",
+      "issue": 34,
+      "role": "control",
+      "file": "34_memexec_acsl.c",
+      "args": [],
+      "truth": "f only stores the constant 1 into x outside any tainted test, so x is untainted.",
+      "expect": {
+        "native": [{"line": 33, "status": ["Valid"]}],
+        "verified": [{"line": 33, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "43-is-included",
+      "issue": 43,
+      "role": "defect",
+      "file": "43_is_included.c",
+      "args": [],
+      "truth": "Whether the loop runs another iteration and executes out = 1 depends on secret, so out depends on secret and is tainted.",
+      "expect": {
+        "native": [{"line": 34, "status": ["Valid"]}],
+        "verified": [{"line": 34, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "43-is-included-control",
+      "issue": 43,
+      "role": "control",
+      "file": "43_is_included.c",
+      "args": [],
+      "truth": "after is assigned a constant after the loop, at a statement that postdominates the tainted test, so after is untainted.",
+      "expect": {
+        "native": [{"line": 35, "status": ["Valid"]}],
+        "verified": [{"line": 35, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "44-fnptr-call",
+      "issue": 44,
+      "role": "defect",
+      "file": "44_fnptr_call.c",
+      "args": [],
+      "truth": "fp is f1 or f2 depending on secret, so fp() stores 1 or 2 into out depending on secret and out is tainted.",
+      "expect": {
+        "native": [{"line": 30, "status": ["Valid"]}],
+        "verified": [{"line": 30, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "44-fnptr-call-control",
+      "issue": 44,
+      "role": "control",
+      "file": "44_fnptr_call.c",
+      "args": [],
+      "truth": "gp always points to f3, which stores the constant 3 into out2, so out2 is untainted.",
+      "expect": {
+        "native": [{"line": 31, "status": ["Valid"]}],
+        "verified": [{"line": 31, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "45-logic-assign-ctrl",
+      "issue": 45,
+      "role": "defect",
+      "file": "45_logic_assign_ctrl.c",
+      "args": [],
+      "truth": "out is modified by spec_fn only when secret != 0, so out depends on secret and is tainted.",
+      "expect": {
+        "native": [{"line": 32, "status": ["Valid"]}],
+        "verified": [{"line": 32, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "45-logic-assign-ctrl-control",
+      "issue": 45,
+      "role": "control",
+      "file": "45_logic_assign_ctrl.c",
+      "args": [],
+      "truth": "spec_clean is called unconditionally and out2 depends only on clean, which is the constant 1, so out2 is untainted.",
+      "expect": {
+        "native": [{"line": 33, "status": ["Valid"]}],
+        "verified": [{"line": 33, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "45-logic-assign-lhs",
+      "issue": 45,
+      "role": "defect",
+      "file": "45_logic_assign_lhs.c",
+      "args": [],
+      "truth": "spec_arr(idx) may change a[idx] and idx is 1 or 2 depending on secret, so whether a[1] changes depends on secret and a[1] is tainted.",
+      "expect": {
+        "native": [{"line": 30, "status": ["Valid"]}],
+        "verified": [{"line": 30, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "45-logic-assign-lhs-control",
+      "issue": 45,
+      "role": "control",
+      "file": "45_logic_assign_lhs.c",
+      "args": [],
+      "truth": "spec_b(2) changes b[2] with a constant index and no dependency, so b[2] is untainted.",
+      "expect": {
+        "native": [{"line": 31, "status": ["Valid"]}],
+        "verified": [{"line": 31, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "46-logic-assign-indirect",
+      "issue": 46,
+      "role": "defect",
+      "file": "46_logic_assign_indirect.c",
+      "args": [],
+      "truth": "mid depends on secret through control flow only and spec_copy may copy mid into out, so out is indirectly tainted.",
+      "expect": {
+        "native": [{"line": 24, "status": ["Valid"]}],
+        "verified": [{"line": 24, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "46-logic-assign-indirect-control",
+      "issue": 46,
+      "role": "control",
+      "file": "46_logic_assign_indirect.c",
+      "args": [],
+      "truth": "No data flows from secret to mid or out, so out is not directly tainted (native over-approximates this as Unknown; the verified domain proves it).",
+      "expect": {
+        "native": [{"line": 25, "status": ["Unknown"]}],
+        "verified": [{"line": 25, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "47-auto-taint-fgets",
+      "issue": 47,
+      "role": "defect",
+      "file": "47_auto_taint_fgets.c",
+      "args": ["-eva-taint-auto"],
+      "truth": "fgets may write user input into buf[0..15], so c1 = buf[1] depends on the input and is auto-tainted.",
+      "expect": {
+        "native": [{"line": 22, "status": ["Valid"]}],
+        "verified": [{"line": 22, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "47-auto-taint-fgets-c0",
+      "issue": 47,
+      "role": "control",
+      "file": "47_auto_taint_fgets.c",
+      "args": ["-eva-taint-auto"],
+      "truth": "c0 = buf[0] depends on the input read by fgets, so c0 is auto-tainted.",
+      "expect": {
+        "native": [{"line": 21, "status": ["Unknown"]}],
+        "verified": [{"line": 21, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "47-auto-taint-fgets-other",
+      "issue": 47,
+      "role": "control",
+      "file": "47_auto_taint_fgets.c",
+      "args": ["-eva-taint-auto"],
+      "truth": "other is never written by fgets, so o0 = other[0] is not auto-tainted.",
+      "expect": {
+        "native": [{"line": 23, "status": ["Valid"]}],
+        "verified": [{"line": 23, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "47-auto-taint-scanf",
+      "issue": 47,
+      "role": "defect",
+      "file": "47_auto_taint_scanf.c",
+      "args": ["-eva-taint-auto"],
+      "truth": "scanf may write user input into s[0..7] through %7s, so s3 = s[3] depends on the input and is auto-tainted.",
+      "expect": {
+        "native": [{"line": 20, "status": ["Valid"]}],
+        "verified": [{"line": 20, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "47-auto-taint-scanf-x",
+      "issue": 47,
+      "role": "control",
+      "file": "47_auto_taint_scanf.c",
+      "args": ["-eva-taint-auto"],
+      "truth": "scanf may write user input into x through %d, so x is auto-tainted.",
+      "expect": {
+        "native": [{"line": 21, "status": ["Unknown"]}],
+        "verified": [{"line": 21, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "47-auto-taint-scanf-z",
+      "issue": 47,
+      "role": "control",
+      "file": "47_auto_taint_scanf.c",
+      "args": ["-eva-taint-auto"],
+      "truth": "z is never written by scanf, so z is not auto-tainted.",
+      "expect": {
+        "native": [{"line": 22, "status": ["Valid"]}],
+        "verified": [{"line": 22, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "48-slevel-one-sided",
+      "issue": 48,
+      "role": "defect",
+      "file": "48_slevel_one_sided.c",
+      "args": ["-eva-slevel", "2"],
+      "truth": "x is 42 when secret == 0 and 0 otherwise, so x depends on secret and is tainted.",
+      "expect": {
+        "native": [{"line": 27, "status": ["Valid"]}],
+        "verified": [{"line": 27, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "48-slevel-one-sided-y",
+      "issue": 48,
+      "role": "control",
+      "file": "48_slevel_one_sided.c",
+      "args": ["-eva-slevel", "2"],
+      "truth": "y is 42 when secret != 0 and 0 otherwise, so y is tainted.",
+      "expect": {
+        "native": [{"line": 28, "status": ["Unknown"]}],
+        "verified": [{"line": 28, "status": ["Unknown"]}]
+      }
+    },
+    {
+      "id": "48-slevel-one-sided-no-slevel",
+      "issue": 48,
+      "role": "control",
+      "file": "48_slevel_one_sided.c",
+      "args": [],
+      "truth": "Without trace partitioning the two branches are joined before *p = 42, and x is reported tainted.",
+      "expect": {
+        "native": [{"line": 27, "status": ["Unknown"]}],
+        "verified": [{"line": 27, "status": ["Unknown"]}]
+      }
+    }
+  ]
+}

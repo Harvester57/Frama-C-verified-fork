@@ -38,7 +38,7 @@
   (public_name frama-c.fclib)
   (foreign_stubs (language c) (names c_bindings floating_point))
   (flags :standard -w -9)
-  (libraries dynlink ocamlgraph str yojson zarith zip frama-c.fc_internal_z)
+  (libraries (re_export frama-c.verified_non_eva_cores) dynlink ocamlgraph str yojson zarith zip frama-c.fc_internal_z)
   (instrumentation (backend landmarks))
   (instrumentation (backend bisect_ppx))
   (inline_tests)

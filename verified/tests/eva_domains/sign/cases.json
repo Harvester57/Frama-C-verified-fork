@@ -1,0 +1,43 @@
+{
+  "domain": "sign",
+  "native_domain": "sign",
+  "verified_domain": "verified-sign",
+  "cases": [
+    {
+      "id": "ctl-sign-calls",
+      "issue": null,
+      "role": "control",
+      "file": "ctl_sign_calls.c",
+      "args": [],
+      "truth": "p is -12 then 12 and s is 285 in the only execution.",
+      "expect": {
+        "native": [{"line": 14, "status": ["Valid"]}, {"line": 15, "status": ["Valid"]}, {"line": 17, "status": ["Valid"]}],
+        "verified": [{"line": 14, "status": ["Valid"]}, {"line": 15, "status": ["Valid"]}, {"line": 17, "status": ["Valid"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "ctl-sign-recursion",
+      "issue": null,
+      "role": "control",
+      "file": "ctl_sign_recursion.c",
+      "args": ["-eva-unroll-recursive-calls", "6"],
+      "truth": "fact(5) = 120 and every frame's k is positive.",
+      "expect": {
+        "native": [{"line": 10, "status": ["Valid"]}, {"line": 17, "status": ["Valid"]}],
+        "verified": [{"line": 10, "status": ["Valid"]}, {"line": 17, "status": ["Valid"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "ctl-sign-rec-addr",
+      "issue": null,
+      "role": "control",
+      "file": "ctl_sign_rec_addr.c",
+      "args": ["-eva-unroll-recursive-calls", "8"],
+      "truth": "depth(4) returns 5, depth(3) returns 4, every x is positive.",
+      "expect": {
+        "native": [{"line": 13, "status": ["Valid"]}, {"line": 21, "status": ["Valid"]}],
+        "verified": [{"line": 13, "status": ["Valid"]}, {"line": 21, "status": ["Valid"]}, {"crash": false}]
+      }
+    }
+  ]
+}

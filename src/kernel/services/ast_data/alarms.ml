@@ -589,9 +589,10 @@ let create_predicate ?(loc=Kernel.gen_loc) alarm =
          | Upper_bound -> Rle, t, tn)
 
     | Float_to_int(e, n, bound) ->
-      (* n < e or e < n according to bound *)
+      (* Verified drop-in (Rte_core, issue #194): bound the rounded IEEE-754
+         float expression rather than exact real arithmetic (C99 6.3.1.4p1). *)
       let loc = best_loc ~loc e.eloc in
-      let te = overflowed_expr_to_term ~loc e in
+      let te = Logic_utils.expr_to_term e in
       let t = Logic_const.tlogic_coerce ~loc te Lreal in
       let n =
         (match bound with

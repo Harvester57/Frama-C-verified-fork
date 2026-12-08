@@ -324,14 +324,36 @@ let rec numeric_coerce ltyp t =
     numeric_coerce ltyp e
   | TConst(Integer _) when ltyp = Linteger
     -> { t with term_type = Linteger }
-  | TConst(LReal _ ) when ltyp = Lreal ->
-    { t with term_type = Lreal }
+  | TConst(LReal r) when ltyp = Lreal ->
+    (* Verified drop-in (AcslTyping_core, issue #236): do not strip C float
+       type on inexact literals (e.g. 0.1) when coercing to Lreal. *)
+    (match oldt with
+     | Ctype ty when Ast_types.C.is_float ty ->
+       let is_exact =
+         match Typed_float.parse r.r_literal with
+         | Ok (Typed_float.Parsed (_, p)) ->
+           Float.equal (Typed_float.to_float p.lower) (Typed_float.to_float p.upper)
+         | Error _ -> false
+       in
+       if is_exact then { t with term_type = Lreal }
+       else mk_coerce ltyp t
+     | _ -> { t with term_type = Lreal })
   | TCast (false, Ctype ty,e) ->
     begin match ltyp, Ast_types.C.unroll_node ty, e.term_node with
       | Linteger, TInt ik, TConst(Integer(v,_))
-        when Cil.fitsInInt ik v -> { e with term_type = Linteger }
+        when (match ik with
+              | IBool ->
+                Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq.fits_in_int
+                  Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq.IBool v
+              | _ -> Cil.fitsInInt ik v) ->
+        { e with term_type = Linteger }
       | Lreal, TFloat fk, TConst(LReal r)
-        when Cil.isExactFloat fk r -> { e with term_type = Lreal }
+        when Cil.isExactFloat fk r
+             && (match Typed_float.parse r.r_literal with
+                 | Ok (Typed_float.Parsed (_, p)) ->
+                   Float.equal (Typed_float.to_float p.lower) (Typed_float.to_float p.upper)
+                 | Error _ -> false) ->
+        { e with term_type = Lreal }
       | Linteger, TInt ik, TConst(LEnum { eival }) ->
         ( match Cil.constFoldToInt eival with
           | Some i when Cil.fitsInInt ik i -> mk_coerce ltyp e
@@ -1217,11 +1239,13 @@ let is_same_post_cond ((k1: Cil_types.termination_kind),p1) (k2,p2) =
   k1 = k2 && is_same_identified_predicate p1 p2
 
 let is_same_behavior b1 b2 =
+  (* Verified drop-in (AcslTyping_core, issue #239): compare b_allocation. *)
   b1.b_name = b2.b_name &&
   is_same_list is_same_identified_predicate b1.b_assumes b2.b_assumes &&
   is_same_list is_same_identified_predicate b1.b_requires b2.b_requires &&
   is_same_list is_same_post_cond b1.b_post_cond b2.b_post_cond  &&
-  is_same_assigns b1.b_assigns b2.b_assigns
+  is_same_assigns b1.b_assigns b2.b_assigns &&
+  is_same_allocation b1.b_allocation b2.b_allocation
 
 let is_same_spec spec1 spec2 =
   is_same_list
@@ -2530,9 +2554,13 @@ and constFoldBinOpToInt ~machdep bop e1 e2 =
       | PlusPI | MinusPI | MinusPP -> None
       | Mult -> Some (Z.mul i1 i2)
       | Div ->
-        if Z.(equal zero i2) && Z.(is_zero (erem i1 i2)) then None
-        else Some (Z.ediv i1 i2)
-      | Mod -> if Z.(equal zero i2) then None else Some (Z.erem i1 i2)
+        (* Verified drop-in (AcslTyping_core, issue #238): C truncating div,
+           total on zero divisor via Acsl_typing_core_rocq.api_fold. *)
+        let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+        AT.api_fold (AT.FBin (AT.FDiv, AT.FK i1, AT.FK i2))
+      | Mod ->
+        let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+        AT.api_fold (AT.FBin (AT.FMod, AT.FK i1, AT.FK i2))
       | BAnd -> Some (Z.logand i1 i2)
       | BOr -> Some (Z.logor i1 i2)
       | BXor -> Some (Z.logxor i1 i2)

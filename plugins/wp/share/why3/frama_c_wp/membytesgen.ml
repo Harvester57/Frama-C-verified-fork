@@ -499,7 +499,8 @@ let membytes_preamble fmt () =
     (mtgt: map int (block 'a)) (ptgt: addr)
     (msrc: map int (block 'a)) (psrc: addr) (size: int)
     : map int (block 'a) =
-    set mtgt ptgt.base (bwrite_seq (get mtgt ptgt.base) ptgt.offset (to_seq msrc[psrc.base] psrc.offset size))
+    (* Verified drop-in (WpRegionWhy3_core, issue #282): end index is psrc.offset + size. *)
+    set mtgt ptgt.base (bwrite_seq (get mtgt ptgt.base) ptgt.offset (to_seq msrc[psrc.base] psrc.offset (psrc.offset + size)))
 
   predicate eqmem (m1 m2: map int (block 'a)) (a: addr) (size: int) =
     beq_blocks (get m1 a.base) (get m2 a.base) (a.offset) size
@@ -562,7 +563,7 @@ let membytes_read_copy_sep fmt rt =
   fprintf fmt "%t ->@,  %t@," guard eq ;
   fprintf fmt "@[<v 2>by@," ;
   fprintf fmt "let ob = mw[aw.base] in@," ;
-  fprintf fmt "let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in@," ;
+  fprintf fmt "let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in@," ;
   fprintf fmt "aw.base = ar.base -> " ;
   fprintf fmt "VB.bread_uint%d nb ar.offset = VB.bread_uint%d ob ar.offset@]@,"
     (snd rt) (snd rt) ;
@@ -613,7 +614,7 @@ let membytes_read_copy_init_sep fmt rsize =
   fprintf fmt "%t ->@,  %t@," guard eq ;
   fprintf fmt "@[<v 2>by@," ;
   fprintf fmt "let ob = mw[aw.base] in@," ;
-  fprintf fmt "let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in@," ;
+  fprintf fmt "let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in@," ;
   fprintf fmt "aw.base = ar.base -> " ;
   fprintf fmt "IB.bread_init%d nb ar.offset = IB.bread_init%d ob ar.offset@]@,"
     rsize rsize ;

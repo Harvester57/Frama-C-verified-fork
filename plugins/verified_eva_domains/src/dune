@@ -1,0 +1,29 @@
+; Built-in Frama-C plugin registering all 8 Rocq-verified Eva domains
+; (verified-sign, verified-equality, verified-taint, verified-symbolic-locs,
+; verified-octagon, verified-gauges, verified-bitwise, verified-multidim)
+; directly in Frama-C without requiring -load-module.
+
+(env
+ (_ (flags :standard -w -9-40-41-42-44-45-70)))
+
+(library
+ (name verified_eva_domains)
+ (optional)
+ (public_name frama-c-verified-eva.core)
+ (flags
+  -open Frama_c_kernel
+  -open Frama_c_verified_eva_cores
+  -open Frama_c_verified_engine_cores
+  :standard)
+ (libraries
+  frama-c.kernel
+  frama-c-eva.core
+  frama-c-verified-eva.cores
+  frama-c.verified_engine_cores
+  zarith))
+
+(plugin
+ (optional)
+ (name verified_eva_domains)
+ (libraries frama-c-verified-eva.core)
+ (site (frama-c plugins)))

@@ -1,0 +1,283 @@
+name: Upstream Frama-C Re-Assessment
+
+on:
+  schedule:
+    # Fast 6-hourly check of both origin/master and live upstream Frama-C master;
+    # the full build/assessment job runs automatically whenever new upstream
+    # commits appear (and runs unconditionally once a week on Mondays 00:00 UTC).
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Upstream source to re-assess against"
+        type: choice
+        default: "upstream-live"
+        options:
+          - "upstream-live"
+          - "origin-master"
+          - "custom-ref"
+      custom_ref:
+        description: "Custom branch, tag, or SHA on git.frama-c.com/pub/frama-c.git (used when target=custom-ref)"
+        type: string
+        default: "master"
+      run_ptests:
+        description: "Run the 11 upstream Eva/RTE/WP ptests suites on the trial-merged tree"
+        type: boolean
+        default: true
+      open_issue_on_failure:
+        description: "Open or update a tracking GitHub issue if trial merge, build, or assessment fails"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-reassess
+  cancel-in-progress: false
+
+jobs:
+  check-for-updates:
+    name: Detect Upstream / master Updates
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.detect.outputs.should_run }}
+      target_source: ${{ steps.detect.outputs.target_source }}
+      target_ref: ${{ steps.detect.outputs.target_ref }}
+      target_sha: ${{ steps.detect.outputs.target_sha }}
+      tree_changed: ${{ steps.detect.outputs.tree_changed }}
+    steps:
+      - name: Checkout verified-main with full history
+        uses: actions/checkout@v4
+        with:
+          ref: verified-main
+          fetch-depth: 0
+
+      - name: Check origin/master and live upstream Frama-C
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_CUSTOM_REF: ${{ inputs.custom_ref }}
+        run: |
+          set -euo pipefail
+          git fetch origin master
+          ORIGIN_SHA="$(git rev-parse origin/master)"
+          ORIGIN_BASE="$(git merge-base HEAD "${ORIGIN_SHA}")"
+          ORIGIN_BASE_TREE="$(git rev-parse "${ORIGIN_BASE}^{tree}")"
+          ORIGIN_TREE="$(git rev-parse "${ORIGIN_SHA}^{tree}")"
+
+          git remote add upstream https://git.frama-c.com/pub/frama-c.git || true
+
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ "${INPUT_TARGET}" = "origin-master" ]; then
+              SRC="origin/master"
+              REF="origin/master"
+              SHA="${ORIGIN_SHA}"
+              TREE="${ORIGIN_TREE}"
+            elif [ "${INPUT_TARGET}" = "custom-ref" ]; then
+              REF="${INPUT_CUSTOM_REF:-master}"
+              git fetch --depth=100 upstream "${REF}"
+              SRC="upstream/${REF}"
+              SHA="$(git rev-parse FETCH_HEAD)"
+              TREE="$(git rev-parse FETCH_HEAD^{tree})"
+            else
+              git fetch --depth=100 upstream master
+              SRC="upstream/master"
+              REF="master"
+              SHA="$(git rev-parse FETCH_HEAD)"
+              TREE="$(git rev-parse FETCH_HEAD^{tree})"
+            fi
+            TREE_CHANGED="false"
+            [ "${TREE}" != "${ORIGIN_BASE_TREE}" ] && TREE_CHANGED="true"
+            SHOULD_RUN="true"
+          else
+            git fetch --depth=100 upstream master
+            UP_SHA="$(git rev-parse FETCH_HEAD)"
+            UP_TREE="$(git rev-parse FETCH_HEAD^{tree})"
+
+            if [ "${ORIGIN_TREE}" != "${ORIGIN_BASE_TREE}" ] && [ "${ORIGIN_TREE}" != "${UP_TREE}" ]; then
+              SRC="origin/master"
+              REF="origin/master"
+              SHA="${ORIGIN_SHA}"
+              TREE="${ORIGIN_TREE}"
+            else
+              SRC="upstream/master"
+              REF="master"
+              SHA="${UP_SHA}"
+              TREE="${UP_TREE}"
+            fi
+
+            TREE_CHANGED="false"
+            [ "${TREE}" != "${ORIGIN_BASE_TREE}" ] && TREE_CHANGED="true"
+
+            DOW="$(date -u +%u)"
+            HOUR="$(date -u +%H)"
+            if [ "${TREE_CHANGED}" = "true" ] || { [ "${DOW}" = "1" ] && [ "${HOUR}" = "00" ]; }; then
+              SHOULD_RUN="true"
+            else
+              SHOULD_RUN="false"
+            fi
+          fi
+
+          echo "should_run=${SHOULD_RUN}" >> "$GITHUB_OUTPUT"
+          echo "target_source=${SRC}" >> "$GITHUB_OUTPUT"
+          echo "target_ref=${REF}" >> "$GITHUB_OUTPUT"
+          echo "target_sha=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "tree_changed=${TREE_CHANGED}" >> "$GITHUB_OUTPUT"
+          echo "[detect] source=${SRC} sha=${SHA:0:12} tree_changed=${TREE_CHANGED} should_run=${SHOULD_RUN}"
+
+  reassess-upstream:
+    name: Trial-Merge & Re-Assess Against Upstream Frama-C
+    needs: check-for-updates
+    if: needs.check-for-updates.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Checkout verified-main with full history
+        uses: actions/checkout@v4
+        with:
+          ref: verified-main
+          fetch-depth: 0
+
+      - name: Fetch target upstream commit
+        id: fetch
+        env:
+          TARGET_SOURCE: ${{ needs.check-for-updates.outputs.target_source }}
+          TARGET_REF: ${{ needs.check-for-updates.outputs.target_ref }}
+        run: |
+          git fetch origin master
+          if [ "${TARGET_SOURCE}" = "origin/master" ]; then
+            echo "git_ref=origin/master" >> "$GITHUB_OUTPUT"
+          else
+            git remote add upstream https://git.frama-c.com/pub/frama-c.git || true
+            git fetch --depth=100 upstream "${TARGET_REF}"
+            echo "git_ref=FETCH_HEAD" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trial-merge upstream into verified-main
+        id: merge
+        run: |
+          python3 verified/scripts/reassess_upstream.py prepare \
+            --target-ref "${{ steps.fetch.outputs.git_ref }}" \
+            --base-branch origin/master \
+            --out-json reassess_merge.json \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Install system dependencies and SMT solvers
+        if: steps.merge.outputs.merge_status != 'conflict'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf \
+            automake \
+            build-essential \
+            clang \
+            graphviz \
+            libgmp-dev \
+            libmpfr-dev \
+            pkg-config \
+            time \
+            z3 \
+            zlib1g-dev
+
+      - name: Set up OCaml 5.5 and opam cache
+        if: steps.merge.outputs.merge_status != 'conflict'
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: 5.5.x
+          opam-pin: false
+          dune-cache: true
+
+      - name: Install Frama-C opam dependencies
+        if: steps.merge.outputs.merge_status != 'conflict'
+        run: |
+          opam install -y alt-ergo.2.6.4 why3.1.8.2
+          opam install -y --deps-only --with-test .
+          opam exec -- why3 config detect
+
+      - name: Build and install trial-merged Frama-C
+        id: build
+        if: steps.merge.outputs.merge_status != 'conflict'
+        continue-on-error: true
+        run: |
+          opam exec -- dune build @install
+          opam exec -- dune install --release --prefix "$(opam var prefix)"
+          opam exec -- frama-c -version
+
+      - name: Run full verified assessment on trial-merged Frama-C
+        id: assess
+        if: steps.merge.outputs.merge_status != 'conflict' && steps.build.outcome == 'success'
+        continue-on-error: true
+        env:
+          RUN_PTESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_ptests }}
+        run: |
+          PTESTS_FLAG=""
+          if [ "${RUN_PTESTS}" = "true" ]; then
+            PTESTS_FLAG="--ptests"
+          fi
+          opam exec -- python3 verified/scripts/run_fork_assessment.py \
+            ${PTESTS_FLAG} \
+            --jobs "$(nproc)" \
+            --json-out reassess_assessment.json \
+            --md-out reassess_assessment.md
+
+      - name: Generate combined re-assessment report
+        id: report
+        if: always()
+        continue-on-error: true
+        run: |
+          BUILD_OK="false"
+          if [ "${{ steps.build.outcome }}" = "success" ]; then
+            BUILD_OK="true"
+          fi
+          python3 verified/scripts/reassess_upstream.py report \
+            --merge-json reassess_merge.json \
+            --assess-json reassess_assessment.json \
+            --build-ok "${BUILD_OK}" \
+            --md-out reassess_report.md \
+            --json-out reassess_report.json
+          if [ -f reassess_report.md ]; then
+            cat reassess_report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload re-assessment artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-reassess-report
+          if-no-files-found: ignore
+          path: |
+            reassess_merge.json
+            reassess_assessment.json
+            reassess_report.json
+            reassess_report.md
+
+      - name: Create or update tracking issue on failure
+        if: >-
+          always() &&
+          steps.report.outcome != 'success' &&
+          (github.event_name != 'workflow_dispatch' || inputs.open_issue_on_failure)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITLE="Upstream Frama-C re-assessment: action needed"
+          LABEL="upstream-reassess"
+          gh label create "${LABEL}" --color "d93f0b" --description "Automated upstream Frama-C compatibility re-assessment" --force || true
+          BODY="$(cat reassess_report.md)
+
+          Workflow run: ${RUN_URL}"
+          EXISTING="$(gh issue list --state open --label "${LABEL}" --search "${TITLE} in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "${EXISTING}" ]; then
+            gh issue comment "${EXISTING}" --body "${BODY}"
+          else
+            gh issue create --title "${TITLE}" --label "${LABEL}" --body "${BODY}"
+          fi
+
+      - name: Enforce re-assessment verdict
+        if: steps.report.outcome != 'success'
+        run: |
+          echo "Upstream Frama-C re-assessment failed; see summary and artifacts above."
+          exit 1

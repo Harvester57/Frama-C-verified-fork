@@ -356,7 +356,28 @@ let offset_for_validity ~bitfield access base =
     if bitfield
     then Ival.inject_range (Some min) (Some max)
     else
-      Ival.inject_interval ~min:(Some min) ~max:(Some max) ~rem:0z ~modu:8z
+      (* Verified drop-in (Model_core, api_offset_for_validity): avoid
+         Int_val.ml:77 Assert_failure when [min..max] contains no byte-aligned
+         offset (e.g. Known(1, 6)). *)
+      let module MC = Frama_c_verified_cores.Model_core_rocq in
+      let ak, sz =
+        match access with
+        | Read sz -> MC.AKRead, sz
+        | Write sz -> MC.AKWrite, sz
+        | Object_pointer -> MC.AKObjectPointer, Z.zero
+        | Any_pointer -> MC.AKAnyPointer, Z.zero
+      in
+      let v_mc =
+        match validity base with
+        | Known (a, b) -> MC.VKnown (a, b)
+        | Unknown (a, k, b) ->
+          MC.VUnknown (a, (match k with None -> Z.minus_one | Some m -> m), b)
+        | _ -> MC.VKnown (min, max)
+      in
+      (match MC.api_offset_for_validity false ak sz v_mc with
+       | MC.IBot -> Ival.bottom
+       | MC.IRange (mn, mx, r, m) ->
+         Ival.inject_interval ~min:mn ~max:mx ~rem:r ~modu:m)
   | Variable variable_v ->
     let maxv = last_valid_offset base variable_v.max_alloc access in
     Ival.inject_range (Some 0z) (Some maxv)

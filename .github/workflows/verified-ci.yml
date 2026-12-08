@@ -1,0 +1,105 @@
+name: Verified Fork CI
+
+on:
+  push:
+    branches:
+      - verified-main
+  pull_request:
+    branches:
+      - verified-main
+  workflow_dispatch:
+    inputs:
+      run_ptests:
+        description: "Run the 11 upstream Eva/RTE/WP ptests suites"
+        type: boolean
+        default: true
+
+concurrency:
+  group: verified-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  manifest-and-hygiene:
+    name: Manifest & Extraction Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+
+      - name: Audit VERIFIED_MANIFEST.json and extracted OCaml hygiene
+        run: python3 verified/scripts/audit_manifest.py
+
+  build-and-assess:
+    name: Build & Verified Assessment
+    needs: manifest-and-hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies and SMT solvers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf \
+            automake \
+            build-essential \
+            clang \
+            graphviz \
+            libgmp-dev \
+            libmpfr-dev \
+            pkg-config \
+            time \
+            z3 \
+            zlib1g-dev
+
+      - name: Set up OCaml 5.5 and opam cache
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: 5.5.x
+          opam-pin: false
+          dune-cache: true
+
+      - name: Install Frama-C opam dependencies
+        run: |
+          opam install -y alt-ergo.2.6.4 why3.1.8.2
+          opam install -y --deps-only --with-test .
+          opam exec -- why3 config detect
+
+      - name: Build and install verified Frama-C
+        run: |
+          opam exec -- dune build @install
+          opam exec -- dune install --release --prefix "$(opam var prefix)"
+          opam exec -- frama-c -version
+
+      - name: Run full verified fork assessment
+        env:
+          RUN_PTESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_ptests }}
+        run: |
+          PTESTS_FLAG=""
+          if [ "${RUN_PTESTS}" = "true" ]; then
+            PTESTS_FLAG="--ptests"
+          fi
+          opam exec -- python3 verified/scripts/run_fork_assessment.py \
+            ${PTESTS_FLAG} \
+            --jobs "$(nproc)" \
+            --json-out verified_ci_report.json \
+            --md-out verified_ci_summary.md
+
+      - name: Publish assessment summary
+        if: always()
+        run: |
+          if [ -f verified_ci_summary.md ]; then
+            cat verified_ci_summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload assessment artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-ci-report
+          if-no-files-found: ignore
+          path: |
+            verified_ci_report.json
+            verified_ci_summary.md

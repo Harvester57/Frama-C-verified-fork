@@ -1,0 +1,4 @@
+[ { "header": "Compute", "tactic": "Wp.compute", "params": {},
+    "select": { "select": "inside-goal", "occur": 0,
+                "target": "(if c_0 then c_0 else b_0)", "pattern": "?$c$c$b" },
+    "children": {} } ]

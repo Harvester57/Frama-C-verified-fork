@@ -156,6 +156,16 @@ module Make
           else
             Base.Hptset.union input_bases output_bases
         in
+        (* Engine drop-in (#34): the bases whose taint ACSL annotations
+           wrote during the call are both cache-key and output bases. *)
+        let logic_written =
+          match Engine_taint_hooks.logic_written kf with
+          | Base.SetLattice.Top -> raise TooImprecise
+          | Base.SetLattice.Set s -> s
+        in
+        let input_bases =
+          Engine_taint_hooks.extend_bases input_bases logic_written
+        in
         let input_bases =
           expand_inputs_with_relations 2 kf input_bases input_state
         in
@@ -170,6 +180,9 @@ module Make
           if remove_sure_outputs
           then Base.Hptset.union input_bases output_bases
           else input_bases
+        in
+        let all_output_bases =
+          Engine_taint_hooks.extend_bases all_output_bases logic_written
         in
         (* Adds the fake varinfo used for the result of [kf] to the
            output_bases. *)
@@ -253,6 +266,8 @@ module Make
       None
     | Result_found (outputs, i) ->
       Statistics.(incr memexec_hits) kf;
+      (* Engine drop-in (#34): the reused call writes the same bases. *)
+      Engine_taint_hooks.record_logic_written (Engine_taint_hooks.logic_written kf);
       let call_result = outputs in
       Some (call_result, i)
 

@@ -6,6 +6,10 @@
 (*                                                                        *)
 (**************************************************************************)
 
+(* Native definitions shadowed by the verified drop-in at the end of this
+   file are kept for reference: silence the unused-value warning. *)
+[@@@warning "-32"]
+
 open Abstract_interp
 open Lattice_bounds
 open Bottom.Operators
@@ -1005,3 +1009,94 @@ let bitwise_signed_not v =
 let bitwise_unsigned_not ~size v =
   let size = Z.of_int size in
   cast_int_to_int ~size ~signed:false (bitwise_signed_not v)
+
+(* ------------------------------------------------------------------------ *)
+(* Verified drop-in (Frama-C-Verification, dropin-integration/kernel_patch). *)
+(* The exported Int_val operations below are computed by Cvalue_core        *)
+(* (cvalue-verified/rocq/extracted/cvalue_core_rocq.ml), dynamically        *)
+(* respecting Int_set.get_small_cardinal () (-eva-ilevel).                  *)
+(* Notably, forward_comp fixes int_val.ml:549 (intersects i2 i2 typo).      *)
+(* ------------------------------------------------------------------------ *)
+
+module CV = Frama_c_verified_cores.Cvalue_core_rocq
+
+let cv_sc () = Z.max Z.one (small_cardinal_Int ())
+
+let to_cv = function
+  | Set s -> CV.ISet (Int_set.to_list s)
+  | Itv i ->
+    let min, max, rem, modu = Int_interval.min_max_rem_modu i in
+    CV.ITop { CV.min; max; rem; modu }
+
+let of_cv_or_bottom = function
+  | CV.ISet [] -> `Bottom
+  | CV.ISet [ x ] -> `Value (inject_singleton x)
+  | CV.ISet l -> `Value (Set (Int_set.inject_list l))
+  | CV.ITop t ->
+    `Value (Itv (Int_interval.make ~min:t.CV.min ~max:t.CV.max
+                   ~rem:t.CV.rem ~modu:t.CV.modu))
+  | CV.IFloat32 _ | CV.IFloat64 _ -> `Value top
+
+let of_cv_val iv =
+  match of_cv_or_bottom iv with
+  | `Value v -> v
+  | `Bottom -> top
+
+let crel_of : Cil_types.relation -> CV.crel = function
+  | Cil_types.Rlt -> CV.CLt
+  | Cil_types.Rle -> CV.CLe
+  | Cil_types.Rgt -> CV.CGt
+  | Cil_types.Rge -> CV.CGe
+  | Cil_types.Req -> CV.CEq
+  | Cil_types.Rneq -> CV.CNe
+
+let ctruth_of = function
+  | CV.CTTrue -> True
+  | CV.CTFalse -> False
+  | CV.CTUnknown -> Unknown
+
+let is_included t1 t2 = CV.iv_is_included (to_cv t1) (to_cv t2)
+
+(* Delegate Itv/Itv and non-overflowing Set/Set joins to Cvalue_core;
+   keep native Set->Itv promotion so gcd congruence precision is preserved. *)
+let native_join = join
+let join t1 t2 =
+  match t1, t2 with
+  | Itv _, Itv _ ->
+    (match CV.iv_join (cv_sc ()) (to_cv t1) (to_cv t2) with
+     | Some v -> of_cv_val v
+     | None -> top)
+  | Set _, Set _ ->
+    (match CV.iv_join (cv_sc ()) (to_cv t1) (to_cv t2) with
+     | Some (CV.ISet _ as v) -> of_cv_val v
+     | _ -> native_join t1 t2)
+  | _ -> native_join t1 t2
+
+let narrow t1 t2 = of_cv_or_bottom (CV.iv_narrow (cv_sc ()) (to_cv t1) (to_cv t2))
+let meet = narrow
+
+let intersects t1 t2 =
+  not (CV.iv_is_bottom (CV.iv_narrow (cv_sc ()) (to_cv t1) (to_cv t2)))
+
+let forward_comp op i1 i2 =
+  ctruth_of (CV.iv_forward_comp_int (crel_of op) (to_cv i1) (to_cv i2))
+
+let backward_comp_left op l r =
+  match op with
+  | Cil_types.Rneq -> diff_if_one l r
+  | _ ->
+    of_cv_or_bottom
+      (CV.iv_backward_comp_int_left (cv_sc ()) (crel_of op) (to_cv l) (to_cv r))
+
+let cast_int_to_int ~size ~signed value =
+  let res =
+    of_cv_val (CV.iv_cast_int_to_int (cv_sc ()) size signed (to_cv value))
+  in
+  (* Preserve physical sharing expected by Cvalue.V.to_int (cvalue.ml:427). *)
+  if equal res value then value else res
+
+let bitwise_signed_not v =
+  of_cv_val (CV.iv_bitwise_not (cv_sc ()) Z.zero true (to_cv v))
+
+let bitwise_unsigned_not ~size v =
+  of_cv_val (CV.iv_bitwise_not (cv_sc ()) (Z.of_int size) false (to_cv v))

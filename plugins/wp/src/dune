@@ -35,6 +35,7 @@
   (public_name frama-c-wp.core)
   (flags (-open Frama_c_kernel :standard -w -9))
   (libraries
+    frama-c.verified_non_eva_cores
     frama-c.kernel
     frama-c-rtegen.core
     frama-c-server.core

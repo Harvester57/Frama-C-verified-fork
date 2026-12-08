@@ -237,4 +237,7 @@ sig
   val filter_map: (key -> state -> state option) -> t -> t
 
   val join_duplicate_keys: t -> t
+
+  (** Engine drop-in (#48): joins all the states of a flow into one. *)
+  val join_all: t -> t
 end

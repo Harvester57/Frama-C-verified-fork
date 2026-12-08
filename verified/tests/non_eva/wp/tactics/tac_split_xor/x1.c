@@ -1,0 +1,1 @@
+/*@ lemma x1: \forall integer x; (x > 1) != (x < 0); */

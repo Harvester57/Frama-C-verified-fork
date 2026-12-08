@@ -1227,3 +1227,150 @@ module Make (F: Float_sig.S) = struct
         i1, i2
 
 end
+
+(* ------------------------------------------------------------------------ *)
+(* Verified drop-in (Frama-C-Verification, dropin-integration/kernel_patch). *)
+(* Instance of [Make] on OCaml floats (the one used by [Fval]) whose         *)
+(* operations are computed, for the binary32 and binary64 precisions, by     *)
+(* Fval_core (fval-verified/) and, for pow/fmod/atan2/exp/log/log10/cos/sin/ *)
+(* acos/asin/atan in binary64, by BuiltinsFloat_core (builtins-float-        *)
+(* verified/), both extracted from Rocq + Flocq. The representation is the   *)
+(* same (an interval with a NaN flag, or NaN alone); the conversions are     *)
+(* constructor copies. Long double and real precisions, and the operations   *)
+(* not listed here (widen, forward_cast, floor/ceil/trunc/round, subdivide,  *)
+(* bit-pattern enumerations, cast_int_to_float), keep the native code.       *)
+(* ------------------------------------------------------------------------ *)
+
+module Fc_native = Make (Fc_float)
+
+module Fc_verified = struct
+  include Fc_native
+
+  module C = Frama_c_verified_cores.Fval_core_rocq
+  module B = Frama_c_verified_cores.Builtins_float_core_rocq
+
+  let to_c : Fc_native.t -> C.fval = function
+    | Fc_native.FRange.Itv (b, e, n) -> C.FItv (b, e, n)
+    | Fc_native.FRange.NaN -> C.FNaN
+  let of_c : C.fval -> Fc_native.t = function
+    | C.FItv (b, e, n) -> Fc_native.FRange.Itv (b, e, n)
+    | C.FNaN -> Fc_native.FRange.NaN
+  let of_c_bottom = function
+    | C.Bottom -> `Bottom
+    | C.Value v -> `Value (of_c v)
+  let to_b : Fc_native.t -> B.fval = function
+    | Fc_native.FRange.Itv (b, e, n) -> B.FItv (b, e, n)
+    | Fc_native.FRange.NaN -> B.FNaN
+  let of_b : B.fval -> Fc_native.t = function
+    | B.FItv (b, e, n) -> Fc_native.FRange.Itv (b, e, n)
+    | B.FNaN -> Fc_native.FRange.NaN
+
+  let prec_c : Float_sig.prec -> C.fprec option = function
+    | Float_sig.Single -> Some C.Single
+    | Float_sig.Double -> Some C.Double
+    | Float_sig.Long_Double | Float_sig.Real -> None
+
+  let truth_of = function
+    | C.True -> Abstract_interp.True
+    | C.False -> Abstract_interp.False
+    | C.Unknown -> Abstract_interp.Unknown
+
+  let rel_of : Cil_types.relation -> C.relation = function
+    | Cil_types.Rlt -> C.Lt
+    | Cil_types.Rle -> C.Le
+    | Cil_types.Rgt -> C.Gt
+    | Cil_types.Rge -> C.Ge
+    | Cil_types.Req -> C.Eq
+    | Cil_types.Rneq -> C.Ne
+
+  (* Lattice and predicates: precision independent. *)
+  let is_included a b = C.is_included (to_c a) (to_c b)
+  let join a b = of_c (C.join (to_c a) (to_c b))
+  let narrow a b = of_c_bottom (C.narrow (to_c a) (to_c b))
+  let contains_a_zero a = C.contains_a_zero (to_c a)
+  let contains_pos_zero a = C.contains_pos_zero (to_c a)
+  let contains_neg_zero a = C.contains_neg_zero (to_c a)
+  let contains_non_zero a = C.contains_non_zero (to_c a)
+  let contains_pos_infinity a = C.contains_pos_infinity (to_c a)
+  let contains_neg_infinity a = C.contains_neg_infinity (to_c a)
+  let contains_nan a = C.contains_nan (to_c a)
+  let is_negative a = truth_of (C.is_negative (to_c a))
+  let is_finite a = truth_of (C.is_finite (to_c a))
+  let is_infinite a = truth_of (C.is_infinite (to_c a))
+  let is_not_nan a = truth_of (C.is_not_nan (to_c a))
+  let neg a = of_c (C.neg (to_c a))
+  let forward_comp op a b = truth_of (C.forward_comp (rel_of op) (to_c a) (to_c b))
+
+  (* Precision-dependent operations: verified for binary32/binary64. *)
+  let with_prec prec ~native f =
+    match prec_c prec with Some p -> f p | None -> native ()
+
+  let abs prec a =
+    with_prec prec ~native:(fun () -> Fc_native.abs prec a)
+      (fun p -> of_c (C.abs p (to_c a)))
+  let binop native core prec a b =
+    with_prec prec ~native:(fun () -> native prec a b)
+      (fun p -> of_c (core p (to_c a) (to_c b)))
+  let add = binop Fc_native.add C.add
+  let sub = binop Fc_native.sub C.sub
+  let mul = binop Fc_native.mul C.mul
+  let div = binop Fc_native.div C.div
+  let sqrt prec a =
+    with_prec prec ~native:(fun () -> Fc_native.sqrt prec a)
+      (fun p -> of_c (C.sqrt p (to_c a)))
+
+  let backward_comp_left_true op prec a b =
+    with_prec prec ~native:(fun () -> Fc_native.backward_comp_left_true op prec a b)
+      (fun p -> of_c_bottom (C.backward_comp_left_true (rel_of op) p (to_c a) (to_c b)))
+  let backward_comp_left_false op prec a b =
+    with_prec prec ~native:(fun () -> Fc_native.backward_comp_left_false op prec a b)
+      (fun p -> of_c_bottom (C.backward_comp_left_false (rel_of op) p (to_c a) (to_c b)))
+  let backward_is_finite ~positive prec a =
+    with_prec prec ~native:(fun () -> Fc_native.backward_is_finite ~positive prec a)
+      (fun p -> of_c_bottom (C.backward_is_finite p positive (to_c a)))
+  let backward_is_infinite ~positive prec a =
+    with_prec prec ~native:(fun () -> Fc_native.backward_is_infinite ~positive prec a)
+      (fun p -> of_c_bottom (C.backward_is_infinite p positive (to_c a)))
+  let backward_is_nan ~positive a = of_c_bottom (C.backward_is_nan positive (to_c a))
+
+  let backward_add prec ~left ~right ~result =
+    with_prec prec ~native:(fun () -> Fc_native.backward_add prec ~left ~right ~result)
+      (fun p ->
+         match C.backward_add p (to_c left) (to_c right) (to_c result) with
+         | C.Bottom -> `Bottom
+         | C.Value (l, r) -> `Value (of_c l, of_c r))
+  let backward_sub prec ~left ~right ~result =
+    with_prec prec ~native:(fun () -> Fc_native.backward_sub prec ~left ~right ~result)
+      (fun p ->
+         match C.backward_sub p (to_c left) (to_c right) (to_c result) with
+         | C.Bottom -> `Bottom
+         | C.Value (l, r) -> `Value (of_c l, of_c r))
+
+  let backward_cast ~src ~dst a =
+    match prec_c src, prec_c dst with
+    | Some s, Some d -> of_c_bottom (C.backward_cast s d (to_c a))
+    | _ -> Fc_native.backward_cast ~src ~dst a
+
+  (* BuiltinsFloat_core: binary64 only. The C library function is an
+     argument of the verified transformer; the host libm (OCaml's Float
+     functions are the C ones) is passed, as in builtins-float-verified. *)
+  let double1 native core lib prec a =
+    match prec with
+    | Float_sig.Double -> of_b (core B.Double lib (to_b a))
+    | _ -> native prec a
+  let double2 native core lib prec a b =
+    match prec with
+    | Float_sig.Double -> of_b (core B.Double lib (to_b a) (to_b b))
+    | _ -> native prec a b
+  let exp = double1 Fc_native.exp B.api_exp Float.exp
+  let log = double1 Fc_native.log B.api_log Float.log
+  let log10 = double1 Fc_native.log10 B.api_log10 Float.log10
+  let cos = double1 Fc_native.cos B.api_cos Float.cos
+  let sin = double1 Fc_native.sin B.api_sin Float.sin
+  let acos = double1 Fc_native.acos B.api_acos Float.acos
+  let asin = double1 Fc_native.asin B.api_asin Float.asin
+  let atan = double1 Fc_native.atan B.api_atan Float.atan
+  let pow = double2 Fc_native.pow B.api_pow Float.pow
+  let fmod = double2 Fc_native.fmod B.api_fmod Float.rem
+  let atan2 = double2 Fc_native.atan2 B.api_atan2 Float.atan2
+end

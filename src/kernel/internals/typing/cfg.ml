@@ -544,23 +544,37 @@ let xform_switch_block ?(keepSwitch=false) b =
                result, we sort the order in which we handle the labels (but not the
                order in which we print out the statements, so fall-through still
                works as expected). *)
-            let compare_choices s1 s2 = match s1.labels, s2.labels with
-              | (Default(_) :: _), _ -> 1
-              | _, (Default(_) :: _) -> -1
-              | _, _ -> 0
+            (* Verified drop-in (CilTransform_core, issue #245): order statements
+               via Cil_transform_core_rocq.verified_order and dispatch Default
+               only after every Case label across all statements. *)
+            let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
+            let slabels_of st =
+              List.map (function
+                | Case (ce, _) ->
+                  (match Cil.constFoldToInt ce with
+                   | Some z -> CT.LCase z
+                   | None -> CT.LUser Z.zero)
+                | Default _ -> CT.LDefault
+                | Label _ -> CT.LUser Z.zero) st.labels
+            in
+            let order = CT.verified_order (List.map slabels_of sl) in
+            let sl_arr = Array.of_list sl in
+            let sl_ord = List.map (fun idx -> sl_arr.(idx)) order in
+            let default_target =
+              List.find_map (fun st ->
+                List.find_map (function Default dl -> Some (st, dl) | _ -> None) st.labels) sl_ord
             in
             let rec handle_choices sl =
               match sl with
                 [] ->
-                (* If there's no case that matches and no default,
-                   we just skip the entire switch (6.8.4.2.5)*)
-                Goto (ref break_stmt,l)
+                (match default_target with
+                 | Some (def_st, dl) -> Goto (ref def_st, dl)
+                 | None -> Goto (ref break_stmt, l))
               | stmt_hd :: stmt_tl ->
                 let rec handle_labels lab_list =
                   match lab_list with
                     [] -> handle_choices stmt_tl
                   | Case(ce,cl) :: lab_tl ->
-                    (* begin replacement: *)
                     let pred =
                       match ce.enode with
                         Const (CInt64 (z,_,_))
@@ -570,27 +584,17 @@ let xform_switch_block ?(keepSwitch=false) b =
                       | _ ->
                         Cil.new_exp ~loc:ce.eloc (BinOp(Eq,e,ce,Cil_const.intType))
                     in
-                    (* end replacement *)
                     let then_block =
                       Cil.mkBlock [ Cil.mkStmt (Goto(ref stmt_hd,cl)) ] in
                     let else_block =
                       Cil.mkBlock [ Cil.mkStmt (handle_labels lab_tl) ] in
                     If(pred,then_block,else_block,cl)
-                  | Default(dl) :: lab_tl ->
-                    (* ww: before this was 'if (1) goto label',
-                              but as Ben points out this might confuse
-                              someone down the line who doesn't have special
-                              handling for if(1) into thinking
-                              that there are two paths here.
-                              The simpler 'goto label' is what we want. *)
-                    Block(Cil.mkBlock [ Cil.mkStmt (Goto(ref stmt_hd,dl)) ;
-                                        Cil.mkStmt (handle_labels lab_tl) ])
+                  | Default _ :: lab_tl -> handle_labels lab_tl
                   | Label(_,_,_) :: lab_tl -> handle_labels lab_tl
                 in
                 handle_labels stmt_hd.labels
             in
-            let sl = List.sort compare_choices sl in
-            let ifblock = Cil.mkStmt (handle_choices sl) in
+            let ifblock = Cil.mkStmt (handle_choices sl_ord) in
             Stack.push (Stack.create()) breaks_stack;
             let switch_block =
               xform_switch_block

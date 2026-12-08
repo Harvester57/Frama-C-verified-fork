@@ -925,7 +925,17 @@ struct
   let rec cc_case_values ks vs sigma = function
     | [] -> List.rev ks , List.rev vs
     | e::es ->
-      match Ctypes.get_int64 e with
+      (* Verified drop-in (WpVc_core, issue #221): guard unsigned 64-bit switch
+         case values >= 2^63 via Wp_vc_core_rocq.to_int64 to prevent Z.Overflow. *)
+      let k_opt =
+        match Cil.constFoldToInt e with
+        | Some z ->
+          (match Frama_c_verified_non_eva_cores.Wp_vc_core_rocq.to_int64 z with
+           | Some _ -> Ctypes.get_int64 e
+           | None -> None)
+        | None -> Ctypes.get_int64 e
+      in
+      match k_opt with
       | Some k ->
         cc_case_values (k::ks) (F.e_int64 k::vs) sigma es
       | None ->

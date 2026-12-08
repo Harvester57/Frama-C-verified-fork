@@ -12,3 +12,9 @@
     Supports NaN and infinite values. *)
 module Make (Float: Float_sig.S) :
   Float_interval_sig.S with type float := Float.t
+
+(** Instance on OCaml floats whose operations are computed, for binary32
+    and binary64, by the extracted Rocq-verified Fval_core and
+    BuiltinsFloat_core (Frama-C-Verification drop-in). *)
+module Fc_verified :
+  Float_interval_sig.S with type float := Fc_float.t

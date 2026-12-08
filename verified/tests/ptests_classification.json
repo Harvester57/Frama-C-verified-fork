@@ -1,0 +1,126 @@
+{
+  "plugins/eva/tests/builtins/memchr.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/builtins/memset.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/builtins/strchr.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/builtins/strlen.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/builtins/strnlen2.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/builtins/wcslen.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/float/const.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/float/conv.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/float/div.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/secure_flow/loop3.0": {
+    "category": "precision",
+    "reason": "Taint_core #48 engine hook: trace partitioning merges states when closing a tainted control scope."
+  },
+  "plugins/eva/tests/secure_flow/loop4.0": {
+    "category": "precision",
+    "reason": "Taint_core #48 engine hook: trace partitioning merges states when closing a tainted control scope."
+  },
+  "plugins/eva/tests/secure_flow/loop5.0": {
+    "category": "precision",
+    "reason": "Taint_core #48 engine hook: trace partitioning merges states when closing a tainted control scope."
+  },
+  "plugins/eva/tests/secure_flow/malloc3.0": {
+    "category": "soundness_fix",
+    "reason": "Taint_core #48 engine hook fix: tainted control scope merges states soundly across allocation paths."
+  },
+  "plugins/eva/tests/value/alias.5": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/value/cast.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/value/deep_conditionals.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/value/local.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/value/offsetmap.0": {
+    "category": "soundness_fix",
+    "reason": "Offsetmap_core #7 fix (offsetmap.ml:1666 new_node_size = Z.succ (write_max -~ new_offset)): weak misaligned 32-bit isotropic writes onto 32-bit nodes in offsetmap.i now topify mixed byte patterns instead of keeping unmixed slices."
+  },
+  "plugins/eva/tests/value/offsetmap.1": {
+    "category": "soundness_fix",
+    "reason": "Offsetmap_core #7 fix (offsetmap.ml:1666 new_node_size = Z.succ (write_max -~ new_offset)): weak misaligned 32-bit isotropic writes onto 32-bit nodes in offsetmap.i now topify mixed byte patterns instead of keeping unmixed slices."
+  },
+  "plugins/eva/tests/value/offsetmap.2": {
+    "category": "soundness_fix",
+    "reason": "Offsetmap_core #7 fix (offsetmap.ml:1666 new_node_size = Z.succ (write_max -~ new_offset)): weak misaligned 32-bit isotropic writes onto 32-bit nodes in offsetmap.i now topify mixed byte patterns instead of keeping unmixed slices."
+  },
+  "plugins/eva/tests/value/overflow_cast_float_int.0": {
+    "category": "soundness_fix",
+    "reason": "Rte_core #194 fix (alarms.ml Float_to_int rounded-float predicate): Eva float_to_int alarm now preserves IEEE-754 floating-point negation (\\neg_double) instead of folding in exact real arithmetic."
+  },
+  "plugins/eva/tests/value/ptr_relation.1": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/value/ptr_relation.2": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/value/small_conditionals.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+  },
+  "plugins/eva/tests/value/taint.0": {
+    "category": "precision",
+    "reason": "Taint_core #48 engine hook: trace partitioning merges states when closing a tainted control scope."
+  },
+  "plugins/rte/tests/basic/addsub.0": {
+    "category": "soundness_fix",
+    "reason": "Cil_core #199 fix (cil.ml constFold signed overflow guard): constant signed overflow expressions are no longer folded to wrapped integers, so RTE now emits the missing signed_overflow alarm."
+  },
+  "plugins/rte/tests/basic/addsub_typedef.0": {
+    "category": "soundness_fix",
+    "reason": "Cil_core #199 fix (cil.ml constFold signed overflow guard): constant signed overflow expressions are no longer folded to wrapped integers, so RTE now emits the missing signed_overflow alarm."
+  },
+  "plugins/rte/tests/basic/float_to_int.0": {
+    "category": "soundness_fix",
+    "reason": "Rte_core #194 fix (alarms.ml Float_to_int rounded-float predicate): float_to_int alarms now bound the rounded IEEE-754 float expression instead of exact real arithmetic."
+  },
+  "plugins/rte/tests/basic/minus.0": {
+    "category": "soundness_fix",
+    "reason": "Cil_core #199 fix (cil.ml constFold -INT_MIN signed overflow guard): unary negation of INT_MIN is no longer folded to INT_MIN, so RTE now emits the missing signed_overflow alarm."
+  },
+  "plugins/rte/tests/manual/float.0": {
+    "category": "soundness_fix",
+    "reason": "Rte_core #194 fix (alarms.ml Float_to_int rounded-float predicate): float_to_int alarms now bound the rounded IEEE-754 float expression instead of exact real arithmetic."
+  },
+  "plugins/wp/tests/wp_tip/split.0": {
+    "category": "soundness_fix",
+    "reason": "WpVc_core #232 fix (TacSplit.ml XOR split): splitting an equality of booleans/XOR now emits the sound biconditional negation subgoals rather than unsound implication."
+  }
+}

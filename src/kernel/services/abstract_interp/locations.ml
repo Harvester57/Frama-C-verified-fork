@@ -273,10 +273,35 @@ let is_volatile loc =
   Addresses.Bits.exists is_base_volatile loc.addr
 
 let overlaps ~partial l1 l2 =
-  try
-    let size = Z.max (Z_or_top.project l1.size) (Z_or_top.project l2.size) in
-    Addresses.Bits.overlaps ~partial ~size l1.addr l2.addr
-  with Abstract_interp.Error_Top -> true
+  (* Verified drop-in (Model_core, issue #12): delegate partial and full
+     overlap checks with distinct location sizes to Model_core_rocq.api_loc_overlaps. *)
+  let module MC = Frama_c_verified_cores.Model_core_rocq in
+  let ival_to_mc iv =
+    if Ival.is_bottom iv then MC.IBot
+    else
+      try
+        let mn, mx, r, m = Ival.min_max_r_mod iv in
+        if Z.sign m <= 0 then MC.IRange (mn, mx, Z.zero, Z.one)
+        else MC.IRange (mn, mx, r, m)
+      with Abstract_interp.Error_Bottom -> MC.IBot
+  in
+  let addr_to_mc = function
+    | Addresses.Bits.Top (Base.SetLattice.Top, _) -> MC.ABTop (MC.BSTop, Z.zero)
+    | Addresses.Bits.Top (Base.SetLattice.Set bs, _) ->
+      let ids = Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) bs [] in
+      MC.ABTop (MC.BSFin (List.sort_uniq Z.compare ids), Z.zero)
+    | Addresses.Bits.Map _ as m ->
+      let entries =
+        Addresses.Bits.fold_topset_ok
+          (fun b iv acc -> (Z.of_int (Base.id b), ival_to_mc iv) :: acc) m []
+      in
+      MC.ABMap (List.sort (fun (a, _) (b, _) -> Z.compare a b) entries)
+  in
+  let loc_to_mc l =
+    let loc_size = match l.size with `Top -> MC.STop | `Value z -> MC.SValue z in
+    { MC.loc_addr = addr_to_mc l.addr; loc_size }
+  in
+  MC.api_loc_overlaps partial (loc_to_mc l1) (loc_to_mc l2)
 
 module Datatype_Input = struct
   include Datatype.Serializable_undefined

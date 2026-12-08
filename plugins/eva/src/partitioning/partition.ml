@@ -813,6 +813,15 @@ struct
     | [] | [_] -> p
     | e :: tl -> aux [] e tl
 
+  (* Engine drop-in (#48): joins all states into one, under the empty key
+     with the loop unrolling counters of the first state. *)
+  let join_all (p : t) : t =
+    match p with
+    | [] -> p
+    | (key, state) :: tl ->
+      let join acc (_, s) = Abstract.Dom.join acc s in
+      [ { Key.empty with loops = key.loops }, List.fold_left join state tl ]
+
   let filter_map (f: key -> state -> state option) : t -> t =
     List.filter_map (fun (key, s) -> Option.map (fun s' -> key, s') (f key s))
 end

@@ -1,5 +1,59 @@
 ![Frama-C](share/frama-c.png?raw=true)
 
+# Frama-C Verified Fork (`verified-main`)
+
+This repository is a directly compilable fork of official [Frama-C](https://frama-c.com) (`35.0~~dev`, branched from clean upstream `master` at `e9c3c961da`) that integrates **21 Rocq-verified OCaml cores** (`3,834` machine-checked theorems, `0` `Admitted`, `0` custom axioms, bridged to CompCert `3.18`) from [Harvester57/Frama-C-verification](https://github.com/Harvester57/Frama-C-verification) (**Drop-In Integration v3**).
+
+## Differences from Upstream Frama-C
+
+All formal proofs and Rocq-to-OCaml extractions live in [Harvester57/Frama-C-verification](https://github.com/Harvester57/Frama-C-verification). This fork imports the extracted OCaml cores read-only (tracked by SHA-256 checksums in [VERIFIED_MANIFEST.json](./verified/VERIFIED_MANIFEST.json)), wires them directly into Frama-C's kernel, Eva engine, RTE, ACSL typing, CIL, and WP/Qed/Why3 subsystems across **44 strictly disjoint upstream files**, and ships **8 verified Eva domains** as a built-in Frama-C plug-in.
+
+| Layer | Fork location & Dune library | Verified Rocq cores | Upstream files patched | Live issues eliminated |
+| :--- | :--- | :--- | ---: | :--- |
+| **Kernel value & memory** | [`./src/verified_cores/`](./src/verified_cores/dune) (`frama-c.verified_cores`) | `Ival_core`, `Fval_core`, `BuiltinsFloat_core`, `Cvalue_core`, `Offsetmap_core`, `Model_core` | 13 (`src/kernel/`) | `#1`--`#8`, `#12`--`#17`, `#38`, `#106` (+ 7 kernel op/crash probes) |
+| **Eva engine taint hooks** | [`./src/verified_engine_cores/`](./src/verified_engine_cores/dune) (`frama-c.verified_engine_cores`) | `Taint_core` | 8 (`plugins/eva/src/`) | `#34` (Mem_exec ACSL taint bases), `#48` (tainted trace-partition merge) |
+| **Non-Eva subsystems** | [`./src/verified_non_eva_cores/`](./src/verified_non_eva_cores/dune) (`frama-c.verified_non_eva_cores`) | `Rte_core`, `AcslTyping_core`, `Cil_core`, `CilTransform_core`, `WpQed_core`, `WpVc_core`, `WpRegionWhy3_core` | 23 (`src/lib/`, `src/kernel/`, `plugins/rte/`, `plugins/wp/`) | RTE `#192`--`#197`; ACSL `#236`--`#240`, `#298`; CIL `#199`--`#202`, `#210`, `#211`, `#243`--`#245`; WP/Qed/Why3 `#162` (`#164`), `#165`, `#221`, `#231`--`#233`, `#235`, `#282` |
+| **Built-in verified Eva domains** | [`./plugins/verified_eva_domains/`](./plugins/verified_eva_domains/src/dune) (`frama-c-verified-eva`) | `InoutSign_core`, `Equality_core`, `Taint_core` (overlaid), `SymbolicLocs_core`, `Octagons_core`, `Gauges_core`, `BitwiseOffsm_core`, `MultidimGlue_core` | 0 (built-in plug-in) | Equality `#21`, `#22`, `#117`, `#181`, `#198`; SymbolicLocs `#57`--`#61`; Octagons `#9`, `#10`, `#32`; Gauges `#18`, `#19`; Bitwise `#41`; Multidim `#24`--`#31` (+ 2 crashes); Taint `#33`, `#43`--`#47` |
+| **Total** | **4 compilation units** | **21 unique Rocq cores** (`3,834` theorems) | **44 disjoint files** | **77 distinct GitHub issues** (+ 7 kernel probes, + 2 multidim crashes) |
+
+### Using the Verified Capabilities
+
+- **Kernel, Eva engine hooks, RTE, ACSL typing, CIL, and WP/Why3** are active automatically on every `frama-c` invocation with no extra flags.
+- **Built-in verified Eva domains** are auto-loaded by Frama-C (no `-load-module` required) alongside native domains, and can be selected directly via `-eva-domains`:
+
+```bash
+frama-c -eva-domains help
+frama-c program.c -eva -eva-domains cvalue,verified-sign,verified-equality,verified-symbolic-locs,verified-taint,verified-octagon,verified-gauges,verified-bitwise,verified-multidim
+```
+
+### Verification Status and TCB Boundary
+
+- **Self-contained assessment suite** ([`./verified/scripts/run_fork_assessment.py`](./verified/scripts/run_fork_assessment.py)):
+  - Manifest & extraction hygiene audit ([`./verified/scripts/audit_manifest.py`](./verified/scripts/audit_manifest.py)): verifies SHA-256 checksums for all 56 tracked files and checks all 42 extracted OCaml files for zero `Obj.magic`, zero `assert false`, zero physical equality (`==`), zero mutable references, and LF line endings.
+  - Built-in domain check: `8/8` verified Eva domains registered without `-load-module`.
+  - Defect & control suites: `23/23` kernel probes, `3/3` Track 2 Eva cases, `88/88` Track 1 Eva domain cases, `32/32` engine taint-hook cases (native + `verified-taint`), `107/107` simultaneous 8-domain full-stack cases (`0` crashes), and `34/34` non-Eva RTE/ACSL/CIL/WP cases.
+  - Upstream regression suites: all `1,071` cases across 11 upstream Eva, RTE, and WP `ptests` suites (`1,040` byte-identical to upstream oracles, `27` classified soundness fixes, `4` classified precision diffs, `0` unexpected regressions; classifications in [`./verified/tests/ptests_classification.json`](./verified/tests/ptests_classification.json)).
+- **Trusted Computing Base (TCB):** The 21 extracted OCaml cores are machine-checked in Rocq `9.2` (`0` `Admitted`, `0` custom axioms). The 44 patched upstream wiring sites, the 8 Eva domain OCaml adapters in [`./plugins/verified_eva_domains/src/`](./plugins/verified_eva_domains/src/dune), the 3 arithmetic/IEEE-754 rounding shims (`zarith_shim.ml`, `float_shim.ml`, `float_shim_stubs.c`), unpatched Frama-C code, and external SMT solvers remain in the unverified TCB.
+
+### Branching Strategy, Sync Workflow, and Automated CI
+
+- **`master`:** Kept strictly byte-identical to official upstream `https://git.frama-c.com/pub/frama-c.git` (`master`) as a clean linear sequence of upstream tree snapshots (starting from `e9c3c961da` so GitHub's 100 MB file-size limit is not tripped by CEA's 2014 301 MB historical E-ACSL blob). Update it anytime with [`./verified/scripts/sync_upstream_master.py`](./verified/scripts/sync_upstream_master.py).
+- **`verified-main` (default branch):** The clean, compilable verified fork. New verified blocks are wired on short-lived feature branches (e.g., `wire/<subsystem>`) and merged into `verified-main` only after full build and assessment checks pass.
+- **One-way sync from `Frama-C-Verification`:** Never hand-edit extracted `*_core_rocq.ml(i)` files in this fork. Update extracted cores, shims, adapters, regression suites, and [`./verified/VERIFIED_MANIFEST.json`](./verified/VERIFIED_MANIFEST.json) deterministically using [`./verified/scripts/sync_from_verification.py`](./verified/scripts/sync_from_verification.py):
+
+```bash
+python3 verified/scripts/sync_from_verification.py --verification-repo ../Frama-C-Verification
+python3 verified/scripts/audit_manifest.py
+```
+
+- **Automated GitHub Actions CI:**
+  - [`./.github/workflows/verified-ci.yml`](./.github/workflows/verified-ci.yml): Runs on every push/PR to `verified-main` (manifest/hygiene audit, full OCaml `5.5` build & install, all verified defect/control suites, and the 11 upstream `ptests` suites).
+  - [`./.github/workflows/upstream-reassess.yml`](./.github/workflows/upstream-reassess.yml): Runs a fast 6-hourly check against both `origin/master` and live upstream Frama-C `master` (plus weekly forced re-assessment and manual `workflow_dispatch` on any upstream branch, tag, or commit). Whenever new upstream commits appear on either `origin/master` or live upstream Frama-C, it performs a trial merge via [`./verified/scripts/reassess_upstream.py`](./verified/scripts/reassess_upstream.py), reports any conflicts on our 44 patched files, builds and runs the full assessment suite on clean merges, and opens or updates a single deduplicated `upstream-reassess` GitHub issue if action is needed.
+
+---
+
+## Upstream Frama-C Overview
+
 [Frama-C](https://frama-c.com) is a platform dedicated to the analysis of
 source code written in C.
 

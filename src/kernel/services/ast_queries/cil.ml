@@ -3688,8 +3688,13 @@ and constFold (machdep: bool) (e: exp) : exp =
         Const(CInt64(i,_ik,repr)) -> begin
           match unop with
           | Neg ->
-            let repr = Option.map (fun s -> "-" ^ s) repr in
-            kinteger64 ~loc ?repr ~kind:tk (Z.neg i)
+            (* Verified drop-in (Cil_core, issue #199): do not fold -INT_MIN signed UB. *)
+            let neg_i = Z.neg i in
+            if isSigned tk && not (fitsInInt tk neg_i) then
+              new_exp ~loc (UnOp (unop, e1c, tres))
+            else
+              let repr = Option.map (fun s -> "-" ^ s) repr in
+              kinteger64 ~loc ?repr ~kind:tk neg_i
           | BNot -> kinteger64 ~loc ~kind:tk (Z.lognot i)
           | LNot ->
             if Z.is_zero i then one ~loc
@@ -3742,11 +3747,17 @@ and constFold (machdep: bool) (e: exp) : exp =
       | Const (CInt64(i,_k,_)), (TInt nk | TEnum {ekind = nk})
         when Ast_attributes.(drop_list fc_internal_attributes t'.tattr) = [] ->
         begin
-          (* If the cast has attributes, leave it alone. *)
+          (* Verified drop-in (Cil_core, issue #211): _Bool cast normalizes
+             nonzero to 1 via Cil_core_rocq.api_conv_ik (C99 6.3.1.2). *)
           Kernel.debug ~dkey "ConstFold to %a : %a@."
             !pp_ikind_ref nk Z.pretty i;
-          (* Downcasts might truncate silently *)
-          kinteger64 ~loc ~kind:nk i
+          let i' =
+            match nk with
+            | IBool ->
+              Frama_c_verified_non_eva_cores.Cil_core_rocq.api_conv_ik Z.one Z.zero i
+            | _ -> i
+          in
+          kinteger64 ~loc ~kind:nk i'
         end
       | Const (CReal(f,_,_)), (TInt ik | TEnum {ekind = ik}) when t.tattr = [] ->
         (* See above *)
@@ -3764,8 +3775,18 @@ and constFold (machdep: bool) (e: exp) : exp =
       (* We don't treat cast to long double, as we don't really know
          how to handle this type anyway. *)
       | Const (CInt64(i,_,_)), TFloat FFloat when t.tattr = [] ->
-        let f = Z.to_float i in
-        let f = Floating_point.round_to_single_precision f in
+        (* Verified drop-in (Cil_core, issue #201): single rounding via
+           Cil_core_rocq.api_long_to_single_bits for signed 64-bit ints. *)
+        let f =
+          if Z.fits_int64 i then
+            let bits = Frama_c_verified_non_eva_cores.Cil_core_rocq.api_long_to_single_bits i in
+            let mask = Z.pred (Z.shift_left Z.one 32) in
+            let u = Z.logand bits mask in
+            let s32 = if Z.geq u (Z.shift_left Z.one 31) then Z.sub u (Z.shift_left Z.one 32) else u in
+            Int32.float_of_bits (Z.to_int32 s32)
+          else
+            Floating_point.round_to_single_precision (Z.to_float i)
+        in
         new_exp ~loc (Const (CReal (f,FFloat,None)))
       | Const (CInt64(i,_,_)), TFloat FDouble when t.tattr = [] ->
         let f = Z.to_float i in
@@ -3844,44 +3865,55 @@ and constFoldBinOp ~loc (machdep: bool) bop e1 e2 tres =
         when Z.is_zero z -> e1''
       | MinusPI, _, Const(CInt64(z,_,_))
         when Z.is_zero z -> e1''
+      (* Verified drop-in (Cil_core, issues #199 & #200): preserve signed UB
+         and never absorb subexpressions that may have UB. *)
       | PlusA, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_)) when ik1 = ik2 ->
-        kinteger64 ~loc ~kind:tk (Z.add i1 i2)
+        let r = Z.add i1 i2 in
+        if isSigned tk && not (fitsInInt tk r) then new_exp ~loc (BinOp(bop, e1', e2', tres))
+        else kinteger64 ~loc ~kind:tk r
       | MinusA, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_))
         when ik1 = ik2 ->
-        kinteger64 ~loc ~kind:tk (Z.sub i1 i2)
+        let r = Z.sub i1 i2 in
+        if isSigned tk && not (fitsInInt tk r) then new_exp ~loc (BinOp(bop, e1', e2', tres))
+        else kinteger64 ~loc ~kind:tk r
       | Mult, Const(CInt64(i1,ik1,_)), Const(CInt64(i2,ik2,_)) when ik1 = ik2 ->
-        kinteger64 ~loc ~kind:tk (Z.mul i1 i2)
+        let r = Z.mul i1 i2 in
+        if isSigned tk && not (fitsInInt tk r) then new_exp ~loc (BinOp(bop, e1', e2', tres))
+        else kinteger64 ~loc ~kind:tk r
       | Mult, Const(CInt64(z,_,_)), _
-        when Z.is_zero z -> e1''
+        when Z.is_zero z && (match e2'.enode with Const _ | Lval (Var _, NoOffset) -> true | _ -> false) -> e1''
       | Mult, Const(CInt64(one,_,_)), _
         when Z.is_one one -> e2''
       | Mult, _,    Const(CInt64(z,_,_))
-        when Z.is_zero z -> e2''
+        when Z.is_zero z && (match e1'.enode with Const _ | Lval (Var _, NoOffset) -> true | _ -> false) -> e2''
       | Mult, _, Const(CInt64(one,_,_))
         when Z.is_one one -> e1''
       | Div, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_)) when ik1 = ik2 ->
         begin
-          try kinteger64 ~loc ~kind:tk (Z.div i1 i2)
-          with Division_by_zero -> new_exp ~loc (BinOp(bop, e1', e2', tres))
+          if Z.is_zero i2 || (isSigned tk && Z.equal i2 Z.minus_one && not (fitsInInt tk (Z.neg i1)))
+          then new_exp ~loc (BinOp(bop, e1', e2', tres))
+          else kinteger64 ~loc ~kind:tk (Z.div i1 i2)
         end
       | Div, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_))
         when bytesSizeOfInt ik1 = bytesSizeOfInt ik2 -> begin
-          try kinteger64 ~loc ~kind:tk (Z.div i1 i2)
-          with Division_by_zero -> new_exp ~loc (BinOp(bop, e1', e2', tres))
+          if Z.is_zero i2 || (isSigned tk && Z.equal i2 Z.minus_one && not (fitsInInt tk (Z.neg i1)))
+          then new_exp ~loc (BinOp(bop, e1', e2', tres))
+          else kinteger64 ~loc ~kind:tk (Z.div i1 i2)
         end
       | Div, _, Const(CInt64(one,_,_))
         when Z.is_one one -> e1''
       | Mod, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_)) when ik1 = ik2 ->
         begin
-          try kinteger64 ~loc ~kind:tk (Z.rem i1 i2)
-          with Division_by_zero -> new_exp ~loc (BinOp(bop, e1', e2', tres))
+          if Z.is_zero i2 || (isSigned tk && Z.equal i2 Z.minus_one && not (fitsInInt tk (Z.neg i1)))
+          then new_exp ~loc (BinOp(bop, e1', e2', tres))
+          else kinteger64 ~loc ~kind:tk (Z.rem i1 i2)
         end
       | BAnd, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_)) when ik1 = ik2 ->
         kinteger64 ~loc ~kind:tk (Z.logand i1 i2)
       | BAnd, Const(CInt64(z,_,_)), _
-        when Z.is_zero z -> e1''
+        when Z.is_zero z && (match e2'.enode with Const _ | Lval (Var _, NoOffset) -> true | _ -> false) -> e1''
       | BAnd, _, Const(CInt64(z,_,_))
-        when Z.is_zero z -> e2''
+        when Z.is_zero z && (match e1'.enode with Const _ | Lval (Var _, NoOffset) -> true | _ -> false) -> e2''
       | BOr, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_)) when ik1 = ik2 ->
         kinteger64 ~loc ~kind:tk (Z.logor i1 i2)
       | BOr, _, _ when isZero e1' -> e2'
@@ -3890,9 +3922,12 @@ and constFoldBinOp ~loc (machdep: bool) bop e1 e2 tres =
         kinteger64 ~loc ~kind:tk (Z.logxor i1 i2)
       | Shiftlt, Const(CInt64(i1,_ik1,_)),Const(CInt64(i2,_,_))
         when shiftInBounds i2 ->
-        kinteger64 ~loc ~kind:tk (Z.shift_left_z i1 i2)
+        let bits = Z.of_int (bitsSizeOfInt tk) in
+        if isSigned tk && (Z.lt i1 Z.zero || Z.geq i2 bits || not (fitsInInt tk (Z.shift_left_z i1 i2)))
+        then new_exp ~loc (BinOp(bop, e1', e2', tres))
+        else kinteger64 ~loc ~kind:tk (Z.shift_left_z i1 i2)
       | Shiftlt, Const(CInt64(z,_,_)), _
-        when Z.is_zero z -> e1''
+        when Z.is_zero z && (match e2'.enode with Const _ -> true | _ -> false) -> e1''
       | Shiftlt, _, Const(CInt64(z,_,_))
         when Z.is_zero z -> e1''
       | Shiftrt, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,_,_))
@@ -3939,11 +3974,25 @@ and constFoldBinOp ~loc (machdep: bool) bop e1 e2 tres =
 
       (* We rely on the fact that LAnd/LOr appear in global initializers
          and should not have side effects. *)
-      | LAnd, _, _ when isZero e1' || isZero e2' -> zero ~loc
-      | LAnd, _, _ when isInteger e1' <> None -> e2'  (* e1' is TRUE *)
-      | LAnd, _, _ when isInteger e2' <> None -> e1'  (* e2' is TRUE *)
-      | LOr, _, _ when isZero e1' -> e2'
-      | LOr, _, _ when isZero e2' -> e1'
+      (* Verified drop-in (Cil_core, issue #210): normalize LAnd/LOr results to 0/1. *)
+      | LAnd, _, _ when isZero e1' -> zero ~loc
+      | LAnd, _, _ when isZero e2' && (match e1'.enode with Const _ | Lval (Var _, NoOffset) -> true | _ -> false) -> zero ~loc
+      | LAnd, _, _ when isInteger e1' <> None ->
+        (match isInteger e2' with
+         | Some i -> if Z.is_zero i then zero ~loc else one ~loc
+         | None -> new_exp ~loc (BinOp (Ne, e2', zero ~loc, Cil_const.intType)))
+      | LAnd, _, _ when isInteger e2' <> None ->
+        (match isInteger e1' with
+         | Some i -> if Z.is_zero i then zero ~loc else one ~loc
+         | None -> new_exp ~loc (BinOp (Ne, e1', zero ~loc, Cil_const.intType)))
+      | LOr, _, _ when isZero e1' ->
+        (match isInteger e2' with
+         | Some i -> if Z.is_zero i then zero ~loc else one ~loc
+         | None -> new_exp ~loc (BinOp (Ne, e2', zero ~loc, Cil_const.intType)))
+      | LOr, _, _ when isZero e2' ->
+        (match isInteger e1' with
+         | Some i -> if Z.is_zero i then zero ~loc else one ~loc
+         | None -> new_exp ~loc (BinOp (Ne, e1', zero ~loc, Cil_const.intType)))
       | LOr, _, _ when isInteger e1' <> None || isInteger e2' <> None ->
         (* One of e1' or e2' is a nonzero constant *)
         one ~loc

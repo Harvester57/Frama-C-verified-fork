@@ -1,0 +1,50 @@
+{
+  "probe": {
+    "k1_complement_under": {"issue": 1, "core": "Ival_core", "operation": "Int_interval.complement_under"},
+    "k2_c_rem": {"issue": 2, "core": "Ival_core", "operation": "Int_interval.c_rem"},
+    "k3_backward_mult_int_left": {"issue": 3, "core": "Ival_core", "operation": "Ival.backward_mult_int_left"},
+    "k4_backward_cast_d2s": {"issue": 4, "core": "Fval_core", "operation": "Float_interval.backward_cast"},
+    "k5_om_update_under_overlap": {"issue": 5, "core": "Offsetmap_core", "operation": "V_Offsetmap.update_under"},
+    "k6_vou_widen_flags": {"issue": 6, "core": "Offsetmap_core", "operation": "Cvalue.V_Or_Uninitialized.widen"},
+    "k7_om_add_weak_isotropic": {"issue": 7, "core": "Offsetmap_core", "operation": "V_Offsetmap.add"},
+    "k8_ival_narrow_signed_zero": {"issue": 8, "core": "Cvalue_core", "operation": "Ival.narrow"},
+    "k12_loc_overlaps_partial": {"issue": 12, "core": "Model_core", "operation": "Locations.overlaps"},
+    "k13_lmb_is_included_default": {"issue": 13, "core": "Model_core", "operation": "Lmap_bitwise.is_included"},
+    "k14_lmap_add_binding_multibase": {"issue": 14, "core": "Model_core", "operation": "Cvalue.Model.add_binding"},
+    "k15_lmb_add_binding_loc_imprecise": {"issue": 15, "core": "Model_core", "operation": "Lmap_bitwise.add_binding_loc"},
+    "k16_lmap_merge_into_top": {"issue": 16, "core": "Model_core", "operation": "Cvalue.Model.merge"},
+    "k17_lmap_paste_size0_garbled": {"issue": 17, "core": "Model_core", "operation": "Cvalue.Model.paste_offsetmap"},
+    "k38_ival_bnot_float": {"issue": 38, "core": "Cvalue_core", "operation": "Ival.bitwise_signed_not"},
+    "k106_pow_nan_y": {"issue": 106, "core": "BuiltinsFloat_core", "operation": "Float_interval.pow"},
+    "kc_int_val_forward_comp": {"issue": null, "core": "Cvalue_core", "operation": "Int_val.forward_comp"},
+    "kc_ival_cast_i2f_inv_int": {"issue": null, "core": "Cvalue_core", "operation": "Ival.cast_int_to_float_inverse"},
+    "kc_cvalue_merge_distinct_float": {"issue": null, "core": "Cvalue_core", "operation": "Cvalue.V.merge_distinct_bits"},
+    "kc_cvalue_cast_i2i_float": {"issue": null, "core": "Cvalue_core", "operation": "Cvalue.V.cast_int_to_int"},
+    "kc_ival_widen_int_float": {"issue": null, "core": "Cvalue_core", "operation": "Ival.widen"},
+    "kom_paste_slice_bottom": {"issue": null, "core": "Offsetmap_core", "operation": "V_Offsetmap.paste_slice"},
+    "km_base_offset_for_validity_crash": {"issue": null, "core": "Model_core", "operation": "Base.valid_offset"}
+  },
+  "eva": [
+    {
+      "file": "k3_backward_mult.c",
+      "issue": 3,
+      "line": 17,
+      "truth": "false in the execution x = -1, y = -1",
+      "unsound_statuses": ["Valid"]
+    },
+    {
+      "file": "k4_backward_cast_inf.c",
+      "issue": 4,
+      "line": 20,
+      "truth": "false when v holds +INFINITY",
+      "unsound_statuses": ["Valid"]
+    },
+    {
+      "file": "k106_pow_nan.c",
+      "issue": 106,
+      "line": 19,
+      "truth": "reachable (y = 0.0) and true",
+      "unsound_statuses": ["Dead", "Invalid", "Invalid or unreachable"]
+    }
+  ]
+}

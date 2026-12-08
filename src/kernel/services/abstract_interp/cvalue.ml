@@ -712,7 +712,23 @@ module V_Or_Uninitialized = struct
 
   type widen_hint = V.widen_hint
   let widen ?size ?hint t1 t2 =
-    create (get_flags t2) (V.widen ?size ?hint (get_v t1) (get_v t2))
+    (* Verified drop-in (Offsetmap_core, issue #6): widen initialization and
+       escaping flags via Offsetmap_core_rocq.vou_widen so t1's flags are
+       never dropped. *)
+    let module OM = Frama_c_verified_cores.Offsetmap_core_rocq in
+    let flags_of t =
+      let f = get_flags t in
+      { OM.v_init = (f land 2) <> 0; v_esc = (f land 1) = 0 }
+    in
+    let w = OM.vou_widen
+        { OM.vou_flags = flags_of t1; vou_val = OM.VZero }
+        { OM.vou_flags = flags_of t2; vou_val = OM.VZero }
+    in
+    let fl =
+      (if w.OM.vou_flags.OM.v_init then 2 else 0)
+      lor (if w.OM.vou_flags.OM.v_esc then 0 else 1)
+    in
+    create fl (V.widen ?size ?hint (get_v t1) (get_v t2))
 
   let equal t1 t2 =
     (get_flags t1) = (get_flags t2) &&

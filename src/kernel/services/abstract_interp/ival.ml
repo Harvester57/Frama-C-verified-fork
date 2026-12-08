@@ -6,6 +6,10 @@
 (*                                                                        *)
 (**************************************************************************)
 
+(* Native definitions shadowed by the verified drop-in at the end of this
+   file are kept for reference: silence the unused-value warning. *)
+[@@@warning "-32"]
+
 open Abstract_interp
 open Lattice_bounds
 open Bottom.Operators
@@ -288,6 +292,10 @@ let widen ?size ?hint t1 t2 =
   else
     match t2 with
     | Bottom -> t2
+    | Float _ when not (is_float t1) ->
+      (* Verified drop-in (Cvalue_core, ival.ml:140): widening a non-zero
+         integer against a float returns top instead of crashing. *)
+      top
     | Float f2 ->
       let f1 = project_float t1 in
       let prec =
@@ -350,11 +358,20 @@ let narrow v1 v2 =
     | v, (Int _ as t) when equal t top -> v
     | (Int _ as t), v when equal t top -> v
     | Int i1, Int i2 -> inject_int_or_bottom (Int_val.narrow i1 i2)
-    | Float f, (Int _ as s) | (Int _ as s), Float f when is_zero s -> begin
-        match Fval.narrow f Fval.zeros with
-        | `Value f -> inject_float f
-        | `Bottom -> bottom
-      end
+    | Float f, (Int _ as s) | (Int _ as s), Float f when is_zero s ->
+      (* Verified drop-in (Cvalue_core, issue #8): delegate {0} /\ Float
+         narrowing to Cvalue_core.iv_narrow, which distinguishes +0.0 from
+         -0.0 bit-exactly (returning Bottom for narrow {0} {-0.0}). *)
+      let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
+      let sc = Z.max Z.one (Z.of_int (Int_set.get_small_cardinal ())) in
+      let cf =
+        match Fval.min_and_max f with
+        | None, _ -> CV.FNaN
+        | Some (b, e), nan -> CV.FItv (Fval.F.to_float b, Fval.F.to_float e, nan)
+      in
+      (match CV.iv_narrow sc (CV.IFloat64 cf) (CV.ISet [ Z.zero ]) with
+       | CV.IFloat64 _ | CV.IFloat32 _ -> zero
+       | _ -> bottom)
     | Float _, Int _ | Int _, Float _ ->
       (* ill-typed case. It is better to keep the operation symmetric *)
       top
@@ -421,7 +438,7 @@ let add_singleton_int i = function
 let add_int v1 v2 =
   match v1, v2 with
   | Bottom, _ | _, Bottom -> bottom
-  | Float _, _ | _, Float _ -> assert false
+  | Float _, _ | _, Float _ -> top
   | Int i1, Int i2 -> inject_int (Int_val.add i1 i2)
 
 let add_int_under v1 v2 =
@@ -432,7 +449,7 @@ let add_int_under v1 v2 =
 
 let neg_int = function
   | Bottom -> bottom
-  | Float _ -> assert false
+  | Float _ -> top
   | Int i -> inject_int (Int_val.neg i)
 
 let abs_int = function
@@ -478,7 +495,7 @@ let div v1 v2 =
   match v1, v2 with
   | Bottom, _ | _, Bottom -> bottom
   | Int i1, Int i2 -> inject_int_or_bottom (Int_val.div i1 i2)
-  | Float _, _ | _, Float _ -> assert false
+  | Float _, _ | _, Float _ -> top
 
 (* [scale_rem ~pos:false f v] is an over-approximation of the set of
    elements [x mod f] for [x] in [v].
@@ -509,7 +526,7 @@ let big_int_32 = 32z
 let cast_int_to_int ~size ~signed = function
   | Bottom -> bottom
   | Int i -> inject_int (Int_val.cast_int_to_int ~size ~signed i)
-  | Float _ -> assert false
+  | Float _ -> create_all_values ~size:(Z.to_int size) ~signed
 
 let reinterpret_float_as_int ~signed ~size f =
   let reinterpret_list l =
@@ -643,6 +660,26 @@ let backward_mult_int_left ~right ~result =
       `Value (Some (join
                       (backward_mult_pos_left Z.one max result)
                       (backward_mult_neg_left min Z.one result)))
+
+(* Verified drop-in (Frama-C-Verification, dropin-integration/kernel_patch):
+   the reduction is computed by Ival_core.backward_mult_int_left (extracted
+   from ival-verified/). [right] and [result] are abstracted by their integer
+   bounds, as the native function does through [min_and_max]. *)
+let backward_mult_int_left ~right ~result =
+  let module V = Frama_c_verified_cores.Ival_core_rocq in
+  let itv_of v =
+    let min, max = min_and_max v in
+    { V.min; max; rem = Z.zero; modu = Z.one }
+  in
+  match min_and_max right with
+  | None, None -> `Value None
+  | _ ->
+    match V.backward_mult_int_left (itv_of right) (itv_of result) with
+    | V.Bottom -> `Bottom
+    | V.Value None -> `Value None
+    | V.Value (Some v) ->
+      `Value (Some (inject_interval ~min:v.V.min ~max:v.V.max
+                      ~rem:v.V.rem ~modu:v.V.modu))
 
 let diff_if_one value rem =
   match value, rem with
@@ -879,11 +916,44 @@ let cast_int_to_float_inverse_not_nan ~single_precision (min, max) =
   else top (* Approximate *)
 
 let cast_int_to_float_inverse ~single_precision f =
-  match min_and_max_float f with
-  | None, _ -> (* NaN *) bottom (* a cast of NaN to int is fully undefined *)
-  | Some (min, max), _ (*we can disregard the NaN boolean for the same reason *)
-    ->
-    cast_int_to_float_inverse_not_nan ~single_precision (min, max)
+  let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
+  let sc = Z.max Z.one (Z.of_int (Int_set.get_small_cardinal ())) in
+  let prec = if single_precision then CV.Single else CV.Double in
+  let exact_min, exact_max =
+    if single_precision
+    then single_min_exact_integer_d, single_max_exact_integer_d
+    else double_min_exact_integer_d, double_max_exact_integer_d
+  in
+  let run_cv cv_f =
+    match CV.iv_cast_int_to_float_inverse sc prec cv_f with
+    | None -> bottom
+    | Some (CV.ISet []) -> bottom
+    | Some (CV.ISet [ x ]) -> inject_singleton x
+    | Some (CV.ISet (hd :: tl)) ->
+      inject_int
+        (List.fold_left
+           (fun acc x -> Int_val.join acc (Int_val.inject_singleton x))
+           (Int_val.inject_singleton hd) tl)
+    | Some (CV.ITop t) ->
+      inject_interval ~min:t.CV.min ~max:t.CV.max ~rem:t.CV.rem ~modu:t.CV.modu
+    | Some (CV.IFloat32 _ | CV.IFloat64 _) -> top
+  in
+  match f with
+  | Float fv ->
+    (match Fval.min_and_max fv with
+     | None, _ ->
+       run_cv (if single_precision then CV.IFloat32 CV.FNaN else CV.IFloat64 CV.FNaN)
+     | Some (b, e), nan ->
+       let fb = Fval.F.to_float b and fe = Fval.F.to_float e in
+       if exact_min < fb && fe < exact_max then
+         let cfv = CV.FItv (fb, fe, nan) in
+         run_cv (if single_precision then CV.IFloat32 cfv else CV.IFloat64 cfv)
+       else top)
+  | Int i when Int_val.is_zero i ->
+    let z0 = CV.FItv (0.0, 0.0, false) in
+    run_cv (if single_precision then CV.IFloat32 z0 else CV.IFloat64 z0)
+  | Int _ -> run_cv (CV.ISet [ Z.one ])
+  | Bottom -> bottom
 
 let of_int i = inject_singleton (Z.of_int i)
 let of_int64 i = inject_singleton (Z.of_int64 i)
@@ -892,8 +962,27 @@ let of_int64 i = inject_singleton (Z.of_int64 i)
 (* This function always succeeds without alarms for C integers, because they
    always fit within a float32. *)
 let cast_int_to_float fkind v =
-  let min,max = min_and_max v in
-  inject_float (Fval.cast_int_to_float fkind min max)
+  match fkind, v with
+  | (Fval.Single | Fval.Double), Int i ->
+    let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
+    let prec = if fkind = Fval.Single then CV.Single else CV.Double in
+    let ci =
+      match Int_val.project_small_set i with
+      | Some l -> CV.ISet l
+      | None ->
+        let min, max, rem, modu = Int_val.min_max_rem_modu i in
+        CV.ITop { CV.min; max; rem; modu }
+    in
+    (match CV.iv_cast_int_to_float prec ci with
+     | CV.IFloat32 CV.FNaN | CV.IFloat64 CV.FNaN -> inject_float Fval.nan
+     | CV.IFloat32 (CV.FItv (b, e, nan)) | CV.IFloat64 (CV.FItv (b, e, nan)) ->
+       inject_float (Fval.inject ~nan fkind (Fval.F.of_float b) (Fval.F.of_float e))
+     | _ ->
+       let min, max = min_and_max v in
+       inject_float (Fval.cast_int_to_float fkind min max))
+  | _ ->
+    let min, max = min_and_max v in
+    inject_float (Fval.cast_int_to_float fkind min max)
 
 let reinterpret_as_float kind i =
   match i with
@@ -976,12 +1065,12 @@ let bitwise_xor = bitwise_int Int_val.bitwise_xor
 
 let bitwise_signed_not = function
   | Bottom -> bottom
-  | Float _ -> assert false
+  | Float _ -> top
   | Int i -> inject_int (Int_val.bitwise_signed_not i)
 
 let bitwise_unsigned_not ~size = function
   | Bottom -> bottom
-  | Float _ -> assert false
+  | Float _ -> top
   | Int i -> inject_int (Int_val.bitwise_unsigned_not ~size i)
 
 let bitwise_not ~size ~signed v =

@@ -219,6 +219,29 @@ struct
       "reached statement %d with %d incoming states, %d to propagate"
       stmt.sid dest.incoming_states (flow_size flow)
 
+  (* Engine drop-in (#48): before the transfer of a statement that closes a
+     tainted control scope in some incoming state, the incoming states of
+     the statement are joined into one. *)
+  let taint_assumes =
+    lazy
+      (List.filter_map
+         (fun (Engine_taint_hooks.Probe (key, assumes)) ->
+            Option.map (fun get state -> assumes (get state)) (Domain.get key))
+         (Engine_taint_hooks.assume_probes ()))
+
+  let merge_at_closed_taint_scope dest flow_states =
+    match dest.store_stmt, Lazy.force taint_assumes with
+    | Some stmt, (_ :: _ as probes) when not (Flow.is_empty flow_states) ->
+      let sets =
+        List.concat_map
+          (fun (_, s) -> List.concat_map (fun assumes -> assumes s) probes)
+          (Flow.to_list flow_states)
+      in
+      if Engine_taint_hooks.must_merge stmt sets then
+        Flow.join_all flow_states
+      else flow_states
+    | _ -> flow_states
+
   let join sources v dest =
     (* Execute edge actions *)
     let several_sources = List.compare_length_with sources 1 > 0 in
@@ -233,6 +256,7 @@ struct
     let flow_states =
       List.fold_left Flow.transfer_keys flow_states dest.flow_actions_v
     in
+    let flow_states = merge_at_closed_taint_scope dest flow_states in
     (* Add the propagated state to the store *)
     let add_state key s =
       dest.store_partition <- Partition.replace key s dest.store_partition;

@@ -1,0 +1,67 @@
+{
+  "domain": "gauges",
+  "native_domain": "gauges",
+  "verified_domain": "verified-gauges",
+  "cases": [
+    {
+      "id": "18-ptr-narrow-cast",
+      "issue": 18,
+      "role": "defect",
+      "file": "18_ptr_narrow_cast.c",
+      "args": [],
+      "truth": "Casting (uintptr_t)(a + 3) to unsigned char truncates to [0..255], so u != (uintptr_t)p concretely and reached == 1 (reached == 0 is false).",
+      "expect": {
+        "native": [{"line": 26, "status": ["Valid"]}],
+        "verified": [{"line": 26, "status": ["Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "18-control-ptr-step",
+      "issue": 18,
+      "role": "control",
+      "file": "18_control_ptr_step.c",
+      "args": [],
+      "truth": "p steps from u by +1 across 50 iterations, so p == u + 50 (ok == 1) holds at exit; cvalue alone leaves it Unknown.",
+      "expect": {
+        "native": [{"line": 17, "status": ["Valid"]}],
+        "verified": [{"line": 17, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "19-abs-ptr-wrap",
+      "issue": 19,
+      "role": "defect",
+      "file": "19_abs_ptr_wrap.c",
+      "args": ["-warn-unsigned-overflow"],
+      "truth": "Under Eva's wrapping absolute-address semantics, decrementing (char *)16 300 times wraps above 100 and post-loop code is reachable (not Dead).",
+      "expect": {
+        "native": [{"line": 20, "status": ["Dead", "Invalid or unreachable"]}],
+        "verified": [{"line": 20, "status": ["Valid", "Unknown"]}, {"crash": false}]
+      }
+    },
+    {
+      "id": "19-control-affine-loop",
+      "issue": 19,
+      "role": "control",
+      "file": "19_control_affine_loop.c",
+      "args": [],
+      "truth": "j starts at 5 and increments by 2 across 17 loop iterations, so 5 <= j <= 39 (ok == 1) holds at exit; cvalue alone leaves it Unknown.",
+      "expect": {
+        "native": [{"line": 15, "status": ["Valid"]}],
+        "verified": [{"line": 15, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "ctl-nested-backward",
+      "issue": 18,
+      "role": "control",
+      "file": "ctl_nested_backward.c",
+      "args": [],
+      "truth": "Whether i starts at 5 or 6, while (i <= 44) with i += 7 executes 6 iterations, so j == 6 (ok == 1) at exit; cvalue alone leaves it Unknown.",
+      "expect": {
+        "native": [{"line": 19, "status": ["Valid"]}],
+        "verified": [{"line": 19, "status": ["Valid"]}]
+      }
+    }
+  ]
+}

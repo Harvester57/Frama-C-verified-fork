@@ -1,0 +1,9 @@
+; Extracted, Rocq-verified Eva domain cores bundled into the built-in
+; verified_eva_domains plugin. Reuses Zarith_shim and Float_shim (+ C stubs)
+; from frama-c.verified_cores so float_shim_stubs.c is linked once.
+
+(library
+ (name frama_c_verified_eva_cores)
+ (public_name frama-c-verified-eva.cores)
+ (flags :standard -open Frama_c_verified_cores -w -a)
+ (libraries frama-c.verified_cores zarith))

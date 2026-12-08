@@ -338,7 +338,8 @@ class annot_visitor kf flags on_alarm = object (self)
              if signed && self#do_signed_downcast ()
              then self#mark_to_skip e;
 
-           | TInt _, TFloat _ ->
+           (* Verified drop-in (Rte_core, issue #193): handle TEnum destinations. *)
+           | (TInt _ | TEnum _), TFloat _ ->
              if self#do_float_to_int () then
                self#generate_assertion Rte.float_to_int_assertion (ty, e)
 

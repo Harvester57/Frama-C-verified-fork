@@ -48,7 +48,7 @@
   (public_name frama-c.kernel_base)
   (modules (:standard \ frama_c_kernel))
   (flags -open Fclib :standard -w -9)
-  (libraries frama-c.fclib frama-c.init fpath str unix zarith ocamlgraph dynlink yaml.unix yojson menhirLib dune-site dune-site.plugins frama-c.fc_internal_z)
+  (libraries frama-c.verified_cores frama-c.fclib frama-c.init fpath str unix zarith ocamlgraph dynlink yaml.unix yojson menhirLib dune-site dune-site.plugins frama-c.fc_internal_z)
   (instrumentation (backend landmarks))
   (instrumentation (backend bisect_ppx))
   (inline_tests)

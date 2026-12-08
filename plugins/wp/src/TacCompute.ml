@@ -39,7 +39,9 @@ let process (fd : Tactical.feedback) ?at e =
     done ;
     Not_applicable
   with
-  | Split(a,b,c) ->
+  (* Verified drop-in (WpVc_core, issue #231): match Split(c,a,b) in the same
+     argument order raised at line 22 (matching Wp_vc_core_rocq.api_tac_compute_ite). *)
+  | Split(c,a,b) ->
     let p = F.p_bool c in
     let q = F.p_not p in
     fd#set_title "Compute (split)" ;

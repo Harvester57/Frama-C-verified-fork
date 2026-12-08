@@ -6,6 +6,10 @@
 (*                                                                        *)
 (**************************************************************************)
 
+(* Native definitions shadowed by the verified drop-in at the end of this
+   file are kept for reference: silence the unused-value warning. *)
+[@@@warning "-32"]
+
 open Abstract_interp
 
 (* Represents the interval between [min] and [max], congruent to [rem] modulo
@@ -826,3 +830,59 @@ let reduce_bit i t b =
 (* No check in the exported [make] function: callers are expected to perform
    the checks when needed. Thus the function [check] is also exported. *)
 let make ~min ~max ~rem ~modu = { min; max; rem; modu }
+
+(* ------------------------------------------------------------------------ *)
+(* Verified drop-in (Frama-C-Verification, dropin-integration/kernel_patch). *)
+(* The exported operations below are computed by Ival_core, extracted from   *)
+(* the Rocq development ival-verified/ (no Admitted, no axioms beyond the    *)
+(* standard library). The record [t] and [Ival_core_rocq.itv] have the same  *)
+(* fields and the same invariant (modu > 0, 0 <= rem < modu, bounds          *)
+(* congruent to rem); the conversions are field copies. Operations that are  *)
+(* not listed here keep their native definition above, and native helpers    *)
+(* defined above keep calling the native versions.                           *)
+(* ------------------------------------------------------------------------ *)
+
+module Verified = Frama_c_verified_cores.Ival_core_rocq
+
+let to_v t = { Verified.min = t.min; max = t.max; rem = t.rem; modu = t.modu }
+let of_v (v : Verified.itv) =
+  { min = v.Verified.min; max = v.Verified.max; rem = v.Verified.rem;
+    modu = v.Verified.modu }
+let of_v_bottom = function
+  | Verified.Bottom -> `Bottom
+  | Verified.Value v -> `Value (of_v v)
+
+let inject_range min max = of_v (Verified.inject_range min max)
+let mem i t = Verified.mem i (to_v t)
+let is_included t1 t2 = Verified.is_included (to_v t1) (to_v t2)
+let join t1 t2 = of_v (Verified.join (to_v t1) (to_v t2))
+let narrow t1 t2 = of_v_bottom (Verified.narrow (to_v t1) (to_v t2))
+let meet = narrow
+
+(* The thresholds are computed exactly as the native [widen] does; the
+   widening itself is Ival_core's. *)
+let widen ?(size=Z.zero) ?(hint = Z.Set.empty) t1 t2 =
+  let thresholds =
+    if Z.gt size 128z then Z.Set.empty
+    else if Z.is_zero size then hint
+    else
+      let ssize = size in
+      Z.Set.(union hint
+               (of_list Z.[ neg (two_power (pred ssize));
+                            pred (two_power (pred ssize));
+                            pred (two_power ssize); ]))
+  in
+  of_v (Verified.widen (Z.Set.elements thresholds) (to_v t1) (to_v t2))
+
+let complement_under ~min ~max t =
+  of_v_bottom (Verified.complement_under min max (to_v t))
+let add_singleton_int i t = of_v (Verified.add_singleton_int i (to_v t))
+let add t1 t2 = of_v (Verified.add (to_v t1) (to_v t2))
+let neg t = of_v (Verified.neg (to_v t))
+let abs t = of_v (Verified.abs (to_v t))
+let scale f t = of_v (Verified.scale f (to_v t))
+let mul t1 t2 = of_v (Verified.mul (to_v t1) (to_v t2))
+let div t1 t2 = of_v_bottom (Verified.div (to_v t1) (to_v t2))
+let ediv t1 t2 = of_v_bottom (Verified.ediv (to_v t1) (to_v t2))
+let c_rem t1 t2 = of_v_bottom (Verified.c_rem (to_v t1) (to_v t2))
+let cast ~size ~signed t = of_v (Verified.cast size signed (to_v t))

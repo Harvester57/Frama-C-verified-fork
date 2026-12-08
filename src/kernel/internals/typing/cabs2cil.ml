@@ -3370,6 +3370,27 @@ let allow_return_collapse ~tlv ~tf =
    | TPtr _, TPtr _ -> true (* useful for malloc and others. Could be
                                 restricted to void* -> any if needed *)
    | TInt iklv, TInt ikf ->
+     (* Verified drop-in (CilTransform_core, issue #244): check api_collapse so
+        _Bool targets never collapse non-_Bool return casts. *)
+     let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
+     let to_ct = function
+       | IBool -> CT.KBool
+       | IChar -> CT.KChar
+       | ISChar -> CT.KChar
+       | IUChar -> CT.KUChar
+       | IShort -> CT.KShort
+       | IUShort -> CT.KUShort
+       | IInt -> CT.KInt
+       | IUInt -> CT.KUInt
+       | ILong -> CT.KLong
+       | IULong -> CT.KULong
+       | _ -> CT.KLong
+     in
+     let bool_ok =
+       if iklv = IBool || ikf = IBool then CT.api_collapse (to_ct iklv) (to_ct ikf)
+       else true
+     in
+     bool_ok &&
      Cil.isSigned iklv = Cil.isSigned ikf &&
      Cil.bitsSizeOfBitfield tlv = Cil.bitsSizeOf tf (* && *)
    (* not (type_has_qualifier "volatile" tlv) *)
@@ -7341,7 +7362,11 @@ and doExp local_env
               | Some e2' ->
                 let is_real, lv, r, lvt, scope_chunk =
                   match what with
-                  | ASet (is_real, lv, r, lvt) ->
+                  (* Verified drop-in (CilTransform_core, issue #243): only forward
+                     ASet directly when no conversion from tresult to lvt is needed;
+                     otherwise materialize a tresult temporary so C99 6.5.15p5 runs. *)
+                  | ASet (is_real, lv, r, lvt)
+                    when not (Cil.need_cast tresult lvt) ->
                     is_real, lv, r, lvt, empty
                   | _ ->
                     let descr =

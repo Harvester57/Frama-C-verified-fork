@@ -72,10 +72,10 @@ let lval_assertion ~read_only ~remove_trivial ~on_alarm lv =
       match Ast_types.C.unroll_node typ with
       | TArray (bt, Some size) ->
         if Kernel.SafeArrays.get () || not in_struct then begin
-          (* Generate an assertion for this access, then go deeper in
-             case other accesses exist *)
+          (* Verified drop-in (Rte_core, issue #195): zero-length array skips
+             upper bound and requires the fallback mem_access validity alarm. *)
           valid_index ~remove_trivial ~on_alarm e size;
-          check_array_access default off bt in_struct
+          check_array_access (default || Cil.isZero size) off bt in_struct
         end else
           (* Access to an array embedded in a struct with option
              [-unsafe-arrays]. Honor the option and generate only
@@ -307,9 +307,12 @@ let shift_overflow_assertion ~signed ~remove_trivial ~on_alarm (exp, op, lexp, r
       | None,_ | _, None ->
         overflow_alarm ()
       | Some lval64, Some rval64 ->
-        (* both operands are constant: check result is representable in
-           result type *)
-        if Z.(rval64 >= zero && (shift_left_z lval64 rval64) >= maxValResult)
+        (* Verified drop-in (Rte_core, issues #196 & #197): decide constant
+           shift overflow via Rte_core_rocq.api_shl_exceeds (strict > and
+           no Z.shift_left_z Z.Overflow crash). *)
+        if Z.(rval64 >= zero) &&
+           Frama_c_verified_non_eva_cores.Rte_core_rocq.api_shl_exceeds
+             lval64 rval64 maxValResult
         then
           overflow_alarm ~invalid:true ()
     end
@@ -355,11 +358,18 @@ let downcast_assertion ~remove_trivial ~on_alarm (dst_type, exp) =
 
 (* assertion for casting a floating-point value to an integer *)
 let float_to_int_assertion ~remove_trivial ~on_alarm (ty, exp) =
+  (* Verified drop-in (Rte_core, issues #192 & #193): unroll destination
+     typedefs and support TEnum integer kinds. *)
   let e_typ = Ast_types.C.unroll (Cil.typeOf exp) in
-  match e_typ.tnode, ty.tnode with
-  | TFloat _, TInt ikind ->
+  let dst_typ = Ast_types.C.unroll ty in
+  match e_typ.tnode, dst_typ.tnode with
+  | TFloat _, (TInt ikind | TEnum { ekind = ikind }) ->
     let signed = Cil.isSigned ikind in
-    let size = Cil.bitsSizeOfBitfield ty in
+    let size =
+      match dst_typ.tnode with
+      | TInt _ -> Cil.bitsSizeOfBitfield ty
+      | _ -> Cil.bitsSizeOfInt ikind
+    in
     let largest = Cil.max_unsigned_number size in
     let max_ty = if signed then Cil.max_signed_number size else largest in
     let min_ty = if signed then Cil.min_signed_number size else Z.zero in

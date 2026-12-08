@@ -1,0 +1,1 @@
+/*@ lemma b1: \forall boolean c, b; (c ? c : b) == c; */

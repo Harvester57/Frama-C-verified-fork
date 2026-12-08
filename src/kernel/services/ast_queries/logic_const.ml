@@ -269,14 +269,24 @@ let por ?loc ?(names=[]) (p1, p2) =
   prepend_names ~names p
 
 let pxor ?loc ?(names=[]) (p1, p2) =
+  (* Verified drop-in (AcslTyping_core, issue #237): delegate constant-folding
+     cases of logical XOR to Acsl_typing_core_rocq.api_pxor so true ^^ q -> !q. *)
+  let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+  let atom = AT.PRel (AT.REq, AT.TV 1, AT.TK Z.zero) in
   let p =
     match p1.pred_content, p2.pred_content with
     | Ptrue, Ptrue -> unnamed ?loc Pfalse
-    | Ptrue, _ -> p1
-    | _, Ptrue -> p2
+    | Ptrue, _ ->
+      (match AT.api_pxor AT.PT atom with
+       | AT.PNot _ -> unnamed ?loc (Pnot p2)
+       | _ -> unnamed ?loc (Pxor (p1, p2)))
+    | _, Ptrue ->
+      (match AT.api_pxor atom AT.PT with
+       | AT.PNot _ -> unnamed ?loc (Pnot p1)
+       | _ -> unnamed ?loc (Pxor (p1, p2)))
     | Pfalse, _ -> p2
     | _, Pfalse -> p1
-    | _,_ -> unnamed ?loc (Pxor (p1,p2))
+    | _, _ -> unnamed ?loc (Pxor (p1, p2))
   in
   prepend_names ~names p
 

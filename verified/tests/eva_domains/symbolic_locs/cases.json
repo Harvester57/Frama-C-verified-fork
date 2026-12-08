@@ -1,0 +1,160 @@
+{
+  "domain": "symbolic_locs",
+  "native_domain": "symbolic-locations",
+  "verified_domain": "verified-symbolic-locs",
+  "cases": [
+    {
+      "id": "57-memexec-stale",
+      "issue": 57,
+      "role": "defect",
+      "file": "57_memexec_stale.c",
+      "args": [],
+      "truth": "f never touches t, so after t[0] = t[1] = &y the read t[i] yields &y and the end of main is reached in every execution.",
+      "expect": {
+        "native": [
+          {"line": 25, "status": ["Dead"]},
+          {"line": 28, "status": ["Dead"]}
+        ],
+        "verified": [
+          {"line": 25, "status": ["Valid"]},
+          {"line": 28, "status": ["Valid"]}
+        ]
+      }
+    },
+    {
+      "id": "58-memexec-merge-crash",
+      "issue": 58,
+      "role": "defect",
+      "file": "58_memexec_merge_crash.c",
+      "args": [],
+      "truth": "the program is defined for both values of nd; after t[i] = &y the read t[i] yields &y and main returns 1.",
+      "expect": {
+        "native": [
+          {"crash": true},
+          {"line": 24, "status": ["absent"]}
+        ],
+        "verified": [
+          {"crash": false},
+          {"line": 24, "status": ["Valid", "Unknown"]},
+          {"line": 27, "status": ["Valid"]}
+        ]
+      }
+    },
+    {
+      "id": "59-free-dangling",
+      "issue": 59,
+      "role": "defect",
+      "file": "59_free_dangling.c",
+      "args": [],
+      "truth": "in the executions with nd != 0, p is freed before t[i] is read at line 25, so a sound analysis must emit the alarm !\\dangling(&t[i]) at line 25 (the nd == 0 execution is defined).",
+      "expect": {
+        "native": [
+          {"line": 25, "kind": "dangling_pointer", "status": ["absent"]}
+        ],
+        "verified": [
+          {"line": 25, "kind": "dangling_pointer", "status": ["Unknown"]}
+        ]
+      }
+    },
+    {
+      "id": "60-recursive-finalize-stale",
+      "issue": 60,
+      "role": "defect",
+      "file": "60_recursive_finalize_stale.c",
+      "args": ["-eva-unroll-recursive-calls", "2"],
+      "truth": "the caller writes 9 to both x and y after rec(0) returns, so res == 9 and the end of main is reached in every execution.",
+      "expect": {
+        "native": [
+          {"line": 30, "status": ["Dead"]},
+          {"line": 32, "status": ["Dead"]}
+        ],
+        "verified": [
+          {"line": 30, "status": ["Valid", "Unknown"]},
+          {"line": 32, "status": ["Valid"]}
+        ]
+      }
+    },
+    {
+      "id": "61-recursive-start-stale",
+      "issue": 61,
+      "role": "defect",
+      "file": "61_recursive_start_stale.c",
+      "args": ["-eva-unroll-recursive-calls", "2"],
+      "truth": "rec(0) writes 7 through q == p and then reads *p, so res == 7 in every execution.",
+      "expect": {
+        "native": [
+          {"line": 30, "status": ["Invalid", "Invalid or unreachable", "Dead"]}
+        ],
+        "verified": [
+          {"line": 30, "status": ["Valid", "Unknown"]}
+        ]
+      }
+    },
+    {
+      "id": "ctl-memexec-int",
+      "issue": 57,
+      "role": "control",
+      "file": "ctl_memexec_int.c",
+      "args": [],
+      "truth": "f never touches t or i, so after the weak update t[i] = 5 and two calls to f (the second one replayed by Mem_exec), t[i] is 5; cvalue alone only knows {0; 5}.",
+      "expect": {
+        "native": [{"line": 22, "status": ["Valid"]}],
+        "verified": [{"line": 22, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "ctl-memexec-int-58",
+      "issue": 58,
+      "role": "control",
+      "file": "ctl_memexec_int.c",
+      "args": [],
+      "truth": "same program as ctl-memexec-int: Mem_exec replays the second call to f without any key bound in both states, and t[i] == 5 needs the symbolic location.",
+      "expect": {
+        "native": [{"crash": false}, {"line": 22, "status": ["Valid"]}],
+        "verified": [{"crash": false}, {"line": 22, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "ctl-free-kept",
+      "issue": 59,
+      "role": "control",
+      "file": "ctl_free_kept.c",
+      "args": [],
+      "truth": "t[i] = p is read back before p is freed, so r == p; cvalue alone only knows t[i] in {NULL; p}.",
+      "expect": {
+        "native": [{"line": 19, "status": ["Valid"]}],
+        "verified": [{"line": 19, "status": ["Valid"]}]
+      }
+    },
+    {
+      "id": "ctl-recursion-global",
+      "issue": 60,
+      "role": "control",
+      "file": "ctl_recursion_global.c",
+      "args": ["-eva-unroll-recursive-calls", "2"],
+      "truth": "rec never writes t or i, so t[i] stays 5 inside rec(0) and after the recursive calls; cvalue alone only knows {0; 5}.",
+      "expect": {
+        "native": [
+          {"line": 17, "status": ["Valid"]},
+          {"line": 28, "status": ["Valid"]}
+        ],
+        "verified": [
+          {"line": 17, "status": ["Valid"]},
+          {"line": 28, "status": ["Valid"]}
+        ]
+      }
+    },
+    {
+      "id": "ctl-recursion-global-61",
+      "issue": 61,
+      "role": "control",
+      "file": "ctl_recursion_global.c",
+      "args": ["-eva-unroll-recursive-calls", "2"],
+      "truth": "same program as ctl-recursion-global: the key t[i] does not depend on the bases substituted at the recursive call, so it survives start_call and still proves res == 5 inside rec(0).",
+      "expect": {
+        "native": [{"line": 17, "status": ["Valid"]}],
+        "verified": [{"line": 17, "status": ["Valid"]}]
+      }
+    }
+  ]
+}

@@ -267,6 +267,58 @@ struct
     | _, Map m -> Map (Memory_zone.fold_topset_ok aux_base_offset loc m)
 
   let add_binding_loc ~exact m (loc: Locations.t) v =
+    (* Verified drop-in (Model_core, issue #15): compute exactness via
+       Model_core_rocq.api_lmb_loc_exact so multi-base or imprecise locations
+       perform weak updates. *)
+    let module MC = Frama_c_verified_cores.Model_core_rocq in
+    let exact =
+      if not exact then false
+      else
+        let ival_to_mc iv =
+          if Ival.is_bottom iv then MC.IBot
+          else
+            try
+              let mn, mx, r, m = Ival.min_max_r_mod iv in
+              if Z.sign m <= 0 then MC.IRange (mn, mx, Z.zero, Z.one)
+              else MC.IRange (mn, mx, r, m)
+            with Abstract_interp.Error_Bottom -> MC.IBot
+        in
+        let bid_map = Hashtbl.create 7 in
+        let addr_mc =
+          match loc.addr with
+          | Addresses.Bits.Top (Base.SetLattice.Top, _) -> MC.ABTop (MC.BSTop, Z.zero)
+          | Addresses.Bits.Top (Base.SetLattice.Set bs, _) ->
+            let ids = Base.Hptset.fold (fun b acc ->
+              let id = Z.of_int (Base.id b) in
+              Hashtbl.replace bid_map id b; id :: acc) bs []
+            in
+            MC.ABTop (MC.BSFin (List.sort_uniq Z.compare ids), Z.zero)
+          | Addresses.Bits.Map _ ->
+            let entries =
+              Addresses.Bits.fold_topset_ok (fun b iv acc ->
+                let id = Z.of_int (Base.id b) in
+                Hashtbl.replace bid_map id b;
+                (id, ival_to_mc iv) :: acc) loc.addr []
+            in
+            MC.ABMap (List.sort (fun (a, _) (b, _) -> Z.compare a b) entries)
+        in
+        let size_mc = match loc.size with `Top -> MC.STop | `Value z -> MC.SValue z in
+        let val_to_mc = function
+          | Base.Invalid -> MC.VInvalid
+          | Base.Empty -> MC.VEmpty
+          | Base.Known (a, b) -> MC.VKnown (a, b)
+          | Base.Unknown (a, k, b) ->
+            MC.VUnknown (a, (match k with None -> Z.minus_one | Some m -> m), b)
+          | Base.Variable vv -> MC.VVariable (vv.Base.weak, vv.Base.min_alloc, vv.Base.max_alloc)
+        in
+        let env id =
+          match Hashtbl.find_opt bid_map id with
+          | None -> { MC.bi_kind = MC.BKGlobal; bi_validity = MC.VInvalid; bi_read_only = false }
+          | Some b -> { MC.bi_kind = MC.BKGlobal; bi_validity = val_to_mc (Base.validity b);
+                        bi_read_only = Base.is_read_only b }
+        in
+        MC.api_lmb_loc_exact env { MC.loc_addr = addr_mc; loc_size = size_mc }
+    in
     let size = loc.size in
     let add ~validity = LOffset.add_binding_ival ~validity ~exact ~size in
     let aux_base_offset = add_base_offset add v in
@@ -325,8 +377,15 @@ struct
     let decide_fst b offs1 = LOffset.is_included offs1 (LOffset.default b) in
     let decide_snd b offs2 = LOffset.is_included (LOffset.default b) offs2 in
     let decide_both _ offs1 offs2 = LOffset.is_included offs1 offs2 in
+    (* Verified drop-in (Model_core, issue #13): decide_fast_inclusion assumes
+       unbound left bases are bottom; when not V.default_is_bottom, empty left
+       subtrees hold V.default and must be checked against right bindings. *)
+    let decide_fast =
+      if V.default_is_bottom then LBase.decide_fast_inclusion
+      else (fun t1 t2 -> if t1 == t2 then LBase.PTrue else LBase.PUnknown)
+    in
     LBase.binary_predicate (Hptmap_sig.PersistentCache name) LBase.UniversalPredicate
-      ~decide_fast:LBase.decide_fast_inclusion
+      ~decide_fast
       ~decide_fst ~decide_snd ~decide_both
 
   let is_included m1 m2 =

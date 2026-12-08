@@ -1688,17 +1688,51 @@ struct
         C.error loc
           "implicit unification of type variables %s and %s" s1 s2
     | Lvar s1, _ when generated_var s1 ->
+      (* Verified drop-in (AcslTyping_core, issue #298): occurs check via
+         Acsl_typing_core_rocq.occurs prevents cyclic type-var bindings. *)
+      let check_occurs v t =
+        let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+        let rec to_lt = function
+          | Lvar s -> AT.LVar (if s = v then 0 else 1)
+          | Linteger -> AT.LInteger
+          | Lreal -> AT.LReal
+          | Lboolean -> AT.LBoolean
+          | Ctype _ -> AT.LBoolean
+          | Ltype (ti, args) -> AT.LApp (Hashtbl.hash ti.lt_name, List.map to_lt args)
+          | Larrow (args, ret) ->
+            AT.LArrow (List.map to_lt args, to_lt ret)
+        in
+        if AT.occurs 0 (to_lt t) then
+          C.error loc "cyclic type unification for type variable %s" v
+      in
       (try let ot = Lenv.find_type_var s1 env in
          let env,ot,nt =
            partial_unif ~overloaded loc term ot nt env in
          let st = find_supertype ~overloaded loc term ot nt in
          let env =
            if is_same_type ot st then env
-           else Lenv.add_type_var s1 st env
+           else (check_occurs s1 st; Lenv.add_type_var s1 st env)
          in
          env, ot, st
-       with Not_found -> Lenv.add_type_var s1 nt env, nt, nt)
+       with Not_found ->
+         check_occurs s1 nt;
+         Lenv.add_type_var s1 nt env, nt, nt)
     | _, Lvar s2 when generated_var s2 ->
+      let check_occurs v t =
+        let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+        let rec to_lt = function
+          | Lvar s -> AT.LVar (if s = v then 0 else 1)
+          | Linteger -> AT.LInteger
+          | Lreal -> AT.LReal
+          | Lboolean -> AT.LBoolean
+          | Ctype _ -> AT.LBoolean
+          | Ltype (ti, args) -> AT.LApp (Hashtbl.hash ti.lt_name, List.map to_lt args)
+          | Larrow (args, ret) ->
+            AT.LArrow (List.map to_lt args, to_lt ret)
+        in
+        if AT.occurs 0 (to_lt t) then
+          C.error loc "cyclic type unification for type variable %s" v
+      in
       (try
          let nt = Lenv.find_type_var s2 env in
          let env, ot, nt =
@@ -1707,9 +1741,10 @@ struct
          let st = find_supertype ~overloaded loc term ot nt in
          let env =
            if is_same_type nt st then env
-           else Lenv.add_type_var s2 st env
+           else (check_occurs s2 st; Lenv.add_type_var s2 st env)
          in env, ot, st
        with Not_found ->
+         check_occurs s2 ot;
          Lenv.add_type_var s2 ot env, ot, ot)
     | Ltype(t1,l1), Ltype(t2,l2) when t1.lt_name = t2.lt_name ->
       let env =
