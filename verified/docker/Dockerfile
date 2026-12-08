@@ -84,7 +84,7 @@ RUN frama-c -version \
          rm -f /tmp/domains.txt; \
        fi
 
-RUN mkdir -p /workspace
+RUN sudo mkdir -p /workspace && sudo chown opam:opam /workspace
 WORKDIR /workspace
 
 CMD ["frama-c", "-version"]
