@@ -1929,6 +1929,49 @@ val eqd_finalize_recursive_call_upstream :
   call_init_mode -> (base_id0 * base_id0) list -> base_id0 list ->
   eq_domain_state -> eq_domain_state -> eq_domain_state
 
+val eq_aty : scalar_ty
+
+val eq_sentinel : base_id0 -> zone
+
+val eq_zone_of_vars : (base_id0 * zone) list -> zone
+
+type eq_coffset =
+| ECOffNo
+| ECOffField of Zarith_shim.z * eq_coffset
+| ECOffIndex of eq_cexp * Zarith_shim.z * eq_coffset
+and eq_clval =
+| ECLVar of base_id0 * eq_coffset * scalar_ty * bool * zone
+| ECLMem of eq_cexp * eq_coffset * scalar_ty * bool * zone
+and eq_cexp =
+| ECConstInt of Zarith_shim.z * Zarith_shim.z * bool
+| ECConstF32 of Zarith_shim.z
+| ECConstF64 of Zarith_shim.z
+| ECLval of eq_clval
+| ECAddrOf of eq_clval
+| ECStartOf of eq_clval
+| ECUnop of unop * eq_cexp * scalar_ty
+| ECBinop of binop * eq_cexp * eq_cexp * scalar_ty
+| ECPtrArith of bool * eq_cexp * eq_cexp * Zarith_shim.z
+| ECCast of scalar_ty * eq_cexp
+
+val eq_as_ptr : sym_expr -> sym_expr
+
+val eq_scaled : sym_expr -> Zarith_shim.z -> sym_expr
+
+val eq_scalar_ty_valid : scalar_ty -> bool
+
+val eq_encode_cexp : eq_cexp -> (sym_expr * (sym_expr * zone) list) option
+
+val eq_encode_clval : eq_clval -> (sym_expr * (sym_expr * zone) list) option
+
+val eq_encode_addr : eq_clval -> (sym_expr * (sym_expr * zone) list) option
+
+val eq_encode_offset :
+  sym_expr -> eq_coffset -> (sym_expr * (sym_expr * zone) list) option
+
+val eq_register_deps :
+  (sym_expr * zone) list -> eq_domain_state -> eq_domain_state
+
 val api_ty_int : Zarith_shim.z -> bool -> scalar_ty
 
 val api_ty_float : bool -> scalar_ty
@@ -2098,6 +2141,18 @@ val api_eqd_finalize_recursive_call :
   eq_domain_state -> eq_domain_state -> eq_domain_state
 
 val api_eqd_relate : eq_domain_state -> base_set0
+
+val api_eq_sentinel : base_id0 -> zone
+
+val api_eq_zone_of_vars : (base_id0 * zone) list -> zone
+
+val api_eq_encode_cexp : eq_cexp -> (sym_expr * (sym_expr * zone) list) option
+
+val api_eq_encode_clval :
+  eq_clval -> (sym_expr * (sym_expr * zone) list) option
+
+val api_eq_register_deps :
+  (sym_expr * zone) list -> eq_domain_state -> eq_domain_state
 
 val api_eqd_kill_zone_upstream :
   kill_type -> zone -> eq_domain_state -> eq_domain_state

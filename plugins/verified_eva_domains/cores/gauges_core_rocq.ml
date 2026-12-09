@@ -1763,6 +1763,230 @@ let g_bind_args args s =
 let g_start_call args =
   g_bind_args args g_empty
 
+(** val canon_amap_insert :
+    base_id0 -> 'a1 -> (base_id0 * 'a1) list -> (base_id0 * 'a1) list **)
+
+let rec canon_amap_insert k v = function
+| [] -> (k, v) :: []
+| p :: tl0 ->
+  let (k', v') = p in
+  if Zarith_shim.z_ltb k k'
+  then (k, v) :: ((k', v') :: tl0)
+  else if Zarith_shim.z_eqb k k'
+       then (k, v) :: tl0
+       else (k', v') :: (canon_amap_insert k v tl0)
+
+(** val canon_amap : (base_id0 * 'a1) list -> (base_id0 * 'a1) list **)
+
+let rec canon_amap = function
+| [] -> []
+| p :: tl0 -> let (k, v) = p in canon_amap_insert k v (canon_amap tl0)
+
+(** val canon_iter_info : iter_info -> iter_info **)
+
+let canon_iter_info = function
+| PreciseIteration n -> PreciseIteration n
+| MultipleIterations (nb, cs) -> MultipleIterations (nb, (canon_amap cs))
+
+(** val canon_gstate : gstate -> gstate **)
+
+let canon_gstate s =
+  { gs_mv = (canon_amap s.gs_mv); gs_loops =
+    (map (fun p -> ((fst p), (canon_iter_info (snd p)))) s.gs_loops) }
+
+type gstate_ext =
+| GSTop
+| GSVal of gstate
+
+(** val gauges_ext_top : gstate_ext **)
+
+let gauges_ext_top =
+  GSTop
+
+(** val gauges_ext_empty : gstate_ext **)
+
+let gauges_ext_empty =
+  GSVal g_empty
+
+(** val gauges_wrap : gstate -> gstate_ext **)
+
+let gauges_wrap gs =
+  GSVal (canon_gstate gs)
+
+(** val gauges_wrap_opt : gstate option -> gstate_ext **)
+
+let gauges_wrap_opt = function
+| Some gs -> GSVal (canon_gstate gs)
+| None -> GSTop
+
+(** val gauges_is_included_checked : gstate_ext -> gstate_ext -> bool **)
+
+let gauges_is_included_checked s1 s2 =
+  match s1 with
+  | GSTop -> (match s2 with
+              | GSTop -> true
+              | GSVal _ -> false)
+  | GSVal g1 ->
+    (match s2 with
+     | GSTop -> true
+     | GSVal g2 -> g_is_included g1 g2)
+
+(** val gauges_join_checked : gstate_ext -> gstate_ext -> gstate_ext **)
+
+let gauges_join_checked s1 s2 =
+  match s1 with
+  | GSTop -> GSTop
+  | GSVal g1 ->
+    (match s2 with
+     | GSTop -> GSTop
+     | GSVal g2 -> gauges_wrap_opt (g_join g1 g2))
+
+(** val gauges_widen_checked :
+    loop_id -> gstate_ext -> gstate_ext -> gstate_ext **)
+
+let gauges_widen_checked stmt s1 s2 =
+  match s1 with
+  | GSTop -> GSTop
+  | GSVal g1 ->
+    (match s2 with
+     | GSTop -> GSTop
+     | GSVal g2 -> gauges_wrap_opt (g_widen stmt g1 g2))
+
+(** val gauges_narrow_checked : gstate_ext -> gstate_ext -> gstate_ext **)
+
+let gauges_narrow_checked s1 s2 =
+  match s1 with
+  | GSTop -> s2
+  | GSVal g1 ->
+    (match s2 with
+     | GSTop -> s1
+     | GSVal g2 -> gauges_wrap (g_narrow g1 g2))
+
+(** val gauges_enter_loop_checked :
+    loop_id -> gstate_ext -> gstate_ext * bool **)
+
+let gauges_enter_loop_checked lid = function
+| GSTop -> (GSTop, false)
+| GSVal gs ->
+  if existsb (fun p -> Zarith_shim.z_eqb (fst p) lid) gs.gs_loops
+  then (GSTop, true)
+  else ((gauges_wrap (g_enter_loop lid gs)), false)
+
+(** val gauges_inc_checked : gstate_ext -> gstate_ext **)
+
+let gauges_inc_checked = function
+| GSTop -> GSTop
+| GSVal gs -> gauges_wrap_opt (g_inc gs)
+
+(** val gauges_leave_loop_checked : loop_id -> gstate_ext -> gstate_ext **)
+
+let gauges_leave_loop_checked lid = function
+| GSTop -> GSTop
+| GSVal gs -> gauges_wrap_opt (g_leave_loop lid gs)
+
+(** val gauges_kill_bases_checked :
+    base_id0 list -> gstate_ext -> gstate_ext **)
+
+let gauges_kill_bases_checked bs = function
+| GSTop -> GSTop
+| GSVal gs ->
+  let non_null = filter (fun b -> negb (Zarith_shim.z_eqb b base_null0)) bs in
+  (match non_null with
+   | [] -> GSVal gs
+   | _ :: _ -> gauges_wrap (g_kill_list non_null gs))
+
+(** val gauges_top_preserve_loops : gstate_ext -> gstate_ext **)
+
+let gauges_top_preserve_loops = function
+| GSTop -> GSTop
+| GSVal gs -> gauges_wrap (g_top gs)
+
+(** val gauges_eval_var_checked : gstate_ext -> base_id0 -> gval option **)
+
+let gauges_eval_var_checked s b =
+  match s with
+  | GSTop -> None
+  | GSVal gs -> g_eval_var gs b
+
+(** val gauges_assume_checked :
+    gstate_ext -> base_id0 -> gval -> gstate_ext option **)
+
+let gauges_assume_checked s b v =
+  match s with
+  | GSTop -> Some GSTop
+  | GSVal gs ->
+    (match g_assume gs b v with
+     | Some gs' -> Some (gauges_wrap gs')
+     | None -> None)
+
+(** val gauges_start_call_checked :
+    (base_id0 * gval option) list -> gstate_ext **)
+
+let gauges_start_call_checked args =
+  gauges_wrap (g_start_call args)
+
+(** val gauges_gv_make_checked : bool -> base_id0 -> itv -> gval option **)
+
+let gauges_gv_make_checked is_weak b i =
+  if is_weak then None else Some { gv_base = b; gv_itv = i }
+
+type gauge_cbinop =
+| GCPlusA
+| GCMinusA
+| GCMult
+| GCPlusPI of Zarith_shim.z option
+| GCMinusPI of Zarith_shim.z option
+
+type gauge_cexp =
+| GCLeaf of gtyp * gval option
+| GCVar of gtyp * gval option * base_id0
+| GCCast of gtyp * gval option * gauge_cexp
+| GCNeg of gval option * gauge_cexp
+| GCBin of gtyp * gval option * gauge_cbinop * gauge_cexp * gauge_cexp
+
+(** val lower_gauge_cexp : gauge_cexp -> gexp **)
+
+let rec lower_gauge_cexp = function
+| GCLeaf (ty, o) -> GELeaf (ty, o)
+| GCVar (ty, o, b) -> GEVar (ty, o, b)
+| GCCast (ty, o, e1) -> GECast (ty, o, (lower_gauge_cexp e1))
+| GCNeg (o, e1) ->
+  let e1' = lower_gauge_cexp e1 in GENeg ((gexp_typ e1'), o, e1')
+| GCBin (ty, o, op, e1, e2) ->
+  (match op with
+   | GCPlusA ->
+     GEBin (ty, o, GPlusA, (lower_gauge_cexp e1), (lower_gauge_cexp e2))
+   | GCMinusA ->
+     GEBin (ty, o, GMinusA, (lower_gauge_cexp e1), (lower_gauge_cexp e2))
+   | GCMult ->
+     GEBin (ty, o, GMult, (lower_gauge_cexp e1), (lower_gauge_cexp e2))
+   | GCPlusPI o0 ->
+     (match o0 with
+      | Some sz ->
+        GEBin (ty, o, (GPlusPI sz), (lower_gauge_cexp e1),
+          (lower_gauge_cexp e2))
+      | None -> GELeaf (ty, o))
+   | GCMinusPI o0 ->
+     (match o0 with
+      | Some sz ->
+        GEBin (ty, o, (GMinusPI sz), (lower_gauge_cexp e1),
+          (lower_gauge_cexp e2))
+      | None -> GELeaf (ty, o)))
+
+(** val gauges_translate_cexp :
+    gconfig -> gstate -> gauge_cexp -> gauge option **)
+
+let gauges_translate_cexp cfg s ce =
+  g_translate_exp cfg s (lower_gauge_cexp ce)
+
+(** val gauges_assign_cexp :
+    gconfig -> gstate_ext -> gdest -> gauge_cexp -> gstate_ext **)
+
+let gauges_assign_cexp cfg s d ce =
+  match s with
+  | GSTop -> GSTop
+  | GSVal gs -> gauges_wrap (g_assign cfg gs d (lower_gauge_cexp ce))
+
 (** val api_gb_make :
     Zarith_shim.z option -> Zarith_shim.z option -> gbounds **)
 
@@ -2233,3 +2457,103 @@ let api_narrow =
 
 let api_kill_bases =
   g_kill_bases
+
+(** val api_gauges_ext_top : gstate_ext **)
+
+let api_gauges_ext_top =
+  gauges_ext_top
+
+(** val api_gauges_ext_empty : gstate_ext **)
+
+let api_gauges_ext_empty =
+  gauges_ext_empty
+
+(** val api_gauges_canon_state : gstate -> gstate **)
+
+let api_gauges_canon_state =
+  canon_gstate
+
+(** val api_gauges_is_included_checked : gstate_ext -> gstate_ext -> bool **)
+
+let api_gauges_is_included_checked =
+  gauges_is_included_checked
+
+(** val api_gauges_join_checked : gstate_ext -> gstate_ext -> gstate_ext **)
+
+let api_gauges_join_checked =
+  gauges_join_checked
+
+(** val api_gauges_widen_checked :
+    loop_id -> gstate_ext -> gstate_ext -> gstate_ext **)
+
+let api_gauges_widen_checked =
+  gauges_widen_checked
+
+(** val api_gauges_narrow_checked : gstate_ext -> gstate_ext -> gstate_ext **)
+
+let api_gauges_narrow_checked =
+  gauges_narrow_checked
+
+(** val api_gauges_enter_loop_checked :
+    loop_id -> gstate_ext -> gstate_ext * bool **)
+
+let api_gauges_enter_loop_checked =
+  gauges_enter_loop_checked
+
+(** val api_gauges_leave_loop_checked :
+    loop_id -> gstate_ext -> gstate_ext **)
+
+let api_gauges_leave_loop_checked =
+  gauges_leave_loop_checked
+
+(** val api_gauges_inc_checked : gstate_ext -> gstate_ext **)
+
+let api_gauges_inc_checked =
+  gauges_inc_checked
+
+(** val api_gauges_kill_bases_checked :
+    base_id0 list -> gstate_ext -> gstate_ext **)
+
+let api_gauges_kill_bases_checked =
+  gauges_kill_bases_checked
+
+(** val api_gauges_top_preserve_loops : gstate_ext -> gstate_ext **)
+
+let api_gauges_top_preserve_loops =
+  gauges_top_preserve_loops
+
+(** val api_gauges_eval_var_checked :
+    gstate_ext -> base_id0 -> gval option **)
+
+let api_gauges_eval_var_checked =
+  gauges_eval_var_checked
+
+(** val api_gauges_assume_checked :
+    gstate_ext -> base_id0 -> gval -> gstate_ext option **)
+
+let api_gauges_assume_checked =
+  gauges_assume_checked
+
+(** val api_gauges_start_call_checked :
+    (base_id0 * gval option) list -> gstate_ext **)
+
+let api_gauges_start_call_checked =
+  gauges_start_call_checked
+
+(** val api_gauges_gv_make_checked :
+    bool -> base_id0 -> itv -> gval option **)
+
+let api_gauges_gv_make_checked =
+  gauges_gv_make_checked
+
+(** val api_gauges_translate_cexp :
+    gconfig -> gstate -> gauge_cexp -> gauge option **)
+
+let api_gauges_translate_cexp =
+  gauges_translate_cexp
+
+(** val api_gauges_assign_cexp :
+    gconfig -> gstate_ext -> gdest -> gauge_cexp -> gstate_ext **)
+
+let api_gauges_assign_cexp =
+  gauges_assign_cexp

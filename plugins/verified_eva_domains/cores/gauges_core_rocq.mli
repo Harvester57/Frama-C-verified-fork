@@ -482,6 +482,75 @@ val g_bind_args : (base_id0 * gval option) list -> gstate -> gstate
 
 val g_start_call : (base_id0 * gval option) list -> gstate
 
+val canon_amap_insert :
+  base_id0 -> 'a1 -> (base_id0 * 'a1) list -> (base_id0 * 'a1) list
+
+val canon_amap : (base_id0 * 'a1) list -> (base_id0 * 'a1) list
+
+val canon_iter_info : iter_info -> iter_info
+
+val canon_gstate : gstate -> gstate
+
+type gstate_ext =
+| GSTop
+| GSVal of gstate
+
+val gauges_ext_top : gstate_ext
+
+val gauges_ext_empty : gstate_ext
+
+val gauges_wrap : gstate -> gstate_ext
+
+val gauges_wrap_opt : gstate option -> gstate_ext
+
+val gauges_is_included_checked : gstate_ext -> gstate_ext -> bool
+
+val gauges_join_checked : gstate_ext -> gstate_ext -> gstate_ext
+
+val gauges_widen_checked : loop_id -> gstate_ext -> gstate_ext -> gstate_ext
+
+val gauges_narrow_checked : gstate_ext -> gstate_ext -> gstate_ext
+
+val gauges_enter_loop_checked : loop_id -> gstate_ext -> gstate_ext * bool
+
+val gauges_inc_checked : gstate_ext -> gstate_ext
+
+val gauges_leave_loop_checked : loop_id -> gstate_ext -> gstate_ext
+
+val gauges_kill_bases_checked : base_id0 list -> gstate_ext -> gstate_ext
+
+val gauges_top_preserve_loops : gstate_ext -> gstate_ext
+
+val gauges_eval_var_checked : gstate_ext -> base_id0 -> gval option
+
+val gauges_assume_checked :
+  gstate_ext -> base_id0 -> gval -> gstate_ext option
+
+val gauges_start_call_checked : (base_id0 * gval option) list -> gstate_ext
+
+val gauges_gv_make_checked : bool -> base_id0 -> itv -> gval option
+
+type gauge_cbinop =
+| GCPlusA
+| GCMinusA
+| GCMult
+| GCPlusPI of Zarith_shim.z option
+| GCMinusPI of Zarith_shim.z option
+
+type gauge_cexp =
+| GCLeaf of gtyp * gval option
+| GCVar of gtyp * gval option * base_id0
+| GCCast of gtyp * gval option * gauge_cexp
+| GCNeg of gval option * gauge_cexp
+| GCBin of gtyp * gval option * gauge_cbinop * gauge_cexp * gauge_cexp
+
+val lower_gauge_cexp : gauge_cexp -> gexp
+
+val gauges_translate_cexp : gconfig -> gstate -> gauge_cexp -> gauge option
+
+val gauges_assign_cexp :
+  gconfig -> gstate_ext -> gdest -> gauge_cexp -> gstate_ext
+
 val api_gb_make : Zarith_shim.z option -> Zarith_shim.z option -> gbounds
 
 val api_gb_lo : gbounds -> Zarith_shim.z option
@@ -670,3 +739,44 @@ val api_widen_upstream : loop_id -> gstate -> gstate -> gstate option
 val api_narrow : gstate -> gstate -> gstate
 
 val api_kill_bases : base_id0 list -> gstate -> gstate
+
+val api_gauges_ext_top : gstate_ext
+
+val api_gauges_ext_empty : gstate_ext
+
+val api_gauges_canon_state : gstate -> gstate
+
+val api_gauges_is_included_checked : gstate_ext -> gstate_ext -> bool
+
+val api_gauges_join_checked : gstate_ext -> gstate_ext -> gstate_ext
+
+val api_gauges_widen_checked :
+  loop_id -> gstate_ext -> gstate_ext -> gstate_ext
+
+val api_gauges_narrow_checked : gstate_ext -> gstate_ext -> gstate_ext
+
+val api_gauges_enter_loop_checked : loop_id -> gstate_ext -> gstate_ext * bool
+
+val api_gauges_leave_loop_checked : loop_id -> gstate_ext -> gstate_ext
+
+val api_gauges_inc_checked : gstate_ext -> gstate_ext
+
+val api_gauges_kill_bases_checked : base_id0 list -> gstate_ext -> gstate_ext
+
+val api_gauges_top_preserve_loops : gstate_ext -> gstate_ext
+
+val api_gauges_eval_var_checked : gstate_ext -> base_id0 -> gval option
+
+val api_gauges_assume_checked :
+  gstate_ext -> base_id0 -> gval -> gstate_ext option
+
+val api_gauges_start_call_checked :
+  (base_id0 * gval option) list -> gstate_ext
+
+val api_gauges_gv_make_checked : bool -> base_id0 -> itv -> gval option
+
+val api_gauges_translate_cexp :
+  gconfig -> gstate -> gauge_cexp -> gauge option
+
+val api_gauges_assign_cexp :
+  gconfig -> gstate_ext -> gdest -> gauge_cexp -> gstate_ext

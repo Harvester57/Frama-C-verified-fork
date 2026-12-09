@@ -408,18 +408,19 @@ def main() -> int:
     write_lf(p_cores / "dune", VERIFIED_EVA_CORES_DUNE)
 
     p_src.mkdir(parents=True, exist_ok=True)
-    glue_src = di / "eva_plugins" / "common" / "dropin_glue.ml"
-    glue_dst = p_src / "dropin_glue.ml"
-    copy_lf(glue_src, glue_dst)
-    manifest_files.append(
-        {
-            "path": rel_posix(glue_dst),
-            "source": "dropin-integration/eva_plugins/common/dropin_glue.ml",
-            "kind": "adapter",
-            "layer": "eva_domains",
-            "sha256": sha256_file(glue_dst),
-        }
-    )
+    for common_name in ("dropin_glue.ml", "dropin_bridge.ml"):
+        common_src = di / "eva_plugins" / "common" / common_name
+        common_dst = p_src / common_name
+        copy_lf(common_src, common_dst)
+        manifest_files.append(
+            {
+                "path": rel_posix(common_dst),
+                "source": f"dropin-integration/eva_plugins/common/{common_name}",
+                "kind": "adapter",
+                "layer": "eva_domains",
+                "sha256": sha256_file(common_dst),
+            }
+        )
 
     for adapter_dir, _domain_name in EVA_ADAPTERS:
         src = di / "eva_plugins" / adapter_dir / f"{adapter_dir}.ml"

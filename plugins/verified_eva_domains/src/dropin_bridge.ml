@@ -1,0 +1,426 @@
+(* Shared, audited marshaling bridge between Frama-C Eva's abstract values
+   (Ival, Fval, Cvalue.V, Memory_zone / Locations.Zone) and the extracted
+   verified Rocq cores.
+
+   This module is compiled into dropin_common.cmxs and shared by all verified
+   Eva domain adapters. It enforces three boundary invariants:
+     1. [is_pure_float_ival] separates true floating-point Ivals from
+        [Ival.zero] (for which Frama-C's [Ival.is_float] returns [true]).
+     2. [ival_to_bounds] normalizes Frama-C's singleton [modu = 0] to
+        [rem = 0, modu = 1] to satisfy [IvalSpec.wf] ([modu > 0]).
+     3. [ival_to_bounds], [fval_to_bits], [zone_to_core], and
+        [cval_to_core_checked] enforce a defensive round-trip containment
+        guard: if [is_included orig (of_core res)] ever fails or raises, they
+        soundly over-approximate to Top. *)
+
+open Frama_c_kernel
+open Eva
+
+(* ------------------------------------------------------------------------ *)
+(* Shared bijective base interning (Base.null -> 0, all other bases >= 1)   *)
+(* ------------------------------------------------------------------------ *)
+
+let null_bid : Z.t = Z.zero
+let bij_tbl : int Base.Hashtbl.t = Base.Hashtbl.create 257
+let bij_rev : (int, Base.t) Hashtbl.t = Hashtbl.create 257
+let bij_counter = ref 0
+
+let bijective_bid (b : Base.t) : Z.t =
+  if Base.is_null b then null_bid
+  else
+    match Base.Hashtbl.find_opt bij_tbl b with
+    | Some i -> Z.of_int i
+    | None ->
+      incr bij_counter;
+      Base.Hashtbl.replace bij_tbl b !bij_counter;
+      Hashtbl.replace bij_rev !bij_counter b;
+      Z.of_int !bij_counter
+
+let base_of_bijective_bid (z : Z.t) : Base.t option =
+  if Z.equal z null_bid then Some Base.null
+  else if Z.fits_int z then Hashtbl.find_opt bij_rev (Z.to_int z)
+  else None
+
+let pretty_bijective_bid fmt (z : Z.t) =
+  match base_of_bijective_bid z with
+  | Some b -> Base.pretty fmt b
+  | None -> Format.fprintf fmt "#%s" (Z.to_string z)
+
+(* ------------------------------------------------------------------------ *)
+(* Pure-float guard & Ival <-> integer bounds                               *)
+(* ------------------------------------------------------------------------ *)
+
+(* In Frama-C, [Ival.is_float Ival.zero] is [true] because 0 is both an
+   integer and +0.0. Checking [not (Ival.is_int i)] prevents misclassifying
+   integer zero (or bottom) as a pure floating-point interval. *)
+let is_pure_float_ival (i : Ival.t) : bool =
+  Ival.is_float i && not (Ival.is_int i)
+
+type int_bounds = {
+  ib_min : Z.t option;
+  ib_max : Z.t option;
+  ib_rem : Z.t;
+  ib_modu : Z.t;
+}
+
+let top_int_bounds : int_bounds =
+  { ib_min = None; ib_max = None; ib_rem = Z.zero; ib_modu = Z.one }
+
+let bounds_to_ival (b : int_bounds) : Ival.t =
+  try
+    Ival.inject_interval
+      ~min:b.ib_min ~max:b.ib_max ~rem:b.ib_rem ~modu:b.ib_modu
+  with _ ->
+    Ival.inject_range b.ib_min b.ib_max
+
+let ival_to_bounds (i : Ival.t) : int_bounds option =
+  if Ival.is_bottom i || is_pure_float_ival i then None
+  else
+    try
+      let mn, mx, r, m = Ival.min_max_r_mod i in
+      let singleton =
+        match mn, mx with
+        | Some a, Some b -> Z.equal a b
+        | _ -> false
+      in
+      let b =
+        if singleton || Z.sign m <= 0 || Z.sign r < 0 || Z.compare r m >= 0 then
+          { ib_min = mn; ib_max = mx; ib_rem = Z.zero; ib_modu = Z.one }
+        else
+          { ib_min = mn; ib_max = mx; ib_rem = r; ib_modu = m }
+      in
+      if Ival.is_included i (bounds_to_ival b) then Some b
+      else Some top_int_bounds
+    with _ -> Some top_int_bounds
+
+(* ------------------------------------------------------------------------ *)
+(* Fval <-> IEEE-754 bit patterns                                           *)
+(* ------------------------------------------------------------------------ *)
+
+type float_bits =
+  | FBNaN
+  | FBItv of Z.t * Z.t * bool
+
+let float_to_bits (f : float) : Z.t =
+  Z.of_int64 (Int64.bits_of_float f)
+
+let bits_to_float (z : Z.t) : float =
+  Int64.float_of_bits (Z.to_int64 z)
+
+let top_float_bits : float_bits =
+  FBItv (float_to_bits neg_infinity, float_to_bits infinity, true)
+
+let bits_to_fval (fb : float_bits) : Fval.t =
+  match fb with
+  | FBNaN -> Fval.nan
+  | FBItv (lo_b, hi_b, nan) ->
+    try
+      let lo = Fval.F.of_float (bits_to_float lo_b) in
+      let hi = Fval.F.of_float (bits_to_float hi_b) in
+      Fval.inject ~nan Fval.Double lo hi
+    with _ -> Fval.top
+
+let fval_to_bits (fv : Fval.t) : float_bits =
+  try
+    let res =
+      match Fval.min_and_max fv with
+      | None, _ -> FBNaN
+      | Some (lo, hi), nan ->
+        FBItv (float_to_bits (Fval.F.to_float lo),
+               float_to_bits (Fval.F.to_float hi),
+               nan)
+    in
+    if Fval.is_included fv (bits_to_fval res) then res
+    else top_float_bits
+  with _ -> top_float_bits
+
+let ival_to_fval_bits (i : Ival.t) : float_bits option =
+  if Ival.is_bottom i then None
+  else
+    try Some (fval_to_bits (Ival.project_float i))
+    with _ -> Some top_float_bits
+
+(* ------------------------------------------------------------------------ *)
+(* Locations.Zone (Memory_zone) <-> canonical core_zone                     *)
+(* ------------------------------------------------------------------------ *)
+
+type core_base_set =
+  | CBSTop
+  | CBSFin of Z.t list
+
+type core_bit_ranges =
+  | CBRTop
+  | CBRList of (Z.t * Z.t) list
+
+type core_zone =
+  | CZTop of core_base_set
+  | CZMap of (Z.t * core_bit_ranges) list
+
+let zone_of_core ?(base_of_id = Dropin_glue.base_of_zid) (cz : core_zone)
+  : Memory_zone.t =
+  match cz with
+  | CZTop CBSTop -> Memory_zone.top
+  | CZTop (CBSFin ids) ->
+    let rec collect acc = function
+      | [] -> Some acc
+      | id :: tl ->
+        (match base_of_id id with
+         | None -> None
+         | Some b -> collect (Base.Hptset.add b acc) tl)
+    in
+    (match collect Base.Hptset.empty ids with
+     | None -> Memory_zone.top
+     | Some s -> Memory_zone.of_bases s)
+  | CZMap entries ->
+    List.fold_left
+      (fun acc (bid, br) ->
+         if Memory_zone.equal acc Memory_zone.top then Memory_zone.top
+         else
+           match base_of_id bid with
+           | None -> Memory_zone.top
+           | Some b ->
+             let itvs =
+               match br with
+               | CBRTop -> Int_Intervals.top
+               | CBRList rs ->
+                 List.fold_left
+                   (fun ia (lo, hi) ->
+                      Int_Intervals.join ia (Int_Intervals.inject_bounds lo hi))
+                   Int_Intervals.bottom rs
+             in
+             Memory_zone.join acc (Memory_zone.inject b itvs))
+      Memory_zone.bottom entries
+
+let zone_to_core
+    ?(base_id = Dropin_glue.zid)
+    ?(base_of_id = Dropin_glue.base_of_zid)
+    (z : Memory_zone.t) : core_zone =
+  let res =
+    try
+      match z with
+      | Memory_zone.Top (Base.SetLattice.Top, _) -> CZTop CBSTop
+      | Memory_zone.Top (Base.SetLattice.Set s, _) ->
+        let ids =
+          List.sort_uniq Z.compare
+            (Base.Hptset.fold (fun b acc -> base_id b :: acc) s [])
+        in
+        CZTop (CBSFin ids)
+      | Memory_zone.Map _ ->
+        let entries =
+          Memory_zone.fold_i
+            (fun b i acc ->
+               if Int_Intervals.is_top i then (base_id b, CBRTop) :: acc
+               else
+                 let rs =
+                   Int_Intervals.fold (fun (lo, hi) l -> (lo, hi) :: l) i []
+                 in
+                 if rs = [] then acc
+                 else
+                   let sorted =
+                     List.sort
+                       (fun (a1, b1) (a2, b2) ->
+                          let c = Z.compare a1 a2 in
+                          if c <> 0 then c else Z.compare b1 b2)
+                       rs
+                   in
+                   (base_id b, CBRList sorted) :: acc)
+            z []
+        in
+        CZMap (List.sort (fun (k1, _) (k2, _) -> Z.compare k1 k2) entries)
+    with _ -> CZTop CBSTop
+  in
+  try
+    if Memory_zone.is_included z (zone_of_core ~base_of_id res) then res
+    else CZTop CBSTop
+  with _ -> CZTop CBSTop
+
+(* ------------------------------------------------------------------------ *)
+(* Cvalue.V <-> canonical core_cval with defensive containment guard        *)
+(* ------------------------------------------------------------------------ *)
+
+type core_ival =
+  | CIBot
+  | CIInt of int_bounds
+  | CIFloat of float_bits
+
+type core_cval =
+  | CVTop
+  | CVTopBases of core_base_set
+  | CVMap of (Z.t * core_ival) list
+
+let ival_of_core (ci : core_ival) : Ival.t =
+  match ci with
+  | CIBot -> Ival.bottom
+  | CIInt b -> bounds_to_ival b
+  | CIFloat fb -> Ival.inject_float (bits_to_fval fb)
+
+let ival_to_core (i : Ival.t) : core_ival =
+  if Ival.is_bottom i then CIBot
+  else if is_pure_float_ival i then
+    match ival_to_fval_bits i with
+    | Some fb -> CIFloat fb
+    | None -> CIBot
+  else
+    match ival_to_bounds i with
+    | Some b -> CIInt b
+    | None -> CIBot
+
+let cval_of_core ?(base_of_id = Dropin_glue.base_of_zid) (cv : core_cval)
+  : Cvalue.V.t =
+  match cv with
+  | CVTop | CVTopBases CBSTop -> Cvalue.V.top
+  | CVTopBases (CBSFin ids) ->
+    let rec collect acc = function
+      | [] -> Some acc
+      | id :: tl ->
+        (match base_of_id id with
+         | None -> None
+         | Some b -> collect (Base.Hptset.add b acc) tl)
+    in
+    (match collect Base.Hptset.empty ids with
+     | None -> Cvalue.V.top
+     | Some s -> Cvalue.V.inject_top_origin Origin.unknown s)
+  | CVMap entries ->
+    List.fold_left
+      (fun acc (bid, ci) ->
+         if Cvalue.V.equal acc Cvalue.V.top then Cvalue.V.top
+         else
+           match base_of_id bid with
+           | None -> Cvalue.V.top
+           | Some b -> Cvalue.V.join acc (Cvalue.V.inject b (ival_of_core ci)))
+      Cvalue.V.bottom entries
+
+let cval_to_core_checked
+    ?(base_id = Dropin_glue.zid)
+    ?(base_of_id = Dropin_glue.base_of_zid)
+    (v : Cvalue.V.t) : core_cval =
+  let res =
+    try
+      match v with
+      | Cvalue.V.Top (Base.SetLattice.Top, _) -> CVTop
+      | Cvalue.V.Top (Base.SetLattice.Set s, _) ->
+        let ids =
+          List.sort_uniq Z.compare
+            (Base.Hptset.fold (fun b acc -> base_id b :: acc) s [])
+        in
+        CVTopBases (CBSFin ids)
+      | Cvalue.V.Map _ ->
+        let entries =
+          Cvalue.V.fold_topset_ok
+            (fun b iv acc ->
+               match ival_to_core iv with
+               | CIBot -> acc
+               | ci -> (base_id b, ci) :: acc)
+            v []
+        in
+        CVMap (List.sort (fun (k1, _) (k2, _) -> Z.compare k1 k2) entries)
+    with _ -> CVTop
+  in
+  try
+    if Cvalue.V.is_included v (cval_of_core ~base_of_id res) then res
+    else CVTop
+  with _ -> CVTop
+
+(* ------------------------------------------------------------------------ *)
+(* Shared structural comparison & hashing combinators (no Stdlib.compare)   *)
+(* ------------------------------------------------------------------------ *)
+
+let cmp_bool (a : bool) (b : bool) : int = Bool.compare a b
+
+let cmp_opt cmp a b =
+  match a, b with
+  | None, None -> 0
+  | None, Some _ -> -1
+  | Some _, None -> 1
+  | Some x, Some y -> cmp x y
+
+let cmp_z_opt = cmp_opt Z.compare
+
+let rec cmp_list cmp a b =
+  match a, b with
+  | [], [] -> 0
+  | [], _ -> -1
+  | _, [] -> 1
+  | x :: xs, y :: ys ->
+    let c = cmp x y in
+    if c <> 0 then c else cmp_list cmp xs ys
+
+let cmp_kv cmp_v (k1, v1) (k2, v2) =
+  let c = Z.compare k1 k2 in
+  if c <> 0 then c else cmp_v v1 v2
+
+let cmp2 c1 f2 = if c1 <> 0 then c1 else f2 ()
+let cmp3 c1 f2 f3 = if c1 <> 0 then c1 else cmp2 (f2 ()) f3
+let cmp4 c1 f2 f3 f4 = if c1 <> 0 then c1 else cmp3 (f2 ()) f3 f4
+
+let cmp_bounds (mn1, mx1, r1, m1) (mn2, mx2, r2, m2) =
+  cmp4 (cmp_z_opt mn1 mn2) (fun () -> cmp_z_opt mx1 mx2)
+    (fun () -> Z.compare r1 r2) (fun () -> Z.compare m1 m2)
+
+let cmp_float64 (a : float) (b : float) =
+  Int64.compare (Int64.bits_of_float a) (Int64.bits_of_float b)
+
+let mix acc h = (acc * 31) + h
+let mix2 a b = mix a b
+let mix3 a b c = mix (mix a b) c
+let mix4 a b c d = mix (mix3 a b c) d
+let hash_bool b = if b then 1 else 0
+let hash_opt h = function None -> 0 | Some x -> 31 + h x
+let hash_z_opt = hash_opt Z.hash
+let hash_list h init l = List.fold_left (fun acc x -> mix acc (h x)) init l
+let hash_bounds (mn, mx, r, m) = mix4 (hash_z_opt mn) (hash_z_opt mx) (Z.hash r) (Z.hash m)
+
+(* ------------------------------------------------------------------------ *)
+(* Shared Eva AST / location / cvalue boundary helpers                      *)
+(* ------------------------------------------------------------------------ *)
+
+let ptr_elem_bytes (typ : Cil_types.typ) : Z.t option =
+  try Some (Z.of_int (Cil.bytesSizeOf (Ast_types.C.direct_pointed typ)))
+  with Cil.SizeOfError _ -> None
+
+let write_zone_of_ploc (ploc : Precise_locs.precise_location) : Memory_zone.t =
+  Locations.enumerate_valid_bits Locations.Write (Precise_locs.imprecise_location ploc)
+
+let zone_of_varinfos (vis : Cil_types.varinfo list) : Memory_zone.t =
+  List.fold_left (fun acc vi -> Memory_zone.join acc (Locations.zone_of_varinfo vi))
+    Memory_zone.bottom vis
+
+let base_set_of_zids (ids : Z.t list) : Base.SetLattice.t =
+  let rec go acc = function
+    | [] -> Base.SetLattice.inject acc
+    | k :: tl ->
+      match Dropin_glue.base_of_zid k with
+      | None -> Base.SetLattice.top
+      | Some b -> go (Base.Hptset.add b acc) tl
+  in
+  go Base.Hptset.empty ids
+
+let non_null_bijective_bids (loc : Locations.t) : Z.t list =
+  Addresses.Bits.fold_topset_ok
+    (fun b _ acc -> if Base.is_null b then acc else bijective_bid b :: acc)
+    loc.Locations.addr []
+
+let minus_zero_cv = Cvalue.V.inject_float Fval.minus_zero
+let plus_zero_cv = Cvalue.V.inject_float Fval.plus_zero
+
+let incompatible_signed_zeros (c1 : Cvalue.V.t) (c2 : Cvalue.V.t) : bool =
+  (Cvalue.V.is_included minus_zero_cv c1 && Cvalue.V.is_included plus_zero_cv c2)
+  || (Cvalue.V.is_included minus_zero_cv c2 && Cvalue.V.is_included plus_zero_cv c1)
+
+let overflow_alarms (typ : Cil_types.typ) (expr : Eva_ast.exp) (ival : Ival.t)
+  : Eva__Alarmset.t =
+  match Eva__Eval_typ.classify_as_scalar typ with
+  | Some (Eva__Eval_typ.TSInt r) ->
+    let ov = if r.Eva__Eval_typ.i_signed then Alarms.Signed else Alarms.Unsigned in
+    let lo = Eva__Eval_typ.range_lower_bound r
+    and hi = Eva__Eval_typ.range_upper_bound r in
+    let rng = Ival.inject_range (Some lo) (Some hi) in
+    let add cmp bnd kind a =
+      if Ival.is_bottom ival || cmp ival rng >= 0 then
+        Eva__Alarmset.set (Alarms.Overflow (ov, Eva_ast.to_cil_exp expr, bnd, kind))
+          Eva__Alarmset.True a
+      else a
+    in
+    add Ival.has_smaller_max_bound hi Alarms.Upper_bound
+      (add Ival.has_greater_min_bound lo Alarms.Lower_bound Eva__Alarmset.all)
+  | _ -> Eva__Alarmset.all

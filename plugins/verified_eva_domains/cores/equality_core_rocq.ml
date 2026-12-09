@@ -2581,6 +2581,205 @@ let eqs_choose_upstream s =
 let eqd_finalize_recursive_call_upstream mode _ _ pre post =
   eqd_finalize_call mode pre post
 
+(** val eq_aty : scalar_ty **)
+
+let eq_aty =
+  TyInt (Zarith_shim.z_zero, false)
+
+(** val eq_sentinel : base_id0 -> zone **)
+
+let eq_sentinel b =
+  z_inject b
+    (itv_of_list (((Zarith_shim.z_opp Zarith_shim.z_one), (Zarith_shim.z_opp
+      Zarith_shim.z_one)) :: []))
+
+(** val eq_zone_of_vars : (base_id0 * zone) list -> zone **)
+
+let eq_zone_of_vars vars =
+  fold_left (fun acc p -> z_join acc (z_join (snd p) (eq_sentinel (fst p))))
+    vars z_bottom
+
+type eq_coffset =
+| ECOffNo
+| ECOffField of Zarith_shim.z * eq_coffset
+| ECOffIndex of eq_cexp * Zarith_shim.z * eq_coffset
+and eq_clval =
+| ECLVar of base_id0 * eq_coffset * scalar_ty * bool * zone
+| ECLMem of eq_cexp * eq_coffset * scalar_ty * bool * zone
+and eq_cexp =
+| ECConstInt of Zarith_shim.z * Zarith_shim.z * bool
+| ECConstF32 of Zarith_shim.z
+| ECConstF64 of Zarith_shim.z
+| ECLval of eq_clval
+| ECAddrOf of eq_clval
+| ECStartOf of eq_clval
+| ECUnop of unop * eq_cexp * scalar_ty
+| ECBinop of binop * eq_cexp * eq_cexp * scalar_ty
+| ECPtrArith of bool * eq_cexp * eq_cexp * Zarith_shim.z
+| ECCast of scalar_ty * eq_cexp
+
+(** val eq_as_ptr : sym_expr -> sym_expr **)
+
+let eq_as_ptr a =
+  match expr_ty a with
+  | TyPtr -> a
+  | _ -> ECast (TyPtr, a)
+
+(** val eq_scaled : sym_expr -> Zarith_shim.z -> sym_expr **)
+
+let eq_scaled i bits =
+  EBinOp (BMul, i, (EConstInt (bits, Zarith_shim.z_zero, false)), eq_aty)
+
+(** val eq_scalar_ty_valid : scalar_ty -> bool **)
+
+let eq_scalar_ty_valid = function
+| TyInt (bits, _) -> Zarith_shim.z_ltb Zarith_shim.z_zero bits
+| _ -> true
+
+(** val eq_encode_cexp :
+    eq_cexp -> (sym_expr * (sym_expr * zone) list) option **)
+
+let rec eq_encode_cexp = function
+| ECConstInt (v, bits, signed) ->
+  if Zarith_shim.z_ltb Zarith_shim.z_zero bits
+  then Some ((EConstInt (v, bits, signed)), [])
+  else None
+| ECConstF32 bits64 -> Some ((EConstFloat (bits64, false)), [])
+| ECConstF64 bits64 -> Some ((EConstFloat (bits64, true)), [])
+| ECLval lv -> eq_encode_clval lv
+| ECAddrOf lv ->
+  (match eq_encode_addr lv with
+   | Some p -> let (ka, ds) = p in Some ((eq_as_ptr ka), ds)
+   | None -> None)
+| ECStartOf lv ->
+  (match eq_encode_addr lv with
+   | Some p -> let (ka, ds) = p in Some ((eq_as_ptr ka), ds)
+   | None -> None)
+| ECUnop (op, e1, ty) ->
+  if eq_scalar_ty_valid ty
+  then (match eq_encode_cexp e1 with
+        | Some p -> let (k1, d1) = p in Some ((EUnOp (op, k1, ty)), d1)
+        | None -> None)
+  else None
+| ECBinop (op, e1, e2, ty) ->
+  if eq_scalar_ty_valid ty
+  then (match eq_encode_cexp e1 with
+        | Some p ->
+          let (k1, d1) = p in
+          (match eq_encode_cexp e2 with
+           | Some p0 ->
+             let (k2, d2) = p0 in
+             Some ((EBinOp (op, k1, k2, ty)), (app d1 d2))
+           | None -> None)
+        | None -> None)
+  else None
+| ECPtrArith (is_sub, p, i, elem_bits) ->
+  if Zarith_shim.z_ltb Zarith_shim.z_zero elem_bits
+  then (match eq_encode_cexp p with
+        | Some p0 ->
+          let (kp, dp) = p0 in
+          (match eq_encode_cexp i with
+           | Some p1 ->
+             let (ki, di) = p1 in
+             let op = if is_sub then BSub else BAdd in
+             Some
+             ((eq_as_ptr (EBinOp (op, kp, (eq_scaled ki elem_bits), eq_aty))),
+             (app dp di))
+           | None -> None)
+        | None -> None)
+  else None
+| ECCast (dst_ty, e1) ->
+  if eq_scalar_ty_valid dst_ty
+  then (match eq_encode_cexp e1 with
+        | Some p -> let (k1, d1) = p in Some ((ECast (dst_ty, k1)), d1)
+        | None -> None)
+  else None
+
+(** val eq_encode_clval :
+    eq_clval -> (sym_expr * (sym_expr * zone) list) option **)
+
+and eq_encode_clval = function
+| ECLVar (vid, off, ty, vol, rz) ->
+  (match off with
+   | ECOffNo ->
+     if eq_scalar_ty_valid ty
+     then let k = ELVar (vid, ty, vol) in Some (k, ((k, rz) :: []))
+     else None
+   | _ ->
+     if eq_scalar_ty_valid ty
+     then let marker = ELVar (vid, eq_aty, false) in
+          let base = ECast (TyPtr, marker) in
+          (match eq_encode_offset base off with
+           | Some p ->
+             let (ka, doff) = p in
+             let k = ELMem (ka, ty, vol) in
+             Some (k, ((k, rz) :: ((marker, (eq_sentinel vid)) :: doff)))
+           | None -> None)
+     else None)
+| ECLMem (ptr, off, ty, vol, rz) ->
+  if eq_scalar_ty_valid ty
+  then (match eq_encode_cexp ptr with
+        | Some p ->
+          let (kp, dp) = p in
+          (match eq_encode_offset kp off with
+           | Some p0 ->
+             let (ka, doff) = p0 in
+             let k = ELMem (ka, ty, vol) in
+             Some (k, ((k, rz) :: (app dp doff)))
+           | None -> None)
+        | None -> None)
+  else None
+
+(** val eq_encode_addr :
+    eq_clval -> (sym_expr * (sym_expr * zone) list) option **)
+
+and eq_encode_addr = function
+| ECLVar (vid, off, _, _, _) ->
+  let marker = ELVar (vid, eq_aty, false) in
+  let base = ECast (TyPtr, marker) in
+  (match eq_encode_offset base off with
+   | Some p ->
+     let (ka, doff) = p in Some (ka, ((marker, (eq_sentinel vid)) :: doff))
+   | None -> None)
+| ECLMem (ptr, off, _, _, _) ->
+  (match eq_encode_cexp ptr with
+   | Some p ->
+     let (kp, dp) = p in
+     (match eq_encode_offset kp off with
+      | Some p0 -> let (ka, doff) = p0 in Some (ka, (app dp doff))
+      | None -> None)
+   | None -> None)
+
+(** val eq_encode_offset :
+    sym_expr -> eq_coffset -> (sym_expr * (sym_expr * zone) list) option **)
+
+and eq_encode_offset addr = function
+| ECOffNo -> Some (addr, [])
+| ECOffField (bits, rest) ->
+  let addr' = EBinOp (BAdd, addr, (EConstInt (bits, Zarith_shim.z_zero,
+    false)), eq_aty)
+  in
+  eq_encode_offset addr' rest
+| ECOffIndex (idx, elt_bits, rest) ->
+  if Zarith_shim.z_ltb Zarith_shim.z_zero elt_bits
+  then (match eq_encode_cexp idx with
+        | Some p ->
+          let (ki, di) = p in
+          let addr' = EBinOp (BAdd, addr, (eq_scaled ki elt_bits), eq_aty) in
+          (match eq_encode_offset addr' rest with
+           | Some p0 -> let (ka, drest) = p0 in Some (ka, (app di drest))
+           | None -> None)
+        | None -> None)
+  else None
+
+(** val eq_register_deps :
+    (sym_expr * zone) list -> eq_domain_state -> eq_domain_state **)
+
+let eq_register_deps ds s =
+  let dm' = fold_left (fun dm p -> dep_add (fst p) (snd p) dm) ds s.eds_deps
+  in
+  { eds_eqs = s.eds_eqs; eds_deps = dm'; eds_modified = s.eds_modified }
+
 (** val api_ty_int : Zarith_shim.z -> bool -> scalar_ty **)
 
 let api_ty_int bits signed =
@@ -2997,6 +3196,34 @@ let api_eqd_finalize_recursive_call =
 
 let api_eqd_relate =
   eqd_relate
+
+(** val api_eq_sentinel : base_id0 -> zone **)
+
+let api_eq_sentinel =
+  eq_sentinel
+
+(** val api_eq_zone_of_vars : (base_id0 * zone) list -> zone **)
+
+let api_eq_zone_of_vars =
+  eq_zone_of_vars
+
+(** val api_eq_encode_cexp :
+    eq_cexp -> (sym_expr * (sym_expr * zone) list) option **)
+
+let api_eq_encode_cexp =
+  eq_encode_cexp
+
+(** val api_eq_encode_clval :
+    eq_clval -> (sym_expr * (sym_expr * zone) list) option **)
+
+let api_eq_encode_clval =
+  eq_encode_clval
+
+(** val api_eq_register_deps :
+    (sym_expr * zone) list -> eq_domain_state -> eq_domain_state **)
+
+let api_eq_register_deps =
+  eq_register_deps
 
 (** val api_eqd_kill_zone_upstream :
     kill_type -> zone -> eq_domain_state -> eq_domain_state **)

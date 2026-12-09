@@ -5,7 +5,29 @@ let negb = function
 | true -> false
 | false -> true
 
+(** val fst : ('a1 * 'a2) -> 'a1 **)
 
+let fst = function
+| (x, _) -> x
+
+(** val snd : ('a1 * 'a2) -> 'a2 **)
+
+let snd = function
+| (_, y) -> y
+
+(** val app : 'a1 list -> 'a1 list -> 'a1 list **)
+
+let rec app l m =
+  match l with
+  | [] -> m
+  | a :: l1 -> a :: (app l1 m)
+
+
+
+(** val eqb : bool -> bool -> bool **)
+
+let eqb b1 b2 =
+  if b1 then b2 else if b2 then false else true
 
 module Pos =
  struct
@@ -55,6 +77,12 @@ let rec fold_right f a0 = function
 let rec filter f = function
 | [] -> []
 | x :: l0 -> if f x then x :: (filter f l0) else filter f l0
+
+(** val find : ('a1 -> bool) -> 'a1 list -> 'a1 option **)
+
+let rec find f = function
+| [] -> None
+| x :: tl -> if f x then Some x else find f tl
 
 type itv = { min : Zarith_shim.z option; max : Zarith_shim.z option;
              rem : Zarith_shim.z; modu : Zarith_shim.z }
@@ -524,6 +552,21 @@ let add t1 t2 =
 let sub t1 t2 =
   add t1 (neg t2)
 
+(** val scale : Zarith_shim.z -> itv -> itv **)
+
+let scale f t =
+  if Zarith_shim.z_eqb f Zarith_shim.z_zero
+  then inject_singleton Zarith_shim.z_zero
+  else if Zarith_shim.z_gtb f Zarith_shim.z_zero
+       then let m = Zarith_shim.z_mul f t.modu in
+            { min = (option_map (Zarith_shim.z_mul f) t.min); max =
+            (option_map (Zarith_shim.z_mul f) t.max); rem =
+            (Zarith_shim.z_fmod (Zarith_shim.z_mul f t.rem) m); modu = m }
+       else let m = Zarith_shim.z_opp (Zarith_shim.z_mul f t.modu) in
+            { min = (option_map (Zarith_shim.z_mul f) t.max); max =
+            (option_map (Zarith_shim.z_mul f) t.min); rem =
+            (Zarith_shim.z_fmod (Zarith_shim.z_mul f t.rem) m); modu = m }
+
 (** val cast : Zarith_shim.z -> bool -> itv -> itv **)
 
 let cast size signed t =
@@ -755,6 +798,16 @@ type oct_rel_op =
 | RGe
 | REq
 | RNe
+
+(** val invert_rel_op : oct_rel_op -> oct_rel_op **)
+
+let invert_rel_op = function
+| RLt -> RGe
+| RLe -> RGt
+| RGt -> RLe
+| RGe -> RLt
+| REq -> RNe
+| RNe -> REq
 
 type oct_truth =
 | OTrue
@@ -2267,6 +2320,1149 @@ let oct_assign_int_checked saturate bits signed x y neg_y c st =
        in
        OVal (oct_assign_const x wrapped st)
 
+(** val ov_scale_int : Zarith_shim.z -> oct_val -> oct_val **)
+
+let ov_scale_int k = function
+| OVInt t -> OVInt (scale k t)
+| OVFloat _ -> ov_top VKFloat
+
+type bit_ranges = (Zarith_shim.z * Zarith_shim.z) list option
+
+type oct_mzone =
+| OMZTop
+| OMZMap of (zone_id * bit_ranges) list
+
+(** val omz_bottom : oct_mzone **)
+
+let omz_bottom =
+  OMZMap []
+
+(** val omz_top : oct_mzone **)
+
+let omz_top =
+  OMZTop
+
+(** val bit_list_insert :
+    Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
+    (Zarith_shim.z * Zarith_shim.z) list **)
+
+let rec bit_list_insert lo hi rs =
+  if Zarith_shim.z_ltb hi lo
+  then rs
+  else (match rs with
+        | [] -> (lo, hi) :: []
+        | p :: tl ->
+          let (a, b) = p in
+          if Zarith_shim.z_ltb (Zarith_shim.z_add hi Zarith_shim.z_one) a
+          then (lo, hi) :: ((a, b) :: tl)
+          else if Zarith_shim.z_ltb (Zarith_shim.z_add b Zarith_shim.z_one) lo
+               then (a, b) :: (bit_list_insert lo hi tl)
+               else bit_list_insert (Zarith_shim.z_min lo a)
+                      (Zarith_shim.z_max hi b) tl)
+
+(** val bit_list_join :
+    (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z)
+    list -> (Zarith_shim.z * Zarith_shim.z) list **)
+
+let rec bit_list_join rs1 rs2 =
+  match rs1 with
+  | [] -> rs2
+  | p :: tl ->
+    let (lo, hi) = p in bit_list_join tl (bit_list_insert lo hi rs2)
+
+(** val bit_ranges_join : bit_ranges -> bit_ranges -> bit_ranges **)
+
+let bit_ranges_join br1 br2 =
+  match br1 with
+  | Some rs1 ->
+    (match br2 with
+     | Some rs2 -> Some (bit_list_join rs1 rs2)
+     | None -> None)
+  | None -> None
+
+(** val bit_list_intersects_one :
+    Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
+    bool **)
+
+let rec bit_list_intersects_one lo hi = function
+| [] -> false
+| p :: tl ->
+  let (a, b) = p in
+  if (&&) (Zarith_shim.z_leb lo b) (Zarith_shim.z_leb a hi)
+  then true
+  else bit_list_intersects_one lo hi tl
+
+(** val bit_list_intersects :
+    (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z)
+    list -> bool **)
+
+let rec bit_list_intersects rs1 rs2 =
+  match rs1 with
+  | [] -> false
+  | p :: tl ->
+    let (lo, hi) = p in
+    if bit_list_intersects_one lo hi rs2
+    then true
+    else bit_list_intersects tl rs2
+
+(** val bit_ranges_is_empty : bit_ranges -> bool **)
+
+let bit_ranges_is_empty = function
+| Some l -> (match l with
+             | [] -> true
+             | _ :: _ -> false)
+| None -> false
+
+(** val bit_ranges_intersects : bit_ranges -> bit_ranges -> bool **)
+
+let bit_ranges_intersects br1 br2 =
+  if (||) (bit_ranges_is_empty br1) (bit_ranges_is_empty br2)
+  then false
+  else (match br1 with
+        | Some rs1 ->
+          (match br2 with
+           | Some rs2 -> bit_list_intersects rs1 rs2
+           | None -> true)
+        | None -> true)
+
+(** val bit_list_inter_one :
+    Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
+    (Zarith_shim.z * Zarith_shim.z) list **)
+
+let rec bit_list_inter_one lo hi = function
+| [] -> []
+| p :: tl ->
+  let (a, b) = p in
+  let x = Zarith_shim.z_max lo a in
+  let y = Zarith_shim.z_min hi b in
+  if Zarith_shim.z_leb x y
+  then (x, y) :: (bit_list_inter_one lo hi tl)
+  else bit_list_inter_one lo hi tl
+
+(** val bit_list_inter :
+    (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z)
+    list -> (Zarith_shim.z * Zarith_shim.z) list **)
+
+let rec bit_list_inter rs1 rs2 =
+  match rs1 with
+  | [] -> []
+  | p :: tl ->
+    let (lo, hi) = p in
+    bit_list_join (bit_list_inter_one lo hi rs2) (bit_list_inter tl rs2)
+
+(** val bit_ranges_narrow : bit_ranges -> bit_ranges -> bit_ranges **)
+
+let bit_ranges_narrow br1 br2 =
+  match br1 with
+  | Some rs1 ->
+    (match br2 with
+     | Some rs2 -> Some (bit_list_inter rs1 rs2)
+     | None -> br1)
+  | None -> br2
+
+(** val bit_range_covered :
+    Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
+    bool **)
+
+let rec bit_range_covered lo hi = function
+| [] -> false
+| p :: tl ->
+  let (a, b) = p in
+  if (&&) (Zarith_shim.z_leb a lo) (Zarith_shim.z_leb hi b)
+  then true
+  else if (&&) (Zarith_shim.z_leb a lo) (Zarith_shim.z_leb lo b)
+       then bit_range_covered (Zarith_shim.z_add b Zarith_shim.z_one) hi tl
+       else bit_range_covered lo hi tl
+
+(** val bit_list_subset :
+    (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z)
+    list -> bool **)
+
+let rec bit_list_subset rs1 rs2 =
+  match rs1 with
+  | [] -> true
+  | p :: tl ->
+    let (lo, hi) = p in
+    if Zarith_shim.z_ltb hi lo
+    then bit_list_subset tl rs2
+    else (&&) (bit_range_covered lo hi rs2) (bit_list_subset tl rs2)
+
+(** val bit_ranges_subset : bit_ranges -> bit_ranges -> bool **)
+
+let bit_ranges_subset br1 br2 =
+  match br1 with
+  | Some rs1 ->
+    (match br2 with
+     | Some rs2 -> bit_list_subset rs1 rs2
+     | None -> true)
+  | None -> (match br2 with
+             | Some _ -> false
+             | None -> true)
+
+(** val omz_map_join :
+    (zone_id * bit_ranges) list -> (zone_id * bit_ranges) list ->
+    (zone_id * bit_ranges) list **)
+
+let rec omz_map_join = function
+| [] -> (fun m2 -> m2)
+| p :: t1 ->
+  let (k1, br1) = p in
+  let rec aux m2 = match m2 with
+  | [] -> (k1, br1) :: t1
+  | p0 :: t2 ->
+    let (k2, br2) = p0 in
+    if Zarith_shim.z_ltb k1 k2
+    then (k1, br1) :: (omz_map_join t1 m2)
+    else if Zarith_shim.z_ltb k2 k1
+         then (k2, br2) :: (aux t2)
+         else (k1, (bit_ranges_join br1 br2)) :: (omz_map_join t1 t2)
+  in aux
+
+(** val omz_join : oct_mzone -> oct_mzone -> oct_mzone **)
+
+let omz_join z1 z2 =
+  match z1 with
+  | OMZTop -> OMZTop
+  | OMZMap m1 ->
+    (match z2 with
+     | OMZTop -> OMZTop
+     | OMZMap m2 -> OMZMap (omz_map_join m1 m2))
+
+(** val omz_map_narrow :
+    (zone_id * bit_ranges) list -> (zone_id * bit_ranges) list ->
+    (zone_id * bit_ranges) list **)
+
+let rec omz_map_narrow = function
+| [] -> (fun _ -> [])
+| p :: t1 ->
+  let (k1, br1) = p in
+  let rec aux m2 = match m2 with
+  | [] -> []
+  | p0 :: t2 ->
+    let (k2, br2) = p0 in
+    if Zarith_shim.z_ltb k1 k2
+    then omz_map_narrow t1 m2
+    else if Zarith_shim.z_ltb k2 k1
+         then aux t2
+         else let br = bit_ranges_narrow br1 br2 in
+              if bit_ranges_is_empty br
+              then omz_map_narrow t1 t2
+              else (k1, br) :: (omz_map_narrow t1 t2)
+  in aux
+
+(** val omz_narrow : oct_mzone -> oct_mzone -> oct_mzone **)
+
+let omz_narrow z1 z2 =
+  match z1 with
+  | OMZTop -> z2
+  | OMZMap m1 ->
+    (match z2 with
+     | OMZTop -> z1
+     | OMZMap m2 -> OMZMap (omz_map_narrow m1 m2))
+
+(** val omz_map_is_empty : (zone_id * bit_ranges) list -> bool **)
+
+let rec omz_map_is_empty = function
+| [] -> true
+| p :: tl ->
+  let (_, br) = p in (&&) (bit_ranges_is_empty br) (omz_map_is_empty tl)
+
+(** val omz_map_intersects :
+    (zone_id * bit_ranges) list -> (zone_id * bit_ranges) list -> bool **)
+
+let rec omz_map_intersects = function
+| [] -> (fun _ -> false)
+| p :: t1 ->
+  let (k1, br1) = p in
+  let rec aux m2 = match m2 with
+  | [] -> false
+  | p0 :: t2 ->
+    let (k2, br2) = p0 in
+    if Zarith_shim.z_ltb k1 k2
+    then omz_map_intersects t1 m2
+    else if Zarith_shim.z_ltb k2 k1
+         then aux t2
+         else (||) (bit_ranges_intersects br1 br2) (omz_map_intersects t1 t2)
+  in aux
+
+(** val omz_intersects : oct_mzone -> oct_mzone -> bool **)
+
+let omz_intersects z1 z2 =
+  match z1 with
+  | OMZTop ->
+    (match z2 with
+     | OMZTop -> true
+     | OMZMap m -> negb (omz_map_is_empty m))
+  | OMZMap m1 ->
+    (match z2 with
+     | OMZTop -> negb (omz_map_is_empty m1)
+     | OMZMap m2 -> omz_map_intersects m1 m2)
+
+(** val omz_map_is_included :
+    (zone_id * bit_ranges) list -> (zone_id * bit_ranges) list -> bool **)
+
+let rec omz_map_is_included = function
+| [] -> (fun _ -> true)
+| p :: t1 ->
+  let (k1, br1) = p in
+  let rec aux m2 = match m2 with
+  | [] -> (&&) (bit_ranges_is_empty br1) (omz_map_is_included t1 [])
+  | p0 :: t2 ->
+    let (k2, br2) = p0 in
+    if Zarith_shim.z_ltb k1 k2
+    then (&&) (bit_ranges_is_empty br1) (omz_map_is_included t1 m2)
+    else if Zarith_shim.z_ltb k2 k1
+         then aux t2
+         else (&&) (bit_ranges_subset br1 br2) (omz_map_is_included t1 t2)
+  in aux
+
+(** val omz_is_included : oct_mzone -> oct_mzone -> bool **)
+
+let omz_is_included z1 z2 =
+  match z1 with
+  | OMZTop -> (match z2 with
+               | OMZTop -> true
+               | OMZMap _ -> false)
+  | OMZMap m1 ->
+    (match z2 with
+     | OMZTop -> true
+     | OMZMap m2 -> omz_map_is_included m1 m2)
+
+(** val omz_bases : oct_mzone -> zone_id list **)
+
+let omz_bases = function
+| OMZTop -> []
+| OMZMap m -> map fst m
+
+type oct_vdep = { vd_var : var_id; vd_data : oct_mzone;
+                  vd_indirect : oct_mzone }
+
+(** val vdep_all_zone : oct_vdep -> oct_mzone **)
+
+let vdep_all_zone d =
+  omz_join d.vd_data d.vd_indirect
+
+(** val vdep_intersects_mzone : oct_vdep -> oct_mzone -> bool **)
+
+let vdep_intersects_mzone d z0 =
+  (||) (omz_intersects d.vd_data z0) (omz_intersects d.vd_indirect z0)
+
+(** val vdeps_find : var_id -> oct_vdep list -> oct_vdep option **)
+
+let rec vdeps_find v = function
+| [] -> None
+| d :: tl ->
+  if Zarith_shim.z_eqb v d.vd_var
+  then Some d
+  else if Zarith_shim.z_ltb v d.vd_var then None else vdeps_find v tl
+
+(** val vdeps_add : oct_vdep -> oct_vdep list -> oct_vdep list **)
+
+let rec vdeps_add d = function
+| [] -> d :: []
+| cur :: tl ->
+  if Zarith_shim.z_ltb d.vd_var cur.vd_var
+  then d :: (cur :: tl)
+  else if Zarith_shim.z_eqb d.vd_var cur.vd_var
+       then { vd_var = d.vd_var; vd_data = (omz_join cur.vd_data d.vd_data);
+              vd_indirect = (omz_join cur.vd_indirect d.vd_indirect) } :: tl
+       else cur :: (vdeps_add d tl)
+
+(** val vdeps_remove : var_id -> oct_vdep list -> oct_vdep list **)
+
+let rec vdeps_remove v = function
+| [] -> []
+| cur :: tl ->
+  if Zarith_shim.z_ltb v cur.vd_var
+  then cur :: tl
+  else if Zarith_shim.z_eqb v cur.vd_var
+       then tl
+       else cur :: (vdeps_remove v tl)
+
+(** val vdeps_union : oct_vdep list -> oct_vdep list -> oct_vdep list **)
+
+let rec vdeps_union ds1 =
+  let rec aux ds2 =
+    match ds1 with
+    | [] -> ds2
+    | d1 :: t1 ->
+      (match ds2 with
+       | [] -> ds1
+       | d2 :: t2 ->
+         if Zarith_shim.z_ltb d1.vd_var d2.vd_var
+         then d1 :: (vdeps_union t1 ds2)
+         else if Zarith_shim.z_ltb d2.vd_var d1.vd_var
+              then d2 :: (aux t2)
+              else { vd_var = d1.vd_var; vd_data =
+                     (omz_join d1.vd_data d2.vd_data); vd_indirect =
+                     (omz_join d1.vd_indirect d2.vd_indirect) } :: (vdeps_union
+                                                                    t1 t2))
+  in aux
+
+(** val zlist_merge : var_id list -> var_id list -> var_id list **)
+
+let rec zlist_merge l1 =
+  let rec aux l2 =
+    match l1 with
+    | [] -> l2
+    | x :: t1 ->
+      (match l2 with
+       | [] -> l1
+       | y :: t2 ->
+         if Zarith_shim.z_ltb x y
+         then x :: (zlist_merge t1 l2)
+         else if Zarith_shim.z_ltb y x
+              then y :: (aux t2)
+              else x :: (zlist_merge t1 t2))
+  in aux
+
+(** val active_vars_in_core : oct_state -> var_id list **)
+
+let active_vars_in_core st =
+  zlist_merge (map (fun i -> i.ie_var) st.os_itvs)
+    (map (fun r -> r.re_var) st.os_rels)
+
+(** val vdeps_restrict : var_id list -> oct_vdep list -> oct_vdep list **)
+
+let rec vdeps_restrict = function
+| [] -> (fun _ -> [])
+| k :: kt ->
+  let rec aux ds = match ds with
+  | [] -> []
+  | d :: dt ->
+    if Zarith_shim.z_ltb k d.vd_var
+    then vdeps_restrict kt ds
+    else if Zarith_shim.z_ltb d.vd_var k
+         then aux dt
+         else d :: (vdeps_restrict kt dt)
+  in aux
+
+(** val vdeps_is_included : oct_vdep list -> oct_vdep list -> bool **)
+
+let rec vdeps_is_included ds1 ds2 =
+  match ds1 with
+  | [] -> (match ds2 with
+           | [] -> true
+           | _ :: _ -> false)
+  | d1 :: t1 ->
+    (match ds2 with
+     | [] -> true
+     | d2 :: t2 ->
+       if Zarith_shim.z_ltb d1.vd_var d2.vd_var
+       then vdeps_is_included t1 ds2
+       else if Zarith_shim.z_ltb d2.vd_var d1.vd_var
+            then false
+            else (&&)
+                   ((&&) (omz_is_included d1.vd_data d2.vd_data)
+                     (omz_is_included d1.vd_indirect d2.vd_indirect))
+                   (vdeps_is_included t1 t2))
+
+type oct_ext_state = { oes_core : oct_state; oes_modified : oct_mzone;
+                       oes_vdeps : oct_vdep list }
+
+(** val oct_ext_top : oct_ext_state **)
+
+let oct_ext_top =
+  { oes_core = oct_top; oes_modified = omz_top; oes_vdeps = [] }
+
+(** val oct_ext_empty : oct_ext_state **)
+
+let oct_ext_empty =
+  { oes_core = oct_top; oes_modified = omz_bottom; oes_vdeps = [] }
+
+(** val oct_ext_is_included : oct_ext_state -> oct_ext_state -> bool **)
+
+let oct_ext_is_included s1 s2 =
+  (&&)
+    ((&&) (oct_is_included s1.oes_core s2.oes_core)
+      (omz_is_included s1.oes_modified s2.oes_modified))
+    (vdeps_is_included s1.oes_vdeps s2.oes_vdeps)
+
+(** val oct_ext_join :
+    bool -> oct_ext_state -> oct_ext_state -> oct_ext_state **)
+
+let oct_ext_join infer_itvs s1 s2 =
+  let core = oct_join infer_itvs s1.oes_core s2.oes_core in
+  let modified = omz_join s1.oes_modified s2.oes_modified in
+  let vdeps =
+    vdeps_restrict (active_vars_in_core core)
+      (vdeps_union s1.oes_vdeps s2.oes_vdeps)
+  in
+  { oes_core = core; oes_modified = modified; oes_vdeps = vdeps }
+
+(** val oct_ext_widen :
+    bool -> Zarith_shim.z list -> oct_ext_state -> oct_ext_state ->
+    oct_ext_state **)
+
+let oct_ext_widen infer_itvs hints s1 s2 =
+  let core = oct_widen infer_itvs hints s1.oes_core s2.oes_core in
+  let modified = omz_join s1.oes_modified s2.oes_modified in
+  let vdeps =
+    vdeps_restrict (active_vars_in_core core)
+      (vdeps_union s1.oes_vdeps s2.oes_vdeps)
+  in
+  { oes_core = core; oes_modified = modified; oes_vdeps = vdeps }
+
+(** val oct_ext_narrow :
+    oct_ext_state -> oct_ext_state -> oct_ext_state oct_result **)
+
+let oct_ext_narrow s1 s2 =
+  match oct_narrow s1.oes_core s2.oes_core with
+  | OBot -> OBot
+  | OVal core ->
+    let modified = omz_narrow s1.oes_modified s2.oes_modified in
+    let vdeps =
+      vdeps_restrict (active_vars_in_core core)
+        (vdeps_union s1.oes_vdeps s2.oes_vdeps)
+    in
+    OVal { oes_core = core; oes_modified = modified; oes_vdeps = vdeps }
+
+(** val oct_ext_remove_var : var_id -> oct_ext_state -> oct_ext_state **)
+
+let oct_ext_remove_var v s =
+  { oes_core = (oct_forget_var v s.oes_core); oes_modified = s.oes_modified;
+    oes_vdeps = (vdeps_remove v s.oes_vdeps) }
+
+(** val oct_ext_register_var : oct_vdep -> oct_ext_state -> oct_ext_state **)
+
+let oct_ext_register_var d s =
+  let zids = omz_bases (vdep_all_zone d) in
+  { oes_core = (oct_set_deps d.vd_var zids s.oes_core); oes_modified =
+  s.oes_modified; oes_vdeps = (vdeps_add d s.oes_vdeps) }
+
+(** val oct_ext_set_interval :
+    bool -> oct_vdep -> oct_val -> oct_ext_state -> oct_ext_state **)
+
+let oct_ext_set_interval infer_itvs d ov s =
+  if (||) (negb infer_itvs) (ov_is_top ov)
+  then s
+  else let s1 = oct_ext_register_var d s in
+       { oes_core = (oct_set_interval d.vd_var ov s1.oes_core); oes_modified =
+       s1.oes_modified; oes_vdeps = s1.oes_vdeps }
+
+(** val oct_is_redundant :
+    bool -> oct_state -> var_id -> var_id -> operation -> oct_val -> bool **)
+
+let oct_is_redundant infer_itvs st x y op v =
+  if negb infer_itvs
+  then false
+  else (match itv_find x st with
+        | Some ix ->
+          (match itv_find y st with
+           | Some iy -> ov_is_included (ov_apply op ix iy) v
+           | None -> false)
+        | None -> false)
+
+(** val oct_ext_add_rel :
+    bool -> bool -> oct_vdep option -> oct_vdep option -> var_id -> var_id ->
+    operation -> oct_val -> oct_ext_state -> oct_ext_state oct_result **)
+
+let oct_ext_add_rel saturate infer_itvs dx dy x y op v s =
+  if (||) (Zarith_shim.z_eqb x y)
+       ((||) (ov_is_top v) (oct_is_redundant infer_itvs s.oes_core x y op v))
+  then OVal s
+  else let s1 = match dx with
+                | Some d -> oct_ext_register_var d s
+                | None -> s
+       in
+       let s2 = match dy with
+                | Some d -> oct_ext_register_var d s1
+                | None -> s1
+       in
+       (match oct_add saturate x y op v s2.oes_core with
+        | OBot -> OBot
+        | OVal core ->
+          OVal { oes_core = core; oes_modified = s2.oes_modified; oes_vdeps =
+            s2.oes_vdeps })
+
+(** val oct_ext_kill_mzone : oct_mzone -> oct_ext_state -> oct_ext_state **)
+
+let oct_ext_kill_mzone z0 s =
+  match z0 with
+  | OMZTop -> oct_ext_top
+  | OMZMap _ ->
+    let modified = omz_join s.oes_modified z0 in
+    let to_rem = filter (fun d -> vdep_intersects_mzone d z0) s.oes_vdeps in
+    let s1 = fold_left (fun acc d -> oct_ext_remove_var d.vd_var acc) to_rem s
+    in
+    { oes_core = s1.oes_core; oes_modified = modified; oes_vdeps =
+    s1.oes_vdeps }
+
+(** val oct_ext_kill_varinfos :
+    zone_id list -> oct_mzone -> oct_ext_state -> oct_ext_state **)
+
+let oct_ext_kill_varinfos base_ids z0 s =
+  match base_ids with
+  | [] -> s
+  | _ :: _ ->
+    let core = oct_kill_zones base_ids s.oes_core in
+    let to_rem = filter (fun d -> vdep_intersects_mzone d z0) s.oes_vdeps in
+    let s1 = { oes_core = core; oes_modified = s.oes_modified; oes_vdeps =
+      s.oes_vdeps }
+    in
+    fold_left (fun acc d -> oct_ext_remove_var d.vd_var acc) to_rem s1
+
+type oct_ctyp =
+| OTInt of Zarith_shim.z * Zarith_shim.z * bool * bool
+| OTPtr of Zarith_shim.z * Zarith_shim.z * bool * bool
+| OTFloat
+| OTOther
+
+(** val oct_ctyp_is_int : oct_ctyp -> bool **)
+
+let oct_ctyp_is_int = function
+| OTInt (_, _, _, _) -> true
+| _ -> false
+
+(** val oct_ctyp_is_ptr : oct_ctyp -> bool **)
+
+let oct_ctyp_is_ptr = function
+| OTPtr (_, _, _, _) -> true
+| _ -> false
+
+(** val oct_ctyp_is_int_or_ptr : oct_ctyp -> bool **)
+
+let oct_ctyp_is_int_or_ptr t =
+  (||) (oct_ctyp_is_int t) (oct_ctyp_is_ptr t)
+
+(** val oct_ctyp_kind : oct_ctyp -> var_kind **)
+
+let oct_ctyp_kind = function
+| OTFloat -> VKFloat
+| _ -> VKInt
+
+(** val oct_may_overflow : bool -> oct_ctyp -> oct_val -> bool **)
+
+let oct_may_overflow is_cast ty ov =
+  match ty with
+  | OTInt (lo, hi, ovf, dc) ->
+    let alarm = if is_cast then dc else ovf in
+    negb ((||) alarm (ov_is_included ov (ov_range_int (Some lo) (Some hi))))
+  | OTPtr (lo, hi, ovf, dc) ->
+    let alarm = if is_cast then dc else ovf in
+    negb ((||) alarm (ov_is_included ov (ov_range_int (Some lo) (Some hi))))
+  | OTFloat -> false
+  | OTOther -> true
+
+type oct_unop =
+| OUNeg
+
+type oct_binop =
+| OBPlusA
+| OBMinusA
+| OBPlusPI of Zarith_shim.z option
+| OBMinusPI of Zarith_shim.z option
+| OBMinusPP of Zarith_shim.z option
+| OBCmp of oct_rel_op
+
+type oct_cexp =
+| OConst of oct_val option * oct_ctyp
+| OLval of var_id * oct_val * oct_val option * oct_ctyp
+| OUnop of oct_unop * oct_cexp * oct_val option * oct_ctyp
+| OBinop of oct_binop * oct_cexp * oct_cexp * oct_val option * oct_ctyp
+| OCast of oct_ctyp * oct_cexp * oct_val option
+
+(** val oct_cexp_val : oct_cexp -> oct_val option **)
+
+let oct_cexp_val = function
+| OConst (v, _) -> v
+| OLval (_, _, v, _) -> v
+| OUnop (_, _, v, _) -> v
+| OBinop (_, _, _, v, _) -> v
+| OCast (_, _, v) -> v
+
+(** val oct_cexp_typ : oct_cexp -> oct_ctyp **)
+
+let oct_cexp_typ = function
+| OConst (_, ty) -> ty
+| OLval (_, _, _, ty) -> ty
+| OUnop (_, _, _, ty) -> ty
+| OBinop (_, _, _, _, ty) -> ty
+| OCast (ty, _, _) -> ty
+
+type oct_lin = { ol_var : var_id; ol_sign : bool; ol_coeff : oct_val }
+
+(** val neg_lin : oct_lin -> oct_lin **)
+
+let neg_lin l =
+  { ol_var = l.ol_var; ol_sign = (negb l.ol_sign); ol_coeff =
+    (ov_neg l.ol_coeff) }
+
+type oct_rewritten = { ro_sign : bool; ro_x : var_id; ro_y : var_id;
+                       ro_op : operation; ro_val : oct_val }
+
+type oct_constraint = { oc_x : var_id; oc_y : var_id; oc_op : operation;
+                        oc_val : oct_val }
+
+(** val oct_binop_arith_op :
+    oct_binop -> (operation * Zarith_shim.z option option) option **)
+
+let oct_binop_arith_op = function
+| OBPlusA -> Some (OpAdd, None)
+| OBMinusA -> Some (OpSub, None)
+| OBPlusPI sz -> Some (OpAdd, (Some sz))
+| OBMinusPI sz -> Some (OpSub, (Some sz))
+| _ -> None
+
+(** val oct_binop_guard :
+    oct_ctyp -> operation -> oct_cexp -> oct_cexp -> bool **)
+
+let oct_binop_guard ty op e1 e2 =
+  if oct_ctyp_is_ptr ty
+  then true
+  else (match oct_cexp_val e1 with
+        | Some ov1 ->
+          (match oct_cexp_val e2 with
+           | Some ov2 ->
+             negb (oct_may_overflow false ty (ov_apply op ov1 ov2))
+           | None -> false)
+        | None -> false)
+
+(** val oct_rewrite_exp : oct_cexp -> oct_lin list **)
+
+let rec oct_rewrite_exp = function
+| OConst (_, _) -> []
+| OLval (v, off, _, _) ->
+  { ol_var = v; ol_sign = true; ol_coeff = (ov_neg off) } :: []
+| OUnop (_, e1, _, ty) ->
+  (match oct_cexp_val e1 with
+   | Some ov ->
+     if oct_may_overflow false ty (ov_neg ov)
+     then []
+     else map neg_lin (oct_rewrite_exp e1)
+   | None -> [])
+| OBinop (bop, e1, e2, _, ty) ->
+  (match oct_binop_arith_op bop with
+   | Some p ->
+     let (op, ptr_sz) = p in
+     if negb (oct_binop_guard ty op e1 e2)
+     then []
+     else let is_ptr =
+            (||) (oct_ctyp_is_ptr ty)
+              (match ptr_sz with
+               | Some _ -> true
+               | None -> false)
+          in
+          let left_lin =
+            match oct_cexp_val e2 with
+            | Some ov2 ->
+              let ov2_opt =
+                if is_ptr
+                then (match ptr_sz with
+                      | Some o ->
+                        (match o with
+                         | Some sz ->
+                           if Zarith_shim.z_ltb Zarith_shim.z_zero sz
+                           then Some (ov_scale_int sz ov2)
+                           else None
+                         | None -> None)
+                      | None -> None)
+                else Some ov2
+              in
+              (match ov2_opt with
+               | Some ov2' ->
+                 let inv = match op with
+                           | OpAdd -> ov_sub
+                           | OpSub -> ov_add in
+                 map (fun l -> { ol_var = l.ol_var; ol_sign = l.ol_sign;
+                   ol_coeff = (inv l.ol_coeff ov2') }) (oct_rewrite_exp e1)
+               | None -> [])
+            | None -> []
+          in
+          let right_lin =
+            if is_ptr
+            then []
+            else (match oct_cexp_val e1 with
+                  | Some ov1 ->
+                    map (fun l ->
+                      let l' = match op with
+                               | OpAdd -> l
+                               | OpSub -> neg_lin l
+                      in
+                      { ol_var = l'.ol_var; ol_sign = l'.ol_sign; ol_coeff =
+                      (ov_sub l'.ol_coeff ov1) }) (oct_rewrite_exp e2)
+                  | None -> [])
+          in
+          app left_lin right_lin
+   | None -> [])
+| OCast (dst_ty, e1, _) ->
+  let src_ty = oct_cexp_typ e1 in
+  if (&&) (oct_ctyp_is_int dst_ty) (oct_ctyp_is_int src_ty)
+  then (match oct_cexp_val e1 with
+        | Some ov ->
+          if oct_may_overflow true dst_ty ov then [] else oct_rewrite_exp e1
+        | None -> [])
+  else if (&&) (oct_ctyp_is_ptr dst_ty) (oct_ctyp_is_ptr src_ty)
+       then oct_rewrite_exp e1
+       else []
+
+(** val oct_rewrite_binop :
+    operation -> oct_cexp -> oct_cexp -> oct_rewritten list **)
+
+let oct_rewrite_binop op e1 e2 =
+  let vars1 = oct_rewrite_exp e1 in
+  let vars2 =
+    match op with
+    | OpAdd -> oct_rewrite_exp e2
+    | OpSub -> map neg_lin (oct_rewrite_exp e2)
+  in
+  fold_left (fun acc v1 ->
+    fold_left (fun acc2 v2 ->
+      match make_pair v1.ol_var v2.ol_var with
+      | Some p0 ->
+        let (p, sw) = p0 in
+        let ro_op0 = if eqb v1.ol_sign v2.ol_sign then OpAdd else OpSub in
+        let ro_sign0 =
+          match ro_op0 with
+          | OpAdd -> v1.ol_sign
+          | OpSub -> if sw then v2.ol_sign else v1.ol_sign
+        in
+        let sum = ov_add v1.ol_coeff v2.ol_coeff in
+        let ro_val0 = if ro_sign0 then sum else ov_neg sum in
+        { ro_sign = ro_sign0; ro_x = p.vp_fst; ro_y = p.vp_snd; ro_op =
+        ro_op0; ro_val = ro_val0 } :: acc2
+      | None -> acc2) vars2 acc)
+    vars1 []
+
+(** val oct_comparison_range : oct_rel_op -> oct_val **)
+
+let oct_comparison_range = function
+| RLt -> ov_range_int None (Some (Zarith_shim.z_opp Zarith_shim.z_one))
+| RLe -> ov_range_int None (Some Zarith_shim.z_zero)
+| RGt -> ov_range_int (Some Zarith_shim.z_one) None
+| RGe -> ov_range_int (Some Zarith_shim.z_zero) None
+| REq -> ov_singleton_int Zarith_shim.z_zero
+| RNe -> ov_top VKInt
+
+(** val oct_constraints_from_binop :
+    oct_cexp -> operation -> oct_cexp -> oct_val -> oct_constraint list **)
+
+let oct_constraints_from_binop e1 op e2 ov =
+  map (fun r ->
+    let ov' = if r.ro_sign then ov else ov_neg ov in
+    { oc_x = r.ro_x; oc_y = r.ro_y; oc_op = r.ro_op; oc_val =
+    (ov_add ov' r.ro_val) }) (oct_rewrite_binop op e1 e2)
+
+(** val ov_contains_zero_int : oct_val -> bool **)
+
+let ov_contains_zero_int = function
+| OVInt t ->
+  let lo_ok =
+    match t.min with
+    | Some mn -> Zarith_shim.z_leb mn Zarith_shim.z_zero
+    | None -> true
+  in
+  let hi_ok =
+    match t.max with
+    | Some mx -> Zarith_shim.z_leb Zarith_shim.z_zero mx
+    | None -> true
+  in
+  (&&) ((&&) lo_ok hi_ok) (Zarith_shim.z_eqb t.rem Zarith_shim.z_zero)
+| OVFloat _ -> true
+
+(** val oct_make_octagons : oct_cexp -> oct_val -> oct_constraint list **)
+
+let oct_make_octagons ce ov =
+  match ce with
+  | OBinop (bop, e1, e2, _, ty) ->
+    (match bop with
+     | OBPlusPI sz_opt ->
+       (match sz_opt with
+        | Some sz ->
+          (match oct_binop_arith_op bop with
+           | Some p ->
+             let (op, _) = p in
+             if (&&) (Zarith_shim.z_eqb sz Zarith_shim.z_one)
+                  (oct_binop_guard ty op e1 e2)
+             then oct_constraints_from_binop e1 op e2 ov
+             else []
+           | None -> [])
+        | None -> [])
+     | OBMinusPI sz_opt ->
+       (match sz_opt with
+        | Some sz ->
+          (match oct_binop_arith_op bop with
+           | Some p ->
+             let (op, _) = p in
+             if (&&) (Zarith_shim.z_eqb sz Zarith_shim.z_one)
+                  (oct_binop_guard ty op e1 e2)
+             then oct_constraints_from_binop e1 op e2 ov
+             else []
+           | None -> [])
+        | None -> [])
+     | OBMinusPP sz_opt ->
+       (match sz_opt with
+        | Some sz ->
+          if Zarith_shim.z_ltb Zarith_shim.z_zero sz
+          then oct_constraints_from_binop e1 OpSub e2 (ov_scale_int sz ov)
+          else []
+        | None -> [])
+     | OBCmp rop ->
+       if negb (oct_ctyp_is_int_or_ptr (oct_cexp_typ e1))
+       then []
+       else let z0 = ov_singleton_int Zarith_shim.z_zero in
+            let is_z = ov_is_included ov z0 in
+            let has_z = ov_contains_zero_int ov in
+            if (&&) has_z (negb is_z)
+            then []
+            else let rop' = if is_z then invert_rel_op rop else rop in
+                 (match rop' with
+                  | RNe -> []
+                  | _ ->
+                    oct_constraints_from_binop e1 OpSub e2
+                      (oct_comparison_range rop'))
+     | _ ->
+       (match oct_binop_arith_op bop with
+        | Some p ->
+          let (op, _) = p in
+          if oct_binop_guard ty op e1 e2
+          then oct_constraints_from_binop e1 op e2 ov
+          else []
+        | None -> []))
+  | _ -> []
+
+(** val oct_eval_rewritten : oct_state -> oct_rewritten -> oct_val option **)
+
+let oct_eval_rewritten st r =
+  match make_pair r.ro_x r.ro_y with
+  | Some p0 ->
+    let (p, sw) = p0 in
+    (match oct_find p st with
+     | Some d ->
+       let d' = diamond_swap sw d in
+       let dv = match r.ro_op with
+                | OpAdd -> d'.d_add
+                | OpSub -> d'.d_sub in
+       if ov_is_top dv then None else Some (ov_sub dv r.ro_val)
+     | None -> None)
+  | None -> None
+
+(** val oct_eval_rewritten_list :
+    oct_state -> var_kind -> oct_rewritten list -> oct_val oct_result **)
+
+let oct_eval_rewritten_list st k rs =
+  fold_left (fun acc r ->
+    match acc with
+    | OBot -> OBot
+    | OVal cur ->
+      (match oct_eval_rewritten st r with
+       | Some ov ->
+         let ov' = if r.ro_sign then ov else ov_neg ov in ov_narrow cur ov'
+       | None -> OVal cur))
+    rs (OVal (ov_top k))
+
+(** val ov_is_zero_int : oct_val -> bool **)
+
+let ov_is_zero_int v =
+  let z0 = ov_singleton_int Zarith_shim.z_zero in
+  (&&) (ov_is_included v z0) (ov_is_included z0 v)
+
+(** val oct_eval_cexp : oct_state -> oct_cexp -> oct_val oct_result option **)
+
+let oct_eval_cexp st = function
+| OBinop (bop, e1, e2, _, ty) ->
+  (match bop with
+   | OBPlusA ->
+     let op = match bop with
+              | OBPlusA -> OpAdd
+              | _ -> OpSub in
+     let k = oct_ctyp_kind (oct_cexp_typ e1) in
+     let rs = oct_rewrite_binop op e1 e2 in
+     (match oct_eval_rewritten_list st k rs with
+      | OBot -> Some OBot
+      | OVal ov ->
+        if ov_is_top ov
+        then None
+        else let ov2 =
+               match oct_cexp_val e1 with
+               | Some v1 ->
+                 (match oct_cexp_val e2 with
+                  | Some v2 -> ov_apply op v1 v2
+                  | None -> ov_top k)
+               | None -> ov_top k
+             in
+             (match ov_narrow ov ov2 with
+              | OBot -> Some OBot
+              | OVal narrowed ->
+                if oct_may_overflow false ty narrowed
+                then None
+                else Some (OVal narrowed)))
+   | OBMinusA ->
+     let op = match bop with
+              | OBPlusA -> OpAdd
+              | _ -> OpSub in
+     let k = oct_ctyp_kind (oct_cexp_typ e1) in
+     let rs = oct_rewrite_binop op e1 e2 in
+     (match oct_eval_rewritten_list st k rs with
+      | OBot -> Some OBot
+      | OVal ov ->
+        if ov_is_top ov
+        then None
+        else let ov2 =
+               match oct_cexp_val e1 with
+               | Some v1 ->
+                 (match oct_cexp_val e2 with
+                  | Some v2 -> ov_apply op v1 v2
+                  | None -> ov_top k)
+               | None -> ov_top k
+             in
+             (match ov_narrow ov ov2 with
+              | OBot -> Some OBot
+              | OVal narrowed ->
+                if oct_may_overflow false ty narrowed
+                then None
+                else Some (OVal narrowed)))
+   | OBCmp rop ->
+     if negb (oct_ctyp_is_int_or_ptr (oct_cexp_typ e1))
+     then None
+     else let k = oct_ctyp_kind (oct_cexp_typ e1) in
+          let direct =
+            match e1 with
+            | OConst (_, _) -> None
+            | OLval (v1, off1, _, _) ->
+              (match e2 with
+               | OConst (_, _) -> None
+               | OLval (v2, off2, _, _) ->
+                 if (&&) (ov_is_zero_int off1) (ov_is_zero_int off2)
+                 then (match oct_eval_cmp rop v1 v2 k st with
+                       | OTrue ->
+                         Some (OVal (ov_singleton_int Zarith_shim.z_one))
+                       | OFalse ->
+                         Some (OVal (ov_singleton_int Zarith_shim.z_zero))
+                       | OUnknown -> None)
+                 else None
+               | _ -> None)
+            | _ -> None
+          in
+          (match direct with
+           | Some res -> Some res
+           | None ->
+             let rs = oct_rewrite_binop OpSub e1 e2 in
+             (match oct_eval_rewritten_list st k rs with
+              | OBot -> Some OBot
+              | OVal diff ->
+                if ov_is_top diff
+                then None
+                else (match rop with
+                      | RNe ->
+                        let z0 = ov_singleton_int Zarith_shim.z_zero in
+                        if ov_is_included diff z0
+                        then Some (OVal (ov_singleton_int Zarith_shim.z_zero))
+                        else (match ov_narrow diff z0 with
+                              | OBot ->
+                                Some (OVal
+                                  (ov_singleton_int Zarith_shim.z_one))
+                              | OVal _ -> None)
+                      | _ ->
+                        let rng = oct_comparison_range rop in
+                        if ov_is_included diff rng
+                        then Some (OVal (ov_singleton_int Zarith_shim.z_one))
+                        else (match ov_narrow diff rng with
+                              | OBot ->
+                                Some (OVal
+                                  (ov_singleton_int Zarith_shim.z_zero))
+                              | OVal _ -> None))))
+   | _ -> None)
+| _ -> None
+
+(** val oct_assign_cexp :
+    bool -> bool -> var_id -> oct_mzone -> oct_mzone -> oct_val option ->
+    oct_cexp -> oct_cexp -> oct_vdep list -> oct_ext_state -> oct_ext_state
+    oct_result **)
+
+let oct_assign_cexp saturate infer_itvs lhs_var lhs_data lhs_indirect lhs_val lhs_cexp rhs_cexp rhs_var_deps s =
+  let modified = omz_join s.oes_modified lhs_data in
+  let s0 = { oes_core = s.oes_core; oes_modified = modified; oes_vdeps =
+    s.oes_vdeps }
+  in
+  let other_vars =
+    filter (fun d ->
+      (&&) (negb (Zarith_shim.z_eqb d.vd_var lhs_var))
+        (vdep_intersects_mzone d lhs_data))
+      s0.oes_vdeps
+  in
+  let s1 =
+    fold_left (fun acc d -> oct_ext_remove_var d.vd_var acc) other_vars s0
+  in
+  if omz_intersects lhs_data lhs_indirect
+  then let core = oct_assign_unknown lhs_var s1.oes_core in
+       let vdeps = vdeps_remove lhs_var s1.oes_vdeps in
+       OVal { oes_core = core; oes_modified = s1.oes_modified; oes_vdeps =
+       vdeps }
+  else let vars = oct_rewrite_exp rhs_cexp in
+       let self_opt = find (fun l -> Zarith_shim.z_eqb l.ol_var lhs_var) vars
+       in
+       let lhs_dep = { vd_var = lhs_var; vd_data = lhs_data; vd_indirect =
+         lhs_indirect }
+       in
+       let s2 =
+         match self_opt with
+         | Some l ->
+           if negb (ov_is_top l.ol_coeff)
+           then let core =
+                  oct_assign_self_shift lhs_var (negb l.ol_sign) l.ol_coeff
+                    s1.oes_core
+                in
+                { oes_core = core; oes_modified = s1.oes_modified; oes_vdeps =
+                s1.oes_vdeps }
+           else let core = oct_assign_unknown lhs_var s1.oes_core in
+                { oes_core = core; oes_modified = s1.oes_modified; oes_vdeps =
+                (vdeps_remove lhs_var s1.oes_vdeps) }
+         | None ->
+           let core = oct_assign_unknown lhs_var s1.oes_core in
+           { oes_core = core; oes_modified = s1.oes_modified; oes_vdeps =
+           (vdeps_remove lhs_var s1.oes_vdeps) }
+       in
+       let s3 =
+         match lhs_val with
+         | Some ov -> oct_ext_set_interval infer_itvs lhs_dep ov s2
+         | None -> s2
+       in
+       let octs = oct_rewrite_binop OpSub lhs_cexp rhs_cexp in
+       let lookup_dep = fun v ->
+         if Zarith_shim.z_eqb v lhs_var
+         then Some lhs_dep
+         else vdeps_find v rhs_var_deps
+       in
+       let is_other_safe = fun v ->
+         match lookup_dep v with
+         | Some d -> negb (vdep_intersects_mzone d lhs_data)
+         | None -> false
+       in
+       let is_safe = fun r ->
+         (||) ((&&) (Zarith_shim.z_eqb r.ro_x lhs_var) (is_other_safe r.ro_y))
+           ((&&) (Zarith_shim.z_eqb r.ro_y lhs_var) (is_other_safe r.ro_x))
+       in
+       fold_left (fun acc r ->
+         match acc with
+         | OBot -> OBot
+         | OVal st ->
+           if is_safe r
+           then oct_ext_add_rel saturate infer_itvs (lookup_dep r.ro_x)
+                  (lookup_dep r.ro_y) r.ro_x r.ro_y r.ro_op r.ro_val st
+           else OVal st)
+         octs (OVal s3)
+
+(** val oct_revert_recursion_mzone :
+    (oct_mzone * oct_mzone) list -> oct_mzone -> oct_mzone **)
+
+let oct_revert_recursion_mzone subst z0 = match z0 with
+| OMZTop -> OMZTop
+| OMZMap _ ->
+  fold_left (fun acc p ->
+    if omz_intersects z0 (fst p) then omz_join acc (snd p) else acc) subst z0
+
+(** val oct_finalize_recursive :
+    bool -> (oct_mzone * oct_mzone) list -> oct_ext_state -> oct_ext_state ->
+    oct_ext_state **)
+
+let oct_finalize_recursive intraprocedural subst pre post =
+  let post_mod = oct_revert_recursion_mzone subst post.oes_modified in
+  if intraprocedural
+  then oct_ext_kill_mzone post_mod pre
+  else { oes_core = post.oes_core; oes_modified =
+         (omz_join post_mod pre.oes_modified); oes_vdeps = post.oes_vdeps }
+
 (** val api_make_pair : var_id -> var_id -> (var_pair * bool) option **)
 
 let api_make_pair =
@@ -2574,3 +3770,145 @@ let api_oct_assign_unknown =
 
 let api_oct_assign_int_checked =
   oct_assign_int_checked
+
+(** val api_ov_scale_int : Zarith_shim.z -> oct_val -> oct_val **)
+
+let api_ov_scale_int =
+  ov_scale_int
+
+(** val api_omz_bottom : oct_mzone **)
+
+let api_omz_bottom =
+  omz_bottom
+
+(** val api_omz_top : oct_mzone **)
+
+let api_omz_top =
+  omz_top
+
+(** val api_omz_join : oct_mzone -> oct_mzone -> oct_mzone **)
+
+let api_omz_join =
+  omz_join
+
+(** val api_omz_narrow : oct_mzone -> oct_mzone -> oct_mzone **)
+
+let api_omz_narrow =
+  omz_narrow
+
+(** val api_omz_intersects : oct_mzone -> oct_mzone -> bool **)
+
+let api_omz_intersects =
+  omz_intersects
+
+(** val api_omz_is_included : oct_mzone -> oct_mzone -> bool **)
+
+let api_omz_is_included =
+  omz_is_included
+
+(** val api_oct_ext_top : oct_ext_state **)
+
+let api_oct_ext_top =
+  oct_ext_top
+
+(** val api_oct_ext_empty : oct_ext_state **)
+
+let api_oct_ext_empty =
+  oct_ext_empty
+
+(** val api_oct_ext_is_included : oct_ext_state -> oct_ext_state -> bool **)
+
+let api_oct_ext_is_included =
+  oct_ext_is_included
+
+(** val api_oct_ext_join :
+    bool -> oct_ext_state -> oct_ext_state -> oct_ext_state **)
+
+let api_oct_ext_join =
+  oct_ext_join
+
+(** val api_oct_ext_widen :
+    bool -> Zarith_shim.z list -> oct_ext_state -> oct_ext_state ->
+    oct_ext_state **)
+
+let api_oct_ext_widen =
+  oct_ext_widen
+
+(** val api_oct_ext_narrow :
+    oct_ext_state -> oct_ext_state -> oct_ext_state oct_result **)
+
+let api_oct_ext_narrow =
+  oct_ext_narrow
+
+(** val api_oct_ext_remove_var : var_id -> oct_ext_state -> oct_ext_state **)
+
+let api_oct_ext_remove_var =
+  oct_ext_remove_var
+
+(** val api_oct_ext_register_var :
+    oct_vdep -> oct_ext_state -> oct_ext_state **)
+
+let api_oct_ext_register_var =
+  oct_ext_register_var
+
+(** val api_oct_ext_set_interval :
+    bool -> oct_vdep -> oct_val -> oct_ext_state -> oct_ext_state **)
+
+let api_oct_ext_set_interval =
+  oct_ext_set_interval
+
+(** val api_oct_ext_add_rel :
+    bool -> bool -> oct_vdep option -> oct_vdep option -> var_id -> var_id ->
+    operation -> oct_val -> oct_ext_state -> oct_ext_state oct_result **)
+
+let api_oct_ext_add_rel =
+  oct_ext_add_rel
+
+(** val api_oct_ext_kill_mzone :
+    oct_mzone -> oct_ext_state -> oct_ext_state **)
+
+let api_oct_ext_kill_mzone =
+  oct_ext_kill_mzone
+
+(** val api_oct_ext_kill_varinfos :
+    zone_id list -> oct_mzone -> oct_ext_state -> oct_ext_state **)
+
+let api_oct_ext_kill_varinfos =
+  oct_ext_kill_varinfos
+
+(** val api_oct_rewrite_exp : oct_cexp -> oct_lin list **)
+
+let api_oct_rewrite_exp =
+  oct_rewrite_exp
+
+(** val api_oct_rewrite_binop :
+    operation -> oct_cexp -> oct_cexp -> oct_rewritten list **)
+
+let api_oct_rewrite_binop =
+  oct_rewrite_binop
+
+(** val api_oct_make_octagons : oct_cexp -> oct_val -> oct_constraint list **)
+
+let api_oct_make_octagons =
+  oct_make_octagons
+
+(** val api_oct_eval_cexp :
+    oct_state -> oct_cexp -> oct_val oct_result option **)
+
+let api_oct_eval_cexp =
+  oct_eval_cexp
+
+(** val api_oct_assign_cexp :
+    bool -> bool -> var_id -> oct_mzone -> oct_mzone -> oct_val option ->
+    oct_cexp -> oct_cexp -> oct_vdep list -> oct_ext_state -> oct_ext_state
+    oct_result **)
+
+let api_oct_assign_cexp =
+  oct_assign_cexp
+
+(** val api_oct_finalize_recursive :
+    bool -> (oct_mzone * oct_mzone) list -> oct_ext_state -> oct_ext_state ->
+    oct_ext_state **)
+
+let api_oct_finalize_recursive =
+  oct_finalize_recursive

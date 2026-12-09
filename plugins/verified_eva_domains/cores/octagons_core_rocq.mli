@@ -1,7 +1,15 @@
 
 val negb : bool -> bool
 
+val fst : ('a1 * 'a2) -> 'a1
 
+val snd : ('a1 * 'a2) -> 'a2
+
+val app : 'a1 list -> 'a1 list -> 'a1 list
+
+
+
+val eqb : bool -> bool -> bool
 
 module Pos :
  sig
@@ -34,6 +42,8 @@ val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1
 val fold_right : ('a2 -> 'a1 -> 'a1) -> 'a1 -> 'a2 list -> 'a1
 
 val filter : ('a1 -> bool) -> 'a1 list -> 'a1 list
+
+val find : ('a1 -> bool) -> 'a1 list -> 'a1 option
 
 type itv = { min : Zarith_shim.z option; max : Zarith_shim.z option;
              rem : Zarith_shim.z; modu : Zarith_shim.z }
@@ -178,6 +188,8 @@ val add : itv -> itv -> itv
 
 val sub : itv -> itv -> itv
 
+val scale : Zarith_shim.z -> itv -> itv
+
 val cast : Zarith_shim.z -> bool -> itv -> itv
 
 val is_included0 : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> bool
@@ -237,6 +249,8 @@ type oct_rel_op =
 | RGe
 | REq
 | RNe
+
+val invert_rel_op : oct_rel_op -> oct_rel_op
 
 type oct_truth =
 | OTrue
@@ -525,6 +539,234 @@ val oct_assign_int_checked :
   bool -> Zarith_shim.z -> bool -> var_id -> var_id -> bool -> Zarith_shim.z
   -> oct_state -> oct_state oct_result
 
+val ov_scale_int : Zarith_shim.z -> oct_val -> oct_val
+
+type bit_ranges = (Zarith_shim.z * Zarith_shim.z) list option
+
+type oct_mzone =
+| OMZTop
+| OMZMap of (zone_id * bit_ranges) list
+
+val omz_bottom : oct_mzone
+
+val omz_top : oct_mzone
+
+val bit_list_insert :
+  Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
+  (Zarith_shim.z * Zarith_shim.z) list
+
+val bit_list_join :
+  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
+  -> (Zarith_shim.z * Zarith_shim.z) list
+
+val bit_ranges_join : bit_ranges -> bit_ranges -> bit_ranges
+
+val bit_list_intersects_one :
+  Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
+  bool
+
+val bit_list_intersects :
+  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
+  -> bool
+
+val bit_ranges_is_empty : bit_ranges -> bool
+
+val bit_ranges_intersects : bit_ranges -> bit_ranges -> bool
+
+val bit_list_inter_one :
+  Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
+  (Zarith_shim.z * Zarith_shim.z) list
+
+val bit_list_inter :
+  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
+  -> (Zarith_shim.z * Zarith_shim.z) list
+
+val bit_ranges_narrow : bit_ranges -> bit_ranges -> bit_ranges
+
+val bit_range_covered :
+  Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
+  bool
+
+val bit_list_subset :
+  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
+  -> bool
+
+val bit_ranges_subset : bit_ranges -> bit_ranges -> bool
+
+val omz_map_join :
+  (zone_id * bit_ranges) list -> (zone_id * bit_ranges) list ->
+  (zone_id * bit_ranges) list
+
+val omz_join : oct_mzone -> oct_mzone -> oct_mzone
+
+val omz_map_narrow :
+  (zone_id * bit_ranges) list -> (zone_id * bit_ranges) list ->
+  (zone_id * bit_ranges) list
+
+val omz_narrow : oct_mzone -> oct_mzone -> oct_mzone
+
+val omz_map_is_empty : (zone_id * bit_ranges) list -> bool
+
+val omz_map_intersects :
+  (zone_id * bit_ranges) list -> (zone_id * bit_ranges) list -> bool
+
+val omz_intersects : oct_mzone -> oct_mzone -> bool
+
+val omz_map_is_included :
+  (zone_id * bit_ranges) list -> (zone_id * bit_ranges) list -> bool
+
+val omz_is_included : oct_mzone -> oct_mzone -> bool
+
+val omz_bases : oct_mzone -> zone_id list
+
+type oct_vdep = { vd_var : var_id; vd_data : oct_mzone;
+                  vd_indirect : oct_mzone }
+
+val vdep_all_zone : oct_vdep -> oct_mzone
+
+val vdep_intersects_mzone : oct_vdep -> oct_mzone -> bool
+
+val vdeps_find : var_id -> oct_vdep list -> oct_vdep option
+
+val vdeps_add : oct_vdep -> oct_vdep list -> oct_vdep list
+
+val vdeps_remove : var_id -> oct_vdep list -> oct_vdep list
+
+val vdeps_union : oct_vdep list -> oct_vdep list -> oct_vdep list
+
+val zlist_merge : var_id list -> var_id list -> var_id list
+
+val active_vars_in_core : oct_state -> var_id list
+
+val vdeps_restrict : var_id list -> oct_vdep list -> oct_vdep list
+
+val vdeps_is_included : oct_vdep list -> oct_vdep list -> bool
+
+type oct_ext_state = { oes_core : oct_state; oes_modified : oct_mzone;
+                       oes_vdeps : oct_vdep list }
+
+val oct_ext_top : oct_ext_state
+
+val oct_ext_empty : oct_ext_state
+
+val oct_ext_is_included : oct_ext_state -> oct_ext_state -> bool
+
+val oct_ext_join : bool -> oct_ext_state -> oct_ext_state -> oct_ext_state
+
+val oct_ext_widen :
+  bool -> Zarith_shim.z list -> oct_ext_state -> oct_ext_state ->
+  oct_ext_state
+
+val oct_ext_narrow :
+  oct_ext_state -> oct_ext_state -> oct_ext_state oct_result
+
+val oct_ext_remove_var : var_id -> oct_ext_state -> oct_ext_state
+
+val oct_ext_register_var : oct_vdep -> oct_ext_state -> oct_ext_state
+
+val oct_ext_set_interval :
+  bool -> oct_vdep -> oct_val -> oct_ext_state -> oct_ext_state
+
+val oct_is_redundant :
+  bool -> oct_state -> var_id -> var_id -> operation -> oct_val -> bool
+
+val oct_ext_add_rel :
+  bool -> bool -> oct_vdep option -> oct_vdep option -> var_id -> var_id ->
+  operation -> oct_val -> oct_ext_state -> oct_ext_state oct_result
+
+val oct_ext_kill_mzone : oct_mzone -> oct_ext_state -> oct_ext_state
+
+val oct_ext_kill_varinfos :
+  zone_id list -> oct_mzone -> oct_ext_state -> oct_ext_state
+
+type oct_ctyp =
+| OTInt of Zarith_shim.z * Zarith_shim.z * bool * bool
+| OTPtr of Zarith_shim.z * Zarith_shim.z * bool * bool
+| OTFloat
+| OTOther
+
+val oct_ctyp_is_int : oct_ctyp -> bool
+
+val oct_ctyp_is_ptr : oct_ctyp -> bool
+
+val oct_ctyp_is_int_or_ptr : oct_ctyp -> bool
+
+val oct_ctyp_kind : oct_ctyp -> var_kind
+
+val oct_may_overflow : bool -> oct_ctyp -> oct_val -> bool
+
+type oct_unop =
+| OUNeg
+
+type oct_binop =
+| OBPlusA
+| OBMinusA
+| OBPlusPI of Zarith_shim.z option
+| OBMinusPI of Zarith_shim.z option
+| OBMinusPP of Zarith_shim.z option
+| OBCmp of oct_rel_op
+
+type oct_cexp =
+| OConst of oct_val option * oct_ctyp
+| OLval of var_id * oct_val * oct_val option * oct_ctyp
+| OUnop of oct_unop * oct_cexp * oct_val option * oct_ctyp
+| OBinop of oct_binop * oct_cexp * oct_cexp * oct_val option * oct_ctyp
+| OCast of oct_ctyp * oct_cexp * oct_val option
+
+val oct_cexp_val : oct_cexp -> oct_val option
+
+val oct_cexp_typ : oct_cexp -> oct_ctyp
+
+type oct_lin = { ol_var : var_id; ol_sign : bool; ol_coeff : oct_val }
+
+val neg_lin : oct_lin -> oct_lin
+
+type oct_rewritten = { ro_sign : bool; ro_x : var_id; ro_y : var_id;
+                       ro_op : operation; ro_val : oct_val }
+
+type oct_constraint = { oc_x : var_id; oc_y : var_id; oc_op : operation;
+                        oc_val : oct_val }
+
+val oct_binop_arith_op :
+  oct_binop -> (operation * Zarith_shim.z option option) option
+
+val oct_binop_guard : oct_ctyp -> operation -> oct_cexp -> oct_cexp -> bool
+
+val oct_rewrite_exp : oct_cexp -> oct_lin list
+
+val oct_rewrite_binop :
+  operation -> oct_cexp -> oct_cexp -> oct_rewritten list
+
+val oct_comparison_range : oct_rel_op -> oct_val
+
+val oct_constraints_from_binop :
+  oct_cexp -> operation -> oct_cexp -> oct_val -> oct_constraint list
+
+val ov_contains_zero_int : oct_val -> bool
+
+val oct_make_octagons : oct_cexp -> oct_val -> oct_constraint list
+
+val oct_eval_rewritten : oct_state -> oct_rewritten -> oct_val option
+
+val oct_eval_rewritten_list :
+  oct_state -> var_kind -> oct_rewritten list -> oct_val oct_result
+
+val ov_is_zero_int : oct_val -> bool
+
+val oct_eval_cexp : oct_state -> oct_cexp -> oct_val oct_result option
+
+val oct_assign_cexp :
+  bool -> bool -> var_id -> oct_mzone -> oct_mzone -> oct_val option ->
+  oct_cexp -> oct_cexp -> oct_vdep list -> oct_ext_state -> oct_ext_state
+  oct_result
+
+val oct_revert_recursion_mzone :
+  (oct_mzone * oct_mzone) list -> oct_mzone -> oct_mzone
+
+val oct_finalize_recursive :
+  bool -> (oct_mzone * oct_mzone) list -> oct_ext_state -> oct_ext_state ->
+  oct_ext_state
+
 val api_make_pair : var_id -> var_id -> (var_pair * bool) option
 
 val api_ov_top : var_kind -> oct_val
@@ -653,3 +895,66 @@ val api_oct_assign_unknown : var_id -> oct_state -> oct_state
 val api_oct_assign_int_checked :
   bool -> Zarith_shim.z -> bool -> var_id -> var_id -> bool -> Zarith_shim.z
   -> oct_state -> oct_state oct_result
+
+val api_ov_scale_int : Zarith_shim.z -> oct_val -> oct_val
+
+val api_omz_bottom : oct_mzone
+
+val api_omz_top : oct_mzone
+
+val api_omz_join : oct_mzone -> oct_mzone -> oct_mzone
+
+val api_omz_narrow : oct_mzone -> oct_mzone -> oct_mzone
+
+val api_omz_intersects : oct_mzone -> oct_mzone -> bool
+
+val api_omz_is_included : oct_mzone -> oct_mzone -> bool
+
+val api_oct_ext_top : oct_ext_state
+
+val api_oct_ext_empty : oct_ext_state
+
+val api_oct_ext_is_included : oct_ext_state -> oct_ext_state -> bool
+
+val api_oct_ext_join : bool -> oct_ext_state -> oct_ext_state -> oct_ext_state
+
+val api_oct_ext_widen :
+  bool -> Zarith_shim.z list -> oct_ext_state -> oct_ext_state ->
+  oct_ext_state
+
+val api_oct_ext_narrow :
+  oct_ext_state -> oct_ext_state -> oct_ext_state oct_result
+
+val api_oct_ext_remove_var : var_id -> oct_ext_state -> oct_ext_state
+
+val api_oct_ext_register_var : oct_vdep -> oct_ext_state -> oct_ext_state
+
+val api_oct_ext_set_interval :
+  bool -> oct_vdep -> oct_val -> oct_ext_state -> oct_ext_state
+
+val api_oct_ext_add_rel :
+  bool -> bool -> oct_vdep option -> oct_vdep option -> var_id -> var_id ->
+  operation -> oct_val -> oct_ext_state -> oct_ext_state oct_result
+
+val api_oct_ext_kill_mzone : oct_mzone -> oct_ext_state -> oct_ext_state
+
+val api_oct_ext_kill_varinfos :
+  zone_id list -> oct_mzone -> oct_ext_state -> oct_ext_state
+
+val api_oct_rewrite_exp : oct_cexp -> oct_lin list
+
+val api_oct_rewrite_binop :
+  operation -> oct_cexp -> oct_cexp -> oct_rewritten list
+
+val api_oct_make_octagons : oct_cexp -> oct_val -> oct_constraint list
+
+val api_oct_eval_cexp : oct_state -> oct_cexp -> oct_val oct_result option
+
+val api_oct_assign_cexp :
+  bool -> bool -> var_id -> oct_mzone -> oct_mzone -> oct_val option ->
+  oct_cexp -> oct_cexp -> oct_vdep list -> oct_ext_state -> oct_ext_state
+  oct_result
+
+val api_oct_finalize_recursive :
+  bool -> (oct_mzone * oct_mzone) list -> oct_ext_state -> oct_ext_state ->
+  oct_ext_state
