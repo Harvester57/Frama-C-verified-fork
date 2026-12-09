@@ -10,7 +10,7 @@ Validates the compiled and installed verified Frama-C binary standalone
   5. All 16 Engine taint hook reproducers & controls (native + verified-taint)
      plus the 2 flipped Track 1 taint cases (#34, #48).
   6. Cross-layer simultaneous 8-domain full-stack check (107 cases).
-  7. All 34 Non-Eva reproducers & controls (RTE, ACSL, CIL, WP/Qed/Why3).
+  7. All 36 Non-Eva reproducers & controls (RTE, ACSL, CIL, WP/Qed/Why3).
   8. Optional (--ptests) upstream regression suites across 11 Eva/RTE/WP
      suites (~1,071 cases), classified against verified/tests/ptests_classification.json.
 
@@ -740,6 +740,79 @@ def check_non_eva() -> dict[str, Any]:
             st = [p["status"] for p in props if "user assertion" in p["kind"].lower()]
             role = "control" if iss is None else "defect"
             add(cid, "cil", iss, role, (code == 0) and st == ["Valid"], ",".join(st))
+
+        # #210 regression: (x == 1) && 0 must stay 0 (not (x == 1) != 0)
+        # and (x == 1) && 1 / 0 || (x == 1) must not emit redundant != 0
+        c = rdir / "cil" / "ctl_cil_land_zero.c"
+        csv_p = tmp / "ctl_cil_land_zero.csv"
+        code, out, _ = run_cmd(
+            [
+                "frama-c",
+                "-no-unicode",
+                str(c),
+                "-keep-logical-operators",
+                "-constfold",
+                "-print",
+                "-eva",
+                "-then",
+                "-report-csv",
+                str(csv_p),
+            ],
+            c.parent,
+        )
+        props = props_for_file(read_csv(csv_p), c.name)
+        st_lz = [p["status"] for p in props if "user assertion" in p["kind"].lower()]
+        has_extra_ne = "!= 0" in out
+        add(
+            "ctl-cil-land-zero",
+            "cil",
+            None,
+            "control",
+            (code == 0) and st_lz == ["Valid"] and (not has_extra_ne),
+            f"{','.join(st_lz)};extra_ne={has_extra_ne}",
+        )
+
+        # #210 direct API probe (LAnd/LOr folding, UB preservation, no redundant != 0)
+        pb210_dir = tmp / "neprobe210"
+        pb210_dir.mkdir()
+        shutil.copy(rdir / "cil_constfold_logical_probe.ml", pb210_dir / "cil_constfold_logical_probe.ml")
+        (pb210_dir / "d.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        c_b210, o_b210, _ = run_cmd(
+            [
+                "ocamlfind",
+                "ocamlopt",
+                "-package",
+                "frama-c.kernel",
+                "-shared",
+                "cil_constfold_logical_probe.ml",
+                "-o",
+                "cil_constfold_logical_probe.cmxs",
+            ],
+            pb210_dir,
+        )
+        if c_b210 == 0:
+            p210_out = pb210_dir / "probe210.jsonl"
+            env210 = dict(os.environ, NEPROBE_LAND_OUT=str(p210_out))
+            c_r210, _, _ = run_cmd(
+                ["frama-c", "-load-module", str(pb210_dir / "cil_constfold_logical_probe.cmxs"), str(pb210_dir / "d.c")],
+                pb210_dir,
+                env=env210,
+            )
+            p210_data = (
+                json.loads(p210_out.read_text(encoding="utf-8").strip())
+                if p210_out.exists()
+                else {"observed": "missing", "sound": False}
+            )
+            add(
+                "cil-210-constfold-land-zero-api",
+                "cil",
+                210,
+                "defect",
+                c_r210 == 0 and bool(p210_data["sound"]),
+                str(p210_data["observed"]),
+            )
+        else:
+            add("cil-210-constfold-land-zero-api", "cil", 210, "defect", False, f"build_failed:{o_b210[:80]}")
 
         # #211 direct API probe
         pb_dir = tmp / "neprobe"

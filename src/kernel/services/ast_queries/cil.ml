@@ -3974,28 +3974,47 @@ and constFoldBinOp ~loc (machdep: bool) bop e1 e2 tres =
 
       (* We rely on the fact that LAnd/LOr appear in global initializers
          and should not have side effects. *)
-      (* Verified drop-in (Cil_core, issue #210): normalize LAnd/LOr results to 0/1. *)
-      | LAnd, _, _ when isZero e1' -> zero ~loc
-      | LAnd, _, _ when isZero e2' && (match e1'.enode with Const _ | Lval (Var _, NoOffset) -> true | _ -> false) -> zero ~loc
-      | LAnd, _, _ when isInteger e1' <> None ->
-        (match isInteger e2' with
-         | Some i -> if Z.is_zero i then zero ~loc else one ~loc
-         | None -> new_exp ~loc (BinOp (Ne, e2', zero ~loc, Cil_const.intType)))
-      | LAnd, _, _ when isInteger e2' <> None ->
-        (match isInteger e1' with
-         | Some i -> if Z.is_zero i then zero ~loc else one ~loc
-         | None -> new_exp ~loc (BinOp (Ne, e1', zero ~loc, Cil_const.intType)))
-      | LOr, _, _ when isZero e1' ->
-        (match isInteger e2' with
-         | Some i -> if Z.is_zero i then zero ~loc else one ~loc
-         | None -> new_exp ~loc (BinOp (Ne, e2', zero ~loc, Cil_const.intType)))
-      | LOr, _, _ when isZero e2' ->
-        (match isInteger e1' with
-         | Some i -> if Z.is_zero i then zero ~loc else one ~loc
-         | None -> new_exp ~loc (BinOp (Ne, e1', zero ~loc, Cil_const.intType)))
-      | LOr, _, _ when isInteger e1' <> None || isInteger e2' <> None ->
-        (* One of e1' or e2' is a nonzero constant *)
-        one ~loc
+      (* Verified drop-in (Cil_core, issue #210): normalize LAnd/LOr results to 0/1
+         and preserve potential UB in non-trivial left operands. *)
+      | (LAnd | LOr), _, _ ->
+        let orig = new_exp ~loc (BinOp(bop, e1', e2', tres)) in
+        let is_pure e =
+          match e.enode with
+          | Const _ | Lval (Var _, NoOffset) -> true
+          | _ -> false
+        in
+        let is_bool_exp e =
+          match e.enode with
+          | BinOp ((Eq | Ne | Lt | Le | Gt | Ge | LAnd | LOr), _, _, _)
+          | UnOp (LNot, _, _) -> true
+          | _ -> false
+        in
+        let to_bool e =
+          match isInteger e with
+          | Some i -> if Z.is_zero i then zero ~loc else one ~loc
+          | None ->
+            if is_bool_exp e then e
+            else if Ast_types.C.is_integral (typeOf e) then
+              new_exp ~loc (BinOp (Ne, e, zero ~loc, Cil_const.intType))
+            else orig
+        in
+        begin match bop with
+        | LAnd ->
+          if isZero e1' then zero ~loc
+          else if isZero e2' then
+            if is_pure e1' then zero ~loc else orig
+          else if isInteger e1' <> None then to_bool e2'
+          else if isInteger e2' <> None && not (isZero e2') then to_bool e1'
+          else orig
+        | LOr ->
+          if isZero e1' then to_bool e2'
+          else if isZero e2' then to_bool e1'
+          else if isInteger e1' <> None then one ~loc
+          else if isInteger e2' <> None && not (isZero e2') then
+            if is_pure e1' then one ~loc else orig
+          else orig
+        | _ -> orig
+        end
       | _ -> new_exp ~loc (BinOp(bop, e1', e2', tres))
     in
     Kernel.debug ~dkey:Kernel.dkey_constfold "Folded %a to %a@."
