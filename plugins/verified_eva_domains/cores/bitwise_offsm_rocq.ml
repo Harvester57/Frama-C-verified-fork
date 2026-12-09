@@ -68,6 +68,15 @@ module Pos =
 
 module Coq_Pos =
  struct
+  (** val pred_N : Zarith_shim.z -> Zarith_shim.z **)
+
+  let pred_N x =
+    Zarith_shim.z_pos_case
+      (fun p -> (Zarith_shim.z_2p p))
+      (fun p -> (Zarith_shim.z_pred_double p))
+      (fun _ -> Zarith_shim.z_zero)
+      x
+
   type mask = Pos.mask =
   | IsNul
   | IsPos of Zarith_shim.z
@@ -155,10 +164,41 @@ module Coq_Pos =
       (fun _ -> p)
       (fun n1 -> iter (fun x -> Zarith_shim.z_2p x) p n1)
       n0
+
+  (** val testbit : Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+  let rec testbit p n0 =
+    Zarith_shim.z_pos_case
+      (fun p0 ->
+      Zarith_shim.z_n_case
+        (fun _ -> true)
+        (fun n1 -> testbit p0 (pred_N n1))
+        n0)
+      (fun p0 ->
+      Zarith_shim.z_n_case
+        (fun _ -> false)
+        (fun n1 -> testbit p0 (pred_N n1))
+        n0)
+      (fun _ -> Zarith_shim.z_n_case
+                  (fun _ -> true)
+                  (fun _ -> false)
+                  n0)
+      p
  end
 
 module N =
  struct
+ end
+
+module Coq_N =
+ struct
+  (** val testbit : Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+  let testbit a n0 =
+    Zarith_shim.z_n_case
+      (fun _ -> false)
+      (fun p -> Coq_Pos.testbit p n0)
+      a
  end
 
 (** val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list **)
@@ -304,6 +344,445 @@ module Coq_Z =
       (fun n1 -> (Pos.of_succ_nat n1))
       n0
  end
+
+(** val encode_key : Zarith_shim.z -> Zarith_shim.z **)
+
+let encode_key k =
+  if Zarith_shim.z_leb Zarith_shim.z_zero k
+  then Zarith_shim.z_double k
+  else Zarith_shim.z_sub (Zarith_shim.z_opp (Zarith_shim.z_double k))
+         Zarith_shim.z_one
+
+(** val mask_prefix : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let mask_prefix u b =
+  Zarith_shim.z_shiftl
+    (Zarith_shim.z_shiftr u (Zarith_shim.z_add b Zarith_shim.z_one))
+    (Zarith_shim.z_add b Zarith_shim.z_one)
+
+(** val match_prefix :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let match_prefix u p b =
+  Zarith_shim.z_eqb (mask_prefix u b) p
+
+(** val branch_bit : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let branch_bit p1 p2 =
+  Zarith_shim.z_log2 (Zarith_shim.z_lxor p1 p2)
+
+type 'v ptree =
+| Empty
+| Leaf of Zarith_shim.z * 'v
+| Branch of Zarith_shim.z * Zarith_shim.z * 'v ptree * 'v ptree
+
+(** val pt_find_aux :
+    Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree -> 'a1 option **)
+
+let rec pt_find_aux k u = function
+| Empty -> None
+| Leaf (k', v) -> if Zarith_shim.z_eqb k k' then Some v else None
+| Branch (_, b, l, r) ->
+  if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+       u b
+  then pt_find_aux k u r
+  else pt_find_aux k u l
+
+(** val pt_find : Zarith_shim.z -> 'a1 ptree -> 'a1 option **)
+
+let pt_find k t =
+  pt_find_aux k (encode_key k) t
+
+(** val pt_empty : 'a1 ptree **)
+
+let pt_empty =
+  Empty
+
+(** val mk_branch_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree ->
+    'a1 ptree -> 'a1 ptree **)
+
+let mk_branch_hc intern p b l r =
+  match l with
+  | Empty -> r
+  | _ -> (match r with
+          | Empty -> l
+          | _ -> intern (Branch (p, b, l, r)))
+
+(** val join_ne_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> Zarith_shim.z ->
+    'a1 ptree -> 'a1 ptree **)
+
+let join_ne_hc intern p1 t1 p2 t2 =
+  let b = branch_bit p1 p2 in
+  let p = mask_prefix p1 b in
+  if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+       p1 b
+  then intern (Branch (p, b, t2, t1))
+  else intern (Branch (p, b, t1, t2))
+
+(** val join_opt_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> Zarith_shim.z ->
+    'a1 ptree -> 'a1 ptree **)
+
+let join_opt_hc intern p1 t1 p2 t2 =
+  match t1 with
+  | Empty -> t2
+  | _ -> (match t2 with
+          | Empty -> t1
+          | _ -> join_ne_hc intern p1 t1 p2 t2)
+
+(** val pt_add_aux :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 -> 'a1
+    ptree -> 'a1 ptree **)
+
+let rec pt_add_aux intern k u v t = match t with
+| Empty -> intern (Leaf (k, v))
+| Leaf (k', _) ->
+  if Zarith_shim.z_eqb k k'
+  then intern (Leaf (k, v))
+  else join_ne_hc intern u (intern (Leaf (k, v))) (encode_key k') t
+| Branch (p, b, l, r) ->
+  if match_prefix u p b
+  then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+            u b
+       then intern (Branch (p, b, l, (pt_add_aux intern k u v r)))
+       else intern (Branch (p, b, (pt_add_aux intern k u v l), r))
+  else join_ne_hc intern u (intern (Leaf (k, v))) p t
+
+(** val pt_add_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 -> 'a1 ptree -> 'a1 ptree **)
+
+let pt_add_hc intern k v t =
+  pt_add_aux intern k (encode_key k) v t
+
+(** val pt_add : Zarith_shim.z -> 'a1 -> 'a1 ptree -> 'a1 ptree **)
+
+let pt_add k v t =
+  pt_add_hc (fun x -> x) k v t
+
+(** val pt_remove_aux :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree ->
+    'a1 ptree **)
+
+let rec pt_remove_aux intern k u t = match t with
+| Empty -> Empty
+| Leaf (k', _) -> if Zarith_shim.z_eqb k k' then Empty else t
+| Branch (p, b, l, r) ->
+  if match_prefix u p b
+  then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+            u b
+       then mk_branch_hc intern p b l (pt_remove_aux intern k u r)
+       else mk_branch_hc intern p b (pt_remove_aux intern k u l) r
+  else t
+
+(** val pt_remove_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> 'a1 ptree **)
+
+let pt_remove_hc intern k t =
+  pt_remove_aux intern k (encode_key k) t
+
+(** val pt_replace_aux :
+    ('a1 ptree -> 'a1 ptree) -> ('a1 option -> 'a1 option) -> Zarith_shim.z ->
+    Zarith_shim.z -> 'a1 ptree -> 'a1 ptree **)
+
+let rec pt_replace_aux intern f k u t = match t with
+| Empty -> (match f None with
+            | Some v -> intern (Leaf (k, v))
+            | None -> Empty)
+| Leaf (k', v') ->
+  if Zarith_shim.z_eqb k k'
+  then (match f (Some v') with
+        | Some v -> intern (Leaf (k, v))
+        | None -> Empty)
+  else (match f None with
+        | Some v ->
+          join_ne_hc intern u (intern (Leaf (k, v))) (encode_key k') t
+        | None -> t)
+| Branch (p, b, l, r) ->
+  if match_prefix u p b
+  then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+            u b
+       then mk_branch_hc intern p b l (pt_replace_aux intern f k u r)
+       else mk_branch_hc intern p b (pt_replace_aux intern f k u l) r
+  else (match f None with
+        | Some v -> join_ne_hc intern u (intern (Leaf (k, v))) p t
+        | None -> t)
+
+(** val pt_replace_hc :
+    ('a1 ptree -> 'a1 ptree) -> ('a1 option -> 'a1 option) -> Zarith_shim.z ->
+    'a1 ptree -> 'a1 ptree **)
+
+let pt_replace_hc intern f k t =
+  pt_replace_aux intern f k (encode_key k) t
+
+(** val pt_filter_map_hc :
+    ('a2 ptree -> 'a2 ptree) -> (Zarith_shim.z -> 'a1 -> 'a2 option) -> 'a1
+    ptree -> 'a2 ptree **)
+
+let rec pt_filter_map_hc intern f = function
+| Empty -> Empty
+| Leaf (k, v) ->
+  (match f k v with
+   | Some w -> intern (Leaf (k, w))
+   | None -> Empty)
+| Branch (p, b, l, r) ->
+  mk_branch_hc intern p b (pt_filter_map_hc intern f l)
+    (pt_filter_map_hc intern f r)
+
+(** val pt_filter_hc :
+    ('a1 ptree -> 'a1 ptree) -> (Zarith_shim.z -> 'a1 -> bool) -> 'a1 ptree ->
+    'a1 ptree **)
+
+let rec pt_filter_hc intern pred t = match t with
+| Empty -> Empty
+| Leaf (k, v) -> if pred k v then t else Empty
+| Branch (p, b, l, r) ->
+  mk_branch_hc intern p b (pt_filter_hc intern pred l)
+    (pt_filter_hc intern pred r)
+
+(** val pt_to_list_acc :
+    'a1 ptree -> (Zarith_shim.z * 'a1) list -> (Zarith_shim.z * 'a1) list **)
+
+let rec pt_to_list_acc t acc =
+  match t with
+  | Empty -> acc
+  | Leaf (k, v) -> (k, v) :: acc
+  | Branch (_, _, l, r) -> pt_to_list_acc l (pt_to_list_acc r acc)
+
+(** val pt_to_list : 'a1 ptree -> (Zarith_shim.z * 'a1) list **)
+
+let pt_to_list t =
+  pt_to_list_acc t []
+
+(** val pt_generic_merge_hc :
+    ('a3 ptree -> 'a3 ptree) -> ('a1 ptree -> 'a2 ptree -> 'a3 ptree option)
+    -> ('a1 ptree -> 'a3 ptree) -> ('a2 ptree -> 'a3 ptree) -> (Zarith_shim.z
+    -> 'a1 -> 'a2 -> 'a3 option) -> 'a1 ptree -> 'a2 ptree -> 'a3 ptree **)
+
+let rec pt_generic_merge_hc intern fast_same on_left on_right decide_both t1 =
+  let rec go2 t2 =
+    match fast_same t1 t2 with
+    | Some res -> res
+    | None ->
+      (match t1 with
+       | Empty -> on_right t2
+       | Leaf (k1, v1) ->
+         (match t2 with
+          | Empty -> on_left t1
+          | Leaf (k2, v2) ->
+            if Zarith_shim.z_eqb k1 k2
+            then (match decide_both k1 v1 v2 with
+                  | Some c -> intern (Leaf (k1, c))
+                  | None -> Empty)
+            else join_opt_hc intern (encode_key k1) (on_left t1)
+                   (encode_key k2) (on_right t2)
+          | Branch (p2, b2, l2, r2) ->
+            let u1 = encode_key k1 in
+            if match_prefix u1 p2 b2
+            then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                      u1 b2
+                 then mk_branch_hc intern p2 b2 (on_right l2) (go2 r2)
+                 else mk_branch_hc intern p2 b2 (go2 l2) (on_right r2)
+            else join_opt_hc intern u1 (on_left t1) p2 (on_right t2))
+       | Branch (p1, b1, l1, r1) ->
+         (match t2 with
+          | Empty -> on_left t1
+          | Leaf (k2, _) ->
+            let u2 = encode_key k2 in
+            if match_prefix u2 p1 b1
+            then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                      u2 b1
+                 then mk_branch_hc intern p1 b1 (on_left l1)
+                        (pt_generic_merge_hc intern fast_same on_left on_right
+                          decide_both r1 t2)
+                 else mk_branch_hc intern p1 b1
+                        (pt_generic_merge_hc intern fast_same on_left on_right
+                          decide_both l1 t2)
+                        (on_left r1)
+            else join_opt_hc intern p1 (on_left t1) u2 (on_right t2)
+          | Branch (p2, b2, l2, r2) ->
+            if (&&) (Zarith_shim.z_eqb b1 b2) (Zarith_shim.z_eqb p1 p2)
+            then mk_branch_hc intern p1 b1
+                   (pt_generic_merge_hc intern fast_same on_left on_right
+                     decide_both l1 l2)
+                   (pt_generic_merge_hc intern fast_same on_left on_right
+                     decide_both r1 r2)
+            else if (&&) (Zarith_shim.z_ltb b2 b1) (match_prefix p2 p1 b1)
+                 then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                           p2 b1
+                      then mk_branch_hc intern p1 b1 (on_left l1)
+                             (pt_generic_merge_hc intern fast_same on_left
+                               on_right decide_both r1 t2)
+                      else mk_branch_hc intern p1 b1
+                             (pt_generic_merge_hc intern fast_same on_left
+                               on_right decide_both l1 t2)
+                             (on_left r1)
+                 else if (&&) (Zarith_shim.z_ltb b1 b2)
+                           (match_prefix p1 p2 b2)
+                      then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                                p1 b2
+                           then mk_branch_hc intern p2 b2 (on_right l2)
+                                  (go2 r2)
+                           else mk_branch_hc intern p2 b2 (go2 l2)
+                                  (on_right r2)
+                      else join_opt_hc intern p1 (on_left t1) p2 (on_right t2)))
+  in go2
+
+type 'v homo_empty_action =
+| HEA_Neutral
+| HEA_Absorbing
+| HEA_Traversing of (Zarith_shim.z -> 'v -> 'v option)
+
+(** val apply_hea_hc :
+    ('a1 ptree -> 'a1 ptree) -> 'a1 homo_empty_action -> 'a1 ptree -> 'a1
+    ptree **)
+
+let apply_hea_hc intern ea t =
+  match ea with
+  | HEA_Neutral -> t
+  | HEA_Absorbing -> Empty
+  | HEA_Traversing f -> pt_filter_map_hc intern f t
+
+(** val pt_merge_hc :
+    ('a1 ptree -> 'a1 ptree) -> ('a1 ptree -> 'a1 ptree -> bool) -> bool ->
+    (Zarith_shim.z -> 'a1 -> 'a1 -> 'a1 option) -> 'a1 homo_empty_action ->
+    'a1 homo_empty_action -> 'a1 ptree -> 'a1 ptree -> 'a1 ptree **)
+
+let pt_merge_hc intern fast_eq idempotent decide_both ea_left ea_right t1 t2 =
+  pt_generic_merge_hc intern (fun a b ->
+    if (&&) idempotent (fast_eq a b) then Some a else None)
+    (apply_hea_hc intern ea_left) (apply_hea_hc intern ea_right) decide_both
+    t1 t2
+
+(** val pt_inter_with_shape_hc :
+    ('a2 ptree -> 'a2 ptree) -> 'a1 ptree -> 'a2 ptree -> 'a2 ptree **)
+
+let pt_inter_with_shape_hc intern shape t =
+  pt_generic_merge_hc intern (fun _ _ -> None) (fun _ -> Empty) (fun _ ->
+    Empty) (fun _ _ b -> Some b) shape t
+
+(** val pt_diff_with_shape_hc :
+    ('a2 ptree -> 'a2 ptree) -> 'a1 ptree -> 'a2 ptree -> 'a2 ptree **)
+
+let pt_diff_with_shape_hc intern shape t =
+  pt_generic_merge_hc intern (fun _ _ -> None) (fun _ -> Empty) (fun x -> x)
+    (fun _ _ _ -> None) shape t
+
+type pred_mode =
+| Pred_Universal
+| Pred_Existential
+
+type fast_decision =
+| FD_True
+| FD_False
+| FD_Unknown
+
+(** val combine_mode : pred_mode -> bool -> bool -> bool **)
+
+let combine_mode mode b1 b2 =
+  match mode with
+  | Pred_Universal -> (&&) b1 b2
+  | Pred_Existential -> (||) b1 b2
+
+(** val pt_binary_predicate :
+    pred_mode -> ('a1 ptree -> 'a2 ptree -> fast_decision) -> (Zarith_shim.z
+    -> 'a1 -> 'a2 -> bool) -> ('a1 ptree -> bool) -> ('a2 ptree -> bool) ->
+    'a1 ptree -> 'a2 ptree -> bool **)
+
+let rec pt_binary_predicate mode decide_fast decide_both decide_left decide_right t1 =
+  let rec go2 t2 =
+    match decide_fast t1 t2 with
+    | FD_True -> true
+    | FD_False -> false
+    | FD_Unknown ->
+      (match t1 with
+       | Empty -> decide_right t2
+       | Leaf (k1, v1) ->
+         (match t2 with
+          | Empty -> decide_left t1
+          | Leaf (k2, v2) ->
+            if Zarith_shim.z_eqb k1 k2
+            then decide_both k1 v1 v2
+            else combine_mode mode (decide_left t1) (decide_right t2)
+          | Branch (p2, b2, l2, r2) ->
+            let u1 = encode_key k1 in
+            if match_prefix u1 p2 b2
+            then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                      u1 b2
+                 then combine_mode mode (decide_right l2) (go2 r2)
+                 else combine_mode mode (go2 l2) (decide_right r2)
+            else combine_mode mode (decide_left t1) (decide_right t2))
+       | Branch (p1, b1, l1, r1) ->
+         (match t2 with
+          | Empty -> decide_left t1
+          | Leaf (k2, _) ->
+            let u2 = encode_key k2 in
+            if match_prefix u2 p1 b1
+            then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                      u2 b1
+                 then combine_mode mode (decide_left l1)
+                        (pt_binary_predicate mode decide_fast decide_both
+                          decide_left decide_right r1 t2)
+                 else combine_mode mode
+                        (pt_binary_predicate mode decide_fast decide_both
+                          decide_left decide_right l1 t2)
+                        (decide_left r1)
+            else combine_mode mode (decide_left t1) (decide_right t2)
+          | Branch (p2, b2, l2, r2) ->
+            if (&&) (Zarith_shim.z_eqb b1 b2) (Zarith_shim.z_eqb p1 p2)
+            then combine_mode mode
+                   (pt_binary_predicate mode decide_fast decide_both
+                     decide_left decide_right l1 l2)
+                   (pt_binary_predicate mode decide_fast decide_both
+                     decide_left decide_right r1 r2)
+            else if (&&) (Zarith_shim.z_ltb b2 b1) (match_prefix p2 p1 b1)
+                 then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                           p2 b1
+                      then combine_mode mode (decide_left l1)
+                             (pt_binary_predicate mode decide_fast decide_both
+                               decide_left decide_right r1 t2)
+                      else combine_mode mode
+                             (pt_binary_predicate mode decide_fast decide_both
+                               decide_left decide_right l1 t2)
+                             (decide_left r1)
+                 else if (&&) (Zarith_shim.z_ltb b1 b2)
+                           (match_prefix p1 p2 b2)
+                      then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                                p1 b2
+                           then combine_mode mode (decide_right l2) (go2 r2)
+                           else combine_mode mode (go2 l2) (decide_right r2)
+                      else combine_mode mode (decide_left t1)
+                             (decide_right t2)))
+  in go2
+
+type pset = unit ptree
+
+(** val ps_empty : pset **)
+
+let ps_empty =
+  pt_empty
+
+(** val ps_add_hc : (pset -> pset) -> Zarith_shim.z -> pset -> pset **)
+
+let ps_add_hc intern k s =
+  pt_add_hc intern k () s
+
+(** val ps_add : Zarith_shim.z -> pset -> pset **)
+
+let ps_add k s =
+  pt_add k () s
+
+(** val ps_of_list_hc : (pset -> pset) -> Zarith_shim.z list -> pset **)
+
+let rec ps_of_list_hc intern = function
+| [] -> ps_empty
+| k :: rest -> ps_add_hc intern k (ps_of_list_hc intern rest)
+
+(** val ps_of_list : Zarith_shim.z list -> pset **)
+
+let ps_of_list l =
+  ps_of_list_hc (fun x -> x) l
 
 type 'a or_bottom =
 | Bottom
@@ -1566,77 +2045,6 @@ type origin0 = origin
 
 type base_set0 = base_set
 
-(** val am_find :
-    Zarith_shim.z -> (Zarith_shim.z * 'a1) list -> 'a1 option **)
-
-let rec am_find k = function
-| [] -> None
-| p :: r ->
-  let (k', v) = p in
-  if Zarith_shim.z_eqb k' k
-  then Some v
-  else if Zarith_shim.z_ltb k k' then None else am_find k r
-
-(** val am_filter_map :
-    (Zarith_shim.z -> 'a1 -> 'a2 option) -> (Zarith_shim.z * 'a1) list ->
-    (Zarith_shim.z * 'a2) list **)
-
-let rec am_filter_map f = function
-| [] -> []
-| p :: r ->
-  let (k, v) = p in
-  (match f k v with
-   | Some w -> (k, w) :: (am_filter_map f r)
-   | None -> am_filter_map f r)
-
-(** val am_filter :
-    (Zarith_shim.z -> 'a1 -> bool) -> (Zarith_shim.z * 'a1) list ->
-    (Zarith_shim.z * 'a1) list **)
-
-let am_filter f m =
-  am_filter_map (fun k v -> if f k v then Some v else None) m
-
-(** val opt_cons :
-    Zarith_shim.z -> 'a1 option -> (Zarith_shim.z * 'a1) list ->
-    (Zarith_shim.z * 'a1) list **)
-
-let opt_cons k o l =
-  match o with
-  | Some c -> (k, c) :: l
-  | None -> l
-
-(** val am_merge :
-    (Zarith_shim.z -> 'a1 -> 'a2 -> 'a3 option) -> (Zarith_shim.z -> 'a1 ->
-    'a3 option) -> (Zarith_shim.z -> 'a2 -> 'a3 option) ->
-    (Zarith_shim.z * 'a1) list -> (Zarith_shim.z * 'a2) list ->
-    (Zarith_shim.z * 'a3) list **)
-
-let rec am_merge fb fl fr m1 m2 =
-  match m1 with
-  | [] -> am_filter_map fr m2
-  | p :: r1 ->
-    let (k1, a) = p in
-    let rec merge_r m2' = match m2' with
-    | [] -> am_filter_map fl m1
-    | p0 :: r2 ->
-      let (k2, b) = p0 in
-      if Zarith_shim.z_ltb k1 k2
-      then opt_cons k1 (fl k1 a) (am_merge fb fl fr r1 m2')
-      else if Zarith_shim.z_ltb k2 k1
-           then opt_cons k2 (fr k2 b) (merge_r r2)
-           else opt_cons k1 (fb k1 a b) (am_merge fb fl fr r1 r2)
-    in merge_r m2
-
-(** val am_forall2 :
-    (Zarith_shim.z -> 'a1 -> 'a2 -> bool) -> (Zarith_shim.z -> 'a1 -> bool) ->
-    (Zarith_shim.z -> 'a2 -> bool) -> (Zarith_shim.z * 'a1) list ->
-    (Zarith_shim.z * 'a2) list -> bool **)
-
-let am_forall2 pb pl pr m1 m2 =
-  forallb snd
-    (am_merge (fun k a b -> Some (pb k a b)) (fun k a -> Some (pl k a))
-      (fun k b -> Some (pr k b)) m1 m2)
-
 type base_kind =
 | BKNull
 | BKGlobal
@@ -1664,11 +2072,6 @@ let bi_is_static bi =
   | _ -> (match bi.bi_validity with
           | VInvalid -> false
           | _ -> true)
-
-type model =
-| MBottom
-| MTop
-| MMap of (base_id0 * offsetmap) list
 
 type addr_bits =
 | ABTop of base_set0 * origin0
@@ -5977,7 +6380,10 @@ let top_offsetmap size =
 let upd_paste env exact from n0 b iv om =
   om_paste_slice (env_validity env b) exact from n0 iv om
 
-type bw_state = model
+type bw_state =
+| BWBottom
+| BWTop
+| BWMap of offsetmap ptree
 
 (** val bw_default_offsetmap : base_info -> offsetmap or_bottom **)
 
@@ -5987,157 +6393,230 @@ let bw_default_offsetmap bi =
   | Value size -> Value (om_create_isotropic size vou_top)
 
 (** val bw_find_or_default :
-    model_env -> base_id0 -> (base_id0 * offsetmap) list -> offsetmap
-    or_bottom **)
+    model_env -> base_id0 -> offsetmap ptree -> offsetmap or_bottom **)
 
 let bw_find_or_default env b m =
-  match am_find b m with
+  match pt_find b m with
   | Some om -> Value om
   | None -> bw_default_offsetmap (env b)
+
+(** val vou_is_top : v_or_uninit -> bool **)
+
+let vou_is_top v =
+  match v.vou_val with
+  | VTop -> (&&) (negb v.vou_flags.v_init) v.vou_flags.v_esc
+  | _ -> false
+
+(** val om_is_all_top : offsetmap -> bool **)
+
+let om_is_all_top om =
+  forallb (fun sl -> vou_is_top sl.sl_val) om
+
+(** val pt_for_all : (Zarith_shim.z -> 'a1 -> bool) -> 'a1 ptree -> bool **)
+
+let rec pt_for_all p = function
+| Empty -> true
+| Leaf (k, v) -> p k v
+| Branch (_, _, l, r) -> (&&) (pt_for_all p l) (pt_for_all p r)
 
 (** val bw_bottom : bw_state **)
 
 let bw_bottom =
-  MBottom
+  BWBottom
 
 (** val bw_top : bw_state **)
 
 let bw_top =
-  MTop
+  BWTop
 
 (** val bw_empty : bw_state **)
 
 let bw_empty =
-  MMap []
+  BWMap pt_empty
 
-(** val bw_combine :
-    model_env -> (offsetmap -> offsetmap -> offsetmap) ->
-    (base_id0 * offsetmap) list -> (base_id0 * offsetmap) list ->
-    (base_id0 * offsetmap) list **)
+(** val bw_combine_hc :
+    (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap
+    ptree -> bool) -> (offsetmap -> offsetmap -> bool) -> (offsetmap ->
+    offsetmap -> offsetmap) -> offsetmap ptree -> offsetmap ptree -> offsetmap
+    ptree **)
 
-let bw_combine env f m1 m2 =
-  am_merge (fun _ o1 o2 -> Some (f o1 o2)) (fun b o1 ->
-    match bw_default_offsetmap (env b) with
-    | Bottom -> Some o1
-    | Value d -> Some (f o1 d)) (fun b o2 ->
-    match bw_default_offsetmap (env b) with
-    | Bottom -> Some o2
-    | Value d -> Some (f d o2)) m1 m2
+let bw_combine_hc intern fast_eq val_fast_eq f m1 m2 =
+  pt_generic_merge_hc intern (fun a b -> if fast_eq a b then Some a else None)
+    (fun _ -> Empty) (fun _ -> Empty) (fun _ o1 o2 ->
+    if val_fast_eq o1 o2
+    then Some o1
+    else let o' = f o1 o2 in if om_is_all_top o' then None else Some o') m1 m2
+
+(** val bw_join_hc :
+    (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap
+    ptree -> bool) -> (offsetmap -> offsetmap -> bool) -> model_env ->
+    bw_state -> bw_state -> bw_state **)
+
+let bw_join_hc intern fast_eq val_fast_eq _ st1 st2 =
+  match st1 with
+  | BWBottom -> st2
+  | BWTop -> (match st2 with
+              | BWBottom -> st1
+              | _ -> BWTop)
+  | BWMap m1 ->
+    (match st2 with
+     | BWBottom -> st1
+     | BWTop -> BWTop
+     | BWMap m2 ->
+       BWMap (bw_combine_hc intern fast_eq val_fast_eq om_join m1 m2))
+
+(** val bw_widen_hc :
+    (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap
+    ptree -> bool) -> (offsetmap -> offsetmap -> bool) -> model_env ->
+    bw_state -> bw_state -> bw_state **)
+
+let bw_widen_hc intern fast_eq val_fast_eq _ st1 st2 =
+  match st1 with
+  | BWBottom -> st2
+  | BWTop -> (match st2 with
+              | BWBottom -> st1
+              | _ -> BWTop)
+  | BWMap m1 ->
+    (match st2 with
+     | BWBottom -> st1
+     | BWTop -> BWTop
+     | BWMap m2 ->
+       BWMap (bw_combine_hc intern fast_eq val_fast_eq om_widen m1 m2))
 
 (** val bw_join : model_env -> bw_state -> bw_state -> bw_state **)
 
 let bw_join env st1 st2 =
-  match st1 with
-  | MBottom -> st2
-  | MTop -> (match st2 with
-             | MBottom -> st1
-             | _ -> MTop)
-  | MMap m1 ->
-    (match st2 with
-     | MBottom -> st1
-     | MTop -> MTop
-     | MMap m2 -> MMap (bw_combine env om_join m1 m2))
+  bw_join_hc (fun t -> t) (fun _ _ -> false) (fun _ _ -> false) env st1 st2
 
 (** val bw_widen : model_env -> bw_state -> bw_state -> bw_state **)
 
 let bw_widen env st1 st2 =
+  bw_widen_hc (fun t -> t) (fun _ _ -> false) (fun _ _ -> false) env st1 st2
+
+(** val bw_is_included_hc :
+    (offsetmap ptree -> offsetmap ptree -> bool) -> (offsetmap -> offsetmap ->
+    bool) -> model_env -> bw_state -> bw_state -> bool **)
+
+let bw_is_included_hc fast_eq val_fast_eq env st1 st2 =
   match st1 with
-  | MBottom -> st2
-  | MTop -> (match st2 with
-             | MBottom -> st1
-             | _ -> MTop)
-  | MMap m1 ->
+  | BWBottom -> true
+  | BWTop -> (match st2 with
+              | BWTop -> true
+              | _ -> false)
+  | BWMap m1 ->
     (match st2 with
-     | MBottom -> st1
-     | MTop -> MTop
-     | MMap m2 -> MMap (bw_combine env om_widen m1 m2))
+     | BWBottom -> false
+     | BWTop -> true
+     | BWMap m2 ->
+       pt_binary_predicate Pred_Universal (fun a b ->
+         if fast_eq a b
+         then FD_True
+         else (match b with
+               | Empty -> FD_True
+               | _ -> FD_Unknown))
+         (fun _ o1 o2 ->
+         if val_fast_eq o1 o2 then true else om_is_included o1 o2) (fun _ ->
+         true)
+         (pt_for_all (fun b o2 ->
+           match bw_default_offsetmap (env b) with
+           | Bottom -> true
+           | Value d -> om_is_included d o2))
+         m1 m2)
 
 (** val bw_is_included : model_env -> bw_state -> bw_state -> bool **)
 
 let bw_is_included env st1 st2 =
+  bw_is_included_hc (fun _ _ -> false) (fun _ _ -> false) env st1 st2
+
+(** val bw_narrow_collapses_hc :
+    (offsetmap ptree -> offsetmap ptree -> bool) -> (offsetmap -> offsetmap ->
+    bool) -> model_env -> bool -> offsetmap ptree -> offsetmap ptree -> bool **)
+
+let bw_narrow_collapses_hc fast_eq val_fast_eq env le m1 m2 =
+  pt_binary_predicate Pred_Existential (fun a b ->
+    if fast_eq a b then FD_False else FD_Unknown) (fun b o1 o2 ->
+    if val_fast_eq o1 o2
+    then false
+    else (match om_narrow_reinterpret le o1 o2 with
+          | Bottom -> bi_is_static (env b)
+          | Value _ -> false))
+    (fun _ -> false) (fun _ -> false) m1 m2
+
+(** val bw_narrow_merge_hc :
+    (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap
+    ptree -> bool) -> (offsetmap -> offsetmap -> bool) -> bool -> offsetmap
+    ptree -> offsetmap ptree -> offsetmap ptree **)
+
+let bw_narrow_merge_hc intern fast_eq val_fast_eq le m1 m2 =
+  pt_generic_merge_hc intern (fun a b -> if fast_eq a b then Some a else None)
+    (fun t -> t) (fun t -> t) (fun _ o1 o2 ->
+    if val_fast_eq o1 o2
+    then Some o1
+    else (match om_narrow_reinterpret le o1 o2 with
+          | Bottom -> None
+          | Value om -> Some om))
+    m1 m2
+
+(** val bw_narrow_hc :
+    (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap
+    ptree -> bool) -> (offsetmap -> offsetmap -> bool) -> model_env -> bool ->
+    bw_state -> bw_state -> bw_state **)
+
+let bw_narrow_hc intern fast_eq val_fast_eq env le st1 st2 =
   match st1 with
-  | MBottom -> true
-  | MTop -> (match st2 with
-             | MTop -> true
-             | _ -> false)
-  | MMap m1 ->
+  | BWBottom -> BWBottom
+  | BWTop -> (match st2 with
+              | BWBottom -> BWBottom
+              | _ -> st2)
+  | BWMap m1 ->
     (match st2 with
-     | MBottom -> false
-     | MTop -> true
-     | MMap m2 ->
-       am_forall2 (fun _ -> om_is_included) (fun b o1 ->
-         match bw_default_offsetmap (env b) with
-         | Bottom -> true
-         | Value d -> om_is_included o1 d) (fun b o2 ->
-         match bw_default_offsetmap (env b) with
-         | Bottom -> true
-         | Value d -> om_is_included d o2) m1 m2)
-
-(** val bw_narrow_pass :
-    model_env -> bool -> (base_id0 * offsetmap) list -> (base_id0 * offsetmap)
-    list -> (base_id0 * offsetmap or_bottom) list **)
-
-let bw_narrow_pass _ le m1 m2 =
-  am_merge (fun _ o1 o2 -> Some (om_narrow_reinterpret le o1 o2)) (fun _ o1 ->
-    Some (Value o1)) (fun _ o2 -> Some (Value o2)) m1 m2
-
-(** val bw_narrow_collapses :
-    model_env -> (base_id0 * offsetmap or_bottom) list -> bool **)
-
-let bw_narrow_collapses env r =
-  existsb (fun kv ->
-    match snd kv with
-    | Bottom -> bi_is_static (env (fst kv))
-    | Value _ -> false) r
-
-(** val bw_narrow_values :
-    (base_id0 * offsetmap or_bottom) list -> (base_id0 * offsetmap) list **)
-
-let bw_narrow_values r =
-  am_filter_map (fun _ x -> match x with
-                            | Bottom -> None
-                            | Value om -> Some om)
-    r
+     | BWBottom -> BWBottom
+     | BWTop -> st1
+     | BWMap m2 ->
+       if fast_eq m1 m2
+       then BWMap m1
+       else if bw_narrow_collapses_hc fast_eq val_fast_eq env le m1 m2
+            then BWBottom
+            else BWMap
+                   (bw_narrow_merge_hc intern fast_eq val_fast_eq le m1 m2))
 
 (** val bw_narrow : model_env -> bool -> bw_state -> bw_state -> bw_state **)
 
 let bw_narrow env le st1 st2 =
-  match st1 with
-  | MBottom -> MBottom
-  | MTop -> (match st2 with
-             | MBottom -> MBottom
-             | _ -> st2)
-  | MMap m1 ->
-    (match st2 with
-     | MBottom -> MBottom
-     | MTop -> st1
-     | MMap m2 ->
-       let r = bw_narrow_pass env le m1 m2 in
-       if bw_narrow_collapses env r
-       then MBottom
-       else MMap (bw_narrow_values r))
+  bw_narrow_hc (fun t -> t) (fun _ _ -> false) (fun _ _ -> false) env le st1
+    st2
 
-(** val bw_update_keys :
-    model_env -> (base_id0 * offsetmap) list -> (base_id0 * 'a1) list ->
-    (base_id0 -> 'a1 -> offsetmap -> offsetmap or_bottom) ->
-    (base_id0 * offsetmap) list **)
+(** val bw_update_keys_hc :
+    (offsetmap ptree -> offsetmap ptree) -> model_env -> offsetmap ptree ->
+    (base_id0 * 'a1) list -> (base_id0 -> 'a1 -> offsetmap -> offsetmap
+    or_bottom) -> offsetmap ptree **)
 
-let bw_update_keys env m keys upd =
-  am_merge (fun b om a -> Some
-    (match upd b a om with
-     | Bottom -> om
-     | Value om' -> om'))
-    (fun _ om -> Some om) (fun b a ->
-    match bw_default_offsetmap (env b) with
-    | Bottom -> None
-    | Value d -> (match upd b a d with
-                  | Bottom -> None
-                  | Value om' -> Some om'))
-    m keys
+let rec bw_update_keys_hc intern env m keys upd =
+  match keys with
+  | [] -> m
+  | p :: rest ->
+    let (b, a) = p in
+    let m' =
+      pt_replace_hc intern (fun cur ->
+        match cur with
+        | Some om ->
+          (match upd b a om with
+           | Bottom -> Some om
+           | Value om' -> if om_is_all_top om' then None else Some om')
+        | None ->
+          (match bw_default_offsetmap (env b) with
+           | Bottom -> None
+           | Value d ->
+             (match upd b a d with
+              | Bottom -> None
+              | Value om' -> if om_is_all_top om' then None else Some om')))
+        b m
+    in
+    bw_update_keys_hc intern env m' rest upd
 
 (** val bw_write_nb :
-    model_env -> (base_id0 * offsetmap) list -> (base_id0 * 'a1) list ->
-    (base_id0 -> 'a1 -> offsetmap -> offsetmap or_bottom) -> bool **)
+    model_env -> offsetmap ptree -> (base_id0 * 'a1) list -> (base_id0 -> 'a1
+    -> offsetmap -> offsetmap or_bottom) -> bool **)
 
 let bw_write_nb env m keys upd =
   existsb (fun kv ->
@@ -6149,60 +6628,118 @@ let bw_write_nb env m keys upd =
        | Value _ -> true))
     keys
 
-(** val bw_write :
-    model_env -> (base_id0 * offsetmap) list -> (base_id0 * 'a1) list ->
-    (base_id0 -> 'a1 -> offsetmap -> offsetmap or_bottom) -> bw_state **)
+(** val bw_write_hc :
+    (offsetmap ptree -> offsetmap ptree) -> model_env -> offsetmap ptree ->
+    (base_id0 * 'a1) list -> (base_id0 -> 'a1 -> offsetmap -> offsetmap
+    or_bottom) -> bw_state **)
 
-let bw_write env m keys upd =
+let bw_write_hc intern env m keys upd =
   if bw_write_nb env m keys upd
-  then MMap (bw_update_keys env m keys upd)
-  else MBottom
+  then BWMap (bw_update_keys_hc intern env m keys upd)
+  else BWBottom
+
+(** val bw_remove_list_hc :
+    (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> offsetmap ptree
+    -> offsetmap ptree **)
+
+let rec bw_remove_list_hc intern bs m =
+  match bs with
+  | [] -> m
+  | b :: rest -> bw_remove_list_hc intern rest (pt_remove_hc intern b m)
+
+(** val bw_kill_bases_hc :
+    (offsetmap ptree -> offsetmap ptree) -> model_env -> addr_bits -> bw_state
+    -> bw_state **)
+
+let bw_kill_bases_hc intern _ addr = function
+| BWMap m ->
+  if addr_top_all addr
+  then BWTop
+  else BWMap (bw_remove_list_hc intern (map fst (loc_keys addr)) m)
+| x -> x
 
 (** val bw_kill_bases : model_env -> addr_bits -> bw_state -> bw_state **)
 
-let bw_kill_bases _ addr = function
-| MMap m ->
-  if addr_top_all addr
-  then MTop
-  else let keys = loc_keys addr in
-       MMap
-       (am_filter (fun b _ ->
-         negb (existsb (fun kv -> Zarith_shim.z_eqb b (fst kv)) keys)) m)
-| x -> x
+let bw_kill_bases env addr st =
+  bw_kill_bases_hc (fun t -> t) env addr st
+
+(** val bw_paste_offsetmap_hc :
+    (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> bool ->
+    bw_state -> offsetmap -> addr_bits -> Zarith_shim.z -> bw_state **)
+
+let bw_paste_offsetmap_hc intern env _ exact st from dst size =
+  match st with
+  | BWMap m ->
+    if Zarith_shim.z_leb size Zarith_shim.z_zero
+    then st
+    else if addr_top_all dst
+         then BWTop
+         else if addr_is_map dst
+              then bw_write_hc intern env m (loc_keys dst)
+                     (upd_paste env ((&&) exact (single_key (loc_keys dst)))
+                       from size)
+              else bw_kill_bases_hc intern env dst st
+  | x -> x
 
 (** val bw_paste_offsetmap :
     model_env -> bool -> bool -> bw_state -> offsetmap -> addr_bits ->
     Zarith_shim.z -> bw_state **)
 
-let bw_paste_offsetmap env _ exact st from dst size =
-  match st with
-  | MMap m ->
-    if Zarith_shim.z_leb size Zarith_shim.z_zero
-    then st
-    else if addr_top_all dst
-         then MTop
-         else if addr_is_map dst
-              then bw_write env m (loc_keys dst)
-                     (upd_paste env ((&&) exact (single_key (loc_keys dst)))
-                       from size)
-              else bw_kill_bases env dst st
-  | x -> x
+let bw_paste_offsetmap env le exact st from dst size =
+  bw_paste_offsetmap_hc (fun t -> t) env le exact st from dst size
 
-(** val bw_kill : model_env -> bool -> location -> bw_state -> bw_state **)
+(** val bw_kill_keys_hc :
+    (offsetmap ptree -> offsetmap ptree) -> model_env -> Zarith_shim.z ->
+    offsetmap ptree -> (base_id0 * ival_in) list -> offsetmap ptree **)
 
-let bw_kill env le loc st =
+let rec bw_kill_keys_hc intern env sz m = function
+| [] -> m
+| p :: rest ->
+  let (b, iv) = p in
+  let m' =
+    match pt_find b m with
+    | Some om ->
+      (match upd_paste env false (top_offsetmap sz) sz b iv om with
+       | Bottom -> pt_remove_hc intern b m
+       | Value om' ->
+         if om_is_all_top om'
+         then pt_remove_hc intern b m
+         else pt_add_hc intern b om' m)
+    | None -> m
+  in
+  bw_kill_keys_hc intern env sz m' rest
+
+(** val bw_kill_hc :
+    (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> location ->
+    bw_state -> bw_state **)
+
+let bw_kill_hc intern env _ loc st =
   match loc.loc_size with
   | SValue sz ->
     if Zarith_shim.z_leb sz Zarith_shim.z_zero
     then st
-    else bw_paste_offsetmap env le false st (top_offsetmap sz) loc.loc_addr sz
-  | STop -> bw_kill_bases env loc.loc_addr st
+    else (match st with
+          | BWMap m ->
+            if addr_top_all loc.loc_addr
+            then BWTop
+            else if addr_is_map loc.loc_addr
+                 then BWMap
+                        (bw_kill_keys_hc intern env sz m
+                          (loc_keys loc.loc_addr))
+                 else bw_kill_bases_hc intern env loc.loc_addr st
+          | x -> x)
+  | STop -> bw_kill_bases_hc intern env loc.loc_addr st
 
-(** val bw_store :
-    model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
-    bw_state **)
+(** val bw_kill : model_env -> bool -> location -> bw_state -> bw_state **)
 
-let bw_store env le exact dst v st =
+let bw_kill env le loc st =
+  bw_kill_hc (fun t -> t) env le loc st
+
+(** val bw_store_hc :
+    (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> bool ->
+    location -> offsm_or_top -> bw_state -> bw_state **)
+
+let bw_store_hc intern env le exact dst v st =
   match dst.loc_size with
   | SValue sz ->
     if Zarith_shim.z_leb sz Zarith_shim.z_zero
@@ -6210,10 +6747,25 @@ let bw_store env le exact dst v st =
     else (match v with
           | O src ->
             if Zarith_shim.z_eqb (om_size src) sz
-            then bw_paste_offsetmap env le exact st src dst.loc_addr sz
-            else bw_kill env le dst st
-          | Top -> bw_kill env le dst st)
-  | STop -> bw_kill env le dst st
+            then bw_paste_offsetmap_hc intern env le exact st src dst.loc_addr
+                   sz
+            else bw_kill_hc intern env le dst st
+          | Top -> bw_kill_hc intern env le dst st)
+  | STop -> bw_kill_hc intern env le dst st
+
+(** val bw_store :
+    model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
+    bw_state **)
+
+let bw_store env le exact dst v st =
+  bw_store_hc (fun t -> t) env le exact dst v st
+
+(** val bw_assign_hc :
+    (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> bool ->
+    location -> offsm_or_top -> bw_state -> bw_state **)
+
+let bw_assign_hc =
+  bw_store_hc
 
 (** val bw_assign :
     model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
@@ -6223,8 +6775,8 @@ let bw_assign =
   bw_store
 
 (** val bw_copy_keys :
-    model_env -> (base_id0 * offsetmap) list -> (base_id0 * ival_in) list ->
-    Zarith_shim.z -> offsetmap or_bottom **)
+    model_env -> offsetmap ptree -> (base_id0 * ival_in) list -> Zarith_shim.z
+    -> offsetmap or_bottom **)
 
 let bw_copy_keys env m keys size =
   ob_join_list
@@ -6239,7 +6791,7 @@ let bw_copy_keys env m keys size =
 
 let bw_find_loc env _ st loc =
   match st with
-  | MMap m ->
+  | BWMap m ->
     (match loc.loc_size with
      | SValue sz ->
        if Zarith_shim.z_leb sz Zarith_shim.z_zero
@@ -6281,16 +6833,77 @@ let rec bw_extract_expr env le st = function
 | BECast (e1, src_t, dst_t) ->
   ov_forward_cast le src_t dst_t (bw_extract_expr env le st e1)
 
+(** val bw_filter_base_hc :
+    (offsetmap ptree -> offsetmap ptree) -> (base_id0 -> bool) -> bw_state ->
+    bw_state **)
+
+let bw_filter_base_hc intern f st = match st with
+| BWMap m -> BWMap (pt_filter_hc intern (fun b _ -> f b) m)
+| _ -> st
+
 (** val bw_filter_base : (base_id0 -> bool) -> bw_state -> bw_state **)
 
-let bw_filter_base f st = match st with
-| MMap m -> MMap (am_filter (fun b _ -> f b) m)
+let bw_filter_base f st =
+  bw_filter_base_hc (fun t -> t) f st
+
+(** val bw_filter_shape_hc :
+    (offsetmap ptree -> offsetmap ptree) -> pset -> bw_state -> bw_state **)
+
+let bw_filter_shape_hc intern shape st = match st with
+| BWMap m -> BWMap (pt_inter_with_shape_hc intern shape m)
+| _ -> st
+
+(** val bw_overwrite_hc :
+    (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap
+    ptree -> bool) -> pset -> bw_state -> bw_state -> bw_state **)
+
+let bw_overwrite_hc intern fast_eq shape on_st = function
+| BWBottom -> BWBottom
+| BWTop -> (match on_st with
+            | BWBottom -> BWBottom
+            | _ -> BWTop)
+| BWMap m_by ->
+  (match on_st with
+   | BWMap m_on ->
+     let kept = pt_diff_with_shape_hc intern shape m_on in
+     BWMap
+     (pt_merge_hc intern fast_eq true (fun _ _ o2 -> Some o2) HEA_Neutral
+       HEA_Neutral kept m_by)
+   | x -> x)
+
+(** val bw_remove_variables_hc :
+    (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> bw_state ->
+    bw_state **)
+
+let bw_remove_variables_hc intern bs st = match st with
+| BWMap m -> BWMap (bw_remove_list_hc intern bs m)
 | _ -> st
 
 (** val bw_remove_variables : base_id0 list -> bw_state -> bw_state **)
 
 let bw_remove_variables bs st =
-  bw_filter_base (fun b -> negb (existsb (Zarith_shim.z_eqb b) bs)) st
+  bw_remove_variables_hc (fun t -> t) bs st
+
+(** val bw_enter_scope_hc :
+    (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> bw_state ->
+    bw_state **)
+
+let bw_enter_scope_hc =
+  bw_remove_variables_hc
+
+(** val bw_leave_scope_hc :
+    (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> bw_state ->
+    bw_state **)
+
+let bw_leave_scope_hc =
+  bw_remove_variables_hc
+
+(** val bw_finalize_call_hc :
+    (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> bw_state ->
+    bw_state **)
+
+let bw_finalize_call_hc =
+  bw_remove_variables_hc
 
 (** val bw_enter_scope : base_id0 list -> bw_state -> bw_state **)
 
@@ -6302,24 +6915,33 @@ let bw_enter_scope =
 let bw_leave_scope =
   bw_remove_variables
 
+(** val bw_start_call_hc :
+    (offsetmap ptree -> offsetmap ptree) ->
+    ((base_id0 * location) * offsm_or_top) list -> model_env -> bool ->
+    bw_state -> bw_state **)
+
+let bw_start_call_hc intern formals env le st =
+  fold_left (fun acc item ->
+    let (y, v) = item in
+    let (_, loc) = y in bw_store_hc intern env le true loc v acc) formals st
+
 (** val bw_start_call :
     ((base_id0 * location) * offsm_or_top) list -> model_env -> bool ->
     bw_state -> bw_state **)
 
 let bw_start_call formals env le st =
-  fold_left (fun acc item ->
-    let (y, v) = item in let (_, loc) = y in bw_store env le true loc v acc)
-    formals st
+  bw_start_call_hc (fun t -> t) formals env le st
 
 (** val bw_finalize_call : base_id0 list -> bw_state -> bw_state **)
 
 let bw_finalize_call =
   bw_remove_variables
 
-(** val bw_assume :
-    model_env -> bool -> location -> offsm_or_top -> bw_state -> bw_state **)
+(** val bw_assume_hc :
+    (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> location ->
+    offsm_or_top -> bw_state -> bw_state **)
 
-let bw_assume env le loc expected st =
+let bw_assume_hc intern env le loc expected st =
   match expected with
   | O om_exp ->
     (match loc.loc_size with
@@ -6344,15 +6966,21 @@ let bw_assume env le loc expected st =
                            (match l with
                             | [] ->
                               if Zarith_shim.z_eqb lo hi
-                              then bw_paste_offsetmap env le true st om_exp
-                                     (ABMap ((b, (IRange ((Some lo), (Some
-                                     hi), r, m))) :: [])) sz
+                              then bw_paste_offsetmap_hc intern env le true st
+                                     om_exp (ABMap ((b, (IRange ((Some lo),
+                                     (Some hi), r, m))) :: [])) sz
                               else st
                             | _ :: _ -> st)
                          | None -> st)
                       | None -> st))))
      | STop -> st)
   | Top -> st
+
+(** val bw_assume :
+    model_env -> bool -> location -> offsm_or_top -> bw_state -> bw_state **)
+
+let bw_assume env le loc expected st =
+  bw_assume_hc (fun t -> t) env le loc expected st
 
 (** val bw_store_top_size_upstream :
     model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
@@ -6372,7 +7000,7 @@ let bw_store_size0_garbled_upstream _ _ _ dst _ st =
   | SValue sz ->
     (match dst.loc_addr with
      | ABTop (_, _) ->
-       if Zarith_shim.z_leb sz Zarith_shim.z_zero then MBottom else st
+       if Zarith_shim.z_leb sz Zarith_shim.z_zero then BWBottom else st
      | ABMap _ -> st)
   | STop -> st
 

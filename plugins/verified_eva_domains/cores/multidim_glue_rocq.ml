@@ -45,7 +45,7 @@ module Nat =
  struct
   (** val leb : int -> int -> bool **)
 
-  let rec leb n m =
+  let rec leb n0 m =
     (fun fO fS n -> if n <= 0 then fO () else fS (n - 1))
       (fun _ -> true)
       (fun n' ->
@@ -53,19 +53,19 @@ module Nat =
         (fun _ -> false)
         (fun m' -> leb n' m')
         m)
-      n
+      n0
 
   (** val max : int -> int -> int **)
 
-  let rec max n m =
+  let rec max n0 m =
     (fun fO fS n -> if n <= 0 then fO () else fS (n - 1))
       (fun _ -> m)
       (fun n' ->
       (fun fO fS n -> if n <= 0 then fO () else fS (n - 1))
-        (fun _ -> n)
+        (fun _ -> n0)
         (fun m' -> Stdlib.succ (max n' m'))
         m)
-      n
+      n0
  end
 
 module Pos =
@@ -78,10 +78,120 @@ module Pos =
 
 module Coq_Pos =
  struct
+  (** val pred_N : Zarith_shim.z -> Zarith_shim.z **)
+
+  let pred_N x =
+    Zarith_shim.z_pos_case
+      (fun p -> (Zarith_shim.z_2p p))
+      (fun p -> (Zarith_shim.z_pred_double p))
+      (fun _ -> Zarith_shim.z_zero)
+      x
+
   type mask = Pos.mask =
   | IsNul
   | IsPos of Zarith_shim.z
   | IsNeg
+
+  (** val succ_double_mask : mask -> mask **)
+
+  let succ_double_mask = function
+  | IsNul -> IsPos Zarith_shim.z_one
+  | IsPos p -> IsPos (Zarith_shim.z_2p1 p)
+  | IsNeg -> IsNeg
+
+  (** val double_mask : mask -> mask **)
+
+  let double_mask = function
+  | IsPos p -> IsPos (Zarith_shim.z_2p p)
+  | x0 -> x0
+
+  (** val double_pred_mask : Zarith_shim.z -> mask **)
+
+  let double_pred_mask x =
+    Zarith_shim.z_pos_case
+      (fun p -> IsPos (Zarith_shim.z_2p (Zarith_shim.z_2p p)))
+      (fun p -> IsPos (Zarith_shim.z_2p
+      (Zarith_shim.z_pred_double p)))
+      (fun _ -> IsNul)
+      x
+
+  (** val sub_mask : Zarith_shim.z -> Zarith_shim.z -> mask **)
+
+  let rec sub_mask x y =
+    Zarith_shim.z_pos_case
+      (fun p ->
+      Zarith_shim.z_pos_case
+        (fun q -> double_mask (sub_mask p q))
+        (fun q -> succ_double_mask (sub_mask p q))
+        (fun _ -> IsPos (Zarith_shim.z_2p p))
+        y)
+      (fun p ->
+      Zarith_shim.z_pos_case
+        (fun q -> succ_double_mask (sub_mask_carry p q))
+        (fun q -> double_mask (sub_mask p q))
+        (fun _ -> IsPos (Zarith_shim.z_pred_double p))
+        y)
+      (fun _ ->
+      Zarith_shim.z_pos_case
+        (fun _ -> IsNeg)
+        (fun _ -> IsNeg)
+        (fun _ -> IsNul)
+        y)
+      x
+
+  (** val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask **)
+
+  and sub_mask_carry x y =
+    Zarith_shim.z_pos_case
+      (fun p ->
+      Zarith_shim.z_pos_case
+        (fun q -> succ_double_mask (sub_mask_carry p q))
+        (fun q -> double_mask (sub_mask p q))
+        (fun _ -> IsPos (Zarith_shim.z_pred_double p))
+        y)
+      (fun p ->
+      Zarith_shim.z_pos_case
+        (fun q -> double_mask (sub_mask_carry p q))
+        (fun q -> succ_double_mask (sub_mask_carry p q))
+        (fun _ -> double_pred_mask p)
+        y)
+      (fun _ -> IsNeg)
+      x
+
+  (** val testbit : Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+  let rec testbit p n0 =
+    Zarith_shim.z_pos_case
+      (fun p0 ->
+      Zarith_shim.z_n_case
+        (fun _ -> true)
+        (fun n1 -> testbit p0 (pred_N n1))
+        n0)
+      (fun p0 ->
+      Zarith_shim.z_n_case
+        (fun _ -> false)
+        (fun n1 -> testbit p0 (pred_N n1))
+        n0)
+      (fun _ -> Zarith_shim.z_n_case
+                  (fun _ -> true)
+                  (fun _ -> false)
+                  n0)
+      p
+ end
+
+module N =
+ struct
+ end
+
+module Coq_N =
+ struct
+  (** val testbit : Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+  let testbit a n0 =
+    Zarith_shim.z_n_case
+      (fun _ -> false)
+      (fun p -> Coq_Pos.testbit p n0)
+      a
  end
 
 module Z =
@@ -215,9 +325,7 @@ let round_up_to_r z0 r m =
     (Zarith_shim.z_add
       (Zarith_shim.z_mul
         (Zarith_shim.z_fdiv
-          (Zarith_shim.z_sub (Zarith_shim.z_sub z0 r) ((fun p -> p)
-            Zarith_shim.z_one))
-          m)
+          (Zarith_shim.z_sub (Zarith_shim.z_sub z0 r) Zarith_shim.z_one) m)
         m)
       r)
     m
@@ -232,14 +340,14 @@ let round_down_to_r z0 r m =
 (** val top : itv **)
 
 let top =
-  { min = None; max0 = None; rem = Zarith_shim.z_zero; modu = ((fun p -> p)
-    Zarith_shim.z_one) }
+  { min = None; max0 = None; rem = Zarith_shim.z_zero; modu =
+    Zarith_shim.z_one }
 
 (** val inject_singleton : Zarith_shim.z -> itv **)
 
 let inject_singleton e =
   { min = (Some e); max0 = (Some e); rem = Zarith_shim.z_zero; modu =
-    ((fun p -> p) Zarith_shim.z_one) }
+    Zarith_shim.z_one }
 
 (** val make_or_bottom :
     Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
@@ -275,7 +383,7 @@ let is_included t1 t2 =
 
 let rec euclid_ext_aux b a =
   if Zarith_shim.z_leb b Zarith_shim.z_zero
-  then a,(((fun p -> p) Zarith_shim.z_one),Zarith_shim.z_zero)
+  then a,(Zarith_shim.z_one,Zarith_shim.z_zero)
   else let q = Zarith_shim.z_fdiv a b in
        let r = Zarith_shim.z_fmod a b in
        let g,p = euclid_ext_aux r b in
@@ -845,21 +953,18 @@ let rec typ_eqb t1 t2 =
 
 let rec typ_size = function
 | TVoid ->
-  Some ((fun p -> p) ((fun p -> Zarith_shim.z_2p p)
-    ((fun p -> Zarith_shim.z_2p p) ((fun p -> Zarith_shim.z_2p p)
-    Zarith_shim.z_one))))
+  Some (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    Zarith_shim.z_one)))
 | TInt (bits, _) -> Some bits
 | TFloat bits -> Some bits
 | TPtr ->
-  Some ((fun p -> p) ((fun p -> Zarith_shim.z_2p p)
-    ((fun p -> Zarith_shim.z_2p p) ((fun p -> Zarith_shim.z_2p p)
-    ((fun p -> Zarith_shim.z_2p p) ((fun p -> Zarith_shim.z_2p p)
-    ((fun p -> Zarith_shim.z_2p p) Zarith_shim.z_one)))))))
+  Some (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))
 | TArr (elem, len) ->
   (match typ_size elem with
    | Some s ->
      (match len with
-      | Some n -> Some (Zarith_shim.z_mul s n)
+      | Some n0 -> Some (Zarith_shim.z_mul s n0)
       | None -> None)
    | None -> None)
 | TComp (_, _, bits) -> bits
@@ -1106,12 +1211,11 @@ let rng_split s lo hi r m =
 
 let array_index_valid len qlo qhi =
   match len with
-  | Some n ->
+  | Some n0 ->
     (&&)
-      ((&&) (Zarith_shim.z_ltb Zarith_shim.z_zero n)
+      ((&&) (Zarith_shim.z_ltb Zarith_shim.z_zero n0)
         (Zarith_shim.z_leb Zarith_shim.z_zero qlo))
-      (Zarith_shim.z_leb qhi
-        (Zarith_shim.z_sub n ((fun p -> p) Zarith_shim.z_one)))
+      (Zarith_shim.z_leb qhi (Zarith_shim.z_sub n0 Zarith_shim.z_one))
   | None -> false
 
 (** val field_matches :
@@ -1123,7 +1227,7 @@ let field_matches lo hi fd =
   else (&&) (Zarith_shim.z_leb fd.fd_off lo)
          (Zarith_shim.z_leb hi
            (Zarith_shim.z_sub (Zarith_shim.z_add fd.fd_off fd.fd_width)
-             ((fun p -> p) Zarith_shim.z_one)))
+             Zarith_shim.z_one))
 
 (** val field_search :
     Zarith_shim.z -> Zarith_shim.z -> field_info list -> field_info option **)
@@ -1153,14 +1257,13 @@ let rec ao_of_rng fuel ce base_typ typ lo hi r m =
                then if (&&) (Zarith_shim.z_eqb lo Zarith_shim.z_zero)
                          (Zarith_shim.z_eqb hi Zarith_shim.z_zero)
                     then (match len with
-                          | Some n ->
-                            if Zarith_shim.z_ltb Zarith_shim.z_zero n
+                          | Some n0 ->
+                            if Zarith_shim.z_ltb Zarith_shim.z_zero n0
                             then (match ao_of_rng fuel' ce elem typ lo hi r m with
                                   | Some sub ->
                                     Some (AIndex ((BConst Zarith_shim.z_zero),
                                       (BConst
-                                      (Zarith_shim.z_sub n ((fun p -> p)
-                                        Zarith_shim.z_one))),
+                                      (Zarith_shim.z_sub n0 Zarith_shim.z_one)),
                                       elem, sub))
                                   | None -> None)
                             else None
@@ -1391,9 +1494,8 @@ let o_top _ =
 (** val mb_succ : mbound -> mbound **)
 
 let mb_succ = function
-| BConst i -> BConst (Zarith_shim.z_add i ((fun p -> p) Zarith_shim.z_one))
-| BVar (x, i) ->
-  BVar (x, (Zarith_shim.z_add i ((fun p -> p) Zarith_shim.z_one)))
+| BConst i -> BConst (Zarith_shim.z_add i Zarith_shim.z_one)
+| BVar (x, i) -> BVar (x, (Zarith_shim.z_add i Zarith_shim.z_one))
 
 (** val b_to_integer : oracle -> mbound -> Zarith_shim.z option **)
 
@@ -1476,7 +1578,7 @@ let ab_is_everlasting b =
 
 let ab_aging b =
   (fst b),(if Zarith_shim.z_leb Zarith_shim.z_zero (snd b)
-           then Zarith_shim.z_add (snd b) ((fun p -> p) Zarith_shim.z_one)
+           then Zarith_shim.z_add (snd b) Zarith_shim.z_one
            else snd b)
 
 (** val ab_age : abound -> Zarith_shim.z **)
@@ -1793,16 +1895,16 @@ let unify_end bo sm ofr f p1 p2 l s1 s2 acc =
 let rec unify_aux fuel bo sm ofr f p1 p2 l s1 s2 acc =
   (fun fO fS n -> if n <= 0 then fO () else fS (n - 1))
     (fun _ -> None)
-    (fun n ->
+    (fun n0 ->
     match emerging bo l s1 s2 with
     | ELeft (v, u, t) ->
       if b_eq (bo SLeft) (fst l) (fst u)
-      then unify_aux n bo sm ofr f p1 p2 l t s2 acc
-      else unify_aux n bo sm ofr f p1 p2 u t s2 ((v,u)::acc)
+      then unify_aux n0 bo sm ofr f p1 p2 l t s2 acc
+      else unify_aux n0 bo sm ofr f p1 p2 u t s2 ((v,u)::acc)
     | ERight (v, u, t) ->
       if b_eq (bo SRight) (fst l) (fst u)
-      then unify_aux n bo sm ofr f p1 p2 l s1 t acc
-      else unify_aux n bo sm ofr f p1 p2 u s1 t ((v,u)::acc)
+      then unify_aux n0 bo sm ofr f p1 p2 l s1 t acc
+      else unify_aux n0 bo sm ofr f p1 p2 u s1 t ((v,u)::acc)
     | ENone ->
       (match s1 with
        | [] ->
@@ -1818,24 +1920,24 @@ let rec unify_aux fuel bo sm ofr f p1 p2 l s1 s2 acc =
                      (b_cmp (bo SRight) (fst (snd x1)) (fst (snd x2)))
                      (ab_is_everlasting (snd x1)) (ab_is_everlasting (snd x2)) with
              | UUse1 ->
-               unify_aux n bo sm ofr f p1 p2 (snd x1) t1 t2
+               unify_aux n0 bo sm ofr f p1 p2 (snd x1) t1 t2
                  (((f (fst x1) (fst x2)),(snd x1))::acc)
              | UUse2 ->
-               unify_aux n bo sm ofr f p1 p2 (snd x2) t1 t2
+               unify_aux n0 bo sm ofr f p1 p2 (snd x2) t1 t2
                  (((f (fst x1) (fst x2)),(snd x2))::acc)
              | UMergeR ->
                (match smash_head (bo SRight) (sm SRight) l s2 with
-                | Some s2' -> unify_aux n bo sm ofr f p1 p2 l s1 s2' acc
+                | Some s2' -> unify_aux n0 bo sm ofr f p1 p2 l s1 s2' acc
                 | None -> unify_end bo sm ofr f p1 p2 l s1 s2 acc)
              | UMergeL ->
                (match smash_head (bo SLeft) (sm SLeft) l s1 with
-                | Some s1' -> unify_aux n bo sm ofr f p1 p2 l s1' s2 acc
+                | Some s1' -> unify_aux n0 bo sm ofr f p1 p2 l s1' s2 acc
                 | None -> unify_end bo sm ofr f p1 p2 l s1 s2 acc)
              | UMergeLR ->
                (match smash_head (bo SLeft) (sm SLeft) l s1 with
                 | Some s1' ->
                   (match smash_head (bo SRight) (sm SRight) l s2 with
-                   | Some s2' -> unify_aux n bo sm ofr f p1 p2 l s1' s2' acc
+                   | Some s2' -> unify_aux n0 bo sm ofr f p1 p2 l s1' s2' acc
                    | None -> unify_end bo sm ofr f p1 p2 l s1 s2 acc)
                 | None -> unify_end bo sm ofr f p1 p2 l s1 s2 acc)))))
     fuel
@@ -1984,7 +2086,7 @@ let seg_age = function
     int -> oracle -> ('a1 -> 'a1 -> 'a1) -> Zarith_shim.z -> abound ->
     ('a1*abound) list -> ('a1*abound) list **)
 
-let rec rem_eld n o sm limit l segs =
+let rec rem_eld n0 o sm limit l segs =
   (fun fO fS n -> if n <= 0 then fO () else fS (n - 1))
     (fun _ -> segs)
     (fun n' ->
@@ -1999,13 +2101,13 @@ let rec rem_eld n o sm limit l segs =
                | Some s' -> rem_eld n' o sm limit l s'
                | None -> segs)
          else x::(rem_eld n' o sm limit (snd x) t)))
-    n
+    n0
 
 (** val limit_aux :
     int -> oracle -> ('a1 -> 'a1 -> 'a1) -> int -> abound -> ('a1*abound) list
     -> ('a1*abound) list **)
 
-let rec limit_aux n o sm limit start segs =
+let rec limit_aux n0 o sm limit start segs =
   (fun fO fS n -> if n <= 0 then fO () else fS (n - 1))
     (fun _ -> segs)
     (fun n' ->
@@ -2018,7 +2120,7 @@ let rec limit_aux n o sm limit start segs =
                    (rem_eld (length segs) o sm oldest start segs)
             else segs
           | None -> segs))
-    n
+    n0
 
 (** val seg_limit_size :
     oracle -> ('a1 -> 'a1 -> 'a1) -> int -> 'a1 sgm -> 'a1 sgm **)
@@ -2569,9 +2671,9 @@ let unify_step c bo fv rc sm m1 m2 =
 let rec tm_unify fuel c bo fv m1 m2 =
   (fun fO fS n -> if n <= 0 then fO () else fS (n - 1))
     (fun _ -> collapse m1 m2)
-    (fun n ->
-    unify_step c bo fv (tm_unify n c bo fv) (fun sd ->
-      tm_unify n c (fun _ -> bo sd) mv_join) m1 m2)
+    (fun n0 ->
+    unify_step c bo fv (tm_unify n0 c bo fv) (fun sd ->
+      tm_unify n0 c (fun _ -> bo sd) mv_join) m1 m2)
     fuel
 
 (** val tm_join : cfg -> bioracle -> mem -> mem -> mem **)
@@ -2806,7 +2908,7 @@ let is_mstruct = function
 let rec tm_incl fuel m1 m2 =
   (fun fO fS n -> if n <= 0 then fO () else fS (n - 1))
     (fun _ -> false)
-    (fun n ->
+    (fun n0 ->
     match m2 with
     | MRaw r -> bit_is_included (raw m1) r
     | MScalar (v2, t2) ->
@@ -2818,7 +2920,7 @@ let rec tm_incl fuel m1 m2 =
       (match m1 with
        | MStruct (c1, p1, f1) ->
          (&&) (Zarith_shim.z_eqb c1 c2)
-           (st_is_included (tm_incl n) (fun x -> MRaw x) { st_pad = p1;
+           (st_is_included (tm_incl n0) (fun x -> MRaw x) { st_pad = p1;
              st_flds = f1 } { st_pad = p2; st_flds = f2 })
        | _ -> false)
     | MDisj (c2, cs2) ->
@@ -2827,20 +2929,20 @@ let rec tm_incl fuel m1 m2 =
          (&&)
            ((&&) (Zarith_shim.z_eqb c1 c2)
              (forallb (fun c -> is_mstruct (snd c)) cs2))
-           (dj_is_included (tm_incl n) (fun x -> MRaw x) (to_d cs1)
+           (dj_is_included (tm_incl n0) (fun x -> MRaw x) (to_d cs1)
              (to_d cs2))
        | _ -> false)
     | MUnion (f2, p2, v2) ->
       (match m1 with
        | MUnion (f1, p1, v1) ->
          (&&) ((&&) (Zarith_shim.z_eqb f1 f2) (bit_is_included p1 p2))
-           (tm_incl n v1 v2)
+           (tm_incl n0 v1 v2)
        | _ -> false)
     | MArray (c2, s2, g2, d2) ->
       (match m1 with
        | MArray (c1, s1, g1, d1) ->
          (&&) (are_typ_compatible c1 c2)
-           (seg_is_included (tm_incl n) { sg_start = s1; sg_segs = g1;
+           (seg_is_included (tm_incl n0) { sg_start = s1; sg_segs = g1;
              sg_pad = d1 } { sg_start = s2; sg_segs = g2; sg_pad = d2 })
        | _ -> false))
     fuel
@@ -2856,18 +2958,18 @@ let tm_is_included m1 m2 =
 let rec tm_incr fuel c o x i m =
   (fun fO fS n -> if n <= 0 then fO () else fS (n - 1))
     (fun _ -> MRaw (raw m))
-    (fun n ->
+    (fun n0 ->
     match m with
     | MStruct (ci, pad, flds) ->
       MStruct (ci, pad,
-        (map (fun kv -> (fst kv),(tm_incr n c o x i (snd kv))) flds))
+        (map (fun kv -> (fst kv),(tm_incr n0 c o x i (snd kv))) flds))
     | MDisj (ci, cases) ->
-      MDisj (ci, (map (fun k -> (fst k),(tm_incr n c o x i (snd k))) cases))
-    | MUnion (fi, pad, v) -> MUnion (fi, pad, (tm_incr n c o x i v))
+      MDisj (ci, (map (fun k -> (fst k),(tm_incr n0 c o x i (snd k))) cases))
+    | MUnion (fi, pad, v) -> MUnion (fi, pad, (tm_incr n0 c o x i v))
     | MArray (cell, st, sg, pd) ->
       (match seg_incr_bound o (tm_smash c o) (fun x0 -> MRaw x0) raw x i
                { sg_start = st; sg_segs = sg; sg_pad = pd } with
-       | Some r -> of_sgm cell (seg_map (tm_incr n c o x i) r)
+       | Some r -> of_sgm cell (seg_map (tm_incr n0 c o x i) r)
        | None -> MRaw (raw m))
     | _ -> m)
     fuel
@@ -2928,6 +3030,410 @@ let api_mv_narrow =
 let api_mk_cfg x x0 x1 =
   { cfg_disj = x; cfg_limit = x0; cfg_keys = x1 }
 
+(** val encode_key : Zarith_shim.z -> Zarith_shim.z **)
+
+let encode_key k =
+  if Zarith_shim.z_leb Zarith_shim.z_zero k
+  then Zarith_shim.z_double k
+  else Zarith_shim.z_sub (Zarith_shim.z_opp (Zarith_shim.z_double k))
+         Zarith_shim.z_one
+
+(** val mask_prefix : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let mask_prefix u b =
+  Zarith_shim.z_shiftl
+    (Zarith_shim.z_shiftr u (Zarith_shim.z_add b Zarith_shim.z_one))
+    (Zarith_shim.z_add b Zarith_shim.z_one)
+
+(** val match_prefix :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let match_prefix u p b =
+  Zarith_shim.z_eqb (mask_prefix u b) p
+
+(** val branch_bit : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let branch_bit p1 p2 =
+  Zarith_shim.z_log2 (Zarith_shim.z_lxor p1 p2)
+
+type 'v ptree =
+| Empty
+| Leaf of Zarith_shim.z * 'v
+| Branch of Zarith_shim.z * Zarith_shim.z * 'v ptree * 'v ptree
+
+(** val pt_find_aux :
+    Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree -> 'a1 option **)
+
+let rec pt_find_aux k u = function
+| Empty -> None
+| Leaf (k', v) -> if Zarith_shim.z_eqb k k' then Some v else None
+| Branch (_, b, l, r) ->
+  if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+       u b
+  then pt_find_aux k u r
+  else pt_find_aux k u l
+
+(** val pt_find : Zarith_shim.z -> 'a1 ptree -> 'a1 option **)
+
+let pt_find k t =
+  pt_find_aux k (encode_key k) t
+
+(** val pt_mem : Zarith_shim.z -> 'a1 ptree -> bool **)
+
+let pt_mem k t =
+  match pt_find k t with
+  | Some _ -> true
+  | None -> false
+
+(** val pt_empty : 'a1 ptree **)
+
+let pt_empty =
+  Empty
+
+(** val pt_is_empty : 'a1 ptree -> bool **)
+
+let pt_is_empty = function
+| Empty -> true
+| _ -> false
+
+(** val mk_branch_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree ->
+    'a1 ptree -> 'a1 ptree **)
+
+let mk_branch_hc intern p b l r =
+  match l with
+  | Empty -> r
+  | _ -> (match r with
+          | Empty -> l
+          | _ -> intern (Branch (p, b, l, r)))
+
+(** val join_ne_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> Zarith_shim.z ->
+    'a1 ptree -> 'a1 ptree **)
+
+let join_ne_hc intern p1 t1 p2 t2 =
+  let b = branch_bit p1 p2 in
+  let p = mask_prefix p1 b in
+  if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+       p1 b
+  then intern (Branch (p, b, t2, t1))
+  else intern (Branch (p, b, t1, t2))
+
+(** val join_opt_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> Zarith_shim.z ->
+    'a1 ptree -> 'a1 ptree **)
+
+let join_opt_hc intern p1 t1 p2 t2 =
+  match t1 with
+  | Empty -> t2
+  | _ -> (match t2 with
+          | Empty -> t1
+          | _ -> join_ne_hc intern p1 t1 p2 t2)
+
+(** val pt_add_aux :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 -> 'a1
+    ptree -> 'a1 ptree **)
+
+let rec pt_add_aux intern k u v t = match t with
+| Empty -> intern (Leaf (k, v))
+| Leaf (k', _) ->
+  if Zarith_shim.z_eqb k k'
+  then intern (Leaf (k, v))
+  else join_ne_hc intern u (intern (Leaf (k, v))) (encode_key k') t
+| Branch (p, b, l, r) ->
+  if match_prefix u p b
+  then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+            u b
+       then intern (Branch (p, b, l, (pt_add_aux intern k u v r)))
+       else intern (Branch (p, b, (pt_add_aux intern k u v l), r))
+  else join_ne_hc intern u (intern (Leaf (k, v))) p t
+
+(** val pt_add_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 -> 'a1 ptree -> 'a1 ptree **)
+
+let pt_add_hc intern k v t =
+  pt_add_aux intern k (encode_key k) v t
+
+(** val pt_remove_aux :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree ->
+    'a1 ptree **)
+
+let rec pt_remove_aux intern k u t = match t with
+| Empty -> Empty
+| Leaf (k', _) -> if Zarith_shim.z_eqb k k' then Empty else t
+| Branch (p, b, l, r) ->
+  if match_prefix u p b
+  then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+            u b
+       then mk_branch_hc intern p b l (pt_remove_aux intern k u r)
+       else mk_branch_hc intern p b (pt_remove_aux intern k u l) r
+  else t
+
+(** val pt_remove_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> 'a1 ptree **)
+
+let pt_remove_hc intern k t =
+  pt_remove_aux intern k (encode_key k) t
+
+(** val pt_filter_map_hc :
+    ('a2 ptree -> 'a2 ptree) -> (Zarith_shim.z -> 'a1 -> 'a2 option) -> 'a1
+    ptree -> 'a2 ptree **)
+
+let rec pt_filter_map_hc intern f = function
+| Empty -> Empty
+| Leaf (k, v) ->
+  (match f k v with
+   | Some w -> intern (Leaf (k, w))
+   | None -> Empty)
+| Branch (p, b, l, r) ->
+  mk_branch_hc intern p b (pt_filter_map_hc intern f l)
+    (pt_filter_map_hc intern f r)
+
+(** val pt_fold :
+    (Zarith_shim.z -> 'a1 -> 'a2 -> 'a2) -> 'a1 ptree -> 'a2 -> 'a2 **)
+
+let rec pt_fold f t acc =
+  match t with
+  | Empty -> acc
+  | Leaf (k, v) -> f k v acc
+  | Branch (_, _, l, r) -> pt_fold f r (pt_fold f l acc)
+
+(** val pt_cardinal : 'a1 ptree -> int **)
+
+let rec pt_cardinal = function
+| Empty -> 0
+| Leaf (_, _) -> Stdlib.succ 0
+| Branch (_, _, l, r) -> (+) (pt_cardinal l) (pt_cardinal r)
+
+(** val pt_to_list_acc :
+    'a1 ptree -> (Zarith_shim.z*'a1) list -> (Zarith_shim.z*'a1) list **)
+
+let rec pt_to_list_acc t acc =
+  match t with
+  | Empty -> acc
+  | Leaf (k, v) -> (k,v)::acc
+  | Branch (_, _, l, r) -> pt_to_list_acc l (pt_to_list_acc r acc)
+
+(** val pt_to_list : 'a1 ptree -> (Zarith_shim.z*'a1) list **)
+
+let pt_to_list t =
+  pt_to_list_acc t []
+
+(** val pt_generic_merge_hc :
+    ('a3 ptree -> 'a3 ptree) -> ('a1 ptree -> 'a2 ptree -> 'a3 ptree option)
+    -> ('a1 ptree -> 'a3 ptree) -> ('a2 ptree -> 'a3 ptree) -> (Zarith_shim.z
+    -> 'a1 -> 'a2 -> 'a3 option) -> 'a1 ptree -> 'a2 ptree -> 'a3 ptree **)
+
+let rec pt_generic_merge_hc intern fast_same on_left on_right decide_both t1 =
+  let rec go2 t2 =
+    match fast_same t1 t2 with
+    | Some res -> res
+    | None ->
+      (match t1 with
+       | Empty -> on_right t2
+       | Leaf (k1, v1) ->
+         (match t2 with
+          | Empty -> on_left t1
+          | Leaf (k2, v2) ->
+            if Zarith_shim.z_eqb k1 k2
+            then (match decide_both k1 v1 v2 with
+                  | Some c -> intern (Leaf (k1, c))
+                  | None -> Empty)
+            else join_opt_hc intern (encode_key k1) (on_left t1)
+                   (encode_key k2) (on_right t2)
+          | Branch (p2, b2, l2, r2) ->
+            let u1 = encode_key k1 in
+            if match_prefix u1 p2 b2
+            then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                      u1 b2
+                 then mk_branch_hc intern p2 b2 (on_right l2) (go2 r2)
+                 else mk_branch_hc intern p2 b2 (go2 l2) (on_right r2)
+            else join_opt_hc intern u1 (on_left t1) p2 (on_right t2))
+       | Branch (p1, b1, l1, r1) ->
+         (match t2 with
+          | Empty -> on_left t1
+          | Leaf (k2, _) ->
+            let u2 = encode_key k2 in
+            if match_prefix u2 p1 b1
+            then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                      u2 b1
+                 then mk_branch_hc intern p1 b1 (on_left l1)
+                        (pt_generic_merge_hc intern fast_same on_left on_right
+                          decide_both r1 t2)
+                 else mk_branch_hc intern p1 b1
+                        (pt_generic_merge_hc intern fast_same on_left on_right
+                          decide_both l1 t2)
+                        (on_left r1)
+            else join_opt_hc intern p1 (on_left t1) u2 (on_right t2)
+          | Branch (p2, b2, l2, r2) ->
+            if (&&) (Zarith_shim.z_eqb b1 b2) (Zarith_shim.z_eqb p1 p2)
+            then mk_branch_hc intern p1 b1
+                   (pt_generic_merge_hc intern fast_same on_left on_right
+                     decide_both l1 l2)
+                   (pt_generic_merge_hc intern fast_same on_left on_right
+                     decide_both r1 r2)
+            else if (&&) (Zarith_shim.z_ltb b2 b1) (match_prefix p2 p1 b1)
+                 then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                           p2 b1
+                      then mk_branch_hc intern p1 b1 (on_left l1)
+                             (pt_generic_merge_hc intern fast_same on_left
+                               on_right decide_both r1 t2)
+                      else mk_branch_hc intern p1 b1
+                             (pt_generic_merge_hc intern fast_same on_left
+                               on_right decide_both l1 t2)
+                             (on_left r1)
+                 else if (&&) (Zarith_shim.z_ltb b1 b2)
+                           (match_prefix p1 p2 b2)
+                      then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                                p1 b2
+                           then mk_branch_hc intern p2 b2 (on_right l2)
+                                  (go2 r2)
+                           else mk_branch_hc intern p2 b2 (go2 l2)
+                                  (on_right r2)
+                      else join_opt_hc intern p1 (on_left t1) p2 (on_right t2)))
+  in go2
+
+(** val pt_join_hc :
+    ('a1 ptree -> 'a1 ptree) -> ('a1 ptree -> 'a1 ptree -> bool) -> ('a1 ->
+    'a1 -> bool) -> (Zarith_shim.z -> 'a1 -> 'a1 -> 'a1) -> 'a1 ptree -> 'a1
+    ptree -> 'a1 ptree **)
+
+let pt_join_hc intern fast_eq val_fast_eq decide t1 t2 =
+  pt_generic_merge_hc intern (fun a b -> if fast_eq a b then Some a else None)
+    (fun t -> t) (fun t -> t) (fun k v1 v2 -> Some
+    (if val_fast_eq v1 v2 then v1 else decide k v1 v2)) t1 t2
+
+type pred_mode =
+| Pred_Universal
+| Pred_Existential
+
+type fast_decision =
+| FD_True
+| FD_False
+| FD_Unknown
+
+(** val combine_mode : pred_mode -> bool -> bool -> bool **)
+
+let combine_mode mode b1 b2 =
+  match mode with
+  | Pred_Universal -> (&&) b1 b2
+  | Pred_Existential -> (||) b1 b2
+
+(** val pt_binary_predicate :
+    pred_mode -> ('a1 ptree -> 'a2 ptree -> fast_decision) -> (Zarith_shim.z
+    -> 'a1 -> 'a2 -> bool) -> ('a1 ptree -> bool) -> ('a2 ptree -> bool) ->
+    'a1 ptree -> 'a2 ptree -> bool **)
+
+let rec pt_binary_predicate mode decide_fast decide_both decide_left decide_right t1 =
+  let rec go2 t2 =
+    match decide_fast t1 t2 with
+    | FD_True -> true
+    | FD_False -> false
+    | FD_Unknown ->
+      (match t1 with
+       | Empty -> decide_right t2
+       | Leaf (k1, v1) ->
+         (match t2 with
+          | Empty -> decide_left t1
+          | Leaf (k2, v2) ->
+            if Zarith_shim.z_eqb k1 k2
+            then decide_both k1 v1 v2
+            else combine_mode mode (decide_left t1) (decide_right t2)
+          | Branch (p2, b2, l2, r2) ->
+            let u1 = encode_key k1 in
+            if match_prefix u1 p2 b2
+            then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                      u1 b2
+                 then combine_mode mode (decide_right l2) (go2 r2)
+                 else combine_mode mode (go2 l2) (decide_right r2)
+            else combine_mode mode (decide_left t1) (decide_right t2))
+       | Branch (p1, b1, l1, r1) ->
+         (match t2 with
+          | Empty -> decide_left t1
+          | Leaf (k2, _) ->
+            let u2 = encode_key k2 in
+            if match_prefix u2 p1 b1
+            then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                      u2 b1
+                 then combine_mode mode (decide_left l1)
+                        (pt_binary_predicate mode decide_fast decide_both
+                          decide_left decide_right r1 t2)
+                 else combine_mode mode
+                        (pt_binary_predicate mode decide_fast decide_both
+                          decide_left decide_right l1 t2)
+                        (decide_left r1)
+            else combine_mode mode (decide_left t1) (decide_right t2)
+          | Branch (p2, b2, l2, r2) ->
+            if (&&) (Zarith_shim.z_eqb b1 b2) (Zarith_shim.z_eqb p1 p2)
+            then combine_mode mode
+                   (pt_binary_predicate mode decide_fast decide_both
+                     decide_left decide_right l1 l2)
+                   (pt_binary_predicate mode decide_fast decide_both
+                     decide_left decide_right r1 r2)
+            else if (&&) (Zarith_shim.z_ltb b2 b1) (match_prefix p2 p1 b1)
+                 then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                           p2 b1
+                      then combine_mode mode (decide_left l1)
+                             (pt_binary_predicate mode decide_fast decide_both
+                               decide_left decide_right r1 t2)
+                      else combine_mode mode
+                             (pt_binary_predicate mode decide_fast decide_both
+                               decide_left decide_right l1 t2)
+                             (decide_left r1)
+                 else if (&&) (Zarith_shim.z_ltb b1 b2)
+                           (match_prefix p1 p2 b2)
+                      then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                                p1 b2
+                           then combine_mode mode (decide_right l2) (go2 r2)
+                           else combine_mode mode (go2 l2) (decide_right r2)
+                      else combine_mode mode (decide_left t1)
+                             (decide_right t2)))
+  in go2
+
+type pset = unit ptree
+
+(** val ps_empty : pset **)
+
+let ps_empty =
+  pt_empty
+
+(** val ps_is_empty : pset -> bool **)
+
+let ps_is_empty =
+  pt_is_empty
+
+(** val ps_mem : Zarith_shim.z -> pset -> bool **)
+
+let ps_mem =
+  pt_mem
+
+(** val ps_add_hc : (pset -> pset) -> Zarith_shim.z -> pset -> pset **)
+
+let ps_add_hc intern k s =
+  pt_add_hc intern k () s
+
+(** val ps_union_hc :
+    (pset -> pset) -> (pset -> pset -> bool) -> pset -> pset -> pset **)
+
+let ps_union_hc intern fast_eq s1 s2 =
+  pt_join_hc intern fast_eq (fun _ _ -> true) (fun _ _ _ -> ()) s1 s2
+
+(** val ps_fold : (Zarith_shim.z -> 'a1 -> 'a1) -> pset -> 'a1 -> 'a1 **)
+
+let ps_fold f s acc =
+  pt_fold (fun k _ a -> f k a) s acc
+
+(** val ps_elements : pset -> Zarith_shim.z list **)
+
+let ps_elements s =
+  map fst (pt_to_list s)
+
+(** val ps_of_list_hc : (pset -> pset) -> Zarith_shim.z list -> pset **)
+
+let rec ps_of_list_hc intern = function
+| [] -> ps_empty
+| k::rest -> ps_add_hc intern k (ps_of_list_hc intern rest)
+
 type ityp =
 | IUnbounded
 | ISigned of Zarith_shim.z
@@ -2937,8 +3443,7 @@ type ityp =
 
 let c_unsigned bits v =
   Zarith_shim.z_fmod v
-    (Zarith_shim.z_pow ((fun p -> p) ((fun p -> Zarith_shim.z_2p p)
-      Zarith_shim.z_one)) bits)
+    (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) bits)
 
 (** val ityp_eval : ityp -> Zarith_shim.z -> Zarith_shim.z **)
 
@@ -3019,7 +3524,7 @@ let rec be_linearity x ex =
    | BEVar y ->
      Some
        (if Zarith_shim.z_eqb y x
-        then (fun p -> p) Zarith_shim.z_one
+        then Zarith_shim.z_one
         else Zarith_shim.z_zero)
    | BENeg (ty, a) ->
      (match ty with
@@ -3075,7 +3580,7 @@ let rec be_linearity x ex =
 
 let itv_singleton0 z0 =
   { min = (Some z0); max0 = (Some z0); rem = Zarith_shim.z_zero; modu =
-    ((fun p -> p) Zarith_shim.z_one) }
+    Zarith_shim.z_one }
 
 (** val itv_project_singleton : itv -> Zarith_shim.z option **)
 
@@ -3127,8 +3632,7 @@ let guard_no_wrap bits o x c =
         | Some h ->
           (&&) (Zarith_shim.z_leb Zarith_shim.z_zero l)
             (Zarith_shim.z_ltb h
-              (Zarith_shim.z_pow ((fun p -> p) ((fun p -> Zarith_shim.z_2p p)
-                Zarith_shim.z_one)) bits))
+              (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) bits))
         | None -> false)
      | None -> false)
 
@@ -3238,9 +3742,9 @@ let rec ao_in_bounds o t = function
           | Some l -> Zarith_shim.z_leb Zarith_shim.z_zero l
           | None -> false)
          (match len with
-          | Some n ->
+          | Some n0 ->
             (match b_hi o hi with
-             | Some h -> Zarith_shim.z_ltb h n
+             | Some h -> Zarith_shim.z_ltb h n0
              | None -> false)
           | None -> true))
        (ao_in_bounds o elem sub)
@@ -3384,113 +3888,168 @@ let rec mem_vars = function
       segs)
 | _ -> []
 
-type cm_entry = mem*base_id0 list
+type cm_entry = mem*pset
 
-(** val bmap_find : base_id0 -> (base_id0*'a1) list -> 'a1 option **)
+type cm_hc = { hc_intern_map : (cm_entry ptree -> cm_entry ptree);
+               hc_fast_eq_map : (cm_entry ptree -> cm_entry ptree -> bool);
+               hc_intern_ps : (pset -> pset);
+               hc_fast_eq_ps : (pset -> pset -> bool);
+               hc_intern_mem : (mem -> mem);
+               hc_fast_eq_mem : (mem -> mem -> bool);
+               hc_intern_entry : (cm_entry -> cm_entry);
+               hc_fast_eq_entry : (cm_entry -> cm_entry -> bool) }
 
-let rec bmap_find k = function
-| [] -> None
-| p::q ->
-  let k0,v = p in if Zarith_shim.z_eqb k0 k then Some v else bmap_find k q
+(** val cm_hc_id : cm_hc **)
 
-(** val bmap_remove :
-    base_id0 -> (base_id0*'a1) list -> (base_id0*'a1) list **)
+let cm_hc_id =
+  { hc_intern_map = (fun t -> t); hc_fast_eq_map = (fun _ _ -> false);
+    hc_intern_ps = (fun s -> s); hc_fast_eq_ps = (fun _ _ -> false);
+    hc_intern_mem = (fun m -> m); hc_fast_eq_mem = (fun _ _ -> false);
+    hc_intern_entry = (fun e -> e); hc_fast_eq_entry = (fun _ _ -> false) }
 
-let bmap_remove k m =
-  filter (fun kv -> negb (Zarith_shim.z_eqb (fst kv) k)) m
-
-(** val bmap_put :
-    base_id0 -> 'a1 -> (base_id0*'a1) list -> (base_id0*'a1) list **)
-
-let bmap_put k v m =
-  (k,v)::(bmap_remove k m)
-
-(** val bmap_keys : (base_id0*'a1) list -> base_id0 list **)
-
-let bmap_keys m =
-  map fst m
-
-(** val zlist_union : base_id0 list -> base_id0 list -> base_id0 list **)
-
-let zlist_union l1 l2 =
-  app l1 (filter (fun b -> negb (zmem b l1)) l2)
-
-type cm_state = { cm_map : (base_id0*cm_entry) list;
-                  cm_tracked : base_id0 list option }
+type cm_state = { cm_map : cm_entry ptree; cm_tracked : pset option }
 
 (** val cm_top : cm_state **)
 
 let cm_top =
-  { cm_map = []; cm_tracked = None }
+  { cm_map = pt_empty; cm_tracked = None }
+
+(** val cm_is_empty : cm_state -> bool **)
+
+let cm_is_empty st =
+  pt_is_empty st.cm_map
+
+(** val cm_cardinal : cm_state -> int **)
+
+let cm_cardinal st =
+  pt_cardinal st.cm_map
 
 (** val cm_find_entry : cm_state -> base_id0 -> cm_entry **)
 
 let cm_find_entry st b =
-  match bmap_find b st.cm_map with
+  match pt_find b st.cm_map with
   | Some e -> e
-  | None -> tm_top,[]
+  | None -> tm_top,ps_empty
 
 (** val cm_find_mem : cm_state -> base_id0 -> mem **)
 
 let cm_find_mem st b =
   fst (cm_find_entry st b)
 
+(** val cm_find_refs_set : cm_state -> var_id -> pset **)
+
+let cm_find_refs_set st x =
+  snd (cm_find_entry st x)
+
 (** val cm_find_refs : cm_state -> var_id -> base_id0 list **)
 
 let cm_find_refs st x =
-  snd (cm_find_entry st x)
+  ps_elements (cm_find_refs_set st x)
 
-(** val cm_covers_base : base_id0 list option -> base_id0 -> bool **)
+(** val cm_covers_base : pset option -> base_id0 -> bool **)
 
 let cm_covers_base tracked b =
   match tracked with
-  | Some bs -> zmem b bs
+  | Some bs -> ps_mem b bs
   | None -> true
+
+(** val cm_put_entry_hc :
+    cm_hc -> base_id0 -> mem -> pset -> cm_entry ptree -> cm_entry ptree **)
+
+let cm_put_entry_hc hc b m r mp =
+  if (&&) (tm_is_top m) (ps_is_empty r)
+  then pt_remove_hc hc.hc_intern_map b mp
+  else let e = hc.hc_intern_entry ((hc.hc_intern_mem m),r) in
+       pt_add_hc hc.hc_intern_map b e mp
+
+(** val cm_add_ref_one_hc :
+    cm_hc -> cm_state -> base_id0 -> base_id0 -> cm_state **)
+
+let cm_add_ref_one_hc hc st referee referer =
+  let m,refs = cm_find_entry st referee in
+  if ps_mem referer refs
+  then st
+  else let refs' = ps_add_hc hc.hc_intern_ps referer refs in
+       { cm_map = (cm_put_entry_hc hc referee m refs' st.cm_map); cm_tracked =
+       st.cm_tracked }
+
+(** val cm_add_references_ps_hc :
+    cm_hc -> cm_state -> base_id0 -> pset -> cm_state **)
+
+let cm_add_references_ps_hc hc st referee referers' =
+  if ps_is_empty referers'
+  then st
+  else let m,refs = cm_find_entry st referee in
+       let refs' = ps_union_hc hc.hc_intern_ps hc.hc_fast_eq_ps refs referers'
+       in
+       if hc.hc_fast_eq_ps refs refs'
+       then st
+       else { cm_map = (cm_put_entry_hc hc referee m refs' st.cm_map);
+              cm_tracked = st.cm_tracked }
+
+(** val cm_add_references_hc :
+    cm_hc -> cm_state -> base_id0 -> base_id0 list -> cm_state **)
+
+let cm_add_references_hc hc st referee referers' =
+  cm_add_references_ps_hc hc st referee
+    (ps_of_list_hc hc.hc_intern_ps referers')
 
 (** val cm_add_references :
     cm_state -> base_id0 -> base_id0 list -> cm_state **)
 
 let cm_add_references st referee referers' =
-  let m,refs = cm_find_entry st referee in
-  { cm_map = (bmap_put referee (m,(zlist_union refs referers')) st.cm_map);
-  cm_tracked = st.cm_tracked }
+  cm_add_references_hc cm_hc_id st referee referers'
 
-(** val cm_add_references_l :
-    cm_state -> base_id0 list -> base_id0 list -> cm_state **)
+(** val cm_write_base_hc :
+    cm_hc -> cm_state -> base_id0 -> mem -> cm_state **)
 
-let cm_add_references_l st referees referers =
-  fold_left (fun s r -> cm_add_references s r referers) referees st
+let cm_write_base_hc hc st b m' =
+  let m'' = hc.hc_intern_mem m' in
+  (match pt_find b st.cm_map with
+   | Some c ->
+     let old_m,old_refs = c in
+     if hc.hc_fast_eq_mem old_m m''
+     then st
+     else let st1 = { cm_map = (cm_put_entry_hc hc b m'' old_refs st.cm_map);
+            cm_tracked = st.cm_tracked }
+          in
+          fold_left (fun s r -> cm_add_ref_one_hc hc s r b) (mem_vars m'') st1
+   | None ->
+     if tm_is_top m''
+     then st
+     else let st1 = { cm_map = (cm_put_entry_hc hc b m'' ps_empty st.cm_map);
+            cm_tracked = st.cm_tracked }
+          in
+          fold_left (fun s r -> cm_add_ref_one_hc hc s r b) (mem_vars m'') st1)
 
 (** val cm_write_base : cm_state -> base_id0 -> mem -> cm_state **)
 
 let cm_write_base st b m' =
-  let st1 = { cm_map = (bmap_put b (m',(snd (cm_find_entry st b))) st.cm_map);
-    cm_tracked = st.cm_tracked }
-  in
-  cm_add_references_l st1 (mem_vars m') (b::[])
+  cm_write_base_hc cm_hc_id st b m'
 
-(** val zlist_dedup : base_id0 list -> base_id0 list **)
+(** val cm_update_var_references_hc :
+    cm_hc -> cfg -> oracle -> var_id -> Zarith_shim.z option -> cm_state ->
+    cm_state **)
 
-let rec zlist_dedup = function
-| [] -> []
-| b::q -> if zmem b q then zlist_dedup q else b::(zlist_dedup q)
+let cm_update_var_references_hc hc c o x incr st =
+  let refs = cm_find_refs_set st x in
+  if ps_is_empty refs
+  then st
+  else ps_fold (fun b s ->
+         let m' = tm_incr_bound c o x incr (cm_find_mem s b) in
+         cm_write_base_hc hc s b m') refs st
 
 (** val cm_update_var_references_nodup :
     cfg -> oracle -> var_id -> Zarith_shim.z option -> cm_state -> cm_state **)
 
 let cm_update_var_references_nodup c o x incr st =
-  let refs = zlist_dedup (cm_find_refs st x) in
-  let step = fun s b ->
-    let m' = tm_incr_bound c o x incr (cm_find_mem s b) in
-    cm_write_base s b m'
-  in
-  fold_left step refs st
+  cm_update_var_references_hc cm_hc_id c o x incr st
 
-(** val cm_update_references :
-    cfg -> oracle -> (base_id0 -> mtyp option) -> cloc -> bexp option ->
-    cm_state -> cm_state **)
+(** val cm_update_references_hc :
+    cm_hc -> cfg -> oracle -> (base_id0 -> mtyp option) -> cloc -> bexp option
+    -> cm_state -> cm_state **)
 
-let cm_update_references c o base_typ dst src st =
+let cm_update_references_hc hc c o base_typ dst src st =
   match cloc_to_singleton_var base_typ dst with
   | Some vi ->
     let incr =
@@ -3498,10 +4057,17 @@ let cm_update_references c o base_typ dst src st =
       | Some ex -> incr_of_exp_guarded o vi ex
       | None -> None
     in
-    cm_update_var_references_nodup c o vi incr st
+    cm_update_var_references_hc hc c o vi incr st
   | None ->
-    fold_left (fun s b -> cm_update_var_references_nodup c o b None s)
+    fold_left (fun s b -> cm_update_var_references_hc hc c o b None s)
       (cloc_bases dst) st
+
+(** val cm_update_references :
+    cfg -> oracle -> (base_id0 -> mtyp option) -> cloc -> bexp option ->
+    cm_state -> cm_state **)
+
+let cm_update_references c o base_typ dst src st =
+  cm_update_references_hc cm_hc_id c o base_typ dst src st
 
 (** val bm_get : oracle -> mem -> aoffset option -> mval **)
 
@@ -3585,234 +4151,438 @@ let bm_segmentation_hint c o bounds m = function
    | None -> tm_top)
 | None -> tm_top
 
-(** val cm_write :
-    (mem -> aoffset option -> mem) -> cm_state -> cloc -> cm_state **)
+(** val cm_write_hc :
+    cm_hc -> (mem -> aoffset option -> mem) -> cm_state -> cloc -> cm_state **)
 
-let cm_write upd st dst =
+let cm_write_hc hc upd st dst =
   let step = fun s pat ->
     let b,off = pat in
     if cm_covers_base s.cm_tracked b
-    then let m' = upd (cm_find_mem s b) off in cm_write_base s b m'
+    then let m' = upd (cm_find_mem s b) off in cm_write_base_hc hc s b m'
     else s
   in
   fold_left step dst st
 
-(** val cm_write_opt :
-    (mem -> aoffset option -> mem option) -> cm_state -> cloc -> cm_state
-    option **)
+(** val cm_write_opt_hc :
+    cm_hc -> (mem -> aoffset option -> mem option) -> cm_state -> cloc ->
+    cm_state option **)
 
-let cm_write_opt upd st dst =
+let cm_write_opt_hc hc upd st dst =
   let step = fun acc pat ->
     let b,off = pat in
     (match acc with
      | Some s ->
        if cm_covers_base s.cm_tracked b
        then (match upd (cm_find_mem s b) off with
-             | Some m' -> Some (cm_write_base s b m')
+             | Some m' -> Some (cm_write_base_hc hc s b m')
              | None -> None)
        else Some s
      | None -> None)
   in
   fold_left step dst (Some st)
 
+(** val cm_set_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> mval
+    -> cm_state **)
+
+let cm_set_hc hc c is_weak o st dst v =
+  let weak = negb (cloc_is_singleton is_weak o dst) in
+  cm_write_hc hc (bm_set c o weak v) st dst
+
 (** val cm_set :
     cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> mval ->
     cm_state **)
 
 let cm_set c is_weak o st dst v =
-  let weak = negb (cloc_is_singleton is_weak o dst) in
-  cm_write (bm_set c o weak v) st dst
+  cm_set_hc cm_hc_id c is_weak o st dst v
+
+(** val cm_replace_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> cloc
+    -> cm_state **)
+
+let cm_replace_hc hc c is_weak o st dst src =
+  match cm_extract c o st src with
+  | Some v ->
+    let weak = negb (cloc_is_singleton is_weak o dst) in
+    cm_write_hc hc (bm_replace c o weak v) st dst
+  | None -> st
 
 (** val cm_replace :
     cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> cloc ->
     cm_state **)
 
 let cm_replace c is_weak o st dst src =
-  match cm_extract c o st src with
-  | Some v ->
-    let weak = negb (cloc_is_singleton is_weak o dst) in
-    cm_write (bm_replace c o weak v) st dst
-  | None -> st
+  cm_replace_hc cm_hc_id c is_weak o st dst src
+
+(** val cm_erase_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> bool option -> cm_state ->
+    cloc -> bit -> cm_state **)
+
+let cm_erase_hc hc c is_weak o force_weak st dst bv =
+  let weak =
+    match force_weak with
+    | Some w -> w
+    | None -> negb (cloc_is_singleton is_weak o dst)
+  in
+  cm_write_hc hc (bm_erase c o weak bv) st dst
 
 (** val cm_erase :
     cfg -> (base_id0 -> bool) -> oracle -> bool option -> cm_state -> cloc ->
     bit -> cm_state **)
 
 let cm_erase c is_weak o force_weak st dst bv =
-  let weak =
-    match force_weak with
-    | Some w -> w
-    | None -> negb (cloc_is_singleton is_weak o dst)
-  in
-  cm_write (bm_erase c o weak bv) st dst
+  cm_erase_hc cm_hc_id c is_weak o force_weak st dst bv
+
+(** val cm_reinforce_hc :
+    cm_hc -> cfg -> oracle -> (mval -> mval option) -> cm_state -> cloc ->
+    cm_state option **)
+
+let cm_reinforce_hc hc c o red st dst =
+  cm_write_opt_hc hc (bm_reinforce c o red) st dst
 
 (** val cm_reinforce :
     cfg -> oracle -> (mval -> mval option) -> cm_state -> cloc -> cm_state
     option **)
 
 let cm_reinforce c o red st dst =
-  cm_write_opt (bm_reinforce c o red) st dst
+  cm_reinforce_hc cm_hc_id c o red st dst
+
+(** val cm_segmentation_hint_hc :
+    cm_hc -> cfg -> oracle -> cm_state -> cloc -> mbound list -> cm_state **)
+
+let cm_segmentation_hint_hc hc c o st dst bounds =
+  cm_write_hc hc (bm_segmentation_hint c o bounds) st dst
 
 (** val cm_segmentation_hint :
     cfg -> oracle -> cm_state -> cloc -> mbound list -> cm_state **)
 
 let cm_segmentation_hint c o st dst bounds =
-  cm_write (bm_segmentation_hint c o bounds) st dst
+  cm_segmentation_hint_hc cm_hc_id c o st dst bounds
+
+(** val cm_remove_hc :
+    cm_hc -> cfg -> oracle -> base_id0 -> cm_state -> cm_state **)
+
+let cm_remove_hc hc c o vi st =
+  let st1 = cm_update_var_references_hc hc c o vi None st in
+  (match pt_find vi st1.cm_map with
+   | Some c0 ->
+     let old_m,old_refs = c0 in
+     if tm_is_top old_m
+     then st1
+     else { cm_map = (cm_put_entry_hc hc vi tm_top old_refs st1.cm_map);
+            cm_tracked = st1.cm_tracked }
+   | None -> st1)
 
 (** val cm_remove : cfg -> oracle -> base_id0 -> cm_state -> cm_state **)
 
 let cm_remove c o vi st =
-  let st1 = cm_update_var_references_nodup c o vi None st in
-  { cm_map = (bmap_put vi (tm_top,(snd (cm_find_entry st1 vi))) st1.cm_map);
-  cm_tracked = st1.cm_tracked }
+  cm_remove_hc cm_hc_id c o vi st
+
+(** val cm_topify_entry_hc : cm_hc -> cm_entry -> cm_entry option **)
+
+let cm_topify_entry_hc hc e =
+  if ps_is_empty (snd e)
+  then None
+  else if tm_is_top (fst e)
+       then Some e
+       else Some (hc.hc_intern_entry ((hc.hc_intern_mem tm_top),(snd e)))
+
+(** val cm_topify_only_hc : cm_hc -> cm_entry ptree -> cm_entry ptree **)
+
+let cm_topify_only_hc hc t =
+  pt_filter_map_hc hc.hc_intern_map (fun _ e -> cm_topify_entry_hc hc e) t
+
+(** val cm_set_tracking_ps_hc : cm_hc -> cm_state -> pset -> cm_state **)
+
+let cm_set_tracking_ps_hc hc st bases0 =
+  let tracked' =
+    match st.cm_tracked with
+    | Some prev -> ps_union_hc hc.hc_intern_ps hc.hc_fast_eq_ps prev bases0
+    | None -> bases0
+  in
+  let map' =
+    pt_filter_map_hc hc.hc_intern_map (fun b e ->
+      if ps_mem b tracked' then Some e else cm_topify_entry_hc hc e) st.cm_map
+  in
+  { cm_map = map'; cm_tracked = (Some tracked') }
+
+(** val cm_set_tracking_hc :
+    cm_hc -> cm_state -> base_id0 list -> cm_state **)
+
+let cm_set_tracking_hc hc st bases0 =
+  cm_set_tracking_ps_hc hc st (ps_of_list_hc hc.hc_intern_ps bases0)
 
 (** val cm_set_tracking : cm_state -> base_id0 list -> cm_state **)
 
 let cm_set_tracking st bases0 =
-  let tracked' =
-    match st.cm_tracked with
-    | Some prev -> zlist_union prev bases0
-    | None -> bases0
+  cm_set_tracking_hc cm_hc_id st bases0
+
+(** val cm_filter_ps_hc : cm_hc -> pset -> cm_state -> cm_state **)
+
+let cm_filter_ps_hc hc keep st =
+  let map' =
+    pt_generic_merge_hc hc.hc_intern_map (fun _ _ -> None) (fun _ -> pt_empty)
+      (cm_topify_only_hc hc) (fun _ _ e -> Some e) keep st.cm_map
   in
-  let restrict_entry = fun pat ->
-    let b,e = pat in b,(if zmem b tracked' then e else tm_top,(snd e))
-  in
-  { cm_map = (map restrict_entry st.cm_map); cm_tracked = (Some tracked') }
+  { cm_map = map'; cm_tracked = st.cm_tracked }
+
+(** val pt_all_mem_top : cm_entry ptree -> bool **)
+
+let rec pt_all_mem_top = function
+| Empty -> true
+| Leaf (_, e) -> tm_is_top (fst e)
+| Branch (_, _, l, r) -> (&&) (pt_all_mem_top l) (pt_all_mem_top r)
+
+(** val cm_is_included_hc : cm_hc -> cm_state -> cm_state -> bool **)
+
+let cm_is_included_hc hc st1 st2 =
+  pt_binary_predicate Pred_Universal (fun t1 t2 ->
+    if hc.hc_fast_eq_map t1 t2
+    then FD_True
+    else (match t2 with
+          | Empty -> FD_True
+          | _ -> FD_Unknown))
+    (fun _ e1 e2 ->
+    if hc.hc_fast_eq_entry e1 e2
+    then true
+    else if hc.hc_fast_eq_mem (fst e1) (fst e2)
+         then true
+         else tm_is_included (fst e1) (fst e2))
+    (fun _ -> true) pt_all_mem_top st1.cm_map st2.cm_map
 
 (** val cm_is_included : cm_state -> cm_state -> bool **)
 
 let cm_is_included st1 st2 =
-  forallb (fun pat ->
-    let b,y = pat in let m2,_ = y in tm_is_included (cm_find_mem st1 b) m2)
-    st2.cm_map
+  cm_is_included_hc cm_hc_id st1 st2
 
-(** val merge_tracked :
-    base_id0 list option -> base_id0 list option -> base_id0 list option **)
+(** val merge_tracked_hc :
+    cm_hc -> pset option -> pset option -> pset option **)
 
-let merge_tracked t1 t2 =
+let merge_tracked_hc hc t1 t2 =
   match t1 with
-  | Some l1 ->
+  | Some s1 ->
     (match t2 with
-     | Some l2 -> Some (zlist_union l1 l2)
+     | Some s2 -> Some (ps_union_hc hc.hc_intern_ps hc.hc_fast_eq_ps s1 s2)
      | None -> None)
   | None -> None
 
-(** val cm_combine :
-    (base_id0 -> mem -> mem -> mem) -> cm_state -> cm_state -> cm_state **)
+(** val cm_combine_both_hc :
+    cm_hc -> (base_id0 -> mem -> mem -> mem) -> base_id0 -> cm_entry ->
+    cm_entry -> cm_entry option **)
 
-let cm_combine comb_mem st1 st2 =
-  fold_left (fun s b ->
-    cm_add_references
-      (cm_write_base s b (comb_mem b (cm_find_mem st1 b) (cm_find_mem st2 b)))
-      b (zlist_union (cm_find_refs st1 b) (cm_find_refs st2 b)))
-    (zlist_dedup (zlist_union (bmap_keys st1.cm_map) (bmap_keys st2.cm_map)))
-    { cm_map = []; cm_tracked =
-    (merge_tracked st1.cm_tracked st2.cm_tracked) }
+let cm_combine_both_hc hc comb_mem b e1 e2 =
+  if hc.hc_fast_eq_entry e1 e2
+  then Some e1
+  else let m' =
+         if hc.hc_fast_eq_mem (fst e1) (fst e2)
+         then fst e1
+         else hc.hc_intern_mem (comb_mem b (fst e1) (fst e2))
+       in
+       let r' = ps_union_hc hc.hc_intern_ps hc.hc_fast_eq_ps (snd e1) (snd e2)
+       in
+       if (&&) (tm_is_top m') (ps_is_empty r')
+       then None
+       else Some (hc.hc_intern_entry (m',r'))
+
+(** val cm_join_hc :
+    cm_hc -> cfg -> bioracle -> cm_state -> cm_state -> cm_state **)
+
+let cm_join_hc hc c bo st1 st2 =
+  let map' =
+    pt_generic_merge_hc hc.hc_intern_map (fun t1 t2 ->
+      if hc.hc_fast_eq_map t1 t2 then Some t1 else None)
+      (cm_topify_only_hc hc) (cm_topify_only_hc hc)
+      (cm_combine_both_hc hc (fun _ m1 m2 -> tm_join c bo m1 m2)) st1.cm_map
+      st2.cm_map
+  in
+  { cm_map = map'; cm_tracked =
+  (merge_tracked_hc hc st1.cm_tracked st2.cm_tracked) }
 
 (** val cm_join : cfg -> bioracle -> cm_state -> cm_state -> cm_state **)
 
 let cm_join c bo st1 st2 =
-  cm_combine (fun _ m1 m2 -> tm_join c bo m1 m2) st1 st2
+  cm_join_hc cm_hc_id c bo st1 st2
+
+(** val cm_widen_hc :
+    cm_hc -> cfg -> bioracle -> (base_id0 -> Zarith_shim.z list) -> cm_state
+    -> cm_state -> cm_state **)
+
+let cm_widen_hc hc c bo hints st1 st2 =
+  let map' =
+    pt_generic_merge_hc hc.hc_intern_map (fun t1 t2 ->
+      if hc.hc_fast_eq_map t1 t2 then Some t1 else None)
+      (cm_topify_only_hc hc) (cm_topify_only_hc hc)
+      (cm_combine_both_hc hc (fun b m1 m2 -> tm_widen c bo (hints b) m1 m2))
+      st1.cm_map st2.cm_map
+  in
+  { cm_map = map'; cm_tracked =
+  (merge_tracked_hc hc st1.cm_tracked st2.cm_tracked) }
 
 (** val cm_widen :
     cfg -> bioracle -> (base_id0 -> Zarith_shim.z list) -> cm_state ->
     cm_state -> cm_state **)
 
 let cm_widen c bo hints st1 st2 =
-  cm_combine (fun b m1 m2 -> tm_widen c bo (hints b) m1 m2) st1 st2
+  cm_widen_hc cm_hc_id c bo hints st1 st2
+
+(** val cm_narrow_hc : cm_hc -> cm_state -> cm_state -> cm_state **)
+
+let cm_narrow_hc hc st1 st2 =
+  let map' =
+    pt_generic_merge_hc hc.hc_intern_map (fun t1 t2 ->
+      if hc.hc_fast_eq_map t1 t2 then Some t1 else None) (fun t -> t)
+      (fun t -> t)
+      (cm_combine_both_hc hc (fun _ m1 m2 -> if tm_is_top m1 then m2 else m1))
+      st1.cm_map st2.cm_map
+  in
+  { cm_map = map'; cm_tracked =
+  (merge_tracked_hc hc st1.cm_tracked st2.cm_tracked) }
 
 (** val cm_narrow : cm_state -> cm_state -> cm_state **)
 
 let cm_narrow st1 st2 =
-  cm_combine (fun _ m1 m2 -> if tm_is_top m1 then m2 else m1) st1 st2
+  cm_narrow_hc cm_hc_id st1 st2
+
+(** val cm_overwrite_ps_hc :
+    cm_hc -> cfg -> pset -> cm_state -> cm_state -> cm_state **)
+
+let cm_overwrite_ps_hc hc c mods on_st by_st =
+  let invalidated =
+    ps_fold (fun b s -> cm_update_var_references_hc hc c o_top b None s) mods
+      on_st
+  in
+  let installed =
+    ps_fold (fun b s -> cm_write_base_hc hc s b (cm_find_mem by_st b)) mods
+      invalidated
+  in
+  { cm_map = installed.cm_map; cm_tracked =
+  (merge_tracked_hc hc on_st.cm_tracked by_st.cm_tracked) }
+
+(** val cm_overwrite_sound_op_hc :
+    cm_hc -> cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
+
+let cm_overwrite_sound_op_hc hc c modified on_st by_st =
+  cm_overwrite_ps_hc hc c (ps_of_list_hc hc.hc_intern_ps modified) on_st by_st
 
 (** val cm_overwrite_sound_op :
     cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
 
 let cm_overwrite_sound_op c modified on_st by_st =
-  let mods = zlist_dedup modified in
-  let invalidated =
-    fold_left (fun s b -> cm_update_var_references_nodup c o_top b None s)
-      mods on_st
-  in
-  let installed =
-    fold_left (fun s b -> cm_write_base s b (cm_find_mem by_st b)) mods
-      invalidated
-  in
-  { cm_map = installed.cm_map; cm_tracked =
-  (merge_tracked on_st.cm_tracked by_st.cm_tracked) }
+  cm_overwrite_sound_op_hc cm_hc_id c modified on_st by_st
 
 type dom_assigned_val =
 | DAssign of mval
 | DCopy of cloc
 | DErase of bit
 
+(** val dom_assign_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> cloc option -> bexp option -> dom_assigned_val -> cm_state -> cm_state **)
+
+let dom_assign_hc hc c iw bt o dst src_exp av st =
+  match dst with
+  | Some dloc ->
+    let st1 = cm_update_references_hc hc c o bt dloc src_exp st in
+    (match av with
+     | DAssign v -> cm_set_hc hc c iw o st1 dloc v
+     | DCopy sloc -> cm_replace_hc hc c iw o st1 dloc sloc
+     | DErase b -> cm_erase_hc hc c iw o None st1 dloc b)
+  | None -> cm_top
+
 (** val dom_assign :
     cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle -> cloc
     option -> bexp option -> dom_assigned_val -> cm_state -> cm_state **)
 
 let dom_assign c iw bt o dst src_exp av st =
-  match dst with
-  | Some dloc ->
-    let st1 = cm_update_references c o bt dloc src_exp st in
-    (match av with
-     | DAssign v -> cm_set c iw o st1 dloc v
-     | DCopy sloc -> cm_replace c iw o st1 dloc sloc
-     | DErase b -> cm_erase c iw o None st1 dloc b)
-  | None -> cm_top
+  dom_assign_hc cm_hc_id c iw bt o dst src_exp av st
+
+(** val dom_assume_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cloc option -> (mval ->
+    mval option) -> cm_state -> cm_state option **)
+
+let dom_assume_hc hc c iw o lv red st =
+  match lv with
+  | Some loc ->
+    if cloc_is_singleton iw o loc
+    then cm_reinforce_hc hc c o red st loc
+    else Some st
+  | None -> Some st
 
 (** val dom_assume :
     cfg -> (base_id0 -> bool) -> oracle -> cloc option -> (mval -> mval
     option) -> cm_state -> cm_state option **)
 
 let dom_assume c iw o lv red st =
-  match lv with
-  | Some loc ->
-    if cloc_is_singleton iw o loc
-    then cm_reinforce c o red st loc
-    else Some st
-  | None -> Some st
+  dom_assume_hc cm_hc_id c iw o lv red st
 
 type dom_arg = ((base_id0*mtyp)*bexp option)*dom_assigned_val
+
+(** val dom_start_call_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> dom_arg list -> cm_state -> cm_state **)
+
+let dom_start_call_hc hc c iw bt o args st =
+  fold_left (fun s pat ->
+    let y,av = pat in
+    let y0,concrete = y in
+    let formal,ftyp = y0 in
+    dom_assign_hc hc c iw bt o (Some (cloc_of_var formal ftyp)) concrete av s)
+    args st
 
 (** val dom_start_call :
     cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
     dom_arg list -> cm_state -> cm_state **)
 
 let dom_start_call c iw bt o args st =
-  fold_left (fun s pat ->
-    let y,av = pat in
-    let y0,concrete = y in
-    let formal,ftyp = y0 in
-    dom_assign c iw bt o (Some (cloc_of_var formal ftyp)) concrete av s) args
-    st
+  dom_start_call_hc cm_hc_id c iw bt o args st
+
+(** val dom_finalize_call_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> ((base_id0*mtyp)*mval) option -> cm_state -> cm_state **)
+
+let dom_finalize_call_hc hc c iw bt o ret st =
+  match ret with
+  | Some p ->
+    let p0,rval = p in
+    let rvar,rtyp = p0 in
+    dom_assign_hc hc c iw bt o (Some (cloc_of_var rvar rtyp)) None (DAssign
+      rval) st
+  | None -> st
 
 (** val dom_finalize_call :
     cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
     ((base_id0*mtyp)*mval) option -> cm_state -> cm_state **)
 
 let dom_finalize_call c iw bt o ret st =
-  match ret with
-  | Some p ->
-    let p0,rval = p in
-    let rvar,rtyp = p0 in
-    dom_assign c iw bt o (Some (cloc_of_var rvar rtyp)) None (DAssign rval) st
-  | None -> st
+  dom_finalize_call_hc cm_hc_id c iw bt o ret st
+
+(** val dom_enter_scope_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> (base_id0*mtyp) list ->
+    cm_state -> cm_state **)
+
+let dom_enter_scope_hc hc c iw o vars st =
+  fold_left (fun s pat ->
+    let vi,ty = pat in
+    cm_erase_hc hc c iw o None s (cloc_of_var vi ty) bit_uninit) vars st
 
 (** val dom_enter_scope :
     cfg -> (base_id0 -> bool) -> oracle -> (base_id0*mtyp) list -> cm_state ->
     cm_state **)
 
 let dom_enter_scope c iw o vars st =
-  fold_left (fun s pat ->
-    let vi,ty = pat in cm_erase c iw o None s (cloc_of_var vi ty) bit_uninit)
-    vars st
+  dom_enter_scope_hc cm_hc_id c iw o vars st
+
+(** val dom_leave_scope_hc :
+    cm_hc -> cfg -> oracle -> base_id0 list -> cm_state -> cm_state **)
+
+let dom_leave_scope_hc hc c o vars st =
+  fold_left (fun s vi -> cm_remove_hc hc c o vi s) vars st
 
 (** val dom_leave_scope :
     cfg -> oracle -> base_id0 list -> cm_state -> cm_state **)
 
 let dom_leave_scope c o vars st =
-  fold_left (fun s vi -> cm_remove c o vi s) vars st
+  dom_leave_scope_hc cm_hc_id c o vars st
 
 (** val map_some : ('a1 -> 'a2 option) -> 'a1 list -> 'a2 list **)
 
@@ -3822,26 +4592,44 @@ let rec map_some f = function
            | Some b -> b::(map_some f t)
            | None -> map_some f t)
 
+(** val dom_array_partition_hc :
+    cm_hc -> cfg -> oracle -> cloc option -> bexp list -> cm_state -> cm_state **)
+
+let dom_array_partition_hc hc c o dst bound_exps st =
+  match dst with
+  | Some dloc ->
+    let bounds = map_some (bound_of_exp_guarded o) bound_exps in
+    cm_segmentation_hint_hc hc c o st dloc bounds
+  | None -> st
+
 (** val dom_array_partition :
     cfg -> oracle -> cloc option -> bexp list -> cm_state -> cm_state **)
 
 let dom_array_partition c o dst bound_exps st =
-  match dst with
-  | Some dloc ->
-    let bounds = map_some (bound_of_exp_guarded o) bound_exps in
-    cm_segmentation_hint c o st dloc bounds
-  | None -> st
+  dom_array_partition_hc cm_hc_id c o dst bound_exps st
+
+(** val dom_eva_domain_scope_hc :
+    cm_hc -> base_id0 list -> cm_state -> cm_state **)
+
+let dom_eva_domain_scope_hc hc bases0 st =
+  cm_set_tracking_hc hc st bases0
 
 (** val dom_eva_domain_scope : base_id0 list -> cm_state -> cm_state **)
 
 let dom_eva_domain_scope bases0 st =
-  cm_set_tracking st bases0
+  dom_eva_domain_scope_hc cm_hc_id bases0 st
+
+(** val dom_memexec_reuse_hc :
+    cm_hc -> cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
+
+let dom_memexec_reuse_hc =
+  cm_overwrite_sound_op_hc
 
 (** val dom_memexec_reuse :
     cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
 
-let dom_memexec_reuse =
-  cm_overwrite_sound_op
+let dom_memexec_reuse c modified current_input previous_output =
+  dom_memexec_reuse_hc cm_hc_id c modified current_input previous_output
 
 (** val api_glue_ityp_eval : ityp -> Zarith_shim.z -> Zarith_shim.z **)
 
@@ -3958,6 +4746,28 @@ let api_glue_cloc_of_lval_var =
 let api_glue_cloc_of_lval_mem =
   cloc_of_lval_mem
 
+(** val api_glue_mk_cm_hc :
+    (cm_entry ptree -> cm_entry ptree) -> (cm_entry ptree -> cm_entry ptree ->
+    bool) -> (pset -> pset) -> (pset -> pset -> bool) -> (mem -> mem) -> (mem
+    -> mem -> bool) -> (cm_entry -> cm_entry) -> (cm_entry -> cm_entry ->
+    bool) -> cm_hc **)
+
+let api_glue_mk_cm_hc x x0 x1 x2 x3 x4 x5 x6 =
+  { hc_intern_map = x; hc_fast_eq_map = x0; hc_intern_ps = x1; hc_fast_eq_ps =
+    x2; hc_intern_mem = x3; hc_fast_eq_mem = x4; hc_intern_entry = x5;
+    hc_fast_eq_entry = x6 }
+
+(** val api_glue_ps_empty : pset **)
+
+let api_glue_ps_empty =
+  ps_empty
+
+(** val api_glue_ps_add_hc :
+    (pset -> pset) -> Zarith_shim.z -> pset -> pset **)
+
+let api_glue_ps_add_hc =
+  ps_add_hc
+
 (** val api_glue_mem_vars : mem -> var_id list **)
 
 let api_glue_mem_vars =
@@ -3967,6 +4777,16 @@ let api_glue_mem_vars =
 
 let api_glue_cm_top =
   cm_top
+
+(** val api_glue_cm_is_empty : cm_state -> bool **)
+
+let api_glue_cm_is_empty =
+  cm_is_empty
+
+(** val api_glue_cm_cardinal : cm_state -> int **)
+
+let api_glue_cm_cardinal =
+  cm_cardinal
 
 (** val api_glue_cm_find_mem : cm_state -> base_id0 -> mem **)
 
@@ -3984,10 +4804,22 @@ let api_glue_cm_find_refs =
 let api_glue_cm_add_references =
   cm_add_references
 
+(** val api_glue_cm_add_references_hc :
+    cm_hc -> cm_state -> base_id0 -> base_id0 list -> cm_state **)
+
+let api_glue_cm_add_references_hc =
+  cm_add_references_hc
+
 (** val api_glue_cm_write_base : cm_state -> base_id0 -> mem -> cm_state **)
 
 let api_glue_cm_write_base =
   cm_write_base
+
+(** val api_glue_cm_write_base_hc :
+    cm_hc -> cm_state -> base_id0 -> mem -> cm_state **)
+
+let api_glue_cm_write_base_hc =
+  cm_write_base_hc
 
 (** val api_glue_cm_update_var_references :
     cfg -> oracle -> var_id -> Zarith_shim.z option -> cm_state -> cm_state **)
@@ -3995,12 +4827,26 @@ let api_glue_cm_write_base =
 let api_glue_cm_update_var_references =
   cm_update_var_references_nodup
 
+(** val api_glue_cm_update_var_references_hc :
+    cm_hc -> cfg -> oracle -> var_id -> Zarith_shim.z option -> cm_state ->
+    cm_state **)
+
+let api_glue_cm_update_var_references_hc =
+  cm_update_var_references_hc
+
 (** val api_glue_cm_update_references :
     cfg -> oracle -> (base_id0 -> mtyp option) -> cloc -> bexp option ->
     cm_state -> cm_state **)
 
 let api_glue_cm_update_references =
   cm_update_references
+
+(** val api_glue_cm_update_references_hc :
+    cm_hc -> cfg -> oracle -> (base_id0 -> mtyp option) -> cloc -> bexp option
+    -> cm_state -> cm_state **)
+
+let api_glue_cm_update_references_hc =
+  cm_update_references_hc
 
 (** val api_glue_cm_get : oracle -> cm_state -> cloc -> mval option **)
 
@@ -4020,12 +4866,26 @@ let api_glue_cm_extract =
 let api_glue_cm_set =
   cm_set
 
+(** val api_glue_cm_set_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> mval
+    -> cm_state **)
+
+let api_glue_cm_set_hc =
+  cm_set_hc
+
 (** val api_glue_cm_replace :
     cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> cloc ->
     cm_state **)
 
 let api_glue_cm_replace =
   cm_replace
+
+(** val api_glue_cm_replace_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> cloc
+    -> cm_state **)
+
+let api_glue_cm_replace_hc =
+  cm_replace_hc
 
 (** val api_glue_cm_erase :
     cfg -> (base_id0 -> bool) -> oracle -> bool option -> cm_state -> cloc ->
@@ -4034,6 +4894,13 @@ let api_glue_cm_replace =
 let api_glue_cm_erase =
   cm_erase
 
+(** val api_glue_cm_erase_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> bool option -> cm_state ->
+    cloc -> bit -> cm_state **)
+
+let api_glue_cm_erase_hc =
+  cm_erase_hc
+
 (** val api_glue_cm_reinforce :
     cfg -> oracle -> (mval -> mval option) -> cm_state -> cloc -> cm_state
     option **)
@@ -4041,11 +4908,24 @@ let api_glue_cm_erase =
 let api_glue_cm_reinforce =
   cm_reinforce
 
+(** val api_glue_cm_reinforce_hc :
+    cm_hc -> cfg -> oracle -> (mval -> mval option) -> cm_state -> cloc ->
+    cm_state option **)
+
+let api_glue_cm_reinforce_hc =
+  cm_reinforce_hc
+
 (** val api_glue_cm_segmentation_hint :
     cfg -> oracle -> cm_state -> cloc -> mbound list -> cm_state **)
 
 let api_glue_cm_segmentation_hint =
   cm_segmentation_hint
+
+(** val api_glue_cm_segmentation_hint_hc :
+    cm_hc -> cfg -> oracle -> cm_state -> cloc -> mbound list -> cm_state **)
+
+let api_glue_cm_segmentation_hint_hc =
+  cm_segmentation_hint_hc
 
 (** val api_glue_cm_remove :
     cfg -> oracle -> base_id0 -> cm_state -> cm_state **)
@@ -4053,21 +4933,49 @@ let api_glue_cm_segmentation_hint =
 let api_glue_cm_remove =
   cm_remove
 
+(** val api_glue_cm_remove_hc :
+    cm_hc -> cfg -> oracle -> base_id0 -> cm_state -> cm_state **)
+
+let api_glue_cm_remove_hc =
+  cm_remove_hc
+
 (** val api_glue_cm_set_tracking : cm_state -> base_id0 list -> cm_state **)
 
 let api_glue_cm_set_tracking =
   cm_set_tracking
+
+(** val api_glue_cm_set_tracking_hc :
+    cm_hc -> cm_state -> base_id0 list -> cm_state **)
+
+let api_glue_cm_set_tracking_hc =
+  cm_set_tracking_hc
+
+(** val api_glue_cm_filter_ps_hc : cm_hc -> pset -> cm_state -> cm_state **)
+
+let api_glue_cm_filter_ps_hc =
+  cm_filter_ps_hc
 
 (** val api_glue_cm_is_included : cm_state -> cm_state -> bool **)
 
 let api_glue_cm_is_included =
   cm_is_included
 
+(** val api_glue_cm_is_included_hc : cm_hc -> cm_state -> cm_state -> bool **)
+
+let api_glue_cm_is_included_hc =
+  cm_is_included_hc
+
 (** val api_glue_cm_join :
     cfg -> bioracle -> cm_state -> cm_state -> cm_state **)
 
 let api_glue_cm_join =
   cm_join
+
+(** val api_glue_cm_join_hc :
+    cm_hc -> cfg -> bioracle -> cm_state -> cm_state -> cm_state **)
+
+let api_glue_cm_join_hc =
+  cm_join_hc
 
 (** val api_glue_cm_widen :
     cfg -> bioracle -> (base_id0 -> Zarith_shim.z list) -> cm_state ->
@@ -4076,16 +4984,40 @@ let api_glue_cm_join =
 let api_glue_cm_widen =
   cm_widen
 
+(** val api_glue_cm_widen_hc :
+    cm_hc -> cfg -> bioracle -> (base_id0 -> Zarith_shim.z list) -> cm_state
+    -> cm_state -> cm_state **)
+
+let api_glue_cm_widen_hc =
+  cm_widen_hc
+
 (** val api_glue_cm_narrow : cm_state -> cm_state -> cm_state **)
 
 let api_glue_cm_narrow =
   cm_narrow
+
+(** val api_glue_cm_narrow_hc : cm_hc -> cm_state -> cm_state -> cm_state **)
+
+let api_glue_cm_narrow_hc =
+  cm_narrow_hc
 
 (** val api_glue_cm_overwrite :
     cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
 
 let api_glue_cm_overwrite =
   cm_overwrite_sound_op
+
+(** val api_glue_cm_overwrite_hc :
+    cm_hc -> cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
+
+let api_glue_cm_overwrite_hc =
+  cm_overwrite_sound_op_hc
+
+(** val api_glue_cm_overwrite_ps_hc :
+    cm_hc -> cfg -> pset -> cm_state -> cm_state -> cm_state **)
+
+let api_glue_cm_overwrite_ps_hc =
+  cm_overwrite_ps_hc
 
 (** val api_glue_dom_assign :
     cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle -> cloc
@@ -4094,12 +5026,26 @@ let api_glue_cm_overwrite =
 let api_glue_dom_assign =
   dom_assign
 
+(** val api_glue_dom_assign_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> cloc option -> bexp option -> dom_assigned_val -> cm_state -> cm_state **)
+
+let api_glue_dom_assign_hc =
+  dom_assign_hc
+
 (** val api_glue_dom_assume :
     cfg -> (base_id0 -> bool) -> oracle -> cloc option -> (mval -> mval
     option) -> cm_state -> cm_state option **)
 
 let api_glue_dom_assume =
   dom_assume
+
+(** val api_glue_dom_assume_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cloc option -> (mval ->
+    mval option) -> cm_state -> cm_state option **)
+
+let api_glue_dom_assume_hc =
+  dom_assume_hc
 
 (** val api_glue_dom_start_call :
     cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
@@ -4108,12 +5054,26 @@ let api_glue_dom_assume =
 let api_glue_dom_start_call =
   dom_start_call
 
+(** val api_glue_dom_start_call_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> dom_arg list -> cm_state -> cm_state **)
+
+let api_glue_dom_start_call_hc =
+  dom_start_call_hc
+
 (** val api_glue_dom_finalize_call :
     cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
     ((base_id0*mtyp)*mval) option -> cm_state -> cm_state **)
 
 let api_glue_dom_finalize_call =
   dom_finalize_call
+
+(** val api_glue_dom_finalize_call_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> ((base_id0*mtyp)*mval) option -> cm_state -> cm_state **)
+
+let api_glue_dom_finalize_call_hc =
+  dom_finalize_call_hc
 
 (** val api_glue_dom_enter_scope :
     cfg -> (base_id0 -> bool) -> oracle -> (base_id0*mtyp) list -> cm_state ->
@@ -4122,11 +5082,24 @@ let api_glue_dom_finalize_call =
 let api_glue_dom_enter_scope =
   dom_enter_scope
 
+(** val api_glue_dom_enter_scope_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> (base_id0*mtyp) list ->
+    cm_state -> cm_state **)
+
+let api_glue_dom_enter_scope_hc =
+  dom_enter_scope_hc
+
 (** val api_glue_dom_leave_scope :
     cfg -> oracle -> base_id0 list -> cm_state -> cm_state **)
 
 let api_glue_dom_leave_scope =
   dom_leave_scope
+
+(** val api_glue_dom_leave_scope_hc :
+    cm_hc -> cfg -> oracle -> base_id0 list -> cm_state -> cm_state **)
+
+let api_glue_dom_leave_scope_hc =
+  dom_leave_scope_hc
 
 (** val api_glue_dom_array_partition :
     cfg -> oracle -> cloc option -> bexp list -> cm_state -> cm_state **)
@@ -4134,14 +5107,32 @@ let api_glue_dom_leave_scope =
 let api_glue_dom_array_partition =
   dom_array_partition
 
+(** val api_glue_dom_array_partition_hc :
+    cm_hc -> cfg -> oracle -> cloc option -> bexp list -> cm_state -> cm_state **)
+
+let api_glue_dom_array_partition_hc =
+  dom_array_partition_hc
+
 (** val api_glue_dom_eva_domain_scope :
     base_id0 list -> cm_state -> cm_state **)
 
 let api_glue_dom_eva_domain_scope =
   dom_eva_domain_scope
 
+(** val api_glue_dom_eva_domain_scope_hc :
+    cm_hc -> base_id0 list -> cm_state -> cm_state **)
+
+let api_glue_dom_eva_domain_scope_hc =
+  dom_eva_domain_scope_hc
+
 (** val api_glue_dom_memexec_reuse :
     cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
 
 let api_glue_dom_memexec_reuse =
   dom_memexec_reuse
+
+(** val api_glue_dom_memexec_reuse_hc :
+    cm_hc -> cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
+
+let api_glue_dom_memexec_reuse_hc =
+  dom_memexec_reuse_hc

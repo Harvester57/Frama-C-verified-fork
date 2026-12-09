@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v4",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "c85f7c8c302807eb79f1e7598f861cfda9aa1bf22cff02d9006c47dde45cc520",
+  "source_commit": "12bbec0df694a770617b7efaf3fa9c1f97388bb3c4fc19f6af5b73e01e69c735",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "9cc2d1137356293066ac4a708266b283c1e7453f",
   "core_count": 25,
@@ -421,7 +421,7 @@
       "layer": "eva_domains",
       "stage": "bitwise-offsm-verified",
       "core": "BitwiseOffsm_core",
-      "sha256": "c1fc8ec11ec955a012b4f40b6e6ebb6b5fe2af3be531af52f6291e171e7e8c1e"
+      "sha256": "ff0938797f64adf0edb38b8d25d94d1045bc761e46828398a114586ea493f908"
     },
     {
       "path": "plugins/verified_eva_domains/cores/bitwise_offsm_rocq.mli",
@@ -430,7 +430,7 @@
       "layer": "eva_domains",
       "stage": "bitwise-offsm-verified",
       "core": "BitwiseOffsm_core",
-      "sha256": "9a93fede25b8ba0bd09140f4162fac02844f254771c9fc8806d86c6f6f9b7374"
+      "sha256": "2ebb8328420e3d62e990e9d787375477d9d817d056b76510b9e6f62ca652c20f"
     },
     {
       "path": "plugins/verified_eva_domains/cores/equality_core_rocq.ml",
@@ -439,7 +439,7 @@
       "layer": "eva_domains",
       "stage": "equality-verified",
       "core": "Equality_core",
-      "sha256": "2e0245ee31037df8a581e6319ec8197834aa454899877a95a12768947eb1b022"
+      "sha256": "ee99036a28f20ccaf3eab8629922a9035b21b1617377b19ee2dfdba000ce7e19"
     },
     {
       "path": "plugins/verified_eva_domains/cores/equality_core_rocq.mli",
@@ -448,7 +448,7 @@
       "layer": "eva_domains",
       "stage": "equality-verified",
       "core": "Equality_core",
-      "sha256": "5d7ec3aaa7de893ff1602453a474f71334a0c499448d1f8b9e04f950b3591339"
+      "sha256": "14d23c2b79a207836465405ad9a73ead84fd90eeb6615a517f8318c3a7c098a6"
     },
     {
       "path": "plugins/verified_eva_domains/cores/gauges_core_rocq.ml",
@@ -493,7 +493,7 @@
       "layer": "eva_domains",
       "stage": "multidim-glue-verified",
       "core": "MultidimGlue_core",
-      "sha256": "44f3162b918ab6ac49c04e81da39958ac583f19acf7a6178a16faa32afe51ecf"
+      "sha256": "09bd84bfe958720d8933573d2d5227cef139956c5c45f030c16a2aa30c7abcf1"
     },
     {
       "path": "plugins/verified_eva_domains/cores/multidim_glue_rocq.mli",
@@ -502,7 +502,7 @@
       "layer": "eva_domains",
       "stage": "multidim-glue-verified",
       "core": "MultidimGlue_core",
-      "sha256": "b8b73164dee2384fa078f45edaf8e3eb4304f0e141c891c3d126ee75604022e7"
+      "sha256": "af160fba298ad13c0f4cfcbaef4c678231961723165e14a9a4fcb6af5c491919"
     },
     {
       "path": "plugins/verified_eva_domains/cores/octagons_core_rocq.ml",
@@ -560,7 +560,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "913c10befea06f04f4a455e179029afc74b108fc6334d2e1f7e09bba3af1c1d9"
+      "sha256": "377bece2db125021800a6c92d88f53440a0247d21430f0b18804cb587602823a"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_equality.ml",
@@ -568,7 +568,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "a6826179cf0a9b1a9855c05356387629ed9ff9dcfcb4257fd08f013e92d7885e"
+      "sha256": "bb91ae7de2cdd907cd4253414a3e3bbe895e865af1fa7c4ff1c8745943a506f3"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_gauges.ml",
@@ -584,7 +584,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "b3a6f4906b4db3d0b942bc3d17168b18156bf504c857a2b9bb4641500546e86a"
+      "sha256": "2585a90e3b4eaa9144e01223c9c9d268208fde80a07f52f8cc06739363ee2134"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_octagon.ml",

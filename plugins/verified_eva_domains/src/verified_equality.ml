@@ -1,10 +1,11 @@
-(* verified-equality: thin Eva domain adapter delegating partition, lattice,
-   kills, C-expression key canonicalization, bit-exact float keying (#117),
+(* verified-equality: Eva domain adapter delegating partition, lattice, kills,
+   C-expression key canonicalization, bit-exact float keying (#117),
    AddrOf/StartOf address/dependency extraction (#21), scope sentinels, and
    call/recursion lifecycle to the extracted, Rocq-verified Equality_core
-   (../../../equality-verified/rocq/extracted/). Shared zone/float marshaling
-   and structural helpers live in Dropin_bridge. Keeps #198 Alarmset.all.
-   See ./NOTES.md. *)
+   (../../../equality-verified/rocq/extracted/), backed by HptmapVerified
+   Patricia trees with weak hash-consing (Weak.Make + Ephemeron.K1) and an
+   incremental reverse base index. Shared zone/float marshaling lives in
+   Dropin_bridge. Keeps #198 Alarmset.all. See ./NOTES.md. *)
 
 open Frama_c_kernel
 open Eva
@@ -15,29 +16,49 @@ module Alarmset = Eva__Alarmset
 module Parameters = Eva__Parameters
 module Cvalue_forward = Eva__Cvalue_forward
 
-let fast_path = Sys.getenv_opt "DROPIN_FAST_PATH" = Some "1"
+(* Weak hash-consing + lazy Ephemeron.K1 unique tags *)
 
-let cmp_itvs a b =
-  match a, b with
-  | C.IItvBot, C.IItvBot | C.IItvTop, C.IItvTop -> 0
-  | C.IItvList l1, C.IItvList l2 -> B.cmp_list (B.cmp_kv Z.compare) l1 l2
-  | C.IItvBot, _ -> -1 | _, C.IItvBot -> 1 | C.IItvTop, _ -> -1 | _, C.IItvTop -> 1
+let rec list_equal eq l1 l2 =
+  l1 == l2
+  || match l1, l2 with
+  | [], [] -> true
+  | x1 :: t1, x2 :: t2 -> eq x1 x2 && list_equal eq t1 t2
+  | _ -> false
 
-let cmp_zone a b =
-  match a, b with
-  | C.ZTop (C.BSTop, o1), C.ZTop (C.BSTop, o2) -> Z.compare o1 o2
-  | C.ZTop (C.BSTop, _), C.ZTop (C.BSFin _, _) -> -1 | C.ZTop (C.BSFin _, _), C.ZTop (C.BSTop, _) -> 1
-  | C.ZTop (C.BSFin l1, o1), C.ZTop (C.BSFin l2, o2) -> B.cmp2 (B.cmp_list Z.compare l1 l2) (fun () -> Z.compare o1 o2)
-  | C.ZTop _, C.ZMap _ -> -1 | C.ZMap _, C.ZTop _ -> 1
-  | C.ZMap m1, C.ZMap m2 -> B.cmp_list (B.cmp_kv cmp_itvs) m1 m2
+let hash_sty = function
+  | C.TyInt (b, s) -> B.mix3 1 (Z.hash b) (B.hash_bool s)
+  | C.TyFloat d -> B.mix 2 (B.hash_bool d)
+  | C.TyPtr -> 3
 
-let cmp_state (s1 : C.eq_domain_state) (s2 : C.eq_domain_state) =
-  B.cmp3 (B.cmp_list (B.cmp_list C.api_sym_expr_cmp) s1.C.eds_eqs s2.C.eds_eqs)
-    (fun () -> B.cmp_list (fun (e1, z1) (e2, z2) -> B.cmp2 (C.api_sym_expr_cmp e1 e2) (fun () -> cmp_zone z1 z2))
-        (C.api_dep_bindings s1.C.eds_deps) (C.api_dep_bindings s2.C.eds_deps))
-    (fun () -> cmp_zone s1.C.eds_modified s2.C.eds_modified)
-
-let hash_sty = function C.TyInt (b, s) -> B.mix3 1 (Z.hash b) (B.hash_bool s) | C.TyFloat d -> B.mix 2 (B.hash_bool d) | C.TyPtr -> 3
+module Make_hc (K : sig
+    type t
+    val equal : t -> t -> bool
+    val hash : t -> int
+  end) =
+struct
+  module Tags = Ephemeron.K1.Make (struct
+      type t = K.t
+      let equal = ( == )
+      let hash = Hashtbl.hash
+    end)
+  let tags : int Tags.t = Tags.create 4096
+  let next_id = ref 1
+  let assign x =
+    let id = !next_id in
+    incr next_id; Tags.replace tags x id; id
+  module Tbl = Weak.Make (K)
+  let tbl = Tbl.create 4096
+  let intern x =
+    let x' = Tbl.merge tbl x in
+    if x' == x && not (Tags.mem tags x') then ignore (assign x');
+    x'
+  let tag_of x =
+    match Tags.find_opt tags x with
+    | Some id -> id
+    | None ->
+      let x' = intern x in
+      match Tags.find_opt tags x' with Some id -> id | None -> assign x'
+end
 
 let rec hash_sym = function
   | C.EConstInt (v, b, s) -> B.mix4 11 (Z.hash v) (Z.hash b) (B.hash_bool s)
@@ -46,25 +67,155 @@ let rec hash_sym = function
   | C.ELMem (p, t, vol) -> B.mix4 14 (hash_sym p) (hash_sty t) (B.hash_bool vol)
   | C.EAddrOf l -> B.mix 15 (hash_sym l)
   | C.EUnOp (o, a, t) -> B.mix4 16 (Z.hash (C.unop_tag o)) (hash_sym a) (hash_sty t)
-  | C.EBinOp (o, a, b, t) -> B.mix (B.mix4 17 (Z.hash (C.binop_tag o)) (hash_sym a) (hash_sym b)) (hash_sty t)
+  | C.EBinOp (o, a, b, t) ->
+    B.mix (B.mix4 17 (Z.hash (C.binop_tag o)) (hash_sym a) (hash_sym b)) (hash_sty t)
   | C.ECast (t, a) -> B.mix3 18 (hash_sty t) (hash_sym a)
+
+(* Bit-exact weak hash-consing for C.sym_expr: api_sym_expr_eqb compares raw
+   IEEE-754 bit patterns via Z.eqb, preserving -0.0 <> +0.0 (#117). *)
+let sym_fast_eq (a : C.sym_expr) (b : C.sym_expr) = a == b || C.api_sym_expr_eqb a b
+
+module Sym_hc = Make_hc (struct
+    type t = C.sym_expr
+    let equal = sym_fast_eq
+    let hash = hash_sym
+  end)
+
+let rec intern_sym = function
+  | (C.EConstInt _ | C.EConstFloat _ | C.ELVar _) as e -> Sym_hc.intern e
+  | C.ELMem (p, t, vol) -> Sym_hc.intern (C.ELMem (intern_sym p, t, vol))
+  | C.EAddrOf l -> Sym_hc.intern (C.EAddrOf (intern_sym l))
+  | C.EUnOp (o, a, t) -> Sym_hc.intern (C.EUnOp (o, intern_sym a, t))
+  | C.EBinOp (o, a, b, t) -> Sym_hc.intern (C.EBinOp (o, intern_sym a, intern_sym b, t))
+  | C.ECast (t, a) -> Sym_hc.intern (C.ECast (t, intern_sym a))
 
 let hash_zone = function
   | C.ZTop (C.BSTop, o) -> B.mix 5 (Z.hash o)
   | C.ZTop (C.BSFin l, o) -> B.hash_list Z.hash (B.mix 6 (Z.hash o)) l
   | C.ZMap m ->
     B.hash_list (fun (k, i) ->
-        let hi = match i with C.IItvBot -> 1 | C.IItvTop -> 2 | C.IItvList l -> B.hash_list (fun (a, b) -> B.mix (Z.hash a) (Z.hash b)) 3 l in
+        let hi = match i with
+          | C.IItvBot -> 1 | C.IItvTop -> 2
+          | C.IItvList l -> B.hash_list (fun (a, b) -> B.mix (Z.hash a) (Z.hash b)) 3 l
+        in
         B.mix (Z.hash k) hi) 7 m
 
-let hash_state (s : C.eq_domain_state) =
-  let h = B.hash_list (B.hash_list hash_sym 19) 17 s.C.eds_eqs in
-  B.mix (B.hash_list (fun (e, z) -> B.mix (hash_sym e) (hash_zone z)) h (C.api_dep_bindings s.C.eds_deps)) (hash_zone s.C.eds_modified)
+module Zone_hc = Make_hc (struct
+    type t = C.zone
+    let equal a b = a == b || C.api_zone_eqb a b
+    let hash = hash_zone
+  end)
 
-module SymTbl = Hashtbl.Make (struct type t = C.sym_expr let equal = C.api_sym_expr_eqb let hash = hash_sym end)
-let reverse : Eva_ast.exp SymTbl.t = SymTbl.create 1024
-let remember key e = if not (SymTbl.mem reverse key) then SymTbl.replace reverse key e
-let eva_exp_of key = SymTbl.find_opt reverse key
+let z_bottom_hc = Zone_hc.intern C.z_bottom
+let z_top_hc = Zone_hc.intern C.z_top
+
+(* Weak hash-consing for HptmapVerified Patricia tree nodes: Empty has tag 0,
+   Branch hashing is O(1) via child tags, Branch equality is O(1) via ( == ). *)
+module Make_ptree_hc (V : sig
+    type t
+    val equal : t -> t -> bool
+    val hash : t -> int
+  end) =
+struct
+  module Tags = Ephemeron.K1.Make (struct
+      type t = V.t C.ptree
+      let equal = ( == )
+      let hash = Hashtbl.hash
+    end)
+  let tags : int Tags.t = Tags.create 4096
+  let next_id = ref 1
+  let assign t =
+    let id = !next_id in
+    incr next_id; Tags.replace tags t id; id
+  let tag_imm = function
+    | C.Empty -> 0
+    | t -> match Tags.find_opt tags t with Some id -> id | None -> assign t
+  let node_hash = function
+    | C.Empty -> 0
+    | C.Leaf (k, v) -> B.mix3 1 (Z.hash k) (V.hash v)
+    | C.Branch (p, m, l, r) ->
+      B.mix (B.mix4 2 (Z.hash p) (Z.hash m) (tag_imm l)) (tag_imm r)
+  let node_equal a b =
+    a == b
+    || match a, b with
+    | C.Empty, C.Empty -> true
+    | C.Leaf (k1, v1), C.Leaf (k2, v2) -> Z.equal k1 k2 && (v1 == v2 || V.equal v1 v2)
+    | C.Branch (p1, m1, l1, r1), C.Branch (p2, m2, l2, r2) ->
+      l1 == l2 && r1 == r2 && Z.equal m1 m2 && Z.equal p1 p2
+    | _ -> false
+  module Tbl = Weak.Make (struct type t = V.t C.ptree let equal = node_equal let hash = node_hash end)
+  let tbl = Tbl.create 4096
+  let intern = function
+    | C.Empty -> C.Empty
+    | t ->
+      let t' = Tbl.merge tbl t in
+      if t' == t && not (Tags.mem tags t') then ignore (assign t');
+      t'
+  let tag_of = function
+    | C.Empty -> 0
+    | t ->
+      match Tags.find_opt tags t with
+      | Some id -> id
+      | None ->
+        let t' = intern t in
+        match Tags.find_opt tags t' with Some id -> id | None -> assign t'
+end
+
+let eq_class_equal c1 c2 = list_equal sym_fast_eq c1 c2
+let eq_class_hash c = B.hash_list Sym_hc.tag_of 7 c
+
+module Eqs_hc = Make_ptree_hc (struct
+    type t = C.eq_bucket
+    let equal = list_equal (fun (e1, c1) (e2, c2) -> sym_fast_eq e1 e2 && eq_class_equal c1 c2)
+    let hash = B.hash_list (fun (e, c) -> B.mix (Sym_hc.tag_of e) (eq_class_hash c)) 11
+  end)
+
+module Dep_hc = Make_ptree_hc (struct
+    type t = C.dep_bucket
+    let equal = list_equal (fun (e1, z1) (e2, z2) -> sym_fast_eq e1 e2 && (z1 == z2 || C.api_zone_eqb z1 z2))
+    let hash = B.hash_list (fun (e, z) -> B.mix (Sym_hc.tag_of e) (Zone_hc.tag_of z)) 13
+  end)
+
+module Rev_hc = Make_ptree_hc (struct
+    type t = C.sym_expr list
+    let equal = eq_class_equal
+    let hash = eq_class_hash
+  end)
+
+(* Unconditional verified ( == ) hooks proved sound in Rocq (wf_hc_hooks). *)
+let hooks : C.eq_hc_hooks =
+  C.api_mk_eq_hc_hooks
+    Eqs_hc.intern ( == ) ( == )
+    Dep_hc.intern ( == ) ( == )
+    Rev_hc.intern ( == ) ( == )
+    Zone_hc.intern ( == )
+
+(* O(1) Datatype ops on canonical tags, ignoring derived eds_rev. *)
+let equal_state (s1 : C.eq_domain_state) (s2 : C.eq_domain_state) =
+  s1 == s2
+  || (Eqs_hc.tag_of s1.C.eds_eqs = Eqs_hc.tag_of s2.C.eds_eqs
+      && Dep_hc.tag_of s1.C.eds_deps = Dep_hc.tag_of s2.C.eds_deps
+      && Zone_hc.tag_of s1.C.eds_modified = Zone_hc.tag_of s2.C.eds_modified)
+
+let cmp_state (s1 : C.eq_domain_state) (s2 : C.eq_domain_state) =
+  if s1 == s2 then 0
+  else
+    B.cmp3 (Int.compare (Eqs_hc.tag_of s1.C.eds_eqs) (Eqs_hc.tag_of s2.C.eds_eqs))
+      (fun () -> Int.compare (Dep_hc.tag_of s1.C.eds_deps) (Dep_hc.tag_of s2.C.eds_deps))
+      (fun () -> Int.compare (Zone_hc.tag_of s1.C.eds_modified) (Zone_hc.tag_of s2.C.eds_modified))
+
+let hash_state (s : C.eq_domain_state) =
+  B.mix3 (Eqs_hc.tag_of s.C.eds_eqs) (Dep_hc.tag_of s.C.eds_deps) (Zone_hc.tag_of s.C.eds_modified)
+
+module RevSymTbl = Ephemeron.K1.Make (struct
+    type t = C.sym_expr
+    let equal = sym_fast_eq
+    let hash = Sym_hc.tag_of
+  end)
+
+let reverse : Eva_ast.exp RevSymTbl.t = RevSymTbl.create 1024
+let remember key e = if not (RevSymTbl.mem reverse key) then RevSymTbl.replace reverse key e
+let eva_exp_of key = RevSymTbl.find_opt reverse key
 
 let rec pretty_sym fmt e =
   match eva_exp_of e with
@@ -83,24 +234,34 @@ let pretty_class fmt c =
 
 let pretty_state fmt (s : C.eq_domain_state) =
   if C.api_eqs_is_empty s.C.eds_eqs then Format.pp_print_string fmt "{}"
-  else Format.fprintf fmt "@[<v>%a@]" (Format.pp_print_list pretty_class) s.C.eds_eqs
+  else Format.fprintf fmt "@[<v>%a@]" (Format.pp_print_list pretty_class) (C.api_eqs_classes s.C.eds_eqs)
 
-(* Memory zone conversion via Dropin_bridge & verified scope sentinels *)
+(* Memoized zone marshaling via Dropin_bridge + verified scope sentinels *)
 
-let zone_of (z : Memory_zone.t) : C.zone =
+module ZoneMemo = Ephemeron.K1.Make (Memory_zone)
+let zone_memo : C.zone ZoneMemo.t = ZoneMemo.create 2048
+
+let zone_of_uncached (z : Memory_zone.t) : C.zone =
   match B.zone_to_core z with
-  | B.CZTop B.CBSTop -> C.ZTop (C.BSTop, Z.zero)
-  | B.CZTop (B.CBSFin ids) -> C.ZTop (C.BSFin ids, Z.zero)
+  | B.CZTop B.CBSTop -> z_top_hc
+  | B.CZTop (B.CBSFin ids) -> Zone_hc.intern (C.ZTop (C.BSFin ids, Z.zero))
+  | B.CZMap [] -> z_bottom_hc
   | B.CZMap entries ->
-    List.fold_left (fun acc (bid, br) ->
+    Zone_hc.intern (List.fold_left (fun acc (bid, br) ->
         let itvs = match br with
           | B.CBRTop -> C.IItvTop
           | B.CBRList rs -> C.itv_of_list (List.fold_left (fun l (lo, hi) -> C.insert_itv lo hi l) [] rs)
         in
-        C.z_join acc (C.ZMap [ (bid, itvs) ])) C.z_bottom entries
+        C.z_join acc (C.ZMap [ (bid, itvs) ])) C.z_bottom entries)
+
+let zone_of (z : Memory_zone.t) : C.zone =
+  match ZoneMemo.find_opt zone_memo z with
+  | Some cz -> cz
+  | None -> let cz = zone_of_uncached z in ZoneMemo.replace zone_memo z cz; cz
 
 let zone_of_vars vars =
-  C.api_eq_zone_of_vars (List.map (fun vi -> (G.zid_of_varinfo vi, zone_of (Locations.zone_of_varinfo vi))) vars)
+  Zone_hc.intern (C.api_eq_zone_of_vars
+      (List.map (fun vi -> (G.zid_of_varinfo vi, zone_of (Locations.zone_of_varinfo vi))) vars))
 
 (* Thin Eva_ast -> C.eq_cexp / C.eq_clval projection *)
 
@@ -154,7 +315,7 @@ and proj_const_exp e =
   match e.node with Eva_ast.Const c -> proj_const c | Eva_ast.CastE (t, a) -> C.ECCast (sty t, proj_const_exp a) | _ -> raise Untranslatable
 
 and proj_clval ~for_addr zlv (lv : Eva_ast.lval) : C.eq_clval =
-  let ty, vol, rz = if for_addr then C.TyPtr, false, C.z_bottom else sty lv.typ, Ast_types.C.is_volatile lv.typ, zlv lv in
+  let ty, vol, rz = if for_addr then C.TyPtr, false, z_bottom_hc else sty lv.typ, Ast_types.C.is_volatile lv.typ, zlv lv in
   match lv.node with
   | Eva_ast.Var vi, off ->
     let vol = if (not for_addr) && off = Eva_ast.NoOffset then vol || Ast_types.C.is_volatile vi.vtype else vol in
@@ -169,15 +330,23 @@ and proj_off zlv t = function
   | Eva_ast.Index (i, o') ->
     let elt = array_elt t in C.ECOffIndex (proj_cexp zlv i, bits_size elt, proj_off zlv elt o')
 
+let intern_encoded e (k, d) =
+  let k = intern_sym k in
+  remember k e;
+  Some (k, List.map (fun (dk, dz) -> (intern_sym dk, Zone_hc.intern dz)) d)
+
 let encode_exp zlv e =
-  try match C.api_eq_encode_cexp (proj_cexp zlv e) with Some (k, d) -> remember k e; Some (k, d) | None -> None
+  try Stdlib.Option.bind (C.api_eq_encode_cexp (proj_cexp zlv e)) (intern_encoded e)
   with Untranslatable | Cil.Not_representable | Top_location -> None
 
 let encode_lval zlv lv =
-  try match C.api_eq_encode_clval (proj_clval ~for_addr:false zlv lv) with Some (k, d) -> remember k (Eva_ast.Build.lval lv); Some (k, d) | None -> None
+  try Stdlib.Option.bind (C.api_eq_encode_clval (proj_clval ~for_addr:false zlv lv)) (intern_encoded (Eva_ast.Build.lval lv))
   with Untranslatable | Cil.Not_representable | Top_location -> None
 
 (* State & Eva Domain *)
+
+let empty_state : C.eq_domain_state = { C.api_eqd_empty with C.eds_modified = z_bottom_hc }
+let top_state : C.eq_domain_state = { C.api_eqd_top with C.eds_modified = z_top_hc }
 
 let call_init_state kf =
   let s = try Parameters.EqualityCallFunction.find kf with Not_found -> Parameters.EqualityCall.get () in
@@ -187,16 +356,15 @@ module Internal = struct
   include Datatype.Make_with_collections (struct
       include Datatype.Serializable_undefined
       type t = C.eq_domain_state
-      let name = "Verified_equality.State" and reprs = [ C.api_eqd_top ]
-      let compare = cmp_state and equal a b = cmp_state a b = 0
-      let hash = hash_state and pretty = pretty_state
+      let name = "Verified_equality.State" and reprs = [ top_state ]
+      let compare = cmp_state and equal = equal_state and hash = hash_state and pretty = pretty_state
     end)
   type state = t
-  let name = "verified-equality" and top = C.api_eqd_top
-  let is_included a b = (fast_path && a == b) || C.api_eqd_is_included a b
-  let join a b = if fast_path && a == b then a else C.api_eqd_join a b
-  let widen _kf _stmt a b = C.api_eqd_widen a b
-  let narrow a b = `Value (C.api_eqd_narrow a b)
+  let name = "verified-equality" and top = top_state
+  let is_included a b = a == b || C.api_eqd_is_included_hc hooks a b
+  let join a b = if a == b then a else C.api_eqd_join_hc hooks a b
+  let widen _kf _stmt a b = if a == b then a else C.api_eqd_widen_hc hooks a b
+  let narrow a b = `Value (if a == b then a else C.api_eqd_narrow_hc hooks a b)
 end
 module Store = Domain_builder.Complete (Internal)
 
@@ -205,7 +373,7 @@ module Make (Context : Domain.Context) (Value : Domain.Value with type context =
   include Store
   let get_cvalue = Value.get Main_values.CVal.key
   type context = Context.t and value = Value.t and location = Precise_locs.precise_location and origin
-  let build_context _ = `Value Context.top and no_zone _ = C.z_bottom
+  let build_context _ = `Value Context.top and no_zone _ = z_bottom_hc
   let find_loc valuation lv = match valuation.Abstract_domain.find_loc lv with `Top -> raise Top_location | `Value r -> r.Eval.loc
   let lval_zone valuation (lv : Eva_ast.lval) =
     match lv.node with
@@ -222,13 +390,16 @@ module Make (Context : Domain.Context) (Value : Domain.Value with type context =
       let v = List.fold_left (fun acc e -> Lattice_bounds.Bottom.narrow Value.narrow acc (fst (oracle e))) (`Value Value.top) exps in
       Lattice_bounds.Bottom.map (fun v -> imprecise_origin v, None) v, Alarmset.all
   let extract_expr ~oracle _ctx state expr =
-    Stdlib.Option.fold ~none:(`Value (Value.top, None), Alarmset.all) ~some:(fun (k, _) -> coop_eval oracle state k) (encode_exp no_zone (Eva_ast.const_fold expr))
+    if C.api_eqs_is_empty state.C.eds_eqs then `Value (Value.top, None), Alarmset.all
+    else Stdlib.Option.fold ~none:(`Value (Value.top, None), Alarmset.all) ~some:(fun (k, _) -> coop_eval oracle state k) (encode_exp no_zone (Eva_ast.const_fold expr))
   let extract_lval ~oracle _ctx state lval _loc =
-    Stdlib.Option.fold ~none:(`Value (Value.top, None), Alarmset.all) ~some:(fun (k, _) -> coop_eval oracle state k) (encode_lval no_zone lval)
+    if C.api_eqs_is_empty state.C.eds_eqs then `Value (Value.top, None), Alarmset.all
+    else Stdlib.Option.fold ~none:(`Value (Value.top, None), Alarmset.all) ~some:(fun (k, _) -> coop_eval oracle state k) (encode_lval no_zone lval)
   let reduce_further state expr value =
-    match encode_exp no_zone expr with None -> []
+    if C.api_eqs_is_empty state.C.eds_eqs then []
+    else match encode_exp no_zone expr with None -> []
     | Some (key, _) -> List.filter_map (fun k -> match eva_exp_of k with Some e when not (Eva_ast.Exp.equal e expr) -> Some (e, value) | _ -> None) (C.api_eqd_find_equivalents key state)
-  let kill kt z state = C.api_eqd_kill_zone kt (zone_of z) state
+  let kill kt z state = C.api_eqd_prune_empty_deps (C.api_eqd_kill_zone_hc hooks kt (zone_of z) state)
   let find_val valuation e = match valuation.Abstract_domain.find e with `Top -> Value.top | `Value r -> Lattice_bounds.Bottom.non_bottom r.Eval.value.Eval.v
   let cvalue_facts = match get_cvalue with
     | None -> fun _ _ _ -> false, false
@@ -245,7 +416,7 @@ module Make (Context : Domain.Context) (Value : Domain.Value with type context =
   let assign ~pos:_ (lv : _ Eval.left_value) rhs value valuation state =
     let left_loc = Precise_locs.imprecise_location lv.Eval.lloc in
     let wz = zone_of (Locations.enumerate_valid_bits Locations.Write left_loc) in
-    let killed () = `Value (C.api_eqd_kill_zone C.KModified wz state) in
+    let killed () = `Value (C.api_eqd_prune_empty_deps (C.api_eqd_kill_zone_hc hooks C.KModified wz state)) in
     let lval = lv.Eval.lval in
     if not (Ast_types.C.is_scalar lval.typ) || indeterminate_copy value
        || valuation.Abstract_domain.is_volatile (`Lval lval) || valuation.Abstract_domain.is_volatile (`Expr rhs)
@@ -254,7 +425,8 @@ module Make (Context : Domain.Context) (Value : Domain.Value with type context =
     else
       let zlv = lval_zone valuation in
       match encode_lval zlv lval, encode_exp zlv (Eva_ast.const_fold rhs) with
-      | Some (lk, ld), Some (rk, rd) -> `Value (C.api_eqd_assign lk rk wz (C.api_eq_register_deps (ld @ rd) state))
+      | Some (lk, ld), Some (rk, rd) ->
+        `Value (C.api_eqd_prune_empty_deps (C.api_eqd_assign_hc hooks lk rk wz (C.api_eq_register_deps_hc hooks (ld @ rd) state)))
       | _ -> killed ()
 
   let formals_of valuation (call : (_, _) Eval.call) state =
@@ -264,7 +436,7 @@ module Make (Context : Domain.Context) (Value : Domain.Value with type context =
           if is_singleton (Eval.value_assigned a.Eval.avalue) || valuation.Abstract_domain.is_volatile (`Expr a.Eval.concrete) then ps, st
           else match encode_lval zlv (Eva_ast.Build.var a.Eval.formal), encode_exp zlv (Eva_ast.const_fold a.Eval.concrete) with
             | Some (fk, fd), Some (ak, ad) ->
-              (((fk, ak), zone_of (Locations.zone_of_varinfo a.Eval.formal)) :: ps), C.api_eq_register_deps (fd @ ad) st
+              (((fk, ak), zone_of (Locations.zone_of_varinfo a.Eval.formal)) :: ps), C.api_eq_register_deps_hc hooks (fd @ ad) st
             | _ -> ps, st) ([], state) call.Eval.arguments
     in List.rev ps, st
 
@@ -280,7 +452,8 @@ module Make (Context : Domain.Context) (Value : Domain.Value with type context =
       else
         let zlv = lval_zone valuation in
         (match encode_exp zlv (Eva_ast.const_fold e1), encode_exp zlv (Eva_ast.const_fold e2) with
-         | Some (k1, d1), Some (k2, d2) -> `Value (C.api_eqd_assume_eq k1 k2 no_zero_conflict (C.api_eq_register_deps (d1 @ d2) state))
+         | Some (k1, d1), Some (k2, d2) ->
+           `Value (C.api_eqd_assume_eq_hc hooks k1 k2 no_zero_conflict (C.api_eq_register_deps_hc hooks (d1 @ d2) state))
          | _ -> `Value state)
     | _ -> `Value state
 
@@ -289,24 +462,39 @@ module Make (Context : Domain.Context) (Value : Domain.Value with type context =
   let start_call ~pos:_ (call : (_, _) Eval.call) recursion valuation state =
     let mode = call_init_state call.Eval.kf in
     match recursion with
-    | Some r -> `Value (C.api_eqd_start_recursive_call mode (subst_of r) (G.zids_of_hptset r.Eval.base_withdrawal) state)
+    | Some r ->
+      `Value (C.api_eqd_prune_empty_deps
+          (C.api_eqd_start_recursive_call_hc hooks mode (subst_of r) (G.zids_of_hptset r.Eval.base_withdrawal) state))
     | None ->
-      let formals, st = match mode with C.CallISEmpty -> [], state | _ -> formals_of valuation call state in
-      `Value (C.api_eqd_start_call mode formals st)
+      match mode with
+      | C.CallISEmpty -> `Value empty_state
+      | C.CallISFormals ->
+        let formals, st = formals_of valuation call empty_state in
+        `Value (C.api_eqd_prune_empty_deps (C.api_eqd_start_call_hc hooks C.CallISFormals formals st))
+      | C.CallISCaller ->
+        let formals, st = formals_of valuation call state in
+        `Value (C.api_eqd_prune_empty_deps (C.api_eqd_start_call_hc hooks C.CallISCaller formals st))
 
   let finalize_call ~pos:_ (call : (_, _) Eval.call) recursion ~pre ~post =
     let mode = call_init_state call.Eval.kf in
     match recursion with
-    | None -> `Value (C.api_eqd_finalize_call mode pre post)
-    | Some r -> `Value (C.api_eqd_finalize_recursive_call mode (subst_of r) (G.zids_of_hptset r.Eval.base_withdrawal) pre post)
+    | None -> `Value (C.api_eqd_prune_empty_deps (C.api_eqd_finalize_call_hc hooks mode pre post))
+    | Some r ->
+      `Value (C.api_eqd_prune_empty_deps
+          (C.api_eqd_finalize_recursive_call_hc hooks mode (subst_of r) (G.zids_of_hptset r.Eval.base_withdrawal) pre post))
 
   let show_expr _valuation state fmt expr =
-    Stdlib.Option.iter (fun (k, _) -> Stdlib.Option.iter (pretty_class fmt) (C.api_eqs_find k state.C.eds_eqs)) (encode_exp no_zone expr)
+    if not (C.api_eqs_is_empty state.C.eds_eqs) then
+      Stdlib.Option.iter (fun (k, _) -> Stdlib.Option.iter (pretty_class fmt) (C.api_eqs_find k state.C.eds_eqs)) (encode_exp no_zone expr)
 
   let logic_assign _assigns loc state = kill C.KModified (B.write_zone_of_ploc loc) state
-  let enter_scope _kind vars state = C.api_eqd_enter_scope (zone_of_vars vars) state
-  let leave_scope _kf vars state = C.api_eqd_leave_scope (zone_of_vars vars) state
-  let empty () = C.api_eqd_empty
+  let enter_scope _kind vars state =
+    if C.api_eqs_is_empty state.C.eds_eqs then state
+    else C.api_eqd_prune_empty_deps (C.api_eqd_enter_scope_hc hooks (zone_of_vars vars) state)
+  let leave_scope _kf vars state =
+    if C.api_eqs_is_empty state.C.eds_eqs then state
+    else C.api_eqd_prune_empty_deps (C.api_eqd_leave_scope_hc hooks (zone_of_vars vars) state)
+  let empty () = empty_state
   let initialize_variable _ _ ~initialized:_ _ state = state
   let initialize_variable_using_type _ _ state = state
   let relate _bases state = match C.api_eqd_relate state with C.BSFin [] -> Base.SetLattice.empty | _ -> Base.SetLattice.top

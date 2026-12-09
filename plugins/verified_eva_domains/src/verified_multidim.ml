@@ -23,9 +23,170 @@ module Parameters = Eva__Parameters
 module Abstractions = Eva__Abstractions
 module Evaluation = Eva__Evaluation
 
-let fast_path = Sys.getenv_opt "DROPIN_FAST_PATH" = Some "1"
-
 open Bottom.Operators
+
+(* ------------------------------------------------------------------------ *)
+(* Local weak hash-consing over Multidim_glue_rocq ptree / pset / mem       *)
+(* ------------------------------------------------------------------------ *)
+
+let mix h x = (h * 65599) lxor x
+
+module Ps_hc = struct
+  let root_hash = function
+    | C.Empty -> 0x13579bdf
+    | C.Leaf (k, ()) -> mix 1 (Z.hash k)
+    | C.Branch (p, b, _, _) -> mix (mix 2 (Z.hash p)) (Z.hash b)
+
+  let node_hash = function
+    | C.Empty -> 0x13579bdf
+    | C.Leaf (k, ()) -> mix 1 (Z.hash k)
+    | C.Branch (p, b, l, r) ->
+      mix (mix (mix (mix 2 (Z.hash p)) (Z.hash b)) (root_hash l)) (root_hash r)
+
+  module Weak_node = Weak.Make (struct
+    type t = C.pset
+
+    let equal a b =
+      if a == b then true
+      else
+        match a, b with
+        | C.Empty, C.Empty -> true
+        | C.Leaf (k1, ()), C.Leaf (k2, ()) -> Z.equal k1 k2
+        | C.Branch (p1, b1, l1, r1), C.Branch (p2, b2, l2, r2) ->
+          l1 == l2 && r1 == r2 && Z.equal p1 p2 && Z.equal b1 b2
+        | _, _ -> false
+
+    let hash = node_hash
+  end)
+
+  module Tag_map = Ephemeron.K1.Make (struct
+    type t = C.pset
+    let equal a b = a == b
+    let hash = node_hash
+  end)
+
+  let table = Weak_node.create 1024
+  let tags : int Tag_map.t = Tag_map.create 1024
+  let next_tag = ref 1
+
+  let intern (node : C.pset) : C.pset =
+    match node with
+    | C.Empty -> C.Empty
+    | _ -> Weak_node.merge table node
+
+  let tag_of (node : C.pset) : int =
+    match node with
+    | C.Empty -> 0
+    | _ ->
+      (match Tag_map.find_opt tags node with
+       | Some id -> id
+       | None ->
+         let id = !next_tag in
+         incr next_tag;
+         Tag_map.replace tags node id;
+         id)
+end
+
+module Mem_hc = struct
+  module Weak_mem = Weak.Make (struct
+    type t = C.mem
+    let equal a b = a == b || a = b
+    let hash = Hashtbl.hash
+  end)
+
+  let table = Weak_mem.create 2048
+
+  let intern (m : C.mem) : C.mem = Weak_mem.merge table m
+end
+
+module Entry_hc = struct
+  let entry_hash ((m, r) : C.cm_entry) : int =
+    mix (Hashtbl.hash m) (Ps_hc.root_hash r)
+
+  module Weak_entry = Weak.Make (struct
+    type t = C.cm_entry
+    let equal a b = a == b || (fst a == fst b && snd a == snd b)
+    let hash = entry_hash
+  end)
+
+  let table = Weak_entry.create 2048
+
+  let intern (e : C.cm_entry) : C.cm_entry = Weak_entry.merge table e
+end
+
+module Map_hc = struct
+  let root_hash = function
+    | C.Empty -> 0x13579bdf
+    | C.Leaf (k, e) -> mix (mix 1 (Z.hash k)) (Entry_hc.entry_hash e)
+    | C.Branch (p, b, _, _) -> mix (mix 2 (Z.hash p)) (Z.hash b)
+
+  let node_hash = function
+    | C.Empty -> 0x13579bdf
+    | C.Leaf (k, e) -> mix (mix 1 (Z.hash k)) (Entry_hc.entry_hash e)
+    | C.Branch (p, b, l, r) ->
+      mix (mix (mix (mix 2 (Z.hash p)) (Z.hash b)) (root_hash l)) (root_hash r)
+
+  module Weak_node = Weak.Make (struct
+    type t = C.cm_entry C.ptree
+
+    let equal a b =
+      if a == b then true
+      else
+        match a, b with
+        | C.Empty, C.Empty -> true
+        | C.Leaf (k1, e1), C.Leaf (k2, e2) -> e1 == e2 && Z.equal k1 k2
+        | C.Branch (p1, b1, l1, r1), C.Branch (p2, b2, l2, r2) ->
+          l1 == l2 && r1 == r2 && Z.equal p1 p2 && Z.equal b1 b2
+        | _, _ -> false
+
+    let hash = node_hash
+  end)
+
+  module Tag_map = Ephemeron.K1.Make (struct
+    type t = C.cm_entry C.ptree
+    let equal a b = a == b
+    let hash = node_hash
+  end)
+
+  let table = Weak_node.create 2048
+  let tags : int Tag_map.t = Tag_map.create 2048
+  let next_tag = ref 1
+
+  let intern (node : C.cm_entry C.ptree) : C.cm_entry C.ptree =
+    match node with
+    | C.Empty -> C.Empty
+    | _ -> Weak_node.merge table node
+
+  let tag_of (node : C.cm_entry C.ptree) : int =
+    match node with
+    | C.Empty -> 0
+    | _ ->
+      (match Tag_map.find_opt tags node with
+       | Some id -> id
+       | None ->
+         let id = !next_tag in
+         incr next_tag;
+         Tag_map.replace tags node id;
+         id)
+end
+
+(* Parametric verified fast_eq = (==) and canonical weak hash-consing hooks. *)
+let hc : C.cm_hc =
+  C.api_glue_mk_cm_hc
+    Map_hc.intern ( == )
+    Ps_hc.intern ( == )
+    Mem_hc.intern ( == )
+    Entry_hc.intern ( == )
+
+let opt_ps_phys_eq (a : C.pset option) (b : C.pset option) : bool =
+  match a, b with
+  | None, None -> true
+  | Some x, Some y -> x == y
+  | _, _ -> false
+
+let opt_ps_tag : C.pset option -> int = function
+  | None -> -1
+  | Some s -> Ps_hc.tag_of s
 
 (* ------------------------------------------------------------------------ *)
 (* Bijective interning: Base.t, compinfo, fieldinfo -> Z.t                  *)
@@ -72,6 +233,8 @@ let fid (fi : Cil_types.fieldinfo) : Z.t =
 
 let comp_env_tbl : (int, C.comp_info) Hashtbl.t = Hashtbl.create 64
 let comp_keys_tbl : (int, C.field_id list) Hashtbl.t = Hashtbl.create 64
+let comp_env_cache : C.comp_env option ref = ref None
+let bid_mtyp_tbl : (int, C.mtyp) Hashtbl.t = Hashtbl.create 257
 
 (* ------------------------------------------------------------------------ *)
 (* C types -> C.mtyp and comp_env registration                              *)
@@ -141,11 +304,17 @@ and register_comp (ci : Cil_types.compinfo) : unit =
     in
     Hashtbl.replace comp_env_tbl ckey
       { C.cmp_id = Z.of_int ckey; cmp_struct = ci.Cil_types.cstruct; cmp_fields = cfields };
-    Hashtbl.replace comp_keys_tbl ckey (List.rev !key_ids)
+    Hashtbl.replace comp_keys_tbl ckey (List.rev !key_ids);
+    comp_env_cache := None
   end
 
 let current_comp_env () : C.comp_env =
-  Hashtbl.fold (fun _ ci acc -> ci :: acc) comp_env_tbl []
+  match !comp_env_cache with
+  | Some env -> env
+  | None ->
+    let env = Hashtbl.fold (fun _ ci acc -> ci :: acc) comp_env_tbl [] in
+    comp_env_cache := Some env;
+    env
 
 let current_cfg () : C.cfg =
   let disj = Parameters.MultidimDisjunctiveInvariants.get () in
@@ -158,9 +327,18 @@ let current_cfg () : C.cfg =
   C.api_mk_cfg disj limit keys
 
 let base_typ_fn (z : C.base_id0) : C.mtyp option =
-  match base_of_bid z with
-  | Some (Base.Var (vi, _)) -> Some (mtyp_of_typ vi.Cil_types.vtype)
-  | _ -> None
+  if Z.fits_int z then
+    let i = Z.to_int z in
+    match Hashtbl.find_opt bid_mtyp_tbl i with
+    | Some _ as res -> res
+    | None ->
+      (match base_of_bid z with
+       | Some (Base.Var (vi, _)) ->
+         let mt = mtyp_of_typ vi.Cil_types.vtype in
+         Hashtbl.replace bid_mtyp_tbl i mt;
+         Some mt
+       | _ -> None)
+  else None
 
 let is_weak_base (z : C.base_id0) : bool =
   match base_of_bid z with
@@ -468,19 +646,28 @@ let cloc_of_precise_loc (_o : C.oracle) (ploc : Precise_locs.precise_location) :
     if entries = [] then None else Some entries
 
 (* ------------------------------------------------------------------------ *)
-(* Deterministic Datatype helpers for C.cm_state                            *)
+(* O(1) hash-consed Datatype helpers for C.cm_state                         *)
 (* ------------------------------------------------------------------------ *)
 
+let equal_state (a : C.cm_state) (b : C.cm_state) : bool =
+  a == b
+  || (a.C.cm_map == b.C.cm_map
+      && opt_ps_phys_eq a.C.cm_tracked b.C.cm_tracked)
+
 let compare_state (a : C.cm_state) (b : C.cm_state) : int =
-  Stdlib.compare a b
+  if equal_state a b then 0
+  else
+    let c = Int.compare (Map_hc.tag_of a.C.cm_map) (Map_hc.tag_of b.C.cm_map) in
+    if c <> 0 then c
+    else Int.compare (opt_ps_tag a.C.cm_tracked) (opt_ps_tag b.C.cm_tracked)
 
 let hash_state (s : C.cm_state) : int =
-  Hashtbl.hash s
+  mix (Map_hc.tag_of s.C.cm_map) (opt_ps_tag s.C.cm_tracked)
 
 let pretty_state fmt (s : C.cm_state) : unit =
-  if s.C.cm_map = [] then Format.pp_print_string fmt "TOP"
+  if C.api_glue_cm_is_empty s then Format.pp_print_string fmt "TOP"
   else
-    Format.fprintf fmt "@[<v>{%d bases}@]" (List.length s.C.cm_map)
+    Format.fprintf fmt "@[<v>{%d bases}@]" (C.api_glue_cm_cardinal s)
 
 module State_Datatype = Datatype.Make_with_collections (struct
   type t = C.cm_state
@@ -489,7 +676,7 @@ module State_Datatype = Datatype.Make_with_collections (struct
   let structural_descr = Structural_descr.t_abstract
   let reprs = [ C.api_glue_cm_top ]
   let compare = compare_state
-  let equal a b = compare_state a b = 0
+  let equal = equal_state
   let hash = hash_state
   let copy = Datatype.identity
   let pretty = pretty_state
@@ -512,14 +699,14 @@ module Lattice = struct
   let top = C.api_glue_cm_top
 
   let is_included a b =
-    if fast_path && a == b then true else C.api_glue_cm_is_included a b
+    if equal_state a b then true else C.api_glue_cm_is_included_hc hc a b
 
   let join a b =
-    if fast_path && a == b then a
-    else C.api_glue_cm_join (current_cfg ()) (mk_bioracle a b) a b
+    if equal_state a b then a
+    else C.api_glue_cm_join_hc hc (current_cfg ()) (mk_bioracle a b) a b
 
   let widen kf stmt a b =
-    if fast_path && a == b then a
+    if equal_state a b then a
     else
       let _prio, hint = Eva__Widen.getWidenHints kf stmt in
       let hints_fn z =
@@ -529,11 +716,11 @@ module Lattice = struct
           Z.Set.elements (fst h)
         | None -> []
       in
-      C.api_glue_cm_widen (current_cfg ()) (mk_bioracle a b) hints_fn a b
+      C.api_glue_cm_widen_hc hc (current_cfg ()) (mk_bioracle a b) hints_fn a b
 
   let narrow a b =
-    if fast_path && a == b then `Value a
-    else `Value (C.api_glue_cm_narrow a b)
+    if equal_state a b then `Value a
+    else `Value (C.api_glue_cm_narrow_hc hc a b)
 end
 
 module Domain :
@@ -607,7 +794,7 @@ module Domain :
           | None ->
             if record.Eval.value.Eval.escaping then Some C.mv_uninit else None
         in
-        (match C.api_glue_dom_assume (current_cfg ()) is_weak_base o cl_opt reduce st with
+        (match C.api_glue_dom_assume_hc hc (current_cfg ()) is_weak_base o cl_opt reduce st with
          | Some st' -> `Value st'
          | None -> `Bottom)
       | _ -> `Value st
@@ -636,7 +823,7 @@ module Domain :
       let dst_cl = cloc_of_eva_lval eval_exp o lv.Eval.lval in
       let src_be = Some (bexp_of_exp src) in
       let av = assigned_to_core eval_exp o assigned_value in
-      C.api_glue_dom_assign (current_cfg ()) is_weak_base base_typ_fn o dst_cl src_be av st
+      C.api_glue_dom_assign_hc hc (current_cfg ()) is_weak_base base_typ_fn o dst_cl src_be av st
 
   let start_call ~pos:_ call recursion valuation state =
     if recursion <> None then
@@ -655,7 +842,7 @@ module Domain :
              (((f_id, f_ty), c_be), av))
           call.Eval.arguments
       in
-      `Value (C.api_glue_dom_start_call (current_cfg ()) is_weak_base base_typ_fn o args state)
+      `Value (C.api_glue_dom_start_call_hc hc (current_cfg ()) is_weak_base base_typ_fn o args state)
 
   let finalize_call ~pos:_ _call recursion ~pre:_ ~post =
     if recursion <> None then `Value C.api_glue_cm_top
@@ -666,12 +853,12 @@ module Domain :
   let enter_scope _kind vars state =
     let o = mk_mem_oracle state in
     let vs = List.map (fun vi -> vid vi, mtyp_of_typ vi.Cil_types.vtype) vars in
-    C.api_glue_dom_enter_scope (current_cfg ()) is_weak_base o vs state
+    C.api_glue_dom_enter_scope_hc hc (current_cfg ()) is_weak_base o vs state
 
   let leave_scope _kf vars state =
     let o = mk_mem_oracle state in
     let vs = List.map vid vars in
-    C.api_glue_dom_leave_scope (current_cfg ()) o vs state
+    C.api_glue_dom_leave_scope_hc hc (current_cfg ()) o vs state
 
   let logic_assign assign location state =
     let o = mk_mem_oracle state in
@@ -684,7 +871,7 @@ module Domain :
       | Some (Eval.Assigns (_, _ :: _), _) -> C.bit_top
       | Some (Eval.Assigns (_, []), _) -> C.BAny (C.BasesSet [], C.SurelyInit)
     in
-    C.api_glue_dom_assign (current_cfg ()) is_weak_base base_typ_fn o dst None (C.DErase b) state
+    C.api_glue_dom_assign_hc hc (current_cfg ()) is_weak_base base_typ_fn o dst None (C.DErase b) state
 
   let interpret_acsl_extension extension _env state =
     match extension.Cil_types.ext_name with
@@ -699,12 +886,12 @@ module Domain :
       in
       let dst = cloc_of_eva_lval eval_exp o lval in
       let bexps = List.map bexp_of_exp bounds_eva in
-      C.api_glue_dom_array_partition (current_cfg ()) o dst bexps state
+      C.api_glue_dom_array_partition_hc hc (current_cfg ()) o dst bexps state
     | "eva_domain_scope" ->
       let domain, vars = Eva_annotations.read_domain_scope extension in
       if domain = "verified-multidim" || domain = "multidim" then
         let bs = List.map vid vars in
-        C.api_glue_dom_eva_domain_scope bs state
+        C.api_glue_dom_eva_domain_scope_hc hc bs state
       else state
     | _ -> state
 
@@ -717,26 +904,44 @@ module Domain :
       | Abstract_domain.Top -> C.bit_top
       | Abstract_domain.Zero -> C.BZero C.SurelyInit
     in
-    C.api_glue_dom_assign (current_cfg ()) is_weak_base base_typ_fn o dst None (C.DErase b) state
+    C.api_glue_dom_assign_hc hc (current_cfg ()) is_weak_base base_typ_fn o dst None (C.DErase b) state
 
   let initialize_variable_using_type _kind vi state =
     let o = mk_mem_oracle state in
     let dst = Some (C.api_glue_cloc_of_var (vid vi) (mtyp_of_typ vi.Cil_types.vtype)) in
-    C.api_glue_dom_assign (current_cfg ()) is_weak_base base_typ_fn o dst None (C.DErase C.bit_top) state
+    C.api_glue_dom_assign_hc hc (current_cfg ()) is_weak_base base_typ_fn o dst None (C.DErase C.bit_top) state
 
   let relate _bases _state = Base.SetLattice.empty
 
+  module Base_hptset_cache = Ephemeron.K1.Make (struct
+    type t = Base.Hptset.t
+    let equal a b = a == b
+    let hash = Base.Hptset.hash
+  end)
+
+  let base_hptset_cache : C.pset Base_hptset_cache.t = Base_hptset_cache.create 256
+
+  let pset_of_base_hptset (bases : Base.Hptset.t) : C.pset =
+    match Base_hptset_cache.find_opt base_hptset_cache bases with
+    | Some ps -> ps
+    | None ->
+      let ps =
+        Base.Hptset.fold
+          (fun b acc -> C.api_glue_ps_add_hc Ps_hc.intern (bid b) acc)
+          bases C.api_glue_ps_empty
+      in
+      Base_hptset_cache.replace base_hptset_cache bases ps;
+      ps
+
   let filter bases state =
-    let keep = Base.Hptset.fold (fun b acc -> bid b :: acc) bases [] in
-    let keep_set z = List.exists (Z.equal z) keep in
-    { C.cm_map = List.filter (fun (k, _) -> keep_set k) state.C.cm_map;
-      cm_tracked = state.C.cm_tracked }
+    let keep = pset_of_base_hptset bases in
+    C.api_glue_cm_filter_ps_hc hc keep state
 
   let project = filter
 
   let overwrite bases ~on ~by =
-    let mods = Base.Hptset.fold (fun b acc -> bid b :: acc) bases [] in
-    C.api_glue_dom_memexec_reuse (current_cfg ()) mods on by
+    let mods = pset_of_base_hptset bases in
+    C.api_glue_cm_overwrite_ps_hc hc (current_cfg ()) mods on by
 
   let reuse bases ~current_input ~previous_output =
     overwrite bases ~on:current_input ~by:previous_output
@@ -766,22 +971,24 @@ let () =
       let join a b =
         let r = join (set Domain.key C.api_glue_cm_top a)
             (set Domain.key C.api_glue_cm_top b) in
-        let eval_side side_state =
-          let vref = ref Eval_mod.Valuation.empty in
-          fun exp ->
-            let v, _alarms = Eval_mod.evaluate ~valuation:!vref side_state exp in
-            match v with
-            | `Bottom -> Cvalue.V.top
-            | `Value (valuation, vl) ->
-              vref := valuation;
-              get_cval vl
-        in
         let sa = get_state a and sb = get_state b in
-        let oa = mk_exp_oracle_from_fn (eval_side a) sa in
-        let ob = mk_exp_oracle_from_fn (eval_side b) sb in
-        let bio = function C.SLeft -> oa | C.SRight -> ob in
-        let joined = C.api_glue_cm_join (current_cfg ()) bio sa sb in
-        set Domain.key joined r
+        if equal_state sa sb then set Domain.key sa r
+        else
+          let eval_side side_state =
+            let vref = ref Eval_mod.Valuation.empty in
+            fun exp ->
+              let v, _alarms = Eval_mod.evaluate ~valuation:!vref side_state exp in
+              match v with
+              | `Bottom -> Cvalue.V.top
+              | `Value (valuation, vl) ->
+                vref := valuation;
+                get_cval vl
+          in
+          let oa = mk_exp_oracle_from_fn (eval_side a) sa in
+          let ob = mk_exp_oracle_from_fn (eval_side b) sb in
+          let bio = function C.SLeft -> oa | C.SRight -> ob in
+          let joined = C.api_glue_cm_join_hc hc (current_cfg ()) bio sa sb in
+          set Domain.key joined r
     end in
     (module struct
       module Ctx = Abstract.Ctx

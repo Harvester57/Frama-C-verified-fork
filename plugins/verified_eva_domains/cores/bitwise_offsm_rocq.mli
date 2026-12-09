@@ -32,6 +32,8 @@ module Pos :
 
 module Coq_Pos :
  sig
+  val pred_N : Zarith_shim.z -> Zarith_shim.z
+
   type mask = Pos.mask =
   | IsNul
   | IsPos of Zarith_shim.z
@@ -50,10 +52,17 @@ module Coq_Pos :
   val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
 
   val shiftl : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+  val testbit : Zarith_shim.z -> Zarith_shim.z -> bool
  end
 
 module N :
  sig
+ end
+
+module Coq_N :
+ sig
+  val testbit : Zarith_shim.z -> Zarith_shim.z -> bool
  end
 
 val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
@@ -91,6 +100,126 @@ module Coq_Z :
 
   val of_nat : int -> Zarith_shim.z
  end
+
+val encode_key : Zarith_shim.z -> Zarith_shim.z
+
+val mask_prefix : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val match_prefix : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val branch_bit : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+type 'v ptree =
+| Empty
+| Leaf of Zarith_shim.z * 'v
+| Branch of Zarith_shim.z * Zarith_shim.z * 'v ptree * 'v ptree
+
+val pt_find_aux : Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree -> 'a1 option
+
+val pt_find : Zarith_shim.z -> 'a1 ptree -> 'a1 option
+
+val pt_empty : 'a1 ptree
+
+val mk_branch_hc :
+  ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree ->
+  'a1 ptree -> 'a1 ptree
+
+val join_ne_hc :
+  ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> Zarith_shim.z ->
+  'a1 ptree -> 'a1 ptree
+
+val join_opt_hc :
+  ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> Zarith_shim.z ->
+  'a1 ptree -> 'a1 ptree
+
+val pt_add_aux :
+  ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 -> 'a1
+  ptree -> 'a1 ptree
+
+val pt_add_hc :
+  ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 -> 'a1 ptree -> 'a1 ptree
+
+val pt_add : Zarith_shim.z -> 'a1 -> 'a1 ptree -> 'a1 ptree
+
+val pt_remove_aux :
+  ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree ->
+  'a1 ptree
+
+val pt_remove_hc :
+  ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> 'a1 ptree
+
+val pt_replace_aux :
+  ('a1 ptree -> 'a1 ptree) -> ('a1 option -> 'a1 option) -> Zarith_shim.z ->
+  Zarith_shim.z -> 'a1 ptree -> 'a1 ptree
+
+val pt_replace_hc :
+  ('a1 ptree -> 'a1 ptree) -> ('a1 option -> 'a1 option) -> Zarith_shim.z ->
+  'a1 ptree -> 'a1 ptree
+
+val pt_filter_map_hc :
+  ('a2 ptree -> 'a2 ptree) -> (Zarith_shim.z -> 'a1 -> 'a2 option) -> 'a1
+  ptree -> 'a2 ptree
+
+val pt_filter_hc :
+  ('a1 ptree -> 'a1 ptree) -> (Zarith_shim.z -> 'a1 -> bool) -> 'a1 ptree ->
+  'a1 ptree
+
+val pt_to_list_acc :
+  'a1 ptree -> (Zarith_shim.z * 'a1) list -> (Zarith_shim.z * 'a1) list
+
+val pt_to_list : 'a1 ptree -> (Zarith_shim.z * 'a1) list
+
+val pt_generic_merge_hc :
+  ('a3 ptree -> 'a3 ptree) -> ('a1 ptree -> 'a2 ptree -> 'a3 ptree option) ->
+  ('a1 ptree -> 'a3 ptree) -> ('a2 ptree -> 'a3 ptree) -> (Zarith_shim.z ->
+  'a1 -> 'a2 -> 'a3 option) -> 'a1 ptree -> 'a2 ptree -> 'a3 ptree
+
+type 'v homo_empty_action =
+| HEA_Neutral
+| HEA_Absorbing
+| HEA_Traversing of (Zarith_shim.z -> 'v -> 'v option)
+
+val apply_hea_hc :
+  ('a1 ptree -> 'a1 ptree) -> 'a1 homo_empty_action -> 'a1 ptree -> 'a1 ptree
+
+val pt_merge_hc :
+  ('a1 ptree -> 'a1 ptree) -> ('a1 ptree -> 'a1 ptree -> bool) -> bool ->
+  (Zarith_shim.z -> 'a1 -> 'a1 -> 'a1 option) -> 'a1 homo_empty_action -> 'a1
+  homo_empty_action -> 'a1 ptree -> 'a1 ptree -> 'a1 ptree
+
+val pt_inter_with_shape_hc :
+  ('a2 ptree -> 'a2 ptree) -> 'a1 ptree -> 'a2 ptree -> 'a2 ptree
+
+val pt_diff_with_shape_hc :
+  ('a2 ptree -> 'a2 ptree) -> 'a1 ptree -> 'a2 ptree -> 'a2 ptree
+
+type pred_mode =
+| Pred_Universal
+| Pred_Existential
+
+type fast_decision =
+| FD_True
+| FD_False
+| FD_Unknown
+
+val combine_mode : pred_mode -> bool -> bool -> bool
+
+val pt_binary_predicate :
+  pred_mode -> ('a1 ptree -> 'a2 ptree -> fast_decision) -> (Zarith_shim.z ->
+  'a1 -> 'a2 -> bool) -> ('a1 ptree -> bool) -> ('a2 ptree -> bool) -> 'a1
+  ptree -> 'a2 ptree -> bool
+
+type pset = unit ptree
+
+val ps_empty : pset
+
+val ps_add_hc : (pset -> pset) -> Zarith_shim.z -> pset -> pset
+
+val ps_add : Zarith_shim.z -> pset -> pset
+
+val ps_of_list_hc : (pset -> pset) -> Zarith_shim.z list -> pset
+
+val ps_of_list : Zarith_shim.z list -> pset
 
 type 'a or_bottom =
 | Bottom
@@ -420,30 +549,6 @@ type origin0 = origin
 
 type base_set0 = base_set
 
-val am_find : Zarith_shim.z -> (Zarith_shim.z * 'a1) list -> 'a1 option
-
-val am_filter_map :
-  (Zarith_shim.z -> 'a1 -> 'a2 option) -> (Zarith_shim.z * 'a1) list ->
-  (Zarith_shim.z * 'a2) list
-
-val am_filter :
-  (Zarith_shim.z -> 'a1 -> bool) -> (Zarith_shim.z * 'a1) list ->
-  (Zarith_shim.z * 'a1) list
-
-val opt_cons :
-  Zarith_shim.z -> 'a1 option -> (Zarith_shim.z * 'a1) list ->
-  (Zarith_shim.z * 'a1) list
-
-val am_merge :
-  (Zarith_shim.z -> 'a1 -> 'a2 -> 'a3 option) -> (Zarith_shim.z -> 'a1 -> 'a3
-  option) -> (Zarith_shim.z -> 'a2 -> 'a3 option) -> (Zarith_shim.z * 'a1)
-  list -> (Zarith_shim.z * 'a2) list -> (Zarith_shim.z * 'a3) list
-
-val am_forall2 :
-  (Zarith_shim.z -> 'a1 -> 'a2 -> bool) -> (Zarith_shim.z -> 'a1 -> bool) ->
-  (Zarith_shim.z -> 'a2 -> bool) -> (Zarith_shim.z * 'a1) list ->
-  (Zarith_shim.z * 'a2) list -> bool
-
 type base_kind =
 | BKNull
 | BKGlobal
@@ -461,11 +566,6 @@ type model_env = base_id0 -> base_info
 val env_validity : model_env -> base_id0 -> base_validity
 
 val bi_is_static : base_info -> bool
-
-type model =
-| MBottom
-| MTop
-| MMap of (base_id0 * offsetmap) list
 
 type addr_bits =
 | ABTop of base_set0 * origin0
@@ -1108,12 +1208,21 @@ val upd_paste :
   model_env -> bool -> offsetmap -> Zarith_shim.z -> base_id0 -> ival_in ->
   offsetmap -> offsetmap or_bottom
 
-type bw_state = model
+type bw_state =
+| BWBottom
+| BWTop
+| BWMap of offsetmap ptree
 
 val bw_default_offsetmap : base_info -> offsetmap or_bottom
 
 val bw_find_or_default :
-  model_env -> base_id0 -> (base_id0 * offsetmap) list -> offsetmap or_bottom
+  model_env -> base_id0 -> offsetmap ptree -> offsetmap or_bottom
+
+val vou_is_top : v_or_uninit -> bool
+
+val om_is_all_top : offsetmap -> bool
+
+val pt_for_all : (Zarith_shim.z -> 'a1 -> bool) -> 'a1 ptree -> bool
 
 val bw_bottom : bw_state
 
@@ -1121,60 +1230,108 @@ val bw_top : bw_state
 
 val bw_empty : bw_state
 
-val bw_combine :
-  model_env -> (offsetmap -> offsetmap -> offsetmap) -> (base_id0 * offsetmap)
-  list -> (base_id0 * offsetmap) list -> (base_id0 * offsetmap) list
+val bw_combine_hc :
+  (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap ptree
+  -> bool) -> (offsetmap -> offsetmap -> bool) -> (offsetmap -> offsetmap ->
+  offsetmap) -> offsetmap ptree -> offsetmap ptree -> offsetmap ptree
+
+val bw_join_hc :
+  (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap ptree
+  -> bool) -> (offsetmap -> offsetmap -> bool) -> model_env -> bw_state ->
+  bw_state -> bw_state
+
+val bw_widen_hc :
+  (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap ptree
+  -> bool) -> (offsetmap -> offsetmap -> bool) -> model_env -> bw_state ->
+  bw_state -> bw_state
 
 val bw_join : model_env -> bw_state -> bw_state -> bw_state
 
 val bw_widen : model_env -> bw_state -> bw_state -> bw_state
 
+val bw_is_included_hc :
+  (offsetmap ptree -> offsetmap ptree -> bool) -> (offsetmap -> offsetmap ->
+  bool) -> model_env -> bw_state -> bw_state -> bool
+
 val bw_is_included : model_env -> bw_state -> bw_state -> bool
 
-val bw_narrow_pass :
-  model_env -> bool -> (base_id0 * offsetmap) list -> (base_id0 * offsetmap)
-  list -> (base_id0 * offsetmap or_bottom) list
+val bw_narrow_collapses_hc :
+  (offsetmap ptree -> offsetmap ptree -> bool) -> (offsetmap -> offsetmap ->
+  bool) -> model_env -> bool -> offsetmap ptree -> offsetmap ptree -> bool
 
-val bw_narrow_collapses :
-  model_env -> (base_id0 * offsetmap or_bottom) list -> bool
+val bw_narrow_merge_hc :
+  (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap ptree
+  -> bool) -> (offsetmap -> offsetmap -> bool) -> bool -> offsetmap ptree ->
+  offsetmap ptree -> offsetmap ptree
 
-val bw_narrow_values :
-  (base_id0 * offsetmap or_bottom) list -> (base_id0 * offsetmap) list
+val bw_narrow_hc :
+  (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap ptree
+  -> bool) -> (offsetmap -> offsetmap -> bool) -> model_env -> bool ->
+  bw_state -> bw_state -> bw_state
 
 val bw_narrow : model_env -> bool -> bw_state -> bw_state -> bw_state
 
-val bw_update_keys :
-  model_env -> (base_id0 * offsetmap) list -> (base_id0 * 'a1) list ->
-  (base_id0 -> 'a1 -> offsetmap -> offsetmap or_bottom) ->
-  (base_id0 * offsetmap) list
+val bw_update_keys_hc :
+  (offsetmap ptree -> offsetmap ptree) -> model_env -> offsetmap ptree ->
+  (base_id0 * 'a1) list -> (base_id0 -> 'a1 -> offsetmap -> offsetmap
+  or_bottom) -> offsetmap ptree
 
 val bw_write_nb :
-  model_env -> (base_id0 * offsetmap) list -> (base_id0 * 'a1) list ->
-  (base_id0 -> 'a1 -> offsetmap -> offsetmap or_bottom) -> bool
+  model_env -> offsetmap ptree -> (base_id0 * 'a1) list -> (base_id0 -> 'a1 ->
+  offsetmap -> offsetmap or_bottom) -> bool
 
-val bw_write :
-  model_env -> (base_id0 * offsetmap) list -> (base_id0 * 'a1) list ->
-  (base_id0 -> 'a1 -> offsetmap -> offsetmap or_bottom) -> bw_state
+val bw_write_hc :
+  (offsetmap ptree -> offsetmap ptree) -> model_env -> offsetmap ptree ->
+  (base_id0 * 'a1) list -> (base_id0 -> 'a1 -> offsetmap -> offsetmap
+  or_bottom) -> bw_state
+
+val bw_remove_list_hc :
+  (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> offsetmap ptree ->
+  offsetmap ptree
+
+val bw_kill_bases_hc :
+  (offsetmap ptree -> offsetmap ptree) -> model_env -> addr_bits -> bw_state
+  -> bw_state
 
 val bw_kill_bases : model_env -> addr_bits -> bw_state -> bw_state
+
+val bw_paste_offsetmap_hc :
+  (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> bool ->
+  bw_state -> offsetmap -> addr_bits -> Zarith_shim.z -> bw_state
 
 val bw_paste_offsetmap :
   model_env -> bool -> bool -> bw_state -> offsetmap -> addr_bits ->
   Zarith_shim.z -> bw_state
 
+val bw_kill_keys_hc :
+  (offsetmap ptree -> offsetmap ptree) -> model_env -> Zarith_shim.z ->
+  offsetmap ptree -> (base_id0 * ival_in) list -> offsetmap ptree
+
+val bw_kill_hc :
+  (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> location ->
+  bw_state -> bw_state
+
 val bw_kill : model_env -> bool -> location -> bw_state -> bw_state
+
+val bw_store_hc :
+  (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> bool ->
+  location -> offsm_or_top -> bw_state -> bw_state
 
 val bw_store :
   model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
   bw_state
+
+val bw_assign_hc :
+  (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> bool ->
+  location -> offsm_or_top -> bw_state -> bw_state
 
 val bw_assign :
   model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
   bw_state
 
 val bw_copy_keys :
-  model_env -> (base_id0 * offsetmap) list -> (base_id0 * ival_in) list ->
-  Zarith_shim.z -> offsetmap or_bottom
+  model_env -> offsetmap ptree -> (base_id0 * ival_in) list -> Zarith_shim.z
+  -> offsetmap or_bottom
 
 val bw_find_loc : model_env -> bool -> bw_state -> location -> offsm_or_top
 
@@ -1190,19 +1347,55 @@ type bw_expr =
 
 val bw_extract_expr : model_env -> bool -> bw_state -> bw_expr -> offsm_or_top
 
+val bw_filter_base_hc :
+  (offsetmap ptree -> offsetmap ptree) -> (base_id0 -> bool) -> bw_state ->
+  bw_state
+
 val bw_filter_base : (base_id0 -> bool) -> bw_state -> bw_state
 
+val bw_filter_shape_hc :
+  (offsetmap ptree -> offsetmap ptree) -> pset -> bw_state -> bw_state
+
+val bw_overwrite_hc :
+  (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap ptree
+  -> bool) -> pset -> bw_state -> bw_state -> bw_state
+
+val bw_remove_variables_hc :
+  (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> bw_state ->
+  bw_state
+
 val bw_remove_variables : base_id0 list -> bw_state -> bw_state
+
+val bw_enter_scope_hc :
+  (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> bw_state ->
+  bw_state
+
+val bw_leave_scope_hc :
+  (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> bw_state ->
+  bw_state
+
+val bw_finalize_call_hc :
+  (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> bw_state ->
+  bw_state
 
 val bw_enter_scope : base_id0 list -> bw_state -> bw_state
 
 val bw_leave_scope : base_id0 list -> bw_state -> bw_state
+
+val bw_start_call_hc :
+  (offsetmap ptree -> offsetmap ptree) ->
+  ((base_id0 * location) * offsm_or_top) list -> model_env -> bool -> bw_state
+  -> bw_state
 
 val bw_start_call :
   ((base_id0 * location) * offsm_or_top) list -> model_env -> bool -> bw_state
   -> bw_state
 
 val bw_finalize_call : base_id0 list -> bw_state -> bw_state
+
+val bw_assume_hc :
+  (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> location ->
+  offsm_or_top -> bw_state -> bw_state
 
 val bw_assume :
   model_env -> bool -> location -> offsm_or_top -> bw_state -> bw_state

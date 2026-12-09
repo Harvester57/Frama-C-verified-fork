@@ -29,7 +29,6 @@ module Eval_typ = Eva__Eval_typ
 module Abstractions = Eva__Abstractions
 module Structure = Eva__Structure
 
-let fast_path = Sys.getenv_opt "DROPIN_FAST_PATH" = Some "1"
 let store_redundant = false
 
 open Bottom.Operators
@@ -383,6 +382,120 @@ let hash_offsm_or_top = function
   | C.Top -> 7895
   | C.O o -> 31 * hash_offsm o + 3
 
+(* ------------------------------------------------------------------------ *)
+(* Weak hash-consing for offsetmap leaves and Patricia tree nodes           *)
+(* ------------------------------------------------------------------------ *)
+
+let phys_eq (a : 'a) (b : 'a) : bool = a == b
+
+let equal_offsm (a : C.offsetmap) (b : C.offsetmap) =
+  a == b || compare_offsm a b = 0
+
+module Weak_offsm = Weak.Make (struct
+  type t = C.offsetmap
+  let equal = equal_offsm
+  let hash = hash_offsm
+end)
+
+let offsm_tbl = Weak_offsm.create 4096
+
+let intern_offsm (o : C.offsetmap) : C.offsetmap =
+  match o with
+  | [] -> []
+  | _ -> Weak_offsm.merge offsm_tbl o
+
+let intern_offsm_or_top = function
+  | C.Top -> C.Top
+  | C.O o -> C.O (intern_offsm o)
+
+let mix_hash h x = (h * 65599) lxor x
+
+let root_tree_hash = function
+  | C.Empty -> 0x13579bdf
+  | C.Leaf (k, v) -> mix_hash (mix_hash 1 (Z.hash k)) (hash_offsm v)
+  | C.Branch (p, b, _, _) -> mix_hash (mix_hash 2 (Z.hash p)) (Z.hash b)
+
+let node_tree_hash = function
+  | C.Empty -> 0x13579bdf
+  | C.Leaf (k, v) -> mix_hash (mix_hash 1 (Z.hash k)) (hash_offsm v)
+  | C.Branch (p, b, l, r) ->
+    mix_hash
+      (mix_hash (mix_hash (mix_hash 2 (Z.hash p)) (Z.hash b)) (root_tree_hash l))
+      (root_tree_hash r)
+
+module Weak_tree = Weak.Make (struct
+  type t = C.offsetmap C.ptree
+
+  let equal a b =
+    if a == b then true
+    else
+      match a, b with
+      | C.Empty, C.Empty -> true
+      | C.Leaf (k1, v1), C.Leaf (k2, v2) ->
+        v1 == v2 && Z.equal k1 k2
+      | C.Branch (p1, b1, l1, r1), C.Branch (p2, b2, l2, r2) ->
+        l1 == l2 && r1 == r2 && Z.equal b1 b2 && Z.equal p1 p2
+      | _, _ -> false
+
+  let hash = node_tree_hash
+end)
+
+module Tree_tag_map = Ephemeron.K1.Make (struct
+  type t = C.offsetmap C.ptree
+  let equal a b = a == b
+  let hash = node_tree_hash
+end)
+
+let tree_tbl = Weak_tree.create 8192
+let tree_tags : int Tree_tag_map.t = Tree_tag_map.create 8192
+let next_tree_tag = ref 1
+
+let intern_tree (node : C.offsetmap C.ptree) : C.offsetmap C.ptree =
+  match node with
+  | C.Empty -> C.Empty
+  | C.Leaf (k, v) ->
+    let v' = intern_offsm v in
+    let probe = if v' == v then node else C.Leaf (k, v') in
+    Weak_tree.merge tree_tbl probe
+  | C.Branch _ ->
+    Weak_tree.merge tree_tbl node
+
+let tree_tag (node : C.offsetmap C.ptree) : int =
+  match node with
+  | C.Empty -> 0
+  | _ ->
+    match Tree_tag_map.find_opt tree_tags node with
+    | Some id -> id
+    | None ->
+      let c = intern_tree node in
+      match Tree_tag_map.find_opt tree_tags c with
+      | Some id -> id
+      | None ->
+        let id = !next_tree_tag in
+        incr next_tree_tag;
+        Tree_tag_map.replace tree_tags c id;
+        id
+
+module Pset_cache = Ephemeron.K1.Make (struct
+  type t = Base.Hptset.t
+  let equal = Base.Hptset.equal
+  let hash = Base.Hptset.hash
+end)
+
+let pset_cache : C.pset Pset_cache.t = Pset_cache.create 1024
+
+let pset_of_hptset (bases : Base.Hptset.t) : C.pset =
+  if Base.Hptset.is_empty bases then C.ps_empty
+  else
+    match Pset_cache.find_opt pset_cache bases with
+    | Some ps -> ps
+    | None ->
+      let ps =
+        Base.Hptset.fold (fun b acc -> C.ps_add (bid b) acc) bases C.ps_empty
+      in
+      Pset_cache.replace pset_cache bases ps;
+      ps
+
 let pretty_vou fmt (v : C.v_or_uninit) =
   match v.C.vou_val with
   | C.VBot -> Format.pp_print_string fmt "INDET"
@@ -407,34 +520,37 @@ let pretty_offsm_or_top fmt = function
   | C.Top -> Format.pp_print_string fmt "TopO"
   | C.O o -> Format.fprintf fmt "O %a" pretty_offsm o
 
+let equal_state (a : C.bw_state) (b : C.bw_state) =
+  if a == b then true
+  else
+    match a, b with
+    | C.BWBottom, C.BWBottom | C.BWTop, C.BWTop -> true
+    | C.BWMap ma, C.BWMap mb -> ma == mb
+    | _, _ -> false
+
 let compare_state (a : C.bw_state) (b : C.bw_state) =
-  match a, b with
-  | C.MBottom, C.MBottom -> 0
-  | C.MBottom, _ -> -1
-  | _, C.MBottom -> 1
-  | C.MTop, C.MTop -> 0
-  | C.MTop, _ -> 1
-  | _, C.MTop -> -1
-  | C.MMap ma, C.MMap mb ->
-    List.compare
-      (fun (k1, o1) (k2, o2) ->
-         let c = Z.compare k1 k2 in
-         if c <> 0 then c else compare_offsm o1 o2)
-      ma mb
+  if a == b then 0
+  else
+    match a, b with
+    | C.BWBottom, C.BWBottom -> 0
+    | C.BWBottom, _ -> -1
+    | _, C.BWBottom -> 1
+    | C.BWTop, C.BWTop -> 0
+    | C.BWTop, _ -> 1
+    | _, C.BWTop -> -1
+    | C.BWMap ma, C.BWMap mb ->
+      if ma == mb then 0 else Int.compare (tree_tag ma) (tree_tag mb)
 
 let hash_state = function
-  | C.MBottom -> 11
-  | C.MTop -> 23
-  | C.MMap m ->
-    List.fold_left
-      (fun acc (k, o) -> acc * 65599 + Z.hash k * 13 + hash_offsm o)
-      37 m
+  | C.BWBottom -> 11
+  | C.BWTop -> 23
+  | C.BWMap m -> 37 + tree_tag m * 65599
 
 let pretty_state fmt = function
-  | C.MBottom -> Format.pp_print_string fmt "BOTTOM"
-  | C.MTop -> Format.pp_print_string fmt "TOP"
-  | C.MMap [] -> Format.pp_print_string fmt "EMPTY"
-  | C.MMap m ->
+  | C.BWBottom -> Format.pp_print_string fmt "BOTTOM"
+  | C.BWTop -> Format.pp_print_string fmt "TOP"
+  | C.BWMap C.Empty -> Format.pp_print_string fmt "EMPTY"
+  | C.BWMap m ->
     Format.fprintf fmt "@[<v>%a@]"
       (Format.pp_print_list
          ~pp_sep:Format.pp_print_cut
@@ -445,7 +561,7 @@ let pretty_state fmt = function
               | None -> "#" ^ Z.to_string k
             in
             Format.fprintf fmt "%s -> %a" name pretty_offsm o))
-      m
+      (C.pt_to_list m)
 
 (* ------------------------------------------------------------------------ *)
 (* Verified bitwise abstract value (Abstract_value.Leaf)                    *)
@@ -458,7 +574,13 @@ module Datatype_Verified_Offsm = Datatype.Make_with_collections (struct
   let structural_descr = Structural_descr.t_abstract
   let reprs = [ C.Top; C.O [] ]
   let compare = compare_offsm_or_top
-  let equal a b = compare_offsm_or_top a b = 0
+  let equal a b =
+    a == b
+    ||
+    match a, b with
+    | C.Top, C.Top -> true
+    | C.O x, C.O y -> equal_offsm x y
+    | _, _ -> false
   let hash = hash_offsm_or_top
   let copy = Datatype.identity
   let pretty = pretty_offsm_or_top
@@ -480,17 +602,30 @@ module Verified_Offsm :
 
   let top = C.api_ov_top
   let is_included a b =
-    if fast_path && a == b then true else C.api_ov_is_included a b
+    if a == b then true
+    else
+      match a, b with
+      | _, C.Top -> true
+      | C.O x, C.O y when x == y -> true
+      | _ -> C.api_ov_is_included a b
 
   let join a b =
-    if fast_path && a == b then a else C.api_ov_join a b
+    if a == b then a
+    else
+      match a, b with
+      | C.Top, _ | _, C.Top -> C.Top
+      | C.O x, C.O y when x == y -> a
+      | _ -> intern_offsm_or_top (C.api_ov_join a b)
 
   let narrow a b =
-    if fast_path && a == b then `Value a
+    if a == b then `Value a
     else
-      match C.api_ov_narrow (le ()) a b with
-      | C.Bottom -> `Bottom
-      | C.Value v -> `Value v
+      match a, b with
+      | C.O x, C.O y when x == y -> `Value a
+      | _ ->
+        match C.api_ov_narrow (le ()) a b with
+        | C.Bottom -> `Bottom
+        | C.Value v -> `Value (intern_offsm_or_top v)
 
   let zero = C.Top
   let top_int = C.Top
@@ -499,7 +634,7 @@ module Verified_Offsm :
     try
       let size = Z.of_int (Cil.bitsSizeOf typ) in
       if Z.sign size <= 0 then C.Top
-      else C.O (C.api_ov_inject size (C.vou_singleton i))
+      else C.O (intern_offsm (C.api_ov_inject size (C.vou_singleton i)))
     with Cil.SizeOfError _ -> C.Top
 
   let assume_non_zero v = `Unknown v
@@ -522,7 +657,7 @@ module Verified_Offsm :
   let forward_unop _context _typ op o =
     let res =
       match op with
-      | Eva_ast.BNot -> C.api_ov_forward_unop C.BwBNot o
+      | Eva_ast.BNot -> intern_offsm_or_top (C.api_ov_forward_unop C.BwBNot o)
       | Eva_ast.Neg | Eva_ast.LNot -> C.Top
     in
     `Value res
@@ -530,9 +665,12 @@ module Verified_Offsm :
   let forward_binop _context _typ op o1 o2 =
     let res =
       match op with
-      | Eva_ast.BAnd -> C.api_ov_forward_binop (le ()) C.BwBAnd o1 o2
-      | Eva_ast.BOr -> C.api_ov_forward_binop (le ()) C.BwBOr o1 o2
-      | Eva_ast.BXor -> C.api_ov_forward_binop (le ()) C.BwBXor o1 o2
+      | Eva_ast.BAnd ->
+        intern_offsm_or_top (C.api_ov_forward_binop (le ()) C.BwBAnd o1 o2)
+      | Eva_ast.BOr ->
+        intern_offsm_or_top (C.api_ov_forward_binop (le ()) C.BwBOr o1 o2)
+      | Eva_ast.BXor ->
+        intern_offsm_or_top (C.api_ov_forward_binop (le ()) C.BwBXor o1 o2)
       | _ -> C.Top
     in
     `Value res
@@ -552,9 +690,9 @@ module Verified_Offsm :
     match o, scalar_type_of_eval_typ src_type, scalar_type_of_eval_typ dst_type with
     | C.O m, Some (C.STInt (old_sz, signed)), Some (C.STInt (new_sz, _))
       when is_bool_eval_typ dst_type ->
-      `Value (C.api_ov_bool_cast_fixed (le ()) old_sz new_sz signed m)
+      `Value (intern_offsm_or_top (C.api_ov_bool_cast_fixed (le ()) old_sz new_sz signed m))
     | C.O _, Some st_src, Some st_dst ->
-      `Value (C.api_ov_forward_cast (le ()) st_src st_dst o)
+      `Value (intern_offsm_or_top (C.api_ov_forward_cast (le ()) st_src st_dst o))
     | _ -> `Value C.Top
 end
 
@@ -724,7 +862,7 @@ module State_Datatype = Datatype.Make_with_collections (struct
   let structural_descr = Structural_descr.t_abstract
   let reprs = [ C.api_bw_empty; C.api_bw_top; C.api_bw_bottom ]
   let compare = compare_state
-  let equal a b = compare_state a b = 0
+  let equal = equal_state
   let hash = hash_state
   let copy = Datatype.identity
   let pretty = pretty_state
@@ -739,13 +877,16 @@ module Memory = struct
   let top = C.api_bw_top
 
   let is_included a b =
-    if fast_path && a == b then true else C.api_bw_is_included model_env a b
+    if a == b then true
+    else C.bw_is_included_hc phys_eq phys_eq model_env a b
 
   let join a b =
-    if fast_path && a == b then a else C.api_bw_join model_env a b
+    if a == b then a
+    else C.bw_join_hc intern_tree phys_eq phys_eq model_env a b
 
   let widen _kf _stmt a b =
-    if fast_path && a == b then a else C.api_bw_widen model_env a b
+    if a == b then a
+    else C.bw_widen_hc intern_tree phys_eq phys_eq model_env a b
 
   let narrow a _b = `Value a
 end
@@ -774,29 +915,39 @@ module Domain :
   let empty () = C.api_bw_empty
 
   let enter_scope _kind vars state =
-    let ids = List.map (fun vi -> bid (Base.of_varinfo vi)) vars in
-    C.api_bw_enter_scope ids state
+    match state with
+    | C.BWBottom | C.BWTop | C.BWMap C.Empty -> state
+    | _ ->
+      let ids = List.map (fun vi -> bid (Base.of_varinfo vi)) vars in
+      C.bw_enter_scope_hc intern_tree ids state
 
   let leave_scope _kf vars state =
-    let ids = List.map (fun vi -> bid (Base.of_varinfo vi)) vars in
-    C.api_bw_leave_scope ids state
+    match state with
+    | C.BWBottom | C.BWTop | C.BWMap C.Empty -> state
+    | _ ->
+      let ids = List.map (fun vi -> bid (Base.of_varinfo vi)) vars in
+      C.bw_leave_scope_hc intern_tree ids state
 
   let kill_loc (loc : Locations.t) (state : state) : state =
-    C.api_bw_kill model_env (le ()) (location_of_fc loc) state
+    match state with
+    | C.BWBottom | C.BWTop -> state
+    | _ ->
+      C.bw_kill_hc intern_tree model_env (le ()) (location_of_fc loc) state
 
   let update _valuation st = `Value st
 
   let store_loc (loc : Locations.t) (state : state) (v : value) =
-    let cloc = location_of_fc loc in
     let v' =
       match v with
       | C.Top -> C.Top
       | C.O o ->
-        if not store_redundant && is_single_slice o then C.Top else C.O o
+        if not store_redundant && is_single_slice o then C.Top
+        else C.O (intern_offsm o)
     in
-    let state' = C.api_bw_store model_env (le ()) true cloc v' state in
+    let cloc = location_of_fc loc in
+    let state' = C.bw_store_hc intern_tree model_env (le ()) true cloc v' state in
     match state' with
-    | C.MBottom -> `Bottom
+    | C.BWBottom -> `Bottom
     | _ -> `Value state'
 
   let generic_assign lv assigned_val state =
@@ -840,7 +991,9 @@ module Domain :
 
   let extract_lval ~oracle:_ _context state lv locs =
     let res =
-      if Main_locations.PLoc.is_volatile locs
+      if (not store_redundant
+          && (match state with C.BWTop | C.BWMap C.Empty -> true | _ -> false))
+         || Main_locations.PLoc.is_volatile locs
          || Ast_types.C.is_volatile lv.Eva_ast.typ
          || not (Ast_types.C.is_scalar lv.Eva_ast.typ)
       then `Value (C.Top, None)
@@ -850,7 +1003,8 @@ module Domain :
             match C.api_bw_extract_lval model_env (le ()) state (location_of_fc loc) with
             | C.Top -> C.Top
             | C.O o ->
-              if not store_redundant && is_single_slice o then C.Top else C.O o
+              if not store_redundant && is_single_slice o then C.Top
+              else C.O (intern_offsm o)
           in
           Bottom.join Verified_Offsm.join acc (`Value v)
         in
@@ -862,34 +1016,20 @@ module Domain :
   let relate _bases _state = Base.SetLattice.empty
 
   let filter bases state =
-    C.api_bw_filter_base
-      (fun z ->
-         match base_of_bid z with
-         | Some b -> Base.Hptset.mem b bases
-         | None -> false)
-      state
+    match state with
+    | C.BWBottom | C.BWTop | C.BWMap C.Empty -> state
+    | C.BWMap _ ->
+      C.bw_filter_shape_hc intern_tree (pset_of_hptset bases) state
 
   let project = filter
 
   let overwrite bases ~on:state ~by =
-    let kept =
-      C.api_bw_filter_base
-        (fun z ->
-           match base_of_bid z with
-           | Some b -> not (Base.Hptset.mem b bases)
-           | None -> true)
-        state
-    in
-    match by, kept with
-    | C.MBottom, _ | _, C.MBottom -> C.MBottom
-    | C.MTop, _ | _, C.MTop -> C.MTop
-    | C.MMap outs, C.MMap ks ->
-      let out_map =
-        List.fold_left
-          (fun acc (k, o) -> (k, o) :: List.remove_assoc k acc)
-          ks outs
-      in
-      C.MMap (sort_assoc_z out_map)
+    match state, by with
+    | C.BWBottom, _ | _, C.BWBottom -> C.BWBottom
+    | C.BWTop, _ | _, C.BWTop -> C.BWTop
+    | C.BWMap C.Empty, _ -> by
+    | C.BWMap _, C.BWMap _ ->
+      C.bw_overwrite_hc intern_tree phys_eq (pset_of_hptset bases) state by
 
   let reuse bases ~current_input ~previous_output =
     overwrite bases ~on:current_input ~by:previous_output
