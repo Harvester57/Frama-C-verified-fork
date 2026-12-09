@@ -49,6 +49,15 @@ NON_EVA_CORES = [
     ("wp-region-why3-verified", "wp_region_why3_core_rocq", "WpRegionWhy3_core"),
 ]
 
+V4_CORES = [
+    ("parser-verified", "parser_core_rocq", "Parser_core"),
+    ("kernel-spec-verified", "kernel_spec_core_rocq", "KernelSpec_core"),
+    ("wp-backend-verified", "wp_backend_core_rocq", "WpBackend_core"),
+    ("from-pdg-slicing-verified", "from_pdg_slicing_core_rocq", "FromPdgSlicing_core"),
+]
+
+V4_SUBPATCHES = ("lib_reexport", "parser", "kernelspec", "wpbackend", "fps")
+
 EVA_DOMAIN_CORES = [
     ("inout-sign-verified", "inout_sign_core_rocq", "InoutSign_core"),
     ("equality-verified", "equality_core_rocq", "Equality_core"),
@@ -244,13 +253,7 @@ def apply_taint_overlay(taint_ml: Path, overlay_patch: Path) -> None:
     copy_lf(taint_ml, taint_ml)
 
 
-def apply_upstream_patches(ver_root: Path) -> None:
-    di = ver_root / "dropin-integration"
-    patches = [
-        di / "kernel_patch" / "verified-kernel.patch",
-        di / "engine_patch" / "verified-engine.patch",
-        di / "non_eva_patch" / "verified-non-eva.patch",
-    ]
+def apply_patch_list(patches: list[Path]) -> None:
     for p in patches:
         text = p.read_text(encoding="utf-8").replace("\r\n", "\n")
         tmp = FORK_ROOT / f".tmp_{p.name}"
@@ -262,6 +265,23 @@ def apply_upstream_patches(ver_root: Path) -> None:
         finally:
             if tmp.exists():
                 tmp.unlink()
+
+
+def apply_upstream_patches(ver_root: Path) -> None:
+    di = ver_root / "dropin-integration"
+    patches = [
+        di / "kernel_patch" / "verified-kernel.patch",
+        di / "engine_patch" / "verified-engine.patch",
+        di / "non_eva_patch" / "verified-non-eva.patch",
+        *(di / "v4_patch" / "patches" / f"{sub}.patch" for sub in V4_SUBPATCHES),
+    ]
+    apply_patch_list(patches)
+
+
+def apply_v4_patches(ver_root: Path) -> None:
+    di = ver_root / "dropin-integration"
+    patches = [di / "v4_patch" / "patches" / f"{sub}.patch" for sub in V4_SUBPATCHES]
+    apply_patch_list(patches)
 
 
 def rel_posix(path: Path) -> str:
@@ -279,7 +299,12 @@ def main() -> int:
     parser.add_argument(
         "--apply-patches",
         action="store_true",
-        help="Also apply the three disjoint v3 upstream wiring patches onto the fork.",
+        help="Also apply all v3 + v4 upstream wiring patches onto a clean upstream base.",
+    )
+    parser.add_argument(
+        "--apply-v4-patches",
+        action="store_true",
+        help="Apply only the 5 v4_patch sub-patches onto an already v3-patched fork.",
     )
     args = parser.parse_args()
 
@@ -291,6 +316,8 @@ def main() -> int:
 
     if args.apply_patches:
         apply_upstream_patches(ver_root)
+    elif args.apply_v4_patches:
+        apply_v4_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -365,6 +392,12 @@ def main() -> int:
     sync_shim("fval-verified/rocq/zarith_shim.ml", n_dst / "zarith_shim.ml", "non_eva")
     copy_lf(di / "non_eva_patch" / "verified_non_eva_cores.dune", n_dst / "dune")
 
+    # 3b. Unified v4 subsystem layer (src/verified_v4_cores)
+    v4_dst = FORK_ROOT / "src" / "verified_v4_cores"
+    sync_core_group(V4_CORES, v4_dst, "frama-c.verified_v4_cores", "v4")
+    sync_shim("fval-verified/rocq/zarith_shim.ml", v4_dst / "zarith_shim.ml", "v4")
+    copy_lf(di / "v4_patch" / "verified_v4_cores.dune", v4_dst / "dune")
+
     # 4. Built-in Verified Eva Domains plugin (plugins/verified_eva_domains)
     p_root = FORK_ROOT / "plugins" / "verified_eva_domains"
     p_cores = p_root / "cores"
@@ -415,13 +448,15 @@ def main() -> int:
     copy_tree_lf(di / "reproducers", tests_dst / "eva_domains")
     copy_tree_lf(di / "engine_patch" / "reproducers", tests_dst / "engine")
     copy_tree_lf(di / "non_eva_patch" / "reproducers", tests_dst / "non_eva")
+    copy_tree_lf(di / "v4_patch" / "reproducers", tests_dst / "v4")
 
-    # Merge ptests classifications from all four layers into verified/tests/ptests_classification.json
+    # Merge ptests classifications from all layers into verified/tests/ptests_classification.json
     merged_cls: dict[str, Any] = {}
     for cls_path in (
         di / "kernel_patch" / "ptests_classification.json",
         di / "non_eva_patch" / "ptests_classification.json",
         di / "unified_patch" / "ptests_classification.json",
+        di / "v4_patch" / "ptests_classification.json",
     ):
         if cls_path.exists():
             merged_cls.update(json.loads(cls_path.read_text(encoding="utf-8")))
@@ -431,16 +466,21 @@ def main() -> int:
         json.dumps(dict(sorted(merged_cls.items())), indent=2) + "\n",
     )
 
-    # 6. Record exact patched upstream file inventory from the three v3 patches
-    patched_by_layer = {
+    # 6. Record exact patched upstream file inventory from all v3 + v4 patches
+    patched_by_layer: dict[str, list[str]] = {
         "kernel": extract_patch_files(di / "kernel_patch" / "verified-kernel.patch"),
         "engine": extract_patch_files(di / "engine_patch" / "verified-engine.patch"),
         "non_eva": extract_patch_files(di / "non_eva_patch" / "verified-non-eva.patch"),
     }
+    for sub in V4_SUBPATCHES:
+        patched_by_layer[f"v4_{sub}"] = extract_patch_files(
+            di / "v4_patch" / "patches" / f"{sub}.patch"
+        )
+    unique_patched = sorted({f for files in patched_by_layer.values() for f in files})
 
     manifest = {
         "schema_version": 1,
-        "dropin_version": "v3",
+        "dropin_version": "v4",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
@@ -448,7 +488,7 @@ def main() -> int:
         "core_count": len(manifest_cores),
         "builtin_eva_domains": [d for _, d in EVA_ADAPTERS],
         "patched_upstream_files": patched_by_layer,
-        "patched_upstream_file_count": sum(len(v) for v in patched_by_layer.values()),
+        "patched_upstream_file_count": len(unique_patched),
         "cores": manifest_cores,
         "files": sorted(manifest_files, key=lambda x: x["path"]),
     }

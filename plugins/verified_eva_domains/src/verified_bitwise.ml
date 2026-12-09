@@ -165,9 +165,15 @@ let fval_of_core (is_f32 : bool) (cf : C.fval) : Fval.t =
     in
     Fval.inject ~nan prec (Fval.F.of_float fb) (Fval.F.of_float fe)
 
+(* In Frama-C's Ival, Ival.is_float Ival.zero is true because integer 0 and
+   IEEE-754 +0.0 share the zero representation. Exclude integer-representable
+   values so integer 0 is never misclassified as a float. *)
+let is_pure_float_ival (i : Ival.t) : bool =
+  Ival.is_float i && not (Ival.is_int i)
+
 let ival_to_core ?(is_f32 = false) (i : Ival.t) : C.ival =
   if Ival.is_bottom i then C.ISet []
-  else if Ival.is_float i then
+  else if is_pure_float_ival i then
     try
       let fv = Ival.project_float i in
       if is_f32 then C.IFloat32 (fval_to_core true fv)
@@ -572,7 +578,7 @@ let to_offsm_for_cval (st : C.scalar_type) (v : Cvalue.V.t) (o : C.offsm_or_top)
        via the verified float-bits helper so bitwise/reinterpretation stays sound. *)
     (try
        let iv = Cvalue.V.project_ival v in
-       if Ival.is_float iv then
+       if is_pure_float_ival iv then
          match Fval.min_and_max (Ival.project_float iv) with
          | Some (b, e), false when Fval.F.equal b e ->
            let f = Fval.F.to_float b in
@@ -619,7 +625,7 @@ let () =
              native Cvalue.V.bitwise_signed_not can crash on unpatched kernels,
              so guard float inputs cleanly using the verified core result. *)
           let is_float_val =
-            try Ival.is_float (Cvalue.V.project_ival v) with _ -> false
+            try is_pure_float_ival (Cvalue.V.project_ival v) with _ -> false
           in
           if is_float_val then
             let v' = cval_of_core p'.C.pv_cval in
@@ -657,9 +663,30 @@ let () =
           let p2 = { C.pv_cval = cval_to_core ~is_f32 rv; pv_offsm = ro } in
           let cv_res = cval_to_core ~is_f32 (get_cvalue res) in
           let p' = C.api_ov_reduced_binop (le ()) st bop p1 p2 cv_res in
-          let* v' = narrow_cval_from_core (get_cvalue res) p'.C.pv_cval in
-          `Value (set_offsm p'.C.pv_offsm (set_cvalue v' res))
+          (match bop with
+           | C.BwShiftlt ->
+             (* Under Eva's Abstract_value.S protocol, CVal.forward_binop
+                returns the unwrapped mathematical left-shift x * 2^s; modular
+                wrapping occurs later in rewrap_integer (or truncation in
+                handle_integer_overflow for signed overflow). Keep the
+                unwrapped CVal here and attach the wrapped bitwise offsetmap so
+                rewrap_integer strengthens CVal after wrapping. *)
+             `Value (set_offsm p'.C.pv_offsm res)
+           | _ ->
+             let* v' = narrow_cval_from_core (get_cvalue res) p'.C.pv_cval in
+             `Value (set_offsm p'.C.pv_offsm (set_cvalue v' res)))
         | _ -> forward_binop context typ op l r
+
+      let rewrap_integer context range t =
+        let res = rewrap_integer context range t in
+        let w = Z.of_int range.Eval_typ.i_bits in
+        match get_offsm res with
+        | C.O m when Z.equal (C.om_size m) w ->
+          let st = C.STInt (w, range.Eval_typ.i_signed) in
+          (match strengthen_v_with_st st res with
+           | `Value res' -> res'
+           | `Bottom -> res)
+        | _ -> res
 
       let forward_cast context ~src_type ~dst_type t =
         let* res = forward_cast context ~src_type ~dst_type t in
@@ -813,12 +840,18 @@ module Domain :
 
   let extract_lval ~oracle:_ _context state lv locs =
     let res =
-      if Ast_types.C.is_volatile lv.Eva_ast.typ
+      if Main_locations.PLoc.is_volatile locs
+         || Ast_types.C.is_volatile lv.Eva_ast.typ
          || not (Ast_types.C.is_scalar lv.Eva_ast.typ)
       then `Value (C.Top, None)
       else
         let aux_loc loc acc =
-          let v = C.api_bw_extract_lval model_env (le ()) state (location_of_fc loc) in
+          let v =
+            match C.api_bw_extract_lval model_env (le ()) state (location_of_fc loc) with
+            | C.Top -> C.Top
+            | C.O o ->
+              if not store_redundant && is_single_slice o then C.Top else C.O o
+          in
           Bottom.join Verified_Offsm.join acc (`Value v)
         in
         Precise_locs.fold aux_loc locs `Bottom >>-: fun v -> v, None

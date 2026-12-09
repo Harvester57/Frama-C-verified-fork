@@ -29,6 +29,6 @@
   (optional)
   (public_name qed)
   (flags (:standard -w -9))
-  (libraries str zarith why3)
+  (libraries str zarith why3 frama-c.verified_v4_cores)
   (instrumentation (backend landmarks))
   (instrumentation (backend bisect_ppx)))

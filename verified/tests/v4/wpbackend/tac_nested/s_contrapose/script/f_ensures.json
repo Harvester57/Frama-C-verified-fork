@@ -1,0 +1,4 @@
+[ { "header": "Wp.contrapose", "tactic": "Wp.contrapose", "params": {},
+    "select": { "select": "clause-step", "at": 6, "kind": "have",
+                "target": "(L_h y_1)<=5", "pattern": "<=L_h5$y" },
+    "children": {} } ]

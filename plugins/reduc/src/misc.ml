@@ -31,9 +31,12 @@ let validate_ip ip =
   Property_status.emit emitter ~hyps:[] ip Property_status.True
 
 let assert_and_validate ~kf stmt p =
-  let p =  { tp_kind = Assert ; tp_statement = p } in
-  let annot = Logic_const.new_code_annotation (AAssert([], p)) in
-  Annotations.add_code_annot emitter ~kf stmt annot ;
-  List.iter
-    validate_ip
-    (Property.ip_of_code_annot kf stmt annot)
+  match p.pred_content with
+  | Pfalse -> ()
+  | _ ->
+    let p = { tp_kind = Assert ; tp_statement = p } in
+    let annot = Logic_const.new_code_annotation (AAssert([], p)) in
+    Annotations.add_code_annot emitter ~kf stmt annot ;
+    List.iter
+      validate_ip
+      (Property.ip_of_code_annot kf stmt annot)

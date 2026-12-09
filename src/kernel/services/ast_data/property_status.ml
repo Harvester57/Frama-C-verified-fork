@@ -701,6 +701,8 @@ let automatically_computed ppt =
 
 module Consolidation = struct
 
+  module KS = Frama_c_verified_v4_cores.Kernel_spec_core_rocq
+
   type pending =
     Property.Set.t Usable_emitter.Map.t Usable_emitter.Map.t
 
@@ -821,25 +823,45 @@ module Consolidation = struct
   let flatten_set init h set =
     Usable_emitter.Set.fold (fun e map -> merge_property e h map) set init
 
-  let reduce_hypothesis_status ppt = function
-    | Never_tried | Inconsistent _ ->
-      let singleton_map v =
-        Usable_emitter.Map.singleton usable_kernel_emitter v
-      in
-      Unknown (singleton_map (singleton_map (Property.Set.singleton ppt)))
-    | Invalid_under_hyp m -> Unknown m
-    | Considered_valid
-    | Valid _ -> Valid Emitter.Usable_emitter.Set.empty
-    | Invalid_but_dead m
-    | Valid_but_dead m
-    | Unknown_but_dead m ->
-      (* Must keep where are invalidities, thus keep the map.
-         But anyway, each of these three "dead" status are consolidated in the
-         same way *)
-      Valid_but_dead m
-    | Valid_under_hyp m
-    | Unknown m -> Unknown m
-    | Invalid _ as s -> s
+  let ks_cstatus_of_consolidated = function
+    | Never_tried -> KS.CNeverTried
+    | Considered_valid -> KS.CConsideredValid
+    | Valid _ -> KS.CValid
+    | Valid_under_hyp _ -> KS.CValidUnderHyp
+    | Unknown _ -> KS.CUnknown
+    | Invalid _ -> KS.CInvalid
+    | Invalid_under_hyp _ -> KS.CInvalidUnderHyp
+    | Invalid_but_dead _ -> KS.CInvalidButDead
+    | Valid_but_dead _ -> KS.CValidButDead
+    | Unknown_but_dead _ -> KS.CUnknownButDead
+    | Inconsistent _ -> KS.CInconsistent
+
+  let ks_hstat_of_reduced = function
+    | Valid _ -> KS.HValid
+    | Invalid _ -> KS.HInvalid
+    | Valid_but_dead _ -> KS.HDead
+    | Unknown _ -> KS.HUnknown
+    | _ -> assert false
+
+  let singleton_pending ppt =
+    let singleton_map v =
+      Usable_emitter.Map.singleton usable_kernel_emitter v
+    in
+    singleton_map (singleton_map (Property.Set.singleton ppt))
+
+  let reduce_hypothesis_status ppt s =
+    match KS.api_reduce (ks_cstatus_of_consolidated s) with
+    | KS.HValid -> Valid Emitter.Usable_emitter.Set.empty
+    | KS.HInvalid -> s
+    | KS.HDead ->
+      (match s with
+       | Invalid_but_dead m | Valid_but_dead m | Unknown_but_dead m ->
+         Valid_but_dead m
+       | _ -> Unknown (singleton_pending ppt))
+    | KS.HUnknown ->
+      (match s with
+       | Invalid_under_hyp m | Valid_under_hyp m | Unknown m -> Unknown m
+       | _ -> Unknown (singleton_pending ppt))
 
   (* s1 = consolidated status of previous hypotheses;
      s2 = consolidated status of hypothesis h;
@@ -848,7 +870,7 @@ module Consolidation = struct
      compute:
      - consolidated status of (h1 /\ h2)
      - where are the issues and who finds them *)
-  let hypotheses_conjunction issues h s1 s2 = match s1, s2 with
+  let hypotheses_conjunction ?(allow_dead=false) issues h s1 s2 = match s1, s2 with
     (* order of patterns does matter *)
     | _, Never_tried
     | Considered_valid, _ | _, Considered_valid
@@ -859,33 +881,33 @@ module Consolidation = struct
     | Unknown_but_dead _, _ | _, Unknown_but_dead _ ->
       (* handle at callsite *)
       assert false
-    | Never_tried, Unknown m ->
-      (* first status encountered: keep the issues of the first hypothesis *)
-      assert (Usable_emitter.Map.is_empty issues);
-      Unknown Usable_emitter.Map.empty, flatten_map issues m
-    | Never_tried, (Valid _ | Valid_but_dead _) ->
-      (* first status encountered: no issue with the first hypothesis *)
-      assert (Usable_emitter.Map.is_empty issues);
-      Valid Usable_emitter.Set.empty, issues
-    | Invalid set1, Invalid set2 ->
-      assert (Usable_emitter.Set.is_empty set1);
-      Invalid Usable_emitter.Set.empty, flatten_set issues h set2
-    | _, Invalid set ->
-      Invalid Usable_emitter.Set.empty,
-      flatten_set Usable_emitter.Map.empty h set
-    | Invalid set, _ ->
-      assert (Usable_emitter.Set.is_empty set);
-      Invalid Usable_emitter.Set.empty, issues
-    | Unknown m1, Unknown m2 ->
-      assert (Usable_emitter.Map.is_empty m1);
-      Unknown Usable_emitter.Map.empty, flatten_map issues m2
-    | Unknown m, (Valid _ | Valid_but_dead _)
-    | (Valid _ | Valid_but_dead _), Unknown m ->
-      Unknown Usable_emitter.Map.empty,
-      flatten_map issues m
-    | (Valid _ | Valid_but_dead _), (Valid _ | Valid_but_dead _) ->
-      assert (Usable_emitter.Map.is_empty issues);
-      Valid Usable_emitter.Set.empty, issues
+    | _ ->
+      let h1 =
+        match s1 with
+        | Never_tried -> KS.HValid
+        | _ -> ks_hstat_of_reduced s1
+      in
+      let h2 = ks_hstat_of_reduced s2 in
+      let conj = if allow_dead then KS.hconj_up h1 h2 else KS.hconj_v h1 h2 in
+      match conj with
+      | KS.HValid ->
+        Valid Usable_emitter.Set.empty, issues
+      | KS.HInvalid ->
+        let issues' =
+          match s1, s2 with
+          | Invalid _, Invalid set2 -> flatten_set issues h set2
+          | _, Invalid set2 -> flatten_set Usable_emitter.Map.empty h set2
+          | Invalid _, _ -> issues
+          | _ -> assert false
+        in
+        Invalid Usable_emitter.Set.empty, issues'
+      | KS.HUnknown | KS.HDead ->
+        let issues' =
+          match s2 with
+          | Unknown m | Valid_but_dead m -> flatten_map issues m
+          | _ -> issues
+        in
+        Unknown Usable_emitter.Map.empty, issues'
 
   (* compute the best status [s] and add the emitter [e] if it computes [s] *)
   let choose_best_emitter old_status e (status, issues) =
@@ -1017,14 +1039,36 @@ module Consolidation = struct
       in
       let valid_map = mk i.valid in
       let invalid_map = mk i.invalid in
-      (* something strange locally appears: the only way that there is no
-         global inconsistency if that this program point is actually dead *)
-      if Usable_emitter.Map.is_empty valid_map then begin
-        assert (not (Usable_emitter.Map.is_empty invalid_map));
-        Invalid_but_dead invalid_map
-      end else
-      if Usable_emitter.Map.is_empty invalid_map then Valid_but_dead valid_map
-      else Inconsistent (Format.asprintf "%a" L.pretty s)
+      let mk_ks_em status idx ep =
+        let em = { KS.em_emitter = Z.of_int idx; em_status = status; em_hyps = [] } in
+        let hs =
+          if Usable_emitter.Set.mem ep.emitter set then KS.HValid else KS.HUnknown
+        in
+        (em, hs)
+      in
+      let v_pairs = List.mapi (fun idx ep -> mk_ks_em KS.ETrue (idx + 1) ep) i.valid in
+      let offset = List.length i.valid + 1 in
+      let i_pairs =
+        List.mapi (fun idx ep -> mk_ks_em KS.EFalseAndReach (offset + idx) ep) i.invalid
+      in
+      let v_ems = List.map fst v_pairs in
+      let i_ems = List.map fst i_pairs in
+      (match KS.api_merge (v_pairs @ i_pairs) (KS.LInconsistent (v_ems, i_ems)) with
+       | KS.CInvalid ->
+         let emitters =
+           Usable_emitter.Map.fold
+             (fun e _ acc -> Usable_emitter.Set.add e acc)
+             invalid_map Usable_emitter.Set.empty
+         in
+         Invalid emitters
+       | KS.CValid ->
+         let emitters =
+           Usable_emitter.Map.fold
+             (fun e _ acc -> Usable_emitter.Set.add e acc)
+             valid_map Usable_emitter.Set.empty
+         in
+         Valid emitters
+       | _ -> Inconsistent (Format.asprintf "%a" L.pretty s))
 
     (* status of hypotheses = invalid (encoded by invalid_but_dead) *)
     | Invalid_but_dead m,
@@ -1048,25 +1092,6 @@ module Consolidation = struct
 
     (* status of hypotheses = inconsistent *)
     | Inconsistent _, _ ->  hyps_status
-
-  let visited_ppt = Property.Hashtbl.create 97
-
-  (* convert a local status into a consolidated one,
-     but ignore hypotheses *)
-  let consolidate_of_local_when_cycle ppt =
-    match get_status ~must_register:false ppt with
-    | Local.Never_tried -> Never_tried
-    | Best(True, _) -> Considered_valid
-    | Best((False_if_reachable | False_and_reachable), _) ->
-      (* no cycle is possible *)
-      Kernel.fatal "invalid cycle for invalid property %a" Property.pretty ppt
-    | Best(Dont_know, _) | Local.Inconsistent _ ->
-      Unknown
-        (Emitter.Usable_emitter.Map.singleton
-           usable_kernel_emitter
-           (Emitter.Usable_emitter.Map.singleton
-              usable_kernel_emitter
-              (Property.Set.singleton ppt)))
 
   let consolidate_reachable ppt =
     match ppt with
@@ -1098,6 +1123,72 @@ module Consolidation = struct
       | Local.Best(False_if_reachable, _) ->
         assert false
 
+  let ks_emitted_of_status = function
+    | Emitted.True -> KS.ETrue
+    | Emitted.Dont_know -> KS.EDontKnow
+    | Emitted.False_if_reachable -> KS.EFalseIfReach
+    | Emitted.False_and_reachable -> KS.EFalseAndReach
+
+  let ks_kind_of_property ppt =
+    match property_kind ppt with
+    | Admitted -> KS.KAdmitted
+    | Unverifiable -> KS.KUnverifiable
+    | Verifiable | Consequence _ | Tautology | Ignored -> KS.KNormal
+
+  let ks_consolidate_small ppt =
+    let max_nodes = 64 in
+    let ids = Property.Hashtbl.create 17 in
+    let next_id = ref 1 in
+    let id_of p =
+      match Property.Hashtbl.find_opt ids p with
+      | Some i -> i
+      | None ->
+        let i = !next_id in
+        incr next_id;
+        Property.Hashtbl.add ids p i;
+        i
+    in
+    let seen = Property.Hashtbl.create 17 in
+    let entries = ref [] in
+    let overflow = ref false in
+    let rec visit p =
+      if not !overflow && not (Property.Hashtbl.mem seen p) then begin
+        if Property.Hashtbl.length seen >= max_nodes then overflow := true
+        else begin
+          Property.Hashtbl.add seen p ();
+          consolidate_reachable p;
+          let pid = Z.of_int (id_of p) in
+          let pkind = ks_kind_of_property p in
+          let local_s = get p in
+          let mk_em status idx ep =
+            { KS.em_emitter = Z.of_int (idx + 1);
+              em_status = status;
+              em_hyps = List.map (fun h -> Z.of_int (id_of h)) ep.properties }
+          in
+          let ems, children =
+            match local_s with
+            | Local.Never_tried -> [], []
+            | Best (st, l) ->
+              let kst = ks_emitted_of_status st in
+              List.mapi (mk_em kst) l, List.concat_map (fun ep -> ep.properties) l
+            | Local.Inconsistent { valid; invalid } ->
+              let v_ems = List.mapi (mk_em KS.ETrue) valid in
+              let off = List.length valid in
+              let i_ems =
+                List.mapi (fun idx ep -> mk_em KS.EFalseAndReach (off + idx) ep) invalid
+              in
+              v_ems @ i_ems,
+              List.concat_map (fun ep -> ep.properties) (valid @ invalid)
+          in
+          entries := { KS.pe_id = pid; pe_kind = pkind; pe_ems = ems } :: !entries;
+          List.iter visit children
+        end
+      end
+    in
+    visit ppt;
+    if !overflow then None
+    else Some (KS.api_consolidate (List.rev !entries) (Z.of_int (id_of ppt)))
+
   let consolidate ppt compute_deps_status =
     let dkey = Kernel.dkey_prop_status_merge in
     consolidate_reachable ppt;
@@ -1127,57 +1218,29 @@ module Consolidation = struct
     | Several
 
   let rec memo_consolidated e path ppt =
-    Consolidated_status.memo
-      (fun ppt ->
-         if Property.Hashtbl.mem visited_ppt ppt then begin
-           consolidate_of_local_when_cycle ppt
-           (* [JS 2011/11/04] use the following code (to be tested) as soon as WP uses the
-              new function [legal_dependency_cycle] *)
-           (* match e with
-              | Not_yet -> assert false
-              | Single e ->
-              if Valid_cycles.mem e path then
-              consolidate_of_local_when_cycle ppt
-              else
-              Kernel.fatal
-              "illegal dependency cycle for emitter %a"
-              Usable_emitter.pretty e
-              | Several ->
-              (* cycle because the proof of [ppt] with emitter [E1] depends
-              on another [ppt'] which is proven with another emitter [E2]
-              by using [ppt] itself: it is not inconsistent by itself, but we
-              cannot use it as a proof. *)
-              consolidate ppt
-              (fun _ ->
-              Unknown
-              (Usable_emitter.Map.add
-              usable_kernel_emitter
-              (Usable_emitter.Map.add
-              usable_kernel_emitter
-              (List.fold_left
-              (fun acc p -> Property.Set.add p acc)
-              Property.Set.empty
-              path)
-              Usable_emitter.Map.empty)
-              Usable_emitter.Map.empty))*)
-         end else begin
-           Property.Hashtbl.add visited_ppt ppt ();
-           consolidate ppt (consolidated_emitters ppt e (ppt :: path))
-           (* [JS 2011/11/04] think about that when uncommenting the code above *)
-           (* try
-              (* was previously added during its own calculus
-              in case of inconsistent mutual dependency *)
-              Consolidated_status.find ppt
-              with Not_found ->*)
-           (* consolidated_status*)
-         end)
-      ppt
+    match Consolidated_status.find_opt ppt with
+    | Some s -> s, false
+    | None ->
+      if List.exists (Property.equal ppt) path then
+        Unknown (singleton_pending ppt), true
+      else begin
+        let has_cycle = ref false in
+        let s =
+          consolidate ppt (fun l ->
+            let st, cyc = consolidated_emitters ppt e (ppt :: path) l in
+            if cyc then has_cycle := true;
+            st)
+        in
+        if not !has_cycle then Consolidated_status.add ppt s;
+        s, !has_cycle
+      end
 
   and consolidated_emitters ppt current_e path l =
     let dkey = Kernel.dkey_prop_status_merge in
     (* [l] is the list of the best emitters of the local status of [ppt].
        As they emit the same local status, we only choose the best one according
        to the status of their hypotheses. *)
+    let any_cycle = ref false in
     let status =
       List.fold_left
         (fun current_status e ->
@@ -1186,18 +1249,29 @@ module Consolidation = struct
              | Single e' as x when Usable_emitter.equal e.emitter e' -> x
              | Single _ | Several -> Several
            in
+           let is_call_precond_proxy =
+             match ppt with
+             | Property.IPPredicate { ip_kind = PKRequires _; _ } ->
+               String.equal (Usable_emitter.get_name e.emitter) "Call Preconditions"
+             | _ -> false
+           in
            let (s, issues) =
              (* compute the status of conjunction of hypotheses of [e],
                 with related issues *)
              List.fold_left
                (fun (status, issues) h ->
-                  let s = memo_consolidated current_e path h in
+                  let s, cyc = memo_consolidated current_e path h in
+                  if cyc then any_cycle := true;
                   let s = reduce_hypothesis_status h s in
                   Kernel.feedback ~dkey "status of hypothesis %a (for %a): %a"
                     Property.pretty h
                     Property.pretty ppt
                     pretty s;
-                  hypotheses_conjunction issues h status s)
+                  let allow_dead =
+                    is_call_precond_proxy &&
+                    (match h with Property.IPPropertyInstance _ -> true | _ -> false)
+                  in
+                  hypotheses_conjunction ~allow_dead issues h status s)
                (Never_tried, Usable_emitter.Map.empty)
                e.properties
            in
@@ -1224,16 +1298,33 @@ module Consolidation = struct
         Never_tried
         l
     in
-    match status with
-    | Never_tried ->
-      (* if no hypothesis, status of hypotheses must be valid *)
-      Valid (Usable_emitter.Set.singleton usable_kernel_emitter)
-    | _ -> status
+    let final_status =
+      match status with
+      | Never_tried ->
+        (* if no hypothesis, status of hypotheses must be valid *)
+        Valid (Usable_emitter.Set.singleton usable_kernel_emitter)
+      | _ -> status
+    in
+    final_status, !any_cycle
 
   let get ppt =
-    let s = memo_consolidated Not_yet [] ppt in
-    Property.Hashtbl.clear visited_ppt;
-    s
+    let s, cyc = memo_consolidated Not_yet [] ppt in
+    if not cyc then s
+    else
+      match ks_consolidate_small ppt with
+      | Some KS.CValidUnderHyp ->
+        (match s with
+         | Valid_under_hyp _ -> s
+         | _ -> Valid_under_hyp (singleton_pending ppt))
+      | Some KS.CUnknown ->
+        (match s with
+         | Unknown _ -> s
+         | _ -> Unknown (singleton_pending ppt))
+      | Some KS.CInvalidUnderHyp ->
+        (match s with
+         | Invalid_under_hyp _ -> s
+         | _ -> Invalid_under_hyp (singleton_pending ppt))
+      | _ -> s
 
   let get_conjunction ppts =
     let tmp =

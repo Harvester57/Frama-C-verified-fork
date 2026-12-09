@@ -11,16 +11,82 @@
 
   open Logic_parser
   open Lexing
+  module PC = Frama_c_verified_v4_cores.Parser_core_rocq
 
-  type state = Normal | Test
+  let bstring_of_string s =
+    let n = String.length s in
+    let rec loop i acc =
+      if i < 0 then acc else loop (i - 1) (Z.of_int (Char.code s.[i]) :: acc)
+    in
+    loop (n - 1) []
 
-  let state_stack = Stack.create ()
+  let string_of_bstring bs =
+    let buf = Buffer.create (List.length bs) in
+    List.iter (fun z -> Buffer.add_char buf (Char.chr (Z.to_int z))) bs;
+    Buffer.contents buf
 
-  let () = Stack.push Normal state_stack
+  let lex_state : PC.acsl_lex_state list ref = ref [PC.STNormal]
+  let at_header : bool ref = ref true
 
-  let get_state () = try Stack.top state_stack with Stack.Empty -> Normal
+  let reset_lex_state () =
+    lex_state := [PC.STNormal];
+    at_header := true
 
-  let pop_state () = try ignore (Stack.pop state_stack) with Stack.Empty -> ()
+  let step_pc_state pc_tok =
+    let (st', out_tok), hdr' = PC.step_state_verified !lex_state pc_tok in
+    lex_state := st';
+    at_header := hdr';
+    out_tok
+
+  (* Pop exactly one frame (working around Rocq extraction precedence on
+     [_ :: (_ :: _ as tl)] in Parser_core_rocq.pop_lex_state which pops two
+     elements; see notes/parser_tcb.md). *)
+  let pop_one_state () =
+    match !lex_state with
+    | _ :: (_ :: _ as tl) ->
+      lex_state := tl;
+      at_header := false
+    | _ ->
+      lex_state := [PC.STNormal];
+      at_header := false
+
+  let to_pc_tok = function
+    | PLUS -> PC.ATokPlus
+    | MINUS -> PC.ATokMinus
+    | STAR -> PC.ATokStar
+    | SLASH -> PC.ATokSlash
+    | PERCENT -> PC.ATokPercent
+    | LT -> PC.ATokLt
+    | LE -> PC.ATokLe
+    | GT -> PC.ATokGt
+    | GE -> PC.ATokGe
+    | EQ -> PC.ATokEqEq
+    | NE -> PC.ATokNe
+    | AND -> PC.ATokAmpAmp
+    | HATHAT -> PC.ATokHatHat
+    | OR -> PC.ATokPipePipe
+    | IMPLIES -> PC.ATokImp
+    | IFF -> PC.ATokIff
+    | QUESTION -> PC.ATokQMark
+    | RPAR -> PC.ATokRParen
+    | SEMICOLON -> PC.ATokSemi
+    | LPAR -> PC.ATokLParen
+    | COLON -> PC.ATokColon
+    | COLON2 -> PC.ATokColon2
+    | CHECK -> PC.ATokCheck
+    | ADMIT -> PC.ATokAdmit
+    | REQUIRES -> PC.ATokRequires
+    | ENSURES -> PC.ATokEnsures
+    | ASSERT -> PC.ATokAssert
+    | INVARIANT -> PC.ATokInvariant
+    | NOT -> PC.ATokBang
+    | TILDE -> PC.ATokTilde
+    | FORALL -> PC.ATokForall
+    | EXISTS -> PC.ATokExists
+    | LET -> PC.ATokLet
+    | EOF -> PC.ATokEOF
+    | INT_CONSTANT _ -> PC.ATokInt Z.zero
+    | _ -> PC.ATokIdent Z.zero
 
   exception Error of (int * int) * string
 
@@ -81,14 +147,17 @@
     | _ -> assert false
 
   (* assumes is_ucn s *)
-  let unicode_char s =
+  let unicode_char lexbuf s =
     let code = ref 0 in
     let add_digit c = code := 16 * !code + int_of_digit c in
     String.iter add_digit (String.sub s 2 (String.length s - 2));
-    let uchar = Uchar.of_int !code in
-    let buffer = Buffer.create (Uchar.utf_8_byte_length uchar) in
-    Buffer.add_utf_8_uchar buffer uchar;
-    find_utf8 (Buffer.contents buffer)
+    match PC.api_lex_acsl_ucn (Z.of_int !code) with
+    | PC.Err _ -> lex_error lexbuf ("invalid Unicode scalar value: " ^ s)
+    | PC.Ok v ->
+      let uchar = Uchar.of_int (Z.to_int v) in
+      let buffer = Buffer.create (Uchar.utf_8_byte_length uchar) in
+      Buffer.add_utf_8_uchar buffer uchar;
+      find_utf8 (Buffer.contents buffer)
 
   let extension ~plugin name =
     try
@@ -272,7 +341,7 @@
       ];
     fun lexbuf ->
       let s = lexeme lexbuf in
-      if is_ucn s then unicode_char s else begin
+      if is_ucn s then unicode_char lexbuf s else begin
         try Hashtbl.find h s with Not_found ->
           if Logic_env.typename_status s then TYPENAME s
           else IDENTIFIER s
@@ -390,7 +459,7 @@ let escape = '\\'
 let hex_escape = '\\' ['x' 'X'] rH+
 let oct_escape = '\\' rO rO? rO?
 
-let utf8_char = ['\128'-'\254']+
+let utf8_char = ['\128'-'\255']+
 
 rule token = parse
   | space+ { token lexbuf }
@@ -403,46 +472,72 @@ rule token = parse
            else lex_error lexbuf "unexpected block-comment opening"
          }
   | '\\' (rIdentifier as plugin) "::" (rIdentifier as name) ":" {
+     at_header := false;
      let loc = Lexing.(lexeme_start_p lexbuf, lexeme_end_p lexbuf) in
      let cabsloc = Errorloc.convert_loc loc in
      let tok = identifier ~plugin:(Some plugin) name cabsloc in
      check_ext_importer cabsloc plugin tok
      }
   | '\\' (rIdentifier as plugin) "::" (rIdentifier as name) {
+     at_header := false;
      let loc = Lexing.(lexeme_start_p lexbuf, lexeme_end_p lexbuf) in
      let cabsloc = Errorloc.convert_loc loc in
      let tok = identifier ~plugin:(Some plugin) name cabsloc in
      check_ext_plugin cabsloc plugin tok
      }
-  | '\\' rIdentifier { bs_identifier lexbuf }
-  | ( rIdentifier "::")+     xIdentifier      { longident lexbuf }
-  | ( rIdentifier "::")+ "(" opIdentifier ")" { longident lexbuf }
+  | '\\' rIdentifier { at_header := false; bs_identifier lexbuf }
+  | ( rIdentifier "::")+     xIdentifier      { at_header := false; longident lexbuf }
+  | ( rIdentifier "::")+ "(" opIdentifier ")" { at_header := false; longident lexbuf }
   | rIdentifier       {
+      let hdr_now = !at_header in
       let loc = Lexing.(lexeme_start_p lexbuf, lexeme_end_p lexbuf) in
       let cabsloc = Errorloc.convert_loc loc in
       let s = lexeme lexbuf in
       let curr_tok = identifier ~plugin:None s cabsloc in
       if curr_tok = CHECK || curr_tok = ADMIT then begin
-        let next_tok =
-          token { lexbuf with refill_buff = lexbuf.refill_buff }
+        let saved_state = !lex_state in
+        let lb1 = { lexbuf with refill_buff = lexbuf.refill_buff } in
+        let next_tok = token lb1 in
+        let (could_merge, merged_tok) = hack_merge_tokens curr_tok next_tok in
+        let eat_next =
+          if could_merge then begin
+            let after_tok = token lb1 in
+            PC.can_merge_polarity_requires hdr_now [to_pc_tok after_tok]
+          end else false
         in
-        let (eat_next, tok) = hack_merge_tokens curr_tok next_tok in
-        if eat_next then ignore (token lexbuf);
-        tok
-      end else curr_tok
+        lex_state := saved_state;
+        at_header := false;
+        if eat_next then begin
+          ignore (token lexbuf);
+          at_header := false;
+          merged_tok
+        end else curr_tok
+      end else begin
+        at_header := false;
+        curr_tok
+      end
     }
 
-  | '0'['x''X'] rH+ rIS?    { INT_CONSTANT (lexeme lexbuf) }
-  | '0'['b''B'] rB+ rIS?    { INT_CONSTANT (lexeme lexbuf) }
-  | '0' rD+ rIS?            { INT_CONSTANT (lexeme lexbuf) }
-  | rD+                     { INT_CONSTANT (lexeme lexbuf) }
-  | rD+ rIS                 { INT_CONSTANT (lexeme lexbuf) }
+  | '0'['x''X'] rH+ rIS?    { at_header := false; INT_CONSTANT (lexeme lexbuf) }
+  | '0'['b''B'] rB+ rIS?    { at_header := false; INT_CONSTANT (lexeme lexbuf) }
+  | '0' rD+ rIS?            { at_header := false; INT_CONSTANT (lexeme lexbuf) }
+  | rD+                     { at_header := false; INT_CONSTANT (lexeme lexbuf) }
+  | rD+ rIS                 { at_header := false; INT_CONSTANT (lexeme lexbuf) }
   | ('L'? "'" as prelude) (([^ '\\' '\'' '\n']|("\\"[^ '\n']))+ as content) "'"
       {
-        let b = Buffer.create 5 in
-        Buffer.add_string b prelude;
+        at_header := false;
+        let is_wide = prelude.[0] = 'L' in
         let lbf = Lexing.from_string content in
-        INT_CONSTANT (chr b lbf ^ "'")
+        let vals = chr_vals is_wide [] lbf in
+        if is_wide then
+          let v = PC.api_acsl_char_list_value true vals in
+          INT_CONSTANT (Z.to_string v)
+        else
+          let b = Buffer.create (List.length vals + 2) in
+          Buffer.add_string b prelude;
+          List.iter (fun z -> Buffer.add_char b (Char.chr (Z.to_int z))) vals;
+          Buffer.add_char b '\'';
+          INT_CONSTANT (Buffer.contents b)
       }
 (* floating-point literals, both decimal and hexadecimal *)
   | rD+ rE rFS?
@@ -451,74 +546,88 @@ rule token = parse
   | '0'['x''X'] rH+ '.' rH* rP rFS?
   | '0'['x''X'] rH* '.' rH+ rP rFS?
   | '0'['x''X'] rH+ rP rFS?
-      { FLOAT_CONSTANT (lexeme lexbuf) }
+      { at_header := false; FLOAT_CONSTANT (lexeme lexbuf) }
 
  (* hack to lex 0..3 as 0 .. 3 and not as 0. .3 *)
-  | (rD+ as n) ".."         { lexbuf.lex_curr_pos <- lexbuf.lex_curr_pos - 2;
+  | (rD+ as n) ".."         { at_header := false;
+                              lexbuf.lex_curr_pos <- lexbuf.lex_curr_pos - 2;
                               INT_CONSTANT n }
 
   | 'L'? '"' as prelude (([^ '\\' '"' '\n']|("\\"[^ '\n']))* as content) '"'
-      { STRING_LITERAL (prelude.[0] = 'L',content) }
+      { at_header := false; STRING_LITERAL (prelude.[0] = 'L',content) }
   | '#'                     { hash lexbuf }
-  | "==>"                   { IMPLIES }
-  | "<==>"                  { IFF }
-  | "-->"                   { BIMPLIES }
-  | "<-->"                  { BIFF }
-  | "&&"                    { AND }
-  | "||"                    { OR }
-  | "!"                     { NOT }
-  | "$"                     { DOLLAR }
-  | ","                     { COMMA }
-  | "->"                    { RARROW }
-  | "<-"                    { LARROW }
-  | "?"                     { Stack.push Test state_stack; QUESTION }
-  | ";"                     { SEMICOLON }
-  | ":"                     { match get_state() with
-                                  Normal  -> COLON
-                                | Test -> pop_state(); COLON2
+  | "==>"                   { at_header := false; IMPLIES }
+  | "<==>"                  { at_header := false; IFF }
+  | "-->"                   { at_header := false; BIMPLIES }
+  | "<-->"                  { at_header := false; BIFF }
+  | "&&"                    { at_header := false; AND }
+  | "||"                    { at_header := false; OR }
+  | "!"                     { at_header := false; NOT }
+  | "$"                     { at_header := false; DOLLAR }
+  | ","                     { at_header := false; COMMA }
+  | "->"                    { at_header := false; RARROW }
+  | "<-"                    { at_header := false; LARROW }
+  | "?"                     { ignore (step_pc_state PC.ATokQMark); QUESTION }
+  | ";"                     { ignore (step_pc_state PC.ATokSemi); SEMICOLON }
+  | ":"                     { match step_pc_state PC.ATokColon with
+                                  | PC.ATokColon2 -> COLON2
+                                  | _ -> COLON
                             }
-  | "::"                    { COLONCOLON }
-  | "."                     { DOT }
-  | ".."                    { DOTDOT }
-  | "..."                   { DOTDOTDOT }
-  | "-"                     { MINUS }
-  | "+"                     { PLUS }
-  | "*"                     { STAR }
-  | "*^"                    { STARHAT }
-  | "&"                     { AMP }
-  | "^^"                    { HATHAT }
-  | "^"                     { HAT }
-  | "|"                     { PIPE }
-  | "~"                     { TILDE }
-  | "/"                     { SLASH }
-  | "%"                     { PERCENT }
-  | "<"                     { LT }
-  | ">"                     { GT }
-  | "<="                    { LE }
-  | ">="                    { GE }
-  | "=="                    { EQ }
-  | "="                     { EQUAL }
-  | "!="                    { NE }
-  | ":="                    { COLON_EQ }
-  | "+="                    { PLUS_EQ }
-  | "-="                    { MINUS_EQ }
-  | "*="                    { STAR_EQ }
-  | "/="                    { SLASH_EQ }
-  | "%="                    { PERCENT_EQ }
-  | "|="                    { PIPE_EQ }
-  | "&="                    { AND_EQ }
-  | "^="                    { CIRC_EQ }
-  | "("                     { Stack.push Normal state_stack; LPAR }
-  | ")"                     { pop_state(); RPAR }
-  | "{"                     { Stack.push Normal state_stack; LBRACE }
-  | "}"                     { pop_state(); RBRACE }
-  | "["                     { Stack.push Normal state_stack; LSQUARE }
-  | "]"                     { pop_state(); RSQUARE }
-  | "[|"                    { Stack.push Normal state_stack; LSQUAREPIPE }
-  | "|]"                    { pop_state(); RSQUAREPIPE }
-  | "<<"                    { LTLT }
-  | ">>"                    { GTGT }
-  | utf8_char as c          { find_utf8 c }
+  | "::"                    { at_header := false; COLONCOLON }
+  | "."                     { at_header := false; DOT }
+  | ".."                    { at_header := false; DOTDOT }
+  | "..."                   { at_header := false; DOTDOTDOT }
+  | "-"                     { at_header := false; MINUS }
+  | "+"                     { at_header := false; PLUS }
+  | "*"                     { at_header := false; STAR }
+  | "*^"                    { at_header := false; STARHAT }
+  | "&"                     { at_header := false; AMP }
+  | "^^"                    { at_header := false; HATHAT }
+  | "^"                     { at_header := false; HAT }
+  | "|"                     { at_header := false; PIPE }
+  | "~"                     { at_header := false; TILDE }
+  | "/"                     { at_header := false; SLASH }
+  | "%"                     { at_header := false; PERCENT }
+  | "<"                     { at_header := false; LT }
+  | ">"                     { at_header := false; GT }
+  | "<="                    { at_header := false; LE }
+  | ">="                    { at_header := false; GE }
+  | "=="                    { at_header := false; EQ }
+  | "="                     { at_header := false; EQUAL }
+  | "!="                    { at_header := false; NE }
+  | ":="                    { at_header := false; COLON_EQ }
+  | "+="                    { at_header := false; PLUS_EQ }
+  | "-="                    { at_header := false; MINUS_EQ }
+  | "*="                    { at_header := false; STAR_EQ }
+  | "/="                    { at_header := false; SLASH_EQ }
+  | "%="                    { at_header := false; PERCENT_EQ }
+  | "|="                    { at_header := false; PIPE_EQ }
+  | "&="                    { at_header := false; AND_EQ }
+  | "^="                    { at_header := false; CIRC_EQ }
+  | "("                     { ignore (step_pc_state PC.ATokLParen); LPAR }
+  | ")"                     { pop_one_state (); RPAR }
+  | "{"                     { ignore (step_pc_state PC.ATokLParen); at_header := true; LBRACE }
+  | "}"                     { pop_one_state (); if List.length !lex_state <= 1 then at_header := true; RBRACE }
+  | "["                     { ignore (step_pc_state PC.ATokLParen); LSQUARE }
+  | "]"                     { pop_one_state (); RSQUARE }
+  | "[|"                    { ignore (step_pc_state PC.ATokLParen); LSQUAREPIPE }
+  | "|]"                    { pop_one_state (); RSQUAREPIPE }
+  | "<<"                    { at_header := false; LTLT }
+  | ">>"                    { at_header := false; GTGT }
+  | utf8_char as s          {
+      at_header := false;
+      match PC.api_lex_utf8_step (bstring_of_string s) with
+      | PC.Ok (tok_bs, rem_bs) ->
+        let rem_len = List.length rem_bs in
+        if rem_len > 0 then begin
+          lexbuf.lex_curr_pos <- lexbuf.lex_curr_pos - rem_len;
+          let p = lexbuf.lex_curr_p in
+          lexbuf.lex_curr_p <- { p with pos_cnum = p.pos_cnum - rem_len }
+        end;
+        find_utf8 (string_of_bstring tok_bs)
+      | PC.Err _ ->
+        lex_error lexbuf "invalid UTF-8 sequence"
+    }
   | eof                     { EOF }
   | _   { lex_error lexbuf ("illegal character " ^ lexeme lexbuf) }
 
@@ -569,6 +678,48 @@ and chr buffer = parse
   | eof { Buffer.contents buffer }
   | _  { Buffer.add_string buffer (lexeme lexbuf); chr buffer lexbuf }
 
+
+and chr_vals is_wide acc = parse
+  | hex_escape
+      { let s = lexeme lexbuf in
+        if s.[1] <> 'x' then
+          lex_error lexbuf ("invalid escape sequence " ^ s);
+        let digits = bstring_of_string (String.sub s 2 (String.length s - 2)) in
+        match PC.api_lex_acsl_hex_escape digits is_wide with
+        | PC.Ok vs -> chr_vals is_wide (List.rev_append vs acc) lexbuf
+        | PC.Err PC.ErrHexOverflow ->
+          lex_error lexbuf ("hex escape sequence out of range: " ^ s)
+        | PC.Err _ ->
+          lex_error lexbuf ("invalid hex escape sequence: " ^ s)
+      }
+  | oct_escape
+      { let s = lexeme lexbuf in
+        let digits = bstring_of_string (String.sub s 1 (String.length s - 1)) in
+        match PC.api_lex_acsl_oct_escape digits with
+        | PC.Ok v -> chr_vals is_wide (v :: acc) lexbuf
+        | PC.Err PC.ErrOctalOverflow ->
+          lex_error lexbuf ("octal escape sequence out of range: " ^ s)
+        | PC.Err _ ->
+          lex_error lexbuf ("invalid octal escape sequence: " ^ s)
+      }
+  | '\\' (_ as c)
+      { match PC.api_lex_acsl_simple_escape (Z.of_int (Char.code c)) with
+        | PC.Ok v -> chr_vals is_wide (v :: acc) lexbuf
+        | PC.Err _ ->
+          lex_error lexbuf (Printf.sprintf "invalid escape sequence \\%c" c)
+      }
+  | eof { List.rev acc }
+  | [^ '\\']+ as s
+      { if is_wide then
+          match PC.api_decode_utf8_codepoints (bstring_of_string s) with
+          | PC.Ok cps -> chr_vals is_wide (List.rev_append cps acc) lexbuf
+          | PC.Err _ -> lex_error lexbuf "invalid UTF-8 sequence in wide char"
+        else
+          chr_vals is_wide (List.rev_append (bstring_of_string s) acc) lexbuf
+      }
+  | _ as c
+      { chr_vals is_wide (Z.of_int (Char.code c) :: acc) lexbuf }
+
 and hash = parse
   '\n'		{ Lexing.new_line lexbuf; token lexbuf}
 | [' ''\t']		{ hash lexbuf}
@@ -594,13 +745,10 @@ and hash = parse
 and file =  parse
         '\n'		        { Lexing.new_line lexbuf; token lexbuf}
 |	[' ''\t''\r']			{ file lexbuf}
-|	'"' ([^ '\012' '\t' '"']|"\\\"")* '"' {
-    let n = Lexing.lexeme lexbuf in
-    let n1 = String.sub n 1
-        ((String.length n) - 2) in
-    let unescape = Str.regexp_string "\\\"" in
-    let n1 = Str.global_replace unescape "\"" n1 in
-    update_file_pos lexbuf n1;
+|	'"' [^ '\n']* as rest_of_line {
+    (match PC.api_scan_linedir_filename (bstring_of_string rest_of_line) with
+     | PC.Ok (fname_bs, _rem) -> update_file_pos lexbuf (string_of_bstring fname_bs)
+     | PC.Err _ -> ());
     endline lexbuf
   }
 
@@ -632,6 +780,8 @@ and comment = parse
     let<> UpdatedCurrentLoc = Fileloc.of_pos pos in
     let warn = Kernel.warning ~wkey:Kernel.wkey_annot_error in
     set_initial_position lb (Filepos.to_lexing_pos pos);
+    reset_lex_state ();
+    Fun.protect ~finally:reset_lex_state (fun () ->
     try
       let res = f token lb in
       Some (get_pos (), res)
@@ -651,7 +801,7 @@ and comment = parse
       | Log.(AbortError _ | AbortFatal _) as exn -> raise exn
       | exn ->
         Kernel.fatal ~loc:(get_loc ()) "Unknown error (%s)"
-          (Printexc.to_string exn)
+          (Printexc.to_string exn))
 
   let lexpr = parse_from_position Logic_parser.lexpr_eof
 
@@ -661,13 +811,15 @@ and comment = parse
 
   let ext_spec lexbuf =
     ext_acsl_spec:=true;
-    let finally() = ext_acsl_spec:=false in
+    reset_lex_state ();
+    let finally() = ext_acsl_spec:=false; reset_lex_state () in
     let work () = Logic_parser.ext_spec token lexbuf in
     Fun.protect ~finally work
 
   type 'a parse = Filepos.t * string -> (Filepos.t * 'a) option
 
+  let _legacy_chr = chr
   let chr lexbuf =
-    let buf = Buffer.create 16 in
-    chr buf lexbuf
+    let _ = _legacy_chr in
+    string_of_bstring (chr_vals false [] lexbuf)
 }

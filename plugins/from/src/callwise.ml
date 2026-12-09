@@ -20,21 +20,26 @@ module Tbl =
 
 let self = Tbl.self
 
-let merge_call_froms table callsite froms =
-  try
-    let current = Kinstr.Hashtbl.find table callsite in
-    let new_froms = Eva.Assigns.join froms current in
-    Kinstr.Hashtbl.replace table callsite new_froms
-  with Not_found ->
-    Kinstr.Hashtbl.add table callsite froms
+let merge_call_froms table callsite kf froms =
+  let by_kf =
+    try Kinstr.Hashtbl.find table callsite
+    with Not_found -> Kernel_function.Map.empty
+  in
+  let new_froms =
+    match Kernel_function.Map.find_opt kf by_kf with
+    | Some current -> Eva.Assigns.join froms current
+    | None -> froms
+  in
+  let by_kf = Kernel_function.Map.add kf new_froms by_kf in
+  Kinstr.Hashtbl.replace table callsite by_kf
 
 (** State for the analysis of one function call *)
 type from_state = {
   current_function: Kernel_function.t (** Function being analyzed *);
-  table_for_calls: Eva.Assigns.t Kinstr.Hashtbl.t
+  table_for_calls: Eva.Assigns.t Kernel_function.Map.t Kinstr.Hashtbl.t
 (** State of the From plugin for each statement containing a function call
-    in the body of [current_function]. Updated incrementally each time
-    Value analyses such a statement *);
+    in the body of [current_function], keyed per callee so indirect calls
+    do not cross-contaminate formal parameters across callees. *)
 }
 
 (** The state of the callwise From analysis. Only the top of this callstack
@@ -71,12 +76,12 @@ let pop_local_table kf =
     call_froms_stack := tail
   | _ -> From_parameters.fatal "calldeps: internal stack is empty"
 
-let end_record callstack froms =
+let end_record callstack kf froms =
   let callsite = Eva.Callstack.top_callsite callstack in
   record_callwise_dependencies_in_db callsite froms;
   match callsite, !call_froms_stack with
   | Kstmt _, { table_for_calls } :: _ ->
-    merge_call_froms table_for_calls callsite froms
+    merge_call_froms table_for_calls callsite kf froms
   | Kglobal, [] ->  (* the entry point *)
     Tbl.mark_as_computed ()
   | _ ->
@@ -96,9 +101,11 @@ module MemExec =
 
 let compute_call_from_value_states current_function states =
   let module To_Use = struct
-    let get_from_call _f callsite =
+    let get_from_call f callsite =
       let { table_for_calls } = List.hd !call_froms_stack in
-      try Kinstr.Hashtbl.find table_for_calls (Cil_types.Kstmt callsite)
+      try
+        let by_kf = Kinstr.Hashtbl.find table_for_calls (Cil_types.Kstmt callsite) in
+        Kernel_function.Map.find f by_kf
       with Not_found -> raise From_compute.Call_did_not_take_place
 
     let stmt_request stmt =
@@ -141,7 +148,7 @@ let record_for_individual_froms callstack kf pre_state value_res =
         From_compute.compute_using_prototype_for_state
           pre_state kf assigns
     in
-    end_record callstack froms
+    end_record callstack kf froms
   end
 
 

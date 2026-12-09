@@ -146,13 +146,21 @@ let compute_logicname l =
     match LSet.elements over with
     | [] | [_] -> d.names <- LMap.add l base d.names ; base
     | symbols ->
-      let rec register k = function
-        | l::ls ->
-          let name = Printf.sprintf "%s_%d_" base k in
-          d.names <- LMap.add l name d.names ;
-          register (succ k) ls
-        | [] -> ()
-      in register 1 symbols ; LMap.find l d.names
+      (* Verified drop-in (WpBackend_core, issue #301): format overloaded logic
+         names via Wp_backend_core_rocq.api_why3_name (base'k) so they cannot
+         collide with user ACSL identifiers such as base_1_. *)
+      let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+      let db = List.map (fun s -> (base, s.l_var_info.lv_id)) symbols in
+      List.iter (fun s ->
+        let name = WB.api_why3_name db base s.l_var_info.lv_id in
+        d.names <- LMap.add s name d.names
+      ) symbols ;
+      match LMap.find_opt l d.names with
+      | Some name -> name
+      | None ->
+        let name = WB.api_why3_name db base l.l_var_info.lv_id in
+        d.names <- LMap.add l name d.names ;
+        name
 
 let is_overloaded l =
   let d = Database.get () in

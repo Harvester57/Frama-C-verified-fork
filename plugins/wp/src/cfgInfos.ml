@@ -17,10 +17,21 @@ module Shash = Cil_datatype.Stmt.Hashtbl
 (* -------------------------------------------------------------------------- *)
 
 module CheckPath = Graph.Path.Check(Cfg.G)
+module Vhash = Cfg.Vertex.Hashtbl
+
+type wb_cfg_data = {
+  wb_nodes : (Frama_c_verified_v4_cores.Wp_backend_core_rocq.nkind * int list) list ;
+  wb_has_asm_goto : bool ;
+  wb_v_to_idx : int Vhash.t ;
+  wb_entry_idx : int ;
+  wb_loop_indices : int list ;
+  wb_reachable : bool array option ;
+}
 
 type t = {
   body : Cfg.automaton option ;
   checkpath : CheckPath.path_checker option ;
+  wb_cfg : wb_cfg_data option ;
   reachability : WpReached.reachability option ;
   mutable annots : bool; (* has goals to prove *)
   mutable doomed : WpPropId.prop_id Bag.t;
@@ -44,11 +55,116 @@ let wp_reached_smoking s = function
 
 let smoking infos s = wp_reached_smoking s infos.reachability
 
+(* Verified drop-in (WpBackend_core, issues #308 & #309): build the CFG with
+   KAsmGoto targets and route reachability via Wp_backend_core_rocq.{api_dead,
+   closure,succ_fixed} and cycle-free termination via api_terminates. *)
+let build_wb_cfg (cfg : Cfg.automaton) : wb_cfg_data =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  let verts = Cfg.G.fold_vertex (fun v acc -> v :: acc) cfg.graph [] in
+  let n = List.length verts in
+  let v_to_idx = Vhash.create (max 16 n) in
+  List.iteri (fun i v -> Vhash.add v_to_idx v i) verts ;
+  let has_asm_goto = ref false in
+  let loop_indices = ref [] in
+  let nodes =
+    List.mapi (fun i v ->
+      let edges = Cfg.G.succ_e cfg.graph v in
+      let nsucc =
+        List.filter_map (fun (_, _, dst) -> Vhash.find_opt v_to_idx dst) edges
+      in
+      let asm_targets =
+        List.concat_map (fun (_, e, _) ->
+          match e.Cfg.edge_transition with
+          | Cfg.Instr (Cil_types.Asm (_, _, Some { asm_gotos = (_ :: _) as gs; _ }, _), _) ->
+            List.filter_map (fun tref ->
+              match Shash.find_opt cfg.stmt_table !tref with
+              | Some (tv, _) -> Vhash.find_opt v_to_idx tv
+              | None -> None
+            ) gs
+          | _ -> []
+        ) edges
+      in
+      let nk =
+        if asm_targets <> [] then begin
+          has_asm_goto := true ;
+          WB.KAsmGoto asm_targets
+        end else match v.Cfg.vertex_control with
+          | Cfg.Loop _ ->
+            loop_indices := i :: !loop_indices ;
+            WB.KLoop
+          | _ ->
+            if Cfg.Vertex.equal v cfg.return_point then WB.KReturn
+            else WB.KPlain
+      in
+      (nk, nsucc)
+    ) verts
+  in
+  let entry_idx = Option.value ~default:0 (Vhash.find_opt v_to_idx cfg.entry_point) in
+  let wb_reachable =
+    if !has_asm_goto && n > 64 then
+      let wcfg = WB.cfg_of nodes in
+      let arr = Array.make n false in
+      (match WB.closure (WB.succ_fixed wcfg) (n + 1) [entry_idx] with
+       | None -> Array.fill arr 0 n true
+       | Some rs -> List.iter (fun r -> if 0 <= r && r < n then arr.(r) <- true) rs) ;
+      Some arr
+    else None
+  in
+  {
+    wb_nodes = nodes ;
+    wb_has_asm_goto = !has_asm_goto ;
+    wb_v_to_idx = v_to_idx ;
+    wb_entry_idx = entry_idx ;
+    wb_loop_indices = !loop_indices ;
+    wb_reachable ;
+  }
+
 let unreachable infos v =
-  match infos.body, infos.checkpath with
-  | Some cfg , Some checkpath ->
-    not @@ CheckPath.check_path checkpath cfg.entry_point v
-  | _ -> true
+  match infos.wb_cfg with
+  | Some wd when wd.wb_has_asm_goto ->
+    (match Vhash.find_opt wd.wb_v_to_idx v with
+     | None -> true
+     | Some idx ->
+       match wd.wb_reachable with
+       | Some arr -> not arr.(idx)
+       | None ->
+         Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_dead
+           wd.wb_nodes wd.wb_entry_idx idx)
+  | _ ->
+    match infos.body, infos.checkpath with
+    | Some cfg , Some checkpath ->
+      not @@ CheckPath.check_path checkpath cfg.entry_point v
+    | _ -> true
+
+let cfg_acyclic_for_termination infos =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  match infos.wb_cfg with
+  | None -> true
+  | Some wd ->
+    if wd.wb_loop_indices = [] then
+      WB.api_terminates wd.wb_nodes wd.wb_entry_idx
+    else begin
+      (* All reachable syntactic Loop statements have variants (checked by
+         infos.no_variant_loops = Sset.empty). Redirect edges entering any
+         Loop header to a fresh sink node so api_terminates rejects every
+         reachable non-natural goto cycle (outside or inside any loop body)
+         while preserving natural variant-checked loops. *)
+      let n = List.length wd.wb_nodes in
+      let is_loop = Array.make n false in
+      List.iter (fun i -> if 0 <= i && i < n then is_loop.(i) <- true) wd.wb_loop_indices ;
+      let redirect t = if 0 <= t && t < n && is_loop.(t) then n else t in
+      let cut_nodes =
+        List.map (fun (nk, succs) ->
+          let nk' = match nk with
+            | WB.KAsmGoto ts -> WB.KAsmGoto (List.map redirect ts)
+            | other -> other
+          in
+          (nk', List.map redirect succs)
+        ) wd.wb_nodes @ [(WB.KReturn, [])]
+      in
+      WB.api_terminates cut_nodes wd.wb_entry_idx &&
+      List.for_all (fun lv -> WB.api_terminates cut_nodes lv) wd.wb_loop_indices
+    end
 
 let terminates_deps infos = infos.terminates_deps
 
@@ -428,16 +544,17 @@ let loop_contract_pids kf stmt =
 let compile Key.{ kf ; smoking ; bhv ; prop } =
   let open Current_loc.Operators in
   let<> UpdatedCurrentLoc = Kernel_function.get_location kf in
-  let body, checkpath, reachability =
+  let body, checkpath, wb_cfg, reachability =
     if Kernel_function.has_definition kf then
       let cfg = Cfg.get_automaton kf in
       Some cfg,
       Some (CheckPath.create cfg.graph),
+      Some (build_wb_cfg cfg),
       if smoking then Some (WpReached.reachability kf) else None
-    else None, None, None
+    else None, None, None, None
   in
   let infos = {
-    body ; checkpath ; reachability ;
+    body ; checkpath ; wb_cfg ; reachability ;
     annots = false ;
     doomed = Bag.empty ;
     calls = Fset.empty ;
@@ -539,9 +656,16 @@ let compile Key.{ kf ; smoking ; bhv ; prop } =
           end
         else if infos.calls = Fset.empty
              && infos.no_variant_loops = Sset.empty then begin
-          set_trivially_terminates id infos.terminates_deps ;
-          (* Drop dependencies for this terminates, we've used it. *)
-          { infos with terminates_deps = Pset.empty }
+          if cfg_acyclic_for_termination infos then begin
+            set_trivially_terminates id infos.terminates_deps ;
+            (* Drop dependencies for this terminates, we've used it. *)
+            { infos with terminates_deps = Pset.empty }
+          end else begin
+            let emitter = WpContext.get_emitter (WpContext.get_model ()) in
+            Property_status.emit emitter ~hyps:[]
+              (WpPropId.property_of_id id) Property_status.Dont_know ;
+            infos
+          end
         end
         else infos
       | _ -> infos

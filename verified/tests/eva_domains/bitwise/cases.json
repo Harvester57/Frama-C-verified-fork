@@ -62,6 +62,56 @@
         "native": [{"line": 10, "status": ["Valid"]}],
         "verified": [{"line": 10, "status": ["Valid"]}, {"crash": false}]
       }
+    },
+    {
+      "id": "repro-shiftlt-wrap",
+      "issue": null,
+      "role": "control",
+      "file": "repro_shiftlt_wrap.c",
+      "args": [],
+      "truth": "Left shifts exceeding 2^w (musl/sqrt.c:50 uint64_t ix<<11 and mbedtls/aes.c:436 uint32_t ft<<8) wrap in rewrap_integer without false Bottom/NON TERMINATING FUNCTION; bounds are Valid and reachability checks remain Unknown/Invalid.",
+      "expect": {
+        "native": [
+          {"line": 20, "status": ["Valid"]},
+          {"line": 21, "status": ["Unknown"]},
+          {"line": 26, "status": ["Valid"]},
+          {"line": 27, "status": ["Unknown"]},
+          {"line": 32, "status": ["Valid"]},
+          {"line": 33, "status": ["Invalid", "Invalid or unreachable"]}
+        ],
+        "verified": [
+          {"line": 20, "status": ["Valid"]},
+          {"line": 21, "status": ["Unknown"]},
+          {"line": 26, "status": ["Valid"]},
+          {"line": 27, "status": ["Unknown"]},
+          {"line": 32, "status": ["Valid"]},
+          {"line": 33, "status": ["Invalid", "Invalid or unreachable"]},
+          {"crash": false}
+        ]
+      }
+    },
+    {
+      "id": "repro-bnot-zero",
+      "issue": null,
+      "role": "control",
+      "file": "repro_bnot_zero.c",
+      "args": [],
+      "truth": "Bitwise NOT of integer 0 (FreeRTOS/event_groups.c:637) must not misclassify Ival.zero as a float (#38 guard); ~0U yields 0xFFFFFFFFU, 5U & ~0U yields 5U, ~0 yields -1, and 5U << 0U yields 5U with 0 spurious alarms.",
+      "expect": {
+        "native": [
+          {"line": 11, "status": ["Valid"]},
+          {"line": 13, "status": ["Valid"]},
+          {"line": 17, "status": ["Valid"]},
+          {"line": 21, "status": ["Valid"]}
+        ],
+        "verified": [
+          {"line": 11, "status": ["Valid"]},
+          {"line": 13, "status": ["Valid"]},
+          {"line": 17, "status": ["Valid"]},
+          {"line": 21, "status": ["Valid"]},
+          {"crash": false}
+        ]
+      }
     }
   ]
 }

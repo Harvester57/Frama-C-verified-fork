@@ -9,7 +9,22 @@
 
 {
   open Lexing
+  module PC = Frama_c_verified_v4_cores.Parser_core_rocq
+
+  let bstring_of_string s =
+    let n = String.length s in
+    let rec loop i acc =
+      if i < 0 then acc else loop (i - 1) (Z.of_int (Char.code s.[i]) :: acc)
+    in
+    loop (n - 1) []
+
+  let string_of_bstring bs =
+    let buf = Buffer.create (List.length bs) in
+    List.iter (fun z -> Buffer.add_char buf (Char.chr (Z.to_int z))) bs;
+    Buffer.contents buf
+
   type end_of_buffer = NEWLINE | SPACE | CHAR
+  type annot_kind = Block | Block_nl | Oneline
   let preprocess_buffer = Buffer.create 1024
 
   let output_buffer = Buffer.create 1024
@@ -46,46 +61,32 @@
 
   let backslash = "__ANNOT_BACKSLASH__"
   let annot_content = "__ANNOT_CONTENT__"
-  let utf8_prefix = "__FC_UTF8_"
 
-  let encode_utf8 c = utf8_prefix  ^ (string_of_int (Char.code c))
+  let encode_utf8 c =
+    string_of_bstring (PC.api_pp_encode_utf8 [Z.of_int (Char.code c)])
 
   let re_backslash = Str.regexp_string backslash
   let re_annot_content = Str.regexp_string annot_content
-  let re_utf8 = Str.regexp (utf8_prefix ^ "\\([0-9]+\\)")
 
   let decode_utf8 s =
-    let res = ref s in
-    let start = ref 0 in
-    try
-      while true do
-        let b = Str.search_forward re_utf8 !res !start in
-        let e = Str.match_end () in
-        let chr = Char.chr (int_of_string (Str.matched_group 1 !res)) in
-        let buf = Bytes.of_string !res in
-        Bytes.set buf b chr;
-        Bytes.blit buf e buf (b+1) (String.length !res - e);
-        res:= Bytes.sub_string buf 0 (String.length !res + 1 + b - e);
-        start := b+1;
-      done;
-      assert false;
-    with Not_found -> !res
+    match PC.api_pp_decode_utf8 (bstring_of_string s) with
+    | PC.Ok bs -> string_of_bstring bs
+    | PC.Err _ -> s
 
   (* Delimiters for the various annotations in the preprocessing buffer.
      We have one delimiter for the beginning of an annotation (to discard
-     #defines along the way), and three delimiters for the various ways
+     #defines along the way), and delimiters for the various ways
      an annotation can end:
-      - on a normal line
-      - with a newline
-      - with a newline inside a comment (only for one-line annotations)
-     When preprocessed annotations are inserted back in the main file, this will
-     result in distinct translation to preserve line numbers while avoiding
-     ill-formed annotations.
+      - on a normal line (block)
+      - with a newline (block)
+      - with a newline inside a comment (block)
+      - one-line //@ annotation (reconstructed as //@ via api_pp_emit_oneline)
   *)
   let annot_beg =         "////////////////__ANNOT_BEG__"
   let annot_end =         "////////////////__ANNOT_END__"
   let annot_end_nl  =     "////////////////__ANNOT_END_NL__"
   let annot_end_comment = "////////////////__ANNOT_END_COMMENT__"
+  let annot_end_oneline = "////////////////__ANNOT_END_ONELINE__"
 
   let abort_preprocess reason =
     let path = Filepath.of_string !curr_file in
@@ -96,32 +97,34 @@
       reason
 
   let next_preprocessed file =
-    let content = Buffer.create 80 in
     let rec ignore_content () =
       let s = input_line file in
       if not (String.starts_with ~prefix:annot_beg s) then ignore_content ()
     in
-    let rec get_annot first =
+    let rec get_lines acc =
       let s = input_line file in
-      if String.starts_with ~prefix:annot_end s then
-        false, Buffer.contents content
+      if String.starts_with ~prefix:annot_end_oneline s then
+        Oneline, List.rev acc
       else if String.starts_with ~prefix:annot_end_nl s then
-        true, Buffer.contents content
-      else if String.starts_with ~prefix:annot_end_comment s then begin
-        Buffer.add_char content '\n';
-        false, Buffer.contents content
-      end else begin
-        if not first then Buffer.add_char content '\n';
-        Buffer.add_string content s;
-        get_annot false
-      end
+        Block_nl, List.rev acc
+      else if String.starts_with ~prefix:annot_end_comment s then
+        Block, List.rev ("" :: acc)
+      else if String.starts_with ~prefix:annot_end s then
+        Block, List.rev acc
+      else
+        get_lines (s :: acc)
     in
     let replace_backslash s = Str.global_replace re_backslash "\\\\" s in
     try
       ignore_content ();
-      ignore (input_line file); (* ignore the #line directive *)
-      let with_nl, content = get_annot true in
-      with_nl, decode_utf8 @@ replace_backslash content
+      let kind, raw_lines = get_lines [] in
+      let stripped_bs =
+        PC.api_pp_strip_line_directive (List.map bstring_of_string raw_lines)
+      in
+      let content =
+        String.concat "\n" (List.map string_of_bstring stripped_bs)
+      in
+      kind, decode_utf8 @@ replace_backslash content
     with End_of_file ->
       Kernel.fatal
         "too few annotations in result file while preprocessing annotations"
@@ -132,11 +135,21 @@
       | [s] -> output_string outfile s
       | content :: rem ->
           output_string outfile content;
-          output_string outfile "/*@";
-          let with_nl, pp_content = next_preprocessed preprocessed in
-          output_string outfile pp_content;
-          output_string outfile "*/";
-          if with_nl then output_char outfile '\n';
+          begin match next_preprocessed preprocessed with
+          | Oneline, pp_content ->
+            let emitted =
+              string_of_bstring (PC.api_pp_emit_oneline (bstring_of_string pp_content))
+            in
+            output_string outfile emitted
+          | Block, pp_content ->
+            output_string outfile "/*@";
+            output_string outfile pp_content;
+            output_string outfile "*/"
+          | Block_nl, pp_content ->
+            output_string outfile "/*@";
+            output_string outfile pp_content;
+            output_string outfile "*/\n"
+          end;
           aux rem
     in aux content
 
@@ -284,6 +297,11 @@ and macro blacklisted = parse
       Buffer.add_char output_buffer '\n';
       main lexbuf
     }
+| utf8 | '~' as c {
+           if not blacklisted then
+             Buffer.add_string preprocess_buffer (encode_utf8 c);
+           macro blacklisted lexbuf
+         }
 | _ as c {
            if not blacklisted then
              Buffer.add_char preprocess_buffer c;
@@ -316,6 +334,8 @@ and macro_string blacklisted = parse
 | eof { abort_preprocess "unterminated string in macro definition" }
 | '"' { if not blacklisted then Buffer.add_char preprocess_buffer '"';
         macro blacklisted lexbuf }
+| utf8 | '~' as c { if not blacklisted then Buffer.add_string preprocess_buffer (encode_utf8 c);
+           macro_string blacklisted lexbuf }
 | _ as c { if not blacklisted then Buffer.add_char preprocess_buffer c;
            macro_string blacklisted lexbuf }
 and macro_char blacklisted = parse
@@ -336,6 +356,8 @@ and macro_char blacklisted = parse
 | eof { abort_preprocess "unterminated char in macro definition" }
 | "'" { if not blacklisted then Buffer.add_char preprocess_buffer '\'';
         macro blacklisted lexbuf }
+| utf8 | '~' as c { if not blacklisted then Buffer.add_string preprocess_buffer (encode_utf8 c);
+           macro_char blacklisted lexbuf }
 | _ as c { if not blacklisted then Buffer.add_char preprocess_buffer c;
            macro_char blacklisted lexbuf }
 and c_string = parse
@@ -375,8 +397,9 @@ and annot = parse
            incr curr_line;
            Buffer.add_char preprocess_buffer '\n';
            annot lexbuf }
-  | "//" { Buffer.add_string preprocess_buffer "//";
-           annot_comment lexbuf }
+  | "//" { let cbuf = Buffer.create 64 in
+           Buffer.add_string cbuf "//";
+           annot_comment cbuf lexbuf }
   | '@' {
       if !is_newline = NEWLINE then is_newline:=SPACE;
       Buffer.add_char preprocess_buffer '@';
@@ -401,7 +424,8 @@ and annot = parse
         is_newline:=CHAR;
         Buffer.add_char preprocess_buffer '"';
         string annot lexbuf }
-  | utf8 as c {
+  | utf8 | '~' as c {
+     is_newline := CHAR;
      Buffer.add_string preprocess_buffer (encode_utf8 c);
      annot lexbuf
     }
@@ -409,19 +433,29 @@ and annot = parse
              Buffer.add_char preprocess_buffer c;
              annot lexbuf }
 
-and annot_comment = parse
+and annot_comment cbuf = parse
   | '\n' { incr curr_line; is_newline:=NEWLINE;
-           Buffer.add_char preprocess_buffer '\n';
+           let closed =
+             string_of_bstring
+               (PC.api_pp_close_annot_comment (bstring_of_string (Buffer.contents cbuf)))
+           in
+           Buffer.add_string preprocess_buffer closed;
            annot lexbuf
          }
   | "*/" {
-        Buffer.add_char preprocess_buffer '\n';
+        let closed =
+          string_of_bstring
+            (PC.api_pp_close_annot_comment (bstring_of_string (Buffer.contents cbuf)))
+        in
+        Buffer.add_string preprocess_buffer closed;
         Buffer.add_string preprocess_buffer annot_end;
         Buffer.add_char preprocess_buffer '\n';
         main lexbuf }
   | eof { abort_preprocess "eof in the middle of a comment" }
+  | utf8 | '~' as c {
+    Buffer.add_string cbuf (encode_utf8 c); annot_comment cbuf lexbuf }
   | _ as c {
-    Buffer.add_char preprocess_buffer c; annot_comment lexbuf }
+    Buffer.add_char cbuf c; annot_comment cbuf lexbuf }
 
 and char annot = parse
 
@@ -439,6 +473,9 @@ and char annot = parse
             Buffer.add_string preprocess_buffer "\\\\";
             char annot lexbuf }
   | eof { abort_preprocess "eof while parsing a char literal" }
+  | utf8 | '~' as c { is_newline:=CHAR;
+             Buffer.add_string preprocess_buffer (encode_utf8 c);
+             char annot lexbuf }
   | _ as c { is_newline:=CHAR;
              Buffer.add_char preprocess_buffer c;
              char annot lexbuf }
@@ -456,6 +493,9 @@ and string annot = parse
              Buffer.add_string preprocess_buffer "\\\\";
              string annot lexbuf }
   | eof { abort_preprocess "eof while parsing a string literal" }
+  | utf8 | '~' as c { is_newline:=CHAR;
+             Buffer.add_string preprocess_buffer (encode_utf8 c);
+             string annot lexbuf }
   | _ as c { is_newline:=CHAR;
              Buffer.add_char preprocess_buffer c;
              string annot lexbuf }
@@ -478,7 +518,7 @@ and oneline_annot = parse
     "\n"|eof {
       incr curr_line;
       Buffer.add_char preprocess_buffer '\n';
-      Buffer.add_string preprocess_buffer annot_end_nl;
+      Buffer.add_string preprocess_buffer annot_end_oneline;
       Buffer.add_char preprocess_buffer '\n';
       main lexbuf }
   | '\\' { Buffer.add_string preprocess_buffer backslash;
@@ -487,20 +527,30 @@ and oneline_annot = parse
            char oneline_annot lexbuf }
   | '"'  { Buffer.add_char preprocess_buffer '"';
            string oneline_annot lexbuf }
-  | "//" { Buffer.add_string preprocess_buffer "//";
-           oneline_annot_comment lexbuf }
+  | "//" { let cbuf = Buffer.create 64 in
+           Buffer.add_string cbuf "//";
+           oneline_annot_comment cbuf lexbuf }
+  | utf8 | '~' as c {
+           Buffer.add_string preprocess_buffer (encode_utf8 c);
+           oneline_annot lexbuf }
   | _ as c { Buffer.add_char preprocess_buffer c;
              oneline_annot lexbuf }
 
-and oneline_annot_comment = parse
+and oneline_annot_comment cbuf = parse
     "\n"|eof {
        incr curr_line;
-       Buffer.add_char preprocess_buffer '\n';
-       Buffer.add_string preprocess_buffer annot_end_comment;
+       let closed =
+         string_of_bstring
+           (PC.api_pp_close_annot_comment (bstring_of_string (Buffer.contents cbuf)))
+       in
+       Buffer.add_string preprocess_buffer closed;
+       Buffer.add_string preprocess_buffer annot_end_oneline;
        Buffer.add_char preprocess_buffer '\n';
        main lexbuf }
-  | _ as c { Buffer.add_char preprocess_buffer c;
-             oneline_annot_comment lexbuf }
+  | utf8 | '~' as c { Buffer.add_string cbuf (encode_utf8 c);
+             oneline_annot_comment cbuf lexbuf }
+  | _ as c { Buffer.add_char cbuf c;
+             oneline_annot_comment cbuf lexbuf }
 
 and oneline_comment =
 parse

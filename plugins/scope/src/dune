@@ -32,7 +32,7 @@
   (optional)
   (public_name frama-c-scope.core)
   (flags -open Frama_c_kernel :standard -w -9)
-  (libraries frama-c.kernel frama-c-eva.core frama-c-inout.core frama-c-pdg.core)
+  (libraries frama-c.kernel frama-c.verified_v4_cores frama-c-eva.core frama-c-inout.core frama-c-pdg.core)
   (instrumentation (backend landmarks))
   (instrumentation (backend bisect_ppx))
 )

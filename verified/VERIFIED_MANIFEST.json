@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "dropin_version": "v3",
+  "dropin_version": "v4",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "90ca6ed5aa096ce69e7253a80e9e1ea39c72db1c0f6d1f4dd0403e53fb5abfb6",
+  "source_commit": "5111b98b23e53e7311520afd097b2651d53e66a7e53b3b17fb180ed14511780d",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
-  "upstream_base_commit": "e9c3c961dae8d4a036c381712a9182337e0fe11c",
-  "core_count": 21,
+  "upstream_base_commit": "9cc2d1137356293066ac4a708266b283c1e7453f",
+  "core_count": 25,
   "builtin_eva_domains": [
     "verified-sign",
     "verified-equality",
@@ -66,9 +66,76 @@
       "src/kernel/services/ast_queries/logic_utils.ml",
       "src/lib/dune",
       "src/lib/floating_point/typed_float.ml"
+    ],
+    "v4_lib_reexport": [
+      "src/lib/dune"
+    ],
+    "v4_parser": [
+      "src/kernel/internals/parsing/clexer.mll",
+      "src/kernel/internals/parsing/cparser.mly",
+      "src/kernel/internals/parsing/lexerhack.ml",
+      "src/kernel/internals/parsing/lexerhack.mli",
+      "src/kernel/internals/parsing/logic_lexer.mll",
+      "src/kernel/internals/parsing/logic_parser.mly",
+      "src/kernel/internals/parsing/logic_preprocess.mll",
+      "src/kernel/internals/parsing/parse_env.ml"
+    ],
+    "v4_kernelspec": [
+      "plugins/reduc/src/dune",
+      "plugins/reduc/src/misc.ml",
+      "plugins/reduc/src/value2acsl.ml",
+      "plugins/report/src/classify.ml",
+      "plugins/report/src/dune",
+      "src/kernel/internals/typing/ghost_accesses.ml",
+      "src/kernel/internals/typing/ghost_cfg.ml",
+      "src/kernel/services/ast_data/property_status.ml",
+      "src/kernel/services/ast_data/statuses_by_call.ml"
+    ],
+    "v4_wpbackend": [
+      "plugins/wp/src/Cfloat.ml",
+      "plugins/wp/src/ExportWhy3.ml",
+      "plugins/wp/src/LogicUsage.ml",
+      "plugins/wp/src/ProofSession.ml",
+      "plugins/wp/src/ProverScript.ml",
+      "plugins/wp/src/StmtSemantics.ml",
+      "plugins/wp/src/TacSplit.ml",
+      "plugins/wp/src/cfgCalculus.ml",
+      "plugins/wp/src/cfgInfos.ml",
+      "plugins/wp/src/cfgInit.ml",
+      "plugins/wp/src/cfgInit.mli",
+      "plugins/wp/src/dune",
+      "plugins/wp/src/wpo.ml",
+      "src/lib/qed/dune",
+      "src/lib/qed/symbol.ml"
+    ],
+    "v4_fps": [
+      "plugins/from/src/callwise.ml",
+      "plugins/from/src/dune",
+      "plugins/from/src/from_compute.ml",
+      "plugins/from/src/functionwise.ml",
+      "plugins/impact/src/compute_impact.ml",
+      "plugins/impact/src/dune",
+      "plugins/impact/src/pdg_aux.ml",
+      "plugins/pdg/src/build.ml",
+      "plugins/pdg/src/ctrlDpds.ml",
+      "plugins/pdg/src/dune",
+      "plugins/pdg/src/pdg_types/dune",
+      "plugins/pdg/src/pdg_types/pdgIndex.ml",
+      "plugins/pdg/src/sets.ml",
+      "plugins/scope/src/datascope.ml",
+      "plugins/scope/src/defs.ml",
+      "plugins/scope/src/dune",
+      "plugins/scope/src/zones.ml",
+      "plugins/slicing/src/api.ml",
+      "plugins/slicing/src/dune",
+      "plugins/slicing/src/fct_slice.ml",
+      "plugins/slicing/src/slicingCmds.ml",
+      "plugins/slicing/src/slicingTransform.ml",
+      "plugins/sparecode/src/dune",
+      "plugins/sparecode/src/transform.ml"
     ]
   },
-  "patched_upstream_file_count": 44,
+  "patched_upstream_file_count": 96,
   "cores": [
     {
       "core": "Ival_core",
@@ -222,6 +289,50 @@
       "files": [
         "src/verified_non_eva_cores/wp_region_why3_core_rocq.ml",
         "src/verified_non_eva_cores/wp_region_why3_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Parser_core",
+      "stage": "parser-verified",
+      "module": "parser_core_rocq",
+      "layer": "v4",
+      "library": "frama-c.verified_v4_cores",
+      "files": [
+        "src/verified_v4_cores/parser_core_rocq.ml",
+        "src/verified_v4_cores/parser_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "KernelSpec_core",
+      "stage": "kernel-spec-verified",
+      "module": "kernel_spec_core_rocq",
+      "layer": "v4",
+      "library": "frama-c.verified_v4_cores",
+      "files": [
+        "src/verified_v4_cores/kernel_spec_core_rocq.ml",
+        "src/verified_v4_cores/kernel_spec_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "WpBackend_core",
+      "stage": "wp-backend-verified",
+      "module": "wp_backend_core_rocq",
+      "layer": "v4",
+      "library": "frama-c.verified_v4_cores",
+      "files": [
+        "src/verified_v4_cores/wp_backend_core_rocq.ml",
+        "src/verified_v4_cores/wp_backend_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "FromPdgSlicing_core",
+      "stage": "from-pdg-slicing-verified",
+      "module": "from_pdg_slicing_core_rocq",
+      "layer": "v4",
+      "library": "frama-c.verified_v4_cores",
+      "files": [
+        "src/verified_v4_cores/from_pdg_slicing_core_rocq.ml",
+        "src/verified_v4_cores/from_pdg_slicing_core_rocq.mli"
       ]
     },
     {
@@ -442,7 +553,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "bf0af998cc709ee60a22286c47ba1b02dd560129d563d4fd5089e35c4216d362"
+      "sha256": "913c10befea06f04f4a455e179029afc74b108fc6334d2e1f7e09bba3af1c1d9"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_equality.ml",
@@ -785,6 +896,85 @@
       "source": "fval-verified/rocq/zarith_shim.ml",
       "kind": "audited_shim",
       "layer": "non_eva",
+      "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
+    },
+    {
+      "path": "src/verified_v4_cores/from_pdg_slicing_core_rocq.ml",
+      "source": "from-pdg-slicing-verified/rocq/extracted/from_pdg_slicing_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "v4",
+      "stage": "from-pdg-slicing-verified",
+      "core": "FromPdgSlicing_core",
+      "sha256": "ac0c582d8fa304a9c443bb83bbd14a32f674d622dde49138dd725208c84faea2"
+    },
+    {
+      "path": "src/verified_v4_cores/from_pdg_slicing_core_rocq.mli",
+      "source": "from-pdg-slicing-verified/rocq/extracted/from_pdg_slicing_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "v4",
+      "stage": "from-pdg-slicing-verified",
+      "core": "FromPdgSlicing_core",
+      "sha256": "7b238c098dc633d3f19e9b6cb3a3351e059ebfa992a009e82effa1dd866e7a36"
+    },
+    {
+      "path": "src/verified_v4_cores/kernel_spec_core_rocq.ml",
+      "source": "kernel-spec-verified/rocq/extracted/kernel_spec_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "v4",
+      "stage": "kernel-spec-verified",
+      "core": "KernelSpec_core",
+      "sha256": "d7346bd1efe252bc4d7788bb4e2ca2901456be5101e83c3841c38e45216781e6"
+    },
+    {
+      "path": "src/verified_v4_cores/kernel_spec_core_rocq.mli",
+      "source": "kernel-spec-verified/rocq/extracted/kernel_spec_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "v4",
+      "stage": "kernel-spec-verified",
+      "core": "KernelSpec_core",
+      "sha256": "d350d4c04b083cca402f55ce4b061985dc56fe0429e757a5d599509ab911d0c5"
+    },
+    {
+      "path": "src/verified_v4_cores/parser_core_rocq.ml",
+      "source": "parser-verified/rocq/extracted/parser_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "v4",
+      "stage": "parser-verified",
+      "core": "Parser_core",
+      "sha256": "8e928dae68ed510ccbe0981834229757ab24731e76e8aad1b948bafdea32f349"
+    },
+    {
+      "path": "src/verified_v4_cores/parser_core_rocq.mli",
+      "source": "parser-verified/rocq/extracted/parser_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "v4",
+      "stage": "parser-verified",
+      "core": "Parser_core",
+      "sha256": "03b7d6badb9f72e14b46e60835e625ead89b138348ab88eed1199ee40dffd8fd"
+    },
+    {
+      "path": "src/verified_v4_cores/wp_backend_core_rocq.ml",
+      "source": "wp-backend-verified/rocq/extracted/wp_backend_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "v4",
+      "stage": "wp-backend-verified",
+      "core": "WpBackend_core",
+      "sha256": "63d9fcc9116089a3c25de4366786549f7a5fbd4dc86be80bf2c6e631ba6ff090"
+    },
+    {
+      "path": "src/verified_v4_cores/wp_backend_core_rocq.mli",
+      "source": "wp-backend-verified/rocq/extracted/wp_backend_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "v4",
+      "stage": "wp-backend-verified",
+      "core": "WpBackend_core",
+      "sha256": "2f4b99b9df42d1be9477d39931624e4dc509863ef698f6d454b6697ba03c2d0f"
+    },
+    {
+      "path": "src/verified_v4_cores/zarith_shim.ml",
+      "source": "fval-verified/rocq/zarith_shim.ml",
+      "kind": "audited_shim",
+      "layer": "v4",
       "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
     }
   ]

@@ -67,6 +67,21 @@ PTESTS_SUITES = (
     "plugins/wp/tests/wp_bytes",
     "plugins/wp/tests/wp_tip",
     "plugins/wp/tests/wp_typed",
+    "plugins/report/tests/report",
+    "plugins/pdg/tests/pdg",
+    "plugins/slicing/tests/slicing",
+    "plugins/sparecode/tests/sparecode",
+    "plugins/impact/tests/impact",
+    "plugins/scope/tests/scope",
+    "tests/spec",
+    "tests/syntax",
+)
+
+V4_SUBSYSTEM_CHECKERS = (
+    ("parser", "check_parser.py"),
+    ("kernelspec", "check_kernelspec.py"),
+    ("wpbackend", "check_wpbackend.py"),
+    ("fps", "check_fps.py"),
 )
 
 CRASH_MARKERS = (
@@ -800,7 +815,85 @@ def check_non_eva() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# 7. Upstream ptests across the 11 Eva / RTE / WP suites
+# 6b. Unified v4 subsystems (144 cases: Parser, KernelSpec, WpBackend, FPS)
+# ---------------------------------------------------------------------------
+
+
+def check_v4_subsystems() -> dict[str, Any]:
+    v4_root = TESTS_ROOT / "v4"
+    by_subsystem: dict[str, dict[str, Any]] = {}
+    all_failures: list[dict[str, Any]] = []
+    total_cases = 0
+    total_sound = 0
+    total_crashes = 0
+    runner_errors: list[str] = []
+
+    with tempfile.TemporaryDirectory(prefix="fork_v4_") as tmp_s:
+        tmp = Path(tmp_s)
+        for sub, script_name in V4_SUBSYSTEM_CHECKERS:
+            sub_dir = v4_root / sub
+            script = sub_dir / script_name
+            sub_out = tmp / f"{sub}.json"
+            code, out, timed_out = run_cmd(
+                [sys.executable, str(script), str(sub_dir), str(sub_out)],
+                cwd=sub_dir,
+                timeout=600,
+            )
+            if code != 0 or timed_out or not sub_out.exists():
+                runner_errors.append(
+                    f"{sub}: rc={code} timeout={timed_out} out={out[-200:]}"
+                )
+                by_subsystem[sub] = {
+                    "passed": False,
+                    "cases": 0,
+                    "sound": 0,
+                    "crashes": 0,
+                }
+                continue
+            data = json.loads(sub_out.read_text(encoding="utf-8"))
+            cases: list[dict[str, Any]] = data.get("cases", [])
+            sound_n = sum(1 for c in cases if c.get("sound") and not c.get("crash"))
+            crash_n = sum(1 for c in cases if c.get("crash"))
+            total_cases += len(cases)
+            total_sound += sound_n
+            total_crashes += crash_n
+            by_subsystem[sub] = {
+                "passed": (len(cases) > 0) and (sound_n == len(cases)) and (crash_n == 0),
+                "cases": len(cases),
+                "sound": sound_n,
+                "crashes": crash_n,
+            }
+            for c in cases:
+                if not c.get("sound") or c.get("crash"):
+                    all_failures.append(
+                        {
+                            "subsystem": sub,
+                            "id": c.get("id"),
+                            "issue": c.get("issue"),
+                            "role": c.get("role"),
+                            "observed": c.get("observed"),
+                            "crash": c.get("crash"),
+                        }
+                    )
+
+    return {
+        "passed": (
+            not runner_errors
+            and total_cases > 0
+            and total_sound == total_cases
+            and total_crashes == 0
+        ),
+        "cases_passed": total_sound,
+        "cases_total": total_cases,
+        "crashes": total_crashes,
+        "by_subsystem": by_subsystem,
+        "runner_errors": runner_errors,
+        "failures": all_failures,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 7. Upstream ptests across the 19 verified subsystem suites
 # ---------------------------------------------------------------------------
 
 
@@ -954,15 +1047,22 @@ def render_markdown(report: dict[str, Any]) -> str:
 
     ne = report["non_eva"]
     row(
-        "Non-Eva (RTE, ACSL, CIL, WP/Why3)",
+        "Non-Eva v3 (RTE, ACSL, CIL, WP/Why3)",
         ne["passed"],
         f"{ne['cases_passed']}/{ne['cases_total']} sound",
+    )
+
+    v4 = report["v4_subsystems"]
+    row(
+        "v4 Subsystems (Parser, KernelSpec, WpBackend, FPS)",
+        v4["passed"],
+        f"{v4['cases_passed']}/{v4['cases_total']} sound, {v4['crashes']} crashes",
     )
 
     pt = report.get("ptests")
     if pt is not None:
         row(
-            "Upstream ptests (11 Eva/RTE/WP suites)",
+            f"Upstream ptests ({len(PTESTS_SUITES)} suites)",
             pt["passed"],
             f"{pt['identical_cases']}/{pt['total_cases']} identical, "
             f"{pt['classified_soundness_fixes']} soundness fixes, "
@@ -1032,18 +1132,26 @@ def main() -> int:
         flush=True,
     )
 
-    # 6. Non-Eva subsystems
+    # 6. Non-Eva v3 subsystems
     non_eva_res = check_non_eva()
     print(
-        f"[assess] non-eva: {'PASS' if non_eva_res['passed'] else 'FAIL'} "
+        f"[assess] non-eva v3: {'PASS' if non_eva_res['passed'] else 'FAIL'} "
         f"({non_eva_res['cases_passed']}/{non_eva_res['cases_total']})",
+        flush=True,
+    )
+
+    # 6b. Unified v4 subsystems (Parser, KernelSpec, WpBackend, FromPdgSlicing)
+    v4_res = check_v4_subsystems()
+    print(
+        f"[assess] v4 subsystems: {'PASS' if v4_res['passed'] else 'FAIL'} "
+        f"({v4_res['cases_passed']}/{v4_res['cases_total']}, crashes={v4_res['crashes']})",
         flush=True,
     )
 
     # 7. Optional upstream ptests
     ptests_res = None
     if args.ptests:
-        print("[assess] running 11 upstream Eva/RTE/WP ptests suites...", flush=True)
+        print(f"[assess] running {len(PTESTS_SUITES)} upstream ptests suites...", flush=True)
         ptests_res = check_ptests(args.jobs)
         print(
             f"[assess] ptests: {'PASS' if ptests_res['passed'] else 'FAIL'} "
@@ -1061,6 +1169,7 @@ def main() -> int:
         eva_res["passed"],
         fullstack_res["passed"],
         non_eva_res["passed"],
+        v4_res["passed"],
     ]
     if ptests_res is not None:
         checks.append(ptests_res["passed"])
@@ -1076,6 +1185,7 @@ def main() -> int:
         "eva_domains_and_engine": eva_res,
         "simultaneous_fullstack": fullstack_res,
         "non_eva": non_eva_res,
+        "v4_subsystems": v4_res,
         "ptests": ptests_res,
     }
 

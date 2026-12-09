@@ -618,6 +618,92 @@ let warnings wpo = wpo.po_formula.VC_Annot.warn
 
 let get_target g = WpPropId.property_of_id g.po_pid
 
+(* Verified drop-in (WpBackend_core, issue #306): require every selected
+   behavior (and subproof/part) of a shared property to be proved Valid,
+   routed via Wp_backend_core_rocq.api_status. *)
+let bhv_of_wpo_idx = function
+  | Function (_, Some b) -> b
+  | Function (_, None) -> Cil.default_behavior_name
+  | Axiomatic _ -> ""
+
+let is_wpo_valid system w =
+  try
+    let rs = WPOmap.find w system.results in
+    List.exists (fun (_, res) -> VCS.is_valid res) (Results.list rs)
+  with Not_found -> false
+
+let required_code_annot_behaviors target =
+  match target with
+  | Property.IPCodeAnnot { ica_ca; _ } ->
+    (match ica_ca.Cil_types.annot_content with
+     | Cil_types.AAssert (fors, _)
+     | Cil_types.AInvariant (fors, _, _)
+     | Cil_types.AAssigns (fors, _)
+     | Cil_types.AAllocation (fors, _) -> fors
+     | _ -> [])
+  | _ -> []
+
+let is_multi_bhv_proved system g target =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  let ctx_id = get_context g |> WpContext.S.id in
+  let peers =
+    match Pmap.find_opt target system.wpo_ip with
+    | None -> [g]
+    | Some s ->
+      let ps =
+        List.filter (fun w ->
+          WpContext.S.id (get_context w) = ctx_id &&
+          not (WpPropId.is_check w.po_pid) &&
+          not (WpPropId.is_tactic w.po_pid) &&
+          not (is_smoke_test w)
+        ) (WPOset.elements s)
+      in
+      if ps = [] then [g] else ps
+  in
+  let req_bhvs = required_code_annot_behaviors target in
+  let sub_count = max 1 (WpPropId.subproofs g.po_pid) in
+  let slot_tbl = Hashtbl.create 8 in
+  let slots = ref [] in
+  let ensure_slot key =
+    match Hashtbl.find_opt slot_tbl key with
+    | Some id -> id
+    | None ->
+      let id = List.length !slots in
+      Hashtbl.add slot_tbl key id ;
+      slots := id :: !slots ;
+      id
+  in
+  let goals = ref [] in
+  List.iter (fun w ->
+    let b = bhv_of_wpo_idx w.po_idx in
+    let sub = WpPropId.subproof_idx w.po_pid in
+    let part = WpPropId.parts_of_id w.po_pid in
+    let id = ensure_slot (b, sub, part) in
+    let ok = is_wpo_valid system w in
+    goals := ((0, id), ok) :: !goals ;
+    match part with
+    | Some (_, n) ->
+      for p = 0 to n - 1 do
+        ignore (ensure_slot (b, sub, Some (p, n)))
+      done
+    | None -> ()
+  ) peers ;
+  if req_bhvs <> [] then
+    List.iter (fun b ->
+      for sub = 0 to sub_count - 1 do
+        let has_peer =
+          List.exists (fun w ->
+            bhv_of_wpo_idx w.po_idx = b &&
+            WpPropId.subproof_idx w.po_pid = sub
+          ) peers
+        in
+        if not has_peer then
+          let id = ensure_slot (b, sub, None) in
+          goals := ((0, id), false) :: !goals
+      done
+    ) req_bhvs ;
+  WB.api_status 0 (List.rev !slots) !goals
+
 let get_proof g =
   let system = SYSTEM.get () in
   let target = get_target g in
@@ -629,7 +715,8 @@ let get_proof g =
         if WpPropId.is_invalid proof then `Passed else
           `Unknown
       else
-      if WpPropId.is_proved proof then `Passed else `Unknown
+      if WpPropId.is_proved proof && is_multi_bhv_proved system g target
+      then `Passed else `Unknown
     with Not_found -> `Unknown
   in status , target
 
@@ -676,7 +763,9 @@ let set_result g p r =
         else if smoke then
           WpPropId.add_invalid_proof proof ;
       end ;
-      let proved = WpPropId.is_proved proof in
+      let proved =
+        WpPropId.is_proved proof &&
+        (smoke || is_multi_bhv_proved system g target) in
       let status =
         if smoke then
           if proved

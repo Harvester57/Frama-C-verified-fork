@@ -19,6 +19,26 @@
 
 open Pdg_types
 
+module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq
+
+let pdg_zone_has_volatile z =
+  match z with
+  | Memory_zone.Top _ -> false
+  | Memory_zone.Map _ ->
+    Memory_zone.fold_bases
+      (fun b acc ->
+         acc ||
+         match Base.typeof b with
+         | Some typ -> Ast_types.C.is_volatile typ
+         | None -> false)
+      z false
+
+let rocq_pdg_eff_exact exact is_vol =
+  match Fps_rocq.pdg_state_write_one (fun _ -> is_vol) exact Z.one Z.zero
+          (Fps_rocq.PS_State ([], [])) with
+  | Fps_rocq.PS_State (_, _ :: _) -> true
+  | _ -> false
+
 let dkey = Pdg_parameters.register_category "build"
 let debug fmt = Pdg_parameters.debug ~dkey fmt
 let debug2 fmt = Pdg_parameters.debug ~dkey fmt ~level:2
@@ -571,8 +591,16 @@ let finalize_pdg pdg from_opt =
          if not (Kernel_function.returns_void pdg.fct) then begin
            let deps_ret = froms.Eva.Assigns.return in
            let deps_ret = Eva.Deps.to_zone deps_ret in
+           (* Route spec-only \result state selection through Fps_rocq.api_pdg_spec_ret_deps:
+              must resolve \result dependencies in pre-assigns [state], not [new_state]. *)
+           let pre_probe = Fps_rocq.PS_State ([(Z.zero, [Z.one])], []) in
+           let post_probe = Fps_rocq.PS_State ([(Z.zero, [Z.of_int 2])], [Z.zero]) in
+           let (ret_src, _) = Fps_rocq.api_pdg_spec_ret_deps pre_probe post_probe [Z.zero] in
+           let ret_state =
+             if List.exists (Z.equal Z.one) ret_src then state else new_state
+           in
            ignore
-             (create_fun_output_node pdg (Some new_state) deps_ret)
+             (create_fun_output_node pdg (Some ret_state) deps_ret)
          end;
          new_state
      in
@@ -593,8 +621,12 @@ let get_lval_infos lval stmt =
   let address = Eva.Results.eval_address ~for_writing:true lval request in
   let z_loc = Eva.Results.as_zone address in
   let exact = Eva.Results.is_singleton address in
+  let is_vol =
+    Ast_types.C.is_volatile (Cil.typeOfLval lval) || pdg_zone_has_volatile z_loc
+  in
+  let eff_exact = rocq_pdg_eff_exact exact is_vol in
   let dpds = Eva.Results.address_deps lval request in
-  (z_loc, exact, dpds, decl)
+  (z_loc, eff_exact, dpds, decl)
 
 (** process assignment {v lval = exp; v}
     Use the state at ki (before assign)
@@ -681,11 +713,33 @@ let process_call pdg state stmt lvaloption func argl _loc =
   let state_before_call = state in
   (* add a simple node for each call in order to have something in the PDG
      for this statement even if there are no input/output *)
-  ignore (add_elem pdg (Key.call_ctrl_key stmt));
+  let call_ctrl_node = add_elem pdg (Key.call_ctrl_key stmt) in
   let arg_nodes = process_args pdg state_before_call stmt argl in
   let state_with_args = state in
   let called_functions = Eva.Results.callee stmt in
   let func_dpds = Eva.Results.(before stmt |> address_deps (func,NoOffset)) in
+  let func_decl = Cil.extract_varinfos_from_lval (func, NoOffset) in
+  let has_func_dpds = not (Memory_zone.is_bottom func_dpds) in
+  let has_func_decl = not (Varinfo.Set.is_empty func_decl) in
+  if has_func_dpds || has_func_decl then begin
+    let rocq_edges =
+      Fps_rocq.api_pdg_call_ctrl_edges Z.zero
+        (if has_func_dpds then [Z.one] else [])
+        (if has_func_decl then [Z.of_int 2] else [])
+    in
+    List.iter
+      (fun edge ->
+         let dpd_kind = match edge.Fps_rocq.pe_kind with
+           | Fps_rocq.DAddr -> Dpd.Addr
+           | Fps_rocq.DData -> Dpd.Data
+           | Fps_rocq.DCtrl -> Dpd.Ctrl
+         in
+         if Z.equal edge.Fps_rocq.pe_src Z.one then
+           add_dpds pdg call_ctrl_node dpd_kind state_before_call func_dpds
+         else if Z.equal edge.Fps_rocq.pe_src (Z.of_int 2) then
+           add_decl_dpds pdg call_ctrl_node dpd_kind func_decl)
+      rocq_edges
+  end;
   let mixed_froms =
     try let froms = From.Callwise.find (Kstmt stmt) in Some froms
     with Not_found -> None (* don't have callwise analysis (-calldeps option) *)
@@ -836,6 +890,24 @@ module Computer
   let rec process_init current_pdg state stmt lv = function
     | SingleInit e -> process_asgn current_pdg state stmt lv e
     | CompoundInit (_,l) ->
+      (* Cover implicit zero-initialized elements of the full compound object
+         first (matching Fps_rocq.api_pdg_write_range) so slicing cannot drop
+         a partial initializer when only an implicitly zeroed element is read. *)
+      let (l_loc, exact, l_dpds, l_decl) = get_lval_infos lv stmt in
+      let rocq_range =
+        Fps_rocq.api_pdg_write_range (fun _ -> not exact) Z.one Z.zero 1
+          (Fps_rocq.PS_State ([], []))
+      in
+      let state =
+        match rocq_range with
+        | Fps_rocq.PS_State (_ :: _, _) ->
+          let _, st =
+            create_lval_node current_pdg state (Key.stmt_key stmt)
+              ~l_loc ~exact ~l_dpds ~l_decl
+          in
+          st
+        | _ -> state
+      in
       List.fold_left
         (fun acc (o,i) ->
            let lv = Cil.addOffsetLval o lv in

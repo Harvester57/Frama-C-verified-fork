@@ -109,6 +109,18 @@ let register_modified_zones lmap stmt =
       in
       register lmap out
     end
+  | Instr (Asm (_, _, Some ext, _)) ->
+    let lmap =
+      List.fold_left
+        (fun acc (_, _, lv) -> register acc (get_writes stmt lv))
+        lmap ext.asm_outputs
+    in
+    if List.mem "memory" ext.asm_clobbers then
+      register lmap Memory_zone.top
+    else
+      lmap
+  | Instr (Asm (_, _, None, _)) ->
+    register lmap Memory_zone.top
   | _ -> lmap
 
 
@@ -205,13 +217,23 @@ module State = struct
 
   let is_included a b = snd (join_and_is_included a b)
 
-  (* Note: the transfer function "if m = Start then SameVal else if
-     modif then Modif else m" suits better visualisation by scope,
-     since it does not consider the "current statement" as
-     "modifying". But this gives incorrect results for
-     remove-redundant-alarms. *)
+  let to_rocq_ds = function
+    | Start -> Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.DS_Start
+    | NotSeen -> Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.DS_NotSeen
+    | Modif -> Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.DS_Modif
+    | SameVal -> Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.DS_SameVal
+
+  let of_rocq_ds = function
+    | Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.DS_Start -> Start
+    | Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.DS_NotSeen -> NotSeen
+    | Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.DS_Modif -> Modif
+    | Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.DS_SameVal -> SameVal
+
+  (* Route state transfer through From_pdg_slicing_core_rocq.api_datascope_transfer. *)
   let transfer modif m =
-    if modif then Modif else if m = Start then SameVal else m
+    of_rocq_ds
+      (Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.api_datascope_transfer
+         modif (to_rocq_ds m))
 
 end
 
@@ -219,7 +241,7 @@ module BackwardScope (X : sig val modified : stmt -> bool end ) = struct
 
   let transfer_stmt stmt state = match stmt.skind  with
     | Instr _ -> State.transfer (X.modified stmt) state
-    | _ -> state
+    | _ -> State.transfer false state
 
   include State
 
@@ -462,13 +484,46 @@ let add_proven_annot (ca, stmt_ca) (ca_because, stmt_because) acc =
   else
     CA_Map.add ca (stmt_ca, ca_because, stmt_because) acc, true
 
+let beh_list_implies beh_src beh_dst =
+  let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+  let ids = Hashtbl.create 7 in
+  let next = ref 0 in
+  let id_of name =
+    match Hashtbl.find_opt ids name with
+    | Some id -> id
+    | None ->
+      let id = Z.of_int !next in
+      incr next;
+      Hashtbl.add ids name id;
+      id
+  in
+  match beh_src, beh_dst with
+  | [], _ ->
+    Fps_rocq.api_datascope_rm_asserts (fun _ -> false) Fps_rocq.SSkip
+      None Z.zero Z.zero None Z.zero Z.zero
+  | _ :: _, [] ->
+    Fps_rocq.api_datascope_rm_asserts (fun _ -> false) Fps_rocq.SSkip
+      (Some Z.zero) Z.zero Z.zero None Z.zero Z.zero
+  | src_l, dst_l ->
+    let src_ids = List.map id_of src_l in
+    let dst_ids = List.map id_of dst_l in
+    List.for_all
+      (fun bd ->
+         List.exists
+           (fun bs ->
+              Fps_rocq.api_datascope_rm_asserts (fun _ -> false) Fps_rocq.SSkip
+                (Some bs) Z.zero Z.zero (Some bd) Z.zero Z.zero)
+           src_ids)
+      dst_ids
+
 (** Check if an assertion at [stmt] is identical to [ca] (itself emitted
     at [stmt_ca]). Add them to acc if any *)
 let check_stmt_annots (ca, stmt_ca) stmt acc =
   let check _ annot acc =
     match ca.annot_content, annot.annot_content with
-    | AAssert (_, p'), AAssert (_, p)
-      when p'.tp_kind <> Check && p.tp_kind <> Admit ->
+    | AAssert (beh_src, p'), AAssert (beh_dst, p)
+      when p'.tp_kind <> Check && p.tp_kind <> Admit &&
+           beh_list_implies beh_src beh_dst ->
       let p = p.tp_statement.pred_content in
       let p' = p'.tp_statement.pred_content in
       if Logic_utils.is_same_predicate_node p p' then

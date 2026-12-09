@@ -21,7 +21,7 @@ on:
         type: string
         default: "master"
       run_ptests:
-        description: "Run the 11 upstream Eva/RTE/WP ptests suites on the trial-merged tree"
+        description: "Run the 19 upstream verified-subsystem ptests suites on the trial-merged tree"
         type: boolean
         default: true
       open_issue_on_failure:

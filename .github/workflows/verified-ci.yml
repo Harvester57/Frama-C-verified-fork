@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       run_ptests:
-        description: "Run the 11 upstream Eva/RTE/WP ptests suites"
+        description: "Run the 19 upstream verified-subsystem ptests suites"
         type: boolean
         default: true
       build_docker:
@@ -241,6 +241,6 @@ jobs:
             echo ""
             echo "| Flavor | Tags | Image Size | Notes |"
             echo "| :--- | :--- | ---: | :--- |"
-            echo "| **Verified Frama-C** | \`${IMAGE_REPO}:latest\`, \`:verified\`, \`:verified-${VERIFIED_SHA}\` | ${VER_SIZE} | 21 Rocq cores + 8 built-in verified Eva domains + Why3/Alt-Ergo/Z3/CVC5 |"
+            echo "| **Verified Frama-C** | \`${IMAGE_REPO}:latest\`, \`:verified\`, \`:verified-${VERIFIED_SHA}\` | ${VER_SIZE} | 25 Rocq cores + 8 built-in verified Eva domains + Why3/Alt-Ergo/Z3/CVC5 |"
             echo "| **Official Frama-C** | \`${IMAGE_REPO}:official\`, \`:official-${OFFICIAL_SHA}\` | ${OFF_SIZE} | Matching clean upstream \`master\` baseline on identical OCaml 5.5 stack |"
           } >> "$GITHUB_STEP_SUMMARY"

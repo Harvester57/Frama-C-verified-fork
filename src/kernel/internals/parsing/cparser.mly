@@ -22,6 +22,7 @@
 
 open Cabs
 open Cabshelper
+module PC = Frama_c_verified_v4_cores.Parser_core_rocq
 
 (* Avoid deprecated warning from Logic_ptree.location, remove this type when
    removing Logic_ptree.location. *)
@@ -107,7 +108,49 @@ let register_symbol_class nl =
   in
   List.iter (fun ((n, _, _, _), _) -> add n) nl
 
+let count_typedefs specs =
+  List.fold_left (fun acc s -> if s = SpecTypedef then acc + 1 else acc) 0 specs
+
+let rec split_leading_ghosts = function
+  | s :: rest when s.stmt_ghost ->
+    let gs, tail = split_leading_ghosts rest in
+    (s :: gs, tail)
+  | rest -> ([], rest)
+
+let disambiguate_param_paren (n, dt, attrs, loc) =
+  let rec has_paren_base = function
+    | PARENTYPE ([], JUSTBASE, []) -> true
+    | PARENTYPE (_, d, _) | PTR (_, d) | ARRAY (d, _, _) | PROTO (d, _, _, _) ->
+      has_paren_base d
+    | JUSTBASE -> false
+  in
+  let rec replace_paren_base = function
+    | PARENTYPE ([], JUSTBASE, []) ->
+      PROTO (JUSTBASE, [([SpecType (Tnamed n)], ("", JUSTBASE, [], loc))], [], false)
+    | PARENTYPE (a1, d, a2) -> PARENTYPE (a1, replace_paren_base d, a2)
+    | PTR (al, d) -> PTR (al, replace_paren_base d)
+    | ARRAY (d, al, e) -> ARRAY (replace_paren_base d, al, e)
+    | PROTO (d, ps, gp, v) -> PROTO (replace_paren_base d, ps, gp, v)
+    | JUSTBASE -> JUSTBASE
+  in
+  if n <> "" && has_paren_base dt then
+    match !Lexerhack.parse_param_paren n with
+    | PC.ParamAbstract _ -> ("", replace_paren_base dt, attrs, loc)
+    | PC.ParamNamed _ -> (n, dt, attrs, loc)
+  else
+    (n, dt, attrs, loc)
+
 let doDeclaration logic_spec (loc: Fileloc.t) (specs: spec_elem list) (nl: init_name list)  =
+  let dk =
+    if isTypedef specs then PC.DeclTypedef
+    else if nl = [] then PC.DeclOnlyTypedef
+    else PC.DeclFun
+  in
+  (match PC.api_attach_decl_spec dk (Option.map (fun _ -> Z.one) logic_spec) with
+   | PC.Err PC.ErrDroppedSpec ->
+     Kernel.warning ~wkey:Kernel.wkey_annot_error ~loc
+       "Contract cannot be attached to a typedef or type declaration"
+   | _ -> ());
   if isTypedef specs then begin
     TYPEDEF ((specs, List.map (fun (n, _) -> n) nl), loc)
   end else
@@ -917,6 +960,13 @@ annotated_statement:
 | annot_list statement { $1 @ $2 }
 ;
 
+for_annotated_statement:
+| main_block { let (x,y,z) = $1 in no_ghost [BLOCK (x, y, z)] }
+| annot_list main_block { let (x,y,z) = $2 in $1 @ no_ghost [BLOCK (x, y, z)] }
+| non_block_statement { !Lexerhack.pop_context (); $1 }
+| annot_list non_block_statement { !Lexerhack.pop_context (); $1 @ $2 }
+;
+
 else_part:
 | /* empty */ {
     let loc = Errorloc.convert_loc $sloc in
@@ -935,6 +985,11 @@ else_part:
   }
 
 statement:
+| block { let (x,y,z) = $1 in no_ghost [BLOCK (x, y, z)] }
+| non_block_statement { $1 }
+;
+
+non_block_statement:
 /* GCC's Label and Statement Attributes can only happen on empty statement.
    Due to conflicts with declaration, for now we only accept a single attribute
    per statement, whereas GCC allows an attribute specifier list. */
@@ -947,15 +1002,22 @@ statement:
     match Logic_lexer.spec $1 with
     | Some (end_pos,spec) ->
       let loc = Fileloc.make ~start_pos:(fst $1) ~end_pos in
-      let spec = no_ghost [Cabs.CODE_SPEC (spec, loc)] in
-      spec @ $2
+      let spec_stmt = no_ghost_stmt (Cabs.CODE_SPEC (spec, loc)) in
+      let ghosts, rest = split_leading_ghosts bs in
+      if List.length ghosts >= 2 then
+        let items = List.mapi (fun i _ -> PC.StmtAssign (Z.of_int i)) ghosts in
+        match PC.api_attach_ghost_spec Z.one items with
+        | PC.StmtContract (_, PC.StmtBlock _) ->
+          spec_stmt :: in_ghost_block ghosts :: rest
+        | _ -> spec_stmt :: bs
+      else
+        spec_stmt :: bs
     | None -> bs
   }
 | comma_expression SEMICOLON {
     let loc = Errorloc.convert_loc $sloc in
     no_ghost [COMPUTATION (smooth_expression $1,loc)]
   }
-| block { let (x,y,z) = $1 in no_ghost [BLOCK (x, y, z)] }
 | IF paren_comma_expression annotated_statement else_part {
     let loc = Errorloc.convert_loc $sloc in
     no_ghost [IF (smooth_expression $2, in_block $loc($3) $3, $4, loc)]
@@ -972,8 +1034,8 @@ statement:
     let loc = Errorloc.convert_loc ($startpos($2), $endpos) in
     no_ghost [DOWHILE ($1, smooth_expression $5, in_block $loc($3) $3, loc)]
   }
-| opt_loop_annotations FOR LPAREN for_clause opt_expression SEMICOLON
-  opt_expression RPAREN annotated_statement {
+| opt_loop_annotations FOR for_startscope for_clause opt_expression SEMICOLON
+  opt_expression RPAREN for_annotated_statement {
     let loc = Errorloc.convert_loc ($startpos($2), $endpos) in
     no_ghost [FOR ($1, $4, $5, $7, in_block $loc($9) $9, loc)]
   }
@@ -1050,6 +1112,10 @@ loop_annotation:
 | LOOP_ANNOT { fst $1 }
 ;
 
+for_startscope:
+| LPAREN { !Lexerhack.push_context () }
+;
+
 for_clause:
 | opt_expression SEMICOLON { FC_EXP $1 }
 | declaration              { FC_DECL $1 }
@@ -1062,18 +1128,19 @@ ghost_parameter_opt:
 
 ghost_parameter:
 | LGHOST parameter_list_startscope rest_par_list RPAREN RGHOST
-    { let (l, _) = $3 in l }
+    { !Lexerhack.pop_context (); let (l, _) = $3 in l }
 ;
 
 declaration:                                /* ISO 6.7.*/
 | spec=ioption(SPEC) specif=decl_spec_list decls=init_declarator_list? SEMICOLON {
     let loc = Errorloc.convert_loc ($symbolstartpos,$endpos) in
     let decls = Option.value ~default:[] decls in
+    let td_count = count_typedefs (fst specif) in
     if !Lexerhack.is_typedef () && decls = [] then begin
       let wkey = Kernel.wkey_unnamed_typedef in
       Kernel.warning ~loc ~wkey "typedef without a name"
     end;
-    !Lexerhack.reset_typedef();
+    for _ = 1 to td_count do !Lexerhack.reset_typedef () done;
     doDeclaration spec loc (fst specif) decls
   }
 | static_assert_declaration SEMICOLON
@@ -1407,7 +1474,7 @@ rest_par_list1:
 
 
 parameter_decl: /* (* ISO 6.7.5 *) */
-| decl_spec_list declarator    { (fst $1, $2) }
+| decl_spec_list declarator    { (fst $1, disambiguate_param_paren $2) }
 | decl_spec_list abstract_decl {
     let d, a = $2 in
     let loc = Errorloc.convert_loc $sloc in

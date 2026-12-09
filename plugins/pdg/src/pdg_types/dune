@@ -29,7 +29,7 @@
   (optional)
   (public_name frama-c-pdg.types.core)
   (flags -open Frama_c_kernel :standard -w -9)
-  (libraries frama-c.kernel)
+  (libraries frama-c.kernel frama-c.verified_v4_cores)
 )
 
 (plugin (optional) (name pdg-types) (libraries frama-c-pdg.types.core) (site (frama-c plugins)))

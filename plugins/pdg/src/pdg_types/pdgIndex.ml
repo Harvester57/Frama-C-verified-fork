@@ -244,22 +244,59 @@ module Signature = struct
   let iter f sgn = fold (fun () v -> f v) () sgn
 
   let merge sgn1 sgn2 merge_info =
+    let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
     let merge_elem lst (k, info) = add_in_list lst k info merge_info in
     let inputs = fold_num_inputs merge_elem sgn1.in_params sgn2 in
-    let outputs = fold_outputs merge_elem sgn1.outputs sgn2 in
+    (* Route zone-keyed outputs and implicit_inputs merging through
+       Fps_rocq.pdg_sig_merge so non-empty implicit_inputs never assert-crash. *)
+    let zone_ids : (Memory_zone.t * Z.t) list ref = ref [] in
+    let next_id = ref 0 in
+    let intern_zone z =
+      match List.find_opt (fun (z0, _) -> Memory_zone.equal z0 z) !zone_ids with
+      | Some (_, id) -> [id]
+      | None ->
+        let id = Z.of_int !next_id in
+        incr next_id;
+        zone_ids := (z, id) :: !zone_ids;
+        [id]
+    in
+    let resolve_zone = function
+      | [id] ->
+        fst (List.find (fun (_, id0) -> Z.equal id0 id) !zone_ids)
+      | _ -> Memory_zone.bottom
+    in
+    let encode_outputs sgn =
+      List.rev (fold_outputs (fun acc (z, info) -> (intern_zone z, info) :: acc) [] sgn)
+    in
+    let encode_impl sgn =
+      List.rev (fold_impl_inputs (fun acc (z, info) -> (intern_zone z, info) :: acc) [] sgn)
+    in
+    let decode_alist l = List.map (fun (z, info) -> (resolve_zone z, info)) l in
+    let r1 = Fps_rocq.{
+      ps_in_params = [];
+      ps_outputs = encode_outputs sgn1;
+      ps_implicit_inputs = encode_impl sgn1;
+    } in
+    let r2 = Fps_rocq.{
+      ps_in_params = [];
+      ps_outputs = encode_outputs sgn2;
+      ps_implicit_inputs = encode_impl sgn2;
+    } in
+    let merged = Fps_rocq.pdg_sig_merge merge_info r1 r2 in
+    let outputs = decode_alist merged.Fps_rocq.ps_outputs in
+    let implicit_inputs = decode_alist merged.Fps_rocq.ps_implicit_inputs in
     let in_ctrl = match sgn1.in_ctrl, sgn2.in_ctrl with
       | None, _ -> sgn2.in_ctrl
       | _, None -> sgn1.in_ctrl
       | Some i1, Some i2 -> Some (merge_info i1 i2)
     in
-    assert (sgn1.implicit_inputs = [] && sgn2.implicit_inputs = []);
     let out_ret = match sgn1.out_ret, sgn2.out_ret with
       | None, _ -> sgn2.out_ret
       | _, None -> sgn1.out_ret
       | Some i1, Some i2 -> Some (merge_info i1 i2)
     in
     { in_ctrl = in_ctrl; in_params = inputs ;
-      implicit_inputs = [] ;
+      implicit_inputs = implicit_inputs ;
       out_ret = out_ret ; outputs = outputs }
 
   let pretty_in_key fmt key = match key with

@@ -131,46 +131,17 @@ let fmake ulp value = match ulp with
 let qmake ulp q = fmake ulp (Q.to_float q)
 
 let re_float = Str.regexp ".*[fldFLD]$"
-let re_mantissa = Str.regexp "[-+]?[0-9]*"
-let re_decimal = Str.regexp "\\.[0-9]*"
-let re_exponent = Str.regexp "[eE][-+]?[0-9]*"
 
 let parse_literal ~model v r =
   try
     if model = Float && Str.string_match re_float r 0 then Q.of_float v
     else
-      begin
-        if not @@ Str.string_match re_mantissa r 0 then
-          raise Not_found ;
-        let mantissa = Str.matched_string r in
-        let p = Str.match_end () in (* length mantissa = p *)
-        let q, decimal =
-          if Str.string_match re_decimal r p then
-            let q = Str.match_end () in
-            q, String.sub r (p + 1) (q - p - 1)
-          else
-            p, "" in
-        let n, exponent =
-          if Str.string_match re_exponent r q then
-            let n = Str.match_end () in
-            n, String.sub r (q + 1) (n - q - 1)
-          else
-            q, "0" in
-        if n <> String.length r && not @@ Str.string_match re_float r n then
-          raise Not_found ;
-        let digits = Z.of_string @@ mantissa ^ decimal in
-        let decades = int_of_string exponent - String.length decimal in
-        let power n =
-          let s = Bytes.make (n+1) '0' in Bytes.set s 0 '1' ;
-          Z.of_string (String.of_bytes s) in
-        if decades < 0 then
-          Q.make digits @@ power (-decades)
-        else
-        if decades > 0 then
-          Q.of_bigint (Z.mul digits @@ power decades)
-        else
-          Q.of_bigint digits
-      end
+      (* Verified drop-in (WpBackend_core, issue #305): parse both C99
+         hexadecimal and decimal floating constants exactly via
+         Wp_backend_core_rocq.api_parse_literal. *)
+      match Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_parse_literal r with
+      | Some (num, den) -> Q.make num den
+      | None -> raise Not_found
   with Failure _ | Not_found | Invalid_argument _ ->
     Warning.error "Unexpected constant literal %S" r
 

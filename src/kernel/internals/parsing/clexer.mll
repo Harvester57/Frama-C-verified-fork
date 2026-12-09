@@ -22,6 +22,38 @@
 open Cparser
 module H = Hashtbl
 module E = Errorloc
+module PC = Frama_c_verified_v4_cores.Parser_core_rocq
+
+let bstring_of_string s =
+  let n = String.length s in
+  let rec loop i acc =
+    if i < 0 then acc else loop (i - 1) (Z.of_int (Char.code s.[i]) :: acc)
+  in
+  loop (n - 1) []
+
+let string_of_bstring bs =
+  let buf = Buffer.create (List.length bs) in
+  List.iter (fun z -> Buffer.add_char buf (Char.chr (Z.to_int z))) bs;
+  Buffer.contents buf
+
+let ident_tbl : (string, Z.t) H.t = H.create 257
+let ident_next = ref 1
+
+let intern_ident s =
+  match H.find_opt ident_tbl s with
+  | Some z -> z
+  | None ->
+    let z = Z.of_int !ident_next in
+    incr ident_next;
+    H.add ident_tbl s z;
+    z
+
+let lh_env_ref : PC.lh_env ref = ref PC.api_lh_empty
+
+let wchar_max () =
+  match Machine.wchar_kind () with
+  | Cil_types.IShort | Cil_types.IUShort -> Z.of_int 65535
+  | _ -> Z.of_string "4294967295"
 
 let currentLoc () = E.currentLoc ()
 
@@ -64,14 +96,16 @@ let add_comment c = Cabshelper.Comments.add (currentLoc()) c
 
 let lexicon = H.create 211
 let add key builder = H.add lexicon key builder
-let remove key = H.remove lexicon key
 let is_c_keyword s = Hashtbl.mem lexicon s
 
-(* Search for a keyword, default to variable name, as opposed to type *)
+(* Search for a keyword, default to variable name or typedef via Parser_core_rocq *)
 let scan_ident id =
   let here = currentLoc () in
   try (H.find lexicon id) here
-  with Not_found -> IDENT id
+  with Not_found ->
+    match PC.api_lh_classify !lh_env_ref (intern_ident id) with
+    | PC.SymType -> NAMED_TYPE id
+    | PC.SymIdent -> IDENT id
 
 let valid key builder =
   add key builder
@@ -197,7 +231,9 @@ let init_lexicon () =
   (* !! we turn forceinline into inline *)
   valid "__forceinline" (fun loc -> INLINE loc) ;
   (* Some files produced by 'GCC -E' expect this type to be defined *)
-  valid "__builtin_va_list" (fun _ -> NAMED_TYPE "__builtin_va_list") ;
+  H.clear ident_tbl ;
+  ident_next := 1 ;
+  lh_env_ref := PC.api_lh_add_type (intern_ident "__builtin_va_list") PC.api_lh_empty ;
   valid "__builtin_va_arg" (fun loc -> BUILTIN_VA_ARG loc) ;
   valid "__builtin_types_compatible_p" (fun loc -> BUILTIN_TYPES_COMPAT loc) ;
   valid "__builtin_offsetof" (fun loc -> BUILTIN_OFFSETOF loc) ;
@@ -212,25 +248,29 @@ let init_lexicon () =
 
 
 
-(* Mark an identifier as a type name. The old mapping is preserved and will
- * be reinstated when we exit this context *)
-let add_type name =
-  add name (fun _ -> NAMED_TYPE name) ;
-  Logic_env.add_typename name
-
-let remove_type name =
-  remove name ; Logic_env.remove_typename name
-
-
-
 let context : string list list ref = ref [ [] ]
 
-let push_context _ = context := [] :: !context
+let push_context _ =
+  context := [] :: !context ;
+  lh_env_ref := PC.api_lh_enter_typedef (PC.api_lh_push !lh_env_ref) false
 
 let pop_context _ =
   match !context with
   | [] -> Kernel.fatal "Empty context stack"
-  | con :: sub -> context := sub ; List.iter remove_type con
+  | con :: sub ->
+    context := sub ;
+    lh_env_ref := PC.api_lh_exit_typedef (PC.api_lh_pop !lh_env_ref) ;
+    List.iter Logic_env.remove_typename con
+
+(* Mark an identifier as a type name. The old mapping is preserved and will
+ * be reinstated when we exit this context *)
+let add_type name =
+  match !context with
+  | [] -> Kernel.fatal "Empty context stack"
+  | con :: sub ->
+    context := (name :: con) :: sub ;
+    lh_env_ref := PC.api_lh_add_type (intern_ident name) !lh_env_ref ;
+    Logic_env.add_typename name
 
 (* Mark an identifier as a variable name. The old mapping is preserved and
  * will be reinstated when we exit this context  *)
@@ -239,15 +279,15 @@ let add_identifier name =
   | [] -> Kernel.fatal "Empty context stack"
   | con :: sub ->
     context := (name :: con) :: sub ;
-    add name (fun _ -> IDENT name) ;
+    lh_env_ref := PC.api_lh_add_ident (intern_ident name) !lh_env_ref ;
     Logic_env.hide_typename name
 
+let is_typedef () = PC.api_lh_is_typedef !lh_env_ref
+let set_typedef () = lh_env_ref := PC.api_lh_enter_typedef !lh_env_ref true
+let reset_typedef () = lh_env_ref := PC.api_lh_exit_typedef !lh_env_ref
 
-
-let typedef_decl = ref false
-let is_typedef () = !typedef_decl
-let set_typedef () = typedef_decl := true
-let reset_typedef () = typedef_decl := false
+let parse_param_paren name =
+  PC.api_parse_param_paren !lh_env_ref (PC.CTInt PC.CIKInt) (intern_ident name)
 
 
 
@@ -255,7 +295,11 @@ let reset_typedef () = typedef_decl := false
 ** Buffer processor
 *)
 
+let pending_oneline_newline = ref false
+
 let init ~filename lexer =
+  pending_oneline_newline := false ;
+  context := [ [] ] ;
   init_lexicon () ; E.startParsing filename lexer
 
 let finish () =
@@ -282,21 +326,23 @@ let scan_escape = function
   | '\\' -> int64_of_char '\\'
   | other -> parse_error "Unrecognized escape sequence: \\%c" other
 
-let scan_hex_escape str =
-  let radix = Int64.of_int 16 in
-  let the_value = ref Int64.zero in
-  (* start at character 2 to skip the \x *)
-  for i = 2 to (String.length str) - 1 do
-    let thisDigit = Cabshelper.valueOfDigit (String.get str i) in
-    (* the_value := !the_value * 16 + thisDigit *)
-    the_value := Int64.add (Int64.mul !the_value radix) thisDigit
-  done ;
-  !the_value
+let scan_hex_escape ~wide str =
+  let esc_char = Z.of_int (Char.code str.[1]) in
+  let digits = bstring_of_string (String.sub str 2 (String.length str - 2)) in
+  let max_val = if wide then wchar_max () else Z.of_int 255 in
+  match PC.api_decode_c_hex_escape esc_char digits max_val with
+  | PC.Ok v -> Z.to_int64 v
+  | PC.Err PC.ErrInvalidEscape ->
+    parse_error "Unrecognized escape sequence: \\%c" str.[1]
+  | PC.Err PC.ErrHexOverflow ->
+    parse_error "hex escape sequence %s too big" str
+  | PC.Err _ ->
+    parse_error "Invalid hex escape sequence: %s" str
 
 let scan_oct_escape str =
   let radix = Int64.of_int 8 in
   let the_value = ref Int64.zero in
-  (* start at character 1 to skip the \x *)
+  (* start at character 1 to skip the \ *)
   for i = 1 to (String.length str) - 1 do
     let thisDigit = Cabshelper.valueOfDigit (String.get str i) in
     (* the_value := !the_value * 8 + thisDigit *)
@@ -304,8 +350,8 @@ let scan_oct_escape str =
   done ;
   !the_value
 
-let lex_hex_escape remainder lexbuf =
-  let prefix = scan_hex_escape (Lexing.lexeme lexbuf) in
+let lex_hex_escape ~wide remainder lexbuf =
+  let prefix = scan_hex_escape ~wide (Lexing.lexeme lexbuf) in
   prefix :: remainder lexbuf
 
 let lex_oct_escape remainder lexbuf =
@@ -334,16 +380,23 @@ let rec iter_comments ends_with_n f = function
   | [ _ ] when not ends_with_n -> ()
   | x :: l -> f x ; iter_comments ends_with_n f l
 
+let normalize_ghost_sep comments =
+  let re_bs_nl = Str.regexp "\\\\\n" in
+  let re_line_cmt = Str.regexp "//[^\n]*\n" in
+  let s = Str.global_replace re_bs_nl " " comments in
+  Str.global_replace re_line_cmt "\n" s
+
 let do_ghost_else_comments register comments =
   let last = String.length comments in
-  (* note that comments contains at least a blank *)
-  let ends_with_n = '\n' = String.get comments (last - 1) in
-  let comments = String.split_on_char '\n' comments in
-  let comments = List.map String.trim comments in
-  let print_comments = Kernel.PrintComments.get () in
-  let do_comment s = register && print_comments && not (String.equal "" s) in
-  let process_line s = E.newline () ; if do_comment s then add_comment s in
-  iter_comments ends_with_n process_line comments
+  if last > 0 then begin
+    let ends_with_n = '\n' = String.get comments (last - 1) in
+    let comments = String.split_on_char '\n' comments in
+    let comments = List.map String.trim comments in
+    let print_comments = Kernel.PrintComments.get () in
+    let do_comment s = register && print_comments && not (String.equal "" s) in
+    let process_line s = E.newline () ; if do_comment s then add_comment s in
+    iter_comments ends_with_n process_line comments
+  end
 
 let do_lex_comment ?(first_string="") remainder lexbuf =
   if Kernel.PrintComments.get () then
@@ -392,10 +445,10 @@ let make_annot ~one_line default lexbuf s =
   let start = Fileloc.end_pos !annot_start_pos in
   match Logic_lexer.annot (start, s) with
   (* error occurred and annotation is discarded. Find a normal token. *)
-  | None -> default lexbuf
+  | None -> if one_line then E.newline () ; default lexbuf
   | Some (stop, token) ->
     lexbuf.Lexing.lex_curr_p <- Filepos.to_lexing_pos stop ;
-    if one_line then E.newline () ;
+    if one_line then pending_oneline_newline := true ;
     match token with
     | Logic_ptree.Adecl d -> DECL d
     | Logic_ptree.Aspec -> SPEC (start, s)
@@ -412,7 +465,8 @@ let () =
   Lexerhack.add_identifier := add_identifier ;
   Lexerhack.is_typedef := is_typedef ;
   Lexerhack.set_typedef := set_typedef ;
-  Lexerhack.reset_typedef := reset_typedef
+  Lexerhack.reset_typedef := reset_typedef ;
+  Lexerhack.parse_param_paren := parse_param_paren
 }
 
 
@@ -477,6 +531,19 @@ let ghost_comments = "//\n" | ("//" [^'\n''@'] ([^'\n']*("\\\n")?)* '\n')
 
 
 rule initial = parse
+
+  (* Empty block annotation/comment "/*@*/": verify via Parser_core_rocq so
+     "/*@*" never steals the closing '*' and deletes subsequent C code (#331). *)
+  | "/*@*/"
+    {
+    match PC.api_scan_comment_or_annot (bstring_of_string (Lexing.lexeme lexbuf)) with
+    | PC.Ok ((true, []), []) ->
+      if Kernel.PrintComments.get () then add_comment "@";
+      initial lexbuf
+    | _ ->
+      do_lex_comment ~first_string:"@*" comment lexbuf ;
+      initial lexbuf
+    }
 
   (* Skip special doxygen comments or similar cases, e.g. /*@**...*/.
       Use of '@' instead of '!annot_char' is intentional *)
@@ -544,7 +611,7 @@ rule initial = parse
   | "L'"
     {
     let start = Lexing.lexeme_start_p lexbuf in
-    let content = chr lexbuf in
+    let content = wchr lexbuf in
     let last = Lexing.lexeme_end_p lexbuf in
     CST_WCHAR (content, E.convert_loc (start,last))
     }
@@ -560,7 +627,7 @@ rule initial = parse
   | "L\""
     {
     let start = Lexing.lexeme_start_p lexbuf in
-    let content = str lexbuf in
+    let content = wstr lexbuf in
     let last = Lexing.lexeme_end_p lexbuf in
     CST_WSTRING(content, E.convert_loc (start,last))
     }
@@ -763,21 +830,19 @@ and file = parse
   | '\n'  { E.newline (); None }
   | blank { file lexbuf }
 
-  (* The //-ending file directive is a GCC extension that provides the CWD of
-     the preprocessor when the file was preprocessed. *)
-  | '"' ([^ '\012' '\t' '"']* as d) "//\""
+  | '"' [^ '\n']* as rest_of_line
     {
-    E.setCurrentWorkingDirectory (Filepath.of_string d);
     ignore_line_end lexbuf;
-    None
-    }
-
-  | '"' (([^ '\012' '\t' '"']|"\\\"")* as f) '"'
-    {
-    let unescape = Str.regexp_string "\\\"" in
-    let filename = Str.global_replace unescape "\"" f in
-    ignore_line_end lexbuf;
-    Some filename
+    match PC.api_scan_linedir_filename (bstring_of_string rest_of_line) with
+    | PC.Ok (fname_bs, _rem) ->
+      let filename = string_of_bstring fname_bs in
+      if String.ends_with ~suffix:"//" filename then begin
+        let d = String.sub filename 0 (String.length filename - 2) in
+        E.setCurrentWorkingDirectory (Filepath.of_string d);
+        None
+      end else
+        Some filename
+    | PC.Err _ -> None
     }
 
   | _ { ignore_line_end lexbuf; None }
@@ -797,7 +862,7 @@ and pragma = parse
 and str = parse
   (* no nul termination in CST_STRING '"' *)
   | '"'         { [] }
-  | hex_escape  { lex_hex_escape str lexbuf }
+  | hex_escape  { lex_hex_escape ~wide:false str lexbuf }
   | oct_escape  { lex_oct_escape str lexbuf }
   | escape      { lex_simple_escape str lexbuf }
   | eof         { parse_error "unterminated string" }
@@ -806,22 +871,81 @@ and str = parse
 
 and chr =  parse
   | '\''        { [] }
-  | hex_escape  { lex_hex_escape chr lexbuf }
+  | hex_escape  { lex_hex_escape ~wide:false chr lexbuf }
   | oct_escape  { lex_oct_escape chr lexbuf }
   | escape      { lex_simple_escape chr lexbuf }
   | eof         { parse_error "unterminated char" }
   | _           { lex_unescaped chr lexbuf }
 
 
-and annot_first_token = parse
-  | "ghost" ((blank| '\\'?'\n' | ghost_comments)* as comments) "else"
+and wstr = parse
+  | '"'         { [] }
+  | hex_escape  { lex_hex_escape ~wide:true wstr lexbuf }
+  | oct_escape  { lex_oct_escape wstr lexbuf }
+  | escape      { lex_simple_escape wstr lexbuf }
+  | eof         { parse_error "unterminated string" }
+  | [^ '"' '\\']+ as s
     {
+    match PC.api_decode_utf8_codepoints (bstring_of_string s) with
+    | PC.Ok cps -> List.map Z.to_int64 cps @ wstr lexbuf
+    | PC.Err _ ->
+      let n = String.length s in
+      let rec raw i acc =
+        if i < 0 then acc else raw (i - 1) (int64_of_char s.[i] :: acc)
+      in
+      raw (n - 1) (wstr lexbuf)
+    }
+
+
+and wchr = parse
+  | '\''        { [] }
+  | hex_escape  { lex_hex_escape ~wide:true wchr lexbuf }
+  | oct_escape  { lex_oct_escape wchr lexbuf }
+  | escape      { lex_simple_escape wchr lexbuf }
+  | eof         { parse_error "unterminated char" }
+  | [^ '\'' '\\']+ as s
+    {
+    match PC.api_decode_utf8_codepoints (bstring_of_string s) with
+    | PC.Ok cps -> List.map Z.to_int64 cps @ wchr lexbuf
+    | PC.Err _ ->
+      let n = String.length s in
+      let rec raw i acc =
+        if i < 0 then acc else raw (i - 1) (int64_of_char s.[i] :: acc)
+      in
+      raw (n - 1) (wchr lexbuf)
+    }
+
+
+and annot_first_token = parse
+  | "ghost" (blank| '\\'?'\n' | ghost_comments)+ "else" ['a'-'z' 'A'-'Z' '0'-'9' '_']
+    {
+    lexbuf.Lexing.lex_curr_pos <- lexbuf.Lexing.lex_start_pos + 5 ;
     if is_oneline_ghost () then parse_error "nested ghost code" ;
     Buffer.clear buf ;
-    let loc = currentLoc () in
-    do_ghost_else_comments true comments ;
     enter_ghost_code () ;
-    LGHOST_ELSE (loc)
+    LGHOST
+    }
+
+  | "ghost" ((blank| '\\'?'\n' | ghost_comments)+ as comments) "else"
+    {
+    match PC.api_scan_ghost_else (bstring_of_string (normalize_ghost_sep comments ^ "else")) with
+    | PC.Ok true ->
+      if is_oneline_ghost () then parse_error "nested ghost code" ;
+      Buffer.clear buf ;
+      let loc = currentLoc () in
+      do_ghost_else_comments true comments ;
+      enter_ghost_code () ;
+      LGHOST_ELSE (loc)
+    | _ ->
+      Buffer.add_string buf (Lexing.lexeme lexbuf) ;
+      annot_token lexbuf
+    }
+
+  | "ghost" (['a'-'z' 'A'-'Z' '0'-'9' '_'] as c)
+    {
+    Buffer.add_string buf "ghost" ;
+    Buffer.add_char buf c ;
+    annot_token lexbuf
     }
 
   | "ghost"
@@ -869,12 +993,32 @@ and might_end_ghost_annot = parse
 
 
 and annot_one_line = parse
-  | "ghost" ((blank|"\\\n")+ as comments) "else"
+  | "ghost" (blank|"\\\n")+ "else" ['a'-'z' 'A'-'Z' '0'-'9' '_']
     {
-    do_ghost_else_comments false comments ;
+    lexbuf.Lexing.lex_curr_pos <- lexbuf.Lexing.lex_start_pos + 5 ;
     if is_oneline_ghost () then parse_error "nested ghost code" ;
     enter_oneline_ghost () ;
-    LGHOST_ELSE (currentLoc ())
+    LGHOST
+    }
+
+  | "ghost" ((blank|"\\\n")+ as comments) "else"
+    {
+    match PC.api_scan_ghost_else (bstring_of_string (normalize_ghost_sep comments ^ "else")) with
+    | PC.Ok true ->
+      do_ghost_else_comments false comments ;
+      if is_oneline_ghost () then parse_error "nested ghost code" ;
+      enter_oneline_ghost () ;
+      LGHOST_ELSE (currentLoc ())
+    | _ ->
+      Buffer.add_string buf (Lexing.lexeme lexbuf) ;
+      annot_one_line_logic lexbuf
+    }
+
+  | "ghost" (['a'-'z' 'A'-'Z' '0'-'9' '_'] as c)
+    {
+    Buffer.add_string buf "ghost" ;
+    Buffer.add_char buf c ;
+    annot_one_line_logic lexbuf
     }
 
   | "ghost"
@@ -889,7 +1033,16 @@ and annot_one_line = parse
 
 
 and annot_one_line_logic = parse
-  | '\n'    { make_annot ~one_line:true initial lexbuf (Buffer.contents buf) }
+  | '\n'
+    {
+    let was_oneline_ghost = is_oneline_ghost () in
+    let still_oneline_ghost = PC.api_step_oneline_ghost was_oneline_ghost true in
+    if was_oneline_ghost && not still_oneline_ghost then begin
+      lexbuf.Lexing.lex_curr_pos <- lexbuf.Lexing.lex_curr_pos - 1 ;
+      make_annot ~one_line:false initial lexbuf (Buffer.contents buf)
+    end else
+      make_annot ~one_line:true initial lexbuf (Buffer.contents buf)
+    }
   | eof     { parse_error "Invalid C file: should end with a newline" }
   | _ as c  { Buffer.add_char buf c ; annot_one_line_logic lexbuf }
 
@@ -898,6 +1051,10 @@ and annot_one_line_logic = parse
 {
   (* Catch the exceptions raised by the lexer itself *)
   let initial lexbuf =
+    if !pending_oneline_newline then begin
+      pending_oneline_newline := false ;
+      E.newline ()
+    end ;
     try initial lexbuf
     with Failure _ -> raise Parsing.Parse_error
 }

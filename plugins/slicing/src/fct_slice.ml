@@ -231,7 +231,6 @@ module FctMarks : sig
     SlicingTypes.sl_mark PdgMarks.select
 
   val get_all_input_marks : t -> to_prop
-  val get_matching_input_marks : t -> Memory_zone.t -> to_prop
 
   (** add the given mark to the node, and propagate to its dependencies *)
   val mark_and_propagate     : t -> ?to_prop:to_prop ->
@@ -371,13 +370,6 @@ end = struct
     let out_marks = [] in
     (in_marks, out_marks)
 
-  let get_matching_input_marks fm z =
-    let fm = get_marks fm in
-    let in_marks =
-      SlicingMarks.get_matching_input_marks (PdgIndex.FctIndex.sgn fm) z in
-    let out_marks = [] in
-    (in_marks, out_marks)
-
 
   let fold_calls process ff acc =
     let fm = ff.SlicingInternals.ff_marks in
@@ -408,14 +400,24 @@ end = struct
       in
       let old_m = get_mark old_marks key in
       let add_mark =
+        let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
         let kf = fi_to_call.SlicingInternals.fi_kf in
         let op_inputs =
           Inout.get_precise_inout ~stmt:call kf in
-        let z = op_inputs.Inout_type.over_inputs in
+        let z_call = op_inputs.Inout_type.over_inputs in
+        let z_global_c = (Inout.get_precise_inout kf).Inout_type.over_inputs in
         match s with
         | PdgMarks.SelNode (_, None) -> true
         | PdgMarks.SelIn z' | PdgMarks.SelNode (_,Some z') ->
-          Memory_zone.intersects z z'
+          let z_acsl_only =
+            if Memory_zone.equal Memory_zone.top z_global_c then
+              Memory_zone.bottom
+            else
+              Memory_zone.diff z' z_global_c
+          in
+          let c_flag = if Memory_zone.intersects z_call z' then [Z.zero] else [] in
+          let acsl_flag = if not (Memory_zone.is_bottom z_acsl_only) then [Z.one] else [] in
+          Fps_rocq.api_slicing_propagate_inimpl c_flag acsl_flag <> []
       in
       if add_mark then
         let new_m = SlicingMarks.missing_input_mark ~call:old_m ~called:m in
@@ -1288,21 +1290,10 @@ let apply_change_call ff call f_to_call =
           | _ -> raise (SlicingTypes.ChangeCallErr
                           "not enough computed output")
         in
-        (* find [f_to_call] input marks *)
+        (* find [f_to_call] input marks; preserve ACSL-only InImpl marks via
+           marks_for_caller_inputs + Fps_rocq.api_slicing_propagate_inimpl. *)
         let marks = FctMarks.get_ff_marks ff_to_call in
-        let input_marks =
-          try
-            let kf = ff_to_call.SlicingInternals.ff_fct.SlicingInternals.fi_kf in
-            let op_inputs =
-              Inout.get_precise_inout ~stmt:call kf in
-            let z = op_inputs.Inout_type.over_inputs in
-            (*Format.printf "##Call at %a,@ kf %a,@ @[Z %a@]@."
-               Cil.d_loc (Cil_datatype.Stmt.loc call)
-               Kernel_function.pretty kf Memory_zone.pretty z; *)
-            FctMarks.get_matching_input_marks marks z
-          with Not_found ->
-            FctMarks.get_all_input_marks marks
-        in
+        let input_marks = FctMarks.get_all_input_marks marks in
         let ff_marks = FctMarks.get_ff_marks ff in
         let missing_inputs, _more =
           FctMarks.marks_for_caller_inputs pdg ff_marks call input_marks

@@ -50,28 +50,38 @@ let store_referenced_source fp =
       Hashtbl.add referenced_files fp false
   end
 
-let scan_source_for_references ~workdir contents =
-  let re_hash =
-    Str.regexp "^#[ \\t]*\\(line\\)?[ \\t]*[0-9]+[ \\t]+\"\\([^<>]*\\)\"[ \\t]+[0-9]*[ \\t]*$"
+module PC = Frama_c_verified_v4_cores.Parser_core_rocq
+
+let bstring_of_string s =
+  let n = String.length s in
+  let rec loop i acc =
+    if i < 0 then acc else loop (i - 1) (Z.of_int (Char.code s.[i]) :: acc)
   in
+  loop (n - 1) []
+
+let string_of_bstring bs =
+  let buf = Buffer.create (List.length bs) in
+  List.iter (fun z -> Buffer.add_char buf (Char.chr (Z.to_int z))) bs;
+  Buffer.contents buf
+
+let scan_source_for_references ~workdir contents =
   let lines = String.split_on_char '\n' contents in
   List.iter (fun line ->
-      if Str.string_match re_hash line 0 then
-        let file = Str.matched_group 2 line in
-        let file =
-          if String.contains file '"' then
-            (* Special case: the filename contains double quotes;
-               when this happens, the matched regex contains an extra backslash
-               that must be removed. In other words, we must undo the quoting
-               introduced by the C preprocessor. *)
-            Str.global_replace (Str.regexp "\\\\\"") "\"" file
-          else file
-        in
-        let file = if Filename.is_relative file && workdir <> None then
-            Filepath.concat (Option.get workdir) file
-          else Filepath.of_string file
-        in
-        store_referenced_source file
+      let len = String.length line in
+      if len > 0 && (line.[0] = '#' || line.[0] = ' ' || line.[0] = '\t') then
+        match PC.api_scan_line_ref (bstring_of_string line) with
+        | Some fname_bs ->
+          let file = string_of_bstring fname_bs in
+          if not (String.contains file '<' || String.contains file '>' ||
+                  String.ends_with ~suffix:"//" file) then begin
+            let file =
+              if Filename.is_relative file && workdir <> None then
+                Filepath.concat (Option.get workdir) file
+              else Filepath.of_string file
+            in
+            store_referenced_source file
+          end
+        | None -> ()
     ) lines
 
 let open_source ~scan_references fp =

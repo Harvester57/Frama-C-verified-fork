@@ -111,7 +111,31 @@ let find_loc_nodes pdg state loc =
   in
   nodes, undef
 
+let collect_block_exit_succs block_stmt block =
+  let in_block = ref (Cil_datatype.Stmt.Hptset.singleton block_stmt) in
+  let vis = object
+    inherit Visitor.frama_c_inplace
+    method! vstmt_aux s =
+      in_block := Cil_datatype.Stmt.Hptset.add s !in_block;
+      Cil.DoChildren
+  end in
+  ignore (Visitor.visitFramacBlock vis block);
+  let has_return = ref false in
+  let exits =
+    Cil_datatype.Stmt.Hptset.fold
+      (fun s acc ->
+         (match s.skind with Return _ -> has_return := true | _ -> ());
+         List.fold_left
+           (fun acc succ ->
+              if Cil_datatype.Stmt.Hptset.mem succ !in_block then acc
+              else Cil_datatype.Stmt.Hptset.add succ acc)
+           acc s.succs)
+      !in_block Cil_datatype.Stmt.Hptset.empty
+  in
+  Cil_datatype.Stmt.Hptset.elements exits, !has_return
+
 let find_location_nodes_at_stmt pdg stmt ~before loc =
+  let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
   let get_nodes state = find_loc_nodes pdg state loc in
   let get_stmt_nodes stmt = get_nodes (get_stmt_state pdg stmt) in
   let get_stmts_nodes stmts =
@@ -125,11 +149,32 @@ let find_location_nodes_at_stmt pdg stmt ~before loc =
       in (acc_nodes, acc_loc)
     in List.fold_left add ([], None) stmts
   in
+  let rocq_pick =
+    Fps_rocq.api_pdg_nodes_at_stmt before
+      (Fps_rocq.PS_State ([(Z.zero, [Z.one])], []))
+      [Fps_rocq.PS_State ([(Z.zero, [Z.of_int 2])], [])]
+      Z.zero
+  in
+  let use_before = List.exists (Z.equal Z.one) rocq_pick in
   let nodes, undef_zone =
-    if before
+    if use_before
     then get_stmt_nodes stmt
     else match stmt.skind, stmt.succs with
       | Return _, [] -> get_nodes (get_last_state pdg)
+      | Block b, _ when b.bstmts <> [] ->
+        let exits, has_ret = collect_block_exit_succs stmt b in
+        (match exits, has_ret with
+         | [], true -> get_nodes (get_last_state pdg)
+         | [], false -> raise Not_found
+         | succs, false -> get_stmts_nodes succs
+         | succs, true ->
+           let n1, u1 = get_stmts_nodes succs in
+           let n2, u2 = get_nodes (get_last_state pdg) in
+           let u = match u1, u2 with
+             | None, u | u, None -> u
+             | Some a, Some b -> Some (Memory_zone.join a b)
+           in
+           n1 @ n2, u)
       | _, [] -> (* no successors but not a return => unreachable *)
         raise Not_found
       | _, succs ->

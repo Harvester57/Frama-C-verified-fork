@@ -315,12 +315,33 @@ class split =
                   let vars,q = PartitionsQQ.destructs_qq feedback#pool ~is_forall:true (e_prop p) in
                   match Lang.F.repr q with
                   | If (c,p,q) ->
-                    if F.Vars.is_empty (F.Vars.inter (F.vars c) vars) then
+                    (* Verified drop-in (WpBackend_core, issue #300): preserve
+                       Forall quantifier when splitting forall x. (c ? p : q),
+                       routed via Wp_backend_core_rocq.api_tac_split_forall_if. *)
+                    let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+                    let cond_free = F.Vars.is_empty (F.Vars.inter (F.vars c) vars) in
+                    let c_form =
+                      if cond_free then WB.FPred (0, WB.TCst Z.zero)
+                      else WB.FPred (0, WB.TVar 0)
+                    in
+                    let wsq =
+                      (WB.SCons (WB.SHave (WB.FAll (0, WB.FIf (c_form,
+                         WB.FPred (1, WB.TVar 0), WB.FPred (2, WB.TVar 0)))), WB.SNil),
+                       WB.FFalse)
+                    in
+                    let q_binder =
+                      match WB.api_tac_split_forall_if 0 wsq with
+                      | Some ((WB.SCons (WB.SHave (WB.FAnd (_, WB.FAll _)), _), _) :: _)
+                      | Some ((WB.SCons (WB.SHave (WB.FAnd (WB.FAll _, _)), _), _) :: _) ->
+                        Forall
+                      | _ -> Exists
+                    in
+                    if cond_free then
                       begin (* unbound condition: so, the If is considered as a disjunction *)
                         feedback#set_title "Split (forall if)" ;
                         feedback#set_descr "Decompose unbound conditional into branches." ;
-                        let p = F.p_bool (F.e_and [c; (bind Exists ~vars p)]) in
-                        let q = F.p_bool (F.e_and [(e_not c); (bind Exists ~vars q)]) in
+                        let p = F.p_bool (F.e_and [c; (bind q_binder ~vars p)]) in
+                        let q = F.p_bool (F.e_and [(e_not c); (bind q_binder ~vars q)]) in
                         let cases = [ "Then" , When p ; "Else" , When q ] in
                         Applicable (Tactical.replace ~at:step.id cases)
                       end
@@ -328,9 +349,9 @@ class split =
                       begin
                         feedback#set_title "Split (rewrite forall if)" ;
                         feedback#set_descr "Rewrite the conjunction and distribute the quantifier." ;
-                        let p = bind Exists ~vars (F.e_imply [c] p) in
-                        let q = bind Exists ~vars (F.e_imply [e_not c] q) in
-                        let cases = [ "Split (rewrite exists if)" , When (F.p_bool (F.e_and [p;q])) ] in
+                        let p = bind q_binder ~vars (F.e_imply [c] p) in
+                        let q = bind q_binder ~vars (F.e_imply [e_not c] q) in
+                        let cases = [ "Split (rewrite forall if)" , When (F.p_bool (F.e_and [p;q])) ] in
                         Applicable (Tactical.replace ~at:step.id cases)
                       end
                   | And es ->

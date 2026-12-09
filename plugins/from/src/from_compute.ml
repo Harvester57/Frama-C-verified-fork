@@ -9,6 +9,43 @@
 open Cil_types
 open Cil_datatype
 
+module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq
+
+let base_is_volatile base =
+  match Base.typeof base with
+  | Some typ -> Ast_types.C.is_volatile typ
+  | None -> false
+
+let zone_has_volatile z =
+  match z with
+  | Memory_zone.Top _ -> false
+  | Memory_zone.Map _ ->
+    Memory_zone.fold_bases (fun b acc -> acc || base_is_volatile b) z false
+
+let zone_remove_volatile z =
+  match z with
+  | Memory_zone.Top _ -> z
+  | Memory_zone.Map _ ->
+    Memory_zone.filter_base (fun b -> not (base_is_volatile b)) z
+
+let rocq_eff_exact exact is_vol =
+  match Fps_rocq.api_from_bind (fun _ -> is_vol) exact
+          (Fps_rocq.FM_Map []) [Z.zero] Fps_rocq.deps_bot with
+  | Fps_rocq.FM_Map ((_, Fps_rocq.AssignedFrom _) :: _) -> true
+  | _ -> false
+
+let rocq_proto_is_sure ~in_under ~is_vol ~self_dep =
+  let loc0 = Z.zero in
+  let loc1 = Z.one in
+  let clause = Fps_rocq.{
+    ac_over = [loc0];
+    ac_under = if in_under then [loc0] else [];
+    ac_from = if self_dep then [loc0] else [loc1];
+  } in
+  match Fps_rocq.api_from_prototype (fun _ -> is_vol) [clause] with
+  | Fps_rocq.FM_Map ((_, Fps_rocq.AssignedFrom _) :: _) -> true
+  | _ -> false
+
 exception Call_did_not_take_place
 
 module Record_From_Callbacks =
@@ -42,41 +79,6 @@ let compute_using_prototype_for_state state kf assigns =
       let input_zone out ins =
         (* Technically out is unused, but there is a signature problem *)
         Eva.Logic_inout.assigns_inputs_to_zone state (Writes [out, ins])
-      in
-      let treat_assign acc (out, ins) =
-        let output =
-          Eva.Logic_inout.tlval_to_zones Assigns state Write out.it_content
-        in
-        match output with
-        | None ->
-          From_parameters.result
-            ~once:true ~current:true "Unable to extract assigns in %a"
-            Kernel_function.pretty kf;
-          acc
-        | Some output ->
-          let input_zone = input_zone out ins in
-          (* assign clauses do not let us specify address
-             dependencies for now, so we assume it is all data
-             dependencies *)
-          let input_deps = Eva.Deps.data input_zone in
-          (* Weak update of the over-approximation of the zones assigned *)
-          let acc = Eva.Assigns.Memory.add_binding ~exact:false
-              acc output.over input_deps in
-          (* Now, perform a strong update on the zones that are guaranteed
-                   to be assigned (under-approximation) AND that do not depend
-                   on themselves.
-                   Note: here we remove an overapproximation from an
-             underapproximation to get an underapproximation, which is not
-             the usual direction. It works here because diff on non-top
-                   zones is an exact operation. *)
-          let sure_out_zone =
-            Memory_zone.(
-              if equal top input_zone then bottom else diff output.under input_zone)
-          in
-          let acc = Eva.Assigns.Memory.add_binding ~exact:true
-              acc sure_out_zone input_deps in
-          acc
-
       in
       let treat_ret_assign acc (out, from) =
         let zone_from = input_zone out from in
@@ -118,9 +120,66 @@ let compute_using_prototype_for_state state kf assigns =
           List.fold_left treat_ret_assign
             From_memory.default_return return_assigns
       in
-      return_assigns,
-      List.fold_left
-        treat_assign Eva.Assigns.Memory.empty other_assigns
+      let parsed_other_assigns =
+        List.filter_map
+          (fun (out, ins) ->
+             let output =
+               Eva.Logic_inout.tlval_to_zones Assigns state Write out.it_content
+             in
+             match output with
+             | None ->
+               From_parameters.result
+                 ~once:true ~current:true "Unable to extract assigns in %a"
+                 Kernel_function.pretty kf;
+               None
+             | Some output ->
+               Some (output, input_zone out ins))
+          other_assigns
+      in
+      let weak_tbl =
+        List.fold_left
+          (fun acc (output, in_z) ->
+             let input_deps = Eva.Deps.data in_z in
+             Eva.Assigns.Memory.add_binding ~exact:false
+               acc output.Eva.Logic_inout.over input_deps)
+          Eva.Assigns.Memory.empty
+          parsed_other_assigns
+      in
+      let all_under =
+        List.fold_left
+          (fun acc (output, _) -> Memory_zone.join acc output.Eva.Logic_inout.under)
+          Memory_zone.bottom
+          parsed_other_assigns
+      in
+      let deps_tbl =
+        if Memory_zone.is_bottom all_under then weak_tbl
+        else
+          match weak_tbl with
+          | Eva.Assigns.Memory.Top | Eva.Assigns.Memory.Bottom -> weak_tbl
+          | Eva.Assigns.Memory.Map m ->
+            Eva.Assigns.Memory.fold
+              (fun z_entry dou acc ->
+                 match dou with
+                 | Eva.Assigns.DepsOrUnassigned.MaybeAssignedFrom d ->
+                   let d_zone = Eva.Deps.to_zone d in
+                   let in_under = Memory_zone.narrow z_entry all_under in
+                   let non_self =
+                     if Memory_zone.equal Memory_zone.top d_zone then
+                       Memory_zone.bottom
+                     else
+                       Memory_zone.diff in_under d_zone
+                   in
+                   let sure_out_zone = zone_remove_volatile non_self in
+                   if not (Memory_zone.is_bottom sure_out_zone) &&
+                      rocq_proto_is_sure ~in_under:true ~is_vol:false ~self_dep:false
+                   then
+                     Eva.Assigns.Memory.add_binding ~exact:true
+                       acc sure_out_zone d
+                   else acc
+                 | _ -> acc)
+              m weak_tbl
+      in
+      return_assigns, deps_tbl
   in
   Eva.Assigns.{ return = return_deps; memory = deps }
 
@@ -157,6 +216,15 @@ struct
   let call_stack : kernel_function Stack.t = Stack.create ()
   (** Stack of function being processed *)
 
+  let rec_summaries : Eva.Assigns.t Kernel_function.Hashtbl.t =
+    Kernel_function.Hashtbl.create 7
+  let rec_hit : bool Kernel_function.Hashtbl.t =
+    Kernel_function.Hashtbl.create 7
+
+  let is_stmt_reachable stmt =
+    not (Cvalue.Model.equal Cvalue.Model.bottom
+           (Eva.Results.get_cvalue_model (To_Use.stmt_request stmt)))
+
   (** Recreate the [additional_deps] field from [additional_deps_table] *)
   let rebuild_additional_deps map =
     ZoneStmtMap.fold (fun _ z accz -> Memory_zone.join z accz) map Memory_zone.bottom
@@ -186,9 +254,12 @@ struct
       is redundant with the work done by Value -- hence the use of [\nothing].*)
   let bind_locals m b =
     let aux_local acc vi =
-      (* Consider that local are initialized to a constant value *)
-      Current_loc.with_loc vi.vdecl
-        (From_memory.bind_var vi Eva.Deps.bottom) acc
+      (* Consider that non-volatile locals are initialized to a constant value;
+         volatile locals cannot be strongly overwritten. *)
+      if Ast_types.C.is_volatile vi.vtype then acc
+      else
+        Current_loc.with_loc vi.vdecl
+          (From_memory.bind_var vi Eva.Deps.bottom) acc
     in
     List.fold_left aux_local m b.blocals
 
@@ -215,7 +286,12 @@ struct
     let address = Eva.Results.eval_address ~for_writing lv request in
     let loc = Eva.Results.as_precise_loc address
     and exact = Eva.Results.(is_singleton address || is_bottom address) in
-    deps, loc, exact
+    let is_vol =
+      Ast_types.C.is_volatile (Cil.typeOfLval lv) ||
+      zone_has_volatile (Eva.Results.as_zone address)
+    in
+    let eff_exact = rocq_eff_exact exact is_vol in
+    deps, loc, eff_exact
 
   let empty_from =
     { additional_deps_table = ZoneStmtMap.empty;
@@ -427,12 +503,14 @@ struct
                    (Ast_types.C.(is_scalar (direct_array_element ct))
                     || Ast_info.array_size ct > 100z))
             in
-            let r = Cil.foldLeftCompound ~implicit ~doinit ~ct ~initl ~acc in
-            if implicit then r else
-              (* If implicit zero-initializers have been skipped, also mark
-                 the entire array as initialized from no dependency (nothing
-                 is read by the implicit zero-initializers). *)
-              transfer_assign stmt ~init:true lv Eva.Deps.bottom r
+            let acc =
+              if implicit then acc
+              else
+                (* Zero-initialize the entire array first (per FpsFrom.fm_array_init),
+                   so explicit initializers folded afterward are not overwritten. *)
+                transfer_assign stmt ~init:true lv Eva.Deps.bottom acc
+            in
+            Cil.foldLeftCompound ~implicit ~doinit ~ct ~initl ~acc
         in
         aux (Cil.var v) i state
       | Call (lvaloption,funclv,argl,loc) ->
@@ -499,13 +577,13 @@ struct
 
     (* Filter out unreachable values. *)
     let transfer_stmt s d =
-      if Eva.Results.is_reachable s &&
+      if is_stmt_reachable s &&
          not (Eva.Assigns.Memory.is_bottom d.deps_table)
       then transfer_stmt s d
       else []
 
     let doEdge s succ d =
-      if Eva.Results.is_reachable succ
+      if is_stmt_reachable succ
       then
         let dt = d.deps_table in
         let opened = Kernel_function.blocks_opened_by_edge s succ in
@@ -548,62 +626,127 @@ struct
     | Definition (f,_) ->
       if not (Eva.Analysis.save_results kf) then Eva.Assigns.top
       else
-        try
-          Stack.iter (fun g -> if kf == g then raise Exit) call_stack;
+        let in_cycle = ref false in
+        Stack.iter (fun g -> if kf == g then in_cycle := true) call_stack;
+        if !in_cycle then begin
+          Kernel_function.Hashtbl.replace rec_hit kf true;
+          match Kernel_function.Hashtbl.find_opt rec_summaries kf with
+          | Some s -> s
+          | None ->
+            Eva.Assigns.{
+              return = From_memory.default_return;
+              memory = Eva.Assigns.Memory.bottom
+            }
+        end else begin
           Stack.push kf call_stack;
-          let state =
-            { empty_from with
-              deps_table = bind_locals empty_from.deps_table f.sbody }
+          let bottom_sum =
+            Eva.Assigns.{
+              return = From_memory.default_return;
+              memory = Eva.Assigns.Memory.bottom
+            }
           in
+          Kernel_function.Hashtbl.replace rec_summaries kf bottom_sum;
+          Kernel_function.Hashtbl.replace rec_hit kf false;
           let module Fenv =
             (val Dataflows.function_env kf: Dataflows.FUNCTION_ENV)
           in
-          let module Dataflow_arg = struct
-            include Computer
-            let init = [(Kernel_function.find_first_stmt kf, state)]
-          end
-          in
-          let module Compute = Dataflows.Simple_forward(Fenv)(Dataflow_arg) in
           let ret_id = Kernel_function.find_return kf in
-          if not (Record_From_Callbacks.is_empty ())
-          then begin
-            From_parameters.feedback "Now calling From callbacks";
-            let states =
-              Stmt.Hashtbl.create Fenv.nb_stmts
+          let run_pass ~fire_callbacks =
+            let state =
+              { empty_from with
+                deps_table = bind_locals empty_from.deps_table f.sbody }
             in
-            Compute.iter_on_result (fun k record ->
-                Stmt.Hashtbl.add states k record.deps_table);
-            Record_From_Callbacks.apply
-              (call_stack, states, Dataflow_arg.callwise_states_with_formals)
-          end;
-          let _popped = Stack.pop call_stack in
-          let last_from =
+            let module Dataflow_arg = struct
+              include Computer
+              let init = [(Kernel_function.find_first_stmt kf, state)]
+            end
+            in
+            let module Compute = Dataflows.Simple_forward(Fenv)(Dataflow_arg) in
+            if fire_callbacks && not (Record_From_Callbacks.is_empty ())
+            then begin
+              From_parameters.feedback "Now calling From callbacks";
+              let states =
+                Stmt.Hashtbl.create Fenv.nb_stmts
+              in
+              Compute.iter_on_result (fun k record ->
+                  Stmt.Hashtbl.add states k record.deps_table);
+              Record_From_Callbacks.apply
+                (call_stack, states, Dataflow_arg.callwise_states_with_formals)
+            end;
             try
-              if Eva.Results.is_reachable ret_id
-              then
+              let ret_reachable = is_stmt_reachable ret_id in
+              let rocq_ret =
+                Fps_rocq.api_callwise_return ret_reachable
+                  (Fps_rocq.FM_Map []) Fps_rocq.deps_bot
+              in
+              match rocq_ret.Fps_rocq.fs_mem with
+              | Fps_rocq.FM_Bottom -> raise Not_found
+              | _ ->
                 externalize
                   ret_id
                   kf
                   Compute.before.(Fenv.to_ordered ret_id)
-              else
-                raise Not_found
             with Not_found -> begin
                 From_parameters.result
                   "Non-terminating function %a (no dependencies)"
                   Kernel_function.pretty kf;
-                Eva.Assigns.{
-                  return = From_memory.default_return;
-                  memory = Eva.Assigns.Memory.bottom
-                }
+                bottom_sum
               end
           in
-          last_from
-
-        with Exit (* Recursive call *) ->
-          {
-            return = From_memory.default_return;
-            memory = Eva.Assigns.Memory.empty
-          }
+          let rec fixpoint iter prev_sum =
+            let cur_res = run_pass ~fire_callbacks:false in
+            let next_sum =
+              Eva.Assigns.join prev_sum (To_Use.cleanup_and_save kf cur_res)
+            in
+            if Eva.Assigns.equal next_sum prev_sum then begin
+              if not (Record_From_Callbacks.is_empty ()) then
+                ignore (run_pass ~fire_callbacks:true);
+              next_sum
+            end else if iter <= 0 then begin
+              let rocq_fb =
+                Fps_rocq.api_from_recursive true
+                  Fps_rocq.{ fs_mem = FM_Map []; fs_ret = deps_bot }
+              in
+              match rocq_fb.Fps_rocq.fs_mem with
+              | Fps_rocq.FM_Top -> Eva.Assigns.top
+              | _ -> next_sum
+            end else begin
+              Kernel_function.Hashtbl.replace rec_summaries kf next_sum;
+              fixpoint (iter - 1) next_sum
+            end
+          in
+          Fun.protect
+            ~finally:(fun () ->
+              Kernel_function.Hashtbl.remove rec_summaries kf;
+              Kernel_function.Hashtbl.remove rec_hit kf;
+              ignore (Stack.pop call_stack))
+            (fun () ->
+              let first_res = run_pass ~fire_callbacks:(Record_From_Callbacks.is_empty () |> not) in
+              if not (Kernel_function.Hashtbl.find rec_hit kf) then
+                first_res
+              else if is_stmt_reachable ret_id
+                   && Eva.Assigns.Memory.is_bottom first_res.Eva.Assigns.memory then begin
+                (* Base case was not reached in Eva (e.g. -eva-unroll-recursive-calls 0):
+                   returning Memory.bottom would falsely report NON TERMINATING - NO EFFECTS.
+                   Fall back to Eva.Assigns.top via Fps_rocq.api_from_recursive. *)
+                let rocq_fb =
+                  Fps_rocq.api_from_recursive true
+                    Fps_rocq.{ fs_mem = FM_Map []; fs_ret = deps_bot }
+                in
+                let fallback_sum =
+                  match rocq_fb.Fps_rocq.fs_mem with
+                  | Fps_rocq.FM_Top -> Eva.Assigns.top
+                  | _ -> first_res
+                in
+                Kernel_function.Hashtbl.replace rec_summaries kf fallback_sum;
+                let res = run_pass ~fire_callbacks:(Record_From_Callbacks.is_empty () |> not) in
+                To_Use.cleanup_and_save kf res
+              end else begin
+                let sum1 = To_Use.cleanup_and_save kf first_res in
+                Kernel_function.Hashtbl.replace rec_summaries kf sum1;
+                fixpoint 7 sum1
+              end)
+        end
 
   let compute_using_prototype kf =
     let state = Eva.Results.(at_start_of kf |> get_cvalue_model) in

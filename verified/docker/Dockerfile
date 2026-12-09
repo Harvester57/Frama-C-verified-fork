@@ -2,7 +2,7 @@
 #
 # Ready-to-use Frama-C container supporting both:
 #   - BUILD_FLAVOR=official : clean upstream Frama-C baseline (master)
-#   - BUILD_FLAVOR=verified : Frama-C verified fork (verified-main, 21 Rocq
+#   - BUILD_FLAVOR=verified : Frama-C verified fork (verified-main, 25 Rocq
 #                             cores + 8 built-in verified Eva domains)
 #
 # Both flavors share the exact same `base` stage (OCaml 5.5, opam deps, Why3,

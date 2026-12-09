@@ -112,6 +112,15 @@ struct
       call_process lvaloption func argl l
     | Instr (Local_init(v, ConsInit(f, args, k),l)) ->
       Cil.treat_constructor_as_func call_process v f args k l
+    | Return (Some exp, _) ->
+      let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+      let rd = Eva.Results.(before stmt |> expr_deps exp) in
+      let has_rd = not (Memory_zone.is_bottom rd) in
+      let rocq_rd =
+        Fps_rocq.api_slice_rd_zone
+          (Fps_rocq.RW_Return (if has_rd then Some [Z.zero] else None))
+      in
+      (if rocq_rd <> [] then rd else Memory_zone.bottom), Memory_zone.bottom
     | _ -> Memory_zone.bottom, Memory_zone.bottom
 
   (** Look at intersection of [rd_zone_opt]/[wr_zone_opt] with the

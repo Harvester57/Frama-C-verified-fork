@@ -109,12 +109,13 @@ type context =
 type cluster = {
   ct : context ;
   mutable uc : Why3.Theory.theory_uc ;
+  mutable used_qualified : (string * string) list ;
 }
 
 let cluster ?(path=["qed";"generated"]) ?loc name =
   let ct = Cluster { closed = None } in
   let uc = Why3.Theory.create_theory ~path @@ Why3.Ident.id_fresh ?loc name in
-  { ct ; uc }
+  { ct ; uc ; used_qualified = [] }
 
 let close = function
   | { ct = Theory _ } -> assert false
@@ -132,7 +133,29 @@ let iter fn = function
 
 let use cluster (thy : Why3.Theory.theory) =
   if not @@ Why3.Ident.Sid.mem thy.th_name cluster.uc.uc_used then
-    let name = "use'" ^ thy.th_name.id_string in
+    (* Verified drop-in (WpBackend_core, issue #302): qualify scope name by
+       full theory path and check via Wp_backend_core_rocq.use_qualified so
+       theories sharing a basename (e.g. int.MinMax vs real.MinMax) never
+       collide in the same scope. *)
+    let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+    let path = thy.th_path @ [thy.th_name.id_string] in
+    let qual = String.concat "." path in
+    let base = "use'" ^ String.concat "'" path in
+    let th = { WB.th_name = qual; WB.th_props = [thy.th_name.id_string] } in
+    let name =
+      match WB.use_qualified cluster.used_qualified th with
+      | Some scope' ->
+        cluster.used_qualified <- scope' ;
+        base
+      | None ->
+        let idx = List.length cluster.used_qualified in
+        let uniq = Printf.sprintf "%s'%d" qual idx in
+        let th' = { WB.th_name = uniq; WB.th_props = [thy.th_name.id_string] } in
+        (match WB.use_qualified cluster.used_qualified th' with
+         | Some scope' -> cluster.used_qualified <- scope'
+         | None -> ()) ;
+        Printf.sprintf "%s'%d" base idx
+    in
     let uc = Why3.Theory.open_scope cluster.uc name in
     let uc = Why3.Theory.use_export uc thy in
     let uc = Why3.Theory.close_scope uc ~import:false in

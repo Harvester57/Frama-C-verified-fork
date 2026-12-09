@@ -45,82 +45,103 @@ let _pp_set prefix fmt =
 
 (** The nodes [nodes] define the searched location [z]. If those nodes are calls
     to functions, go inside those calls, and find which nodes are relevant. *)
-let rec add_callee_nodes z acc nodes =
-  let new_nodes, acc = NSet.fold
-      (fun node acc2 ->
-         match Pdg.Api.node_key node with
-         | PdgIndex.Key.SigCallKey (cid, PdgIndex.Signature.Out out_key) ->
-           let callees = Eva.Results.callee (PdgIndex.Key.call_from_id cid) in
-           List.fold_left (fun (new_nodes, acc) kf ->
-               let callee_pdg = Pdg.Api.get kf in
-               let outputs = match out_key with
-                 | PdgIndex.Signature.OutLoc out ->
-                   (* [out] might be an over-approximation of the location
-                      we are searching for. We refine the search if needed. *)
-                   let z = Memory_zone.narrow out z in
-                   fst (Pdg.Api.find_location_nodes_at_end callee_pdg z)
-                 | PdgIndex.Signature.OutRet -> (* probably never occurs *)
-                   fst (Pdg.Api.find_output_nodes callee_pdg out_key)
-               in
-               let outputs = List.map fst outputs in
-               add_list_to_set outputs new_nodes, add_list_to_set outputs acc)
-             acc2
-             callees
-         | _ -> acc2)
-      nodes
-      (NSet.empty, acc)
-  in if NSet.is_empty new_nodes then acc else add_callee_nodes z acc new_nodes
+let add_callee_nodes z acc nodes =
+  let rec loop seen acc nodes =
+    let new_nodes, seen, acc = NSet.fold
+        (fun node ((new_nodes, seen, acc) as acc2) ->
+           if NSet.mem node seen then acc2
+           else
+             let seen = NSet.add node seen in
+             match Pdg.Api.node_key node with
+             | PdgIndex.Key.SigCallKey (cid, PdgIndex.Signature.Out out_key) ->
+               let callees = Eva.Results.callee (PdgIndex.Key.call_from_id cid) in
+               List.fold_left (fun (new_nodes, seen, acc) kf ->
+                   let callee_pdg = Pdg.Api.get kf in
+                   let outputs = match out_key with
+                     | PdgIndex.Signature.OutLoc out ->
+                       (* [out] might be an over-approximation of the location
+                          we are searching for. We refine the search if needed. *)
+                       let z = Memory_zone.narrow out z in
+                       fst (Pdg.Api.find_location_nodes_at_end callee_pdg z)
+                     | PdgIndex.Signature.OutRet -> (* probably never occurs *)
+                       fst (Pdg.Api.find_output_nodes callee_pdg out_key)
+                   in
+                   let outputs = List.map fst outputs in
+                   add_list_to_set outputs new_nodes, seen,
+                   add_list_to_set outputs acc)
+                 (new_nodes, seen, acc)
+                 callees
+             | _ -> (new_nodes, seen, acc))
+        nodes
+        (NSet.empty, seen, acc)
+    in if NSet.is_empty new_nodes then acc else loop seen acc new_nodes
+  in
+  loop NSet.empty acc nodes
 
 (** [kf] doesn't define all the data that we are looking for: the [undef]
     zone must have been defined in its caller, let's find it. [z] is the
     initial zone that we are looking for, so that we do not look for more
     than it. *)
 (* BYTODO: maybe [undef] could be used instead of [z] altogether *)
-let rec add_caller_nodes z kf acc (undef, nodes) =
+let add_caller_nodes z kf acc (undef, nodes) =
+  let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+  let kf_id kf = Z.of_int (Kernel_function.get_vi kf).vid in
   let join_undef u u' = match u, u' with
     | _, None -> u
     | None, Some _ -> u'
     | Some z, Some z' -> Some (Memory_zone.join z z')
   in
-  let add_one_call_nodes pdg (acc_undef, acc) stmt =
-    let acc_undef, acc = match undef with
-      | None -> acc_undef, acc
-      | Some undef ->
-        let nodes_for_undef, undef' =
-          Pdg.Api.find_location_nodes_at_stmt pdg stmt ~before:true undef
-        in
-        let acc_undef = join_undef acc_undef undef' in
-        let acc = add_list_to_set (List.map fst nodes_for_undef) acc in
-        acc_undef, acc
-    in
-    let add_call_input_nodes node (acc_undef, acc) =
-      match Pdg.Api.node_key node with
-      | PdgIndex.Key.SigKey (PdgIndex.Signature.In in_key) ->
-        begin match in_key with
-          | PdgIndex.Signature.InCtrl ->
-            (* We only look for the values *)
-            acc_undef, acc
-          | PdgIndex.Signature.InNum n_param ->
-            let n = Pdg.Api.find_call_input_node pdg stmt n_param in
-            acc_undef, NSet.add n acc
-          | PdgIndex.Signature.InImpl z' ->
-            let z = Memory_zone.narrow z z' in
-            let nodes, undef'= Pdg.Api.find_location_nodes_at_stmt
-                pdg stmt ~before:true z
+  let rec ascend visited kf acc (undef, nodes) =
+    let fid = kf_id kf in
+    if Fps_rocq.z_mem fid visited then acc
+    else
+      let visited = Fps_rocq.z_add fid visited in
+      let add_one_call_nodes pdg (acc_undef, acc) stmt =
+        let acc_undef, acc = match undef with
+          | None -> acc_undef, acc
+          | Some undef ->
+            let nodes_for_undef, undef' =
+              Pdg.Api.find_location_nodes_at_stmt pdg stmt ~before:true undef
             in
             let acc_undef = join_undef acc_undef undef' in
-            acc_undef, add_list_to_set (List.map fst nodes) acc
-        end
-      | _ -> acc_undef, acc
-    in
-    NSet.fold add_call_input_nodes nodes (acc_undef, acc)
+            let acc = add_list_to_set (List.map fst nodes_for_undef) acc in
+            acc_undef, acc
+        in
+        let add_call_input_nodes node (acc_undef, acc) =
+          match Pdg.Api.node_key node with
+          | PdgIndex.Key.SigKey (PdgIndex.Signature.In in_key) ->
+            begin match in_key with
+              | PdgIndex.Signature.InCtrl ->
+                (* We only look for the values *)
+                acc_undef, acc
+              | PdgIndex.Signature.InNum n_param ->
+                let n = Pdg.Api.find_call_input_node pdg stmt n_param in
+                acc_undef, NSet.add n acc
+              | PdgIndex.Signature.InImpl z' ->
+                let z = Memory_zone.narrow z z' in
+                let nodes, undef'= Pdg.Api.find_location_nodes_at_stmt
+                    pdg stmt ~before:true z
+                in
+                let acc_undef = join_undef acc_undef undef' in
+                acc_undef, add_list_to_set (List.map fst nodes) acc
+            end
+          | _ -> acc_undef, acc
+        in
+        NSet.fold add_call_input_nodes nodes (acc_undef, acc)
+      in
+      let add_one_caller_nodes acc (caller_kf, stmts) =
+        let cid = kf_id caller_kf in
+        if Fps_rocq.z_mem cid visited then acc
+        else
+          let pdg = Pdg.Api.get caller_kf in
+          let acc_undef, caller_nodes =
+            List.fold_left (add_one_call_nodes pdg) (None, NSet.empty) stmts
+          in
+          ascend visited caller_kf (NSet.union caller_nodes acc) (acc_undef, caller_nodes)
+      in
+      List.fold_left add_one_caller_nodes acc (Eva.Results.callsites kf)
   in
-  let add_one_caller_nodes acc (kf, stmts) =
-    let pdg = Pdg.Api.get kf in
-    let acc_undef, caller_nodes =
-      List.fold_left (add_one_call_nodes pdg) (None, NSet.empty) stmts
-    in add_caller_nodes z kf (NSet.union caller_nodes acc) (acc_undef, caller_nodes)
-  in List.fold_left add_one_caller_nodes acc (Eva.Results.callsites kf)
+  ascend [] kf acc (undef, nodes)
 
 let compute_aux kf stmt zone =
   debug1 "[Defs.compute] for %a at sid:%d in '%a'@."

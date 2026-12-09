@@ -63,7 +63,36 @@ let load wpo =
   match get wpo with
   | NoScript -> `Null
   | Script f | Deprecated f ->
-    if Filesystem.exists f then Json.load_file f else `Null
+    if Filesystem.exists f then
+      (* Verified drop-in (WpBackend_core, issue #307): catch malformed session
+         JSON and route fallback decision via Wp_backend_core_rocq.api_load_script
+         so Frama-C never aborts with an uncaught Fclib.Json.Error. *)
+      try Json.load_file f
+      with
+      | Json.Error (_, line, msg) ->
+        let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+        let raw_opt =
+          try
+            let ic = open_in_bin (Filepath.to_string_abs f) in
+            Fun.protect ~finally:(fun () -> close_in_noerr ic) (fun () ->
+              Some (really_input_string ic (in_channel_length ic)))
+          with Sys_error _ -> None
+        in
+        if WB.api_load_script raw_opt >= 0 then begin
+          Wp_parameters.warning ~current:false
+            "Malformed JSON in %a (line %d: %s, ignored)" pp_file f line msg ;
+          `Null
+        end else
+          Wp_parameters.abort "Unexpected script loader error in %a" pp_file f
+      | Sys_error msg ->
+        let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+        if WB.api_load_script None >= 0 then begin
+          Wp_parameters.warning ~current:false
+            "Cannot read %a (%s, ignored)" pp_file f msg ;
+          `Null
+        end else
+          Wp_parameters.abort "Unexpected script loader error in %a" pp_file f
+    else `Null
 
 let remove wpo =
   match get wpo with

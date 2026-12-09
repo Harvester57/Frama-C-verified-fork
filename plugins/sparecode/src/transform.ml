@@ -10,6 +10,28 @@ open Cil_types
 
 open Pdg_types
 
+module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq
+
+let fun_sig_flags kf =
+  let vi = Kernel_function.get_vi kf in
+  let is_entry =
+    try Kernel_function.equal kf (fst (Globals.entry_point ()))
+    with Globals.No_such_entry_point _ -> false
+  in
+  let is_main =
+    is_entry && vi.vname = "main" &&
+    match Kernel_function.get_formals kf with
+    | [p1; p2] ->
+      Ast_types.C.is_integral p1.vtype && Ast_types.C.is_ptr p2.vtype
+    | _ -> false
+  in
+  Fps_rocq.{
+    fsf_addr_taken = vi.vaddrof;
+    fsf_is_extern = not (Kernel_function.is_definition kf);
+    fsf_is_main = is_main;
+    fsf_use_spec = Eva.Analysis.use_spec_instead_of_definition kf;
+  }
+
 module BoolInfo = struct
   type proj = Spare_marks.proj
   type fct = Spare_marks.fct option * Kernel_function.t
@@ -31,9 +53,11 @@ module BoolInfo = struct
       txt Pdg.Api.pretty_key key visible;
     visible
 
-  let param_visible (fm,_) n =
-    let key = PdgIndex.Key.param_key n in
-    key_visible "param_visible" fm key
+  let param_visible (fm, kf) n =
+    if not (Fps_rocq.can_prune_params (fun_sig_flags kf)) then true
+    else
+      let key = PdgIndex.Key.param_key n in
+      key_visible "param_visible" fm key
 
   let loc_var_visible (fm,_) var =
     let key = PdgIndex.Key.decl_var_key var in
@@ -66,14 +90,23 @@ module BoolInfo = struct
     try ignore (Visitor.visitFramacExtended (annot_visitor (fm,kf)) t); true
     with Invisible -> false
 
-  let body_visible _fm = true
+  let body_visible (_, kf) =
+    not (Eva.Analysis.use_spec_instead_of_definition kf)
 
   let label_visible (fm,_) stmt label =
     let lab_key = PdgIndex.Key.label_key stmt label in
     key_visible "label_visible" fm lab_key
 
   let annotation_visible _ stmt annot =
-    Eva.Results.is_reachable stmt && Alarms.find annot = None
+    let is_slice_dir =
+      match annot.Cil_types.annot_content with
+      | AExtended (_, _, ext) -> Logic_deps.is_slice_directive ext
+      | _ -> false
+    in
+    let select_annot = is_slice_dir || Sparecode_params.Annot.get () in
+    let deps_marked = Alarms.find annot = None in
+    Fps_rocq.api_sparecode_annot_visible
+      select_annot (Eva.Results.is_reachable stmt) deps_marked
   (* Keep annotations on reachable, but not alarms: they can be resynthesized,
      and the alarms table is not synchronized in the new project anyway *)
   (* TODO: does not seem really coherent with the fact that almost everything
@@ -144,8 +177,10 @@ module BoolInfo = struct
   let fct_name v _fm = v.Cil_types.vname
 
   let result_visible kf fm_kf =
-    try inst_visible fm_kf (Kernel_function.find_return kf)
-    with Kernel_function.No_Statement -> true
+    if not (Fps_rocq.can_prune_params (fun_sig_flags kf)) then true
+    else
+      try inst_visible fm_kf (Kernel_function.find_return kf)
+      with Kernel_function.No_Statement -> true
 
   let cond_edge_visible _ s =
     Eva.Results.condition_truth_value s

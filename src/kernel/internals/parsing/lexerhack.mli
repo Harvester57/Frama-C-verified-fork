@@ -21,3 +21,5 @@ val pop_context: (unit -> unit) ref
 val is_typedef: (unit -> bool) ref
 val reset_typedef: (unit -> unit) ref
 val set_typedef: (unit -> unit) ref
+val parse_param_paren:
+  (string -> Frama_c_verified_v4_cores.Parser_core_rocq.c_param_decl) ref

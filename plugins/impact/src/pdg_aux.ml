@@ -150,9 +150,10 @@ let find_call_input_nodes pdg_caller call_stmt ?(z=Memory_zone.top) in_key =
     nodes
 
 let all_call_input_nodes ~caller:pdg_caller ~callee:(kf_callee, pdg_callee) call_stmt =
+  let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
   let real_inputs =
     let inout = Inout.get_precise_inout ~stmt:call_stmt kf_callee in
-    inout.Inout_type.over_inputs_if_termination
+    inout.Inout_type.over_inputs
   in
   let test_in acc (in_key, in_node) =
     let default ?z () =
@@ -163,7 +164,8 @@ let all_call_input_nodes ~caller:pdg_caller ~callee:(kf_callee, pdg_callee) call
     match in_key with
     | Signature.InCtrl | Signature.InNum _ -> default ()
     | Signature.InImpl z ->
-      if Memory_zone.intersects z real_inputs
+      let z_in = if Memory_zone.intersects z real_inputs then [Z.zero] else [] in
+      if Fps_rocq.api_impact_downward_inimpl z_in [Z.zero] <> []
       then default ~z:real_inputs ()
       else acc
   in
@@ -183,10 +185,17 @@ let all_call_out_nodes ~callee ~caller call_stmt =
       FctIndex.find_call (PdgTypes.Pdg.get_index caller) call_stmt
     in
     let test_out acc (out_key, call_out_node) =
-      (* skip undef: any zone found undef is due to an imprecision or a bug*)
-      let out_nodes, _ = Pdg.Api.find_output_nodes callee out_key in
-      let out_nodes = node_list_to_set out_nodes in
-      (call_out_node, out_nodes) :: acc
+      let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+      (* Non-terminating callees have no last_state; handle safely via
+         Fps_rocq.api_impact_call_out instead of crashing Not_found. *)
+      try
+        let out_nodes, _ = Pdg.Api.find_output_nodes callee out_key in
+        let out_nodes = node_list_to_set out_nodes in
+        (call_out_node, out_nodes) :: acc
+      with Not_found | PdgTypes.Pdg.Bottom ->
+        match Fps_rocq.api_impact_call_out None [] with
+        | [] -> acc
+        | _ -> (call_out_node, NS.empty) :: acc
     in
     PdgIndex.Signature.fold_all_outputs test_out [] call_sgn
   with PdgTypes.Pdg.Top ->

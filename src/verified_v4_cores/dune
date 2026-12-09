@@ -1,0 +1,12 @@
+; Extracted, Rocq-verified v4 subsystem cores linked into Frama-C's parsing,
+; kernel specification/status/ghost/report/reduc, Qed/WP backend, and
+; From/PDG/Slicing/Sparecode/Impact/Scope subsystems by
+; dropin-integration/v4_patch/.
+; The .ml/.mli files in this directory are copied read-only from the verified
+; stage directories by apply_v4_patch.sh; they are never edited.
+
+(library
+ (name frama_c_verified_v4_cores)
+ (public_name frama-c.verified_v4_cores)
+ (flags :standard -w -a)
+ (libraries zarith))

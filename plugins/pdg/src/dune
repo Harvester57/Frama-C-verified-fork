@@ -33,7 +33,7 @@
   (optional)
   (public_name frama-c-pdg.core)
   (flags -open Frama_c_kernel :standard -w -9)
-  (libraries frama-c.kernel frama-c-pdg.types.core frama-c-callgraph.core frama-c-from.core frama-c-eva.core)
+  (libraries frama-c.kernel frama-c.verified_v4_cores frama-c-pdg.types.core frama-c-callgraph.core frama-c-from.core frama-c-eva.core)
   (instrumentation (backend landmarks))
   (instrumentation (backend bisect_ppx))
 )

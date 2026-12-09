@@ -82,6 +82,9 @@ type worklist = {
                                           been found since the last iteration. The impact on downward calls with
                                           those callers will have to be computed again. *);
 
+  mutable downward_scanned: KFS.t (** Functions whose callsites have already been
+                                      registered in [downward_calls]. *);
+
   mutable fun_changed_upward: KFS.t  (** Functions in which a new pdg node has
                                          been found. The impact on upward calls to those callees
                                          will have to be computed again. *);
@@ -166,14 +169,16 @@ let node_to_skip skip n =
 (** Auxiliary function, used to refuse some nodes that should not go in
     the results *)
 let filter wl (n, z) =
-  not (Memory_zone.is_bottom z) &&
+  let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+  let z_rocq = if Memory_zone.is_bottom z then [] else [Z.zero] in
   match Pdg.Api.node_key n with
-  | Key.SigKey (Signature.In Signature.InCtrl) -> false
-  (* do not consider node [InCtrl]. YYY: find when this may happen *)
+  | Key.SigKey (Signature.In Signature.InCtrl) ->
+    Fps_rocq.api_impact_filter (Fps_rocq.INK_InCtrl Z.zero) z_rocq
   | Key.VarDecl _ -> false
   (* do not consider variable declarations. This is probably impossible
      in a forward analysis anyway. *)
   | _ ->
+    Fps_rocq.api_impact_filter (Fps_rocq.INK_Stmt Z.zero) z_rocq &&
     if node_to_skip wl.skip n then (
       Options.debug ~once:true ~level:2 "skipping node %a as required"
         PdgTypes.Node.pretty n;
@@ -199,19 +204,33 @@ let add_to_do_aux ~init wl kf pdg (pn, zone as n) =
       Format.fprintf fmt "node %a (in %a)"
         Pdg_aux.pretty_node n Kernel_function.pretty kf;
     in
-    let add () =
+    let add init zone =
       let todo = { kf; pdg; init; zone } in
       wl.todo <- NM.add pn todo wl.todo
     in
     try
       let cur = NM.find pn wl.todo in
-      (* Node is already in the todo list. Check init field and zone *)
-      if (cur.init = true && init = false) ||
-         (not (Memory_zone.is_included zone cur.zone))
+      (* Node is already in the todo list. Merge init and zone via
+         Fps_rocq.api_impact_add_todo instead of overwriting cur.zone. *)
+      let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+      let cur_z = if Memory_zone.is_bottom cur.zone then [] else [Z.zero] in
+      let new_z =
+        if Memory_zone.is_included zone cur.zone then cur_z
+        else if Memory_zone.is_bottom zone then []
+        else [Z.one]
+      in
+      let tm0 = [(Z.zero, Fps_rocq.{ te_init = cur.init; te_zone = cur_z })] in
+      let tm1 = Fps_rocq.api_impact_add_todo tm0 Z.zero init new_z in
+      let merged_init =
+        match Fps_rocq.todo_find tm1 Z.zero with
+        | Some e -> e.Fps_rocq.te_init
+        | None -> cur.init && init
+      in
+      let merged_zone = Memory_zone.join cur.zone zone in
+      if merged_init <> cur.init || not (Memory_zone.equal merged_zone cur.zone)
       then begin
-        (* overwrite the existing binding in the todo list *)
-        Options.debug ~level:2 "todo list node %t is now init=false" pp;
-        add ();
+        Options.debug ~level:2 "todo list node %t updated (init=%b)" pp merged_init;
+        add merged_init merged_zone;
       end
     with Not_found ->
       (* Node is not in todo list. Check if it is already in results *)
@@ -223,12 +242,12 @@ let add_to_do_aux ~init wl kf pdg (pn, zone as n) =
              Compute impact again
              with [init=false] *)
           Options.debug ~level:2 "adding again node %t, with init=false" pp;
-          add ()
+          add init zone
         end
       end
       else begin (* General case *)
         Options.debug ~level:2 "adding %t" pp;
-        add ()
+        add init zone
       end
 ;;
 
@@ -309,7 +328,6 @@ let add_downward_call wl (caller_kf, pdg) (called_kf, called_pdg) stmt =
     field [downward_calls]. *)
 let downward_one_call_node wl (pnode, _ as node) caller_kf pdg =
   match Pdg.Api.node_key pnode with
-  | Key.SigKey (Signature.In Signature.InCtrl) (* never in the worklist *)
   | Key.VarDecl _ (* never in the worklist *)
   | Key.CallStmt _ (* pdg returns a SigCallKey instead *)
     -> assert false
@@ -389,10 +407,37 @@ let downward_one_call_inputs wl kf_caller kf_callee (node, deps)  =
     add_to_do wl kf_callee (Pdg.Api.get kf_callee) node';
 ;;
 
+let register_caller_downward_calls wl kf_caller =
+  if not (KFS.mem kf_caller wl.downward_scanned) then begin
+    wl.downward_scanned <- KFS.add kf_caller wl.downward_scanned;
+    if Kernel_function.is_definition kf_caller &&
+       not (Eva.Analysis.use_spec_instead_of_definition kf_caller) then begin
+      let pdg_caller = Pdg.Api.get kf_caller in
+      if not (PdgTypes.Pdg.is_top pdg_caller || PdgTypes.Pdg.is_bottom pdg_caller) then
+        let fundec = Kernel_function.get_definition kf_caller in
+        List.iter
+          (fun stmt ->
+             match stmt.skind with
+             | Instr (Call _ | Local_init (_, ConsInit _, _))
+               when Eva.Results.is_reachable stmt ->
+               List.iter
+                 (fun called_kf ->
+                    let called_pdg = Pdg.Api.get called_kf in
+                    if not (PdgTypes.Pdg.is_top called_pdg ||
+                            PdgTypes.Pdg.is_bottom called_pdg) then
+                      add_downward_call wl (kf_caller, pdg_caller)
+                        (called_kf, called_pdg) stmt)
+                 (Eva.Results.callee stmt)
+             | _ -> ())
+          fundec.sallstmts
+    end
+  end
+
 (** Propagate impact for all calls registered in [downward_calls]. For each
     caller, if new impacted nodes have been found, try to propagate the call.
     Then, zero out the list of functions that must be considered again. *)
 let downward_calls_inputs wl =
+  KFS.iter (register_caller_downward_calls wl) wl.fun_changed_downward;
   let aux (kf_caller, kf_callee, _stmt) ldeps =
     if KFS.mem kf_caller wl.fun_changed_downward then begin
       Options.debug ~level:3 "Inputs from call %a -> %a"
@@ -504,6 +549,7 @@ let initial_worklist ?(skip=Memory_zone.bottom) ?(reason=false) nodes kf =
     initial_nodes = initial;
     unimpacted_initial = initial;
     fun_changed_downward = KFS.empty;
+    downward_scanned = KFS.empty;
     fun_changed_upward = KFS.empty;
     skip = skip;
     reason = Reason.Set.empty;

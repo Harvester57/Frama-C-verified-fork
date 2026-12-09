@@ -18,18 +18,38 @@ module Tbl =
     end)
 
 (* Forward reference to a function computing the from for a given function *)
-let force_compute = ref (fun _ -> assert false)
+let force_compute = ref (fun _ -> Eva.Assigns.top)
 
 module To_Use = struct
   let stmt_request stmt = Eva.Results.before stmt
 
+  let active_stack : Kernel_function.t list ref = ref []
+  let rec_active = ref false
+
   let memo kf =
-    Tbl.memo
-      (fun kf ->
-         !force_compute kf;
-         try Tbl.find kf
-         with Not_found -> invalid_arg "could not compute dependencies")
-      kf
+    match Tbl.find_opt kf with
+    | Some res -> res
+    | None ->
+      if List.exists (Kernel_function.equal kf) !active_stack then begin
+        rec_active := true;
+        !force_compute kf
+      end else begin
+        let prev_rec = !rec_active in
+        let is_outermost = (!active_stack = []) in
+        active_stack := kf :: !active_stack;
+        let res =
+          Fun.protect
+            ~finally:(fun () ->
+              active_stack := List.tl !active_stack;
+              if !active_stack = [] then rec_active := false)
+            (fun () -> !force_compute kf)
+        in
+        if is_outermost || not !rec_active then
+          Tbl.replace kf res;
+        if not is_outermost then
+          rec_active := prev_rec || !rec_active;
+        res
+      end
 
   let get_from_call kf _ = memo kf
 
@@ -65,12 +85,12 @@ module To_Use = struct
 
   let cleanup_and_save kf froms =
     let froms = cleanup kf froms in
-    Tbl.add kf froms;
+    if (!active_stack = [] || not !rec_active) then Tbl.replace kf froms;
     froms
 end
 
 module From = From_compute.Make(To_Use)
-let () = force_compute := From.compute
+let () = force_compute := From.compute_and_return
 
 
 let self = Tbl.self

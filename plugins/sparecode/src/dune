@@ -34,7 +34,7 @@
   (public_name frama-c-sparecode.core)
   (private_modules sparecode_params globs spare_marks transform register)
   (flags :standard -open Frama_c_kernel)
-  (libraries frama-c.kernel frama-c-callgraph.core frama-c-eva.core frama-c-pdg.core frama-c-inout.core)
+  (libraries frama-c.kernel frama-c.verified_v4_cores frama-c-callgraph.core frama-c-eva.core frama-c-pdg.core frama-c-inout.core)
   (instrumentation (backend landmarks))
   (instrumentation (backend bisect_ppx))
 )

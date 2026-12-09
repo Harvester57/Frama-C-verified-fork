@@ -30,7 +30,7 @@
   (public_name frama-c-report.core)
   (private_modules report_parameters scan dump csv register classify)
   (flags -open Frama_c_kernel :standard -w -9)
-  (libraries frama-c.kernel)
+  (libraries frama-c.kernel frama-c.verified_v4_cores)
   (instrumentation (backend landmarks))
   (instrumentation (backend bisect_ppx))
 )

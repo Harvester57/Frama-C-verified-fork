@@ -374,20 +374,33 @@ let monitor_log () =
 module E = Emitter.Usable_emitter
 module Pset = Property.Set
 module Status = Property_status.Consolidation
+module KS = Frama_c_verified_v4_cores.Kernel_spec_core_rocq
+
+let ks_cstatus_of_status = function
+  | Status.Never_tried -> KS.CNeverTried
+  | Considered_valid -> KS.CConsideredValid
+  | Valid _ -> KS.CValid
+  | Valid_under_hyp _ -> KS.CValidUnderHyp
+  | Unknown _ -> KS.CUnknown
+  | Invalid _ -> KS.CInvalid
+  | Invalid_under_hyp _ -> KS.CInvalidUnderHyp
+  | Invalid_but_dead _ -> KS.CInvalidButDead
+  | Valid_but_dead _ -> KS.CValidButDead
+  | Unknown_but_dead _ -> KS.CUnknownButDead
+  | Inconsistent _ -> KS.CInconsistent
 
 let status ip =
-  let open Status in
-  match Status.get ip with
-  | Never_tried -> `UNTRIED
-  | Unknown _ -> `UNKNOWN
-  | Considered_valid | Valid _
-  | Valid_but_dead _ | Unknown_but_dead _ | Invalid_but_dead _
-    -> `PROVED
-  | Valid_under_hyp pending
-  | Invalid_under_hyp pending
-    -> `PENDING pending
-  | Invalid _ | Inconsistent _
-    -> `INVALID
+  let s = Status.get ip in
+  match KS.api_classify (ks_cstatus_of_status s) [] with
+  | KS.RSkip -> `UNTRIED
+  | KS.RReview -> `UNKNOWN
+  | KS.RProved -> `PROVED
+  | KS.RInvalid -> `INVALID
+  | KS.RPending ->
+    (match s with
+     | Status.Valid_under_hyp pending
+     | Status.Invalid_under_hyp pending -> `PENDING pending
+     | _ -> `UNKNOWN)
 
 let pending f pending =
   E.Map.iter

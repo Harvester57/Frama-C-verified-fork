@@ -1,0 +1,4 @@
+[ { "header": "Wp.TacRewrite.Left", "tactic": "Wp.TacRewrite.Left", "params": {},
+    "select": { "select": "clause-step", "at": 3, "kind": "have",
+                "target": "L_g(y) = L_h(f)", "pattern": "=L_gL_h$y$f" },
+    "children": {} } ]

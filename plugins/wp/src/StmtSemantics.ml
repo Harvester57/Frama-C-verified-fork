@@ -653,9 +653,15 @@ struct
     (* todo Globals.is_entry_point kf, need to test that seq.pre is the
         start of the function *)
     (* todo warning *)
+    let retained_opt =
+      if is_pre_main then Some (CfgInit.main_retained_global_inits ()) else None
+    in
     let cfg_init = Globals.Vars.fold_in_file_order
         (fun var initinfo cfg ->
            if var.vstorage = Extern then cfg else
+           match retained_opt with
+           | Some tbl when not (Hashtbl.mem tbl var.vid) -> cfg
+           | _ ->
              let init = C.init ~sigma:sinit var initinfo.init in
              let hvalue = Lang.F.p_all (fun (_, h) -> fst h) init in
              let hinit =  Lang.F.p_all (fun (_, h) -> snd h) init in

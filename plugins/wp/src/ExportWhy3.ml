@@ -171,21 +171,50 @@ let const_qint env (q:Q.t) =
   then rnum
   else t_app env "real.Real.(/)" [ rnum ; const_rint q.den ]
 
-let rec full_trigger = function
-  | Qed.Engine.TgAny -> false
-  | TgVar _ -> true
-  | TgGet(a,k) -> full_trigger a && full_trigger k
-  | TgSet(a,k,v) -> full_trigger a && full_trigger k && full_trigger v
-  | TgFun(_,xs) | TgProp(_,xs) -> List.for_all full_trigger xs
+(* Verified drop-in (WpBackend_core, issues #303 & #304): validate trigger
+   variable binding via Wp_backend_core_rocq.api_export_triggers and use
+   Wp_backend_core_rocq.{get_symbol,set_symbol_fixed} (map.Map.set). *)
+let full_trigger env tg =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  let next_id = ref 1 in
+  let vmap = ref Lang.F.Tmap.empty in
+  let bound = ref [0] in
+  let id_of v =
+    let ev = Lang.F.e_var v in
+    match (try Some (Lang.F.Tmap.find ev !vmap) with Not_found -> None) with
+    | Some i -> i
+    | None ->
+      let i = !next_id in
+      incr next_id ;
+      vmap := Lang.F.Tmap.add ev i !vmap ;
+      if Lang.F.Tmap.mem ev env.locals then bound := i :: !bound ;
+      i
+  in
+  let rec enc = function
+    | Qed.Engine.TgAny -> WB.TgAny
+    | Qed.Engine.TgVar v -> WB.TgVar (id_of v)
+    | Qed.Engine.TgGet (a, k) -> WB.TgGet (enc a, enc k)
+    | Qed.Engine.TgSet (a, k, v) -> WB.TgSet (enc a, enc k, enc v)
+    | Qed.Engine.TgFun (_, []) | Qed.Engine.TgProp (_, []) ->
+      WB.TgFun ("_f", WB.TgVar 0)
+    | Qed.Engine.TgFun (_, [x]) | Qed.Engine.TgProp (_, [x]) ->
+      WB.TgFun ("_f", enc x)
+    | Qed.Engine.TgFun (_, x :: xs) | Qed.Engine.TgProp (_, x :: xs) ->
+      WB.TgFun ("_f", List.fold_left (fun acc y -> WB.TgGet (acc, enc y)) (enc x) xs)
+  in
+  match WB.api_export_triggers ["_f"] !bound [enc tg] with
+  | Some [_] -> true
+  | _ -> false
 
-let rec full_triggers = function
+let rec full_triggers env = function
   | [] -> []
   | ts :: tgs ->
-    match List.filter full_trigger ts with
-    | [] -> full_triggers tgs
-    | ts -> ts :: full_triggers tgs
+    match List.filter (full_trigger env) ts with
+    | [] -> full_triggers env tgs
+    | ts -> ts :: full_triggers env tgs
 
 let rec cc_trigger env t =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
   match t with
   | Qed.Engine.TgAny -> assert false (* absurd: filter by full_triggers *)
   | Qed.Engine.TgVar v -> begin
@@ -193,9 +222,9 @@ let rec cc_trigger env t =
       with Not_found -> failwith "Unbound variable %a" Lang.F.pp_var v
     end
   | Qed.Engine.TgGet(m,k) ->
-    t_app env "map.Map.get" [cc_trigger env m;cc_trigger env k]
+    t_app env WB.get_symbol [cc_trigger env m;cc_trigger env k]
   | TgSet(m,k,v) ->
-    t_app env "mapMap.set" [cc_trigger env m;cc_trigger env k;cc_trigger env v]
+    t_app env WB.set_symbol_fixed [cc_trigger env m;cc_trigger env k;cc_trigger env v]
   | TgFun (f,ts) | TgProp(f,ts) ->
     Why3.Term.t_app_infer (cc_lfun f) (List.map (cc_trigger env) ts)
 
@@ -543,7 +572,7 @@ class visitor ctxt c =
       List.iter (Lang.F.add_var env.pool) l.l_forall;
       let env, vars = cc_params env l.l_forall in
       let t = cc_prop env @@ Lang.F.e_prop l.l_lemma in
-      let triggers = full_triggers l.l_triggers in
+      let triggers = full_triggers env l.l_triggers in
       let triggers = List.map (List.map (cc_trigger env)) triggers in
       let t = Why3.Term.t_forall_close vars triggers t in
       id, t

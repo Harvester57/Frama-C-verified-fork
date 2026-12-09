@@ -35,7 +35,7 @@
   (public_name frama-c-impact.core)
   (flags -open Frama_c_kernel :standard -w -9)
   (libraries
-    frama-c.kernel frama-c-pdg.core frama-c-slicing.core
+    frama-c.kernel frama-c.verified_v4_cores frama-c-pdg.core frama-c-slicing.core
     frama-c-inout.core frama-c-server.core)
   (instrumentation (backend landmarks))
   (instrumentation (backend bisect_ppx))

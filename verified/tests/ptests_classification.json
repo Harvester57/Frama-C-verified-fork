@@ -3,6 +3,10 @@
     "category": "soundness_fix",
     "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
   },
+  "plugins/eva/tests/builtins/memcpy.0": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #315 fix (from/callwise.ml api_callwise_return): reports non-terminating main via per-callsite reachability."
+  },
   "plugins/eva/tests/builtins/memset.0": {
     "category": "soundness_fix",
     "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
@@ -35,6 +39,10 @@
     "category": "soundness_fix",
     "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
   },
+  "plugins/eva/tests/secure_flow/branch7.0": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #329 fix (scope/datascope.ml register_modified_zones): unextended inline asm (__asm__ \"nop\") conservatively marks memory modified so -eva-remove-redundant-alarms does not drop an assertion across it."
+  },
   "plugins/eva/tests/secure_flow/loop3.0": {
     "category": "precision",
     "reason": "Taint_core #48 engine hook: trace partitioning merges states when closing a tainted control scope."
@@ -50,6 +58,10 @@
   "plugins/eva/tests/secure_flow/malloc3.0": {
     "category": "soundness_fix",
     "reason": "Taint_core #48 engine hook fix: tainted control scope merges states soundly across allocation paths."
+  },
+  "plugins/eva/tests/value/absolute_addresses.0": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #314 fix (from/from_compute.ml api_from_bind): volatile absolute-address writes preserve SELF dependency instead of strong-overwriting."
   },
   "plugins/eva/tests/value/alias.5": {
     "category": "soundness_fix",
@@ -91,6 +103,18 @@
     "category": "soundness_fix",
     "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
   },
+  "plugins/eva/tests/value/recursion.0": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #313 fix (from/from_compute.ml api_from_recursive): under -eva-unroll-recursive-calls 0 where Eva does not reach recursive base cases, falls back soundly to FROMTOP via api_from_recursive rather than dropping recursive dependencies or falsely claiming NON TERMINATING."
+  },
+  "plugins/eva/tests/value/recursion.1": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #313 fix (from/from_compute.ml + functionwise.ml api_from_recursive): bounded Kleene fixpoint without premature cycle caching preserves all mutual-recursion writes (even_ptr/odd_ptr on a and b) and adds missed recursive dependencies in precond and binary_search."
+  },
+  "plugins/eva/tests/value/recursion.2": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #313 fix (from/from_compute.ml + functionwise.ml api_from_recursive): bounded Kleene fixpoint over recursive call cycles instead of premature cache shortcut."
+  },
   "plugins/eva/tests/value/small_conditionals.0": {
     "category": "soundness_fix",
     "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
@@ -98,6 +122,54 @@
   "plugins/eva/tests/value/taint.0": {
     "category": "precision",
     "reason": "Taint_core #48 engine hook: trace partitioning merges states when closing a tainted control scope."
+  },
+  "plugins/eva/tests/value/video_detect.0": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #314 fix (from/from_compute.ml api_from_bind): volatile absolute-address writes preserve SELF dependency and include volatile memory reads in \\result."
+  },
+  "plugins/eva/tests/value/volatilestruct.0": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #314 fix (from/from_compute.ml api_from_bind): volatile struct-field writes preserve SELF dependency instead of strong-overwriting."
+  },
+  "plugins/eva/tests/value/volatilestruct.1": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #314 fix (from/from_compute.ml api_from_bind): volatile struct-field writes preserve SELF dependency instead of strong-overwriting."
+  },
+  "plugins/eva/tests/value/volatilestruct.3": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #314 fix (from/from_compute.ml api_from_bind): volatile struct-field writes preserve SELF dependency instead of strong-overwriting."
+  },
+  "plugins/impact/tests/impact/depend4.0": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #327 fix (impact/compute_impact.ml api_impact_downward_inimpl): computes callee PDG during downward callsite scan with unchanged impacted statement set."
+  },
+  "plugins/impact/tests/impact/loop2.0": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #326 fix (impact/compute_impact.ml api_impact_filter): propagates control-flow impact into conditionally called functions via InCtrl."
+  },
+  "plugins/impact/tests/impact/variadic.0": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #326 fix (impact/compute_impact.ml api_impact_filter): propagates control-flow impact into conditionally called functions via InCtrl."
+  },
+  "plugins/pdg/tests/pdg/bts1194.0": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #315 fix (callwise.ml api_callwise_return): reports non-terminating function g via per-callsite reachability."
+  },
+  "plugins/pdg/tests/pdg/multiple_calls.0": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #318 fix (pdg/build.ml api_pdg_call_ctrl_edges): attaches missing DData/DAddr func_dpds/VarDecl edges onto indirect-call CallCtrl nodes."
+  },
+  "plugins/pdg/tests/pdg/multiple_calls.1": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #318 fix (pdg/build.ml api_pdg_call_ctrl_edges): attaches missing DData/DAddr func_dpds/VarDecl edges onto indirect-call CallCtrl nodes."
+  },
+  "plugins/report/tests/report/hyp.0": {
+    "category": "soundness_fix",
+    "reason": "KernelSpec_core #212/#215 fix (property_status.ml Kernel_spec_core_rocq.hconj_v): dead hypotheses downgrade non-dead dependents from Valid to Partial."
+  },
+  "plugins/report/tests/report/hyp.1": {
+    "category": "soundness_fix",
+    "reason": "KernelSpec_core #212/#215 fix (property_status.ml Kernel_spec_core_rocq.hconj_v): dead hypotheses downgrade non-dead dependents from Valid to Partial."
   },
   "plugins/rte/tests/basic/addsub.0": {
     "category": "soundness_fix",
@@ -119,8 +191,52 @@
     "category": "soundness_fix",
     "reason": "Rte_core #194 fix (alarms.ml Float_to_int rounded-float predicate): float_to_int alarms now bound the rounded IEEE-754 float expression instead of exact real arithmetic."
   },
+  "plugins/slicing/tests/slicing/adpcm.1": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #325 fix (slicing/slicingTransform.ml api_postcond_visible): drops ensures postconditions whose data dependencies returned NoDataInfo."
+  },
+  "plugins/slicing/tests/slicing/bts1248.0": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #325 fix (slicing/slicingCmds.ml api_slice_rd_zone): -slice-rd x now preserves Return expression int x = 0; return x (fixing upstream bts1248)."
+  },
+  "plugins/slicing/tests/slicing/bts283.0": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #325 fix (slicing/slicingTransform.ml api_postcond_visible): drops ensures postconditions whose data dependencies returned NoDataInfo."
+  },
+  "plugins/slicing/tests/slicing/bts344.0": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #325 fix (slicing/slicingTransform.ml api_postcond_visible): drops ensures postconditions whose data dependencies returned NoDataInfo."
+  },
+  "plugins/sparecode/tests/sparecode/bts334.2": {
+    "category": "soundness_fix",
+    "reason": "FromPdgSlicing_core #315 fix (callwise.ml api_callwise_return): reports non-terminating function process via per-callsite reachability."
+  },
   "plugins/wp/tests/wp_tip/split.0": {
     "category": "soundness_fix",
     "reason": "WpVc_core #232 fix (TacSplit.ml XOR split): splitting an equality of booleans/XOR now emits the sound biconditional negation subgoals rather than unsound implication."
+  },
+  "tests/spec/abrupt.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #245 fix (cfg.ml simplify_cfg switch default): preserves switch/default semantics on abrupt control flow."
+  },
+  "tests/spec/assigns_array.0": {
+    "category": "precision",
+    "reason": "Parser_core #340 fix (logic_parser.mly api_concat_loop_assigns_alloc): benign behavior-clause print order (for bar before for foo) with identical semantics."
+  },
+  "tests/spec/bts0283.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes C99 6.5.15p5 tresult temporary."
+  },
+  "tests/spec/precedence.0": {
+    "category": "soundness_fix",
+    "reason": "Parser_core #341 fix (logic_parser.mly mk_unary_plus): preserves unary plus as (0 + x) instead of erasing it (fixing sizeof(+c))."
+  },
+  "tests/syntax/ghost_else_bad.2": {
+    "category": "precision",
+    "reason": "Parser_core #336 fix (clexer.mll deferred one-line newline): same User Error syntax error before or at token else; diagnostic span covers lines 48-49 (showing both //@ ensures \\true ; and else) while preserving exact line 6 on line_number.0."
+  },
+  "tests/syntax/line_number.0": {
+    "category": "soundness_fix",
+    "reason": "Parser_core #336 fix (logic_preprocess.mll api_pp_emit_oneline): preserves single-line //@ annotations verbatim instead of rewriting them to /*@ ... */ (exact line 6 syntax error preserved)."
   }
 }

@@ -213,20 +213,53 @@ end = struct
       | _ -> s::acc
     in List.fold_left modif [] stmt.succs
 
-  (** change [preds] so remove the edges [entry <- loop]
-   * and to add the edges [entry <- head] *)
-  let preds stmt = match stmt.skind with
-    | Loop _ -> (* remove edges from entry to loop *)
-      let _entry, back_edges = Stmts_graph.loop_preds stmt in back_edges
-    | _ ->
-      let modif acc s = match s.skind with
-        | Loop _ ->
-          let entry, _back_edges = Stmts_graph.loop_preds s in
-          s::entry@acc
-        | _ -> s::acc
-      in List.fold_left modif [] stmt.preds
+  (** Compute exact transpose predecessor table from [succs] using the
+      Rocq-verified [From_pdg_slicing_core_rocq.api_cfg_preds] on functions up
+      to 500 statements (and exact linear transpose above) so nested loops
+      never drop outer-loop entry edges. *)
+  let build_preds_tbl stmts return_stmt =
+    let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+    let preds_tbl = Stmt.Hashtbl.create (max 17 (List.length stmts)) in
+    if List.length stmts <= 500 then begin
+      let sid_map = Hashtbl.create (max 17 (List.length stmts)) in
+      List.iter (fun s -> Hashtbl.replace sid_map s.sid s) stmts;
+      let edges =
+        List.fold_left
+          (fun acc u ->
+             let zu = Z.of_int u.sid in
+             List.fold_left (fun acc v -> (zu, Z.of_int v.sid) :: acc) acc (succs u))
+          [] stmts
+      in
+      let cfg_nodes = List.map (fun s -> Z.of_int s.sid) stmts in
+      let cfg_exit = Z.of_int return_stmt.sid in
+      let cfg = Fps_rocq.{
+        cfg_nodes;
+        cfg_exit;
+        cfg_edges = edges;
+      } in
+      List.iter
+        (fun s ->
+           let ps = Fps_rocq.api_cfg_preds cfg (Z.of_int s.sid) in
+           let p_stmts =
+             List.filter_map (fun z -> Hashtbl.find_opt sid_map (Z.to_int z)) ps
+           in
+           Stmt.Hashtbl.replace preds_tbl s p_stmts)
+        stmts
+    end else begin
+      List.iter
+        (fun u ->
+           List.iter
+             (fun v ->
+                let cur = try Stmt.Hashtbl.find preds_tbl v with Not_found -> [] in
+                if not (is_in_stmts List.iter u cur) then
+                  Stmt.Hashtbl.replace preds_tbl v (u :: cur))
+             (succs u))
+        stmts
+    end;
+    preds_tbl
 
-  let add_postdom infos start init =
+  let add_postdom preds_tbl infos start init =
+    let preds s = try Stmt.Hashtbl.find preds_tbl s with Not_found -> [] in
     let get s =
       try Stmt.Hashtbl.find infos s
       with Not_found -> State.ToInfinity Stmt.Hptset.empty
@@ -272,17 +305,18 @@ end = struct
         Pdg_parameters.fatal "No return statement for a function with body %a"
           Kernel_function.pretty kf
     in
-    let _ = add_postdom infos return (State.ToReturn (Stmt.Hptset.empty)) in
     let stmts =
       if Eva.Analysis.use_spec_instead_of_definition kf then
         invalid_arg "[traces] cannot compute for a leaf function"
       else
         let f = Kernel_function.get_definition kf in f.sallstmts
     in
+    let preds_tbl = build_preds_tbl stmts return in
+    let _ = add_postdom preds_tbl infos return (State.ToReturn (Stmt.Hptset.empty)) in
     let remove_top s =
       try ignore (Stmt.Hashtbl.find infos s) with Not_found ->
         Pdg_parameters.debug ~dkey "compute infinite path to sid:%d" s.sid;
-        add_postdom infos s (State.ToInfinity (Stmt.Hptset.empty))
+        add_postdom preds_tbl infos s (State.ToInfinity (Stmt.Hptset.empty))
     in
     let _ = List.iter remove_top stmts in
     infos

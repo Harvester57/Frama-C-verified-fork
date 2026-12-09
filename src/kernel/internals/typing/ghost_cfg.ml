@@ -9,6 +9,7 @@
 open Cil_types
 open Visitor_behavior
 
+module KS = Frama_c_verified_v4_cores.Kernel_spec_core_rocq
 module Stmt = Cil_datatype.Stmt
 module StmtSet = Stmt.Hptset
 
@@ -153,8 +154,74 @@ let checkGhostCFG bhv withGhostStart noGhost =
   in
   ignore (do_check StmtSet.empty withGhostStart noGhost)
 
-let checkGhostCFGInFun prj fd =
-  if fd.svar.vghost then ()
+let check_ghost_function_termination all_ghost_funs fd =
+  let gi = {
+    KS.gi_ghost = (fun _ -> true);
+    gi_ptr = (fun _ -> false);
+    gi_pghost = (fun _ -> true);
+  } in
+  let has_cfg_cycle start_stmt =
+    let done_set = ref StmtSet.empty in
+    let rec dfs visiting stmt =
+      if StmtSet.mem stmt visiting then true
+      else if StmtSet.mem stmt !done_set then false
+      else begin
+        let visiting' = StmtSet.add stmt visiting in
+        let cyc = List.exists (dfs visiting') stmt.succs in
+        done_set := StmtSet.add stmt !done_set;
+        cyc
+      end
+    in
+    dfs StmtSet.empty start_stmt
+  in
+  let rec block_to_gstmt call_stack b =
+    List.fold_left
+      (fun acc s -> KS.SSeq (acc, stmt_to_gstmt call_stack s))
+      KS.SSkip b.bstmts
+  and stmt_to_gstmt call_stack s =
+    match s.skind with
+    | Loop (_, b, _, _, _) ->
+      KS.SWhile (KS.GConst Z.one, block_to_gstmt call_stack b)
+    | If (_, b1, b2, _) ->
+      KS.SIf (KS.GConst Z.zero, block_to_gstmt call_stack b1, block_to_gstmt call_stack b2)
+    | Block b | Switch (_, b, _, _) -> block_to_gstmt call_stack b
+    | UnspecifiedSequence l ->
+      List.fold_left
+        (fun acc (st, _, _, _, _) -> KS.SSeq (acc, stmt_to_gstmt call_stack st))
+        KS.SSkip l
+    | Instr (Call (_, Var vi, _, _))
+    | Instr (Local_init (_, ConsInit (vi, _, _), _)) when vi.vghost ->
+      if List.exists (Cil_datatype.Varinfo.equal vi) call_stack then
+        KS.SInstr (KS.ICall (Z.of_int vi.vid))
+      else
+        (match Cil_datatype.Varinfo.Hashtbl.find_opt all_ghost_funs vi with
+         | Some callee_fd ->
+           (match callee_fd.sbody.bstmts with
+            | [] -> KS.SSkip
+            | callee_first :: _ ->
+              if has_cfg_cycle callee_first then
+                KS.SWhile (KS.GConst Z.one, KS.SSkip)
+              else
+                block_to_gstmt (vi :: call_stack) callee_fd.sbody)
+         | None -> KS.SSkip)
+    | _ -> KS.SSkip
+  in
+  match fd.sbody.bstmts with
+  | [] -> ()
+  | first_stmt :: _ ->
+    let body =
+      if has_cfg_cycle first_stmt then
+        KS.SWhile (KS.GConst Z.one, KS.SSkip)
+      else
+        block_to_gstmt [ fd.svar ] fd.sbody
+    in
+    let fid = Z.of_int fd.svar.vid in
+    let fe = [ (fid, body) ] in
+    if not (KS.api_ghost_check gi fe (KS.SGhost (KS.SInstr (KS.ICall fid)))) then
+      alteredCFG first_stmt
+
+let checkGhostCFGInFun all_ghost_funs prj fd =
+  if fd.svar.vghost then check_ghost_function_termination all_ghost_funs fd
   else begin
     let noGhostFD, bhv = noGhostFD prj fd in
     Cfg.clearCFGinfo ~clear_id:false noGhostFD ;
@@ -163,9 +230,14 @@ let checkGhostCFGInFun prj fd =
   end
 
 let checkGhostCFGInFile (f : file) =
+  let all_ghost_funs = Cil_datatype.Varinfo.Hashtbl.create 17 in
+  Cil.iterGlobals f (function
+      | GFun (fd, _) when fd.svar.vghost ->
+        Cil_datatype.Varinfo.Hashtbl.replace all_ghost_funs fd.svar fd
+      | _ -> ());
   let project = Project.create "NO_GHOST" in
   Cil.iterGlobals f (function
-      | GFun (fd, _) -> checkGhostCFGInFun project fd
+      | GFun (fd, _) -> checkGhostCFGInFun all_ghost_funs project fd
       | _ -> ()) ;
   Project.remove ~project ()
 

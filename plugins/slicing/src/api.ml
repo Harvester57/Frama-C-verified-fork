@@ -90,8 +90,21 @@ module Mark = struct
   let is_bottom = SlicingMarks.is_bottom_mark
   let is_spare = SlicingMarks.is_spare_mark
   let is_ctrl = SlicingMarks.is_ctrl_mark
-  let is_data = SlicingMarks.is_addr_mark
-  let is_addr = SlicingMarks.is_data_mark
+  let to_rocq_mark m =
+    let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+    if SlicingMarks.is_bottom_mark m then Fps_rocq.MBot
+    else if SlicingMarks.is_spare_mark m then Fps_rocq.MSpare
+    else
+      Fps_rocq.api_mark_make
+        (SlicingMarks.is_addr_mark m)
+        (SlicingMarks.is_data_mark m)
+        (SlicingMarks.is_ctrl_mark m)
+  let is_data m =
+    Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.api_mark_is_data
+      (to_rocq_mark m)
+  let is_addr m =
+    Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.api_mark_is_addr
+      (to_rocq_mark m)
   let get_from_src_func = Fct_slice.get_mark_from_src_fun
 end
 

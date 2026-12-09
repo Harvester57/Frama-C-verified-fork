@@ -8,6 +8,8 @@
 
 open Cil_types
 
+module KS = Frama_c_verified_v4_cores.Kernel_spec_core_rocq
+
 module Error = struct
   let error ?loc ?once ?current =
     Kernel.warning ~wkey:Kernel.wkey_ghost_bad_use ?loc ?once ?current
@@ -79,6 +81,58 @@ let is_frama_c_builtin vi =
      versions of the builtins for the ghost code (same thing for libc functions
      by the way). *)
   Ast_info.is_frama_c_builtin vi
+
+let ks_check_ghost_write ~is_asm ~is_ptr ~is_ghost_target =
+  let gi = {
+    KS.gi_ghost = (fun _ -> is_ghost_target);
+    gi_ptr = (fun _ -> is_ptr);
+    gi_pghost = (fun _ -> is_ghost_target);
+  } in
+  let lv = if is_ptr then KS.LDeref Z.one else KS.LVar Z.one in
+  let instr =
+    if is_asm then KS.IAsm (lv, KS.GConst Z.zero)
+    else KS.IBuiltin (lv, KS.GConst Z.zero)
+  in
+  KS.api_ghost_check gi [] (KS.SGhost (KS.SInstr instr))
+
+let check_builtin_args_in_ghost fct args =
+  if not (Ast_info.start_with_frama_c_builtin fct.vname) then
+    let check_ptr_arg arg =
+      let pointee_ghost =
+        match (Cil.stripCasts arg).enode with
+        | AddrOf lv | StartOf lv ->
+          Some (Ast_types.C.is_ghost (Cil.typeOfLval lv))
+        | _ ->
+          (match Ast_types.C.unroll_node (Cil.typeOf arg) with
+           | TPtr pt | TArray (pt, _) -> Some (Ast_types.C.is_ghost pt)
+           | _ -> None)
+      in
+      match pointee_ghost with
+      | Some is_g ->
+        if not (ks_check_ghost_write ~is_asm:false ~is_ptr:true ~is_ghost_target:is_g) then
+          Error.error ~current:true
+            "Builtin '%s' in ghost code cannot write through non-ghost pointer argument '%a'"
+            fct.vname Cil_printer.pp_exp arg
+      | None -> ()
+    in
+    List.iter check_ptr_arg args
+
+let check_asm_in_ghost ext_opt =
+  match ext_opt with
+  | None ->
+    if not (ks_check_ghost_write ~is_asm:true ~is_ptr:false ~is_ghost_target:false) then
+      Error.error ~current:true "Inline assembly in ghost code is not allowed"
+  | Some ext ->
+    List.iter
+      (fun (_, _, lv) ->
+         let is_g = Ast_types.C.is_ghost (Cil.typeOfLval lv) in
+         if not (ks_check_ghost_write ~is_asm:true ~is_ptr:false ~is_ghost_target:is_g) then
+           Error.assigns_non_ghost_lvalue ~current:true lv)
+      ext.asm_outputs;
+    if List.exists (String.equal "memory") ext.asm_clobbers then
+      if not (ks_check_ghost_write ~is_asm:true ~is_ptr:false ~is_ghost_target:false) then
+        Error.error ~current:true
+          "Inline assembly with memory clobber cannot be used in ghost code"
 
 class visitor = object(self)
   inherit Visitor.frama_c_inplace
@@ -182,6 +236,19 @@ class visitor = object(self)
       in
       if failed then Cil.SkipChildren
       else begin
+        begin match i with
+          | Call (_, f, args, _) ->
+            (match Kernel_function.(Option.map get_vi @@ get_called f) with
+             | Some fct when is_frama_c_builtin fct && not fct.vghost ->
+               check_builtin_args_in_ghost fct args
+             | _ -> ())
+          | Local_init (_, ConsInit (fct, args, _), _)
+            when is_frama_c_builtin fct && not fct.vghost ->
+            check_builtin_args_in_ghost fct args
+          | Asm (_, _, ext_opt, _) ->
+            check_asm_in_ghost ext_opt
+          | _ -> ()
+        end ;
         begin match (get_lvalue i) with
           | Some lv -> begin
               error_if_not_writable lv ;

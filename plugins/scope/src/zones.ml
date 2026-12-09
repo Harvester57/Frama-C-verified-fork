@@ -60,17 +60,8 @@ let get_lval_zones ~for_writing stmt lval =
   let dpds = Eva.Results.address_deps lval request in
   dpds, exact, zone
 
-(* the call result can be processed like a normal assignment *)
-let process_call_res data stmt lvaloption froms =
-  let data = match lvaloption with
-    | None -> false, data
-    | Some lval ->
-      let ret_dpds = froms.Eva.Assigns.return in
-      let r_dpds = Eva.Deps.to_zone ret_dpds in
-      let l_dpds, exact, l_zone =
-        get_lval_zones ~for_writing:true  stmt lval in
-      compute_new_data data l_zone l_dpds exact r_dpds
-  in data
+(* Return value assignment and post-call memory froms are separated in
+   [process_one_call] below (matching FpsImpactScope.zones_process_one_call). *)
 
 (* we need [data_after] zone after the call, so we need to add the dpds
  * of each output that intersects this zone.
@@ -133,10 +124,53 @@ let process_call_args data called_kf stmt args =
   in do_param_arg data param_list args
 
 let process_one_call data stmt lvaloption froms =
-  let res_used, data = process_call_res data stmt lvaloption froms in
-  let out_used, data = process_froms data froms in
-  let used = res_used || out_used in
-  used, data
+  let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+  let z_lv = Z.zero in
+  let z_other = Z.one in
+  let z_ret = Z.of_int 2 in
+  let z_mem_out = Z.of_int 3 in
+  let out_used_ref = ref false in
+  let mem_data_ref = ref Data.bottom in
+  let l_dpds_ref = ref Data.bottom in
+  let ret_dpds_ref = ref Data.bottom in
+  let exact_ref = ref false in
+  let l_zone_ref = ref Data.bottom in
+  let data_tags, ret_dst_opt, ret_tags =
+    match lvaloption with
+    | None -> ([z_other], None, [])
+    | Some lval ->
+      let ret_dpds = Eva.Deps.to_zone froms.Eva.Assigns.return in
+      let l_dpds, exact, l_zone =
+        get_lval_zones ~for_writing:true stmt lval
+      in
+      l_dpds_ref := l_dpds;
+      ret_dpds_ref := ret_dpds;
+      exact_ref := exact;
+      l_zone_ref := l_zone;
+      let res_used = Data.intersects data l_zone in
+      ((if res_used then [z_lv; z_other] else [z_other]), Some z_lv, [z_ret])
+  in
+  let apply_mem rem_tags =
+    let rem_zone =
+      if (not (Fps_rocq.z_mem z_lv rem_tags)) && !exact_ref then
+        Data.diff data !l_zone_ref
+      else
+        data
+    in
+    let ou, md = process_froms rem_zone froms in
+    out_used_ref := ou;
+    mem_data_ref := md;
+    if Memory_zone.is_bottom md then [] else [z_mem_out]
+  in
+  let res_tags =
+    Fps_rocq.api_zones_process_call data_tags ret_dst_opt ret_tags apply_mem
+  in
+  let ret_included = Fps_rocq.z_mem z_ret res_tags in
+  let combined =
+    let base = if Fps_rocq.z_mem z_mem_out res_tags then !mem_data_ref else Data.bottom in
+    if ret_included then Data.merge (Data.merge !l_dpds_ref !ret_dpds_ref) base else base
+  in
+  (ret_included || !out_used_ref), combined
 
 let process_call data_after stmt lvaloption func args _loc =
   let funclv_dpds = Eva.Results.(before stmt |> lval_deps (func,NoOffset))
@@ -199,7 +233,14 @@ module Computer (Param:sig val states : Ctx.t end) = struct
   end
 
   let combineStmtStartData _stmt ~old new_ =
-    if Data.equal new_ old then None else Some new_
+    let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+    let r_old = if Memory_zone.is_bottom old then [] else [Z.zero] in
+    let r_new =
+      if Memory_zone.is_included new_ old then r_old else [Z.zero; Z.one]
+    in
+    match Fps_rocq.api_zones_combine r_old r_new with
+    | None -> None
+    | Some _ -> Some (Data.merge old new_)
 
   let combineSuccessors = Data.merge
 
@@ -217,15 +258,25 @@ module Computer (Param:sig val states : Ctx.t end) = struct
     match instr with
     | Set (lval, exp, _) -> Dataflow2.Done (do_assign stmt lval exp data)
     | Local_init (v, AssignInit i, _) ->
-      let rec aux lv i acc =
+      let rec collect_inits lv i acc =
         match i with
-        | SingleInit e -> do_assign stmt lv e data
-        | CompoundInit(ct, initl) ->
+        | SingleInit e -> (lv, e) :: acc
+        | CompoundInit (ct, initl) ->
           let implicit = true in
-          let doinit o i _ data = aux (Cil.addOffsetLval o lv) i data in
+          let doinit o sub_i _ acc =
+            collect_inits (Cil.addOffsetLval o lv) sub_i acc
+          in
           Cil.foldLeftCompound ~implicit ~doinit ~ct ~initl ~acc
       in
-      Dataflow2.Done (aux (Cil.var v) i data)
+      (* collect_inits yields reverse order so folding left executes backward
+         right-to-left while threading [acc], matching right-to-left CompoundInit threading. *)
+      let rev_inits = collect_inits (Cil.var v) i [] in
+      let res =
+        List.fold_left
+          (fun acc (lv, e) -> do_assign stmt lv e acc)
+          data rev_inits
+      in
+      Dataflow2.Done res
     |  Call (lvaloption,funclv,args,loc) ->
       let used, data = process_call data stmt lvaloption funclv args loc in
       let _ = if used then add_used_stmt stmt in

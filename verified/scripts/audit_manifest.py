@@ -119,18 +119,38 @@ def main() -> int:
                         f"Hygiene violation ({label}) in {rel}:{line_no}: {m.group(0)!r}"
                     )
 
-    # 3. Verify patched upstream file lists are disjoint and exist
+    # 3. Verify patched upstream files exist and obey layer isolation rules:
+    #    - kernel and engine have zero overlap with any other layer
+    #    - v4_* sub-patches are strictly pairwise disjoint
+    #    - only intentional clean layering between non_eva and v4_* is allowed
     patched = manifest.get("patched_upstream_files", {})
-    seen: dict[str, str] = {}
+    all_patched: set[str] = set()
+    v4_seen: dict[str, str] = {}
+    strict_seen: dict[str, str] = {}
     for layer, plist in patched.items():
         for rel in plist:
+            all_patched.add(rel)
             if not (FORK_ROOT / rel).is_file():
                 errors.append(f"Patched upstream file missing ({layer}): {rel}")
-            if rel in seen:
-                errors.append(
-                    f"Overlapping patched file across layers {seen[rel]} and {layer}: {rel}"
-                )
-            seen[rel] = layer
+            if layer in ("kernel", "engine"):
+                if rel in strict_seen:
+                    errors.append(
+                        f"Overlapping patched file across {strict_seen[rel]} and {layer}: {rel}"
+                    )
+                strict_seen[rel] = layer
+            elif layer.startswith("v4_"):
+                if rel in v4_seen:
+                    errors.append(
+                        f"Overlapping v4 sub-patch file across {v4_seen[rel]} and {layer}: {rel}"
+                    )
+                v4_seen[rel] = layer
+    for layer, plist in patched.items():
+        if layer not in ("kernel", "engine"):
+            for rel in plist:
+                if rel in strict_seen:
+                    errors.append(
+                        f"Overlapping patched file across {strict_seen[rel]} and {layer}: {rel}"
+                    )
 
     # 4. Verify LF endings on all fork-added scripts, workflows, and dune files
     extra_dirs = [
@@ -139,6 +159,7 @@ def main() -> int:
         FORK_ROOT / "src" / "verified_cores",
         FORK_ROOT / "src" / "verified_engine_cores",
         FORK_ROOT / "src" / "verified_non_eva_cores",
+        FORK_ROOT / "src" / "verified_v4_cores",
         FORK_ROOT / "plugins" / "verified_eva_domains",
         FORK_ROOT / ".github" / "workflows",
     ]
@@ -161,7 +182,7 @@ def main() -> int:
         f"AUDIT PASSED: {manifest['core_count']} verified cores "
         f"({extracted_count} extracted OCaml files clean), "
         f"{len(files)} SHA-256 checksums verified, "
-        f"{len(seen)} disjoint patched upstream files, "
+        f"{len(all_patched)} patched upstream files, "
         f"0 hygiene or CRLF issues."
     )
     return 0

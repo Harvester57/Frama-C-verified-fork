@@ -240,11 +240,14 @@ def cmd_report(args: argparse.Namespace) -> int:
         fs = assess_data["simultaneous_fullstack"]
         add_row("Simultaneous 8-domain full-stack", fs["passed"], f"{fs['cases_passed']}/{fs['cases_total']} sound, {fs['crashes']} crashes")
         ne = assess_data["non_eva"]
-        add_row("Non-Eva (RTE, ACSL, CIL, WP/Why3)", ne["passed"], f"{ne['cases_passed']}/{ne['cases_total']} sound")
+        add_row("Non-Eva v3 (RTE, ACSL, CIL, WP/Why3)", ne["passed"], f"{ne['cases_passed']}/{ne['cases_total']} sound")
+        v4 = assess_data.get("v4_subsystems")
+        if v4 is not None:
+            add_row("v4 Subsystems (Parser, KernelSpec, WpBackend, FPS)", v4["passed"], f"{v4['cases_passed']}/{v4['cases_total']} sound, {v4['crashes']} crashes")
         pt = assess_data.get("ptests")
         if pt is not None:
             add_row(
-                "Upstream ptests (11 suites)",
+                f"Upstream ptests ({len(pt.get('per_suite', {}))} suites)",
                 pt["passed"],
                 f"{pt['identical_cases']}/{pt['total_cases']} identical, "
                 f"{pt['classified_soundness_fixes']} soundness, "

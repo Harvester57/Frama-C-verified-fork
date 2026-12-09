@@ -33,3 +33,7 @@ let is_typedef: (unit -> bool) ref = Extlib.mk_fun "is_typedef"
 let reset_typedef: (unit -> unit) ref = Extlib.mk_fun "reset_typedef"
 
 let set_typedef: (unit -> unit) ref = Extlib.mk_fun "set_typedef"
+
+let parse_param_paren:
+  (string -> Frama_c_verified_v4_cores.Parser_core_rocq.c_param_decl) ref =
+  Extlib.mk_fun "parse_param_paren"

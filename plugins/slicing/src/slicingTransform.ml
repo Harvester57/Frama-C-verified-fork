@@ -292,7 +292,9 @@ module Visibility (SliceName : sig
         try
           let nodes = Pdg.Api.find_fun_postcond_nodes pdg p in
           data_nodes_visible ff nodes
-        with NoDataInfo -> all_logic_var_visible ff p
+        with NoDataInfo ->
+          let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+          Fps_rocq.api_postcond_visible None (fun _ -> true)
 
     in SlicingParameters.debug ~level:2
       "[SlicingTransform.Visibility.fun_postcond_visible] -> %s"

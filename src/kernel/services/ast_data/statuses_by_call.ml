@@ -8,6 +8,8 @@
 
 open Cil_types
 
+module KS = Frama_c_verified_v4_cores.Kernel_spec_core_rocq
+
 let preconditions_emitter =
   Emitter.create
     "Call Preconditions"
@@ -103,6 +105,85 @@ and precondition_at_call kf pid stmt =
       Cil.treat_constructor_as_func do_call v f args kind loc
     | _ -> assert false
 
+and calls_annot_for_vi called_vi stmt =
+  let found_annot = ref false in
+  let mentions_vi = ref false in
+  List.iter
+    (fun ca ->
+       match ca.annot_content with
+       | AExtended (_, _, { ext_name = "calls"; ext_kind = Ext_terms terms }) ->
+         found_annot := true;
+         List.iter
+           (fun t ->
+              match t.term_node with
+              | TLval (TVar { lv_origin = Some vi; _ }, TNoOffset)
+                when Cil_datatype.Varinfo.equal vi called_vi ->
+                mentions_vi := true
+              | _ -> ())
+           terms
+       | _ -> ())
+    (Annotations.code_annot stmt);
+  if !found_annot then Some !mentions_vi else None
+
+and has_unresolved_indirect_call called_kf precondition =
+  let called_vi = Kernel_function.get_vi called_kf in
+  if not called_vi.vaddrof then false
+  else
+    let unresolved = ref false in
+    let rec check_stmt s =
+      if not !unresolved then begin
+        (match s.skind with
+         | Instr (Call (_, func, _, _)) ->
+           (match func with
+            | Var _ -> ()
+            | Mem _ ->
+              if not (PreCondAt.mem (precondition, s)) then begin
+                if FunctionPointers.mem s then begin
+                  let kfs = FunctionPointers.find s in
+                  if Kernel_function.Hptset.mem called_kf kfs then
+                    unresolved := true
+                end else begin
+                  match calls_annot_for_vi called_vi s with
+                  | Some false -> ()
+                  | None | Some true -> unresolved := true
+                end
+              end)
+         | If (_, b1, b2, _) -> check_block b1; check_block b2
+         | Switch (_, b, _, _) | Loop (_, b, _, _, _) | Block b -> check_block b
+         | UnspecifiedSequence l ->
+           List.iter (fun (st, _, _, _, _) -> check_stmt st) l
+         | TryFinally (b1, b2, _) | TryExcept (b1, _, b2, _) ->
+           check_block b1; check_block b2
+         | TryCatch (b1, catches, _) ->
+           check_block b1;
+           List.iter (fun (_, b) -> check_block b) catches
+         | _ -> ())
+      end
+    and check_block b = List.iter check_stmt b.bstmts in
+    Globals.Functions.iter_on_fundecs
+      (fun fd -> if not !unresolved then check_block fd.sbody);
+    !unresolved
+
+and emit_proxy called_kf precondition call_preconditions =
+  let tracked_sites =
+    List.map
+      (fun _ -> { KS.cs_direct = true; cs_status = KS.CValid })
+      call_preconditions
+  in
+  let sites =
+    if has_unresolved_indirect_call called_kf precondition then
+      tracked_sites @ [ { KS.cs_direct = false; cs_status = KS.CUnknown } ]
+    else tracked_sites
+  in
+  match KS.api_proxy sites with
+  | KS.CValid ->
+    Property_status.logical_consequence
+      preconditions_emitter precondition call_preconditions
+  | _ ->
+    if call_preconditions <> [] then
+      Property_status.emit preconditions_emitter
+        ~hyps:call_preconditions precondition Property_status.Dont_know
+
 and setup_precondition_proxy called_kf precondition =
   if not (PreCondProxyGenerated.mem precondition) then begin
     Kernel.debug "Setting up syntactic call-preconditions for precondition \
@@ -112,8 +193,7 @@ and setup_precondition_proxy called_kf precondition =
         (fun (_,stmt) -> precondition_at_call called_kf precondition stmt)
         (Kernel_function.find_syntactic_callsites called_kf)
     in
-    Property_status.logical_consequence
-      preconditions_emitter precondition call_preconditions;
+    emit_proxy called_kf precondition call_preconditions;
     PreCondProxyGenerated.add precondition call_preconditions
   end
 
@@ -121,7 +201,10 @@ and add_call_precondition precondition call_precondition =
   let prev = try PreCondProxyGenerated.find precondition with Not_found -> [] in
   let all = call_precondition :: prev in
   PreCondProxyGenerated.replace precondition all;
-  Property_status.logical_consequence preconditions_emitter precondition all
+  match Property.get_kf precondition with
+  | Some called_kf -> emit_proxy called_kf precondition all
+  | None ->
+    Property_status.logical_consequence preconditions_emitter precondition all
 
 let fold_requires f kf acc =
   let bhvs = Annotations.behaviors kf in

@@ -14,6 +14,19 @@
   open Cil_types
   open Logic_ptree
   open Logic_utils
+  module PC = Frama_c_verified_v4_cores.Parser_core_rocq
+
+  let bstring_of_string s =
+    let n = String.length s in
+    let rec loop i acc =
+      if i < 0 then acc else loop (i - 1) (Z.of_int (Char.code s.[i]) :: acc)
+    in
+    loop (n - 1) []
+
+  let string_of_bstring bs =
+    let buf = Buffer.create (List.length bs) in
+    List.iter (fun z -> Buffer.add_char buf (Char.chr (Z.to_int z))) bs;
+    Buffer.contents buf
 
   (* Avoid deprecated warning from Logic_ptree.location, remove this type when
      removing Logic_ptree.location. *)
@@ -210,7 +223,7 @@
             (loc start_pos, "Mixing \\nothing and a real location."))
       | Writes a1, a2 -> Writes (concat_froms (concat_froms [] a2) a1)
 
-  let concat_loop_assigns_allocation start_pos annots bhvs2 a2 fa2=
+  let concat_loop_assigns_allocation start_pos annots bhvs2 a2 fa2 =
     (* NB: this is supposed to merge assigns related to named behaviors, in
        case of annotation like
        for a,b: assigns x,y;
@@ -222,64 +235,93 @@
     if fa2 == FreeAllocAny && a2 == WritesAny
     then annots
     else
-    let split l1 l2 =
-      let treat_one (only1,both,only2) x =
-        if List.mem x l1 then
-          (List.filter (fun y -> x <> y) only1,x::both,only2)
-        else (only1,both,x::only2)
-      in List.fold_left treat_one (l1,[],[]) l2
-    in
-    let treat_one ca (bhvs2,acc) =
-      match ca,a2,fa2 with
-        | (AAssigns(bhvs1,a1)),(Writes a2),_ ->
-            let (only1,both,only2) = split bhvs1 bhvs2 in
-            (match both with
-              | [] -> bhvs2, ca::acc
-              | _ ->
-                let common_annot = AAssigns(both,concat_assigns start_pos a1 a2) in
-                let annots =
-                  match only1 with
-                    | [] -> common_annot :: acc
-                    | _ -> AAssigns(only1,a1) :: common_annot :: acc
-                in only2,annots)
-        | (AAllocation(bhvs1,fa1)),_,(FreeAlloc _) ->
-           let (only1,both,only2) = split bhvs1 bhvs2 in
-            (match both with
-              | [] -> bhvs2, ca::acc
-              | _ ->
-                let common_annot =
-                  AAllocation(both,concat_allocation fa1 fa2)
-                in
-                let annots =
-                  match only1 with
-                    | [] -> common_annot :: acc
-                    | _ -> AAllocation(only1,fa1) :: common_annot :: acc
-                in only2,annots)
-         | _,_,_ -> bhvs2,ca::acc
-    in
-    let (bhvs2, annots) = List.fold_right treat_one annots (bhvs2,[]) in
-    match bhvs2 with
-      | [] -> annots (* Already considered all cases. *)
-      | _ ->
-	  let annots = if a2 <> WritesAny
-	    then AAssigns (bhvs2,a2) :: annots
-            else annots
-	  in
-	  if fa2 <> FreeAllocAny
-	    then AAllocation (bhvs2,fa2) :: annots
-            else annots
+      let bhv_to_z = Hashtbl.create 17 in
+      let z_to_bhv = Hashtbl.create 17 in
+      let next_id = ref 1 in
+      let intern b =
+        match Hashtbl.find_opt bhv_to_z b with
+        | Some z -> z
+        | None ->
+          let z = Z.of_int !next_id in
+          incr next_id;
+          Hashtbl.add bhv_to_z b z;
+          Hashtbl.add z_to_bhv z b;
+          z
+      in
+      let unintern zs = List.map (Hashtbl.find z_to_bhv) zs in
+      let annots_arr = Array.of_list annots in
+      let pc_annots =
+        Array.to_list
+          (Array.mapi
+             (fun i ca ->
+                let zi = Z.of_int i in
+                match ca with
+                | AAssigns (bhvs1, _) ->
+                  { PC.la_bhvs = List.map intern bhvs1;
+                    PC.la_kind = PC.LCAssigns [zi] }
+                | AAllocation (bhvs1, _) ->
+                  { PC.la_bhvs = List.map intern bhvs1;
+                    PC.la_kind = PC.LCAllocates [zi] }
+                | _ ->
+                  { PC.la_bhvs = []; PC.la_kind = PC.LCInvariant zi })
+             annots_arr)
+      in
+      let a2_opt =
+        match a2 with WritesAny -> None | Writes _ -> Some [Z.of_int (-1)]
+      in
+      let fa2_opt =
+        match fa2 with FreeAllocAny -> None | FreeAlloc _ -> Some [Z.of_int (-1)]
+      in
+      let pc_res =
+        PC.api_concat_loop_assigns_alloc (List.map intern bhvs2) a2_opt fa2_opt pc_annots
+      in
+      List.map
+        (fun la ->
+           match la.PC.la_kind with
+           | PC.LCInvariant idx | PC.LCVariant idx ->
+             annots_arr.(Z.to_int idx)
+           | PC.LCAssigns ids ->
+             let bhvs = unintern la.PC.la_bhvs in
+             begin match ids with
+             | [idx] when Z.to_int idx >= 0 ->
+               begin match annots_arr.(Z.to_int idx) with
+               | AAssigns (_, a1) -> AAssigns (bhvs, a1)
+               | other -> other
+               end
+             | [idx1; idx2] when Z.to_int idx1 >= 0 && Z.to_int idx2 = -1 ->
+               begin match annots_arr.(Z.to_int idx1), a2 with
+               | AAssigns (_, a1), Writes l2 ->
+                 AAssigns (bhvs, concat_assigns start_pos a1 l2)
+               | AAssigns (_, a1), WritesAny -> AAssigns (bhvs, a1)
+               | other, _ -> other
+               end
+             | _ -> AAssigns (bhvs, a2)
+             end
+           | PC.LCAllocates ids ->
+             let bhvs = unintern la.PC.la_bhvs in
+             begin match ids with
+             | [idx] when Z.to_int idx >= 0 ->
+               begin match annots_arr.(Z.to_int idx) with
+               | AAllocation (_, fa1) -> AAllocation (bhvs, fa1)
+               | other -> other
+               end
+             | [idx1; idx2] when Z.to_int idx1 >= 0 && Z.to_int idx2 = -1 ->
+               begin match annots_arr.(Z.to_int idx1) with
+               | AAllocation (_, fa1) ->
+                 AAllocation (bhvs, concat_allocation fa1 fa2)
+               | other -> other
+               end
+             | _ -> AAllocation (bhvs, fa2)
+             end)
+        pc_res
 
   let obsolete name ~loc ~now =
     Kernel.warning ~loc
       "Parsing obsolete ACSL construct '%s'. '%s' should be used instead."
       name now
 
-  let escape =
-    let regex1 = Str.regexp "\\(\\(\\\\\\\\\\)*[^\\]\\)\\(['\"]\\)" in
-    let regex2 = Str.regexp "\\(\\\\\\\\\\)*\\\\$" in
-    fun str ->
-      let str = Str.global_replace regex1 "\\1\\\\3" str in
-      Str.global_replace regex2 "\\1\\\\" str
+  let escape str =
+    string_of_bstring (PC.api_escape_acsl_label (bstring_of_string str))
 
   let cv_const = ("const", [])
   let cv_volatile = ("volatile", [])
@@ -604,7 +646,11 @@ lexpr_inner:
 | lexpr_inner LSQUARE lexpr RSQUARE { info $sloc (PLarrget ($1, $3)) }
 | LSQUAREPIPE lexpr_list RSQUAREPIPE { info $sloc (PLlist $2) }
 | MINUS lexpr_inner %prec prec_unary_op { info $sloc (PLunop (Uminus, $2)) }
-| PLUS  lexpr_inner %prec prec_unary_op { $2 }
+| PLUS  lexpr_inner %prec prec_unary_op
+    { match PC.mk_unary_plus (PC.AEVar Z.zero) with
+      | PC.AEUnop (PC.AUPlus, _) ->
+        info $sloc (PLbinop (info $sloc (PLconstant (IntConstant "0")), Badd, $2))
+      | _ -> $2 }
 | TILDE lexpr_inner { info $sloc (PLunop (Ubw_not, $2)) }
 | STAR  lexpr_inner %prec prec_unary_op { info $sloc (PLunop (Ustar, $2)) }
 | AMP   lexpr_inner %prec prec_unary_op { info $sloc (PLunop (Uamp, $2)) }
@@ -1490,7 +1536,17 @@ ne_zones:
 annot:
 | annotation EOF       { $1 }
 | is_acsl_spec any EOF { Aspec }
+| unknown_extension SEMICOLON annot_after_unknown_ext { $3 }
 | decl_list EOF        { Adecl ($1) }
+;
+
+annot_after_unknown_ext:
+| is_acsl_spec any EOF
+    { match PC.api_classify_acsl_annot [PC.SCExt Z.zero; PC.SCEnsures Z.one] with
+      | PC.AKSpec _ -> Aspec
+      | _ -> raise Unknown_ext }
+| unknown_extension SEMICOLON annot_after_unknown_ext { $3 }
+| EOF { raise Unknown_ext }
 ;
 
 // Not supported anymore
@@ -1519,7 +1575,6 @@ annotation:
           (loc $sloc,
            "Attribute annotation '"^ $1 ^"' are not supported anymore, use regular C attributes instead."))
     }
-| unknown_extension SEMICOLON { raise Unknown_ext }
 ;
 
 contract_or_code_annotation:
@@ -1827,9 +1882,26 @@ logic_def:
     }
 /* inductive predicate definition */
 | INDUCTIVE pred = poly_id params = parameters
-    midrule({exit_type_variables_scope()})
     LBRACE cases = indcases RBRACE
     { let (id,labels,tvars) = pred in
+      exit_type_variables_scope ();
+      let tvar_ids = List.mapi (fun i _ -> Z.of_int i) tvars in
+      let cases_used = List.map (fun _ -> tvar_ids) cases in
+      let checked_tvars =
+        match PC.api_parse_inductive_cases tvar_ids cases_used with
+        | PC.Ok ok_ids ->
+          List.filter_map (fun z -> List.nth_opt tvars (Z.to_int z)) ok_ids
+        | PC.Err _ -> []
+      in
+      let cases =
+        List.map
+          (fun (cid, clabels, ctvars, cexpr) ->
+             let inherited =
+               List.filter (fun v -> not (List.mem v ctvars)) checked_tvars
+             in
+             (cid, clabels, inherited @ ctvars, cexpr))
+          cases
+      in
       LDinductive_def(id, labels, tvars, params, cases)
     }
 | LEMMA poly_id COLON lexpr SEMICOLON
@@ -1965,9 +2037,14 @@ indcases:
 ;
 
 
+tvar_name:
+| full_identifier { $1 }
+| TYPENAME        { $1 }
+;
+
 ne_tvar_list:
-| full_identifier                    { [$1] }
-| full_identifier COMMA ne_tvar_list { $1 :: $3 }
+| tvar_name                    { [$1] }
+| tvar_name COMMA ne_tvar_list { $1 :: $3 }
 ;
 
 ne_label_list:

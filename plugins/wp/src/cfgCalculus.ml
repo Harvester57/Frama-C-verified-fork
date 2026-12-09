@@ -354,9 +354,24 @@ struct
             W.call_dynamic env.we s id fct @@
             List.map (fun kf -> kf, call env s res kf args w) kfs
       end
-    | Asm _ ->
+    | Asm (_, _, ext, _) ->
+      (* Verified drop-in (WpBackend_core, issue #308): merge asm goto label
+         target WPs alongside the fall-through WP. *)
+      let w_all =
+        match ext, CfgInfos.body env.mode.infos with
+        | Some { asm_gotos = (_ :: _) as gotos; _ }, Some cfg ->
+          let jump_wps =
+            List.filter_map (fun tref ->
+              match Cil_datatype.Stmt.Hashtbl.find_opt cfg.stmt_table !tref with
+              | Some (tv, _) -> Some (wp env tv)
+              | None -> None
+            ) gotos
+          in
+          List.fold_left (W.merge env.we) w jump_wps
+        | _ -> w
+      in
       let assigns = CfgAnnot.get_stmt_assigns env.mode.kf s in
-      List.fold_right (use_assigns env) assigns w
+      List.fold_right (use_assigns env) assigns w_all
 
   and call env s r kf es wr : W.t_prop =
     let smoking =

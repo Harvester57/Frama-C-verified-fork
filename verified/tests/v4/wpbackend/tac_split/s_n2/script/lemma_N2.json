@@ -1,0 +1,4 @@
+[ { "header": "Split", "tactic": "Wp.split", "params": {},
+    "select": { "select": "clause-step", "at": 0, "kind": "have",
+                "target": "forall i_0:int. if (0<i_0) then (P_P i_0) else (P_Q i_0)", "pattern": "\F0" },
+    "children": {} } ]
