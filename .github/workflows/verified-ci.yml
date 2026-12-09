@@ -54,6 +54,7 @@ jobs:
             automake \
             build-essential \
             clang \
+            cvc5 \
             graphviz \
             libgmp-dev \
             libmpfr-dev \
