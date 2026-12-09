@@ -180,6 +180,26 @@ let comparison_to_exp ~loc kf env ~name bop array1 array2 =
       let ty2 = Typing.number_ty_of_typ ~post:true ty_array2_iter in
       Typing.join ty1 ty2
     in
+    let (e1_plan, _), cmp_plan =
+      Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.array_cmp_plan_verified
+        (Options.Optimisations.Gmp_only.get ())
+        Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyI32
+        Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyI32
+    in
+    let array1_iter_e, array2_iter_e, env =
+      match ity, cmp_plan, e1_plan with
+      | Gmpz, Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyGmp, Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyGmp ->
+        let e1, env =
+          if Gmp_types.Z.is_t ty_array1_iter then array1_iter_e, env
+          else Gmp.Z.create ~loc ~name:"arr_elt1" None env kf array1_iter_e
+        in
+        let e2, env =
+          if Gmp_types.Z.is_t ty_array2_iter then array2_iter_e, env
+          else Gmp.Z.create ~loc ~name:"arr_elt2" None env kf array2_iter_e
+        in
+        e1, e2, env
+      | _ -> array1_iter_e, array2_iter_e, env
+    in
     Translate_utils.comparison_to_exp ~loc kf env ity
       ~name:"inner_ne"
       Ne array1_iter_e array2_iter_e None

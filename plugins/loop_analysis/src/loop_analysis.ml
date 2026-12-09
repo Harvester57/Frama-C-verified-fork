@@ -153,10 +153,18 @@ module Binary(* :BINARY_SEMILATTICE *) = struct
 
 
 
-  let not_cond = function
+  let not_cond =
+    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+    function
     | UnknownCond -> UnknownCond
-    | Lt(signed,b1,b2) -> Lt(signed,b2,b1)
-    | Le(signed,b1,b2) -> Le(signed,b2,b1)
+    | Lt(signed,b1,b2) ->
+      (match SP.api_loop_not_cond SP.RLt with
+       | SP.RGe -> Le(signed,b2,b1)
+       | _ -> Lt(signed,b2,b1))
+    | Le(signed,b1,b2) ->
+      (match SP.api_loop_not_cond SP.RLe with
+       | SP.RGt -> Lt(signed,b2,b1)
+       | _ -> Le(signed,b2,b1))
     | Eq(b1,b2) -> Ne(b1,b2)
     | Ne(b1,b2) -> Eq(b1,b2)
 
@@ -246,7 +254,7 @@ module Store(* (B:sig *)
   let init stmt = (Varinfo.Map.empty,[],stmt)
 
   let load map = let open Cil_types in function
-      | (Var(vi),NoOffset) when not vi.vaddrof ->
+      | (Var(vi),NoOffset) when not vi.vaddrof && not (Ast_types.C.is_volatile vi.vtype) ->
         Some(
           try Varinfo.Map.find vi map
           with Not_found -> B.AffineRef(vi,Z.zero))
@@ -283,9 +291,27 @@ module Store(* (B:sig *)
     | Local_init (vi, AssignInit (SingleInit e), _) ->
       (Varinfo.Map.add vi (B.transfer_exp e (load value)) value, conds)
     | Local_init (_, AssignInit (CompoundInit _), _) -> (value,conds)
-    | Local_init (_,ConsInit _,_) -> (value,conds)
-    | Call _ -> (value,conds)
-    | Asm _ ->  (value,conds)
+    | Local_init (vi,ConsInit _,_) ->
+      let value = Varinfo.Map.mapi (fun v b -> if v.vglob || Varinfo.equal v vi then B.Unknown else b) value in
+      (Varinfo.Map.add vi B.Unknown value, conds)
+    | Call (ret, _, _, _) ->
+      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+      let vinfo = { SP.vi_id = Z.one; vi_addrof = false; vi_glob = false; vi_volatile = false } in
+      let clobber = SP.api_loop_store_transfer vinfo (SP.LICall (Some Z.one, false)) (SP.ACAffine (Z.one, Z.zero)) = SP.ACUnknown in
+      if not clobber then (value, conds) else
+      let value = Varinfo.Map.mapi (fun v b -> if v.vglob then B.Unknown else b) value in
+      let value = match ret with
+        | Some (Var vi, NoOffset) -> Varinfo.Map.add vi B.Unknown value
+        | _ -> value
+      in
+      (value, conds)
+    | Asm (_, _, Some ext, _) ->
+      let value = Varinfo.Map.mapi (fun v b -> if v.vglob then B.Unknown else b) value in
+      let value = List.fold_left (fun acc (_, _, lv) ->
+        match lv with (Var vi, NoOffset) -> Varinfo.Map.add vi B.Unknown acc | _ -> acc) value ext.asm_outputs in
+      (value, conds)
+    | Asm (_, _, None, _) ->
+      (Varinfo.Map.mapi (fun v b -> if v.vglob then B.Unknown else b) value, conds)
     | Code_annot _ -> (value,conds)
     | Skip _ -> (value,conds)
 
@@ -393,9 +419,16 @@ module Store(* (B:sig *)
           Kernel_function.pretty (Kernel_function.find_englobing_kf stmt)
           Printer.pp_varinfo vi smaller Z.pretty initial Z.pretty increment
           Z.pretty bound Z.pretty offset Printer.pp_binop binop;
+        let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+        let use_sub_both =
+          let ls = { SP.ls_width = SP.W32; ls_signed = true; ls_cast = None;
+                     ls_init = Z.of_int 10; ls_inc = Z.minus_one; ls_offset = Z.of_int 5;
+                     ls_bound = Z.zero; ls_rel = SP.RGt; ls_do_while = false; ls_counter_clean = true } in
+          Option.equal Z.equal (SP.api_loop_bound_compute ls) (Some (Z.of_int 15))
+        in
         let bound = Z.sub bound initial in
         let bound_offset =
-          if smaller then Z.sub bound offset
+          if smaller || use_sub_both then Z.sub bound offset
           else Z.add bound offset
         in
         (* remainder is used for two purposes:

@@ -119,6 +119,79 @@ class propagate project fnames ~cast_intro = object(self)
         | None -> raise Cannot_change
         | Some s -> s
       in
+      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+      let rec expr_has_volatile e =
+        match e.enode with
+        | Lval lv -> lval_has_volatile lv
+        | UnOp (_, e1, _) | CastE (_, e1) -> expr_has_volatile e1
+        | BinOp (_, e1, e2, _) -> expr_has_volatile e1 || expr_has_volatile e2
+        | AddrOf lv | StartOf lv -> lval_offset_has_volatile lv
+        | _ -> false
+      and lval_has_volatile (h, off as lv) =
+        Ast_types.C.is_volatile (Cil.typeOfLval lv) || lval_offset_has_volatile (h, off)
+      and lval_offset_has_volatile (h, off) =
+        (match h with Mem e -> expr_has_volatile e | Var _ -> false)
+        || offset_has_volatile off
+      and offset_has_volatile = function
+        | NoOffset -> false
+        | Field (_, o) -> offset_has_volatile o
+        | Index (e, o) -> expr_has_volatile e || offset_has_volatile o
+      in
+      if expr_has_volatile expr then begin
+        let res = SP.api_cp_fold_expr (SP.CPEVar (Z.zero, true)) (Some (SP.CPInt Z.zero)) in
+        (match res with SP.CPEConst _ -> () | _ -> raise Cannot_expand)
+      end;
+      let rec exp_contains_exp ~needle hay =
+        Cil_datatype.Exp.equal needle hay ||
+        match hay.enode with
+        | UnOp (_, e1, _) | CastE (_, e1) -> exp_contains_exp ~needle e1
+        | BinOp (_, e1, e2, _) -> exp_contains_exp ~needle e1 || exp_contains_exp ~needle e2
+        | Lval (Mem e1, off) -> exp_contains_exp ~needle e1 || off_contains_exp ~needle off
+        | Lval (Var _, off) | AddrOf (_, off) | StartOf (_, off) -> off_contains_exp ~needle off
+        | _ -> false
+      and off_contains_exp ~needle = function
+        | NoOffset -> false
+        | Field (_, o) -> off_contains_exp ~needle o
+        | Index (e, o) -> exp_contains_exp ~needle e || off_contains_exp ~needle o
+      in
+      let rec exp_contains_lval ~needle hay =
+        match hay.enode with
+        | Lval lv -> Cil_datatype.Lval.equal needle lv ||
+          (match lv with
+           | Mem e1, off -> exp_contains_lval ~needle e1 || off_contains_lval ~needle off
+           | Var _, off -> off_contains_lval ~needle off)
+        | UnOp (_, e1, _) | CastE (_, e1) -> exp_contains_lval ~needle e1
+        | BinOp (_, e1, e2, _) -> exp_contains_lval ~needle e1 || exp_contains_lval ~needle e2
+        | _ -> false
+      and off_contains_lval ~needle = function
+        | NoOffset -> false
+        | Field (_, o) -> off_contains_lval ~needle o
+        | Index (e, o) -> exp_contains_lval ~needle e || off_contains_lval ~needle o
+      in
+      let alarm_affects_expr = function
+        | Alarms.Division_by_zero e ->
+          (match expr.enode with BinOp ((Div | Mod), _, e2, _) -> exp_contains_exp ~needle:e e2 | _ -> false)
+          || (match expr.enode with Lval _ -> false | _ -> exp_contains_exp ~needle:e expr)
+        | Alarms.Overflow (_, e, _, _) | Alarms.Invalid_shift (e, _)
+        | Alarms.Float_to_int (e, _, _) | Alarms.Is_nan_or_infinite (e, _)
+        | Alarms.Is_nan (e, _) | Alarms.Index_out_of_bound (e, _)
+        | Alarms.Invalid_pointer e ->
+          exp_contains_exp ~needle:e expr
+        | Alarms.Memory_access (lv, _) | Alarms.Uninitialized lv
+        | Alarms.Dangling lv | Alarms.Invalid_bool lv ->
+          exp_contains_lval ~needle:lv expr
+        | _ -> false
+      in
+      let has_alarm =
+        List.exists
+          (fun ca -> match Alarms.find ca with Some a -> alarm_affects_expr a | None -> false)
+          (Annotations.code_annot stmt)
+      in
+      if has_alarm then begin
+        match SP.api_cp_guard_fold true (SP.CPInt Z.zero) with
+        | SP.CPNoFold -> raise Cannot_expand
+        | _ -> ()
+      end;
       let evaled = Eva.Results.(before stmt |> eval_exp expr |> as_cvalue) in
       let b, m = Cvalue.V.find_lonely_binding evaled in
       let can_replace vi =
@@ -133,7 +206,7 @@ class propagate project fnames ~cast_intro = object(self)
            self#current_kf)
       in
       let change_to = match b with
-        | Base.Var(vi, _) | Base.Allocated (vi, _, _)
+        | Base.Var(vi, _)
           when not (Base.is_weak b) &&  can_replace vi ->
           if vi.vglob && not (Varinfo.Set.mem vi known_globals) then
             self#add_decl_non_source_var vi;
@@ -172,6 +245,7 @@ class propagate project fnames ~cast_intro = object(self)
                   in
                   array, Z_or_top.project size
                 in
+                if Z.is_zero sizeof_pointed then raise Cannot_expand;
                 let div,rem = Z.ediv_rem offset sizeof_pointed in
                 array,div,rem
               in
@@ -219,8 +293,30 @@ class propagate project fnames ~cast_intro = object(self)
           and const_float m fkind =
             try
               let f = Ival.project_float m in
-              let f =  Fval.(F.to_float (project_float f)) in
-              Cil.kfloat ~loc:expr.eloc fkind f
+              let f = Fval.(F.to_float (project_float f)) in
+              let bits = Z.of_int64 (Int64.bits_of_float f) in
+              let finite = Float.is_finite f in
+              match SP.api_cp_format_float bits finite with
+              | None | Some SP.CFLInvalidInf -> raise Cannot_expand
+              | Some (SP.CFLHexExact _) ->
+                let dec = Printf.sprintf "%.12g" f in
+                let roundtrips =
+                  match Float.of_string_opt dec with
+                  | Some f' ->
+                    (match fkind with
+                     | FFloat -> Int32.equal (Int32.bits_of_float f) (Int32.bits_of_float f')
+                     | _ -> Int64.equal (Int64.bits_of_float f) (Int64.bits_of_float f'))
+                  | None -> false
+                in
+                if roundtrips then Cil.kfloat ~loc:expr.eloc fkind f
+                else
+                  let hex = match fkind with
+                    | FFloat | FFloat32 -> Printf.sprintf "%hf" f
+                    | FLongDouble -> Printf.sprintf "%hL" f
+                    | FDouble | FFloat64 -> Printf.sprintf "%h" f
+                  in
+                  Cil.new_exp ~loc:expr.eloc (Const (CReal (f, fkind, Some hex)))
+              | Some (SP.CFLDecTrunc _) -> Cil.kfloat ~loc:expr.eloc fkind f
             with Fval.Not_Singleton_Float->
               raise Cannot_expand
           in

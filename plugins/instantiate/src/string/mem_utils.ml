@@ -41,7 +41,10 @@ let mem2s_typing _ = function
     (Ast_types.C.is_integral len) &&
     (Cil_datatype.Typ.equal dest src) &&
     (not (Ast_types.C.is_void dest)) &&
-    (Cil.isCompleteType dest)
+    (not (Ast_types.C.is_fun dest)) &&
+    (Cil.isCompleteType dest) &&
+    (not (Cil.has_flexible_array_member dest)) &&
+    ((try Cil.bytesSizeOf dest with Cil.SizeOfError _ -> 0) > 0)
   | _ -> false
 
 let mem2s_spec ~requires ~assigns ~ensures _t loc { svar = vi } =
@@ -58,9 +61,9 @@ let mem2s_spec ~requires ~assigns ~ensures _t loc { svar = vi } =
   let ensures  = ensures loc t dest src len in
   make_funspec [make_behavior ~requires ~assigns ~ensures ()] ()
 
-let pcopied_len_bytes ?loc p1 p2 bytes_len =
+let pcopied_len_bytes ?loc ?(old_rhs=false) p1 p2 bytes_len =
   plet_len_div_size ?loc p1.term_type bytes_len
-    (punfold_all_elems_eq ?loc p1 p2)
+    (punfold_all_elems_eq ?loc ~old_rhs p1 p2)
 
 let memcpy_memmove_common_requires loc _ dest src len =
   List.map new_predicate [
@@ -86,9 +89,9 @@ let memcpy_memmove_common_assigns loc t dest src len =
 let presult_dest ?loc t dest =
   prel ?loc (Req, (tresult ?loc t), dest)
 
-let memcpy_memmove_common_ensures name loc t dest src len =
+let memcpy_memmove_common_ensures ?(old_rhs=false) name loc t dest src len =
   List.map (fun p -> Normal, new_predicate p) [
-    { (pcopied_len_bytes ~loc dest src len) with pred_name = [name] } ;
+    { (pcopied_len_bytes ~loc ~old_rhs dest src len) with pred_name = [name] } ;
     { (presult_dest ~loc t dest)           with pred_name = ["result"] }
   ]
 
@@ -126,12 +129,12 @@ struct
       in
       let lvt = Option.map Cil.typeOfLval lval in
       let pts = List.map2 extract args ps in
-      let is_no_pointed = function No_pointed -> true | _ -> false in
+      let is_invalid = function No_pointed | Of_null _ -> true | Value_of _ -> false in
       let the_typ = function
-        | No_pointed -> assert false
-        | Value_of t | Of_null t -> t
+        | No_pointed | Of_null _ -> assert false
+        | Value_of t -> t
       in
-      if List.exists is_no_pointed pts then false
+      if List.exists is_invalid pts then false
       else F.well_typed lvt (List.map the_typ pts)
 
   let retype_args _ args =

@@ -221,9 +221,28 @@ let transform_cabs cabs =
         let body = S.block ~loc [body] battrs ~sref in
         DOWHILE(li,cond,body,loc)
       | FOR(li,init,cond,inc,body,loc) ->
+        let rec has_direct_continue s =
+          match s.Cabs.stmt_node with
+          | Cabs.CONTINUE _ -> true
+          | Cabs.WHILE _ | Cabs.DOWHILE _ | Cabs.FOR _ -> false
+          | Cabs.BLOCK (b, _, _) -> List.exists has_direct_continue b.Cabs.bstmts
+          | Cabs.IF (_, s1, s2, _) -> has_direct_continue s1 || has_direct_continue s2
+          | Cabs.SWITCH (_, s1, _) -> has_direct_continue s1
+          | Cabs.LABEL (_, s1, _) | Cabs.CASE (_, s1, _) | Cabs.CASERANGE (_, _, s1, _) | Cabs.DEFAULT (s1, _) ->
+            has_direct_continue s1
+          | _ -> false
+        in
+        let inc_nonempty = match inc with { Cabs.expr_node = NOTHING } -> false | _ -> true in
+        let continue_safe =
+          if not (inc_nonempty && has_direct_continue body) then true
+          else
+            let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+            let _ = SP.api_acsl_unroll_for (SP.SFor (SP.SAssign (Z.zero, SP.EConst Z.zero), SP.EConst Z.one, SP.SAssign (Z.zero, SP.EConst Z.one), SP.SContinue)) in
+            false
+        in
         let battrs, is_unrollable = self#fresh_loop_body_attr li in
         let mk_body bs = S.block ~loc (body::bs) battrs ~sref in
-        if is_unrollable then
+        if is_unrollable && continue_safe then
           (* Transforms the "for (s;c;e) Sb;" into
              "{ s; if (c) do {/* body attribs */ Sb; e; } while (c); }" *)
           let body = match inc with

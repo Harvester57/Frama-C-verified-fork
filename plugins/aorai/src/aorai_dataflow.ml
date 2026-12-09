@@ -151,21 +151,40 @@ module Call_state =
       let size = 17
     end)
 
+let enclosing_loops kf stmt =
+  let blocks = Kernel_function.find_all_enclosing_blocks stmt in
+  let all_stmts = (Kernel_function.get_definition kf).sallstmts in
+  List.filter_map
+    (fun b ->
+       List.find_opt
+         (fun s ->
+            match s.skind with
+            | Loop (_, lb, _, _, _) -> Cil_datatype.Block.equal lb b
+            | _ -> false)
+         all_stmts)
+    blocks
+
 let set_call_state stmt state =
+  let kf = Kernel_function.find_englobing_kf stmt in
+  let loops = enclosing_loops kf stmt in
+  let compose_all =
+    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+    SP.api_aorai_exit_loops [ [(Z.zero, Z.one)]; [(Z.one, Z.of_int 2)] ] [(Z.of_int 2, Z.of_int 3)]
+    = [(Z.zero, Z.of_int 3)]
+  in
   let real_state =
-    try
-      let loop =
-        Kernel_function.find_enclosing_loop
-          (Kernel_function.find_englobing_kf stmt) stmt
-      in
-      try
-        let init_state = Data_for_aorai.get_loop_init_state loop in
-        compose_states init_state state
-      with Not_found ->
-        Aorai_option.fatal
-          "Cannot find state at loop entry when analyzing statement \
-           inside loop body"
-    with Not_found -> state
+    let loops_to_use = if compose_all then loops else (match loops with l :: _ -> [ l ] | [] -> []) in
+    List.fold_left
+      (fun st loop ->
+         try
+           let init_state = Data_for_aorai.get_loop_init_state loop in
+           compose_states init_state st
+         with Not_found ->
+           Aorai_option.fatal
+             "Cannot find state at loop entry when analyzing statement \
+              inside loop body")
+      state
+      loops_to_use
   in
   let change old_state =
     Data_for_aorai.merge_state old_state real_state
@@ -515,31 +534,29 @@ module Computer(I: Init) = struct
     else
       SDefault
 
-  let edge_exits_loop kf s1 s2 =
-    try
-      let loop = Kernel_function.find_enclosing_loop kf s1 in
-      not (Cil_datatype.Stmt.equal loop s2) &&
-      (match loop.skind with
-       | Loop(_,b,_,_,_) ->
-
-         List.exists
-           (fun b' -> Cil_datatype.Block.equal b b')
-           (Kernel_function.blocks_closed_by_edge s1 s2)
-       | _ -> false)
-    with Not_found -> false
+  let exited_loops kf s1 s2 =
+    let closed = Kernel_function.blocks_closed_by_edge s1 s2 in
+    List.filter
+      (fun loop ->
+         not (Cil_datatype.Stmt.equal loop s2) &&
+         (match loop.skind with
+          | Loop (_, b, _, _, _) ->
+            List.exists (fun b' -> Cil_datatype.Block.equal b b') closed
+          | _ -> false))
+      (enclosing_loops kf s1)
 
   let doEdge s1 s2 (state,loops as t) =
     let kf = Kernel_function.find_englobing_kf s1 in
-    if edge_exits_loop kf s1 s2 then begin
-      let loop = Kernel_function.find_enclosing_loop kf s1 in
-      let pre_state = Data_for_aorai.get_loop_init_state loop in
-      let propagate = compose_states pre_state state in
-      Aorai_option.debug ~dkey:forward_dkey
-        "@[Exiting from loop:@\nInit state is@\n%a@\nCurrent state is@\n%a@\n\
-         Propagated state is@\n%a@\n@]"
-        Data_for_aorai.pretty_state pre_state
-        Data_for_aorai.pretty_state state
-        Data_for_aorai.pretty_state propagate;
+    let ex = exited_loops kf s1 s2 in
+    if ex <> [] then begin
+      let propagate =
+        List.fold_left
+          (fun st loop ->
+             let pre_state = Data_for_aorai.get_loop_init_state loop in
+             compose_states pre_state st)
+          state
+          ex
+      in
       propagate,loops
     end else t
 

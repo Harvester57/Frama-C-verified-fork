@@ -34,7 +34,13 @@ let pset_len_to_zero ?loc alloc_type num size =
       punfold_flexible_struct_pred ?loc access size eq_simpl_value
 
     else
-      punfold_all_elems_pred ?loc result num eq_simpl_value
+      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+      let bytes_len = term ?loc (TBinOp (Mult, num, size)) Linteger in
+      if Option.equal Z.equal (SP.api_inst_calloc_count SP.CTInt (Z.of_int 4) Z.zero) (Some Z.zero) then
+        plet_len_div_size ?loc result.term_type bytes_len
+          (fun len -> punfold_all_elems_pred ?loc result len eq_simpl_value)
+      else
+        punfold_all_elems_pred ?loc result num eq_simpl_value
   in
   new_predicate { p with pred_name = [ "zero_initialization" ] }
 
@@ -63,7 +69,9 @@ let pinitialized_len ?loc alloc_type num size =
       (* Note: calloc with flexible array member assumes num == 1 *)
       punfold_flexible_struct_pred ?loc access size initialized
     else
-      punfold_all_elems_pred ?loc result num initialized
+      let bytes_len = term ?loc (TBinOp (Mult, num, size)) Linteger in
+      plet_len_div_size ?loc result.term_type bytes_len
+        (fun len -> punfold_all_elems_pred ?loc result len initialized)
   in
   new_predicate { p with pred_name = [ "initialization" ] }
 
@@ -123,8 +131,11 @@ let well_typed_call ret _fct args =
   match ret, args with
   | Some ret, [ _ ; _ ] ->
     let t = Cil.typeOfLval ret in
+    let pointed = Ast_types.C.direct_pointed t in
+    let sz = try Cil.bytesSizeOf pointed with Cil.SizeOfError _ -> 0 in
     Ast_types.C.is_ptr t && not (Ast_types.C.is_void_ptr t) &&
-    Cil.isCompleteType (Ast_types.C.direct_pointed t)
+    Cil.isCompleteType pointed && sz > 0 &&
+    not (Ast_types.C.is_union pointed)
   | _ -> false
 
 let key_from_call ret _fct _ =

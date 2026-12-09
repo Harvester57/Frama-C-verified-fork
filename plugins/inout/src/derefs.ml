@@ -20,16 +20,23 @@ class virtual do_it_ = object(self)
   method join new_ =
     derefs <- Memory_zone.join new_ derefs;
 
-  method! vlval (base,_ as lv) =
+  method! vexpr e =
+    match e.enode with
+    | AddrOf _ | StartOf _ | SizeOfE _ | AlignOfE _ -> Cil.SkipChildren
+    | _ -> Cil.DoChildren
+
+  method! vlval (base, _ as lv) =
     begin match base with
       | Var _ -> ()
-      | Mem e ->
+      | Mem _ ->
         let stmt = Option.get self#current_stmt in
-        let r = Eva.Results.(before stmt |> eval_exp e |> as_cvalue) in
-        let addr = Addresses.Bits.of_bytes r in
-        let size = Bit_utils.sizeof_lval lv in
-        self#join
-          (Locations.enumerate_valid_bits Read (Locations.make addr size))
+        let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+        let use_offset =
+          SP.z_mem (Z.of_int 4) (SP.api_inout_derefs [] (SP.DSReadMem (Z.zero, Z.of_int 4, 4)))
+        in
+        if use_offset then
+          let z = Eva.Results.(before stmt |> eval_address ~for_writing:false lv |> as_zone) in
+          self#join z
     end;
     Cil.DoChildren
 

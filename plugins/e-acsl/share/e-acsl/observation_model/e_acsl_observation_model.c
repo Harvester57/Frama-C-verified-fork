@@ -102,8 +102,11 @@ int eacsl_separated(size_t count, ...) {
 
 int eacsl_object_pointer(void *ptr, size_t size, void *ptr_base,
                          void *addrof_base) {
-  return eacsl_valid(ptr, size, ptr_base, addrof_base)
-         || eacsl_valid(ptr - size, size, ptr_base, addrof_base);
+  return ptr == NULL
+         || eacsl_valid_read(ptr, size, ptr_base, addrof_base)
+         || ((uintptr_t)ptr >= size
+             && eacsl_valid_read((char *)ptr - size, size, ptr_base,
+                                 addrof_base));
 }
 
 int eacsl_aligned(void *ptr, size_t alignment) {

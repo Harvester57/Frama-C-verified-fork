@@ -68,6 +68,11 @@ let pset_len_bytes_all_bits_to_one ?loc ptr bytes_len =
       papp ?loc ((find_nan_for_type t.term_type), [], [t])
     | Ctype { tnode = TPtr _ } ->
       pnot ?loc (pvalid_read ?loc (here_label, t))
+    | Ctype ({ tnode = TInt IBool }) ->
+      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+      (match SP.api_inst_memset_byte_val SP.CTBool (Z.of_int 255) with
+       | None -> ptrue
+       | Some v -> prel ?loc (Req, t, term ?loc (TConst (Integer (v, None))) Linteger))
     | Ctype ({ tnode = (TInt kind | TEnum { ekind = kind }) } as typ) ->
       let is_signed = Cil.isSigned kind in
       let bits = Cil.bitsSizeOfInt kind in
@@ -108,6 +113,20 @@ let generate_requires loc ptr value len =
         | _ ->
           unexpected "non atomic type during value bounds generation"
       in
+      let elem_sz =
+        match ptr.term_type with
+        | Ctype t when Ast_types.C.is_ptr t ->
+          (try Cil.bytesSizeOf (Ast_types.C.direct_pointed t) with Cil.SizeOfError _ -> 1)
+        | _ -> 1
+      in
+      let needs_align =
+        let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+        elem_sz > 1 && not (SP.api_inst_memset_aligned (SP.CTArray (Z.one, Some (Z.of_int elem_sz))) (Z.of_int (elem_sz + 1)))
+      in
+      (if needs_align then
+         [ { (pcorrect_len_bytes ~loc ptr.term_type len)
+             with pred_name = [ "aligned_end" ] } ]
+       else []) @
       [ { (pbounds_incl_excl ~loc low value up)
           with pred_name = [ "in_bounds_value" ] } ]
   in

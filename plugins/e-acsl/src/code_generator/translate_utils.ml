@@ -194,7 +194,18 @@ let comparison_to_exp
     | Logic_aggr.NotAggregate, Logic_aggr.NotAggregate -> begin
         match ity with
         | C_integer _ | C_float _ | Nan ->
-          Misc.make_binop ~loc bop e1 e2, env
+          if Gmp_types.Z.is_t ty1 || Gmp_types.Z.is_t ty2 then
+            let e1, env =
+              if Gmp_types.Z.is_t ty1 then e1, env
+              else Gmp.Z.create ~loc ~name:(name ^ "_lhs") None env kf e1
+            in
+            let e2, env =
+              if Gmp_types.Z.is_t ty2 then e2, env
+              else Gmp.Z.create ~loc ~name:(name ^ "_rhs") None env kf e2
+            in
+            Gmp.Z.cmp ~loc name t_opt bop env kf e1 e2
+          else
+            Misc.make_binop ~loc bop e1 e2, env
         | Gmpz -> Gmp.Z.cmp ~loc name t_opt bop env kf e1 e2
         | Rational -> Gmp.Q.cmp ~loc name t_opt bop env kf e1 e2
         | Real -> Error.not_yet "comparison involving real numbers"

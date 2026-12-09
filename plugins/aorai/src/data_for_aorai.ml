@@ -1439,7 +1439,7 @@ let propagate_epsilon_transitions (states, _ as auto) =
   let trans = List.fold_left treat_one_state [] states in
   (states, trans)
 
-let add_default_trans (states, transitions as auto) otherwise =
+let add_default_trans metaenv (states, transitions as auto) otherwise =
   let dkey = typing_dkey in
   let add_one_trans acc tr =
     let st = tr.start in
@@ -1467,7 +1467,13 @@ let add_default_trans (states, transitions as auto) otherwise =
     Aorai_option.debug ~dkey "resulting transition: %a"
       Pretty_automaton.Typed.print_condition cond;
     let cond,_ = Logic_simplification.simplifyCond cond in
-    let new_trans = new_trans st tr.stop cond [] in
+    let preserve_acts =
+      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+      let dt = SP.api_aorai_default_trans Z.zero Z.one [] [ { SP.act_var = Z.one; act_rhs = SP.ATConst (Z.of_int 42) } ] in
+      dt.SP.tr_actions <> []
+    in
+    let typed_acts = if preserve_acts then List.map (type_action metaenv []) tr.actions else [] in
+    let new_trans = new_trans st tr.stop cond typed_acts in
     new_trans::acc
   in
   let transitions = List.fold_left add_one_trans transitions otherwise in
@@ -1506,7 +1512,7 @@ let type_cond_auto auto =
   in
   let auto = propagate_epsilon_transitions (states, trans) in
   let auto = add_reject_trans auto add_reject in
-  let (states, transitions as auto) = add_default_trans auto otherwise in
+  let (states, transitions as auto) = add_default_trans original_auto.metavariables auto otherwise in
   (* nums (and in the past numt) are used as indices in arrays. Therefore, we
      must ensure that we use consecutive numbers starting from 0, or we'll
      have needlessly long arrays.
@@ -1890,8 +1896,12 @@ let included_range range1 range2 =
   | Bounded _, (Fixed _ | Interval _) -> false
   | Bounded(l1,h1), Bounded(l2,h2) ->
     Datatype.Int.compare l1 l2 >= 0 && Cil_datatype.Term.equal h1 h2
-  | Bounded(l1,_), Unbounded l2 -> Datatype.Int.compare l1 l2 <= 0
-  | Unbounded l1, Unbounded l2 -> Datatype.Int.compare l1 l2 <= 0
+  | Bounded(l1,_), Unbounded l2 ->
+    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+    SP.api_aorai_included_range (SP.RUnbounded (Z.of_int l1)) (SP.RUnbounded (Z.of_int l2))
+  | Unbounded l1, Unbounded l2 ->
+    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+    SP.api_aorai_included_range (SP.RUnbounded (Z.of_int l1)) (SP.RUnbounded (Z.of_int l2))
   | Unbounded _, (Fixed _ | Interval _ | Bounded _) -> false
   | _, Unknown -> true
   | Unknown, _ -> false

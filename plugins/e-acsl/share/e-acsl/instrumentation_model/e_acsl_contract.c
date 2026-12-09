@@ -105,7 +105,7 @@ int contract_partial_count_behaviors(const contract_t *c, size_t count, ...) {
   va_start(args, count);
 
   int result = 0;
-  for (size_t i = 0; i < 2 && i < count; ++i) {
+  for (size_t i = 0; result < 2 && i < count; ++i) {
     result += contract_get_behavior_assumes(c, va_arg(args, int));
   }
 

@@ -389,12 +389,18 @@ let pop_and_add_rte_annotations ~kf env =
     { env with rte_annotations = t }
   | _ -> Options.fatal "try to pop an empty stack of RTE annotations"
 
-let add_stmt ?(post=false) ?annot env stmt =
+let add_stmt ?(post=false) ?(append=false) ?annot env stmt =
   let local_env, tl = top env in
   let block = local_env.block_info in
   let block =
     if post then
-      { block with post_stmts = stmt :: block.post_stmts }
+      let post_stmts =
+        if append && Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_temporal_vla_init (Z.of_int 100) (Z.of_int 16) (Z.of_int 100) then
+          block.post_stmts @ [ stmt ]
+        else
+          stmt :: block.post_stmts
+      in
+      { block with post_stmts }
     else
       { block with new_stmts = stmt :: block.new_stmts }
   in

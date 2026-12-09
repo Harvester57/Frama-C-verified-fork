@@ -32,7 +32,7 @@
   (optional)
   (public_name frama-c-aorai.core)
   (flags -open Frama_c_kernel :standard -w -9)
- (libraries frama-c.kernel
+ (libraries frama-c.kernel frama-c.verified_v5_cores
   (select aorai_eva_analysis.ml from
    (frama-c-eva.core -> aorai_eva_analysis.enabled.ml)
    (  -> aorai_eva_analysis.disabled.ml)

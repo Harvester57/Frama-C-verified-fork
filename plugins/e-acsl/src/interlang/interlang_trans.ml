@@ -200,7 +200,25 @@ and compile_context_insensitive {Interlang.enode; origin} =
         let vi = Globals.Vars.add_string_literal ~loc @@ Str (Z.to_string n) in
         Cil.mkAddrOrStartOf ~loc (Cil.var vi), Str_Z
       | C_float fkind ->
-        Cil.kfloat ~loc fkind (Int64.to_float (Z.to_int64 n)), C_number
+        let f = Int64.to_float (Z.to_int64 n) in
+        let bits = Z.of_int64 (Int64.bits_of_float f) in
+        let target_bits = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_emit_literal bits in
+        let dec_str = Format.asprintf "%.*g" 12 f in
+        let dec_bits =
+          match Float.of_string_opt dec_str with
+          | Some df -> Z.of_int64 (Int64.bits_of_float df)
+          | None -> Z.zero
+        in
+        if Frama_c_verified_v5_cores.Eacsl_core_rocq.api_c_feq target_bits dec_bits then
+          Cil.kfloat ~loc fkind f, C_number
+        else
+          let exact_f = Int64.float_of_bits (Z.to_int64 target_bits) in
+          let suffix = match fkind with
+            | FFloat | FFloat32 -> "f" | FDouble | FFloat64 -> "" | FLongDouble -> "L"
+          in
+          Cil.new_exp ~loc
+            (Const (CReal (exact_f, fkind, Some (Printf.sprintf "%h%s" exact_f suffix)))),
+          C_number
       | C_integer kind ->
         (* do not keep the initial string representation because the generated
            constant must reflect its type computed by the type system. For

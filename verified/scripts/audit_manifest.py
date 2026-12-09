@@ -122,10 +122,12 @@ def main() -> int:
     # 3. Verify patched upstream files exist and obey layer isolation rules:
     #    - kernel and engine have zero overlap with any other layer
     #    - v4_* sub-patches are strictly pairwise disjoint
-    #    - only intentional clean layering between non_eva and v4_* is allowed
+    #    - v5_* sub-patches are strictly pairwise disjoint
+    #    - only intentional clean layering between non_eva / v4_* / v5_* is allowed
     patched = manifest.get("patched_upstream_files", {})
     all_patched: set[str] = set()
     v4_seen: dict[str, str] = {}
+    v5_seen: dict[str, str] = {}
     strict_seen: dict[str, str] = {}
     for layer, plist in patched.items():
         for rel in plist:
@@ -144,6 +146,12 @@ def main() -> int:
                         f"Overlapping v4 sub-patch file across {v4_seen[rel]} and {layer}: {rel}"
                     )
                 v4_seen[rel] = layer
+            elif layer.startswith("v5_"):
+                if rel in v5_seen:
+                    errors.append(
+                        f"Overlapping v5 sub-patch file across {v5_seen[rel]} and {layer}: {rel}"
+                    )
+                v5_seen[rel] = layer
     for layer, plist in patched.items():
         if layer not in ("kernel", "engine"):
             for rel in plist:
@@ -160,6 +168,7 @@ def main() -> int:
         FORK_ROOT / "src" / "verified_engine_cores",
         FORK_ROOT / "src" / "verified_non_eva_cores",
         FORK_ROOT / "src" / "verified_v4_cores",
+        FORK_ROOT / "src" / "verified_v5_cores",
         FORK_ROOT / "plugins" / "verified_eva_domains",
         FORK_ROOT / ".github" / "workflows",
     ]

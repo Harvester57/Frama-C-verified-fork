@@ -77,11 +77,13 @@ struct
   type t =
     | Lram   of Z.t     (* absolute addr *)
     | Lvar   of varinfo       (* [x] *)
+    | Lderef of t             (* [*e] *)
     | Lfield of t * fieldinfo (* [e.f] *)
 
   let rec pretty fmt = function
     | Lvar x -> Varinfo.pretty fmt x
     | Lram p -> Format.fprintf fmt "&%s" (Z.to_string p)
+    | Lderef e -> Format.fprintf fmt "*(%a)" pretty e
     | Lfield (e, fd) ->
       Format.fprintf fmt "%a:%a" pretty e Fieldinfo.pretty fd
 
@@ -93,6 +95,9 @@ struct
     | Lvar x , Lvar y -> Varinfo.compare x y
     | Lvar _ , _ -> -1
     | _ , Lvar _ -> 1
+    | Lderef x , Lderef y -> compare x y
+    | Lderef _ , _ -> -1
+    | _ , Lderef _ -> 1
     | Lfield (x, f) , Lfield (y, g) ->
       let cmp = Fieldinfo.compare f g in
       if cmp <> 0 then cmp else compare x y
@@ -112,7 +117,14 @@ struct
 
   and of_host = function
     | Var x -> Lvar x
-    | Mem e -> of_expr e
+    | Mem e ->
+      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+      let qt_int = { SP.vqt_const = false; vqt_vol = true; vqt_base = SP.VBTInt } in
+      let b = { SP.vb_path = SP.VPDeref (SP.VPVar Z.zero); vb_type = qt_int;
+                vb_read_hook = Some Z.one; vb_write_hook = None } in
+      if not (SP.api_vol_match_lpath false (SP.VPVar Z.zero) qt_int b) then
+        Lderef (of_expr e)
+      else of_expr e
 
   and of_offset p = function
     | NoOffset -> p
@@ -138,7 +150,7 @@ struct
 
   and of_thost = function
     | TVar { lv_origin = Some x } -> Lvar x
-    | TMem e -> of_term e
+    | TMem e -> Lderef (of_term e)
     | _ -> raise Unsupported
 
   and of_toffset p = function
@@ -889,6 +901,43 @@ class process_volatile_access project binding_map kf_tbl vol_tbl index =
               let etmp = add_eventual_cast_to_param arg2_typ (Cil.new_exp ~loc (Lval lvtmp)) in
               self#add_instr instr;
               Call (None, wr_fct, [addr;etmp], loc)
+          end
+        | Local_init (vi, AssignInit (SingleInit e), loc) as i ->
+          let lv = (Var vi, NoOffset) in
+          begin
+            match self#get_volatile_access ~is_wr_access:true lv with
+            | None -> i
+            | Some (wr_fct, _typ) ->
+              let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+              let qt = { SP.vqt_const = false; vqt_vol = true; vqt_base = SP.VBTInt } in
+              let b = { SP.vb_path = SP.VPVar Z.zero; vb_type = qt;
+                        vb_read_hook = None; vb_write_hook = Some Z.one } in
+              (match SP.api_vol_rewrite_instr [ b ]
+                       (SP.VILocalInitAssign (SP.VPVar Z.zero, qt, false, Z.zero)) with
+               | SP.VRHookWrite _ ->
+                 let wr_fct = Visitor_behavior.Memo.varinfo self#behavior wr_fct in
+                 let _, arg1_typ, arg2_typ = get_wr_types wr_fct in
+                 let wr_fct = Var wr_fct in
+                 let addr = add_eventual_cast_to_param arg1_typ (Cil.mkAddrOf ~loc lv) in
+                 let e = add_eventual_cast_to_param arg2_typ e in
+                 Call (None, wr_fct, [addr; e], loc)
+               | _ -> i)
+          end
+        | Local_init (vi, ConsInit (f, a, Plain_func), loc) as i ->
+          let lv = (Var vi, NoOffset) in
+          begin
+            match self#get_volatile_access ~is_wr_access:true lv with
+            | None -> i
+            | Some (wr_fct, typ) ->
+              let wr_fct = Visitor_behavior.Memo.varinfo self#behavior wr_fct in
+              let _, arg1_typ, arg2_typ = get_wr_types wr_fct in
+              let wr_fct = Var wr_fct in
+              let addr = add_eventual_cast_to_param arg1_typ (Cil.mkAddrOf ~loc lv) in
+              let lvtmp = self#makeTempLval (Ast_types.C.remove_attributes_for_c_cast typ) in
+              let instr = Call (Some lvtmp, Var f, a, loc) in
+              let etmp = add_eventual_cast_to_param arg2_typ (Cil.new_exp ~loc (Lval lvtmp)) in
+              self#add_instr instr;
+              Call (None, wr_fct, [addr; etmp], loc)
           end
         | i -> i in
       let do_call = function

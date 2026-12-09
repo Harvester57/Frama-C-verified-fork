@@ -121,6 +121,8 @@ class jump_context = object (_)
 
   val jumps = Stack.create ()
   (* Stack of entered switches and loops *)
+  val loops = Stack.create ()
+  (* Stack of entered loops for continue targets *)
 
   method !vblock blk =
     (* Filter out variables which definitions appear later in the code *)
@@ -142,12 +144,26 @@ class jump_context = object (_)
     in
     match stmt.skind with
     | Loop _ ->
-      handle_jumps stmt
+      SLocals.add stmt (unify_sets locals);
+      Stack.push stmt jumps;
+      Stack.push stmt loops;
+      Cil.DoChildrenPost (fun st -> ignore (Stack.pop loops); ignore (Stack.pop jumps); st)
     | Switch (_, _, case_stmts, _) ->
       List.iter (fun s -> LJumps.add s stmt) case_stmts;
       handle_jumps stmt
-    | Break _ | Continue _ ->
+    | Break _ ->
       Exits.add stmt (Stack.top jumps);
+      SLocals.add stmt (unify_sets locals);
+      Cil.DoChildren
+    | Continue _ ->
+      let target =
+        let frames = [ Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.FSwitch [ 1 ]; Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.FLoop [ 0 ] ] in
+        if List.mem 0 (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.continue_delete_vars frames) then
+          Stack.top loops
+        else
+          Stack.top jumps
+      in
+      Exits.add stmt target;
       SLocals.add stmt (unify_sets locals);
       Cil.DoChildren
     | Goto(sref, _)  ->

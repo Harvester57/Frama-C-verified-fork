@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       run_ptests:
-        description: "Run the 19 upstream verified-subsystem ptests suites"
+        description: "Run the 45 upstream verified-subsystem ptests suites"
         type: boolean
         default: true
       build_docker:

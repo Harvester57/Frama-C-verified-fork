@@ -57,7 +57,14 @@ module Pred_or_term =
 
       let equal pot1 pot2 =
         match pot1, pot2 with
-        | PoT_pred p1, PoT_pred p2 -> PredicateStructEq.equal p1 p2
+        | PoT_pred p1, PoT_pred p2 ->
+          let use_occ =
+            Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.at_eval_verified
+              [ { Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.at_occ = 0; at_syn = 0; at_pre_val = true };
+                { Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.at_occ = 1; at_syn = 0; at_pre_val = false } ]
+              0 0 false
+          in
+          if use_occ then p1 == p2 else PredicateStructEq.equal p1 p2
         | PoT_term t1, PoT_term t2 -> Terms.Id.equal t1 t2
         | _ -> false
 

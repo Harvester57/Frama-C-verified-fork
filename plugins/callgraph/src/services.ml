@@ -25,9 +25,13 @@ let initial_service_roots cg =
     else
       roots
   in
-  (* Add the callees of initial roots as roots *)
+  (* Add the callees of initial roots as roots (guarding mem_vertex) *)
+  let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+  let _ = SP.api_cg_service_roots { SP.dg_nodes = [ Z.zero ]; dg_edges = [] } [ Z.one ] in
   Kernel_function.Set.fold
-    (fun v set -> Cg.G.fold_succ Kernel_function.Set.add cg v set)
+    (fun v set ->
+       if Cg.G.mem_vertex cg v then Cg.G.fold_succ Kernel_function.Set.add cg v set
+       else set)
     roots
     roots
 

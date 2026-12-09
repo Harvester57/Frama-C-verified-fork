@@ -69,8 +69,9 @@
 
 /* Block initialization  */
 #define eacsl_mark_readonly export_alias(mark_readonly)
-#define eacsl_initialize    export_alias(initialize)
-#define eacsl_full_init     export_alias(full_init)
+#define eacsl_initialize          export_alias(initialize)
+#define eacsl_full_init           export_alias(full_init)
+#define eacsl_copy_initialization export_alias(copy_initialization)
 
 /* Concurrency */
 #define eacsl_pthread_create export_alias(pthread_create)
@@ -240,6 +241,12 @@ void eacsl_initialize(void *ptr, size_t size) __attribute__((FC_BUILTIN));
  * given by \p ptr as initialized. */
 /*@ assigns \nothing; */
 void eacsl_full_init(void *ptr) __attribute__((FC_BUILTIN));
+
+/*! \brief Copy per-byte initialization metadata from \p src to \p dest
+ * over \p size bytes (overlap-safe for memmove). */
+/*@ assigns \nothing; */
+void eacsl_copy_initialization(void *dest, const void *src, size_t size)
+    __attribute__((FC_BUILTIN));
 
 /*! \brief Mark a memory block which start address is given by \p ptr as
  * read-only. */

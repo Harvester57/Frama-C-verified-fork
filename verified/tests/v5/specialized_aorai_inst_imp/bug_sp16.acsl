@@ -1,0 +1,2 @@
+function f:
+  at L: assert \at(x, Pre) == 10;

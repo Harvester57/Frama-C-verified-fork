@@ -1,0 +1,8 @@
+%init: S0;
+%accept: S3;
+%deterministic;
+$m : int;
+S0: { CALL(main) } $m := 0; -> S1;
+S1: { CALL(f) } -> S2;
+S2: { RETURN(f) && $m == 0 } -> S3;
+S3: { RETURN(main) } -> S3;

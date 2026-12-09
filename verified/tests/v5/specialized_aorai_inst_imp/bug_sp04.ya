@@ -1,0 +1,6 @@
+%init: S0;
+%accept: S1;
+%deterministic;
+S0: { CALL(main) && x < y } -> S1 | { CALL(main) && x >= y } -> S2;
+S1: { RETURN(main) } -> S1;
+S2: { RETURN(main) } -> S2;

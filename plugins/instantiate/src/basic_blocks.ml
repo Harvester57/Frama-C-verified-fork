@@ -197,23 +197,25 @@ let pbounds_incl_excl ?loc low value up =
   let lt_len = prel ?loc (Rlt, value, up) in
   pand ?loc (geq_0, lt_len)
 
-let rec punfold_all_elems_eq ?loc t1 t2 len =
+let rec punfold_all_elems_eq ?loc ?(old_rhs=false) t1 t2 len =
   assert(Cil_datatype.Logic_type.equal t1.term_type t2.term_type) ;
-  pall_elems_eq ?loc 0 t1 t2 len
-and pall_elems_eq ?loc depth t1 t2 len =
+  pall_elems_eq ?loc ~old_rhs 0 t1 t2 len
+and pall_elems_eq ?loc ~old_rhs depth t1 t2 len =
   let ind = Cil_const.make_logic_var_quant ("j" ^ (string_of_int depth)) Linteger in
   let tind = tvar ind in
   let bounds = pbounds_incl_excl ?loc (tinteger 0) tind len in
   let t1_acc = taccess ?loc t1 tind in
   let t2_acc = taccess ?loc t2 tind in
-  let eq = peq_unfold ?loc (depth+1) t1_acc t2_acc in
+  let eq = peq_unfold ?loc ~old_rhs (depth+1) t1_acc t2_acc in
   pforall ?loc ([ind], (pimplies ?loc (bounds, eq)))
-and peq_unfold ?loc depth t1 t2 =
+and peq_unfold ?loc ~old_rhs depth t1 t2 =
   match Ast_types.Acsl.unroll t1.term_type with
   | Ctype { tnode = TArray (_, Some len) } ->
     let len = Logic_utils.expr_to_term ~coerce:`Always len in
-    pall_elems_eq ?loc depth t1 t2 len
-  | _ -> prel ?loc (Req, t1, t2)
+    pall_elems_eq ?loc ~old_rhs depth t1 t2 len
+  | _ ->
+    let rhs = if old_rhs then Logic_const.told ?loc t2 else t2 in
+    prel ?loc (Req, t1, rhs)
 
 let rec punfold_all_elems_pred ?loc t1 len pred =
   pall_elems_pred ?loc 0 t1 len pred

@@ -76,7 +76,7 @@ module Logic_binding: sig
 
 end
 
-val add_stmt: ?post:bool -> ?annot:predicate -> t -> stmt -> t
+val add_stmt: ?post:bool -> ?append:bool -> ?annot:predicate -> t -> stmt -> t
 (** [add_stmt env s] extends [env] with the new statement [s].
     [post] indicates that [stmt] should be added after the target statement.
     If [annot] contains an assertion [p] then it also associates [p] to [stmt]

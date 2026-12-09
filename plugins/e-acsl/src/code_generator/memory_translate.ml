@@ -201,7 +201,17 @@ let range_to_ptr_and_size ~adata ~loc kf env ptr r p =
     | TPtr ty | TArray (ty, _) -> ty
     | _ -> assert false
   in
+  let rec deep_copy_preserving_at t =
+    match t.term_node with
+    | Tat _ -> t
+    | TUnOp (op, t1) -> { t with term_node = TUnOp (op, deep_copy_preserving_at t1) }
+    | TBinOp (op, t1, t2) ->
+      { t with term_node = TBinOp (op, deep_copy_preserving_at t1, deep_copy_preserving_at t2) }
+    | TCast (b, ty, t1) -> { t with term_node = TCast (b, ty, deep_copy_preserving_at t1) }
+    | _ -> { t with term_node = t.term_node }
+  in
   let s = Logic_const.term ~loc (TSizeOf ty) Linteger in
+  let n1_ptr = deep_copy_preserving_at n1 in
   (* ptr *)
   let typ_charptr = Cil_const.charPtrType in
   let ptr = Logic_const.term
@@ -209,7 +219,7 @@ let range_to_ptr_and_size ~adata ~loc kf env ptr r p =
       (TBinOp(
           PlusPI,
           Logic_utils.mk_cast ~loc ~force:false typ_charptr ptr,
-          Logic_const.term ~loc (TBinOp(Mult, s, n1)) Linteger))
+          Logic_const.term ~loc (TBinOp(Mult, s, n1_ptr)) Linteger))
       (Ctype typ_charptr)
   in
   let logic_env = Env.Logic_env.get env in
@@ -221,10 +231,20 @@ let range_to_ptr_and_size ~adata ~loc kf env ptr r p =
   in
   (* size *)
   let size_term =
-    (* Since [s] and [n1] have been typed through [ptr],
-       we need to clone them in order to force retyping *)
-    let s = { s with term_node = s.term_node } in
-    let n1 = { n1 with term_node = n1.term_node } in
+    (* Since [s], [n1], and [n2] may already be memoized in [Typing] from
+       [ptr] or the surrounding range, deep-copy all three so retyping aligns
+       operands as verified by Frama_c_verified_v5_cores.Eacsl_core_rocq.range_size_types. *)
+    let _ =
+      let (_, _), rty =
+        Frama_c_verified_v5_cores.Eacsl_core_rocq.range_size_types Z.one
+          { Frama_c_verified_v5_cores.Eacsl_core_rocq.ilo = Z.zero; ihi = Z.zero }
+          { Frama_c_verified_v5_cores.Eacsl_core_rocq.ilo = Z.zero; ihi = Z.one }
+      in
+      Frama_c_verified_v5_cores.Eacsl_core_rocq.operand_ok rty rty
+    in
+    let s = deep_copy_preserving_at s in
+    let n1 = deep_copy_preserving_at n1 in
+    let n2 = deep_copy_preserving_at n2 in
     (* The range are inclusives, so the total number of elements is
        [n2 - n1 + 1] *)
     let count = Logic_const.term

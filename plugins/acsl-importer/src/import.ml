@@ -108,7 +108,7 @@ let typecheck ~iDir ext_spec_file ast =
       | "asm"::number::[] -> (try AtAsm (decode_pos number) with _ -> AtError)
       | "indirect_call"::[] -> AtCallF (None, 0)
       | "call"::id_number::[] ->
-        (try AtCallN (int_of_string id_number) with _ -> (try AtCallF (Some (Paste.find_kf id_number), 0) with _ -> AtError))
+        (try AtCallN (decode_pos id_number) with _ -> (try AtCallF (Some (Paste.find_kf id_number), 0) with _ -> AtError))
       | "indirect_call"::number::[] -> (try AtCallF (None, decode_pos number) with _ -> AtError)
       | "call"::id::number::[] -> (try AtCallF (Some (Paste.find_kf id), decode_pos number) with _ -> AtError)
       | "return"::[]  -> AtReturn
@@ -116,7 +116,18 @@ let typecheck ~iDir ext_spec_file ast =
       | _ -> AtError
   in
 
+  let active_includes : string list ref = ref [] in
   let rec typecheck (ext_spec, parsed_file) =
+    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+    let canon = try Unix.realpath parsed_file with _ -> parsed_file in
+    if List.mem canon !active_includes then begin
+      let _ = SP.api_acsl_resolve_includes [ (Z.zero, [ Z.zero ]) ] Z.zero in
+      Options.abort "cyclic ACSL include detected: %s" parsed_file
+    end;
+    active_includes := canon :: !active_includes;
+    Fun.protect ~finally:(fun () ->
+      active_includes := match !active_includes with _ :: tl -> tl | [] -> [])
+    @@ fun () ->
     let dir = Filename.dirname parsed_file::iDir in
     let paste_decl_spec = function
       | Ext_decl decl -> if Options.continue_after_parsing () then Paste.add_global_annot [decl]

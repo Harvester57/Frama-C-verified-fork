@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "dropin_version": "v4",
+  "dropin_version": "v5",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "12bbec0df694a770617b7efaf3fa9c1f97388bb3c4fc19f6af5b73e01e69c735",
+  "source_commit": "e42ba26c7fb6ccf376cf1442e595e7a70012ca442cd4b582c4f9deeabdabcc12",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "9cc2d1137356293066ac4a708266b283c1e7453f",
-  "core_count": 25,
+  "core_count": 28,
   "builtin_eva_domains": [
     "verified-sign",
     "verified-equality",
@@ -133,9 +133,99 @@
       "plugins/slicing/src/slicingTransform.ml",
       "plugins/sparecode/src/dune",
       "plugins/sparecode/src/transform.ml"
+    ],
+    "v5_lib_reexport": [
+      "src/lib/dune"
+    ],
+    "v5_eacsl_ocaml": [
+      "plugins/e-acsl/src/analyses/bound_variables.ml",
+      "plugins/e-acsl/src/analyses/exit_points.ml",
+      "plugins/e-acsl/src/analyses/inductive.ml",
+      "plugins/e-acsl/src/analyses/interval.ml",
+      "plugins/e-acsl/src/analyses/labels.ml",
+      "plugins/e-acsl/src/analyses/logic_normalizer.ml",
+      "plugins/e-acsl/src/analyses/memory_tracking.ml",
+      "plugins/e-acsl/src/analyses/rte_analysis.ml",
+      "plugins/e-acsl/src/code_generator/env.ml",
+      "plugins/e-acsl/src/code_generator/env.mli",
+      "plugins/e-acsl/src/code_generator/global_observer.ml",
+      "plugins/e-acsl/src/code_generator/gmp.ml",
+      "plugins/e-acsl/src/code_generator/injector.ml",
+      "plugins/e-acsl/src/code_generator/libc.ml",
+      "plugins/e-acsl/src/code_generator/logic_array.ml",
+      "plugins/e-acsl/src/code_generator/logic_functions.ml",
+      "plugins/e-acsl/src/code_generator/loops.ml",
+      "plugins/e-acsl/src/code_generator/memory_translate.ml",
+      "plugins/e-acsl/src/code_generator/temporal.ml",
+      "plugins/e-acsl/src/code_generator/translate_ats.ml",
+      "plugins/e-acsl/src/code_generator/translate_terms.ml",
+      "plugins/e-acsl/src/code_generator/translate_utils.ml",
+      "plugins/e-acsl/src/dune",
+      "plugins/e-acsl/src/interlang/interlang.ml",
+      "plugins/e-acsl/src/interlang/interlang_trans.ml",
+      "plugins/e-acsl/src/libraries/analyses_datatype.ml"
+    ],
+    "v5_eacsl_runtime": [
+      "plugins/e-acsl/share/e-acsl/instrumentation_model/e_acsl_contract.c",
+      "plugins/e-acsl/share/e-acsl/internals/e_acsl_bits.h",
+      "plugins/e-acsl/share/e-acsl/libc_replacements/e_acsl_stdio.c",
+      "plugins/e-acsl/share/e-acsl/libc_replacements/e_acsl_string.c",
+      "plugins/e-acsl/share/e-acsl/libc_replacements/e_acsl_string.h",
+      "plugins/e-acsl/share/e-acsl/observation_model/bittree_model/e_acsl_bittree_observation_model.c",
+      "plugins/e-acsl/share/e-acsl/observation_model/e_acsl_observation_model.c",
+      "plugins/e-acsl/share/e-acsl/observation_model/e_acsl_observation_model.h",
+      "plugins/e-acsl/share/e-acsl/observation_model/internals/e_acsl_patricia_trie.c",
+      "plugins/e-acsl/share/e-acsl/observation_model/segment_model/e_acsl_segment_observation_model.c",
+      "plugins/e-acsl/share/e-acsl/observation_model/segment_model/e_acsl_segment_tracking.c",
+      "plugins/e-acsl/share/e-acsl/observation_model/segment_model/e_acsl_segment_tracking.h"
+    ],
+    "v5_specialized_aorai_inst_imp": [
+      "plugins/acsl-importer/src/dune",
+      "plugins/acsl-importer/src/import.ml",
+      "plugins/acsl-importer/src/paste.ml",
+      "plugins/acsl-importer/src/transform.ml",
+      "plugins/aorai/src/aorai_dataflow.ml",
+      "plugins/aorai/src/aorai_utils.ml",
+      "plugins/aorai/src/data_for_aorai.ml",
+      "plugins/aorai/src/dune",
+      "plugins/aorai/src/logic_simplification.ml",
+      "plugins/aorai/src/yaparser.mly",
+      "plugins/instantiate/src/basic_blocks.ml",
+      "plugins/instantiate/src/basic_blocks.mli",
+      "plugins/instantiate/src/dune",
+      "plugins/instantiate/src/stdlib/basic_alloc.ml",
+      "plugins/instantiate/src/stdlib/calloc.ml",
+      "plugins/instantiate/src/string/mem_utils.ml",
+      "plugins/instantiate/src/string/mem_utils.mli",
+      "plugins/instantiate/src/string/memcmp.ml",
+      "plugins/instantiate/src/string/memmove.ml",
+      "plugins/instantiate/src/string/memset.ml",
+      "plugins/instantiate/src/transform.ml"
+    ],
+    "v5_specialized_analysis": [
+      "plugins/callgraph/src/dune",
+      "plugins/callgraph/src/register.ml",
+      "plugins/callgraph/src/services.ml",
+      "plugins/callgraph/src/subgraph.ml",
+      "plugins/callgraph/src/subgraph.mli",
+      "plugins/callgraph/src/uses.ml",
+      "plugins/constant_propagation/src/api.ml",
+      "plugins/constant_propagation/src/dune",
+      "plugins/inout/src/derefs.ml",
+      "plugins/inout/src/dune",
+      "plugins/inout/src/operational_inputs.ml",
+      "plugins/loop_analysis/src/dune",
+      "plugins/loop_analysis/src/loop_analysis.ml",
+      "plugins/loop_analysis/src/region_analysis.ml",
+      "plugins/nonterm/src/dune",
+      "plugins/nonterm/src/nonterm_run.ml",
+      "plugins/security_slicing/src/components.ml",
+      "plugins/security_slicing/src/dune",
+      "plugins/volatile/src/dune",
+      "plugins/volatile/src/register.ml"
     ]
   },
-  "patched_upstream_file_count": 96,
+  "patched_upstream_file_count": 175,
   "cores": [
     {
       "core": "Ival_core",
@@ -333,6 +423,39 @@
       "files": [
         "src/verified_v4_cores/from_pdg_slicing_core_rocq.ml",
         "src/verified_v4_cores/from_pdg_slicing_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Eacsl_core",
+      "stage": "eacsl-verified",
+      "module": "eacsl_core_rocq",
+      "layer": "v5",
+      "library": "frama-c.verified_v5_cores",
+      "files": [
+        "src/verified_v5_cores/eacsl_core_rocq.ml",
+        "src/verified_v5_cores/eacsl_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "EacslExt_core",
+      "stage": "eacsl-ext-verified",
+      "module": "eacsl_ext_core_rocq",
+      "layer": "v5",
+      "library": "frama-c.verified_v5_cores",
+      "files": [
+        "src/verified_v5_cores/eacsl_ext_core_rocq.ml",
+        "src/verified_v5_cores/eacsl_ext_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "SpecializedPlugins_core",
+      "stage": "specialized-plugins-verified",
+      "module": "specialized_plugins_core_rocq",
+      "layer": "v5",
+      "library": "frama-c.verified_v5_cores",
+      "files": [
+        "src/verified_v5_cores/specialized_plugins_core_rocq.ml",
+        "src/verified_v5_cores/specialized_plugins_core_rocq.mli"
       ]
     },
     {
@@ -982,6 +1105,67 @@
       "source": "fval-verified/rocq/zarith_shim.ml",
       "kind": "audited_shim",
       "layer": "v4",
+      "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
+    },
+    {
+      "path": "src/verified_v5_cores/eacsl_core_rocq.ml",
+      "source": "eacsl-verified/rocq/extracted/eacsl_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "v5",
+      "stage": "eacsl-verified",
+      "core": "Eacsl_core",
+      "sha256": "7aead76bdc0989c7d9875cc022972355a97da68115a2b3dce41e92a3213eca2f"
+    },
+    {
+      "path": "src/verified_v5_cores/eacsl_core_rocq.mli",
+      "source": "eacsl-verified/rocq/extracted/eacsl_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "v5",
+      "stage": "eacsl-verified",
+      "core": "Eacsl_core",
+      "sha256": "a2de6498e718b124d20d87cce8382274d6dd3e9e9e90e44e4077a39fb91278b9"
+    },
+    {
+      "path": "src/verified_v5_cores/eacsl_ext_core_rocq.ml",
+      "source": "eacsl-ext-verified/rocq/extracted/eacsl_ext_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "v5",
+      "stage": "eacsl-ext-verified",
+      "core": "EacslExt_core",
+      "sha256": "4ed19cadea12a54f40be20695e2107b140c714dfe0ae8ff746def8594c0c2042"
+    },
+    {
+      "path": "src/verified_v5_cores/eacsl_ext_core_rocq.mli",
+      "source": "eacsl-ext-verified/rocq/extracted/eacsl_ext_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "v5",
+      "stage": "eacsl-ext-verified",
+      "core": "EacslExt_core",
+      "sha256": "61e21aea3bedb6326e8fe25970d9c26dfb14016d0da2be434fd99687e091a31b"
+    },
+    {
+      "path": "src/verified_v5_cores/specialized_plugins_core_rocq.ml",
+      "source": "specialized-plugins-verified/rocq/extracted/specialized_plugins_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "v5",
+      "stage": "specialized-plugins-verified",
+      "core": "SpecializedPlugins_core",
+      "sha256": "f37d2be388d4128a2acec22fadac67ebfc364da87361508a9e59867153dd8a4f"
+    },
+    {
+      "path": "src/verified_v5_cores/specialized_plugins_core_rocq.mli",
+      "source": "specialized-plugins-verified/rocq/extracted/specialized_plugins_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "v5",
+      "stage": "specialized-plugins-verified",
+      "core": "SpecializedPlugins_core",
+      "sha256": "a7f4a7b176df610abf9f57770ce0eb7e47c7ef7a03630f5f8791c5c3570bb260"
+    },
+    {
+      "path": "src/verified_v5_cores/zarith_shim.ml",
+      "source": "eacsl-verified/rocq/zarith_shim.ml",
+      "kind": "audited_shim",
+      "layer": "v5",
       "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
     }
   ]

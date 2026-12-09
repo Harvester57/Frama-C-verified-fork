@@ -61,7 +61,35 @@ struct
       ("s2" , CPtr,Strip) ;
       ("len", Data (size_t ()) ,Id)
     ]
-  let well_typed = Mem_utils.mem2s_typing
+  let rec to_sp_ctype t =
+    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+    match (Ast_types.C.unroll t).tnode with
+    | TFloat _ -> SP.CTFloat
+    | TInt (IChar | ISChar | IUChar) -> SP.CTChar
+    | TInt IBool -> SP.CTBool
+    | TInt _ | TEnum _ | TPtr _ -> SP.CTInt
+    | TArray (et, _) ->
+      if not (SP.api_inst_memcmp_iff (to_sp_ctype et)) then SP.CTFloat
+      else SP.CTInt
+    | TComp ci ->
+      let sz = try Cil.bytesSizeOf t with Cil.SizeOfError _ -> 0 in
+      if not ci.cstruct then SP.CTUnion (Z.of_int sz)
+      else
+        let fields = Option.value ~default:[] ci.cfields in
+        let has_float = List.exists (fun fi -> not (SP.api_inst_memcmp_iff (to_sp_ctype fi.ftype))) fields in
+        let sum_fields = List.fold_left (fun acc fi -> acc + (try Cil.bytesSizeOf fi.ftype with Cil.SizeOfError _ -> 0)) 0 fields in
+        let has_pad = has_float || sum_fields <> sz in
+        SP.CTStruct (Z.of_int sz, has_pad, Cil.has_flexible_array_member t)
+    | TFun _ -> SP.CTFun
+    | TVoid -> SP.CTVoid
+    | _ -> SP.CTVoid
+
+  let well_typed ret args =
+    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+    Mem_utils.mem2s_typing ret args &&
+    match args with
+    | s1 :: _ -> SP.api_inst_memcmp_iff (to_sp_ctype s1)
+    | [] -> false
 end
 module Memcmp_base = Mem_utils.Make(Function)
 

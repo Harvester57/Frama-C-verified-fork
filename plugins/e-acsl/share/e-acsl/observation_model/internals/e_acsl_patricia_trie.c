@@ -425,9 +425,10 @@ pt_leaf_t pt_lookup(const pt_struct_t *pt, void *ptr) {
   DASSERT(ptr != NULL);
 
   E_ACSL_RLOCK(pt->lock);
-  DASSERT(pt->root != NULL);
 
-  pt_leaf_t res;
+  pt_leaf_t res = NULL;
+  if (pt->root == NULL)
+    goto end;
   pt_node_t *tmp = pt->root;
 
   /*@ loop assigns tmp;
@@ -456,6 +457,8 @@ pt_leaf_t pt_lookup(const pt_struct_t *pt, void *ptr) {
 
   if (pt->get_ptr_fct(tmp->leaf) != ptr) {
     res = NULL;
+  } else {
+    res = tmp->leaf;
   }
 
 end:

@@ -285,9 +285,6 @@ static char *fetch_format_argno(char *fmt, format_directive *dir,
       argno = argno * 10 + (*ret - '0');
       ret++;
     }
-  } else {
-    /* The only case when zero is found is when it is a flag, just return. */
-    return ret;
   }
 
   /* If '$' is found then it was an argument number, save its index */

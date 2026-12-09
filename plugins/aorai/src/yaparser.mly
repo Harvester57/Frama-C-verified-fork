@@ -352,8 +352,8 @@ logic_relation
   ;
 
 arith_relation
-  : arith_relation_mul PLUS arith_relation { PBinop(Badd,$1,$3) }
-  | arith_relation_mul MINUS arith_relation { PBinop(Bsub,$1,$3) }
+  : arith_relation PLUS arith_relation_mul { PBinop(Badd,$1,$3) }
+  | arith_relation MINUS arith_relation_mul { PBinop(Bsub,$1,$3) }
   | arith_relation_mul { $1 }
   ;
 

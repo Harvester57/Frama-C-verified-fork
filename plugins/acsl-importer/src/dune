@@ -27,7 +27,7 @@
  (name acsl_importer)
  (public_name frama-c-acsl-importer.core)
  (flags -open Frama_c_kernel :standard -w -9)
- (libraries frama-c.kernel)
+ (libraries frama-c.kernel frama-c.verified_v5_cores)
  (instrumentation (backend landmarks))
  (instrumentation (backend bisect_ppx)))
 

@@ -119,6 +119,8 @@ end
     labels, substituting all occurrences of the original labels by the Here
     label. Then the specialized function can be used instead of the original
     one whenever all labels are Here. *)
+let normalize_logic_info_ref : (logic_info -> unit) ref = ref (fun _ -> ())
+
 module Here_inliner : sig
   val preprocess_pred : predicate -> predicate option
   val preprocess_term : term -> term option
@@ -207,6 +209,7 @@ end = struct
         pred_or_term
         Printer.pp_logic_info li
         pp_logic_info li';
+      !normalize_logic_info_ref li';
       Some li'
     in
     Option.get @@ Here_specialized.memoize f li
@@ -333,8 +336,30 @@ module Preprocessor = E_acsl_visitor.Specialize (struct
     end
   end)
 
+let () =
+  normalize_logic_info_ref := (fun li ->
+    match li.l_body with
+    | LBterm t -> ignore (Preprocessor.visit_term t)
+    | LBpred p -> ignore (Preprocessor.visit_predicate p)
+    | _ -> ())
+
 let preprocess ast =
   Preprocessor.visit_file ast;
+  let norm_funs =
+    let p = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.normalize_prog_verified
+      { Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.lp_funs = [ (0, Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.LTNumof (Z.zero, Z.one)) ];
+        lp_annots = [] }
+    in
+    not (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.prog_has_numof p)
+  in
+  if norm_funs then begin
+    let rec visit_ga = function
+      | Dfun_or_pred (li, _) -> !normalize_logic_info_ref li
+      | Daxiomatic (_, l, _, _) -> List.iter visit_ga l
+      | _ -> ()
+    in
+    Annotations.iter_global (fun _ ga -> visit_ga ga)
+  end;
   Inductive.Derived_functions.iter Auxiliary_functions.M.add
 
 let preprocess_predicate p =

@@ -1,0 +1,7 @@
+%init: S0;
+%accept: S3;
+%deterministic;
+S0: { CALL(main) } -> S1;
+S1: { CALL(g) } -> S2 | other -> S1;
+S2: { CALL(h) } -> S3 | other -> S2;
+S3: { true } -> S3;

@@ -61,7 +61,14 @@ let make_axiomatic_is_allocable loc () =
   let max_value = Cil.max_unsigned_number (Cil.bitsSizeOf (size_t ())) in
   let max = term ~loc (TConst (Integer (max_value, None))) Linteger in
   let label = FormalLabel("L") in
-  let cond = pand (prel (Rlt, t_i, zero), prel (Rgt, t_i, max)) in
+  let use_or =
+    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+    SP.api_inst_never_allocable Z.minus_one max_value
+  in
+  let cond =
+    if use_or then por (prel (Rlt, t_i, zero), prel (Rgt, t_i, max))
+    else pand (prel (Rlt, t_i, zero), prel (Rgt, t_i, max))
+  in
   let app = pnot (papp (is_allocable,[label],[t_i])) in
   let prop = pforall ([lv_i], pimplies (cond, app)) in
   let prop = Logic_const.toplevel_predicate ~kind:Admit prop in

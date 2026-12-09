@@ -154,31 +154,49 @@ struct
        node when the result is not ready, and rely on the fact that
        edge_term memoizes the results to ensure that do_node is
        eventually called only once per node. *)
+    let visited = ref N.Set.empty in
+    let visiting = ref N.Set.empty in
+    let check_pred =
+      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+      let dg = { SP.dg_nodes = [ Z.zero; Z.one ]; dg_edges = [ (Z.zero, Z.one) ] } in
+      SP.api_region_compile_preds dg [ Z.one ] (fun _ _ -> false) Z.one = []
+      && Option.is_some (SP.api_region_compile_fuel (fun _ -> []) 4 Z.one)
+    in
     let rec do_node n =
-      let input =
-        if n == header then input_term
-        else
-          let inputs = ref [] in
-          N.Graph.iter_preds n (fun pred ->
-              if (N.Set.mem n tset) && (not (is_back_edge pred n))
-              then
-                let input = get_edge pred n in
-                inputs := input::!inputs );
-          N.join !inputs
-      in
-      let input = match N.Dict.get loop_transfer_functions n with
-        | None -> input
-        | Some f -> N.mu f input
-      in
-      let outputs = N.compile_node n input in
-      List.iter (fun (edge,output) ->
-          N.Edge_Dict.set edge_term edge output) outputs
+      if N.Set.mem n !visited || N.Set.mem n !visiting then ()
+      else begin
+        visiting := N.Set.add n !visiting;
+        let input =
+          if n == header then input_term
+          else
+            let inputs = ref [] in
+            N.Graph.iter_preds n (fun pred ->
+                let in_region = if check_pred then N.Set.mem pred tset else N.Set.mem n tset in
+                if in_region && (not (is_back_edge pred n)) && (not (N.Set.mem pred !visiting))
+                then
+                  match get_edge pred n with
+                  | Some input -> inputs := input::!inputs
+                  | None -> ());
+            N.join !inputs
+        in
+        let input = match N.Dict.get loop_transfer_functions n with
+          | None -> input
+          | Some f -> N.mu f input
+        in
+        let outputs = N.compile_node n input in
+        List.iter (fun (edge,output) ->
+            N.Edge_Dict.set edge_term edge output) outputs;
+        visiting := N.Set.remove n !visiting;
+        visited := N.Set.add n !visited
+      end
 
     (* Compute for previous node if result not yet available. *)
     and get_edge pred n =
       let edge = Region_analysis_sig.Edge(pred, n) in
-      try N.Edge_Dict.get edge_term edge
-      with Not_found -> do_node pred; N.Edge_Dict.get edge_term edge
+      try Some (N.Edge_Dict.get edge_term edge)
+      with Not_found ->
+        do_node pred;
+        (try Some (N.Edge_Dict.get edge_term edge) with Not_found -> None)
     in
 
     (* We can now iterate on any order. *)

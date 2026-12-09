@@ -115,6 +115,14 @@ void eacsl_full_init(void *ptr) {
   E_ACSL_RWUNLOCK(__e_acsl_segment_model_global_lock);
 }
 
+void eacsl_copy_initialization(void *dest, const void *src, size_t n) {
+  if (n == 0)
+    return;
+  E_ACSL_WLOCK(__e_acsl_segment_model_global_lock);
+  unsafe_copy_initialization(dest, src, n);
+  E_ACSL_RWUNLOCK(__e_acsl_segment_model_global_lock);
+}
+
 void eacsl_mark_readonly(void *ptr) {
   E_ACSL_WLOCK(__e_acsl_segment_model_global_lock);
   mark_readonly_region((uintptr_t)ptr, _block_length(ptr));
@@ -126,8 +134,9 @@ void eacsl_mark_readonly(void *ptr) {
 /* ********************** */
 
 int eacsl_freeable(void *ptr) {
-  if (get_safe_location((uintptr_t)ptr, 1) != NULL)
-    return 1;
+  memory_location *safeloc = get_safe_location((uintptr_t)ptr, 1);
+  if (safeloc != NULL)
+    return safeloc->freeable;
 
   E_ACSL_RLOCK(__e_acsl_segment_model_global_lock);
   int result = unsafe_freeable(ptr);
@@ -220,6 +229,9 @@ size_t eacsl_offset(void *ptr) {
 }
 
 int eacsl_initialized(void *ptr, size_t size) {
+  if (size == 0)
+    return 1;
+
   uintptr_t addr = (uintptr_t)ptr;
 
   if (get_safe_location(addr, size) != NULL)

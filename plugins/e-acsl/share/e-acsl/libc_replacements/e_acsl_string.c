@@ -25,7 +25,7 @@ long valid_nstring(char *s, long n, int wrtbl) {
     long size = eacsl_block_length(s) - eacsl_offset(s);
     long i;
     for (i = 0; i < size; i++) {
-      if (s[i] == '\0' || n == i)
+      if ((n >= 0 && i == n) || s[i] == '\0')
         return i;
     }
     if (n == size)
@@ -136,6 +136,12 @@ size_t eacsl_builtin_strlen(const char *s) {
   return validate_allocated_string((char *)s, -1, "strlen", "input ");
 }
 
+size_t eacsl_builtin_strnlen(const char *s, size_t maxlen) {
+  if (maxlen == 0)
+    return 0;
+  return validate_allocated_string((char *)s, (long)maxlen, "strnlen", "input ");
+}
+
 char *eacsl_builtin_strcpy(char *dest, const char *src) {
   // `src` string should be a valid NUL-terminated C string
   size_t size =
@@ -223,7 +229,7 @@ void *eacsl_builtin_memcpy(void *dest, const void *src, size_t n) {
   validate_writeable_space((void *)dest, n, "memcpy", "destination space ");
   validate_overlapping_spaces((uintptr_t)src, n, (uintptr_t)dest, n, "memcpy");
   void *res = memcpy(dest, src, n);
-  eacsl_initialize(dest, n);
+  eacsl_copy_initialization(dest, src, n);
   return res;
 }
 
@@ -237,7 +243,6 @@ void *eacsl_builtin_memset(void *s, int c, size_t n) {
 int eacsl_builtin_memcmp(const void *s1, const void *s2, size_t n) {
   validate_allocated_space((void *)s1, n, "memcmp", "space 1 ");
   validate_allocated_space((void *)s2, n, "memcmp", "space 2 ");
-  validate_overlapping_spaces((uintptr_t)s1, n, (uintptr_t)s2, n, "memcpy");
   return memcmp(s1, s2, n);
 }
 
@@ -245,7 +250,7 @@ void *eacsl_builtin_memmove(void *dest, const void *src, size_t n) {
   validate_allocated_space((void *)src, n, "memcmp", "source space ");
   validate_writeable_space((void *)dest, n, "memcmp", "destination space ");
   void *res = memmove(dest, src, n);
-  eacsl_initialize(dest, n);
+  eacsl_copy_initialization(dest, src, n);
   return res;
 }
 

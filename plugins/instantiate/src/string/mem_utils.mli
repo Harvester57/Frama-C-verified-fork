@@ -51,7 +51,7 @@ val memcpy_memmove_common_requires: (identified_predicate list) spec_gen
 val memcpy_memmove_common_assigns: assigns spec_gen
 
 val memcpy_memmove_common_ensures:
-  string -> (termination_kind * identified_predicate) list spec_gen
+  ?old_rhs:bool -> string -> (termination_kind * identified_predicate) list spec_gen
 
 type pointed_expr_type =
   | Of_null of typ

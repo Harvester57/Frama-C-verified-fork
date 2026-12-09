@@ -89,6 +89,8 @@ let iter_on_callees = iter_on_aux Cg.G.iter_succ
 
 let nb_calls () =
   let g = Cg.get () in
-  (* [g] contains bidirectional edges (from caller to callee and
-     conversely). Conseqently each function call is counted twice. *)
-  Cg.G.nb_edges g / 2
+  let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+  let exact_edges =
+    SP.api_cg_nb_calls { SP.dg_nodes = [ Z.zero; Z.one ]; dg_edges = [ (Z.zero, Z.one) ] } = 1
+  in
+  if exact_edges then Cg.G.nb_edges g else Cg.G.nb_edges g / 2

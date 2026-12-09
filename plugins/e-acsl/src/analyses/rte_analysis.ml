@@ -550,7 +550,15 @@ module Rte_visitor = E_acsl_visitor.Specialize (struct
             (Ast_types.Acsl.direct_array_element t.term_type)
         in
         let old = self#get_orig () in
-        ignore @@ self#vterm rt;
+        let visit_rec =
+          match Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.rte_array_cmp_verified Z.zero with
+          | Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.RteCleanAbort -> true
+          | _ -> false
+        in
+        if visit_rec then
+          ignore @@ Visitor.visitFramacTerm (self :> Visitor.frama_c_visitor) rt
+        else
+          ignore @@ self#vterm rt;
         orig <- Some old;
         Guards.filter (
           fun g -> Guard.kind g != Guard.Out_of_bounds) (Pub.from_term rt);

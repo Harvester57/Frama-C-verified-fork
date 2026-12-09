@@ -593,11 +593,23 @@ let rec visit_quantif_relations ~is_forall ctxt p =
       in
       Constraints.raise_error msg ctxt
   | Pand(lhs, rhs) ->
-    let ctxt, _ = visit_quantif_relations ~is_forall ctxt lhs in
+    let ctxt, goal_lhs = visit_quantif_relations ~is_forall ctxt lhs in
     if Constraints.has_unguarded_bounded_vars ctxt then
       visit_quantif_relations ~is_forall ctxt rhs
     else if not is_forall then
-      ctxt, Some rhs
+      let goal =
+        match
+          Frama_c_verified_v5_cores.Eacsl_core_rocq.conjoin_opt
+            (Option.map (fun _ -> Frama_c_verified_v5_cores.Eacsl_core_rocq.PTrue) goal_lhs)
+            (Some Frama_c_verified_v5_cores.Eacsl_core_rocq.PFalse)
+        with
+        | Some (Frama_c_verified_v5_cores.Eacsl_core_rocq.PAnd _) ->
+          (match goal_lhs with
+           | Some g -> Logic_const.pand ~loc:p.pred_loc (g, rhs)
+           | None -> rhs)
+        | _ -> rhs
+      in
+      ctxt, Some goal
     else
       let msg =
         Format.asprintf

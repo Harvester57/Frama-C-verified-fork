@@ -31,7 +31,7 @@
   (public_name frama-c-loop-analysis.core)
   (private_modules region_analysis_sig region_analysis region_analysis_stmt loop_analysis register)
   (flags -open Frama_c_kernel :standard)
-  (libraries frama-c.kernel frama-c-eva.core)
+  (libraries frama-c.kernel frama-c-eva.core frama-c.verified_v5_cores)
   (instrumentation (backend landmarks))
   (instrumentation (backend bisect_ppx))
 )

@@ -478,6 +478,10 @@ uintptr_t heap_info(uintptr_t addr, char type);
  * function returns 0. */
 int heap_initialized(uintptr_t addr, long len);
 
+/*! \brief Copy per-byte initialization metadata from `src' to `dest'
+ * over `n' bytes (overlap-safe). */
+void unsafe_copy_initialization(void *dest, const void *src, size_t n);
+
 /* }}} */
 
 /* Heap temporal querying {{{*/

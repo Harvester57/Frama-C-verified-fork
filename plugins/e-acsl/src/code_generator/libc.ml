@@ -115,6 +115,16 @@ let strlen ~loc ~name env kf e =
     "builtin_strlen"
     [ e ]
 
+let strnlen ~loc ~name env kf e size_e =
+  rtl_call_to_new_var
+    ~loc
+    ~name
+    env
+    kf
+    (Machine.sizeof_type ())
+    "builtin_strnlen"
+    [ e; size_e ]
+
 (** [wrong_number_of_arguments name] aborts the execution of E-ACSL with a
     message about the number of arguments for [name]. *)
 let wrong_number_of_arguments name =
@@ -281,23 +291,35 @@ let term_to_sizet_exp ~loc ~name ?(check_lower_bound=true) kf env t =
 
 (** Code generation of [update_memory_model] for [strcat] and [strncat]. *)
 let process_strcat ~loc ?result env kf ?size_e dest_e src_e =
-  let src_size_vi, src_size_e, src_size_stmt, env =
-    strlen ~loc ~name:"strcat_src_size" env kf src_e
+  let use_bounded_strnlen =
+    Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.libc_strncat_src_ok_verified
+      [ Z.of_int 97; Z.of_int 98; Z.of_int 99 ] 3
   in
-  let pre_stmts = [ src_size_stmt ] in
-  let pre_stmts =
+  let src_size_vi, pre_stmts, env =
     match size_e with
+    | Some size_e when use_bounded_strnlen ->
+      let vi, _, stmt, env =
+        strnlen ~loc ~name:"strcat_src_size" env kf src_e size_e
+      in
+      vi, [ stmt ], env
     | Some size_e ->
+      let vi, src_size_e, stmt, env =
+        strlen ~loc ~name:"strcat_src_size" env kf src_e
+      in
       let src_size_if_stmt =
         Smart_stmt.if_stmt
           ~loc
           ~cond:(Misc.make_binop ~loc Lt size_e src_size_e)
           (Cil.mkBlock [
-              Smart_stmt.assigns ~loc ~result:(Cil.var src_size_vi) size_e
+              Smart_stmt.assigns ~loc ~result:(Cil.var vi) size_e
             ])
       in
-      src_size_if_stmt :: pre_stmts
-    | None -> pre_stmts
+      vi, [ src_size_if_stmt; stmt ], env
+    | None ->
+      let vi, _, stmt, env =
+        strlen ~loc ~name:"strcat_src_size" env kf src_e
+      in
+      vi, [ stmt ], env
   in
   let dest_size_vi, _, dest_size_stmt, env =
     strlen ~loc ~name:"strcat_dest_size" env kf dest_e
@@ -340,10 +362,21 @@ let update_memory_model ~loc ?result env kf caller args =
   let name = get_caller_name caller in
   let post = true in
   match name, args with
-  | "memset", [ dest_e; _; size_e ] | "memcpy", [ dest_e; _; size_e ]
-  | "memmove", [ dest_e; _; size_e ] ->
+  | "memset", [ dest_e; _; size_e ] ->
     let initialize = Smart_stmt.rtl_call ~loc "initialize" [dest_e; size_e] in
     let env = Env.add_stmt ~post env initialize in
+    result, env
+  | ("memcpy" | "memmove"), [ dest_e; src_e; size_e ] ->
+    let preserve_src_init =
+      Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.libc_memcpy_init_verified [ true; false ] 2 = [ true; false ]
+    in
+    let init_stmt =
+      if preserve_src_init then
+        Smart_stmt.rtl_call ~loc "copy_initialization" [dest_e; src_e; size_e]
+      else
+        Smart_stmt.rtl_call ~loc "initialize" [dest_e; size_e]
+    in
+    let env = Env.add_stmt ~post env init_stmt in
     result, env
   | "memset", _ | "memcpy", _ | "memmove", _ -> wrong_number_of_arguments name
 

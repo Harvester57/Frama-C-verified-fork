@@ -449,12 +449,20 @@ end = struct
                [bound_vars], then once the [lscope] is entirely built, the terms
                of the bounds and the predicate of the goal are analyzed. *)
             let env =
-              List.fold_right
-                (fun (t1, lv, t2) env ->
-                   let lvs = Lvs_quantif (t1, Rle, lv, Rlt, t2) in
-                   { env with Env.lscope = Lscope.add lvs env.Env.lscope })
-                bound_vars
-                env
+              if Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_at_multivar_ok (Z.of_int 2) (Z.of_int 3) then
+                List.fold_left
+                  (fun env (t1, lv, t2) ->
+                     let lvs = Lvs_quantif (t1, Rle, lv, Rlt, t2) in
+                     { env with Env.lscope = Lscope.add lvs env.Env.lscope })
+                  env
+                  bound_vars
+              else
+                List.fold_right
+                  (fun (t1, lv, t2) env ->
+                     let lvs = Lvs_quantif (t1, Rle, lv, Rlt, t2) in
+                     { env with Env.lscope = Lscope.add lvs env.Env.lscope })
+                  bound_vars
+                  env
             in
             let do_it ?error env (t1, _, t2) =
               let error = do_term ?error env t1 in

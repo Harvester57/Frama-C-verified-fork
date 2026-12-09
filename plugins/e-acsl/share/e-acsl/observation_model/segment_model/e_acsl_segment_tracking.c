@@ -266,8 +266,7 @@ void shadow_alloca(void *ptr, size_t size) {
 #endif
 
   unsigned char *prim_shadow = (unsigned char *)PRIMARY_SHADOW(ptr);
-  uint64_t *prim_shadow_alt = (uint64_t *)PRIMARY_SHADOW(ptr);
-  unsigned int *sec_shadow = (unsigned int *)SECONDARY_SHADOW(ptr);
+  unsigned char *sec_shadow = (unsigned char *)SECONDARY_SHADOW(ptr);
 
   /* Make sure shadows are nullified */
   DVALIDATE_NULLIFIED(prim_shadow, size);
@@ -279,16 +278,17 @@ void shadow_alloca(void *ptr, size_t size) {
   if (!size)
     setbit(READONLY_BIT, prim_shadow[0]);
 
-  unsigned int i, j = 0, k = 0;
+  unsigned int i;
   if (IS_LONG_BLOCK(size)) { /* Long blocks */
-    unsigned int i, j = 0, k = 0;
+    unsigned int sz_u32 = (unsigned int)size;
+    uint64_t long_mask = LONG_BLOCK_MASK;
     int boundary = LONG_BLOCK_BOUNDARY(size);
-    for (i = 0; i < boundary; i += LONG_BLOCK) {
-      /* Set-up a secondary shadow segment */
-      sec_shadow[j++] = size;
-      sec_shadow[j++] = i;
+    for (i = 0; i < (unsigned int)boundary; i += LONG_BLOCK) {
+      /* Set-up a secondary shadow segment (memcpy avoids misaligned UB) */
+      memcpy(sec_shadow + i, &sz_u32, sizeof(sz_u32));
+      memcpy(sec_shadow + i + sizeof(sz_u32), &i, sizeof(i));
       /* Set primary shadow offsets */
-      prim_shadow_alt[k++] = LONG_BLOCK_MASK;
+      memcpy(prim_shadow + i, &long_mask, sizeof(long_mask));
     }
 
     /* Write out the remainder */
@@ -309,8 +309,8 @@ void shadow_alloca(void *ptr, size_t size) {
    * are never deallocated, an origin time stamp of any global block is given
    * via `GLOBAL_TEMPORAL_TIMESTAMP` */
   if (!IS_ON_GLOBAL(ptr)) {
-    uint32_t *temporal_shadow = (uint32_t *)TEMPORAL_PRIMARY_STATIC_SHADOW(ptr);
-    *temporal_shadow = NEW_TEMPORAL_TIMESTAMP();
+    uint32_t ts = NEW_TEMPORAL_TIMESTAMP();
+    memcpy((void *)TEMPORAL_PRIMARY_STATIC_SHADOW(ptr), &ts, sizeof(ts));
   }
 #endif /*}}} E_ACSL_TEMPORAL*/
 }
@@ -341,10 +341,13 @@ int static_allocated(uintptr_t addr, long size, uintptr_t base_ptr) {
     size_t length, offset;
     if (long_block) {
       offset = code - LONG_BLOCK_INDEX_START;
-      unsigned int *sec_shadow =
-          (unsigned int *)SECONDARY_SHADOW(addr - offset);
-      length = sec_shadow[0];
-      offset = sec_shadow[1] + offset;
+      unsigned char *sec_shadow =
+          (unsigned char *)SECONDARY_SHADOW(addr - offset);
+      unsigned int sec_len = 0, sec_off = 0;
+      memcpy(&sec_len, sec_shadow, sizeof(sec_len));
+      memcpy(&sec_off, sec_shadow + sizeof(sec_len), sizeof(sec_off));
+      length = sec_len;
+      offset = sec_off + offset;
     } else {
       offset = short_offsets[code];
       length = short_lengths[code];
@@ -368,19 +371,12 @@ int static_initialized(uintptr_t addr, long size) {
     return 0;
   DVALIDATE_STATIC_ACCESS(addr, size);
 
-  int result = 1;
-  uint64_t *shadow = (uint64_t *)PRIMARY_SHADOW(addr);
-  while (size > 0) {
-    int rem = (size >= ULONG_BYTES) ? ULONG_BYTES : size;
-    uint64_t mask = static_init_masks[rem];
-    size -= ULONG_BYTES;
-    /* Note that most of the blocks checked for initialization will be smaller
-    * than 64 bits, therefore in most cases it is more efficient to complete
-    * the loop rather than do a test and return if the result is false */
-    result = result && (((*shadow) & mask) == mask);
-    shadow++;
+  unsigned char *shadow = (unsigned char *)PRIMARY_SHADOW(addr);
+  for (long i = 0; i < size; i++) {
+    if (!(shadow[i] & (1U << INIT_BIT)))
+      return 0;
   }
-  return result;
+  return 1;
 }
 
 uintptr_t static_info(uintptr_t addr, char type) {
@@ -393,15 +389,18 @@ uintptr_t static_info(uintptr_t addr, char type) {
     unsigned int long_block = (code >= LONG_BLOCK_INDEX_START);
     if (long_block) {
       unsigned int offset = code - LONG_BLOCK_INDEX_START;
-      unsigned int *sec_shadow =
-          (unsigned int *)SECONDARY_SHADOW(addr - offset);
+      unsigned char *sec_shadow =
+          (unsigned char *)SECONDARY_SHADOW(addr - offset);
+      unsigned int sec_len = 0, sec_off = 0;
+      memcpy(&sec_len, sec_shadow, sizeof(sec_len));
+      memcpy(&sec_off, sec_shadow + sizeof(sec_len), sizeof(sec_off));
       switch (type) {
       case 'B': /* Base address */
-        return addr - offset - sec_shadow[1];
+        return addr - offset - sec_off;
       case 'O': /* Offset */
-        return sec_shadow[1] + offset;
+        return sec_off + offset;
       case 'L': /* Length */
-        return sec_shadow[0];
+        return sec_len;
       default:
         DVABORT("Unknown static query type\n");
       }
@@ -430,20 +429,24 @@ uint32_t static_temporal_info(uintptr_t addr, int origin) {
     int allocated = static_allocated_one(addr);
     if (allocated && !IS_ON_GLOBAL(addr)) {
       uintptr_t base = static_info(addr, 'B');
-      return *((uint32_t *)TEMPORAL_PRIMARY_STATIC_SHADOW(base));
+      uint32_t ts = 0;
+      memcpy(&ts, (const void *)TEMPORAL_PRIMARY_STATIC_SHADOW(base), sizeof(ts));
+      return ts;
     } else if (allocated && IS_ON_GLOBAL(addr)) {
       return GLOBAL_TEMPORAL_TIMESTAMP;
     } else {
       return INVALID_TEMPORAL_TIMESTAMP;
     }
   } else {
-    return *((uint32_t *)TEMPORAL_SECONDARY_STATIC_SHADOW(addr));
+    uint32_t ts = 0;
+    memcpy(&ts, (const void *)TEMPORAL_SECONDARY_STATIC_SHADOW(addr), sizeof(ts));
+    return ts;
   }
 }
 
 void static_store_temporal_referent(uintptr_t addr, uint32_t ref) {
   DVALIDATE_STATIC_ACCESS(addr, PTR_SZ);
-  *((uint32_t *)TEMPORAL_SECONDARY_STATIC_SHADOW(addr)) = ref;
+  memcpy((void *)TEMPORAL_SECONDARY_STATIC_SHADOW(addr), &ref, sizeof(ref));
 }
 #endif /*}}} E_ACSL_TEMPORAL*/
 /* }}} */
@@ -478,13 +481,9 @@ void initialize_static_region(uintptr_t addr, long size) {
    * That is, `*shadow |= static_init_masks[1]` will set only the least
    * significant bit in *shadow. */
 
-  uint64_t *shadow = (uint64_t *)PRIMARY_SHADOW(addr);
-  while (size > 0) {
-    int rem = (size >= ULONG_BYTES) ? ULONG_BYTES : size;
-    size -= ULONG_BYTES;
-    *shadow |= static_init_masks[rem];
-    shadow++;
-  }
+  unsigned char *shadow = (unsigned char *)PRIMARY_SHADOW(addr);
+  for (long i = 0; i < size; i++)
+    shadow[i] |= (unsigned char)(1U << INIT_BIT);
 }
 /* }}} */
 
@@ -499,14 +498,10 @@ void mark_readonly_region(uintptr_t addr, long size) {
            "starting at %a with block length %lu at base address %a\n",
            size, addr, _block_length(addr), _base_addr(addr));
 
-  /* See comments in ::initialize_static_region for details */
-  uint64_t *shadow = (uint64_t *)PRIMARY_GLOBAL_SHADOW(addr);
-  while (size > 0) {
-    int rem = (size >= ULONG_BYTES) ? ULONG_BYTES : size;
-    size -= ULONG_BYTES;
-    *shadow |= static_readonly_masks[rem];
-    shadow++;
-  }
+  /* Bytewise update avoids misaligned uint64_t* dereferences under UBSan */
+  unsigned char *shadow = (unsigned char *)PRIMARY_GLOBAL_SHADOW(addr);
+  for (long i = 0; i < size; i++)
+    shadow[i] |= (unsigned char)(1U << READONLY_BIT);
 }
 /* }}} */
 
@@ -885,7 +880,7 @@ int unsafe_freeable(void *ptr) { /* + */
 
   memory_location *safeloc = get_safe_location(addr, 1);
   if (safeloc != NULL)
-    safeloc->freeable;
+    return safeloc->freeable;
 
   /* Address is not on the program's heap, so cannot be freed */
   if (!IS_ON_HEAP(addr))
@@ -946,6 +941,7 @@ int heap_initialized(uintptr_t addr, long len) {
 
     if ((*shadow & mask) != mask)
       return 0;
+    shadow++;
   }
   if (len > 0)
     return checkbits(len, shadow);
@@ -964,14 +960,15 @@ uint32_t heap_temporal_info(uintptr_t addr, int origin) {
     uintptr_t *base_shadow = (uintptr_t *)HEAP_SHADOW(*aligned_shadow);
     return (uint32_t)base_shadow[2];
   } else {
-    return *((uint32_t *)TEMPORAL_HEAP_SHADOW(addr));
+    uint32_t ts = 0;
+    memcpy(&ts, (const void *)TEMPORAL_HEAP_SHADOW(addr), sizeof(ts));
+    return ts;
   }
 }
 
 void heap_store_temporal_referent(uintptr_t addr, uint32_t ref) {
   DVALIDATE_HEAP_ACCESS(addr, PTR_SZ);
-  uint32_t *temporal_shadow = (uint32_t *)TEMPORAL_HEAP_SHADOW(addr);
-  *temporal_shadow = ref;
+  memcpy((void *)TEMPORAL_HEAP_SHADOW(addr), &ref, sizeof(ref));
 }
 #endif /*}}} E_ACSL_TEMPORAL*/
 
@@ -1016,6 +1013,63 @@ void initialize_heap_region(uintptr_t addr, long len) {
 void unsafe_initialize(void *ptr, size_t n) {
   TRY_SEGMENT((uintptr_t)ptr, initialize_heap_region((uintptr_t)ptr, n),
               initialize_static_region((uintptr_t)ptr, n))
+}
+
+static int unsafe_byte_initialized(uintptr_t addr) {
+  memory_location *safeloc = get_safe_location(addr, 1);
+  if (safeloc != NULL)
+    return safeloc->initialized;
+  if (IS_ON_HEAP(addr)) {
+    if (!heap_allocated(addr, 1, addr))
+      return 0;
+    unsigned char *s = (unsigned char *)HEAP_INIT_SHADOW(addr);
+    unsigned bit = (unsigned)((addr - HEAP_START) % 8);
+    return ((*s) >> bit) & 1;
+  }
+  if (IS_ON_STATIC(addr)) {
+    if (!static_allocated(addr, 1, addr))
+      return 0;
+    unsigned char *s = (unsigned char *)PRIMARY_SHADOW(addr);
+    return (s[0] >> INIT_BIT) & 1;
+  }
+  return 0;
+}
+
+static void unsafe_set_byte_initialized(uintptr_t addr, int val) {
+  if (IS_ON_HEAP(addr)) {
+    if (!heap_allocated(addr, 1, addr))
+      return;
+    unsigned char *s = (unsigned char *)HEAP_INIT_SHADOW(addr);
+    unsigned bit = (unsigned)((addr - HEAP_START) % 8);
+    if (val)
+      *s |= (unsigned char)(1U << bit);
+    else
+      *s &= (unsigned char)~(1U << bit);
+  } else if (IS_ON_STATIC(addr)) {
+    if (!static_allocated(addr, 1, addr))
+      return;
+    unsigned char *s = (unsigned char *)PRIMARY_SHADOW(addr);
+    if (val)
+      s[0] |= (unsigned char)(1U << INIT_BIT);
+    else
+      s[0] &= (unsigned char)~(1U << INIT_BIT);
+  }
+}
+
+void unsafe_copy_initialization(void *dest, const void *src, size_t n) {
+  uintptr_t d = (uintptr_t)dest;
+  uintptr_t s = (uintptr_t)src;
+  if (d > s && d < s + n) {
+    for (size_t i = n; i-- > 0;) {
+      int init = unsafe_byte_initialized(s + i);
+      unsafe_set_byte_initialized(d + i, init);
+    }
+  } else {
+    for (size_t i = 0; i < n; i++) {
+      int init = unsafe_byte_initialized(s + i);
+      unsafe_set_byte_initialized(d + i, init);
+    }
+  }
 }
 /* }}} */
 

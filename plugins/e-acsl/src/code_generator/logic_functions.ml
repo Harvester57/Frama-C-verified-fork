@@ -285,17 +285,19 @@ module Gen_functions : sig
 
   val clear : unit -> unit
 
+  type sig_key = typ list * Analyses_types.ival list
+
   val fold_sorted :
-    (typ list -> fgen -> 'a -> 'a) -> 'a -> 'a
+    (sig_key -> fgen -> 'a -> 'a) -> 'a -> 'a
 
   val memo :
     (logic_info ->
      varinfo * kernel_function * (unit -> unit)) ->
-    typ list ->
+    sig_key ->
     logic_info ->
     varinfo * (unit -> unit)
 
-  val replace : logic_info -> typ list -> fgen -> unit
+  val replace : logic_info -> sig_key -> fgen -> unit
 
   val kernel_functions_of_logic_info : logic_info -> varinfo list
 
@@ -303,8 +305,13 @@ end = struct
 
   module Memo_tbl = Logic_info.Hashtbl
 
-  module Params_and_ret_ty = Datatype.List_with_collections (Typ)
+  module Params_and_ret_ty =
+    Datatype.Pair_with_collections
+      (Datatype.List_with_collections (Typ))
+      (Datatype.List_with_collections (Analyses_datatype.Ival_datatype))
   module Signatures = Params_and_ret_ty.Hashtbl
+
+  type sig_key = Params_and_ret_ty.t
 
   type fgen = (kernel_function, exn) result
 
@@ -421,12 +428,29 @@ let ret_ty_of_tapp ~env = function
    generated functions. *)
 let function_to_exp ~loc ?tapp fname env kf li params_ty ret_ty params_ival args
   =
-  let params_and_ret_ty = ret_ty :: List.map snd params_ty in
+  let include_ivals =
+    let t_narrow =
+      Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.select_body_ty
+        (Z.of_string "2147483648") (Z.of_string "2147483648") (Z.of_int 10)
+    in
+    let t_wide =
+      Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.logic_fn_body_ty_verified
+        Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyU32
+        (Z.of_string "2147483648") (Z.of_string "2147483648")
+        Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyU32
+        Z.zero (Z.of_string "4294967295") (Z.of_int 10)
+    in
+    not (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.c_arith_ty_eqb t_narrow t_wide)
+  in
+  let sig_key =
+    ret_ty :: List.map snd params_ty,
+    (if include_ivals then params_ival else [])
+  in
   (* memoize the function's varinfo *)
   let fvi, gen_body =
     Gen_functions.memo
       (generate_kf fname ~loc env params_ty ret_ty params_ival)
-      params_and_ret_ty
+      sig_key
       li
   in
   (* the generation of the function body must be performed after memoizing the
@@ -588,7 +612,7 @@ let app_to_exp ~adata ~loc ?tapp kf env ?eargs li targs =
           gen_fname env kf li params_ty ret_ty params_ival args
       with exn ->
         (* Those accesses always succeed *)
-        Gen_functions.replace li (ret_ty :: List.map snd params_ty) (Error exn);
+        Gen_functions.replace li (ret_ty :: List.map snd params_ty, params_ival) (Error exn);
         raise exn
     in
     e, adata, env

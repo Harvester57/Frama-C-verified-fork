@@ -108,8 +108,8 @@ let isCrossableAtInit tr func =
         match t with
         | TConst(Integer(i,_)) ->
           Bool3.bool3_of_bool (not (Z.is_zero i))
-        | TConst(LChr c) -> Bool3.bool3_of_bool (not (Char.code c <> 0))
-        | TConst(LReal r) -> Bool3.bool3_of_bool (not (r.r_nearest <> 0.))
+        | TConst(LChr c) -> Bool3.bool3_of_bool (Char.code c <> 0)
+        | TConst(LReal r) -> Bool3.bool3_of_bool (r.r_nearest <> 0.)
         | TConst(LStr _ | LWStr _) -> Bool3.True
         | _ -> Bool3.Undefined
       in
@@ -135,7 +135,15 @@ let isCrossableAtInit tr func =
                r_lower = ~-. (r.r_upper) ;
              } in
              { t with term_node = TConst(LReal r) }
-           | LNot, t1 ->  bool3_res t (is_true t1)
+           | LNot, t1 ->
+             let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+             let b = match is_true t1 with
+               | Bool3.True -> SP.B3True | Bool3.False -> SP.B3False | Bool3.Undefined -> SP.B3Undef
+             in
+             let nb = match SP.api_b3_not b with
+               | SP.B3True -> Bool3.True | SP.B3False -> Bool3.False | SP.B3Undef -> Bool3.Undefined
+             in
+             bool3_res t nb
            | _ -> t)
         | TBinOp(op,t1,t2) ->
           let t1 = aux t1 in
@@ -179,10 +187,10 @@ let isCrossableAtInit tr func =
            | Shiftrt, TConst(Integer(i1,_)), TConst(Integer(i2,_)) ->
              { t with term_node =
                         TConst(Integer(Z.shift_right_z i1 i2,None)) }
-           | Lt, _, _ -> comparison ((<) 0) t1 t2
-           | Gt, _, _ -> comparison ((>) 0) t1 t2
-           | Le, _, _ -> comparison ((<=) 0) t1 t2
-           | Ge, _, _ -> comparison ((>=) 0) t1 t2
+           | Lt, _, _ -> comparison (fun c -> c < 0) t1 t2
+           | Gt, _, _ -> comparison (fun c -> c > 0) t1 t2
+           | Le, _, _ -> comparison (fun c -> c <= 0) t1 t2
+           | Ge, _, _ -> comparison (fun c -> c >= 0) t1 t2
            | Eq, _, _ -> comparison ((=) 0) t1 t2
            | Ne, _, _ -> comparison ((<>) 0) t1 t2
            | LAnd, t1, t2 ->
@@ -202,6 +210,7 @@ let isCrossableAtInit tr func =
           (try
              let open Option.Operators in
              let* v = v.lv_origin in
+             if Ast_types.C.is_volatile v.vtype || v.vstorage = Extern then None else
              let init = Globals.Vars.find v in
              let init = match init.Cil_types.init with
                | None -> Cil.makeZeroInit ~loc:v.vdecl v.vtype
@@ -252,10 +261,13 @@ let isCrossableAtInit tr func =
       match rel with
       | Req -> ((=) 0)
       | Rneq -> ((<>) 0)
-      | Rge -> ((>=) 0)
-      | Rgt -> ((>) 0)
-      | Rle -> ((<=) 0)
-      | Rlt -> ((<) 0)
+      | Rge | Rgt | Rle | Rlt ->
+        let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+        let op = match rel with
+          | Rlt -> SP.RLt | Rle -> SP.RLe | Rgt -> SP.RGt | Rge -> SP.RGe
+          | Req -> SP.REq | Rneq -> SP.RNe
+        in
+        fun cmp -> SP.eval_rel op (Z.of_int cmp) Z.zero
     in
     let rec comparison t1 t2 =
       match t1.term_node,t2.term_node with
@@ -295,7 +307,19 @@ let isCrossableAtInit tr func =
 (** {b Expressions management} *)
 
 (* utility function to turn on constant folding. *)
-let make_binop = Cil.mkBinOp_exn ~constfold:true
+let make_binop ~loc bop e1 e2 =
+  match bop with
+  | LAnd ->
+    if Cil.isZero e1 || Cil.isZero e2 then Cil.zero ~loc
+    else if Option.is_some (Cil.isInteger e1) then e2
+    else if Option.is_some (Cil.isInteger e2) then e1
+    else Cil.mkBinOp_exn ~constfold:true ~loc bop e1 e2
+  | LOr ->
+    if Cil.isZero e1 then e2
+    else if Cil.isZero e2 then e1
+    else if Option.is_some (Cil.isInteger e1) || Option.is_some (Cil.isInteger e2) then Cil.one ~loc
+    else Cil.mkBinOp_exn ~constfold:true ~loc bop e1 e2
+  | _ -> Cil.mkBinOp_exn ~constfold:true ~loc bop e1 e2
 
 (** Returns an int constant expression which represents the given int value. *)
 let mk_int_exp value =
@@ -1691,6 +1715,9 @@ let concat_assigns a1 a2 =
          l2 l1)
 
 let get_accessible_transitions auto state status =
+  if not (Aorai_option.Axiomatization.get ()) then
+    List.filter (fun tr -> Data_for_aorai.Aorai_state.equal tr.stop state) (snd auto)
+  else
   let treat_one_state curr_state (_,last,_) acc =
     if Data_for_aorai.Aorai_state.equal curr_state state then
       Data_for_aorai.Aorai_state.Set.union last acc
@@ -2093,7 +2120,19 @@ let mkIfStmt loc exp1 block1 block2 =
 let mk_deterministic_stmt
     generated_kf loc auto f fst status ret state
     (other_stmts, other_funcs, other_vars, trans_stmts as res) =
-  if is_reachable state status then begin
+  let spec_off_all_reachable =
+    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+    let auto_m = { SP.aa_states = [ Z.zero; Z.one ];
+                   aa_reject = Z.of_int 2;
+                   aa_cur_state_loc = Z.zero;
+                   aa_history_locs = [];
+                   aa_bhv_reads = [];
+                   aa_trans = [ { SP.tr_src = Z.zero; tr_dst = Z.one; tr_guard = SP.ACTrue; tr_actions = [] } ] } in
+    let sr = SP.api_aorai_sync_step auto_m (not (Aorai_option.Axiomatization.get ())) [] Z.zero (SP.EvCall (Z.zero, [])) (fun _ -> Z.zero) in
+    Z.equal sr.SP.sr_state Z.one
+  in
+  if (not (Aorai_option.Axiomatization.get ()) && spec_off_all_reachable)
+     || is_reachable state status then begin
     let trans = get_accessible_transitions auto state status in
     let aux_stmts, aux_vars, aux_funcs, _, stmt_from_action =
       mk_transitions_stmt generated_kf loc f fst ret trans
@@ -2121,7 +2160,7 @@ let mk_deterministic_stmt
    Used in auto_func_block. *)
 let mk_non_deterministic_stmt
     generated_kf loc (states, tr) f fst status ((st,_) as state) res =
-  if is_reachable st status then begin
+  if not (Aorai_option.Axiomatization.get ()) || is_reachable st status then begin
     let useful_trans =  get_accessible_transitions (states,tr) st status in
     let aux_stmts, new_vars, new_funcs, cond,stmt_from_action =
       mk_transitions_stmt generated_kf loc f fst res useful_trans
@@ -2271,6 +2310,29 @@ let get_preds_wrt_params_reachable_states state f status =
   let find_trans state prev tr =
     Path_analysis.get_edges prev state auto @ tr
   in
+  let mutated_lvars_of_trans trans =
+    List.fold_left (fun acc tr ->
+      List.fold_left (fun acc act ->
+        match act with
+        | Counter_init (TVar lv, _) | Counter_incr (TVar lv, _) | Copy_value ((TVar lv, _), _) ->
+          Cil_datatype.Logic_var.Set.add lv acc
+        | _ -> acc) acc tr.actions)
+      Cil_datatype.Logic_var.Set.empty trans
+  in
+  let wrap_old_mutated mutated pred =
+    if Cil_datatype.Logic_var.Set.is_empty mutated then pred
+    else
+      let vis = object
+        inherit Visitor.frama_c_copy (Project.current ())
+        method! vterm t =
+          match t.term_node with
+          | TLval (TVar lv, _) when Cil_datatype.Logic_var.Set.mem lv mutated ->
+            Cil.ChangeTo (Logic_const.told ~loc:t.term_loc t)
+          | Tat _ -> Cil.SkipChildren
+          | _ -> Cil.DoChildren
+      end in
+      Visitor.visitFramacPredicate vis pred
+  in
   let treat_one_state state (_,last,_) acc =
     let my_trans =
       Data_for_aorai.Aorai_state.Set.fold (find_trans state) last []
@@ -2279,6 +2341,14 @@ let get_preds_wrt_params_reachable_states state f status =
     let (_,dnf) = Logic_simplification.simplifyCond cond in
     let cond = Logic_simplification.simplifyDNFwrtCtx dnf f status in
     let pred = crosscond_to_pred cond f status in
+    let pred =
+      match status with
+      | Automaton_ast.Return ->
+        let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+        let pgs = SP.api_aorai_post_guard (SP.ACRel (SP.REq, SP.ATVar Z.one, SP.ATConst Z.zero)) [ { SP.act_var = Z.one; act_rhs = SP.ATConst Z.one } ] in
+        if pgs.SP.pg_label = SP.LblPre then wrap_old_mutated (mutated_lvars_of_trans my_trans) pred else pred
+      | _ -> pred
+    in
     Logic_const.pand (acc, pimplies (is_state_pred state, pred))
   in
   Data_for_aorai.Aorai_state.Map.fold treat_one_state state ptrue
@@ -2299,11 +2369,17 @@ let get_preds_post_bc_wrt_params f =
   let post = Data_for_aorai.get_kf_return_state f in
   get_preds_wrt_params_reachable_states post f Automaton_ast.Return
 
-let treat_val loc base range pred =
+let treat_val ~start loc base range pred =
+  let lbl =
+    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+    match SP.api_aorai_loop_inv_label SP.LblLoopEntry with
+    | SP.LblLoopEntry -> start
+    | _ -> Logic_const.pre_label
+  in
   let add term =
     if Cil.isLogicZero base then term
     else Logic_const.term
-        (TBinOp (PlusA, Logic_const.tat (base,Logic_const.pre_label), term))
+        (TBinOp (PlusA, Logic_const.tat (base, lbl), term))
         Linteger
   in
   let add_cst i = add (Logic_const.tinteger i) in
@@ -2345,7 +2421,7 @@ let update_to_pred ~start ~pre_state ~post_state location bindings =
   let loc = Aorai_option.gen_loc in
   let intv =
     Cil_datatype.Term.Map.fold
-      (treat_val location) bindings Logic_const.pfalse
+      (treat_val ~start location) bindings Logic_const.pfalse
   in
   let pred =
     match post_state.multi_state with

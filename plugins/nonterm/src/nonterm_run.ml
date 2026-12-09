@@ -37,7 +37,7 @@ module Ignore =
                   list. Calls via function pointers are never ignored. \
                   By default, the following functions are ignored: \
                   abort, exit"
-      let default = Datatype.String.Set.of_list ["abort"; "exit"]
+      let default = Datatype.String.Set.of_list ["abort"; "exit"; "_Exit"]
     end)
 
 module DeadCode =
@@ -216,7 +216,8 @@ let check_unreachable_statements kf ~to_ignore ~dead_code ~warned_kfs =
         let cc_heads = List.map List.hd vis#get in
         Stmt.Hptset.iter (fun h -> warn_dead_code h) (Stmt.Hptset.of_list cc_heads)
       end
-      else if not (Kernel_function.Set.mem kf warned_kfs) then
+      ;
+      if not (Kernel_function.Set.mem kf warned_kfs) then
         check_unreachable_returns kf
     with
     | Kernel_function.No_Statement -> (* should never happen *)
@@ -253,7 +254,19 @@ class stmt_collector = object
 end
 
 (* collects the list of non-terminating instructions *)
+let has_terminates_false kf =
+  if not (Annotations.has_funspec kf) then false else
+  match Annotations.terminates kf with
+  | Some ip ->
+    (match ip.ip_content.tp_statement.pred_content with
+     | Pfalse -> true
+     | _ -> false)
+  | None -> false
+
 let collect_nonterminating_statements fd nonterm_stacks =
+  let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+  let kf_fd = Globals.Functions.get fd.svar in
+  let ret_opt = try Some (Kernel_function.find_return kf_fd) with Kernel_function.No_Statement -> None in
   let vis = new stmt_collector in
   ignore (Visitor.visitFramacFunction (vis :> Visitor.frama_c_visitor) fd);
   let new_nonterm_stmts = ref Stmt.Hptset.empty in
@@ -286,6 +299,33 @@ let collect_nonterminating_statements fd nonterm_stacks =
                 ) out_edges
             in
             if all_out_edges_unreachable then add_stack stmt cs
+          end
+          else begin
+            match stmt.skind with
+            | Goto (target_ref, _) ->
+              let reach = Stmts_graph.reachable_stmts kf_fd !target_ref in
+              let in_cycle = Stmt.equal stmt !target_ref || Stmt.Hptset.mem stmt reach in
+              let reaches_ret = match ret_opt with
+                | Some ret -> Stmt.equal !target_ref ret || Stmt.Hptset.mem ret reach
+                | None -> false
+              in
+              if in_cycle && not reaches_ret then begin
+                let n0 = { SP.ntn_id = Z.zero; ntn_kind = SP.NTGoto; ntn_eva_before = true;
+                           ntn_eva_after_empty = false; ntn_has_ub_alarm = false; ntn_syntactic_dead = false } in
+                let cfg = { SP.nt_nodes = [ n0 ]; nt_edges = [ (Z.zero, Z.zero) ]; nt_entry = Z.zero; nt_ret = Z.one } in
+                if SP.api_nonterm_analyze cfg false <> [] then add_stack stmt cs
+              end
+            | Instr (Call (_, Var vi, _, _))
+            | Instr (Local_init (_, ConsInit (vi, _, _), _)) ->
+              let is_tf =
+                try has_terminates_false (Globals.Functions.get vi)
+                with Not_found -> false
+              in
+              if is_tf then begin
+                if SP.api_nonterm_call_status is_tf false false false false false = SP.NTCNonTerm then
+                  add_stack stmt cs
+              end
+            | _ -> ()
           end
         in
         List.iter process_callstack Eva.Results.(before stmt |> callstacks)

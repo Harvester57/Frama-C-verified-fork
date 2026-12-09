@@ -75,6 +75,32 @@ PTESTS_SUITES = (
     "plugins/scope/tests/scope",
     "tests/spec",
     "tests/syntax",
+    "plugins/e-acsl/tests/acsl-rte",
+    "plugins/e-acsl/tests/arith",
+    "plugins/e-acsl/tests/bts",
+    "plugins/e-acsl/tests/builtin",
+    "plugins/e-acsl/tests/concurrency",
+    "plugins/e-acsl/tests/constructs",
+    "plugins/e-acsl/tests/examples",
+    "plugins/e-acsl/tests/format",
+    "plugins/e-acsl/tests/full-mtracking",
+    "plugins/e-acsl/tests/inductive",
+    "plugins/e-acsl/tests/libc",
+    "plugins/e-acsl/tests/memory",
+    "plugins/e-acsl/tests/special",
+    "plugins/e-acsl/tests/temporal",
+    "plugins/aorai/tests/ya",
+    "plugins/acsl-importer/tests/basic",
+    "plugins/instantiate/tests/api",
+    "plugins/instantiate/tests/options",
+    "plugins/instantiate/tests/plugin",
+    "plugins/instantiate/tests/stdlib",
+    "plugins/instantiate/tests/string",
+    "plugins/volatile/tests/basic",
+    "plugins/loop_analysis/tests/loop_analysis",
+    "plugins/callgraph/tests/callgraph",
+    "plugins/constant_propagation/tests/constant_propagation",
+    "plugins/nonterm/tests/nonterm",
 )
 
 V4_SUBSYSTEM_CHECKERS = (
@@ -82,6 +108,13 @@ V4_SUBSYSTEM_CHECKERS = (
     ("kernelspec", "check_kernelspec.py"),
     ("wpbackend", "check_wpbackend.py"),
     ("fps", "check_fps.py"),
+)
+
+V5_SUBSYSTEM_CHECKERS = (
+    ("eacsl", "check_eacsl.py"),
+    ("eacsl_ext", "check_eacsl_ext.py"),
+    ("specialized_aorai_inst_imp", "check_specialized_aorai_inst_imp.py"),
+    ("specialized_analysis", "check_specialized_analysis.py"),
 )
 
 CRASH_MARKERS = (
@@ -902,6 +935,93 @@ def check_v4_subsystems(jobs: int) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# 6c. Unified v5 subsystems (165 cases: E-ACSL, E-ACSL Ext, Specialized Plugins)
+# ---------------------------------------------------------------------------
+
+
+def check_v5_subsystems(jobs: int) -> dict[str, Any]:
+    v5_root = TESTS_ROOT / "v5"
+    by_subsystem: dict[str, dict[str, Any]] = {}
+    all_failures: list[dict[str, Any]] = []
+    total_cases = 0
+    total_sound = 0
+    total_crashes = 0
+    runner_errors: list[str] = []
+
+    with tempfile.TemporaryDirectory(prefix="fork_v5_") as tmp_s:
+        tmp = Path(tmp_s)
+
+        def run_one(item: tuple[str, str]) -> tuple[str, int, str, bool, Path]:
+            sub, script_name = item
+            sub_dir = v5_root / sub
+            script = sub_dir / script_name
+            sub_out = tmp / f"{sub}.json"
+            code, out, timed_out = run_cmd(
+                [sys.executable, str(script), str(sub_dir), str(sub_out)],
+                cwd=sub_dir,
+                timeout=900,
+            )
+            return sub, code, out, timed_out, sub_out
+
+        workers = max(1, min(len(V5_SUBSYSTEM_CHECKERS), jobs))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(run_one, V5_SUBSYSTEM_CHECKERS))
+
+        for sub, code, out, timed_out, sub_out in results:
+            if code != 0 or timed_out or not sub_out.exists():
+                runner_errors.append(
+                    f"{sub}: rc={code} timeout={timed_out} out={out[-200:]}"
+                )
+                by_subsystem[sub] = {
+                    "passed": False,
+                    "cases": 0,
+                    "sound": 0,
+                    "crashes": 0,
+                }
+                continue
+            data = json.loads(sub_out.read_text(encoding="utf-8"))
+            cases: list[dict[str, Any]] = data.get("cases", [])
+            sound_n = sum(1 for c in cases if c.get("sound") and not c.get("crash"))
+            crash_n = sum(1 for c in cases if c.get("crash"))
+            total_cases += len(cases)
+            total_sound += sound_n
+            total_crashes += crash_n
+            by_subsystem[sub] = {
+                "passed": (len(cases) > 0) and (sound_n == len(cases)) and (crash_n == 0),
+                "cases": len(cases),
+                "sound": sound_n,
+                "crashes": crash_n,
+            }
+            for c in cases:
+                if not c.get("sound") or c.get("crash"):
+                    all_failures.append(
+                        {
+                            "subsystem": sub,
+                            "id": c.get("id"),
+                            "issue": c.get("issue"),
+                            "role": c.get("role"),
+                            "observed": c.get("observed"),
+                            "crash": c.get("crash"),
+                        }
+                    )
+
+    return {
+        "passed": (
+            not runner_errors
+            and total_cases > 0
+            and total_sound == total_cases
+            and total_crashes == 0
+        ),
+        "cases_passed": total_sound,
+        "cases_total": total_cases,
+        "crashes": total_crashes,
+        "by_subsystem": by_subsystem,
+        "runner_errors": runner_errors,
+        "failures": all_failures,
+    }
+
+
+# ---------------------------------------------------------------------------
 # 7. Upstream ptests across the 19 verified subsystem suites
 # ---------------------------------------------------------------------------
 
@@ -1068,6 +1188,13 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"{v4['cases_passed']}/{v4['cases_total']} sound, {v4['crashes']} crashes",
     )
 
+    v5 = report["v5_subsystems"]
+    row(
+        "v5 Subsystems (E-ACSL, E-ACSL Ext, Specialized Plugins)",
+        v5["passed"],
+        f"{v5['cases_passed']}/{v5['cases_total']} sound, {v5['crashes']} crashes",
+    )
+
     pt = report.get("ptests")
     if pt is not None:
         row(
@@ -1141,12 +1268,14 @@ def main() -> int:
         flush=True,
     )
 
-    # 6 & 6b. Run Non-Eva v3 and the 4 v4 subsystem checkers concurrently
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    # 6, 6b, 6c. Run Non-Eva v3, v4, and v5 subsystem checkers concurrently
+    with ThreadPoolExecutor(max_workers=3) as pool:
         fut_non_eva = pool.submit(check_non_eva)
         fut_v4 = pool.submit(check_v4_subsystems, args.jobs)
+        fut_v5 = pool.submit(check_v5_subsystems, args.jobs)
         non_eva_res = fut_non_eva.result()
         v4_res = fut_v4.result()
+        v5_res = fut_v5.result()
     print(
         f"[assess] non-eva v3: {'PASS' if non_eva_res['passed'] else 'FAIL'} "
         f"({non_eva_res['cases_passed']}/{non_eva_res['cases_total']})",
@@ -1155,6 +1284,11 @@ def main() -> int:
     print(
         f"[assess] v4 subsystems: {'PASS' if v4_res['passed'] else 'FAIL'} "
         f"({v4_res['cases_passed']}/{v4_res['cases_total']}, crashes={v4_res['crashes']})",
+        flush=True,
+    )
+    print(
+        f"[assess] v5 subsystems: {'PASS' if v5_res['passed'] else 'FAIL'} "
+        f"({v5_res['cases_passed']}/{v5_res['cases_total']}, crashes={v5_res['crashes']})",
         flush=True,
     )
 
@@ -1180,6 +1314,7 @@ def main() -> int:
         fullstack_res["passed"],
         non_eva_res["passed"],
         v4_res["passed"],
+        v5_res["passed"],
     ]
     if ptests_res is not None:
         checks.append(ptests_res["passed"])
@@ -1196,6 +1331,7 @@ def main() -> int:
         "simultaneous_fullstack": fullstack_res,
         "non_eva": non_eva_res,
         "v4_subsystems": v4_res,
+        "v5_subsystems": v5_res,
         "ptests": ptests_res,
     }
 

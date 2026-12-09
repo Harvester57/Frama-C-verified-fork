@@ -1,4 +1,116 @@
 {
+  "plugins/aorai/tests/ya/metavariables-right.0": {
+    "category": "soundness_fix",
+    "reason": "Aorai loop-invariant action equations now bind metavariables at loop entry label instead of Pre (SpecializedPlugins_core #348)."
+  },
+  "plugins/aorai/tests/ya/stack.0": {
+    "category": "soundness_fix",
+    "reason": "Aorai return postcondition guards now wrap mutated metavariables in \\old(...) (SpecializedPlugins_core #348)."
+  },
+  "plugins/aorai/tests/ya/test_factorial.0": {
+    "category": "soundness_fix",
+    "reason": "Refuses constant-folding undefined signed shift 1 << 31 in Cil_core (non_eva_patch #209)."
+  },
+  "plugins/callgraph/tests/callgraph/function_pointer.0": {
+    "category": "soundness_fix",
+    "reason": "Callgraph Uses.nb_calls now returns exact directed edge count instead of dividing by 2 (SpecializedPlugins_core #364)."
+  },
+  "plugins/callgraph/tests/callgraph/function_pointer.1": {
+    "category": "soundness_fix",
+    "reason": "Callgraph Uses.nb_calls now returns exact directed edge count instead of dividing by 2 (SpecializedPlugins_core #364)."
+  },
+  "plugins/e-acsl/tests/acsl-rte/rte.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL RTE analysis now checks array comparison guards (EacslExt_core #269) and exact float/interval typing (Eacsl_core #182)."
+  },
+  "plugins/e-acsl/tests/arith/array.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL RTE analysis no longer skips array comparisons (EacslExt_core #269)."
+  },
+  "plugins/e-acsl/tests/arith/let.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL preserves exact float/GMP typing across let-bound expressions (Eacsl_core #182, #186)."
+  },
+  "plugins/e-acsl/tests/arith/neg_rte_int.0": {
+    "category": "precision",
+    "reason": "Eliminates spurious Eva assertion alarm via verified GMP/integer overflow translation (Eacsl_core #189)."
+  },
+  "plugins/e-acsl/tests/arith/rationals.0": {
+    "category": "soundness_fix",
+    "reason": "Exact hex float literal formatting eliminates 12-digit float rounding error in E-ACSL rationals (Eacsl_core #182)."
+  },
+  "plugins/e-acsl/tests/bts/bts1307.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL guarded conditional and RTE translation adds missing memory-access check (Eacsl_core #184)."
+  },
+  "plugins/e-acsl/tests/bts/bts1390.0": {
+    "category": "precision",
+    "reason": "Verified Eva/E-ACSL alignment analysis eliminates spurious unknown pointer-alignment alarm."
+  },
+  "plugins/e-acsl/tests/bts/issue-eacsl-172.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL preserves exact float literals and guarded assertions (Eacsl_core #182, #184)."
+  },
+  "plugins/e-acsl/tests/bts/issue69.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL exact GMP typing and interval specialization changes generated mpz temporaries (EacslExt_core #260)."
+  },
+  "plugins/e-acsl/tests/constructs/functions.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL keys logic-function memoization by argument interval/type signature so distinct calls do not alias (EacslExt_core #260)."
+  },
+  "plugins/e-acsl/tests/constructs/let.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL guarded conditional and exact literal translation updates generated check (Eacsl_core #182, #184)."
+  },
+  "plugins/e-acsl/tests/inductive/count.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL evaluates inductive hypotheses in source order and specializes per-callsite signatures (EacslExt_core #260, #262)."
+  },
+  "plugins/e-acsl/tests/inductive/gcd.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL specializes recursive logic/inductive signatures per argument type/interval (EacslExt_core #260)."
+  },
+  "plugins/e-acsl/tests/inductive/ghosts_for_lists.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL evaluates inductive hypotheses in source order (EacslExt_core #262)."
+  },
+  "plugins/e-acsl/tests/inductive/nfm_2019.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL evaluates inductive hypotheses in source order (EacslExt_core #262)."
+  },
+  "plugins/e-acsl/tests/inductive/pkcs1.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL refuses unsound division inversion and evaluates inductive hypotheses in source order (EacslExt_core #261, #262)."
+  },
+  "plugins/e-acsl/tests/inductive/power.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL soundly refuses unsound integer-division inversion in inductive power2 (EacslExt_core #261)."
+  },
+  "plugins/e-acsl/tests/inductive/reachable.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL evaluates inductive hypotheses in source order (EacslExt_core #262)."
+  },
+  "plugins/e-acsl/tests/inductive/sorted.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL evaluates inductive hypotheses in source order (EacslExt_core #262)."
+  },
+  "plugins/e-acsl/tests/inductive/sum.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL specializes recursive logic/inductive signatures per callsite (EacslExt_core #260)."
+  },
+  "plugins/e-acsl/tests/inductive/vacid_0_union_find.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL evaluates inductive hypotheses in source order (EacslExt_core #262)."
+  },
+  "plugins/e-acsl/tests/memory/ranges_in_builtins.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL deep-copies range size bounds while preserving \\at nodes and aligns GMP range operand types (Eacsl_core #185, #186)."
+  },
+  "plugins/e-acsl/tests/temporal/t_fptr.0": {
+    "category": "soundness_fix",
+    "reason": "E-ACSL emits temporal instrumentation warning on function-pointer calls (EacslExt_core #272)."
+  },
   "plugins/eva/tests/builtins/memchr.0": {
     "category": "soundness_fix",
     "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
@@ -151,6 +263,50 @@
     "category": "soundness_fix",
     "reason": "FromPdgSlicing_core #326 fix (impact/compute_impact.ml api_impact_filter): propagates control-flow impact into conditionally called functions via InCtrl."
   },
+  "plugins/instantiate/tests/stdlib/calloc.0": {
+    "category": "soundness_fix",
+    "reason": "Instantiate calloc now quantifies over (num * size) / sizeof(T) elements (SpecializedPlugins_core #354)."
+  },
+  "plugins/instantiate/tests/stdlib/no_fc_stdlib.0": {
+    "category": "soundness_fix",
+    "reason": "Instantiate never_allocable axiom uses disjunction (i < 0 || i > MAX) and calloc divides by sizeof(T) (SpecializedPlugins_core #354)."
+  },
+  "plugins/instantiate/tests/string/memmove.0": {
+    "category": "soundness_fix",
+    "reason": "Instantiate memmove postcondition now reads \\old(*(src + j0)) for overlapping regions (SpecializedPlugins_core #351)."
+  },
+  "plugins/instantiate/tests/string/memset_0.0": {
+    "category": "soundness_fix",
+    "reason": "Instantiate memset now requires aligned_end for multi-byte array-of-char elements (SpecializedPlugins_core #352)."
+  },
+  "plugins/instantiate/tests/string/memset_FF.0": {
+    "category": "soundness_fix",
+    "reason": "Instantiate memset now requires aligned_end for multi-byte array-of-char elements (SpecializedPlugins_core #352)."
+  },
+  "plugins/instantiate/tests/string/memset_value.0": {
+    "category": "soundness_fix",
+    "reason": "Instantiate memset now requires aligned_end for multi-byte array-of-char elements (SpecializedPlugins_core #352)."
+  },
+  "plugins/loop_analysis/tests/loop_analysis/ne.0": {
+    "category": "soundness_fix",
+    "reason": "Loop Analysis fixes descending offset sign (bound - offset): for (i = 100; i + 4 != 50; i--) executes 54 iterations (100..47), not 46 (SpecializedPlugins_core #367)."
+  },
+  "plugins/loop_analysis/tests/loop_analysis/with_value.0": {
+    "category": "soundness_fix",
+    "reason": "Loop Analysis fixes descending offset sign (bound - offset) yielding exact 54 iterations instead of 46 (SpecializedPlugins_core #367)."
+  },
+  "plugins/nonterm/tests/nonterm/n5.0": {
+    "category": "soundness_fix",
+    "reason": "Nonterm now warns on calls to functions specified with terminates \\false (SpecializedPlugins_core #370)."
+  },
+  "plugins/nonterm/tests/nonterm/n8.0": {
+    "category": "soundness_fix",
+    "reason": "Nonterm now detects and warns on closed goto infinite loops (SpecializedPlugins_core #369)."
+  },
+  "plugins/nonterm/tests/nonterm/n8.1": {
+    "category": "soundness_fix",
+    "reason": "Nonterm now detects and warns on closed goto infinite loops under -nonterm-dead-code (SpecializedPlugins_core #369)."
+  },
   "plugins/pdg/tests/pdg/bts1194.0": {
     "category": "soundness_fix",
     "reason": "FromPdgSlicing_core #315 fix (callwise.ml api_callwise_return): reports non-terminating function g via per-callsite reachability."
@@ -230,6 +386,10 @@
   "tests/spec/precedence.0": {
     "category": "soundness_fix",
     "reason": "Parser_core #341 fix (logic_parser.mly mk_unary_plus): preserves unary plus as (0 + x) instead of erasing it (fixing sizeof(+c))."
+  },
+  "tests/spec/statement_behavior.0": {
+    "category": "soundness_fix",
+    "reason": "SpecializedPlugins_core #363 (Inout api_inout_asm): inline asm inputs and outputs are now soundly recorded in operational inputs and sure outputs."
   },
   "tests/syntax/ghost_else_bad.2": {
     "category": "precision",

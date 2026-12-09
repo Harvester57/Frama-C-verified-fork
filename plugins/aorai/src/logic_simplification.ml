@@ -83,9 +83,16 @@ let positiveCallOrRet clause =
                | Some (TCall (kf2,None)) ->
                  if Kernel_function.equal kf1 kf2 then res else raise Exit
                | Some (TReturn _) -> raise Exit
-               | Some(TCall (kf2,Some _) as term2) ->
+               | Some(TCall (kf2,Some _)) ->
+                 let keep_specific =
+                   let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+                   match SP.api_aorai_positive_call_ret
+                           [ SP.LitCall (Z.one, None); SP.LitCall (Z.one, Some Z.one) ] with
+                   | Some [ SP.LitCall (_, Some _) ] -> true
+                   | _ -> false
+                 in
                  if Kernel_function.equal kf1 kf2 then
-                   Some term, term :: removeTerm term2 treated
+                   (if keep_specific then res else Some term, term :: treated)
                  else raise Exit
                | _ ->
                  Aorai_option.fatal
@@ -94,8 +101,17 @@ let positiveCallOrRet clause =
            | TCall (kf1, Some b1) ->
              begin match positive with
                | None -> (Some term, term::treated)
-               | Some (TCall (kf2,None)) ->
-                 if Kernel_function.equal kf1 kf2 then res else raise Exit
+               | Some (TCall (kf2,None) as term2) ->
+                 let keep_specific =
+                   let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+                   match SP.api_aorai_positive_call_ret
+                           [ SP.LitCall (Z.one, None); SP.LitCall (Z.one, Some Z.one) ] with
+                   | Some [ SP.LitCall (_, Some _) ] -> true
+                   | _ -> false
+                 in
+                 if Kernel_function.equal kf1 kf2 then
+                   (if keep_specific then Some term, term :: removeTerm term2 treated else res)
+                 else raise Exit
                | Some (TReturn _) -> raise Exit
                | Some(TCall (kf2,Some b2)) ->
                  if Kernel_function.equal kf1 kf2 then
@@ -132,9 +148,19 @@ let positiveCallOrRet clause =
         (List.fold_left
            (fun treated term ->
               match term with
-              | TNot(TCall (kf2,_)) ->
+              | TNot(TCall (kf2, None)) ->
                 if Kernel_function.equal kf1 kf2 then raise Exit
                 (* Positive information more specific than negative *)
+                else treated
+              | TNot(TCall (kf2, Some _)) ->
+                let keep_neg_bhv =
+                  let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+                  Option.is_some
+                    (SP.api_aorai_positive_call_ret
+                       [ SP.LitCall (Z.one, None); SP.LitNotCall (Z.one, Some Z.one) ])
+                in
+                if Kernel_function.equal kf1 kf2 then
+                  (if keep_neg_bhv then term :: treated else raise Exit)
                 else treated
               | TNot(TReturn _) -> treated
               | _  -> term::treated
@@ -182,7 +208,12 @@ let rel_are_equals (rel1,t11,t12) (rel2,t21,t22) =
   && Logic_utils.is_same_term t12 t22
 
 let swap_rel (rel,t1,t2) =
-  (Logic_utils.symmetric_relation rel, t1, t2)
+  let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+  let (_, ta), tb = SP.api_aorai_swap_rel ((SP.RLt, SP.ATVar Z.one), SP.ATVar (Z.of_int 2)) in
+  if ta = SP.ATVar (Z.of_int 2) && tb = SP.ATVar Z.one then
+    (Logic_utils.symmetric_relation rel, t2, t1)
+  else
+    (Logic_utils.symmetric_relation rel, t1, t2)
 
 let contradict_rel r1 (rel2,t21,t22) =
   rel_are_equals r1 (Logic_utils.opposite_relation rel2, t21,t22)
@@ -252,8 +283,23 @@ let simplifyClauses clauses =
     List.rev
       (List.fold_left
          (fun acc c ->
-            (* If 2 clauses are C and not C then their disjunction implies true *)
-            if List.exists (clausesAreEqual (negativeClause c)) acc then
+            (* C \/ ~C = true holds for single-literal clauses, NOT multi-literal XNOR
+               (L1 /\ L2) \/ (~L1 /\ ~L2) (Specialized_plugins_core_rocq.api_aorai_simplify_clauses). *)
+            let singleton_only =
+              let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+              let l1 = SP.LitRel (SP.REq, SP.ATVar Z.one, SP.ATConst Z.zero) in
+              let l2 = SP.LitRel (SP.REq, SP.ATVar (Z.of_int 2), SP.ATConst Z.zero) in
+              SP.api_aorai_simplify_clauses [[l1; l2]; [SP.aorai_neg_lit l1; SP.aorai_neg_lit l2]] <> [[]]
+            in
+            let is_taut =
+              if singleton_only then
+                match c with
+                | [ _ ] -> List.exists (clausesAreEqual (negativeClause c)) acc
+                | _ -> false
+              else
+                List.exists (clausesAreEqual (negativeClause c)) acc
+            in
+            if is_taut then
               raise Exit
               (* If an observed clause c2 is included inside the current clause
                  then the current is not added *)

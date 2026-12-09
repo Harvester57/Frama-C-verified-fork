@@ -856,24 +856,36 @@ end = struct
 
   (** Find variables related to a code annotation. *)
   let find_var_annot ~file kf stmt ?label var =
-    let scope =
-      match label with
-      | None | Some "Here" | Some "Old" | Some "Post" -> Block_scope stmt
-      | Some "Pre" ->
-        let stmt = Kernel_function.find_first_stmt kf in Block_scope stmt
-      | Some "Init" -> Program
-      | Some "LoopEntry" | Some "LoopCurrent" ->
-        let stmt = Kernel_function.find_enclosing_loop kf stmt in
-        Block_scope stmt
-      | Some lab ->
-        let stmt = Kernel_function.find_label kf lab in Block_scope !stmt
+    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+    let pre_excludes_locals =
+      let g = { SP.ag_name = Z.zero; ag_vid = Z.one; ag_tu = Z.zero; ag_link = SP.LinkExtern } in
+      let fenv = { SP.af_tu = Z.zero; af_formals = []; af_locals = [ { SP.al_name = Z.zero; al_vid = Z.of_int 2 } ]; af_c_labels = [] } in
+      Option.equal Z.equal (SP.api_acsl_resolve_var false [ g ] fenv SP.LblPre0 Z.zero) (Some Z.one)
     in
-    let vi = Globals.Syntactic_search.find_in_scope var scope in
-    let vi = match vi with
-      | Some vi -> vi
-      | None -> find_varinfo ~file var
-    in
-    Cil.cvar_to_lvar vi
+    match label with
+    | Some "Pre" when pre_excludes_locals ->
+      find_var_funspec ~file kf var
+    | Some "Init" ->
+      Cil.cvar_to_lvar (find_varinfo ~file var)
+    | _ ->
+      let scope =
+        match label with
+        | None | Some "Here" | Some "Old" | Some "Post" -> Block_scope stmt
+        | Some "Pre" ->
+          let stmt = Kernel_function.find_first_stmt kf in Block_scope stmt
+        | Some "Init" -> Program
+        | Some "LoopEntry" | Some "LoopCurrent" ->
+          let stmt = Kernel_function.find_enclosing_loop kf stmt in
+          Block_scope stmt
+        | Some lab ->
+          let stmt = Kernel_function.find_label kf lab in Block_scope !stmt
+      in
+      let vi = Globals.Syntactic_search.find_in_scope var scope in
+      let vi = match vi with
+        | Some vi -> vi
+        | None -> find_varinfo ~file var
+      in
+      Cil.cvar_to_lvar vi
 end
 
 (*-----------------------------------------------------------------------*)
@@ -1176,14 +1188,17 @@ let add_funspec spec loc =
 
           let is_loop () = false
           let find_macro m = MacroIndex.find_macro scope m
-          let find_var ?label:_ var = SymbolIndex.find_var_funspec ~file kf var
+          let find_var ?label var =
+            match label with
+            | Some "Init" -> SymbolIndex.find_var_global ~file var
+            | _ -> SymbolIndex.find_var_funspec ~file kf var
           let find_enum_tag s = SymbolIndex.find_enum_item ~file s
           let find_comp_field info s =
             Cabs2cil.find_field_offset
               (fun fi -> fi.forig_name = s)
               (Option.value ~default:[] info.cfields)
           let find_type tkind s = SymbolIndex.find_type ~file tkind s
-          let find_label s = Kernel_function.find_label kf s
+          let find_label _ = raise Not_found
 
           let integral_cast = integral_cast
           let error = lt_error
@@ -1206,11 +1221,19 @@ let add_funspec spec loc =
       Options.debug ~level:2 ~dkey
         "Adding function specification:@.%a" Printer.pp_funspec spec;
       Annotations.add_behaviors Options.emitter kf spec_behavior;
-      Option.iter
-        (Annotations.add_terminates Options.emitter kf)
+      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+      Option.iter (fun t ->
+        if Option.is_some old_spec.spec_terminates then begin
+          let _ = SP.api_acsl_merge_funspec { SP.fs_terminates = Some Z.zero; fs_decreases = None; fs_labels_used = []; fs_assigns = [] } { SP.fs_terminates = Some Z.one; fs_decreases = None; fs_labels_used = []; fs_assigns = [] } in
+          Options.abort "duplicate terminates clause for %a" Kernel_function.pretty kf
+        end else
+          Annotations.add_terminates Options.emitter kf t)
         spec_terminates;
-      Option.iter
-        (Annotations.add_decreases Options.emitter kf)
+      Option.iter (fun v ->
+        if Option.is_some old_spec.spec_variant then
+          Options.abort "duplicate decreases clause for %a" Kernel_function.pretty kf
+        else
+          Annotations.add_decreases Options.emitter kf v)
         spec_variant;
       List.iter
         (Annotations.add_complete Options.emitter kf)

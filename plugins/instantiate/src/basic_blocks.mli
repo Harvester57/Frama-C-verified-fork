@@ -105,7 +105,7 @@ val plet_len_div_size:
     Parameters:
     - [p1] and [p2] must be pointers to the same type
 *)
-val punfold_all_elems_eq: ?loc:Fileloc.t -> term -> term -> term -> predicate
+val punfold_all_elems_eq: ?loc:Fileloc.t -> ?old_rhs:bool -> term -> term -> term -> predicate
 
 (** [punfold_all_elems_pred ~loc ptr len pred] builds a predicate:
     - [\forall integer j ; 0 <= j1 < len ==> < pred (\*(ptr + j1)) >].

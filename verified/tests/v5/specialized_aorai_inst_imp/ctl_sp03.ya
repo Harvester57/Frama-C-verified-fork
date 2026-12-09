@@ -1,0 +1,6 @@
+%init: S0;
+%accept: S3;
+S0: { CALL(main) } -> S1;
+S1: { f{{ x == 1 }}() } -> S2 | { f{{ x == 0 }}() } -> S2 | other -> S3;
+S2: { true } -> S2;
+S3: { true } -> S3;

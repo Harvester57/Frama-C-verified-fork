@@ -141,6 +141,84 @@ void eacsl_full_init(void *ptr) {
   tmp->init_bytes = tmp->size;
 }
 
+/* copy per-byte initialization metadata from src to dest (overlap-safe) */
+static int bt_byte_initialized(const void *ptr) {
+  memory_location *safeloc = get_safe_location((uintptr_t)ptr, 1);
+  if (safeloc != NULL)
+    return safeloc->initialized;
+  bt_block *blk = bt_find((void *)ptr);
+  if (blk == NULL || blk->init_bytes == 0)
+    return 0;
+  if (blk->init_bytes == blk->size)
+    return 1;
+  size_t off = (uintptr_t)ptr - blk->ptr;
+  return checkbit((int)(off % 8), blk->init_ptr[off / 8]);
+}
+
+static void bt_set_byte_initialized(bt_block *blk, size_t off, int val) {
+  if (blk == NULL || off >= blk->size)
+    return;
+  if (val) {
+    if (blk->init_bytes == blk->size)
+      return;
+    if (blk->init_bytes == 0) {
+      size_t nb = needed_bytes(blk->size);
+      blk->init_ptr = private_malloc(nb);
+      memset(blk->init_ptr, 0, nb);
+    }
+    size_t byte = off / 8;
+    int bit = (int)(off % 8);
+    if (!checkbit(bit, blk->init_ptr[byte])) {
+      setbit(bit, blk->init_ptr[byte]);
+      blk->init_bytes++;
+      if (blk->init_bytes == blk->size) {
+        private_free(blk->init_ptr);
+        blk->init_ptr = NULL;
+      }
+    }
+  } else {
+    if (blk->init_bytes == 0)
+      return;
+    if (blk->init_bytes == blk->size) {
+      size_t nb = needed_bytes(blk->size);
+      blk->init_ptr = private_malloc(nb);
+      memset(blk->init_ptr, 0xFF, nb);
+    }
+    size_t byte = off / 8;
+    int bit = (int)(off % 8);
+    if (checkbit(bit, blk->init_ptr[byte])) {
+      clearbit(bit, blk->init_ptr[byte]);
+      blk->init_bytes--;
+      if (blk->init_bytes == 0) {
+        private_free(blk->init_ptr);
+        blk->init_ptr = NULL;
+      }
+    }
+  }
+}
+
+void eacsl_copy_initialization(void *dest, const void *src, size_t size) {
+  if (size == 0 || dest == NULL || src == NULL)
+    return;
+  bt_block *dblk = bt_find(dest);
+  if (dblk == NULL)
+    return;
+  uintptr_t d = (uintptr_t)dest;
+  uintptr_t s = (uintptr_t)src;
+  size_t base_off = d - dblk->ptr;
+  if (d > s && d < s + size) {
+    for (size_t i = size; i-- > 0;) {
+      int init = bt_byte_initialized((const void *)(s + i));
+      bt_set_byte_initialized(dblk, base_off + i, init);
+    }
+  } else {
+    for (size_t i = 0; i < size; i++) {
+      int init = bt_byte_initialized((const void *)(s + i));
+      bt_set_byte_initialized(dblk, base_off + i, init);
+    }
+  }
+}
+
 /* mark a block as read-only */
 void eacsl_mark_readonly(void *ptr) {
   bt_block *tmp;
@@ -174,13 +252,17 @@ int eacsl_freeable(void *ptr) {
 
 /* return whether the size bytes of ptr are initialized */
 int eacsl_initialized(void *ptr, size_t size) {
+  if (size == 0)
+    return 1;
+
   memory_location *safeloc = get_safe_location((uintptr_t)ptr, size);
   if (safeloc != NULL)
     return safeloc->initialized;
 
-  unsigned i;
   bt_block *tmp = bt_find(ptr);
   if (tmp == NULL)
+    return 0;
+  if (tmp->size - ((uintptr_t)ptr - tmp->ptr) < size)
     return 0;
 
   /* fully uninitialized */
@@ -191,10 +273,10 @@ int eacsl_initialized(void *ptr, size_t size) {
     return 1;
 
   /* see implementation of function `eacsl_initialize` for details */
-  for (i = 0; i < size; i++) {
+  for (size_t i = 0; i < size; i++) {
     size_t offset = (uintptr_t)ptr - tmp->ptr + i;
-    int byte = offset / 8;
-    int bit = offset % 8;
+    size_t byte = offset / 8;
+    int bit = (int)(offset % 8);
     if (!checkbit(bit, tmp->init_ptr[byte]))
       return 0;
   }
@@ -589,6 +671,7 @@ void eacsl_memory_init(int *argc_ref, char ***argv_ref, size_t ptr_size) {
   if (argc_ref)
     argv_alloca(argc_ref, argv_ref);
   /* Tracking safe locations */
+  collect_safe_locations();
   init_infinity_values();
 }
 /* }}} */

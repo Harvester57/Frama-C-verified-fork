@@ -58,6 +58,20 @@ V4_CORES = [
 
 V4_SUBPATCHES = ("lib_reexport", "parser", "kernelspec", "wpbackend", "fps")
 
+V5_CORES = [
+    ("eacsl-verified", "eacsl_core_rocq", "Eacsl_core"),
+    ("eacsl-ext-verified", "eacsl_ext_core_rocq", "EacslExt_core"),
+    ("specialized-plugins-verified", "specialized_plugins_core_rocq", "SpecializedPlugins_core"),
+]
+
+V5_SUBPATCHES = (
+    "lib_reexport",
+    "eacsl_ocaml",
+    "eacsl_runtime",
+    "specialized_aorai_inst_imp",
+    "specialized_analysis",
+)
+
 EVA_DOMAIN_CORES = [
     ("inout-sign-verified", "inout_sign_core_rocq", "InoutSign_core"),
     ("equality-verified", "equality_core_rocq", "Equality_core"),
@@ -99,6 +113,13 @@ ENGINE_PTESTS_CLASSIFICATION = {
     "plugins/eva/tests/value/taint.0": {
         "category": "precision",
         "reason": "Taint_core #48 engine hook: trace partitioning merges states when closing a tainted control scope.",
+    },
+}
+
+V5_CROSS_LAYER_PTESTS_CLASSIFICATION = {
+    "tests/spec/statement_behavior.0": {
+        "category": "soundness_fix",
+        "reason": "SpecializedPlugins_core #363 (Inout api_inout_asm): inline asm inputs and outputs are now soundly recorded in operational inputs and sure outputs.",
     },
 }
 
@@ -274,6 +295,7 @@ def apply_upstream_patches(ver_root: Path) -> None:
         di / "engine_patch" / "verified-engine.patch",
         di / "non_eva_patch" / "verified-non-eva.patch",
         *(di / "v4_patch" / "patches" / f"{sub}.patch" for sub in V4_SUBPATCHES),
+        *(di / "v5_patch" / "patches" / f"{sub}.patch" for sub in V5_SUBPATCHES),
     ]
     apply_patch_list(patches)
 
@@ -281,6 +303,12 @@ def apply_upstream_patches(ver_root: Path) -> None:
 def apply_v4_patches(ver_root: Path) -> None:
     di = ver_root / "dropin-integration"
     patches = [di / "v4_patch" / "patches" / f"{sub}.patch" for sub in V4_SUBPATCHES]
+    apply_patch_list(patches)
+
+
+def apply_v5_patches(ver_root: Path) -> None:
+    di = ver_root / "dropin-integration"
+    patches = [di / "v5_patch" / "patches" / f"{sub}.patch" for sub in V5_SUBPATCHES]
     apply_patch_list(patches)
 
 
@@ -299,12 +327,17 @@ def main() -> int:
     parser.add_argument(
         "--apply-patches",
         action="store_true",
-        help="Also apply all v3 + v4 upstream wiring patches onto a clean upstream base.",
+        help="Also apply all v3 + v4 + v5 upstream wiring patches onto a clean upstream base.",
     )
     parser.add_argument(
         "--apply-v4-patches",
         action="store_true",
         help="Apply only the 5 v4_patch sub-patches onto an already v3-patched fork.",
+    )
+    parser.add_argument(
+        "--apply-v5-patches",
+        action="store_true",
+        help="Apply only the 5 v5_patch sub-patches onto an already v4-patched fork.",
     )
     args = parser.parse_args()
 
@@ -318,6 +351,8 @@ def main() -> int:
         apply_upstream_patches(ver_root)
     elif args.apply_v4_patches:
         apply_v4_patches(ver_root)
+    elif args.apply_v5_patches:
+        apply_v5_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -398,6 +433,12 @@ def main() -> int:
     sync_shim("fval-verified/rocq/zarith_shim.ml", v4_dst / "zarith_shim.ml", "v4")
     copy_lf(di / "v4_patch" / "verified_v4_cores.dune", v4_dst / "dune")
 
+    # 3c. Unified v5 subsystem layer (src/verified_v5_cores)
+    v5_dst = FORK_ROOT / "src" / "verified_v5_cores"
+    sync_core_group(V5_CORES, v5_dst, "frama-c.verified_v5_cores", "v5")
+    sync_shim("eacsl-verified/rocq/zarith_shim.ml", v5_dst / "zarith_shim.ml", "v5")
+    copy_lf(di / "v5_patch" / "verified_v5_cores.dune", v5_dst / "dune")
+
     # 4. Built-in Verified Eva Domains plugin (plugins/verified_eva_domains)
     p_root = FORK_ROOT / "plugins" / "verified_eva_domains"
     p_cores = p_root / "cores"
@@ -450,6 +491,7 @@ def main() -> int:
     copy_tree_lf(di / "engine_patch" / "reproducers", tests_dst / "engine")
     copy_tree_lf(di / "non_eva_patch" / "reproducers", tests_dst / "non_eva")
     copy_tree_lf(di / "v4_patch" / "reproducers", tests_dst / "v4")
+    copy_tree_lf(di / "v5_patch" / "reproducers", tests_dst / "v5")
 
     # Merge ptests classifications from all layers into verified/tests/ptests_classification.json
     merged_cls: dict[str, Any] = {}
@@ -458,16 +500,18 @@ def main() -> int:
         di / "non_eva_patch" / "ptests_classification.json",
         di / "unified_patch" / "ptests_classification.json",
         di / "v4_patch" / "ptests_classification.json",
+        di / "v5_patch" / "ptests_classification.json",
     ):
         if cls_path.exists():
             merged_cls.update(json.loads(cls_path.read_text(encoding="utf-8")))
     merged_cls.update(ENGINE_PTESTS_CLASSIFICATION)
+    merged_cls.update(V5_CROSS_LAYER_PTESTS_CLASSIFICATION)
     write_lf(
         tests_dst / "ptests_classification.json",
         json.dumps(dict(sorted(merged_cls.items())), indent=2) + "\n",
     )
 
-    # 6. Record exact patched upstream file inventory from all v3 + v4 patches
+    # 6. Record exact patched upstream file inventory from all v3 + v4 + v5 patches
     patched_by_layer: dict[str, list[str]] = {
         "kernel": extract_patch_files(di / "kernel_patch" / "verified-kernel.patch"),
         "engine": extract_patch_files(di / "engine_patch" / "verified-engine.patch"),
@@ -477,11 +521,15 @@ def main() -> int:
         patched_by_layer[f"v4_{sub}"] = extract_patch_files(
             di / "v4_patch" / "patches" / f"{sub}.patch"
         )
+    for sub in V5_SUBPATCHES:
+        patched_by_layer[f"v5_{sub}"] = extract_patch_files(
+            di / "v5_patch" / "patches" / f"{sub}.patch"
+        )
     unique_patched = sorted({f for files in patched_by_layer.values() for f in files})
 
     manifest = {
         "schema_version": 1,
-        "dropin_version": "v4",
+        "dropin_version": "v5",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",

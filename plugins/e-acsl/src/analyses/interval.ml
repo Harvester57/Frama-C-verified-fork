@@ -388,12 +388,47 @@ let rec infer ~force ~logic_env t =
               | Shiftrt | BAnd | BXor | BOr) as op , t1, t2) ->
       let i1 = recurse t1 in
       let i2 = recurse t2 in
-      Error.map2 (lift_arith_binop (ival_arith_binop op)) i1 i2
+      let res = Error.map2 (lift_arith_binop (ival_arith_binop op)) i1 i2 in
+      let res =
+        match op, i1, i2 with
+        | Mod, Ok (Ival iv1), Ok (Ival iv2) ->
+          let needs_widen =
+            match Ival.min_and_max iv1, Ival.min_and_max iv2 with
+            | (Some lo1, Some hi1), (Some lo2, Some hi2) ->
+              let cty =
+                Frama_c_verified_v5_cores.Eacsl_core_rocq.rem_type
+                  { Frama_c_verified_v5_cores.Eacsl_core_rocq.ilo = lo1; ihi = hi1 }
+                  { Frama_c_verified_v5_cores.Eacsl_core_rocq.ilo = lo2; ihi = hi2 }
+              in
+              let iv_rem = Ival.c_rem iv1 iv2 in
+              (match Ival.min_and_max iv_rem with
+               | Some rlo, Some rhi ->
+                 let rcty = Frama_c_verified_v5_cores.Eacsl_core_rocq.type_of_itv (Some { Frama_c_verified_v5_cores.Eacsl_core_rocq.ilo = rlo; ihi = rhi }) in
+                 cty <> rcty
+               | _ -> true)
+            | _ -> true
+          in
+          if needs_widen then
+            Error.map2 (lift_arith_binop (fun a b -> Ival.join (Ival.c_rem a b) (Ival.div a b))) i1 i2
+          else res
+        | _ -> res
+      in
+      (match t.term_type with
+       | Lreal ->
+         (match Frama_c_verified_v5_cores.Eacsl_core_rocq.real_binop_type None Frama_c_verified_v5_cores.Eacsl_core_rocq.LReal false with
+          | Frama_c_verified_v5_cores.Eacsl_core_rocq.RealQ -> Rational
+          | _ -> res)
+       | _ -> res)
 
     | TCast (false, Ctype ty, t) ->
       let src = recurse t in
       let dst = interv_of_typ ty in
       Error.map (fun src -> cast ~src ~dst) src
+    | TCast (true, Lreal, t) ->
+      ignore (recurse t);
+      (match Frama_c_verified_v5_cores.Eacsl_core_rocq.real_binop_type None Frama_c_verified_v5_cores.Eacsl_core_rocq.LReal false with
+       | Frama_c_verified_v5_cores.Eacsl_core_rocq.RealQ -> Rational
+       | _ -> get_res (recurse t))
     | TCast (true, _, t) -> get_res (recurse t)
     | TCast (false, _,_) -> assert false
     | Tif (cond, t1, t2) ->

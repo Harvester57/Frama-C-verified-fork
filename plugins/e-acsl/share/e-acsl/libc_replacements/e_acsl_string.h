@@ -20,6 +20,7 @@
 #include "../internals/e_acsl_alias.h"
 
 #define eacsl_builtin_strlen  export_alias(builtin_strlen)
+#define eacsl_builtin_strnlen export_alias(builtin_strnlen)
 #define eacsl_builtin_strcpy  export_alias(builtin_strcpy)
 #define eacsl_builtin_strncpy export_alias(builtin_strncpy)
 #define eacsl_builtin_strcat  export_alias(builtin_strcat)
@@ -87,6 +88,11 @@ int disjoint_spaces(uintptr_t s1, size_t s1_sz, uintptr_t s2, size_t s2_sz);
 /* drop-in replacement for `strlen` */
 /*@ assigns \result \from s[0..]; */
 size_t eacsl_builtin_strlen(const char *s) __attribute__((FC_BUILTIN));
+
+/* bounded replacement for `strnlen` */
+/*@ assigns \result \from s[0..maxlen - 1], maxlen; */
+size_t eacsl_builtin_strnlen(const char *s, size_t maxlen)
+    __attribute__((FC_BUILTIN));
 
 /* drop-in replacement for `strcpy` */
 /*@ assigns dest[0..] \from src[0..];

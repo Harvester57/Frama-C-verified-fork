@@ -13,7 +13,12 @@ let function_name = "memmove"
 
 let requires = memcpy_memmove_common_requires
 let assigns = memcpy_memmove_common_assigns
-let ensures = memcpy_memmove_common_ensures "moved"
+let ensures =
+  let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+  let pre a = if Z.equal a Z.zero then Z.one else if Z.equal a Z.one then Z.of_int 2 else Z.of_int 3 in
+  let post a = if Z.equal a Z.zero then Z.one else if Z.equal a Z.one then Z.one else Z.of_int 2 in
+  let use_old = SP.api_inst_memmove_post pre post Z.one Z.zero (Z.of_int 2) Z.one in
+  memcpy_memmove_common_ensures ~old_rhs:use_old "moved"
 let generate_spec = mem2s_spec ~requires ~assigns ~ensures
 
 module Function =

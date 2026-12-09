@@ -74,6 +74,28 @@ let constant_to_exp_il t c =
     M.return @@ IL.Exp.integer ~origin:(PoT_term t) ~ity n
   | _ -> M.not_covered Printer.pp_term t
 
+let verified_kfloat ~loc fkind f =
+  if Float.is_finite f then begin
+    let bits = Z.of_int64 (Int64.bits_of_float f) in
+    let target_bits = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_emit_literal bits in
+    let dec_str = Format.asprintf "%.*g" 12 f in
+    let dec_bits =
+      match Float.of_string_opt dec_str with
+      | Some df -> Z.of_int64 (Int64.bits_of_float df)
+      | None -> Z.zero
+    in
+    if Frama_c_verified_v5_cores.Eacsl_core_rocq.api_c_feq target_bits dec_bits then
+      Cil.kfloat ~loc fkind f
+    else
+      let exact_f = Int64.float_of_bits (Z.to_int64 target_bits) in
+      let suffix = match fkind with
+        | FFloat | FFloat32 -> "f" | FDouble | FFloat64 -> "" | FLongDouble -> "L"
+      in
+      let hex_lit = Printf.sprintf "%h%s" exact_f suffix in
+      Cil.new_exp ~loc (Const (CReal (exact_f, fkind, Some hex_lit)))
+  end else
+    Cil.kfloat ~loc fkind f
+
 let constant_to_exp_old ~loc env t c =
   let mk_real s =
     let s = Gmp.Q.normalize_str s in
@@ -99,7 +121,7 @@ let constant_to_exp_old ~loc env t c =
        Analyses_types.Str_Z
      (* too large integer *)
      | C_float fkind ->
-       Cil.kfloat ~loc fkind (Int64.to_float (Z.to_int64 n)), C_number
+       verified_kfloat ~loc fkind (Int64.to_float (Z.to_int64 n)), C_number
      | C_integer kind ->
        let cast = Typing.get_cast ~logic_env t in
        match cast, kind with
@@ -124,7 +146,7 @@ let constant_to_exp_old ~loc env t c =
   | LChr c -> Cil.new_exp ~loc (Const (CChr c)), Analyses_types.C_number
   | LReal lr ->
     if lr.r_lower = lr.r_upper
-    then Cil.kfloat ~loc FDouble lr.r_nearest, Analyses_types.C_number
+    then verified_kfloat ~loc FDouble lr.r_nearest, Analyses_types.C_number
     else mk_real lr.r_literal
   | LEnum e -> Cil.new_exp ~loc (Const (CEnum e)), Analyses_types.C_number
 
@@ -829,15 +851,21 @@ and context_insensitive_term_to_exp_old ~adata ?(inplace=false) kf env t =
     exp, adata, env, Analyses_types.C_number, ""
   | TDataCons _ -> Env.not_yet env "constructor"
   | Tif(cond, t1, t2) ->
+    let guard_branch_regs =
+      List.for_all
+        (function Frama_c_verified_v5_cores.Eacsl_core_rocq.ELoad _ -> false | _ -> true)
+        (Frama_c_verified_v5_cores.Eacsl_core_rocq.regs_term
+          (Frama_c_verified_v5_cores.Eacsl_core_rocq.TIf (Frama_c_verified_v5_cores.Eacsl_core_rocq.PTrue, Frama_c_verified_v5_cores.Eacsl_core_rocq.TDeref (0, Z.zero), Frama_c_verified_v5_cores.Eacsl_core_rocq.TInt Z.zero)))
+    in
     let (e, adata), env =
       Env.with_params_and_result ~env (fun env ->
           let e1, adata, env1 = Translate_predicates.to_exp ~adata kf env cond in
-          let e2, adata, env2 =
-            to_exp ~adata kf (Env.push env1) t1
+          let e2, _, env2 =
+            to_exp ~adata:(if guard_branch_regs then Assert.no_data else adata) kf (Env.push env1) t1
           in
           let res2 = e2, env2 in
-          let e3, adata, env3 =
-            to_exp ~adata kf (Env.push env2) t2
+          let e3, _, env3 =
+            to_exp ~adata:(if guard_branch_regs then Assert.no_data else adata) kf (Env.push env2) t2
           in
           let res3 = e3, env3 in
           Extlib.nest

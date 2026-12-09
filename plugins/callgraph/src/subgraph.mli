@@ -12,6 +12,7 @@ module Make
        (** Graph datastructure *)
        include Graph.Sig.G
        val create: ?size:int -> unit -> t
+       val add_vertex: t -> V.t -> unit
        val add_edge_e: t -> E.t -> unit
      end)
     (_: Datatype.S with type t = G.t(* Graph datatype *))

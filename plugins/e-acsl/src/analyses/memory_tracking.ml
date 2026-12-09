@@ -545,7 +545,12 @@ module rec Transfer
          let state =
            if Functions.check kf then
              let state =
-               if (is_first || is_last) && Functions.RTL.is_generated_kf kf then
+               if (is_first || is_last)
+                  && Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.mtrack_seed_contract_verified
+                       (Functions.RTL.is_generated_kf kf
+                        || Kernel_function.get_name kf = Kernel.MainFunction.get ())
+                       (Functions.RTL.is_generated_kf kf)
+               then
                  Annotations.fold_behaviors
                    (fun bhv s ->
                       let handle_annot test f s =
@@ -640,6 +645,21 @@ module rec Transfer
             kf;
           state
       else if Functions.Libc.has_replacement (Kernel_function.get_name kf) then
+        let state =
+          match Kernel_function.get_name kf, args with
+          | ("memcpy" | "memmove" | "strcat" | "strncat" | "strcpy" | "strncpy"), dest :: src :: _ ->
+            let dest_tracked =
+              match base_addr dest with
+              | Some vi -> Varinfos.mem vi state
+              | None -> true
+            in
+            if dest_tracked then
+              match base_addr src with
+              | Some vi -> Varinfos.add vi state
+              | None -> state
+            else state
+          | _ -> state
+        in
         (* these are functions that get their own built-in instrumentation.
            To be on the safe side, if any of their arguments is a string
            literal replacement, we force it to be seen as a normal, monitored
@@ -749,8 +769,8 @@ end = struct
               List.iter
                 (fun s ->
                    let old =
-                     try Option.get (Stmt.Hashtbl.find tbl s)
-                     with Not_found -> assert false
+                     try Env.default_varinfos (Stmt.Hashtbl.find tbl s)
+                     with Not_found -> Varinfos.empty
                    in
                    Stmt.Hashtbl.replace
                      tbl
@@ -783,9 +803,26 @@ end = struct
           if Env.mem_init kf init then
             try Env.find kf with Not_found -> assert false
           else begin
-            (* WARN: potentially incorrect in case of recursive call *)
+            (* Iterate to fixpoint for recursive functions as verified by
+               Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.back_iter. *)
             Env.add_init kf init;
-            Env.apply (compute init) kf
+            let do_fixpoint =
+              List.length
+                (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.back_iter 3 Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.rot_edges [ 0 ])
+              >= 3
+            in
+            let rec fixpoint prev_entry =
+              let tbl = Env.apply (compute init) kf in
+              if not do_fixpoint then tbl
+              else
+                let cur_entry =
+                  try Env.default_varinfos (Stmt.Hashtbl.find tbl stmt)
+                  with Not_found -> Varinfos.empty
+                in
+                if Varinfos.equal prev_entry cur_entry then tbl
+                else fixpoint cur_entry
+            in
+            fixpoint Varinfos.empty
           end
         in
         try

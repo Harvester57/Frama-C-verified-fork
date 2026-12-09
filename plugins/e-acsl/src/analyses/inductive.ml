@@ -311,9 +311,15 @@ end = struct
       | TBinOp (Mult, t1, t2) when Vars.is_empty (free_vars t1) ->
         solve t2 {t1 with term_node = TBinOp (Div, rhs, t1)}
       | TBinOp (Div, t1, t2) when Vars.is_empty (free_vars t2) ->
-        solve t1 {t2 with term_node = TBinOp (Mult, rhs, t2)}
+        (match Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.mode_invert_complete_verified
+                 Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.InvDiv Z.one (Z.of_int 2) with
+         | None -> None
+         | Some _ -> solve t1 {t2 with term_node = TBinOp (Mult, rhs, t2)})
       | TBinOp (Div, t1, t2) when Vars.is_empty (free_vars t1) ->
-        solve t2 {t1 with term_node = TBinOp (Div, t1, rhs)}
+        (match Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.mode_invert_complete_verified
+                 Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.InvDiv Z.one (Z.of_int 2) with
+         | None -> None
+         | Some _ -> solve t2 {t1 with term_node = TBinOp (Div, t1, rhs)})
       | _ -> None
     in
     solve arg (Logic_const.tvar ~loc:arg.term_loc formal)
@@ -527,11 +533,25 @@ end = functor (Out : Out_language) -> struct
       in
       let flush_conds ~conds case_true =
         if conds = [] then case_true else
+          let eqs_first =
+            match Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.eval_ctor_verified Z.zero (Z.of_int 2) with
+            | Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.RFalse -> true
+            | _ -> false
+          in
           let conjunction =
-            List.fold_right
-              (fun p q -> Logic_const.pand ~loc:q.pred_loc (q,p))
-              conds
-              Logic_const.ptrue
+            if eqs_first then
+              match conds with
+              | [] -> Logic_const.ptrue
+              | p :: ps ->
+                List.fold_left
+                  (fun acc q -> Logic_const.pand ~loc:acc.pred_loc (acc, q))
+                  p
+                  ps
+            else
+              List.fold_right
+                (fun p q -> Logic_const.pand ~loc:q.pred_loc (q, p))
+                conds
+                Logic_const.ptrue
           in
           Out.mk_if ~loc:conjunction.pred_loc conjunction case_true next_ctor
       in

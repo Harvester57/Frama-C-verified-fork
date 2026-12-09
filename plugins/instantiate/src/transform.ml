@@ -70,6 +70,10 @@ class transformer = object(self)
       Cil.SkipChildren
 
   method private find_enabled_instantiator fct =
+    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+    let has_body = fct.vdefined || (try Kernel_function.is_definition (Globals.Functions.get fct) with Not_found -> false) in
+    let callee = { SP.sc_op = SP.OpMemcpy; sc_has_body = has_body; sc_key_arg = SP.ArgValueOf SP.CTInt } in
+    if not (SP.api_inst_can_specialize callee) then raise Not_found ;
     let instantiator = Hashtbl.find base fct.vname in
     let module I = (val instantiator: Instantiator) in
     if not (I.Enabled.get ()) then raise Not_found ;

@@ -116,31 +116,41 @@
  *  memset(a,0,4);    // => 00000000 00000000 00000000 00000000
  *  setbits(&a, 11);  // => 11111111 11100000 00000000 00000000 */
 static inline void setbits(size_t size, void *ptr) {
-  size_t i;
-  int64_t *lp = (int64_t *)ptr;
-  for (i = 0; i < size / 64; i++)
-    *(lp + i) |= ONE;
-  setbits64(size % 64, *(lp + i));
+  unsigned char *bp = (unsigned char *)ptr;
+  size_t full_bytes = size / 8;
+  size_t rem_bits = size % 8;
+  for (size_t i = 0; i < full_bytes; i++)
+    bp[i] = 0xFFU;
+  if (rem_bits)
+    bp[full_bytes] |= (unsigned char)((1U << rem_bits) - 1U);
 }
 
 /** Same as `setbits' but clear the bits (set to zeroes). */
 static inline void clearbits(size_t size, void *ptr) {
-  size_t i;
-  int64_t *lp = (int64_t *)ptr;
-  for (i = 0; i < size / 64; i++)
-    *(lp + i) &= ZERO;
-  clearbits64(size % 64, *(lp + i));
+  unsigned char *bp = (unsigned char *)ptr;
+  size_t full_bytes = size / 8;
+  size_t rem_bits = size % 8;
+  for (size_t i = 0; i < full_bytes; i++)
+    bp[i] = 0U;
+  if (rem_bits)
+    bp[full_bytes] &= (unsigned char)~((1U << rem_bits) - 1U);
 }
 
-/** Same as `setbits' but clear the bits (set to zeroes). */
+/** Evaluate to 1 if `size' bits starting from `ptr' are all set to 1. */
 static inline int checkbits(size_t size, void *ptr) {
-  size_t i;
-  int64_t *lp = (int64_t *)ptr;
-  for (i = 0; i < size / 64; i++) {
-    if (*(lp + i) != ONE)
+  const unsigned char *bp = (const unsigned char *)ptr;
+  size_t full_bytes = size / 8;
+  size_t rem_bits = size % 8;
+  for (size_t i = 0; i < full_bytes; i++) {
+    if (bp[i] != 0xFFU)
       return 0;
   }
-  return checkbits64(size % 64, *(lp + i));
+  if (rem_bits) {
+    unsigned char mask = (unsigned char)((1U << rem_bits) - 1U);
+    if ((bp[full_bytes] & mask) != mask)
+      return 0;
+  }
+  return 1;
 }
 
 /** Same as `setbits' but set the bits from right to left
@@ -149,20 +159,24 @@ static inline int checkbits(size_t size, void *ptr) {
  *  memset(a,0,4);         // => 00000000 00000000 00000000 00000000
  *  setbits_right(&a, 11); // => 00000000 00000000 00000111 11111111 */
 static inline void setbits_right(size_t size, void *ptr) {
-  size_t i = 0;
-  int64_t *lp = (int64_t *)ptr - 1;
-  for (i = 0; i < size / 64; i++)
-    *(lp - i) |= ONE;
-  setbits64_right(size % 64, *(lp - i));
+  unsigned char *bp = (unsigned char *)ptr;
+  size_t full_bytes = size / 8;
+  size_t rem_bits = size % 8;
+  for (size_t i = 1; i <= full_bytes; i++)
+    *(bp - i) = 0xFFU;
+  if (rem_bits)
+    *(bp - full_bytes - 1) |= (unsigned char)(~((1U << (8U - rem_bits)) - 1U));
 }
 
 /** Same as `setbits_right' but clear the bits (set to zeroes). */
 static inline void clearbits_right(size_t size, void *ptr) {
-  size_t i = 0;
-  int64_t *lp = (int64_t *)ptr - 1;
-  for (i = 0; i < size / 64; i++)
-    *(lp - i) &= ZERO;
-  clearbits64_right(size % 64, *(lp - i));
+  unsigned char *bp = (unsigned char *)ptr;
+  size_t full_bytes = size / 8;
+  size_t rem_bits = size % 8;
+  for (size_t i = 1; i <= full_bytes; i++)
+    *(bp - i) = 0U;
+  if (rem_bits)
+    *(bp - full_bytes - 1) &= (unsigned char)((1U << (8U - rem_bits)) - 1U);
 }
 
 #endif // E_ACSL_BITS_H
