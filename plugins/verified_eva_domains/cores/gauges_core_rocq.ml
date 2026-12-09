@@ -21,13 +21,6 @@ let fst = function
 let snd = function
 | (_, y) -> y
 
-(** val app : 'a1 list -> 'a1 list -> 'a1 list **)
-
-let rec app l m =
-  match l with
-  | [] -> m
-  | a :: l1 -> a :: (app l1 m)
-
 
 
 module Pos =
@@ -54,10 +47,54 @@ module Pos =
 
 module Coq_Pos =
  struct
+  (** val pred_N : Zarith_shim.z -> Zarith_shim.z **)
+
+  let pred_N x =
+    Zarith_shim.z_pos_case
+      (fun p -> (Zarith_shim.z_2p p))
+      (fun p -> (Zarith_shim.z_pred_double p))
+      (fun _ -> Zarith_shim.z_zero)
+      x
+
   type mask = Pos.mask =
   | IsNul
   | IsPos of Zarith_shim.z
   | IsNeg
+
+  (** val testbit : Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+  let rec testbit p n0 =
+    Zarith_shim.z_pos_case
+      (fun p0 ->
+      Zarith_shim.z_n_case
+        (fun _ -> true)
+        (fun n1 -> testbit p0 (pred_N n1))
+        n0)
+      (fun p0 ->
+      Zarith_shim.z_n_case
+        (fun _ -> false)
+        (fun n1 -> testbit p0 (pred_N n1))
+        n0)
+      (fun _ -> Zarith_shim.z_n_case
+                  (fun _ -> true)
+                  (fun _ -> false)
+                  n0)
+      p
+ end
+
+module N =
+ struct
+ end
+
+module Coq_N =
+ struct
+  (** val testbit : Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+  let testbit a n0 =
+    Zarith_shim.z_n_case
+      (fun _ -> false)
+      (fun p -> Coq_Pos.testbit p n0)
+      a
  end
 
 module Z =
@@ -90,12 +127,6 @@ let tl = function
 | [] -> []
 | _ :: l' -> l'
 
-(** val flat_map : ('a1 -> 'a2 list) -> 'a1 list -> 'a2 list **)
-
-let rec flat_map f = function
-| [] -> []
-| x :: l0 -> app (f x) (flat_map f l0)
-
 (** val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1 **)
 
 let rec fold_left f l a0 =
@@ -108,12 +139,6 @@ let rec fold_left f l a0 =
 let rec existsb f = function
 | [] -> false
 | a :: l0 -> (||) (f a) (existsb f l0)
-
-(** val forallb : ('a1 -> bool) -> 'a1 list -> bool **)
-
-let rec forallb f = function
-| [] -> true
-| a :: l0 -> (&&) (f a) (forallb f l0)
 
 (** val filter : ('a1 -> bool) -> 'a1 list -> 'a1 list **)
 
@@ -246,6 +271,456 @@ let rem_is_included r1 m1 r2 m2 =
 let is_included t1 t2 =
   (&&) ((&&) (min_is_lower t2.min t1.min) (max_is_greater t2.max t1.max))
     (rem_is_included t1.rem t1.modu t2.rem t2.modu)
+
+(** val encode_key : Zarith_shim.z -> Zarith_shim.z **)
+
+let encode_key k =
+  if Zarith_shim.z_leb Zarith_shim.z_zero k
+  then Zarith_shim.z_double k
+  else Zarith_shim.z_sub (Zarith_shim.z_opp (Zarith_shim.z_double k))
+         Zarith_shim.z_one
+
+(** val mask_prefix : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let mask_prefix u b =
+  Zarith_shim.z_shiftl
+    (Zarith_shim.z_shiftr u (Zarith_shim.z_add b Zarith_shim.z_one))
+    (Zarith_shim.z_add b Zarith_shim.z_one)
+
+(** val match_prefix :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let match_prefix u p b =
+  Zarith_shim.z_eqb (mask_prefix u b) p
+
+(** val branch_bit : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let branch_bit p1 p2 =
+  Zarith_shim.z_log2 (Zarith_shim.z_lxor p1 p2)
+
+type 'v ptree =
+| Empty
+| Leaf of Zarith_shim.z * 'v
+| Branch of Zarith_shim.z * Zarith_shim.z * 'v ptree * 'v ptree
+
+(** val pt_find_aux :
+    Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree -> 'a1 option **)
+
+let rec pt_find_aux k u = function
+| Empty -> None
+| Leaf (k', v) -> if Zarith_shim.z_eqb k k' then Some v else None
+| Branch (_, b, l, r) ->
+  if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+       u b
+  then pt_find_aux k u r
+  else pt_find_aux k u l
+
+(** val pt_find : Zarith_shim.z -> 'a1 ptree -> 'a1 option **)
+
+let pt_find k t =
+  pt_find_aux k (encode_key k) t
+
+(** val pt_empty : 'a1 ptree **)
+
+let pt_empty =
+  Empty
+
+(** val pt_is_empty : 'a1 ptree -> bool **)
+
+let pt_is_empty = function
+| Empty -> true
+| _ -> false
+
+(** val mk_branch_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree ->
+    'a1 ptree -> 'a1 ptree **)
+
+let mk_branch_hc intern p b l r =
+  match l with
+  | Empty -> r
+  | _ -> (match r with
+          | Empty -> l
+          | _ -> intern (Branch (p, b, l, r)))
+
+(** val join_ne_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> Zarith_shim.z ->
+    'a1 ptree -> 'a1 ptree **)
+
+let join_ne_hc intern p1 t1 p2 t2 =
+  let b = branch_bit p1 p2 in
+  let p = mask_prefix p1 b in
+  if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+       p1 b
+  then intern (Branch (p, b, t2, t1))
+  else intern (Branch (p, b, t1, t2))
+
+(** val join_opt_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> Zarith_shim.z ->
+    'a1 ptree -> 'a1 ptree **)
+
+let join_opt_hc intern p1 t1 p2 t2 =
+  match t1 with
+  | Empty -> t2
+  | _ -> (match t2 with
+          | Empty -> t1
+          | _ -> join_ne_hc intern p1 t1 p2 t2)
+
+(** val pt_add_aux :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 -> 'a1
+    ptree -> 'a1 ptree **)
+
+let rec pt_add_aux intern k u v t = match t with
+| Empty -> intern (Leaf (k, v))
+| Leaf (k', _) ->
+  if Zarith_shim.z_eqb k k'
+  then intern (Leaf (k, v))
+  else join_ne_hc intern u (intern (Leaf (k, v))) (encode_key k') t
+| Branch (p, b, l, r) ->
+  if match_prefix u p b
+  then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+            u b
+       then intern (Branch (p, b, l, (pt_add_aux intern k u v r)))
+       else intern (Branch (p, b, (pt_add_aux intern k u v l), r))
+  else join_ne_hc intern u (intern (Leaf (k, v))) p t
+
+(** val pt_add_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 -> 'a1 ptree -> 'a1 ptree **)
+
+let pt_add_hc intern k v t =
+  pt_add_aux intern k (encode_key k) v t
+
+(** val pt_remove_aux :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree ->
+    'a1 ptree **)
+
+let rec pt_remove_aux intern k u t = match t with
+| Empty -> Empty
+| Leaf (k', _) -> if Zarith_shim.z_eqb k k' then Empty else t
+| Branch (p, b, l, r) ->
+  if match_prefix u p b
+  then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+            u b
+       then mk_branch_hc intern p b l (pt_remove_aux intern k u r)
+       else mk_branch_hc intern p b (pt_remove_aux intern k u l) r
+  else t
+
+(** val pt_remove_hc :
+    ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> 'a1 ptree **)
+
+let pt_remove_hc intern k t =
+  pt_remove_aux intern k (encode_key k) t
+
+(** val pt_filter_map_hc :
+    ('a2 ptree -> 'a2 ptree) -> (Zarith_shim.z -> 'a1 -> 'a2 option) -> 'a1
+    ptree -> 'a2 ptree **)
+
+let rec pt_filter_map_hc intern f = function
+| Empty -> Empty
+| Leaf (k, v) ->
+  (match f k v with
+   | Some w -> intern (Leaf (k, w))
+   | None -> Empty)
+| Branch (p, b, l, r) ->
+  mk_branch_hc intern p b (pt_filter_map_hc intern f l)
+    (pt_filter_map_hc intern f r)
+
+(** val pt_cardinal : 'a1 ptree -> int **)
+
+let rec pt_cardinal = function
+| Empty -> 0
+| Leaf (_, _) -> Stdlib.succ 0
+| Branch (_, _, l, r) -> (+) (pt_cardinal l) (pt_cardinal r)
+
+(** val pt_to_list_acc :
+    'a1 ptree -> (Zarith_shim.z * 'a1) list -> (Zarith_shim.z * 'a1) list **)
+
+let rec pt_to_list_acc t acc =
+  match t with
+  | Empty -> acc
+  | Leaf (k, v) -> (k, v) :: acc
+  | Branch (_, _, l, r) -> pt_to_list_acc l (pt_to_list_acc r acc)
+
+(** val pt_to_list : 'a1 ptree -> (Zarith_shim.z * 'a1) list **)
+
+let pt_to_list t =
+  pt_to_list_acc t []
+
+(** val pt_of_list_hc :
+    ('a1 ptree -> 'a1 ptree) -> (Zarith_shim.z * 'a1) list -> 'a1 ptree **)
+
+let rec pt_of_list_hc intern = function
+| [] -> Empty
+| p :: rest ->
+  let (k, v) = p in pt_add_hc intern k v (pt_of_list_hc intern rest)
+
+(** val pt_of_list : (Zarith_shim.z * 'a1) list -> 'a1 ptree **)
+
+let pt_of_list l =
+  pt_of_list_hc (fun x -> x) l
+
+(** val pt_generic_merge_hc :
+    ('a3 ptree -> 'a3 ptree) -> ('a1 ptree -> 'a2 ptree -> 'a3 ptree option)
+    -> ('a1 ptree -> 'a3 ptree) -> ('a2 ptree -> 'a3 ptree) -> (Zarith_shim.z
+    -> 'a1 -> 'a2 -> 'a3 option) -> 'a1 ptree -> 'a2 ptree -> 'a3 ptree **)
+
+let rec pt_generic_merge_hc intern fast_same on_left on_right decide_both t1 =
+  let rec go2 t2 =
+    match fast_same t1 t2 with
+    | Some res -> res
+    | None ->
+      (match t1 with
+       | Empty -> on_right t2
+       | Leaf (k1, v1) ->
+         (match t2 with
+          | Empty -> on_left t1
+          | Leaf (k2, v2) ->
+            if Zarith_shim.z_eqb k1 k2
+            then (match decide_both k1 v1 v2 with
+                  | Some c -> intern (Leaf (k1, c))
+                  | None -> Empty)
+            else join_opt_hc intern (encode_key k1) (on_left t1)
+                   (encode_key k2) (on_right t2)
+          | Branch (p2, b2, l2, r2) ->
+            let u1 = encode_key k1 in
+            if match_prefix u1 p2 b2
+            then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                      u1 b2
+                 then mk_branch_hc intern p2 b2 (on_right l2) (go2 r2)
+                 else mk_branch_hc intern p2 b2 (go2 l2) (on_right r2)
+            else join_opt_hc intern u1 (on_left t1) p2 (on_right t2))
+       | Branch (p1, b1, l1, r1) ->
+         (match t2 with
+          | Empty -> on_left t1
+          | Leaf (k2, _) ->
+            let u2 = encode_key k2 in
+            if match_prefix u2 p1 b1
+            then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                      u2 b1
+                 then mk_branch_hc intern p1 b1 (on_left l1)
+                        (pt_generic_merge_hc intern fast_same on_left on_right
+                          decide_both r1 t2)
+                 else mk_branch_hc intern p1 b1
+                        (pt_generic_merge_hc intern fast_same on_left on_right
+                          decide_both l1 t2)
+                        (on_left r1)
+            else join_opt_hc intern p1 (on_left t1) u2 (on_right t2)
+          | Branch (p2, b2, l2, r2) ->
+            if (&&) (Zarith_shim.z_eqb b1 b2) (Zarith_shim.z_eqb p1 p2)
+            then mk_branch_hc intern p1 b1
+                   (pt_generic_merge_hc intern fast_same on_left on_right
+                     decide_both l1 l2)
+                   (pt_generic_merge_hc intern fast_same on_left on_right
+                     decide_both r1 r2)
+            else if (&&) (Zarith_shim.z_ltb b2 b1) (match_prefix p2 p1 b1)
+                 then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                           p2 b1
+                      then mk_branch_hc intern p1 b1 (on_left l1)
+                             (pt_generic_merge_hc intern fast_same on_left
+                               on_right decide_both r1 t2)
+                      else mk_branch_hc intern p1 b1
+                             (pt_generic_merge_hc intern fast_same on_left
+                               on_right decide_both l1 t2)
+                             (on_left r1)
+                 else if (&&) (Zarith_shim.z_ltb b1 b2)
+                           (match_prefix p1 p2 b2)
+                      then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                                p1 b2
+                           then mk_branch_hc intern p2 b2 (on_right l2)
+                                  (go2 r2)
+                           else mk_branch_hc intern p2 b2 (go2 l2)
+                                  (on_right r2)
+                      else join_opt_hc intern p1 (on_left t1) p2 (on_right t2)))
+  in go2
+
+type 'v homo_empty_action =
+| HEA_Neutral
+| HEA_Absorbing
+| HEA_Traversing of (Zarith_shim.z -> 'v -> 'v option)
+
+(** val apply_hea_hc :
+    ('a1 ptree -> 'a1 ptree) -> 'a1 homo_empty_action -> 'a1 ptree -> 'a1
+    ptree **)
+
+let apply_hea_hc intern ea t =
+  match ea with
+  | HEA_Neutral -> t
+  | HEA_Absorbing -> Empty
+  | HEA_Traversing f -> pt_filter_map_hc intern f t
+
+(** val pt_merge_hc :
+    ('a1 ptree -> 'a1 ptree) -> ('a1 ptree -> 'a1 ptree -> bool) -> bool ->
+    (Zarith_shim.z -> 'a1 -> 'a1 -> 'a1 option) -> 'a1 homo_empty_action ->
+    'a1 homo_empty_action -> 'a1 ptree -> 'a1 ptree -> 'a1 ptree **)
+
+let pt_merge_hc intern fast_eq idempotent decide_both ea_left ea_right t1 t2 =
+  pt_generic_merge_hc intern (fun a b ->
+    if (&&) idempotent (fast_eq a b) then Some a else None)
+    (apply_hea_hc intern ea_left) (apply_hea_hc intern ea_right) decide_both
+    t1 t2
+
+(** val pt_inter_hc :
+    ('a1 ptree -> 'a1 ptree) -> ('a1 ptree -> 'a1 ptree -> bool) -> ('a1 ->
+    'a1 -> bool) -> (Zarith_shim.z -> 'a1 -> 'a1 -> 'a1 option) -> 'a1 ptree
+    -> 'a1 ptree -> 'a1 ptree **)
+
+let pt_inter_hc intern fast_eq val_fast_eq decide t1 t2 =
+  pt_generic_merge_hc intern (fun a b -> if fast_eq a b then Some a else None)
+    (fun _ -> Empty) (fun _ -> Empty) (fun k v1 v2 ->
+    if val_fast_eq v1 v2 then Some v1 else decide k v1 v2) t1 t2
+
+(** val pt_inter_with_shape_hc :
+    ('a2 ptree -> 'a2 ptree) -> 'a1 ptree -> 'a2 ptree -> 'a2 ptree **)
+
+let pt_inter_with_shape_hc intern shape t =
+  pt_generic_merge_hc intern (fun _ _ -> None) (fun _ -> Empty) (fun _ ->
+    Empty) (fun _ _ b -> Some b) shape t
+
+(** val pt_diff_with_shape_hc :
+    ('a2 ptree -> 'a2 ptree) -> 'a1 ptree -> 'a2 ptree -> 'a2 ptree **)
+
+let pt_diff_with_shape_hc intern shape t =
+  pt_generic_merge_hc intern (fun _ _ -> None) (fun _ -> Empty) (fun x -> x)
+    (fun _ _ _ -> None) shape t
+
+type pred_mode =
+| Pred_Universal
+| Pred_Existential
+
+type fast_decision =
+| FD_True
+| FD_False
+| FD_Unknown
+
+(** val combine_mode : pred_mode -> bool -> bool -> bool **)
+
+let combine_mode mode b1 b2 =
+  match mode with
+  | Pred_Universal -> (&&) b1 b2
+  | Pred_Existential -> (||) b1 b2
+
+(** val pt_binary_predicate :
+    pred_mode -> ('a1 ptree -> 'a2 ptree -> fast_decision) -> (Zarith_shim.z
+    -> 'a1 -> 'a2 -> bool) -> ('a1 ptree -> bool) -> ('a2 ptree -> bool) ->
+    'a1 ptree -> 'a2 ptree -> bool **)
+
+let rec pt_binary_predicate mode decide_fast decide_both decide_left decide_right t1 =
+  let rec go2 t2 =
+    match decide_fast t1 t2 with
+    | FD_True -> true
+    | FD_False -> false
+    | FD_Unknown ->
+      (match t1 with
+       | Empty -> decide_right t2
+       | Leaf (k1, v1) ->
+         (match t2 with
+          | Empty -> decide_left t1
+          | Leaf (k2, v2) ->
+            if Zarith_shim.z_eqb k1 k2
+            then decide_both k1 v1 v2
+            else combine_mode mode (decide_left t1) (decide_right t2)
+          | Branch (p2, b2, l2, r2) ->
+            let u1 = encode_key k1 in
+            if match_prefix u1 p2 b2
+            then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                      u1 b2
+                 then combine_mode mode (decide_right l2) (go2 r2)
+                 else combine_mode mode (go2 l2) (decide_right r2)
+            else combine_mode mode (decide_left t1) (decide_right t2))
+       | Branch (p1, b1, l1, r1) ->
+         (match t2 with
+          | Empty -> decide_left t1
+          | Leaf (k2, _) ->
+            let u2 = encode_key k2 in
+            if match_prefix u2 p1 b1
+            then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                      u2 b1
+                 then combine_mode mode (decide_left l1)
+                        (pt_binary_predicate mode decide_fast decide_both
+                          decide_left decide_right r1 t2)
+                 else combine_mode mode
+                        (pt_binary_predicate mode decide_fast decide_both
+                          decide_left decide_right l1 t2)
+                        (decide_left r1)
+            else combine_mode mode (decide_left t1) (decide_right t2)
+          | Branch (p2, b2, l2, r2) ->
+            if (&&) (Zarith_shim.z_eqb b1 b2) (Zarith_shim.z_eqb p1 p2)
+            then combine_mode mode
+                   (pt_binary_predicate mode decide_fast decide_both
+                     decide_left decide_right l1 l2)
+                   (pt_binary_predicate mode decide_fast decide_both
+                     decide_left decide_right r1 r2)
+            else if (&&) (Zarith_shim.z_ltb b2 b1) (match_prefix p2 p1 b1)
+                 then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                           p2 b1
+                      then combine_mode mode (decide_left l1)
+                             (pt_binary_predicate mode decide_fast decide_both
+                               decide_left decide_right r1 t2)
+                      else combine_mode mode
+                             (pt_binary_predicate mode decide_fast decide_both
+                               decide_left decide_right l1 t2)
+                             (decide_left r1)
+                 else if (&&) (Zarith_shim.z_ltb b1 b2)
+                           (match_prefix p1 p2 b2)
+                      then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                                p1 b2
+                           then combine_mode mode (decide_right l2) (go2 r2)
+                           else combine_mode mode (go2 l2) (decide_right r2)
+                      else combine_mode mode (decide_left t1)
+                             (decide_right t2)))
+  in go2
+
+(** val decide_fast_inclusion :
+    ('a1 ptree -> 'a1 ptree -> bool) -> 'a1 ptree -> 'a1 ptree ->
+    fast_decision **)
+
+let decide_fast_inclusion fast_eq t1 t2 =
+  if fast_eq t1 t2
+  then FD_True
+  else (match t1 with
+        | Empty -> FD_True
+        | _ -> FD_Unknown)
+
+(** val pt_is_included :
+    ('a1 ptree -> 'a1 ptree -> bool) -> ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 ->
+    bool) -> 'a1 ptree -> 'a1 ptree -> bool **)
+
+let pt_is_included fast_eq val_fast_eq val_le t1 t2 =
+  pt_binary_predicate Pred_Universal (decide_fast_inclusion fast_eq)
+    (fun _ v1 v2 -> if val_fast_eq v1 v2 then true else val_le v1 v2)
+    pt_is_empty (fun _ -> true) t1 t2
+
+(** val pt_equal :
+    ('a1 ptree -> 'a1 ptree -> bool) -> ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 ->
+    bool) -> 'a1 ptree -> 'a1 ptree -> bool **)
+
+let pt_equal fast_eq val_fast_eq val_eq t1 t2 =
+  pt_binary_predicate Pred_Universal (fun a b ->
+    if fast_eq a b then FD_True else FD_Unknown) (fun _ v1 v2 ->
+    if val_fast_eq v1 v2 then true else val_eq v1 v2) pt_is_empty pt_is_empty
+    t1 t2
+
+type pset = unit ptree
+
+(** val ps_empty : pset **)
+
+let ps_empty =
+  pt_empty
+
+(** val ps_is_empty : pset -> bool **)
+
+let ps_is_empty =
+  pt_is_empty
+
+(** val ps_add_hc : (pset -> pset) -> Zarith_shim.z -> pset -> pset **)
+
+let ps_add_hc intern k s =
+  pt_add_hc intern k () s
+
+(** val ps_of_list_hc : (pset -> pset) -> Zarith_shim.z list -> pset **)
+
+let rec ps_of_list_hc intern = function
+| [] -> ps_empty
+| k :: rest -> ps_add_hc intern k (ps_of_list_hc intern rest)
 
 (** val join : itv -> itv -> itv **)
 
@@ -388,31 +863,39 @@ type base_id0 = base_id
 let base_null0 =
   base_null
 
-type 'a amap = (base_id0 * 'a) list
+type 'a amap = 'a ptree
+
+(** val am_empty : 'a1 amap **)
+
+let am_empty =
+  pt_empty
 
 (** val am_find : base_id0 -> 'a1 amap -> 'a1 option **)
 
-let rec am_find b = function
-| [] -> None
-| p :: q ->
-  let (k, v) = p in if Zarith_shim.z_eqb k b then Some v else am_find b q
+let am_find =
+  pt_find
 
-(** val am_remove : base_id0 -> 'a1 amap -> 'a1 amap **)
+(** val am_remove_hc :
+    ('a1 ptree -> 'a1 ptree) -> base_id0 -> 'a1 amap -> 'a1 amap **)
 
-let am_remove b m =
-  filter (fun kv -> negb (Zarith_shim.z_eqb (fst kv) b)) m
+let am_remove_hc =
+  pt_remove_hc
 
-(** val am_add : base_id0 -> 'a1 -> 'a1 amap -> 'a1 amap **)
+(** val am_add_hc :
+    ('a1 ptree -> 'a1 ptree) -> base_id0 -> 'a1 -> 'a1 amap -> 'a1 amap **)
 
-let am_add b v m =
-  (b, v) :: (am_remove b m)
+let am_add_hc =
+  pt_add_hc
 
-(** val am_mem : base_id0 -> 'a1 amap -> bool **)
+(** val am_of_list : (base_id0 * 'a1) list -> 'a1 amap **)
 
-let am_mem b m =
-  match am_find b m with
-  | Some _ -> true
-  | None -> false
+let am_of_list =
+  pt_of_list
+
+(** val am_to_list : 'a1 amap -> (base_id0 * 'a1) list **)
+
+let am_to_list =
+  pt_to_list
 
 type gbounds = { gb_lo : Zarith_shim.z option; gb_hi : Zarith_shim.z option }
 
@@ -444,8 +927,8 @@ let gb_zero =
 
 (** val gb_singleton : Zarith_shim.z -> gbounds **)
 
-let gb_singleton n =
-  { gb_lo = (Some n); gb_hi = (Some n) }
+let gb_singleton n0 =
+  { gb_lo = (Some n0); gb_hi = (Some n0) }
 
 (** val gb_inject_range : Zarith_shim.z -> Zarith_shim.z -> gbounds **)
 
@@ -589,15 +1072,15 @@ let gb_widen threshold b1 b2 =
   in
   let widen_unstable_max = fun o1 o2 ->
     match threshold with
-    | Some n ->
+    | Some n0 ->
       (match o1 with
        | Some i1 ->
          (match o2 with
           | Some i2 ->
             if Zarith_shim.z_eqb i1 i2
             then o1
-            else if (&&) (Zarith_shim.z_leb i1 n) (Zarith_shim.z_leb i2 n)
-                 then Some n
+            else if (&&) (Zarith_shim.z_leb i1 n0) (Zarith_shim.z_leb i2 n0)
+                 then Some n0
                  else None
           | None -> None)
        | None -> None)
@@ -754,6 +1237,21 @@ let gv_project_int v =
         | None -> None)
   else None
 
+type gauges_hc_hooks = { gh_mv_intern : (gval ptree -> gval ptree);
+                         gh_mv_fast_eq : (gval ptree -> gval ptree -> bool);
+                         gh_gv_fast_eq : (gval -> gval -> bool);
+                         gh_mc_intern : (gbounds ptree -> gbounds ptree);
+                         gh_mc_fast_eq : (gbounds ptree -> gbounds ptree ->
+                                         bool);
+                         gh_gb_fast_eq : (gbounds -> gbounds -> bool) }
+
+(** val gauges_hc_hooks_default : gauges_hc_hooks **)
+
+let gauges_hc_hooks_default =
+  { gh_mv_intern = (fun x -> x); gh_mv_fast_eq = (fun _ _ -> false);
+    gh_gv_fast_eq = (fun _ _ -> false); gh_mc_intern = (fun x -> x);
+    gh_mc_fast_eq = (fun _ _ -> false); gh_gb_fast_eq = (fun _ _ -> false) }
+
 type iter_info =
 | PreciseIteration of Zarith_shim.z
 | MultipleIterations of gbounds * gbounds amap
@@ -772,7 +1270,7 @@ let coeff_of b = function
 (** val nb_of : iter_info -> gbounds **)
 
 let nb_of = function
-| PreciseIteration n -> gb_singleton n
+| PreciseIteration n0 -> gb_singleton n0
 | MultipleIterations (nb, _) -> nb
 
 (** val coeffs_of : base_id0 -> (loop_id * iter_info) list -> gbounds list **)
@@ -841,23 +1339,23 @@ let gauge_add g1 g2 =
 
 let gauge_sub g1 g2 =
   match gauge_neg g2 with
-  | Some n -> gauge_add g1 n
+  | Some n0 -> gauge_add g1 n0
   | None -> None
 
 (** val g_empty : gstate **)
 
 let g_empty =
-  { gs_mv = []; gs_loops = [] }
+  { gs_mv = am_empty; gs_loops = [] }
 
 (** val g_top : gstate -> gstate **)
 
 let g_top s =
-  { gs_mv = []; gs_loops =
+  { gs_mv = am_empty; gs_loops =
     (map (fun sl ->
       match snd sl with
       | PreciseIteration _ -> sl
       | MultipleIterations (nb, _) ->
-        ((fst sl), (MultipleIterations (nb, []))))
+        ((fst sl), (MultipleIterations (nb, am_empty))))
       s.gs_loops) }
 
 (** val g_extract_gauge : gstate -> base_id0 -> gauge option **)
@@ -884,67 +1382,80 @@ let rec g_eval_shift l cs =
 let g_eval_gauge s g =
   gv_shift g.g_ct (g_eval_shift s.gs_loops g.g_coeffs)
 
-(** val g_store_coeffs :
-    base_id0 -> (loop_id * iter_info) list -> gbounds list ->
-    (loop_id * iter_info) list option **)
+(** val g_store_coeffs_hc :
+    gauges_hc_hooks -> base_id0 -> (loop_id * iter_info) list -> gbounds list
+    -> (loop_id * iter_info) list option **)
 
-let rec g_store_coeffs b l cs =
+let rec g_store_coeffs_hc h b l cs =
   match l with
   | [] -> Some []
   | p :: q ->
     let (s, ii) = p in
     let c = hd gb_zero cs in
-    (match g_store_coeffs b q (tl cs) with
+    (match g_store_coeffs_hc h b q (tl cs) with
      | Some q' ->
        (match ii with
         | PreciseIteration _ ->
           if gb_equal c gb_zero then Some ((s, ii) :: q') else None
         | MultipleIterations (nb, coeffs) ->
-          Some ((s, (MultipleIterations (nb, (am_add b c coeffs)))) :: q'))
+          Some ((s, (MultipleIterations (nb,
+            (am_add_hc h.gh_mc_intern b c coeffs)))) :: q'))
      | None -> None)
+
+(** val g_store_gauge_hc :
+    gauges_hc_hooks -> base_id0 -> gauge -> gstate -> gstate option **)
+
+let g_store_gauge_hc h b g s =
+  match g_store_coeffs_hc h b s.gs_loops g.g_coeffs with
+  | Some l ->
+    Some { gs_mv = (am_add_hc h.gh_mv_intern b g.g_ct s.gs_mv); gs_loops = l }
+  | None -> None
 
 (** val g_store_gauge : base_id0 -> gauge -> gstate -> gstate option **)
 
 let g_store_gauge b g s =
-  match g_store_coeffs b s.gs_loops g.g_coeffs with
-  | Some l -> Some { gs_mv = (am_add b g.g_ct s.gs_mv); gs_loops = l }
-  | None -> None
+  g_store_gauge_hc gauges_hc_hooks_default b g s
 
-(** val g_kill_base : base_id0 -> gstate -> gstate **)
+(** val g_kill_base_hc : gauges_hc_hooks -> base_id0 -> gstate -> gstate **)
 
-let g_kill_base b s =
-  { gs_mv = (am_remove b s.gs_mv); gs_loops =
+let g_kill_base_hc h b s =
+  { gs_mv = (am_remove_hc h.gh_mv_intern b s.gs_mv); gs_loops =
     (map (fun sl ->
       match snd sl with
       | PreciseIteration _ -> sl
       | MultipleIterations (nb, coeffs) ->
-        ((fst sl), (MultipleIterations (nb, (am_remove b coeffs)))))
+        ((fst sl), (MultipleIterations (nb,
+          (am_remove_hc h.gh_mc_intern b coeffs)))))
       s.gs_loops) }
 
-(** val am_keys : 'a1 amap -> base_id0 list **)
+(** val g_kill_base : base_id0 -> gstate -> gstate **)
 
-let am_keys m =
-  map fst m
+let g_kill_base b s =
+  g_kill_base_hc gauges_hc_hooks_default b s
 
-(** val am_build : (base_id0 -> 'a1 option) -> base_id0 list -> 'a1 amap **)
+(** val g_kill_pset_hc : gauges_hc_hooks -> pset -> gstate -> gstate **)
 
-let am_build g ks =
-  flat_map (fun k -> match g k with
-                     | Some c -> (k, c) :: []
-                     | None -> []) ks
+let g_kill_pset_hc h ks s =
+  { gs_mv = (pt_diff_with_shape_hc h.gh_mv_intern ks s.gs_mv); gs_loops =
+    (map (fun sl ->
+      match snd sl with
+      | PreciseIteration _ -> sl
+      | MultipleIterations (nb, coeffs) ->
+        ((fst sl), (MultipleIterations (nb,
+          (pt_diff_with_shape_hc h.gh_mc_intern ks coeffs)))))
+      s.gs_loops) }
 
-(** val am_equal : ('a1 -> 'a1 -> bool) -> 'a1 amap -> 'a1 amap -> bool **)
+(** val pt_forall : ('a1 -> bool) -> 'a1 ptree -> bool **)
 
-let am_equal eqb m1 m2 =
-  forallb (fun k ->
-    match am_find k m1 with
-    | Some a -> (match am_find k m2 with
-                 | Some b -> eqb a b
-                 | None -> false)
-    | None -> (match am_find k m2 with
-               | Some _ -> false
-               | None -> true))
-    (app (am_keys m1) (am_keys m2))
+let rec pt_forall p = function
+| Empty -> true
+| Leaf (_, v) -> p v
+| Branch (_, _, l, r) -> (&&) (pt_forall p l) (pt_forall p r)
+
+(** val gv_eqb : gval -> gval -> bool **)
+
+let gv_eqb v1 v2 =
+  (&&) (Zarith_shim.z_eqb v1.gv_base v2.gv_base) (itv_eqb v1.gv_itv v2.gv_itv)
 
 (** val gv_join_same : gval -> gval -> gval option **)
 
@@ -953,16 +1464,17 @@ let gv_join_same v1 v2 =
   then Some { gv_base = v1.gv_base; gv_itv = (join v1.gv_itv v2.gv_itv) }
   else None
 
-(** val mv_join_same : gval amap -> gval amap -> gval amap **)
+(** val gv_join_same_idem : gval -> gval -> gval option **)
 
-let mv_join_same m1 m2 =
-  am_build (fun k ->
-    match am_find k m1 with
-    | Some v1 ->
-      (match am_find k m2 with
-       | Some v2 -> gv_join_same v1 v2
-       | None -> None)
-    | None -> None) (am_keys m1)
+let gv_join_same_idem v1 v2 =
+  if gv_eqb v1 v2 then Some v1 else gv_join_same v1 v2
+
+(** val mv_join_same_hc :
+    gauges_hc_hooks -> gval amap -> gval amap -> gval amap **)
+
+let mv_join_same_hc h m1 m2 =
+  pt_inter_hc h.gh_mv_intern h.gh_mv_fast_eq h.gh_gv_fast_eq (fun _ ->
+    gv_join_same_idem) m1 m2
 
 (** val gv_widen : Zarith_shim.z list -> gval -> gval -> gval option **)
 
@@ -972,17 +1484,18 @@ let gv_widen hints v1 v2 =
          (widen hints v1.gv_itv v2.gv_itv) }
   else None
 
-(** val mv_widen :
-    Zarith_shim.z list -> gval amap -> gval amap -> gval amap **)
+(** val gv_widen_idem : Zarith_shim.z list -> gval -> gval -> gval option **)
 
-let mv_widen hints m1 m2 =
-  am_build (fun k ->
-    match am_find k m1 with
-    | Some v1 ->
-      (match am_find k m2 with
-       | Some v2 -> gv_widen hints v1 v2
-       | None -> None)
-    | None -> None) (am_keys m1)
+let gv_widen_idem hints v1 v2 =
+  if gv_eqb v1 v2 then Some v1 else gv_widen hints v1 v2
+
+(** val mv_widen_hc :
+    gauges_hc_hooks -> Zarith_shim.z list -> gval amap -> gval amap -> gval
+    amap **)
+
+let mv_widen_hc h hints m1 m2 =
+  pt_inter_hc h.gh_mv_intern h.gh_mv_fast_eq h.gh_gv_fast_eq (fun _ v1 v2 ->
+    gv_widen_idem hints v1 v2) m1 m2
 
 (** val gv_is_included : gval -> gval -> bool **)
 
@@ -990,95 +1503,78 @@ let gv_is_included v1 v2 =
   (&&) (Zarith_shim.z_eqb v1.gv_base v2.gv_base)
     (is_included v1.gv_itv v2.gv_itv)
 
-(** val mv_is_included : gval amap -> gval amap -> bool **)
+(** val gv_is_included_refl_b : gval -> gval -> bool **)
 
-let mv_is_included m1 m2 =
-  forallb (fun k ->
-    match am_find k m2 with
-    | Some v2 ->
-      (match am_find k m1 with
-       | Some v1 -> gv_is_included v1 v2
-       | None -> false)
-    | None -> true) (am_keys m2)
+let gv_is_included_refl_b v1 v2 =
+  if gv_eqb v1 v2 then true else gv_is_included v1 v2
 
-(** val gv_eqb : gval -> gval -> bool **)
+(** val mv_is_included_hc :
+    gauges_hc_hooks -> gval amap -> gval amap -> bool **)
 
-let gv_eqb v1 v2 =
-  (&&) (Zarith_shim.z_eqb v1.gv_base v2.gv_base) (itv_eqb v1.gv_itv v2.gv_itv)
+let mv_is_included_hc h m1 m2 =
+  pt_is_included h.gh_mv_fast_eq h.gh_gv_fast_eq (fun v2 v1 ->
+    gv_is_included_refl_b v1 v2) m2 m1
 
-(** val mv_equal : gval amap -> gval amap -> bool **)
+(** val mv_equal_hc : gauges_hc_hooks -> gval amap -> gval amap -> bool **)
 
-let mv_equal m1 m2 =
-  am_equal gv_eqb m1 m2
+let mv_equal_hc h m1 m2 =
+  pt_equal h.gh_mv_fast_eq h.gh_gv_fast_eq gv_eqb m1 m2
 
-(** val mc_default : gbounds option -> gbounds **)
+(** val mc_merge_hc :
+    gauges_hc_hooks -> (gbounds -> gbounds -> gbounds) -> gbounds amap ->
+    gbounds amap -> gbounds amap **)
 
-let mc_default = function
-| Some c -> c
-| None -> gb_zero
+let mc_merge_hc h f m1 m2 =
+  pt_merge_hc h.gh_mc_intern h.gh_mc_fast_eq true (fun _ c1 c2 -> Some
+    (if h.gh_gb_fast_eq c1 c2
+     then c1
+     else if gb_equal c1 c2 then c1 else f c1 c2))
+    (HEA_Traversing (fun _ c1 -> Some (f c1 gb_zero))) (HEA_Traversing
+    (fun _ c2 -> Some (f gb_zero c2))) m1 m2
 
-(** val mc_merge :
-    (gbounds -> gbounds -> gbounds) -> gbounds amap -> gbounds amap -> gbounds
-    amap **)
+(** val mc_join_hc :
+    gauges_hc_hooks -> gbounds amap -> gbounds amap -> gbounds amap **)
 
-let mc_merge f m1 m2 =
-  am_build (fun k ->
-    match am_find k m1 with
-    | Some g -> Some (f (mc_default (Some g)) (mc_default (am_find k m2)))
-    | None ->
-      (match am_find k m2 with
-       | Some g -> Some (f (mc_default None) (mc_default (Some g)))
-       | None -> None))
-    (app (am_keys m1) (am_keys m2))
+let mc_join_hc h =
+  mc_merge_hc h gb_join
 
-(** val mc_join : gbounds amap -> gbounds amap -> gbounds amap **)
+(** val mc_widen_hc :
+    gauges_hc_hooks -> gbounds amap -> gbounds amap -> gbounds amap **)
 
-let mc_join =
-  mc_merge gb_join
+let mc_widen_hc h =
+  mc_merge_hc h (gb_widen None)
 
-(** val mc_widen : gbounds amap -> gbounds amap -> gbounds amap **)
+(** val mc_is_included_hc :
+    gauges_hc_hooks -> gbounds amap -> gbounds amap -> bool **)
 
-let mc_widen =
-  mc_merge (gb_widen None)
+let mc_is_included_hc h m1 m2 =
+  pt_binary_predicate Pred_Universal (fun a b ->
+    if h.gh_mc_fast_eq a b then FD_True else FD_Unknown) (fun _ c1 c2 ->
+    if h.gh_gb_fast_eq c1 c2 then true else gb_is_included c1 c2)
+    (pt_forall (fun c1 -> gb_equal gb_zero c1))
+    (pt_forall (fun c2 -> gb_is_included gb_zero c2)) m1 m2
 
-(** val mc_is_included : gbounds amap -> gbounds amap -> bool **)
+(** val mc_equal_hc :
+    gauges_hc_hooks -> gbounds amap -> gbounds amap -> bool **)
 
-let mc_is_included m1 m2 =
-  forallb (fun k ->
-    match am_find k m1 with
-    | Some c1 ->
-      (match am_find k m2 with
-       | Some c2 -> gb_is_included c1 c2
-       | None -> gb_equal gb_zero c1)
-    | None ->
-      (match am_find k m2 with
-       | Some c2 -> gb_is_included gb_zero c2
-       | None -> true))
-    (app (am_keys m1) (am_keys m2))
+let mc_equal_hc h m1 m2 =
+  pt_equal h.gh_mc_fast_eq h.gh_gb_fast_eq gb_equal m1 m2
 
-(** val mc_equal : gbounds amap -> gbounds amap -> bool **)
+(** val mc_restrict_hc :
+    gauges_hc_hooks -> 'a1 amap -> gbounds amap -> gbounds amap **)
 
-let mc_equal m1 m2 =
-  am_equal gb_equal m1 m2
+let mc_restrict_hc h mv mc =
+  pt_inter_with_shape_hc h.gh_mc_intern mv mc
 
-(** val mc_restrict : 'a1 amap -> gbounds amap -> gbounds amap **)
+(** val delta_mv_hc :
+    gauges_hc_hooks -> gval amap -> gval amap -> gbounds amap **)
 
-let mc_restrict mv mc =
-  filter (fun kc -> am_mem (fst kc) mv) mc
-
-(** val delta_mv : gval amap -> gval amap -> gbounds amap **)
-
-let delta_mv m1 m2 =
-  am_build (fun k ->
-    match am_find k m1 with
-    | Some v1 ->
-      (match am_find k m2 with
-       | Some v2 ->
-         if Zarith_shim.z_eqb v1.gv_base v2.gv_base
-         then Some (gb_delta (gb_from_itv v1.gv_itv) (gb_from_itv v2.gv_itv))
-         else None
-       | None -> None)
-    | None -> None) (am_keys m1)
+let delta_mv_hc h m1 m2 =
+  pt_generic_merge_hc h.gh_mc_intern (fun _ _ -> None) (fun _ -> Empty)
+    (fun _ -> Empty) (fun _ v1 v2 ->
+    if Zarith_shim.z_eqb v1.gv_base v2.gv_base
+    then Some (gb_delta (gb_from_itv v1.gv_itv) (gb_from_itv v2.gv_itv))
+    else None) m1 m2
 
 (** val gv_minus_bounds : gval -> gbounds -> gval **)
 
@@ -1086,35 +1582,19 @@ let gv_minus_bounds v c =
   { gv_base = v.gv_base; gv_itv =
     (gb_to_itv (gb_delta c (gb_from_itv v.gv_itv))) }
 
-(** val gv_minus1 : gbounds amap -> base_id0 -> gval -> gval **)
+(** val mv_minus_mc_hc :
+    gauges_hc_hooks -> gval amap -> gbounds amap -> gval amap **)
 
-let gv_minus1 mc b v =
-  match am_find b mc with
-  | Some c -> gv_minus_bounds v c
-  | None -> v
+let mv_minus_mc_hc h mv mc =
+  pt_generic_merge_hc h.gh_mv_intern (fun _ _ -> None) (fun t -> t) (fun _ ->
+    Empty) (fun _ v c -> Some (gv_minus_bounds v c)) mv mc
 
-(** val mv_minus_mc : gval amap -> gbounds amap -> gval amap **)
+(** val mv_forget_hc :
+    gauges_hc_hooks -> gbounds -> gval amap -> gbounds amap -> gval amap **)
 
-let mv_minus_mc mv mc =
-  am_build (fun k ->
-    match am_find k mv with
-    | Some v -> Some (gv_minus1 mc k v)
-    | None -> None) (am_keys mv)
-
-(** val gv_forget1 : gbounds -> gbounds amap -> base_id0 -> gval -> gval **)
-
-let gv_forget1 nb mc b v =
-  match am_find b mc with
-  | Some c -> gv_shift v (gb_mul nb c)
-  | None -> v
-
-(** val mv_forget : gbounds -> gval amap -> gbounds amap -> gval amap **)
-
-let mv_forget nb mv mc =
-  am_build (fun k ->
-    match am_find k mv with
-    | Some v -> Some (gv_forget1 nb mc k v)
-    | None -> None) (am_keys mv)
+let mv_forget_hc h nb mv mc =
+  pt_generic_merge_hc h.gh_mv_intern (fun _ _ -> None) (fun t -> t) (fun _ ->
+    Empty) (fun _ v c -> Some (gv_shift v (gb_mul nb c))) mv mc
 
 type gloops = (loop_id * iter_info) list
 
@@ -1124,24 +1604,30 @@ let g_enter_loop l s =
   { gs_mv = s.gs_mv; gs_loops = ((l, (PreciseIteration
     Zarith_shim.z_zero)) :: s.gs_loops) }
 
-(** val g_inc : gstate -> gstate option **)
+(** val g_inc_hc : gauges_hc_hooks -> gstate -> gstate option **)
 
-let g_inc s =
+let g_inc_hc h s =
   match s.gs_loops with
   | [] -> None
   | p :: q ->
     let (id, i) = p in
     (match i with
-     | PreciseIteration n ->
+     | PreciseIteration n0 ->
        Some { gs_mv = s.gs_mv; gs_loops = ((id, (PreciseIteration
-         (Zarith_shim.z_add n Zarith_shim.z_one))) :: q) }
+         (Zarith_shim.z_add n0 Zarith_shim.z_one))) :: q) }
      | MultipleIterations (nb, coeffs) ->
-       Some { gs_mv = (mv_minus_mc s.gs_mv coeffs); gs_loops = ((id,
+       Some { gs_mv = (mv_minus_mc_hc h s.gs_mv coeffs); gs_loops = ((id,
          (MultipleIterations ((gb_succ nb), coeffs))) :: q) })
 
-(** val g_leave_loop : loop_id -> gstate -> gstate option **)
+(** val g_inc : gstate -> gstate option **)
 
-let g_leave_loop l s =
+let g_inc s =
+  g_inc_hc gauges_hc_hooks_default s
+
+(** val g_leave_loop_hc :
+    gauges_hc_hooks -> loop_id -> gstate -> gstate option **)
+
+let g_leave_loop_hc h l s =
   match s.gs_loops with
   | [] -> None
   | p :: q ->
@@ -1150,59 +1636,74 @@ let g_leave_loop l s =
     then (match ii with
           | PreciseIteration _ -> Some { gs_mv = s.gs_mv; gs_loops = q }
           | MultipleIterations (nb, coeffs) ->
-            Some { gs_mv = (mv_forget nb s.gs_mv coeffs); gs_loops = q })
+            Some { gs_mv = (mv_forget_hc h nb s.gs_mv coeffs); gs_loops = q })
     else None
+
+(** val g_leave_loop : loop_id -> gstate -> gstate option **)
+
+let g_leave_loop l s =
+  g_leave_loop_hc gauges_hc_hooks_default l s
+
+(** val g_kill_bases_hc :
+    gauges_hc_hooks -> base_id0 list -> gstate -> gstate **)
+
+let g_kill_bases_hc h bs s =
+  fold_left (fun acc b -> g_kill_base_hc h b acc) bs s
 
 (** val g_kill_bases : base_id0 list -> gstate -> gstate **)
 
 let g_kill_bases bs s =
-  fold_left (fun acc b -> g_kill_base b acc) bs s
+  g_kill_bases_hc gauges_hc_hooks_default bs s
 
-(** val remove_coeffs_nat : gbounds amap -> int -> gval amap -> gval amap **)
+(** val remove_coeffs_nat_hc :
+    gauges_hc_hooks -> gbounds amap -> int -> gval amap -> gval amap **)
 
-let rec remove_coeffs_nat coeffs n ct =
+let rec remove_coeffs_nat_hc h coeffs n0 ct =
   (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
     (fun _ -> ct)
-    (fun n' -> remove_coeffs_nat coeffs n' (mv_minus_mc ct coeffs))
-    n
+    (fun n' ->
+    remove_coeffs_nat_hc h coeffs n' (mv_minus_mc_hc h ct coeffs))
+    n0
 
-(** val remove_coeffs :
-    gbounds amap -> Zarith_shim.z -> gval amap -> gval amap **)
+(** val remove_coeffs_hc :
+    gauges_hc_hooks -> gbounds amap -> Zarith_shim.z -> gval amap -> gval amap **)
 
-let remove_coeffs coeffs l ct =
-  remove_coeffs_nat coeffs (Z.to_nat l) ct
+let remove_coeffs_hc h coeffs l ct =
+  remove_coeffs_nat_hc h coeffs (Z.to_nat l) ct
 
-(** val restrict_ii : gval amap -> iter_info -> iter_info **)
+(** val restrict_ii_hc :
+    gauges_hc_hooks -> gval amap -> iter_info -> iter_info **)
 
-let restrict_ii mv = function
-| PreciseIteration n -> PreciseIteration n
+let restrict_ii_hc h mv = function
+| PreciseIteration n0 -> PreciseIteration n0
 | MultipleIterations (nb, coeffs) ->
-  MultipleIterations (nb, (mc_restrict mv coeffs))
+  MultipleIterations (nb, (mc_restrict_hc h mv coeffs))
 
-(** val restrict : gval amap -> gloops -> gloops **)
+(** val restrict_hc : gauges_hc_hooks -> gval amap -> gloops -> gloops **)
 
-let restrict mv l =
-  map (fun sl -> ((fst sl), (restrict_ii mv (snd sl)))) l
+let restrict_hc h mv l =
+  map (fun sl -> ((fst sl), (restrict_ii_hc h mv (snd sl)))) l
 
-(** val join_consecutive_lambda :
-    Zarith_shim.z -> gval amap -> gval amap -> (gbounds amap * gval
-    amap) * gval amap **)
+(** val join_consecutive_lambda_hc :
+    gauges_hc_hooks -> Zarith_shim.z -> gval amap -> gval amap -> (gbounds
+    amap * gval amap) * gval amap **)
 
-let join_consecutive_lambda l ct1 ct2 =
-  let coeffs = delta_mv ct1 ct2 in
-  ((coeffs, (remove_coeffs coeffs l ct1)),
-  (remove_coeffs coeffs (Zarith_shim.z_add l Zarith_shim.z_one) ct2))
+let join_consecutive_lambda_hc h l ct1 ct2 =
+  let coeffs = delta_mv_hc h ct1 ct2 in
+  ((coeffs, (remove_coeffs_hc h coeffs l ct1)),
+  (remove_coeffs_hc h coeffs (Zarith_shim.z_add l Zarith_shim.z_one) ct2))
 
-(** val join_same_lambda : gval amap -> gval amap -> gval amap **)
+(** val join_same_lambda_hc :
+    gauges_hc_hooks -> gval amap -> gval amap -> gval amap **)
 
-let join_same_lambda =
-  mv_join_same
+let join_same_lambda_hc =
+  mv_join_same_hc
 
-(** val join_head :
-    bool -> iter_info -> iter_info -> gval amap -> gval amap -> bool -> ((gval
-    amap * gval amap) * iter_info) * bool **)
+(** val join_head_hc :
+    gauges_hc_hooks -> bool -> iter_info -> iter_info -> gval amap -> gval
+    amap -> bool -> ((gval amap * gval amap) * iter_info) * bool **)
 
-let join_head upstream i1 i2 ct1 ct2 joined_iter =
+let join_head_hc h upstream i1 i2 ct1 ct2 joined_iter =
   match i1 with
   | PreciseIteration n1 ->
     (match i2 with
@@ -1211,7 +1712,7 @@ let join_head upstream i1 i2 ct1 ct2 joined_iter =
        if Zarith_shim.z_eqb (Zarith_shim.z_sub n1 n2) Zarith_shim.z_zero
        then (((ct1, ct2), (PreciseIteration n1)), false)
        else if Zarith_shim.z_eqb (Zarith_shim.z_sub n1 n2) Zarith_shim.z_one
-            then let r = join_consecutive_lambda n2 ct2 ct1 in
+            then let r = join_consecutive_lambda_hc h n2 ct2 ct1 in
                  if upstream
                  then ((((snd (fst r)), (snd r)), (MultipleIterations (nb,
                         (fst (fst r))))), true)
@@ -1219,27 +1720,28 @@ let join_head upstream i1 i2 ct1 ct2 joined_iter =
                         (fst (fst r))))), true)
             else if Zarith_shim.z_eqb (Zarith_shim.z_sub n1 n2)
                       (Zarith_shim.z_opp Zarith_shim.z_one)
-                 then let r = join_consecutive_lambda n1 ct1 ct2 in
+                 then let r = join_consecutive_lambda_hc h n1 ct1 ct2 in
                       ((((snd (fst r)), (snd r)), (MultipleIterations (nb,
                       (fst (fst r))))), true)
-                 else ((([], []), (MultipleIterations (nb, []))), true)
+                 else (((am_empty, am_empty), (MultipleIterations (nb,
+                        am_empty))), true)
      | MultipleIterations (nb2, c2) ->
-       ((((remove_coeffs c2 n1 ct1), ct2), (MultipleIterations
+       ((((remove_coeffs_hc h c2 n1 ct1), ct2), (MultipleIterations
          ((gb_enlarge n1 nb2), c2))), true))
   | MultipleIterations (nb1, c1) ->
     (match i2 with
      | PreciseIteration n2 ->
-       (((ct1, (remove_coeffs c1 n2 ct2)), (MultipleIterations
+       (((ct1, (remove_coeffs_hc h c1 n2 ct2)), (MultipleIterations
          ((gb_enlarge n2 nb1), c1))), true)
      | MultipleIterations (nb2, c2) ->
        (((ct1, ct2), (MultipleIterations ((gb_join nb1 nb2),
-         (mc_join c1 c2)))), joined_iter))
+         (mc_join_hc h c1 c2)))), joined_iter))
 
-(** val join_iterations_gen :
-    bool -> gval amap -> gloops -> gval amap -> gloops -> (((gval amap * gval
-    amap) * gloops) * bool) option **)
+(** val join_iterations_gen_hc :
+    gauges_hc_hooks -> bool -> gval amap -> gloops -> gval amap -> gloops ->
+    (((gval amap * gval amap) * gloops) * bool) option **)
 
-let rec join_iterations_gen upstream ct1 l1 ct2 l2 =
+let rec join_iterations_gen_hc h upstream ct1 l1 ct2 l2 =
   match l1 with
   | [] ->
     (match l2 with
@@ -1252,25 +1754,32 @@ let rec join_iterations_gen upstream ct1 l1 ct2 l2 =
      | p0 :: q2 ->
        let (id2, i2) = p0 in
        if Zarith_shim.z_eqb id1 id2
-       then (match join_iterations_gen upstream ct1 q1 ct2 q2 with
+       then (match join_iterations_gen_hc h upstream ct1 q1 ct2 q2 with
              | Some r ->
-               let h =
-                 join_head upstream i1 i2 (fst (fst (fst r)))
+               let hd0 =
+                 join_head_hc h upstream i1 i2 (fst (fst (fst r)))
                    (snd (fst (fst r))) (snd r)
                in
-               Some ((((fst (fst (fst h))), (snd (fst (fst h)))), ((id1,
-               (snd (fst h))) :: (snd (fst r)))), (snd h))
+               Some ((((fst (fst (fst hd0))), (snd (fst (fst hd0)))), ((id1,
+               (snd (fst hd0))) :: (snd (fst r)))), (snd hd0))
              | None -> None)
        else None)
+
+(** val g_join_gen_hc :
+    gauges_hc_hooks -> bool -> gstate -> gstate -> gstate option **)
+
+let g_join_gen_hc h upstream s1 s2 =
+  match join_iterations_gen_hc h upstream s1.gs_mv s1.gs_loops s2.gs_mv
+          s2.gs_loops with
+  | Some r ->
+    let ct = join_same_lambda_hc h (fst (fst (fst r))) (snd (fst (fst r))) in
+    Some { gs_mv = ct; gs_loops = (restrict_hc h ct (snd (fst r))) }
+  | None -> None
 
 (** val g_join_gen : bool -> gstate -> gstate -> gstate option **)
 
 let g_join_gen upstream s1 s2 =
-  match join_iterations_gen upstream s1.gs_mv s1.gs_loops s2.gs_mv s2.gs_loops with
-  | Some r ->
-    let ct = join_same_lambda (fst (fst (fst r))) (snd (fst (fst r))) in
-    Some { gs_mv = ct; gs_loops = (restrict ct (snd (fst r))) }
-  | None -> None
+  g_join_gen_hc gauges_hc_hooks_default upstream s1 s2
 
 (** val g_join_upstream : gstate -> gstate -> gstate option **)
 
@@ -1282,9 +1791,15 @@ let g_join_upstream =
 let g_join =
   g_join_gen false
 
-(** val ii_is_included : iter_info -> iter_info -> bool **)
+(** val g_join_hc : gauges_hc_hooks -> gstate -> gstate -> gstate option **)
 
-let ii_is_included i1 i2 =
+let g_join_hc h =
+  g_join_gen_hc h false
+
+(** val ii_is_included_hc :
+    gauges_hc_hooks -> iter_info -> iter_info -> bool **)
+
+let ii_is_included_hc h i1 i2 =
   match i1 with
   | PreciseIteration n1 ->
     (match i2 with
@@ -1294,11 +1809,11 @@ let ii_is_included i1 i2 =
     (match i2 with
      | PreciseIteration _ -> false
      | MultipleIterations (nb2, c2) ->
-       (&&) (gb_is_included nb1 nb2) (mc_is_included c1 c2))
+       (&&) (gb_is_included nb1 nb2) (mc_is_included_hc h c1 c2))
 
-(** val loops_is_included : gloops -> gloops -> bool **)
+(** val loops_is_included_hc : gauges_hc_hooks -> gloops -> gloops -> bool **)
 
-let rec loops_is_included l1 l2 =
+let rec loops_is_included_hc h l1 l2 =
   match l1 with
   | [] -> (match l2 with
            | [] -> true
@@ -1309,17 +1824,23 @@ let rec loops_is_included l1 l2 =
      | [] -> false
      | p0 :: q2 ->
        let (_, i2) = p0 in
-       (&&) (ii_is_included i1 i2) (loops_is_included q1 q2))
+       (&&) (ii_is_included_hc h i1 i2) (loops_is_included_hc h q1 q2))
+
+(** val g_is_included_hc : gauges_hc_hooks -> gstate -> gstate -> bool **)
+
+let g_is_included_hc h s1 s2 =
+  (&&) (mv_is_included_hc h s1.gs_mv s2.gs_mv)
+    (loops_is_included_hc h s1.gs_loops s2.gs_loops)
 
 (** val g_is_included : gstate -> gstate -> bool **)
 
 let g_is_included s1 s2 =
-  (&&) (mv_is_included s1.gs_mv s2.gs_mv)
-    (loops_is_included s1.gs_loops s2.gs_loops)
+  g_is_included_hc gauges_hc_hooks_default s1 s2
 
-(** val iter_info_eqb : iter_info -> iter_info -> bool **)
+(** val iter_info_eqb_hc :
+    gauges_hc_hooks -> iter_info -> iter_info -> bool **)
 
-let iter_info_eqb i1 i2 =
+let iter_info_eqb_hc h i1 i2 =
   match i1 with
   | PreciseIteration n1 ->
     (match i2 with
@@ -1329,7 +1850,7 @@ let iter_info_eqb i1 i2 =
     (match i2 with
      | PreciseIteration _ -> false
      | MultipleIterations (nb2, c2) ->
-       (&&) (gb_equal nb1 nb2) (mc_equal c1 c2))
+       (&&) (gb_equal nb1 nb2) (mc_equal_hc h c1 c2))
 
 (** val nb_widen : bool -> gbounds -> gbounds -> gbounds **)
 
@@ -1341,20 +1862,22 @@ let nb_widen widen_nb nb1 nbj =
         | None -> { gb_lo = (Some Zarith_shim.z_zero); gb_hi = w.gb_hi })
   else gb_join nb1 nbj
 
-(** val widen_ii : bool -> iter_info -> iter_info -> iter_info **)
+(** val widen_ii_hc :
+    gauges_hc_hooks -> bool -> iter_info -> iter_info -> iter_info **)
 
-let widen_ii widen_nb i1 ij =
+let widen_ii_hc h widen_nb i1 ij =
   match i1 with
   | PreciseIteration _ -> ij
   | MultipleIterations (nb1, c1) ->
     (match ij with
      | PreciseIteration _ -> ij
      | MultipleIterations (nbj, cj) ->
-       MultipleIterations ((nb_widen widen_nb nb1 nbj), (mc_widen c1 cj)))
+       MultipleIterations ((nb_widen widen_nb nb1 nbj), (mc_widen_hc h c1 cj)))
 
-(** val widen_l : loop_id -> bool -> gloops -> gloops -> gloops **)
+(** val widen_l_hc :
+    gauges_hc_hooks -> loop_id -> bool -> gloops -> gloops -> gloops **)
 
-let rec widen_l stmt in_state l1 lj =
+let rec widen_l_hc h stmt in_state l1 lj =
   match l1 with
   | [] -> lj
   | p :: q1 ->
@@ -1364,30 +1887,41 @@ let rec widen_l stmt in_state l1 lj =
      | p0 :: qj ->
        let (_, ij) = p0 in
        let i =
-         widen_ii ((||) (Zarith_shim.z_eqb stmt s1) (negb in_state)) i1 ij
+         widen_ii_hc h ((||) (Zarith_shim.z_eqb stmt s1) (negb in_state)) i1
+           ij
        in
-       if iter_info_eqb i ij
-       then (s1, i) :: (widen_l stmt in_state q1 qj)
+       if iter_info_eqb_hc h i ij
+       then (s1, i) :: (widen_l_hc h stmt in_state q1 qj)
        else (s1, i) :: qj)
 
-(** val g_widen_gen :
-    bool -> Zarith_shim.z list -> loop_id -> gstate -> gstate -> gstate option **)
+(** val g_widen_gen_hc :
+    gauges_hc_hooks -> bool -> Zarith_shim.z list -> loop_id -> gstate ->
+    gstate -> gstate option **)
 
-let g_widen_gen upstream hints stmt s1 s2 =
-  match join_iterations_gen upstream s1.gs_mv s1.gs_loops s2.gs_mv s2.gs_loops with
+let g_widen_gen_hc h upstream hints stmt s1 s2 =
+  match join_iterations_gen_hc h upstream s1.gs_mv s1.gs_loops s2.gs_mv
+          s2.gs_loops with
   | Some r ->
     let ct1 = fst (fst (fst r)) in
     let ct2 = snd (fst (fst r)) in
     let lj = snd (fst r) in
     let joined_iter = snd r in
-    let ctj = join_same_lambda ct1 ct2 in
+    let ctj = join_same_lambda_hc h ct1 ct2 in
     let in_state = existsb (fun sl -> Zarith_shim.z_eqb stmt (fst sl)) lj in
-    let ct = if joined_iter then ctj else mv_widen hints ct1 ctj in
+    let ct = if joined_iter then ctj else mv_widen_hc h hints ct1 ctj in
     let l =
-      if mv_equal ctj ct2 then widen_l stmt in_state s1.gs_loops lj else lj
+      if mv_equal_hc h ctj ct2
+      then widen_l_hc h stmt in_state s1.gs_loops lj
+      else lj
     in
-    Some { gs_mv = ct; gs_loops = (restrict ct l) }
+    Some { gs_mv = ct; gs_loops = (restrict_hc h ct l) }
   | None -> None
+
+(** val g_widen_gen :
+    bool -> Zarith_shim.z list -> loop_id -> gstate -> gstate -> gstate option **)
+
+let g_widen_gen upstream hints stmt s1 s2 =
+  g_widen_gen_hc gauges_hc_hooks_default upstream hints stmt s1 s2
 
 (** val g_widen_upstream : loop_id -> gstate -> gstate -> gstate option **)
 
@@ -1398,6 +1932,12 @@ let g_widen_upstream stmt s1 s2 =
 
 let g_widen stmt s1 s2 =
   g_widen_gen false [] stmt s1 s2
+
+(** val g_widen_hc :
+    gauges_hc_hooks -> loop_id -> gstate -> gstate -> gstate option **)
+
+let g_widen_hc h stmt s1 s2 =
+  g_widen_gen_hc h false [] stmt s1 s2
 
 (** val g_narrow : gstate -> gstate -> gstate **)
 
@@ -1629,30 +2169,48 @@ type gdest =
 | GDBases of base_id0 list
 | GDTop
 
+(** val g_kill_list_hc :
+    gauges_hc_hooks -> base_id0 list -> gstate -> gstate **)
+
+let g_kill_list_hc h bs s =
+  fold_left (fun acc b -> g_kill_base_hc h b acc) bs s
+
 (** val g_kill_list : base_id0 list -> gstate -> gstate **)
 
 let g_kill_list bs s =
-  fold_left (fun acc b -> g_kill_base b acc) bs s
+  g_kill_list_hc gauges_hc_hooks_default bs s
+
+(** val g_assign_gen_hc :
+    gauges_hc_hooks -> bool -> gconfig -> gstate -> gdest -> gexp -> gstate **)
+
+let g_assign_gen_hc h strict cfg s d e =
+  match d with
+  | GDVar b ->
+    (match g_translate_gen strict cfg s e with
+     | Some g ->
+       (match g_store_gauge_hc h b g s with
+        | Some s' -> s'
+        | None -> g_kill_base_hc h b s)
+     | None -> g_kill_base_hc h b s)
+  | GDBases bs -> g_kill_list_hc h bs s
+  | GDTop -> g_top s
 
 (** val g_assign_gen :
     bool -> gconfig -> gstate -> gdest -> gexp -> gstate **)
 
 let g_assign_gen strict cfg s d e =
-  match d with
-  | GDVar b ->
-    (match g_translate_gen strict cfg s e with
-     | Some g ->
-       (match g_store_gauge b g s with
-        | Some s' -> s'
-        | None -> g_kill_base b s)
-     | None -> g_kill_base b s)
-  | GDBases bs -> g_kill_list bs s
-  | GDTop -> g_top s
+  g_assign_gen_hc gauges_hc_hooks_default strict cfg s d e
 
 (** val g_assign : gconfig -> gstate -> gdest -> gexp -> gstate **)
 
 let g_assign =
   g_assign_gen true
+
+(** val g_assign_hc :
+    gauges_hc_hooks -> gconfig -> gstate -> gdest -> gexp -> gstate **)
+
+let g_assign_hc h =
+  g_assign_gen_hc h true
 
 (** val g_assign_upstream : gconfig -> gstate -> gdest -> gexp -> gstate **)
 
@@ -1725,11 +2283,11 @@ let g_backward_loop s b v =
             let (p0, nb) = p in
             let (sid, c) = p0 in
             (match gb_narrow (gb_backward_nb c (gb_from_itv d)) nb with
-             | Some n ->
-               if gb_equal nb n
+             | Some n0 ->
+               if gb_equal nb n0
                then GBNone
                else GBReduced { gs_mv = s.gs_mv; gs_loops =
-                      (g_replace_nb sid n s.gs_loops) }
+                      (g_replace_nb sid n0 s.gs_loops) }
              | None -> GBBottom)
           | None -> GBNone)
     else GBNone
@@ -1743,56 +2301,43 @@ let g_assume s b v =
   | GBBottom -> None
   | GBReduced s' -> Some s'
 
-(** val g_bind_arg : base_id0 -> gval option -> gstate -> gstate **)
+(** val g_bind_arg_hc :
+    gauges_hc_hooks -> base_id0 -> gval option -> gstate -> gstate **)
 
-let g_bind_arg b ov s =
+let g_bind_arg_hc h b ov s =
   match ov with
   | Some v ->
-    (match g_store_gauge b (gauge_ct v) s with
+    (match g_store_gauge_hc h b (gauge_ct v) s with
      | Some s' -> s'
      | None -> s)
   | None -> s
 
-(** val g_bind_args : (base_id0 * gval option) list -> gstate -> gstate **)
+(** val g_bind_arg : base_id0 -> gval option -> gstate -> gstate **)
 
-let g_bind_args args s =
-  fold_left (fun acc a -> g_bind_arg (fst a) (snd a) acc) args s
+let g_bind_arg b ov s =
+  g_bind_arg_hc gauges_hc_hooks_default b ov s
+
+(** val g_bind_args_hc :
+    gauges_hc_hooks -> (base_id0 * gval option) list -> gstate -> gstate **)
+
+let g_bind_args_hc h args s =
+  fold_left (fun acc a -> g_bind_arg_hc h (fst a) (snd a) acc) args s
+
+(** val g_start_call_hc :
+    gauges_hc_hooks -> (base_id0 * gval option) list -> gstate **)
+
+let g_start_call_hc h args =
+  g_bind_args_hc h args g_empty
 
 (** val g_start_call : (base_id0 * gval option) list -> gstate **)
 
 let g_start_call args =
-  g_bind_args args g_empty
-
-(** val canon_amap_insert :
-    base_id0 -> 'a1 -> (base_id0 * 'a1) list -> (base_id0 * 'a1) list **)
-
-let rec canon_amap_insert k v = function
-| [] -> (k, v) :: []
-| p :: tl0 ->
-  let (k', v') = p in
-  if Zarith_shim.z_ltb k k'
-  then (k, v) :: ((k', v') :: tl0)
-  else if Zarith_shim.z_eqb k k'
-       then (k, v) :: tl0
-       else (k', v') :: (canon_amap_insert k v tl0)
-
-(** val canon_amap : (base_id0 * 'a1) list -> (base_id0 * 'a1) list **)
-
-let rec canon_amap = function
-| [] -> []
-| p :: tl0 -> let (k, v) = p in canon_amap_insert k v (canon_amap tl0)
-
-(** val canon_iter_info : iter_info -> iter_info **)
-
-let canon_iter_info = function
-| PreciseIteration n -> PreciseIteration n
-| MultipleIterations (nb, cs) -> MultipleIterations (nb, (canon_amap cs))
+  g_start_call_hc gauges_hc_hooks_default args
 
 (** val canon_gstate : gstate -> gstate **)
 
 let canon_gstate s =
-  { gs_mv = (canon_amap s.gs_mv); gs_loops =
-    (map (fun p -> ((fst p), (canon_iter_info (snd p)))) s.gs_loops) }
+  s
 
 type gstate_ext =
 | GSTop
@@ -1819,9 +2364,10 @@ let gauges_wrap_opt = function
 | Some gs -> GSVal (canon_gstate gs)
 | None -> GSTop
 
-(** val gauges_is_included_checked : gstate_ext -> gstate_ext -> bool **)
+(** val gauges_is_included_checked_hc :
+    gauges_hc_hooks -> gstate_ext -> gstate_ext -> bool **)
 
-let gauges_is_included_checked s1 s2 =
+let gauges_is_included_checked_hc h s1 s2 =
   match s1 with
   | GSTop -> (match s2 with
               | GSTop -> true
@@ -1829,28 +2375,45 @@ let gauges_is_included_checked s1 s2 =
   | GSVal g1 ->
     (match s2 with
      | GSTop -> true
-     | GSVal g2 -> g_is_included g1 g2)
+     | GSVal g2 -> g_is_included_hc h g1 g2)
 
-(** val gauges_join_checked : gstate_ext -> gstate_ext -> gstate_ext **)
+(** val gauges_is_included_checked : gstate_ext -> gstate_ext -> bool **)
 
-let gauges_join_checked s1 s2 =
+let gauges_is_included_checked s1 s2 =
+  gauges_is_included_checked_hc gauges_hc_hooks_default s1 s2
+
+(** val gauges_join_checked_hc :
+    gauges_hc_hooks -> gstate_ext -> gstate_ext -> gstate_ext **)
+
+let gauges_join_checked_hc h s1 s2 =
   match s1 with
   | GSTop -> GSTop
   | GSVal g1 ->
     (match s2 with
      | GSTop -> GSTop
-     | GSVal g2 -> gauges_wrap_opt (g_join g1 g2))
+     | GSVal g2 -> gauges_wrap_opt (g_join_hc h g1 g2))
+
+(** val gauges_join_checked : gstate_ext -> gstate_ext -> gstate_ext **)
+
+let gauges_join_checked s1 s2 =
+  gauges_join_checked_hc gauges_hc_hooks_default s1 s2
+
+(** val gauges_widen_checked_hc :
+    gauges_hc_hooks -> loop_id -> gstate_ext -> gstate_ext -> gstate_ext **)
+
+let gauges_widen_checked_hc h stmt s1 s2 =
+  match s1 with
+  | GSTop -> GSTop
+  | GSVal g1 ->
+    (match s2 with
+     | GSTop -> GSTop
+     | GSVal g2 -> gauges_wrap_opt (g_widen_hc h stmt g1 g2))
 
 (** val gauges_widen_checked :
     loop_id -> gstate_ext -> gstate_ext -> gstate_ext **)
 
 let gauges_widen_checked stmt s1 s2 =
-  match s1 with
-  | GSTop -> GSTop
-  | GSVal g1 ->
-    (match s2 with
-     | GSTop -> GSTop
-     | GSVal g2 -> gauges_wrap_opt (g_widen stmt g1 g2))
+  gauges_widen_checked_hc gauges_hc_hooks_default stmt s1 s2
 
 (** val gauges_narrow_checked : gstate_ext -> gstate_ext -> gstate_ext **)
 
@@ -1872,28 +2435,54 @@ let gauges_enter_loop_checked lid = function
   then (GSTop, true)
   else ((gauges_wrap (g_enter_loop lid gs)), false)
 
+(** val gauges_inc_checked_hc :
+    gauges_hc_hooks -> gstate_ext -> gstate_ext **)
+
+let gauges_inc_checked_hc h = function
+| GSTop -> GSTop
+| GSVal gs -> gauges_wrap_opt (g_inc_hc h gs)
+
 (** val gauges_inc_checked : gstate_ext -> gstate_ext **)
 
-let gauges_inc_checked = function
+let gauges_inc_checked s =
+  gauges_inc_checked_hc gauges_hc_hooks_default s
+
+(** val gauges_leave_loop_checked_hc :
+    gauges_hc_hooks -> loop_id -> gstate_ext -> gstate_ext **)
+
+let gauges_leave_loop_checked_hc h lid = function
 | GSTop -> GSTop
-| GSVal gs -> gauges_wrap_opt (g_inc gs)
+| GSVal gs -> gauges_wrap_opt (g_leave_loop_hc h lid gs)
 
 (** val gauges_leave_loop_checked : loop_id -> gstate_ext -> gstate_ext **)
 
-let gauges_leave_loop_checked lid = function
-| GSTop -> GSTop
-| GSVal gs -> gauges_wrap_opt (g_leave_loop lid gs)
+let gauges_leave_loop_checked lid s =
+  gauges_leave_loop_checked_hc gauges_hc_hooks_default lid s
 
-(** val gauges_kill_bases_checked :
-    base_id0 list -> gstate_ext -> gstate_ext **)
+(** val gauges_kill_bases_checked_hc :
+    gauges_hc_hooks -> base_id0 list -> gstate_ext -> gstate_ext **)
 
-let gauges_kill_bases_checked bs = function
+let gauges_kill_bases_checked_hc h bs = function
 | GSTop -> GSTop
 | GSVal gs ->
   let non_null = filter (fun b -> negb (Zarith_shim.z_eqb b base_null0)) bs in
   (match non_null with
    | [] -> GSVal gs
-   | _ :: _ -> gauges_wrap (g_kill_list non_null gs))
+   | _ :: _ -> gauges_wrap (g_kill_list_hc h non_null gs))
+
+(** val gauges_kill_bases_checked :
+    base_id0 list -> gstate_ext -> gstate_ext **)
+
+let gauges_kill_bases_checked bs s =
+  gauges_kill_bases_checked_hc gauges_hc_hooks_default bs s
+
+(** val gauges_kill_pset_checked_hc :
+    gauges_hc_hooks -> pset -> gstate_ext -> gstate_ext **)
+
+let gauges_kill_pset_checked_hc h ks = function
+| GSTop -> GSTop
+| GSVal gs ->
+  if ps_is_empty ks then GSVal gs else gauges_wrap (g_kill_pset_hc h ks gs)
 
 (** val gauges_top_preserve_loops : gstate_ext -> gstate_ext **)
 
@@ -1919,11 +2508,17 @@ let gauges_assume_checked s b v =
      | Some gs' -> Some (gauges_wrap gs')
      | None -> None)
 
+(** val gauges_start_call_checked_hc :
+    gauges_hc_hooks -> (base_id0 * gval option) list -> gstate_ext **)
+
+let gauges_start_call_checked_hc h args =
+  gauges_wrap (g_start_call_hc h args)
+
 (** val gauges_start_call_checked :
     (base_id0 * gval option) list -> gstate_ext **)
 
 let gauges_start_call_checked args =
-  gauges_wrap (g_start_call args)
+  gauges_start_call_checked_hc gauges_hc_hooks_default args
 
 (** val gauges_gv_make_checked : bool -> base_id0 -> itv -> gval option **)
 
@@ -1979,13 +2574,20 @@ let rec lower_gauge_cexp = function
 let gauges_translate_cexp cfg s ce =
   g_translate_exp cfg s (lower_gauge_cexp ce)
 
+(** val gauges_assign_cexp_hc :
+    gauges_hc_hooks -> gconfig -> gstate_ext -> gdest -> gauge_cexp ->
+    gstate_ext **)
+
+let gauges_assign_cexp_hc h cfg s d ce =
+  match s with
+  | GSTop -> GSTop
+  | GSVal gs -> gauges_wrap (g_assign_hc h cfg gs d (lower_gauge_cexp ce))
+
 (** val gauges_assign_cexp :
     gconfig -> gstate_ext -> gdest -> gauge_cexp -> gstate_ext **)
 
 let gauges_assign_cexp cfg s d ce =
-  match s with
-  | GSTop -> GSTop
-  | GSVal gs -> gauges_wrap (g_assign cfg gs d (lower_gauge_cexp ce))
+  gauges_assign_cexp_hc gauges_hc_hooks_default cfg s d ce
 
 (** val api_gb_make :
     Zarith_shim.z option -> Zarith_shim.z option -> gbounds **)
@@ -2208,25 +2810,25 @@ let api_gauge_sub =
 
 (** val api_iter_precise : Zarith_shim.z -> iter_info **)
 
-let api_iter_precise n =
-  PreciseIteration n
+let api_iter_precise n0 =
+  PreciseIteration n0
 
 (** val api_iter_multiple :
     gbounds -> (base_id0 * gbounds) list -> iter_info **)
 
 let api_iter_multiple nb coeffs =
-  MultipleIterations (nb, coeffs)
+  MultipleIterations (nb, (am_of_list coeffs))
 
 (** val api_state_make :
     (base_id0 * gval) list -> (loop_id * iter_info) list -> gstate **)
 
 let api_state_make mv loops =
-  { gs_mv = mv; gs_loops = loops }
+  { gs_mv = (am_of_list mv); gs_loops = loops }
 
 (** val api_state_values : gstate -> (base_id0 * gval) list **)
 
 let api_state_values s =
-  s.gs_mv
+  am_to_list s.gs_mv
 
 (** val api_state_loops : gstate -> (loop_id * iter_info) list **)
 
@@ -2557,3 +3159,93 @@ let api_gauges_translate_cexp =
 
 let api_gauges_assign_cexp =
   gauges_assign_cexp
+
+(** val api_mk_gauges_hc_hooks :
+    (gval ptree -> gval ptree) -> (gval ptree -> gval ptree -> bool) -> (gval
+    -> gval -> bool) -> (gbounds ptree -> gbounds ptree) -> (gbounds ptree ->
+    gbounds ptree -> bool) -> (gbounds -> gbounds -> bool) -> gauges_hc_hooks **)
+
+let api_mk_gauges_hc_hooks mv_intern mv_fast_eq gv_fast_eq mc_intern mc_fast_eq gb_fast_eq =
+  { gh_mv_intern = mv_intern; gh_mv_fast_eq = mv_fast_eq; gh_gv_fast_eq =
+    gv_fast_eq; gh_mc_intern = mc_intern; gh_mc_fast_eq = mc_fast_eq;
+    gh_gb_fast_eq = gb_fast_eq }
+
+(** val api_gv_eqb : gval -> gval -> bool **)
+
+let api_gv_eqb =
+  gv_eqb
+
+(** val api_mc_cardinal : gbounds amap -> int **)
+
+let api_mc_cardinal =
+  pt_cardinal
+
+(** val api_mc_to_list : gbounds amap -> (base_id0 * gbounds) list **)
+
+let api_mc_to_list =
+  am_to_list
+
+(** val api_ps_empty : pset **)
+
+let api_ps_empty =
+  ps_empty
+
+(** val api_ps_of_list_hc : (pset -> pset) -> base_id0 list -> pset **)
+
+let api_ps_of_list_hc =
+  ps_of_list_hc
+
+(** val api_gauges_is_included_checked_hc :
+    gauges_hc_hooks -> gstate_ext -> gstate_ext -> bool **)
+
+let api_gauges_is_included_checked_hc =
+  gauges_is_included_checked_hc
+
+(** val api_gauges_join_checked_hc :
+    gauges_hc_hooks -> gstate_ext -> gstate_ext -> gstate_ext **)
+
+let api_gauges_join_checked_hc =
+  gauges_join_checked_hc
+
+(** val api_gauges_widen_checked_hc :
+    gauges_hc_hooks -> loop_id -> gstate_ext -> gstate_ext -> gstate_ext **)
+
+let api_gauges_widen_checked_hc =
+  gauges_widen_checked_hc
+
+(** val api_gauges_inc_checked_hc :
+    gauges_hc_hooks -> gstate_ext -> gstate_ext **)
+
+let api_gauges_inc_checked_hc =
+  gauges_inc_checked_hc
+
+(** val api_gauges_leave_loop_checked_hc :
+    gauges_hc_hooks -> loop_id -> gstate_ext -> gstate_ext **)
+
+let api_gauges_leave_loop_checked_hc =
+  gauges_leave_loop_checked_hc
+
+(** val api_gauges_kill_bases_checked_hc :
+    gauges_hc_hooks -> base_id0 list -> gstate_ext -> gstate_ext **)
+
+let api_gauges_kill_bases_checked_hc =
+  gauges_kill_bases_checked_hc
+
+(** val api_gauges_kill_pset_checked_hc :
+    gauges_hc_hooks -> pset -> gstate_ext -> gstate_ext **)
+
+let api_gauges_kill_pset_checked_hc =
+  gauges_kill_pset_checked_hc
+
+(** val api_gauges_start_call_checked_hc :
+    gauges_hc_hooks -> (base_id0 * gval option) list -> gstate_ext **)
+
+let api_gauges_start_call_checked_hc =
+  gauges_start_call_checked_hc
+
+(** val api_gauges_assign_cexp_hc :
+    gauges_hc_hooks -> gconfig -> gstate_ext -> gdest -> gauge_cexp ->
+    gstate_ext **)
+
+let api_gauges_assign_cexp_hc =
+  gauges_assign_cexp_hc

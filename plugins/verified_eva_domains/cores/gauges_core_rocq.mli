@@ -7,8 +7,6 @@ val fst : ('a1 * 'a2) -> 'a1
 
 val snd : ('a1 * 'a2) -> 'a2
 
-val app : 'a1 list -> 'a1 list -> 'a1 list
-
 
 
 module Pos :
@@ -25,10 +23,23 @@ module Pos :
 
 module Coq_Pos :
  sig
+  val pred_N : Zarith_shim.z -> Zarith_shim.z
+
   type mask = Pos.mask =
   | IsNul
   | IsPos of Zarith_shim.z
   | IsNeg
+
+  val testbit : Zarith_shim.z -> Zarith_shim.z -> bool
+ end
+
+module N :
+ sig
+ end
+
+module Coq_N :
+ sig
+  val testbit : Zarith_shim.z -> Zarith_shim.z -> bool
  end
 
 module Z :
@@ -42,13 +53,9 @@ val hd : 'a1 -> 'a1 list -> 'a1
 
 val tl : 'a1 list -> 'a1 list
 
-val flat_map : ('a1 -> 'a2 list) -> 'a1 list -> 'a2 list
-
 val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1
 
 val existsb : ('a1 -> bool) -> 'a1 list -> bool
-
-val forallb : ('a1 -> bool) -> 'a1 list -> bool
 
 val filter : ('a1 -> bool) -> 'a1 list -> 'a1 list
 
@@ -88,6 +95,135 @@ val rem_is_included :
 
 val is_included : itv -> itv -> bool
 
+val encode_key : Zarith_shim.z -> Zarith_shim.z
+
+val mask_prefix : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val match_prefix : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val branch_bit : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+type 'v ptree =
+| Empty
+| Leaf of Zarith_shim.z * 'v
+| Branch of Zarith_shim.z * Zarith_shim.z * 'v ptree * 'v ptree
+
+val pt_find_aux : Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree -> 'a1 option
+
+val pt_find : Zarith_shim.z -> 'a1 ptree -> 'a1 option
+
+val pt_empty : 'a1 ptree
+
+val pt_is_empty : 'a1 ptree -> bool
+
+val mk_branch_hc :
+  ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree ->
+  'a1 ptree -> 'a1 ptree
+
+val join_ne_hc :
+  ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> Zarith_shim.z ->
+  'a1 ptree -> 'a1 ptree
+
+val join_opt_hc :
+  ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> Zarith_shim.z ->
+  'a1 ptree -> 'a1 ptree
+
+val pt_add_aux :
+  ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 -> 'a1
+  ptree -> 'a1 ptree
+
+val pt_add_hc :
+  ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 -> 'a1 ptree -> 'a1 ptree
+
+val pt_remove_aux :
+  ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree ->
+  'a1 ptree
+
+val pt_remove_hc :
+  ('a1 ptree -> 'a1 ptree) -> Zarith_shim.z -> 'a1 ptree -> 'a1 ptree
+
+val pt_filter_map_hc :
+  ('a2 ptree -> 'a2 ptree) -> (Zarith_shim.z -> 'a1 -> 'a2 option) -> 'a1
+  ptree -> 'a2 ptree
+
+val pt_cardinal : 'a1 ptree -> int
+
+val pt_to_list_acc :
+  'a1 ptree -> (Zarith_shim.z * 'a1) list -> (Zarith_shim.z * 'a1) list
+
+val pt_to_list : 'a1 ptree -> (Zarith_shim.z * 'a1) list
+
+val pt_of_list_hc :
+  ('a1 ptree -> 'a1 ptree) -> (Zarith_shim.z * 'a1) list -> 'a1 ptree
+
+val pt_of_list : (Zarith_shim.z * 'a1) list -> 'a1 ptree
+
+val pt_generic_merge_hc :
+  ('a3 ptree -> 'a3 ptree) -> ('a1 ptree -> 'a2 ptree -> 'a3 ptree option) ->
+  ('a1 ptree -> 'a3 ptree) -> ('a2 ptree -> 'a3 ptree) -> (Zarith_shim.z ->
+  'a1 -> 'a2 -> 'a3 option) -> 'a1 ptree -> 'a2 ptree -> 'a3 ptree
+
+type 'v homo_empty_action =
+| HEA_Neutral
+| HEA_Absorbing
+| HEA_Traversing of (Zarith_shim.z -> 'v -> 'v option)
+
+val apply_hea_hc :
+  ('a1 ptree -> 'a1 ptree) -> 'a1 homo_empty_action -> 'a1 ptree -> 'a1 ptree
+
+val pt_merge_hc :
+  ('a1 ptree -> 'a1 ptree) -> ('a1 ptree -> 'a1 ptree -> bool) -> bool ->
+  (Zarith_shim.z -> 'a1 -> 'a1 -> 'a1 option) -> 'a1 homo_empty_action -> 'a1
+  homo_empty_action -> 'a1 ptree -> 'a1 ptree -> 'a1 ptree
+
+val pt_inter_hc :
+  ('a1 ptree -> 'a1 ptree) -> ('a1 ptree -> 'a1 ptree -> bool) -> ('a1 -> 'a1
+  -> bool) -> (Zarith_shim.z -> 'a1 -> 'a1 -> 'a1 option) -> 'a1 ptree -> 'a1
+  ptree -> 'a1 ptree
+
+val pt_inter_with_shape_hc :
+  ('a2 ptree -> 'a2 ptree) -> 'a1 ptree -> 'a2 ptree -> 'a2 ptree
+
+val pt_diff_with_shape_hc :
+  ('a2 ptree -> 'a2 ptree) -> 'a1 ptree -> 'a2 ptree -> 'a2 ptree
+
+type pred_mode =
+| Pred_Universal
+| Pred_Existential
+
+type fast_decision =
+| FD_True
+| FD_False
+| FD_Unknown
+
+val combine_mode : pred_mode -> bool -> bool -> bool
+
+val pt_binary_predicate :
+  pred_mode -> ('a1 ptree -> 'a2 ptree -> fast_decision) -> (Zarith_shim.z ->
+  'a1 -> 'a2 -> bool) -> ('a1 ptree -> bool) -> ('a2 ptree -> bool) -> 'a1
+  ptree -> 'a2 ptree -> bool
+
+val decide_fast_inclusion :
+  ('a1 ptree -> 'a1 ptree -> bool) -> 'a1 ptree -> 'a1 ptree -> fast_decision
+
+val pt_is_included :
+  ('a1 ptree -> 'a1 ptree -> bool) -> ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 ->
+  bool) -> 'a1 ptree -> 'a1 ptree -> bool
+
+val pt_equal :
+  ('a1 ptree -> 'a1 ptree -> bool) -> ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 ->
+  bool) -> 'a1 ptree -> 'a1 ptree -> bool
+
+type pset = unit ptree
+
+val ps_empty : pset
+
+val ps_is_empty : pset -> bool
+
+val ps_add_hc : (pset -> pset) -> Zarith_shim.z -> pset -> pset
+
+val ps_of_list_hc : (pset -> pset) -> Zarith_shim.z list -> pset
+
 val join : itv -> itv -> itv
 
 val nearest_le_acc :
@@ -122,15 +258,21 @@ type base_id0 = base_id
 
 val base_null0 : base_id0
 
-type 'a amap = (base_id0 * 'a) list
+type 'a amap = 'a ptree
+
+val am_empty : 'a1 amap
 
 val am_find : base_id0 -> 'a1 amap -> 'a1 option
 
-val am_remove : base_id0 -> 'a1 amap -> 'a1 amap
+val am_remove_hc :
+  ('a1 ptree -> 'a1 ptree) -> base_id0 -> 'a1 amap -> 'a1 amap
 
-val am_add : base_id0 -> 'a1 -> 'a1 amap -> 'a1 amap
+val am_add_hc :
+  ('a1 ptree -> 'a1 ptree) -> base_id0 -> 'a1 -> 'a1 amap -> 'a1 amap
 
-val am_mem : base_id0 -> 'a1 amap -> bool
+val am_of_list : (base_id0 * 'a1) list -> 'a1 amap
+
+val am_to_list : 'a1 amap -> (base_id0 * 'a1) list
 
 type gbounds = { gb_lo : Zarith_shim.z option; gb_hi : Zarith_shim.z option }
 
@@ -207,6 +349,16 @@ val gv_shift : gval -> gbounds -> gval
 
 val gv_project_int : gval -> Zarith_shim.z option
 
+type gauges_hc_hooks = { gh_mv_intern : (gval ptree -> gval ptree);
+                         gh_mv_fast_eq : (gval ptree -> gval ptree -> bool);
+                         gh_gv_fast_eq : (gval -> gval -> bool);
+                         gh_mc_intern : (gbounds ptree -> gbounds ptree);
+                         gh_mc_fast_eq : (gbounds ptree -> gbounds ptree ->
+                                         bool);
+                         gh_gb_fast_eq : (gbounds -> gbounds -> bool) }
+
+val gauges_hc_hooks_default : gauges_hc_hooks
+
 type iter_info =
 | PreciseIteration of Zarith_shim.z
 | MultipleIterations of gbounds * gbounds amap
@@ -247,95 +399,116 @@ val g_eval_shift : (loop_id * iter_info) list -> gbounds list -> gbounds
 
 val g_eval_gauge : gstate -> gauge -> gval
 
-val g_store_coeffs :
-  base_id0 -> (loop_id * iter_info) list -> gbounds list ->
+val g_store_coeffs_hc :
+  gauges_hc_hooks -> base_id0 -> (loop_id * iter_info) list -> gbounds list ->
   (loop_id * iter_info) list option
+
+val g_store_gauge_hc :
+  gauges_hc_hooks -> base_id0 -> gauge -> gstate -> gstate option
 
 val g_store_gauge : base_id0 -> gauge -> gstate -> gstate option
 
+val g_kill_base_hc : gauges_hc_hooks -> base_id0 -> gstate -> gstate
+
 val g_kill_base : base_id0 -> gstate -> gstate
 
-val am_keys : 'a1 amap -> base_id0 list
+val g_kill_pset_hc : gauges_hc_hooks -> pset -> gstate -> gstate
 
-val am_build : (base_id0 -> 'a1 option) -> base_id0 list -> 'a1 amap
-
-val am_equal : ('a1 -> 'a1 -> bool) -> 'a1 amap -> 'a1 amap -> bool
-
-val gv_join_same : gval -> gval -> gval option
-
-val mv_join_same : gval amap -> gval amap -> gval amap
-
-val gv_widen : Zarith_shim.z list -> gval -> gval -> gval option
-
-val mv_widen : Zarith_shim.z list -> gval amap -> gval amap -> gval amap
-
-val gv_is_included : gval -> gval -> bool
-
-val mv_is_included : gval amap -> gval amap -> bool
+val pt_forall : ('a1 -> bool) -> 'a1 ptree -> bool
 
 val gv_eqb : gval -> gval -> bool
 
-val mv_equal : gval amap -> gval amap -> bool
+val gv_join_same : gval -> gval -> gval option
 
-val mc_default : gbounds option -> gbounds
+val gv_join_same_idem : gval -> gval -> gval option
 
-val mc_merge :
-  (gbounds -> gbounds -> gbounds) -> gbounds amap -> gbounds amap -> gbounds
-  amap
+val mv_join_same_hc : gauges_hc_hooks -> gval amap -> gval amap -> gval amap
 
-val mc_join : gbounds amap -> gbounds amap -> gbounds amap
+val gv_widen : Zarith_shim.z list -> gval -> gval -> gval option
 
-val mc_widen : gbounds amap -> gbounds amap -> gbounds amap
+val gv_widen_idem : Zarith_shim.z list -> gval -> gval -> gval option
 
-val mc_is_included : gbounds amap -> gbounds amap -> bool
+val mv_widen_hc :
+  gauges_hc_hooks -> Zarith_shim.z list -> gval amap -> gval amap -> gval amap
 
-val mc_equal : gbounds amap -> gbounds amap -> bool
+val gv_is_included : gval -> gval -> bool
 
-val mc_restrict : 'a1 amap -> gbounds amap -> gbounds amap
+val gv_is_included_refl_b : gval -> gval -> bool
 
-val delta_mv : gval amap -> gval amap -> gbounds amap
+val mv_is_included_hc : gauges_hc_hooks -> gval amap -> gval amap -> bool
+
+val mv_equal_hc : gauges_hc_hooks -> gval amap -> gval amap -> bool
+
+val mc_merge_hc :
+  gauges_hc_hooks -> (gbounds -> gbounds -> gbounds) -> gbounds amap ->
+  gbounds amap -> gbounds amap
+
+val mc_join_hc :
+  gauges_hc_hooks -> gbounds amap -> gbounds amap -> gbounds amap
+
+val mc_widen_hc :
+  gauges_hc_hooks -> gbounds amap -> gbounds amap -> gbounds amap
+
+val mc_is_included_hc :
+  gauges_hc_hooks -> gbounds amap -> gbounds amap -> bool
+
+val mc_equal_hc : gauges_hc_hooks -> gbounds amap -> gbounds amap -> bool
+
+val mc_restrict_hc :
+  gauges_hc_hooks -> 'a1 amap -> gbounds amap -> gbounds amap
+
+val delta_mv_hc : gauges_hc_hooks -> gval amap -> gval amap -> gbounds amap
 
 val gv_minus_bounds : gval -> gbounds -> gval
 
-val gv_minus1 : gbounds amap -> base_id0 -> gval -> gval
+val mv_minus_mc_hc : gauges_hc_hooks -> gval amap -> gbounds amap -> gval amap
 
-val mv_minus_mc : gval amap -> gbounds amap -> gval amap
-
-val gv_forget1 : gbounds -> gbounds amap -> base_id0 -> gval -> gval
-
-val mv_forget : gbounds -> gval amap -> gbounds amap -> gval amap
+val mv_forget_hc :
+  gauges_hc_hooks -> gbounds -> gval amap -> gbounds amap -> gval amap
 
 type gloops = (loop_id * iter_info) list
 
 val g_enter_loop : loop_id -> gstate -> gstate
 
+val g_inc_hc : gauges_hc_hooks -> gstate -> gstate option
+
 val g_inc : gstate -> gstate option
+
+val g_leave_loop_hc : gauges_hc_hooks -> loop_id -> gstate -> gstate option
 
 val g_leave_loop : loop_id -> gstate -> gstate option
 
+val g_kill_bases_hc : gauges_hc_hooks -> base_id0 list -> gstate -> gstate
+
 val g_kill_bases : base_id0 list -> gstate -> gstate
 
-val remove_coeffs_nat : gbounds amap -> int -> gval amap -> gval amap
+val remove_coeffs_nat_hc :
+  gauges_hc_hooks -> gbounds amap -> int -> gval amap -> gval amap
 
-val remove_coeffs : gbounds amap -> Zarith_shim.z -> gval amap -> gval amap
+val remove_coeffs_hc :
+  gauges_hc_hooks -> gbounds amap -> Zarith_shim.z -> gval amap -> gval amap
 
-val restrict_ii : gval amap -> iter_info -> iter_info
+val restrict_ii_hc : gauges_hc_hooks -> gval amap -> iter_info -> iter_info
 
-val restrict : gval amap -> gloops -> gloops
+val restrict_hc : gauges_hc_hooks -> gval amap -> gloops -> gloops
 
-val join_consecutive_lambda :
-  Zarith_shim.z -> gval amap -> gval amap -> (gbounds amap * gval amap) * gval
-  amap
+val join_consecutive_lambda_hc :
+  gauges_hc_hooks -> Zarith_shim.z -> gval amap -> gval amap -> (gbounds
+  amap * gval amap) * gval amap
 
-val join_same_lambda : gval amap -> gval amap -> gval amap
+val join_same_lambda_hc :
+  gauges_hc_hooks -> gval amap -> gval amap -> gval amap
 
-val join_head :
-  bool -> iter_info -> iter_info -> gval amap -> gval amap -> bool -> ((gval
-  amap * gval amap) * iter_info) * bool
+val join_head_hc :
+  gauges_hc_hooks -> bool -> iter_info -> iter_info -> gval amap -> gval amap
+  -> bool -> ((gval amap * gval amap) * iter_info) * bool
 
-val join_iterations_gen :
-  bool -> gval amap -> gloops -> gval amap -> gloops -> (((gval amap * gval
-  amap) * gloops) * bool) option
+val join_iterations_gen_hc :
+  gauges_hc_hooks -> bool -> gval amap -> gloops -> gval amap -> gloops ->
+  (((gval amap * gval amap) * gloops) * bool) option
+
+val g_join_gen_hc :
+  gauges_hc_hooks -> bool -> gstate -> gstate -> gstate option
 
 val g_join_gen : bool -> gstate -> gstate -> gstate option
 
@@ -343,19 +516,29 @@ val g_join_upstream : gstate -> gstate -> gstate option
 
 val g_join : gstate -> gstate -> gstate option
 
-val ii_is_included : iter_info -> iter_info -> bool
+val g_join_hc : gauges_hc_hooks -> gstate -> gstate -> gstate option
 
-val loops_is_included : gloops -> gloops -> bool
+val ii_is_included_hc : gauges_hc_hooks -> iter_info -> iter_info -> bool
+
+val loops_is_included_hc : gauges_hc_hooks -> gloops -> gloops -> bool
+
+val g_is_included_hc : gauges_hc_hooks -> gstate -> gstate -> bool
 
 val g_is_included : gstate -> gstate -> bool
 
-val iter_info_eqb : iter_info -> iter_info -> bool
+val iter_info_eqb_hc : gauges_hc_hooks -> iter_info -> iter_info -> bool
 
 val nb_widen : bool -> gbounds -> gbounds -> gbounds
 
-val widen_ii : bool -> iter_info -> iter_info -> iter_info
+val widen_ii_hc :
+  gauges_hc_hooks -> bool -> iter_info -> iter_info -> iter_info
 
-val widen_l : loop_id -> bool -> gloops -> gloops -> gloops
+val widen_l_hc :
+  gauges_hc_hooks -> loop_id -> bool -> gloops -> gloops -> gloops
+
+val g_widen_gen_hc :
+  gauges_hc_hooks -> bool -> Zarith_shim.z list -> loop_id -> gstate -> gstate
+  -> gstate option
 
 val g_widen_gen :
   bool -> Zarith_shim.z list -> loop_id -> gstate -> gstate -> gstate option
@@ -363,6 +546,9 @@ val g_widen_gen :
 val g_widen_upstream : loop_id -> gstate -> gstate -> gstate option
 
 val g_widen : loop_id -> gstate -> gstate -> gstate option
+
+val g_widen_hc :
+  gauges_hc_hooks -> loop_id -> gstate -> gstate -> gstate option
 
 val g_narrow : gstate -> gstate -> gstate
 
@@ -445,11 +631,19 @@ type gdest =
 | GDBases of base_id0 list
 | GDTop
 
+val g_kill_list_hc : gauges_hc_hooks -> base_id0 list -> gstate -> gstate
+
 val g_kill_list : base_id0 list -> gstate -> gstate
+
+val g_assign_gen_hc :
+  gauges_hc_hooks -> bool -> gconfig -> gstate -> gdest -> gexp -> gstate
 
 val g_assign_gen : bool -> gconfig -> gstate -> gdest -> gexp -> gstate
 
 val g_assign : gconfig -> gstate -> gdest -> gexp -> gstate
+
+val g_assign_hc :
+  gauges_hc_hooks -> gconfig -> gstate -> gdest -> gexp -> gstate
 
 val g_assign_upstream : gconfig -> gstate -> gdest -> gexp -> gstate
 
@@ -476,18 +670,18 @@ val g_backward_loop : gstate -> base_id0 -> gval -> gbackward
 
 val g_assume : gstate -> base_id0 -> gval -> gstate option
 
+val g_bind_arg_hc :
+  gauges_hc_hooks -> base_id0 -> gval option -> gstate -> gstate
+
 val g_bind_arg : base_id0 -> gval option -> gstate -> gstate
 
-val g_bind_args : (base_id0 * gval option) list -> gstate -> gstate
+val g_bind_args_hc :
+  gauges_hc_hooks -> (base_id0 * gval option) list -> gstate -> gstate
+
+val g_start_call_hc :
+  gauges_hc_hooks -> (base_id0 * gval option) list -> gstate
 
 val g_start_call : (base_id0 * gval option) list -> gstate
-
-val canon_amap_insert :
-  base_id0 -> 'a1 -> (base_id0 * 'a1) list -> (base_id0 * 'a1) list
-
-val canon_amap : (base_id0 * 'a1) list -> (base_id0 * 'a1) list
-
-val canon_iter_info : iter_info -> iter_info
 
 val canon_gstate : gstate -> gstate
 
@@ -503,9 +697,18 @@ val gauges_wrap : gstate -> gstate_ext
 
 val gauges_wrap_opt : gstate option -> gstate_ext
 
+val gauges_is_included_checked_hc :
+  gauges_hc_hooks -> gstate_ext -> gstate_ext -> bool
+
 val gauges_is_included_checked : gstate_ext -> gstate_ext -> bool
 
+val gauges_join_checked_hc :
+  gauges_hc_hooks -> gstate_ext -> gstate_ext -> gstate_ext
+
 val gauges_join_checked : gstate_ext -> gstate_ext -> gstate_ext
+
+val gauges_widen_checked_hc :
+  gauges_hc_hooks -> loop_id -> gstate_ext -> gstate_ext -> gstate_ext
 
 val gauges_widen_checked : loop_id -> gstate_ext -> gstate_ext -> gstate_ext
 
@@ -513,11 +716,22 @@ val gauges_narrow_checked : gstate_ext -> gstate_ext -> gstate_ext
 
 val gauges_enter_loop_checked : loop_id -> gstate_ext -> gstate_ext * bool
 
+val gauges_inc_checked_hc : gauges_hc_hooks -> gstate_ext -> gstate_ext
+
 val gauges_inc_checked : gstate_ext -> gstate_ext
+
+val gauges_leave_loop_checked_hc :
+  gauges_hc_hooks -> loop_id -> gstate_ext -> gstate_ext
 
 val gauges_leave_loop_checked : loop_id -> gstate_ext -> gstate_ext
 
+val gauges_kill_bases_checked_hc :
+  gauges_hc_hooks -> base_id0 list -> gstate_ext -> gstate_ext
+
 val gauges_kill_bases_checked : base_id0 list -> gstate_ext -> gstate_ext
+
+val gauges_kill_pset_checked_hc :
+  gauges_hc_hooks -> pset -> gstate_ext -> gstate_ext
 
 val gauges_top_preserve_loops : gstate_ext -> gstate_ext
 
@@ -525,6 +739,9 @@ val gauges_eval_var_checked : gstate_ext -> base_id0 -> gval option
 
 val gauges_assume_checked :
   gstate_ext -> base_id0 -> gval -> gstate_ext option
+
+val gauges_start_call_checked_hc :
+  gauges_hc_hooks -> (base_id0 * gval option) list -> gstate_ext
 
 val gauges_start_call_checked : (base_id0 * gval option) list -> gstate_ext
 
@@ -547,6 +764,10 @@ type gauge_cexp =
 val lower_gauge_cexp : gauge_cexp -> gexp
 
 val gauges_translate_cexp : gconfig -> gstate -> gauge_cexp -> gauge option
+
+val gauges_assign_cexp_hc :
+  gauges_hc_hooks -> gconfig -> gstate_ext -> gdest -> gauge_cexp ->
+  gstate_ext
 
 val gauges_assign_cexp :
   gconfig -> gstate_ext -> gdest -> gauge_cexp -> gstate_ext
@@ -780,3 +1001,45 @@ val api_gauges_translate_cexp :
 
 val api_gauges_assign_cexp :
   gconfig -> gstate_ext -> gdest -> gauge_cexp -> gstate_ext
+
+val api_mk_gauges_hc_hooks :
+  (gval ptree -> gval ptree) -> (gval ptree -> gval ptree -> bool) -> (gval ->
+  gval -> bool) -> (gbounds ptree -> gbounds ptree) -> (gbounds ptree ->
+  gbounds ptree -> bool) -> (gbounds -> gbounds -> bool) -> gauges_hc_hooks
+
+val api_gv_eqb : gval -> gval -> bool
+
+val api_mc_cardinal : gbounds amap -> int
+
+val api_mc_to_list : gbounds amap -> (base_id0 * gbounds) list
+
+val api_ps_empty : pset
+
+val api_ps_of_list_hc : (pset -> pset) -> base_id0 list -> pset
+
+val api_gauges_is_included_checked_hc :
+  gauges_hc_hooks -> gstate_ext -> gstate_ext -> bool
+
+val api_gauges_join_checked_hc :
+  gauges_hc_hooks -> gstate_ext -> gstate_ext -> gstate_ext
+
+val api_gauges_widen_checked_hc :
+  gauges_hc_hooks -> loop_id -> gstate_ext -> gstate_ext -> gstate_ext
+
+val api_gauges_inc_checked_hc : gauges_hc_hooks -> gstate_ext -> gstate_ext
+
+val api_gauges_leave_loop_checked_hc :
+  gauges_hc_hooks -> loop_id -> gstate_ext -> gstate_ext
+
+val api_gauges_kill_bases_checked_hc :
+  gauges_hc_hooks -> base_id0 list -> gstate_ext -> gstate_ext
+
+val api_gauges_kill_pset_checked_hc :
+  gauges_hc_hooks -> pset -> gstate_ext -> gstate_ext
+
+val api_gauges_start_call_checked_hc :
+  gauges_hc_hooks -> (base_id0 * gval option) list -> gstate_ext
+
+val api_gauges_assign_cexp_hc :
+  gauges_hc_hooks -> gconfig -> gstate_ext -> gdest -> gauge_cexp ->
+  gstate_ext

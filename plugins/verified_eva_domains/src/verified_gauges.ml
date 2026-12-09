@@ -1,9 +1,10 @@
 (* verified-gauges: thin Eva domain adapter delegating lattice, loop-stack
-   nesting/non-natural re-entry guards, Base.Variable rejection, state
-   canonicalization, C-expression translation (fits_in_type / pointer guards),
-   assignment transfer, and backward loop-counter reduction to the extracted,
-   Rocq-verified Gauges_core (../../../gauges-verified/rocq/extracted/).
-   Shared Ival/base marshaling and structural helpers live in Dropin_bridge.
+   nesting/non-natural re-entry guards, Base.Variable rejection, C-expression
+   translation (fits_in_type / pointer guards), assignment transfer, and
+   backward loop-counter reduction to the extracted, Rocq-verified Gauges_core
+   (../../../gauges-verified/rocq/extracted/), backed by HptmapVerified
+   Patricia trees with weak hash-consing (Weak.Make + Ephemeron.K1).
+   Shared Ival/base marshaling and helpers live in Dropin_bridge.
    See ./NOTES.md. *)
 
 open Frama_c_kernel
@@ -14,7 +15,117 @@ module Alarmset = Eva__Alarmset
 module Eval_typ = Eva__Eval_typ
 module Self = Eva__Self
 
-let fast_path = Sys.getenv_opt "DROPIN_FAST_PATH" = Some "1"
+(* Weak hash-consing for HptmapVerified Patricia tree nodes: allocation-free
+   O(1) bounded leaf-sampling hash (avoids bucket collisions when many states
+   share identical variable-key prefixes), O(1) Branch equality via ( == ),
+   and lazy Ephemeron.K1 tags allocated only when State.equal/compare/hash
+   asks for a tag. *)
+module Make_ptree_hc (V : sig
+    type t
+    val equal : t -> t -> bool
+    val hash : t -> int
+  end) =
+struct
+  let rec sample_hash budget acc = function
+    | C.Empty -> acc
+    | C.Leaf (k, v) -> B.mix3 acc (Z.hash k) (V.hash v)
+    | C.Branch (p, m, l, r) ->
+      if budget <= 1 then B.mix3 acc (Z.hash p) (Z.hash m)
+      else
+        let half = budget lsr 1 in
+        sample_hash (budget - half) (sample_hash half acc l) r
+
+  let node_hash = function
+    | C.Empty -> 0x13579bdf
+    | C.Leaf (k, v) -> B.mix3 1 (Z.hash k) (V.hash v)
+    | C.Branch (p, m, l, r) ->
+      B.mix (B.mix3 2 (Z.hash p) (Z.hash m)) (sample_hash 4 (sample_hash 4 17 l) r)
+
+  let node_equal a b =
+    a == b || match a, b with
+    | C.Empty, C.Empty -> true
+    | C.Leaf (k1, v1), C.Leaf (k2, v2) -> Z.equal k1 k2 && (v1 == v2 || V.equal v1 v2)
+    | C.Branch (p1, m1, l1, r1), C.Branch (p2, m2, l2, r2) ->
+      l1 == l2 && r1 == r2 && Z.equal m1 m2 && Z.equal p1 p2
+    | _ -> false
+
+  module Tbl = Weak.Make (struct type t = V.t C.ptree let equal = node_equal let hash = node_hash end)
+  module Tags = Ephemeron.K1.Make (struct type t = V.t C.ptree let equal = ( == ) let hash = node_hash end)
+  let tbl = Tbl.create 8192
+  let tags : int Tags.t = Tags.create 8192
+  let next_id = ref 1
+  let intern = function C.Empty -> C.Empty | t -> Tbl.merge tbl t
+  let rec intern_rec = function
+    | C.Empty -> C.Empty
+    | C.Leaf _ as t -> Tbl.merge tbl t
+    | C.Branch (p, m, l, r) as t ->
+      match Tbl.find_opt tbl t with
+      | Some t' -> t'
+      | None ->
+        let l' = intern_rec l and r' = intern_rec r in
+        Tbl.merge tbl (if l' == l && r' == r then t else C.Branch (p, m, l', r'))
+  let tag_of = function
+    | C.Empty -> 0
+    | t ->
+      match Tags.find_opt tags t with
+      | Some id -> id
+      | None ->
+        let t' = intern_rec t in
+        match Tags.find_opt tags t' with
+        | Some id -> id
+        | None -> let id = !next_id in incr next_id; Tags.replace tags t' id; id
+end
+
+let hash_gb (b : C.gbounds) = B.mix (B.hash_z_opt b.C.gb_lo) (B.hash_z_opt b.C.gb_hi)
+
+let hash_gval (v : C.gval) =
+  let i = v.C.gv_itv in
+  B.mix3 (Z.hash v.C.gv_base) (B.hash_z_opt i.C.min) (B.hash_z_opt i.C.max)
+
+module Mv_hc = Make_ptree_hc (struct
+    type t = C.gval
+    let equal a b = a == b || C.api_gv_eqb a b
+    let hash = hash_gval
+  end)
+
+module Mc_hc = Make_ptree_hc (struct
+    type t = C.gbounds
+    let equal a b = a == b || C.api_gb_equal a b
+    let hash = hash_gb
+  end)
+
+module Pset_hc = Make_ptree_hc (struct
+    type t = unit
+    let equal _ _ = true
+    let hash _ = 0
+  end)
+
+(* Unconditional verified ( == ) hooks proved sound in Rocq (wf_gauges_hc_hooks). *)
+let hooks : C.gauges_hc_hooks =
+  C.api_mk_gauges_hc_hooks Mv_hc.intern ( == ) ( == ) Mc_hc.intern ( == ) ( == )
+
+module PsetMemo = Ephemeron.K1.Make (Base.Hptset)
+let pset_memo : C.pset PsetMemo.t = PsetMemo.create 1024
+
+let pset_of_hptset (bases : Base.Hptset.t) : C.pset =
+  if Base.Hptset.is_empty bases then C.api_ps_empty
+  else match PsetMemo.find_opt pset_memo bases with
+    | Some ps -> ps
+    | None ->
+      let ids = Base.Hptset.fold (fun b acc -> if Base.is_null b then acc else B.bijective_bid b :: acc) bases [] in
+      let ps = C.api_ps_of_list_hc Pset_hc.intern ids in
+      PsetMemo.replace pset_memo bases ps; ps
+
+let intern_state = function
+  | C.GSTop -> C.GSTop
+  | C.GSVal s ->
+    let gs_mv = Mv_hc.intern_rec s.C.gs_mv in
+    let gs_loops = List.map (fun (lid, ii) ->
+        match ii with
+        | C.PreciseIteration _ -> (lid, ii)
+        | C.MultipleIterations (nb, cs) -> (lid, C.MultipleIterations (nb, Mc_hc.intern_rec cs))) s.C.gs_loops
+    in
+    C.GSVal { C.gs_mv; gs_loops }
 
 let itv_of_ival (i : Ival.t) : C.itv option =
   Stdlib.Option.map
@@ -88,47 +199,58 @@ let rec cexp_of_exp valuation (e : Eva_ast.exp) : C.gauge_cexp =
      | _ -> C.GCLeaf (ty, o))
   | _ -> C.GCLeaf (ty, o)
 
-(* Explicit structural Datatype over C.gstate_ext *)
-
-let cmp_gval (a : C.gval) (b : C.gval) =
-  B.cmp2 (Z.compare a.C.gv_base b.C.gv_base) (fun () ->
-      let x = a.C.gv_itv and y = b.C.gv_itv in
-      B.cmp_bounds (x.C.min, x.C.max, x.C.rem, x.C.modu) (y.C.min, y.C.max, y.C.rem, y.C.modu))
+(* O(1 + loop_depth) Datatype ops via canonical Patricia-tree tags *)
 
 let cmp_gb (a : C.gbounds) (b : C.gbounds) =
-  B.cmp2 (B.cmp_z_opt a.C.gb_lo b.C.gb_lo) (fun () -> B.cmp_z_opt a.C.gb_hi b.C.gb_hi)
+  if a == b then 0
+  else B.cmp2 (B.cmp_z_opt a.C.gb_lo b.C.gb_lo) (fun () -> B.cmp_z_opt a.C.gb_hi b.C.gb_hi)
 
 let cmp_iter a b =
-  match a, b with
-  | C.PreciseIteration n1, C.PreciseIteration n2 -> Z.compare n1 n2
-  | C.PreciseIteration _, C.MultipleIterations _ -> -1 | C.MultipleIterations _, C.PreciseIteration _ -> 1
+  if a == b then 0
+  else match a, b with
+    | C.PreciseIteration n1, C.PreciseIteration n2 -> Z.compare n1 n2
+    | C.PreciseIteration _, C.MultipleIterations _ -> -1 | C.MultipleIterations _, C.PreciseIteration _ -> 1
+    | C.MultipleIterations (nb1, cs1), C.MultipleIterations (nb2, cs2) ->
+      B.cmp2 (cmp_gb nb1 nb2) (fun () -> Int.compare (Mc_hc.tag_of cs1) (Mc_hc.tag_of cs2))
+
+let equal_iter a b =
+  a == b || match a, b with
+  | C.PreciseIteration n1, C.PreciseIteration n2 -> Z.equal n1 n2
   | C.MultipleIterations (nb1, cs1), C.MultipleIterations (nb2, cs2) ->
-    B.cmp2 (cmp_gb nb1 nb2) (fun () -> B.cmp_list (B.cmp_kv cmp_gb) cs1 cs2)
+    (nb1 == nb2 || C.api_gb_equal nb1 nb2) && Mc_hc.tag_of cs1 = Mc_hc.tag_of cs2
+  | _ -> false
+
+let rec list_equal eq l1 l2 =
+  l1 == l2 || match l1, l2 with
+  | [], [] -> true
+  | x1 :: t1, x2 :: t2 -> eq x1 x2 && list_equal eq t1 t2
+  | _ -> false
+
+let equal_state a b =
+  a == b || match a, b with
+  | C.GSTop, C.GSTop -> true
+  | C.GSVal x, C.GSVal y ->
+    Mv_hc.tag_of x.C.gs_mv = Mv_hc.tag_of y.C.gs_mv
+    && list_equal (fun (k1, i1) (k2, i2) -> Z.equal k1 k2 && equal_iter i1 i2) x.C.gs_loops y.C.gs_loops
+  | _ -> false
 
 let cmp_state a b =
-  match a, b with
-  | C.GSTop, C.GSTop -> 0 | C.GSTop, C.GSVal _ -> 1 | C.GSVal _, C.GSTop -> -1
-  | C.GSVal x, C.GSVal y ->
-    B.cmp2 (B.cmp_list (B.cmp_kv cmp_gval) (C.api_state_values x) (C.api_state_values y))
-      (fun () -> B.cmp_list (B.cmp_kv cmp_iter) (C.api_state_loops x) (C.api_state_loops y))
-
-let hash_gb (b : C.gbounds) = B.mix (B.hash_z_opt b.C.gb_lo) (B.hash_z_opt b.C.gb_hi)
-
-let hash_gval (v : C.gval) =
-  let i = v.C.gv_itv in
-  B.mix (Z.hash v.C.gv_base) (B.hash_bounds (i.C.min, i.C.max, i.C.rem, i.C.modu))
+  if a == b then 0
+  else match a, b with
+    | C.GSTop, C.GSTop -> 0 | C.GSTop, C.GSVal _ -> 1 | C.GSVal _, C.GSTop -> -1
+    | C.GSVal x, C.GSVal y ->
+      B.cmp2 (Int.compare (Mv_hc.tag_of x.C.gs_mv) (Mv_hc.tag_of y.C.gs_mv))
+        (fun () -> B.cmp_list (B.cmp_kv cmp_iter) x.C.gs_loops y.C.gs_loops)
 
 let hash_iter = function
   | C.PreciseIteration n -> B.mix 1 (Z.hash n)
-  | C.MultipleIterations (nb, cs) ->
-    B.mix3 2 (hash_gb nb) (B.hash_list (fun (k, b) -> B.mix (Z.hash k) (hash_gb b)) 17 cs)
+  | C.MultipleIterations (nb, cs) -> B.mix3 2 (hash_gb nb) (Mc_hc.tag_of cs)
 
 let hash_state = function
   | C.GSTop -> 0
   | C.GSVal s ->
-    B.mix
-      (B.hash_list (fun (k, v) -> B.mix (Z.hash k) (hash_gval v)) 13 (C.api_state_values s))
-      (B.hash_list (fun (k, ii) -> B.mix (Z.hash k) (hash_iter ii)) 29 (C.api_state_loops s))
+    B.mix (Mv_hc.tag_of s.C.gs_mv)
+      (B.hash_list (fun (k, ii) -> B.mix (Z.hash k) (hash_iter ii)) 29 s.C.gs_loops)
 
 let pp_z_opt fmt = function None -> Format.pp_print_string fmt "--" | Some z -> Format.pp_print_string fmt (Z.to_string z)
 
@@ -145,7 +267,7 @@ let pp_state fmt = function
             match ii with
             | C.PreciseIteration n -> Format.fprintf f "L%s:precise(%s)" (Z.to_string lid) (Z.to_string n)
             | C.MultipleIterations (nb, cs) ->
-              Format.fprintf f "L%s:multi([%a..%a],%d)" (Z.to_string lid) pp_z_opt nb.C.gb_lo pp_z_opt nb.C.gb_hi (List.length cs)))
+              Format.fprintf f "L%s:multi([%a..%a],%d)" (Z.to_string lid) pp_z_opt nb.C.gb_lo pp_z_opt nb.C.gb_hi (C.api_mc_cardinal cs)))
       (C.api_state_loops s)
 
 (* State & Eva Domain *)
@@ -157,7 +279,7 @@ module State = struct
       let name = "Verified_gauges.State"
       let reprs = [ C.api_gauges_ext_top; C.api_gauges_ext_empty ]
       let compare = cmp_state
-      let equal a b = cmp_state a b = 0
+      let equal = equal_state
       let hash = hash_state
       let pretty = pp_state
       let mem_project = Datatype.never_any_project
@@ -180,9 +302,10 @@ module Domain = struct
   let location_dependencies = Main_locations.ploc
 
   let empty () = C.api_gauges_ext_empty
-  let is_included a b = (fast_path && a == b) || C.api_gauges_is_included_checked a b
-  let join a b = if fast_path && a == b then a else C.api_gauges_join_checked a b
-  let widen _kf (stmt : Cil_types.stmt) a b = C.api_gauges_widen_checked (Z.of_int stmt.Cil_types.sid) a b
+  let is_included a b = a == b || C.api_gauges_is_included_checked_hc hooks a b
+  let join a b = if a == b then a else C.api_gauges_join_checked_hc hooks a b
+  let widen _kf (stmt : Cil_types.stmt) a b =
+    if a == b then a else C.api_gauges_widen_checked_hc hooks (Z.of_int stmt.Cil_types.sid) a b
   let narrow a b = `Value (C.api_gauges_narrow_checked a b)
 
   let enter_loop (stmt : Cil_types.stmt) state =
@@ -193,18 +316,24 @@ module Domain = struct
         stmt.Cil_types.sid;
     s'
 
-  let incr_loop_counter _stmt = C.api_gauges_inc_checked
-  let leave_loop (stmt : Cil_types.stmt) = C.api_gauges_leave_loop_checked (Z.of_int stmt.Cil_types.sid)
+  let incr_loop_counter _stmt = C.api_gauges_inc_checked_hc hooks
+  let leave_loop (stmt : Cil_types.stmt) = C.api_gauges_leave_loop_checked_hc hooks (Z.of_int stmt.Cil_types.sid)
 
   let kill_base_list bases state =
-    let ids = List.filter_map (fun b -> if Base.is_null b then None else Some (B.bijective_bid b)) bases in
-    if ids = [] then state else C.api_gauges_kill_bases_checked ids state
+    match state with
+    | C.GSTop -> C.GSTop
+    | C.GSVal _ ->
+      let ids = List.filter_map (fun b -> if Base.is_null b then None else Some (B.bijective_bid b)) bases in
+      if ids = [] then state else C.api_gauges_kill_bases_checked_hc hooks ids state
 
   let kill_ploc ploc state =
-    try
-      let ids = B.non_null_bijective_bids (Precise_locs.imprecise_location ploc) in
-      if ids = [] then state else C.api_gauges_kill_bases_checked ids state
-    with Abstract_interp.Error_Top -> C.api_gauges_top_preserve_loops state
+    match state with
+    | C.GSTop -> C.GSTop
+    | C.GSVal _ ->
+      try
+        let ids = B.non_null_bijective_bids (Precise_locs.imprecise_location ploc) in
+        if ids = [] then state else C.api_gauges_kill_bases_checked_hc hooks ids state
+      with Abstract_interp.Error_Top -> C.api_gauges_top_preserve_loops state
 
   let dest_of_ploc ploc typ =
     let loc = Precise_locs.imprecise_location ploc in
@@ -216,32 +345,43 @@ module Domain = struct
 
   let extract_lval ~oracle:_ _ctx state (lv : Eva_ast.lval) ploc =
     let v =
-      match loc_to_base (Precise_locs.imprecise_location ploc) lv.Eva_ast.typ with
-      | Some b -> Stdlib.Option.fold ~none:Cvalue.V.top ~some:v_of_gval (C.api_gauges_eval_var_checked state (B.bijective_bid b))
-      | None -> Cvalue.V.top
+      match state with
+      | C.GSTop -> Cvalue.V.top
+      | C.GSVal _ ->
+        match loc_to_base (Precise_locs.imprecise_location ploc) lv.Eva_ast.typ with
+        | Some b -> Stdlib.Option.fold ~none:Cvalue.V.top ~some:v_of_gval (C.api_gauges_eval_var_checked state (B.bijective_bid b))
+        | None -> Cvalue.V.top
     in
     `Value (v, None), Alarmset.all
 
   let update valuation state =
-    let aux (expr : Eva_ast.exp) (r : _ Eval.record_val) acc =
-      match acc, r.Eval.reductness, expr.Eva_ast.node, r.Eval.value with
-      | `Value cur, (Eval.Created | Eval.Reduced), Eva_ast.Lval lv,
-        { Eval.initialized = true; escaping = false; v = `Value cv } ->
-        (match lval_base valuation lv, gval_of_v cv with
-         | Some b, Some gv ->
-           Stdlib.Option.fold ~none:`Bottom ~some:(fun s -> `Value s) (C.api_gauges_assume_checked cur (B.bijective_bid b) gv)
-         | _ -> `Value cur)
-      | _ -> acc
-    in
-    valuation.Abstract_domain.fold aux (`Value state)
+    match state with
+    | C.GSTop -> `Value C.GSTop
+    | C.GSVal _ ->
+      let aux (expr : Eva_ast.exp) (r : _ Eval.record_val) acc =
+        match acc, r.Eval.reductness, expr.Eva_ast.node, r.Eval.value with
+        | `Value cur, (Eval.Created | Eval.Reduced), Eva_ast.Lval lv,
+          { Eval.initialized = true; escaping = false; v = `Value cv } ->
+          (match lval_base valuation lv, gval_of_v cv with
+           | Some b, Some gv ->
+             Stdlib.Option.fold ~none:`Bottom ~some:(fun s -> `Value s)
+               (C.api_gauges_assume_checked cur (B.bijective_bid b) gv)
+           | _ -> `Value cur)
+        | _ -> acc
+      in
+      match valuation.Abstract_domain.fold aux (`Value state) with
+      | `Bottom -> `Bottom
+      | `Value s -> `Value (if s == state then state else intern_state s)
 
   let assume ~pos:_ _exp _positive = update
 
   let assign ~pos:_ (lv : _ Eval.left_value) e _assigned valuation state =
     match update valuation state with
     | `Bottom -> `Bottom
+    | `Value C.GSTop -> `Value C.GSTop
     | `Value s ->
-      `Value (C.api_gauges_assign_cexp (current_config ()) s (dest_of_ploc lv.Eval.lloc lv.Eval.lval.Eva_ast.typ) (cexp_of_exp valuation e))
+      `Value (C.api_gauges_assign_cexp_hc hooks (current_config ()) s
+                (dest_of_ploc lv.Eval.lloc lv.Eval.lval.Eva_ast.typ) (cexp_of_exp valuation e))
 
   let start_call ~pos:_ (call : _ Eval.call) _recursion _valuation _state =
     let bind_arg (a : _ Eval.argument) =
@@ -254,16 +394,22 @@ module Domain = struct
         in
         Some (B.bijective_bid (Base.of_varinfo a.Eval.formal), v)
     in
-    `Value (C.api_gauges_start_call_checked (List.filter_map bind_arg call.Eval.arguments))
+    `Value (C.api_gauges_start_call_checked_hc hooks (List.filter_map bind_arg call.Eval.arguments))
 
   let finalize_call ~pos:_ _call _recursion ~pre ~post:_ = `Value pre
   let enter_scope _kind _vars state = state
-  let leave_scope _kf vars state = kill_base_list (List.map Base.of_varinfo vars) state
+  let leave_scope _kf vars state =
+    match state, vars with C.GSTop, _ | _, [] -> state | _ -> kill_base_list (List.map Base.of_varinfo vars) state
   let initialize_variable _ _ ~initialized:_ _ state = state
   let initialize_variable_using_type _ _ state = state
   let logic_assign _assigns loc state = kill_ploc loc state
   let relate _bases _state = Base.SetLattice.empty
-  let overwrite bases ~on ~by:_ = kill_base_list (Base.Hptset.elements bases) on
+  let overwrite bases ~on ~by:_ =
+    match on with
+    | C.GSTop -> C.GSTop
+    | C.GSVal _ ->
+      if Base.Hptset.is_empty bases then on
+      else C.api_gauges_kill_pset_checked_hc hooks (pset_of_hptset bases) on
 end
 
 let registered =

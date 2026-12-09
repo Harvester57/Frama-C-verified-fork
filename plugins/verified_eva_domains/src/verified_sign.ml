@@ -1,7 +1,9 @@
 (* verified-sign: an Eva abstract domain whose value lattice, forward and
    backward transfer functions, and whole memory abstraction (store, find,
    join, inclusion, meet, scopes, recursion, Mem_exec) are the extracted
-   InoutSign_core (../../../inout-sign-verified/rocq/extracted/).
+   InoutSign_core (../../../inout-sign-verified/rocq/extracted/), backed by
+   HptmapVerified canonical Patricia trees with weak hash-consing and O(1)
+   Rocq-verified fast_eq subtree short-circuiting.
 
    This file is unverified glue. It mirrors the structure of Frama-C's
    native [Sign_domain] over [Simple_memory] (Frama-C 34.0~beta,
@@ -16,18 +18,26 @@ module G = Dropin_glue
 module Eval_typ = Eva__Eval_typ
 module Alarmset = Eva__Alarmset
 
-let fast_path = Sys.getenv_opt "DROPIN_FAST_PATH" = Some "1"
+let phys_eq (a : 'a) (b : 'a) : bool = a == b
 
 (* ------------------------------------------------------------------------ *)
-(* Values                                                                   *)
+(* Values: 8-element canonical sign pool                                    *)
 (* ------------------------------------------------------------------------ *)
-
-let sign_compare (a : C.sign) (b : C.sign) =
-  Stdlib.compare (a.C.s_pos, a.C.s_zero, a.C.s_neg) (b.C.s_pos, b.C.s_zero, b.C.s_neg)
 
 let sign_hash (a : C.sign) =
   (if a.C.s_pos then 4 else 0) + (if a.C.s_zero then 2 else 0)
   + if a.C.s_neg then 1 else 0
+
+let sign_pool : C.sign array =
+  Array.init 8 (fun i ->
+    { C.s_pos = (i land 4) <> 0; s_zero = (i land 2) <> 0; s_neg = (i land 1) <> 0 })
+
+let intern_sign (a : C.sign) : C.sign = sign_pool.(sign_hash a)
+let sign_top = intern_sign C.s_top
+let sign_zero = intern_sign C.s_zerov
+
+let sign_compare (a : C.sign) (b : C.sign) =
+  if a == b then 0 else Int.compare (sign_hash a) (sign_hash b)
 
 let sign_pretty fmt (a : C.sign) =
   if C.sign_eqb a C.s_top then Format.pp_print_string fmt "TopSign"
@@ -76,14 +86,16 @@ let binop_of (op : Eva_ast.binop) : C.binop =
 
 let opt_to_bottom = function None -> `Bottom | Some v -> `Value v
 
+let opt_sign_to_bottom = function None -> `Bottom | Some v -> `Value (intern_sign v)
+
 module Value = struct
   include Datatype.Make (struct
       include Datatype.Serializable_undefined
       type t = C.sign
       let name = "Verified_sign.Value"
-      let reprs = [ C.s_top ]
+      let reprs = [ sign_top ]
       let compare = sign_compare
-      let equal = C.sign_eqb
+      let equal a b = a == b || C.sign_eqb a b
       let hash = sign_hash
       let pretty = sign_pretty
     end)
@@ -92,17 +104,17 @@ module Value = struct
   type context = unit
   let context = Abstract_context.Leaf (module Unit_context)
 
-  let top = C.s_top
-  let is_included a b = (fast_path && a == b) || C.s_is_included a b
-  let join a b = if fast_path && a == b then a else C.s_join a b
-  let narrow a b = opt_to_bottom (C.s_narrow a b)
-  let zero = C.s_zerov
-  let top_int = C.s_top
-  let inject_int _typ i = C.inject_int i
+  let top = sign_top
+  let is_included a b = a == b || C.s_is_included a b
+  let join a b = if a == b then a else intern_sign (C.s_join a b)
+  let narrow a b = opt_sign_to_bottom (C.s_narrow a b)
+  let zero = sign_zero
+  let top_int = sign_top
+  let inject_int _typ i = intern_sign (C.inject_int i)
 
   let constant _context _expr = function
-    | Eva_ast.CInt64 (i, _, _) -> C.inject_int i
-    | _ -> C.s_top
+    | Eva_ast.CInt64 (i, _, _) -> intern_sign (C.inject_int i)
+    | _ -> sign_top
 
   let resolve_functions _ = `Top, true
   let replace_base _substitution t = t
@@ -110,7 +122,7 @@ module Value = struct
   let assume_non_zero v =
     match C.assume_non_zero v with
     | C.STFalse -> `False
-    | C.STUnknown s -> `Unknown s
+    | C.STUnknown s -> `Unknown (intern_sign s)
     | C.STTrue -> `True
 
   (* The core models no reduction for these properties; like the native
@@ -123,20 +135,22 @@ module Value = struct
 
   let forward_unop _context typ (op : Eva_ast.unop) v =
     match op with
-    | Eva_ast.Neg -> `Value (C.neg_unop v)
-    | Eva_ast.BNot -> `Value (C.bitwise_not (irange_of_ctyp typ) v)
-    | Eva_ast.LNot -> `Value (C.logical_not v)
+    | Eva_ast.Neg -> `Value (intern_sign (C.neg_unop v))
+    | Eva_ast.BNot -> `Value (intern_sign (C.bitwise_not (irange_of_ctyp typ) v))
+    | Eva_ast.LNot -> `Value (intern_sign (C.logical_not v))
 
   let forward_binop _context _typ op v1 v2 =
-    opt_to_bottom (C.forward_binop (binop_of op) v1 v2)
+    opt_sign_to_bottom (C.forward_binop (binop_of op) v1 v2)
 
-  let rewrap_integer _context range v = C.rewrap_integer (irange_of_range range) v
+  let rewrap_integer _context range v = intern_sign (C.rewrap_integer (irange_of_range range) v)
 
   let forward_cast _context ~src_type ~dst_type v =
-    `Value (C.forward_cast (scalar_of_typ src_type) (scalar_of_typ dst_type) v)
+    `Value (intern_sign (C.forward_cast (scalar_of_typ src_type) (scalar_of_typ dst_type) v))
 
   let backward_binop _ctx ~input_type:_ ~resulting_type:_ op ~left ~right ~result =
-    opt_to_bottom (C.backward_binop (binop_of op) left right result)
+    match C.backward_binop (binop_of op) left right result with
+    | None -> `Bottom
+    | Some (l, r) -> `Value (Option.map intern_sign l, Option.map intern_sign r)
 
   let backward_unop _context ~typ_arg:_ _op ~arg:_ ~res:_ = `Value None
   let backward_cast _context ~src_typ:_ ~dst_typ:_ ~src_val:_ ~dst_val:_ = `Value None
@@ -145,48 +159,128 @@ module Value = struct
 end
 
 (* ------------------------------------------------------------------------ *)
-(* Memory: the extracted Simple_memory model                                *)
+(* Weak hash-consing for Patricia tree nodes and memoized pset shapes       *)
 (* ------------------------------------------------------------------------ *)
-
-let vops = C.sign_vops
 
 type state = C.sign C.state
 
-(* The core's state is a balanced search tree whose shape is not canonical;
-   its bindings, enumerated by the core in increasing base order, are. *)
-let canon (s : state) = C.sm_bindings s
+let mix_hash h x = (h * 65599) lxor x
 
-let rec compare_bindings l1 l2 =
-  match l1, l2 with
-  | [], [] -> 0
-  | [], _ -> -1
-  | _, [] -> 1
-  | (k1, v1) :: t1, (k2, v2) :: t2 ->
-    let c = Z.compare k1 k2 in
-    if c <> 0 then c
+(* Allocation-free O(1) bounded leaf-sampling hash (at most 64 steps even on
+   huge trees): avoids bucket collisions when many sign states share identical
+   variable-address shapes (p, b) while differing only in 3-bit leaf signs. *)
+let rec sample_sign_hash budget acc = function
+  | C.Empty -> acc
+  | C.Leaf (_, v) -> (acc * 33) + sign_hash v + 1
+  | C.Branch (p, b, l, r) ->
+    if budget <= 1 then mix_hash (mix_hash acc (Z.hash p)) (Z.hash b)
     else
-      let c = sign_compare v1 v2 in
-      if c <> 0 then c else compare_bindings t1 t2
+      let half = budget lsr 1 in
+      let acc1 = sample_sign_hash half acc l in
+      sample_sign_hash (budget - half) acc1 r
+
+let node_tree_hash = function
+  | C.Empty -> 0x13579bdf
+  | C.Leaf (k, v) -> mix_hash (mix_hash 1 (Z.hash k)) (sign_hash v)
+  | C.Branch (p, b, l, r) ->
+    mix_hash (mix_hash (mix_hash 2 (Z.hash p)) (Z.hash b))
+      (sample_sign_hash 32 (sample_sign_hash 32 17 l) r)
+
+module Weak_tree = Weak.Make (struct
+  type t = C.sign C.ptree
+
+  let equal a b =
+    if a == b then true
+    else
+      match a, b with
+      | C.Empty, C.Empty -> true
+      | C.Leaf (k1, v1), C.Leaf (k2, v2) ->
+        v1 == v2 && Z.equal k1 k2
+      | C.Branch (p1, b1, l1, r1), C.Branch (p2, b2, l2, r2) ->
+        l1 == l2 && r1 == r2 && Z.equal b1 b2 && Z.equal p1 p2
+      | _, _ -> false
+
+  let hash = node_tree_hash
+end)
+
+module Tree_tag_map = Ephemeron.K1.Make (struct
+  type t = C.sign C.ptree
+  let equal a b = a == b
+  let hash = node_tree_hash
+end)
+
+let tree_tbl = Weak_tree.create 8192
+let tree_tags : int Tree_tag_map.t = Tree_tag_map.create 8192
+let next_tree_tag = ref 1
+
+let intern_tree (node : C.sign C.ptree) : C.sign C.ptree =
+  match node with
+  | C.Empty -> C.Empty
+  | C.Leaf (k, v) ->
+    let v' = intern_sign v in
+    let probe = if v' == v then node else C.Leaf (k, v') in
+    Weak_tree.merge tree_tbl probe
+  | C.Branch _ ->
+    Weak_tree.merge tree_tbl node
+
+let tree_tag (node : C.sign C.ptree) : int =
+  match node with
+  | C.Empty -> 0
+  | _ ->
+    match Tree_tag_map.find_opt tree_tags node with
+    | Some id -> id
+    | None ->
+      let c = intern_tree node in
+      match Tree_tag_map.find_opt tree_tags c with
+      | Some id -> id
+      | None ->
+        let id = !next_tree_tag in
+        incr next_tree_tag;
+        Tree_tag_map.replace tree_tags c id;
+        id
+
+module Pset_cache = Ephemeron.K1.Make (struct
+  type t = Base.Hptset.t
+  let equal = Base.Hptset.equal
+  let hash = Base.Hptset.hash
+end)
+
+let pset_cache : C.pset Pset_cache.t = Pset_cache.create 1024
+
+let pset_of_hptset (bases : Base.Hptset.t) : C.pset =
+  if Base.Hptset.is_empty bases then C.api_ps_empty
+  else
+    match Pset_cache.find_opt pset_cache bases with
+    | Some ps -> ps
+    | None ->
+      let ps =
+        Base.Hptset.fold (fun b acc -> C.api_ps_add (G.zid b) acc) bases C.api_ps_empty
+      in
+      Pset_cache.replace pset_cache bases ps;
+      ps
+
+(* ------------------------------------------------------------------------ *)
+(* Memory: the extracted Simple_memory model on HptmapVerified              *)
+(* ------------------------------------------------------------------------ *)
 
 module State = struct
   include Datatype.Make_with_collections (struct
       include Datatype.Serializable_undefined
       type t = state
       let name = "Verified_sign.State"
-      let reprs = [ C.sm_top ]
-      let compare a b = compare_bindings (canon a) (canon b)
-      let equal a b = compare a b = 0
-      let hash s =
-        List.fold_left (fun acc (k, v) -> (acc * 31) + (Z.hash k * 7) + sign_hash v)
-          17 (canon s)
+      let reprs = [ C.api_sm_top ]
+      let equal a b = a == b
+      let compare a b =
+        if a == b then 0 else Int.compare (tree_tag a) (tree_tag b)
+      let hash s = tree_tag s
       let pretty fmt s =
         Format.fprintf fmt "@[<v>%a@]"
           (Format.pp_print_list (fun fmt (k, v) ->
                Format.fprintf fmt "%a -> %a" G.pretty_zid k sign_pretty v))
-          (canon s)
+          (C.api_sm_bindings s)
     end)
   let name = "verified-sign"
-  let top = C.sm_top
+  let top = C.api_sm_top
 end
 
 (* Per-call environment: the variable information the core needs for the
@@ -219,18 +313,27 @@ let sloc_of (loc : Precise_locs.precise_location) =
       sl_size = G.size_of_int_base l.Locations.size } )
 
 let mem_find loc typ st =
-  let env, sl = sloc_of loc in
-  C.sm_find_loc vops env sl (G.typ_id typ) st
+  if st == C.Empty then sign_top
+  else
+    let env, sl = sloc_of loc in
+    intern_sign (C.api_sm_find env sl (G.typ_id typ) st)
 
 let mem_add loc typ v st =
-  let env, sl = sloc_of loc in
-  C.sm_add vops env sl (G.typ_id typ) v st
+  let v = intern_sign v in
+  if st == C.Empty && v == sign_top then C.Empty
+  else
+    let env, sl = sloc_of loc in
+    C.api_sm_add_hc intern_tree env sl (G.typ_id typ) v st
 
 let mem_remove loc st =
-  let _, sl = sloc_of loc in
-  C.sm_remove_loc_fixed sl st
+  if st == C.Empty then C.Empty
+  else
+    let _, sl = sloc_of loc in
+    C.api_sm_remove_hc intern_tree sl st
 
-let mem_remove_variables vars st = C.sm_remove_variables (G.zids_of_varinfos vars) st
+let mem_remove_variables vars st =
+  if st == C.Empty || vars = [] then st
+  else C.api_sm_remove_variables_hc intern_tree (G.zids_of_varinfos vars) st
 
 (* [recursion.substitution] is the varinfo form of [base_substitution]
    (Eval.recursion documents them as the same substitution). *)
@@ -257,12 +360,20 @@ module Domain = struct
   let value_dependencies = Abstract_value.Leaf (module Value)
   let location_dependencies = Main_locations.ploc
 
-  let top = C.sm_top
-  let is_included a b = (fast_path && a == b) || C.sm_is_included vops a b
-  let join a b = if fast_path && a == b then a else C.sm_join vops a b
+  let top = C.api_sm_top
+  let is_included a b =
+    if a == b || b == C.Empty then true
+    else C.api_sm_is_included_hc phys_eq phys_eq a b
+  let join a b =
+    if a == b then a
+    else C.api_sm_join_hc intern_tree phys_eq phys_eq a b
   (* The value lattice is finite: join is a widening. *)
-  let widen _kf _stmt a b = join a b
-  let narrow a b = opt_to_bottom (C.sm_narrow vops a b)
+  let widen _kf _stmt a b =
+    if a == b then a
+    else C.api_sm_widen_hc intern_tree phys_eq phys_eq a b
+  let narrow a b =
+    if a == b then `Value a
+    else opt_to_bottom (C.api_sm_narrow_hc intern_tree phys_eq phys_eq a b)
 
   let extract_lval ~oracle:_ _context state lv loc =
     `Value (mem_find loc lv.Eva_ast.typ state, None), Alarmset.all
@@ -302,14 +413,16 @@ module Domain = struct
   let assume ~pos:_ _expr _pos = update
 
   let start_recursive_call (recursion : Eval.recursion) state =
-    match
-      C.sm_start_recursive_call
-        (G.zids_of_varinfos recursion.Eval.withdrawal)
-        (subst_of recursion)
-        state
-    with
-    | Some s -> s
-    | None -> warn_collision "start_recursive_call"; C.sm_top
+    if state == C.Empty then C.Empty
+    else
+      match
+        C.api_sm_start_recursive_call_hc intern_tree
+          (G.zids_of_varinfos recursion.Eval.withdrawal)
+          (subst_of recursion)
+          state
+      with
+      | Some s -> s
+      | None -> warn_collision "start_recursive_call"; C.api_sm_top
 
   let start_call ~pos:_ (call : (Precise_locs.precise_location, Value.t) Eval.call)
       recursion _valuation state =
@@ -331,13 +444,13 @@ module Domain = struct
          itself: give it back the original -> copy direction. *)
       let start_subst = List.map (fun (a, b) -> (b, a)) (subst_of r) in
       (match
-         C.sm_finalize_recursive_call
-           (G.zids_of_hptset r.Eval.base_withdrawal)
+         C.api_sm_finalize_recursive_call_shape_hc intern_tree phys_eq
+           (pset_of_hptset r.Eval.base_withdrawal)
            start_subst
            pre post
        with
        | Some s -> `Value s
-       | None -> warn_collision "finalize_recursive_call"; `Value C.sm_top)
+       | None -> warn_collision "finalize_recursive_call"; `Value C.api_sm_top)
 
   let show_expr valuation state fmt expr =
     match (expr : Eva_ast.exp).node with
@@ -352,20 +465,25 @@ module Domain = struct
   let leave_scope _kf vars state = mem_remove_variables vars state
   let logic_assign _assign location state = mem_remove location state
 
-  let empty () = C.sm_top
+  let empty () = C.api_sm_top
   let initialize_variable _lval _location ~initialized:_ _value state = state
   let initialize_variable_using_type _kind _varinfo state = state
 
   let relate _bases _state = Base.SetLattice.empty
-  let filter bases state = C.sm_inter_with_shape (G.zids_of_hptset bases) state
+  let filter bases state =
+    if state == C.Empty then C.Empty
+    else C.api_sm_filter_shape_hc intern_tree (pset_of_hptset bases) state
   let project = filter
-  let overwrite bases ~on ~by = C.sm_overwrite (G.zids_of_hptset bases) on by
+  let overwrite bases ~on ~by =
+    if on == C.Empty then by
+    else C.api_sm_overwrite_shape_hc intern_tree phys_eq (pset_of_hptset bases) on by
   let reuse bases ~current_input ~previous_output =
-    C.sm_reuse (G.zids_of_hptset bases) current_input previous_output
+    if current_input == C.Empty then previous_output
+    else C.api_sm_reuse_shape_hc intern_tree phys_eq (pset_of_hptset bases) current_input previous_output
 end
 
 let registered =
   Eva.Domain.register ~name:"verified-sign"
     ~descr:"Sign domain whose lattice, transfer functions and memory are the \
-            extracted, Rocq-verified InoutSign_core."
+            extracted, Rocq-verified InoutSign_core on HptmapVerified."
     ~priority:4 (module Domain)
