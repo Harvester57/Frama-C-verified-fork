@@ -71,7 +71,7 @@ jobs:
 
       - name: Install Frama-C opam dependencies
         run: |
-          opam install -y alt-ergo.2.6.4 why3.1.8.2
+          opam install -y ocamlgraph ppx_sexp_conv alt-ergo.2.6.4 why3.1.8.2
           opam install -y --deps-only --with-test .
           opam exec -- why3 config detect
 

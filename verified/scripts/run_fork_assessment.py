@@ -819,7 +819,7 @@ def check_non_eva() -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def check_v4_subsystems() -> dict[str, Any]:
+def check_v4_subsystems(jobs: int) -> dict[str, Any]:
     v4_root = TESTS_ROOT / "v4"
     by_subsystem: dict[str, dict[str, Any]] = {}
     all_failures: list[dict[str, Any]] = []
@@ -830,7 +830,9 @@ def check_v4_subsystems() -> dict[str, Any]:
 
     with tempfile.TemporaryDirectory(prefix="fork_v4_") as tmp_s:
         tmp = Path(tmp_s)
-        for sub, script_name in V4_SUBSYSTEM_CHECKERS:
+
+        def run_one(item: tuple[str, str]) -> tuple[str, int, str, bool, Path]:
+            sub, script_name = item
             sub_dir = v4_root / sub
             script = sub_dir / script_name
             sub_out = tmp / f"{sub}.json"
@@ -839,6 +841,13 @@ def check_v4_subsystems() -> dict[str, Any]:
                 cwd=sub_dir,
                 timeout=600,
             )
+            return sub, code, out, timed_out, sub_out
+
+        workers = max(1, min(len(V4_SUBSYSTEM_CHECKERS), jobs))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(run_one, V4_SUBSYSTEM_CHECKERS))
+
+        for sub, code, out, timed_out, sub_out in results:
             if code != 0 or timed_out or not sub_out.exists():
                 runner_errors.append(
                     f"{sub}: rc={code} timeout={timed_out} out={out[-200:]}"
@@ -1132,16 +1141,17 @@ def main() -> int:
         flush=True,
     )
 
-    # 6. Non-Eva v3 subsystems
-    non_eva_res = check_non_eva()
+    # 6 & 6b. Run Non-Eva v3 and the 4 v4 subsystem checkers concurrently
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_non_eva = pool.submit(check_non_eva)
+        fut_v4 = pool.submit(check_v4_subsystems, args.jobs)
+        non_eva_res = fut_non_eva.result()
+        v4_res = fut_v4.result()
     print(
         f"[assess] non-eva v3: {'PASS' if non_eva_res['passed'] else 'FAIL'} "
         f"({non_eva_res['cases_passed']}/{non_eva_res['cases_total']})",
         flush=True,
     )
-
-    # 6b. Unified v4 subsystems (Parser, KernelSpec, WpBackend, FromPdgSlicing)
-    v4_res = check_v4_subsystems()
     print(
         f"[assess] v4 subsystems: {'PASS' if v4_res['passed'] else 'FAIL'} "
         f"({v4_res['cases_passed']}/{v4_res['cases_total']}, crashes={v4_res['crashes']})",

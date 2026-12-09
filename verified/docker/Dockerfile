@@ -47,7 +47,7 @@ WORKDIR /home/opam/frama-c-deps
 COPY --chown=opam:opam opam ./opam
 
 # Install Frama-C OCaml dependencies and SMT provers once in the shared base layer.
-RUN opam install -y alt-ergo.2.6.4 why3.1.8.2 \
+RUN opam install -y ocamlgraph ppx_sexp_conv alt-ergo.2.6.4 why3.1.8.2 \
     && opam install -y --deps-only . \
     && opam clean --all-switches --download-cache --logs --repo-cache \
     && sudo rm -rf /var/lib/apt/lists/* \
