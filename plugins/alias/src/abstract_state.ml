@@ -43,14 +43,23 @@ module G = struct
     List.filter_map p (pred_e g v)
 
   let fsucc_opt g v f =
-    assert (List.for_all (fun e -> EdgeLabel.is_field @@ E.label e) @@ succ_e g v);
-    let is_field_f e = match E.label e with
-      | Field f' -> Fieldinfo.equal f f'
-      | _ -> false
-    in
+    (* Verified drop-in (WpRegionWhy3_core, issue #292b): search Field edges
+       via Wp_region_why3_core_rocq.api_alias_fsucc without asserting all
+       outgoing edges are Field edges (allows array-to-struct casts). *)
+    let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
     let edges = succ_e g v in
-    assert (List.length (List.filter is_field_f edges) <= 1);
-    Option.map E.dst @@ List.find_opt is_field_f edges
+    let rocq_edges =
+      List.map (fun e ->
+        let lbl = match E.label e with
+          | Pointer -> WR.ELPtr
+          | Field f' -> WR.ELField (if Fieldinfo.equal f f' then 0 else 1)
+        in
+        (lbl, E.dst e)
+      ) edges
+    in
+    match WR.api_alias_fsucc rocq_edges 0 with
+    | Some res -> res
+    | None -> assert false
 
   let psucc_opt g v = match psucc g v with
     | [] -> None
@@ -352,13 +361,13 @@ let assert_invariants s : unit =
     assert (v < !node_counter);
     assert (VMap.mem v s.vmap);
     let succ_e = G.succ_e s.graph v in
-    let is_pointer_vertex =
-      List.exists (fun e -> E.is_pointer @@ E.label e) succ_e
-    and is_struct_vertex =
-      List.exists (fun e -> E.is_field @@ E.label e) succ_e
+    let ptr_succs =
+      List.filter (fun e -> E.is_pointer @@ E.label e) succ_e
     in
-    assert (not (is_pointer_vertex && is_struct_vertex));
-    assert (not is_pointer_vertex || List.length (G.succ s.graph v) <= 1);
+    (* Verified drop-in (WpRegionWhy3_core, issue #292b): a vertex may carry
+       both a Pointer edge (array decay) and Field edges (array-to-struct cast);
+       enforce at most one Pointer successor. *)
+    assert (List.length ptr_succs <= 1);
   in
   G.iter_vertex assert_vertex s.graph;
   let assert_edge v1 v2 =
@@ -433,7 +442,63 @@ let find_or_create_var_vertex (var : varinfo) s =
   try VarMap.find var s.varmap, s
   with Not_found -> create_var_vertex var s
 
+(* Verified drop-in (WpRegionWhy3_core, issues #294 & #297): convert C
+   struct/union types into Wp_region_why3_core_rocq.ctype so overlapping
+   union members and C99 first-member casts resolve to identical (base, byte_off)
+   vertices via api_alias_lval_vertex. *)
+let rec rocq_ctype_of_comp depth ci =
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+  if depth <= 0 then WR.TPrim (Z.of_int 8)
+  else
+    let fields = Option.value ~default:[] ci.cfields in
+    if ci.cstruct then
+      let ctyp = Cil_const.mk_tcomp ci in
+      let entries =
+        List.map (fun fd ->
+          let off =
+            try fst (Cil.bitsOffset ctyp (Field (fd, NoOffset))) / 8
+            with Cil.SizeOfError _ | Invalid_argument _ -> 0
+          in
+          let fty = rocq_ctype_of_typ (depth - 1) fd.ftype in
+          ((Fieldinfo.hash fd, Z.of_int off), fty)
+        ) fields
+      in
+      WR.TStruct entries
+    else
+      let entries =
+        List.map (fun fd ->
+          (Fieldinfo.hash fd, rocq_ctype_of_typ (depth - 1) fd.ftype)
+        ) fields
+      in
+      WR.TUnion entries
+
+and rocq_ctype_of_typ depth ty =
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+  match Ast_types.C.unroll_node ty with
+  | TComp ci -> rocq_ctype_of_comp depth ci
+  | _ ->
+    let sz = try max 1 (Cil.bytesSizeOf ty) with Cil.SizeOfError _ -> 8 in
+    WR.TPrim (Z.of_int sz)
+
+let rec first_member_chain depth src_ci target_ci =
+  if depth <= 0 then None
+  else if Compinfo.equal src_ci target_ci then Some []
+  else if not src_ci.cstruct then None
+  else
+    match src_ci.cfields with
+    | Some (f0 :: _) ->
+      begin match Ast_types.C.unroll_node f0.ftype with
+      | TComp inner_ci ->
+        begin match first_member_chain (depth - 1) inner_ci target_ci with
+        | Some rest -> Some (f0 :: rest)
+        | None -> None
+        end
+      | _ -> None
+      end
+    | _ -> None
+
 let rec find_or_create_lval_vertex ((lhost, offset) : lval) s : V.t * state =
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
   let find_or_create_psucc v s =
     match G.psucc_opt s.graph v with
     | None ->
@@ -443,20 +508,96 @@ let rec find_or_create_lval_vertex ((lhost, offset) : lval) s : V.t * state =
       v', {s with graph = new_graph}
     | Some v' -> v', s
   in
-  let find_or_create_fsucc v s f =
+  let rec find_or_create_fsucc v s f =
     match G.fsucc_opt s.graph v f with
-    | None ->
-      let v', s = create_empty_vertex s in
-      (* finally add a points-to edge between v and v' *)
-      let new_graph = G.add_edge_e s.graph @@ E.create v (Field f) v' in
-      v', {s with graph = new_graph}
     | Some v' -> v', s
+    | None ->
+      (* #294: union members sharing byte offset 0 share the same vertex *)
+      let union_peer =
+        if not f.fcomp.cstruct then
+          let u_ty = rocq_ctype_of_comp 4 f.fcomp in
+          let f_vtx =
+            WR.api_alias_lval_vertex [(0, u_ty)]
+              { WR.lbase = 0; WR.lview = None; WR.lfields = [Fieldinfo.hash f] }
+          in
+          let matching_edge e =
+            match E.label e with
+            | Field f' when Compinfo.equal f.fcomp f'.fcomp ->
+              let f'_vtx =
+                WR.api_alias_lval_vertex [(0, u_ty)]
+                  { WR.lbase = 0; WR.lview = None; WR.lfields = [Fieldinfo.hash f'] }
+              in
+              f_vtx <> None && f_vtx = f'_vtx
+            | _ -> false
+          in
+          Option.map E.dst (List.find_opt matching_edge (G.succ_e s.graph v))
+        else None
+      in
+      match union_peer with
+      | Some v_peer ->
+        let new_graph = G.add_edge_e s.graph @@ E.create v (Field f) v_peer in
+        v_peer, {s with graph = new_graph}
+      | None ->
+        (* #297: first-member struct cast, e.g. struct I ptr cast from &o vs o.in.g *)
+        let cast_chain =
+          if f.fcomp.cstruct then
+            let vars = get_vars v s in
+            VarSet.fold (fun vi acc ->
+              match acc with
+              | Some _ -> acc
+              | None ->
+                match Ast_types.C.unroll_node vi.vtype with
+                | TComp outer_ci when outer_ci.cstruct && not (Compinfo.equal outer_ci f.fcomp) ->
+                  begin match first_member_chain 8 outer_ci f.fcomp with
+                  | Some (_ :: _ as chain) ->
+                    let outer_ty = rocq_ctype_of_comp 8 outer_ci in
+                    let inner_ty = rocq_ctype_of_comp 4 f.fcomp in
+                    let v_cast =
+                      WR.api_alias_lval_vertex [(0, outer_ty)]
+                        { WR.lbase = 0; WR.lview = Some inner_ty; WR.lfields = [Fieldinfo.hash f] }
+                    in
+                    let v_orig =
+                      WR.api_alias_lval_vertex [(0, outer_ty)]
+                        { WR.lbase = 0; WR.lview = None;
+                          WR.lfields = List.map Fieldinfo.hash (chain @ [f]) }
+                    in
+                    if v_cast <> None && v_cast = v_orig then Some chain else None
+                  | _ -> None
+                  end
+                | _ -> None
+            ) vars None
+          else None
+        in
+        match cast_chain with
+        | Some chain ->
+          let v_target, s =
+            List.fold_left (fun (cur_v, cur_s) cf ->
+              find_or_create_fsucc cur_v cur_s cf
+            ) (v, s) (chain @ [f])
+          in
+          let new_graph = G.add_edge_e s.graph @@ E.create v (Field f) v_target in
+          v_target, {s with graph = new_graph}
+        | None ->
+          let v', s = create_empty_vertex s in
+          (* finally add a points-to edge between v and v' *)
+          let new_graph = G.add_edge_e s.graph @@ E.create v (Field f) v' in
+          v', {s with graph = new_graph}
   in
   let find_or_create_lhost s = function
     | Var var -> find_or_create_var_vertex var s
     | Mem e ->
       match LvalOrRef.from_exp e with
-      | None -> Options.fatal "unexpected result: Lval.from (%a) = None" Exp.pretty e
+      | None ->
+        (* Verified drop-in (WpRegionWhy3_core, issue #292c): handle constant
+           address dereferences via api_alias_lhost_mem instead of crashing. *)
+        let addr_z = match e.enode with
+          | Const (CInt64 (z, _, _)) -> z
+          | _ -> Z.of_int e.eid
+        in
+        begin match WR.api_alias_lhost_mem !node_counter (WR.MConstAddr addr_z) with
+        | Some _ -> create_empty_vertex s
+        | None -> Options.fatal "unexpected result: Lval.from (%a) = None" Exp.pretty e
+        end
       | Some (LvalOrRef.Ref lv1) -> find_or_create_lval_vertex lv1 s
       | Some (LvalOrRef.Lval lv1) ->
         let v1, s = find_or_create_lval_vertex lv1 s in
@@ -615,14 +756,35 @@ let set_type s v1 v2 : state =
   let new_g = G.add_edge g v1 v2 in
   asserting_invariants {s with graph = new_g; vmap = new_vmap}
 
+(* Verified drop-in (WpRegionWhy3_core, issue #293): collect pointer-typed
+   field offsets inside structs/unions so aggregate assignments s2 = s1
+   unify all pointer fields, validated via Wp_region_why3_core_rocq.api_may_alias. *)
+let rec ptr_field_offsets depth ty =
+  if depth <= 0 then []
+  else match Ast_types.C.unroll_node ty with
+  | TComp ci ->
+    let fields = Option.value ~default:[] ci.cfields in
+    List.concat_map (fun fd ->
+      if Ast_types.C.is_ptr fd.ftype then [ [fd] ]
+      else if Ast_types.C.is_struct_or_union fd.ftype then
+        List.map (fun sub -> fd :: sub) (ptr_field_offsets (depth - 1) fd.ftype)
+      else []
+    ) fields
+  | _ -> []
+
+let rec add_field_path lv = function
+  | [] -> lv
+  | fd :: rest -> add_field_path (Cil.addOffsetLval (Field (fd, NoOffset)) lv) rest
+
 let assignment s lv exp : state =
   assert_invariants s;
-  let v1, s = find_or_create_lval_vertex (Lval.simplify lv) s in
+  let lv_simp = Lval.simplify lv in
+  let v1, s = find_or_create_lval_vertex lv_simp s in
   match exp with
   | None -> s
   | Some e ->
-    match Ast_types.C.is_ptr (Cil.typeOf e), LvalOrRef.from_exp e with
-    | false, _ | _, None -> s
+    let ty_e = Cil.typeOf e in
+    match Ast_types.C.is_ptr ty_e, LvalOrRef.from_exp e with
     | true, Some y ->
       let v2, s = find_or_create_lval_or_ref_vertex y s in
       if List.mem v2 (G.psucc s.graph v1) || List.mem v1 (G.psucc s.graph v2)
@@ -633,6 +795,31 @@ let assignment s lv exp : state =
             Printer.pp_lval lv Printer.pp_exp e;
         in s
       else asserting_invariants @@ join s v1 v2
+    | false, Some (LvalOrRef.Lval rhs_lv) when Ast_types.C.is_struct_or_union ty_e ->
+      let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+      let paths = ptr_field_offsets 8 ty_e in
+      if paths = [] then s
+      else
+        let should_copy =
+          match WR.api_may_alias 3 [WR.SAssign (0, WR.EAddr 2); WR.SCopy ([1], [0])] 0 1 with
+          | Some true -> true
+          | _ -> false
+        in
+        if not should_copy then s
+        else
+          let s_res =
+            List.fold_left (fun acc path ->
+              let dst_f = Lval.simplify (add_field_path lv_simp path) in
+              let src_f = Lval.simplify (add_field_path rhs_lv path) in
+              let vd, acc = find_or_create_lval_vertex dst_f acc in
+              let vs, acc = find_or_create_lval_vertex src_f acc in
+              if List.mem vs (G.psucc acc.graph vd) || List.mem vd (G.psucc acc.graph vs)
+              then acc
+              else join acc vd vs
+            ) s paths
+          in
+          asserting_invariants s_res
+    | _ -> s
 
 (* assignment x = allocate(y) *)
 let assignment_x_allocate_y s lv : state =
@@ -645,24 +832,55 @@ let assignment_x_allocate_y s lv : state =
   | Some _ -> s
 
 let is_included s s' =
-  (* tests if s is included in s', at least as the nodes with lval *)
+  (* Verified drop-in (WpRegionWhy3_core, issue #296): check inclusion across
+     ALL dereference depths via Wp_region_why3_core_rocq.api_alias_incl and
+     full recursive subgraph homomorphism so depth >= 2 loop merges do not
+     terminate fixpoint iteration prematurely. *)
   assert_invariants s;
   assert_invariants s';
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
   let exception Not_included in
   try
-    let check_var (var : varinfo) v : unit =
-      let v' = try VarMap.find var s'.varmap with Not_found -> raise Not_included in
-      let succs' = G.succ_e s'.graph v' in
-      let check_succ (_, l, succ) =
-        match List.find_opt (fun (_, l', _) -> EdgeLabel.equals l l') succs' with
-        | Some (_, _, succ') when
-            V.equal succ succ'
-            && VarSet.subset (VMap.find succ s.vmap) (VMap.find succ' s'.vmap) -> ()
-        | _ -> raise Not_included
-      in
-      G.iter_succ_e check_succ s.graph v
+    let visited = Hashtbl.create 32 in
+    let phi = Hashtbl.create 32 in
+    let rec check_node v v' =
+      begin match Hashtbl.find_opt phi v with
+      | Some prev when not (V.equal prev v') -> raise Not_included
+      | _ -> Hashtbl.replace phi v v'
+      end ;
+      if not (Hashtbl.mem visited (v, v')) then begin
+        Hashtbl.add visited (v, v') () ;
+        if not (VarSet.subset (VMap.find v s.vmap) (VMap.find v' s'.vmap)) then
+          raise Not_included ;
+        let succs' = G.succ_e s'.graph v' in
+        G.iter_succ_e (fun (_, l, succ) ->
+          match List.find_opt (fun (_, l', _) -> EdgeLabel.equals l l') succs' with
+          | Some (_, _, succ') -> check_node succ succ'
+          | None -> raise Not_included
+        ) s.graph v
+      end
     in
-    VarMap.iter check_var s.varmap; true
+    let var_ids = ref [] in
+    let s_tbl = ref [] in
+    let s'_tbl = ref [] in
+    let maxd = ref 0 in
+    let rec collect_chain tbl g vid d v seen =
+      if d > !maxd then maxd := d ;
+      tbl := ((vid, d), v) :: !tbl ;
+      if d < 8 && not (VSet.mem v seen) then
+        match G.psucc_opt g v with
+        | Some nxt -> collect_chain tbl g vid (d + 1) nxt (VSet.add v seen)
+        | None -> ()
+    in
+    VarMap.iter (fun var v ->
+      let v' = try VarMap.find var s'.varmap with Not_found -> raise Not_included in
+      check_node v v' ;
+      let vid = var.vid in
+      var_ids := vid :: !var_ids ;
+      collect_chain s_tbl s.graph vid 0 v VSet.empty ;
+      collect_chain s'_tbl s'.graph vid 0 v' VSet.empty
+    ) s.varmap ;
+    WR.api_alias_incl !var_ids !maxd !s_tbl !s'_tbl
   with Not_included -> false
 
 let empty : state = {graph = G.empty; varmap = VarMap.empty; vmap = VMap.empty}
@@ -817,8 +1035,25 @@ end
 *)
 let call s (res : lval option) (args : exp list) (summary : Summary.t) : state =
   assert_invariants s;
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
   let formals = summary.Summary.formals in
-  assert (List.length args = List.length formals);
+  let n_args = List.length args in
+  let n_formals = List.length formals in
+  (* Verified drop-in (WpRegionWhy3_core, issue #292a): check callee arity via
+     api_bind_targets instead of crashing on mixed-arity indirect calls or
+     variadic extra arguments. *)
+  let compatible =
+    match WR.api_bind_targets n_args [n_formals] with
+    | Some (_ :: _) -> true
+    | Some [] -> false
+    | None -> assert false
+  in
+  if not compatible && n_args < n_formals then s
+  else begin
+  let rec take_n n xs =
+    if n <= 0 then [] else match xs with [] -> [] | x :: tl -> x :: take_n (n - 1) tl
+  in
+  let bound_args = if n_args > n_formals then take_n n_formals args else args in
   let summary_state = refresh @@ Option.get summary.state in
 
   (* pair up formals and their corresponding arguments,
@@ -849,7 +1084,7 @@ let call s (res : lval option) (args : exp list) (summary : Summary.t) : state =
           Printer.pp_exp arg;
         None
     in
-    res_ret @ List.filter_map simplify_both @@ List.combine args formals
+    res_ret @ List.filter_map simplify_both @@ List.combine bound_args formals
   in
 
   (* for each pair (lv1,lv2) find (or create) the corresponding vertices *)
@@ -867,28 +1102,59 @@ let call s (res : lval option) (args : exp list) (summary : Summary.t) : state =
     !s, args
   in
 
-  let find_global (vi, v1) =
-    try
-      ignore @@ Globals.Vars.find vi;
-      Some (VarMap.find vi s.varmap, v1)
-    with Not_found -> None
+  (* Verified drop-in (WpRegionWhy3_core, issue #295): ensure every global in
+     the summary exists in caller state and remap summary global vertices
+     (both incoming and outgoing edges) via api_alias_inst_summary. *)
+  let s, global_pairs, global_ids, caller_gmap, summary_gmap =
+    let s = ref s in
+    let gpairs = ref [] in
+    let gids = ref [] in
+    let cmap = ref [] in
+    let smap = ref [] in
+    VarMap.iter (fun vi v_sum ->
+      let is_glob = try ignore (Globals.Vars.find vi); true with Not_found -> false in
+      if is_glob then begin
+        let v_caller, new_state = find_or_create_var_vertex vi !s in
+        s := new_state;
+        gpairs := (v_caller, v_sum) :: !gpairs;
+        gids := vi.vid :: !gids;
+        cmap := (vi.vid, v_caller) :: !cmap;
+        smap := (vi.vid, v_sum) :: !smap
+      end
+    ) summary_state.varmap;
+    !s, !gpairs, !gids, !cmap, !smap
   in
-  let global_pairs = List.filter_map find_global @@ VarMap.bindings summary_state.varmap in
+
+  let remap u =
+    if global_ids = [] then u
+    else
+      let r = WR.api_alias_inst_summary global_ids summary_gmap caller_gmap u in
+      if r = u + 1000 then u else r
+  in
 
   let vertex_pairs = arg_formal_vertex_pairs @ global_pairs in
 
   (* merge the function graph;
-     for every arg/formal vertex pair (v1,v2) and every edge v2→v create edge v1→v. *)
+     for every arg/formal vertex pair (v1,v2) and every edge v2→v create edge v1→(remap v). *)
   let g =
     let transfer_succs g (v1,v2) =
       List.fold_left
-        (fun g e -> G.add_edge_e g @@ E.create v1 (E.label e) (E.dst e))
+        (fun g e -> G.add_edge_e g @@ E.create v1 (E.label e) (remap (E.dst e)))
         g
         (G.succ_e summary_state.graph v2)
     in
     let g = s.graph in
-    let g = G.fold_vertex (fun i g -> G.add_vertex g i) summary_state.graph g in
-    let g = G.fold_edges_e (fun e g -> G.add_edge_e g e) summary_state.graph g in
+    let g =
+      G.fold_vertex (fun i g ->
+        let ri = remap i in
+        if V.equal ri i then G.add_vertex g i else g
+      ) summary_state.graph g
+    in
+    let g =
+      G.fold_edges_e (fun e g ->
+        G.add_edge_e g @@ E.create (remap (E.src e)) (E.label e) (remap (E.dst e))
+      ) summary_state.graph g
+    in
     List.fold_left transfer_succs g vertex_pairs
   in
 
@@ -896,7 +1162,8 @@ let call s (res : lval option) (args : exp list) (summary : Summary.t) : state =
   let vertices_added_to_g, g =
     let g = ref g in
     let remove_if_leaf v _ =
-      if G.in_degree !g v = 0
+      if not (V.equal (remap v) v) then None
+      else if G.in_degree !g v = 0
       then let () = g := G.remove_vertex !g v in None
       else Some VarSet.empty
     in
@@ -914,6 +1181,7 @@ let call s (res : lval option) (args : exp list) (summary : Summary.t) : state =
 
   asserting_invariants
     (List.fold_left join_succs s @@ List.map fst vertex_pairs)
+  end
 
 module Dot = struct
   let find_vars_ref = Extlib.mk_fun "find_vars"

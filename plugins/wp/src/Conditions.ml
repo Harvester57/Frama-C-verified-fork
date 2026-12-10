@@ -717,6 +717,40 @@ and map_sequence f s =
 
 and map_sequent f (hs,g) = map_sequence f hs , f g
 
+(* Verified drop-in (WpVc_core, issue #227): route Branch condition handling
+   during hypothesis filtering through Wp_vc_core_rocq.filter_step (keep_cond=true)
+   so rejected branch conditions are never weakened to true. *)
+let rec map_condition_filter accept f = function
+  | Probe(p,t) -> Probe(p,F.p_lift f t)
+  | State s -> State (Mstate.apply (F.p_lift f) s)
+  | Have p -> Have (f p)
+  | Type p -> Type (f p)
+  | When p -> When (f p)
+  | Core p -> Core (f p)
+  | Init p -> Init (f p)
+  | Branch(p,a,b) ->
+    let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+    let cond_f = WV.FCmp (WV.REq, WV.LVar (F.QED.id (F.e_prop p)), WV.LCst Z.zero) in
+    let acc_r lf = lf = cond_f && accept p in
+    let p' =
+      match WV.filter_step true acc_r (WV.Branch (cond_f, WV.SNil, WV.SNil)) with
+      | WV.Branch (c', _, _) when c' = cond_f -> p
+      | _ -> f p
+    in
+    Branch(p', map_sequence_filter accept f a, map_sequence_filter accept f b)
+  | Either cs -> Either (List.map (map_sequence_filter accept f) cs)
+
+and map_steplist_filter accept f = function
+  | [] -> []
+  | h::hs ->
+    let h = update_cond h (map_condition_filter accept f h.condition) in
+    if is_absurd_h h then [h] else
+      let hs = map_steplist_filter accept f hs in
+      if is_trivial_h h then hs else h :: hs
+
+and map_sequence_filter accept f s =
+  sequence (map_steplist_filter accept f s.seq_list)
+
 (* -------------------------------------------------------------------------- *)
 (* --- Ground Simplifier                                                  --- *)
 (* -------------------------------------------------------------------------- *)

@@ -34,6 +34,7 @@ sig
   val separated : region -> region -> bool
   val included : region -> region -> bool
   val footprint : region -> region list
+  val is_entry_ptr : region -> bool
 end
 
 module Make

@@ -1,0 +1,1 @@
+/*@ lemma ov_s8: \forall integer x; -200 <= x < -128 ==> (signed char)x < -128; */

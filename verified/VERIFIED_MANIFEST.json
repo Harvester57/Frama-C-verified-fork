@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "dropin_version": "v7",
+  "dropin_version": "v8",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "55ac8ebbf079c4c21a5ecf27f6afe4fa6426d338b5b8f23c6b1f9d326c344441",
+  "source_commit": "b0cfd00a73071e764be1fc7815158b841e518251792de62cdf0b9b9685bb0749",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "9cc2d1137356293066ac4a708266b283c1e7453f",
   "core_count": 46,
@@ -395,9 +395,68 @@
       "plugins/eva/src/domains/apron/apron_domain.ml",
       "plugins/eva/src/domains/apron/eva_v7_apron_glue.ml",
       "plugins/eva/src/domains/apron/eva_v7_apron_glue.mli"
+    ],
+    "v8a_wp_qed_full": [
+      "plugins/wp/share/why3/frama_c_wp/cfloat.mlw",
+      "plugins/wp/src/Cfloat.ml",
+      "plugins/wp/src/Cint.ml",
+      "plugins/wp/src/Cmath.ml",
+      "plugins/wp/src/CodeSemantics.ml",
+      "plugins/wp/src/MemAddr.ml",
+      "plugins/wp/src/MemLoader.ml",
+      "plugins/wp/src/MemTyped.ml",
+      "plugins/wp/src/MemVar.ml",
+      "plugins/wp/src/cfgWP.ml",
+      "src/lib/qed/dune",
+      "src/lib/qed/term.ml"
+    ],
+    "v8a_wp_vc_full": [
+      "plugins/wp/src/Conditions.ml",
+      "plugins/wp/src/Conditions.mli",
+      "plugins/wp/src/Filtering.ml",
+      "plugins/wp/src/LogicCompiler.ml",
+      "plugins/wp/src/TacCongruence.ml",
+      "plugins/wp/src/TacHavoc.ml",
+      "plugins/wp/src/TacOverflow.ml",
+      "plugins/wp/src/cfgCalculus.ml",
+      "plugins/wp/src/cfgInfos.ml",
+      "plugins/wp/src/cfgInfos.mli"
+    ],
+    "v8a_wp_region_memval": [
+      "plugins/region/src/annot.ml",
+      "plugins/region/src/code.ml",
+      "plugins/region/src/dune",
+      "plugins/region/src/fields.ml",
+      "plugins/region/src/guards.ml",
+      "plugins/region/src/memory.ml",
+      "plugins/region/src/ranges.ml",
+      "plugins/wp/src/Factory.ml",
+      "plugins/wp/src/MemBytes.ml",
+      "plugins/wp/src/MemRegion.ml",
+      "plugins/wp/src/MemRegion.mli",
+      "plugins/wp/src/MemVal.ml",
+      "plugins/wp/src/MemZeroAlias.ml",
+      "plugins/wp/src/RegionAnalysis.ml"
+    ],
+    "v8a_alias_full": [
+      "plugins/alias/src/abstract_state.ml",
+      "plugins/alias/src/dune"
+    ],
+    "v8b_cil_core_full": [
+      "src/kernel/internals/typing/cabs2cil.ml",
+      "src/kernel/internals/typing/substitute_const_globals.ml",
+      "src/kernel/services/ast_queries/cil.ml"
+    ],
+    "v8b_cil_transform_full": [
+      "src/kernel/internals/typing/unfold_loops.ml",
+      "src/kernel/services/ast_transformations/contract_special_float.ml",
+      "src/kernel/services/ast_transformations/inline.ml"
+    ],
+    "v8b_acsl_typing_full": [
+      "src/kernel/services/ast_queries/logic_typing.ml"
     ]
   },
-  "patched_upstream_file_count": 301,
+  "patched_upstream_file_count": 337,
   "cores": [
     {
       "core": "Ival_core",

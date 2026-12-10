@@ -1,0 +1,1 @@
+/*@ lemma c_dyl: \forall integer a, y; a < 2*y + 2 ==> a / 2 < y; */

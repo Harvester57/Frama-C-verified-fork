@@ -1,4 +1,32 @@
 {
+  "plugins/acsl-importer/tests/basic/unroll_loops.12": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #250 (cil_acsl_full_v8_patch unfold_loops.ml): preserves loop invariant \\false as an explicit assertion on the unrolled iteration instead of silently dropping it."
+  },
+  "plugins/acsl-importer/tests/basic/unroll_loops.7": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #250 (cil_acsl_full_v8_patch unfold_loops.ml): emits checked loop-invariant assertions on each unrolled loop copy instead of silently dropping them."
+  },
+  "plugins/acsl-importer/tests/basic/unroll_loops.8": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #250 (cil_acsl_full_v8_patch unfold_loops.ml): emits checked loop-invariant assertions on each unrolled loop copy instead of silently dropping them."
+  },
+  "plugins/acsl-importer/tests/basic/unroll_loops.9": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #250 (cil_acsl_full_v8_patch unfold_loops.ml): emits checked loop-invariant assertions on each unrolled loop copy instead of silently dropping them."
+  },
+  "plugins/alias/tests/basic/loop.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #296 (WpRegionWhy3_core): full-depth is_included loop fixpoint converges soundly without spurious extra iteration."
+  },
+  "plugins/alias/tests/real_world/example1.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #296 (WpRegionWhy3_core): full-depth is_included loop fixpoint runs an additional iteration to reach the sound depth-2+ fixpoint."
+  },
+  "plugins/alias/tests/real_world/example2.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #296 (WpRegionWhy3_core): full-depth is_included loop fixpoint runs an additional iteration to reach the sound depth-2+ fixpoint."
+  },
   "plugins/aorai/tests/ya/metavariables-right.0": {
     "category": "soundness_fix",
     "reason": "Aorai loop-invariant action equations now bind metavariables at loop entry label instead of Pre (SpecializedPlugins_core #348)."
@@ -18,6 +46,10 @@
   "plugins/callgraph/tests/callgraph/function_pointer.1": {
     "category": "soundness_fix",
     "reason": "Callgraph Uses.nb_calls now returns exact directed edge count instead of dividing by 2 (SpecializedPlugins_core #364)."
+  },
+  "plugins/constant_propagation/tests/constant_propagation/const_globals.0": {
+    "category": "soundness_fix",
+    "reason": "Cil_core #203/#204 (cil_acsl_full_v8_patch substitute_const_globals.ml): refuses to constant-fold reads from incomplete-dimension array float const G[] whose bounds are unknown."
   },
   "plugins/e-acsl/tests/acsl-rte/rte.0": {
     "category": "soundness_fix",
@@ -54,6 +86,10 @@
   "plugins/e-acsl/tests/bts/bts2252.0": {
     "category": "precision",
     "reason": "Line-number shift in FRAMAC_SHARE/libc/string.h and __fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #401)."
+  },
+  "plugins/e-acsl/tests/bts/bts2386.0": {
+    "category": "soundness_fix",
+    "reason": "AcslTyping_core #241 (cil_acsl_full_v8_patch logic_typing.ml): soundly rejects invalid pointer subtraction between incompatible types unsigned char const * and void const *."
   },
   "plugins/e-acsl/tests/bts/issue-eacsl-172.0": {
     "category": "soundness_fix",
@@ -579,6 +615,18 @@
     "category": "soundness_fix",
     "reason": "EvaInfra_core #149 (results.ml Response.consolidated): preserves Top under -eva-no-results so Inout/PDG soundly reports ANYTHING(origin:Unknown) instead of unsound partial zones."
   },
+  "plugins/region/tests/code/assigns.0": {
+    "category": "soundness_fix",
+    "reason": "Issues #284 and #288 (WpRegionWhy3_core): unseparated formal pointers may alias and assigns \\from \\nothing links address-taken globals."
+  },
+  "plugins/region/tests/code/garbled.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #284 (WpRegionWhy3_core): unseparated formal pointers p and q may alias."
+  },
+  "plugins/region/tests/guards/separated.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #284 (WpRegionWhy3_core): caller formals without \\separated precondition may alias, so Guards soundly emits the missing call-site \\separated checks."
+  },
   "plugins/report/tests/report/hyp.0": {
     "category": "soundness_fix",
     "reason": "KernelSpec_core #212/#215 fix (property_status.ml Kernel_spec_core_rocq.hconj_v): dead hypotheses downgrade non-dead dependents from Valid to Partial."
@@ -651,17 +699,53 @@
     "category": "soundness_fix",
     "reason": "FromPdgSlicing_core #315 fix (callwise.ml api_callwise_return): reports non-terminating function process via per-callsite reachability."
   },
+  "plugins/wp/tests/wp_acsl/opaque_struct.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #170 (WpQed_core): opaque struct footprint includes distinct sint128/uint128 chunks instead of colliding with f32/f64."
+  },
   "plugins/wp/tests/wp_acsl/terminates_call_options.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h warning for div (KernelStdlibAux_core #399)."
+    "reason": "Preceding v6_patch share/libc/stdlib.h line-number shift (928 -> 993) in missing-spec diagnostic for div."
   },
   "plugins/wp/tests/wp_acsl/terminates_call_options.1": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h warning for div (KernelStdlibAux_core #399)."
+    "reason": "Preceding v6_patch share/libc/stdlib.h line-number shift (928 -> 993) in missing-spec diagnostic for div."
+  },
+  "plugins/wp/tests/wp_hoare/dispatch_var2.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #174 (WpQed_core): MemVar CREF pointees are no longer hardcoded always initialized (Init_q_0 -> Init_q_1)."
+  },
+  "plugins/wp/tests/wp_plugin/compound_assigns.1": {
+    "category": "soundness_fix",
+    "reason": "Issues #283, #287, and #420 (WpRegionWhy3_core): MemRegion.frame omits unsound region(local) <= 0 on local pointers and places compound local tmp cleanly in MemRegion."
+  },
+  "plugins/wp/tests/wp_plugin/compound_assigns.4": {
+    "category": "soundness_fix",
+    "reason": "Issues #283, #287, and #420 (WpRegionWhy3_core): MemRegion.frame omits unsound region(local) <= 0 on local pointers and places compound local tmp cleanly in MemRegion."
   },
   "plugins/wp/tests/wp_tip/split.0": {
     "category": "soundness_fix",
-    "reason": "WpVc_core #232 fix (TacSplit.ml XOR split): splitting an equality of booleans/XOR now emits the sound biconditional negation subgoals rather than unsound implication."
+    "reason": "Issue #299 (WpBackend_core, v4_patch) and #227 (WpVc_core): sound quantifier/disjunction split and filtering preserves universal scope and complete goal cases."
+  },
+  "plugins/wp/tests/wp_typed/bug_9.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #177 (WpQed_core): MemTyped Layout.fits rejects incompatible pointee chunks (unsigned int*[1]* -> int** and unsigned char*[1]* -> char**)."
+  },
+  "plugins/wp/tests/wp_typed/bug_9.1": {
+    "category": "soundness_fix",
+    "reason": "Issue #177 (WpQed_core): MemTyped Layout.fits rejects incompatible pointee chunks (unsigned int*[1]* -> int** and unsigned char*[1]* -> char**)."
+  },
+  "plugins/wp/tests/wp_typed/cast_fits.0": {
+    "category": "soundness_fix",
+    "reason": "Issues #177 and #421 (WpQed_core): cfgWP.assign/init havocs split-heap memory on rejected incompatible pointer casts instead of retaining stale sconst(Mchar_0)."
+  },
+  "plugins/wp/tests/wp_typed/cast_fits.1": {
+    "category": "soundness_fix",
+    "reason": "Issues #177 and #421 (WpQed_core): cfgWP.assign/init havocs split-heap memory on rejected incompatible pointer casts instead of retaining stale sconst(Mchar_0)."
+  },
+  "plugins/wp/tests/wp_typed/loader.0": {
+    "category": "soundness_fix",
+    "reason": "Issues #168 and #169 (WpQed_core): MemLoader requires in-bounds guards before reducing Array_sint32(...)[k] and Array_sint32_d2(...)[i][j]."
   },
   "tests/libc/fc_libc.4": {
     "category": "soundness_fix",
@@ -863,6 +947,10 @@
     "category": "soundness_fix",
     "reason": "KernelStdlibAux_core #402 fix (cil_printer.ml api_print_lterm): parenthesizes unary negation of real coercion cast -((real)f)."
   },
+  "tests/spec/loop_labels_unroll.0": {
+    "category": "soundness_fix",
+    "reason": "CilTransform_core #246 and #250 fix (cil_acsl_full_v8_patch unfold_loops.ml): rebinds \\at(x, LoopEntry) in the residual loop to the pre-unroll entry label and emits checked loop-invariant assertions on each unrolled copy."
+  },
   "tests/spec/precedence.0": {
     "category": "soundness_fix",
     "reason": "Parser_core #341 fix (logic_parser.mly mk_unary_plus): preserves unary plus as (0 + x) instead of erasing it (fixing sizeof(+c))."
@@ -878,6 +966,10 @@
   "tests/spec/updater.0": {
     "category": "soundness_fix",
     "reason": "KernelStdlibAux_core #409 fix (cil_printer.ml api_needs_lexpr_inner_parens): parenthesizes \\let expressions inside functional updates for clean reparse."
+  },
+  "tests/syntax/built.0": {
+    "category": "precision",
+    "reason": "Cil_core #208 fix (cil_acsl_full_v8_patch cabs2cil.ml doCondExp via Cil_core_rocq.cond_const): folds constant logical negation !(!0) to 0 in integer constant array size expression."
   },
   "tests/syntax/ghost_else_bad.2": {
     "category": "precision",

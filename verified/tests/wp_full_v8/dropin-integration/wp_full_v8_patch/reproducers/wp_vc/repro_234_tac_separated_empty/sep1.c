@@ -1,0 +1,1 @@
+/*@ lemma sep1: \forall char *p, *q; \forall integer k; -7 <= k < 0 && p == q + 7 ==> !\separated(p + (0..k), q + (0..9)); */

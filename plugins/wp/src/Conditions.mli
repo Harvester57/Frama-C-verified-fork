@@ -144,6 +144,10 @@ val map_step : (pred -> pred) -> step -> step
 val map_sequence : (pred -> pred) -> sequence -> sequence
 (** Rewrite all root predicates in sequence *)
 
+val map_sequence_filter : (pred -> bool) -> (pred -> pred) -> sequence -> sequence
+(** Rewrite root predicates in sequence for hypothesis filtering while
+    preserving non-monotonic Branch conditions (WpVc_core, issue #227). *)
+
 val map_sequent : (pred -> pred) -> sequent -> sequent
 (** Rewrite all root predicates in hypotheses and goal *)
 

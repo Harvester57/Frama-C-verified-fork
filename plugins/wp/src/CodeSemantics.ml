@@ -148,6 +148,24 @@ struct
   (* --- Unary Operator                                                     --- *)
   (* -------------------------------------------------------------------------- *)
 
+  (* Verified drop-in (WpQed_core, issue #167): lower C99 float-to-bool via
+     IEEE-754 float inequality (and Wp_qed_core_rocq.api_f32_to_bool on
+     constant float literals), avoiding Why3 f32-vs-real TypeMismatch and
+     -0.0f structural inequality unsoundness. *)
+  let float_cond_nonzero f v =
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    match f, F.repr v with
+    | Ctypes.Float32, Qed.Logic.Fun (lf, [q]) ->
+      begin match (try Some (Cfloat.find lf) with Not_found -> None), F.repr q with
+      | Some (Cfloat.EXACT, Ctypes.Float32), Qed.Logic.Kreal r ->
+        let fv = Floating_point.round_to_single_precision (Q.to_float r) in
+        let z = Z.of_int32 (Int32.bits_of_float fv) in
+        let bits = if Z.sign z < 0 then Z.add z (Z.shift_left Z.one 32) else z in
+        if W.api_f32_to_bool bits then F.p_true else F.p_false
+      | _ -> Cfloat.fneq f v (Cfloat.float_of_real f F.e_zero_real)
+      end
+    | _ -> Cfloat.fneq f v (Cfloat.float_of_real f F.e_zero_real)
+
   let exp_unop env typ unop e =
     let v =
       match Ctypes.object_of typ , unop with
@@ -155,7 +173,8 @@ struct
       | C_int i , BNot -> Cint.bnot i (val_of_exp env e)
       | C_float f , Neg -> Cfloat.fopp f (val_of_exp env e)
       | C_int _ , LNot -> Cvalues.bool_eq (val_of_exp env e) F.e_zero
-      | C_float _ , LNot -> Cvalues.bool_eq (val_of_exp env e) F.e_zero_real
+      | C_float f , LNot ->
+        Cvalues.is_false (float_cond_nonzero f (val_of_exp env e))
       | C_pointer _ , LNot -> Cvalues.is_true (M.is_null (loc_of_exp env e))
       | _ ->
         Warning.error "Undefined unary operator (%a)" Printer.pp_typ typ
@@ -192,7 +211,7 @@ struct
   let bool_of_exp env e =
     match Ctypes.object_of (Cil.typeOf e) with
     | C_int _ -> Cvalues.bool_neq (val_of_exp env e) F.e_zero
-    | C_float _ -> Cvalues.bool_neq (val_of_exp env e) F.e_zero_real
+    | C_float f -> Cvalues.is_true (float_cond_nonzero f (val_of_exp env e))
     | C_pointer _ -> Cvalues.is_false (M.is_null (loc_of_exp env e))
     | _ -> assert false
 
@@ -379,7 +398,7 @@ struct
       begin
         match Ctypes.object_of (Cil.typeOf e) with
         | C_int _ -> F.p_neq (val_of_exp env e) F.e_zero
-        | C_float _ -> F.p_neq (val_of_exp env e) F.e_zero_real
+        | C_float f -> float_cond_nonzero f (val_of_exp env e)
         | C_pointer _ -> F.p_not (M.is_null (loc_of_exp env e))
         | obj -> Warning.error "Condition from (%a)" Ctypes.pretty obj
       end

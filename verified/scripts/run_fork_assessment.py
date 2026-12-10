@@ -69,14 +69,30 @@ PTESTS_SUITES = (
     "plugins/wp/tests/wp_bts",
     "plugins/wp/tests/wp_bytes",
     "plugins/wp/tests/wp_eva",
+    "plugins/wp/tests/wp_gallery",
+    "plugins/wp/tests/wp_hoare",
+    "plugins/wp/tests/wp_manual",
+    "plugins/wp/tests/wp_plugin",
+    "plugins/wp/tests/wp_region",
+    "plugins/wp/tests/wp_store",
     "plugins/wp/tests/wp_tip",
     "plugins/wp/tests/wp_typed",
+    "plugins/wp/tests/wp_usage",
+    "plugins/region/tests/code",
+    "plugins/region/tests/datamodels",
+    "plugins/region/tests/guards",
+    "plugins/region/tests/region",
+    "plugins/alias/tests/basic",
+    "plugins/alias/tests/fixed_bugs",
+    "plugins/alias/tests/offsets",
+    "plugins/alias/tests/real_world",
     "plugins/report/tests/report",
     "plugins/pdg/tests/pdg",
     "plugins/slicing/tests/slicing",
     "plugins/sparecode/tests/sparecode",
     "plugins/impact/tests/impact",
     "plugins/scope/tests/scope",
+    "tests/cil",
     "tests/spec",
     "tests/syntax",
     "tests/libc",
@@ -1834,6 +1850,125 @@ def check_eva_core_v7() -> dict[str, Any]:
         }
 
 
+def check_wp_full_v8() -> dict[str, Any]:
+    """Run all 45 Drop-In v8a WP/Qed/VC/Region/Alias defect + control cases."""
+    v8a_root = TESTS_ROOT / "wp_full_v8"
+    report_py = v8a_root / "wp_full_v8_report.py"
+    with tempfile.TemporaryDirectory(prefix="fc_wp_full_v8_") as td:
+        out_json = Path(td) / "wp_full_v8_replay.json"
+        code, out, timed_out = run_cmd(
+            [
+                sys.executable,
+                str(report_py),
+                "replay",
+                str(v8a_root),
+                "patched",
+                str(out_json),
+            ],
+            cwd=v8a_root,
+            timeout=900,
+        )
+        if timed_out or not out_json.exists():
+            return {
+                "passed": False,
+                "error": f"wp_full_v8 replay failed rc={code} to={timed_out}: {out[-300:]}",
+                "defects_passed": 0,
+                "controls_passed": 0,
+                "cases_total": 45,
+                "crashes": 0,
+            }
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        d_ok = int(data.get("defect_pass", 0))
+        c_ok = int(data.get("control_pass", 0))
+        tot = int(data.get("total_cases", 0))
+        crashes = int(data.get("crashes", 0))
+        ok = bool(data.get("all_passed")) and crashes == 0 and tot == 45
+        return {
+            "passed": ok,
+            "defects_passed": d_ok,
+            "controls_passed": c_ok,
+            "cases_total": tot,
+            "crashes": crashes,
+            "failures": [
+                c
+                for c in data.get("cases", [])
+                if not (c.get("defect_pass") and c.get("control_pass"))
+            ],
+        }
+
+
+def check_cil_acsl_full_v8() -> dict[str, Any]:
+    """Run all 17 Drop-In v8b CIL/CilTransform/AcslTyping defect + control cases and oracle parity."""
+    v8b_root = TESTS_ROOT / "cil_acsl_full_v8"
+    report_py = v8b_root / "cil_acsl_full_v8_report.py"
+    with tempfile.TemporaryDirectory(prefix="fc_cil_acsl_full_v8_") as td:
+        out_json = Path(td) / "cil_acsl_full_v8_replay.json"
+        oracle_json = Path(td) / "cil_acsl_full_v8_oracle.json"
+        code, out, timed_out = run_cmd(
+            [
+                sys.executable,
+                str(report_py),
+                "replay",
+                str(v8b_root),
+                "patched",
+                str(out_json),
+            ],
+            cwd=v8b_root,
+            timeout=600,
+        )
+        if timed_out or not out_json.exists():
+            return {
+                "passed": False,
+                "error": f"cil_acsl_full_v8 replay failed rc={code} to={timed_out}: {out[-300:]}",
+                "defects_passed": 0,
+                "controls_passed": 0,
+                "cases_total": 17,
+                "oracle_passed": False,
+                "crashes": 0,
+            }
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        o_code, o_out, o_to = run_cmd(
+            [
+                sys.executable,
+                str(report_py),
+                "oracle-parity",
+                str(v8b_root),
+                str(oracle_json),
+            ],
+            cwd=v8b_root,
+            timeout=600,
+        )
+        oracle_passed = False
+        if not o_to and oracle_json.exists():
+            oracle_passed = bool(
+                json.loads(oracle_json.read_text(encoding="utf-8")).get("passed")
+            )
+        d_ok = int(data.get("fixed", 0))
+        c_ok = int(data.get("controls_passed", 0))
+        tot = int(data.get("total_cases", 0))
+        crashes = int(data.get("crashes", 0))
+        ok = (
+            bool(data.get("all_passed"))
+            and oracle_passed
+            and crashes == 0
+            and tot == 17
+        )
+        return {
+            "passed": ok,
+            "defects_passed": d_ok,
+            "controls_passed": c_ok,
+            "cases_total": tot,
+            "oracle_passed": oracle_passed,
+            "crashes": crashes,
+            "oracle_error": "" if oracle_passed else f"rc={o_code} to={o_to}: {o_out[-200:]}",
+            "failures": [
+                c
+                for c in data.get("cases", [])
+                if not (c.get("defect_pass") and c.get("control_pass"))
+            ],
+        }
+
+
 # ---------------------------------------------------------------------------
 # 7. Upstream ptests across the verified subsystem suites
 # ---------------------------------------------------------------------------
@@ -2052,6 +2187,23 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"controls {v7['controls_passed']}/{v7['cases_total']}, {v7['crashes']} crashes",
     )
 
+    v8a = report["wp_full_v8"]
+    row(
+        "Drop-In v8a Full WP/Qed/VC/Region/Alias (3 cores)",
+        v8a["passed"],
+        f"defects {v8a['defects_passed']}/{v8a['cases_total']}, "
+        f"controls {v8a['controls_passed']}/{v8a['cases_total']}, {v8a['crashes']} crashes",
+    )
+
+    v8b = report["cil_acsl_full_v8"]
+    row(
+        "Drop-In v8b Full CIL/CilTransform/ACSL (3 cores)",
+        v8b["passed"],
+        f"defects {v8b['defects_passed']}/{v8b['cases_total']}, "
+        f"controls {v8b['controls_passed']}/{v8b['cases_total']}, "
+        f"oracle_parity={v8b['oracle_passed']}, {v8b['crashes']} crashes",
+    )
+
     pt = report.get("ptests")
     if pt is not None:
         row(
@@ -2076,7 +2228,7 @@ def main() -> int:
     parser.add_argument(
         "--ptests",
         action="store_true",
-        help="Also run the 57 upstream verified-subsystem ptests suites.",
+        help=f"Also run the {len(PTESTS_SUITES)} upstream verified-subsystem ptests suites.",
     )
     parser.add_argument(
         "--jobs",
@@ -2151,8 +2303,8 @@ def main() -> int:
         flush=True,
     )
 
-    # 6..6g. Run Non-Eva v3, v4, v5, hptmap_kernel, v6, eva_ext, and eva_core_v7 checkers concurrently
-    with ThreadPoolExecutor(max_workers=7) as pool:
+    # 6..6i. Run Non-Eva v3, v4, v5, hptmap_kernel, v6, eva_ext, eva_core_v7, v8a, and v8b checkers concurrently
+    with ThreadPoolExecutor(max_workers=9) as pool:
         fut_non_eva = pool.submit(check_non_eva)
         fut_v4 = pool.submit(check_v4_subsystems, args.jobs)
         fut_v5 = pool.submit(check_v5_subsystems, args.jobs)
@@ -2160,6 +2312,8 @@ def main() -> int:
         fut_v6 = pool.submit(check_v6_subsystems)
         fut_ee = pool.submit(check_eva_ext)
         fut_v7 = pool.submit(check_eva_core_v7)
+        fut_v8a = pool.submit(check_wp_full_v8)
+        fut_v8b = pool.submit(check_cil_acsl_full_v8)
         non_eva_res = fut_non_eva.result()
         v4_res = fut_v4.result()
         v5_res = fut_v5.result()
@@ -2167,6 +2321,8 @@ def main() -> int:
         v6_res = fut_v6.result()
         ee_res = fut_ee.result()
         v7_res = fut_v7.result()
+        v8a_res = fut_v8a.result()
+        v8b_res = fut_v8b.result()
     print(
         f"[assess] non-eva v3: {'PASS' if non_eva_res['passed'] else 'FAIL'} "
         f"({non_eva_res['cases_passed']}/{non_eva_res['cases_total']})",
@@ -2208,6 +2364,19 @@ def main() -> int:
         f"controls {v7_res['controls_passed']}/{v7_res['cases_total']}, crashes={v7_res['crashes']})",
         flush=True,
     )
+    print(
+        f"[assess] wp_full_v8 (3 cores): {'PASS' if v8a_res['passed'] else 'FAIL'} "
+        f"(defects {v8a_res['defects_passed']}/{v8a_res['cases_total']}, "
+        f"controls {v8a_res['controls_passed']}/{v8a_res['cases_total']}, crashes={v8a_res['crashes']})",
+        flush=True,
+    )
+    print(
+        f"[assess] cil_acsl_full_v8 (3 cores): {'PASS' if v8b_res['passed'] else 'FAIL'} "
+        f"(defects {v8b_res['defects_passed']}/{v8b_res['cases_total']}, "
+        f"controls {v8b_res['controls_passed']}/{v8b_res['cases_total']}, "
+        f"oracle_parity={v8b_res['oracle_passed']}, crashes={v8b_res['crashes']})",
+        flush=True,
+    )
 
     # 7. Optional upstream ptests
     ptests_res = None
@@ -2239,6 +2408,8 @@ def main() -> int:
         v6_res["passed"],
         ee_res["passed"],
         v7_res["passed"],
+        v8a_res["passed"],
+        v8b_res["passed"],
     ]
     if ptests_res is not None:
         checks.append(ptests_res["passed"])
@@ -2260,6 +2431,8 @@ def main() -> int:
         "v6_subsystems": v6_res,
         "eva_ext": ee_res,
         "eva_core_v7": v7_res,
+        "wp_full_v8": v8a_res,
+        "cil_acsl_full_v8": v8b_res,
         "ptests": ptests_res,
     }
 

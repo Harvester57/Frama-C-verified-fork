@@ -181,6 +181,38 @@ struct
 end
 
 module Static = MemVar.Static
+
+(* Verified drop-in (WpRegionWhy3_core, issue #283): in Model_Region, place a
+   variable in MemRegion (ByAddr) whenever any pointed-to region is included in
+   its Region node (checked via Region.included -> Wp_region_why3_core_rocq.prune_fixed),
+   preventing MemVar.Static from splitting &s.a (MemRegion) from s.a (SVAR). *)
+module RegionStatic : MemVar.VarUsage =
+struct
+  let datatype = Static.datatype
+  let param x =
+    match Static.param x with
+    | MemoryContext.ByAddr -> MemoryContext.ByAddr
+    | other ->
+      begin match WpContext.get_scope () with
+      | WpContext.Global -> other
+      | WpContext.Kf kf ->
+        let map = Region.get_map kf in
+        begin try
+          let rx = Region.cvar map x in
+          let aliased = ref false in
+          Region.iter
+            (fun r ->
+               match Region.points_to r with
+               | Some pt when Region.included pt rx -> aliased := true
+               | _ -> ())
+            map ;
+          if !aliased then MemoryContext.ByAddr else other
+        with Not_found -> other
+        end
+      end
+  let iter = Static.iter
+end
+
 module MemRegion = MemRegion.Make(RegionAnalysis)(MemBytes)(MemBytes.LOADER)
 module MemEva = MemVal.Make(MemVal.Eva)
 
@@ -201,7 +233,7 @@ module Model_Typed_Ref = MakeVar(Ref)(MemTyped)
 module Model_Bytes_Var = MakeVar(Var)(MemBytes)
 module Model_Bytes_Ref = MakeVar(Ref)(MemBytes)
 module Model_Caveat = MakeVar(Caveat)(MemTyped)
-module Model_Region = MakeVar(Static)(MemRegion)
+module Model_Region = MakeVar(RegionStatic)(MemRegion)
 
 module MakeCompiler(M:Memory.Model) =
 struct

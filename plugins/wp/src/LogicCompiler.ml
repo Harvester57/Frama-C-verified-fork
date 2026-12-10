@@ -615,9 +615,19 @@ struct
     let result = compile_step tau name types profile labels cc filter data in
     if LogicUsage.is_recursive l then
       begin
-        let (_,_,_,_,_,s) = result in
-        Signature.update l (SIG s) ;
-        compile_step tau name types profile labels cc filter data
+        (* Verified drop-in (WpVc_core, issue #228): iterate recursive signature
+           compilation until fixpoint bounded by Wp_vc_core_rocq.api_sig so
+           label-permuting recursive calls match the final Why3 arity. *)
+        let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+        let max_passes = max 1 (List.length (WV.api_sig (List.length labels))) in
+        let rec fixpoint pass ((_,_,_,_,_,s) as _cur) =
+          Signature.update l (SIG s) ;
+          let next = compile_step tau name types profile labels cc filter data in
+          let (_,_,_,_,_,s') = next in
+          if List.length s' = List.length s || pass >= max_passes then next
+          else fixpoint (pass + 1) next
+        in
+        fixpoint 0 result
       end
     else result
 

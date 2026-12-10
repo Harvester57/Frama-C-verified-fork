@@ -1,0 +1,7 @@
+[ { "header": "Congruence", "tactic": "Wp.congruence", "params": {},
+    "select": { "select": "clause-goal",
+                "target": "(a_0 div 2)<=(b_0 div 4)",
+                "pattern": "<=//$a2$b4" },
+    "children": { "congruence": [ { "prover": "Alt-Ergo:2.6.4",
+                                    "verdict": "valid", "time": 0.00972,
+                                    "steps": 23 } ] } } ]

@@ -322,7 +322,7 @@ let compute ?(anti=false) sequent =
     | false , true -> fun d -> Domain.is_empty d || not (Domain.leq d target)
   in
   let accept p = d_accept (Value.domain usage (F.e_prop p)) in
-  Conditions.map_sequence (filter ~polarity:false accept) (fst sequent) ,
+  Conditions.map_sequence_filter accept (filter ~polarity:false accept) (fst sequent) ,
   filter ~polarity:true accept (snd sequent)
 
 (* -------------------------------------------------------------------------- *)

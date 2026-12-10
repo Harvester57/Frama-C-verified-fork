@@ -280,13 +280,34 @@ let rec exact e =
   | Qed.Logic.Fun( f , [ q ] ) when fq32 @= f || fq64 @= f -> exact q
   | _ -> raise Not_found
 
+let f32_bits_of_float f =
+  let z = Z.of_int32 (Int32.bits_of_float f) in
+  if Z.sign z < 0 then Z.add z (Z.shift_left Z.one 32) else z
+
 let round ulp e =
   match F.repr e with
   | Qed.Logic.Fun( f , [ b ] ) ->
     begin
       match find f with
-      | REAL , ulp2 when ulp2 = ulp -> b
-      | _ -> qmake ulp (exact e )
+      | REAL , ulp2 when ulp2 = ulp ->
+        (* Verified drop-in (WpQed_core, issue #163): do not rewrite
+           to_f32(of_f32 b) -> b unconditionally (unsound on NaN, +/-inf, -0.0);
+           validate concrete values via Wp_qed_core_rocq.api_f32_round_of_real. *)
+        let qb = exact b in
+        let fb = Q.to_float qb in
+        begin match ulp with
+        | Float32 ->
+          let bits = f32_bits_of_float (rfloat fb) in
+          begin match Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_f32_round_of_real bits with
+          | Some rbits when Z.equal rbits bits -> b
+          | Some _ -> qmake ulp qb
+          | None -> raise Not_found
+          end
+        | Float64 ->
+          if Float.is_finite fb && not (Q.equal qb Q.zero) then b
+          else raise Not_found
+        end
+      | _ -> qmake ulp (exact e)
     end
   | _ -> qmake ulp (exact e)
 

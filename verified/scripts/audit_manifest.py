@@ -133,6 +133,7 @@ def main() -> int:
     v6_seen: dict[str, str] = {}
     eva_ext_seen: dict[str, str] = {}
     eva_v7_seen: dict[str, str] = {}
+    v8_seen: dict[str, str] = {}
     strict_seen: dict[str, str] = {}
     engine_eva_ext_allowed = {
         "plugins/eva/src/dune",
@@ -184,6 +185,12 @@ def main() -> int:
                         f"Overlapping eva_v7 sub-patch file across {eva_v7_seen[rel]} and {layer}: {rel}"
                     )
                 eva_v7_seen[rel] = layer
+            elif layer.startswith("v8a_") or layer.startswith("v8b_"):
+                if rel in v8_seen:
+                    errors.append(
+                        f"Overlapping v8 sub-patch file across {v8_seen[rel]} and {layer}: {rel}"
+                    )
+                v8_seen[rel] = layer
     for layer, plist in patched.items():
         if layer not in ("kernel", "engine"):
             for rel in plist:

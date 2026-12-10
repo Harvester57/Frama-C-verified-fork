@@ -55,6 +55,7 @@ sig
   val separated : region -> region -> bool
   val included : region -> region -> bool
   val footprint : region -> region list
+  val is_entry_ptr : region -> bool
 end
 
 (* -------------------------------------------------------------------------- *)
@@ -445,10 +446,14 @@ struct
     Sigma.iter
       (fun c m ->
          match Sigma.ckind c with
-         | State.Mu { data } ->
+         | State.Mu { data ; region } ->
            begin
              match data with
-             | Value Ptr -> assume @@ global sigma (e_var m)
+             | Value Ptr ->
+               (* Verified drop-in (WpRegionWhy3_core, issue #287): only assume
+                  global (region <= 0) for entry-live pointers (globals/formals),
+                  not for local pointer variables that may point to stack locals. *)
+               if R.is_entry_ptr region then assume @@ global sigma (e_var m)
              | Array Ptr -> assume @@ MemMemory.framed (e_var m)
              | ValInit | ArrInit | Value _ | Array _ -> ()
            end

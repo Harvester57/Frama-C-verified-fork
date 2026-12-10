@@ -293,7 +293,20 @@ let is_included args = is_true (r_included args)
 let phi_int_of_addr ext p =
   match repr p with
   | Fun(f,[]) when f == ext.f_null -> e_zero
-  | Fun(f,[a]) when f == ext.f_addr_of_int -> a
+  | Fun(f,[a]) when f == ext.f_addr_of_int ->
+    (* Verified drop-in (WpQed_core, issue #179): truncate int_of_addr(addr_of_int a)
+       to pointer width via Wp_qed_core_rocq.api_{addr_of_int,int_of_addr}_trunc. *)
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    let ptr_bits = Z.of_int (try Ctypes.i_bits (Ctypes.c_ptr ()) with _ -> 32) in
+    begin match repr a with
+    | Kint za ->
+      let addr = W.api_addr_of_int_trunc ptr_bits za in
+      e_zint (W.api_int_of_addr_trunc ptr_bits addr)
+    | _ ->
+      let modulus = W.ptr_modulus ptr_bits in
+      if eval_leq e_zero a && eval_lt a (e_zint modulus) then a
+      else raise Not_found
+    end
   | _ -> raise Not_found
 
 let phi_addr_of_int p =
@@ -383,17 +396,59 @@ let range ~shift ~addrof ~sizeof = function
   | Memory.Rrange(loc,_obj,None,None) ->
     RANGE( base (addrof loc) , Vset.range None None )
   | Memory.Rrange(loc,obj,Some a,None) ->
+    (* Verified drop-in (WpQed_core, issue #171): preserve base offset of loc
+       on semi-infinite ranges via Wp_qed_core_rocq.api_memaddr_range. *)
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    let p = addrof loc in
     let s = sizeof obj in
-    RANGE( base (addrof loc) , Vset.range (Some (e_mul s a)) None )
+    let ofs = offset p in
+    let lo_t =
+      match repr ofs, repr s, repr a with
+      | Kint zofs, Kint zs, Kint za ->
+        let ((_, lo_opt), _) =
+          W.api_memaddr_range { W.a_base = Z.zero; W.a_offset = zofs } zs (Some za) None
+        in
+        Option.map e_zint lo_opt
+      | _ -> Some (e_add ofs (e_mul s a))
+    in
+    RANGE( base p , Vset.range lo_t None )
   | Memory.Rrange(loc,obj,None,Some b) ->
+    (* Verified drop-in (WpQed_core, issue #171): preserve base offset and
+       inclusive upper bound offset + (b + 1) * s - 1 via api_memaddr_range. *)
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    let p = addrof loc in
     let s = sizeof obj in
-    RANGE( base (addrof loc) , Vset.range None (Some (e_mul s b)) )
+    let ofs = offset p in
+    let hi_t =
+      match repr ofs, repr s, repr b with
+      | Kint zofs, Kint zs, Kint zb ->
+        let ((_, _), hi_opt) =
+          W.api_memaddr_range { W.a_base = Z.zero; W.a_offset = zofs } zs None (Some zb)
+        in
+        Option.map e_zint hi_opt
+      | _ -> Some (e_sub (e_add ofs (e_mul s (e_add b e_one))) e_one)
+    in
+    RANGE( base p , Vset.range None hi_t )
 
 let range_set = function
   | LOC(l,n) ->
+    (* Verified drop-in (WpQed_core, issue #171): closed range [a, a + n - 1]
+       computed via Wp_qed_core_rocq.api_memaddr_range on concrete bounds. *)
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
     let a = offset l in
-    let b = e_add a n in
-    base l , Vset.range (Some a) (Some b)
+    let lo_t, hi_t =
+      match repr a, repr n with
+      | Kint zofs, Kint zn ->
+        if Z.leq zn Z.zero then (Some e_one, Some e_zero)
+        else
+          let ((_, lo_opt), hi_opt) =
+            W.api_memaddr_range { W.a_base = Z.zero; W.a_offset = zofs }
+              Z.one (Some Z.zero) (Some (Z.pred zn))
+          in
+          (Option.map e_zint lo_opt, Option.map e_zint hi_opt)
+      | _ -> (Some a, Some (e_sub (e_add a n) e_one))
+    in
+    base l , Vset.range lo_t hi_t
   | RANGE(base,set) -> base , set
 
 let r_included r1 r2 =

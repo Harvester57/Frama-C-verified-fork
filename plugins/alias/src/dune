@@ -32,7 +32,7 @@
   (name Alias)
   (public_name frama-c-alias.core)
   (flags -open Frama_c_kernel :standard)
-  (libraries frama-c.kernel ocamlgraph unionFind)
+  (libraries frama-c.verified_non_eva_cores frama-c.kernel ocamlgraph unionFind)
   (instrumentation (backend landmarks))
   (instrumentation (backend bisect_ppx))
 )

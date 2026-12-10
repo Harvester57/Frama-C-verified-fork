@@ -11,14 +11,43 @@ open Cil_types
 module Domain = Cil_datatype.Compinfo.Set
 
 let bytesSizeOf ty =
+  (* Verified drop-in (WpRegionWhy3_core, issue #290c): handle incomplete arrays
+     and unsized types via api_region_node RIncompleteArray instead of crashing
+     with SizeOfError. *)
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
   try Cil.bytesSizeOf ty with
   | Cil.SizeOfError (_, { tnode = TFun _ }) -> 1
   | Cil.SizeOfError (_, { tnode = TVoid  }) -> 1
+  | Cil.SizeOfError (_, { tnode = TArray (te, None) }) as exn ->
+    begin match WR.api_region_node WR.RIncompleteArray with
+    | Some WR.RLUnbounded ->
+      (try max 1 (Cil.bytesSizeOf te) with Cil.SizeOfError _ -> 1)
+    | Some _ -> 1
+    | None -> raise exn
+    end
+  | Cil.SizeOfError _ as exn ->
+    begin match WR.api_region_node WR.RIncompleteArray with
+    | Some _ -> 1
+    | None -> raise exn
+    end
 
 let bitsSizeOf ty =
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
   try Cil.bitsSizeOf ty with
   | Cil.SizeOfError (_, { tnode = TFun _ }) -> 8
   | Cil.SizeOfError (_, { tnode = TVoid  }) -> 8
+  | Cil.SizeOfError (_, { tnode = TArray (te, None) }) as exn ->
+    begin match WR.api_region_node WR.RIncompleteArray with
+    | Some WR.RLUnbounded ->
+      (try max 8 (Cil.bitsSizeOf te) with Cil.SizeOfError _ -> 8)
+    | Some _ -> 8
+    | None -> raise exn
+    end
+  | Cil.SizeOfError _ as exn ->
+    begin match WR.api_region_node WR.RIncompleteArray with
+    | Some _ -> 8
+    | None -> raise exn
+    end
 
 type field = fieldinfo range
 

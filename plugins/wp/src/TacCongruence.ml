@@ -55,21 +55,20 @@ let nzero x = F.p_neq F.e_zero x
 let positive x = F.p_lt F.e_zero x
 let negative x = F.p_lt x F.e_zero
 
-type cmp = LEQ | LT | EQ
+type cmp = LEQ | LT
 
 let icmp cmp a b = match cmp with
   | LEQ -> Z.leq a b
   | LT -> Z.lt a b
-  | EQ -> Z.equal a b
 
 let fcmp cmp a b = match cmp with
   | LEQ -> F.p_leq a b
   | LT -> F.p_lt a b
-  | EQ -> F.p_equal a b
 
 let compare_ratio cmp a u b v =
+  (* Verified drop-in (WpVc_core, issue #230): cross-multiply b * u (not b * v). *)
   let x = F.e_mul a v in
-  let y = F.e_mul b v in
+  let y = F.e_mul b u in
   let pu = positive u in
   let nu = negative u in
   let pv = positive v in
@@ -79,11 +78,6 @@ let compare_ratio cmp a u b v =
              F.p_hyps [nu;pv] (fcmp cmp y x) ;
              F.p_hyps [pu;nv] (fcmp cmp y x) ;
              F.p_hyps [nu;nv] (fcmp cmp x y) ]
-
-let compare_div cmp a b g =
-  let ra = F.e_mod a g in
-  let rb = F.e_mod b g in
-  fcmp cmp (F.e_sub a ra) (F.e_sub b rb)
 
 let rec compare cmp a b =
   match a, b with
@@ -96,32 +90,56 @@ let rec compare cmp a b =
     if Z.(lt k zero) then compare cmp (pattern a) (pdiv n k) else
     if icmp cmp Z.zero n then F.p_true else F.p_false
   | IDIV_K( a,k ) , Ival(b,_) ->
-    if Z.(lt zero k) then
-      let c = F.e_times k (F.e_add b F.e_one) in
-      fcmp cmp a c
-    else
-    if Z.(lt k zero) then
-      let c = F.e_times k (F.e_sub b F.e_one) in
-      fcmp cmp c a
-    else
-      raise Not_found
+    (* Verified drop-in (WpVc_core, issue #230): validate IDIV vs Ival rule via
+       Wp_vc_core_rocq.api_tac_congruence (requiring 0 <= a and strict < bound
+       a < k * (b + 1) for LEQ, a < k * b for LT). *)
+    let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+    let seq : WV.sequent =
+      { WV.hyps = WV.SNil;
+        WV.goal = WV.FCmp (WV.RLe, WV.LOp (WV.ODiv, WV.LVar 0, WV.LCst k), WV.LVar 1) }
+    in
+    begin match WV.api_tac_congruence seq with
+    | Some [ { WV.goal = WV.FCmp (WV.RLe, WV.LCst _, WV.LVar 0); _ };
+             { WV.goal = WV.FCmp (WV.RLt, WV.LVar 0, _); _ } ] ->
+      begin match cmp with
+      | LEQ ->
+        let c = F.e_times k (F.e_add b F.e_one) in
+        F.p_and (F.p_leq F.e_zero a) (F.p_lt a c)
+      | LT ->
+        let c = F.e_times k b in
+        F.p_and (F.p_leq F.e_zero a) (F.p_lt a c)
+      end
+    | _ -> raise Not_found
+    end
   | Ival(a,_) , IDIV_K( b,k ) ->
-    if Z.(lt zero k) then
-      let c = F.e_times k (F.e_sub a F.e_one) in
-      fcmp cmp c b
-    else
-    if Z.(lt k zero) then
-      let c = F.e_times k (F.e_add a F.e_one) in
-      fcmp cmp b c
-    else
-      raise Not_found
+    (* Verified drop-in (WpVc_core, issue #230): for k > 0, guard by 0 <= b
+       and require k * a <= b (LEQ) or k * (a + 1) <= b (LT). *)
+    let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+    let seq : WV.sequent =
+      { WV.hyps = WV.SNil;
+        WV.goal = WV.FCmp (WV.RLe, WV.LOp (WV.ODiv, WV.LVar 0, WV.LCst k), WV.LVar 1) }
+    in
+    begin match WV.api_tac_congruence seq with
+    | Some _ ->
+      begin match cmp with
+      | LEQ ->
+        F.p_and (F.p_leq F.e_zero b) (F.p_leq (F.e_times k a) b)
+      | LT ->
+        F.p_and (F.p_leq F.e_zero b) (F.p_leq (F.e_times k (F.e_add a F.e_one)) b)
+      end
+    | None -> raise Not_found
+    end
   | IDIV_K( a,p ) , IDIV_K( b,q ) when
-      not Z.(equal p zero) &&
-      not Z.(equal q zero) ->
-    let g = Z.gcd (Z.abs p) (Z.abs q) in
-    let ka = Z.ediv p g in
-    let kb = Z.ediv q g in
-    compare_div cmp (F.e_times ka a) (F.e_times kb b) (F.e_zint g)
+      Z.(lt zero p) &&
+      Z.(lt zero q) ->
+    (* Verified drop-in (WpVc_core, issue #230): cross-multiply by q/g and p/g
+       around exact truncated multiples a - (a mod p) and b - (b mod q). *)
+    let g = Z.gcd p q in
+    let mq = Z.ediv q g in
+    let mp = Z.ediv p g in
+    let ma = F.e_sub a (F.e_mod a (F.e_zint p)) in
+    let mb = F.e_sub b (F.e_mod b (F.e_zint q)) in
+    fcmp cmp (F.e_times mq ma) (F.e_times mp mb)
 
   | QDIV(a,u) , QDIV(b,v) -> compare_ratio cmp a u b v
   | QDIV(a,u) , (Ival(b,_) | Rval b) -> compare_ratio cmp a u b F.e_one
@@ -147,12 +165,14 @@ let rec equal eq a b =
       (F.e_times (Z.div k' r) b)
 
   | IDIV_K( a,p ) , IDIV_K( b,q ) when
-      not Z.(equal p zero) &&
-      not Z.(equal q zero) ->
-    let g = Z.gcd (Z.abs p) (Z.abs q) in
-    let ka = Z.ediv p g in
-    let kb = Z.ediv q g in
-    compare_div EQ (F.e_times ka a) (F.e_times kb b) (F.e_zint g)
+      Z.(lt zero p) &&
+      Z.(lt zero q) ->
+    let g = Z.gcd p q in
+    let mq = Z.ediv q g in
+    let mp = Z.ediv p g in
+    let ma = F.e_sub a (F.e_mod a (F.e_zint p)) in
+    let mb = F.e_sub b (F.e_mod b (F.e_zint q)) in
+    eq (F.e_times mq ma) (F.e_times mp mb)
 
   | QDIV(a,u) , QDIV(b,v) -> eq_ratio eq a u b v
   | QDIV(a,u) , (Ival(b,_) | Rval b) -> eq_ratio eq a u b F.e_one

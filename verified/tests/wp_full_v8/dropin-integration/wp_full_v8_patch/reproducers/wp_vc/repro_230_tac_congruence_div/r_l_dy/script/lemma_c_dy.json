@@ -1,0 +1,4 @@
+[ { "header": "Congruence", "tactic": "Wp.congruence", "params": {},
+    "select": { "select": "clause-goal", "target": "(a_0 div 2)<=y_0",
+                "pattern": "<=/$y$a2" },
+    "children": { "congruence": [ { "prover": "qed", "verdict": "valid" } ] } } ]

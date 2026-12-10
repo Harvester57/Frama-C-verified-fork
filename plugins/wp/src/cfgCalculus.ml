@@ -150,6 +150,52 @@ struct
   let is_selected_callpre { props } (pid,_) =
     is_selected_props props pid
 
+  (* Verified drop-in (WpVc_core, issue #219): filter loop/stmt assigns clauses
+     through Wp_vc_core_rocq.api_frame so behavior-guarded or assumes-guarded
+     assigns never restrict havoc on inactive paths; fall back to AssignsAny
+     when no active unguarded clause applies. *)
+  let filter_active_assigns ~fallback env assigns =
+    let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+    let clause_is_active = function
+      | WpPropId.NoAssignsInfo -> false
+      | WpPropId.AssignsAny _ -> true
+      | WpPropId.AssignsLocations (ap, _ad) ->
+        let pi = WpPropId.property_of_id ap in
+        begin match pi with
+        | Property.IPAssigns { ias_bhv = Property.Id_loop ca; _ } ->
+          is_selected_ca env.mode ~goal:false ca
+        | Property.IPAssigns { ias_bhv = Property.Id_contract (_, bhv); _ } ->
+          bhv.b_assumes = []
+        | _ -> is_active_mode ~mode:env.mode ~goal:false pi
+        end
+    in
+    let has_any =
+      List.exists (function WpPropId.AssignsAny _ -> true | _ -> false) assigns
+    in
+    if has_any then assigns
+    else begin
+      let indexed = List.mapi (fun i a -> (i, a)) assigns in
+      let bclauses =
+        List.map (fun (i, a) ->
+          let active = clause_is_active a in
+          { WV.b_guard = (if active then None else Some (0, Z.one));
+            WV.b_locs = [ WV.ALoc (i, Z.zero) ] }
+        ) indexed
+      in
+      match WV.api_frame WV.mem0 bclauses with
+      | None -> [ fallback () ]
+      | Some active_locs ->
+        let active_ids =
+          List.filter_map (function WV.ALoc (i, _) -> Some i | _ -> None) active_locs
+        in
+        let kept =
+          List.filter_map (fun (i, a) ->
+            if List.mem i active_ids then Some a else None
+          ) indexed
+        in
+        if kept = [] then [ fallback () ] else kept
+    end
+
   let use_assigns env (a : WpPropId.assigns_full_info) w =
     match a with
     | NoAssignsInfo -> assert false
@@ -287,9 +333,14 @@ struct
         | _ -> Fun.id (* we never assume this one for checks *)
       end w
     in
+    let active_loop_assigns =
+      filter_active_assigns
+        ~fallback:(fun () -> WpPropId.mk_loop_any_assigns_info s)
+        env lc.loop_assigns
+    in
     insert_terminates @@
     List.fold_right (established env) lc.loop_invariants @@
-    List.fold_right (use_assigns env) lc.loop_assigns @@
+    List.fold_right (use_assigns env) active_loop_assigns @@
     use_allocation env lc.loop_allocation s @@
     W.label env.we None (Clabels.loop_current s) @@
     List.fold_right (loop_current_hyp env) lc.loop_invariants @@
@@ -370,7 +421,11 @@ struct
           List.fold_left (W.merge env.we) w jump_wps
         | _ -> w
       in
-      let assigns = CfgAnnot.get_stmt_assigns env.mode.kf s in
+      let assigns =
+        filter_active_assigns
+          ~fallback:(fun () -> WpPropId.mk_stmt_any_assigns_info s)
+          env (CfgAnnot.get_stmt_assigns env.mode.kf s)
+      in
       List.fold_right (use_assigns env) assigns w_all
 
   and call env s r kf es wr : W.t_prop =
@@ -559,7 +614,9 @@ struct
       wk = W.empty ;
     } in
     let formals = Kf.get_formals kf in
-    let exits = not @@ Kf.Set.is_empty @@ CfgInfos.calls infos in
+    (* Verified drop-in (WpVc_core, issue #220): treat unannotated indirect
+       calls as potentially exiting via CfgInfos.dead_exit. *)
+    let exits = not (CfgInfos.dead_exit infos) in
     let smoking = WpLog.SmokeTests.get () in
     let bhv = CfgAnnot.get_behavior_goals kf ~smoking ~exits mode.bhv in
     begin

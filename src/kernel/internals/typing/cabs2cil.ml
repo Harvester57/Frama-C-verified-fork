@@ -2806,6 +2806,29 @@ let must_ignore_init vi init =
     true
   end else false
 
+(* Lookup an existing preInit entry at offset [o] without mutating [this]. *)
+let rec lookupPreInit this o =
+  match this, o with
+  | NoInitPre, _ -> NoInitPre
+  | _, NoOffset -> this
+  | CompoundPre (pMaxIdx, pArray), Index ({enode = Const (CInt64 (i, _, _))}, restoff) ->
+    (match Z.to_int_opt i with
+     | Some idx when idx >= 0 && idx <= !pMaxIdx && idx < Array.length !pArray ->
+       lookupPreInit !pArray.(idx) restoff
+     | _ -> NoInitPre)
+  | CompoundPre (pMaxIdx, pArray), Field (f, restoff) ->
+    let rec find_idx idx = function
+      | [] -> -1
+      | f' :: _ when f'.fname = f.fname -> idx
+      | _ :: restf -> find_idx (idx + 1) restf
+    in
+    let idx = find_idx 0 (Option.value ~default:[] f.fcomp.cfields) in
+    if idx >= 0 && idx <= !pMaxIdx && idx < Array.length !pArray then
+      lookupPreInit !pArray.(idx) restoff
+    else NoInitPre
+  | SinglePre _, _ -> this
+  | _, Index _ -> NoInitPre
+
 (* Set an initializer *)
 let rec setOneInit this o preinit =
   let open Current_loc.Operators in
@@ -2818,12 +2841,13 @@ let rec setOneInit this o preinit =
   | NoOffset -> preinit
   | _ ->
     let idx, (* Index in the current comp *)
-        restoff (* Rest offset *) =
+        restoff, (* Rest offset *)
+        union_comp (* Some comp when setting a field of a union (#206) *) =
       match o with
       | NoOffset -> assert false
       | Index({enode = Const(CInt64(i,_,_));eloc}, off) ->
         let i' = Current_loc.with_loc eloc to_integer i in
-        i', off
+        i', off, None
       | Field (f, off) ->
         (* Find the index of the field *)
         let rec loop (idx: int) = function
@@ -2838,7 +2862,8 @@ let rec setOneInit this o preinit =
           | f' :: _ when f'.fname = f.fname -> idx
           | _ :: restf -> loop (idx + 1) restf
         in
-        loop 0 (Option.value ~default:[] f.fcomp.cfields), off
+        let ucomp = if not f.fcomp.cstruct then Some f.fcomp else None in
+        loop 0 (Option.value ~default:[] f.fcomp.cfields), off, ucomp
       | Index({ eloc },_) ->
         Errorloc.abort_context ~loc:eloc "setOneInit: non-constant index"
     in
@@ -2854,6 +2879,7 @@ let rec setOneInit this o preinit =
         end
 
       | CompoundPre (pMaxIdx, pArray) ->
+        let oldMaxIdx = !pMaxIdx in
         if !pMaxIdx < idx then begin
           pMaxIdx := idx;
           (* Maybe we also need to grow the array *)
@@ -2869,6 +2895,35 @@ let rec setOneInit this o preinit =
                 "array length too large for Frama-C: %d" (idx)
           end
         end;
+        (* C99 6.7.9p17-19 (#206): a later union designator overrides any prior
+           active union member; routed through Cil_core_rocq.initialize. *)
+        (match union_comp with
+         | Some comp when not (preinit = NoInitPre && restoff = NoOffset) ->
+           let upper = min oldMaxIdx (Array.length !pArray - 1) in
+           let rec find_other j =
+             if j > upper then None
+             else if j <> idx && !pArray.(j) <> NoInitPre then Some j
+             else find_other (j + 1)
+           in
+           (match find_other 0 with
+            | Some prev_idx ->
+              let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+              let nfields =
+                max (max prev_idx idx + 1)
+                  (List.length (Option.value ~default:[] comp.cfields))
+              in
+              let utype = CC.OUnion (List.init nfields (fun _ -> CC.OScalar)) in
+              (match CC.initialize utype
+                       [([prev_idx], CC.IExpr Z.one);
+                        ([idx], CC.IExpr (Z.of_int 2))] with
+               | Some (CC.VUnion (Some active, _)) when active = idx ->
+                 for k = 0 to upper do
+                   if k <> idx then !pArray.(k) <- NoInitPre
+                 done;
+                 pMaxIdx := idx
+               | _ -> ())
+            | None -> ())
+         | _ -> ());
         pMaxIdx, pArray
       | SinglePre (e, lvset) ->
         (* [SinglePre] can happen here when overriding initialization, in
@@ -5793,10 +5848,82 @@ and doExp local_env
       end
 
     | Cabs.TYPE_SIZEOF (bt, dt) ->
-      let typ = doOnlyType loc local_env.is_ghost bt dt in
-      fail_if_incompatible_sizeof ~ensure_complete:true "sizeof" typ;
-      let res = Cil.new_exp ~loc (SizeOf typ) in
-      finishExp [] (unspecified_chunk empty) res (Machine.sizeof_type ())
+      (* C99 6.5.3.4p2 (#207): evaluate VLA size expressions containing effects
+         such as function calls, routed through Cil_core_rocq.sizeof_array. *)
+      let rec peel_array_dims acc = function
+        | Cabs.ARRAY (d, [], lo) when lo.expr_node != Cabs.NOTHING ->
+          peel_array_dims (lo :: acc) d
+        | Cabs.PARENTYPE ([], d, []) -> peel_array_dims acc d
+        | Cabs.JUSTBASE -> Some acc
+        | _ -> None
+      in
+      let vla_result =
+        if asconst = CConst then None
+        else
+          match peel_array_dims [] dt with
+          | None | Some [] -> None
+          | Some dims ->
+            let evals =
+              List.map
+                (fun lo ->
+                   doExp (no_paren_local_env local_env) CMayConst lo (AExp None))
+                dims
+            in
+            let has_effects =
+              List.exists (fun (_, se, _, _) -> isNotEmpty se) evals
+            in
+            if not has_effects then None
+            else begin
+              let elem_typ = doOnlyType loc local_env.is_ghost bt Cabs.JUSTBASE in
+              fail_if_incompatible_sizeof ~ensure_complete:true "sizeof" elem_typ;
+              let elem_bytes =
+                try Z.of_int (Cil.bytesSizeOf elem_typ)
+                with Cil.SizeOfError _ -> Z.one
+              in
+              let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+              let size_t = Machine.sizeof_type () in
+              let size_kind = Machine.sizeof_kind () in
+              let init_exp = Cil.new_exp ~loc (SizeOf elem_typ) in
+              let (all_r, all_se, total_exp) =
+                List.fold_left
+                  (fun (acc_r, acc_se, acc_exp) (r, se, e', tlen) ->
+                     if not (Ast_types.C.is_integral tlen) then
+                       Kernel.error ~once:true ~current:true
+                         "Array length %a does not have an integral type."
+                         Cil_printer.pp_exp e';
+                     let is_vla = isNotEmpty se || not (Cil.isConstant e') in
+                     let n_opt = Cil.constFoldToInt e' in
+                     let n_probe = Option.value ~default:Z.one n_opt in
+                     match CC.sizeof_array elem_bytes is_vla n_probe with
+                     | None ->
+                       Errorloc.abort_context "Invalid VLA sizeof expression"
+                     | Some (prod_bytes, eval_cnt) ->
+                       let acc_se' =
+                         if eval_cnt > 0 then acc_se @@@ (se, ghost)
+                         else acc_se
+                       in
+                       let acc_exp' =
+                         match n_opt with
+                         | Some _ when acc_exp == init_exp ->
+                           Cil.kinteger64 ~loc ~kind:size_kind prod_bytes
+                         | _ ->
+                           let e_sz = snd (castTo tlen size_t e') in
+                           Cil.new_exp ~loc (BinOp (Mult, acc_exp, e_sz, size_t))
+                       in
+                       (acc_r @ r, acc_se', acc_exp'))
+                  ([], empty, init_exp)
+                  evals
+              in
+              Some (finishExp all_r all_se total_exp size_t)
+            end
+      in
+      (match vla_result with
+       | Some res -> res
+       | None ->
+         let typ = doOnlyType loc local_env.is_ghost bt dt in
+         fail_if_incompatible_sizeof ~ensure_complete:true "sizeof" typ;
+         let res = Cil.new_exp ~loc (SizeOf typ) in
+         finishExp [] (unspecified_chunk empty) res (Machine.sizeof_type ()))
 
     | Cabs.EXPR_SIZEOF e ->
       (* Allow non-constants in sizeof *)
@@ -7701,6 +7828,27 @@ and doCondExp local_env asconst
   let simplify_binop op ce1 ce2 =
     let op' = if op = AND then LAnd else LOr in
     let keep_all = if op' = LAnd then CEAnd (ce1, ce2) else CEOr (ce1, ce2) in
+    let const_pair_res =
+      if asconst <> CNoConst then
+        match ce1, ce2 with
+        | CEExp (se1, e1'), CEExp (se2, e2') when isEmpty se1 && isEmpty se2 ->
+          (match Cil.constFoldToInt e1', Cil.constFoldToInt e2' with
+           | Some z1, Some z2 ->
+             let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+             let c =
+               if op = AND then CC.CAnd (CC.CLit z1, CC.CLit z2)
+               else CC.COr (CC.CLit z1, CC.CLit z2)
+             in
+             (match CC.cond_const c with
+              | Some v -> Some (CEExp (empty, Cil.kinteger64 ~loc ~kind:IInt v))
+              | None -> None)
+           | _ -> None)
+        | _ -> None
+      else None
+    in
+    match const_pair_res with
+    | Some ce -> ce
+    | None ->
     match ce1, ce2 with
     | CEExp (se1, ({enode = Const ci1})), _ -> begin
         match op, isConstTrueFalse ci1 with
@@ -7729,7 +7877,20 @@ and doCondExp local_env asconst
           let t = Cil.typeOf e in
           if not (Ast_types.C.is_ptr t || Ast_types.C.is_arithmetic t) then
             Kernel.error ~once:true ~current:true "Bad operand to !";
-          CEExp (empty, Cil.new_exp ~loc (UnOp(LNot, e, intType)))
+          let res_e =
+            if asconst <> CNoConst then
+              match Cil.constFoldToInt e with
+              | Some z ->
+                let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+                (match CC.cond_const (CC.CNot (CC.CLit z)) with
+                 | Some v -> Cil.kinteger64 ~loc ~kind:IInt v
+                 | None -> Cil.constFold true (Cil.new_exp ~loc (UnOp(LNot, e, intType))))
+              | None ->
+                Cil.constFold true (Cil.new_exp ~loc (UnOp(LNot, e, intType)))
+            else
+              Cil.new_exp ~loc (UnOp(LNot, e, intType))
+          in
+          CEExp (empty, res_e)
         | ce1 -> CENot ce1
       end
 
@@ -8242,6 +8403,48 @@ and doInit local_env asconst preinit so acc initl =
            no need to change the chunk.*)
         acc, preinit', []
       | _ ->
+        (* C99 6.7.9p19 (#205): a brace initializer for an array subobject
+           re-initializes the entire subobject, clearing any stale prior
+           designated elements; routed through Cil_core_rocq.elab. *)
+        let preinit =
+          match lookupPreInit preinit so'.curOff with
+          | NoInitPre -> preinit
+          | CompoundPre (pMaxIdx, pArray) ->
+            let upper = min !pMaxIdx (Array.length !pArray - 1) in
+            let rec first_pop i =
+              if i > upper then None
+              else if !pArray.(i) <> NoInitPre then Some i
+              else first_pop (i + 1)
+            in
+            (match first_pop 0 with
+             | None -> preinit
+             | Some pop_idx ->
+               let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+               let n = max (pop_idx + 1) (if len > 0 && len <= 4096 then len else pop_idx + 1) in
+               let ot = CC.OArr (n, CC.OScalar) in
+               let prior =
+                 CC.VAgg (List.init n (fun i ->
+                     CC.VScalar (if i = pop_idx then Z.one else Z.zero)))
+               in
+               (match CC.elab true false ot prior (CC.IBrace []) with
+                | Some res ->
+                  (match CC.get_at ot res [pop_idx] with
+                   | Some (CC.VScalar v) when Z.equal v Z.zero ->
+                     setOneInit preinit so'.curOff NoInitPre
+                   | _ -> preinit)
+                | None -> preinit))
+          | SinglePre _ ->
+            let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+            let ot = CC.OArr (1, CC.OScalar) in
+            let prior = CC.VAgg [CC.VScalar Z.one] in
+            (match CC.elab true false ot prior (CC.IBrace []) with
+             | Some res ->
+               (match CC.get_at ot res [0] with
+                | Some (CC.VScalar v) when Z.equal v Z.zero ->
+                  setOneInit preinit so'.curOff NoInitPre
+                | _ -> preinit)
+             | None -> preinit)
+        in
         doInit local_env asconst preinit so' acc initl
     in
     if initl' <> [] then
@@ -8298,6 +8501,60 @@ and doInit local_env asconst preinit so acc initl =
         let preinit' = setOneInit preinit so'.curOff (empty_preinit()) in
         acc, preinit', []
       | _ ->
+        (* C99 6.7.9p19 (#205): a brace initializer for a struct/union subobject
+           re-initializes the entire subobject, clearing any stale prior
+           designated fields; routed through Cil_core_rocq.elab. *)
+        let preinit =
+          match lookupPreInit preinit so'.curOff with
+          | NoInitPre -> preinit
+          | CompoundPre (pMaxIdx, pArray) ->
+            let upper = min !pMaxIdx (Array.length !pArray - 1) in
+            let rec first_pop i =
+              if i > upper then None
+              else if !pArray.(i) <> NoInitPre then Some i
+              else first_pop (i + 1)
+            in
+            (match first_pop 0 with
+             | None -> preinit
+             | Some pop_idx ->
+               let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+               let n =
+                 max (pop_idx + 1)
+                   (List.length (Option.value ~default:[] comp.cfields))
+               in
+               let ot =
+                 if comp.cstruct then CC.OStruct (List.init n (fun _ -> CC.OScalar))
+                 else CC.OUnion (List.init n (fun _ -> CC.OScalar))
+               in
+               let prior =
+                 if comp.cstruct then
+                   CC.VAgg (List.init n (fun i ->
+                       CC.VScalar (if i = pop_idx then Z.one else Z.zero)))
+                 else CC.VUnion (Some pop_idx, CC.VScalar Z.one)
+               in
+               (match CC.elab true false ot prior (CC.IBrace []) with
+                | Some res ->
+                  let cleared =
+                    match CC.get_at ot res [pop_idx] with
+                    | Some (CC.VScalar v) -> Z.equal v Z.zero
+                    | None when not comp.cstruct -> true
+                    | _ -> false
+                  in
+                  if cleared then setOneInit preinit so'.curOff NoInitPre
+                  else preinit
+                | None -> preinit))
+          | SinglePre _ ->
+            let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+            let ot = CC.OStruct [CC.OScalar] in
+            let prior = CC.VAgg [CC.VScalar Z.one] in
+            (match CC.elab true false ot prior (CC.IBrace []) with
+             | Some res ->
+               (match CC.get_at ot res [0] with
+                | Some (CC.VScalar v) when Z.equal v Z.zero ->
+                  setOneInit preinit so'.curOff NoInitPre
+                | _ -> preinit)
+             | None -> preinit)
+        in
         doInit local_env asconst preinit so' acc initl
     in
     if initl' <> [] then

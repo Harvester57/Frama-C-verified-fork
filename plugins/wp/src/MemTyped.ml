@@ -117,26 +117,29 @@ module Chunk =
 struct
   type t = chunk
   let self = "typed"
-  let int_rank = function
-    | CBool -> 0
-    | UInt8 -> 1
-    | SInt8 -> 2
-    | UInt16 -> 3
-    | SInt16 -> 4
-    | UInt32 -> 5
-    | SInt32 -> 6
-    | UInt64 -> 7
-    | SInt64 -> 8
-    | UInt128 -> 9
-    | SInt128 -> 10
+  (* Verified drop-in (WpQed_core, issue #170): map every chunk bijectively
+     through Wp_qed_core_rocq.api_chunk_rank so UInt128/SInt128 never collide
+     with M_f32/M_f64. *)
+  let to_rocq_chunk = function
+    | M_int CBool -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_Bool
+    | M_int UInt8 -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_U8
+    | M_int SInt8 -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_S8
+    | M_int UInt16 -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_U16
+    | M_int SInt16 -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_S16
+    | M_int UInt32 -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_U32
+    | M_int SInt32 -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_S32
+    | M_int UInt64 -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_U64
+    | M_int SInt64 -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_S64
+    | M_int UInt128 -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_U128
+    | M_int SInt128 -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_S128
+    | M_f32 -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_F32
+    | M_f64 -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_F64
+    | M_pointer -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_Ptr
+    | T_alloc -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_Alloc
+    | T_init -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_Init
 
-  let rank = function
-    | M_int i -> int_rank i
-    | M_f32 -> 9
-    | M_f64 -> 10
-    | M_pointer -> 11
-    | T_alloc -> 12
-    | T_init -> 13
+  let rank c =
+    Z.to_int (Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_chunk_rank (to_rocq_chunk c))
   let hash = rank
   let basename_of_chunk = function
     | M_int i when Ctypes.is_char i -> "Mchar"
@@ -202,6 +205,7 @@ and all_value_chunks () =
     addi SInt16 ; addi UInt16 ;
     addi SInt32 ; addi UInt32 ;
     addi SInt64 ; addi UInt64 ;
+    addi SInt128 ; addi UInt128 ;
   end ; !pool
 
 let init_footprint _ _ = State.singleton T_init
@@ -888,18 +892,121 @@ struct
     | Mismatch | Srem _ -> false
     | Drem dst -> repeated ~dst ~src
 
-  let fits ~dst ~src =
+  let ptee_chunk_of_typ t =
+    match Ast_types.C.unroll_node t with
+    | TVoid -> None
+    | TInt ik | TEnum { ekind = ik } -> Some (Chunk.to_rocq_chunk (M_int (Ctypes.c_int ik)))
+    | TFloat fk -> Some (Chunk.to_rocq_chunk (m_float (Ctypes.c_float fk)))
+    | TPtr _ | TArray _ -> Some Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.CM_Ptr
+    | _ -> None
+
+  let typed_fields_of_obj obj =
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    let ptr_sz = Z.of_int (try max 1 (Ctypes.i_bits (Ctypes.c_ptr ()) / 8) with _ -> 8) in
+    let rec collect base_off = function
+      | C_int i ->
+        let sz = Z.of_int (max 1 (Ctypes.i_bits i / 8)) in
+        Some (sz, [ { W.tf_layout = { W.fl_byte_off = base_off; W.fl_size = sz;
+                                      W.fl_chunk = Chunk.to_rocq_chunk (M_int i) };
+                      W.tf_ptee = None } ])
+      | C_float fk ->
+        let sz = Z.of_int (match fk with Float32 -> 4 | Float64 -> 8) in
+        Some (sz, [ { W.tf_layout = { W.fl_byte_off = base_off; W.fl_size = sz;
+                                      W.fl_chunk = Chunk.to_rocq_chunk (m_float fk) };
+                      W.tf_ptee = None } ])
+      | C_pointer t ->
+        Some (ptr_sz, [ { W.tf_layout = { W.fl_byte_off = base_off; W.fl_size = ptr_sz;
+                                          W.fl_chunk = W.CM_Ptr };
+                          W.tf_ptee = ptee_chunk_of_typ t } ])
+      | C_comp ({ cstruct = true; cfields = Some fields } as c) ->
+        begin try
+          let ctyp = Cil_const.mk_tcomp c in
+          let total_sz = Z.of_int (Cil.bytesSizeOf ctyp) in
+          let rec loop acc = function
+            | [] -> Some (total_sz, List.rev acc)
+            | f :: rest ->
+              if f.fbitfield <> None then None
+              else
+                let bits_off, _ = Cil.bitsOffset ctyp (Field (f, NoOffset)) in
+                if bits_off mod 8 <> 0 then None
+                else
+                  let f_off = Z.add base_off (Z.of_int (bits_off / 8)) in
+                  match collect f_off (Ctypes.object_of f.ftype) with
+                  | None -> None
+                  | Some (_, fs) -> loop (List.rev_append fs acc) rest
+          in
+          loop [] fields
+        with Cil.SizeOfError _ | Invalid_argument _ -> None
+        end
+      | C_array { arr_flat = Some a } when a.arr_cell_nbr > 0L && a.arr_cell_nbr <= 64L ->
+        let n = Int64.to_int a.arr_cell_nbr in
+        let elt = Ctypes.object_of a.arr_cell in
+        begin match collect base_off elt with
+        | None -> None
+        | Some (esize, _) ->
+          let rec loop i acc =
+            if i >= n then Some (Z.mul esize (Z.of_int n), List.rev acc)
+            else
+              let off = Z.add base_off (Z.mul esize (Z.of_int i)) in
+              match collect off elt with
+              | None -> None
+              | Some (_, fs) -> loop (i + 1) (List.rev_append fs acc)
+          in
+          loop 0 []
+        end
+      | _ -> None
+    in
+    collect Z.zero obj
+
+  let rec take_n n xs =
+    if n <= 0 then []
+    else match xs with [] -> [] | x :: tl -> x :: take_n (n - 1) tl
+
+  let rec fits ~dst ~src =
+    (* Verified drop-in (WpQed_core, issue #177): enforce byte offsets, tail
+       padding, and pointer-to-pointer pointee compatibility via
+       Wp_qed_core_rocq.api_layout_fits_typed. *)
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
     match dst , src with
     | C_int i1 , C_int i2 -> i1 = i2
     | C_float f1 , C_float f2 -> f1 = f2
     | C_comp c , C_comp d when Compinfo.equal c d -> true
-    | C_pointer _ , C_pointer _ -> true
+    | C_pointer t1 , C_pointer t2 ->
+      let check_ptee =
+        match typed_fields_of_obj dst, typed_fields_of_obj src with
+        | Some (dsz, dfs), Some (ssz, sfs) ->
+          W.api_layout_fits_typed dsz ssz dfs sfs
+        | _ -> false
+      in
+      if not check_ptee then false
+      else begin
+        match Ast_types.C.unroll_node t1, Ast_types.C.unroll_node t2 with
+        | TPtr _, TPtr _ -> fits ~dst:(Ctypes.object_of t1) ~src:(Ctypes.object_of t2)
+        | TComp _, TComp _ -> fits ~dst:(Ctypes.object_of t1) ~src:(Ctypes.object_of t2)
+        | _ -> true
+      end
     | _ ->
-      let src = layout src in
-      match compare ~dst:(layout dst) ~src with
-      | Equal | Srem _ -> true
-      | Mismatch -> false
-      | Drem dst -> repeated ~dst ~src
+      let src_l = layout src in
+      let raw_ok =
+        match compare ~dst:(layout dst) ~src:src_l with
+        | Equal | Srem _ -> true
+        | Mismatch -> false
+        | Drem dst_l -> repeated ~dst:dst_l ~src:src_l
+      in
+      if not raw_ok then false
+      else begin
+        match typed_fields_of_obj dst, typed_fields_of_obj src with
+        | Some (dsz, dfs), Some (ssz, sfs) ->
+          let ld = List.length dfs and ls = List.length sfs in
+          if ld = ls then W.api_layout_fits_typed dsz ssz dfs sfs
+          else if ld < ls then
+            Z.leq dsz ssz && W.api_layout_fits_typed dsz dsz dfs (take_n ld sfs)
+          else if ls > 0 && Z.gt ssz Z.zero && Z.equal (Z.rem dsz ssz) Z.zero then
+            W.api_layout_fits_typed ssz ssz (take_n ls dfs) sfs
+          else
+            W.api_layout_fits_typed dsz ssz dfs sfs
+        | _ -> raw_ok
+      end
 
   let rec pretty fmt = function
     | C_pointer ty -> Format.fprintf fmt "%a*" pretty (Ctypes.object_of ty)
@@ -931,10 +1038,32 @@ let cast s l =
         if Layout.fits ~dst:s.post ~src:s.pre then l else
           Warning.error ~source:"Typed Model" "%a" pp_mismatch s
       | Unsafe ->
-        if not (Layout.fits ~dst:s.post ~src:s.pre) then
-          Warning.emit ~severe:false ~source:"Typed Model"
-            ~fallback:"Keep pointer value"
-            "%a" pp_mismatch s ; l
+        (* Verified drop-in (WpQed_core, issue #178): reject cross-chunk casts
+           under Typed+cast when Wp_qed_core_rocq.api_typed_cast_sound returns
+           false, preventing unsound split-heap type punning. *)
+        let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+        let chunk_sound =
+          match s.pre, s.post with
+          | C_int i1, C_int i2 ->
+            W.api_typed_cast_sound
+              (Chunk.to_rocq_chunk (M_int i1))
+              (Chunk.to_rocq_chunk (M_int i2))
+          | C_float f1, C_float f2 ->
+            W.api_typed_cast_sound
+              (Chunk.to_rocq_chunk (m_float f1))
+              (Chunk.to_rocq_chunk (m_float f2))
+          | C_int i1, C_float f2 ->
+            W.api_typed_cast_sound
+              (Chunk.to_rocq_chunk (M_int i1))
+              (Chunk.to_rocq_chunk (m_float f2))
+          | C_float f1, C_int i2 ->
+            W.api_typed_cast_sound
+              (Chunk.to_rocq_chunk (m_float f1))
+              (Chunk.to_rocq_chunk (M_int i2))
+          | _ -> Layout.fits ~dst:s.post ~src:s.pre
+        in
+        if chunk_sound && Layout.fits ~dst:s.post ~src:s.pre then l
+        else Warning.error ~source:"Typed Model" "%a" pp_mismatch s
     end
 
 let loc_of_int _ v = MemAddr.addr_of_int v
@@ -1081,7 +1210,31 @@ let segment phi = function
       "Invalid infinite range @[<hov 2>%a+@,(%a@,..%a)@]"
       F.pp_term l Vset.pp_bound a Vset.pp_bound b
 
-let valid sigma acs = segment (s_valid sigma acs)
+let valid sigma acs = function
+  | Rrange(l,obj,Some a,Some b) when acs = OBJ ->
+    (* Verified drop-in (WpQed_core, issue #175): do not drop range length n
+       for \object_pointer(l + (a..b)); check empty ranges via
+       Wp_qed_core_rocq.api_valid_obj and require both endpoints to be valid
+       object pointers. *)
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    let alloc = State.value sigma T_alloc in
+    let n_opt =
+      match F.repr a, F.repr b, F.repr (length_of_object obj) with
+      | Qed.Logic.Kint za, Qed.Logic.Kint zb, Qed.Logic.Kint zs ->
+        Some (Z.mul zs (Z.succ (Z.sub zb za)))
+      | _ -> None
+    in
+    begin match n_opt with
+    | Some zn when Z.leq zn Z.zero ->
+      if W.api_valid_obj Z.zero { W.a_base = Z.one; W.a_offset = Z.zero } zn
+      then F.p_true else F.p_false
+    | _ ->
+      F.p_imply (F.p_leq a b)
+        (F.p_and
+           (MemAddr.valid_obj alloc (shift l obj a))
+           (MemAddr.valid_obj alloc (shift l obj b)))
+    end
+  | seg -> segment (s_valid sigma acs) seg
 let invalid sigma = segment (s_invalid sigma)
 let dangling sigma = function
   | Rloc(_, l) | Rrange (l, _, _, _) ->

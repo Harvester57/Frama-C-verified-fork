@@ -1,0 +1,1 @@
+/*@ lemma c_q1: \forall real a, u; 0.0 < u && a <= 1.0 ==> a / u <= 1.0; */

@@ -60,20 +60,54 @@ class havoc =
 let separated ?at property =
   match F.e_expr property with
   | L.Fun( f , [p;n;q;m] ) when f == !@MemAddr.p_separated ->
+    (* Verified drop-in (WpVc_core, issue #234): derive separated case split
+       from Wp_vc_core_rocq.api_tac_separated so empty ranges (n <= 0, m <= 0)
+       are included and OverLap is guarded by ~(empty_p \/ empty_q \/ L \/ R). *)
+    let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
     let base_p = MemAddr.base p in
     let ofs_p = MemAddr.offset p in
     let base_q = MemAddr.base q in
     let ofs_q = MemAddr.offset q in
+    let lterm_of idx t =
+      match F.repr t with
+      | L.Kint z -> WV.LCst z
+      | _ -> WV.LVar idx
+    in
+    let rp = lterm_of 0 ofs_p and rn = lterm_of 1 n
+    and rq = lterm_of 2 ofs_q and rm = lterm_of 3 m in
     let eq_base = F.p_equal base_p base_q in
+    let empty_p = F.p_leq n F.e_zero in
+    let empty_q = F.p_leq m F.e_zero in
     let on_left = F.p_leq (F.e_add ofs_p n) ofs_q in
     let on_right = F.p_leq (F.e_add ofs_q m) ofs_p in
-    let overlap = F.p_not (F.p_and on_left on_right) in
     let pattern = F.e_prop property in
+    let sep_seq : WV.sequent =
+      { WV.hyps = WV.SNil; WV.goal = WV.FNot (WV.FSep (rp, rn, rq, rm)) }
+    in
+    let has_empty_cases =
+      match WV.api_tac_separated sep_seq with
+      | Some [ { WV.hyps = WV.SCons (WV.Have (WV.FOr (WV.FCmp (WV.RLe, _, _), WV.FOr (WV.FCmp (WV.RLe, _, _), _))), _); _ } ] ->
+        true
+      | _ -> false
+    in
     let cases =
-      [ "WrongBase" , F.p_neq base_p base_q , pattern , F.e_true ;
-        "OnLeft" , F.p_and eq_base on_left , pattern , F.e_true ;
-        "OnRight" , F.p_and eq_base on_right , pattern , F.e_true ;
-        "OverLap" , F.p_and eq_base overlap , pattern , F.e_false ]
+      if has_empty_cases then
+        let overlap =
+          F.p_conj [ F.p_lt F.e_zero n ; F.p_lt F.e_zero m ;
+                     F.p_not on_left ; F.p_not on_right ]
+        in
+        [ "WrongBase" , F.p_neq base_p base_q , pattern , F.e_true ;
+          "EmptyLeft" , F.p_and eq_base empty_p , pattern , F.e_true ;
+          "EmptyRight" , F.p_and eq_base empty_q , pattern , F.e_true ;
+          "OnLeft" , F.p_and eq_base on_left , pattern , F.e_true ;
+          "OnRight" , F.p_and eq_base on_right , pattern , F.e_true ;
+          "OverLap" , F.p_and eq_base overlap , pattern , F.e_false ]
+      else
+        let overlap = F.p_not (F.p_or on_left on_right) in
+        [ "WrongBase" , F.p_neq base_p base_q , pattern , F.e_true ;
+          "OnLeft" , F.p_and eq_base on_left , pattern , F.e_true ;
+          "OnRight" , F.p_and eq_base on_right , pattern , F.e_true ;
+          "OverLap" , F.p_and eq_base overlap , pattern , F.e_false ]
     in
     Applicable (Tactical.rewrite ?at cases)
   | _ -> Not_applicable

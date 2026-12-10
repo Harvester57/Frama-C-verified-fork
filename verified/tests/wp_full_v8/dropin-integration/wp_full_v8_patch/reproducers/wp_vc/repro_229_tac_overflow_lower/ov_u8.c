@@ -1,0 +1,1 @@
+/*@ lemma ov_u8: \forall integer x; -10 <= x < 0 ==> (unsigned char)x == x; */

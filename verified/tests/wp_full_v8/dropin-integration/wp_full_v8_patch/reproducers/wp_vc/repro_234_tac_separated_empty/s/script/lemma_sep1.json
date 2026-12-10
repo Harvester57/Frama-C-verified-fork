@@ -1,0 +1,5 @@
+[ { "header": "Separated", "tactic": "Wp.separated", "params": {},
+    "select": { "select": "inside-goal", "occur": 0,
+                "target": "(separated (shift_sint8 q_0 7) (1+k_0) (shift_sint8 q_0 0) 10)",
+                "pattern": "separatedshift_sint8+shift_sint8" },
+    "children": {} } ]

@@ -2960,6 +2960,83 @@ struct
         | Bsub when is_C_array_or_ptr t1 && is_C_array_or_ptr t2 ->
           let t1 = mk_logic_pointer_or_StartOf t1 in
           let t2 = mk_logic_pointer_or_StartOf t2 in
+          (* #242: reject pointer subtraction on incompatible pointee types via
+             Acsl_typing_core_rocq.type_ptr_sub instead of silently casting. *)
+          let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+          let ik_to_at_ctype = function
+            | IBool -> AT.CInt AT.IBool | IChar -> AT.CInt AT.IChar
+            | ISChar -> AT.CInt AT.ISChar | IUChar -> AT.CInt AT.IUChar
+            | IShort -> AT.CInt AT.IShort | IUShort -> AT.CInt AT.IUShort
+            | IInt -> AT.CInt AT.IInt | IUInt -> AT.CInt AT.IUInt
+            | ILong -> AT.CInt AT.ILong | IULong -> AT.CInt AT.IULong
+            | ILongLong -> AT.CInt AT.ILongLong
+            | IULongLong -> AT.CInt AT.IULongLong
+            | IInt128 -> AT.CBitField (AT.ILongLong, Z.of_int 128)
+            | IUInt128 -> AT.CBitField (AT.IULongLong, Z.of_int 128)
+          in
+          let ek_to_at_ctype = function
+            | IBool -> AT.CEnum AT.IBool | IChar -> AT.CEnum AT.IChar
+            | ISChar -> AT.CEnum AT.ISChar | IUChar -> AT.CEnum AT.IUChar
+            | IShort -> AT.CEnum AT.IShort | IUShort -> AT.CEnum AT.IUShort
+            | IInt -> AT.CEnum AT.IInt | IUInt -> AT.CEnum AT.IUInt
+            | ILong -> AT.CEnum AT.ILong | IULong -> AT.CEnum AT.IULong
+            | ILongLong -> AT.CEnum AT.ILongLong
+            | IULongLong -> AT.CEnum AT.IULongLong
+            | IInt128 -> AT.CBitField (AT.ILongLong, Z.of_int 129)
+            | IUInt128 -> AT.CBitField (AT.IULongLong, Z.of_int 129)
+          in
+          let rec ctype_to_at (t: Cil_types.typ) : AT.ctype =
+            let t = Ast_types.C.unroll t in
+            match t.tnode with
+            | TVoid -> AT.CVoid
+            | TInt ik -> ik_to_at_ctype ik
+            | TEnum ei -> ek_to_at_ctype ei.ekind
+            | TFloat FFloat -> AT.CFloat AT.FFloat
+            | TFloat FDouble -> AT.CFloat AT.FDouble
+            | TFloat FLongDouble -> AT.CFloat AT.FLongDouble
+            | TFloat FFloat32 -> AT.CBitField (AT.IInt, Z.of_int (-2))
+            | TFloat FFloat64 -> AT.CBitField (AT.IInt, Z.of_int (-3))
+            | TPtr pt -> AT.CPtr (ctype_to_at pt)
+            | TArray (elt, len_opt) ->
+              let len_z =
+                match len_opt with
+                | None -> None
+                | Some e -> Cil.constFoldToInt e
+              in
+              AT.CArray (ctype_to_at elt, len_z)
+            | TFun (rt, args_opt, _) ->
+              let args =
+                match args_opt with
+                | None -> []
+                | Some al -> List.map (fun (_, aty, _) -> ctype_to_at aty) al
+              in
+              AT.CFun (ctype_to_at rt, args)
+            | TComp ci -> AT.CBitField (AT.IInt, Z.of_int ci.ckey)
+            | TBuiltin_va_list -> AT.CBitField (AT.IUInt, Z.minus_one)
+            | TNamed _ -> assert false
+          in
+          let unwrap_c_type lt =
+            let lt = Ast_types.Acsl.unroll_ltdef lt in
+            let lt =
+              if Ast_types.Acsl.is_plain_set lt then Ast_types.Acsl.set_element lt
+              else lt
+            in
+            match Ast_types.Acsl.unroll_ltdef lt with
+            | Ctype ct -> Some ct
+            | _ -> None
+          in
+          let ptr_sub_ok =
+            match unwrap_c_type t1.term_type, unwrap_c_type t2.term_type with
+            | Some ct1, Some ct2 ->
+              Option.is_some (AT.type_ptr_sub (ctype_to_at ct1) (ctype_to_at ct2))
+            | _ -> false
+          in
+          if not ptr_sub_ok then
+            ctxt.error loc
+              "invalid operands to binary %a; unexpected %a and %a"
+              Cil_printer.pp_binop MinusPP
+              Cil_printer.pp_logic_type ty1
+              Cil_printer.pp_logic_type ty2;
           TBinOp (MinusPP, t1, mk_cast t2 ty1), Linteger
         | _ ->
           ctxt.error loc
@@ -4329,7 +4406,7 @@ struct
       List.fold_left aux_list unchanged args
     | Tif(cond,t1,t2) ->
       let (pos_use,neg_use) =
-        find_occurrences_pred v ~polarity ~pos_use ~neg_use cond
+        find_occurrences_pred v ~polarity:`Both ~pos_use ~neg_use cond
       in
       let (pos_use, neg_use) =
         find_occurrences_term v ~polarity ~pos_use ~neg_use t1
@@ -4382,11 +4459,16 @@ struct
         find_occurrences_term v ~polarity ~pos_use ~neg_use t1
       in
       find_occurrences_term v ~polarity ~pos_use ~neg_use t2
-    | Pand(p1,p2) | Por (p1,p2) | Pxor(p1,p2) ->
+    | Pand(p1,p2) | Por (p1,p2) ->
       let (pos_use, neg_use) =
         find_occurrences_pred v ~polarity ~pos_use ~neg_use p1
       in
       find_occurrences_pred v ~polarity ~pos_use ~neg_use p2
+    | Pxor(p1,p2) ->
+      let (pos_use, neg_use) =
+        find_occurrences_pred v ~polarity:`Both ~pos_use ~neg_use p1
+      in
+      find_occurrences_pred v ~polarity:`Both ~pos_use ~neg_use p2
     | Pimplies(p1,p2) ->
       let hyp_polarity = invert_polarity polarity in
       let (pos_use, neg_use) =
@@ -4404,7 +4486,7 @@ struct
       find_occurrences_pred v ~polarity ~pos_use ~neg_use p
     | Pif (c,p1,p2) ->
       let (pos_use, neg_use) =
-        find_occurrences_pred v ~polarity ~pos_use ~neg_use c
+        find_occurrences_pred v ~polarity:`Both ~pos_use ~neg_use c
       in
       let (pos_use, neg_use) =
         find_occurrences_pred v ~polarity ~pos_use ~neg_use p1
@@ -4462,6 +4544,114 @@ struct
     | LBpred p ->
       find_occurrences_pred def.l_var_info ~polarity ~pos_use ~neg_use p
 
+  (* #241: translate live inductive predicates/terms into Acsl_typing_core_rocq
+     and enforce strict positivity via Acsl_typing_core_rocq.check_hyp/check_concl. *)
+  let to_at_pol = function
+    | `Pos -> Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq.Pos
+    | `Neg -> Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq.Neg
+    | `Both -> Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq.Both
+
+  let rec hyp_of_var ~pos_use ~neg_use v =
+    let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+    let in_pos = Cil_datatype.Logic_var.Set.mem v pos_use in
+    let in_neg = Cil_datatype.Logic_var.Set.mem v neg_use in
+    match in_pos, in_neg with
+    | true, true -> AT.HAnd (AT.HP (AT.AX Z.zero), AT.HNot (AT.HP (AT.AX Z.zero)))
+    | true, false -> AT.HP (AT.AX Z.zero)
+    | false, true -> AT.HNot (AT.HP (AT.AX Z.zero))
+    | false, false -> AT.HTrue
+  and hyp_of_list hs =
+    let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+    List.fold_left (fun acc h ->
+        match acc, h with
+        | AT.HTrue, x -> x
+        | x, AT.HTrue -> x
+        | x, y -> AT.HAnd (x, y))
+      AT.HTrue hs
+  and hyp_of_term ~pos_use ~neg_use t =
+    let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+    match t.term_node with
+    | TConst _ | TSizeOf _ | TSizeOfE _ | TAlignOf _ | TAlignOfE _
+    | Tnull | Ttypeof _ | Ttype _ | Tempty_set -> AT.HTrue
+    | TLval tlv | TAddrOf tlv | TStartOf tlv -> hyp_of_lval ~pos_use ~neg_use tlv
+    | TUnOp (Neg, t1) -> AT.HNot (hyp_of_term ~pos_use ~neg_use t1)
+    | TUnOp (_, t1) | TCast (_, _, t1) | Tlambda (_, t1)
+    | Tat (t1, _) | Tbase_addr (_, t1) | Toffset (_, t1) | Tblock_length (_, t1) ->
+      hyp_of_term ~pos_use ~neg_use t1
+    | TBinOp (_, t1, t2) ->
+      hyp_of_list [hyp_of_term ~pos_use ~neg_use t1; hyp_of_term ~pos_use ~neg_use t2]
+    | Tapp (f, _, args) ->
+      hyp_of_list (hyp_of_var ~pos_use ~neg_use f.l_var_info
+                   :: List.map (hyp_of_term ~pos_use ~neg_use) args)
+    | TDataCons (_, args) | Tunion args | Tinter args ->
+      hyp_of_list (List.map (hyp_of_term ~pos_use ~neg_use) args)
+    | Tif (c, t1, t2) ->
+      AT.HIf (hyp_of_pred ~pos_use ~neg_use c,
+              hyp_of_term ~pos_use ~neg_use t1,
+              hyp_of_term ~pos_use ~neg_use t2)
+    | TUpdate (t1, o, t2) ->
+      hyp_of_list [hyp_of_term ~pos_use ~neg_use t1;
+                   hyp_of_offset ~pos_use ~neg_use o;
+                   hyp_of_term ~pos_use ~neg_use t2]
+    | Tcomprehension (t1, _, op) ->
+      let h1 = hyp_of_term ~pos_use ~neg_use t1 in
+      (match op with None -> h1 | Some p -> hyp_of_list [h1; hyp_of_pred ~pos_use ~neg_use p])
+    | Trange (ot1, ot2) ->
+      let f = Option.fold ~none:AT.HTrue ~some:(hyp_of_term ~pos_use ~neg_use) in
+      hyp_of_list [f ot1; f ot2]
+    | Tlet (li, t') ->
+      let pos_use, neg_use = find_occurrences t.term_loc ~pos_use ~neg_use li in
+      hyp_of_term ~pos_use ~neg_use t'
+  and hyp_of_lval ~pos_use ~neg_use (host, off) =
+    let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+    let h1 = match host with
+      | TVar v -> hyp_of_var ~pos_use ~neg_use v
+      | TResult _ -> AT.HTrue
+      | TMem t -> hyp_of_term ~pos_use ~neg_use t
+    in
+    hyp_of_list [h1; hyp_of_offset ~pos_use ~neg_use off]
+  and hyp_of_offset ~pos_use ~neg_use = function
+    | TNoOffset -> Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq.HTrue
+    | TField (_, o) | TModel (_, o) -> hyp_of_offset ~pos_use ~neg_use o
+    | TIndex (i, o) ->
+      hyp_of_list [hyp_of_term ~pos_use ~neg_use i; hyp_of_offset ~pos_use ~neg_use o]
+  and hyp_of_pred ~pos_use ~neg_use p =
+    let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+    match p.pred_content with
+    | Pfalse -> AT.HFalse
+    | Ptrue -> AT.HTrue
+    | Papp (li, _, args) ->
+      hyp_of_list (hyp_of_var ~pos_use ~neg_use li.l_var_info
+                   :: List.map (hyp_of_term ~pos_use ~neg_use) args)
+    | Pseparated l -> hyp_of_list (List.map (hyp_of_term ~pos_use ~neg_use) l)
+    | Prel (_, t1, t2) | Pfresh (_, _, t1, t2) | Paligned (t1, t2)
+    | Ppointer_comparable (_, t1, t2) ->
+      hyp_of_list [hyp_of_term ~pos_use ~neg_use t1; hyp_of_term ~pos_use ~neg_use t2]
+    | Pand (p1, p2) ->
+      AT.HAnd (hyp_of_pred ~pos_use ~neg_use p1, hyp_of_pred ~pos_use ~neg_use p2)
+    | Por (p1, p2) ->
+      AT.HOr (hyp_of_pred ~pos_use ~neg_use p1, hyp_of_pred ~pos_use ~neg_use p2)
+    | Pxor (p1, p2) ->
+      AT.HXor (hyp_of_pred ~pos_use ~neg_use p1, hyp_of_pred ~pos_use ~neg_use p2)
+    | Pimplies (p1, p2) ->
+      AT.HImp (hyp_of_pred ~pos_use ~neg_use p1, hyp_of_pred ~pos_use ~neg_use p2)
+    | Piff (p1, p2) ->
+      AT.HIff (hyp_of_pred ~pos_use ~neg_use p1, hyp_of_pred ~pos_use ~neg_use p2)
+    | Pnot p1 -> AT.HNot (hyp_of_pred ~pos_use ~neg_use p1)
+    | Pif (c, p1, p2) ->
+      AT.HIf (hyp_of_pred ~pos_use ~neg_use c,
+              hyp_of_pred ~pos_use ~neg_use p1,
+              hyp_of_pred ~pos_use ~neg_use p2)
+    | Plet (li, p') ->
+      let pos_use, neg_use = find_occurrences p.pred_loc ~pos_use ~neg_use li in
+      hyp_of_pred ~pos_use ~neg_use p'
+    | Pforall (_, p1) | Pexists (_, p1) | Pat (p1, _) ->
+      hyp_of_pred ~pos_use ~neg_use p1
+    | Pobject_pointer (_, t) | Pvalid_read (_, t) | Pvalid (_, t)
+    | Pvalid_function t | Pinitialized (_, t) | Pdangling (_, t)
+    | Pallocable (_, t) | Pfreeable (_, t) ->
+      hyp_of_term ~pos_use ~neg_use t
+
   let rec check_horn_clause_term ~polarity ~pos_use ~neg_use t =
     match t.term_node with
     | TConst _ -> ()
@@ -4486,7 +4676,13 @@ struct
     | TDataCons(_,args) ->
       List.iter (check_horn_clause_term ~polarity ~pos_use ~neg_use) args
     | Tif(c,t1,t2) ->
-      check_horn_clause_pred ~polarity ~pos_use ~neg_use c;
+      let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+      if not (AT.check_hyp (to_at_pol polarity)
+                (AT.HIf (hyp_of_pred ~pos_use ~neg_use c, AT.HTrue, AT.HTrue))) then begin
+        check_horn_clause_pred ~polarity:`Both ~pos_use ~neg_use c;
+        C.error c.pred_loc
+          "ill-formed inductive definition: non-positive occurrence in ternary condition"
+      end;
       check_horn_clause_term ~polarity ~pos_use ~neg_use t1;
       check_horn_clause_term ~polarity ~pos_use ~neg_use t2
     | Tat(t,_)
@@ -4530,8 +4726,15 @@ struct
       check_horn_clause_pred ~polarity ~pos_use ~neg_use p1;
       check_horn_clause_pred ~polarity ~pos_use ~neg_use p2
     | Pxor(p1,p2) ->
-      check_horn_clause_pred ~polarity ~pos_use ~neg_use p1;
-      check_horn_clause_pred ~polarity ~pos_use ~neg_use p2
+      let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+      let h = AT.HXor (hyp_of_pred ~pos_use ~neg_use p1,
+                       hyp_of_pred ~pos_use ~neg_use p2) in
+      if not (AT.check_hyp (to_at_pol polarity) h) then begin
+        check_horn_clause_pred ~polarity:`Both ~pos_use ~neg_use p1;
+        check_horn_clause_pred ~polarity:`Both ~pos_use ~neg_use p2;
+        C.error p.pred_loc
+          "ill-formed inductive definition: non-positive occurrence in xor"
+      end
     | Pimplies(p1,p2) ->
       let hyp_polarity = invert_polarity polarity in
       check_horn_clause_pred ~polarity:hyp_polarity ~pos_use ~neg_use p1;
@@ -4544,7 +4747,13 @@ struct
       let polarity = invert_polarity polarity in
       check_horn_clause_pred ~polarity ~pos_use ~neg_use p
     | Pif (c,p1,p2) ->
-      check_horn_clause_pred ~polarity ~pos_use ~neg_use c;
+      let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+      let h = AT.HIf (hyp_of_pred ~pos_use ~neg_use c, AT.HTrue, AT.HTrue) in
+      if not (AT.check_hyp (to_at_pol polarity) h) then begin
+        check_horn_clause_pred ~polarity:`Both ~pos_use ~neg_use c;
+        C.error c.pred_loc
+          "ill-formed inductive definition: non-positive occurrence in if condition"
+      end;
       check_horn_clause_pred ~polarity ~pos_use ~neg_use p1;
       check_horn_clause_pred ~polarity ~pos_use ~neg_use p2
     | Plet (li,p') ->
@@ -4605,7 +4814,18 @@ struct
       check_horn_clause_pred ~polarity:`Pos ~pos_use ~neg_use p1;
       check_horn_clause_main ~pos_use ~neg_use p2
     | Pif(c,p1,p2) ->
-      check_horn_clause_main ~pos_use ~neg_use c;
+      let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+      let concl_check =
+        AT.check_concl
+          (AT.CIf (hyp_of_pred ~pos_use ~neg_use c,
+                   AT.CP (AT.AX Z.zero),
+                   AT.CP (AT.AX Z.zero)))
+      in
+      if not concl_check then begin
+        check_horn_clause_pred ~polarity:`Both ~pos_use ~neg_use c;
+        C.error c.pred_loc
+          "ill-formed inductive definition: non-positive occurrence in conclusion if condition"
+      end;
       check_horn_clause_main ~pos_use ~neg_use p1;
       check_horn_clause_main ~pos_use ~neg_use p2
     | Plet(li, p) ->

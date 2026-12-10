@@ -784,6 +784,17 @@ struct
       in
       Some (value @ init)
 
+  (* Verified drop-in (WpQed_core, issues #177 & #178): an incompatible pointer
+     cast rejected by MemTyped breaks the Typed split-heap separation invariant,
+     so assign/init must havoc memory rather than silently dropping the warning
+     on disjoint chunks. *)
+  let has_incompat_cast_warn warn =
+    Warning.Set.exists
+      (fun w ->
+         w.Warning.source = "Typed Model" &&
+         String.starts_with ~prefix:"Cast with incompatible" w.Warning.reason)
+      warn
+
   let assign wenv stmt lv expr wp = in_wenv wenv wp
       begin fun env wp ->
         let outcome = Warning.catch
@@ -812,19 +823,25 @@ struct
           | Warning.Result(r_warn,Some stored) ->
             (* R-Value and effects has been translated *)
             let warn = Warning.Set.union l_warn r_warn in
-            let ft = Domain.fold_sorted
-                (fun chunk ft -> Sigma.get seq.post chunk :: ft) dom []
-            in
-            let update vc =
-              if List.exists (occurs_vc vc) ft
-              then
-                let eqs = List.map Cvalues.equation stored in
-                assume_vc ~stmt ~warn eqs vc
-              else vc in
-            let vcs = gmap update wp.vcs in
-            let vcs =
-              check_assigns (Some stmt) FromCode assigned wp.effects vcs in
-            { sigma = Some seq.pre ; vcs=vcs ; effects = wp.effects }
+            if has_incompat_cast_warn warn then
+              let sigma = Sigma.havoc_any ~call:false (L.current env) in
+              let vcs = add_warnings warn (do_assigns_everything ~stmt ~warn wp.effects wp.vcs) in
+              { sigma = Some sigma ; vcs=vcs ; effects = wp.effects }
+            else begin
+              let ft = Domain.fold_sorted
+                  (fun chunk ft -> Sigma.get seq.post chunk :: ft) dom []
+              in
+              let update vc =
+                if List.exists (occurs_vc vc) ft
+                then
+                  let eqs = List.map Cvalues.equation stored in
+                  assume_vc ~stmt ~warn eqs vc
+                else vc in
+              let vcs = gmap update wp.vcs in
+              let vcs =
+                check_assigns (Some stmt) FromCode assigned wp.effects vcs in
+              { sigma = Some seq.pre ; vcs=vcs ; effects = wp.effects }
+            end
       end
 
   (* -------------------------------------------------------------------------- *)
@@ -1015,11 +1032,22 @@ struct
       (fun env wp ->
          let assume = assume_vc ~descr:"Initializer" ~filter:true ~init:true in
          let sigma = L.current env in
-         let init_vc vc =
+         let inits = C.init ~sigma var opt_init in
+         let warn_all =
            List.fold_left
-             (fun vc (warn,(hv,hi)) -> assume ~warn [hi] (assume ~warn [hv] vc))
-             vc (C.init ~sigma var opt_init)
-         in { wp with vcs = gmap init_vc wp.vcs })
+             (fun acc (w, _) -> Warning.Set.union acc w)
+             Warning.Set.empty inits
+         in
+         if has_incompat_cast_warn warn_all then
+           let sigma' = Sigma.havoc_any ~call:false sigma in
+           let vcs = add_warnings warn_all (do_assigns_everything ~warn:warn_all wp.effects wp.vcs) in
+           { sigma = Some sigma' ; vcs ; effects = wp.effects }
+         else
+           let init_vc vc =
+             List.fold_left
+               (fun vc (warn,(hv,hi)) -> assume ~warn [hi] (assume ~warn [hv] vc))
+               vc inits
+           in { wp with vcs = gmap init_vc wp.vcs })
 
   (* -------------------------------------------------------------------------- *)
   (* --- WP RULE : tag                                                      --- *)

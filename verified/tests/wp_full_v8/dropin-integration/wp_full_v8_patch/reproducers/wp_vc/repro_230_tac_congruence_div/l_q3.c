@@ -1,0 +1,1 @@
+/*@ lemma c_q3: \forall real a, b, u, v; 0.0 < u && 0.0 < v && a <= b ==> a / u <= b / v; */

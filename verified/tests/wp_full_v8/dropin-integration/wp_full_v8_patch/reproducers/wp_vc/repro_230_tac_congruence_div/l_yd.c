@@ -1,0 +1,1 @@
+/*@ lemma c_yd: \forall integer b, y; 2*y - 2 <= b ==> y <= b / 2; */

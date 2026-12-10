@@ -1,0 +1,1 @@
+/*@ lemma c_q2: \forall real a, b, u; 0.0 < u && a <= b ==> a / u <= b; */

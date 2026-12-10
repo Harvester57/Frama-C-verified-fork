@@ -535,13 +535,29 @@ struct
         (fun l -> Loc l)
         (M.load sigma obj (mloc_of_path m x ofs))
 
+  (* Verified drop-in (WpQed_core, issue #174): CREF denotes the pointee *x,
+     which is NOT guaranteed initialized by formal pointer x; route through
+     Wp_qed_core_rocq.api_memvar_cref_init. *)
+  let is_always_init_mem m x =
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    match m with
+    | CREF -> W.api_memvar_cref_init false
+    | _ -> W.api_memvar_cref_init (Cvalues.always_initialized x)
+
   let load_init sigma obj = function
     | Ref _ ->
       e_true
-    | Val((CREF|CVAL),x,_) when Cvalues.always_initialized x ->
+    | Val((CREF|CVAL) as m,x,_) when is_always_init_mem m x ->
       Cvalues.initialized_obj obj
-    | Val((CREF|CVAL),x,ofs) ->
-      access_init (SINIT.value sigma x) ofs
+    | Val((CREF|CVAL) as m,x,ofs) ->
+      let sinit = access_init (SINIT.value sigma x) ofs in
+      if m = CREF then
+        let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+        match F.repr sinit with
+        | Qed.Logic.True -> F.e_bool (W.api_memvar_cref_init true)
+        | Qed.Logic.False -> F.e_bool (W.api_memvar_cref_init false)
+        | _ -> sinit
+      else sinit
     | Loc l ->
       M.load_init sigma obj l
     | Val((CTXT _|CARR _|HEAP) as m,x,ofs) ->
@@ -623,20 +639,44 @@ struct
       Warning.error ~source:"Reference Variable Model"
         "Uncomparable locations %a and %a" pretty a pretty b
 
-  let loc_compare lcmp icmp same a b =
+  let loc_compare ~ordered lcmp icmp same a b =
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    let distinct () =
+      if ordered then
+        (* Verified drop-in (WpQed_core, issue #173): distinct variables have
+           unknown order under < / <= (api_memvar_loc_lt false _ _ = CmpUnknown);
+           delegate to M.loc_lt / M.loc_leq instead of returning p_not same. *)
+        match W.api_memvar_loc_lt false Z.zero Z.zero with
+        | W.CmpTrue -> p_true
+        | W.CmpFalse -> p_false
+        | W.CmpUnknown -> lcmp (mloc_of_loc a) (mloc_of_loc b)
+      else p_not same
+    in
     match a , b with
     | Loc l1 , Loc l2 -> lcmp l1 l2
     | Ref x , Ref y ->
-      if Varinfo.equal x y then same else p_not same
+      if Varinfo.equal x y then same else distinct ()
     | Val(_,x,p) , Val(_,y,q) ->
-      if Varinfo.equal x y then icmp (offset p) (offset q) else p_not same
+      if Varinfo.equal x y then
+        let op = offset p and oq = offset q in
+        if ordered && icmp == F.p_lt then
+          match F.repr op, F.repr oq with
+          | Qed.Logic.Kint zp, Qed.Logic.Kint zq ->
+            begin match W.api_memvar_loc_lt true zp zq with
+            | W.CmpTrue -> p_true
+            | W.CmpFalse -> p_false
+            | W.CmpUnknown -> icmp op oq
+            end
+          | _ -> icmp op oq
+        else icmp op oq
+      else distinct ()
     | (Val _ | Loc _) , (Val _ | Loc _) -> lcmp (mloc_of_loc a) (mloc_of_loc b)
-    | Ref _ , (Val _ | Loc _) | (Val _ | Loc _) , Ref _ -> p_not same
+    | Ref _ , (Val _ | Loc _) | (Val _ | Loc _) , Ref _ -> distinct ()
 
-  let loc_eq = loc_compare M.loc_eq F.p_equal F.p_true
-  let loc_lt = loc_compare M.loc_lt F.p_lt F.p_false
-  let loc_leq = loc_compare M.loc_leq F.p_leq F.p_true
-  let loc_neq = loc_compare M.loc_neq F.p_neq F.p_false
+  let loc_eq = loc_compare ~ordered:false M.loc_eq F.p_equal F.p_true
+  let loc_lt = loc_compare ~ordered:true M.loc_lt F.p_lt F.p_false
+  let loc_leq = loc_compare ~ordered:true M.loc_leq F.p_leq F.p_true
+  let loc_neq = loc_compare ~ordered:false M.loc_neq F.p_neq F.p_false
 
   (* -------------------------------------------------------------------------- *)
   (* ---  Range & Offset Fits                                               --- *)
@@ -702,8 +742,27 @@ struct
       else
         match Ctypes.get_array (fst alloc) with
         | Some( e , Some n ) when Ctypes.equal e te ->
-          let cond = fitting cond k k n in
-          range_check fitting cond (e,n) ofs range
+          (* Verified drop-in (WpQed_core, issue #172): pass inner dimension
+             count 1 (not outer n) and validate concrete 2D ranges via
+             Wp_qed_core_rocq.api_memvar_range_check_2d. *)
+          let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+          let checked_2d =
+            if fitting == fits_inside && ofs = [] then
+              match Ctypes.get_array e, F.repr k, F.repr a, F.repr b with
+              | Some (e_in, Some m), Qed.Logic.Kint zk, Qed.Logic.Kint za, Qed.Logic.Kint zb
+                when Ctypes.equal e_in elt ->
+                Some (W.api_memvar_range_check_2d
+                        (Z.of_int n) (Z.of_int m) zk za zb)
+              | _ -> None
+            else None
+          in
+          begin match checked_2d with
+          | Some true -> cond
+          | Some false -> p_false :: cond
+          | None ->
+            let cond = fitting cond k k n in
+            range_check fitting cond (e,1) ofs range
+          end
         | Some( _ , None ) ->
           unsized_array ()
         | _ ->
@@ -743,10 +802,18 @@ struct
   (* varinfo *)
 
   let valid_base sigma acs mem x =
-    if x.vglob then
-      match acs with
-      | RW -> if Ast_types.C.has_qualifier "const" x.vtype then p_false else p_true
-      | RD | OBJ -> p_true
+    (* Verified drop-in (WpQed_core, issue #176): enforce const write
+       prohibition on local variables as well as globals via
+       Wp_qed_core_rocq.api_memvar_valid_base. *)
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    let obj_typ = match mem with
+      | CREF -> Ast_types.C.direct_pointed x.vtype
+      | _ -> x.vtype
+    in
+    let is_const = Ast_types.C.has_qualifier "const" obj_typ in
+    let for_write = (acs = RW) in
+    if not (W.api_memvar_valid_base is_const for_write true) then p_false
+    else if x.vglob then p_true
     else
       match mem with
       | CVAL | HEAP -> p_bool (SALLOC.value sigma x)
@@ -916,7 +983,7 @@ struct
         | Val(m,x,p) ->
           if is_heap_allocated m then
             M.initialized sigma (Rloc(obj,mloc_of_loc l))
-          else if Cvalues.always_initialized x then
+          else if is_always_init_mem m x then
             try valid_offset RD (vobject m x) p
             with ShiftMismatch -> shift_mismatch l
           else
@@ -942,7 +1009,7 @@ struct
               let p, a, b = normalize elt p in
               let in_array = valid_range RD (vobject m x) p (elt, a, b) in
               let initialized =
-                if Cvalues.always_initialized x then p_true
+                if is_always_init_mem m x then p_true
                 else initialized_range sigma elt x p a b
               in
               F.p_imply (F.p_leq a b) (p_and in_array initialized)
@@ -1147,7 +1214,7 @@ struct
   (* -------------------------------------------------------------------------- *)
 
   let rec monotonic_initialized seq obj x ofs =
-    if Cvalues.always_initialized x then p_true
+    if (not (is_ref x)) && Cvalues.always_initialized x then p_true
     else
       match obj with
       (* Structure initialization is not monotonic *)
@@ -1381,9 +1448,14 @@ struct
 
   let domain obj l =
     match l with
-    | Ref x | Val((CVAL|CREF),x,_) ->
+    | Ref x ->
       let init =
         if not @@ Cvalues.always_initialized x then [ SINIT.chunk x ] else []
+      in
+      Sigma.Domain.of_list (SVAR.chunk x :: init)
+    | Val((CVAL|CREF) as m,x,_) ->
+      let init =
+        if not @@ is_always_init_mem m x then [ SINIT.chunk x ] else []
       in
       Sigma.Domain.of_list (SVAR.chunk x :: init)
     | Loc _ | Val((CTXT _|CARR _|HEAP),_,_) ->

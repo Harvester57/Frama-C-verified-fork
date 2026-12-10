@@ -137,6 +137,19 @@ EVA_CORE_V7_SUBPATCHES = (
     "apron_glue",
 )
 
+WP_FULL_V8_SUBPATCHES = (
+    "wp_qed_full",
+    "wp_vc_full",
+    "wp_region_memval",
+    "alias_full",
+)
+
+CIL_ACSL_FULL_V8_SUBPATCHES = (
+    "cil_core_full",
+    "cil_transform_full",
+    "acsl_typing_full",
+)
+
 FC_CERTC_FILES = [
     ("cil-clight-bridge/rocq/zarith_shim.ml", "zarith_shim.ml", "audited_shim"),
     (
@@ -352,6 +365,33 @@ V7_CROSS_LAYER_PTESTS_CLASSIFICATION = {
     "tests/misc/help-messages.8": {
         "category": "precision",
         "reason": "EvaGlue_core #218 (parameters.ml EqualityCallFunction.help): fixes stale -eva-equality-call option name to canonical -eva-equality-through-calls in Eva help output.",
+    },
+}
+
+V8_CROSS_LAYER_PTESTS_CLASSIFICATION: dict[str, dict[str, str]] = {
+    "plugins/acsl-importer/tests/basic/unroll_loops.7": {
+        "category": "soundness_fix",
+        "reason": "CilTransform_core #250 (cil_acsl_full_v8_patch unfold_loops.ml): emits checked loop-invariant assertions on each unrolled loop copy instead of silently dropping them.",
+    },
+    "plugins/acsl-importer/tests/basic/unroll_loops.8": {
+        "category": "soundness_fix",
+        "reason": "CilTransform_core #250 (cil_acsl_full_v8_patch unfold_loops.ml): emits checked loop-invariant assertions on each unrolled loop copy instead of silently dropping them.",
+    },
+    "plugins/acsl-importer/tests/basic/unroll_loops.9": {
+        "category": "soundness_fix",
+        "reason": "CilTransform_core #250 (cil_acsl_full_v8_patch unfold_loops.ml): emits checked loop-invariant assertions on each unrolled loop copy instead of silently dropping them.",
+    },
+    "plugins/acsl-importer/tests/basic/unroll_loops.12": {
+        "category": "soundness_fix",
+        "reason": "CilTransform_core #250 (cil_acsl_full_v8_patch unfold_loops.ml): preserves loop invariant \\false as an explicit assertion on the unrolled iteration instead of silently dropping it.",
+    },
+    "plugins/constant_propagation/tests/constant_propagation/const_globals.0": {
+        "category": "soundness_fix",
+        "reason": "Cil_core #203/#204 (cil_acsl_full_v8_patch substitute_const_globals.ml): refuses to constant-fold reads from incomplete-dimension array float const G[] whose bounds are unknown.",
+    },
+    "plugins/e-acsl/tests/bts/bts2386.0": {
+        "category": "soundness_fix",
+        "reason": "AcslTyping_core #241 (cil_acsl_full_v8_patch logic_typing.ml): soundly rejects invalid pointer subtraction between incompatible types unsigned char const * and void const *.",
     },
 }
 
@@ -586,6 +626,15 @@ def apply_eva_core_v7_patches(ver_root: Path) -> None:
     apply_patch_list([di / f"{sub}.patch" for sub in EVA_CORE_V7_SUBPATCHES])
 
 
+def apply_v8_patches(ver_root: Path) -> None:
+    di_wp = ver_root / "dropin-integration" / "wp_full_v8_patch" / "patches"
+    di_cil = ver_root / "dropin-integration" / "cil_acsl_full_v8_patch" / "patches"
+    apply_patch_list(
+        [di_wp / f"{sub}.patch" for sub in WP_FULL_V8_SUBPATCHES]
+        + [di_cil / f"{sub}.patch" for sub in CIL_ACSL_FULL_V8_SUBPATCHES]
+    )
+
+
 def apply_upstream_patches(ver_root: Path) -> None:
     di = ver_root / "dropin-integration"
     patches = [
@@ -600,6 +649,7 @@ def apply_upstream_patches(ver_root: Path) -> None:
     apply_v6_patches(ver_root)
     apply_eva_ext_patches(ver_root)
     apply_eva_core_v7_patches(ver_root)
+    apply_v8_patches(ver_root)
 
 
 def apply_v4_patches(ver_root: Path) -> None:
@@ -657,6 +707,11 @@ def main() -> int:
         action="store_true",
         help="Apply only the 6 eva_core_v7_patch sub-patches onto an already v6+eva_ext-patched fork.",
     )
+    parser.add_argument(
+        "--apply-v8-patches",
+        action="store_true",
+        help="Apply the 7 Drop-In v8a (wp_full_v8_patch) + v8b (cil_acsl_full_v8_patch) sub-patches onto an already v7-patched fork.",
+    )
     args = parser.parse_args()
 
     ver_root = args.verification_repo.resolve()
@@ -675,6 +730,8 @@ def main() -> int:
         apply_v6_stack_patches(ver_root)
     elif args.apply_v7_patches:
         apply_eva_core_v7_patches(ver_root)
+    elif args.apply_v8_patches:
+        apply_v8_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -901,6 +958,30 @@ def main() -> int:
         di / "eva_core_v7_patch" / "eva_core_v7_report.py",
         tests_dst / "eva_core_v7" / "eva_core_v7_report.py",
     )
+    copy_tree_lf(
+        di / "wp_full_v8_patch" / "reproducers",
+        tests_dst
+        / "wp_full_v8"
+        / "dropin-integration"
+        / "wp_full_v8_patch"
+        / "reproducers",
+    )
+    copy_lf(
+        di / "wp_full_v8_patch" / "wp_full_v8_report.py",
+        tests_dst / "wp_full_v8" / "wp_full_v8_report.py",
+    )
+    copy_tree_lf(
+        di / "cil_acsl_full_v8_patch" / "reproducers",
+        tests_dst
+        / "cil_acsl_full_v8"
+        / "dropin-integration"
+        / "cil_acsl_full_v8_patch"
+        / "reproducers",
+    )
+    copy_lf(
+        di / "cil_acsl_full_v8_patch" / "cil_acsl_full_v8_report.py",
+        tests_dst / "cil_acsl_full_v8" / "cil_acsl_full_v8_report.py",
+    )
 
     # Merge ptests classifications from all layers into verified/tests/ptests_classification.json
     merged_cls: dict[str, Any] = {}
@@ -914,13 +995,22 @@ def main() -> int:
         di / "v6_patch" / "ptests_classification.json",
         di / "eva_ext_patch" / "ptests_classification.json",
         di / "eva_core_v7_patch" / "ptests_classification.json",
+        di / "cil_acsl_full_v8_patch" / "ptests_classification.json",
     ):
         if cls_path.exists():
             merged_cls.update(json.loads(cls_path.read_text(encoding="utf-8")))
+    wp_v8_cls_path = di / "wp_full_v8_patch" / "ptests_classification.json"
+    if wp_v8_cls_path.exists():
+        wp_v8_raw = json.loads(wp_v8_cls_path.read_text(encoding="utf-8"))
+        for k, reason in wp_v8_raw.get("soundness_fixes", {}).items():
+            merged_cls[k] = {"category": "soundness_fix", "reason": reason}
+        for k, reason in wp_v8_raw.get("precision_diffs", {}).items():
+            merged_cls[k] = {"category": "precision", "reason": reason}
     merged_cls.update(ENGINE_PTESTS_CLASSIFICATION)
     merged_cls.update(V5_CROSS_LAYER_PTESTS_CLASSIFICATION)
     merged_cls.update(V6_CROSS_LAYER_PTESTS_CLASSIFICATION)
     merged_cls.update(V7_CROSS_LAYER_PTESTS_CLASSIFICATION)
+    merged_cls.update(V8_CROSS_LAYER_PTESTS_CLASSIFICATION)
     write_lf(
         tests_dst / "ptests_classification.json",
         json.dumps(dict(sorted(merged_cls.items())), indent=2) + "\n",
@@ -960,11 +1050,19 @@ def main() -> int:
         patched_by_layer[f"eva_v7_{sub}"] = extract_patch_files(
             di / "eva_core_v7_patch" / "patches" / f"{sub}.patch"
         )
+    for sub in WP_FULL_V8_SUBPATCHES:
+        patched_by_layer[f"v8a_{sub}"] = extract_patch_files(
+            di / "wp_full_v8_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in CIL_ACSL_FULL_V8_SUBPATCHES:
+        patched_by_layer[f"v8b_{sub}"] = extract_patch_files(
+            di / "cil_acsl_full_v8_patch" / "patches" / f"{sub}.patch"
+        )
     unique_patched = sorted({f for files in patched_by_layer.values() for f in files})
 
     manifest: dict[str, Any] = {
         "schema_version": 1,
-        "dropin_version": "v7",
+        "dropin_version": "v8",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",

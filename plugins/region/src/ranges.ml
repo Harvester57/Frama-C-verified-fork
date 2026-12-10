@@ -30,9 +30,14 @@ type 'a t = R of 'a range list (* sorted, no-overlap *)
 let empty = R []
 
 let singleton r =
-  if not (0 <= r.offset && 0 < r.length) then
-    invalid_arg "Region.Ranges.singleton" [@coverage off] ;
-  R [r]
+  (* Verified drop-in (WpRegionWhy3_core, issue #290b): validate range bounds
+     through api_region_node; zero-length fields yield empty range rather than
+     raising Invalid_argument. *)
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+  match WR.api_region_node (WR.RField (Z.of_int r.offset, Z.of_int r.length)) with
+  | Some (WR.RLRange _) -> R [r]
+  | Some (WR.RLUnbounded | WR.RLUnknownPtr) -> R []
+  | None -> invalid_arg "Region.Ranges.singleton" [@coverage off]
 
 let range ?(offset=0) ?(length=1) data = singleton { offset ; length ; data }
 

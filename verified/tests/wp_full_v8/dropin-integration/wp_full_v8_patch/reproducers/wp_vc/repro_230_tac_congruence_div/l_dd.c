@@ -1,0 +1,1 @@
+/*@ lemma c_dd: \forall integer a, b; 4 <= a <= 5 && 2 <= b <= 3 ==> a / 2 <= b / 4; */

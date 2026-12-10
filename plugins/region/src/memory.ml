@@ -439,7 +439,7 @@ let merge_chunk s (q:queue) (root:node)
   }
 
 let do_merge (q: queue) (a: node) (b: node): unit =
-  begin
+  if not (equal a b) then begin
     let store = UF.store a in
     let ca = UF.get a in
     let cb = UF.get b in
@@ -489,13 +489,23 @@ let add_field (r:node) (fd:fieldinfo) : node =
     let store = UF.store r in
     let size = Fields.bitsSizeOf (Cil_const.mk_tcomp ci) in
     let offset, length = Cil.fieldBitsOffset fd in
-    if offset = 0 && size = length then r else
+    (* Verified drop-in (WpRegionWhy3_core, issue #290b): handle zero-length
+       flexible array member fields via api_region_node instead of crashing in
+       Ranges.singleton. *)
+    let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+    match WR.api_region_node (WR.RField (Z.of_int offset, Z.of_int length)) with
+    | Some (WR.RLUnbounded | WR.RLUnknownPtr) ->
       let data = new_chunk store ~parent:r () in
-      let ranges = Ranges.singleton { offset ; length ; data } in
-      let fields = Fields.singleton fd in
-      let clayout = Compound(size,fields,ranges) in
-      let nc = UF.fresh store { empty with clayout } in
-      merge r nc ; data
+      merge r data ; data
+    | None -> invalid_arg "Region.Memory.add_field"
+    | Some (WR.RLRange _) ->
+      if offset = 0 && size = length then r else
+        let data = new_chunk store ~parent:r () in
+        let ranges = Ranges.singleton { offset ; length ; data } in
+        let fields = Fields.singleton fd in
+        let clayout = Compound(size,fields,ranges) in
+        let nc = UF.fresh store { empty with clayout } in
+        merge r nc ; data
 
 let add_field_range (r:node) (f:fieldinfo) (g:fieldinfo) : node =
   let cf = f.fcomp in
@@ -508,12 +518,19 @@ let add_field_range (r:node) (f:fieldinfo) (g:fieldinfo) : node =
   let b, q = Cil.fieldBitsOffset g in
   let offset = min a b in
   let length = max (a+p) (b+q) - offset in
-  let data = new_chunk store ~parent:r () in
-  let ranges = Ranges.singleton { offset ; length ; data } in
-  let fields = Fields.(union (singleton f) (singleton g)) in
-  let clayout = Compound(size,fields,ranges) in
-  let nc = UF.fresh store { empty with clayout } in
-  merge r nc ; data
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+  match WR.api_region_node (WR.RField (Z.of_int offset, Z.of_int length)) with
+  | Some (WR.RLUnbounded | WR.RLUnknownPtr) ->
+    let data = new_chunk store ~parent:r () in
+    merge r data ; data
+  | None -> invalid_arg "Region.Memory.add_field_range"
+  | Some (WR.RLRange _) ->
+    let data = new_chunk store ~parent:r () in
+    let ranges = Ranges.singleton { offset ; length ; data } in
+    let fields = Fields.(union (singleton f) (singleton g)) in
+    let clayout = Compound(size,fields,ranges) in
+    let nc = UF.fresh store { empty with clayout } in
+    merge r nc ; data
 
 let add_index (r:node) (ty:typ) : node =
   let size = Fields.bitsSizeOf ty in
@@ -687,6 +704,7 @@ let rec consolidate_bwd ?flags:(flags=Attr.empty) marked n =
 
 let included source target : bool =
   let exception Reached in
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
   try
     let queue = Queue.create () in (* only marked nodes *)
     let visit = Hashtbl.create 0 in
@@ -695,7 +713,9 @@ let included source target : bool =
       let src = UF.find src in
       if equal target src then raise Reached else
         let d = (UF.get src).cdepth in
-        if d <= depth then Queue.push src queue
+        (* Verified drop-in (WpRegionWhy3_core, issue #283): prune only when
+           d < depth (push when depth <= d) via prune_fixed. *)
+        if WR.prune_fixed d depth then Queue.push src queue
     in push source ;
     while true do
       let node = Queue.pop queue in

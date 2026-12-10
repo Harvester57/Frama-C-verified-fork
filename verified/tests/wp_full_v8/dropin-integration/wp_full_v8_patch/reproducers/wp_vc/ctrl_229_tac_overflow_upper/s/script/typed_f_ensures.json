@@ -1,0 +1,4 @@
+[ { "header": "Overflow", "tactic": "Wp.overflow", "params": {},
+    "select": { "select": "inside-goal", "occur": 0,
+                "target": "(to_sint8 x_0)", "pattern": "to_sint8$x" },
+    "children": {} } ]

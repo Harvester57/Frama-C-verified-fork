@@ -52,7 +52,27 @@ let add_points_to env tgt = function
     let loc = Access.location env.context in
     Options.warning ~wkey ~loc
       "Missing \\from in assigns to pointer location(s)"
-  | From [] -> () (* avoid warning for purely allocating functions *)
+  | From [] ->
+    (* Verified drop-in (WpRegionWhy3_core, issue #288): assigns p \from \nothing
+       can still assign the address of any address-taken global (e.g., gp = &x);
+       check via Wp_region_why3_core_rocq.api_contract_may_alias. *)
+    let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+    let taken_vars = ref [] in
+    Globals.Vars.iter
+      (fun v _ ->
+         if v.vaddrof && not (Ast_types.C.is_fun v.vtype) then
+           taken_vars := v :: !taken_vars) ;
+    let taken_vars = List.rev !taken_vars in
+    if taken_vars <> [] then begin
+      let taken_ids = List.mapi (fun i _ -> i + 2) taken_vars in
+      let n = 2 + List.length taken_vars in
+      List.iteri (fun i v ->
+        let cell_id = i + 2 in
+        match WR.api_contract_may_alias n 0 taken_ids [WR.SAssign (1, WR.EAddr cell_id)] 0 1 with
+        | Some true -> Memory.add_points_to tgt (Memory.add_cvar env.map v)
+        | _ -> ()
+      ) taken_vars
+    end
   | From deps ->
     add_dpoints_to env tgt @@ dpoints_to env deps
 
@@ -104,8 +124,34 @@ let add_write_compound env lv ty tgt from =
 
 let add_writes_from ~loc env (lv : term_lval) ~(from:deps) =
   let ty,tgt = add_addr_lval ~loc env lv in
-  if Ast_types.C.is_arithmetic ty then
-    add_write env lv tgt
+  if Ast_types.C.is_arithmetic ty then begin
+    add_write env lv tgt ;
+    (* Verified drop-in (WpRegionWhy3_core, issue #287): byte-wise assigns
+       contracts (e.g., assigns byte slices d[0..n-1] \from s[0..n-1])
+       can copy pointer representations; unify pointees via api_region_may_alias
+       with SByteCopy when source or destination carries a points-to edge. *)
+    match from with
+    | From deps when deps <> [] ->
+      let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+      List.iter (fun dep ->
+        match dep.it_content.term_node with
+        | TLval ((TMem _, _) as slv) ->
+          let _, src = add_addr_lval ~loc:dep.it_content.term_loc env slv in
+          begin match Memory.points_to src with
+          | Some src_pt ->
+            let may_alias =
+              match WR.api_region_may_alias 4 [(0, WR.EAddr 2); (1, WR.EAddr 3)]
+                      [WR.SByteCopy (1, 0)] 0 1 with
+              | Some true -> true
+              | _ -> false
+            in
+            if may_alias then Memory.add_points_to tgt src_pt
+          | None -> ()
+          end
+        | _ -> ()
+      ) deps
+    | _ -> ()
+  end
   else if Ast_types.C.is_fun_or_ptr ty then
     begin
       add_write env lv tgt ;

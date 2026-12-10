@@ -58,14 +58,17 @@ theory Cfloat
   axiom to_float_is_finite_32: forall f:f32. is_finite_f32(f) -> F32.eq (to_f32( of_f32 f )) f
   axiom to_f32_range_round: forall x. F32.in_range x -> of_f32 (to_f32 x) = F32.round Rounding.RNE x
   axiom to_f32_range_finite: forall x. F32.in_range x -> is_finite_f32 (to_f32 x)
-  axiom to_f32_minus_infinity: forall x. x <. -. F32.max_real -> is_negative_infinite_f32 (to_f32 x)
-  axiom to_f32_plus_infinity: forall x. x >. F32.max_real -> is_positive_infinite_f32 (to_f32 x)
+  (* Verified drop-in (WpQed_core, issue #164/#166): guard RNE overflow axioms
+     on F32.round Rounding.RNE x so values in (max_real, max_real + 0.5 ulp)
+     do not contradict f64_to_f32 and derive False. *)
+  axiom to_f32_minus_infinity: forall x. F32.round Rounding.RNE x <. -. F32.max_real -> is_negative_infinite_f32 (to_f32 x)
+  axiom to_f32_plus_infinity: forall x. F32.round Rounding.RNE x >. F32.max_real -> is_positive_infinite_f32 (to_f32 x)
 
   axiom to_float_is_finite_64: forall f:f64. is_finite_f64(f) -> F64.eq (to_f64( of_f64 f )) f
   axiom to_f64_range_round: forall x. F64.in_range x -> of_f64 (to_f64 x) = F64.round Rounding.RNE x
   axiom to_f64_range_finite: forall x. F64.in_range x -> is_finite_f64 (to_f64 x)
-  axiom to_f64_minus_infinity: forall x. x <. -. F64.max_real -> is_negative_infinite_f64 (to_f64 x)
-  axiom to_f64_plus_infinity: forall x. x >. F64.max_real -> is_positive_infinite_f64 (to_f64 x)
+  axiom to_f64_minus_infinity: forall x. F64.round Rounding.RNE x <. -. F64.max_real -> is_negative_infinite_f64 (to_f64 x)
+  axiom to_f64_plus_infinity: forall x. F64.round Rounding.RNE x >. F64.max_real -> is_positive_infinite_f64 (to_f64 x)
 
   (* Note: This is OK as we have in Why3 ieee_float:
 
@@ -74,11 +77,36 @@ theory Cfloat
 
      So we can round RNE (to_f32/64 behavior) after any rounding.
   *)
+  (* Verified drop-in (WpQed_core, issue #166): clamp directed-mode overflows
+     (RTZ, RTN, RTP) to finite +/-max_real instead of overflowing to infinity,
+     matching IEEE-754 / Flocq (Wp_qed_core_rocq.cfloat_of_Z_mode). *)
   function round_float (m: Rounding.mode) (r: real) : f32 =
-    to_f32 (F32.round m r)
+    let rr = F32.round m r in
+    if F32.in_range rr then to_f32 rr
+    else if rr >. F32.max_real then
+      match m with
+      | Rounding.RTZ | Rounding.RTN -> to_f32 F32.max_real
+      | _ -> to_f32 rr
+      end
+    else
+      match m with
+      | Rounding.RTZ | Rounding.RTP -> to_f32 (-. F32.max_real)
+      | _ -> to_f32 rr
+      end
 
   function round_double (m: Rounding.mode) (r: real) : f64 =
-    to_f64 (F64.round m r)
+    let rr = F64.round m r in
+    if F64.in_range rr then to_f64 rr
+    else if rr >. F64.max_real then
+      match m with
+      | Rounding.RTZ | Rounding.RTN -> to_f64 F64.max_real
+      | _ -> to_f64 rr
+      end
+    else
+      match m with
+      | Rounding.RTZ | Rounding.RTP -> to_f64 (-. F64.max_real)
+      | _ -> to_f64 rr
+      end
 
   (* Take care of +0/-0 *)
   axiom is_zero_to_f32_zero: F32.is_zero (to_f32 0.0)

@@ -3352,47 +3352,46 @@ and offsetOfFieldAcc ~last ~(fi: fieldinfo) ~(sofar: offsetAcc) : offsetAcc =
 and offsetOfFieldAcc_GCC last (fi: fieldinfo) (sofar: offsetAcc) : offsetAcc =
   (* field type *)
   let ftype = Ast_types.C.unroll fi.ftype in
-  let ftypeAlign = 8 * bytesAlignOfField ~standard_or_gcc:`Standard fi in
   let ftypeBits = (if last then bitsSizeOfEmptyArray else bitsSizeOf) ftype in
-  match ftype, fi.fbitfield with
-  (* A width of 0 means that we must end the current packing. It seems that
-   * GCC pads only up to the alignment boundary for the type of this field.
-   * *)
-  | _, Some 0 ->
-    let firstFree      = addTrailing sofar.oaFirstFree ftypeAlign in
-    { oaFirstFree      = firstFree;
-      oaLastFieldStart = firstFree;
-      oaLastFieldWidth = 0;
-      oaPrevBitPack    = None }
-
-  (* A bitfield cannot span more alignment boundaries of its type than the
-   * type itself *)
-  | _, Some wdthis
-    when (sofar.oaFirstFree + wdthis + ftypeAlign - 1) / ftypeAlign
-         - sofar.oaFirstFree / ftypeAlign > ftypeBits / ftypeAlign ->
-    let start = addTrailing sofar.oaFirstFree ftypeAlign in
-    { oaFirstFree      = start + wdthis;
-      oaLastFieldStart = start;
-      oaLastFieldWidth = wdthis;
-      oaPrevBitPack    = None }
-
-  (* Try a simple method. Just put the field down *)
-  | _, Some wdthis ->
-    { oaFirstFree      = sofar.oaFirstFree + wdthis;
-      oaLastFieldStart = sofar.oaFirstFree;
-      oaLastFieldWidth = wdthis;
-      oaPrevBitPack    = None
-    }
-
-  (* Non-bitfield *)
-  | _, None ->
-    (* Align this field *)
-    let newStart = addTrailing sofar.oaFirstFree ftypeAlign  in
-    { oaFirstFree = newStart + ftypeBits;
-      oaLastFieldStart = newStart;
-      oaLastFieldWidth = ftypeBits;
-      oaPrevBitPack = None;
-    }
+  let fieldIsPacked =
+    Ast_attributes.(contains "packed" fi.fattr || contains "packed" fi.fcomp.cattr)
+  in
+  let hasFieldAligned = Ast_attributes.contains "aligned" fi.fattr in
+  let effByteAlign = bytesAlignOfField ~standard_or_gcc:`Standard fi in
+  let natByteAlign =
+    if fieldIsPacked && not hasFieldAligned then
+      bytesAlignOf ~standard_or_gcc:`Standard fi.ftype
+    else effByteAlign
+  in
+  let packedBf = fieldIsPacked && not hasFieldAligned in
+  let curBit =
+    match fi.fbitfield with
+    | Some w when w > 0 && not packedBf && hasFieldAligned && natByteAlign > ftypeBits / 8 ->
+      addTrailing sofar.oaFirstFree (8 * natByteAlign)
+    | _ -> sofar.oaFirstFree
+  in
+  let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+  let fdesc : CC.fdesc =
+    { fd_size = Z.of_int (ftypeBits / 8);
+      fd_align =
+        Z.of_int (match fi.fbitfield with
+            | Some _ -> natByteAlign
+            | None -> effByteAlign);
+      fd_bits = Option.map Z.of_int fi.fbitfield;
+      fd_alignas = Z.zero }
+  in
+  let packedArg =
+    match fi.fbitfield with
+    | Some _ -> packedBf
+    | None -> false
+  in
+  let start_z, width_z = CC.place packedArg (Z.of_int curBit) fdesc in
+  let start = Z.to_int start_z in
+  let width = Z.to_int width_z in
+  { oaFirstFree      = start + width;
+    oaLastFieldStart = start;
+    oaLastFieldWidth = width;
+    oaPrevBitPack    = None }
 
 (* MSVC version *)
 and offsetOfFieldAcc_MSVC last (fi: fieldinfo)

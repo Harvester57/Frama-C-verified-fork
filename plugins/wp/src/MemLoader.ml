@@ -301,13 +301,45 @@ struct
             l_cluster = cluster ;
           } ;
           let pr = F.e_lambda (d_params @ env.index_var) vm in
+          let pr_guard =
+            F.e_lambda (d_params @ env.index_var) (F.e_prop (F.p_conj env.index_range))
+          in
           let nk = List.length env.index_var in
+          let nsz = List.length env.size_var in
           Lang.F.set_builtin_get d_lfun
             (fun es ks ->
-               if List.length ks = nk then
-                 F.e_apply pr (es @ ks)
-               else
-                 raise Not_found
+               (* Verified drop-in (WpQed_core, issues #168 & #169): enforce
+                  in-bounds indexing before reducing Array_*_access, checking
+                  1D/2D fixed dimensions via Wp_qed_core_rocq.api_memloader_2d_get. *)
+               if List.length ks <> nk then raise Not_found ;
+               let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+               let dummy_mem (a : W.wp_addr) = a.W.a_offset in
+               let base_p : W.wp_addr = { W.a_base = Z.zero; W.a_offset = Z.zero } in
+               let in_bounds =
+                 match nsz, es, ks with
+                 | 1, _ :: s1 :: _, [k1] ->
+                   begin match F.repr s1, F.repr k1 with
+                   | Qed.Logic.Kint cols, Qed.Logic.Kint jk ->
+                     Option.is_some
+                       (W.api_memloader_2d_get dummy_mem base_p Z.one cols Z.zero jk)
+                   | _ ->
+                     F.is_true (F.e_apply pr_guard (es @ ks)) = Qed.Logic.Yes
+                   end
+                 | 2, _ :: s1 :: s2 :: _, [k1; k2] ->
+                   begin match F.repr s1, F.repr s2, F.repr k1, F.repr k2 with
+                   | Qed.Logic.Kint rows, Qed.Logic.Kint cols,
+                     Qed.Logic.Kint ik, Qed.Logic.Kint jk ->
+                     Option.is_some
+                       (W.api_memloader_2d_get dummy_mem base_p rows cols ik jk)
+                   | _ ->
+                     F.is_true (F.e_apply pr_guard (es @ ks)) = Qed.Logic.Yes
+                   end
+                 | _ ->
+                   env.index_range = []
+                   || F.is_true (F.e_apply pr_guard (es @ ks)) = Qed.Logic.Yes
+               in
+               if in_bounds then F.e_apply pr (es @ ks)
+               else raise Not_found
             ) ;
           begin
             match env.length with

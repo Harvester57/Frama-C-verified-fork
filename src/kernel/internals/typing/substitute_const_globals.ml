@@ -21,6 +21,67 @@ let replace_by_zero exp =
   | _ ->
     Cil.SkipChildren
 
+let rec is_volatile_deep t =
+  let t = Ast_types.C.unroll t in
+  Ast_types.C.is_volatile t
+  || match t.tnode with
+     | TArray (elt, _) -> is_volatile_deep elt
+     | _ -> false
+
+(* Verified const-global substitution eligibility via Cil_core_rocq.subst (#203, #204).
+   A read of a global is eligible for substitution only when the object is const,
+   non-volatile, and every array index along [offset] is a constant within the
+   declared array dimension bounds. *)
+let can_substitute_global_read (typ: typ) (offset: offset) : bool =
+  let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+  let is_const = Ast_types.C.is_const typ in
+  let is_vol = is_volatile_deep typ in
+  let check_dim dim_len_opt idx_rexp =
+    let cg_init, idx_rexp' =
+      match dim_len_opt, idx_rexp with
+      | Some n, CC.RConst iv when Z.gt n Z.zero ->
+        if Z.leq n (Z.of_int 4096) then
+          List.init (Z.to_int n) (fun _ -> Z.zero), CC.RConst iv
+        else
+          let scaled =
+            if Z.lt iv Z.zero then iv
+            else if Z.lt iv n then Z.zero
+            else Z.one
+          in
+          [Z.zero], CC.RConst scaled
+      | Some _, CC.RVar _ -> [Z.zero], idx_rexp
+      | _, _ -> [], idx_rexp
+    in
+    let gl : CC.cglobal =
+      { cg_const = is_const; cg_volatile = is_vol; cg_init }
+    in
+    match CC.subst [gl] (CC.RRead (0, idx_rexp')) with
+    | CC.RConst _ -> true
+    | _ -> false
+  in
+  let rec walk cur_typ cur_off =
+    let cur_typ = Ast_types.C.unroll cur_typ in
+    match cur_off with
+    | NoOffset -> check_dim (Some Z.one) (CC.RConst Z.zero)
+    | Index (idx_exp, rest_off) ->
+      (match cur_typ.tnode with
+       | TArray (elt_typ, len_opt) ->
+         let dim_len_opt =
+           match len_opt with
+           | None -> None
+           | Some e -> Cil.constFoldToInt e
+         in
+         let idx_rexp =
+           match Cil.constFoldToInt idx_exp with
+           | Some iv -> CC.RConst iv
+           | None -> CC.RVar 0
+         in
+         check_dim dim_len_opt idx_rexp && walk elt_typ rest_off
+       | _ -> false)
+    | Field _ -> false
+  in
+  walk typ offset
+
 class constGlobSubstVisitorClass : Cil.cilVisitor = object
   inherit Cil.nopCilVisitor
 
@@ -51,7 +112,7 @@ class constGlobSubstVisitorClass : Cil.cilVisitor = object
           assert false
       in
       let typ = Ast_types.C.unroll_deep vi.vtype in
-      if is_arithmetic_type typ && Ast_types.C.is_const typ
+      if is_arithmetic_type typ && can_substitute_global_read typ NoOffset
       then Cil.ChangeDoChildrenPost ([g], List.map register)
       else Cil.DoChildren
     | GFun _ -> Cil.DoChildren
@@ -66,11 +127,20 @@ class constGlobSubstVisitorClass : Cil.cilVisitor = object
       (* Support for variables and array, on arithmetic types only. *)
       begin match Varinfo.Hashtbl.find vi_to_init_opt vi with
         | None ->
-          (* Since [vi] is a global, we replace it with the zero expression,
-             i.e. the implicit initializer for such globals. *)
-          replace_by_zero e
+          let offset = Cil.constFoldOffset true offset in
+          let typ = Ast_types.C.unroll_deep vi.vtype in
+          if can_substitute_global_read typ offset then
+            (* Since [vi] is a non-volatile const global and [offset] is
+               constant and in bounds, replace with the implicit zero. *)
+            replace_by_zero e
+          else
+            Cil.DoChildren
         | Some init ->
           let offset = Cil.constFoldOffset true offset in
+          let typ = Ast_types.C.unroll_deep vi.vtype in
+          if not (can_substitute_global_read typ offset) then
+            Cil.DoChildren
+          else
           let rec find_replace current_offset current_init current_newexp =
             match current_init with
             | SingleInit si ->
@@ -92,7 +162,7 @@ class constGlobSubstVisitorClass : Cil.cilVisitor = object
                 ~acc:current_newexp
           in
           (match init, offset with
-           | CInit i,_ -> find_replace NoOffset i (replace_by_zero e)
+           | CInit i,_ -> find_replace NoOffset i Cil.DoChildren
            | StrInit (Str s), Index (i,NoOffset) ->
              let l = Z.of_int (String.length s) in
              (match Cil.constFoldToInt i with

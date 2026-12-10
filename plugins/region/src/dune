@@ -35,7 +35,7 @@
  (name Region)
  (public_name frama-c-region.core)
  (flags -open Frama_c_kernel :standard -w -9)
- (libraries frama-c.kernel frama-c-server.core unionFind)
+ (libraries frama-c.verified_non_eva_cores frama-c.kernel frama-c-server.core unionFind)
  (preprocess (pps ppx_deriving.eq ppx_deriving.ord))
  (instrumentation (backend landmarks))
  (instrumentation (backend bisect_ppx)))

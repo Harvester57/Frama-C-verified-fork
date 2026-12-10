@@ -187,6 +187,15 @@ module OPAQUE_COMP_LENGTH = WpContext.Generator(Cil_datatype.Compinfo)
 let protected_sizeof_object = function
   | C_comp ({ cfields = None } as c) ->
     e_fun (OPAQUE_COMP_LENGTH.get c) []
+  | C_array { arr_flat = None; _ } as obj ->
+    (* Verified drop-in (WpRegionWhy3_core, issue #290c): turn incomplete array
+       sizeof into a catchable Warning.error via api_region_node instead of
+       crashing with Wp_parameters.fatal. *)
+    let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+    begin match WR.api_region_node WR.RIncompleteArray with
+    | Some _ -> Warning.error "Sizeof unknown-size array"
+    | None -> e_int @@ Ctypes.sizeof_object obj
+    end
   | obj -> e_int @@ Ctypes.sizeof_object obj
 
 (* ********************************************************************** *)

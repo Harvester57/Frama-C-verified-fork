@@ -86,3 +86,7 @@ let shift r obj =
 let literal ~eid _ = ignore eid ; None
 
 let footprint r = Region.footprint r
+
+let is_entry_ptr r =
+  let cvars = Region.cvars r in
+  cvars = [] || List.for_all (fun (v : Cil_types.varinfo) -> v.vglob || v.vformal) cvars

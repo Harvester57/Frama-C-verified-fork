@@ -64,8 +64,31 @@ let inline_call loc caller callee return args =
     in
     caller_labels:= Datatype.String.Set.add lab !caller_labels; lab
   in
+  let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
+  let pre_stmt = Cil.mkEmptyStmt ~valid_sid:true ~loc () in
+  let pre_label_name =
+    fresh_label ("__inline_pre_" ^ Kernel_function.get_name callee)
+  in
+  pre_stmt.labels <- [Label (pre_label_name, loc, false)];
+  let pre_used = ref false in
+  let pre_sid_z = Z.of_int pre_stmt.sid in
   let o = object(self)
     inherit Visitor.frama_c_refresh (Project.current ())
+
+    (* #247: rebind callee's Pre label to the call-site pre-state label via
+       Cil_transform_core_rocq.rebind so \at(e, Pre) does not refer to caller Pre. *)
+    method! vlogic_label label =
+      let al =
+        match label with
+        | BuiltinLabel Pre -> CT.APre
+        | BuiltinLabel Here -> CT.AHere
+        | _ -> CT.ALab Z.minus_one
+      in
+      match CT.rebind pre_sid_z al with
+      | CT.ALab id when Z.equal id pre_sid_z && label = BuiltinLabel Pre ->
+        pre_used := true;
+        Cil.ChangeTo (StmtLabel (ref pre_stmt))
+      | _ -> Cil.DoChildren
 
     method! vvdec _ =
       Cil.DoChildrenPost (fun vi -> Cil.refresh_local_name caller_fd vi; vi)
@@ -102,8 +125,9 @@ let inline_call loc caller callee return args =
            let inits = List.map2 add_init fd.sformals args in
            let spec = Annotations.funspec callee in
            if Cil.is_empty_funspec spec then begin
+             let pre_stmts = if !pre_used then [pre_stmt] else [] in
              fd.sbody.blocals <- fd.sformals @ fd.sbody.blocals;
-             fd.sbody.bstmts <- inits @ fd.sbody.bstmts;
+             fd.sbody.bstmts <- inits @ pre_stmts @ fd.sbody.bstmts;
            end else begin
              (* put a statement contract on top of the function's body,
                 but only after we have assigned the formals. Note that there
@@ -112,9 +136,60 @@ let inline_call loc caller callee return args =
              *)
              let body = Cil.mkStmt ~valid_sid:true (Block fd.sbody) in
              let spec' = Visitor.visitFramacFunspec self spec in
+             (* #253: emit callee requires as checked assertions at the head of
+                the inlined block via Cil_transform_core_rocq.inline_req_annot_fixed,
+                so Eva and WP do not drop precondition obligations. *)
+             let collected_reqs =
+               List.concat_map
+                 (fun bhv ->
+                    let assumes_preds =
+                      List.map (fun a -> a.ip_content.tp_statement) bhv.b_assumes
+                    in
+                    List.map
+                      (fun req ->
+                         let base_pred = req.ip_content.tp_statement in
+                         let guarded =
+                           match assumes_preds with
+                           | [] -> base_pred
+                           | _ ->
+                             Logic_const.pimplies ~loc
+                               (Logic_const.pands assumes_preds, base_pred)
+                         in
+                         (req.ip_content.tp_kind, guarded))
+                      bhv.b_requires)
+                 spec'.spec_behavior
+             in
+             let req_stmts =
+               match collected_reqs with
+               | [] -> []
+               | _ ->
+                 let apreds =
+                   List.map (fun _ -> CT.AEq (CT.TAt (Z.zero, CT.APre), CT.TConst Z.zero))
+                     collected_reqs
+                 in
+                 let inlined_annots = CT.inline_req_annot_fixed pre_sid_z apreds in
+                 let req_stmt = Cil.mkEmptyStmt ~valid_sid:true ~loc () in
+                 let added = ref false in
+                 List.iter2
+                   (fun (tp_kind, pred) ia ->
+                      match ia with
+                      | CT.IA_Assert _ ->
+                        let tp = Logic_const.toplevel_predicate ~kind:tp_kind pred in
+                        let ca =
+                          Logic_const.refresh_code_annotation
+                            (Logic_const.new_code_annotation (AAssert ([], tp)))
+                        in
+                        Annotations.add_code_annot Emitter.kernel ~kf:caller req_stmt ca;
+                        added := true
+                      | CT.IA_StmtContract _ -> ())
+                   collected_reqs
+                   inlined_annots;
+                 if !added then [req_stmt] else []
+             in
+             let pre_stmts = if !pre_used then [pre_stmt] else [] in
              let ca = Logic_const.new_code_annotation (AStmtSpec([],spec')) in
              Annotations.add_code_annot Emitter.kernel ~kf:caller body ca;
-             let new_body = Cil.mkBlock (inits @ [ body ]) in
+             let new_body = Cil.mkBlock (inits @ pre_stmts @ req_stmts @ [ body ]) in
              new_body.blocals <- fd.sformals;
              fd.sbody <- new_body
            end;

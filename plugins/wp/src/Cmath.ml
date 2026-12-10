@@ -257,10 +257,28 @@ let builtin_log e =
 (* a^n = e^(n.log a) *)
 let builtin_pow a n =
   let open Qed.Logic in
-  match F.repr n with
-  | Kreal r when Q.(equal r zero) -> F.e_one_real (* a^0 == 1 *)
-  | Kreal r when Q.(equal r one) -> a             (* a^1 == a *)
-  | _ -> raise Not_found
+  (* Verified drop-in (WpQed_core, issue #157): guard pow(a,0)/pow(a,1)
+     simplification by strict positivity a > 0 via api_cmath_pow_simp. *)
+  let a_pos = domain_log a in
+  let a_z = match F.repr a with
+    | Kreal ra -> ra.Q.num
+    | Kint z -> z
+    | _ -> Z.of_int (F.QED.id a)
+  in
+  let exp_opt = match F.repr n with
+    | Kreal r when Q.(equal r zero) -> Some Z.zero
+    | Kreal r when Q.(equal r one) -> Some Z.one
+    | _ -> None
+  in
+  match exp_opt with
+  | Some ez ->
+    begin match Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_cmath_pow_simp
+                  a_pos a_z ez with
+    | Some _ when Z.equal ez Z.zero -> F.e_one_real (* 0<a ==> a^0 == 1 *)
+    | Some _ -> a                                   (* 0<a ==> a^1 == a *)
+    | None -> raise Not_found
+    end
+  | None -> raise Not_found
 
 let builtin_exp_eq = builtin_strict_eq f_exp
     ~domain:domain_exp ~zero:e_zero_real ~injective:true

@@ -84,6 +84,27 @@ let fresh_label =
               loc,
               orig)
 
+let collect_unfold_scope (fundec: fundec) (base_name: string) =
+  let prefix = base_name ^ "_unfold_" in
+  let prefix_len = String.length prefix in
+  let add_name vname acc =
+    if String.equal vname base_name then (Z.zero, None) :: acc
+    else if String.starts_with ~prefix vname then
+      let rest = String.sub vname prefix_len (String.length vname - prefix_len) in
+      let parsed = try Some (Z.of_string rest) with Invalid_argument _ -> None in
+      match parsed with
+      | Some j when Z.geq j Z.zero -> (Z.zero, Some j) :: acc
+      | _ -> acc
+    else acc
+  in
+  let acc =
+    List.fold_left (fun a v -> add_name v.vname a) [] fundec.sformals
+  in
+  let acc =
+    List.fold_left (fun a v -> add_name v.vname a) acc fundec.slocals
+  in
+  Globals.Vars.fold (fun v _ a -> add_name v.vname a) acc
+
 let copy_var =
   let counter = ref (-1) in
   (* [VP] I fail too see the purpose of this argument instead of changing
@@ -91,11 +112,16 @@ let copy_var =
      copy of block with local variables, bearing no relationship with the
      number of unrolling. counter could thus be an arbitrary integer as well.
   *)
-  fun () ->
+  fun fundec () ->
     decr counter;
+    let proposed = - !counter in
     fun vi ->
+      let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
       let vi' = Cil_const.copy_with_new_vid vi in
-      let name = vi.vname ^ "_unfold_" ^ (string_of_int (- !counter)) in
+      let scope = collect_unfold_scope fundec vi.vname in
+      let (_, suffix_opt) = CT.copy_name_fixed scope Z.zero (Z.of_int proposed) in
+      let suffix = Option.value ~default:(Z.of_int proposed) suffix_opt in
+      let name = vi.vname ^ "_unfold_" ^ Z.to_string suffix in
       Cil_const.change_varinfo_name vi' name;
       vi'
 
@@ -256,17 +282,45 @@ let update_loop_current kf loop_current block =
   end in
   ignore (Visitor.visitFramacBlock vis block)
 
-let update_loop_entry kf loop_entry stmt =
+let update_loop_current_stmt kf loop_current stmt =
   let vis = object(self)
     inherit Visitor.frama_c_inplace
     initializer self#set_current_kf kf
     method! vlogic_label =
       function
-      | BuiltinLabel LoopEntry -> Cil.ChangeTo (StmtLabel (ref loop_entry))
+      | BuiltinLabel LoopCurrent -> Cil.ChangeTo (StmtLabel (ref loop_current))
       | BuiltinLabel _ | FormalLabel _ | StmtLabel _ -> Cil.DoChildren
     method! vstmt_aux s =
       match s.skind with
       | Loop _ -> Cil.SkipChildren (* loop init and current are not the same here. *)
+      | _ -> Cil.DoChildren
+  end in
+  ignore (Visitor.visitFramacStmt vis stmt)
+
+let update_loop_entry ?residual_loop kf loop_entry stmt =
+  let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
+  let linit_id = Z.of_int loop_entry.sid in
+  let vis = object(self)
+    inherit Visitor.frama_c_inplace
+    initializer self#set_current_kf kf
+    method! vlogic_label label =
+      let u =
+        match label with
+        | BuiltinLabel LoopEntry -> CT.ULoopEntry
+        | BuiltinLabel Here -> CT.UHere
+        | BuiltinLabel _ | FormalLabel _ | StmtLabel _ -> CT.ULab Z.minus_one
+      in
+      match CT.rebind_ulab linit_id u with
+      | CT.ULab id when Z.equal id linit_id && label = BuiltinLabel LoopEntry ->
+        Cil.ChangeTo (StmtLabel (ref loop_entry))
+      | _ -> Cil.DoChildren
+    method! vstmt_aux s =
+      match s.skind, residual_loop with
+      | Loop _, Some rl when s == rl ->
+        (* #246: descend into the residual loop itself so its own annotations and
+           body rebind LoopEntry to loop_entry, while still skipping nested loops. *)
+        Cil.DoChildren
+      | Loop _, _ -> Cil.SkipChildren (* loop init and current are not the same here. *)
       | _ -> Cil.DoChildren
   end in
   ignore (Visitor.visitFramacStmt vis stmt)
@@ -289,6 +343,7 @@ let is_case_stmt s = List.exists Cil.is_case_label s.labels
    switch (outside the copy).  *)
 let copy_block kf switch_label_action break_continue_must_change bl =
   let new_switch_cases = ref [] in
+  let copied_gotos = ref [] in
   let assoc = ref [] in
   let fundec =
     try Kernel_function.get_definition kf
@@ -351,6 +406,9 @@ let copy_block kf switch_label_action break_continue_must_change bl =
         break_continue_must_change labelled_stmt_tbl new_calls_tbl stmt.skind
     in
     result.skind <- new_stmkind;
+    (match stmt.skind with
+     | Goto _ -> copied_gotos := result :: !copied_gotos
+     | _ -> ());
     if Annotations.has_code_annot stmt then
       begin
         Kernel.debug ~dkey
@@ -445,7 +503,7 @@ let copy_block kf switch_label_action break_continue_must_change bl =
     | TryCatch(t,c,loc) ->
       let t', labs, calls = copy_block labelled_stmt_tbl calls_tbl t in
       let treat_one_extra_binding mv mv' (bindings, labs, calls) (v,b) =
-        let v' = copy_var () v in
+        let v' = copy_var fundec () v in
         assoc := (v,v')::!assoc;
         let b', labs', calls' = copy_block labs calls b in
         refresh_vars [mv; v] [mv'; v'] b';
@@ -456,7 +514,7 @@ let copy_block kf switch_label_action break_continue_must_change bl =
           match v with
           | Catch_all -> Catch_all, [], [], labs, calls
           | Catch_exn(v,l) ->
-            let v' = copy_var () v in
+            let v' = copy_var fundec () v in
             assoc:=(v,v')::!assoc;
             let l', labs', calls' =
               List.fold_left
@@ -488,10 +546,14 @@ let copy_block kf switch_label_action break_continue_must_change bl =
         ([],labelled_stmt_tbl,calls_tbl)
         bl.bstmts
     in
+    let copy_one = copy_var fundec () in
     let new_locals =
-      List.map (copy_var ()) bl.blocals
+      List.map (fun v ->
+          let v' = copy_one v in
+          fundec.slocals <- fundec.slocals @ [v'];
+          v')
+        bl.blocals
     in
-    fundec.slocals <- fundec.slocals @ new_locals;
     assoc:=(List.combine bl.blocals new_locals) @ !assoc;
     let new_block = Cil.mkBlock (List.rev new_stmts) in
     refresh_vars bl.blocals new_locals new_block;
@@ -504,7 +566,7 @@ let copy_block kf switch_label_action break_continue_must_change bl =
       labelled_stmt_tbl calls_tbl bl
   in
   List.iter (copy_annotations kf !assoc labelled_stmt_tbl) !annotated_stmts ;
-  update_gotos labelled_stmt_tbl new_block, !new_switch_cases
+  update_gotos labelled_stmt_tbl new_block, !new_switch_cases, !copied_gotos
 
 let ast_has_changed = ref false
 
@@ -622,39 +684,127 @@ class do_it global_find_init ((force:bool),(times:int)) = object(self)
             continue_lbl_stmt.sid <- Cil_const.new_raw_sid ();
             continue_lbl_stmt
           in
+          let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
+          let kf = Option.get self#current_kf in
+          let loop_invs =
+            Annotations.fold_code_annot
+              (fun emitter annot acc ->
+                 match annot.annot_content with
+                 | AInvariant (bhvs, true, tp) -> (emitter, bhvs, tp) :: acc
+                 | _ -> acc)
+              sloop []
+            |> List.rev
+          in
           let current_continue = ref (mk_continue ()) in
           let new_stmts = ref [sloop] in
+          let all_copied_gotos = ref [] in
+          let ul_plan =
+            CT.unroll_annot_fixed
+              (Z.of_int sloop.sid)
+              number
+              [CT.dummy_la]
+              (List.map (fun _ _ -> true) loop_invs)
+          in
           for i=0 to number-1 do
             new_stmts:=!current_continue::!new_stmts;
             let switch_label_action = if i = number-1 then Move else Ignore in
-            let new_block, new_switch_cases =
+            let new_block, new_switch_cases, copied_gotos =
               copy_block
-                (Option.get self#current_kf)
+                kf
                 switch_label_action
                 ((Some break_lbl_stmt),(Some !current_continue))
                 block
             in
+            all_copied_gotos := copied_gotos @ !all_copied_gotos;
             cases <- new_switch_cases @ cases;
             current_continue := mk_continue ();
-            update_loop_current (Option.get self#current_kf) !current_continue new_block;
-            (match new_block.blocals with
-               [] -> new_stmts:= new_block.bstmts @ !new_stmts;
-             | _ -> (* keep the block in order to preserve locals decl *)
-               new_stmts:= Cil.mkStmt (Block new_block) :: !new_stmts);
+            update_loop_current kf !current_continue new_block;
+            let copy_stmts =
+              match new_block.blocals with
+              | [] -> new_block.bstmts
+              | _ -> (* keep the block in order to preserve locals decl *)
+                [Cil.mkStmt (Block new_block)]
+            in
+            (* #250: emit loop invariants as checked assertions at the head of
+               every unrolled copy, driven by Cil_transform_core_rocq.unroll_annot_fixed. *)
+            let inv_stmts =
+              match List.nth_opt ul_plan.ul_copies i with
+              | Some (_, inv_flags) when inv_flags <> [] && loop_invs <> [] ->
+                let inv_stmt = Cil.mkEmptyStmt ~valid_sid:true ~loc () in
+                List.iter
+                  (fun (emitter, bhvs, tp) ->
+                     let ca =
+                       Logic_const.refresh_code_annotation
+                         (Logic_const.new_code_annotation (AAssert (bhvs, tp)))
+                     in
+                     Annotations.add_code_annot emitter ~kf inv_stmt ca)
+                  loop_invs;
+                update_loop_current_stmt kf !current_continue inv_stmt;
+                [inv_stmt]
+              | _ -> []
+            in
+            new_stmts := inv_stmts @ copy_stmts @ !new_stmts;
           done;
           let new_stmt = match !new_stmts with
             | [ s ] -> s
             | l ->
-              List.iter (update_loop_entry (Option.get self#current_kf) !current_continue) l;
+              let linit_id = Z.of_int !current_continue.sid in
+              let ul_final =
+                CT.unroll_annot_fixed linit_id number [CT.dummy_la] []
+              in
+              let rebind_residual =
+                match ul_final.ul_res_annots with
+                | a :: _ ->
+                  (match a.la_lab with
+                   | CT.ULab id -> Z.equal id linit_id
+                   | _ -> false)
+                | [] -> false
+              in
+              List.iter
+                (fun s ->
+                   if rebind_residual then
+                     update_loop_entry ~residual_loop:sloop kf !current_continue s
+                   else
+                     update_loop_entry kf !current_continue s)
+                l;
               let l = if is_referenced !current_continue l then !current_continue :: l else l in
               let new_stmts = l @ [break_lbl_stmt] in
               let new_block = Cil.mkBlock new_stmts in
-              let snew = Cil.mkStmt (Block new_block) in
+              let snew = Cil.mkStmt ~valid_sid:true (Block new_block) in
               (* Move the labels in front of the original loop at the top of the
-                 new code *)
+                 new code and retarget both original and copied gotos via
+                 Cil_transform_core_rocq.retarget_fixed (#252). *)
               Cil_datatype.Stmt.Hashtbl.add moved_labels sloop snew;
               snew.labels <- sloop.labels;
               sloop.labels <- [];
+              let copied_list = !all_copied_gotos in
+              if snew.labels <> [] && (gotos <> [] || copied_list <> []) then begin
+                let target_of s =
+                  match s.skind with
+                  | Goto (sref, _) -> Z.of_int !sref.sid
+                  | _ -> Z.minus_one
+                in
+                let ls : CT.lab_state =
+                  { ls_labels =
+                      [(Z.of_int sloop.sid, List.mapi (fun i _ -> Z.of_int i) snew.labels)];
+                    ls_gotos = List.map target_of gotos }
+                in
+                let ls' =
+                  CT.retarget_fixed ls (Z.of_int sloop.sid) (Z.of_int snew.sid)
+                    (List.map target_of copied_list)
+                in
+                List.iter2
+                  (fun s new_tid ->
+                     match s.skind with
+                     | Goto (sref, _)
+                       when Z.equal new_tid (Z.of_int snew.sid)
+                         && !sref.sid = sloop.sid ->
+                       sref := snew
+                     | _ -> ())
+                  (gotos @ copied_list)
+                  ls'.ls_gotos
+              end;
+              gotos <- copied_list @ gotos;
               snew
           in
           new_stmt

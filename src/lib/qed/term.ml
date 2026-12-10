@@ -1739,7 +1739,48 @@ struct
   and implication_false hs =
     e_not (c_and hs)
 
-  let rec consequence_aux hs x = match x.repr with
+  (* Verified drop-in (WpQed_core, issues #154, #155, #156): Qed AST bridges
+     for live routing into Wp_qed_core_rocq. *)
+  let rec qed_qint_of_term t =
+    match t.repr with
+    | Kint z -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.QIKint z
+    | _ -> Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.QIVar (Z.of_int t.id)
+
+  and qed_qarr_of_term depth t =
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    if depth <= 0 then W.QAVar (Z.of_int t.id)
+    else match t.repr with
+      | Acst (_, v) -> W.QAAcst (qed_qint_of_term v)
+      | Aset (m, k, v) ->
+        W.QAAset (qed_qarr_of_term (depth - 1) m, qed_qint_of_term k, qed_qint_of_term v)
+      | _ -> W.QAVar (Z.of_int t.id)
+
+  let rec qed_qbool_of_term depth t =
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    if depth <= 0 then W.QBVar (Z.of_int t.id)
+    else match t.repr with
+      | True -> W.QBTrue
+      | False -> W.QBFalse
+      | Not a -> W.QBNot (qed_qbool_of_term (depth - 1) a)
+      | And xs -> qed_qbool_of_list (depth - 1) true xs
+      | Or xs -> qed_qbool_of_list (depth - 1) false xs
+      | Imply (xs, b) ->
+        W.QBImply (qed_qbool_of_list (depth - 1) true xs, qed_qbool_of_term (depth - 1) b)
+      | _ -> W.QBVar (Z.of_int t.id)
+
+  and qed_qbool_of_list depth is_and =
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    function
+    | [] -> if is_and then W.QBTrue else W.QBFalse
+    | [x] -> qed_qbool_of_term depth x
+    | x :: xs ->
+      let qx = qed_qbool_of_term depth x in
+      let qxs = qed_qbool_of_list depth is_and xs in
+      if is_and then W.QBAnd (qx, qxs) else W.QBOr (qx, qxs)
+
+  let rec consequence_aux hs x =
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    match x.repr with
     | And xs -> begin try
           match consequence_and hs xs with
           | [] -> e_true
@@ -1747,27 +1788,46 @@ struct
           | hs -> if hs==xs then x else c_and hs
         with Absorbent -> e_false
       end
-    | Or xs -> begin try
-          match consequence_and hs xs with
-          | [] -> e_false
-          | [x] -> consequence_aux hs x
-          | hs -> if hs==xs then x else c_or hs
-        with Absorbent -> e_true
+    | Or xs ->
+      (* Verified drop-in (WpQed_core, issue #155): check consequence on Or
+         via api_qed_consequence and use consequence_or (not consequence_and). *)
+      begin match W.api_qed_consequence
+                    (qed_qbool_of_list 3 true hs)
+                    (qed_qbool_of_term 3 x) with
+      | W.QBTrue -> e_true
+      | W.QBFalse -> e_false
+      | _ ->
+        begin try
+            match consequence_or hs xs with
+            | [] -> e_false
+            | [x] -> consequence_aux hs x
+            | hs -> if hs==xs then x else c_or hs
+          with Absorbent -> e_true
+        end
       end
     | Not x -> e_not (consequence_aux hs x)
     | Imply (xs, b) -> begin
-        let b' = consequence_aux hs b in
-        match b'.repr with
-        | True -> b'
-        | _ -> begin try
-              let xs' = consequence_and hs xs in
-              match b==b', xs==xs', xs' with
-              | true,  true,  _  -> x
-              | _,     false, [] -> b'
-              | true,  false, _  -> c_imply xs' b'
-              | false, _,     _  -> implication xs' b'
-            with Absorbent -> e_false
-          end
+        (* Verified drop-in (WpQed_core, issue #155): contradictory premise
+           under hs simplifies Imply to e_true (not e_false), checked via
+           api_qed_consequence. *)
+        match W.api_qed_consequence
+                (qed_qbool_of_list 3 true hs)
+                (qed_qbool_of_term 3 x) with
+        | W.QBTrue -> e_true
+        | W.QBFalse -> e_false
+        | _ ->
+          let b' = consequence_aux hs b in
+          match b'.repr with
+          | True -> b'
+          | _ -> begin try
+                let xs' = consequence_and hs xs in
+                match b==b', xs==xs', xs' with
+                | true,  true,  _  -> x
+                | _,     false, [] -> b'
+                | true,  false, _  -> c_imply xs' b'
+                | false, _,     _  -> implication xs' b'
+              with Absorbent -> e_true
+            end
       end
     | _ -> x
 
@@ -1866,8 +1926,20 @@ struct
       end
 
     | Acst(_,a) , Acst(_,b) -> e_eq a b
-    | Acst(_,v0) , Aset(m,_,v) -> conjunction [e_eq v v0 ; e_eq x m]
-    | Aset(m,_,v) , Acst(_,v0) -> conjunction [e_eq v v0 ; e_eq m y]
+    | Acst(_,v0) , Aset(m,k,v) | Aset(m,k,v) , Acst(_,v0) ->
+      (* Verified drop-in (WpQed_core, issue #154): route Aset/Acst equality
+         through api_qed_eq_acst_aset instead of unsoundly requiring m = Acst(_,v0). *)
+      let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+      begin match W.api_qed_eq_acst_aset
+                    (qed_qarr_of_term 4 m)
+                    (qed_qint_of_term k)
+                    (qed_qint_of_term v)
+                    (qed_qint_of_term v0) with
+      | W.QBTrue -> e_true
+      | W.QBFalse -> e_false
+      | W.QBEq _ -> e_eq v v0
+      | _ -> c_eq x y
+      end
 
     | _ when contrary x y -> e_false
 
@@ -1931,8 +2003,20 @@ struct
       end
 
     | Acst(_,a) , Acst(_,b) -> e_neq a b
-    | Acst(_,v0) , Aset(m,_,v) -> disjunction [e_neq v v0 ; e_neq x m]
-    | Aset(m,_,v) , Acst(_,v0) -> disjunction [e_neq v v0 ; e_neq m y]
+    | Acst(_,v0) , Aset(m,k,v) | Aset(m,k,v) , Acst(_,v0) ->
+      (* Verified drop-in (WpQed_core, issue #154): route Aset/Acst disequality
+         through api_qed_eq_acst_aset. *)
+      let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+      begin match W.api_qed_eq_acst_aset
+                    (qed_qarr_of_term 4 m)
+                    (qed_qint_of_term k)
+                    (qed_qint_of_term v)
+                    (qed_qint_of_term v0) with
+      | W.QBTrue -> e_false
+      | W.QBFalse -> e_true
+      | W.QBEq _ -> e_neq v v0
+      | _ -> c_neq x y
+      end
 
     | _ when contrary x y -> e_true
 
@@ -2066,7 +2150,9 @@ struct
           let rec getmatrix m0 ks =
             match m0.repr with
             | Aget(m0,k) -> getmatrix m0 (k::ks)
-            | Fun(f,es) -> (BUILTIN.find f !state.builtins_get) es (List.rev ks)
+            (* Verified drop-in (WpQed_core, issue #168): ks is already in
+               outer-to-inner order; do not reverse multi-dimensional indices. *)
+            | Fun(f,es) -> (BUILTIN.find f !state.builtins_get) es ks
             | _ -> raise Not_found
           in getmatrix m [k]
         with Not_found -> c_get m k
@@ -2167,7 +2253,19 @@ struct
     | If(e,a,b) -> c_if (f e) (f a) (f b)
     | Imply(hs,p) -> c_imply (List.map f hs) (f p)
     | Fun(g,xs) -> c_fun g (List.map f xs) e0.tau
-    | Acst(t,v) -> c_const t v
+    | Acst(t,v) ->
+      (* Verified drop-in (WpQed_core, issue #156): recurse into Acst payload
+         guided by api_qed_subst_arr so alpha-conversion does not leave
+         dangling variables. *)
+      let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+      let v' = f v in
+      let vid = Z.of_int v.id and v'id = Z.of_int v'.id in
+      let v_res =
+        match W.api_qed_subst_arr vid (W.QIVar v'id) (W.QAAcst (W.QIVar vid)) with
+        | W.QAAcst (W.QIVar z) when Z.equal z v'id -> v'
+        | _ -> v
+      in
+      c_const t v_res
     | Aget(x,y) -> c_get (f x) (f y)
     | Aset(x,y,z) -> c_set (f x) (f y) (f z)
     | Rget(x,g) -> c_getfield (f x) g
@@ -2253,7 +2351,18 @@ struct
     | If(e,a,b) -> e_if (f e) (f a) (f b)
     | Imply(hs,p) -> e_imply (List.map f hs) (f p)
     | Fun(g,xs) -> e_fungen g (List.map f xs) e0.tau
-    | Acst(t,v) -> e_const t v
+    | Acst(t,v) ->
+      (* Verified drop-in (WpQed_core, issue #156): recurse into Acst payload
+         guided by api_qed_subst_arr so substitution traverses Acst. *)
+      let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+      let v' = f v in
+      let vid = Z.of_int v.id and v'id = Z.of_int v'.id in
+      let v_res =
+        match W.api_qed_subst_arr vid (W.QIVar v'id) (W.QAAcst (W.QIVar vid)) with
+        | W.QAAcst (W.QIVar z) when Z.equal z v'id -> v'
+        | _ -> v
+      in
+      e_const t v_res
     | Aget(x,y) -> e_get (f x) (f y)
     | Aset(x,y,z) -> e_set (f x) (f y) (f z)
     | Rget(x,g) -> e_getfield (f x) g

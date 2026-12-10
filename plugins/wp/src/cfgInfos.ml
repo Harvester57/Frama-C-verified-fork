@@ -36,6 +36,7 @@ type t = {
   mutable annots : bool; (* has goals to prove *)
   mutable doomed : WpPropId.prop_id Bag.t;
   mutable calls : Kernel_function.Set.t;
+  mutable dead_exit_flag : bool;
   mutable no_variant_loops : Sset.t;
   mutable terminates_deps : Pset.t;
 }
@@ -46,6 +47,7 @@ type t = {
 
 let body infos = infos.body
 let calls infos = infos.calls
+let dead_exit infos = infos.dead_exit_flag
 let annots infos = infos.annots
 let doomed infos = infos.doomed
 
@@ -558,6 +560,7 @@ let compile Key.{ kf ; smoking ; bhv ; prop } =
     annots = false ;
     doomed = Bag.empty ;
     calls = Fset.empty ;
+    dead_exit_flag = true ;
     no_variant_loops = Sset.empty ;
     terminates_deps = Pset.empty ;
   } in
@@ -575,9 +578,13 @@ let compile Key.{ kf ; smoking ; bhv ; prop } =
          (List.exists (selected_bhv ~smoking ~bhv ~prop) behaviors)
       then infos.annots <- true ;
       (* Stmt Iteration *)
+      let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+      let call_kinds = ref [] in
       Shash.iter
         (fun stmt (src,_) ->
-           let fs = collect_calls ~bhv kf stmt in
+           let missing_indirect = ref false in
+           let on_missing_calls _ = missing_indirect := true in
+           let fs = collect_calls ~on_missing_calls ~bhv kf stmt in
            let nv_loops, term_deps = collect_loops_no_variant kf stmt in
            let dead = unreachable infos src in
            let cas = CfgAnnot.get_code_assertions kf stmt in
@@ -595,6 +602,12 @@ let compile Key.{ kf ; smoking ; bhv ; prop } =
              end
            else
              begin
+               if !missing_indirect then
+                 call_kinds := WV.Indirect None :: !call_kinds
+               else if not (Fset.is_empty fs) then
+                 Fset.iter (fun callee ->
+                   call_kinds := WV.Direct (Kernel_function.get_id callee) :: !call_kinds
+                 ) fs ;
                if not infos.annots &&
                   ( List.exists (selected ~bhv ~prop) ca_pids ||
                     List.exists (selected ~bhv ~prop) loop_pids ||
@@ -607,8 +620,11 @@ let compile Key.{ kf ; smoking ; bhv ; prop } =
                  Pset.union term_deps infos.terminates_deps
              end
         ) cfg.stmt_table ;
-      (* Dead Post Conditions *)
-      let dead_exit = Fset.is_empty infos.calls in
+      (* Dead Post Conditions — Verified drop-in (WpVc_core, issue #220):
+         compute dead_exit via Wp_vc_core_rocq.api_dead_exit so unannotated
+         indirect calls do not discharge exits clauses as Unreachable. *)
+      let dead_exit = WV.api_dead_exit !call_kinds in
+      infos.dead_exit_flag <- dead_exit ;
       let dead_post = unreachable infos cfg.return_point in
       let bhvs =
         if dead_exit || dead_post then
