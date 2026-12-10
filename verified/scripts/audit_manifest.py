@@ -209,7 +209,9 @@ def main() -> int:
             if "__pycache__" in f.parts or f.suffix == ".pyc":
                 continue
             if f.is_file() and b"\r\n" in f.read_bytes():
-                errors.append(f"CRLF line endings in {f.relative_to(FORK_ROOT).as_posix()}")
+                errors.append(
+                    f"CRLF line endings in {f.relative_to(FORK_ROOT).as_posix()}"
+                )
 
     if errors:
         print(f"AUDIT FAILED ({len(errors)} error(s)):", file=sys.stderr)

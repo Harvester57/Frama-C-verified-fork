@@ -61,7 +61,11 @@ V4_SUBPATCHES = ("lib_reexport", "parser", "kernelspec", "wpbackend", "fps")
 V5_CORES = [
     ("eacsl-verified", "eacsl_core_rocq", "Eacsl_core"),
     ("eacsl-ext-verified", "eacsl_ext_core_rocq", "EacslExt_core"),
-    ("specialized-plugins-verified", "specialized_plugins_core_rocq", "SpecializedPlugins_core"),
+    (
+        "specialized-plugins-verified",
+        "specialized_plugins_core_rocq",
+        "SpecializedPlugins_core",
+    ),
 ]
 
 V5_SUBPATCHES = (
@@ -77,7 +81,11 @@ HPTMAP_KERNEL_CORES = [
 ]
 
 V6_CORES = [
-    ("kernel-stdlib-aux-verified", "kernel_stdlib_aux_core_rocq", "KernelStdlibAux_core"),
+    (
+        "kernel-stdlib-aux-verified",
+        "kernel_stdlib_aux_core_rocq",
+        "KernelStdlibAux_core",
+    ),
 ]
 
 V6_SUBPATCHES = (
@@ -411,7 +419,14 @@ def git_rev_parse(repo: Path, ref: str = "HEAD") -> str:
 
 def extract_patch_files(patch_path: Path) -> list[str]:
     text = patch_path.read_text(encoding="utf-8")
-    return sorted(set(re.findall(r"^diff --git a/(\S+) b/\S+$", text, flags=re.MULTILINE)))
+    files = set(re.findall(r"^diff --git a/(\S+) b/\S+$", text, flags=re.MULTILINE))
+    if not files:
+        files = {
+            m
+            for m in re.findall(r"^\+\+\+ b/(\S+)$", text, flags=re.MULTILINE)
+            if m != "/dev/null"
+        }
+    return sorted(files)
 
 
 def apply_taint_overlay(taint_ml: Path, overlay_patch: Path) -> None:
@@ -421,7 +436,13 @@ def apply_taint_overlay(taint_ml: Path, overlay_patch: Path) -> None:
     tmp_patch.write_bytes(patch_text.encode("utf-8"))
     try:
         subprocess.run(
-            ["git", "apply", "--directory", str(taint_ml.parent.relative_to(FORK_ROOT)).replace("\\", "/"), str(tmp_patch)],
+            [
+                "git",
+                "apply",
+                "--directory",
+                str(taint_ml.parent.relative_to(FORK_ROOT)).replace("\\", "/"),
+                str(tmp_patch),
+            ],
             cwd=FORK_ROOT,
             check=True,
             capture_output=True,
@@ -444,7 +465,9 @@ def apply_patch_list(patches: list[Path]) -> None:
         tmp = FORK_ROOT / f".tmp_{p.name}"
         tmp.write_bytes(text.encode("utf-8"))
         try:
-            subprocess.run(["git", "-C", str(FORK_ROOT), "apply", "--check", str(tmp)], check=True)
+            subprocess.run(
+                ["git", "-C", str(FORK_ROOT), "apply", "--check", str(tmp)], check=True
+            )
             subprocess.run(["git", "-C", str(FORK_ROOT), "apply", str(tmp)], check=True)
             print(f"[sync] applied {p.name}")
         finally:
@@ -459,8 +482,13 @@ def apply_hptmap_kernel_patches(ver_root: Path) -> None:
     if "frama-c.verified_hptmap_kernel" not in dune_txt:
         needle = "frama-c.fc_internal_z)"
         if needle not in dune_txt:
-            raise RuntimeError("unexpected src/lib/dune libraries stanza for hptmap_kernel")
-        write_lf(dune_file, dune_txt.replace(needle, "frama-c.verified_hptmap_kernel " + needle, 1))
+            raise RuntimeError(
+                "unexpected src/lib/dune libraries stanza for hptmap_kernel"
+            )
+        write_lf(
+            dune_file,
+            dune_txt.replace(needle, "frama-c.verified_hptmap_kernel " + needle, 1),
+        )
         print("[sync] wired frama-c.verified_hptmap_kernel into src/lib/dune")
     apply_patch_list([di / "hptmap_kernel.patch"])
 
@@ -470,13 +498,22 @@ def apply_v6_patches(ver_root: Path) -> None:
     dune_file = FORK_ROOT / "src" / "lib" / "dune"
     dune_txt = dune_file.read_text(encoding="utf-8")
     if "frama-c.verified_v6_cores" not in dune_txt:
-        matches = list(re.finditer(r"\(re_export frama-c\.verified_[^\n)]+\)", dune_txt))
+        matches = list(
+            re.finditer(r"\(re_export frama-c\.verified_[^\n)]+\)", dune_txt)
+        )
         if not matches:
-            raise RuntimeError("cannot locate verified core re_export form in src/lib/dune")
+            raise RuntimeError(
+                "cannot locate verified core re_export form in src/lib/dune"
+            )
         pos = matches[-1].end()
-        write_lf(dune_file, dune_txt[:pos] + " (re_export frama-c.verified_v6_cores)" + dune_txt[pos:])
+        write_lf(
+            dune_file,
+            dune_txt[:pos] + " (re_export frama-c.verified_v6_cores)" + dune_txt[pos:],
+        )
         print("[sync] wired (re_export frama-c.verified_v6_cores) into src/lib/dune")
-    apply_patch_list([di / f"{sub}.patch" for sub in V6_SUBPATCHES if sub != "lib_reexport"])
+    apply_patch_list(
+        [di / f"{sub}.patch" for sub in V6_SUBPATCHES if sub != "lib_reexport"]
+    )
 
 
 def apply_eva_ext_patches(ver_root: Path) -> None:
@@ -624,7 +661,9 @@ def main() -> int:
     sync_core_group(KERNEL_CORES, k_dst, "frama-c.verified_cores", "kernel")
     sync_shim("fval-verified/rocq/zarith_shim.ml", k_dst / "zarith_shim.ml", "kernel")
     sync_shim("fval-verified/rocq/float_shim.ml", k_dst / "float_shim.ml", "kernel")
-    sync_shim("fval-verified/rocq/float_shim_stubs.c", k_dst / "float_shim_stubs.c", "kernel")
+    sync_shim(
+        "fval-verified/rocq/float_shim_stubs.c", k_dst / "float_shim_stubs.c", "kernel"
+    )
     copy_lf(di / "kernel_patch" / "verified_cores.dune", k_dst / "dune")
 
     # 2. Engine layer (src/verified_engine_cores)
@@ -653,8 +692,14 @@ def main() -> int:
 
     # 3d. Kernel-wide Hptmap_core layer (src/lib/utils/verified_hptmap_kernel)
     hk_dst = FORK_ROOT / "src" / "lib" / "utils" / "verified_hptmap_kernel"
-    sync_core_group(HPTMAP_KERNEL_CORES, hk_dst, "frama-c.verified_hptmap_kernel", "hptmap_kernel")
-    sync_shim("hptmap-verified/rocq/zarith_shim.ml", hk_dst / "zarith_shim.ml", "hptmap_kernel")
+    sync_core_group(
+        HPTMAP_KERNEL_CORES, hk_dst, "frama-c.verified_hptmap_kernel", "hptmap_kernel"
+    )
+    sync_shim(
+        "hptmap-verified/rocq/zarith_shim.ml",
+        hk_dst / "zarith_shim.ml",
+        "hptmap_kernel",
+    )
     copy_lf(di / "hptmap_kernel_patch" / "verified_hptmap_kernel.dune", hk_dst / "dune")
 
     # 3e. Unified v6 subsystem layer (src/verified_v6_cores)
@@ -676,7 +721,9 @@ def main() -> int:
     p_src = p_root / "src"
     write_lf(p_root / "dune-project", VERIFIED_EVA_DUNE_PROJECT)
     write_lf(p_root / "frama-c-verified-eva.opam", "")
-    sync_core_group(EVA_DOMAIN_CORES, p_cores, "frama-c-verified-eva.cores", "eva_domains")
+    sync_core_group(
+        EVA_DOMAIN_CORES, p_cores, "frama-c-verified-eva.cores", "eva_domains"
+    )
     write_lf(p_cores / "dune", VERIFIED_EVA_CORES_DUNE)
 
     p_src.mkdir(parents=True, exist_ok=True)
@@ -699,7 +746,9 @@ def main() -> int:
         dst = p_src / f"{adapter_dir}.ml"
         copy_lf(src, dst)
         if adapter_dir == "verified_taint":
-            apply_taint_overlay(dst, di / "engine_patch" / "verified-taint-overlay.patch")
+            apply_taint_overlay(
+                dst, di / "engine_patch" / "verified-taint-overlay.patch"
+            )
         manifest_files.append(
             {
                 "path": rel_posix(dst),
@@ -723,7 +772,9 @@ def main() -> int:
     copy_tree_lf(di / "non_eva_patch" / "reproducers", tests_dst / "non_eva")
     copy_tree_lf(di / "v4_patch" / "reproducers", tests_dst / "v4")
     copy_tree_lf(di / "v5_patch" / "reproducers", tests_dst / "v5")
-    copy_tree_lf(di / "hptmap_kernel_patch" / "reproducers", tests_dst / "hptmap_kernel")
+    copy_tree_lf(
+        di / "hptmap_kernel_patch" / "reproducers", tests_dst / "hptmap_kernel"
+    )
     copy_tree_lf(di / "v6_patch" / "reproducers", tests_dst / "v6")
     copy_tree_lf(
         ver_root / "kernel-stdlib-aux-verified" / "diff" / "live",
@@ -733,7 +784,10 @@ def main() -> int:
         di / "eva_ext_patch" / "reproducers",
         tests_dst / "eva_ext" / "dropin-integration" / "eva_ext_patch" / "reproducers",
     )
-    copy_lf(di / "eva_ext_patch" / "eva_ext_report.py", tests_dst / "eva_ext" / "eva_ext_report.py")
+    copy_lf(
+        di / "eva_ext_patch" / "eva_ext_report.py",
+        tests_dst / "eva_ext" / "eva_ext_report.py",
+    )
 
     # Merge ptests classifications from all layers into verified/tests/ptests_classification.json
     merged_cls: dict[str, Any] = {}
@@ -773,7 +827,9 @@ def main() -> int:
         )
     patched_by_layer["hptmap_kernel"] = sorted(
         set(
-            extract_patch_files(di / "hptmap_kernel_patch" / "patches" / "hptmap_kernel.patch")
+            extract_patch_files(
+                di / "hptmap_kernel_patch" / "patches" / "hptmap_kernel.patch"
+            )
             + ["src/lib/dune"]
         )
     )
@@ -787,7 +843,7 @@ def main() -> int:
         )
     unique_patched = sorted({f for files in patched_by_layer.values() for f in files})
 
-    manifest = {
+    manifest: dict[str, Any] = {
         "schema_version": 1,
         "dropin_version": "v6",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",

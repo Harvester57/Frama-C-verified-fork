@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v6",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "4bc03d8b9dc1c3c051280300a276d37f5048a8349a684e5d3d062c6438fd9ef9",
+  "source_commit": "f90933315b0a82db3a9b6db9deb6e07450dbc3f3a0b75a979fd924eaa81a4cee",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "9cc2d1137356293066ac4a708266b283c1e7453f",
   "core_count": 38,
@@ -225,7 +225,9 @@
       "plugins/volatile/src/register.ml"
     ],
     "hptmap_kernel": [
-      "src/lib/dune"
+      "src/lib/dune",
+      "src/lib/utils/hptmap.ml",
+      "src/lib/utils/hptset.ml"
     ],
     "v6_lib_reexport": [
       "src/lib/dune"
@@ -346,7 +348,7 @@
       "plugins/eva/src/utils/eva_ext_mthread.mli"
     ]
   },
-  "patched_upstream_file_count": 266,
+  "patched_upstream_file_count": 268,
   "cores": [
     {
       "core": "Ival_core",

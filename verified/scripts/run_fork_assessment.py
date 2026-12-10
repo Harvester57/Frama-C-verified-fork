@@ -11,8 +11,8 @@ Validates the compiled and installed verified Frama-C binary standalone
      plus the 2 flipped Track 1 taint cases (#34, #48).
   6. Cross-layer simultaneous 8-domain full-stack check (107 cases).
   7. All 36 Non-Eva reproducers & controls (RTE, ACSL, CIL, WP/Qed/Why3).
-  8. Optional (--ptests) upstream regression suites across 11 Eva/RTE/WP
-     suites (~1,071 cases), classified against verified/tests/ptests_classification.json.
+  8. Optional (--ptests) upstream regression suites across 57 verified
+     subsystem suites (~3,019 cases), classified against verified/tests/ptests_classification.json.
 
 Usage:
     python3 verified/scripts/run_fork_assessment.py \
@@ -155,6 +155,7 @@ def run_cmd(
             capture_output=True,
             text=True,
             timeout=timeout,
+            check=False,
         )
         return proc.returncode, proc.stdout + proc.stderr, False
     except subprocess.TimeoutExpired as exc:
@@ -189,7 +190,9 @@ def has_internal_crash(code: int, out: str) -> bool:
 def read_csv(path: Path) -> list[dict[str, str]]:
     if not path.exists():
         return []
-    return list(csv.DictReader(io.StringIO(path.read_text(encoding="utf-8")), delimiter="\t"))
+    return list(
+        csv.DictReader(io.StringIO(path.read_text(encoding="utf-8")), delimiter="\t")
+    )
 
 
 def props_for_file(rows: list[dict[str, str]], cfile: str) -> list[dict[str, str]]:
@@ -254,7 +257,9 @@ def check_expect(result: dict[str, Any], expects: list[dict[str, Any]]) -> list[
         allowed = set(e["status"])
         if not statuses:
             if "absent" not in allowed:
-                failures.append(f"line {line}: no property (expected {sorted(allowed)})")
+                failures.append(
+                    f"line {line}: no property (expected {sorted(allowed)})"
+                )
         elif not any(s in allowed for s in statuses):
             failures.append(f"line {line}: got {statuses}, expected {sorted(allowed)}")
     return failures
@@ -266,7 +271,9 @@ def check_expect(result: dict[str, Any], expects: list[dict[str, Any]]) -> list[
 
 
 def check_builtin_domains() -> dict[str, Any]:
-    code, out, _ = run_cmd(["frama-c", "-no-unicode", "-eva-domains", "help"], cwd=FORK_ROOT)
+    code, out, _ = run_cmd(
+        ["frama-c", "-no-unicode", "-eva-domains", "help"], cwd=FORK_ROOT
+    )
     found = [d for d in EXPECTED_BUILTIN_DOMAINS if d in out]
     missing = [d for d in EXPECTED_BUILTIN_DOMAINS if d not in out]
     return {
@@ -311,7 +318,12 @@ def check_kernel() -> dict[str, Any]:
             p_out = tmp / "probe.jsonl"
             env = dict(os.environ, KPROBE_OUT=str(p_out))
             c_r, o_r, _ = run_cmd(
-                ["frama-c", "-load-module", str(tmp / "kernel_probe.cmxs"), str(tmp / "d.c")],
+                [
+                    "frama-c",
+                    "-load-module",
+                    str(tmp / "kernel_probe.cmxs"),
+                    str(tmp / "d.c"),
+                ],
                 cwd=tmp,
                 env=env,
             )
@@ -359,8 +371,11 @@ def check_kernel() -> dict[str, Any]:
             props = props_for_file(read_csv(csv_out), cfile.name)
             line_st = [p["status"] for p in props if p["line"] == str(spec["line"])]
             unsound = set(spec["unsound_statuses"])
-            ok = (code == 0) and (not has_crash(code, out)) and bool(line_st) and not any(
-                s in unsound for s in line_st
+            ok = (
+                (code == 0)
+                and (not has_crash(code, out))
+                and bool(line_st)
+                and not any(s in unsound for s in line_st)
             )
             eva_checks.append(
                 {
@@ -404,7 +419,9 @@ def check_eva_domains_and_engine(jobs: int) -> dict[str, Any]:
     for cases_file in sorted(ed_root.glob("*/cases.json")):
         spec = json.loads(cases_file.read_text(encoding="utf-8"))
         for case in spec["cases"]:
-            track1_tasks.append((spec["domain"], spec["verified_domain"], cases_file.parent, case))
+            track1_tasks.append(
+                (spec["domain"], spec["verified_domain"], cases_file.parent, case)
+            )
 
     def eval_track1(item: tuple[str, str, Path, dict[str, Any]]) -> dict[str, Any]:
         dom, vdom, cdir, case = item
@@ -444,7 +461,9 @@ def check_eva_domains_and_engine(jobs: int) -> dict[str, Any]:
         cfile = eng_root / case["file"]
         res = run_eva_case(cfile, f"cvalue,{dom_mode}", list(case.get("args", [])))
         expected = case["expect"]["patched"]
-        line_st = [p["status"] for p in res["properties"] if p["line"] == str(case["line"])]
+        line_st = [
+            p["status"] for p in res["properties"] if p["line"] == str(case["line"])
+        ]
         ok = (not res["crash"]) and (res["exit"] == 0) and (expected in line_st)
         return {
             "id": case["id"],
@@ -533,13 +552,20 @@ def check_simultaneous_fullstack(jobs: int) -> dict[str, Any]:
             if res["crash"]:
                 fails.append("crash")
         else:
-            line_st = [p["status"] for p in res["properties"] if p["line"] == t["unsound_line"]]
+            line_st = [
+                p["status"] for p in res["properties"] if p["line"] == t["unsound_line"]
+            ]
             fails = []
             if res["crash"] or res["exit"] != 0:
                 fails.append(f"exit={res['exit']} crash={res['crash']}")
             elif not line_st or any(s in t["unsound_statuses"] for s in line_st):
                 fails.append(f"line {t['unsound_line']}: {line_st}")
-        return {"id": t["id"], "passed": not fails, "crash": res["crash"], "failures": fails}
+        return {
+            "id": t["id"],
+            "passed": not fails,
+            "crash": res["crash"],
+            "failures": fails,
+        }
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         rows = list(pool.map(eval_one, tasks))
@@ -591,9 +617,17 @@ def _run_wp_tactic(tdir: Path, cfile: str, tmp: Path) -> tuple[int, str]:
 def check_non_eva() -> dict[str, Any]:
     rdir = TESTS_ROOT / "non_eva"
     cases: list[dict[str, Any]] = []
-    eva_alarm_kinds = {"signed_overflow", "division_by_zero", "shift", "index_bound", "mem_access"}
+    eva_alarm_kinds = {
+        "signed_overflow",
+        "division_by_zero",
+        "shift",
+        "index_bound",
+        "mem_access",
+    }
 
-    def add(cid: str, sub: str, issue: int | None, role: str, sound: bool, obs: str) -> None:
+    def add(
+        cid: str, sub: str, issue: int | None, role: str, sound: bool, obs: str
+    ) -> None:
         cases.append(
             {
                 "id": cid,
@@ -614,115 +648,343 @@ def check_non_eva() -> dict[str, Any]:
             ("rte-193-f2i-enum", 193, "193_f2i_enum.c"),
         ):
             c = rdir / "rte" / fname
-            code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), "-rte", "-print"], c.parent)
+            code, out, _ = run_cmd(
+                ["frama-c", "-no-unicode", str(c), "-rte", "-print"], c.parent
+            )
             ok = (code == 0) and ("rte: float_to_int" in out)
             add(cid, "rte", iss, "defect", ok, "emitted" if ok else "missing")
 
         c = rdir / "rte" / "194_f2i_rounded_pred.c"
         csv_p = tmp / "194.csv"
         code, out, _ = run_cmd(
-            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-rte", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            [
+                "frama-c",
+                "-no-unicode",
+                str(c),
+                "-wp",
+                "-wp-cache",
+                "none",
+                "-wp-rte",
+                "-wp-prover",
+                "qed,alt-ergo",
+                "-wp-timeout",
+                "5",
+                "-then",
+                "-report-csv",
+                str(csv_p),
+            ],
             c.parent,
             timeout=45,
         )
         props = props_for_file(read_csv(csv_p), c.name)
-        f2i = [p["status"] for p in props if p["kind"] == "float_to_int" and "2147483648" in p["property"]]
-        add("rte-194-f2i-rounded-pred", "rte", 194, "defect", (code == 0) and bool(f2i) and not any(s in ("Valid", "Partially proven") for s in f2i), ",".join(f2i))
+        f2i = [
+            p["status"]
+            for p in props
+            if p["kind"] == "float_to_int" and "2147483648" in p["property"]
+        ]
+        add(
+            "rte-194-f2i-rounded-pred",
+            "rte",
+            194,
+            "defect",
+            (code == 0)
+            and bool(f2i)
+            and not any(s in ("Valid", "Partially proven") for s in f2i),
+            ",".join(f2i),
+        )
 
         c = rdir / "rte" / "195_zero_len_array.c"
-        code, out, _ = run_cmd(["frama-c", "-no-unicode", "-machdep", "gcc_x86_64", str(c), "-rte", "-print"], c.parent)
+        code, out, _ = run_cmd(
+            [
+                "frama-c",
+                "-no-unicode",
+                "-machdep",
+                "gcc_x86_64",
+                str(c),
+                "-rte",
+                "-print",
+            ],
+            c.parent,
+        )
         ok = (code == 0) and ("rte: mem_access" in out)
-        add("rte-195-zero-len-array", "rte", 195, "defect", ok, "emitted" if ok else "missing")
+        add(
+            "rte-195-zero-len-array",
+            "rte",
+            195,
+            "defect",
+            ok,
+            "emitted" if ok else "missing",
+        )
 
         c = rdir / "rte" / "196_shift_max_valid.c"
         csv_p = tmp / "196.csv"
-        code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), "-rte", "-then", "-report-csv", str(csv_p)], c.parent)
+        code, out, _ = run_cmd(
+            [
+                "frama-c",
+                "-no-unicode",
+                str(c),
+                "-rte",
+                "-then",
+                "-report-csv",
+                str(csv_p),
+            ],
+            c.parent,
+        )
         props = props_for_file(read_csv(csv_p), c.name)
         inv = [p for p in props if "Invalid" in p["status"]]
-        add("rte-196-shift-max-valid", "rte", 196, "defect", (code == 0) and not inv, "ok" if not inv else "false_invalid")
+        add(
+            "rte-196-shift-max-valid",
+            "rte",
+            196,
+            "defect",
+            (code == 0) and not inv,
+            "ok" if not inv else "false_invalid",
+        )
 
         c = rdir / "rte" / "197_shift_huge_crash.c"
         code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), "-rte"], c.parent)
         ok = (code == 0) and not has_crash(code, out)
-        add("rte-197-shift-huge-crash", "rte", 197, "defect", ok, "no_crash" if ok else f"crash_{code}")
+        add(
+            "rte-197-shift-huge-crash",
+            "rte",
+            197,
+            "defect",
+            ok,
+            "no_crash" if ok else f"crash_{code}",
+        )
 
         c = rdir / "rte" / "ctl_rte_valid.c"
         csv_p = tmp / "ctl_rte.csv"
         code, out, _ = run_cmd(
-            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-rte", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            [
+                "frama-c",
+                "-no-unicode",
+                str(c),
+                "-wp",
+                "-wp-cache",
+                "none",
+                "-wp-rte",
+                "-wp-prover",
+                "qed,alt-ergo",
+                "-wp-timeout",
+                "5",
+                "-then",
+                "-report-csv",
+                str(csv_p),
+            ],
             c.parent,
             timeout=45,
         )
         props = props_for_file(read_csv(csv_p), c.name)
         ok = (code == 0) and bool(props) and all(p["status"] == "Valid" for p in props)
-        add("ctl-rte-valid", "rte", None, "control", ok, f"{sum(1 for p in props if p['status'] == 'Valid')}/{len(props)}")
+        add(
+            "ctl-rte-valid",
+            "rte",
+            None,
+            "control",
+            ok,
+            f"{sum(1 for p in props if p['status'] == 'Valid')}/{len(props)}",
+        )
 
         # ACSL (#236-#240, #298 + control)
         c = rdir / "acsl" / "236_numeric_coerce_real.c"
         csv_p = tmp / "236.csv"
         code, out, _ = run_cmd(
-            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-rte", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            [
+                "frama-c",
+                "-no-unicode",
+                str(c),
+                "-wp",
+                "-wp-cache",
+                "none",
+                "-wp-rte",
+                "-wp-prover",
+                "qed,alt-ergo",
+                "-wp-timeout",
+                "5",
+                "-then",
+                "-report-csv",
+                str(csv_p),
+            ],
             c.parent,
             timeout=45,
         )
         props = props_for_file(read_csv(csv_p), c.name)
         div_st = [p["status"] for p in props if p["kind"] == "division_by_zero"]
-        add("acsl-236-numeric-coerce-real", "acsl_typing", 236, "defect", (code == 0) and bool(div_st) and all(s not in ("Valid", "Partially proven") for s in div_st), ",".join(div_st))
+        add(
+            "acsl-236-numeric-coerce-real",
+            "acsl_typing",
+            236,
+            "defect",
+            (code == 0)
+            and bool(div_st)
+            and all(s not in ("Valid", "Partially proven") for s in div_st),
+            ",".join(div_st),
+        )
 
         c = rdir / "acsl" / "237_pxor_true.c"
         csv_p = tmp / "237.csv"
         code, out, _ = run_cmd(
-            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            [
+                "frama-c",
+                "-no-unicode",
+                str(c),
+                "-wp",
+                "-wp-cache",
+                "none",
+                "-wp-prover",
+                "qed,alt-ergo",
+                "-wp-timeout",
+                "5",
+                "-then",
+                "-report-csv",
+                str(csv_p),
+            ],
             c.parent,
             timeout=45,
         )
         props = props_for_file(read_csv(csv_p), c.name)
         st = [p["status"] for p in props if "assert" in p["kind"].lower()]
-        add("acsl-237-pxor-true", "acsl_typing", 237, "defect", (code == 0) and bool(st) and all(s != "Valid" for s in st), ",".join(st))
+        add(
+            "acsl-237-pxor-true",
+            "acsl_typing",
+            237,
+            "defect",
+            (code == 0) and bool(st) and all(s != "Valid" for s in st),
+            ",".join(st),
+        )
 
         c = rdir / "acsl" / "238_constfold_div_mod.c"
         csv_p = tmp / "238a.csv"
-        code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), "-eva", "-eva-auto-loop-unroll", "0", "-then", "-report-csv", str(csv_p)], c.parent)
+        code, out, _ = run_cmd(
+            [
+                "frama-c",
+                "-no-unicode",
+                str(c),
+                "-eva",
+                "-eva-auto-loop-unroll",
+                "0",
+                "-then",
+                "-report-csv",
+                str(csv_p),
+            ],
+            c.parent,
+        )
         props = props_for_file(read_csv(csv_p), c.name)
         st = [p["status"] for p in props if "assert" in p["kind"].lower()]
-        add("acsl-238-constfold-div-mod", "acsl_typing", 238, "defect", (code == 0) and st == ["Valid"], ",".join(st))
+        add(
+            "acsl-238-constfold-div-mod",
+            "acsl_typing",
+            238,
+            "defect",
+            (code == 0) and st == ["Valid"],
+            ",".join(st),
+        )
 
         c = rdir / "acsl" / "238_constfold_div0.c"
-        code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), "-eva", "-eva-auto-loop-unroll", "0"], c.parent)
+        code, out, _ = run_cmd(
+            ["frama-c", "-no-unicode", str(c), "-eva", "-eva-auto-loop-unroll", "0"],
+            c.parent,
+        )
         ok = (code == 0) and not has_crash(code, out)
-        add("acsl-238-constfold-div0", "acsl_typing", 238, "defect", ok, "no_crash" if ok else f"crash_{code}")
+        add(
+            "acsl-238-constfold-div0",
+            "acsl_typing",
+            238,
+            "defect",
+            ok,
+            "no_crash" if ok else f"crash_{code}",
+        )
 
         c = rdir / "acsl" / "239_same_behavior_alloc.c"
         code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), "-print"], c.parent)
         ok = (code == 0) and ("frees p;" in out)
-        add("acsl-239-same-behavior-alloc", "acsl_typing", 239, "defect", ok, "frees_preserved" if ok else "dropped")
+        add(
+            "acsl-239-same-behavior-alloc",
+            "acsl_typing",
+            239,
+            "defect",
+            ok,
+            "frees_preserved" if ok else "dropped",
+        )
 
         c = rdir / "acsl" / "240_numeric_coerce_bool.c"
         csv_p = tmp / "240.csv"
         code, out, _ = run_cmd(
-            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            [
+                "frama-c",
+                "-no-unicode",
+                str(c),
+                "-wp",
+                "-wp-cache",
+                "none",
+                "-wp-prover",
+                "qed,alt-ergo",
+                "-wp-timeout",
+                "5",
+                "-then",
+                "-report-csv",
+                str(csv_p),
+            ],
             c.parent,
             timeout=45,
         )
         props = props_for_file(read_csv(csv_p), c.name)
         st = [p["status"] for p in props if "assert" in p["kind"].lower()]
-        add("acsl-240-numeric-coerce-bool", "acsl_typing", 240, "defect", (code == 0) and bool(st) and all(s != "Valid" for s in st), ",".join(st))
+        add(
+            "acsl-240-numeric-coerce-bool",
+            "acsl_typing",
+            240,
+            "defect",
+            (code == 0) and bool(st) and all(s != "Valid" for s in st),
+            ",".join(st),
+        )
 
         c = rdir / "acsl" / "298_unify_occurs_hang.c"
-        code, out, to = run_cmd(["frama-c", "-no-unicode", str(c), "-print"], c.parent, timeout=10)
+        code, out, to = run_cmd(
+            ["frama-c", "-no-unicode", str(c), "-print"], c.parent, timeout=10
+        )
         ok = (not to) and (not has_internal_crash(code, out)) and (code != 0)
-        add("acsl-298-unify-occurs-hang", "acsl_typing", 298, "defect", ok, "cyclic_rejected" if ok else f"to={to}_rc={code}")
+        add(
+            "acsl-298-unify-occurs-hang",
+            "acsl_typing",
+            298,
+            "defect",
+            ok,
+            "cyclic_rejected" if ok else f"to={to}_rc={code}",
+        )
 
         c = rdir / "acsl" / "ctl_acsl_valid.c"
         csv_p = tmp / "ctl_acsl.csv"
         code, out, _ = run_cmd(
-            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            [
+                "frama-c",
+                "-no-unicode",
+                str(c),
+                "-wp",
+                "-wp-cache",
+                "none",
+                "-wp-prover",
+                "qed,alt-ergo",
+                "-wp-timeout",
+                "5",
+                "-then",
+                "-report-csv",
+                str(csv_p),
+            ],
             c.parent,
             timeout=45,
         )
         props = props_for_file(read_csv(csv_p), c.name)
         st = [p["status"] for p in props if "assert" in p["kind"].lower()]
-        add("ctl-acsl-valid", "acsl_typing", None, "control", (code == 0) and len(st) == 3 and all(s == "Valid" for s in st), ",".join(st))
+        add(
+            "ctl-acsl-valid",
+            "acsl_typing",
+            None,
+            "control",
+            (code == 0) and len(st) == 3 and all(s == "Valid" for s in st),
+            ",".join(st),
+        )
 
         # CIL (#199-#202, #210, #211, #243-#245 + control)
         for cid, iss, fname, min_alarms in (
@@ -731,27 +993,76 @@ def check_non_eva() -> dict[str, Any]:
         ):
             c = rdir / "cil" / fname
             csv_p = tmp / f"{iss}.csv"
-            code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), "-constfold", "-eva", "-then", "-report-csv", str(csv_p)], c.parent)
+            code, out, _ = run_cmd(
+                [
+                    "frama-c",
+                    "-no-unicode",
+                    str(c),
+                    "-constfold",
+                    "-eva",
+                    "-then",
+                    "-report-csv",
+                    str(csv_p),
+                ],
+                c.parent,
+            )
             props = props_for_file(read_csv(csv_p), c.name)
             alarms = [p for p in props if p["kind"] in eva_alarm_kinds]
-            add(cid, "cil", iss, "defect", (code == 0) and len(alarms) >= min_alarms, f"alarms={len(alarms)}")
+            add(
+                cid,
+                "cil",
+                iss,
+                "defect",
+                (code == 0) and len(alarms) >= min_alarms,
+                f"alarms={len(alarms)}",
+            )
 
-        for cid, iss, fname, extra in (
-            ("cil-201-int-to-float-round", 201, "201_int_to_float_round.c", ["-constfold"]),
+        cil_cases: tuple[tuple[str, int | None, str, list[str]], ...] = (
+            (
+                "cil-201-int-to-float-round",
+                201,
+                "201_int_to_float_round.c",
+                ["-constfold"],
+            ),
             ("cil-202-hexfloat-single", 202, "202_hexfloat_single.c", []),
-            ("cil-210-constfold-logical", 210, "210_constfold_logical.c", ["-keep-logical-operators", "-constfold"]),
+            (
+                "cil-210-constfold-logical",
+                210,
+                "210_constfold_logical.c",
+                ["-keep-logical-operators", "-constfold"],
+            ),
             ("cil-243-cond-assign-tresult", 243, "243_cond_assign_tresult.c", []),
             ("cil-244-bool-call-collapse", 244, "244_bool_call_collapse.c", []),
-            ("cil-245-simplify-cfg-default", 245, "245_simplify_cfg_default.c", ["-simplify-cfg"]),
+            (
+                "cil-245-simplify-cfg-default",
+                245,
+                "245_simplify_cfg_default.c",
+                ["-simplify-cfg"],
+            ),
             ("ctl-cil-valid", None, "ctl_cil_valid.c", ["-constfold", "-simplify-cfg"]),
-        ):
+        )
+        for cid, cil_iss, fname, extra in cil_cases:
             c = rdir / "cil" / fname
             csv_p = tmp / f"{cid}.csv"
-            code, out, _ = run_cmd(["frama-c", "-no-unicode", str(c), *extra, "-eva", "-then", "-report-csv", str(csv_p)], c.parent)
+            code, out, _ = run_cmd(
+                [
+                    "frama-c",
+                    "-no-unicode",
+                    str(c),
+                    *extra,
+                    "-eva",
+                    "-then",
+                    "-report-csv",
+                    str(csv_p),
+                ],
+                c.parent,
+            )
             props = props_for_file(read_csv(csv_p), c.name)
             st = [p["status"] for p in props if "user assertion" in p["kind"].lower()]
-            role = "control" if iss is None else "defect"
-            add(cid, "cil", iss, role, (code == 0) and st == ["Valid"], ",".join(st))
+            role = "control" if cil_iss is None else "defect"
+            add(
+                cid, "cil", cil_iss, role, (code == 0) and st == ["Valid"], ",".join(st)
+            )
 
         # #210 regression: (x == 1) && 0 must stay 0 (not (x == 1) != 0)
         # and (x == 1) && 1 / 0 || (x == 1) must not emit redundant != 0
@@ -787,8 +1098,13 @@ def check_non_eva() -> dict[str, Any]:
         # #210 direct API probe (LAnd/LOr folding, UB preservation, no redundant != 0)
         pb210_dir = tmp / "neprobe210"
         pb210_dir.mkdir()
-        shutil.copy(rdir / "cil_constfold_logical_probe.ml", pb210_dir / "cil_constfold_logical_probe.ml")
-        (pb210_dir / "d.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        shutil.copy(
+            rdir / "cil_constfold_logical_probe.ml",
+            pb210_dir / "cil_constfold_logical_probe.ml",
+        )
+        (pb210_dir / "d.c").write_text(
+            "int main(void) { return 0; }\n", encoding="utf-8"
+        )
         c_b210, o_b210, _ = run_cmd(
             [
                 "ocamlfind",
@@ -806,7 +1122,12 @@ def check_non_eva() -> dict[str, Any]:
             p210_out = pb210_dir / "probe210.jsonl"
             env210 = dict(os.environ, NEPROBE_LAND_OUT=str(p210_out))
             c_r210, _, _ = run_cmd(
-                ["frama-c", "-load-module", str(pb210_dir / "cil_constfold_logical_probe.cmxs"), str(pb210_dir / "d.c")],
+                [
+                    "frama-c",
+                    "-load-module",
+                    str(pb210_dir / "cil_constfold_logical_probe.cmxs"),
+                    str(pb210_dir / "d.c"),
+                ],
                 pb210_dir,
                 env=env210,
             )
@@ -824,7 +1145,14 @@ def check_non_eva() -> dict[str, Any]:
                 str(p210_data["observed"]),
             )
         else:
-            add("cil-210-constfold-land-zero-api", "cil", 210, "defect", False, f"build_failed:{o_b210[:80]}")
+            add(
+                "cil-210-constfold-land-zero-api",
+                "cil",
+                210,
+                "defect",
+                False,
+                f"build_failed:{o_b210[:80]}",
+            )
 
         # #211 direct API probe
         pb_dir = tmp / "neprobe"
@@ -832,56 +1160,156 @@ def check_non_eva() -> dict[str, Any]:
         shutil.copy(rdir / "non_eva_probe.ml", pb_dir / "non_eva_probe.ml")
         (pb_dir / "d.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
         c_b, o_b, _ = run_cmd(
-            ["ocamlfind", "ocamlopt", "-package", "frama-c.kernel", "-shared", "non_eva_probe.ml", "-o", "non_eva_probe.cmxs"],
+            [
+                "ocamlfind",
+                "ocamlopt",
+                "-package",
+                "frama-c.kernel",
+                "-shared",
+                "non_eva_probe.ml",
+                "-o",
+                "non_eva_probe.cmxs",
+            ],
             pb_dir,
         )
         if c_b == 0:
             p_out = pb_dir / "probe.jsonl"
             env = dict(os.environ, NEPROBE_OUT=str(p_out))
             c_r, _, _ = run_cmd(
-                ["frama-c", "-load-module", str(pb_dir / "non_eva_probe.cmxs"), str(pb_dir / "d.c")],
+                [
+                    "frama-c",
+                    "-load-module",
+                    str(pb_dir / "non_eva_probe.cmxs"),
+                    str(pb_dir / "d.c"),
+                ],
                 pb_dir,
                 env=env,
             )
-            p_data = json.loads(p_out.read_text(encoding="utf-8").strip()) if p_out.exists() else {"observed": "missing", "sound": False}
-            add("cil-211-constfold-bool-cast", "cil", 211, "defect", c_r == 0 and bool(p_data["sound"]), str(p_data["observed"]))
+            p_data = (
+                json.loads(p_out.read_text(encoding="utf-8").strip())
+                if p_out.exists()
+                else {"observed": "missing", "sound": False}
+            )
+            add(
+                "cil-211-constfold-bool-cast",
+                "cil",
+                211,
+                "defect",
+                c_r == 0 and bool(p_data["sound"]),
+                str(p_data["observed"]),
+            )
         else:
-            add("cil-211-constfold-bool-cast", "cil", 211, "defect", False, f"build_failed:{o_b[:80]}")
+            add(
+                "cil-211-constfold-bool-cast",
+                "cil",
+                211,
+                "defect",
+                False,
+                f"build_failed:{o_b[:80]}",
+            )
 
         # WP / Qed / Why3 (#162, #165, #221, #231-#233, #235, #282 + control)
         c = rdir / "wp" / "162_cfloat_neg_zero.c"
         csv_p = tmp / "162.csv"
         code, out, _ = run_cmd(
-            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-prover", "qed,alt-ergo,z3", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            [
+                "frama-c",
+                "-no-unicode",
+                str(c),
+                "-wp",
+                "-wp-cache",
+                "none",
+                "-wp-prover",
+                "qed,alt-ergo,z3",
+                "-wp-timeout",
+                "5",
+                "-then",
+                "-report-csv",
+                str(csv_p),
+            ],
             c.parent,
             timeout=60,
         )
         props = props_for_file(read_csv(csv_p), c.name)
         st = [p["status"] for p in props if "is_plus_infinity" in p["property"]]
-        add("wp-162-cfloat-neg-zero", "wp_qed", 162, "defect", (code == 0) and bool(st) and all(s != "Valid" for s in st), ",".join(st))
+        add(
+            "wp-162-cfloat-neg-zero",
+            "wp_qed",
+            162,
+            "defect",
+            (code == 0) and bool(st) and all(s != "Valid" for s in st),
+            ",".join(st),
+        )
 
         c = rdir / "wp" / "165_cfloat_sign_nan.c"
         csv_p = tmp / "165.csv"
         code, out, _ = run_cmd(
-            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-prover", "qed,alt-ergo,z3", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            [
+                "frama-c",
+                "-no-unicode",
+                str(c),
+                "-wp",
+                "-wp-cache",
+                "none",
+                "-wp-prover",
+                "qed,alt-ergo,z3",
+                "-wp-timeout",
+                "5",
+                "-then",
+                "-report-csv",
+                str(csv_p),
+            ],
             c.parent,
             timeout=60,
         )
         props = props_for_file(read_csv(csv_p), c.name)
         st = [p["status"] for p in props if p["kind"] == "user assertion"]
-        add("wp-165-cfloat-sign-nan", "wp_qed", 165, "defect", (code == 0) and bool(st) and all(s != "Valid" for s in st), ",".join(st))
+        add(
+            "wp-165-cfloat-sign-nan",
+            "wp_qed",
+            165,
+            "defect",
+            (code == 0) and bool(st) and all(s != "Valid" for s in st),
+            ",".join(st),
+        )
 
         c = rdir / "wp" / "221_switch_u64_crash.c"
         csv_p = tmp / "221.csv"
         code, out, _ = run_cmd(
-            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            [
+                "frama-c",
+                "-no-unicode",
+                str(c),
+                "-wp",
+                "-wp-cache",
+                "none",
+                "-wp-prover",
+                "qed,alt-ergo",
+                "-wp-timeout",
+                "5",
+                "-then",
+                "-report-csv",
+                str(csv_p),
+            ],
             c.parent,
             timeout=60,
         )
         props = props_for_file(read_csv(csv_p), c.name)
         st = [p["status"] for p in props]
-        ok = (code == 0) and not has_crash(code, out) and bool(st) and all(s == "Valid" for s in st)
-        add("wp-221-switch-u64-crash", "wp_vc", 221, "defect", ok, ",".join(st) if ok else f"rc={code}")
+        ok = (
+            (code == 0)
+            and not has_crash(code, out)
+            and bool(st)
+            and all(s == "Valid" for s in st)
+        )
+        add(
+            "wp-221-switch-u64-crash",
+            "wp_vc",
+            221,
+            "defect",
+            ok,
+            ",".join(st) if ok else f"rc={code}",
+        )
 
         for cid, iss, folder, cfile in (
             ("wp-231-tac-compute-ite", 231, "tac_compute_if_split", "b1.c"),
@@ -903,25 +1331,81 @@ def check_non_eva() -> dict[str, Any]:
         c = rdir / "wp" / "282_membytes_memcpy.c"
         csv_p = tmp / "282.csv"
         code, out, _ = run_cmd(
-            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-model", "bytes+raw", "-wp-fct", "f", "-wp-prover", "qed,alt-ergo,z3", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            [
+                "frama-c",
+                "-no-unicode",
+                str(c),
+                "-wp",
+                "-wp-cache",
+                "none",
+                "-wp-model",
+                "bytes+raw",
+                "-wp-fct",
+                "f",
+                "-wp-prover",
+                "qed,alt-ergo,z3",
+                "-wp-timeout",
+                "5",
+                "-then",
+                "-report-csv",
+                str(csv_p),
+            ],
             c.parent,
             timeout=60,
         )
         props = props_for_file(read_csv(csv_p), c.name)
         st = [p["status"] for p in props if "assert" in p["kind"].lower()]
-        add("wp-282-membytes-memcpy", "wp_region_why3", 282, "defect", (code == 0) and bool(st) and all(s != "Valid" for s in st), ",".join(st))
+        add(
+            "wp-282-membytes-memcpy",
+            "wp_region_why3",
+            282,
+            "defect",
+            (code == 0) and bool(st) and all(s != "Valid" for s in st),
+            ",".join(st),
+        )
 
         c = rdir / "wp" / "ctl_wp_valid.c"
         csv_p = tmp / "ctl_wp.csv"
         code, out, _ = run_cmd(
-            ["frama-c", "-no-unicode", str(c), "-wp", "-wp-cache", "none", "-wp-model", "bytes+raw", "-wp-prover", "qed,alt-ergo,z3", "-wp-timeout", "5", "-then", "-report-csv", str(csv_p)],
+            [
+                "frama-c",
+                "-no-unicode",
+                str(c),
+                "-wp",
+                "-wp-cache",
+                "none",
+                "-wp-model",
+                "bytes+raw",
+                "-wp-prover",
+                "qed,alt-ergo,z3",
+                "-wp-timeout",
+                "5",
+                "-then",
+                "-report-csv",
+                str(csv_p),
+            ],
             c.parent,
             timeout=60,
         )
         props = props_for_file(read_csv(csv_p), c.name)
-        st = [p["status"] for p in props if p["kind"] in ("postcondition", "user assertion")]
-        ok = (code == 0) and bool(st) and all(s in ("Valid", "Considered valid") for s in st)
-        add("ctl-wp-valid", "wp", None, "control", ok, f"{sum(1 for s in st if s in ('Valid', 'Considered valid'))}/{len(st)}")
+        st = [
+            p["status"]
+            for p in props
+            if p["kind"] in ("postcondition", "user assertion")
+        ]
+        ok = (
+            (code == 0)
+            and bool(st)
+            and all(s in ("Valid", "Considered valid") for s in st)
+        )
+        add(
+            "ctl-wp-valid",
+            "wp",
+            None,
+            "control",
+            ok,
+            f"{sum(1 for s in st if s in ('Valid', 'Considered valid'))}/{len(st)}",
+        )
 
     passed = sum(1 for c in cases if c["sound"])
     return {
@@ -985,7 +1469,9 @@ def check_v4_subsystems(jobs: int) -> dict[str, Any]:
             total_sound += sound_n
             total_crashes += crash_n
             by_subsystem[sub] = {
-                "passed": (len(cases) > 0) and (sound_n == len(cases)) and (crash_n == 0),
+                "passed": (len(cases) > 0)
+                and (sound_n == len(cases))
+                and (crash_n == 0),
                 "cases": len(cases),
                 "sound": sound_n,
                 "crashes": crash_n,
@@ -1072,7 +1558,9 @@ def check_v5_subsystems(jobs: int) -> dict[str, Any]:
             total_sound += sound_n
             total_crashes += crash_n
             by_subsystem[sub] = {
-                "passed": (len(cases) > 0) and (sound_n == len(cases)) and (crash_n == 0),
+                "passed": (len(cases) > 0)
+                and (sound_n == len(cases))
+                and (crash_n == 0),
                 "cases": len(cases),
                 "sound": sound_n,
                 "crashes": crash_n,
@@ -1118,7 +1606,9 @@ def check_hptmap_kernel() -> dict[str, Any]:
         (tmp / "dune-project").write_text("(lang dune 3.8)\n", encoding="utf-8")
         shutil.copy(hk_dir / "dune", tmp / "dune")
         shutil.copy(hk_dir / "hptmap_kernel_suite.ml", tmp / "hptmap_kernel_suite.ml")
-        c_b, o_b, _ = run_cmd(["dune", "build", "./hptmap_kernel_suite.exe"], cwd=tmp, timeout=180)
+        c_b, o_b, _ = run_cmd(
+            ["dune", "build", "./hptmap_kernel_suite.exe"], cwd=tmp, timeout=180
+        )
         if c_b != 0:
             return {
                 "passed": False,
@@ -1186,11 +1676,16 @@ def check_v6_subsystems() -> dict[str, Any]:
         ksa_out = tmp / "v6_ksa.json"
         san_out = tmp / "v6_libc_sanity.json"
         c1, o1, to1 = run_cmd(
-            [sys.executable, str(v6_root / "check_v6_ksa.py"), str(v6_root), str(ksa_out)],
+            [
+                sys.executable,
+                str(v6_root / "check_v6_ksa.py"),
+                str(v6_root),
+                str(ksa_out),
+            ],
             cwd=v6_root,
             timeout=900,
         )
-        c2, o2, to2 = run_cmd(
+        c2, _o2, to2 = run_cmd(
             [sys.executable, str(v6_root / "check_libc_sanity.py"), str(san_out)],
             cwd=v6_root,
             timeout=300,
@@ -1281,7 +1776,9 @@ def check_eva_ext() -> dict[str, Any]:
             "cases_total": tot,
             "crashes": crashes,
             "failures": [
-                c for c in data.get("cases", []) if not (c.get("defect_pass") and c.get("control_pass"))
+                c
+                for c in data.get("cases", [])
+                if not (c.get("defect_pass") and c.get("control_pass"))
             ],
         }
 
@@ -1328,16 +1825,26 @@ def check_ptests(jobs: int) -> dict[str, Any]:
                 if log_file.name.endswith(".res.log"):
                     stem = log_file.name[: -len(".res.log")]
                     oracle_file = oracle_dir / f"{stem}.res.oracle"
-                    if not oracle_file.exists() and (oracle_dir / log_file.name).exists():
+                    if (
+                        not oracle_file.exists()
+                        and (oracle_dir / log_file.name).exists()
+                    ):
                         oracle_file = oracle_dir / log_file.name
                 elif log_file.name.endswith(".err.log"):
                     stem = log_file.name[: -len(".err.log")]
                     oracle_file = oracle_dir / f"{stem}.err.oracle"
-                    if not oracle_file.exists() and (oracle_dir / log_file.name).exists():
+                    if (
+                        not oracle_file.exists()
+                        and (oracle_dir / log_file.name).exists()
+                    ):
                         oracle_file = oracle_dir / log_file.name
                 else:
                     continue
-                key = f"{suite}/{stem}" if not suffix else f"{suite}/{suffix.lstrip('_')}/{stem}"
+                key = (
+                    f"{suite}/{stem}"
+                    if not suffix
+                    else f"{suite}/{suffix.lstrip('_')}/{stem}"
+                )
                 # Normalize default oracle directory keys to "<suite>/<stem>"
                 if not suffix:
                     key = f"{suite}/{stem}"
@@ -1507,10 +2014,23 @@ def render_markdown(report: dict[str, Any]) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ptests", action="store_true", help="Also run the 11 upstream Eva/RTE/WP ptests suites.")
-    parser.add_argument("--jobs", type=int, default=max(1, min(8, os.cpu_count() or 2)), help="Parallel worker count.")
-    parser.add_argument("--json-out", type=Path, default=None, help="Path to write JSON report.")
-    parser.add_argument("--md-out", type=Path, default=None, help="Path to write Markdown summary.")
+    parser.add_argument(
+        "--ptests",
+        action="store_true",
+        help="Also run the 57 upstream verified-subsystem ptests suites.",
+    )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=max(1, min(8, os.cpu_count() or 2)),
+        help="Parallel worker count.",
+    )
+    parser.add_argument(
+        "--json-out", type=Path, default=None, help="Path to write JSON report."
+    )
+    parser.add_argument(
+        "--md-out", type=Path, default=None, help="Path to write Markdown summary."
+    )
     args = parser.parse_args()
 
     t0 = time.perf_counter()
@@ -1518,7 +2038,11 @@ def main() -> int:
     # Metadata
     rc_ver, ver_out, _ = run_cmd(["frama-c", "-version"], cwd=FORK_ROOT)
     rc_sha, sha_out, _ = run_cmd(["git", "rev-parse", "HEAD"], cwd=FORK_ROOT)
-    frama_c_version = ver_out.strip().splitlines()[0] if rc_ver == 0 and ver_out.strip() else "unknown"
+    frama_c_version = (
+        ver_out.strip().splitlines()[0]
+        if rc_ver == 0 and ver_out.strip()
+        else "unknown"
+    )
     fork_commit = sha_out.strip() if rc_sha == 0 and sha_out.strip() else "uncommitted"
 
     # 1. Manifest & hygiene audit
@@ -1526,12 +2050,21 @@ def main() -> int:
         [sys.executable, str(FORK_ROOT / "verified" / "scripts" / "audit_manifest.py")],
         cwd=FORK_ROOT,
     )
-    manifest_res = {"passed": rc_audit == 0, "summary": audit_out.strip().splitlines()[-1] if audit_out.strip() else ""}
-    print(f"[assess] manifest: {'PASS' if manifest_res['passed'] else 'FAIL'} - {manifest_res['summary']}", flush=True)
+    manifest_res = {
+        "passed": rc_audit == 0,
+        "summary": audit_out.strip().splitlines()[-1] if audit_out.strip() else "",
+    }
+    print(
+        f"[assess] manifest: {'PASS' if manifest_res['passed'] else 'FAIL'} - {manifest_res['summary']}",
+        flush=True,
+    )
 
     # 2. Built-in verified Eva domains
     builtin_res = check_builtin_domains()
-    print(f"[assess] builtin domains: {'PASS' if builtin_res['passed'] else 'FAIL'} ({len(builtin_res['found'])}/8)", flush=True)
+    print(
+        f"[assess] builtin domains: {'PASS' if builtin_res['passed'] else 'FAIL'} ({len(builtin_res['found'])}/8)",
+        flush=True,
+    )
 
     # 3. Kernel probes + Track 2 Eva
     kernel_res = check_kernel()
@@ -1612,7 +2145,10 @@ def main() -> int:
     # 7. Optional upstream ptests
     ptests_res = None
     if args.ptests:
-        print(f"[assess] running {len(PTESTS_SUITES)} upstream ptests suites...", flush=True)
+        print(
+            f"[assess] running {len(PTESTS_SUITES)} upstream ptests suites...",
+            flush=True,
+        )
         ptests_res = check_ptests(args.jobs)
         print(
             f"[assess] ptests: {'PASS' if ptests_res['passed'] else 'FAIL'} "
@@ -1661,7 +2197,9 @@ def main() -> int:
     md = render_markdown(report)
     if args.json_out:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
-        args.json_out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
+        args.json_out.write_text(
+            json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n"
+        )
     if args.md_out:
         args.md_out.parent.mkdir(parents=True, exist_ok=True)
         args.md_out.write_text(md, encoding="utf-8", newline="\n")

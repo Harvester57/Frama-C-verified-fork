@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import subprocess
-import sys
 from pathlib import Path
 
 FORK_ROOT = Path(__file__).resolve().parents[2]
@@ -31,8 +30,12 @@ def git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ref", default="master", help="Upstream branch, tag, or commit.")
-    parser.add_argument("--push", action="store_true", help="Push updated master to origin.")
+    parser.add_argument(
+        "--ref", default="master", help="Upstream branch, tag, or commit."
+    )
+    parser.add_argument(
+        "--push", action="store_true", help="Push updated master to origin."
+    )
     args = parser.parse_args()
 
     # Ensure upstream remote exists
@@ -50,7 +53,9 @@ def main() -> int:
     cur_tree = git("rev-parse", "master^{tree}").stdout.strip()
 
     if up_tree == cur_tree:
-        print(f"[sync-master] master is already identical to upstream {args.ref} ({up_sha[:12]}).")
+        print(
+            f"[sync-master] master is already identical to upstream {args.ref} ({up_sha[:12]})."
+        )
         return 0
 
     msg = (
@@ -60,7 +65,9 @@ def main() -> int:
     )
     new_commit = git("commit-tree", up_tree, "-p", cur_master, "-m", msg).stdout.strip()
     git("update-ref", "refs/heads/master", new_commit, cur_master)
-    print(f"[sync-master] updated master -> {new_commit[:12]} (upstream {up_sha[:12]}: {up_subj})")
+    print(
+        f"[sync-master] updated master -> {new_commit[:12]} (upstream {up_sha[:12]}: {up_subj})"
+    )
 
     if args.push:
         git("push", "origin", "master")

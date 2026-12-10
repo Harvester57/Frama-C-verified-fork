@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -52,8 +51,12 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     target_tree = git("rev-parse", f"{target_sha}^{{tree}}", check=True).stdout.strip()
     base_tree = git("rev-parse", f"{base_sha}^{{tree}}", check=True).stdout.strip()
 
-    target_subject = git("log", "-1", "--format=%s", target_sha, check=True).stdout.strip()
-    target_date = git("log", "-1", "--format=%ci", target_sha, check=True).stdout.strip()
+    target_subject = git(
+        "log", "-1", "--format=%s", target_sha, check=True
+    ).stdout.strip()
+    target_date = git(
+        "log", "-1", "--format=%ci", target_sha, check=True
+    ).stdout.strip()
 
     # Check if target_sha shares commit history with HEAD (e.g., origin/master)
     mb_proc = git("merge-base", "HEAD", target_sha)
@@ -61,12 +64,15 @@ def cmd_prepare(args: argparse.Namespace) -> int:
         merge_base = mb_proc.stdout.strip()
         merge_target = target_sha
         ahead_upstream = int(
-            git("rev-list", "--count", f"{merge_base}..{target_sha}", check=True).stdout.strip()
+            git(
+                "rev-list", "--count", f"{merge_base}..{target_sha}", check=True
+            ).stdout.strip()
         )
         changed_upstream = [
             line
-            for line in git("diff", "--name-only", f"{merge_base}..{target_sha}", check=True)
-            .stdout.splitlines()
+            for line in git(
+                "diff", "--name-only", f"{merge_base}..{target_sha}", check=True
+            ).stdout.splitlines()
             if line.strip()
         ]
     else:
@@ -77,19 +83,25 @@ def cmd_prepare(args: argparse.Namespace) -> int:
         merge_base = git("merge-base", "HEAD", base_sha, check=True).stdout.strip()
         changed_upstream = [
             line
-            for line in git("diff", "--name-only", f"{merge_base}^{{tree}}", target_tree, check=True)
-            .stdout.splitlines()
+            for line in git(
+                "diff", "--name-only", f"{merge_base}^{{tree}}", target_tree, check=True
+            ).stdout.splitlines()
             if line.strip()
         ]
         # Count upstream commits if upstream_base_commit is reachable in shallow fetch
         up_base = manifest.get("upstream_base_commit", "")
-        cnt_proc = git("rev-list", "--count", f"{up_base}..{target_sha}") if up_base else None
+        cnt_proc = (
+            git("rev-list", "--count", f"{up_base}..{target_sha}") if up_base else None
+        )
         if cnt_proc and cnt_proc.returncode == 0 and cnt_proc.stdout.strip().isdigit():
             ahead_upstream = int(cnt_proc.stdout.strip())
         else:
             ahead_upstream = 0 if target_tree == base_tree else 1
 
-        if target_tree == git("rev-parse", f"{merge_base}^{{tree}}", check=True).stdout.strip():
+        if (
+            target_tree
+            == git("rev-parse", f"{merge_base}^{{tree}}", check=True).stdout.strip()
+        ):
             merge_target = merge_base
         else:
             merge_target = git(
@@ -130,7 +142,9 @@ def cmd_prepare(args: argparse.Namespace) -> int:
             merge_status = "conflict"
             conflicts = [
                 line
-                for line in git("diff", "--name-only", "--diff-filter=U").stdout.splitlines()
+                for line in git(
+                    "diff", "--name-only", "--diff-filter=U"
+                ).stdout.splitlines()
                 if line.strip()
             ]
             git("merge", "--abort")
@@ -153,7 +167,9 @@ def cmd_prepare(args: argparse.Namespace) -> int:
 
     out_path = Path(args.out_json)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8", newline="\n")
+    out_path.write_text(
+        json.dumps(payload, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
 
     if args.github_output:
         gh_out = Path(args.github_output)
@@ -228,22 +244,50 @@ def cmd_report(args: argparse.Namespace) -> int:
         def add_row(name: str, ok: bool, detail: str) -> None:
             lines.append(f"| {name} | `{'PASS' if ok else 'FAIL'}` | {detail} |")
 
-        add_row("Merged build (`dune build @install`)", build_ok, "Release install verified" if build_ok else "Build failed")
+        add_row(
+            "Merged build (`dune build @install`)",
+            build_ok,
+            "Release install verified" if build_ok else "Build failed",
+        )
         m = assess_data["manifest_audit"]
         add_row("Manifest & extraction hygiene", m["passed"], m["summary"])
         b = assess_data["builtin_domains"]
-        add_row("Built-in verified Eva domains", b["passed"], f"{len(b['found'])}/8 registered")
+        add_row(
+            "Built-in verified Eva domains",
+            b["passed"],
+            f"{len(b['found'])}/8 registered",
+        )
         k = assess_data["kernel"]
-        add_row("Kernel probes + Track 2 Eva", k["passed"], f"probes {k['probes_passed']}/{k['probes_total']}, Eva {k['eva_passed']}/{k['eva_total']}")
+        add_row(
+            "Kernel probes + Track 2 Eva",
+            k["passed"],
+            f"probes {k['probes_passed']}/{k['probes_total']}, Eva {k['eva_passed']}/{k['eva_total']}",
+        )
         e = assess_data["eva_domains_and_engine"]
-        add_row("Eva domains + Engine hooks", e["passed"], f"Track 1 {e['track1_passed']}/{e['track1_total']}, Engine {e['engine_passed']}/{e['engine_total']}")
+        add_row(
+            "Eva domains + Engine hooks",
+            e["passed"],
+            f"Track 1 {e['track1_passed']}/{e['track1_total']}, Engine {e['engine_passed']}/{e['engine_total']}",
+        )
         fs = assess_data["simultaneous_fullstack"]
-        add_row("Simultaneous 8-domain full-stack", fs["passed"], f"{fs['cases_passed']}/{fs['cases_total']} sound, {fs['crashes']} crashes")
+        add_row(
+            "Simultaneous 8-domain full-stack",
+            fs["passed"],
+            f"{fs['cases_passed']}/{fs['cases_total']} sound, {fs['crashes']} crashes",
+        )
         ne = assess_data["non_eva"]
-        add_row("Non-Eva v3 (RTE, ACSL, CIL, WP/Why3)", ne["passed"], f"{ne['cases_passed']}/{ne['cases_total']} sound")
+        add_row(
+            "Non-Eva v3 (RTE, ACSL, CIL, WP/Why3)",
+            ne["passed"],
+            f"{ne['cases_passed']}/{ne['cases_total']} sound",
+        )
         v4 = assess_data.get("v4_subsystems")
         if v4 is not None:
-            add_row("v4 Subsystems (Parser, KernelSpec, WpBackend, FPS)", v4["passed"], f"{v4['cases_passed']}/{v4['cases_total']} sound, {v4['crashes']} crashes")
+            add_row(
+                "v4 Subsystems (Parser, KernelSpec, WpBackend, FPS)",
+                v4["passed"],
+                f"{v4['cases_passed']}/{v4['cases_total']} sound, {v4['crashes']} crashes",
+            )
         pt = assess_data.get("ptests")
         if pt is not None:
             add_row(
