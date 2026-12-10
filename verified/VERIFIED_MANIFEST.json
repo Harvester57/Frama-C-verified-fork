@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v7",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "0dab852b80a3cb2e7aeb96cee240683f61fbdae8306a74696f5ee4c03a5a2dee",
+  "source_commit": "55ac8ebbf079c4c21a5ecf27f6afe4fa6426d338b5b8f23c6b1f9d326c344441",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "9cc2d1137356293066ac4a708266b283c1e7453f",
   "core_count": 46,
@@ -914,7 +914,7 @@
       "layer": "eva_domains",
       "stage": "bitwise-offsm-verified",
       "core": "BitwiseOffsm_core",
-      "sha256": "ff0938797f64adf0edb38b8d25d94d1045bc761e46828398a114586ea493f908"
+      "sha256": "9969f6d59407eefdc145d3979a44504ca2a772de5847b9073ba820298aa3224c"
     },
     {
       "path": "plugins/verified_eva_domains/cores/bitwise_offsm_rocq.mli",
@@ -923,7 +923,7 @@
       "layer": "eva_domains",
       "stage": "bitwise-offsm-verified",
       "core": "BitwiseOffsm_core",
-      "sha256": "2ebb8328420e3d62e990e9d787375477d9d817d056b76510b9e6f62ca652c20f"
+      "sha256": "4e8c0858670217d8ca86b92d53543fd972e680f68abdb8e740ac2db60298f5bd"
     },
     {
       "path": "plugins/verified_eva_domains/cores/equality_core_rocq.ml",
@@ -968,7 +968,7 @@
       "layer": "eva_domains",
       "stage": "inout-sign-verified",
       "core": "InoutSign_core",
-      "sha256": "bf1e7595166c8f8ef9d9a923e9885a1b2f781924208a9ef73615e4bca8f83549"
+      "sha256": "c6b7338e3a1eeb09aa27095ef8ee946e0f455cecb622a8d6f6f28f16d313c20f"
     },
     {
       "path": "plugins/verified_eva_domains/cores/inout_sign_core_rocq.mli",
@@ -977,7 +977,7 @@
       "layer": "eva_domains",
       "stage": "inout-sign-verified",
       "core": "InoutSign_core",
-      "sha256": "b17db0a45d533dfc5d575d008106a1179c85e72a6e3dbfe56e3b9d95c1775527"
+      "sha256": "b087eebe936ea8659945c5c20b290662fd09d7105e275d76af0367165ab8ee2a"
     },
     {
       "path": "plugins/verified_eva_domains/cores/multidim_glue_rocq.ml",
@@ -986,7 +986,7 @@
       "layer": "eva_domains",
       "stage": "multidim-glue-verified",
       "core": "MultidimGlue_core",
-      "sha256": "09bd84bfe958720d8933573d2d5227cef139956c5c45f030c16a2aa30c7abcf1"
+      "sha256": "81070ab243d1afb37f29401cac5b61005f4d50669657356819da707c5987d871"
     },
     {
       "path": "plugins/verified_eva_domains/cores/multidim_glue_rocq.mli",
@@ -995,7 +995,7 @@
       "layer": "eva_domains",
       "stage": "multidim-glue-verified",
       "core": "MultidimGlue_core",
-      "sha256": "af160fba298ad13c0f4cfcbaef4c678231961723165e14a9a4fcb6af5c491919"
+      "sha256": "609d618cccce2fb5bde90024053ff1c2a0784ab92729a3ed52e9b1cfec18e38b"
     },
     {
       "path": "plugins/verified_eva_domains/cores/octagons_core_rocq.ml",
@@ -1022,7 +1022,7 @@
       "layer": "eva_domains",
       "stage": "symbolic-locs-verified",
       "core": "SymbolicLocs_core",
-      "sha256": "1b57c1f3878f5de694f7b3a5e17e3b764d81eb5b669478e8e824011dfe010e83"
+      "sha256": "70cf2b7457ae49d35108b97c77b3c070c369e42da6f759b284d60dd2a8f4c56f"
     },
     {
       "path": "plugins/verified_eva_domains/cores/symbolic_locs_core_rocq.mli",
@@ -1031,14 +1031,14 @@
       "layer": "eva_domains",
       "stage": "symbolic-locs-verified",
       "core": "SymbolicLocs_core",
-      "sha256": "3a1ec7d1079febf7820e36c6f05f4b687d7546d1848a965dfe44354b497d9560"
+      "sha256": "8de31b3b6e71ef29c79390394827bb2f7a1e7df1d851aa87b00ec52a84d23919"
     },
     {
       "path": "plugins/verified_eva_domains/src/dropin_bridge.ml",
       "source": "dropin-integration/eva_plugins/common/dropin_bridge.ml",
       "kind": "adapter",
       "layer": "eva_domains",
-      "sha256": "4e6ca91a32634d2298bea4ad6349a1ac95a18730cd7fe112569c8089b6e81a33"
+      "sha256": "7687394817faf0498c59fc285faf70b754bfc3e43d77c1ef28193bce516e2bb1"
     },
     {
       "path": "plugins/verified_eva_domains/src/dropin_glue.ml",
@@ -1053,7 +1053,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "377bece2db125021800a6c92d88f53440a0247d21430f0b18804cb587602823a"
+      "sha256": "a64165a0fe7bb1c0d86ee9a5ca25d29114ad078ec3990f8a857bed3ef1feb089"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_equality.ml",
@@ -1077,7 +1077,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "2585a90e3b4eaa9144e01223c9c9d268208fde80a07f52f8cc06739363ee2134"
+      "sha256": "1d4079991b82f8f31fed5fb4e0cde3cfed5cb4e931811d5751ed8a069f21be7a"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_octagon.ml",
@@ -1093,7 +1093,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "cf12338610f0f31902e30310ec42fe708cb4e54690b95e1c8c86d11cab333038"
+      "sha256": "58d0c48192b8410624f7e1d19af966f1ba5ff3729ce69bdaa4b4ed3256ffba28"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_symbolic_locs.ml",
@@ -1101,7 +1101,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "fcff685c67d0c84ecd1160314b4df4f4034d88a5e794a25007cfd1f31cfa464c"
+      "sha256": "c845b2f7e9239eccdadd9d3bc1e34e90e8f62f563d087b4975e535a3807a71bf"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_taint.ml",
@@ -1109,7 +1109,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": true,
-      "sha256": "24e78771fce3ee4ab730c81b9c22faee2001f772a8ef563166deff7281af79a2"
+      "sha256": "33e0abdce71c263e036fa57831f708f26381071e9bac619dcf63e29244ac320d"
     },
     {
       "path": "src/lib/utils/verified_hptmap_kernel/hptmap_core_rocq.ml",
@@ -1272,7 +1272,7 @@
       "layer": "engine",
       "stage": "taint-verified",
       "core": "Taint_core",
-      "sha256": "5716d1a14100304778ca3f5ed3cd36a1f5a0682bf73eff1f23c9b89c61e9584f"
+      "sha256": "bad4f9572b956aab4797ab867c6dd225890d3eaf2229e7945e4cb3cd8165da56"
     },
     {
       "path": "src/verified_engine_cores/taint_core_rocq.mli",
@@ -1281,7 +1281,7 @@
       "layer": "engine",
       "stage": "taint-verified",
       "core": "Taint_core",
-      "sha256": "789492c07a23946cd797d4144a628aefb04e4df7f146b7114f22a508f58314de"
+      "sha256": "2f4aed20e3be18d2fd2bb273b56a7ad0596a06850edb4a4a23baa90909c79a6e"
     },
     {
       "path": "src/verified_engine_cores/zarith_shim.ml",

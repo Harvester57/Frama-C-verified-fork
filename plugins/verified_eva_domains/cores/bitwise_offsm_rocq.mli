@@ -1408,6 +1408,101 @@ val bw_store_size0_garbled_upstream :
   model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
   bw_state
 
+val bw_cexp_is_single_slice : offsetmap -> bool
+
+val bw_cexp_norm_val : bool -> offsm_or_top -> offsm_or_top
+
+val bw_cexp_inject_int : Zarith_shim.z -> Zarith_shim.z -> offsm_or_top
+
+val bw_cexp_forward_cast :
+  bool -> scalar_type option -> scalar_type option -> bool -> offsm_or_top ->
+  offsm_or_top
+
+val bw_cexp_to_offsm :
+  scalar_type -> cval -> Zarith_shim.z option -> Zarith_shim.z option ->
+  offsm_or_top -> offsm_or_top
+
+type bw_unop_plan =
+| UnopUseCore of prod_val
+| UnopNarrowNative of offsm_or_top * prod_val
+
+val bw_cexp_reduced_unop_plan :
+  bool -> scalar_type -> bw_unop -> cval -> bool -> Zarith_shim.z option ->
+  Zarith_shim.z option -> offsm_or_top -> bw_unop_plan
+
+val bw_cexp_reduced_binop_prep :
+  scalar_type -> bw_binop -> cval -> cval -> Zarith_shim.z option ->
+  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z option ->
+  offsm_or_top -> offsm_or_top -> offsm_or_top * offsm_or_top
+
+type bw_binop_finish =
+| BinopKeepNativeCval of offsm_or_top
+| BinopNarrowCval of prod_val
+
+val bw_cexp_reduced_binop_finish :
+  bool -> scalar_type -> bw_binop -> cval -> cval -> cval -> offsm_or_top ->
+  offsm_or_top -> bw_binop_finish
+
+val bw_cexp_rewrap_integer :
+  bool -> Zarith_shim.z -> bool -> cval -> offsm_or_top -> cval option
+
+type bw_cast_finish =
+| CastKeepNative
+| CastStrengthenOnly of cval
+| CastNarrowBoth of prod_val
+
+val bw_cexp_reduced_cast_finish :
+  bool -> scalar_type option -> scalar_type option -> bool -> cval -> cval ->
+  offsm_or_top -> offsm_or_top -> bw_cast_finish
+
+val bw_cexp_store_loc_hc :
+  (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> bool ->
+  location -> offsm_or_top -> bw_state -> bw_state
+
+val bw_cexp_extract_locs_go :
+  model_env -> bool -> bool -> bw_state -> location list -> offsm_or_top
+  option -> offsm_or_top option
+
+val bw_cexp_is_empty_or_top : bw_state -> bool
+
+val bw_cexp_extract_lval_fold :
+  model_env -> bool -> bool -> bool -> bool -> bw_state -> location list ->
+  offsm_or_top option
+
+val bw_cexp_overwrite_hc :
+  (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap ptree
+  -> bool) -> pset -> bw_state -> bw_state -> bw_state
+
+val bw_lex_cmp : int -> int -> int
+
+val bw_cmp_bool : bool -> bool -> int
+
+val bw_cmp_opt_z : Zarith_shim.z option -> Zarith_shim.z option -> int
+
+val bw_cmp_v_scalar : v_scalar -> v_scalar -> int
+
+val bw_cmp_vou : v_or_uninit -> v_or_uninit -> int
+
+val bw_cmp_slice : slice -> slice -> int
+
+val bw_cmp_offsm : offsetmap -> offsetmap -> int
+
+val bw_cmp_offsm_or_top : offsm_or_top -> offsm_or_top -> int
+
+val bw_hash_mask : Zarith_shim.z
+
+val bw_hash_mix : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val bw_hash_opt_z : Zarith_shim.z -> Zarith_shim.z option -> Zarith_shim.z
+
+val bw_hash_vou : v_or_uninit -> Zarith_shim.z
+
+val bw_hash_slice : slice -> Zarith_shim.z
+
+val bw_hash_offsm : offsetmap -> Zarith_shim.z
+
+val bw_hash_offsm_or_top : offsm_or_top -> Zarith_shim.z
+
 val api_ov_default : Zarith_shim.z -> offsetmap
 
 val api_ov_inject : Zarith_shim.z -> v_or_uninit -> offsetmap

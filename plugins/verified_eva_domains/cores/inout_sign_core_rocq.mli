@@ -13,6 +13,11 @@ val app : 'a1 list -> 'a1 list -> 'a1 list
 
 val eqb : bool -> bool -> bool
 
+module Nat :
+ sig
+  val compare : int -> int -> int
+ end
+
 module Pos :
  sig
   type mask =
@@ -135,6 +140,11 @@ val ir_max : irange -> Zarith_shim.z
 val range_inclusion : irange -> irange -> bool
 
 val wrap : irange -> Zarith_shim.z -> Zarith_shim.z
+
+type unop =
+| UNeg
+| UBNot
+| ULNot
 
 type binop =
 | BPlusA
@@ -511,6 +521,40 @@ val sm_reuse : Zarith_shim.z list -> 'a1 state -> 'a1 state -> 'a1 state
 
 val sign_vops : sign vops
 
+val sc_sign_code : sign -> int
+
+val sc_sign_cmp : sign -> sign -> int
+
+val sc_constant : Zarith_shim.z option -> sign
+
+val sc_forward_unop : irange option -> unop -> sign -> sign
+
+type sc_loc_entry = { sc_le_env : env; sc_le_loc : sloc;
+                      sc_le_typ : Zarith_shim.z; sc_le_val : sign option }
+
+val sc_find_hc : env -> sloc -> Zarith_shim.z -> sign state -> sign
+
+val sc_bind_loc_hc :
+  (sign state -> sign state) -> env -> sloc -> Zarith_shim.z -> sign option ->
+  sign state -> sign state
+
+val sc_bind_entries_hc :
+  (sign state -> sign state) -> sc_loc_entry list -> sign state -> sign state
+
+val sc_assign_hc :
+  (sign state -> sign state) -> sc_loc_entry list -> env -> sloc ->
+  Zarith_shim.z -> sign option -> sign state -> sign state
+
+val sc_start_call_hc :
+  (sign state -> sign state) -> (Zarith_shim.z
+  list * (Zarith_shim.z * Zarith_shim.z) list) option -> sc_loc_entry list ->
+  sign state -> sign state * bool
+
+val sc_finalize_call_hc :
+  (sign state -> sign state) -> (sign state -> sign state -> bool) ->
+  (pset * (Zarith_shim.z * Zarith_shim.z) list) option -> sign state -> sign
+  state -> sign state * bool
+
 type int_intervals =
 | IItvBot
 | IItvTop
@@ -690,10 +734,10 @@ type constant =
 | CReal of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z option
 | COther of Zarith_shim.z
 
-type unop =
-| UNeg
-| UBNot
-| ULNot
+type unop0 =
+| UNeg0
+| UBNot0
+| ULNot0
 
 type binop0 =
 | BPlus
@@ -704,7 +748,7 @@ type binop0 =
 type exp =
 | EConst of constant
 | ELval of lval
-| EUnOp of unop * exp
+| EUnOp of unop0 * exp
 | EBinOp of binop0 * exp * exp
 | ECast of Zarith_shim.z * exp
 | EAddrOf of lval
@@ -731,7 +775,7 @@ val opt_eqb : Zarith_shim.z option -> Zarith_shim.z option -> bool
 val const_eqb :
   (Zarith_shim.z -> Zarith_shim.z -> bool) -> constant -> constant -> bool
 
-val unop_eqb : unop -> unop -> bool
+val unop_eqb : unop0 -> unop0 -> bool
 
 val binop_eqb : binop0 -> binop0 -> bool
 
@@ -1013,3 +1057,34 @@ val api_replace : bool -> Zarith_shim.z -> exp -> exp -> exp option
 val api_syntactic_read_count : exp -> int
 
 val api_syntactic_addr_count : exp -> int
+
+val api_sc_sign_code : sign -> int
+
+val api_sc_sign_cmp : sign -> sign -> int
+
+val api_sc_constant : Zarith_shim.z option -> sign
+
+val api_sc_forward_unop : irange option -> unop -> sign -> sign
+
+val api_sc_find_hc : env -> sloc -> Zarith_shim.z -> sign state -> sign
+
+val api_sc_bind_loc_hc :
+  (sign state -> sign state) -> env -> sloc -> Zarith_shim.z -> sign option ->
+  sign state -> sign state
+
+val api_sc_bind_entries_hc :
+  (sign state -> sign state) -> sc_loc_entry list -> sign state -> sign state
+
+val api_sc_assign_hc :
+  (sign state -> sign state) -> sc_loc_entry list -> env -> sloc ->
+  Zarith_shim.z -> sign option -> sign state -> sign state
+
+val api_sc_start_call_hc :
+  (sign state -> sign state) -> (Zarith_shim.z
+  list * (Zarith_shim.z * Zarith_shim.z) list) option -> sc_loc_entry list ->
+  sign state -> sign state * bool
+
+val api_sc_finalize_call_hc :
+  (sign state -> sign state) -> (sign state -> sign state -> bool) ->
+  (pset * (Zarith_shim.z * Zarith_shim.z) list) option -> sign state -> sign
+  state -> sign state * bool

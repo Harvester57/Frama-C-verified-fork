@@ -46,6 +46,55 @@ let pretty_bijective_bid fmt (z : Z.t) =
   | Some b -> Base.pretty fmt b
   | None -> Format.fprintf fmt "#%s" (Z.to_string z)
 
+let bijective_bid_vi (vi : Cil_types.varinfo) : Z.t =
+  bijective_bid (Base.of_varinfo vi)
+
+let bijective_bids_of_vis (l : Cil_types.varinfo list) : Z.t list =
+  List.map bijective_bid_vi l
+
+let bijective_bids_of_hptset (s : Base.Hptset.t) : Z.t list =
+  Base.Hptset.fold (fun b acc -> bijective_bid b :: acc) s []
+
+let varinfo_of_bijective_bid (z : Z.t) : Cil_types.varinfo option =
+  match base_of_bijective_bid z with
+  | Some (Base.Var (vi, _)) -> Some vi
+  | _ -> None
+
+let opt_to_bottom = function None -> `Bottom | Some v -> `Value v
+let bottom_to_opt = function `Bottom -> None | `Value v -> Some v
+let sort_dedup_z (l : Z.t list) : Z.t list = List.sort_uniq Z.compare l
+let sort_assoc_z (l : (Z.t * 'a) list) : (Z.t * 'a) list =
+  List.sort (fun (k1, _) (k2, _) -> Z.compare k1 k2) l
+
+(* ------------------------------------------------------------------------ *)
+(* Unsigned IEEE-754 bit patterns (f32 / f64) and binary32 exactness        *)
+(* ------------------------------------------------------------------------ *)
+
+let f32_bits_of_float (f : float) : Z.t =
+  Z.of_int32_unsigned (Int32.bits_of_float f)
+
+let f64_bits_of_float_u (f : float) : Z.t =
+  Z.of_int64_unsigned (Int64.bits_of_float f)
+
+let float_of_f32_bits (z : Z.t) : float =
+  let u = Z.logand z (Z.pred (Z.shift_left Z.one 32)) in
+  let s =
+    if Z.geq u (Z.shift_left Z.one 31) then Z.sub u (Z.shift_left Z.one 32) else u
+  in
+  Int32.float_of_bits (Z.to_int32 s)
+
+let float_of_f64_bits_u (z : Z.t) : float =
+  let u = Z.logand z (Z.pred (Z.shift_left Z.one 64)) in
+  let s =
+    if Z.geq u (Z.shift_left Z.one 63) then Z.sub u (Z.shift_left Z.one 64) else u
+  in
+  Int64.float_of_bits (Z.to_int64 s)
+
+let single_exact (f : float) : bool =
+  Int64.equal
+    (Int64.bits_of_float (Int32.float_of_bits (Int32.bits_of_float f)))
+    (Int64.bits_of_float f)
+
 (* ------------------------------------------------------------------------ *)
 (* Pure-float guard & Ival <-> integer bounds                               *)
 (* ------------------------------------------------------------------------ *)
@@ -424,3 +473,164 @@ let overflow_alarms (typ : Cil_types.typ) (expr : Eva_ast.exp) (ival : Ival.t)
     add Ival.has_smaller_max_bound hi Alarms.Upper_bound
       (add Ival.has_greater_min_bound lo Alarms.Lower_bound Eva__Alarmset.all)
   | _ -> Eva__Alarmset.all
+
+(* ------------------------------------------------------------------------ *)
+(* Shared Base validity & kind classification (for model_env builders)      *)
+(* ------------------------------------------------------------------------ *)
+
+type base_validity_info =
+  | BVInvalid
+  | BVEmpty
+  | BVKnown of Z.t * Z.t
+  | BVUnknown of Z.t * Z.t option * Z.t
+  | BVVariable of bool * Z.t * Z.t
+
+type base_kind_info =
+  | BKNull
+  | BKGlobal
+  | BKFormal
+  | BKLocal
+  | BKLogic
+  | BKAllocated
+  | BKAbsolute
+
+let classify_base_validity : Base.validity -> base_validity_info = function
+  | Base.Invalid -> BVInvalid
+  | Base.Empty -> BVEmpty
+  | Base.Known (a, b) -> BVKnown (a, b)
+  | Base.Unknown (a, k, b) -> BVUnknown (a, k, b)
+  | Base.Variable v ->
+    BVVariable (v.Base.weak, v.Base.min_alloc, v.Base.max_alloc)
+
+let classify_base_kind : Base.t -> base_kind_info = function
+  | Base.Null -> BKNull
+  | Base.Var (vi, _) ->
+    if vi.Cil_types.vglob then BKGlobal
+    else if vi.Cil_types.vformal then BKFormal
+    else BKLocal
+  | Base.CLogic_Var _ -> BKLogic
+  | Base.Allocated _ -> BKAllocated
+  | Base.Absolute _ -> BKAbsolute
+
+(* ------------------------------------------------------------------------ *)
+(* Generic weak hash-consing for HptmapVerified Patricia trees & psets      *)
+(* ------------------------------------------------------------------------ *)
+
+let mix_pt h x = (h * 65599) lxor x
+
+module Make_weak_val (V : sig
+  type t
+  val equal : t -> t -> bool
+  val hash : t -> int
+  val initial_size : int
+end) = struct
+  module W = Weak.Make (V)
+  let tbl = W.create V.initial_size
+  let intern (v : V.t) : V.t = W.merge tbl v
+end
+
+module Make_ptree_hc (P : sig
+  type node
+  type value
+  val empty : node
+  val destr :
+    node ->
+    [ `Empty | `Leaf of Z.t * value | `Branch of Z.t * Z.t * node * node ]
+  val mk_leaf : Z.t -> value -> node
+  val intern_val : value -> value
+  val hash_val : value -> int
+  val val_phys_eq : value -> value -> bool
+  val initial_size : int
+end) = struct
+  let root_hash n =
+    match P.destr n with
+    | `Empty -> 0x13579bdf
+    | `Leaf (k, v) -> mix_pt (mix_pt 1 (Z.hash k)) (P.hash_val v)
+    | `Branch (p, b, _, _) -> mix_pt (mix_pt 2 (Z.hash p)) (Z.hash b)
+
+  let node_hash n =
+    match P.destr n with
+    | `Empty -> 0x13579bdf
+    | `Leaf (k, v) -> mix_pt (mix_pt 1 (Z.hash k)) (P.hash_val v)
+    | `Branch (p, b, l, r) ->
+      mix_pt (mix_pt (mix_pt (mix_pt 2 (Z.hash p)) (Z.hash b)) (root_hash l)) (root_hash r)
+
+  module Weak_node = Weak.Make (struct
+    type t = P.node
+    let equal a b =
+      a == b
+      ||
+      match P.destr a, P.destr b with
+      | `Empty, `Empty -> true
+      | `Leaf (k1, v1), `Leaf (k2, v2) -> P.val_phys_eq v1 v2 && Z.equal k1 k2
+      | `Branch (p1, b1, l1, r1), `Branch (p2, b2, l2, r2) ->
+        l1 == l2 && r1 == r2 && Z.equal b1 b2 && Z.equal p1 p2
+      | _ -> false
+    let hash = node_hash
+  end)
+
+  module Tag_map = Ephemeron.K1.Make (struct
+    type t = P.node
+    let equal a b = a == b
+    let hash = node_hash
+  end)
+
+  let table = Weak_node.create P.initial_size
+  let tags : int Tag_map.t = Tag_map.create P.initial_size
+  let next_tag = ref 1
+
+  let intern (node : P.node) : P.node =
+    match P.destr node with
+    | `Empty -> P.empty
+    | `Leaf (k, v) ->
+      let v' = P.intern_val v in
+      let probe = if v' == v then node else P.mk_leaf k v' in
+      Weak_node.merge table probe
+    | `Branch _ -> Weak_node.merge table node
+
+  let tag_of (node : P.node) : int =
+    match P.destr node with
+    | `Empty -> 0
+    | _ ->
+      match Tag_map.find_opt tags node with
+      | Some id -> id
+      | None ->
+        let c = intern node in
+        match Tag_map.find_opt tags c with
+        | Some id -> id
+        | None ->
+          let id = !next_tag in
+          incr next_tag;
+          Tag_map.replace tags c id;
+          id
+
+  let phys_eq (a : P.node) (b : P.node) : bool = a == b
+end
+
+module Make_pset_cache (S : sig
+  type pset
+  val empty : pset
+  val add : Z.t -> pset -> pset
+  val base_id : Base.t -> Z.t
+  val initial_size : int
+end) = struct
+  module Cache = Ephemeron.K1.Make (struct
+    type t = Base.Hptset.t
+    let equal = Base.Hptset.equal
+    let hash = Base.Hptset.hash
+  end)
+
+  let tbl : S.pset Cache.t = Cache.create S.initial_size
+
+  let of_hptset (bases : Base.Hptset.t) : S.pset =
+    if Base.Hptset.is_empty bases then S.empty
+    else
+      match Cache.find_opt tbl bases with
+      | Some ps -> ps
+      | None ->
+        let ps =
+          Base.Hptset.fold (fun b acc -> S.add (S.base_id b) acc) bases S.empty
+        in
+        Cache.replace tbl bases ps;
+        ps
+end

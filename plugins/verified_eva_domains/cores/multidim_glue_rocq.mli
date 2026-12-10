@@ -1261,6 +1261,72 @@ val dom_memexec_reuse_hc :
 val dom_memexec_reuse :
   cfg -> base_id0 list -> cm_state -> cm_state -> cm_state
 
+val md_cexp_bound_bounds :
+  oracle -> bexp -> itv option -> (mbound*mbound) option
+
+type md_raw_offset =
+| MRONoOffset of mtyp
+| MROField of Zarith_shim.z * bool * Zarith_shim.z * bool * md_raw_offset
+| MROIndex of mtyp * mtyp * bool * bexp * itv option * md_raw_offset
+
+val md_cexp_aoffset_of_raw : oracle -> md_raw_offset -> aoffset option
+
+val md_itv_scale8 : itv -> itv
+
+val md_cexp_bits_pts_go :
+  (base_id0*itv option) list -> (base_id0*itv) list -> (base_id0*itv) list
+  option
+
+val md_cexp_bits_pts :
+  (base_id0*itv option) list -> (base_id0*itv) list option
+
+val md_cexp_cloc_of_var_raw : oracle -> base_id0 -> md_raw_offset -> cloc
+
+val md_cexp_cloc_of_mem_raw :
+  comp_env -> (base_id0 -> mtyp option) -> oracle -> mtyp -> mbound option ->
+  md_raw_offset -> (base_id0*itv option) list -> cloc option
+
+val md_cexp_cloc_of_bases_go : base_id0 list -> cloc -> cloc option
+
+val md_cexp_cloc_of_bases : base_id0 list -> cloc option
+
+type md_extract_res =
+| MDExtTop
+| MDExtBottom
+| MDExtVal of mval * bool
+
+val md_cexp_extract_lval :
+  bool -> bool -> oracle -> cm_state -> cloc option -> md_extract_res
+
+val md_cexp_assume_reduce : mval -> bool -> mval -> mval option
+
+val md_cexp_assume_step_hc :
+  cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cloc option -> mval -> bool
+  -> cm_state -> cm_state option
+
+val md_cexp_assign_hc :
+  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
+  bool -> cloc option -> bexp option -> dom_assigned_val -> cm_state ->
+  cm_state
+
+val md_cexp_start_call_hc :
+  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
+  bool -> dom_arg list -> cm_state -> cm_state
+
+val md_cexp_finalize_call_hc : bool -> cm_state -> cm_state
+
+val md_cexp_logic_assign_hc :
+  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
+  cloc option -> bool -> cm_state -> cm_state
+
+val md_cexp_init_var_hc :
+  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
+  cloc option -> bool -> cm_state -> cm_state
+
+val md_cexp_init_var_type_hc :
+  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
+  base_id0 -> mtyp -> cm_state -> cm_state
+
 val api_glue_ityp_eval : ityp -> Zarith_shim.z -> Zarith_shim.z
 
 val api_glue_be_eval : env -> bexp -> Zarith_shim.z
@@ -1503,3 +1569,50 @@ val api_glue_dom_memexec_reuse :
 
 val api_glue_dom_memexec_reuse_hc :
   cm_hc -> cfg -> base_id0 list -> cm_state -> cm_state -> cm_state
+
+val api_glue_cexp_bound_bounds :
+  oracle -> bexp -> itv option -> (mbound*mbound) option
+
+val api_glue_cexp_aoffset_of_raw : oracle -> md_raw_offset -> aoffset option
+
+val api_glue_cexp_bits_pts :
+  (base_id0*itv option) list -> (base_id0*itv) list option
+
+val api_glue_cexp_cloc_of_var_raw :
+  oracle -> base_id0 -> md_raw_offset -> cloc
+
+val api_glue_cexp_cloc_of_mem_raw :
+  comp_env -> (base_id0 -> mtyp option) -> oracle -> mtyp -> mbound option ->
+  md_raw_offset -> (base_id0*itv option) list -> cloc option
+
+val api_glue_cexp_cloc_of_bases : base_id0 list -> cloc option
+
+val api_glue_cexp_extract_lval :
+  bool -> bool -> oracle -> cm_state -> cloc option -> md_extract_res
+
+val api_glue_cexp_assume_step_hc :
+  cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cloc option -> mval -> bool
+  -> cm_state -> cm_state option
+
+val api_glue_cexp_assign_hc :
+  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
+  bool -> cloc option -> bexp option -> dom_assigned_val -> cm_state ->
+  cm_state
+
+val api_glue_cexp_start_call_hc :
+  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
+  bool -> dom_arg list -> cm_state -> cm_state
+
+val api_glue_cexp_finalize_call_hc : bool -> cm_state -> cm_state
+
+val api_glue_cexp_logic_assign_hc :
+  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
+  cloc option -> bool -> cm_state -> cm_state
+
+val api_glue_cexp_init_var_hc :
+  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
+  cloc option -> bool -> cm_state -> cm_state
+
+val api_glue_cexp_init_var_type_hc :
+  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
+  base_id0 -> mtyp -> cm_state -> cm_state

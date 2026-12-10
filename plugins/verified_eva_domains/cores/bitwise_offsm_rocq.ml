@@ -7004,6 +7004,407 @@ let bw_store_size0_garbled_upstream _ _ _ dst _ st =
      | ABMap _ -> st)
   | STop -> st
 
+(** val bw_cexp_is_single_slice : offsetmap -> bool **)
+
+let bw_cexp_is_single_slice = function
+| [] -> false
+| _ :: l -> (match l with
+             | [] -> true
+             | _ :: _ -> false)
+
+(** val bw_cexp_norm_val : bool -> offsm_or_top -> offsm_or_top **)
+
+let bw_cexp_norm_val store_redundant = function
+| O om ->
+  if (&&) (negb store_redundant) (bw_cexp_is_single_slice om)
+  then Top
+  else O om
+| Top -> Top
+
+(** val bw_cexp_inject_int :
+    Zarith_shim.z -> Zarith_shim.z -> offsm_or_top **)
+
+let bw_cexp_inject_int size i =
+  if Zarith_shim.z_leb size Zarith_shim.z_zero
+  then Top
+  else O (ov_inject size (vou_singleton i))
+
+(** val bw_cexp_forward_cast :
+    bool -> scalar_type option -> scalar_type option -> bool -> offsm_or_top
+    -> offsm_or_top **)
+
+let bw_cexp_forward_cast le src_t dst_t dst_is_bool o = match o with
+| O m ->
+  (match src_t with
+   | Some st_src ->
+     (match st_src with
+      | STInt (old_sz, signed) ->
+        (match dst_t with
+         | Some st_dst ->
+           (match st_dst with
+            | STInt (new_sz, dst_signed) ->
+              if dst_is_bool
+              then ov_cast le old_sz new_sz signed m
+              else ov_forward_cast le (STInt (old_sz, signed)) (STInt (new_sz,
+                     dst_signed)) o
+            | _ -> ov_forward_cast le st_src st_dst o)
+         | None -> Top)
+      | _ ->
+        (match dst_t with
+         | Some st_dst -> ov_forward_cast le st_src st_dst o
+         | None -> Top))
+   | None -> Top)
+| Top -> Top
+
+(** val bw_cexp_to_offsm :
+    scalar_type -> cval -> Zarith_shim.z option -> Zarith_shim.z option ->
+    offsm_or_top -> offsm_or_top **)
+
+let bw_cexp_to_offsm st cv f32_bits f64_bits o = match o with
+| O _ -> o
+| Top ->
+  (match st with
+   | STFloat st_double ->
+     if st_double
+     then (match f64_bits with
+           | Some b64 -> ov_float64_bits_to_offsm b64
+           | None -> ov_to_offsm st cv Top)
+     else (match f32_bits with
+           | Some b32 -> ov_float32_bits_to_offsm b32
+           | None -> ov_to_offsm st cv Top)
+   | _ -> ov_to_offsm st cv Top)
+
+type bw_unop_plan =
+| UnopUseCore of prod_val
+| UnopNarrowNative of offsm_or_top * prod_val
+
+(** val bw_cexp_reduced_unop_plan :
+    bool -> scalar_type -> bw_unop -> cval -> bool -> Zarith_shim.z option ->
+    Zarith_shim.z option -> offsm_or_top -> bw_unop_plan **)
+
+let bw_cexp_reduced_unop_plan le st op cv is_pure_float f32_bits f64_bits o =
+  let o1 = bw_cexp_to_offsm st cv f32_bits f64_bits o in
+  let p' = ov_reduced_unop le st op { pv_cval = cv; pv_offsm = o1 } in
+  if is_pure_float then UnopUseCore p' else UnopNarrowNative (o1, p')
+
+(** val bw_cexp_reduced_binop_prep :
+    scalar_type -> bw_binop -> cval -> cval -> Zarith_shim.z option ->
+    Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z option ->
+    offsm_or_top -> offsm_or_top -> offsm_or_top * offsm_or_top **)
+
+let bw_cexp_reduced_binop_prep st bop lv rv l_f32 l_f64 r_f32 r_f64 lo ro =
+  let lo' = bw_cexp_to_offsm st lv l_f32 l_f64 lo in
+  let ro' =
+    match bop with
+    | BwShiftlt -> ro
+    | BwShiftrt -> ro
+    | _ -> bw_cexp_to_offsm st rv r_f32 r_f64 ro
+  in
+  (lo', ro')
+
+type bw_binop_finish =
+| BinopKeepNativeCval of offsm_or_top
+| BinopNarrowCval of prod_val
+
+(** val bw_cexp_reduced_binop_finish :
+    bool -> scalar_type -> bw_binop -> cval -> cval -> cval -> offsm_or_top ->
+    offsm_or_top -> bw_binop_finish **)
+
+let bw_cexp_reduced_binop_finish le st bop lv rv cv_res lo ro =
+  let p' =
+    ov_reduced_binop le st bop { pv_cval = lv; pv_offsm = lo } { pv_cval = rv;
+      pv_offsm = ro } cv_res
+  in
+  (match bop with
+   | BwShiftlt -> BinopKeepNativeCval p'.pv_offsm
+   | _ -> BinopNarrowCval p')
+
+(** val bw_cexp_rewrap_integer :
+    bool -> Zarith_shim.z -> bool -> cval -> offsm_or_top -> cval option **)
+
+let bw_cexp_rewrap_integer le w signed cv o = match o with
+| O m ->
+  if Zarith_shim.z_eqb (om_size m) w
+  then Some (ov_strengthen_v le (STInt (w, signed)) cv o)
+  else None
+| Top -> None
+
+type bw_cast_finish =
+| CastKeepNative
+| CastStrengthenOnly of cval
+| CastNarrowBoth of prod_val
+
+(** val bw_cexp_reduced_cast_finish :
+    bool -> scalar_type option -> scalar_type option -> bool -> cval -> cval
+    -> offsm_or_top -> offsm_or_top -> bw_cast_finish **)
+
+let bw_cexp_reduced_cast_finish le src_t dst_t dst_is_bool cv_in cv_res o_in o_res =
+  match src_t with
+  | Some st_src ->
+    (match dst_t with
+     | Some st_dst ->
+       (match o_in with
+        | O _ ->
+          if dst_is_bool
+          then (match o_res with
+                | O _ ->
+                  CastStrengthenOnly (ov_strengthen_v le st_dst cv_res o_res)
+                | Top -> CastKeepNative)
+          else CastNarrowBoth
+                 (ov_reduced_cast le st_src st_dst { pv_cval = cv_in;
+                   pv_offsm = o_in } cv_res)
+        | Top -> CastKeepNative)
+     | None -> CastKeepNative)
+  | None -> CastKeepNative
+
+(** val bw_cexp_store_loc_hc :
+    (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> bool ->
+    location -> offsm_or_top -> bw_state -> bw_state **)
+
+let bw_cexp_store_loc_hc intern env le store_redundant loc v st =
+  bw_store_hc intern env le true loc (bw_cexp_norm_val store_redundant v) st
+
+(** val bw_cexp_extract_locs_go :
+    model_env -> bool -> bool -> bw_state -> location list -> offsm_or_top
+    option -> offsm_or_top option **)
+
+let rec bw_cexp_extract_locs_go env le sr st locs acc =
+  match locs with
+  | [] -> acc
+  | loc :: rest ->
+    let v = bw_cexp_norm_val sr (bw_extract_lval env le st loc) in
+    let acc' = match acc with
+               | Some a -> Some (ov_join a v)
+               | None -> Some v in
+    bw_cexp_extract_locs_go env le sr st rest acc'
+
+(** val bw_cexp_is_empty_or_top : bw_state -> bool **)
+
+let bw_cexp_is_empty_or_top = function
+| BWBottom -> false
+| BWTop -> true
+| BWMap p -> (match p with
+              | Empty -> true
+              | _ -> false)
+
+(** val bw_cexp_extract_lval_fold :
+    model_env -> bool -> bool -> bool -> bool -> bw_state -> location list ->
+    offsm_or_top option **)
+
+let bw_cexp_extract_lval_fold env le sr volatile is_scalar st locs =
+  if (||) ((||) ((&&) (negb sr) (bw_cexp_is_empty_or_top st)) volatile)
+       (negb is_scalar)
+  then Some Top
+  else bw_cexp_extract_locs_go env le sr st locs None
+
+(** val bw_cexp_overwrite_hc :
+    (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap
+    ptree -> bool) -> pset -> bw_state -> bw_state -> bw_state **)
+
+let bw_cexp_overwrite_hc intern fast_eq bases st by_st =
+  match st with
+  | BWBottom -> BWBottom
+  | BWTop -> (match by_st with
+              | BWBottom -> BWBottom
+              | _ -> BWTop)
+  | BWMap p ->
+    (match p with
+     | Empty -> (match by_st with
+                 | BWMap _ -> by_st
+                 | x -> x)
+     | Leaf (_, _) ->
+       (match by_st with
+        | BWMap _ -> bw_overwrite_hc intern fast_eq bases st by_st
+        | x -> x)
+     | Branch (_, _, _, _) ->
+       (match by_st with
+        | BWMap _ -> bw_overwrite_hc intern fast_eq bases st by_st
+        | x -> x))
+
+(** val bw_lex_cmp : int -> int -> int **)
+
+let bw_lex_cmp c1 c2 =
+  (fun fEq fLt fGt c -> if c = 0 then fEq () else if c < 0 then fLt () else fGt ())
+    (fun _ -> c2)
+    (fun _ -> c1)
+    (fun _ -> c1)
+    c1
+
+(** val bw_cmp_bool : bool -> bool -> int **)
+
+let bw_cmp_bool a b =
+  if a then if b then 0 else 1 else if b then (-1) else 0
+
+(** val bw_cmp_opt_z : Zarith_shim.z option -> Zarith_shim.z option -> int **)
+
+let bw_cmp_opt_z a b =
+  match a with
+  | Some x -> (match b with
+               | Some y -> Zarith_shim.z_compare x y
+               | None -> 1)
+  | None -> (match b with
+             | Some _ -> (-1)
+             | None -> 0)
+
+(** val bw_cmp_v_scalar : v_scalar -> v_scalar -> int **)
+
+let bw_cmp_v_scalar a b =
+  match a with
+  | VBot -> (match b with
+             | VBot -> 0
+             | _ -> (-1))
+  | VZero -> (match b with
+              | VBot -> 1
+              | VZero -> 0
+              | _ -> (-1))
+  | VInt (mn1, mx1, r1, m1) ->
+    (match b with
+     | VInt (mn2, mx2, r2, m2) ->
+       bw_lex_cmp (bw_cmp_opt_z mn1 mn2)
+         (bw_lex_cmp (bw_cmp_opt_z mx1 mx2)
+           (bw_lex_cmp (Zarith_shim.z_compare r1 r2)
+             (Zarith_shim.z_compare m1 m2)))
+     | _ -> 1)
+  | VTop -> (match b with
+             | VInt (_, _, _, _) -> (-1)
+             | VTop -> 0
+             | _ -> 1)
+
+(** val bw_cmp_vou : v_or_uninit -> v_or_uninit -> int **)
+
+let bw_cmp_vou a b =
+  bw_lex_cmp (bw_cmp_bool a.vou_flags.v_init b.vou_flags.v_init)
+    (bw_lex_cmp (bw_cmp_bool a.vou_flags.v_esc b.vou_flags.v_esc)
+      (bw_cmp_v_scalar a.vou_val b.vou_val))
+
+(** val bw_cmp_slice : slice -> slice -> int **)
+
+let bw_cmp_slice a b =
+  bw_lex_cmp (Zarith_shim.z_compare a.sl_lo b.sl_lo)
+    (bw_lex_cmp (Zarith_shim.z_compare a.sl_hi b.sl_hi)
+      (bw_lex_cmp (Zarith_shim.z_compare a.sl_rem b.sl_rem)
+        (bw_lex_cmp (Zarith_shim.z_compare a.sl_modu b.sl_modu)
+          (bw_cmp_vou a.sl_val b.sl_val))))
+
+(** val bw_cmp_offsm : offsetmap -> offsetmap -> int **)
+
+let rec bw_cmp_offsm a b =
+  match a with
+  | [] -> (match b with
+           | [] -> 0
+           | _ :: _ -> (-1))
+  | s1 :: r1 ->
+    (match b with
+     | [] -> 1
+     | s2 :: r2 -> bw_lex_cmp (bw_cmp_slice s1 s2) (bw_cmp_offsm r1 r2))
+
+(** val bw_cmp_offsm_or_top : offsm_or_top -> offsm_or_top -> int **)
+
+let bw_cmp_offsm_or_top a b =
+  match a with
+  | O x -> (match b with
+            | O y -> bw_cmp_offsm x y
+            | Top -> (-1))
+  | Top -> (match b with
+            | O _ -> 1
+            | Top -> 0)
+
+(** val bw_hash_mask : Zarith_shim.z **)
+
+let bw_hash_mask =
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))))))))))))))))))))))))
+
+(** val bw_hash_mix : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let bw_hash_mix h x =
+  Zarith_shim.z_land
+    (Zarith_shim.z_lxor
+      (Zarith_shim.z_mul h (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+        (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+        (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+        (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+        (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))))))))
+      (Zarith_shim.z_land x bw_hash_mask))
+    bw_hash_mask
+
+(** val bw_hash_opt_z :
+    Zarith_shim.z -> Zarith_shim.z option -> Zarith_shim.z **)
+
+let bw_hash_opt_z h = function
+| Some z0 -> bw_hash_mix (bw_hash_mix h Zarith_shim.z_one) z0
+| None -> bw_hash_mix h Zarith_shim.z_zero
+
+(** val bw_hash_vou : v_or_uninit -> Zarith_shim.z **)
+
+let bw_hash_vou v =
+  let h0 =
+    bw_hash_mix
+      (if v.vou_flags.v_init
+       then (Zarith_shim.z_2p1 Zarith_shim.z_one)
+       else Zarith_shim.z_one)
+      (if v.vou_flags.v_esc
+       then (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one))
+       else (Zarith_shim.z_2p Zarith_shim.z_one))
+  in
+  (match v.vou_val with
+   | VBot -> bw_hash_mix h0 Zarith_shim.z_one
+   | VZero -> bw_hash_mix h0 (Zarith_shim.z_2p Zarith_shim.z_one)
+   | VInt (mn, mx, r, m) ->
+     bw_hash_mix
+       (bw_hash_mix
+         (bw_hash_opt_z
+           (bw_hash_opt_z
+             (bw_hash_mix h0 (Zarith_shim.z_2p (Zarith_shim.z_2p
+               Zarith_shim.z_one)))
+             mn)
+           mx)
+         r)
+       m
+   | VTop -> bw_hash_mix h0 (Zarith_shim.z_2p1 Zarith_shim.z_one))
+
+(** val bw_hash_slice : slice -> Zarith_shim.z **)
+
+let bw_hash_slice s =
+  bw_hash_mix
+    (bw_hash_mix
+      (bw_hash_mix
+        (bw_hash_mix
+          (bw_hash_mix (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)) s.sl_lo)
+          s.sl_hi)
+        s.sl_rem)
+      s.sl_modu)
+    (bw_hash_vou s.sl_val)
+
+(** val bw_hash_offsm : offsetmap -> Zarith_shim.z **)
+
+let bw_hash_offsm o =
+  fold_left (fun acc s -> bw_hash_mix acc (bw_hash_slice s)) o
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    Zarith_shim.z_one))))
+
+(** val bw_hash_offsm_or_top : offsm_or_top -> Zarith_shim.z **)
+
+let bw_hash_offsm_or_top = function
+| O m ->
+  bw_hash_mix (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (bw_hash_offsm m)
+| Top ->
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    Zarith_shim.z_one))))))))))))
+
 (** val api_ov_default : Zarith_shim.z -> offsetmap **)
 
 let api_ov_default =

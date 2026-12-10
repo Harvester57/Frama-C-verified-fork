@@ -35,6 +35,25 @@ let rec app l m =
 let eqb b1 b2 =
   if b1 then b2 else if b2 then false else true
 
+module Nat =
+ struct
+  (** val compare : int -> int -> int **)
+
+  let rec compare n0 m =
+    (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+      (fun _ ->
+      (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+        (fun _ -> 0)
+        (fun _ -> (-1))
+        m)
+      (fun n' ->
+      (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+        (fun _ -> 1)
+        (fun m' -> compare n' m')
+        m)
+      n0
+ end
+
 module Pos =
  struct
   type mask =
@@ -425,6 +444,11 @@ let wrap r z0 =
   then Zarith_shim.z_sub m
          (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) r.ir_bits)
   else m
+
+type unop =
+| UNeg
+| UBNot
+| ULNot
 
 type binop =
 | BPlusA
@@ -1588,6 +1612,124 @@ let sign_vops =
   { v_top = s_top; v_join = s_join; v_narrow = s_narrow; v_is_included =
     s_is_included; v_eqb = sign_eqb }
 
+(** val sc_sign_code : sign -> int **)
+
+let sc_sign_code a =
+  (+)
+    ((+)
+      (if a.s_pos
+       then Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ 0)))
+       else 0)
+      (if a.s_zero then Stdlib.succ (Stdlib.succ 0) else 0))
+    (if a.s_neg then Stdlib.succ 0 else 0)
+
+(** val sc_sign_cmp : sign -> sign -> int **)
+
+let sc_sign_cmp a b =
+  Nat.compare (sc_sign_code a) (sc_sign_code b)
+
+(** val sc_constant : Zarith_shim.z option -> sign **)
+
+let sc_constant = function
+| Some i -> inject_int i
+| None -> s_top
+
+(** val sc_forward_unop : irange option -> unop -> sign -> sign **)
+
+let sc_forward_unop ty op v =
+  match op with
+  | UNeg -> neg_unop v
+  | UBNot -> bitwise_not ty v
+  | ULNot -> logical_not v
+
+type sc_loc_entry = { sc_le_env : env; sc_le_loc : sloc;
+                      sc_le_typ : Zarith_shim.z; sc_le_val : sign option }
+
+(** val sc_find_hc : env -> sloc -> Zarith_shim.z -> sign state -> sign **)
+
+let sc_find_hc e l typ st = match st with
+| Empty -> s_top
+| _ -> sm_find_loc sign_vops e l typ st
+
+(** val sc_bind_loc_hc :
+    (sign state -> sign state) -> env -> sloc -> Zarith_shim.z -> sign option
+    -> sign state -> sign state **)
+
+let sc_bind_loc_hc intern e l typ ov st =
+  match ov with
+  | Some v ->
+    (match st with
+     | Empty ->
+       if sign_eqb v s_top
+       then Empty
+       else sm_add_hc intern sign_vops e l typ v Empty
+     | _ -> sm_add_hc intern sign_vops e l typ v st)
+  | None ->
+    (match st with
+     | Empty -> Empty
+     | _ -> sm_remove_loc_fixed_hc intern l st)
+
+(** val sc_bind_entries_hc :
+    (sign state -> sign state) -> sc_loc_entry list -> sign state -> sign
+    state **)
+
+let rec sc_bind_entries_hc intern ents st =
+  match ents with
+  | [] -> st
+  | ent :: rest ->
+    sc_bind_entries_hc intern rest
+      (sc_bind_loc_hc intern ent.sc_le_env ent.sc_le_loc ent.sc_le_typ
+        ent.sc_le_val st)
+
+(** val sc_assign_hc :
+    (sign state -> sign state) -> sc_loc_entry list -> env -> sloc ->
+    Zarith_shim.z -> sign option -> sign state -> sign state **)
+
+let sc_assign_hc intern val_ents e l typ ov st =
+  let st1 = sc_bind_entries_hc intern val_ents st in
+  sc_bind_loc_hc intern e l typ ov st1
+
+(** val sc_start_call_hc :
+    (sign state -> sign state) -> (Zarith_shim.z
+    list * (Zarith_shim.z * Zarith_shim.z) list) option -> sc_loc_entry list
+    -> sign state -> sign state * bool **)
+
+let sc_start_call_hc intern rec0 args st =
+  match rec0 with
+  | Some p ->
+    let (withdrawal, sub) = p in
+    (match st with
+     | Empty ->
+       let st1 = Empty in
+       let collided = false in
+       ((sc_bind_entries_hc intern args st1), collided)
+     | _ ->
+       (match sm_start_recursive_call_hc intern withdrawal sub st with
+        | Some s ->
+          let collided = false in
+          ((sc_bind_entries_hc intern args s), collided)
+        | None ->
+          let collided = true in
+          ((sc_bind_entries_hc intern args sm_top), collided)))
+  | None ->
+    let collided = false in ((sc_bind_entries_hc intern args st), collided)
+
+(** val sc_finalize_call_hc :
+    (sign state -> sign state) -> (sign state -> sign state -> bool) ->
+    (pset * (Zarith_shim.z * Zarith_shim.z) list) option -> sign state -> sign
+    state -> sign state * bool **)
+
+let sc_finalize_call_hc intern fast_eq rec0 pre post =
+  match rec0 with
+  | Some p ->
+    let (withdrawal, rev_sub) = p in
+    let start_sub = map (fun p0 -> ((snd p0), (fst p0))) rev_sub in
+    (match sm_finalize_recursive_call_shape_hc intern fast_eq withdrawal
+             start_sub pre post with
+     | Some s -> (s, false)
+     | None -> (sm_top, true))
+  | None -> (post, false)
+
 type int_intervals =
 | IItvBot
 | IItvTop
@@ -2190,10 +2332,10 @@ type constant =
 | CReal of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z option
 | COther of Zarith_shim.z
 
-type unop =
-| UNeg
-| UBNot
-| ULNot
+type unop0 =
+| UNeg0
+| UBNot0
+| ULNot0
 
 type binop0 =
 | BPlus
@@ -2204,7 +2346,7 @@ type binop0 =
 type exp =
 | EConst of constant
 | ELval of lval
-| EUnOp of unop * exp
+| EUnOp of unop0 * exp
 | EBinOp of binop0 * exp * exp
 | ECast of Zarith_shim.z * exp
 | EAddrOf of lval
@@ -2298,19 +2440,19 @@ let const_eqb feq c1 c2 =
      | COther t2 -> Zarith_shim.z_eqb t1 t2
      | _ -> false)
 
-(** val unop_eqb : unop -> unop -> bool **)
+(** val unop_eqb : unop0 -> unop0 -> bool **)
 
 let unop_eqb a b =
   match a with
-  | UNeg -> (match b with
-             | UNeg -> true
-             | _ -> false)
-  | UBNot -> (match b with
-              | UBNot -> true
+  | UNeg0 -> (match b with
+              | UNeg0 -> true
               | _ -> false)
-  | ULNot -> (match b with
-              | ULNot -> true
-              | _ -> false)
+  | UBNot0 -> (match b with
+               | UBNot0 -> true
+               | _ -> false)
+  | ULNot0 -> (match b with
+               | ULNot0 -> true
+               | _ -> false)
 
 (** val binop_eqb : binop0 -> binop0 -> bool **)
 
@@ -3168,3 +3310,66 @@ let api_syntactic_read_count e =
 
 let api_syntactic_addr_count e =
   length (snd (syntactic_lvalues e))
+
+(** val api_sc_sign_code : sign -> int **)
+
+let api_sc_sign_code =
+  sc_sign_code
+
+(** val api_sc_sign_cmp : sign -> sign -> int **)
+
+let api_sc_sign_cmp =
+  sc_sign_cmp
+
+(** val api_sc_constant : Zarith_shim.z option -> sign **)
+
+let api_sc_constant =
+  sc_constant
+
+(** val api_sc_forward_unop : irange option -> unop -> sign -> sign **)
+
+let api_sc_forward_unop =
+  sc_forward_unop
+
+(** val api_sc_find_hc :
+    env -> sloc -> Zarith_shim.z -> sign state -> sign **)
+
+let api_sc_find_hc =
+  sc_find_hc
+
+(** val api_sc_bind_loc_hc :
+    (sign state -> sign state) -> env -> sloc -> Zarith_shim.z -> sign option
+    -> sign state -> sign state **)
+
+let api_sc_bind_loc_hc =
+  sc_bind_loc_hc
+
+(** val api_sc_bind_entries_hc :
+    (sign state -> sign state) -> sc_loc_entry list -> sign state -> sign
+    state **)
+
+let api_sc_bind_entries_hc =
+  sc_bind_entries_hc
+
+(** val api_sc_assign_hc :
+    (sign state -> sign state) -> sc_loc_entry list -> env -> sloc ->
+    Zarith_shim.z -> sign option -> sign state -> sign state **)
+
+let api_sc_assign_hc =
+  sc_assign_hc
+
+(** val api_sc_start_call_hc :
+    (sign state -> sign state) -> (Zarith_shim.z
+    list * (Zarith_shim.z * Zarith_shim.z) list) option -> sc_loc_entry list
+    -> sign state -> sign state * bool **)
+
+let api_sc_start_call_hc =
+  sc_start_call_hc
+
+(** val api_sc_finalize_call_hc :
+    (sign state -> sign state) -> (sign state -> sign state -> bool) ->
+    (pset * (Zarith_shim.z * Zarith_shim.z) list) option -> sign state -> sign
+    state -> sign state * bool **)
+
+let api_sc_finalize_call_hc =
+  sc_finalize_call_hc

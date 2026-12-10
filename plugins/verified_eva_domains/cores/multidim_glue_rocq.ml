@@ -4631,6 +4631,225 @@ let dom_memexec_reuse_hc =
 let dom_memexec_reuse c modified current_input previous_output =
   dom_memexec_reuse_hc cm_hc_id c modified current_input previous_output
 
+(** val md_cexp_bound_bounds :
+    oracle -> bexp -> itv option -> (mbound*mbound) option **)
+
+let md_cexp_bound_bounds o be cval_itv =
+  match bound_of_exp_guarded o be with
+  | Some b -> Some (b,b)
+  | None ->
+    (match cval_itv with
+     | Some iv ->
+       (match iv.min with
+        | Some lo ->
+          (match iv.max0 with
+           | Some hi -> Some ((BConst lo),(BConst hi))
+           | None -> None)
+        | None -> None)
+     | None ->
+       let iv = co_eval_exp o be in
+       (match iv.min with
+        | Some lo ->
+          (match iv.max0 with
+           | Some hi -> Some ((BConst lo),(BConst hi))
+           | None -> None)
+        | None -> None))
+
+type md_raw_offset =
+| MRONoOffset of mtyp
+| MROField of Zarith_shim.z * bool * Zarith_shim.z * bool * md_raw_offset
+| MROIndex of mtyp * mtyp * bool * bexp * itv option * md_raw_offset
+
+(** val md_cexp_aoffset_of_raw : oracle -> md_raw_offset -> aoffset option **)
+
+let rec md_cexp_aoffset_of_raw o = function
+| MRONoOffset host_ty -> Some (ANoOffset host_ty)
+| MROField (cid, is_st, fid, is_vol, rest) ->
+  if is_vol
+  then None
+  else (match md_cexp_aoffset_of_raw o rest with
+        | Some sub_ao -> Some (AField (cid, is_st, fid, sub_ao))
+        | None -> None)
+| MROIndex (host_ty, elem_ty, is_arr, idx_be, idx_civ, rest) ->
+  if is_arr
+  then (match md_cexp_aoffset_of_raw o rest with
+        | Some sub_ao ->
+          (match md_cexp_bound_bounds o idx_be idx_civ with
+           | Some p ->
+             let lo_b,hi_b = p in
+             let ao = AIndex (lo_b, hi_b, elem_ty, sub_ao) in
+             if ao_in_bounds o host_ty ao then Some ao else None
+           | None -> None)
+        | None -> None)
+  else None
+
+(** val md_itv_scale8 : itv -> itv **)
+
+let md_itv_scale8 iv =
+  let m =
+    if Zarith_shim.z_leb iv.modu Zarith_shim.z_zero
+    then Zarith_shim.z_one
+    else iv.modu
+  in
+  let r = Zarith_shim.z_fmod iv.rem m in
+  { min =
+  (option_map
+    (Zarith_shim.z_mul (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      Zarith_shim.z_one))))
+    iv.min);
+  max0 =
+  (option_map
+    (Zarith_shim.z_mul (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      Zarith_shim.z_one))))
+    iv.max0);
+  rem =
+  (Zarith_shim.z_mul (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    Zarith_shim.z_one))) r);
+  modu =
+  (Zarith_shim.z_mul (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    Zarith_shim.z_one))) m) }
+
+(** val md_cexp_bits_pts_go :
+    (base_id0*itv option) list -> (base_id0*itv) list -> (base_id0*itv) list
+    option **)
+
+let rec md_cexp_bits_pts_go entries acc =
+  match entries with
+  | [] -> (match acc with
+           | [] -> None
+           | _::_ -> Some acc)
+  | p::rest ->
+    let b,oiv = p in
+    if Zarith_shim.z_eqb b Zarith_shim.z_zero
+    then md_cexp_bits_pts_go rest acc
+    else (match oiv with
+          | Some iv -> md_cexp_bits_pts_go rest ((b,(md_itv_scale8 iv))::acc)
+          | None -> None)
+
+(** val md_cexp_bits_pts :
+    (base_id0*itv option) list -> (base_id0*itv) list option **)
+
+let md_cexp_bits_pts entries =
+  md_cexp_bits_pts_go entries []
+
+(** val md_cexp_cloc_of_var_raw :
+    oracle -> base_id0 -> md_raw_offset -> cloc **)
+
+let md_cexp_cloc_of_var_raw o b off =
+  cloc_of_lval_var b (md_cexp_aoffset_of_raw o off)
+
+(** val md_cexp_cloc_of_mem_raw :
+    comp_env -> (base_id0 -> mtyp option) -> oracle -> mtyp -> mbound option
+    -> md_raw_offset -> (base_id0*itv option) list -> cloc option **)
+
+let md_cexp_cloc_of_mem_raw cenv bt o pointed_ty idx_opt off ptr_entries =
+  match md_cexp_bits_pts ptr_entries with
+  | Some pts ->
+    let sub_ao = md_cexp_aoffset_of_raw o off in
+    let cl = cloc_of_lval_mem cenv bt o pointed_ty idx_opt sub_ao pts in
+    (match cl with
+     | [] -> None
+     | _::_ -> Some cl)
+  | None -> None
+
+(** val md_cexp_cloc_of_bases_go : base_id0 list -> cloc -> cloc option **)
+
+let rec md_cexp_cloc_of_bases_go bs acc =
+  match bs with
+  | [] -> (match acc with
+           | [] -> None
+           | _::_ -> Some acc)
+  | b::rest ->
+    if Zarith_shim.z_eqb b Zarith_shim.z_zero
+    then md_cexp_cloc_of_bases_go rest acc
+    else md_cexp_cloc_of_bases_go rest ((b,None)::acc)
+
+(** val md_cexp_cloc_of_bases : base_id0 list -> cloc option **)
+
+let md_cexp_cloc_of_bases bs =
+  md_cexp_cloc_of_bases_go bs []
+
+type md_extract_res =
+| MDExtTop
+| MDExtBottom
+| MDExtVal of mval * bool
+
+(** val md_cexp_extract_lval :
+    bool -> bool -> oracle -> cm_state -> cloc option -> md_extract_res **)
+
+let md_cexp_extract_lval is_scalar is_volatile o st cl_opt =
+  if (||) (negb is_scalar) is_volatile
+  then MDExtTop
+  else (match cl_opt with
+        | Some cl ->
+          (match cm_get o st cl with
+           | Some mv ->
+             (match mv.mv_v with
+              | SBot -> MDExtBottom
+              | _ -> MDExtVal (mv, (mv_is_initialized mv)))
+           | None -> MDExtBottom)
+        | None -> MDExtTop)
+
+(** val md_cexp_assume_reduce : mval -> bool -> mval -> mval option **)
+
+let md_cexp_assume_reduce incoming escaping mv' =
+  match mv_narrow incoming mv' with
+  | Some v -> Some v
+  | None -> if escaping then Some mv_uninit else None
+
+(** val md_cexp_assume_step_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cloc option -> mval ->
+    bool -> cm_state -> cm_state option **)
+
+let md_cexp_assume_step_hc hc c iw o cl_opt incoming escaping st =
+  dom_assume_hc hc c iw o cl_opt (md_cexp_assume_reduce incoming escaping) st
+
+(** val md_cexp_assign_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> bool -> cloc option -> bexp option -> dom_assigned_val -> cm_state ->
+    cm_state **)
+
+let md_cexp_assign_hc hc c iw bt o size_is_zero dst src_exp av st =
+  if size_is_zero then st else dom_assign_hc hc c iw bt o dst src_exp av st
+
+(** val md_cexp_start_call_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> bool -> dom_arg list -> cm_state -> cm_state **)
+
+let md_cexp_start_call_hc hc c iw bt o is_recursive args st =
+  if is_recursive then cm_top else dom_start_call_hc hc c iw bt o args st
+
+(** val md_cexp_finalize_call_hc : bool -> cm_state -> cm_state **)
+
+let md_cexp_finalize_call_hc is_recursive post =
+  if is_recursive then cm_top else post
+
+(** val md_cexp_logic_assign_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> cloc option -> bool -> cm_state -> cm_state **)
+
+let md_cexp_logic_assign_hc hc c iw bt o dst assigns_empty_from st =
+  let b =
+    if assigns_empty_from then BAny ((BasesSet []), SurelyInit) else bit_top
+  in
+  dom_assign_hc hc c iw bt o dst None (DErase b) st
+
+(** val md_cexp_init_var_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> cloc option -> bool -> cm_state -> cm_state **)
+
+let md_cexp_init_var_hc hc c iw bt o dst is_zero st =
+  let b = if is_zero then BZero SurelyInit else bit_top in
+  dom_assign_hc hc c iw bt o dst None (DErase b) st
+
+(** val md_cexp_init_var_type_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> base_id0 -> mtyp -> cm_state -> cm_state **)
+
+let md_cexp_init_var_type_hc hc c iw bt o v ty st =
+  dom_assign_hc hc c iw bt o (Some (cloc_of_var v ty)) None (DErase bit_top)
+    st
+
 (** val api_glue_ityp_eval : ityp -> Zarith_shim.z -> Zarith_shim.z **)
 
 let api_glue_ityp_eval =
@@ -5136,3 +5355,93 @@ let api_glue_dom_memexec_reuse =
 
 let api_glue_dom_memexec_reuse_hc =
   dom_memexec_reuse_hc
+
+(** val api_glue_cexp_bound_bounds :
+    oracle -> bexp -> itv option -> (mbound*mbound) option **)
+
+let api_glue_cexp_bound_bounds =
+  md_cexp_bound_bounds
+
+(** val api_glue_cexp_aoffset_of_raw :
+    oracle -> md_raw_offset -> aoffset option **)
+
+let api_glue_cexp_aoffset_of_raw =
+  md_cexp_aoffset_of_raw
+
+(** val api_glue_cexp_bits_pts :
+    (base_id0*itv option) list -> (base_id0*itv) list option **)
+
+let api_glue_cexp_bits_pts =
+  md_cexp_bits_pts
+
+(** val api_glue_cexp_cloc_of_var_raw :
+    oracle -> base_id0 -> md_raw_offset -> cloc **)
+
+let api_glue_cexp_cloc_of_var_raw =
+  md_cexp_cloc_of_var_raw
+
+(** val api_glue_cexp_cloc_of_mem_raw :
+    comp_env -> (base_id0 -> mtyp option) -> oracle -> mtyp -> mbound option
+    -> md_raw_offset -> (base_id0*itv option) list -> cloc option **)
+
+let api_glue_cexp_cloc_of_mem_raw =
+  md_cexp_cloc_of_mem_raw
+
+(** val api_glue_cexp_cloc_of_bases : base_id0 list -> cloc option **)
+
+let api_glue_cexp_cloc_of_bases =
+  md_cexp_cloc_of_bases
+
+(** val api_glue_cexp_extract_lval :
+    bool -> bool -> oracle -> cm_state -> cloc option -> md_extract_res **)
+
+let api_glue_cexp_extract_lval =
+  md_cexp_extract_lval
+
+(** val api_glue_cexp_assume_step_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cloc option -> mval ->
+    bool -> cm_state -> cm_state option **)
+
+let api_glue_cexp_assume_step_hc =
+  md_cexp_assume_step_hc
+
+(** val api_glue_cexp_assign_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> bool -> cloc option -> bexp option -> dom_assigned_val -> cm_state ->
+    cm_state **)
+
+let api_glue_cexp_assign_hc =
+  md_cexp_assign_hc
+
+(** val api_glue_cexp_start_call_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> bool -> dom_arg list -> cm_state -> cm_state **)
+
+let api_glue_cexp_start_call_hc =
+  md_cexp_start_call_hc
+
+(** val api_glue_cexp_finalize_call_hc : bool -> cm_state -> cm_state **)
+
+let api_glue_cexp_finalize_call_hc =
+  md_cexp_finalize_call_hc
+
+(** val api_glue_cexp_logic_assign_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> cloc option -> bool -> cm_state -> cm_state **)
+
+let api_glue_cexp_logic_assign_hc =
+  md_cexp_logic_assign_hc
+
+(** val api_glue_cexp_init_var_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> cloc option -> bool -> cm_state -> cm_state **)
+
+let api_glue_cexp_init_var_hc =
+  md_cexp_init_var_hc
+
+(** val api_glue_cexp_init_var_type_hc :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
+    -> base_id0 -> mtyp -> cm_state -> cm_state **)
+
+let api_glue_cexp_init_var_type_hc =
+  md_cexp_init_var_type_hc
