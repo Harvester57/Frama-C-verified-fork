@@ -39,14 +39,48 @@ let process (fd : Tactical.feedback) ?at e =
     done ;
     Not_applicable
   with
-  (* Verified drop-in (WpVc_core, issue #231): match Split(c,a,b) in the same
-     argument order raised at line 22 (matching Wp_vc_core_rocq.api_tac_compute_ite). *)
+  (* Verified drop-in (WpVc_core, issue #231): delegate Split(c,a,b) ITE
+     case-split guard and branch rewrite construction directly to
+     Wp_vc_core_rocq.api_tac_compute_ite. *)
   | Split(c,a,b) ->
-    let p = F.p_bool c in
-    let q = F.p_not p in
-    fd#set_title "Compute (split)" ;
-    fd#set_descr "Split on if-then-else condition." ;
-    Applicable (Tactical.rewrite ?at ["If-Then",p,e,a;"If-Else",q,e,b])
+    let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+    let id_c = F.hash c land 3 in
+    let id_a = id_c + 1 in
+    let id_b = id_c + 2 in
+    let id_g = id_c + 3 in
+    let mk_lt idx t = if F.lc_closed t then WV.LVar idx else WV.LBnd idx in
+    let tc = mk_lt id_c c in
+    let ta = mk_lt id_a a in
+    let tb = mk_lt id_b b in
+    let sq =
+      { WV.hyps = WV.SNil;
+        WV.goal = WV.FCmp (WV.REq, WV.LIte (tc, ta, tb), WV.LVar id_g) }
+    in
+    let resolve_slot = function
+      | WV.LVar idx when idx = id_c -> c
+      | WV.LVar idx when idx = id_a -> a
+      | WV.LVar idx when idx = id_b -> b
+      | _ -> e
+    in
+    let decode_branch sub =
+      match sub.WV.hyps, sub.WV.goal with
+      | WV.SCons (WV.Have (WV.FCmp (WV.RNe, cond_t, _)), _),
+        WV.FCmp (WV.REq, repl_t, _) ->
+        Some ("If-Then", F.p_bool (resolve_slot cond_t), e, resolve_slot repl_t)
+      | WV.SCons (WV.Have (WV.FCmp (WV.REq, cond_t, _)), _),
+        WV.FCmp (WV.REq, repl_t, _) ->
+        Some ("If-Else", F.p_not (F.p_bool (resolve_slot cond_t)), e, resolve_slot repl_t)
+      | _ -> None
+    in
+    (match WV.api_tac_compute_ite tc ta tb sq with
+     | Some subs ->
+       (match List.filter_map decode_branch subs with
+        | [] -> Not_applicable
+        | cases ->
+          fd#set_title "Compute (split)" ;
+          fd#set_descr "Split on if-then-else condition." ;
+          Applicable (Tactical.rewrite ?at cases))
+     | None -> Not_applicable)
   | Unfold(e,f,d) ->
     fd#set_title "Compute (def)" ;
     fd#set_descr "Unfold definition of '%s'." (Lang.Fun.fullname f) ;

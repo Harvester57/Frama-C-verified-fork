@@ -7487,13 +7487,64 @@ and doExp local_env
                   tmp_lval
                   tresult
               | Some e2' ->
+                let can_forward_aset lvt =
+                  (* Verified drop-in (CilTransform_core, issue #243): delegate
+                     conditional ASet target-type forwarding to
+                     Cil_transform_core_rocq.api_lower and api_collapse so
+                     C99 6.5.15p5 conversion to tresult is never skipped. *)
+                  let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
+                  let ct_ikind_of_typ (t : typ) : CT.ikind option =
+                    let u = Ast_types.C.unroll t in
+                    match u.tnode with
+                    | TInt IBool -> Some CT.KBool
+                    | TInt ik | TEnum { ekind = ik } ->
+                      let bits = Cil.bitsSizeOfBitfield u in
+                      let sg = Cil.isSigned ik in
+                      let is_bf =
+                        Ast_attributes.contains
+                          Ast_attributes.bitfield_attribute_name u.tattr
+                      in
+                      if bits > 64 then None
+                      else if not is_bf && bits = 8 then
+                        Some (if sg then CT.KChar else CT.KUChar)
+                      else if not is_bf && bits = 16 then
+                        Some (if sg then CT.KShort else CT.KUShort)
+                      else if not is_bf && bits = 32 then
+                        Some (if sg then CT.KInt else CT.KUInt)
+                      else if not is_bf && bits = 64 then
+                        Some (if sg then CT.KLong else CT.KULong)
+                      else
+                        Some (CT.KBits (sg, Z.of_int bits))
+                    | _ -> None
+                  in
+                  match ct_ikind_of_typ lvt, ct_ikind_of_typ tresult,
+                        ct_ikind_of_typ t2, ct_ikind_of_typ t3 with
+                  | Some k_lv, Some k_res, Some k2, Some k3 ->
+                    let x_id = Z.one in
+                    let b2_id = Z.of_int 2 in
+                    let b3_id = Z.of_int 3 in
+                    let tenvl = [(x_id, k_lv); (b2_id, k2); (b3_id, k3)] in
+                    let lowered =
+                      CT.api_lower tenvl x_id
+                        (CT.RCond
+                           (CT.pVar Z.zero,
+                            CT.RPure (CT.pVar b2_id),
+                            CT.RPure (CT.pVar b3_id)))
+                    in
+                    (match lowered with
+                     | CT.SIf (_, CT.SSet (_, _, CT.PCast (k_b2, _)),
+                                  CT.SSet (_, _, CT.PCast (k_b3, _))) ->
+                       CT.api_collapse k_lv k_b2
+                       && CT.api_collapse k_lv k_b3
+                       && CT.api_collapse k_lv k_res
+                       && not (Cil.need_cast tresult lvt)
+                     | _ -> false)
+                  | _ -> not (Cil.need_cast tresult lvt)
+                in
                 let is_real, lv, r, lvt, scope_chunk =
                   match what with
-                  (* Verified drop-in (CilTransform_core, issue #243): only forward
-                     ASet directly when no conversion from tresult to lvt is needed;
-                     otherwise materialize a tresult temporary so C99 6.5.15p5 runs. *)
                   | ASet (is_real, lv, r, lvt)
-                    when not (Cil.need_cast tresult lvt) ->
+                    when can_forward_aset lvt ->
                     is_real, lv, r, lvt, empty
                   | _ ->
                     let descr =

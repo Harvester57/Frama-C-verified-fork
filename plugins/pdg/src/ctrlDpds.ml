@@ -214,15 +214,18 @@ end = struct
     in List.fold_left modif [] stmt.succs
 
   (** Compute exact transpose predecessor table from [succs] using the
-      Rocq-verified [From_pdg_slicing_core_rocq.api_cfg_preds] on functions up
-      to 500 statements (and exact linear transpose above) so nested loops
-      never drop outer-loop entry edges. *)
+      Rocq-verified [From_pdg_slicing_core_rocq.api_cfg_preds] for all function
+      sizes (full CFG up to 2048 statements, target-bucketed O(N+E) CFG above)
+      so nested loops never drop outer-loop entry edges and no function hits a
+      statement-count fallback. *)
   let build_preds_tbl stmts return_stmt =
     let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
-    let preds_tbl = Stmt.Hashtbl.create (max 17 (List.length stmts)) in
-    if List.length stmts <= 500 then begin
-      let sid_map = Hashtbl.create (max 17 (List.length stmts)) in
-      List.iter (fun s -> Hashtbl.replace sid_map s.sid s) stmts;
+    let n_stmts = List.length stmts in
+    let preds_tbl = Stmt.Hashtbl.create (max 17 n_stmts) in
+    let sid_map = Hashtbl.create (max 17 n_stmts) in
+    List.iter (fun s -> Hashtbl.replace sid_map s.sid s) stmts;
+    let cfg_exit = Z.of_int return_stmt.sid in
+    if n_stmts <= 2048 then begin
       let edges =
         List.fold_left
           (fun acc u ->
@@ -231,7 +234,6 @@ end = struct
           [] stmts
       in
       let cfg_nodes = List.map (fun s -> Z.of_int s.sid) stmts in
-      let cfg_exit = Z.of_int return_stmt.sid in
       let cfg = Fps_rocq.{
         cfg_nodes;
         cfg_exit;
@@ -246,14 +248,31 @@ end = struct
            Stmt.Hashtbl.replace preds_tbl s p_stmts)
         stmts
     end else begin
+      let in_edges = Hashtbl.create (max 17 n_stmts) in
       List.iter
         (fun u ->
+           let zu = Z.of_int u.sid in
            List.iter
              (fun v ->
-                let cur = try Stmt.Hashtbl.find preds_tbl v with Not_found -> [] in
-                if not (is_in_stmts List.iter u cur) then
-                  Stmt.Hashtbl.replace preds_tbl v (u :: cur))
+                let zv = Z.of_int v.sid in
+                let cur = match Hashtbl.find_opt in_edges v.sid with Some l -> l | None -> [] in
+                Hashtbl.replace in_edges v.sid ((zu, zv) :: cur))
              (succs u))
+        stmts;
+      List.iter
+        (fun s ->
+           let zs = Z.of_int s.sid in
+           let local_edges = match Hashtbl.find_opt in_edges s.sid with Some l -> l | None -> [] in
+           let local_cfg = Fps_rocq.{
+             cfg_nodes = [zs];
+             cfg_exit;
+             cfg_edges = local_edges;
+           } in
+           let ps = Fps_rocq.api_cfg_preds local_cfg zs in
+           let p_stmts =
+             List.filter_map (fun z -> Hashtbl.find_opt sid_map (Z.to_int z)) ps
+           in
+           Stmt.Hashtbl.replace preds_tbl s p_stmts)
         stmts
     end;
     preds_tbl

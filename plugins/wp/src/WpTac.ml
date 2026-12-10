@@ -106,8 +106,38 @@ let s_cnf_ite c p q = [e_imply [c] p; e_imply [e_not c] q]
 let s_dnf_ite c p q = [e_and [c;p]; e_and [e_not c;q]]
 let s_cnf_iff p q = [e_imply [p] q; e_imply [q] p]
 let s_dnf_iff p q = [e_and [p;q]; e_and [e_not p;e_not q]]
-(* Verified drop-in (WpVc_core, issue #233): emit (p \/ q) /\ (~p \/ ~q). *)
-let s_cnf_xor p q = [e_imply [e_not p] q; e_imply [p] (e_not q)]
+(* Verified drop-in (WpVc_core, issue #233): delegate CNF decomposition of
+   propositional XOR directly to Wp_vc_core_rocq.api_tac_nf_xor. *)
+let s_cnf_xor p q =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let id_p = F.hash p land 3 in
+  let id_q = id_p + 1 in
+  let encode_prop idx t =
+    match repr t with
+    | True -> WV.FTrue
+    | False -> WV.FFalse
+    | _ -> WV.FCmp (WV.RNe, WV.LVar idx, WV.LCst Z.zero)
+  in
+  let ap = encode_prop id_p p in
+  let aq = encode_prop id_q q in
+  let rec decode_lit = function
+    | WV.FTrue -> e_true
+    | WV.FFalse -> e_false
+    | WV.FCmp (WV.RNe, WV.LVar idx, _) -> if idx = id_p then p else q
+    | WV.FNot a -> e_not (decode_lit a)
+    | WV.FOr (a, b) -> e_or [decode_lit a; decode_lit b]
+    | WV.FAnd (a, b) -> e_and [decode_lit a; decode_lit b]
+    | WV.FImp (a, b) -> e_imply [decode_lit a] (decode_lit b)
+    | WV.FXor (a, b) -> e_neq (decode_lit a) (decode_lit b)
+    | _ -> e_false
+  in
+  let decode_clause = function
+    | WV.FOr (a, b) -> e_imply [e_not (decode_lit a)] (decode_lit b)
+    | other -> decode_lit other
+  in
+  match WV.api_tac_nf_xor { WV.hyps = WV.SNil; WV.goal = WV.FXor (ap, aq) } with
+  | Some subs -> List.map (fun sub -> decode_clause sub.WV.goal) subs
+  | None -> []
 let s_dnf_xor p q = [e_and [e_not p; q]; e_and [e_not q; p]]
 
 type repr = QED.repr

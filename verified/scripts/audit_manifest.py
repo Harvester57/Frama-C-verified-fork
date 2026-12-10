@@ -136,6 +136,7 @@ def main() -> int:
     v8_seen: dict[str, str] = {}
     v9_seen: dict[str, str] = {}
     v10_seen: dict[str, str] = {}
+    v10b_seen: dict[str, str] = {}
     strict_seen: dict[str, str] = {}
     engine_eva_ext_allowed = {
         "plugins/eva/src/dune",
@@ -154,6 +155,9 @@ def main() -> int:
     }
     engine_v10_allowed = {
         "plugins/eva/src/dune",
+    }
+    engine_v10b_allowed = {
+        "plugins/eva/src/utils/engine_taint_hooks.ml",
     }
     for layer, plist in patched.items():
         for rel in plist:
@@ -214,6 +218,12 @@ def main() -> int:
                         f"Overlapping v10 sub-patch file across {v10_seen[rel]} and {layer}: {rel}"
                     )
                 v10_seen[rel] = layer
+            elif layer.startswith("v10b_"):
+                if rel in v10b_seen:
+                    errors.append(
+                        f"Overlapping v10b sub-patch file across {v10b_seen[rel]} and {layer}: {rel}"
+                    )
+                v10b_seen[rel] = layer
     for layer, plist in patched.items():
         if layer not in ("kernel", "engine"):
             for rel in plist:
@@ -246,6 +256,12 @@ def main() -> int:
                         strict_seen[rel] == "engine"
                         and layer.startswith("v10_")
                         and rel in engine_v10_allowed
+                    ):
+                        continue
+                    if (
+                        strict_seen[rel] == "engine"
+                        and layer.startswith("v10b_")
+                        and rel in engine_v10b_allowed
                     ):
                         continue
                     errors.append(

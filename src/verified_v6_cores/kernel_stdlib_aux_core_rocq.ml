@@ -809,6 +809,42 @@ let scanf_ensures_init_upstream_b is_init =
 let scanf_ensures_init_b idx ret_val is_init =
   (||) (negb (Zarith_shim.z_ltb idx ret_val)) is_init
 
+type var_acsl_plan =
+| VPlanTrue
+| VPlanValidReadString
+| VPlanValidReadNStringConst of Zarith_shim.z
+| VPlanValidReadNStringDyn
+| VPlanPrecLtZero
+| VPlanPrecGeZero
+| VPlanResLe of Zarith_shim.z
+| VPlanInitialized
+| VPlanAnd of var_acsl_plan * var_acsl_plan
+| VPlanOr of var_acsl_plan * var_acsl_plan
+
+(** val printf_s_precond_plan : precision_spec -> var_acsl_plan **)
+
+let printf_s_precond_plan = function
+| PNone -> VPlanValidReadString
+| PInt n0 ->
+  if Zarith_shim.z_ltb n0 Zarith_shim.z_zero
+  then VPlanValidReadString
+  else VPlanValidReadNStringConst n0
+| PStar ->
+  VPlanAnd ((VPlanOr (VPlanPrecLtZero, VPlanValidReadNStringDyn)), (VPlanOr
+    (VPlanPrecGeZero, VPlanValidReadString)))
+
+(** val scanf_init_plan :
+    bool -> bool -> bool -> Zarith_shim.z -> var_acsl_plan
+    option * Zarith_shim.z **)
+
+let scanf_init_plan is_scanf ret_is_void is_n out_idx =
+  if (&&) is_scanf (negb ret_is_void)
+  then if is_n
+       then (None, out_idx)
+       else ((Some (VPlanOr ((VPlanResLe out_idx), VPlanInitialized))),
+              (Zarith_shim.z_add out_idx Zarith_shim.z_one))
+  else ((Some VPlanInitialized), out_idx)
+
 (** val cHAR_NUL : Zarith_shim.z **)
 
 let cHAR_NUL =
@@ -11385,6 +11421,11 @@ let api_var_printf_s_precond =
 let api_var_printf_s_precond_upstream =
   printf_s_precond_upstream
 
+(** val api_var_printf_s_precond_plan : precision_spec -> var_acsl_plan **)
+
+let api_var_printf_s_precond_plan =
+  printf_s_precond_plan
+
 (** val api_var_parse_precision_literal :
     Zarith_shim.z -> precision_spec ksa_res **)
 
@@ -11407,6 +11448,13 @@ let api_var_scanf_ensures_init =
 
 let api_var_scanf_ensures_init_upstream =
   scanf_ensures_init_upstream_b
+
+(** val api_var_scanf_init_plan :
+    bool -> bool -> bool -> Zarith_shim.z -> var_acsl_plan
+    option * Zarith_shim.z **)
+
+let api_var_scanf_init_plan =
+  scanf_init_plan
 
 (** val api_var_buffer_get : bstring -> int -> Zarith_shim.z * int **)
 

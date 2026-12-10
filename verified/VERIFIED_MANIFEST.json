@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "dropin_version": "v10",
+  "dropin_version": "v10b",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "dfed83440928e33c1efd92dcff930b5a80b77fe1c6318430884b1c29c31dac55",
+  "source_commit": "a408ab87e1861fe3dd0c464bfd8e4627acc5a2987cd109a5415b17d340d813d7",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "9cc2d1137356293066ac4a708266b283c1e7453f",
   "core_count": 48,
@@ -535,9 +535,40 @@
     "v10_offsm_native_v10": [
       "plugins/eva/src/domains/offsm_domain.ml",
       "plugins/eva/src/values/offsm_value.ml"
+    ],
+    "v10b_rte_glue_v10": [
+      "plugins/rte/src/rte.ml",
+      "plugins/rte/src/visit.ml",
+      "src/kernel/services/ast_data/alarms.ml"
+    ],
+    "v10b_wp_tac_glue_v10": [
+      "plugins/wp/src/TacCompute.ml",
+      "plugins/wp/src/TacSplit.ml",
+      "plugins/wp/src/WpTac.ml"
+    ],
+    "v10b_cil_acsl_glue_v10": [
+      "src/kernel/internals/typing/cabs2cil.ml",
+      "src/kernel/services/ast_queries/cil.ml",
+      "src/kernel/services/ast_queries/logic_utils.ml"
+    ],
+    "v10b_kernel_180_fix": [
+      "src/kernel/internals/typing/translate_lightweight.ml"
+    ],
+    "v10b_parser_v4_glue_v10": [
+      "src/kernel/internals/parsing/logic_lexer.mll"
+    ],
+    "v10b_kernelspec_fps_v4_glue_v10": [
+      "plugins/pdg/src/ctrlDpds.ml",
+      "src/kernel/services/ast_data/property_status.ml"
+    ],
+    "v10b_ksa_v6_glue_v10": [
+      "src/kernel/services/ast_transformations/variadic/standard.ml"
+    ],
+    "v10b_taint_engine_glue_v10": [
+      "plugins/eva/src/utils/engine_taint_hooks.ml"
     ]
   },
-  "patched_upstream_file_count": 363,
+  "patched_upstream_file_count": 364,
   "cores": [
     {
       "core": "Ival_core",
@@ -2034,7 +2065,7 @@
       "layer": "v4",
       "stage": "parser-verified",
       "core": "Parser_core",
-      "sha256": "8e928dae68ed510ccbe0981834229757ab24731e76e8aad1b948bafdea32f349"
+      "sha256": "681ee707d3ca158a02baa47605f45305b3f4a9fbcea46350a3ee92185acf5dd9"
     },
     {
       "path": "src/verified_v4_cores/parser_core_rocq.mli",
@@ -2138,7 +2169,7 @@
       "layer": "v6",
       "stage": "kernel-stdlib-aux-verified",
       "core": "KernelStdlibAux_core",
-      "sha256": "a2f96a4efc4efc45d2dfd537ec87b11cabbb50b6f4a7843b9bcd6d66b377fe5d"
+      "sha256": "31f944fadba3a016b91e652cd72cb7158a7a5a2cd0bb9b6abdd3d747f6fd0f00"
     },
     {
       "path": "src/verified_v6_cores/kernel_stdlib_aux_core_rocq.mli",
@@ -2147,7 +2178,7 @@
       "layer": "v6",
       "stage": "kernel-stdlib-aux-verified",
       "core": "KernelStdlibAux_core",
-      "sha256": "f048c4e9c46220932ebc46622f16d62e1564095ba6ded33939177b8beb9e6f5f"
+      "sha256": "1321796881e2c953efaa119442b1bddb928f0ead6e4bc5ee3c2432e6085af051"
     },
     {
       "path": "src/verified_v6_cores/zarith_shim.ml",

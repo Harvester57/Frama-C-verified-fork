@@ -11,6 +11,61 @@
 open Cil_types
 open Cil_datatype
 
+let rocq_ikind_of_cil ik =
+  let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
+  match ik with
+  | IBool -> RT.IBool
+  | _ ->
+    let signed = Cil.isSigned ik in
+    match Cil.bitsSizeOfInt ik, signed with
+    | 8, true -> RT.ISChar
+    | 8, false -> RT.IUChar
+    | 16, true -> RT.IShort
+    | 16, false -> RT.IUShort
+    | 32, true -> RT.IInt
+    | 32, false -> RT.IUInt
+    | 64, true -> RT.ILong
+    | 64, false -> RT.IULong
+    | _, true -> RT.IInt
+    | _, false -> RT.IUInt
+
+let rec rocq_typ_of_cil ?bf_width (t : Cil_types.typ) :
+  Frama_c_verified_non_eva_cores.Rte_core_rocq.typ =
+  let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
+  let bf_width =
+    match bf_width with
+    | Some _ -> bf_width
+    | None ->
+      match Ast_attributes.(find_params bitfield_attribute_name t.tattr) with
+      | [ AInt w ] -> Some (Z.to_int w)
+      | _ -> None
+  in
+  match t.tnode with
+  | TVoid -> RT.TVoid
+  | TInt ik ->
+    let rk = rocq_ikind_of_cil ik in
+    (match bf_width with
+     | Some w -> RT.TBitfield (rk, Z.of_int w)
+     | None ->
+       let actual_w = Cil.bitsSizeOfInt ik in
+       if Z.equal (RT.ik_bits rk) (Z.of_int actual_w) then RT.TInt rk
+       else RT.TBitfield (rk, Z.of_int actual_w))
+  | TEnum ei -> RT.TEnum (rocq_ikind_of_cil ei.ekind)
+  | TFloat (FFloat | FFloat32) -> RT.TFloat RT.FFloat
+  | TFloat _ -> RT.TFloat RT.FDouble
+  | TPtr pt -> RT.TPtr (rocq_typ_of_cil pt)
+  | TArray (bt, _) -> RT.TArray (rocq_typ_of_cil bt, None)
+  | TComp ci -> RT.TComp (ci.cstruct, Z.zero, Z.one)
+  | TFun (_, args, _) -> RT.TFun (Option.fold ~none:0 ~some:List.length args)
+  | TNamed ti ->
+    let tn =
+      if Ast_types.C.is_intptr_t t then RT.NIntptr
+      else if Ast_types.C.is_uintptr_t t then RT.NUintptr
+      else RT.NOther (Z.of_int (Stdlib.Hashtbl.hash ti.tname))
+    in
+    RT.TNamed (tn, rocq_typ_of_cil ?bf_width ti.ttype)
+  | TBuiltin_va_list -> RT.TVoid
+
 (* AST inplace visitor for runtime annotation generation *)
 
 (** [kf]: function to annotate
@@ -338,14 +393,45 @@ class annot_visitor kf flags on_alarm = object (self)
              if signed && self#do_signed_downcast ()
              then self#mark_to_skip e;
 
-           (* Verified drop-in (Rte_core, issue #193): handle TEnum destinations. *)
-           | (TInt _ | TEnum _), TFloat _ ->
-             if self#do_float_to_int () then
-               self#generate_assertion Rte.float_to_int_assertion (ty, e)
-
-           | TFloat to_fkind, TFloat from_fkind when
-               self#do_finite_float () && Cil.frank to_fkind < Cil.frank from_fkind ->
-             self#generate_assertion Rte.finite_float_assertion (to_fkind,exp)
+           (* Verified drop-in (Rte_core, issues #192 & #193): delegate float-to-int/enum
+              and typedef-wrapped destination dispatch to Rte_core_rocq.api_cast_node. *)
+           | _, TFloat from_fkind ->
+             (match Ast_types.C.unroll_node ty with
+              | TFloat to_fkind ->
+                if self#do_finite_float () && Cil.frank to_fkind < Cil.frank from_fkind then
+                  self#generate_assertion Rte.finite_float_assertion (to_fkind, exp)
+              | _ ->
+                if self#do_float_to_int () then begin
+                  let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
+                  let rfl =
+                    { RT.api_flags_default with
+                      RT.f_remove_trivial = false;
+                      RT.f_float_to_int = true }
+                  in
+                  let rfk =
+                    match from_fkind with
+                    | FFloat | FFloat32 -> RT.FFloat
+                    | _ -> RT.FDouble
+                  in
+                  let rsrc =
+                    RT.ELval
+                      (RT.LV
+                         (RT.LVar
+                            { RT.vid = Z.of_int e.eid;
+                              RT.vtype = RT.TFloat rfk;
+                              RT.vglob = false;
+                              RT.vformal = false;
+                              RT.vtemp = false;
+                              RT.vaddrof = false },
+                          RT.ONo))
+                  in
+                  let rty = rocq_typ_of_cil ty in
+                  if List.exists
+                       (function (RT.AFloatToInt _, _) -> true | _ -> false)
+                       (RT.api_cast_node rfl rty rsrc)
+                  then
+                    self#generate_assertion Rte.float_to_int_assertion (ty, e)
+                end)
            | _ -> ());
         | Const (CReal(f,fkind,_)) when self#do_finite_float () ->
           begin match classify_float f with

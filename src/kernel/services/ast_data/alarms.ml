@@ -589,22 +589,97 @@ let create_predicate ?(loc=Kernel.gen_loc) alarm =
          | Upper_bound -> Rle, t, tn)
 
     | Float_to_int(e, n, bound) ->
-      (* Verified drop-in (Rte_core, issue #194): bound the rounded IEEE-754
-         float expression rather than exact real arithmetic (C99 6.3.1.4p1). *)
+      (* Verified drop-in (Rte_core, issue #194): delegate Float_to_int
+         predicate construction directly to Rte_core_rocq.api_create_pred so
+         the rounded IEEE-754 float term (TmC) and shifted bounds (n - 1 / n + 1)
+         follow C99 6.3.1.4p1. *)
+      let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
       let loc = best_loc ~loc e.eloc in
-      let te = Logic_utils.expr_to_term e in
-      let t = Logic_const.tlogic_coerce ~loc te Lreal in
-      let n =
-        (match bound with
-         | Lower_bound -> Z.sub
-         | Upper_bound -> Z.add)
-          n Z.one
+      let rocq_ikind ik =
+        match ik with
+        | IBool -> RT.IBool
+        | _ ->
+          let s = Cil.isSigned ik in
+          match Cil.bitsSizeOfInt ik, s with
+          | 8, true -> RT.ISChar
+          | 8, false -> RT.IUChar
+          | 16, true -> RT.IShort
+          | 16, false -> RT.IUShort
+          | 32, true -> RT.IInt
+          | 32, false -> RT.IUInt
+          | 64, true -> RT.ILong
+          | 64, false -> RT.IULong
+          | _, true -> RT.IInt
+          | _, false -> RT.IUInt
       in
-      let tn = Logic_const.tlogic_coerce ~loc (Logic_const.tint ~loc n) Lreal in
-      Logic_const.prel ~loc
-        (match bound with
-         | Lower_bound -> Rlt, tn, t
-         | Upper_bound -> Rlt, t, tn)
+      let rec rocq_typ (t : Cil_types.typ) : RT.typ =
+        match t.tnode with
+        | TVoid -> RT.TVoid
+        | TInt ik -> RT.TInt (rocq_ikind ik)
+        | TEnum ei -> RT.TEnum (rocq_ikind ei.ekind)
+        | TFloat (FFloat | FFloat32) -> RT.TFloat RT.FFloat
+        | TFloat _ -> RT.TFloat RT.FDouble
+        | TPtr pt -> RT.TPtr (rocq_typ pt)
+        | TArray (bt, _) -> RT.TArray (rocq_typ bt, None)
+        | TComp ci -> RT.TComp (ci.cstruct, Z.zero, Z.one)
+        | TFun (_, args, _) -> RT.TFun (Option.fold ~none:0 ~some:List.length args)
+        | TNamed ti ->
+          RT.TNamed (RT.NOther (Z.of_int (Stdlib.Hashtbl.hash ti.tname)), rocq_typ ti.ttype)
+        | TBuiltin_va_list -> RT.TVoid
+      in
+      let rec rocq_exp (ex : Cil_types.exp) : RT.exp =
+        match ex.enode with
+        | Const (CReal (f, (FFloat | FFloat32), _)) ->
+          let z = Z.of_int32 (Int32.bits_of_float f) in
+          let u = if Z.sign z < 0 then Z.add z (Z.shift_left Z.one 32) else z in
+          RT.EFConst32 (RT.api_f32_of_bits u)
+        | Const (CReal (f, _, _)) ->
+          let z = Z.of_int64 (Int64.bits_of_float f) in
+          let u = if Z.sign z < 0 then Z.add z (Z.shift_left Z.one 64) else z in
+          RT.EFConst64 (RT.api_f64_of_bits u)
+        | UnOp (Neg, e1, ty) -> RT.EUnOp (RT.Neg, rocq_exp e1, rocq_typ ty)
+        | BinOp ((PlusA | MinusA | Mult | Div as op), e1, e2, ty) ->
+          let rop =
+            match op with
+            | PlusA -> RT.PlusA
+            | MinusA -> RT.MinusA
+            | Mult -> RT.Mult
+            | _ -> RT.Div
+          in
+          RT.EBinOp (rop, rocq_exp e1, rocq_exp e2, rocq_typ ty)
+        | _ ->
+          RT.ELval
+            (RT.LV
+               (RT.LVar
+                  { RT.vid = Z.of_int ex.eid;
+                    RT.vtype = rocq_typ (Cil.typeOf ex);
+                    RT.vglob = false;
+                    RT.vformal = false;
+                    RT.vtemp = false;
+                    RT.vaddrof = false },
+                RT.ONo))
+      in
+      let rb = match bound with Lower_bound -> RT.Lower | Upper_bound -> RT.Upper in
+      let decode_term = function
+        | RT.TmC _ | RT.TmRaw _ | RT.TmUintptr _ ->
+          Logic_const.tlogic_coerce ~loc (Logic_utils.expr_to_term e) Lreal
+        | RT.TmMath _ ->
+          Logic_const.tlogic_coerce ~loc (overflowed_expr_to_term ~loc e) Lreal
+        | RT.TmZ z ->
+          Logic_const.tlogic_coerce ~loc (Logic_const.tint ~loc z) Lreal
+      in
+      let decode_rel = function
+        | RT.RLt -> Rlt
+        | RT.RLe -> Rle
+        | RT.REq -> Req
+        | RT.RNe -> Rneq
+      in
+      (match RT.api_create_pred (RT.AFloatToInt (rocq_exp e, n, rb)) with
+       | RT.PRel (r, t1, t2) ->
+         Logic_const.prel ~loc (decode_rel r, decode_term t1, decode_term t2)
+       | _ ->
+         Kernel.fatal
+           "Rte_core_rocq.api_create_pred returned non-relational Float_to_int predicate")
 
     | Not_separated(lv1, lv2) ->
       (* \separated(lv1, lv2) *)

@@ -316,6 +316,167 @@ let parse_float ?loc literal =
 let mk_coerce ltyp t =
   Logic_const.term ~loc:t.term_loc (TCast (true, ltyp, t)) ltyp
 
+(* Verified drop-in (AcslTyping_core, issue #236): convert a live logic_real
+   and C float kind into Acsl_typing_core_rocq.lreal and decide cast stripping
+   via Acsl_typing_core_rocq.api_numeric_coerce. *)
+let rocq_q_of_finite_float (x : float) =
+  let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+  if not (Float.is_finite x) then None
+  else
+    let bits = Int64.bits_of_float x in
+    let sign = Int64.shift_right_logical bits 63 <> 0L in
+    let exp_bits =
+      Int64.to_int (Int64.logand (Int64.shift_right_logical bits 52) 0x7ffL)
+    in
+    let frac_bits = Int64.logand bits 0xfffffffffffffL in
+    if exp_bits = 0 then
+      if frac_bits = 0L then Some (AT.inject_Z Z.zero)
+      else Some (AT.q_of_mant_exp sign (Z.of_int64 frac_bits) (Z.of_int (-1074)))
+    else
+      let mant = Z.of_int64 (Int64.logor frac_bits 0x10000000000000L) in
+      Some (AT.q_of_mant_exp sign mant (Z.of_int (exp_bits - 1075)))
+
+let rocq_parse_literal_q (raw : string) =
+  let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+  let s = String.trim raw in
+  let len = String.length s in
+  if len = 0 then None
+  else
+    let neg, start =
+      match s.[0] with
+      | '-' -> true, 1
+      | '+' -> false, 1
+      | _ -> false, 0
+    in
+    let strip_suffix str =
+      let u = String.uppercase_ascii str in
+      let drop n = String.sub str 0 (String.length str - n) in
+      if String.ends_with ~suffix:"F32" u || String.ends_with ~suffix:"F64" u then drop 3
+      else if String.ends_with ~suffix:"F" u || String.ends_with ~suffix:"D" u
+              || String.ends_with ~suffix:"L" u then drop 1
+      else str
+    in
+    let body = strip_suffix (String.sub s start (len - start)) in
+    let blen = String.length body in
+    let apply_sign (q : AT.q) : AT.q =
+      if neg then { q with AT.qnum = Z.neg q.AT.qnum } else q
+    in
+    if blen >= 2 && body.[0] = '0' && (body.[1] = 'x' || body.[1] = 'X') then begin
+      let rec find_p i =
+        if i >= blen then None
+        else if body.[i] = 'p' || body.[i] = 'P' then Some i
+        else find_p (i + 1)
+      in
+      match find_p 2 with
+      | None -> None
+      | Some pi ->
+        let mant_s = String.sub body 2 (pi - 2) in
+        let exp_s = String.sub body (pi + 1) (blen - pi - 1) in
+        match int_of_string_opt exp_s with
+        | None -> None
+        | Some exp_val ->
+          let rec scan i seen_dot digits frac_digits acc =
+            if i >= String.length mant_s then Some (digits, frac_digits, acc)
+            else
+              let ch = mant_s.[i] in
+              if ch = '.' then
+                if seen_dot then None
+                else scan (i + 1) true digits frac_digits acc
+              else
+                let d =
+                  if ch >= '0' && ch <= '9' then Char.code ch - Char.code '0'
+                  else if ch >= 'a' && ch <= 'f' then 10 + Char.code ch - Char.code 'a'
+                  else if ch >= 'A' && ch <= 'F' then 10 + Char.code ch - Char.code 'A'
+                  else -1
+                in
+                if d < 0 then None
+                else
+                  let acc' = Z.add (Z.shift_left acc 4) (Z.of_int d) in
+                  let frac' = if seen_dot then frac_digits + 1 else frac_digits in
+                  scan (i + 1) seen_dot (digits + 1) frac' acc'
+          in
+          match scan 0 false 0 0 Z.zero with
+          | None -> None
+          | Some (0, _, _) -> None
+          | Some (_, _, m) when Z.equal m Z.zero -> Some (AT.inject_Z Z.zero)
+          | Some (_, frac_digits, m) ->
+            let bin_exp = exp_val - 4 * frac_digits in
+            if abs bin_exp > 2000 then None
+            else Some (AT.q_of_mant_exp neg m (Z.of_int bin_exp))
+    end else begin
+      let rec find_e i =
+        if i >= blen then None
+        else if body.[i] = 'e' || body.[i] = 'E' then Some i
+        else find_e (i + 1)
+      in
+      let mant_s, exp_opt =
+        match find_e 0 with
+        | None -> body, Some 0
+        | Some ei ->
+          String.sub body 0 ei,
+          int_of_string_opt (String.sub body (ei + 1) (blen - ei - 1))
+      in
+      match exp_opt with
+      | None -> None
+      | Some exp_val ->
+        let rec scan i seen_dot digits frac_digits acc =
+          if i >= String.length mant_s then Some (digits, frac_digits, acc)
+          else
+            let ch = mant_s.[i] in
+            if ch = '.' then
+              if seen_dot then None
+              else scan (i + 1) true digits frac_digits acc
+            else if ch >= '0' && ch <= '9' then
+              let d = Char.code ch - Char.code '0' in
+              let acc' = Z.add (Z.mul acc (Z.of_int 10)) (Z.of_int d) in
+              let frac' = if seen_dot then frac_digits + 1 else frac_digits in
+              scan (i + 1) seen_dot (digits + 1) frac' acc'
+            else None
+        in
+        match scan 0 false 0 0 Z.zero with
+        | None -> None
+        | Some (0, _, _) -> None
+        | Some (_, _, m) when Z.equal m Z.zero -> Some (AT.inject_Z Z.zero)
+        | Some (_, frac_digits, m) ->
+          let dec_exp = exp_val - frac_digits in
+          if abs dec_exp > 1100 then None
+          else Some (apply_sign (AT.dec_value m (Z.of_int dec_exp)))
+    end
+
+let rocq_can_strip_float_cast (fk : Cil_types.fkind) (r : Cil_types.logic_real) : bool =
+  let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+  let rfk =
+    match fk with
+    | FFloat | FFloat32 -> AT.FFloat
+    | FDouble | FFloat64 -> AT.FDouble
+    | FLongDouble -> AT.FLongDouble
+  in
+  let is_single_suf = string_has_suffix ["F"; "F32"] r.r_literal in
+  let is_double_suf = string_has_suffix ["D"; "F64"] r.r_literal in
+  let is_single_fk = match fk with FFloat | FFloat32 -> true | _ -> false in
+  let r_suffixed =
+    (is_single_suf && is_single_fk) || (is_double_suf && not is_single_fk)
+  in
+  let r_near_f = Floating_point.round_if_single_precision fk r.r_nearest in
+  let r_low_f = Floating_point.round_if_single_precision fk r.r_lower in
+  let r_up_f = Floating_point.round_if_single_precision fk r.r_upper in
+  let lit_q_opt =
+    if is_single_suf || is_double_suf then rocq_q_of_finite_float r.r_nearest
+    else rocq_parse_literal_q r.r_literal
+  in
+  match lit_q_opt,
+        rocq_q_of_finite_float r_low_f,
+        rocq_q_of_finite_float r_near_f,
+        rocq_q_of_finite_float r_up_f with
+  | Some r_lit, Some r_lower, Some r_nearest, Some r_upper ->
+    let lr : AT.lreal =
+      { r_lit; r_suffixed; r_lower; r_nearest; r_upper; r_finite = true }
+    in
+    (match AT.api_numeric_coerce AT.ToReal (AT.CTCastF (rfk, lr)) with
+     | AT.CTReal _ -> true
+     | _ -> false)
+  | _ -> false
+
 let rec numeric_coerce ltyp t =
   let oldt = Ast_types.Acsl.unroll t.term_type in
   match t.term_node with
@@ -325,18 +486,15 @@ let rec numeric_coerce ltyp t =
   | TConst(Integer _) when ltyp = Linteger
     -> { t with term_type = Linteger }
   | TConst(LReal r) when ltyp = Lreal ->
-    (* Verified drop-in (AcslTyping_core, issue #236): do not strip C float
-       type on inexact literals (e.g. 0.1) when coercing to Lreal. *)
+    (* Verified drop-in (AcslTyping_core, issue #236): delegate exactness
+       check to Acsl_typing_core_rocq.api_numeric_coerce. *)
     (match oldt with
-     | Ctype ty when Ast_types.C.is_float ty ->
-       let is_exact =
-         match Typed_float.parse r.r_literal with
-         | Ok (Typed_float.Parsed (_, p)) ->
-           Float.equal (Typed_float.to_float p.lower) (Typed_float.to_float p.upper)
-         | Error _ -> false
-       in
-       if is_exact then { t with term_type = Lreal }
-       else mk_coerce ltyp t
+     | Ctype ty ->
+       (match Ast_types.C.unroll_node ty with
+        | TFloat fk ->
+          if rocq_can_strip_float_cast fk r then { t with term_type = Lreal }
+          else mk_coerce ltyp t
+        | _ -> { t with term_type = Lreal })
      | _ -> { t with term_type = Lreal })
   | TCast (false, Ctype ty,e) ->
     begin match ltyp, Ast_types.C.unroll_node ty, e.term_node with
@@ -348,11 +506,7 @@ let rec numeric_coerce ltyp t =
               | _ -> Cil.fitsInInt ik v) ->
         { e with term_type = Linteger }
       | Lreal, TFloat fk, TConst(LReal r)
-        when Cil.isExactFloat fk r
-             && (match Typed_float.parse r.r_literal with
-                 | Ok (Typed_float.Parsed (_, p)) ->
-                   Float.equal (Typed_float.to_float p.lower) (Typed_float.to_float p.upper)
-                 | Error _ -> false) ->
+        when rocq_can_strip_float_cast fk r ->
         { e with term_type = Lreal }
       | Linteger, TInt ik, TConst(LEnum { eival }) ->
         ( match Cil.constFoldToInt eival with
@@ -1239,13 +1393,54 @@ let is_same_post_cond ((k1: Cil_types.termination_kind),p1) (k2,p2) =
   k1 = k2 && is_same_identified_predicate p1 p2
 
 let is_same_behavior b1 b2 =
-  (* Verified drop-in (AcslTyping_core, issue #239): compare b_allocation. *)
-  b1.b_name = b2.b_name &&
-  is_same_list is_same_identified_predicate b1.b_assumes b2.b_assumes &&
-  is_same_list is_same_identified_predicate b1.b_requires b2.b_requires &&
-  is_same_list is_same_post_cond b1.b_post_cond b2.b_post_cond  &&
-  is_same_assigns b1.b_assigns b2.b_assigns &&
-  is_same_allocation b1.b_allocation b2.b_allocation
+  (* Verified drop-in (AcslTyping_core, issue #239): intern live behavior
+     clauses and delegate full comparison (including b_allocation) to
+     Acsl_typing_core_rocq.api_is_same_behavior. *)
+  let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+  let intern eq tbl x =
+    let rec find = function
+      | [] ->
+        let id = List.length !tbl in
+        tbl := (id, x) :: !tbl;
+        id
+      | (id, y) :: rest -> if eq x y then id else find rest
+    in
+    find !tbl
+  in
+  let pred_tbl = ref [] in
+  let from_tbl = ref [] in
+  let term_tbl = ref [] in
+  let intern_pred p = intern is_same_identified_predicate pred_tbl p in
+  let intern_from f = intern is_same_from from_tbl f in
+  let intern_term t = intern is_same_identified_term term_tbl t in
+  let tk_code = function
+    | Normal -> 0
+    | Exits -> 1
+    | Breaks -> 2
+    | Continues -> 3
+    | Returns -> 4
+  in
+  let to_rocq_assigns = function
+    | WritesAny -> AT.WritesAny
+    | Writes l -> AT.Writes (List.map intern_from l)
+  in
+  let to_rocq_alloc = function
+    | FreeAllocAny -> AT.AllocAny
+    | FreeAlloc (f, a) ->
+      AT.Alloc (List.map intern_term f, List.map intern_term a)
+  in
+  let to_rocq_behavior name_id b : AT.behavior =
+    { b_name = name_id;
+      b_assumes = List.map intern_pred b.b_assumes;
+      b_requires = List.map intern_pred b.b_requires;
+      b_post = List.map (fun (k, p) -> (tk_code k, intern_pred p)) b.b_post_cond;
+      b_assigns = to_rocq_assigns b.b_assigns;
+      b_alloc = to_rocq_alloc b.b_allocation }
+  in
+  let name2 = if String.equal b1.b_name b2.b_name then 0 else 1 in
+  let rb1 = to_rocq_behavior 0 b1 in
+  let rb2 = to_rocq_behavior name2 b2 in
+  AT.api_is_same_behavior rb1 rb2
 
 let is_same_spec spec1 spec2 =
   is_same_list

@@ -53,8 +53,8 @@ let extend_bases c_bases written =
     (Base.Hptset.union c_bases written)
 
 (* [postdom cur assume]: [cur] is [stmt] and post-dominates the statement of
-   sid [assume]. An unknown statement keeps the assume (false), which is the
-   side that does not merge. *)
+   sid [assume]. An unknown statement defaults to merging (true), which is
+   always sound (over-approximating join) instead of silently skipping a merge. *)
 let must_merge stmt assumes =
   let cur_sid = Z.of_int stmt.Cil_types.sid in
   let postdom cur assume =
@@ -62,7 +62,7 @@ let must_merge stmt assumes =
     &&
     match Kernel_function.find_from_sid (Z.to_int assume) with
     | assume_stmt, _ -> Dominators.postdominates stmt assume_stmt
-    | exception Not_found -> false
+    | exception Not_found -> true
   in
   Core.api_partitions_must_merge postdom cur_sid
     (List.map (List.map Z.of_int) assumes)

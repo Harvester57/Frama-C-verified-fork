@@ -62,7 +62,7 @@ module Emitter_with_properties =
 
       let equal x y = Usable_emitter.equal x.emitter y.emitter
       let compare x y = Usable_emitter.compare x.emitter y.emitter
-      let hash x = Caml_hashtbl.hash x.emitter
+      let hash x = Usable_emitter.hash x.emitter
 
       let copy = Datatype.undefined
       let pretty fmt e = Usable_emitter.pretty fmt e.emitter
@@ -1136,7 +1136,9 @@ module Consolidation = struct
     | Verifiable | Consequence _ | Tautology | Ignored -> KS.KNormal
 
   let ks_consolidate_small ppt =
-    let max_nodes = 64 in
+    let max_nodes_unbounded_branch = 64 in
+    let max_nodes = 1024 in
+    let max_branch_excess = 14 in
     let ids = Property.Hashtbl.create 17 in
     let next_id = ref 1 in
     let id_of p =
@@ -1148,12 +1150,24 @@ module Consolidation = struct
         Property.Hashtbl.add ids p i;
         i
     in
+    let dedup_props ps =
+      let tbl = Property.Hashtbl.create (max 4 (List.length ps)) in
+      List.filter
+        (fun h ->
+           if Property.Hashtbl.mem tbl h then false
+           else (Property.Hashtbl.add tbl h (); true))
+        ps
+    in
     let seen = Property.Hashtbl.create 17 in
     let entries = ref [] in
+    let branch_excess = ref 0 in
     let overflow = ref false in
     let rec visit p =
       if not !overflow && not (Property.Hashtbl.mem seen p) then begin
-        if Property.Hashtbl.length seen >= max_nodes then overflow := true
+        let n = Property.Hashtbl.length seen in
+        if n >= max_nodes
+           || (n >= max_nodes_unbounded_branch && !branch_excess > max_branch_excess)
+        then overflow := true
         else begin
           Property.Hashtbl.add seen p ();
           consolidate_reachable p;
@@ -1161,16 +1175,19 @@ module Consolidation = struct
           let pkind = ks_kind_of_property p in
           let local_s = get p in
           let mk_em status idx ep =
+            let hyps = dedup_props ep.properties in
+            let nh = List.length hyps in
+            if nh > 1 then branch_excess := !branch_excess + (nh - 1);
             { KS.em_emitter = Z.of_int (idx + 1);
               em_status = status;
-              em_hyps = List.map (fun h -> Z.of_int (id_of h)) ep.properties }
+              em_hyps = List.map (fun h -> Z.of_int (id_of h)) hyps }
           in
           let ems, children =
             match local_s with
             | Local.Never_tried -> [], []
             | Best (st, l) ->
               let kst = ks_emitted_of_status st in
-              List.mapi (mk_em kst) l, List.concat_map (fun ep -> ep.properties) l
+              List.mapi (mk_em kst) l, List.concat_map (fun ep -> dedup_props ep.properties) l
             | Local.Inconsistent { valid; invalid } ->
               let v_ems = List.mapi (mk_em KS.ETrue) valid in
               let off = List.length valid in
@@ -1178,10 +1195,17 @@ module Consolidation = struct
                 List.mapi (fun idx ep -> mk_em KS.EFalseAndReach (off + idx) ep) invalid
               in
               v_ems @ i_ems,
-              List.concat_map (fun ep -> ep.properties) (valid @ invalid)
+              List.concat_map (fun ep -> dedup_props ep.properties) (valid @ invalid)
           in
-          entries := { KS.pe_id = pid; pe_kind = pkind; pe_ems = ems } :: !entries;
-          List.iter visit children
+          let ne = List.length ems in
+          if ne > 1 then branch_excess := !branch_excess + (ne - 1);
+          if Property.Hashtbl.length seen > max_nodes_unbounded_branch
+             && !branch_excess > max_branch_excess
+          then overflow := true
+          else begin
+            entries := { KS.pe_id = pid; pe_kind = pkind; pe_ems = ems } :: !entries;
+            List.iter visit children
+          end
         end
       end
     in

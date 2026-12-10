@@ -561,45 +561,72 @@ let build_specialized_fun ~builder env vf format_fun ~scanf_is_n tvparams =
     add_lval ~indirect lval dir;
     (* Build requires/ensures *)
     try match dir with
-      | `ArgInArray None ->
-        Build.(requires (app (valid_read_string ty) [here] [v]))
-
-      | `ArgInArray (Some precision) ->
-        (* Realize verified printf_s_precond semantics (#412): negative dynamic
-           precision behaves as omitted precision (valid_read_string), while
-           non-negative precision requires valid_read_nstring. *)
-        (match precision with
-         | PStar ->
-           let size_arg = List.nth vformals (Option.get pos - 1) in
-           let nterm = Build.(cast integer size_arg) in
-           let nstr = Build.(app (valid_read_nstring ty) [here] [(v :> Build.exp); nterm]) in
-           let str = Build.(app (valid_read_string ty) [here] [v]) in
-           Build.(requires (logand (logor (lt nterm zero) nstr) (logor (ge nterm zero) str)))
-         | PInt n ->
-           if n < 0 then
-             Build.(requires (app (valid_read_string ty) [here] [v]))
-           else
-             Build.(requires (app (valid_read_nstring ty) [here] [(v :> Build.exp); of_int n])))
+      | `ArgInArray opt_prec ->
+        (* Lower Rocq-verified symbolic ACSL precondition plan (#412). *)
+        let ksa_prec =
+          match opt_prec with
+          | None -> Ksa.PNone
+          | Some PStar -> Ksa.PStar
+          | Some (PInt n) -> Ksa.PInt (Z.of_int n)
+        in
+        let rec lower_printf_plan = function
+          | Ksa.VPlanValidReadString ->
+            Build.(app (valid_read_string ty) [here] [v])
+          | Ksa.VPlanValidReadNStringConst n ->
+            Build.(app (valid_read_nstring ty) [here] [(v :> Build.exp); of_int (Z.to_int n)])
+          | Ksa.VPlanValidReadNStringDyn ->
+            let size_arg = List.nth vformals (Option.get pos - 1) in
+            let nterm = Build.(cast integer size_arg) in
+            Build.(app (valid_read_nstring ty) [here] [(v :> Build.exp); nterm])
+          | Ksa.VPlanPrecLtZero ->
+            let size_arg = List.nth vformals (Option.get pos - 1) in
+            let nterm = Build.(cast integer size_arg) in
+            Build.(lt nterm zero)
+          | Ksa.VPlanPrecGeZero ->
+            let size_arg = List.nth vformals (Option.get pos - 1) in
+            let nterm = Build.(cast integer size_arg) in
+            Build.(ge nterm zero)
+          | Ksa.VPlanAnd (p1, p2) ->
+            Build.(logand (lower_printf_plan p1) (lower_printf_plan p2))
+          | Ksa.VPlanOr (p1, p2) ->
+            Build.(logor (lower_printf_plan p1) (lower_printf_plan p2))
+          | Ksa.VPlanTrue | Ksa.VPlanResLe _ | Ksa.VPlanInitialized ->
+            Build.(app (valid_read_string ty) [here] [v])
+        in
+        Build.requires (lower_printf_plan (Ksa.api_var_printf_s_precond_plan ksa_prec))
 
       | `ArgOut ->
         Build.(requires (valid v));
-        if format_fun.f_kind = ScanfLike && not (Ast_types.C.is_void ret_typ) then begin
-          let is_n =
-            match pos with
-            | Some p when p >= 0 && p < Array.length scanf_is_n -> scanf_is_n.(p)
-            | _ -> false
-          in
-          (* Per C99 7.19.6.2p12, %n does not increment the returned assignment
-             count and may not be reached if an earlier match fails. *)
-          if not is_n then begin
-            let out_idx = !scanf_out_idx in
-            incr scanf_out_idx;
-            (* Realize verified scanf_ensures_init_b semantics (#412): output k
-               is guaranteed initialized only when \result > k. *)
-            Build.(ensures (logor (le (cast integer result) (of_int out_idx)) (initialized v)))
-          end
-        end else
-          Build.(ensures (initialized v))
+        let is_n =
+          match pos with
+          | Some p when p >= 0 && p < Array.length scanf_is_n -> scanf_is_n.(p)
+          | _ -> false
+        in
+        (* Lower Rocq-verified symbolic scanf \initialized postcondition plan (#412,
+           C99 7.19.6.2p12: excludes %n and guards by \result > out_idx). *)
+        let plan_opt, next_idx =
+          Ksa.api_var_scanf_init_plan
+            (format_fun.f_kind = ScanfLike)
+            (Ast_types.C.is_void ret_typ)
+            is_n
+            (Z.of_int !scanf_out_idx)
+        in
+        scanf_out_idx := Z.to_int next_idx;
+        let rec lower_scanf_plan = function
+          | Ksa.VPlanResLe k ->
+            Build.(le (cast integer result) (of_int (Z.to_int k)))
+          | Ksa.VPlanInitialized ->
+            Build.(initialized v)
+          | Ksa.VPlanOr (p1, p2) ->
+            Build.(logor (lower_scanf_plan p1) (lower_scanf_plan p2))
+          | Ksa.VPlanAnd (p1, p2) ->
+            Build.(logand (lower_scanf_plan p1) (lower_scanf_plan p2))
+          | Ksa.VPlanTrue | Ksa.VPlanValidReadString
+          | Ksa.VPlanValidReadNStringConst _ | Ksa.VPlanValidReadNStringDyn
+          | Ksa.VPlanPrecLtZero | Ksa.VPlanPrecGeZero ->
+            Build.(initialized v)
+        in
+        Option.iter (fun p -> Build.ensures (lower_scanf_plan p)) plan_opt
 
       | `ArgOutArray ->
         if format_fun.f_kind = ScanfLike then incr scanf_out_idx

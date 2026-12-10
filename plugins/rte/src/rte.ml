@@ -53,42 +53,170 @@ let valid_index ~remove_trivial ~on_alarm e size =
   end
 
 
+let rocq_ikind_of_cil ik =
+  let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
+  match ik with
+  | IBool -> RT.IBool
+  | _ ->
+    let signed = Cil.isSigned ik in
+    match Cil.bitsSizeOfInt ik, signed with
+    | 8, true -> RT.ISChar
+    | 8, false -> RT.IUChar
+    | 16, true -> RT.IShort
+    | 16, false -> RT.IUShort
+    | 32, true -> RT.IInt
+    | 32, false -> RT.IUInt
+    | 64, true -> RT.ILong
+    | 64, false -> RT.IULong
+    | _, true -> RT.IInt
+    | _, false -> RT.IUInt
+
+let rec rocq_typ_of_cil ?bf_width (t : Cil_types.typ) :
+  Frama_c_verified_non_eva_cores.Rte_core_rocq.typ =
+  let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
+  let bf_width =
+    match bf_width with
+    | Some _ -> bf_width
+    | None ->
+      match Ast_attributes.(find_params bitfield_attribute_name t.tattr) with
+      | [ AInt w ] -> Some (Z.to_int w)
+      | _ -> None
+  in
+  match t.tnode with
+  | TVoid -> RT.TVoid
+  | TInt ik ->
+    let rk = rocq_ikind_of_cil ik in
+    (match bf_width with
+     | Some w -> RT.TBitfield (rk, Z.of_int w)
+     | None ->
+       let actual_w = Cil.bitsSizeOfInt ik in
+       if Z.equal (RT.ik_bits rk) (Z.of_int actual_w) then RT.TInt rk
+       else RT.TBitfield (rk, Z.of_int actual_w))
+  | TEnum ei -> RT.TEnum (rocq_ikind_of_cil ei.ekind)
+  | TFloat (FFloat | FFloat32) -> RT.TFloat RT.FFloat
+  | TFloat _ -> RT.TFloat RT.FDouble
+  | TPtr pt -> RT.TPtr (rocq_typ_of_cil pt)
+  | TArray (bt, size_opt) ->
+    let sz =
+      match size_opt with
+      | None -> None
+      | Some se ->
+        (match Cil.constFoldToInt se with
+         | Some n -> Some n
+         | None -> Some Z.one)
+    in
+    RT.TArray (rocq_typ_of_cil bt, sz)
+  | TComp ci -> RT.TComp (ci.cstruct, Z.zero, Z.one)
+  | TFun (_, args, _) -> RT.TFun (Option.fold ~none:0 ~some:List.length args)
+  | TNamed ti ->
+    let tn =
+      if Ast_types.C.is_intptr_t t then RT.NIntptr
+      else if Ast_types.C.is_uintptr_t t then RT.NUintptr
+      else RT.NOther (Z.of_int (Stdlib.Hashtbl.hash ti.tname))
+    in
+    RT.TNamed (tn, rocq_typ_of_cil ?bf_width ti.ttype)
+  | TBuiltin_va_list -> RT.TVoid
+
+let rocq_f64_of_float f =
+  let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
+  let z = Z.of_int64 (Int64.bits_of_float f) in
+  let u = if Z.sign z < 0 then Z.add z (Z.shift_left Z.one 64) else z in
+  RT.api_f64_of_bits u
+
+let rocq_f32_of_float f =
+  let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
+  let z = Z.of_int32 (Int32.bits_of_float f) in
+  let u = if Z.sign z < 0 then Z.add z (Z.shift_left Z.one 32) else z in
+  RT.api_f32_of_bits u
+
+let rec rocq_exp_of_cil (e : Cil_types.exp) :
+  Frama_c_verified_non_eva_cores.Rte_core_rocq.exp =
+  let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
+  match e.enode with
+  | Const (CInt64 (z, ik, _)) -> RT.EConst (z, rocq_ikind_of_cil ik)
+  | Const (CReal (f, (FFloat | FFloat32), _)) -> RT.EFConst32 (rocq_f32_of_float f)
+  | Const (CReal (f, _, _)) -> RT.EFConst64 (rocq_f64_of_float f)
+  | UnOp (Neg, e1, ty) -> RT.EUnOp (RT.Neg, rocq_exp_of_cil e1, rocq_typ_of_cil ty)
+  | _ ->
+    RT.ELval
+      (RT.LV
+         (RT.LVar
+            { RT.vid = Z.of_int e.eid;
+              RT.vtype = rocq_typ_of_cil (Cil.typeOf e);
+              RT.vglob = false;
+              RT.vformal = false;
+              RT.vtemp = false;
+              RT.vaddrof = false },
+          RT.ONo))
+
+let rec rocq_offset_of_cil (off : Cil_types.offset) :
+  Frama_c_verified_non_eva_cores.Rte_core_rocq.offset =
+  let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
+  match off with
+  | NoOffset -> RT.ONo
+  | Field (fi, o') -> RT.OField (rocq_typ_of_cil fi.ftype, Z.zero, rocq_offset_of_cil o')
+  | Index (e, o') -> RT.OIndex (rocq_exp_of_cil e, rocq_offset_of_cil o')
+
+let rocq_lval_of_cil ((lh, off) : Cil_types.lval) :
+  Frama_c_verified_non_eva_cores.Rte_core_rocq.lval =
+  let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
+  let rlh =
+    match lh with
+    | Var vi ->
+      RT.LVar
+        { RT.vid = Z.of_int vi.vid;
+          RT.vtype = rocq_typ_of_cil vi.vtype;
+          RT.vglob = vi.vglob;
+          RT.vformal = vi.vformal;
+          RT.vtemp = vi.vtemp;
+          RT.vaddrof = vi.vaddrof }
+    | Mem e -> RT.LMem (rocq_exp_of_cil e)
+  in
+  RT.LV (rlh, rocq_offset_of_cil off)
+
 (* returns the assertion associated with an lvalue:
    returns non empty assertions only on pointer dereferencing and array access.
    The validity assertions are emitted using [valid] if
    [~read_only] is false, or with [valid_read] otherwise *)
 let lval_assertion ~read_only ~remove_trivial ~on_alarm lv =
-  (* For accesses to known arrays we generate an assertions that constrains
+  (* Verified drop-in (Rte_core, issue #195): delegate mem_access validity
+     fallback (including zero-length arrays, flexible arrays, and -unsafe-arrays)
+     directly to Rte_core_rocq.api_lval_assertion. *)
+  let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
+  let rfl =
+    { RT.api_flags_default with
+      RT.f_remove_trivial = remove_trivial;
+      RT.f_safe_arrays = Kernel.SafeArrays.get () }
+  in
+  let need_mem_access =
+    List.exists
+      (function (RT.AMemAccess _, _) -> true | _ -> false)
+      (RT.api_lval_assertion rfl (rocq_lval_of_cil lv))
+  in
+  (* For accesses to known arrays we generate an assertion that constrains
      the index. This is simpler than the [\valid] assertion *)
-  let rec check_array_access default off typ in_struct =
+  let rec check_array_access off typ in_struct =
     match off with
     | NoOffset ->
-      if default then
+      if need_mem_access then
         on_alarm ~invalid:false (Alarms.Memory_access(lv, read_only))
     | Field (fi, off) ->
       (* Mark that we went through a struct field, then recurse *)
-      check_array_access default off fi.ftype true
+      check_array_access off fi.ftype true
     | Index (e, off) ->
       match Ast_types.C.unroll_node typ with
       | TArray (bt, Some size) ->
-        if Kernel.SafeArrays.get () || not in_struct then begin
-          (* Verified drop-in (Rte_core, issue #195): zero-length array skips
-             upper bound and requires the fallback mem_access validity alarm. *)
+        if Kernel.SafeArrays.get () || not in_struct then
           valid_index ~remove_trivial ~on_alarm e size;
-          check_array_access (default || Cil.isZero size) off bt in_struct
-        end else
-          (* Access to an array embedded in a struct with option
-             [-unsafe-arrays]. Honor the option and generate only
-             the default [\valid] assertion *)
-          check_array_access true off bt in_struct
-      | TArray (bt, None) -> check_array_access true off bt in_struct
+        check_array_access off bt in_struct
+      | TArray (bt, None) -> check_array_access off bt in_struct
       | _ -> assert false
   in
   match lv with
-  | Var vi , off -> check_array_access false off vi.vtype false
+  | Var vi , off -> check_array_access off vi.vtype false
   | (Mem _ as lh), off ->
     if not (Ast_types.C.is_fun (Cil.typeOfLval lv)) then
-      check_array_access true off (Cil.typeOfLhost lh) false
+      check_array_access off (Cil.typeOfLhost lh) false
 
 (* assertion for lvalue initialization *)
 let lval_initialized_assertion ~remove_trivial:_ ~on_alarm lv =
@@ -358,40 +486,27 @@ let downcast_assertion ~remove_trivial ~on_alarm (dst_type, exp) =
 
 (* assertion for casting a floating-point value to an integer *)
 let float_to_int_assertion ~remove_trivial ~on_alarm (ty, exp) =
-  (* Verified drop-in (Rte_core, issues #192 & #193): unroll destination
-     typedefs and support TEnum integer kinds. *)
+  (* Verified drop-in (Rte_core, issues #192 & #193): delegate destination
+     typedef unrolling, TEnum handling, bitfield width bounds, and IEEE-754
+     literal triviality filtering directly to Rte_core_rocq.api_f2i. *)
   let e_typ = Ast_types.C.unroll (Cil.typeOf exp) in
-  let dst_typ = Ast_types.C.unroll ty in
-  match e_typ.tnode, dst_typ.tnode with
-  | TFloat _, (TInt ikind | TEnum { ekind = ikind }) ->
-    let signed = Cil.isSigned ikind in
-    let size =
-      match dst_typ.tnode with
-      | TInt _ -> Cil.bitsSizeOfBitfield ty
-      | _ -> Cil.bitsSizeOfInt ikind
-    in
-    let largest = Cil.max_unsigned_number size in
-    let max_ty = if signed then Cil.max_signed_number size else largest in
-    let min_ty = if signed then Cil.min_signed_number size else Z.zero in
-    let bound = function Lower_bound -> min_ty | Upper_bound -> max_ty in
-    let build_alarm b = Alarms.Float_to_int (exp, bound b, b) in
-    let alarm ?(invalid = false) b = on_alarm ~invalid (build_alarm b) in
-    let number =
-      match exp.enode with
-      | Const (CReal (f, fk, _)) -> Some (f, fk)
-      | UnOp (Neg, { enode = Const (CReal (f, fk, _)) }, _) -> Some (-. f, fk)
-      | _ -> None
-    in
-    begin match remove_trivial, number with
-      | false, _ | true, None -> alarm Upper_bound ; alarm Lower_bound
-      | true, Some (f, _) ->
-        match Floating_point.truncate_to_integer f with
-        | Underflow -> alarm Lower_bound
-        | Overflow  -> alarm Upper_bound
-        | Integer i when Z.lt i min_ty -> alarm ~invalid:true Lower_bound
-        | Integer i when Z.gt i max_ty -> alarm ~invalid:true Upper_bound
-        | Integer _ -> ()
-    end
+  match e_typ.tnode with
+  | TFloat _ ->
+    let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
+    let rfl = { RT.api_flags_default with RT.f_remove_trivial = remove_trivial } in
+    let rty = rocq_typ_of_cil ty in
+    let re = rocq_exp_of_cil exp in
+    List.iter
+      (function
+        | RT.AFloatToInt (_, bound_z, bkind), invalid ->
+          let bk =
+            match bkind with
+            | RT.Lower -> Lower_bound
+            | RT.Upper -> Upper_bound
+          in
+          on_alarm ~invalid (Alarms.Float_to_int (exp, bound_z, bk))
+        | _ -> ())
+      (RT.api_f2i rfl rty re)
   | _ -> ()
 
 (* assertion for checking only finite float are used *)

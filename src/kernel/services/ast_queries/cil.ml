@@ -3687,13 +3687,53 @@ and constFold (machdep: bool) (e: exp) : exp =
         Const(CInt64(i,_ik,repr)) -> begin
           match unop with
           | Neg ->
-            (* Verified drop-in (Cil_core, issue #199): do not fold -INT_MIN signed UB. *)
-            let neg_i = Z.neg i in
-            if isSigned tk && not (fitsInInt tk neg_i) then
-              new_exp ~loc (UnOp (unop, e1c, tres))
-            else
-              let repr = Option.map (fun s -> "-" ^ s) repr in
-              kinteger64 ~loc ?repr ~kind:tk neg_i
+            (* Verified drop-in (Cil_core, issue #199): delegate constant integer
+               negation and signed overflow check to Cil_core_rocq.eval_unop. *)
+            let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+            let base_md : CC.machdep =
+              { md_size_short = Z.of_int (Machine.Sizeof.short ());
+                md_size_int = Z.of_int (Machine.Sizeof.int ());
+                md_size_long = Z.of_int (Machine.Sizeof.long ());
+                md_size_longlong = Z.of_int (Machine.Sizeof.longlong ());
+                md_size_ptr = Z.of_int (Machine.Sizeof.ptr ());
+                md_size_float = Z.of_int (Machine.Sizeof.float ());
+                md_size_double = Z.of_int (Machine.Sizeof.double ());
+                md_align_short = Z.of_int (Machine.Alignof.short ());
+                md_align_int = Z.of_int (Machine.Alignof.int ());
+                md_align_long = Z.of_int (Machine.Alignof.long ());
+                md_align_longlong = Z.of_int (Machine.Alignof.longlong ());
+                md_align_ptr = Z.of_int (Machine.Alignof.ptr ());
+                md_align_float = Z.of_int (Machine.Alignof.float ());
+                md_align_double = Z.of_int (Machine.Alignof.double ());
+                md_char_signed = not (Machine.char_is_unsigned ());
+                md_little_endian = Machine.little_endian () }
+            in
+            let md, rk =
+              match tk with
+              | IBool -> base_md, CC.IBool
+              | IChar -> base_md, CC.IChar
+              | ISChar -> base_md, CC.ISChar
+              | IUChar -> base_md, CC.IUChar
+              | IShort -> base_md, CC.IShort
+              | IUShort -> base_md, CC.IUShort
+              | IInt -> base_md, CC.IInt
+              | IUInt -> base_md, CC.IUInt
+              | ILong -> base_md, CC.ILong
+              | IULong -> base_md, CC.IULong
+              | ILongLong -> base_md, CC.ILongLong
+              | IULongLong -> base_md, CC.IULongLong
+              | IInt128 ->
+                { base_md with md_size_longlong = Z.of_int (bytesSizeOfInt IInt128) },
+                CC.ILongLong
+              | IUInt128 ->
+                { base_md with md_size_longlong = Z.of_int (bytesSizeOfInt IUInt128) },
+                CC.IULongLong
+            in
+            (match CC.eval_unop md CC.ONeg rk i with
+             | None -> new_exp ~loc (UnOp (unop, e1c, tres))
+             | Some neg_i ->
+               let repr = Option.map (fun s -> "-" ^ s) repr in
+               kinteger64 ~loc ?repr ~kind:tk neg_i)
           | BNot -> kinteger64 ~loc ~kind:tk (Z.lognot i)
           | LNot ->
             if Z.is_zero i then one ~loc
@@ -3852,6 +3892,107 @@ and constFoldBinOp ~loc (machdep: bool) bop e1 e2 tres =
           with SizeOfError _ -> false
         else false
       in
+      let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+      let base_md : CC.machdep =
+        { md_size_short = Z.of_int (Machine.Sizeof.short ());
+          md_size_int = Z.of_int (Machine.Sizeof.int ());
+          md_size_long = Z.of_int (Machine.Sizeof.long ());
+          md_size_longlong = Z.of_int (Machine.Sizeof.longlong ());
+          md_size_ptr = Z.of_int (Machine.Sizeof.ptr ());
+          md_size_float = Z.of_int (Machine.Sizeof.float ());
+          md_size_double = Z.of_int (Machine.Sizeof.double ());
+          md_align_short = Z.of_int (Machine.Alignof.short ());
+          md_align_int = Z.of_int (Machine.Alignof.int ());
+          md_align_long = Z.of_int (Machine.Alignof.long ());
+          md_align_longlong = Z.of_int (Machine.Alignof.longlong ());
+          md_align_ptr = Z.of_int (Machine.Alignof.ptr ());
+          md_align_float = Z.of_int (Machine.Alignof.float ());
+          md_align_double = Z.of_int (Machine.Alignof.double ());
+          md_char_signed = not (Machine.char_is_unsigned ());
+          md_little_endian = Machine.little_endian () }
+      in
+      let rocq_md_and_ik ik =
+        match ik with
+        | IBool -> base_md, CC.IBool
+        | IChar -> base_md, CC.IChar
+        | ISChar -> base_md, CC.ISChar
+        | IUChar -> base_md, CC.IUChar
+        | IShort -> base_md, CC.IShort
+        | IUShort -> base_md, CC.IUShort
+        | IInt -> base_md, CC.IInt
+        | IUInt -> base_md, CC.IUInt
+        | ILong -> base_md, CC.ILong
+        | IULong -> base_md, CC.IULong
+        | ILongLong -> base_md, CC.ILongLong
+        | IULongLong -> base_md, CC.IULongLong
+        | IInt128 ->
+          { base_md with md_size_longlong = Z.of_int (bytesSizeOfInt IInt128) },
+          CC.ILongLong
+        | IUInt128 ->
+          { base_md with md_size_longlong = Z.of_int (bytesSizeOfInt IUInt128) },
+          CC.IULongLong
+      in
+      let md, rtk = rocq_md_and_ik tk in
+      let ik_of_typ_opt ty =
+        match Ast_types.C.unroll_skel ty with
+        | TInt ik -> Some (snd (rocq_md_and_ik ik))
+        | TEnum ei -> Some (snd (rocq_md_and_ik ei.ekind))
+        | _ -> None
+      in
+      let rec exp_to_rocq_opt (e : exp) : CC.expr option =
+        match e.enode with
+        | Const (CInt64 (i, ik, _)) ->
+          Some (CC.EConst (i, snd (rocq_md_and_ik ik)))
+        | Lval (Var vi, NoOffset)
+          when not (Ast_types.C.is_volatile vi.vtype) ->
+          (match ik_of_typ_opt vi.vtype with
+           | Some rk -> Some (CC.EVar (vi.vid, rk))
+           | None -> None)
+        | UnOp (uop, a, tr) ->
+          (match exp_to_rocq_opt a, ik_of_typ_opt tr with
+           | Some ra, Some rk ->
+             let ru =
+               match uop with
+               | Neg -> CC.ONeg
+               | BNot -> CC.OBNot
+               | LNot -> CC.OLNot
+             in
+             Some (CC.EUn (ru, ra, rk))
+           | _ -> None)
+        | BinOp (bo, a, b, tr) ->
+          let rbo_opt =
+            match bo with
+            | PlusA -> Some CC.OAdd | MinusA -> Some CC.OSub
+            | Mult -> Some CC.OMul | Div -> Some CC.ODiv | Mod -> Some CC.OMod
+            | Shiftlt -> Some CC.OShl | Shiftrt -> Some CC.OShr
+            | BAnd -> Some CC.OBAnd | BOr -> Some CC.OBOr | BXor -> Some CC.OBXor
+            | Eq -> Some CC.OEq | Ne -> Some CC.ONe | Lt -> Some CC.OLt
+            | Gt -> Some CC.OGt | Le -> Some CC.OLe | Ge -> Some CC.OGe
+            | LAnd -> Some CC.OLAnd | LOr -> Some CC.OLOr
+            | PlusPI | MinusPI | MinusPP -> None
+          in
+          (match rbo_opt, exp_to_rocq_opt a, exp_to_rocq_opt b, ik_of_typ_opt tr with
+           | Some rbo, Some ra, Some rb, Some rk ->
+             let rko = Option.value ~default:rk (ik_of_typ_opt (typeOf a)) in
+             Some (CC.EBin (rbo, ra, rb, rko, rk))
+           | _ -> None)
+        | CastE (ty, a)
+          when Ast_types.C.is_integral ty && Ast_types.C.is_integral (typeOf a) ->
+          (match exp_to_rocq_opt a, ik_of_typ_opt ty with
+           | Some ra, Some rk -> Some (CC.ECast (rk, ra))
+           | _ -> None)
+        | _ -> None
+      in
+      let never_ub_exp e =
+        match exp_to_rocq_opt e with
+        | Some re -> CC.never_ub re
+        | None -> false
+      in
+      let eval_binop_or_keep rop i1 i2 =
+        match CC.eval_binop md rop rtk rtk i1 i2 with
+        | Some r -> kinteger64 ~loc ~kind:tk r
+        | None -> new_exp ~loc (BinOp (bop, e1', e2', tres))
+      in
       (* Assume that the necessary promotions have been done *)
       let e1'' = mkInt e1' in
       let e2'' = mkInt e2' in
@@ -3864,69 +4005,69 @@ and constFoldBinOp ~loc (machdep: bool) bop e1 e2 tres =
         when Z.is_zero z -> e1''
       | MinusPI, _, Const(CInt64(z,_,_))
         when Z.is_zero z -> e1''
-      (* Verified drop-in (Cil_core, issues #199 & #200): preserve signed UB
-         and never absorb subexpressions that may have UB. *)
+      (* Verified drop-in (Cil_core, issues #199 & #200): delegate signed
+         overflow and UB-absorbing fold decisions to Cil_core_rocq
+         (eval_binop, fold_strict, never_ub). *)
       | PlusA, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_)) when ik1 = ik2 ->
-        let r = Z.add i1 i2 in
-        if isSigned tk && not (fitsInInt tk r) then new_exp ~loc (BinOp(bop, e1', e2', tres))
-        else kinteger64 ~loc ~kind:tk r
+        eval_binop_or_keep CC.OAdd i1 i2
       | MinusA, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_))
         when ik1 = ik2 ->
-        let r = Z.sub i1 i2 in
-        if isSigned tk && not (fitsInInt tk r) then new_exp ~loc (BinOp(bop, e1', e2', tres))
-        else kinteger64 ~loc ~kind:tk r
+        eval_binop_or_keep CC.OSub i1 i2
       | Mult, Const(CInt64(i1,ik1,_)), Const(CInt64(i2,ik2,_)) when ik1 = ik2 ->
-        let r = Z.mul i1 i2 in
-        if isSigned tk && not (fitsInInt tk r) then new_exp ~loc (BinOp(bop, e1', e2', tres))
-        else kinteger64 ~loc ~kind:tk r
-      | Mult, Const(CInt64(z,_,_)), _
-        when Z.is_zero z && (match e2'.enode with Const _ | Lval (Var _, NoOffset) -> true | _ -> false) -> e1''
+        eval_binop_or_keep CC.OMul i1 i2
+      | Mult, Const(CInt64(z,_,_)), _ when Z.is_zero z ->
+        (match exp_to_rocq_opt e2' with
+         | Some re2 ->
+           (match CC.fold_strict md CC.OMul (CC.EConst (z, rtk)) re2 rtk rtk with
+            | CC.EConst _ -> e1''
+            | _ -> new_exp ~loc (BinOp(bop, e1', e2', tres)))
+         | None -> new_exp ~loc (BinOp(bop, e1', e2', tres)))
       | Mult, Const(CInt64(one,_,_)), _
         when Z.is_one one -> e2''
-      | Mult, _,    Const(CInt64(z,_,_))
-        when Z.is_zero z && (match e1'.enode with Const _ | Lval (Var _, NoOffset) -> true | _ -> false) -> e2''
+      | Mult, _,    Const(CInt64(z,_,_)) when Z.is_zero z ->
+        (match exp_to_rocq_opt e1' with
+         | Some re1 ->
+           (match CC.fold_strict md CC.OMul re1 (CC.EConst (z, rtk)) rtk rtk with
+            | CC.EConst _ -> e2''
+            | _ -> new_exp ~loc (BinOp(bop, e1', e2', tres)))
+         | None -> new_exp ~loc (BinOp(bop, e1', e2', tres)))
       | Mult, _, Const(CInt64(one,_,_))
         when Z.is_one one -> e1''
       | Div, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_)) when ik1 = ik2 ->
-        begin
-          if Z.is_zero i2 || (isSigned tk && Z.equal i2 Z.minus_one && not (fitsInInt tk (Z.neg i1)))
-          then new_exp ~loc (BinOp(bop, e1', e2', tres))
-          else kinteger64 ~loc ~kind:tk (Z.div i1 i2)
-        end
+        eval_binop_or_keep CC.ODiv i1 i2
       | Div, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_))
-        when bytesSizeOfInt ik1 = bytesSizeOfInt ik2 -> begin
-          if Z.is_zero i2 || (isSigned tk && Z.equal i2 Z.minus_one && not (fitsInInt tk (Z.neg i1)))
-          then new_exp ~loc (BinOp(bop, e1', e2', tres))
-          else kinteger64 ~loc ~kind:tk (Z.div i1 i2)
-        end
+        when bytesSizeOfInt ik1 = bytesSizeOfInt ik2 ->
+        eval_binop_or_keep CC.ODiv i1 i2
       | Div, _, Const(CInt64(one,_,_))
         when Z.is_one one -> e1''
       | Mod, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_)) when ik1 = ik2 ->
-        begin
-          if Z.is_zero i2 || (isSigned tk && Z.equal i2 Z.minus_one && not (fitsInInt tk (Z.neg i1)))
-          then new_exp ~loc (BinOp(bop, e1', e2', tres))
-          else kinteger64 ~loc ~kind:tk (Z.rem i1 i2)
-        end
+        eval_binop_or_keep CC.OMod i1 i2
       | BAnd, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_)) when ik1 = ik2 ->
-        kinteger64 ~loc ~kind:tk (Z.logand i1 i2)
+        eval_binop_or_keep CC.OBAnd i1 i2
       | BAnd, Const(CInt64(z,_,_)), _
-        when Z.is_zero z && (match e2'.enode with Const _ | Lval (Var _, NoOffset) -> true | _ -> false) -> e1''
+        when Z.is_zero z && never_ub_exp e2' -> e1''
       | BAnd, _, Const(CInt64(z,_,_))
-        when Z.is_zero z && (match e1'.enode with Const _ | Lval (Var _, NoOffset) -> true | _ -> false) -> e2''
+        when Z.is_zero z && never_ub_exp e1' -> e2''
       | BOr, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_)) when ik1 = ik2 ->
         kinteger64 ~loc ~kind:tk (Z.logor i1 i2)
       | BOr, _, _ when isZero e1' -> e2'
       | BOr, _, _ when isZero e2' -> e1'
       | BXor, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,ik2,_)) when ik1 = ik2 ->
         kinteger64 ~loc ~kind:tk (Z.logxor i1 i2)
-      | Shiftlt, Const(CInt64(i1,_ik1,_)),Const(CInt64(i2,_,_))
-        when shiftInBounds i2 ->
-        let bits = Z.of_int (bitsSizeOfInt tk) in
-        if isSigned tk && (Z.lt i1 Z.zero || Z.geq i2 bits || not (fitsInInt tk (Z.shift_left_z i1 i2)))
-        then new_exp ~loc (BinOp(bop, e1', e2', tres))
-        else kinteger64 ~loc ~kind:tk (Z.shift_left_z i1 i2)
-      | Shiftlt, Const(CInt64(z,_,_)), _
-        when Z.is_zero z && (match e2'.enode with Const _ -> true | _ -> false) -> e1''
+      | Shiftlt, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,_,_))
+        when machdep ->
+        let md_sh, rko = rocq_md_and_ik ik1 in
+        let _, rk_sh = rocq_md_and_ik tk in
+        (match CC.eval_binop md_sh CC.OShl rko rk_sh i1 i2 with
+         | Some r -> kinteger64 ~loc ~kind:tk r
+         | None -> new_exp ~loc (BinOp(bop, e1', e2', tres)))
+      | Shiftlt, Const(CInt64(z,_,_)), _ when Z.is_zero z && machdep ->
+        (match exp_to_rocq_opt e2' with
+         | Some re2 ->
+           (match CC.fold_strict md CC.OShl (CC.EConst (z, rtk)) re2 rtk rtk with
+            | CC.EConst (r, _) -> kinteger64 ~loc ~kind:tk r
+            | _ -> new_exp ~loc (BinOp(bop, e1', e2', tres)))
+         | None -> new_exp ~loc (BinOp(bop, e1', e2', tres)))
       | Shiftlt, _, Const(CInt64(z,_,_))
         when Z.is_zero z -> e1''
       | Shiftrt, Const(CInt64(i1,ik1,_)),Const(CInt64(i2,_,_))
@@ -3973,15 +4114,11 @@ and constFoldBinOp ~loc (machdep: bool) bop e1 e2 tres =
 
       (* We rely on the fact that LAnd/LOr appear in global initializers
          and should not have side effects. *)
-      (* Verified drop-in (Cil_core, issue #210): normalize LAnd/LOr results to 0/1
-         and preserve potential UB in non-trivial left operands. *)
+      (* Verified drop-in (Cil_core, issue #210): delegate LAnd/LOr folding,
+         UB-absorption guards, and 0/1 boolean normalization to Cil_core_rocq
+         (fold_bin, never_ub, conv_ik). *)
       | (LAnd | LOr), _, _ ->
         let orig = new_exp ~loc (BinOp(bop, e1', e2', tres)) in
-        let is_pure e =
-          match e.enode with
-          | Const _ | Lval (Var _, NoOffset) -> true
-          | _ -> false
-        in
         let is_bool_exp e =
           match e.enode with
           | BinOp ((Eq | Ne | Lt | Le | Gt | Ge | LAnd | LOr), _, _, _)
@@ -3990,28 +4127,43 @@ and constFoldBinOp ~loc (machdep: bool) bop e1 e2 tres =
         in
         let to_bool e =
           match isInteger e with
-          | Some i -> if Z.is_zero i then zero ~loc else one ~loc
+          | Some i ->
+            if Z.is_zero (CC.conv_ik md CC.IBool i) then zero ~loc else one ~loc
           | None ->
             if is_bool_exp e then e
             else if Ast_types.C.is_integral (typeOf e) then
               new_exp ~loc (BinOp (Ne, e, zero ~loc, Cil_const.intType))
             else orig
         in
-        begin match bop with
-        | LAnd ->
-          if isZero e1' then zero ~loc
-          else if isZero e2' then
-            if is_pure e1' then zero ~loc else orig
-          else if isInteger e1' <> None then to_bool e2'
-          else if isInteger e2' <> None && not (isZero e2') then to_bool e1'
-          else orig
-        | LOr ->
-          if isZero e1' then to_bool e2'
-          else if isZero e2' then to_bool e1'
-          else if isInteger e1' <> None then one ~loc
-          else if isInteger e2' <> None && not (isZero e2') then
-            if is_pure e1' then one ~loc else orig
-          else orig
+        let is_land = match bop with LAnd -> true | _ -> false in
+        let rbop = if is_land then CC.OLAnd else CC.OLOr in
+        begin match exp_to_rocq_opt e1', exp_to_rocq_opt e2' with
+        | Some re1, Some re2 ->
+          begin match CC.fold_bin md rbop re1 re2 CC.IInt rtk with
+          | CC.EConst (v, _) ->
+            if Z.is_zero v then zero ~loc else one ~loc
+          | _ ->
+            begin match is_land, re1, re2 with
+            | true, _, CC.EConst (z2, _) ->
+              if Z.is_zero z2 then
+                if CC.never_ub re1 then zero ~loc else orig
+              else to_bool e1'
+            | true, CC.EConst _, _ -> to_bool e2'
+            | false, _, CC.EConst (z2, _) ->
+              if Z.is_zero z2 then to_bool e1'
+              else if CC.never_ub re1 then one ~loc else orig
+            | false, CC.EConst _, _ -> to_bool e2'
+            | _ -> orig
+            end
+          end
+        | Some (CC.EConst (z1, _)), None ->
+          let nz1 = not (Z.is_zero (CC.conv_ik md CC.IBool z1)) in
+          if is_land then (if nz1 then to_bool e2' else zero ~loc)
+          else (if nz1 then one ~loc else to_bool e2')
+        | None, Some (CC.EConst (z2, _)) ->
+          let nz2 = not (Z.is_zero (CC.conv_ik md CC.IBool z2)) in
+          if is_land then (if nz2 then to_bool e1' else orig)
+          else (if nz2 then orig else to_bool e1')
         | _ -> orig
         end
       | _ -> new_exp ~loc (BinOp(bop, e1', e2', tres))

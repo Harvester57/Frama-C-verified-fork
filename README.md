@@ -2,9 +2,9 @@
 
 # Frama-C Verified Fork (`verified-main`)
 
-A directly compilable fork of official [Frama-C](https://frama-c.com) (`35.0~~dev`, branched from clean upstream `master` @ `e9c3c961da`) integrating **48 Rocq-verified OCaml cores** (`14,582` proved statements, `0` `Admitted`, `0` custom axioms, bridged to CompCert `3.18`) from [Harvester57/Frama-C-verification](https://github.com/Harvester57/Frama-C-verification).
+A directly compilable fork of official [Frama-C](https://frama-c.com) (`35.0~~dev`, branched from clean upstream `master` @ `e9c3c961da`) integrating **48 Rocq-verified OCaml cores** (`14,601` proved statements, `0` `Admitted`, `0` custom axioms, bridged to CompCert `3.18`) from [Harvester57/Frama-C-verification](https://github.com/Harvester57/Frama-C-verification).
 
-It eliminates **432 confirmed live GitHub issues** across Frama-C's kernel, Eva, WP, CIL/ACSL, RTE, E-ACSL, and analysis plug-ins with zero unexpected regressions across `73` upstream test suites, ships **8 built-in verified Eva domains**, and bundles the **`fc-certc`** CIL-to-CompCert `3.18` `Clight` translation validator ([`./verified/fc_certc/`](./verified/fc_certc/fc_certc.py)).
+It eliminates **433 confirmed live GitHub issues** (plus `bug_stale_status_after_tuning_revert` and `2` `Cvalue_core` forward/backward probe defects, with `0` residual structural glue across `eva_ext_patch` and `non_eva_patch`) across Frama-C's kernel, Eva, WP, CIL/ACSL, RTE, E-ACSL, and analysis plug-ins with zero unexpected regressions across `73` upstream test suites, ships **8 built-in verified Eva domains**, and bundles the **`fc-certc`** CIL-to-CompCert `3.18` `Clight` translation validator ([`./verified/fc_certc/`](./verified/fc_certc/fc_certc.py)).
 
 ## Quick Start
 
@@ -37,7 +37,7 @@ frama-c program.c -eva -eva-domains cvalue,verified-sign,verified-equality,verif
 
 ## What Is Verified
 
-All formal proofs and Rocq-to-OCaml extractions live in [Harvester57/Frama-C-verification](https://github.com/Harvester57/Frama-C-verification). This fork imports the extracted OCaml cores read-only (checksummed in [`./verified/VERIFIED_MANIFEST.json`](./verified/VERIFIED_MANIFEST.json)) and wires them across **363 distinct upstream files**:
+All formal proofs and Rocq-to-OCaml extractions live in [Harvester57/Frama-C-verification](https://github.com/Harvester57/Frama-C-verification). This fork imports the extracted OCaml cores read-only (checksummed in [`./verified/VERIFIED_MANIFEST.json`](./verified/VERIFIED_MANIFEST.json)) and wires them across **364 distinct upstream files**:
 
 | Subsystem | Verified Scope | Cores |
 | :--- | :--- | ---: |
@@ -53,7 +53,7 @@ All formal proofs and Rocq-to-OCaml extractions live in [Harvester57/Frama-C-ver
 
 - **Manifest & hygiene audit** ([`./verified/scripts/audit_manifest.py`](./verified/scripts/audit_manifest.py)): Verifies SHA-256 checksums for all `136` tracked files and enforces zero `Obj.magic`, `assert false`, physical equality (`==`), or mutable references across all `102` extracted OCaml files.
 - **Automated assessment** ([`./verified/scripts/run_fork_assessment.py`](./verified/scripts/run_fork_assessment.py)): Checks all `8/8` built-in Eva domains, all live defect/control/stress suites (`0` crashes, `0` regressions), and `3,313` tests across `73` upstream `ptests` suites (`3,040` byte-identical, `221` soundness fixes, `52` precision diffs, `0` unexpected regressions; see [`./verified/tests/ptests_classification.json`](./verified/tests/ptests_classification.json)).
-- **Trusted Computing Base (TCB):** All `48` extracted OCaml cores (plus `CilClightBridge_core`) are proved in Rocq `9.2` (`0` `Admitted`, `0` custom axioms). The `363` patched upstream wiring sites, `8` thin Eva domain adapters, `3` Zarith/IEEE-754 shims, unpatched Frama-C code, and external SMT solvers remain unverified.
+- **Trusted Computing Base (TCB):** All `48` extracted OCaml cores (plus `CilClightBridge_core`) are proved in Rocq `9.2` (`0` `Admitted`, `0` custom axioms). The `364` patched upstream wiring sites, `8` thin Eva domain adapters, `3` Zarith/IEEE-754 shims, unpatched Frama-C code, and external SMT solvers remain unverified.
 
 ## Branching, Sync Workflow & CI
 

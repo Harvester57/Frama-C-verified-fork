@@ -59,6 +59,29 @@ class annotateFunFromDeclspec =
     with No_recovery -> None
   in
 
+  (* Fix #180: match only ACSL predicates (l_type = None) whose arity and
+     label count match the lightweight attribute application; skip 0-ary logic
+     constants such as Eva -eva-secure-flow's private/public and non-predicate
+     logic functions instead of crashing with Assert_failure. *)
+  let find_matching_predicate name args =
+    let matching =
+      List.filter_map
+        (fun i ->
+           if Option.is_none i.l_type
+              && List.length i.l_profile = List.length args + 1
+           then
+             match i.l_labels with
+             | [] -> Some (i, [])
+             | [_] -> Some (i, [ Logic_const.here_label ])
+             | _ -> None
+           else None)
+        (Logic_env.find_all_logic_functions name)
+    in
+    match matching with
+    | [pair] -> Some pair
+    | _ -> None
+  in
+
   (* Add precondition based on declspec on parameters *)
   let annotate_var params acc v =
     List.fold_left
@@ -69,43 +92,28 @@ class annotateFunFromDeclspec =
            if name = "valid" || name = "valid_range" then
              let t1 = term_of_var v in
              let t1 = Logic_utils.mk_logic_pointer_or_StartOf t1 in
-             let p = match name with
-               | "valid" ->
-                 assert (args = []);
-                 Logic_const.pvalid (Logic_const.here_label,t1)
-               | "valid_range" ->
-                 let args = match args with
-                   | [ b1; b2 ] -> (Logic_const.here_label,t1,b1,b2)
-                   | _ -> assert false
-                 in Logic_const.pvalid_range args
-               | _ -> assert false
+             let p_opt = match name, args with
+               | "valid", [] ->
+                 Some (Logic_const.pvalid (Logic_const.here_label,t1))
+               | "valid_range", [ b1; b2 ] ->
+                 Some (Logic_const.pvalid_range (Logic_const.here_label,t1,b1,b2))
+               | _ -> None
              in
-             let app =
-               Logic_const.new_predicate p
-             in
-             app :: acc
+             match p_opt with
+             | None -> acc
+             | Some p ->
+               let app = Logic_const.new_predicate p in
+               app :: acc
            else
-             try
-               let p =
-                 match Logic_env.find_all_logic_functions name with
-                 | [i] -> i
-                 | _ -> raise Not_found
-               in
-               assert (List.length p.l_profile = List.length(args) + 1);
-               assert (List.length p.l_labels <= 1);
-               let labels =
-                 match p.l_labels with
-                 | [] -> []
-                 | [_] -> [ Logic_const.here_label ]
-                 | _ -> assert false
-               in
+             match find_matching_predicate name args with
+             | None -> acc
+             | Some (p, labels) ->
                let args = term_of_var v :: args in
                let app =
                  Logic_const.new_predicate
                    (Logic_const.unnamed (Papp(p,labels,args)))
                in
                app :: acc
-             with Not_found -> acc
       ) acc (Ast_types.C.get_attributes v.vtype)
   in
 
@@ -129,39 +137,29 @@ class annotateFunFromDeclspec =
                  if name = "valid" || name = "valid_range" then
                    let t1 = Logic_const.tresult ~loc return_ty in
                    let t1 = Logic_utils.mk_logic_pointer_or_StartOf t1 in
-                   let p = match name with
-                     | "valid" ->
-                       assert (args = []);
-                       Logic_const.pvalid (Logic_const.here_label,t1)
-                     | "valid_range" ->
-                       let args = match args with
-                         | [ b1; b2 ] -> (Logic_const.here_label,t1,b1,b2)
-                         | _ -> assert false
-                       in
-                       Logic_const.pvalid_range args
-                     | _ -> assert false
+                   let p_opt = match name, args with
+                     | "valid", [] ->
+                       Some (Logic_const.pvalid (Logic_const.here_label,t1))
+                     | "valid_range", [ b1; b2 ] ->
+                       Some (Logic_const.pvalid_range (Logic_const.here_label,t1,b1,b2))
+                     | _ -> None
                    in
-                   let app =
-                     Logic_const.new_predicate p
-                   in
-                   (Normal, app) :: acc
+                   match p_opt with
+                   | None -> acc
+                   | Some p ->
+                     let app = Logic_const.new_predicate p in
+                     (Normal, app) :: acc
                  else
-                   try
-                     let p =
-                       match Logic_env.find_all_logic_functions name with
-                       | [i] -> i
-                       | _ -> assert false
-                     in
-                     assert (List.length p.l_profile = List.length args + 1);
-                     assert (List.length p.l_labels <= 1);
+                   match find_matching_predicate name args with
+                   | None -> acc
+                   | Some (p, labels) ->
                      let res = Logic_const.tresult ~loc return_ty in
                      let args = res :: args in
                      let app =
                        Logic_const.new_predicate
-                         (Logic_const.unnamed (Papp(p,[],args)))
+                         (Logic_const.unnamed (Papp(p,labels,args)))
                      in
-                     (Normal,app) :: acc
-                   with Not_found -> acc)
+                     (Normal,app) :: acc)
             behavior.b_post_cond
             (Ast_types.C.get_attributes return_ty)
         in

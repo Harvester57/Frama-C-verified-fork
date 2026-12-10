@@ -3305,7 +3305,7 @@ let pop_lex_state = function
 | [] -> STNormal :: []
 | _ :: l -> (match l with
              | [] -> STNormal :: []
-             | _ :: tl -> tl)
+             | h :: t -> h :: t)
 
 (** val is_expr_continuation : acsl_tok -> bool **)
 

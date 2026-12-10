@@ -287,6 +287,24 @@ val scanf_ensures_init_upstream_b : bool -> bool
 
 val scanf_ensures_init_b : Zarith_shim.z -> Zarith_shim.z -> bool -> bool
 
+type var_acsl_plan =
+| VPlanTrue
+| VPlanValidReadString
+| VPlanValidReadNStringConst of Zarith_shim.z
+| VPlanValidReadNStringDyn
+| VPlanPrecLtZero
+| VPlanPrecGeZero
+| VPlanResLe of Zarith_shim.z
+| VPlanInitialized
+| VPlanAnd of var_acsl_plan * var_acsl_plan
+| VPlanOr of var_acsl_plan * var_acsl_plan
+
+val printf_s_precond_plan : precision_spec -> var_acsl_plan
+
+val scanf_init_plan :
+  bool -> bool -> bool -> Zarith_shim.z -> var_acsl_plan
+  option * Zarith_shim.z
+
 val cHAR_NUL : Zarith_shim.z
 
 val cHAR_SUB : Zarith_shim.z
@@ -1907,6 +1925,8 @@ val api_var_printf_s_precond : c_str_buf -> Zarith_shim.z option -> bool
 val api_var_printf_s_precond_upstream :
   c_str_buf -> Zarith_shim.z option -> bool
 
+val api_var_printf_s_precond_plan : precision_spec -> var_acsl_plan
+
 val api_var_parse_precision_literal : Zarith_shim.z -> precision_spec ksa_res
 
 val api_var_parse_precision_literal_upstream :
@@ -1916,6 +1936,10 @@ val api_var_scanf_ensures_init :
   Zarith_shim.z -> Zarith_shim.z -> bool -> bool
 
 val api_var_scanf_ensures_init_upstream : bool -> bool
+
+val api_var_scanf_init_plan :
+  bool -> bool -> bool -> Zarith_shim.z -> var_acsl_plan
+  option * Zarith_shim.z
 
 val api_var_buffer_get : bstring -> int -> Zarith_shim.z * int
 

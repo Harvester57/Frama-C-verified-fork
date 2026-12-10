@@ -38,18 +38,6 @@
     at_header := hdr';
     out_tok
 
-  (* Pop exactly one frame (working around Rocq extraction precedence on
-     [_ :: (_ :: _ as tl)] in Parser_core_rocq.pop_lex_state which pops two
-     elements; see notes/parser_tcb.md). *)
-  let pop_one_state () =
-    match !lex_state with
-    | _ :: (_ :: _ as tl) ->
-      lex_state := tl;
-      at_header := false
-    | _ ->
-      lex_state := [PC.STNormal];
-      at_header := false
-
   let to_pc_tok = function
     | PLUS -> PC.ATokPlus
     | MINUS -> PC.ATokMinus
@@ -604,14 +592,14 @@ rule token = parse
   | "|="                    { at_header := false; PIPE_EQ }
   | "&="                    { at_header := false; AND_EQ }
   | "^="                    { at_header := false; CIRC_EQ }
-  | "("                     { ignore (step_pc_state PC.ATokLParen); LPAR }
-  | ")"                     { pop_one_state (); RPAR }
-  | "{"                     { ignore (step_pc_state PC.ATokLParen); at_header := true; LBRACE }
-  | "}"                     { pop_one_state (); if List.length !lex_state <= 1 then at_header := true; RBRACE }
-  | "["                     { ignore (step_pc_state PC.ATokLParen); LSQUARE }
-  | "]"                     { pop_one_state (); RSQUARE }
-  | "[|"                    { ignore (step_pc_state PC.ATokLParen); LSQUAREPIPE }
-  | "|]"                    { pop_one_state (); RSQUAREPIPE }
+  | "("                     { match step_pc_state PC.ATokLParen with PC.ATokLParen -> LPAR | _ -> LPAR }
+  | ")"                     { match step_pc_state PC.ATokRParen with PC.ATokRParen -> RPAR | _ -> RPAR }
+  | "{"                     { let tok = match step_pc_state PC.ATokLParen with PC.ATokLParen -> LBRACE | _ -> LBRACE in at_header := true; tok }
+  | "}"                     { let tok = match step_pc_state PC.ATokRParen with PC.ATokRParen -> RBRACE | _ -> RBRACE in if List.length !lex_state <= 1 then at_header := true; tok }
+  | "["                     { match step_pc_state PC.ATokLParen with PC.ATokLParen -> LSQUARE | _ -> LSQUARE }
+  | "]"                     { match step_pc_state PC.ATokRParen with PC.ATokRParen -> RSQUARE | _ -> RSQUARE }
+  | "[|"                    { match step_pc_state PC.ATokLParen with PC.ATokLParen -> LSQUAREPIPE | _ -> LSQUAREPIPE }
+  | "|]"                    { match step_pc_state PC.ATokRParen with PC.ATokRParen -> RSQUAREPIPE | _ -> RSQUAREPIPE }
   | "<<"                    { at_header := false; LTLT }
   | ">>"                    { at_header := false; GTGT }
   | utf8_char as s          {

@@ -653,7 +653,7 @@
   },
   "plugins/rte/tests/basic/float_to_int.0": {
     "category": "soundness_fix",
-    "reason": "Rte_core #194 fix (alarms.ml Float_to_int rounded-float predicate): float_to_int alarms now bound the rounded IEEE-754 float expression instead of exact real arithmetic."
+    "reason": "Rte_core #194 + glue_v10 api_f2i fix: alarms.ml Float_to_int bounds the rounded IEEE-754 float expression and Rte_core_rocq.api_f2i exact Flocq ZofB tags out-of-range constants (e.g. 1.5e255) as guaranteed RTE."
   },
   "plugins/rte/tests/basic/minus.0": {
     "category": "soundness_fix",
