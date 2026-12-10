@@ -80,7 +80,14 @@ _Bool __fc_atomic_compare_exchange_strong(void *object, void *expected,
                                           unsigned long long desired,
                                           size_t obj_size) {
   int r = memcmp(object, expected, obj_size);
-  if (r == 0) memcpy(object, &desired, obj_size);
+  if (r == 0) {
+    if (obj_size == sizeof(char)) *((volatile atomic_uchar *)object) = (unsigned char)desired;
+    else if (obj_size == sizeof(short)) *((volatile atomic_ushort *)object) = (unsigned short)desired;
+    else if (obj_size == sizeof(int)) *((volatile atomic_uint *)object) = (unsigned int)desired;
+    else if (obj_size == sizeof(long)) *((volatile atomic_ulong *)object) = (unsigned long)desired;
+    else if (obj_size == sizeof(long long)) *((volatile atomic_ullong *)object) = desired;
+    else memcpy(object, &desired, obj_size);
+  }
   else memcpy(expected, object, obj_size);
   return r == 0;
 }

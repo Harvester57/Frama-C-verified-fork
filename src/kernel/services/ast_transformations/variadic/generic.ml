@@ -9,6 +9,7 @@
 open Cil_types
 module Typ = Extends.Typ
 module Build = Cil_builder.Pure
+module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
 
 
 (* Types of variadic parameter and argument *)
@@ -65,8 +66,34 @@ let translate_va_builtin caller inst =
       | [{enode=Lval va_list}] -> va_list
       | _ -> Kernel.abort "Unexpected arguments to va_start"
     and varg =
-      try List.last (Cil.getFormalsDecl caller.svar)
-      with Invalid_argument _ ->
+      let formals = Cil.getFormalsDecl caller.svar in
+      let formals_arr = Array.of_list formals in
+      let rec encode_idx n =
+        if n <= 0 then Ksa.VTVoid else Ksa.VTPtr (encode_idx (n - 1))
+      in
+      let rec decode_idx = function
+        | Ksa.VTPtr inner -> 1 + decode_idx inner
+        | _ -> 0
+      in
+      let ksa_formals =
+        List.mapi (fun idx (v : varinfo) ->
+          {
+            Ksa.vf_id =
+              if String.equal v.vname vpar_name then Ksa.vPAR_ID
+              else Z.of_int (-1 - idx);
+            Ksa.vf_is_ghost = v.vghost;
+            Ksa.vf_ty = encode_idx idx;
+          })
+          formals
+      in
+      match Ksa.api_var_va_start_find_vpar ksa_formals with
+      | Ksa.KOk found ->
+        let idx = decode_idx found.Ksa.vf_ty in
+        if idx >= 0 && idx < Array.length formals_arr then
+          formals_arr.(idx)
+        else
+          Kernel.abort "Using va_start macro in a function which is not variadic."
+      | Ksa.KErr _ ->
         Kernel.abort "Using va_start macro in a function which is not variadic."
     in
     [ Set (va_list, Cil.evar ~loc varg, loc) ]

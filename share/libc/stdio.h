@@ -86,7 +86,7 @@ extern int rename(const char *old_name, const char *new_name);
     // missing: assigns errno one of 21 different possible values
   requires valid_olddirfd: olddirfd == AT_FDCWD ||
                            0 <= olddirfd < __FC_MAX_OPEN_FILES;
-  requires valid_newdirfd: olddirfd == AT_FDCWD ||
+  requires valid_newdirfd: newdirfd == AT_FDCWD ||
                            0 <= newdirfd < __FC_MAX_OPEN_FILES;
   requires valid_old_name: valid_read_string(old_name);
   requires valid_new_name: valid_read_string(new_name);
@@ -103,7 +103,7 @@ extern int renameat(int olddirfd, const char *old_name,
     // missing: specific flags validation
   requires valid_olddirfd: olddirfd == AT_FDCWD ||
                            0 <= olddirfd < __FC_MAX_OPEN_FILES;
-  requires valid_newdirfd: olddirfd == AT_FDCWD ||
+  requires valid_newdirfd: newdirfd == AT_FDCWD ||
                            0 <= newdirfd < __FC_MAX_OPEN_FILES;
   requires valid_old_name: valid_read_string(old_name);
   requires valid_new_name: valid_read_string(new_name);
@@ -372,7 +372,7 @@ extern int puts(const char *s);
   requires valid_stream: \valid(stream);
   assigns *stream \from indirect:c;
   assigns \result \from indirect:c, indirect:*stream;
-  ensures result_ok_or_error: \result == c || \result == EOF;
+  ensures result_ok_or_error: \result == (unsigned char)c || \result == EOF;
 */
 extern int ungetc(int c, FILE *stream);
 
@@ -400,11 +400,10 @@ extern size_t fwrite(const void * restrict ptr,
      FILE * restrict stream);
 
 /*@
-  //missing: assigns errno (EBADF, EOVERFLOW, ESPIPE);
   requires valid_stream: \valid(stream);
   requires valid_pos: \valid(pos);
-  assigns \result, *pos \from indirect:*stream;
-  ensures initialization:pos: \initialized(pos);
+  assigns \result, *pos, errno \from errno, indirect:*stream;
+  ensures initialization:pos: \result == 0 ==> \initialized(pos);
  */
 extern int fgetpos(FILE * restrict stream,
      fpos_t * restrict pos);
@@ -413,10 +412,12 @@ extern int fgetpos(FILE * restrict stream,
   requires valid_stream: \valid(stream);
   requires whence_enum: whence == SEEK_SET || whence == SEEK_CUR || whence == SEEK_END;
   assigns *stream \from *stream, indirect:offset, indirect:whence;
-  assigns \result, errno \from indirect:*stream, indirect:offset,
+  assigns \result, errno \from errno, indirect:*stream, indirect:offset,
                                     indirect:whence;
-  ensures errno_set: errno \in {EAGAIN, EBADF, EFBIG, EINTR, EINVAL, EIO,
-                                     ENOSPC, EOVERFLOW, EPIPE, ESPIPE, ENXIO};
+  ensures success_or_error:
+    (\result == 0 && errno == \old(errno)) ||
+    (\result == -1 && errno \in {EAGAIN, EBADF, EFBIG, EINTR, EINVAL, EIO,
+                                 ENOSPC, EOVERFLOW, EPIPE, ESPIPE, ENXIO});
 */
 extern int fseek(FILE *stream, long int offset, int whence);
 
@@ -424,10 +425,12 @@ extern int fseek(FILE *stream, long int offset, int whence);
   requires valid_stream: \valid(stream);
   requires whence_enum: whence == SEEK_SET || whence == SEEK_CUR || whence == SEEK_END;
   assigns *stream \from *stream, indirect:offset, indirect:whence;
-  assigns \result, errno \from indirect:*stream, indirect:offset,
+  assigns \result, errno \from errno, indirect:*stream, indirect:offset,
                                     indirect:whence;
-  ensures errno_set: errno \in {EAGAIN, EBADF, EFBIG, EINTR, EINVAL, EIO,
-                                     ENOSPC, EOVERFLOW, EPIPE, ESPIPE, ENXIO};
+  ensures success_or_error:
+    (\result == 0 && errno == \old(errno)) ||
+    (\result == -1 && errno \in {EAGAIN, EBADF, EFBIG, EINTR, EINVAL, EIO,
+                                 ENOSPC, EOVERFLOW, EPIPE, ESPIPE, ENXIO});
 */
 extern int fseeko(FILE *stream, off_t offset, int whence);
 
@@ -438,26 +441,28 @@ extern int fseeko(FILE *stream, off_t offset, int whence);
   assigns *stream \from *pos;
   assigns \result \from indirect:*stream, indirect:*pos;
   assigns errno \from errno, indirect:*stream, indirect:*pos;
-  ensures errno_set: errno \in {EAGAIN, EBADF, EFBIG, EINTR, EIO,
-                                     ENOSPC, EPIPE, ESPIPE, ENXIO};
+  ensures success_or_error:
+    (\result == 0 && errno == \old(errno)) ||
+    (\result == -1 && errno \in {EAGAIN, EBADF, EFBIG, EINTR, EIO,
+                                 ENOSPC, EPIPE, ESPIPE, ENXIO});
 */
 extern int fsetpos(FILE *stream, const fpos_t *pos);
 
-/*@ // missing: assigns errno: EBADF, EOVERFLOW, ESPIPE
+/*@
   requires valid_stream: \valid(stream);
-  assigns \result, errno \from indirect:*stream ;
+  assigns \result, errno \from errno, indirect:*stream ;
   ensures success_or_error:
-    \result == -1 || (\result >= 0 && errno == \old(errno));
-  ensures errno_set: errno \in {EBADF, EOVERFLOW, ESPIPE};
+    (\result == -1 && errno \in {EBADF, EOVERFLOW, ESPIPE}) ||
+    (\result >= 0 && errno == \old(errno));
 */
 extern long int ftell(FILE *stream);
 
-/*@ // missing: assigns errno: EBADF, EOVERFLOW, ESPIPE
+/*@
   requires valid_stream: \valid(stream);
-  assigns \result, errno \from indirect:*stream ;
+  assigns \result, errno \from errno, indirect:*stream ;
   ensures success_or_error:
-    \result == -1 || (\result >= 0 && errno == \old(errno));
-  ensures errno_set: errno \in {EBADF, EOVERFLOW, ESPIPE};
+    (\result == -1 && errno \in {EBADF, EOVERFLOW, ESPIPE}) ||
+    (\result >= 0 && errno == \old(errno));
 */
 extern off_t ftello(FILE *stream);
 
@@ -510,8 +515,8 @@ extern int ftrylockfile(FILE *stream);
 extern int ferror(FILE *stream);
 
 /*@
-  requires valid_string_s: valid_read_string(s);
-  assigns *__fc_stdout \from errno, s[0..strlen(s)];
+  requires valid_string_s: s == \null || valid_read_string(s);
+  assigns *__fc_stderr \from *__fc_stderr, errno, indirect:s, s[0..];
  */
 extern void perror(const char *s);
 
@@ -697,6 +702,18 @@ __FC_EXTERN char __fc_ctermid[L_ctermid];
 /*@
   assigns \result \from &__fc_ctermid, s;
   assigns __fc_ctermid[0..] \from __fc_ctermid[0..];
+  assigns s[0..] \from indirect:s;
+  behavior null_buf:
+    assumes s_null: s == \null;
+    assigns \result \from &__fc_ctermid;
+    assigns __fc_ctermid[0..] \from __fc_ctermid[0..];
+  behavior user_buf:
+    assumes s_non_null: s != \null;
+    requires valid_buf: \valid(s);
+    assigns \result \from s;
+    assigns s[0..] \from \nothing;
+  complete behaviors;
+  disjoint behaviors;
 */
 extern char *ctermid(char *s);
 #endif
@@ -707,7 +724,19 @@ __FC_EXTERN char __fc_cuserid[9];
 
 /*@
   assigns \result \from &__fc_cuserid, s;
-  assigns __fc_cuserid[0..] \from __fc_cuserid[0..];
+  assigns __fc_cuserid[0..8] \from __fc_cuserid[0..8];
+  assigns s[0..8] \from indirect:s;
+  behavior null_buf:
+    assumes s_null: s == \null;
+    assigns \result \from &__fc_cuserid;
+    assigns __fc_cuserid[0..8] \from __fc_cuserid[0..8];
+  behavior user_buf:
+    assumes s_non_null: s != \null;
+    requires valid_buf: \valid(s + (0 .. 8));
+    assigns \result \from s;
+    assigns s[0..8] \from \nothing;
+  complete behaviors;
+  disjoint behaviors;
 */
 extern char *cuserid(char *s);
 

@@ -108,15 +108,20 @@ extern void atomic_signal_fence(memory_order order);
   assigns \result \from indirect:obj, indirect:obj_size; // in reality, should be '\from typeof(obj)'
 */
 _Bool __fc_atomic_is_lock_free(void *obj, size_t obj_size);
-#define atomic_is_lock_free(obj) __fc_atomic_is_lock_free(obj, sizeof(obj))
+#define atomic_is_lock_free(obj) __fc_atomic_is_lock_free((obj), sizeof(*(obj)))
 
 /*@
   assigns *((char*)object+(0 .. obj_size-1)) \from desired;
 */
 void __fc_atomic_store_marker(void *object, unsigned long long desired,
                               size_t obj_size);
-#define atomic_store(obj, value)                                        \
-  do { __fc_atomic_store_marker(obj, value, sizeof(obj)); *obj = value; \
+#define atomic_store(obj, value)                                          \
+  do {                                                                    \
+    __typeof__(obj) __fc_obj = (obj);                                     \
+    __typeof__(*__fc_obj) __fc_val = (value);                             \
+    __fc_atomic_store_marker(__fc_obj, (unsigned long long)__fc_val,      \
+                             sizeof(*__fc_obj));                          \
+    *__fc_obj = __fc_val;                                                 \
   } while (0)
 
 /*@
@@ -124,16 +129,22 @@ void __fc_atomic_store_marker(void *object, unsigned long long desired,
 */
 void __fc_atomic_store_explicit_marker(void *object, unsigned long long desired,
                                        memory_order order, size_t obj_size);
-#define atomic_store_explicit(obj, value, order)                        \
-  do { __fc_atomic_store_explicit_marker(obj, value, order, sizeof(obj)); \
-    *obj = value; }                                                     \
-  while (0)
+#define atomic_store_explicit(obj, value, order)                          \
+  do {                                                                    \
+    __typeof__(obj) __fc_obj = (obj);                                     \
+    __typeof__(*__fc_obj) __fc_val = (value);                             \
+    __fc_atomic_store_explicit_marker(__fc_obj,                           \
+                                      (unsigned long long)__fc_val,       \
+                                      (order), sizeof(*__fc_obj));        \
+    *__fc_obj = __fc_val;                                                 \
+  } while (0)
 
 /*@
   assigns \result \from *((char*)object+(0 .. obj_size-1)), indirect:obj_size;
 */
 unsigned long long __fc_atomic_load(void *object, size_t obj_size);
-#define atomic_load(obj) __fc_atomic_load(obj, sizeof(*obj))
+#define atomic_load(obj)                                                  \
+  ((__typeof__(*(obj))) __fc_atomic_load((obj), sizeof(*(obj))))
 
 /*@
   assigns \result \from *((char*)object+(0 .. obj_size-1)), indirect:order,
@@ -141,8 +152,9 @@ unsigned long long __fc_atomic_load(void *object, size_t obj_size);
 */
 unsigned long long __fc_atomic_load_explicit(void *object, memory_order order,
                                              size_t obj_size);
-#define atomic_load_explicit(obj, order)                \
-  __fc_atomic_load_explicit(obj, order, sizeof(*obj))
+#define atomic_load_explicit(obj, order)                                  \
+  ((__typeof__(*(obj))) __fc_atomic_load_explicit((obj), (order),         \
+                                                  sizeof(*(obj))))
 
 /*@
   assigns \result, *((char*)object+(0 .. obj_size-1))
@@ -151,8 +163,9 @@ unsigned long long __fc_atomic_load_explicit(void *object, memory_order order,
 unsigned long long __fc_atomic_exchange(void *object,
                                         unsigned long long desired,
                                         size_t obj_size);
-#define atomic_exchange(obj, desired)                   \
-  __fc_atomic_exchange(obj, desired, sizeof(*obj))
+#define atomic_exchange(obj, desired)                                     \
+  ((__typeof__(*(obj))) __fc_atomic_exchange((obj), (desired),            \
+                                             sizeof(*(obj))))
 
 /*@
   assigns \result, *((char*)object+(0 .. obj_size-1))
@@ -163,8 +176,10 @@ unsigned long long __fc_atomic_exchange_explicit(void *object,
                                                  unsigned long long desired,
                                                  memory_order order,
                                                  size_t obj_size);
-#define atomic_exchange_explicit(obj, desired, order)                   \
-  __fc_atomic_exchange_explicit(obj, desired, order, sizeof(*obj))
+#define atomic_exchange_explicit(obj, desired, order)                     \
+  ((__typeof__(*(obj))) __fc_atomic_exchange_explicit((obj), (desired),   \
+                                                      (order),            \
+                                                      sizeof(*(obj))))
 
 /*@
   assigns *((char*)object+(0 .. obj_size-1)),
@@ -350,13 +365,13 @@ unsigned long long __fc_atomic_fetch_and_explicit(void *object,
 
 /*@
   assigns *object \from *object;
-  assigns \result \from indirect:object;
+  assigns \result \from *object;
 */
 extern _Bool atomic_flag_test_and_set(volatile atomic_flag *object);
 
 /*@
   assigns *object \from *object, indirect:order;
-  assigns \result \from indirect:object, indirect:order;
+  assigns \result \from *object, indirect:order;
 */
 extern _Bool atomic_flag_test_and_set_explicit(volatile atomic_flag *object,
                                                memory_order order);

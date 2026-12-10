@@ -43,11 +43,10 @@ let is_frama_c_base = function
   | _ -> false
 
 let keep_base b =
-  not (Base.is_any_formal_or_local b ||
-       is_frama_c_base b ||
+  not (is_frama_c_base b ||
        is_model_base b ||
-       (Mt_options.IgnoreNull.get () && Base.(equal b null))
-      )
+       (Mt_options.IgnoreNull.get () && Base.(equal b null)))
+  && Eva_ext_mthread.keep_shared_base b
 
 
 (* We are only interested in globals, and remove locals, formals, and special
@@ -74,7 +73,7 @@ let filter_inout_access =
       false
   in
   let filter_base base =
-    Base.is_global base && not (is_mthread_shared base)
+    Eva_ext_mthread.keep_shared_base base && not (is_mthread_shared base)
   in
   Inout_access.mk_filter ~filter_base
 
@@ -559,6 +558,16 @@ struct
     let rec aux acc = function
       | [] -> acc
       | th :: thq ->
+        (* Mthread_core (#97): include self-pair (th, th) for replicated threads. *)
+        let acc =
+          if Eva_ext_mthread.can_thread_interfere
+               ~src_tid:(Thread.id th.th_eva_thread)
+               ~dst_tid:(Thread.id th.th_eva_thread)
+          then
+            let m = concurrent_accesses_two_threads th th in
+            basic_merge_events m acc
+          else acc
+        in
         let rec aux' acc = function
           | [] -> acc
           | th' :: thq' ->
@@ -585,8 +594,20 @@ struct
          | false, false -> acc (* no access at all, [s] is empty *)
          | true, false -> (* not a race condition *) acc
          | false, true ->
-           (* write/write race *)
+           (* write/write race: delegate shared-base detection on real writer
+              threads to Mthread_core.api_compute_shared_bases (#99). *)
+           let writer_tids =
+             X.Set.fold
+               (fun (op, _, th) acc ->
+                  match op with
+                  | Write _ | WritePos _ ->
+                    let tid = Thread.id th in
+                    if List.mem tid acc then acc else tid :: acc
+                  | Read | ReadPos _ -> acc)
+               s []
+           in
            if Mt_options.WriteWriteRaces.get ()
+              || Eva_ext_mthread.is_shared_write_write ~zone:z ~writer_tids
            then (z, s) :: write_write_races, read_write_races
            else acc
          | true, true -> (* read/write race *)

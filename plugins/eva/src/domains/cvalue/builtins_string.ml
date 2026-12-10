@@ -63,18 +63,9 @@ let break ~offset ~from read =
    character at [offset]. The offset can be reduced to the first offset beyond
    the last offset in which the search may start. The maximal length is the
    length for the first offset or the period of [offset]. *)
+(* BuiltinsMem_core (#51): verified read_exact_char offset/length computation. *)
 let read_exact_char ~offset ~from =
-  let min = Z.max (the_max_int from) (pos_min_int offset) in
-  let offset = backward_comp_left Rle offset min in
-  let length = Ival.sub_int offset from in
-  if not (Ival.is_singleton_int offset)
-  then
-    let _, _, _, modu = Ival.min_max_r_mod offset in
-    let start_length = Z.sub (pos_min_int offset) (pos_min_int from) in
-    let max_length = Z.max start_length modu in
-    let length = backward_comp_left Rlt length max_length in
-    offset, length
-  else offset, length
+  Eva_ext_builtins_init.read_exact_char ~offset ~from
 
 (* Checks if some limits are reached after a read at [offset]. In this case,
    adds these limits as possible lengths in [t], and adds null to [t]. *)
@@ -294,15 +285,14 @@ let return_pointer ~zero basemap =
       basemap Addresses.Bits.bottom
   in
   let cvalue = Addresses.Bits.to_bytes loc_bits in
-  if zero || Base.Map.exists (fun _base t -> t.null) basemap
-  then Cvalue.V.add Base.null Ival.zero cvalue
-  else cvalue
+  (* BuiltinsMem_core (#52): join NULL via core instead of strong overwrite. *)
+  let has_null = Base.Map.exists (fun _base t -> t.null) basemap in
+  Eva_ext_builtins_init.return_pointer_join_null ~zero ~has_null cvalue
 
 (* Returns a completely imprecise result, when the builtin fails. *)
+(* BuiltinsMem_core (#53): verified return_top without Top crash. *)
 let return_top ~length str =
-  if length then Cvalue.V.top_int else
-    let null = Cvalue.V.(add Base.null Ival.zero bottom) in
-    Cvalue.V.fold_bases (fun b acc -> Cvalue.V.add b Ival.top acc) str null
+  Eva_ext_builtins_init.return_top ~length str
 
 (* The complete search. Returns the length if [length] is true, and a pointer
    to the found characters otherwise. Handles the case of a limit 0. *)

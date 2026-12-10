@@ -1,0 +1,3 @@
+(executable
+ (name hptmap_kernel_suite)
+ (libraries frama-c.kernel unix))

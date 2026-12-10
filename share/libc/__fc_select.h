@@ -26,10 +26,10 @@ __BEGIN_DECLS
   requires readfs: readfds == \null || \valid(readfds);
   requires writefds: writefds == \null || \valid(writefds);
   requires errorfds: errorfds == \null || \valid(errorfds);
-  requires timeout: timeout == \null || \valid(timeout);
-  requires sigmask: sigmask == \null || \valid(sigmask);
+  requires timeout: timeout == \null || \valid_read(timeout);
+  requires sigmask: sigmask == \null || \valid_read(sigmask);
   assigns __fc_fds_state \from __fc_fds_state;
-  assigns *readfds, *writefds, *errorfds, *sigmask, \result
+  assigns *readfds, *writefds, *errorfds, \result
     \from indirect:nfds,
           indirect:readfds, indirect:*readfds,
           indirect:writefds, indirect:*writefds,
@@ -46,9 +46,6 @@ __BEGIN_DECLS
   behavior error_notnull:
     assumes errorfds_is_not_null: errorfds != \null;
     ensures initialization:errorfds: \initialized(errorfds);
-  behavior timeout_notnull:
-    assumes timeout_is_not_null: timeout != \null;
-    ensures initialization:timeout: \initialized(timeout);
  */
 extern int pselect(int nfds, fd_set *readfds, fd_set *writefds,
                    fd_set *errorfds, const struct timespec *timeout,

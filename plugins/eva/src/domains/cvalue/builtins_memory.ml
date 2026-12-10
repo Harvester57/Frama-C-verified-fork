@@ -291,9 +291,13 @@ let frama_c_memset_imprecise state dst_expr dst v size =
     if Z.gt size_max size_min then
       let loc = char_location dst ~min_size:size_min size_max in
       warn_imprecise_write ~name:"memset" dst_expr loc v;
-      let state = Cvalue.Model.add_binding ~exact:false state loc v in
-      let written_zone = Locations.enumerate_valid_bits Write loc in
-      state, written_zone
+      let state' = Cvalue.Model.add_binding ~exact:false state loc v in
+      (* BuiltinsMem_core (#49): optional tail write beyond size_min must not
+         collapse the reachable base state to Bottom. *)
+      if Cvalue.Model.is_reachable state' then
+        let written_zone = Locations.enumerate_valid_bits Write loc in
+        state', written_zone
+      else state, Memory_zone.bottom
     else state, Memory_zone.bottom
   in
   let over_zone = Memory_zone.join min_zone extra_zone in
@@ -567,9 +571,11 @@ let frama_c_memset state actuals =
         let return = deps_nth_arg 0 in
         Assigns.{ memory; return }
       in
+      (* InitScoping_core (#67): track local addresses written by memset. *)
+      let c_clobbered = Eva_ext_builtins_init.memset_clobbered dst v in
       Builtins.Full
         { Builtins.c_values = [ Some dst_cvalue, state ];
-          c_clobbered = Base.SetLattice.bottom;
+          c_clobbered;
           c_assigns = Some (assigns, sure_output);
           cacheable = Cacheable; }
     end
@@ -581,23 +587,10 @@ let () = register_builtin ~replace:"memset" "Frama_C_memset" frama_c_memset
 (*                  is_base_aligned, offset, split, ungarbled                 *)
 (* -------------------------------------------------------------------------- *)
 
-let is_aligned_by base alignment =
-  Z.is_zero (Z.erem (Z.of_int (Base.alignof base)) alignment)
-
+(* BuiltinsMem_core (#50): verified alignment check guarding alignment <= 0. *)
 let frama_C_is_base_aligned _state = function
   | [_, x; _, y] ->
-    let result =
-      match Ival.project_small_set (Cvalue.V.project_ival y) with
-      | Some si ->
-        let aligned =
-          Addresses.Bytes.for_all
-            (fun b _o -> List.for_all (is_aligned_by b) si)
-            x
-        in
-        if aligned then Cvalue.V.singleton_one else Cvalue.V.zero_or_one
-      | None
-      | exception Cvalue.V.Not_based_on_null -> Cvalue.V.zero_or_one
-    in
+    let result = Eva_ext_builtins_init.is_base_aligned x y in
     Builtins.Result [result]
   | _ -> raise (Builtins.Invalid_nb_of_args 2)
 

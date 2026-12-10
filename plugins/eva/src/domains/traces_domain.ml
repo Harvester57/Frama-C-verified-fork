@@ -275,19 +275,23 @@ module Graph = struct
 
   let succs (n : Node.t) g = try find n g with Not_found -> []
 
-  let rec epsilon_path current stop g =
-    Node.equal current stop ||
-    begin
-      Node.compare current stop <= 0 &&
-      match find current g with
-      | exception Not_found -> false
-      | l ->
-        let exists = function
-          | { edge_dst; edge_trans = Msg _ } -> epsilon_path edge_dst stop g
-          | _ -> false
-        in
-        List.exists exists l
-    end
+  (* Traces_core (#81): cycle-safe epsilon path without forward-only Node.compare filter. *)
+  let epsilon_path current stop g =
+    if Node.equal current stop then true
+    else
+      let eps_edges =
+        fold
+          (fun src l acc ->
+             List.fold_left
+               (fun acc e ->
+                  match e.edge_trans with
+                  | Msg _ -> (Node.id src, Node.id e.edge_dst) :: acc
+                  | _ -> acc)
+               acc l)
+          g []
+      in
+      Eva_ext_traces.epsilon_path
+        ~current:(Node.id current) ~stop:(Node.id stop) ~eps_edges
 end
 
 let create_edge all_edges_ever_created current e =
@@ -354,8 +358,9 @@ module Loops = struct
     | (OpenLoop _ | UnrollLoop _), Base _ ->
       (* not in the same number of loops *)
       false
-    | Base (c1,_), Base (c2,g2) ->
-      Graph.epsilon_path c1 c2 g2
+    | Base (c1,g1), Base (c2,g2) ->
+      (* Traces_core (#72): require both graph inclusion and epsilon path. *)
+      Graph.is_included g1 g2 && Graph.epsilon_path c1 c2 g2
     | (OpenLoop(stmt1,_,_,_,_,_) | UnrollLoop(stmt1,_)),
       (OpenLoop(stmt2,_,_,_,_,_) | UnrollLoop(stmt2,_)) when not (Stmt.equal stmt1 stmt2) ->
       (* not same loop *)
@@ -373,8 +378,9 @@ module Loops = struct
       is_included l1 l2
     | OpenLoop(_,_,_,_,_,_), UnrollLoop(_,_) ->
       false
-    | UnrollLoop(_,l1), OpenLoop(_,_,_,_,_,l2) ->
-      is_included l1 l2
+    | UnrollLoop(_,l1), OpenLoop(_,s2,_,c2,g2,l2) ->
+      (* Traces_core (#74): UnrollLoop <= OpenLoop requires epsilon path s2 -> c2. *)
+      Graph.epsilon_path s2 c2 g2 && is_included l1 l2
 
   let rec diff l1 l2 = match l1, l2 with
     | Base _, (OpenLoop _ | UnrollLoop _) | (OpenLoop _ | UnrollLoop _), Base _ ->
@@ -503,9 +509,12 @@ let rec join_loops ~all_edges_ever_created l1 l2 =
     end
   | (OpenLoop(stmt,s,last,c,g,l1), UnrollLoop(_,l2))
   | (UnrollLoop(_,l2), OpenLoop(stmt,s,last,c,g,l1)) ->
+    (* Traces_core (#74): preserve unrolled entry by joining path s -> c into OpenLoop. *)
     begin match join_loops ~all_edges_ever_created l1 l2 with
       | `Top -> `Top
-      | `Value l -> `Value (OpenLoop(stmt,s,last,c,g,l))
+      | `Value l ->
+        let (c', g') = join_path ~all_edges_ever_created g s c in
+        `Value (OpenLoop(stmt,s,last,c',g',l))
     end
 
 module VarinfoList = Datatype.List (Varinfo)
@@ -645,6 +654,9 @@ module Traces = struct
 
   let copy_edges s old_current_node g state =
     let cache = Node.Hashtbl.create 10 in
+    (* Traces_core (#78): bind start node [s] in cache before DFS so empty-body
+       loop exit at old_current_node = s never raises Not_found. *)
+    Node.Hashtbl.add cache s (fst (get_current state));
     let rec aux old_current_node state =
       let current_node = (fst (get_current state)) in
       let succs = Graph.succs old_current_node g in
@@ -668,17 +680,22 @@ module Traces = struct
       List.fold_left fold state succs
     in
     let state = aux s state in
-    let c = Node.Hashtbl.find cache old_current_node in
-    replace_to c state
+    match Node.Hashtbl.find_opt cache old_current_node with
+    | Some c -> replace_to c state
+    | None -> state
 
   let is_included c1 c2 =
-    (* start is the same *)
-    let r =
-      c1.start = c2.start &&
-      Loops.is_included c1.current c2.current in
-    if not r && compare c1 c2 = 0 then
-      Printf.printf "bad is_included@.";
-    r
+    (* Traces_core (#73): Top absorbs every state in is_included. *)
+    if c2 == top || (match view c2 with `Top -> true | _ -> false) then true
+    else if c1 == top || (match view c1 with `Top -> true | _ -> false) then false
+    else
+      (* start is the same *)
+      let r =
+        c1.start = c2.start &&
+        Loops.is_included c1.current c2.current in
+      if not r && compare c1 c2 = 0 then
+        Printf.printf "bad is_included@.";
+      r
 
   let not_same_origin c1 c2 =
     c1.start != c2.start ||
@@ -690,9 +707,8 @@ module Traces = struct
     if c1 == top || c2 == top then
       top
     else if c1.call_declared_function <> c2.call_declared_function then
-      Self.fatal
-        "@[<hv>@[At the same time inside and outside a function call:@]@ %a@ %a@]"
-        pretty c1 pretty c2
+      (* Traces_core (#76, #77): mismatched call_declared_function joins to Top. *)
+      top
     else
       match view c1, view c2 with
       | `Top, _ -> c1
@@ -700,7 +716,19 @@ module Traces = struct
       | `Other c1, `Other c2 when is_included c1 c2 -> c2
       | `Other c1, `Other c2 when is_included c2 c1 -> c1
       | `Other c1, `Other c2 ->
-        if not_same_origin c1 c2 then assert false
+        if not_same_origin c1 c2 then
+          (* Traces_core (#75): merge distinct all_edges_ever_created refs when
+             starts match instead of assert false. *)
+          if Node.equal c1.start c2.start then begin
+            let merged_edges =
+              ref (Graph.join !(c1.all_edges_ever_created) !(c2.all_edges_ever_created))
+            in
+            match join_loops ~all_edges_ever_created:merged_edges c1.current c2.current with
+            | `Top -> top
+            | `Value current ->
+              { c1 with current; all_edges_ever_created = merged_edges }
+          end
+          else top
         else
           let all_edges_ever_created = c1.all_edges_ever_created in
           match join_loops ~all_edges_ever_created c1.current c2.current with
@@ -722,6 +750,25 @@ module Traces = struct
     let s,last = find_same_loop succs in
     let current = OpenLoop(stmt,s,last,s,Graph.empty,state.current) in
     { state with current }
+
+  let rec graph_loop_depth g =
+    Graph.fold
+      (fun _ edges acc ->
+         List.fold_left
+           (fun acc e ->
+              match e.edge_trans with
+              | Loop (_, _, g') ->
+                let d = 1 + graph_loop_depth (Graph.from_shape (fun _ v -> v) g') in
+                max acc d
+              | _ -> acc)
+           acc edges)
+      g 0
+
+  let rec loops_loop_depth = function
+    | Base (_, g) -> graph_loop_depth g
+    | OpenLoop (_, _, last, _, g, l) ->
+      max (1 + max (graph_loop_depth last) (graph_loop_depth g)) (1 + loops_loop_depth l)
+    | UnrollLoop (_, l) -> 1 + loops_loop_depth l
 
   let widen _ stmt' c1 c2 =
     if false then
@@ -754,17 +801,24 @@ module Traces = struct
         else
           Format.printf "@[<hv 2>@[widen %a@]@]@." Stmt.pretty_sid stmt'
       end;
-    if not (Parameters.TracesUnrollLoop.get ())
+    if c2 == top || (match view c2 with `Top -> true | _ -> false) then top
+    else if c2.call_declared_function then c2
+    else if Parameters.TracesUnifyLoop.get ()
+            && Eva_ext_traces.unify_loop_exceeds_bound ~depth:(loops_loop_depth c2.current)
+    then top
+    else if not (Parameters.TracesUnrollLoop.get ())
     then c2
     else begin
       match c2.current with
-      | Base _ -> assert false (* must be in a loop *)
+      | Base _ ->
+        (* Traces_core (#79): guard widen on Base instead of assert false. *)
+        top
       | OpenLoop(stmt,_,_,_,_,_) ->
-        assert (Stmt.equal stmt' stmt);
-        c2
+        if not (Stmt.equal stmt' stmt) then top
+        else c2
       | UnrollLoop(stmt,l) ->
-        assert (Stmt.equal stmt' stmt);
-        add_loop stmt' {c2 with current = l}
+        if not (Stmt.equal stmt' stmt) then top
+        else add_loop stmt' {c2 with current = l}
     end
 
   let narrow _c1 c2 = `Value c2
@@ -1137,21 +1191,54 @@ module D = struct
     let trans = Assume (Position.stmt pos |> Option.get, cil_exp, positive) in
     `Value (Traces.add_trans state trans)
 
-  let start_call ~pos call _recursion _valuation state =
+  let arg_temp_table : Cil_types.varinfo Varinfo.Hashtbl.t =
+    Varinfo.Hashtbl.create 16
+
+  let arg_temp_for formal =
+    Varinfo.Hashtbl.memo arg_temp_table formal (fun v ->
+      Cil.makeVarinfo false false ("__traces_arg_" ^ v.Cil_types.vname) v.Cil_types.vtype)
+
+  let start_call ~pos call recursion _valuation state =
     let kf = call.Eval.kf in
-    if Kernel_function.is_definition kf then
+    if state.call_declared_function then
+      `Value state
+    else if Kernel_function.is_definition kf then
       let msg = Format.asprintf "start_call: %s (%b)" (Kernel_function.get_name call.Eval.kf)
           (Kernel_function.is_definition call.Eval.kf) in
       let state = Traces.add_trans state (Msg msg) in
       let formals = List.map (fun arg -> arg.Eval.formal) call.Eval.arguments in
-      let state = Traces.add_trans state (EnterScope (kf, formals)) in
-      let state = List.fold_left (fun state arg ->
-          Traces.add_trans state
-            (Assign (Position.Local.kinstr pos, Cil.var arg.Eval.formal,
-                     arg.Eval.formal.Cil_types.vtype,
-                     Eva_ast.to_cil_exp arg.Eval.concrete)))
-          state call.Eval.arguments in
-      `Value state
+      if Option.is_some recursion then
+        (* Traces_core (#77): evaluate actuals into memoized temps BEFORE EnterScope
+           of callee formals so recursive calls never shadow caller formals and
+           fixpoint iterations converge on stable varinfo IDs. *)
+        let pairs =
+          List.map (fun arg -> arg_temp_for arg.Eval.formal, arg) call.Eval.arguments
+        in
+        let tmps = List.map fst pairs in
+        let state = Traces.add_trans state (EnterScope (kf, tmps)) in
+        let state = List.fold_left (fun state (tmp, arg) ->
+            Traces.add_trans state
+              (Assign (Position.Local.kinstr pos, Cil.var tmp,
+                       tmp.Cil_types.vtype,
+                       Eva_ast.to_cil_exp arg.Eval.concrete)))
+            state pairs in
+        let state = Traces.add_trans state (EnterScope (kf, formals)) in
+        let state = List.fold_left (fun state (tmp, arg) ->
+            Traces.add_trans state
+              (Assign (Position.Local.kinstr pos, Cil.var arg.Eval.formal,
+                       arg.Eval.formal.Cil_types.vtype,
+                       Cil.evar tmp)))
+            state pairs in
+        `Value state
+      else
+        let state = Traces.add_trans state (EnterScope (kf, formals)) in
+        let state = List.fold_left (fun state arg ->
+            Traces.add_trans state
+              (Assign (Position.Local.kinstr pos, Cil.var arg.Eval.formal,
+                       arg.Eval.formal.Cil_types.vtype,
+                       Eva_ast.to_cil_exp arg.Eval.concrete)))
+            state call.Eval.arguments in
+        `Value state
     else
       (* enter the scope of the dumb result variable *)
       let var = call.Eval.return in
@@ -1167,9 +1254,9 @@ module D = struct
           (CallDeclared (call.Eval.kf, exps, Option.map Cil.var var))
       in `Value {state with call_declared_function = true}
 
-  let finalize_call ~pos:_ call _recursion ~pre:_ ~post =
+  let finalize_call ~pos:_ call _recursion ~pre ~post =
     if post.call_declared_function
-    then `Value {post with call_declared_function = false}
+    then `Value {post with call_declared_function = pre.call_declared_function}
     else
       let msg = Format.asprintf "finalize_call: %s" (Kernel_function.get_name call.Eval.kf) in
       let state = Traces.add_trans post (Msg msg) in
@@ -1207,51 +1294,84 @@ module D = struct
   let extract_expr ~oracle:_ _context _state _expr = top_query
   let extract_lval ~oracle:_ _context _state _lv _locs = top_query
 
-  let enter_loop stmt state =
-    let state = Traces.add_trans state (Msg "enter_loop") in
-    let state = if not (Parameters.TracesUnrollLoop.get ())
-      then Traces.add_loop stmt state
-      else { state with current = UnrollLoop(stmt,state.current) } in
-    state
+  let rec has_open_loop_stmt stmt = function
+    | Base _ -> false
+    | OpenLoop (s, _, _, _, _, l) | UnrollLoop (s, l) ->
+      Stmt.equal stmt s || has_open_loop_stmt stmt l
 
-  let incr_loop_counter _ state =
-    match state.current with
-    | Base _ -> assert false
-    | UnrollLoop(_,_) -> state
-    | OpenLoop(stmt,s,last,_,g,l) ->
-      let last = Graph.join last g in
-      let last = if Parameters.TracesUnifyLoop.get () then
-          let s',old_last = Stmt.Hashtbl.find state.all_loop_start stmt in
-          let last = Graph.join last old_last in
-          assert (Node.equal s s');
-          Stmt.Hashtbl.add state.all_loop_start stmt (s,last);
-          last
-        else last
-      in
-      let current = OpenLoop(stmt,s,last,s,Graph.empty,l) in
-      let state = { state with current } in
-      (* Traces.add_trans state (Msg("incr_loop_counter")) *)
+  let enter_loop stmt state =
+    if state == Traces.top || (match Traces.view state with `Top -> true | _ -> false) then
+      Traces.top
+    else if state.call_declared_function then state
+    else if Parameters.TracesUnifyLoop.get ()
+            && Eva_ext_traces.unify_loop_exceeds_bound
+                 ~depth:(if has_open_loop_stmt stmt state.current then 5
+                         else Traces.loops_loop_depth state.current)
+    then Traces.top
+    else
+      let state = Traces.add_trans state (Msg "enter_loop") in
+      let state = if not (Parameters.TracesUnrollLoop.get ())
+        then Traces.add_loop stmt state
+        else { state with current = UnrollLoop(stmt,state.current) } in
       state
 
+  let incr_loop_counter _ state =
+    if state == Traces.top || (match Traces.view state with `Top -> true | _ -> false) then
+      Traces.top
+    else if state.call_declared_function then state
+    else if Parameters.TracesUnifyLoop.get ()
+            && Eva_ext_traces.unify_loop_exceeds_bound ~depth:(Traces.loops_loop_depth state.current)
+    then Traces.top
+    else
+      match state.current with
+      | Base _ ->
+        (* Traces_core (#79): guard Base instead of assert false. *)
+        Traces.top
+      | UnrollLoop(_,_) -> state
+      | OpenLoop(stmt,s,last,_,g,l) ->
+        let last = Graph.join last g in
+        let last = if Parameters.TracesUnifyLoop.get () then
+            match Stmt.Hashtbl.find_opt state.all_loop_start stmt with
+            | Some (s', old_last) when Node.equal s s' ->
+              let last = Graph.join last old_last in
+              Stmt.Hashtbl.replace state.all_loop_start stmt (s,last);
+              last
+            | _ -> last
+          else last
+        in
+        let current = OpenLoop(stmt,s,last,s,Graph.empty,l) in
+        let state = { state with current } in
+        state
+
   let leave_loop stmt' state =
-    match state.current with
-    | Base _ -> assert false (* absurd: we are in at least a loop *)
-    | UnrollLoop(_,l) -> { state with current = l }
-    | OpenLoop(stmt,s,last,old_current_node,g,current) ->
-      assert (Stmt.equal stmt stmt');
-      let state = { state with current } in
-      let last = if Parameters.TracesUnifyLoop.get () then
-          let s',old_last = Stmt.Hashtbl.find state.all_loop_start stmt in
-          let last = Graph.join last old_last in
-          assert (Node.equal s s');
-          Stmt.Hashtbl.add state.all_loop_start stmt (s,last);
-          last
-        else last
-      in
-      let state = if Graph.is_empty last then state
-        else Traces.add_trans state (Loop(stmt,s,last)) in
-      let state = Traces.copy_edges s old_current_node g state in
-      Traces.add_trans state (Msg "leave_loop")
+    if state == Traces.top || (match Traces.view state with `Top -> true | _ -> false) then
+      Traces.top
+    else if state.call_declared_function then state
+    else
+      match state.current with
+      | Base _ ->
+        (* Traces_core (#79): guard Base instead of assert false. *)
+        Traces.top
+      | UnrollLoop(stmt,l) ->
+        if not (Stmt.equal stmt stmt') then Traces.top
+        else { state with current = l }
+      | OpenLoop(stmt,s,last,old_current_node,g,current) ->
+        if not (Stmt.equal stmt stmt') then Traces.top
+        else
+          let state = { state with current } in
+          let last = if Parameters.TracesUnifyLoop.get () then
+              match Stmt.Hashtbl.find_opt state.all_loop_start stmt with
+              | Some (s', old_last) when Node.equal s s' ->
+                let last = Graph.join last old_last in
+                Stmt.Hashtbl.replace state.all_loop_start stmt (s,last);
+                last
+              | _ -> last
+            else last
+          in
+          let state = if Graph.is_empty last then state
+            else Traces.add_trans state (Loop(stmt,s,last)) in
+          let state = Traces.copy_edges s old_current_node g state in
+          Traces.add_trans state (Msg "leave_loop")
 
 
   let enter_scope kind vars state =
@@ -1285,18 +1405,34 @@ module D = struct
     let header fmt = Format.fprintf fmt "Trace domains:" in
     let body = Bottom.pretty Traces.pretty in
     Self.printf ~mkey:log_category ~header " @[%a@]" body state;
-    if Parameters.TracesProject.get () ||
-       not (Parameters.TracesDot.is_default ()) then
+    let want =
+      Parameters.TracesProject.get () ||
+      not (Parameters.TracesDot.is_default ())
+    in
+    let is_bottom, is_top, has_open_loop =
       match state with
-      | `Bottom ->
-        Self.failure "The trace is Bottom can't generate code"
-      | `Value state when state ==Traces.top ->
-        Self.failure "The trace is TOP can't generate code"
+      | `Bottom -> true, false, false
+      | `Value st ->
+        let top = st == Traces.top || (match Traces.view st with `Top -> true | _ -> false) in
+        let open_loop = match st.current with Base _ -> false | _ -> true in
+        false, top, open_loop
+    in
+    if Eva_ext_traces.post_analysis_should_emit ~want ~is_bottom ~is_top ~has_open_loop then
+      match state with
       | `Value state ->
         if not (Parameters.TracesDot.is_default ())
         then output_dot (Parameters.TracesDot.get ()) state;
         if Parameters.TracesProject.get ()
         then project_of_cfg return_exp state
+      | `Bottom -> ()
+    else if want then begin
+      if is_bottom then
+        Self.warning "The trace is Bottom; skipping code/dot generation"
+      else if is_top then
+        Self.warning "The trace is TOP; skipping code/dot generation"
+      else
+        Self.warning "The trace has open loops; skipping code/dot generation"
+    end
 end
 
 let registered =

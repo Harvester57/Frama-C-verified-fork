@@ -836,13 +836,46 @@ let update_cfg_contexts analysis th =
   let compute_context = compute_node_context th.th_eva_thread mutexes iter in
   CfgNode.iter ~f_before:
     (fun node ->
+       let state_before = node.cfgn_value_state.state_before in
        let state_after = node.cfgn_value_state.state_after in
-       if Cvalue.Model.is_reachable state_after then
+       (* Mthread_core (#102): compute locked mutexes from state_before via
+          Mthread_core.api_cfg_locks_pre so unprotected reads in call arguments
+          before callee lock are not hidden. *)
+       if Cvalue.Model.is_reachable state_before then
+         let ctx_before = compute_context state_before in
+         if Cvalue.Model.is_reachable state_after then
+           let ctx_after = compute_context state_after in
+           let collect_present mp =
+             Mutex.Set.fold
+               (fun m acc ->
+                  match MutexPresence.find mp m with
+                  | Present -> Mutex.id m :: acc
+                  | MaybePresent | NotPresent -> acc)
+               mutexes []
+           in
+           let kept_ids =
+             Eva_ext_mthread.cfg_context_pre_locks
+               ~pre_ids:(collect_present ctx_before.locked_mutexes)
+               ~post_ids:(collect_present ctx_after.locked_mutexes)
+           in
+           let locked_mutexes =
+             Mutex.Set.fold
+               (fun m acc ->
+                  let p =
+                    if List.mem (Mutex.id m) kept_ids then Present
+                    else
+                      match MutexPresence.find ctx_before.locked_mutexes m with
+                      | Present -> NotPresent
+                      | p -> p
+                  in
+                  MutexPresence.add m p acc)
+               mutexes MutexPresence.empty
+           in
+           node.cfgn_context <-
+             { started_threads = ctx_after.started_threads;
+               locked_mutexes }
+         else
+           node.cfgn_context <- ctx_before
+       else if Cvalue.Model.is_reachable state_after then
          node.cfgn_context <- compute_context state_after
-       else
-         (* Useful to deal with memory accesses that fail and cause the
-            value analysis to crash, but that occur on shared zones *)
-         let state_before = node.cfgn_value_state.state_before in
-         if Cvalue.Model.is_reachable state_before then
-           node.cfgn_context <- compute_context state_before
     ) th.th_cfg

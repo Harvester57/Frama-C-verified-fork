@@ -270,12 +270,57 @@ struct
       g
 
   let compute g initial_roots =
+    let module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq in
     entry_point_ref := None;
     Vertices.clear ();
     let module Go = Graph.Topological.Make(G) in
     let callg = Service_graph.create () in
-    Go.iter (make_vertex g callg initial_roots) g;
-    Go.iter (update_vertex g) g;
+    let order_nodes = ref [] in
+    Go.iter
+      (fun node ->
+         make_vertex g callg initial_roots node;
+         order_nodes := node :: !order_nodes)
+      g;
+    let order_nodes = List.rev !order_nodes in
+    let id_to_vertex = Hashtbl.create 17 in
+    let init_tbl = Hashtbl.create 17 in
+    List.iter
+      (fun node ->
+         let v, _s = Vertices.find node in
+         let nid = G.V.id node in
+         Hashtbl.replace id_to_vertex nid v;
+         Hashtbl.replace init_tbl nid
+           { Ksa.sg_is_root = v.is_root;
+             Ksa.sg_root = Z.of_int (G.V.id v.root.node) })
+      order_nodes;
+    let edges = ref [] in
+    G.iter_vertex
+      (fun u ->
+         G.iter_succ
+           (fun v ->
+              edges := (Z.of_int (G.V.id u), Z.of_int (G.V.id v)) :: !edges)
+           g u)
+      g;
+    let order_ids = List.map (fun n -> Z.of_int (G.V.id n)) order_nodes in
+    let init_fn z =
+      let nid = Z.to_int z in
+      match Hashtbl.find_opt init_tbl nid with
+      | Some st -> st
+      | None -> { Ksa.sg_is_root = false; Ksa.sg_root = z }
+    in
+    let final_st =
+      Ksa.service_graph_compute_verified !edges order_ids init_fn
+    in
+    List.iter
+      (fun node ->
+         let v, _ = Vertices.find node in
+         let st = final_st (Z.of_int (G.V.id node)) in
+         let root_v = Hashtbl.find id_to_vertex (Z.to_int st.Ksa.sg_root) in
+         v.is_root <- st.Ksa.sg_is_root;
+         v.root <- root_v;
+         Vertices.replace node (v, In_service root_v))
+      order_nodes;
+    ignore update_vertex;
     add_edges g callg;
     check_invariant callg;
     callg

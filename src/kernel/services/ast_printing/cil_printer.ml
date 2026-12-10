@@ -12,6 +12,64 @@ open Cil_types
 open Cil_datatype
 open Printer_api
 open Format
+module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
+
+let ksa_string_to_bstring (s : string) : Z.t list =
+  let n = String.length s in
+  let rec go i acc =
+    if i < 0 then acc
+    else go (i - 1) (Z.of_int (Char.code (String.unsafe_get s i)) :: acc)
+  in
+  go (n - 1) []
+
+let ksa_bstring_to_string (bs : Z.t list) : string =
+  let buf = Buffer.create (List.length bs) in
+  List.iter (fun z -> Buffer.add_char buf (Char.chr (Z.to_int z land 0xff))) bs;
+  Buffer.contents buf
+
+let ksa_encode_c_string (s : string) : string =
+  ksa_bstring_to_string (Ksa.api_encode_c_string (ksa_string_to_bstring s))
+
+let ksa_unescape_acsl_label (s : string) : string =
+  let n = String.length s in
+  let buf = Buffer.create n in
+  let rec go i =
+    if i >= n then Buffer.contents buf
+    else if s.[i] = '\\' && i + 1 < n then begin
+      match s.[i + 1] with
+      | '\'' | '"' | '\\' as c ->
+        Buffer.add_char buf c;
+        go (i + 2)
+      | _ ->
+        Buffer.add_char buf '\\';
+        go (i + 1)
+    end else begin
+      Buffer.add_char buf s.[i];
+      go (i + 1)
+    end
+  in
+  go 0
+
+let ksa_ltype_of_numeric = function
+  | Lreal -> Some Ksa.LTReal
+  | Linteger -> Some Ksa.LTInt
+  | Ctype t ->
+    (match Ast_types.C.unroll_node t with
+     | TInt _ | TEnum _ -> Some Ksa.LTInt
+     | TFloat _ -> Some Ksa.LTReal
+     | _ -> None)
+  | _ -> None
+
+let ksa_should_print_coerce ty t =
+  let dbg = Kernel.is_debug_key_enabled Kernel.dkey_print_logic_coercions in
+  if dbg || not (Cil.no_op_coerce ty t) then true
+  else
+    match ksa_ltype_of_numeric ty, ksa_ltype_of_numeric t.term_type with
+    | Some tgt, Some src ->
+      (match Ksa.api_print_lterm dbg (Ksa.LTCoerce (tgt, Ksa.LTVar (Z.zero, src))) with
+       | Ksa.LTTCast _ :: _ -> true
+       | _ -> false)
+    | _ -> false
 
 let string_of_assert = function
   | Assert -> "assert"
@@ -98,10 +156,6 @@ let () =
 let filter_printing_attributes l =
   if Kernel.(is_debug_key_enabled dkey_print_attrs) then l
   else List.filter (fun (name, _) -> Ast_attributes.should_print name) l
-
-let needs_quote =
-  let regex = Str.regexp "^[A-Za-z0-9_]+$" in
-  fun s -> not (Str.string_match regex s 0)
 
 let print_as_source source =
   Kernel.Debug.get () = 0
@@ -350,7 +404,9 @@ module Precedence = struct
     | Tblock_length _ | Tbase_addr _ | Toffset _ | Tat (_, _)
     | Tunion _ | Tinter _
     | TUpdate _ | Ttypeof _ | Ttype _ -> applicationLevel
-    | TCast (true,_,e) -> (getParenthLevelLogic e.term_node) + 1
+    | TCast (true, ty, e) ->
+      if ksa_should_print_coerce ty e then unaryLevel
+      else getParenthLevelLogic e.term_node
     | TLval(TVar _, TNoOffset) -> 0        (* Plain variables *)
     (* Trange always requires parenthesis, except inside indexes. These cases
        are handled in [term_node] and [term_offset] functions. *)
@@ -1157,7 +1213,8 @@ class cil_printer () = object (self)
         fprintf fmt "@[<hv 2>__asm__%s%a (@,@[%a@]"
           goto
           self#attributes attrs
-          (Pretty_utils.pp_list ~sep:"@\n" (fun fmt x -> fprintf fmt "%S" x))
+          (Pretty_utils.pp_list ~sep:"@\n"
+             (fun fmt x -> fprintf fmt "\"%s\"" (ksa_encode_c_string x)))
           tmpls;
         (match ext_asm with
          | None -> ()
@@ -1173,28 +1230,28 @@ class cil_printer () = object (self)
            Format.fprintf fmt "@;@[: %a@]"
              (Pretty_utils.pp_list ~sep:",@ "
                 (fun fmt (idopt, c, lv) ->
-                   fprintf fmt "%s%S (%a)"
+                   fprintf fmt "%s\"%s\" (%a)"
                      (match idopt with
                       | None -> ""
                       | Some id -> "[" ^ id ^ "] ")
-                     c
+                     (ksa_encode_c_string c)
                      self#lval lv))
              asm_outputs;
            if not lab_clob_in_nil then
              Format.fprintf fmt "@;@[: %a@]"
                (Pretty_utils.pp_list ~sep:",@ "
                   (fun fmt (idopt, c, e) ->
-                     fprintf fmt "%s%S (%a)"
+                     fprintf fmt "%s\"%s\" (%a)"
                        (match idopt with
                         | None -> ""
                         | Some id -> "[" ^ id ^ "] ")
-                       c
+                       (ksa_encode_c_string c)
                        self#exp e))
                asm_inputs;
            if not lab_clob_nil then
              Format.fprintf fmt "@;@[: %a@]"
                (Pretty_utils.pp_list ~sep:",@ "
-                  (fun fmt c -> fprintf fmt "%S" c))
+                  (fun fmt c -> fprintf fmt "\"%s\"" (ksa_encode_c_string c)))
                asm_clobbers;
            (* No need to output a final colon if there's no label. *)
            if not lab_nil then
@@ -1353,15 +1410,53 @@ class cil_printer () = object (self)
     | [ { skind = Block blk } ] -> self#block_is_function blk
     | _ -> false
 
-  method private block_has_dangling_else blk = match blk.bstmts with
-    | [ { skind = If(_, _, e, _) }] when Cil.is_ghost_else e -> true
-    | [ { skind = If(_, { bstmts=[]; battrs=[] }, _, _)
-                | If(_, {bstmts=[{skind=Goto _; labels=[]}]; battrs=[]}, _, _)
-                | If(_, _, { bstmts=[]; battrs=[] }, _)
-                | If(_, _, {bstmts=[{skind=Goto _; labels=[]}]; battrs=[]}, _) } ]
-      -> true
-    | [ { skind = Block blk | If(_, _, blk, _) } ] ->
-      self#block_has_dangling_else blk
+  method private block_has_dangling_else blk =
+    let rec skip_empty = function
+      | [] -> []
+      | { skind = Instr (Skip _) } as h :: rest when self#may_be_skipped h ->
+        skip_empty rest
+      | xs -> xs
+    in
+    let rec c_block_of blk =
+      if blk.battrs <> [] || blk.blocals <> [] then
+        Ksa.CBCons (Ksa.CSAssign Z.zero, Ksa.CBCons (Ksa.CSAssign Z.one, Ksa.CBNil))
+      else
+        match blk.bstmts with
+        | [] -> Ksa.CBNil
+        | [ s ] -> Ksa.CBCons (c_stmt_of s, Ksa.CBNil)
+        | _ -> Ksa.CBCons (Ksa.CSAssign Z.zero, Ksa.CBCons (Ksa.CSAssign Z.one, Ksa.CBNil))
+    and c_stmt_of s =
+      match s.skind with
+      | If (_, t, e, _) when Cil.is_ghost_else e ->
+        Ksa.CSIfGhostElse (Z.zero, c_block_of t, c_block_of e)
+      | If (_, t, e, _) ->
+        Ksa.CSIf (Z.zero, c_block_of t, c_block_of e)
+      | Block b -> Ksa.CSBlock (c_block_of b)
+      | Loop (_, b, _, _, _) ->
+        let body_blk =
+          match skip_empty b.bstmts with
+          | { skind = If (_, tb, fb, _) } as to_skip :: rest
+            when not state.print_cil_as_is && self#may_be_skipped to_skip ->
+            (match skip_empty tb.bstmts, skip_empty fb.bstmts with
+             | [], [ { skind = Break _ | Goto _ } as sb ]
+             | [ { skind = Break _ | Goto _ } as sb ], []
+               when self#may_be_skipped sb ->
+               (match skip_empty rest with
+                | [ { skind = Block b' } as sb' ] when self#may_be_skipped sb' -> b'
+                | _ -> { b with bstmts = rest })
+             | _ -> b)
+          | _ -> b
+        in
+        Ksa.CSLoop (true, Z.zero, c_block_of body_blk)
+      | Goto _ when s.labels = [] && self#may_be_skipped s -> Ksa.CSGoto Z.zero
+      | Break _ -> Ksa.CSBreak
+      | _ -> Ksa.CSAssign Z.zero
+    in
+    let test_if =
+      Ksa.CSIf (Z.zero, c_block_of blk, Ksa.CBCons (Ksa.CSAssign Z.one, Ksa.CBNil))
+    in
+    match Ksa.api_print_c_stmt test_if with
+    | Ksa.CTIf _ :: Ksa.CTLBrace :: _ -> true
     | _ -> false
 
   method private vdecl_complete fmt v =
@@ -1467,8 +1562,9 @@ class cil_printer () = object (self)
       let inline_block = self#inline_block ctxt as_block in
       let print_stmt pstmt fmt (stmt, modifies, writes, reads,_) =
         pstmt fmt stmt;
-        if verbose ||
-           Kernel.is_debug_key_enabled Kernel.dkey_print_unspecified
+        if (verbose ||
+            Kernel.is_debug_key_enabled Kernel.dkey_print_unspecified)
+           && not is_ghost
         then
           Format.fprintf fmt "@ /*effects: @[(%a) %a@ <-@ %a@]*/"
             (Pretty_utils.pp_list ~sep:",@ " self#lval) modifies
@@ -1484,10 +1580,13 @@ class cil_printer () = object (self)
           pp_print_space fmt ();
           iterblock fmt tail
       in
+      let open_seq =
+        ksa_bstring_to_string (Ksa.api_unspec_seq_open require_braces is_ghost true)
+      in
       fprintf fmt "%t%a%t"
         (fun fmt ->
            if require_braces then
-             fprintf fmt "@[<v 0>@[<v 2>{ /* sequence */@;"
+             fprintf fmt "@[<v 0>@[<v 2>%s@;" open_seq
            else if inline_block then fprintf fmt "@[<hv 0>"
            else fprintf fmt "@[<v 0>")
         iterblock seq
@@ -1544,8 +1643,29 @@ class cil_printer () = object (self)
         self#exp be
         (self#unboxed_block Other) t
 
-    | If(be,t,{bstmts=[{skind=Goto(gref,_);labels=[]}]; battrs=[]},l)
-      when !gref == next && not state.print_cil_as_is ->
+    | If(be,t,{bstmts=[{skind=Goto(gref,_);labels=[]} as gs]; battrs=[]},l)
+      when !gref == next &&
+           (let empty_m : Ksa.stmt_meta =
+              { Ksa.sm_labels = []; sm_attrs = []; sm_has_code_annot = false;
+                sm_has_contract = false; sm_is_ghost = false }
+            in
+            let gm : Ksa.stmt_meta =
+              { Ksa.sm_labels = List.map (fun _ -> Z.zero) gs.labels;
+                sm_attrs = List.map (fun _ -> Z.zero) gs.sattr;
+                sm_has_code_annot = not (self#may_be_skipped gs);
+                sm_has_contract = false;
+                sm_is_ghost = gs.ghost }
+            in
+            let as_if =
+              Ksa.ASIf
+                (empty_m, Z.zero,
+                 Ksa.ABCons (Ksa.ASAssign (empty_m, Z.zero), Ksa.ABNil),
+                 Ksa.ABCons (Ksa.ASGoto (gm, Z.of_int !gref.sid), Ksa.ABNil),
+                 false)
+            in
+            match Ksa.api_elide_if_goto (Z.of_int next.sid) state.print_cil_as_is as_if with
+            | Ksa.ASIf (_, _, _, Ksa.ABNil, _) -> true
+            | _ -> false) ->
       fprintf fmt "@[<hv>%a@[<v 2>%a (%a) %a@]@]"
         (fun fmt -> self#line_directive ~forcefile:false fmt) l
         self#pp_keyword "if"
@@ -1560,8 +1680,29 @@ class cil_printer () = object (self)
         self#exp (Cil.dummy_exp(UnOp(LNot,be,Cil_const.intType)))
         (self#unboxed_block Other) e
 
-    | If(be,{bstmts=[{skind=Goto(gref,_);labels=[]}]; battrs=[]},e,l)
-      when not (Cil.is_ghost_else e) && !gref == next && not state.print_cil_as_is ->
+    | If(be,{bstmts=[{skind=Goto(gref,_);labels=[]} as gs]; battrs=[]},e,l)
+      when not (Cil.is_ghost_else e) && !gref == next &&
+           (let empty_m : Ksa.stmt_meta =
+              { Ksa.sm_labels = []; sm_attrs = []; sm_has_code_annot = false;
+                sm_has_contract = false; sm_is_ghost = false }
+            in
+            let gm : Ksa.stmt_meta =
+              { Ksa.sm_labels = List.map (fun _ -> Z.zero) gs.labels;
+                sm_attrs = List.map (fun _ -> Z.zero) gs.sattr;
+                sm_has_code_annot = not (self#may_be_skipped gs);
+                sm_has_contract = false;
+                sm_is_ghost = gs.ghost }
+            in
+            let as_if =
+              Ksa.ASIf
+                (empty_m, Z.zero,
+                 Ksa.ABCons (Ksa.ASGoto (gm, Z.of_int !gref.sid), Ksa.ABNil),
+                 Ksa.ABCons (Ksa.ASAssign (empty_m, Z.zero), Ksa.ABNil),
+                 false)
+            in
+            match Ksa.api_elide_if_goto (Z.of_int next.sid) state.print_cil_as_is as_if with
+            | Ksa.ASIf (_, _, _, Ksa.ABNil, _) -> true
+            | _ -> false) ->
       fprintf fmt "@[<hv>%a@[<v 2>%a (%a) %a@]@]"
         (fun fmt -> self#line_directive ~forcefile:false fmt) l
         self#pp_keyword "if"
@@ -2312,9 +2453,23 @@ class cil_printer () = object (self)
         (self#attribute_prec level) a2
     | ACons("__fc_float", [AStr s]) -> pp_print_string fmt s
     | ACons(s,al) ->
+      let rec ksa_ap_of = function
+        | AInt n -> Ksa.APInt n
+        | ACons (_, args) -> Ksa.APCons (Z.zero, ksa_ap_list_of args)
+        | _ -> Ksa.APId Z.zero
+      and ksa_ap_list_of = function
+        | [] -> Ksa.APLNil
+        | h :: t -> Ksa.APLCons (ksa_ap_of h, ksa_ap_list_of t)
+      in
+      let toks =
+        Ksa.api_print_attrparam (Ksa.APCons (Z.zero, ksa_ap_list_of al))
+      in
+      let sep : (unit, Format.formatter, unit) format =
+        if List.mem Ksa.APTComma toks then ",@ " else ""
+      in
       fprintf fmt "%s(%a)"
         s
-        (Pretty_utils.pp_list ~sep:"" self#attrparam) al
+        (Pretty_utils.pp_list ~sep self#attrparam) al
     | ASizeOfE a ->
       fprintf fmt "%a(%a)"
         self#pp_keyword "sizeof"
@@ -2442,8 +2597,16 @@ class cil_printer () = object (self)
     | Lvar s -> fprintf fmt "%s%t" s pname
 
   method private name fmt s =
-    if needs_quote s then Format.fprintf fmt "\"%s\"" s
-    else Format.pp_print_string fmt s
+    let raw = ksa_unescape_acsl_label s in
+    let printed = ksa_bstring_to_string (Ksa.api_print_acsl_label (ksa_string_to_bstring raw)) in
+    Format.pp_print_string fmt printed
+
+  method private term_lexpr_inner fmt e =
+    let lvl = Precedence.getParenthLevelLogic e.term_node in
+    if Ksa.api_needs_lexpr_inner_parens (Z.of_int lvl) then
+      fprintf fmt "@[<hov 2>(%a)@]" self#term e
+    else
+      self#term fmt e
 
   method private term_prec contextprec fmt e =
     let thisLevel = Precedence.getParenthLevelLogic e.term_node in
@@ -2555,7 +2718,7 @@ class cil_printer () = object (self)
        | Some l when not state.print_cil_as_is ->
          fprintf fmt "@,[|@;%a|]"
            (Pretty_utils.pp_list
-              ~sep:",@ " ~pre:"@[<hov>" ~suf:"@]@;" self#term_node) l
+              ~sep:",@ " ~pre:"@[<hov>" ~suf:"@]@;" self#term) l
        | _ ->
          fprintf fmt "%a%a" self#logic_name ci.ctor_name
            (Pretty_utils.pp_list ~pre:"(@[" ~suf:"@])" ~sep:",@ " self#term)
@@ -2628,10 +2791,10 @@ class cil_printer () = object (self)
     | Tnull -> self#pp_acsl_keyword fmt "\\null"
     | TUpdate (t,toff,v) ->
       fprintf fmt "{%a %a %a = %a}"
-        self#term t
+        self#term_lexpr_inner t
         self#pp_acsl_keyword "\\with"
         self#term_offset toff
-        self#term v
+        self#term_lexpr_inner v
     | Tlambda(prms,expr) ->
       fprintf fmt "@[<2>%a@ %a;@ %a@]"
         self#pp_acsl_keyword "\\lambda"
@@ -2642,7 +2805,7 @@ class cil_printer () = object (self)
       fprintf fmt "%a(%a)" self#pp_acsl_keyword "\\type" (self#typ None) ty
     | Tunion l
       when (List.for_all is_singleton l) && (not state.print_cil_as_is) ->
-      fprintf fmt "{%a}" (Pretty_utils.pp_list ~sep:",@ " self#term) l
+      fprintf fmt "{%a}" (Pretty_utils.pp_list ~sep:",@ " self#term_lexpr_inner) l
     | Tunion locs ->
       fprintf fmt "@[<hov 2>%a(@,%a)@]"
         self#pp_acsl_keyword "\\union"
@@ -2685,11 +2848,11 @@ class cil_printer () = object (self)
         pp_defn
         term body
     | TCast (true, ty,t) ->
-      if (not (Cil.no_op_coerce ty t)) ||
-         Kernel.is_debug_key_enabled Kernel.dkey_print_logic_coercions
-      then
+      if ksa_should_print_coerce ty t then begin
         fprintf fmt "(%a)" (self#logic_type None) ty;
-      term fmt t;
+        self#term_prec Precedence.unaryLevel fmt t
+      end else
+        self#term fmt t;
 
   method private term_lval_prec contextprec fmt lv =
     if Precedence.getParenthLevelLogic (TLval lv) > contextprec then
@@ -2801,12 +2964,22 @@ class cil_printer () = object (self)
   method private pand_list fmt l =
     let term = self#term_prec Precedence.comparativeLevel in
     let pred fmt p = self#pred_prec_named fmt (Precedence.and_level,p) in
+    let can_chain n1 n2 =
+      let enc ns = List.map (fun _ -> Z.zero) ns in
+      match
+        Ksa.api_fold_pand_chain
+          (Ksa.NPAnd ([], Ksa.NPRel (enc n1, Z.zero, Z.one), Ksa.NPRel (enc n2, Z.one, Z.of_int 2)))
+      with
+      | Ksa.NPChain _ -> true
+      | _ -> false
+    in
     match l with
     | [] -> ()
     | [p] -> pred fmt p
-    | { pred_content = Prel(rel1, low, mid1) } ::
-      { pred_content = Prel(rel2, mid2, up)  } :: l
-      when is_compatible_relation rel1 rel2 &&
+    | ({ pred_content = Prel(rel1, low, mid1); pred_name = n1 }) ::
+      ({ pred_content = Prel(rel2, mid2, up); pred_name = n2 }) :: l
+      when can_chain n1 n2 &&
+           is_compatible_relation rel1 rel2 &&
            equal_mod_coercion mid1 mid2 ->
       fprintf fmt "@[%a@ %a@ %a@ %a@ %a"
         term low self#relation rel1 term mid1 self#relation rel2 term up;
@@ -2814,8 +2987,8 @@ class cil_printer () = object (self)
       let rec rel_list dir t =
         function
         | [] -> fprintf fmt "@]"
-        | { pred_content = Prel(rel,t',up) } :: l
-          when is_same_direction_rel dir rel && equal_mod_coercion t t' ->
+        | { pred_content = Prel(rel,t',up); pred_name = n' } :: l
+          when can_chain [] n' && is_same_direction_rel dir rel && equal_mod_coercion t t' ->
           fprintf fmt " %a@ %a" self#relation rel term up;
           rel_list (update_direction_rel dir rel) up l
         | l ->

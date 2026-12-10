@@ -74,7 +74,7 @@ int getopt_long (int argc, char *const argv[],
   } else {
     // found long option at index ind
     int ind = Frama_C_interval(0, INT_MAX);
-    //@ admit \valid(&longopts[ind]) && longopts[ind].name != 0;
+    //@ admit \valid_read(&longopts[ind]) && longopts[ind].name != 0;
     const struct option *p = &longopts[ind];
 
     // Move optind forward

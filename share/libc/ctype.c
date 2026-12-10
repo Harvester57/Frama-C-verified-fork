@@ -60,7 +60,7 @@ int isalpha(int c){
 }
 
 int isblank(int c){
-  return (ISBLANK(c)||ISSPACE(c));
+  return (ISBLANK(c));
 }
 
 int iscntrl(int c) {

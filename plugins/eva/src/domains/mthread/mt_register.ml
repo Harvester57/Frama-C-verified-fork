@@ -82,19 +82,29 @@ module Make (Key : Key_sig) (Status : Status_sig) = struct
 
   let update new_status check keys_value register =
     let open Result.Operators in
+    let* keys = Key.of_value keys_value in
+    (* Mthread_core (#95): imprecise multi-key update must be weak (join with old status). *)
+    let weak = List.compare_length_with keys 1 > 0 in
     let update_one key register =
       match find key register with
       | None ->
         let+ (register, result) = warning key register NotRegistered in
-        let register = add key (new_status Status.default) register in
+        let next =
+          if weak then Status.join Status.default (new_status Status.default)
+          else new_status Status.default
+        in
+        let register = add key next register in
         register, result
       | Some status ->
-        let register = add key (new_status status) register in
+        let next =
+          if weak then Status.join status (new_status status)
+          else new_status status
+        in
+        let register = add key next register in
         match check status with
         | Ok -> Result.ok (register, Value.zero)
         | Invalid reason -> warning key register (MayBeInState reason)
     in
-    let* keys = Key.of_value keys_value in
     fold_keys update_one keys register
 
   (* If a key is not in the register, we consider that it may be unregistered

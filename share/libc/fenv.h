@@ -75,7 +75,8 @@ typedef struct __fc_fenv_t
   }
 fenv_t;
 
-#define FE_DFL_ENV ((const fenv_t *) -1)
+__FC_EXTERN const fenv_t __fc_fe_dfl_env;
+#define FE_DFL_ENV (&__fc_fe_dfl_env)
 
 // From POSIX 1-2017:
 // - "fexcept_t does not have to be an integer type."
@@ -113,10 +114,13 @@ extern int fegetround(void);
 */
 extern int feholdexcept(fenv_t *envp);
 
-/*@ assigns \result \from indirect:__fc_fenv_state, indirect:excepts; */
+/*@
+  assigns __fc_fenv_state, \result \from __fc_fenv_state, indirect:excepts;
+*/
 extern int feraiseexcept(int excepts);
 
 /*@
+  requires valid_envp: \valid_read(envp);
   assigns __fc_fenv_state \from *envp;
   assigns \result \from indirect:__fc_fenv_state, indirect:*envp;
 */
@@ -135,10 +139,14 @@ extern int fesetexceptflag(const fexcept_t *flagp, int excepts);
 */
 extern int fesetround(int round);
 
-/*@ assigns \result \from indirect:excepts, __fc_fenv_state; */
+/*@
+  assigns \result \from indirect:excepts, __fc_fenv_state;
+  ensures masked_result: (\result & ~excepts) == 0;
+*/
 extern int fetestexcept(int excepts);
 
 /*@
+  requires valid_envp: \valid_read(envp);
   assigns __fc_fenv_state \from __fc_fenv_state, *envp;
   assigns \result \from indirect:__fc_fenv_state, indirect:*envp;
 */

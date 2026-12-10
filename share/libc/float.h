@@ -23,7 +23,7 @@
 #define DBL_MANT_DIG		53
 #define LDBL_MANT_DIG		64
 #define FLT32_MANT_DIG		24
-#define FLT64_MANT_DIG		64
+#define FLT64_MANT_DIG		53
 
 #define FLT_DIG			6
 #define DBL_DIG			15
@@ -55,16 +55,16 @@
 #define FLT32_MAX_10_EXP	38
 #define FLT64_MAX_10_EXP	308
 
-#define FLT_MAX			0x1.fffffep+127
+#define FLT_MAX			0x1.fffffep+127F
 #define DBL_MAX			0x1.fffffffffffffp+1023
 #define LDBL_MAX		0x1.fffffffffffffffep+16383L
-#define FLT32_MAX		0x1.fffffep+127
+#define FLT32_MAX		0x1.fffffep+127F
 #define FLT64_MAX		0x1.fffffffffffffp+1023
 
-#define FLT_EPSILON		0x1p-23
+#define FLT_EPSILON		0x1p-23F
 #define DBL_EPSILON		0x1p-52
 #define LDBL_EPSILON		0x1p-63L
-#define FLT32_EPSILON		0x1p-23
+#define FLT32_EPSILON		0x1p-23F
 #define FLT64_EPSILON		0x1p-52
 
 #define FLT_HAS_SUBNORM 1
@@ -73,16 +73,16 @@
 #define FLT32_HAS_SUBNORM 1
 #define FLT64_HAS_SUBNORM 1
 
-#define FLT_MIN			0x1p-126
+#define FLT_MIN			0x1p-126F
 #define DBL_MIN			0x1p-1022
 #define LDBL_MIN		0x1p-16382L
-#define FLT32_MIN		0x1p-126
+#define FLT32_MIN		0x1p-126F
 #define FLT64_MIN		0x1p-1022
 
-#define FLT_TRUE_MIN 0x1p-149
+#define FLT_TRUE_MIN 0x1p-149F
 #define DBL_TRUE_MIN 0x1p-1074
 #define LDBL_TRUE_MIN 0x1p-16445L
-#define FLT32_TRUE_MIN 0x1p-149
+#define FLT32_TRUE_MIN 0x1p-149F
 #define FLT64_TRUE_MIN 0x1p-1074
 
 // By default, force IEEE evaluation, but leave

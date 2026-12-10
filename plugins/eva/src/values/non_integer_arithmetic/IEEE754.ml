@@ -214,24 +214,45 @@ module Make (Model : Modeling) = struct
      The relative elementary rounding error bound is max (λ × ε, δ / l) where
      λ is equal to (2 ^ ⌊log₂ l⌋) / l if l and u share the same exponent and
      one otherwise. *)
+  let nc_fmt_of_format : type f. f format -> Eva_ext_numerors.fmt = function
+    | Single | Float32 -> Eva_ext_numerors.F32
+    | Double | Float64 -> Eva_ext_numerors.F64
+
+  let q_bounds b =
+    Model.to_q b.lower, Model.to_q b.upper
+
   let elementary expr format approx =
     let open Computation.Operators in
     let max_float = Typed_float.largest_finite_float_of ~format in
     let max_float = Typed_float.to_float max_float |> Scalar.of_float in
     let { lower ; upper } = abs_exact_bounds approx in
     if Scalar.(upper <= max_float) then
-      let machine_epsilon = machine_epsilon format lower upper in
-      let machine_delta = machine_delta format lower upper in
-      let epsilon = Scalar.(pow2 (log2 upper).lower * machine_epsilon) in
-      let absolute = Scalar.max epsilon machine_delta in
+      (* Numerors_core (#130): compute elementary absolute bound via verified
+         core, avoiding Scalar.log2 0 crash when upper = 0. *)
+      let fm = nc_fmt_of_format format in
+      let abs_q =
+        Eva_ext_numerors.elementary_abs_bound fm (Model.to_q lower) (Model.to_q upper)
+      in
+      let absolute = Model.of_q abs_q in
       let* absolute = new_absolute_elementary_error expr absolute in
       if Scalar.(zero < lower) then
+        let machine_epsilon = machine_epsilon format lower upper in
+        let machine_delta = machine_delta format lower upper in
         let same_exponent = Scalar.log2 lower = Scalar.log2 upper in
         let significant n = Scalar.(pow2 (log2 n).lower / n) in
         let ufp = if same_exponent then significant lower else Scalar.one in
         let epsilon = Scalar.(ufp * machine_epsilon) in
         let delta = Scalar.(if machine_delta = zero then zero else one) in
-        let relative = Scalar.max epsilon delta in
+        (* Numerors_core (#131): subnormal results (lower < 2^-1022) have
+           nonzero abs_q / lower relative bound; do not collapse relative to 0
+           which would otherwise zero out absolute in reduce_absolute. *)
+        let subnormal_rel =
+          let lq = Model.to_q lower in
+          if Q.gt abs_q Q.zero && Q.gt lq Q.zero
+          then Model.of_q (Q.div abs_q lq)
+          else Scalar.zero
+        in
+        let relative = Scalar.max (Scalar.max epsilon delta) subnormal_rel in
         let+ relative = new_relative_elementary_error expr relative in
         absolute, relative
       else Computation.return (absolute, Relative.top)
@@ -273,6 +294,7 @@ module Make (Model : Modeling) = struct
     let { lower ; upper } = Exact.bounds r in
     Scalar.(lower <= zero && zero <= upper)
 
+  [@@@warning "-32"]
   let is_zero r =
     let { lower ; upper } = Exact.bounds r in
     Scalar.(lower = zero && upper = zero)
@@ -346,10 +368,29 @@ module Make (Model : Modeling) = struct
         let absolute = recompute_absolute ~exact:result ~relative:relative' in
         add_elementary expr result approx absolute relative format
       else
-        let imprecise = Absolute.(absolute x / exact x) in
-        let imprecise = Absolute.(sqrt (lift one + imprecise) - lift one) in
-        let absolute  = Absolute.(exact x * imprecise) in
-        add_elementary expr result approx absolute relative format
+        (* Numerors_core (#135): compute verified sqrt bounds via NC.sqrt_v
+           (scales propagated absolute error by sqrt(x), not x). *)
+        let* ex_b = map Exact.bounds (exact x) in
+        let* ab_b = map Absolute.bounds (absolute x) in
+        match
+          Eva_ext_numerors.sqrt_v_bounds (nc_fmt_of_format format)
+            ~exact:(q_bounds ex_b) ~absolute:(q_bounds ab_b)
+        with
+        | Some (_ex_q, (alo, ahi), (rlo, rhi)) ->
+          let abs_v = Absolute.between (Model.of_q alo) (Model.of_q ahi) in
+          let* rel_v = relative in
+          let nc_rel = Relative.between (Model.of_q rlo) (Model.of_q rhi) in
+          let rel_v =
+            match Relative.narrow rel_v nc_rel with
+            | `Value r -> r
+            | `Bottom -> nc_rel
+          in
+          make result abs_v rel_v format
+        | None ->
+          let imprecise = Absolute.(absolute x / exact x) in
+          let imprecise = Absolute.(sqrt (lift one + imprecise) - lift one) in
+          let absolute = Absolute.(lift result * imprecise) in
+          add_elementary expr result approx absolute relative format
     else Computation.return Top
 
 
@@ -391,14 +432,14 @@ module Make (Model : Modeling) = struct
     let open Computation.Operators in
     let* l = Exact.(map bounds l) in
     let+ r = Exact.(map bounds r) in
-    sterbenz_lemma l.upper r.lower &&
-    sterbenz_lemma l.lower r.upper
+    (* Numerors_core (#139): verified Sterbenz condition rejecting zero endpoints. *)
+    Eva_ext_numerors.is_linear_exact (q_bounds l) (q_bounds r)
 
   let is_addition_exact l r =
-    is_linear_exact (exact l) (Exact.neg (exact r))
+    is_linear_exact (approx l) (Exact.neg (approx r))
 
   let is_subtraction_exact l r =
-    is_linear_exact (exact l) (exact r)
+    is_linear_exact (approx l) (approx r)
 
   let ( + ) l r =
     let open Computation.Operators in
@@ -448,12 +489,19 @@ module Make (Model : Modeling) = struct
       let from_errors = Absolute.(absolute l * absolute r) in
       let absolute = Absolute.(from_l + from_r + from_errors) in
       let relative = Relative.((lift one + relative l) * (lift one + relative r)) in
-      let* l_is_a_power_of_two = map is_power_of_two (exact l) in
-      let* r_is_a_power_of_two = map is_power_of_two (exact r) in
-      if not (l_is_a_power_of_two || r_is_a_power_of_two) then
+      let* approx_l = Exact.(map bounds (approx l)) in
+      let* approx_r = Exact.(map bounds (approx r)) in
+      let* approx_res = Exact.(approx l * approx r) in
+      let approx_res_b = Exact.bounds approx_res in
+      (* Numerors_core (#131): require approx power-of-two AND normal range. *)
+      let is_exact =
+        Eva_ext_numerors.mul_is_exact
+          (nc_fmt_of_format format)
+          (q_bounds approx_l) (q_bounds approx_r) (q_bounds approx_res_b)
+      in
+      if not is_exact then
         let* expr = let+ l = exact l and+ r = exact r in Mul (l, r) in
-        let* approx = Exact.(approx l * approx r) in
-        add_elementary expr result approx absolute relative format
+        add_elementary expr result approx_res absolute relative format
       else no_elementary result absolute relative format
     else Computation.return Top
 
@@ -474,12 +522,19 @@ module Make (Model : Modeling) = struct
       let absolute = Absolute.(numerator / denominator) in
       let shifted_relative x = Relative.(lift one + relative x) in
       let relative = Relative.(shifted_relative l / shifted_relative r) in
-      let* r_is_power_of_two = map is_power_of_two (exact r) in
-      let* l_is_zero = map is_zero (exact l) in
-      if not (r_is_power_of_two || l_is_zero) then
+      let* approx_l = Exact.(map bounds (approx l)) in
+      let* approx_r = Exact.(map bounds (approx r)) in
+      let* approx_res = Exact.(approx l / approx r) in
+      let approx_res_b = Exact.bounds approx_res in
+      (* Numerors_core (#131): require approx power-of-two AND normal range. *)
+      let is_exact =
+        Eva_ext_numerors.div_is_exact
+          (nc_fmt_of_format format)
+          (q_bounds approx_l) (q_bounds approx_r) (q_bounds approx_res_b)
+      in
+      if not is_exact then
         let* expr = let+ l = exact l and+ r = exact r in Div (l, r) in
-        let* approx = Exact.(approx l / approx r) in
-        add_elementary expr result approx absolute relative format
+        add_elementary expr result approx_res absolute relative format
       else no_elementary result absolute relative format
     else Computation.return Top
 
@@ -562,14 +617,29 @@ module Make (Model : Modeling) = struct
 
 
 
-  let represents ~exact ~in_format =
+  let represents (type f) ~exact ~(in_format : f format) =
     let approx = Scalar.represents ~scalar:exact ~in_format in
-    let absolute = Scalar.(approx - exact) in
-    let relative = Scalar.(if exact = zero then zero else absolute / exact) in
-    let exact = Exact.singleton exact in
-    let absolute = Absolute.singleton absolute in
-    let relative = Relative.singleton relative in
-    Repr { exact ; absolute ; relative ; format = in_format }
+    if Scalar.(approx = exact) then
+      let exact = Exact.singleton exact in
+      Repr { exact ; absolute = Absolute.zero ; relative = Relative.zero ; format = in_format }
+    else
+      match in_format with
+      | Single | Float32 ->
+        (* Numerors_core (#137): avoid binary64 double-rounding on binary32 literals. *)
+        let (alo, ahi), (rlo, rhi) =
+          Eva_ext_numerors.constant_error_bounds Eva_ext_numerors.F32 (Model.to_q exact)
+        in
+        let exact = Exact.singleton exact in
+        let absolute = Absolute.between (Model.of_q alo) (Model.of_q ahi) in
+        let relative = Relative.between (Model.of_q rlo) (Model.of_q rhi) in
+        Repr { exact ; absolute ; relative ; format = in_format }
+      | Double | Float64 ->
+        let absolute = Scalar.(approx - exact) in
+        let relative = Scalar.(if exact = zero then zero else absolute / exact) in
+        let exact = Exact.singleton exact in
+        let absolute = Absolute.singleton absolute in
+        let relative = Relative.singleton relative in
+        Repr { exact ; absolute ; relative ; format = in_format }
 
   let constant _ _ = function
     | CInt64 _ | CTopInt _ | CChr _ | CEnum _ -> Top
@@ -613,17 +683,35 @@ module Make (Model : Modeling) = struct
     let limit = Typed_float.to_float limit |> Scalar.of_float in
     let is_const b = Scalar.(b.lower = b.upper) in
     let in_format b = Scalar.(neg limit <= b.lower && b.upper <= limit) in
-    if is_const exact && in_format exact && is_const abs && is_const rel
+    (* Numerors_core (#138): only exact when accumulated abs and rel errors are 0. *)
+    let zero_err =
+      Q.equal (Model.to_q abs.lower) Q.zero
+      && Q.equal (Model.to_q abs.upper) Q.zero
+      && Q.equal (Model.to_q rel.lower) Q.zero
+      && Q.equal (Model.to_q rel.upper) Q.zero
+    in
+    if is_const exact && in_format exact && zero_err
     then Some (exact.lower)
     else None
 
   let perform_imprecise_cast ~dest r =
     let open Computation.Operators in
+    let ex_b = Exact.bounds r.exact in
+    let ab_b = Absolute.bounds r.absolute in
     let expr = Cast r.exact and r = lift r in
     let* exact = exact r and* approx = approx r in
     let relative = Relative.(relative r + lift one) in
     let absolute = absolute r in
-    add_elementary expr exact approx absolute relative dest
+    match
+      Eva_ext_numerors.cast_double_to_single_bounds
+        ~exact:(q_bounds ex_b) ~absolute:(q_bounds ab_b)
+    with
+    | Some ((alo, ahi), (rlo, rhi)) ->
+      let abs_v = Absolute.between (Model.of_q alo) (Model.of_q ahi) in
+      let rel_v = Relative.between (Model.of_q rlo) (Model.of_q rhi) in
+      make exact abs_v rel_v dest
+    | None ->
+      add_elementary expr exact approx absolute relative dest
 
   let forward_cast context ~src_type ~dst_type value =
     let open Eval_typ in
@@ -656,25 +744,50 @@ module Make (Model : Modeling) = struct
     | No -> `Bottom
 
   let backward_binop context ~input_type:_ ~resulting_type:_ op ~left ~right ~result =
-    let open Eval.Bottom.Operators in
+    let rebuild_exact r (lo, hi) =
+      let ex = Exact.between (Model.of_q lo) (Model.of_q hi) in
+      make ex r.absolute r.relative r.format |> resolve context
+    in
     match op, left, right, result with
-    | Ne, _, _, False ->
-      let+ reduced = narrow left right in
-      Some reduced, Some reduced
-    | (Ge | Gt), Repr l, Repr r, False ->
+    | Ne, Repr l, Repr r, False ->
+      (* Numerors_core (#132): backward == compares approx (float) values, not reals. *)
       let$ Format format = Backward (l, r) in
-      let* reduced_l = Exact.backward_left_less_than    ~left:l.exact ~right:r.exact in
-      let+ reduced_r = Exact.backward_left_greater_than ~left:r.exact ~right:l.exact in
-      let l = make reduced_l l.absolute l.relative format |> resolve context in
-      let r = make reduced_r r.absolute r.relative format |> resolve context in
-      Some l, Some r
+      let fm = nc_fmt_of_format format in
+      (match Eva_ext_numerors.backward_eq fm
+               ~l_exact:(q_bounds (Exact.bounds l.exact))
+               ~l_abs:(q_bounds (Absolute.bounds l.absolute))
+               ~r_exact:(q_bounds (Exact.bounds r.exact))
+               ~r_abs:(q_bounds (Absolute.bounds r.absolute))
+       with
+       | None -> `Bottom
+       | Some (l_ex, r_ex) ->
+         `Value (Some (rebuild_exact l l_ex), Some (rebuild_exact r r_ex)))
+    | Ne, _, _, False -> `Value (None, None)
+    | (Ge | Gt), Repr l, Repr r, False ->
+      (* Numerors_core (#132): backward <= compares approx (float) values, not reals. *)
+      let$ Format format = Backward (l, r) in
+      let fm = nc_fmt_of_format format in
+      (match Eva_ext_numerors.backward_le fm
+               ~l_exact:(q_bounds (Exact.bounds l.exact))
+               ~l_abs:(q_bounds (Absolute.bounds l.absolute))
+               ~r_exact:(q_bounds (Exact.bounds r.exact))
+               ~r_abs:(q_bounds (Absolute.bounds r.absolute))
+       with
+       | None -> `Bottom
+       | Some (l_ex, r_ex) ->
+         `Value (Some (rebuild_exact l l_ex), Some (rebuild_exact r r_ex)))
     | (Le | Lt), Repr l, Repr r, False ->
       let$ Format format = Backward (l, r) in
-      let* reduced_l = Exact.backward_left_greater_than ~left:l.exact ~right:r.exact in
-      let+ reduced_r = Exact.backward_left_less_than    ~left:r.exact ~right:l.exact in
-      let l = make reduced_l l.absolute l.relative format |> resolve context in
-      let r = make reduced_r r.absolute r.relative format |> resolve context in
-      Some l, Some r
+      let fm = nc_fmt_of_format format in
+      (match Eva_ext_numerors.backward_le fm
+               ~l_exact:(q_bounds (Exact.bounds r.exact))
+               ~l_abs:(q_bounds (Absolute.bounds r.absolute))
+               ~r_exact:(q_bounds (Exact.bounds l.exact))
+               ~r_abs:(q_bounds (Absolute.bounds l.absolute))
+       with
+       | None -> `Bottom
+       | Some (r_ex, l_ex) ->
+         `Value (Some (rebuild_exact l l_ex), Some (rebuild_exact r r_ex)))
     | _, _, _, _ -> `Value (None, None)
 
   let backward_cast _ ~src_typ:_ ~dst_typ:_ ~src_val:_ ~dst_val:_ =

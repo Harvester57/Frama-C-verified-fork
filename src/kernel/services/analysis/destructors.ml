@@ -7,6 +7,7 @@
 (**************************************************************************)
 
 open Cil_types
+module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
 
 let add_destructor (_, l as acc) var =
   let loc = var.vdecl in
@@ -108,9 +109,14 @@ class vis flag = object(self)
      has been moved, they need to be updated afterwards. *)
   val mutable gotos = []
 
-  (* Updates the goto statements whose target has been changed after the
-     introduction of the vla destructors. No destructor can have been added
-     between a switch statement and its cases, so no need to update switches. *)
+  (* List of switch statements encountered in a function. If a case/default
+     label was moved onto an inserted destructor, switch cases must be
+     remapped too (#390). *)
+  val mutable switches = []
+
+  (* Updates goto and switch case targets whose labels were moved onto
+     inserted vla destructors, routing case remapping through
+     Kernel_stdlib_aux_core_rocq.api_ana_expand_destructors. *)
   method! vfunc _fundec =
     let update_target sref =
       try
@@ -122,9 +128,52 @@ class vis flag = object(self)
       | Goto (sref, _loc) -> update_target sref
       | _ -> assert false
     in
+    let update_switch stmt =
+      match stmt.skind with
+      | Switch (e, b, cases, loc) ->
+        if Cil_datatype.Stmt.Hashtbl.length moved_labels > 0 then begin
+          let sid_map = Hashtbl.create 17 in
+          let next_key = ref 1 in
+          let key_of_stmt s =
+            match Hashtbl.find_opt sid_map s with
+            | Some k -> k
+            | None ->
+              let k = !next_key in
+              incr next_key;
+              Hashtbl.add sid_map s k;
+              k
+          in
+          let stmt_of_key = Hashtbl.create 17 in
+          let reg s =
+            let k = key_of_stmt s in
+            Hashtbl.replace stmt_of_key k s;
+            Z.of_int k
+          in
+          let case_ids = ref (List.map reg cases) in
+          Cil_datatype.Stmt.Hashtbl.iter
+            (fun old_s new_s ->
+               let old_k = reg old_s in
+               let new_k = reg new_s in
+               let dummy_prog =
+                 [ { Ksa.st_id = old_k; st_labels = [Ksa.LDefault]; st_kind = Ksa.SKJump old_k } ]
+               in
+               let _prog, remapped =
+                 Ksa.api_ana_expand_destructors dummy_prog !case_ids old_k new_k Z.zero
+               in
+               case_ids := remapped)
+            moved_labels;
+          let new_cases =
+            List.map (fun z -> Hashtbl.find stmt_of_key (Z.to_int z)) !case_ids
+          in
+          stmt.skind <- Switch (e, b, new_cases, loc)
+        end
+      | _ -> assert false
+    in
     let post_goto_updater id =
       List.iter update_goto gotos;
+      List.iter update_switch switches;
       gotos <- [];
+      switches <- [];
       Cil_datatype.Stmt.Hashtbl.clear moved_labels;
       id
     in
@@ -260,7 +309,10 @@ class vis flag = object(self)
       treat_jump_open "goto" s; treat_jump_close s
     (* Ensures that there's no VLA declared between the switch and the case
        label. See 6.8.4§2 of C11 and stmt.dcl§3 and footnote 88 of C++11. *)
-    | Switch _ -> treat_jump_open "switch" s; Cil.DoChildren
+    | Switch _ ->
+      switches <- s :: switches;
+      treat_jump_open "switch" s;
+      Cil.DoChildren
     (* jump outside of the function: all currently opened blocks are closed. *)
     | Return _ | Throw _ ->
       insert_destructors

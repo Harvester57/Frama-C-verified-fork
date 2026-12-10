@@ -166,7 +166,7 @@ static int char_equal_ignore_case(char c1, char c2)
   if (c1 >= 'A' && c1 <= 'Z') c1 -= ('A' - 'a');
   if (c2 >= 'A' && c2 <= 'Z') c2 -= ('A' - 'a');
   if (c1 == c2) return 0;
-  else return (int) ((unsigned char)c2 - (unsigned char)c1);
+  else return (int) ((unsigned char)c1 - (unsigned char)c2);
 }
 
 int strcasecmp(const char *s1, const char *s2)

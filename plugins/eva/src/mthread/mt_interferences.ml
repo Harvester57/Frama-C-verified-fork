@@ -15,7 +15,8 @@ let concurrent_writes thread shared_bases =
       let pos = Position.local stmt cs in
       (* TODO: Maybe take the memory read/written for all callstacks of the
          given statement? (can be done directly by Inout_access). *)
-      let filter = Inout_access.keep_globals_only in
+      (* Mthread_core (#100): include escaped address-taken locals alongside globals. *)
+      let filter = Inout_access.mk_filter ~filter_base:Eva_ext_mthread.keep_shared_base in
       let accesses = Inout_access.at ~filter pos in
       let written_bases = Memory_zone.get_bases accesses.write in
       if Base.SetLattice.(intersects (inject shared_bases) written_bases)

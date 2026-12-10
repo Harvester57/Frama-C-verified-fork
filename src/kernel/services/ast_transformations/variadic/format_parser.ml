@@ -8,6 +8,7 @@
 
 open Format_types
 open Format_pprint
+module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
 
 exception Invalid_format
 
@@ -132,9 +133,13 @@ struct
   let back (_s,i : t) : unit = decr i
 
   let get (s,i : t) : char =
-    try let c = Format_string.get_char s !i in incr i; c
-    with Format_string.OutOfBounds -> '\000'
-       |  Format_string.NotAscii _ -> '\026'
+    let bs =
+      try [Z.of_int64 (Format_string.get_wchar s !i)]
+      with Format_string.OutOfBounds -> []
+    in
+    let code, adv = Ksa.api_var_buffer_get bs 0 in
+    i := !i + adv;
+    Char.chr (Z.to_int code)
 
   let last (s,i : t) : char =
     try Format_string.get_char s (!i - 1)
@@ -154,9 +159,22 @@ struct
           incr len;
         done;
         back b; (* last char has not been matched *)
-      with _ -> ()
+      with
+      | Invalid_format -> raise Invalid_format
+      | _ -> ()
     end;
     Format_string.sub_string s start !len
+
+  let to_bstring_from (s, i : t) : Z.t list =
+    let rec collect idx acc =
+      match Format_string.get_wchar s idx with
+      | w -> collect (idx + 1) (Z.of_int64 w :: acc)
+      | exception Format_string.OutOfBounds -> List.rev acc
+    in
+    collect !i []
+
+  let advance_by (_s, i : t) (n : int) : unit =
+    i := !i + n
 end
 
 
@@ -212,7 +230,14 @@ let parse_precision b =
   | '.' ->  Buffer.consume b; Some
       begin match Buffer.peek b with
         | '*' -> Buffer.consume b; PStar
-        | '-' | '0'..'9'-> PInt (parse_int b)
+        | '-' | '0'..'9'->
+          let n = parse_int b in
+          (match Ksa.api_var_parse_precision_literal (Z.of_int n) with
+           | Ksa.KOk (Ksa.PInt z) -> PInt (Z.to_int z)
+           | Ksa.KOk _ -> PInt n
+           | Ksa.KErr _ ->
+             warn "Negative precision %d in format." n;
+             raise Invalid_format)
         | _ -> PInt 0
       end
   | _ -> None
@@ -230,16 +255,30 @@ let parse_lm b =
   | _        -> Buffer.back b; None
 
 let parse_brackets_interior b =
-  let first = ref true and circ = ref false in
-  let matching = function
-    | ']' when not !first -> false
-    | '^' when !first && not !circ -> circ := true; true
-    | '\000' -> warn "Unterminated brackets."; raise Invalid_format
-    | _ -> first := false; true
+  let bs = Buffer.to_bstring_from b in
+  let z_caret = Z.of_int (Char.code '^') in
+  let z_rbr = Z.of_int (Char.code ']') in
+  let prefix, skip, tail =
+    match bs with
+    | c1 :: c2 :: rest when Z.equal c1 z_caret && Z.equal c2 z_rbr ->
+      [c1; c2], 2, rest
+    | c1 :: rest when Z.equal c1 z_rbr ->
+      [c1], 1, rest
+    | _ -> [], 0, bs
   in
-  let s = Buffer.getall matching b in
-  Buffer.consume b;
-  s
+  match Ksa.api_var_parse_scanset tail 0 with
+  | Ksa.KOk (inner, next_pos) ->
+    Buffer.advance_by b (skip + next_pos);
+    let full = prefix @ inner in
+    let buf = Stdlib.Buffer.create (List.length full) in
+    List.iter (fun z ->
+      let v = Z.to_int z in
+      Stdlib.Buffer.add_char buf (if v >= 0 && v <= 255 then Char.chr v else '\026'))
+      full;
+    Stdlib.Buffer.contents buf
+  | Ksa.KErr _ ->
+    warn "Unterminated brackets.";
+    raise Invalid_format
 
 let parse_f_cs b =
   match Buffer.get b with

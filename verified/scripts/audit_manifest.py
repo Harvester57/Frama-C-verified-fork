@@ -120,15 +120,24 @@ def main() -> int:
                     )
 
     # 3. Verify patched upstream files exist and obey layer isolation rules:
-    #    - kernel and engine have zero overlap with any other layer
-    #    - v4_* sub-patches are strictly pairwise disjoint
-    #    - v5_* sub-patches are strictly pairwise disjoint
-    #    - only intentional clean layering between non_eva / v4_* / v5_* is allowed
+    #    - kernel has zero overlap with any other layer
+    #    - engine has zero overlap with any other layer except the explicit
+    #      additive eva_ext composition on plugins/eva/src/dune and
+    #      plugins/eva/src/partitioning/trace_partitioning.ml
+    #    - v4_*, v5_*, v6_*, and eva_ext_* sub-patches are strictly pairwise
+    #      disjoint within each layer
+    #    - only intentional clean layering across non_eva / v4 / v5 / hptmap_kernel / v6 / eva_ext
     patched = manifest.get("patched_upstream_files", {})
     all_patched: set[str] = set()
     v4_seen: dict[str, str] = {}
     v5_seen: dict[str, str] = {}
+    v6_seen: dict[str, str] = {}
+    eva_ext_seen: dict[str, str] = {}
     strict_seen: dict[str, str] = {}
+    engine_eva_ext_allowed = {
+        "plugins/eva/src/dune",
+        "plugins/eva/src/partitioning/trace_partitioning.ml",
+    }
     for layer, plist in patched.items():
         for rel in plist:
             all_patched.add(rel)
@@ -152,10 +161,28 @@ def main() -> int:
                         f"Overlapping v5 sub-patch file across {v5_seen[rel]} and {layer}: {rel}"
                     )
                 v5_seen[rel] = layer
+            elif layer.startswith("v6_"):
+                if rel in v6_seen:
+                    errors.append(
+                        f"Overlapping v6 sub-patch file across {v6_seen[rel]} and {layer}: {rel}"
+                    )
+                v6_seen[rel] = layer
+            elif layer.startswith("eva_ext_"):
+                if rel in eva_ext_seen:
+                    errors.append(
+                        f"Overlapping eva_ext sub-patch file across {eva_ext_seen[rel]} and {layer}: {rel}"
+                    )
+                eva_ext_seen[rel] = layer
     for layer, plist in patched.items():
         if layer not in ("kernel", "engine"):
             for rel in plist:
                 if rel in strict_seen:
+                    if (
+                        strict_seen[rel] == "engine"
+                        and layer.startswith("eva_ext_")
+                        and rel in engine_eva_ext_allowed
+                    ):
+                        continue
                     errors.append(
                         f"Overlapping patched file across {strict_seen[rel]} and {layer}: {rel}"
                     )
@@ -169,6 +196,9 @@ def main() -> int:
         FORK_ROOT / "src" / "verified_non_eva_cores",
         FORK_ROOT / "src" / "verified_v4_cores",
         FORK_ROOT / "src" / "verified_v5_cores",
+        FORK_ROOT / "src" / "lib" / "utils" / "verified_hptmap_kernel",
+        FORK_ROOT / "src" / "verified_v6_cores",
+        FORK_ROOT / "src" / "verified_eva_ext_cores",
         FORK_ROOT / "plugins" / "verified_eva_domains",
         FORK_ROOT / ".github" / "workflows",
     ]

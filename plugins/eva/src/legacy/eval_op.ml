@@ -104,10 +104,24 @@ let reduce_by_initialized_defined f loc state =
       end
       else acc
     in
-    let noffsm =
-      V_Offsetmap.fold_between ~entire:true (ll, lh) aux offsm offsm
+    (* LogicEval_core (#86): when reducing negated initializedness on an
+       aggregate with multiple slices, consult LogicEval_core before collapsing
+       any slice to Bottom. *)
+    let slices =
+      V_Offsetmap.fold_between ~entire:true (ll, lh)
+        (fun _ (v, _, _) acc -> v :: acc) offsm []
     in
-    Model.add_base base noffsm state
+    let any_becomes_bottom =
+      List.exists (fun v -> V_Or_Uninitialized.is_bottom (f v)) slices
+    in
+    if any_becomes_bottom && List.length slices > 1 &&
+       Eva_ext_logic_eval.reduce_not_initialized_slices slices
+    then state
+    else
+      let noffsm =
+        V_Offsetmap.fold_between ~entire:true (ll, lh) aux offsm offsm
+      in
+      Model.add_base base noffsm state
   with
   | Reduce_to_bottom -> Model.bottom
   | Unchanged -> state
@@ -223,9 +237,11 @@ let find_offsm_under validity ival size offsm acc =
     in
     List.fold_left find acc list
   | Tr_offset.Interval (min, max, modu) ->
-    let process (start, _stop) (v, v_size, v_offset) acc =
-      if Rel.(is_zero v_offset) && Z.equal v_size size
-         && Z.is_zero (Z.erem (Z.sub start min) modu)
+    let process (start, stop) (v, v_size, v_offset) acc =
+      (* LogicEvalExt_core (#129): verify aligned full-coverage binding in [min..max]. *)
+      if Eva_ext_logic_eval.offsm_under_binding_ok
+           ~b_start:start ~b_stop:stop ~b_vsize:v_size
+           ~b_voffset:(Rel.add_abs Z.zero v_offset) ~min ~max ~modu ~size
       then add_if_singleton v acc
       else acc
     in

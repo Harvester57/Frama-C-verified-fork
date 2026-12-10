@@ -40,7 +40,11 @@ struct
       included in the interference state of [r].
       By construction, the accesses are included if the states are included. *)
   let is_included l r =
+    (* Mthread_core (#98): check both state AND access inclusion via Mthread_core. *)
     Top.is_included Dom.is_included l.state r.state
+    && Eva_ext_mthread.interference_accesses_included
+         ~l_read:l.access.read ~l_write:l.access.write
+         ~r_read:r.access.read ~r_write:r.access.write
 
   (** [join l r] joins the interfence. *)
   let join l r =
@@ -201,7 +205,8 @@ struct
   let reset () =
     ThreadTable.reset current.interferences_by_pos;
     ThreadTable.reset current.interferences_by_mutexes;
-    current.shared_bases <- Base.Hptset.empty
+    current.shared_bases <- Base.Hptset.empty;
+    Eva_ext_mthread.reset_replicated_threads ()
 
   let is_empty () =
     ThreadTable.length current.interferences_by_pos = 0
@@ -304,7 +309,6 @@ struct
         acc_interference
     in
     let add_thread thread interferences_map acc_interference =
-      let is_current_thread = Thread.(equal thread current_thread) in
       let maybe_running =
         match Mt_register.Thread.find thread threads with
         (* Thread status is unknown, consider that the thread might be running*)
@@ -312,7 +316,13 @@ struct
         (* Thread status is known *)
         | Some status -> Mt_utils.Trilean.maybe_true status.running
       in
-      let can_thread_interfere = maybe_running && not is_current_thread in
+      (* Mthread_core (#97): self-replicated threads can interfere with themselves. *)
+      let can_thread_interfere =
+        maybe_running
+        && Eva_ext_mthread.can_thread_interfere
+             ~src_tid:(Thread.id thread)
+             ~dst_tid:(Thread.id current_thread)
+      in
       if can_thread_interfere
       then MutexesMap.fold add interferences_map acc_interference
       else acc_interference
@@ -355,7 +365,9 @@ struct
 
   let inject_after_change ~pos access state =
     let need_injection () =
-      let access = Inout_access.keep_globals_only access in
+      (* Mthread_core (#100): include escaped address-taken locals alongside globals. *)
+      let filter = Inout_access.mk_filter ~filter_base:Eva_ext_mthread.keep_shared_base in
+      let access = filter access in
       let zone = Memory_zone.join access.read access.write in
       match Memory_zone.get_bases zone with
       | Top ->
@@ -379,5 +391,11 @@ struct
       let current_thread = Thread.from_position pos in
       inject current_thread state
     end
+
+  let inject_after_unlock ~pos state =
+    if is_empty () then state
+    else
+      let current_thread = Thread.from_position pos in
+      inject current_thread state
 
 end

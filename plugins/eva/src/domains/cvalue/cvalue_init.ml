@@ -106,9 +106,12 @@ let initialize_var_using_type varinfo state =
       bind_entire_loc Cvalue.V.top_int
 
     | TFloat fkind -> begin
-        (* TODO: depend on the option for finitness *)
-        bind_entire_loc
-          (Cvalue.V.inject_float (Fval.top_finite (Fval.kind fkind)))
+        (* InitScoping_core (#65): honor -warn-special-float mode. *)
+        let fv =
+          Eva_ext_builtins_init.lib_entry_float
+            (Fval.kind fkind) (Kernel.SpecialFloat.get ())
+        in
+        bind_entire_loc (Cvalue.V.inject_float fv)
       end
 
     | TFun _ -> state

@@ -281,7 +281,7 @@ extern int sigprocmask(int how, const sigset_t * restrict set,
                        \separated(set, oldset);
   assigns \result \from indirect:how, indirect:set, indirect:oldset;
   assigns *oldset \from indirect:how, indirect:oldset;
-  ensures result_ok_or_error: \result == 0 || \result == -1;
+  ensures result_ok_or_error: \result == 0 || \result == EINVAL || \result == EFAULT;
   ensures initialization:oldset_initialized:
     oldset != \null && \result == 0 ==> \initialized(oldset);
 */

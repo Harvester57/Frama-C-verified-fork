@@ -306,12 +306,13 @@ extern int pthread_cond_signal(pthread_cond_t *cond);
 extern int pthread_cond_timedwait(pthread_cond_t *restrict cond,
                                   pthread_mutex_t *restrict mutex,
                                   const struct timespec *restrict abstime);
-/*@ requires valid_cond: \valid(cond);
-    requires valid_mutex: \valid(mutex);
-    assigns \result \from \nothing;
-    ensures success: \result == 0;
-  // Note: "never returns an error" comes from the French manpage for pthreads
-  //       (http://manpagesfr.free.fr/man/man3/pthread_cond_init.3.html)
+/*@
+  requires valid_cond: \valid(cond);
+  requires valid_mutex: \valid(mutex);
+  assigns \result, *cond, *mutex \from *cond, *mutex;
+  ensures success_or_error:
+    \result == 0 || \result == EINVAL || \result == EPERM ||
+    \result == EOWNERDEAD || \result == ENOTRECOVERABLE;
 */
 extern int pthread_cond_wait(pthread_cond_t *restrict cond,
                              pthread_mutex_t *restrict mutex);
@@ -469,9 +470,9 @@ extern int pthread_mutex_init(pthread_mutex_t *restrict mutex,
   \result == 0
   || \result == EAGAIN
   || \result == EINVAL
-  || \result == EDEADLK;
-  // NB: more error codes are specified in POSIX, but they are not
-  // exported by our version of errno.h
+  || \result == EDEADLK
+  || \result == EOWNERDEAD
+  || \result == ENOTRECOVERABLE;
  */
 extern int pthread_mutex_lock(pthread_mutex_t * mutex);
 
@@ -578,10 +579,17 @@ extern int pthread_mutexattr_setrobust(pthread_mutexattr_t *attr,
 extern int pthread_mutexattr_settype(pthread_mutexattr_t *attr, int type);
 
 /*@
-  assigns \result, *pthread_once \from *pthread_once, indirect:init_routine;
+  requires valid_once: \valid(once_control);
+  requires valid_routine: \valid_function(init_routine);
 */
-extern int pthread_once(pthread_once_t *pthread_once,
-                        void (*init_routine)(void));
+static inline int pthread_once(pthread_once_t *once_control,
+                               void (*init_routine)(void)) {
+  if (once_control->_fc == 0) {
+    once_control->_fc = 1;
+    init_routine();
+  }
+  return 0;
+}
 
 /*@
   assigns \result, *rwlock \from *rwlock;

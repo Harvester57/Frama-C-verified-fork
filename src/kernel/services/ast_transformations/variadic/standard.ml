@@ -9,6 +9,7 @@
 open Cil_types
 open Va_types
 module Typ = Extends.Typ
+module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
 
 let pp_prototype name fmt tparams =
   Format.fprintf fmt "%s(%a)"
@@ -389,8 +390,46 @@ let rec static_string env a = match a.enode with
   | StartOf(Var s, NoOffset) ->
     (match Environment.find_global_init env s.vname with
      | None -> None
-     | Some (StrInit (Str s)) -> Some (Format_string.String s)
-     | Some (StrInit (Wstr s)) -> Some (Format_string.WString s)
+     | Some (StrInit (Str str)) ->
+       let et = match Ast_types.C.unroll_node s.vtype with
+         | TArray (et, _) | TPtr et -> et
+         | _ -> s.vtype
+       in
+       let is_const =
+         Ast_info.is_string_literal s || Ast_types.C.is_const et
+       in
+       let is_volatile =
+         Ast_types.C.is_volatile et || Ast_types.C.is_volatile s.vtype
+       in
+       let gfv : Ksa.global_format_var =
+         {
+           Ksa.gfv_qual = { Ksa.cq_const = is_const; Ksa.cq_volatile = is_volatile };
+           Ksa.gfv_init = Some [];
+         }
+       in
+       (match Ksa.api_var_static_string gfv with
+        | Some _ -> Some (Format_string.String str)
+        | None -> None)
+     | Some (StrInit (Wstr wstr)) ->
+       let et = match Ast_types.C.unroll_node s.vtype with
+         | TArray (et, _) | TPtr et -> et
+         | _ -> s.vtype
+       in
+       let is_const =
+         Ast_info.is_string_literal s || Ast_types.C.is_const et
+       in
+       let is_volatile =
+         Ast_types.C.is_volatile et || Ast_types.C.is_volatile s.vtype
+       in
+       let gfv : Ksa.global_format_var =
+         {
+           Ksa.gfv_qual = { Ksa.cq_const = is_const; Ksa.cq_volatile = is_volatile };
+           Ksa.gfv_init = Some [];
+         }
+       in
+       (match Ksa.api_var_static_string gfv with
+        | Some _ -> Some (Format_string.WString wstr)
+        | None -> None)
      | Some (CInit _) | exception Not_found -> None)
   | CastE (_, e) -> static_string env e
   | _ -> None
@@ -451,7 +490,7 @@ let valid_read_nstring typ =
 let format_length typ =
   find_predicate_by_width typ "format_length" "wformat_length"
 
-let build_specialized_fun ~builder env vf format_fun tvparams =
+let build_specialized_fun ~builder env vf format_fun ~scanf_is_n tvparams =
   let open Format_types in
   let module Build = (val builder : Builder.S) in
 
@@ -510,6 +549,7 @@ let build_specialized_fun ~builder env vf format_fun tvparams =
     | (`ArgOut | `ArgOutArray) -> add_dest lval
     | `ArgInOut -> add_source ~indirect lval; add_dest lval
   in
+  let scanf_out_idx = ref 0 in
   let add_var ?pos ~indirect (v : Build.var) dir =
     let ty = Build.cil_typeof v in
     (* Use the appropriate logical lval *)
@@ -525,18 +565,44 @@ let build_specialized_fun ~builder env vf format_fun tvparams =
         Build.(requires (app (valid_read_string ty) [here] [v]))
 
       | `ArgInArray (Some precision) ->
-        let nterm = match precision with
-          | PStar ->
-            let size_arg = List.nth vformals (Option.get pos - 1) in
-            Build.(cast integer size_arg)
-          | PInt n ->
-            Build.of_int n
-        in
-        Build.(requires (app (valid_read_nstring ty) [here] [(v :> Build.exp) ; nterm]))
+        (* Realize verified printf_s_precond semantics (#412): negative dynamic
+           precision behaves as omitted precision (valid_read_string), while
+           non-negative precision requires valid_read_nstring. *)
+        (match precision with
+         | PStar ->
+           let size_arg = List.nth vformals (Option.get pos - 1) in
+           let nterm = Build.(cast integer size_arg) in
+           let nstr = Build.(app (valid_read_nstring ty) [here] [(v :> Build.exp); nterm]) in
+           let str = Build.(app (valid_read_string ty) [here] [v]) in
+           Build.(requires (logand (logor (lt nterm zero) nstr) (logor (ge nterm zero) str)))
+         | PInt n ->
+           if n < 0 then
+             Build.(requires (app (valid_read_string ty) [here] [v]))
+           else
+             Build.(requires (app (valid_read_nstring ty) [here] [(v :> Build.exp); of_int n])))
 
       | `ArgOut ->
         Build.(requires (valid v));
-        Build.(ensures (initialized v))
+        if format_fun.f_kind = ScanfLike && not (Ast_types.C.is_void ret_typ) then begin
+          let is_n =
+            match pos with
+            | Some p when p >= 0 && p < Array.length scanf_is_n -> scanf_is_n.(p)
+            | _ -> false
+          in
+          (* Per C99 7.19.6.2p12, %n does not increment the returned assignment
+             count and may not be reached if an earlier match fails. *)
+          if not is_n then begin
+            let out_idx = !scanf_out_idx in
+            incr scanf_out_idx;
+            (* Realize verified scanf_ensures_init_b semantics (#412): output k
+               is guaranteed initialized only when \result > k. *)
+            Build.(ensures (logor (le (cast integer result) (of_int out_idx)) (initialized v)))
+          end
+        end else
+          Build.(ensures (initialized v))
+
+      | `ArgOutArray ->
+        if format_fun.f_kind = ScanfLike then incr scanf_out_idx
 
       | _ -> ()
     with Not_found -> () (* Predicate not found *)
@@ -626,20 +692,65 @@ let build_specialized_fun ~builder env vf format_fun tvparams =
 
 (* --- Call translation --- *)
 
-let format_of_ikind = function
-  | IBool -> Some `hh, `u
-  | IChar -> None, `c
-  | ISChar -> Some `hh, `d
-  | IUChar -> Some `hh, `u
-  | IInt -> None, `d
-  | IUInt -> None, `u
-  | IShort -> Some `h, `d
-  | IUShort -> Some `h, `u
-  | ILong -> Some `l, `d
-  | IULong -> Some `l, `u
-  | ILongLong -> Some `ll, `d
-  | IULongLong -> Some `ll, `u
-  | IInt128 | IUInt128 -> Kernel.fatal "128-bit integers not allowed in formats"
+let ksa_ikind_of = function
+  | IBool -> Ksa.CIKBool
+  | IChar -> Ksa.CIKChar
+  | ISChar -> Ksa.CIKSChar
+  | IUChar -> Ksa.CIKUChar
+  | IInt -> Ksa.CIKInt
+  | IUInt -> Ksa.CIKUInt
+  | IShort -> Ksa.CIKShort
+  | IUShort -> Ksa.CIKUShort
+  | ILong -> Ksa.CIKLong
+  | IULong -> Ksa.CIKULong
+  | ILongLong -> Ksa.CIKLongLong
+  | IULongLong -> Ksa.CIKULongLong
+  | IInt128 -> Ksa.CIKInt128
+  | IUInt128 -> Ksa.CIKUInt128
+
+let lm_of_ksa = function
+  | Ksa.LMNone -> None
+  | Ksa.LMhh -> Some `hh
+  | Ksa.LMh -> Some `h
+  | Ksa.LMl -> Some `l
+  | Ksa.LMll -> Some `ll
+  | Ksa.LMj -> Some `j
+  | Ksa.LMz -> Some `z
+  | Ksa.LMt -> Some `t
+  | Ksa.LML -> Some `L
+
+let pconv_of_ksa = function
+  | Ksa.PC_d -> `d
+  | Ksa.PC_i -> `i
+  | Ksa.PC_u -> `u
+  | Ksa.PC_o -> `o
+  | Ksa.PC_x -> `x
+  | Ksa.PC_f -> `f
+  | Ksa.PC_f64 -> `f64
+  | Ksa.PC_c -> `c
+  | Ksa.PC_s -> `s
+  | Ksa.PC_p -> `p
+  | Ksa.PC_n -> `n
+
+let rec ksa_vctype_of t =
+  match Ast_types.C.unroll_node t with
+  | TInt ik | TEnum {ekind = ik} -> Ksa.VTInt (ksa_ikind_of ik)
+  | TFloat (FFloat | FFloat32) -> Ksa.VTFloat Ksa.CFKFloat
+  | TFloat (FDouble | FFloat64) -> Ksa.VTFloat Ksa.CFKDouble
+  | TFloat FLongDouble -> Ksa.VTFloat Ksa.CFKLongDouble
+  | TPtr pt -> Ksa.VTPtr (ksa_vctype_of pt)
+  | _ -> Ksa.VTVoid
+
+let format_of_ikind vf ik =
+  match Ksa.api_var_format_of_ikind (ksa_ikind_of ik) with
+  | Ksa.KOk (lm, conv) ->
+    (match ik with
+     | IBool -> Some `hh, `u
+     | _ -> lm_of_ksa lm, pconv_of_ksa conv)
+  | Ksa.KErr _ ->
+    Kernel.warning ~current:true ~wkey:Kernel.wkey_typing
+      "128-bit integers are not supported in format specifiers; falling back.";
+    raise (Translate_call_exn vf.vf_decl)
 
 let format_of_fkind k = function
   | FFloat   -> None, `f
@@ -653,7 +764,7 @@ let format_of_fkind k = function
 
 let rec format_of_type vf k t =
   match t.tnode with
-  | TInt ikind | TEnum {ekind = ikind} -> format_of_ikind ikind
+  | TInt ikind | TEnum {ekind = ikind} -> format_of_ikind vf ikind
   | TFloat fkind -> format_of_fkind k fkind
   | TPtr _ ->
     (* technically, we might still want to write/read the actual pointer,
@@ -710,20 +821,23 @@ let infer_format_from_args vf format_fun args =
   in
   let treat_one_arg arg =
     let t = Cil.typeOf arg in
-    let t =
-      match format_fun.f_kind with
-      | PrintfLike -> t
-      | ScanfLike ->
-        if not (Ast_types.C.is_ptr t) then begin
-          Kernel.warning ~loc:arg.eloc ~wkey:Kernel.wkey_typing
-            "Expecting pointer as parameter of scanf function. \
-             Argument %a has type %a"
-            Cil_printer.pp_exp arg Cil_printer.pp_typ t;
-          raise (Translate_call_exn vf.vf_decl);
-        end;
-        Ast_types.C.direct_pointed t
-    in
-    format_of_type vf format_fun.f_kind t
+    match format_fun.f_kind with
+    | PrintfLike -> format_of_type vf PrintfLike t
+    | ScanfLike ->
+      if not (Ast_types.C.is_ptr t) then begin
+        Kernel.warning ~loc:arg.eloc ~wkey:Kernel.wkey_typing
+          "Expecting pointer as parameter of scanf function. \
+           Argument %a has type %a"
+          Cil_printer.pp_exp arg Cil_printer.pp_typ t;
+        raise (Translate_call_exn vf.vf_decl);
+      end;
+      (match Ksa.api_var_infer_scanf_spec (ksa_vctype_of t) with
+       | Ksa.KErr _ -> raise (Translate_call_exn vf.vf_decl)
+       | Ksa.KOk (_, Ksa.ArgOutArray) ->
+         (None, `s)
+       | Ksa.KOk _ ->
+         let pointed = Ast_types.C.direct_pointed t in
+         format_of_type vf ScanfLike pointed)
   in
   let format = List.map treat_one_arg args in
   match format_fun.f_kind with
@@ -764,8 +878,29 @@ let format_fun_call ~builder env format_fun vf args =
       raise (Translate_call_exn vf.vf_decl)
   in
 
+  (* Track which scanf output arguments correspond to %n (which does not
+     increment the conversion count per C99 7.19.6.2p12). *)
+  let scanf_is_n =
+    let open Format_types in
+    match format with
+    | SFormat s ->
+      let flags =
+        List.filter_map
+          (function
+            | Char _ -> None
+            | Specification sp ->
+              if sp.s_assignment_suppression then None
+              else Some (sp.s_conversion_specifier = `n))
+          s
+      in
+      Array.of_list flags
+    | FFormat _ -> [||]
+  in
+
   (* Create the new callee *)
-  let new_callee = build_specialized_fun ~builder env vf format_fun tvparams in
+  let new_callee =
+    build_specialized_fun ~builder env vf format_fun ~scanf_is_n tvparams
+  in
 
   (* Store the translation *)
   Replacements.add new_callee vf.vf_decl;

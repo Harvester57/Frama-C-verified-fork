@@ -67,7 +67,6 @@ extern int getrusage(int who, struct rusage *r_usage);
 
 /*@
   requires valid_rlp: \valid_read(rlp);
-  assigns *rlp \from resource;
   assigns \result \from indirect:resource, indirect:*rlp;
   ensures result_ok_or_error: \result == 0 || \result == -1;
 */

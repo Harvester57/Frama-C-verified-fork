@@ -1,0 +1,3550 @@
+{
+  "comment": "Part B: live Frama-C reproducers, paired UB-free controls, and C99/POSIX execution witnesses for all 38 confirmed KernelStdlibAux_core defects (GH issues #378..#415). IDs match NegativeWitnesses.v diff=<id> tokens 1-to-1.",
+  "wp_common": [
+    "-wp-cache",
+    "none"
+  ],
+  "total_defects": 38,
+  "defects": [
+    {
+      "id": "KSA_VAR_01",
+      "issue": 410,
+      "github_issue": 410,
+      "stem": "var01_scanf_scanset",
+      "pillar": "variadic",
+      "bug_file": "bug_var01_scanf_scanset.c",
+      "ctl_file": "ctl_var01_scanf_scanset.c",
+      "exec_file": "exec_var01_scanf_scanset.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_scanset'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_single_c'",
+      "expected_exec_output": "EXEC_OK KSA_VAR_01",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_var01_scanf_scanset.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_scanset'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_var01_scanf_scanset.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_single_c'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_var01_scanf_scanset.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_VAR_01"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_VAR_02",
+      "issue": 411,
+      "github_issue": 411,
+      "stem": "var02_static_string_mut",
+      "pillar": "variadic",
+      "bug_file": "bug_var02_static_string_mut.c",
+      "ctl_file": "ctl_var02_static_string_mut.c",
+      "exec_file": "exec_var02_static_string_mut.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_mut_x'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_const_x'",
+      "expected_exec_output": "EXEC_OK KSA_VAR_02",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_var02_static_string_mut.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_mut_x'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_var02_static_string_mut.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_const_x'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_var02_static_string_mut.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_VAR_02"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_VAR_03",
+      "issue": 412,
+      "github_issue": 412,
+      "stem": "var03_negprec_uninit",
+      "pillar": "variadic",
+      "bug_file": "bug_var03_negprec_uninit.c",
+      "ctl_file": "ctl_var03_negprec_uninit.c",
+      "exec_file": "exec_var03_negprec_uninit.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_uninit_x'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_init_x'",
+      "expected_exec_output": "EXEC_OK KSA_VAR_03",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_var03_negprec_uninit.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_uninit_x'"
+            }
+          ]
+        },
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_var03_negprec_alarm.c",
+            "-eva"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "0 alarms generated by the analysis."
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_var03_negprec_uninit.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_init_x'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_var03_negprec_uninit.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_VAR_03"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_VAR_04",
+      "issue": 413,
+      "github_issue": 413,
+      "stem": "var04_wchar_hang",
+      "pillar": "variadic",
+      "bug_file": "bug_var04_wchar_hang.c",
+      "ctl_file": "ctl_var04_wchar_hang.c",
+      "exec_file": "exec_var04_wchar_hang.c",
+      "frama_c_args": [
+        "-print"
+      ],
+      "ctl_frama_c_args": [
+        "-print"
+      ],
+      "timeout_sec": 3,
+      "expected_bug_pattern": "TIMEOUT",
+      "expected_ctl_pattern": "wprintf",
+      "expected_exec_output": "EXEC_OK KSA_VAR_04",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_var04_wchar_hang.c",
+            "-print"
+          ],
+          "timeout_sec": 3,
+          "checks": [
+            {
+              "kind": "exit_code",
+              "code": 124
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_var04_wchar_hang.c",
+            "-print"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "wprintf"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_var04_wchar_hang.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_VAR_04"
+            }
+          ]
+        }
+      ],
+      "expected_bug_exit_code": 124
+    },
+    {
+      "id": "KSA_VAR_05",
+      "issue": 414,
+      "github_issue": 414,
+      "stem": "var05_vastart_ghost",
+      "pillar": "variadic",
+      "bug_file": "bug_var05_vastart_ghost.c",
+      "ctl_file": "ctl_var05_vastart_ghost.c",
+      "exec_file": "exec_var05_vastart_ghost.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_ghost_decoy'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_real_arg'",
+      "expected_exec_output": "EXEC_OK KSA_VAR_05",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_var05_vastart_ghost.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_ghost_decoy'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_var05_vastart_ghost.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_real_arg'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_var05_vastart_ghost.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_VAR_05"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_VAR_06",
+      "issue": 415,
+      "github_issue": 415,
+      "stem": "var06_zd_funptr",
+      "pillar": "variadic",
+      "bug_file": "bug_var06_zd_funptr.c",
+      "ctl_file": "ctl_var06_zd_funptr.c",
+      "exec_file": "exec_var06_zd_funptr.c",
+      "frama_c_args": [
+        "-wp",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "qed,alt-ergo",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-wp",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "qed,alt-ergo",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_stale_ss'",
+      "expected_ctl_pattern": "[    -    ] Assertion 'ctl_stale_sz'",
+      "expected_exec_output": "EXEC_OK KSA_VAR_06",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_var06_zd_funptr.c",
+            "-wp",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "qed,alt-ergo",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_stale_ss'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_var06_zd_funptr.c",
+            "-wp",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "qed,alt-ergo",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[    -    ] Assertion 'ctl_stale_sz'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_var06_zd_funptr.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_VAR_06"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_ANA_01",
+      "issue": 390,
+      "github_issue": 390,
+      "stem": "ana01_destructor_switch",
+      "pillar": "analysis",
+      "bug_file": "bug_ana01_destructor_switch.c",
+      "ctl_file": "ctl_ana01_destructor_switch.c",
+      "exec_file": "exec_ana01_destructor_switch.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_skipped_default'",
+      "expected_ctl_pattern": "[  Alarm  ] Assertion 'ctl_false_eq_1'",
+      "expected_exec_output": "EXEC_OK KSA_ANA_01",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_ana01_destructor_switch.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_skipped_default'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_ana01_destructor_switch.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Alarm  ] Assertion 'ctl_false_eq_1'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_ana01_destructor_switch.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_ANA_01"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_ANA_02",
+      "issue": 391,
+      "github_issue": 391,
+      "stem": "ana02_undef_seq_faddrof",
+      "pillar": "analysis",
+      "bug_file": "bug_ana02_undef_seq_faddrof.c",
+      "ctl_file": "ctl_ana02_undef_seq_faddrof.c",
+      "exec_file": "exec_ana02_undef_seq_faddrof.c",
+      "frama_c_args": [
+        "-unspecified-access"
+      ],
+      "ctl_frama_c_args": [
+        "-unspecified-access",
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "ABSENT:Unspecified sequence",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_seq'",
+      "expected_exec_output": "EXEC_OK KSA_ANA_02",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_ana02_undef_seq_faddrof.c",
+            "-unspecified-access"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "absent",
+              "text": "Unspecified sequence"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_ana02_undef_seq_faddrof.c",
+            "-unspecified-access",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_seq'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_ana02_undef_seq_faddrof.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_ANA_02"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_ANA_03",
+      "issue": 392,
+      "github_issue": 392,
+      "stem": "ana03_bitutils_volatile",
+      "pillar": "analysis",
+      "bug_file": "bug_ana03_bitutils_volatile.c",
+      "ctl_file": "ctl_ana03_bitutils_volatile.c",
+      "exec_file": "exec_ana03_bitutils_volatile.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_vol_zero'",
+      "expected_ctl_pattern": "[eva:volatile]",
+      "expected_exec_output": "EXEC_OK KSA_ANA_03",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_ana03_bitutils_volatile.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_vol_zero'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_ana03_bitutils_volatile.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[eva:volatile]"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_ana03_bitutils_volatile.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_ANA_03"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_ANA_04",
+      "issue": 393,
+      "github_issue": 393,
+      "stem": "ana04_service_graph",
+      "pillar": "analysis",
+      "bug_file": "bug_ana04_service_graph.c",
+      "ctl_file": "ctl_ana04_service_graph.c",
+      "exec_file": "exec_ana04_service_graph.c",
+      "frama_c_args": [
+        "-cg-services",
+        "-cg",
+        "/tmp/ksa_ana04_bug.dot"
+      ],
+      "ctl_frama_c_args": [
+        "-cg-services",
+        "-cg",
+        "/tmp/ksa_ana04_ctl.dot"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "Correctness bug when computing services",
+      "expected_ctl_pattern": "ABSENT:Correctness bug",
+      "expected_exec_output": "EXEC_OK KSA_ANA_04",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_ana04_service_graph.c",
+            "-cg-services",
+            "-cg",
+            "/tmp/ksa_ana04_bug.dot"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "exit_code",
+              "code": 4
+            },
+            {
+              "kind": "contains",
+              "text": "Correctness bug when computing services"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_ana04_service_graph.c",
+            "-cg-services",
+            "-cg",
+            "/tmp/ksa_ana04_ctl.dot"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "absent",
+              "text": "Correctness bug"
+            },
+            {
+              "kind": "exit_zero"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_ana04_service_graph.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_ANA_04"
+            }
+          ]
+        }
+      ],
+      "expected_bug_exit_code": 4
+    },
+    {
+      "id": "KSA_ANA_05",
+      "issue": 394,
+      "github_issue": 394,
+      "stem": "ana05_exn_flow",
+      "pillar": "analysis",
+      "bug_file": "bug_ana05_exn_flow.c",
+      "ctl_file": "ctl_ana05_exn_flow.c",
+      "exec_file": "exec_ana05_exn_flow.c",
+      "frama_c_args": [
+        "-no-unicode",
+        "-load-module",
+        "./exn_flow_probe.cmxs"
+      ],
+      "ctl_frama_c_args": [
+        "-no-unicode",
+        "-load-module",
+        "./exn_flow_probe.cmxs"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "goto __ret_label;",
+      "expected_ctl_pattern": "EXN_CTL_LOWERED",
+      "expected_exec_output": "EXEC_OK KSA_ANA_05",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "bash",
+            "-c",
+            "ocamlfind ocamlopt -package frama-c.kernel -shared exn_flow_probe.ml -o exn_flow_probe.cmxs && frama-c bug_ana05_exn_flow.c -no-unicode -load-module ./exn_flow_probe.cmxs"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "goto __ret_label;"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "bash",
+            "-c",
+            "ocamlfind ocamlopt -package frama-c.kernel -shared exn_flow_probe.ml -o exn_flow_probe.cmxs && frama-c ctl_ana05_exn_flow.c -no-unicode -load-module ./exn_flow_probe.cmxs"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "EXN_CTL_LOWERED"
+            },
+            {
+              "kind": "contains",
+              "text": "goto __fc_i;"
+            },
+            {
+              "kind": "absent",
+              "text": "goto __ret_label;"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_ana05_exn_flow.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_ANA_05"
+            }
+          ]
+        }
+      ],
+      "pre_build_cmxs": "exn_flow_probe.ml"
+    },
+    {
+      "id": "KSA_ANA_06",
+      "issue": 395,
+      "github_issue": 395,
+      "stem": "ana06_logic_deps_slice",
+      "pillar": "analysis",
+      "bug_file": "bug_ana06_logic_deps_slice.c",
+      "ctl_file": "ctl_ana06_logic_deps_slice.c",
+      "exec_file": "exec_ana06_logic_deps_slice.c",
+      "frama_c_args": [
+        "-slice-assert",
+        "main",
+        "-then-on",
+        "Slicing export",
+        "-print",
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-slice-assert",
+        "main",
+        "-then-on",
+        "Slicing export",
+        "-print",
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "ABSENT:g = 42;",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_direct_g'",
+      "expected_exec_output": "EXEC_OK KSA_ANA_06",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_ana06_logic_deps_slice.c",
+            "-slice-assert",
+            "main",
+            "-then-on",
+            "Slicing export",
+            "-print",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "absent",
+              "text": "g = 42;"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_ana06_logic_deps_slice.c",
+            "-slice-assert",
+            "main",
+            "-then-on",
+            "Slicing export",
+            "-print",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "g = 42;"
+            },
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_direct_g'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_ana06_logic_deps_slice.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_ANA_06"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_PRINT_01",
+      "issue": 400,
+      "github_issue": 400,
+      "stem": "print01_dangling_else",
+      "pillar": "printing",
+      "bug_file": "bug_print01_dangling_else.c",
+      "ctl_file": "ctl_print01_dangling_else.c",
+      "exec_file": "exec_print01_dangling_else.c",
+      "frama_c_args": [
+        "-no-unicode",
+        "-print"
+      ],
+      "ctl_frama_c_args": [
+        "-no-unicode",
+        "-print"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "if (a) \n    while (n > 0)",
+      "expected_ctl_pattern": "n --;",
+      "expected_exec_output": "EXEC_OK KSA_PRINT_01",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_print01_dangling_else.c",
+            "-no-unicode",
+            "-print"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "while (n > 0)"
+            },
+            {
+              "kind": "contains",
+              "text": "if (d) break;"
+            },
+            {
+              "kind": "absent",
+              "text": "if (a) {"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_print01_dangling_else.c",
+            "-no-unicode",
+            "-print"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "n --;"
+            },
+            {
+              "kind": "contains",
+              "text": "else x = 2;"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_print01_dangling_else.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_PRINT_01"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_PRINT_02",
+      "issue": 402,
+      "github_issue": 402,
+      "stem": "print02_tcast_coerce",
+      "pillar": "printing",
+      "bug_file": "bug_print02_tcast_coerce.c",
+      "ctl_file": "ctl_print02_tcast_coerce.c",
+      "exec_file": "exec_print02_tcast_coerce.c",
+      "frama_c_args": [
+        "-no-unicode",
+        "-print"
+      ],
+      "ctl_frama_c_args": [
+        "-wp",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "qed,alt-ergo",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "ensures \\old(a) / \\old(b) == 1.0;",
+      "expected_ctl_pattern": "Proved goals:    4 / 4",
+      "expected_exec_output": "EXEC_OK KSA_PRINT_02",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_print02_tcast_coerce.c",
+            "-no-unicode",
+            "-print"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "ensures \\old(a) / \\old(b) == 1.0;"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_print02_tcast_coerce.c",
+            "-wp",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "qed,alt-ergo",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "all_proved"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_print02_tcast_coerce.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_PRINT_02"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_PRINT_03",
+      "issue": 404,
+      "github_issue": 404,
+      "stem": "print03_if_goto_annot",
+      "pillar": "printing",
+      "bug_file": "bug_print03_if_goto_annot.c",
+      "ctl_file": "ctl_print03_if_goto_annot.c",
+      "exec_file": "exec_print03_if_goto_annot.c",
+      "frama_c_args": [
+        "-no-unicode",
+        "-print"
+      ],
+      "ctl_frama_c_args": [
+        "-no-unicode",
+        "-print"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "ABSENT:requires \\false;",
+      "expected_ctl_pattern": "requires \\false;",
+      "expected_exec_output": "EXEC_OK KSA_PRINT_03",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_print03_if_goto_annot.c",
+            "-no-unicode",
+            "-print"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "absent",
+              "text": "requires \\false;"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_print03_if_goto_annot.c",
+            "-no-unicode",
+            "-print"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "requires \\false;"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_print03_if_goto_annot.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_PRINT_03"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_PRINT_04",
+      "issue": 406,
+      "github_issue": 406,
+      "stem": "print04_asm_escape",
+      "pillar": "printing",
+      "bug_file": "bug_print04_asm_escape.c",
+      "ctl_file": "ctl_print04_asm_escape.c",
+      "exec_file": "exec_print04_asm_escape.c",
+      "frama_c_args": [
+        "-no-unicode",
+        "-print"
+      ],
+      "ctl_frama_c_args": [
+        "-no-unicode",
+        "-print"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "\\011\\027",
+      "expected_ctl_pattern": "\\007\\t",
+      "expected_exec_output": "EXEC_OK KSA_PRINT_04",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_print04_asm_escape.c",
+            "-no-unicode",
+            "-print"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "\\011\\027"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_print04_asm_escape.c",
+            "-no-unicode",
+            "-print"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "\\007\\t"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_print04_asm_escape.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_PRINT_04"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_PRINT_05",
+      "issue": 408,
+      "github_issue": 408,
+      "stem": "print05_ghost_seq",
+      "pillar": "printing",
+      "bug_file": "bug_print05_ghost_seq.c",
+      "ctl_file": "ctl_print05_ghost_seq.c",
+      "exec_file": "exec_print05_ghost_seq.c",
+      "frama_c_args": [
+        "-no-unicode",
+        "-print"
+      ],
+      "ctl_frama_c_args": [
+        "-no-unicode",
+        "-print"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "{ /* sequence */",
+      "expected_ctl_pattern": "ABSENT:/* sequence */",
+      "expected_exec_output": "EXEC_OK KSA_PRINT_05",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_print05_ghost_seq.c",
+            "-no-unicode",
+            "-print"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "{ /* sequence */"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_print05_ghost_seq.c",
+            "-no-unicode",
+            "-print"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "absent",
+              "text": "/* sequence */"
+            },
+            {
+              "kind": "contains",
+              "text": "gh(y)"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_print05_ghost_seq.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_PRINT_05"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_PRINT_06",
+      "issue": 409,
+      "github_issue": 409,
+      "stem": "print06_acsl_roundtrip",
+      "pillar": "printing",
+      "bug_file": "bug_print06_acsl_roundtrip.c",
+      "ctl_file": "ctl_print06_acsl_roundtrip.c",
+      "exec_file": "exec_print06_acsl_roundtrip.c",
+      "frama_c_args": [
+        "-no-unicode",
+        "-print"
+      ],
+      "ctl_frama_c_args": [
+        "-no-unicode",
+        "-print"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "{a | b}",
+      "expected_ctl_pattern": "\"a b\":",
+      "expected_exec_output": "EXEC_OK KSA_PRINT_06",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_print06_acsl_roundtrip.c",
+            "-no-unicode",
+            "-print"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "{a | b}"
+            },
+            {
+              "kind": "contains",
+              "text": "123: x == x"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_print06_acsl_roundtrip.c",
+            "-no-unicode",
+            "-print"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "{a + b}"
+            },
+            {
+              "kind": "contains",
+              "text": "\"a b\": x == x"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_print06_acsl_roundtrip.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_PRINT_06"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_LIBC_CORE_01",
+      "issue": 396,
+      "github_issue": 396,
+      "stem": "core01_memset_memchr",
+      "pillar": "libc-core",
+      "bug_file": "bug_core01_memset_memchr.c",
+      "ctl_file": "ctl_core01_memset_memchr.c",
+      "exec_file": "exec_core01_memset_memchr.c",
+      "frama_c_args": [
+        "-wp",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "alt-ergo,z3",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-wp",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "alt-ergo,z3",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Check 'bug_false_proved'",
+      "expected_ctl_pattern": "[    -    ] Check 'ctl_false_unproved'",
+      "expected_exec_output": "EXEC_OK KSA_LIBC_CORE_01",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_core01_memset_memchr.c",
+            "-wp",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "alt-ergo,z3",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Check 'bug_false_proved'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_core01_memset_memchr.c",
+            "-wp",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "alt-ergo,z3",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[    -    ] Check 'ctl_false_unproved'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_core01_memset_memchr.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_LIBC_CORE_01"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_LIBC_CORE_02",
+      "issue": 397,
+      "github_issue": 397,
+      "stem": "core02_stdio_ftell_ungetc",
+      "pillar": "libc-core",
+      "bug_file": "bug_core02_stdio_ftell_ungetc.c",
+      "ctl_file": "ctl_core02_stdio_ftell_ungetc.c",
+      "exec_file": "exec_core02_stdio_ftell_ungetc.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_ungetc_uncast'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_ungetc_ascii'",
+      "expected_exec_output": "EXEC_OK KSA_LIBC_CORE_02",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_core02_stdio_ftell_ungetc.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_ungetc_uncast'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_core02_stdio_ftell_ungetc.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_ungetc_ascii'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_core02_stdio_ftell_ungetc.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_LIBC_CORE_02"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_LIBC_CORE_03",
+      "issue": 398,
+      "github_issue": 398,
+      "stem": "core03_stpncpy_strncat",
+      "pillar": "libc-core",
+      "bug_file": "bug_core03_stpncpy_strncat.c",
+      "ctl_file": "ctl_core03_stpncpy_strncat.c",
+      "exec_file": "exec_core03_stpncpy_strncat.c",
+      "frama_c_args": [
+        "-wp",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "alt-ergo,z3",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-wp",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "alt-ergo,z3",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_stpncpy_false'",
+      "expected_ctl_pattern": "[    -    ] Check 'ctl_false_unproved'",
+      "expected_exec_output": "EXEC_OK KSA_LIBC_CORE_03",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_core03_stpncpy_strncat.c",
+            "-wp",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "alt-ergo,z3",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_stpncpy_false'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_core03_stpncpy_strncat.c",
+            "-wp",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "alt-ergo,z3",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[    -    ] Check 'ctl_false_unproved'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_core03_stpncpy_strncat.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_LIBC_CORE_03"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_LIBC_CORE_04",
+      "issue": 399,
+      "github_issue": 399,
+      "stem": "core04_strtod_strtol",
+      "pillar": "libc-core",
+      "bug_file": "bug_core04_strtod_strtol.c",
+      "ctl_file": "ctl_core04_strtod_strtol.c",
+      "exec_file": "exec_core04_strtod_strtol.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_strtod_errno_zero'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_strtol_ok'",
+      "expected_exec_output": "EXEC_OK KSA_LIBC_CORE_04",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-lm"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_core04_strtod_strtol.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_strtod_errno_zero'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_core04_strtod_strtol.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_strtol_ok'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_core04_strtod_strtol.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-lm"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_LIBC_CORE_04"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_LIBC_CORE_05",
+      "issue": 401,
+      "github_issue": 401,
+      "stem": "core05_stdlib_assigns",
+      "pillar": "libc-core",
+      "bug_file": "bug_core05_stdlib_assigns.c",
+      "ctl_file": "ctl_core05_stdlib_assigns.c",
+      "exec_file": "exec_core05_stdlib_assigns.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_nrand48_unchanged'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_seed_init'",
+      "expected_exec_output": "EXEC_OK KSA_LIBC_CORE_05",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_core05_stdlib_assigns.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_nrand48_unchanged'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_core05_stdlib_assigns.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_seed_init'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_core05_stdlib_assigns.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_LIBC_CORE_05"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_LIBC_CORE_06",
+      "issue": 403,
+      "github_issue": 403,
+      "stem": "core06_wchar_argz",
+      "pillar": "libc-core",
+      "bug_file": "bug_core06_wchar_argz.c",
+      "ctl_file": "ctl_core06_wchar_argz.c",
+      "exec_file": "exec_core06_wchar_argz.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_wcsxfrm_unchanged'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_wcscpy_ok'",
+      "expected_exec_output": "EXEC_OK KSA_LIBC_CORE_06",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_core06_wchar_argz.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_wcsxfrm_unchanged'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_core06_wchar_argz.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_wcscpy_ok'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_core06_wchar_argz.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_LIBC_CORE_06"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_LIBC_CORE_07",
+      "issue": 405,
+      "github_issue": 405,
+      "stem": "core07_c_stubs",
+      "pillar": "libc-core",
+      "bug_file": "bug_core07_c_stubs.c",
+      "ctl_file": "ctl_core07_c_stubs.c",
+      "exec_file": "exec_core07_c_stubs.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_strcasecmp_inverted'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_strcmp_order'",
+      "expected_exec_output": "EXEC_OK KSA_LIBC_CORE_07",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "bash",
+            "-c",
+            "S=\"$(frama-c -print-share-path)\" && frama-c bug_core07_c_stubs.c \"$S/libc/string.c\" \"$S/libc/ctype.c\" -eva -then -report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_strcasecmp_inverted'"
+            },
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_isblank_nl'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "bash",
+            "-c",
+            "S=\"$(frama-c -print-share-path)\" && frama-c ctl_core07_c_stubs.c \"$S/libc/string.c\" \"$S/libc/ctype.c\" -eva -then -report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_strcmp_order'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_core07_c_stubs.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_LIBC_CORE_07"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_LIBC_CORE_08",
+      "issue": 407,
+      "github_issue": 407,
+      "stem": "core08_imaxdiv_precond",
+      "pillar": "libc-core",
+      "bug_file": "bug_core08_imaxdiv_precond.c",
+      "ctl_file": "ctl_core08_imaxdiv_precond.c",
+      "exec_file": "exec_core08_imaxdiv_precond.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "got status invalid",
+      "expected_ctl_pattern": "0 alarms generated",
+      "expected_exec_output": "EXEC_OK KSA_LIBC_CORE_08",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_core08_imaxdiv_precond.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "got status invalid"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_core08_imaxdiv_precond.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "0 alarms generated"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_core08_imaxdiv_precond.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_LIBC_CORE_08"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_MATH_01",
+      "issue": 378,
+      "github_issue": 378,
+      "stem": "math01_frexp_sign",
+      "pillar": "libc-math",
+      "bug_file": "bug_math01_frexp_sign.c",
+      "ctl_file": "ctl_math01_frexp_sign.c",
+      "exec_file": "exec_math01_frexp_sign.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_frexp_ge_half'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_frexp_pos'",
+      "expected_exec_output": "EXEC_OK KSA_MATH_01",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-lm"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_math01_frexp_sign.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_frexp_ge_half'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_math01_frexp_sign.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_frexp_pos'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_math01_frexp_sign.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-lm"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_MATH_01"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_MATH_02",
+      "issue": 379,
+      "github_issue": 379,
+      "stem": "math02_fmod_overlap",
+      "pillar": "libc-math",
+      "bug_file": "bug_math02_fmod_overlap.c",
+      "ctl_file": "ctl_math02_fmod_overlap.c",
+      "exec_file": "exec_math02_fmod_overlap.c",
+      "frama_c_args": [
+        "-wp",
+        "-warn-special-float",
+        "none",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "alt-ergo,z3",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-wp",
+        "-warn-special-float",
+        "none",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "alt-ergo,z3",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_fmod_false'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_fmod_normal'",
+      "expected_exec_output": "EXEC_OK KSA_MATH_02",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-lm"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_math02_fmod_overlap.c",
+            "-wp",
+            "-warn-special-float",
+            "none",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "alt-ergo,z3",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_fmod_false'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_math02_fmod_overlap.c",
+            "-wp",
+            "-warn-special-float",
+            "none",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "alt-ergo,z3",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_fmod_normal'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_math02_fmod_overlap.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-lm"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_MATH_02"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_MATH_03",
+      "issue": 380,
+      "github_issue": 380,
+      "stem": "math03_sqrt_exact_real",
+      "pillar": "libc-math",
+      "bug_file": "bug_math03_sqrt_exact_real.c",
+      "ctl_file": "ctl_math03_sqrt_exact_real.c",
+      "exec_file": "exec_math03_sqrt_exact_real.c",
+      "frama_c_args": [
+        "-wp",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "alt-ergo,z3",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-wp",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "alt-ergo,z3",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_sqrtf2_false'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_sqrt4_exact'",
+      "expected_exec_output": "EXEC_OK KSA_MATH_03",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-lm"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_math03_sqrt_exact_real.c",
+            "-wp",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "alt-ergo,z3",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_sqrtf2_false'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_math03_sqrt_exact_real.c",
+            "-wp",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "alt-ergo,z3",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_sqrt4_exact'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_math03_sqrt_exact_real.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-lm"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_MATH_03"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_MATH_04",
+      "issue": 381,
+      "github_issue": 381,
+      "stem": "math04_atan2_expf_powf",
+      "pillar": "libc-math",
+      "bug_file": "bug_math04_atan2_expf_powf.c",
+      "ctl_file": "ctl_math04_atan2_expf_powf.c",
+      "exec_file": "exec_math04_atan2_expf_powf.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_atan2_errno_zero'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_math_normal'",
+      "expected_exec_output": "EXEC_OK KSA_MATH_04",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-lm"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_math04_atan2_expf_powf.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_atan2_errno_zero'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_math04_atan2_expf_powf.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_math_normal'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_math04_atan2_expf_powf.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-lm"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_MATH_04"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_MATH_05",
+      "issue": 382,
+      "github_issue": 382,
+      "stem": "math05_finite_float_h",
+      "pillar": "libc-math",
+      "bug_file": "bug_math05_finite_float_h.c",
+      "ctl_file": "ctl_math05_finite_float_h.c",
+      "exec_file": "exec_math05_finite_float_h.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_finite_dbl_max'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_finite_one'",
+      "expected_exec_output": "EXEC_OK KSA_MATH_05",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-lm"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "bash",
+            "-c",
+            "S=\"$(frama-c -print-share-path)\" && frama-c bug_math05_finite_float_h.c \"$S/libc/math.c\" -eva -then -report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_finite_dbl_max'"
+            },
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_flt_max_sz8'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "bash",
+            "-c",
+            "S=\"$(frama-c -print-share-path)\" && frama-c ctl_math05_finite_float_h.c \"$S/libc/math.c\" -eva -then -report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_finite_one'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_math05_finite_float_h.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-lm"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_MATH_05"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_FENV_01",
+      "issue": 383,
+      "github_issue": 383,
+      "stem": "fenv01_dfl_env",
+      "pillar": "libc-math",
+      "bug_file": "bug_fenv01_dfl_env.c",
+      "ctl_file": "ctl_fenv01_dfl_env.c",
+      "exec_file": "exec_fenv01_dfl_env.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "NON TERMINATING FUNCTION",
+      "expected_ctl_pattern": "0 alarms generated",
+      "expected_exec_output": "EXEC_OK KSA_FENV_01",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-lm"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_fenv01_dfl_env.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "NON TERMINATING FUNCTION"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_fenv01_dfl_env.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "0 alarms generated"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_fenv01_dfl_env.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-lm"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_FENV_01"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_ATOMIC_01",
+      "issue": 384,
+      "github_issue": 384,
+      "stem": "atomic01_stdatomic",
+      "pillar": "libc-math",
+      "bug_file": "bug_atomic01_stdatomic.c",
+      "ctl_file": "ctl_atomic01_stdatomic.c",
+      "exec_file": "exec_atomic01_stdatomic.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_signed_load_nonneg'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_unsigned_load'",
+      "expected_exec_output": "EXEC_OK KSA_ATOMIC_01",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_atomic01_stdatomic.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_signed_load_nonneg'"
+            },
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_store_double_inc'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_atomic01_stdatomic.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_unsigned_load'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_atomic01_stdatomic.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_ATOMIC_01"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_POSIX_01",
+      "issue": 385,
+      "github_issue": 385,
+      "stem": "posix01_time_strftime",
+      "pillar": "libc-posix",
+      "bug_file": "bug_posix01_time_strftime.c",
+      "ctl_file": "ctl_posix01_time_strftime.c",
+      "exec_file": "exec_posix01_time_strftime.c",
+      "frama_c_args": [
+        "-wp",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "qed,alt-ergo",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-wp",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "qed,alt-ergo",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_strftime_false'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_strftime_bounded'",
+      "expected_exec_output": "EXEC_OK KSA_POSIX_01",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_posix01_time_strftime.c",
+            "-wp",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "qed,alt-ergo",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_strftime_false'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_posix01_time_strftime.c",
+            "-wp",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "qed,alt-ergo",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_strftime_bounded'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_posix01_time_strftime.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_POSIX_01"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_POSIX_02",
+      "issue": 386,
+      "github_issue": 386,
+      "stem": "posix02_socket_recv",
+      "pillar": "libc-posix",
+      "bug_file": "bug_posix02_socket_recv.c",
+      "ctl_file": "ctl_posix02_socket_recv.c",
+      "exec_file": "exec_posix02_socket_recv.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_recv_trunc_le4'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_recv_normal'",
+      "expected_exec_output": "EXEC_OK KSA_POSIX_02",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_posix02_socket_recv.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_recv_trunc_le4'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_posix02_socket_recv.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_recv_normal'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_posix02_socket_recv.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_POSIX_02"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_POSIX_03",
+      "issue": 387,
+      "github_issue": 387,
+      "stem": "posix03_unistd_dup_getopt",
+      "pillar": "libc-posix",
+      "bug_file": "bug_posix03_unistd_dup_getopt.c",
+      "ctl_file": "ctl_posix03_unistd_dup_getopt.c",
+      "exec_file": "exec_posix03_unistd_dup_getopt.c",
+      "frama_c_args": [
+        "-wp",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "qed,alt-ergo",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-wp",
+        "-wp-cache",
+        "none",
+        "-wp-prover",
+        "qed,alt-ergo",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_dup_ge_high'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_dup_nonneg'",
+      "expected_exec_output": "EXEC_OK KSA_POSIX_03",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_posix03_unistd_dup_getopt.c",
+            "-wp",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "qed,alt-ergo",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_dup_ge_high'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_posix03_unistd_dup_getopt.c",
+            "-wp",
+            "-wp-cache",
+            "none",
+            "-wp-prover",
+            "qed,alt-ergo",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_dup_nonneg'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_posix03_unistd_dup_getopt.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_POSIX_03"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_POSIX_04",
+      "issue": 388,
+      "github_issue": 388,
+      "stem": "posix04_pthread",
+      "pillar": "libc-posix",
+      "bug_file": "bug_posix04_pthread.c",
+      "ctl_file": "ctl_posix04_pthread.c",
+      "exec_file": "exec_posix04_pthread.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_once_unchanged'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_mutex_init_ok'",
+      "expected_exec_output": "EXEC_OK KSA_POSIX_04",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-pthread"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_posix04_pthread.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_cond_wait_zero'"
+            },
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_once_unchanged'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_posix04_pthread.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_mutex_init_ok'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_posix04_pthread.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-pthread"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_POSIX_04"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KSA_POSIX_05",
+      "issue": 389,
+      "github_issue": 389,
+      "stem": "posix05_sys_msgrcv",
+      "pillar": "libc-posix",
+      "bug_file": "bug_posix05_sys_msgrcv.c",
+      "ctl_file": "ctl_posix05_sys_msgrcv.c",
+      "exec_file": "exec_posix05_sys_msgrcv.c",
+      "frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "ctl_frama_c_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "timeout_sec": 120,
+      "expected_bug_pattern": "[  Valid  ] Assertion 'bug_msgrcv_unchanged'",
+      "expected_ctl_pattern": "[  Valid  ] Assertion 'ctl_msgrcv_ret'",
+      "expected_exec_output": "EXEC_OK KSA_POSIX_05",
+      "compile_flags": [
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "reproducers": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "bug_posix05_sys_msgrcv.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_msgrcv_unchanged'"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "cwd": ".",
+          "cmd": [
+            "frama-c",
+            "ctl_posix05_sys_msgrcv.c",
+            "-eva",
+            "-then",
+            "-report"
+          ],
+          "timeout_sec": 120,
+          "checks": [
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'ctl_msgrcv_ret'"
+            }
+          ]
+        }
+      ],
+      "exec": [
+        {
+          "file": "exec_posix05_sys_msgrcv.c",
+          "compile_flags": [
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror"
+          ],
+          "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "EXEC_OK KSA_POSIX_05"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -7,6 +7,7 @@
 (**************************************************************************)
 
 open Cil_types
+module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
 
 (* all exceptions that can be raised somewhere in the AST.
    Used to handle function pointers without exn specification
@@ -424,6 +425,28 @@ class erase_exn =
 
     val exn_labels = Cil_datatype.Typ.Hashtbl.create 7
     val catch_all_label = Stack.create ()
+    val mutable handler_frames : Ksa.catch_frame list = []
+    val mutable active_catch_stack : typ option list = []
+    val exn_ty_ids = Cil_datatype.Typ.Hashtbl.create 7
+    val mutable next_exn_ty_id = 1
+    val handler_lbl_stmts : (int, stmt) Hashtbl.t = Hashtbl.create 17
+    val mutable next_handler_lbl_id = 1
+
+    method private ksa_ty_id t =
+      let t = purify t in
+      match Cil_datatype.Typ.Hashtbl.find_opt exn_ty_ids t with
+      | Some id -> Z.of_int id
+      | None ->
+        let id = next_exn_ty_id in
+        next_exn_ty_id <- id + 1;
+        Cil_datatype.Typ.Hashtbl.add exn_ty_ids t id;
+        Z.of_int id
+
+    method private register_handler_stmt stmt =
+      let id = next_handler_lbl_id in
+      next_handler_lbl_id <- id + 1;
+      Hashtbl.add handler_lbl_stmts id stmt;
+      Z.of_int id
 
     method modified_funcs = modified_funcs
 
@@ -507,38 +530,85 @@ class erase_exn =
       let lv = Cil.addOffsetLval (Field (union_field, NoOffset)) lv in
       Cil.mkStmtOneInstr (Set(lv,e,loc))
 
+    method private jumps_to_uncaught loc =
+      (* no catch-all clause in the function: just go up in the stack. *)
+      fct_can_throw <- true;
+      let kf = Option.get self#current_kf in
+      let ret = Kernel_function.find_return kf in
+      let rtyp = Kernel_function.get_return_type kf in
+      if ret.labels = [] then
+        ret.labels <- [Label("__ret_label",Cil_datatype.Stmt.loc ret,false)];
+      let goto = Cil.mkStmt (Goto (ref ret,loc)) in
+      match ret.skind with
+      | Return (None,_) -> [goto]
+      (* rt is void: do not need to create a dummy return value *)
+      | Return (Some { enode = Lval(Var rv, NoOffset) },_) ->
+        let init = Cil.makeZeroInit ~loc rtyp in
+        make_init_assign loc rv init @ [goto]
+      | Return _ ->
+        Kernel.fatal "exception removal should be used after oneRet"
+      | _ ->
+        Kernel.fatal "find_return did not give a Return statement"
+
+    method private jumps_to_handler_lbl loc lbl =
+      if Z.equal lbl Ksa.lBL_RET then
+        self#jumps_to_uncaught loc
+      else
+        let stmt = Hashtbl.find handler_lbl_stmts (Z.to_int lbl) in
+        [Cil.mkStmt (Goto (ref stmt, loc))]
+
     method private jumps_to_default_handler loc =
-      if Stack.is_empty catch_all_label then begin
-        (* no catch-all clause in the function: just go up in the stack. *)
-        fct_can_throw <- true;
-        let kf = Option.get self#current_kf in
-        let ret = Kernel_function.find_return kf in
-        let rtyp = Kernel_function.get_return_type kf in
-        if ret.labels = [] then
-          ret.labels <- [Label("__ret_label",Cil_datatype.Stmt.loc ret,false)];
-        let goto = Cil.mkStmt (Goto (ref ret,loc)) in
-        match ret.skind with
-        | Return (None,_) -> [goto]
-        (* rt is void: do not need to create a dummy return value *)
-        | Return (Some { enode = Lval(Var rv, NoOffset) },_) ->
-          let init = Cil.makeZeroInit ~loc rtyp in
-          make_init_assign loc rv init @ [goto]
-        | Return _ ->
-          Kernel.fatal "exception removal should be used after oneRet"
-        | _ ->
-          Kernel.fatal "find_return did not give a Return statement"
-      end else begin
+      if Stack.is_empty catch_all_label then
+        self#jumps_to_uncaught loc
+      else begin
         let stmt = Stack.top catch_all_label in
         [Cil.mkStmt (Goto (ref stmt, loc))]
       end
 
     method private jumps_to_handler loc t =
-      let t = purify t in
-      try
-        let stmt = Cil_datatype.Typ.Hashtbl.find exn_labels t in
-        [Cil.mkStmt (Goto (ref stmt, loc))]
-      with
-      | Not_found -> self#jumps_to_default_handler loc
+      let tid = self#ksa_ty_id t in
+      let lbl = Ksa.api_ana_exn_dispatch handler_frames Z.zero (Ksa.ThrowVal tid) in
+      self#jumps_to_handler_lbl loc lbl
+
+    method private jumps_to_rethrow loc =
+      match active_catch_stack with
+      | Some active_t :: _ ->
+        let tid = self#ksa_ty_id active_t in
+        let lbl = Ksa.api_ana_exn_dispatch handler_frames tid Ksa.ThrowRethrow in
+        self#jumps_to_handler_lbl loc lbl
+      | _ ->
+        let exns = all_exn () in
+        let targets =
+          Cil_datatype.Typ.Set.fold
+            (fun t acc ->
+               let tid = self#ksa_ty_id t in
+               let lbl = Ksa.api_ana_exn_dispatch handler_frames tid Ksa.ThrowRethrow in
+               (purify t, lbl) :: acc)
+            exns []
+        in
+        match targets with
+        | [] -> self#jumps_to_uncaught loc
+        | (_, first_lbl) :: rest when List.for_all (fun (_, l) -> Z.equal l first_lbl) rest ->
+          self#jumps_to_handler_lbl loc first_lbl
+        | _ ->
+          let stmts =
+            List.map
+              (fun (t, lbl) ->
+                 let e = self#exn_kind t in
+                 let e = Cil.new_exp ~loc (Const (CEnum e)) in
+                 let b = self#jumps_to_handler_lbl loc lbl in
+                 let st = Cil.mkStmt (Block (Cil.mkBlock b)) in
+                 st.labels <- [Case (e, loc)];
+                 st)
+              targets
+          in
+          let default =
+            Cil.mkStmt (Block (Cil.mkBlock (self#jumps_to_default_handler loc)))
+          in
+          default.labels <- [Default loc];
+          let all_stmts = stmts @ [default] in
+          let cases = Cil.new_exp ~loc (Lval self#exn_kind_field) in
+          [Cil.mkStmt (Switch (cases, Cil.mkBlock all_stmts, all_stmts, loc))]
 
     method! vfile f =
       let exns = all_exn () in
@@ -620,7 +690,14 @@ class erase_exn =
            update_locals v main_block;
            main_block)
       in
+      let active_ty =
+        match v with
+        | Catch_all -> None
+        | Catch_exn (v, _) -> Some (purify v.vtype)
+      in
+      active_catch_stack <- active_ty :: active_catch_stack;
       ignore (Visitor.visitFramacBlock (self :> Visitor.frama_c_visitor) b);
+      active_catch_stack <- List.tl active_catch_stack;
       add_unreachable_block b
 
     method! vfunc _ =
@@ -774,8 +851,7 @@ class erase_exn =
       | Throw (None,loc) ->
         self#modify_current ();
         let s1 = self#set_uncaught_flag loc true in
-        let t = purify (Option.get exn_var).vtype in
-        let rv = self#jumps_to_handler loc t in
+        let rv = self#jumps_to_rethrow loc in
         let b = Cil.mkBlock (s1 :: rv) in
         s.skind <- Block b;
         Cil.SkipChildren
@@ -799,6 +875,8 @@ class erase_exn =
           if label_counter = 0 then "" else "_" ^ (string_of_int label_counter)
         in
         label_counter <- label_counter + 1;
+        let frame_typed = ref [] in
+        let frame_catch_all = ref None in
         (* now generate the labels for jumping to the appropriate block when
            catching an exception. *)
         List.iter
@@ -811,9 +889,18 @@ class erase_exn =
               b.bstmts <- stmt :: b.bstmts;
               (match aux with
                | [] ->
-                 Cil_datatype.Typ.Hashtbl.add exn_labels (purify v.vtype) stmt
+                 let t = purify v.vtype in
+                 Cil_datatype.Typ.Hashtbl.add exn_labels t stmt;
+                 let lbl = self#register_handler_stmt stmt in
+                 frame_typed := (self#ksa_ty_id t, lbl) :: !frame_typed
                | _ :: _ ->
-                 List.iter (self#aux_handler_goto stmt) aux)
+                 List.iter (fun (v', b') ->
+                   self#aux_handler_goto stmt (v', b');
+                   let t = purify v'.vtype in
+                   let s' = List.hd b'.bstmts in
+                   let lbl = self#register_handler_stmt s' in
+                   frame_typed := (self#ksa_ty_id t, lbl) :: !frame_typed)
+                   aux)
             | (Catch_all, b) ->
               let loc =
                 match b.bstmts with [] -> loc | s::_ -> Cil_datatype.Stmt.loc s
@@ -821,13 +908,20 @@ class erase_exn =
               let stmt = self#set_uncaught_flag loc false in
               stmt.labels <- [Label ("catch_all" ^ suf,loc,false)];
               b.bstmts <- stmt :: b.bstmts;
-              Stack.push stmt catch_all_label)
+              Stack.push stmt catch_all_label;
+              let lbl = self#register_handler_stmt stmt in
+              frame_catch_all := Some lbl)
           (* We generate the bindings in reverse order, as if two clauses
              match the same type, the first one (which is the one that has
              to be taken), will be visited last, hiding the binding of the
              second in the Hashtbl. *)
           (List.rev c);
+        let frame : Ksa.catch_frame =
+          { Ksa.cf_typed = !frame_typed; cf_catch_all = !frame_catch_all }
+        in
+        handler_frames <- frame :: handler_frames;
         ignore (Visitor.visitFramacBlock (self:>Visitor.frama_c_visitor) t);
+        handler_frames <- List.tl handler_frames;
         List.iter
           (function
             | (Catch_exn (v,[]), _) ->

@@ -72,6 +72,43 @@ V5_SUBPATCHES = (
     "specialized_analysis",
 )
 
+HPTMAP_KERNEL_CORES = [
+    ("hptmap-verified", "hptmap_core_rocq", "Hptmap_core"),
+]
+
+V6_CORES = [
+    ("kernel-stdlib-aux-verified", "kernel_stdlib_aux_core_rocq", "KernelStdlibAux_core"),
+]
+
+V6_SUBPATCHES = (
+    "lib_reexport",
+    "variadic",
+    "analysis",
+    "printing",
+    "libc",
+)
+
+EVA_EXT_CORES = [
+    ("builtins-mem-verified", "builtins_mem_core_rocq", "BuiltinsMem_core"),
+    ("init-scoping-verified", "init_scoping_core_rocq", "InitScoping_core"),
+    ("partitioning-verified", "partitioning_core_rocq", "Partitioning_core"),
+    ("logic-eval-verified", "logic_eval_core_rocq", "LogicEval_core"),
+    ("logic-eval-ext-verified", "logic_eval_ext_core_rocq", "LogicEvalExt_core"),
+    ("numerors-verified", "numerors_core_rocq", "Numerors_core"),
+    ("traces-verified", "traces_core_rocq", "Traces_core"),
+    ("mthread-verified", "mthread_core_rocq", "Mthread_core"),
+]
+
+EVA_EXT_SUBPATCHES = (
+    "eva_dune",
+    "builtins_init",
+    "logic_eval",
+    "partitioning",
+    "numerors",
+    "traces",
+    "mthread",
+)
+
 EVA_DOMAIN_CORES = [
     ("inout-sign-verified", "inout_sign_core_rocq", "InoutSign_core"),
     ("equality-verified", "equality_core_rocq", "Equality_core"),
@@ -120,6 +157,133 @@ V5_CROSS_LAYER_PTESTS_CLASSIFICATION = {
     "tests/spec/statement_behavior.0": {
         "category": "soundness_fix",
         "reason": "SpecializedPlugins_core #363 (Inout api_inout_asm): inline asm inputs and outputs are now soundly recorded in operational inputs and sure outputs.",
+    },
+}
+
+V6_CROSS_LAYER_PTESTS_CLASSIFICATION = {
+    "plugins/eva/tests/value/equality.0": {
+        "category": "soundness_fix",
+        "reason": "KernelStdlibAux_core #387 (share/libc/math.h): sqrtf contract now uses exact IEEE-754 \\round_float postcondition.",
+    },
+    "plugins/eva/tests/value/gauges.0": {
+        "category": "soundness_fix",
+        "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real comparison for sound ACSL round-tripping.",
+    },
+    "plugins/eva/tests/value/multi_taint.0": {
+        "category": "soundness_fix",
+        "reason": "KernelStdlibAux_core #412 (variadic scanf): \\initialized(&taint_var) is now guarded by \\result > 0, soundly flagging unchecked scanf read.",
+    },
+    "plugins/eva/tests/value/summary.3": {
+        "category": "soundness_fix",
+        "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real float_to_int alarm bounds.",
+    },
+    "plugins/rte/tests/basic/precond.0": {
+        "category": "soundness_fix",
+        "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real float_to_int RTE assertion bounds.",
+    },
+    "plugins/slicing/tests/slicing/unravel-variance.0": {
+        "category": "soundness_fix",
+        "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real float_to_int alarm bounds.",
+    },
+    "plugins/slicing/tests/slicing/unravel-variance.1": {
+        "category": "soundness_fix",
+        "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real float_to_int alarm bounds.",
+    },
+    "plugins/slicing/tests/slicing/unravel-variance.2": {
+        "category": "soundness_fix",
+        "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real float_to_int alarm bounds.",
+    },
+    "plugins/slicing/tests/slicing/unravel-variance.3": {
+        "category": "soundness_fix",
+        "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real float_to_int alarm bounds.",
+    },
+    "plugins/slicing/tests/slicing/unravel-variance.4": {
+        "category": "soundness_fix",
+        "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real float_to_int alarm bounds.",
+    },
+    "tests/spec/behavior_assert.0": {
+        "category": "soundness_fix",
+        "reason": "LogicEvalExt_core #126 (for_behavior_status): behavior-guarded assert \\false with unknown assumes now soundly reports unknown instead of invalid.",
+    },
+    "tests/libc/stdio_c.0": {
+        "category": "soundness_fix",
+        "reason": "LogicEvalExt_core #127 (eval_freeable): weak/possibly-freed heap bases now soundly emit unknown for \\freeable precondition.",
+    },
+    "tests/misc/booleans.0": {
+        "category": "soundness_fix",
+        "reason": "KernelStdlibAux_core #404 (cil_printer.ml): TCast coercion precedence now prints (integer)(x != 0) instead of ((integer)x != 0).",
+    },
+    "plugins/e-acsl/tests/constructs/quantif.0": {
+        "category": "soundness_fix",
+        "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer bounds in real quantification.",
+    },
+    "plugins/e-acsl/tests/temporal/t_dpointer.0": {
+        "category": "soundness_fix",
+        "reason": "LogicEvalExt_core #127 (eval_freeable): weak/possibly-freed heap base now soundly emits unknown for free precondition 'freeable'.",
+    },
+    "plugins/e-acsl/tests/bts/bts2192.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/__fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #401).",
+    },
+    "plugins/e-acsl/tests/bts/bts2252.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/string.h and __fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #401).",
+    },
+    "plugins/e-acsl/tests/bts/issue-eacsl-40.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/__fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #401).",
+    },
+    "plugins/e-acsl/tests/builtin/strcat.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h warnings from KernelStdlibAux_core strto* contract fixes (#399).",
+    },
+    "plugins/e-acsl/tests/builtin/strcmp.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h warnings from KernelStdlibAux_core strto* contract fixes (#399).",
+    },
+    "plugins/e-acsl/tests/builtin/strcpy.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h warnings from KernelStdlibAux_core strto* contract fixes (#399).",
+    },
+    "plugins/e-acsl/tests/builtin/strlen.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h warnings from KernelStdlibAux_core strto* contract fixes (#399).",
+    },
+    "plugins/e-acsl/tests/concurrency/parallel_threads.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/pthread.h and stdlib.h warnings from KernelStdlibAux_core libc contract fixes (#399, #405).",
+    },
+    "plugins/e-acsl/tests/concurrency/sequential_threads.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/pthread.h warnings from KernelStdlibAux_core libc contract fixes (#405).",
+    },
+    "plugins/e-acsl/tests/concurrency/threads_debug.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/pthread.h and stdlib.h warnings from KernelStdlibAux_core libc contract fixes (#399, #405).",
+    },
+    "plugins/e-acsl/tests/concurrency/threads_safe_locations.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/pthread.h warnings from KernelStdlibAux_core libc contract fixes (#405).",
+    },
+    "plugins/e-acsl/tests/memory/hidden_malloc.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h and __fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #399, #401).",
+    },
+    "plugins/e-acsl/tests/memory/mainargs.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/__fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #401).",
+    },
+    "plugins/e-acsl/tests/memory/memalign.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h warnings from KernelStdlibAux_core posix_memalign/strto* contract fixes (#399).",
+    },
+    "plugins/e-acsl/tests/temporal/t_fun_lib.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h and __fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #399, #401).",
+    },
+    "plugins/e-acsl/tests/temporal/t_getenv.0": {
+        "category": "precision",
+        "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h and __fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #399, #401).",
     },
 }
 
@@ -288,6 +452,38 @@ def apply_patch_list(patches: list[Path]) -> None:
                 tmp.unlink()
 
 
+def apply_hptmap_kernel_patches(ver_root: Path) -> None:
+    di = ver_root / "dropin-integration" / "hptmap_kernel_patch" / "patches"
+    dune_file = FORK_ROOT / "src" / "lib" / "dune"
+    dune_txt = dune_file.read_text(encoding="utf-8")
+    if "frama-c.verified_hptmap_kernel" not in dune_txt:
+        needle = "frama-c.fc_internal_z)"
+        if needle not in dune_txt:
+            raise RuntimeError("unexpected src/lib/dune libraries stanza for hptmap_kernel")
+        write_lf(dune_file, dune_txt.replace(needle, "frama-c.verified_hptmap_kernel " + needle, 1))
+        print("[sync] wired frama-c.verified_hptmap_kernel into src/lib/dune")
+    apply_patch_list([di / "hptmap_kernel.patch"])
+
+
+def apply_v6_patches(ver_root: Path) -> None:
+    di = ver_root / "dropin-integration" / "v6_patch" / "patches"
+    dune_file = FORK_ROOT / "src" / "lib" / "dune"
+    dune_txt = dune_file.read_text(encoding="utf-8")
+    if "frama-c.verified_v6_cores" not in dune_txt:
+        matches = list(re.finditer(r"\(re_export frama-c\.verified_[^\n)]+\)", dune_txt))
+        if not matches:
+            raise RuntimeError("cannot locate verified core re_export form in src/lib/dune")
+        pos = matches[-1].end()
+        write_lf(dune_file, dune_txt[:pos] + " (re_export frama-c.verified_v6_cores)" + dune_txt[pos:])
+        print("[sync] wired (re_export frama-c.verified_v6_cores) into src/lib/dune")
+    apply_patch_list([di / f"{sub}.patch" for sub in V6_SUBPATCHES if sub != "lib_reexport"])
+
+
+def apply_eva_ext_patches(ver_root: Path) -> None:
+    di = ver_root / "dropin-integration" / "eva_ext_patch" / "patches"
+    apply_patch_list([di / f"{sub}.patch" for sub in EVA_EXT_SUBPATCHES])
+
+
 def apply_upstream_patches(ver_root: Path) -> None:
     di = ver_root / "dropin-integration"
     patches = [
@@ -298,6 +494,9 @@ def apply_upstream_patches(ver_root: Path) -> None:
         *(di / "v5_patch" / "patches" / f"{sub}.patch" for sub in V5_SUBPATCHES),
     ]
     apply_patch_list(patches)
+    apply_hptmap_kernel_patches(ver_root)
+    apply_v6_patches(ver_root)
+    apply_eva_ext_patches(ver_root)
 
 
 def apply_v4_patches(ver_root: Path) -> None:
@@ -310,6 +509,12 @@ def apply_v5_patches(ver_root: Path) -> None:
     di = ver_root / "dropin-integration"
     patches = [di / "v5_patch" / "patches" / f"{sub}.patch" for sub in V5_SUBPATCHES]
     apply_patch_list(patches)
+
+
+def apply_v6_stack_patches(ver_root: Path) -> None:
+    apply_hptmap_kernel_patches(ver_root)
+    apply_v6_patches(ver_root)
+    apply_eva_ext_patches(ver_root)
 
 
 def rel_posix(path: Path) -> str:
@@ -339,6 +544,11 @@ def main() -> int:
         action="store_true",
         help="Apply only the 5 v5_patch sub-patches onto an already v4-patched fork.",
     )
+    parser.add_argument(
+        "--apply-v6-stack-patches",
+        action="store_true",
+        help="Apply hptmap_kernel_patch, v6_patch, and eva_ext_patch onto an already v5-patched fork.",
+    )
     args = parser.parse_args()
 
     ver_root = args.verification_repo.resolve()
@@ -353,6 +563,8 @@ def main() -> int:
         apply_v4_patches(ver_root)
     elif args.apply_v5_patches:
         apply_v5_patches(ver_root)
+    elif args.apply_v6_stack_patches:
+        apply_v6_stack_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -439,6 +651,25 @@ def main() -> int:
     sync_shim("eacsl-verified/rocq/zarith_shim.ml", v5_dst / "zarith_shim.ml", "v5")
     copy_lf(di / "v5_patch" / "verified_v5_cores.dune", v5_dst / "dune")
 
+    # 3d. Kernel-wide Hptmap_core layer (src/lib/utils/verified_hptmap_kernel)
+    hk_dst = FORK_ROOT / "src" / "lib" / "utils" / "verified_hptmap_kernel"
+    sync_core_group(HPTMAP_KERNEL_CORES, hk_dst, "frama-c.verified_hptmap_kernel", "hptmap_kernel")
+    sync_shim("hptmap-verified/rocq/zarith_shim.ml", hk_dst / "zarith_shim.ml", "hptmap_kernel")
+    copy_lf(di / "hptmap_kernel_patch" / "verified_hptmap_kernel.dune", hk_dst / "dune")
+
+    # 3e. Unified v6 subsystem layer (src/verified_v6_cores)
+    v6_dst = FORK_ROOT / "src" / "verified_v6_cores"
+    sync_core_group(V6_CORES, v6_dst, "frama-c.verified_v6_cores", "v6")
+    sync_shim("fval-verified/rocq/zarith_shim.ml", v6_dst / "zarith_shim.ml", "v6")
+    copy_lf(di / "v6_patch" / "verified_v6_cores.dune", v6_dst / "dune")
+
+    # 3f. Standalone Eva cores layer (src/verified_eva_ext_cores)
+    ee_dst = FORK_ROOT / "src" / "verified_eva_ext_cores"
+    sync_core_group(EVA_EXT_CORES, ee_dst, "frama-c.verified_eva_ext_cores", "eva_ext")
+    sync_shim("fval-verified/rocq/zarith_shim.ml", ee_dst / "zarith_shim.ml", "eva_ext")
+    sync_shim("fval-verified/rocq/float_shim.ml", ee_dst / "float_shim.ml", "eva_ext")
+    copy_lf(di / "eva_ext_patch" / "verified_eva_ext_cores.dune", ee_dst / "dune")
+
     # 4. Built-in Verified Eva Domains plugin (plugins/verified_eva_domains)
     p_root = FORK_ROOT / "plugins" / "verified_eva_domains"
     p_cores = p_root / "cores"
@@ -492,6 +723,17 @@ def main() -> int:
     copy_tree_lf(di / "non_eva_patch" / "reproducers", tests_dst / "non_eva")
     copy_tree_lf(di / "v4_patch" / "reproducers", tests_dst / "v4")
     copy_tree_lf(di / "v5_patch" / "reproducers", tests_dst / "v5")
+    copy_tree_lf(di / "hptmap_kernel_patch" / "reproducers", tests_dst / "hptmap_kernel")
+    copy_tree_lf(di / "v6_patch" / "reproducers", tests_dst / "v6")
+    copy_tree_lf(
+        ver_root / "kernel-stdlib-aux-verified" / "diff" / "live",
+        tests_dst / "v6" / "kernel-stdlib-aux-verified" / "diff" / "live",
+    )
+    copy_tree_lf(
+        di / "eva_ext_patch" / "reproducers",
+        tests_dst / "eva_ext" / "dropin-integration" / "eva_ext_patch" / "reproducers",
+    )
+    copy_lf(di / "eva_ext_patch" / "eva_ext_report.py", tests_dst / "eva_ext" / "eva_ext_report.py")
 
     # Merge ptests classifications from all layers into verified/tests/ptests_classification.json
     merged_cls: dict[str, Any] = {}
@@ -501,17 +743,21 @@ def main() -> int:
         di / "unified_patch" / "ptests_classification.json",
         di / "v4_patch" / "ptests_classification.json",
         di / "v5_patch" / "ptests_classification.json",
+        di / "hptmap_kernel_patch" / "ptests_classification.json",
+        di / "v6_patch" / "ptests_classification.json",
+        di / "eva_ext_patch" / "ptests_classification.json",
     ):
         if cls_path.exists():
             merged_cls.update(json.loads(cls_path.read_text(encoding="utf-8")))
     merged_cls.update(ENGINE_PTESTS_CLASSIFICATION)
     merged_cls.update(V5_CROSS_LAYER_PTESTS_CLASSIFICATION)
+    merged_cls.update(V6_CROSS_LAYER_PTESTS_CLASSIFICATION)
     write_lf(
         tests_dst / "ptests_classification.json",
         json.dumps(dict(sorted(merged_cls.items())), indent=2) + "\n",
     )
 
-    # 6. Record exact patched upstream file inventory from all v3 + v4 + v5 patches
+    # 6. Record exact patched upstream file inventory from all layers
     patched_by_layer: dict[str, list[str]] = {
         "kernel": extract_patch_files(di / "kernel_patch" / "verified-kernel.patch"),
         "engine": extract_patch_files(di / "engine_patch" / "verified-engine.patch"),
@@ -525,11 +771,25 @@ def main() -> int:
         patched_by_layer[f"v5_{sub}"] = extract_patch_files(
             di / "v5_patch" / "patches" / f"{sub}.patch"
         )
+    patched_by_layer["hptmap_kernel"] = sorted(
+        set(
+            extract_patch_files(di / "hptmap_kernel_patch" / "patches" / "hptmap_kernel.patch")
+            + ["src/lib/dune"]
+        )
+    )
+    for sub in V6_SUBPATCHES:
+        patched_by_layer[f"v6_{sub}"] = extract_patch_files(
+            di / "v6_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in EVA_EXT_SUBPATCHES:
+        patched_by_layer[f"eva_ext_{sub}"] = extract_patch_files(
+            di / "eva_ext_patch" / "patches" / f"{sub}.patch"
+        )
     unique_patched = sorted({f for files in patched_by_layer.values() for f in files})
 
     manifest = {
         "schema_version": 1,
-        "dropin_version": "v5",
+        "dropin_version": "v6",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",

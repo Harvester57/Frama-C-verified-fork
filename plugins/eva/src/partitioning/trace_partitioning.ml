@@ -30,8 +30,8 @@ struct
     rationing: bool; (* Is there a slevel rationing in above actions? *)
     store_stmt : stmt option;
     store_is_loop_head : bool;
-    store_index : Index.t; (* Index of all states stored: used to quickly remove
-                              new states that have already been propagated. *)
+    mutable store_index : Index.t; (* Index of all states stored: used to quickly remove
+                                      new states that have already been propagated. *)
     mutable store_partition : state partition; (* partition of states *)
     mutable incoming_states : int; (* number of incoming states. *)
   }
@@ -46,6 +46,7 @@ struct
     mutable widened_state : state option;
     mutable previous_state : state;
     mutable widening_counter : int;
+    mutable widening_iter : int;
     mutable widening_steps : int; (* count the number of successive widenings *)
   }
 
@@ -166,8 +167,11 @@ struct
   (* Reset state (for hierarchical convergence) *)
 
   let reset_store (s : store) : unit =
-    let is_eternal key _state = not (Key.exceed_rationing key) in
-    s.store_partition <- Partition.filter is_eternal s.store_partition
+    (* Partitioning_core (#68): clear both store_partition and store_index on
+       hierarchical reset so re-entered inner states are never suppressed by
+       stale entries from an earlier outer iteration. *)
+    s.store_partition <- Partition.empty;
+    s.store_index <- Index.empty ()
 
   let reset_tank (t : tank) : unit =
     t.tank_states <- Partition.empty
@@ -177,7 +181,17 @@ struct
 
   let reset_widening_counter (w : widening) : unit =
     let reset w =
-      { w with widening_counter = max w.widening_counter (widening_period - 1) }
+      let d = max 1 widening_delay in
+      let p = max 1 widening_period in
+      let next_counter = max w.widening_counter (widening_period - 1) in
+      let next_iter =
+        if w.widening_iter < d then
+          min w.widening_iter (d - p)
+        else
+          let rem = (w.widening_iter - d) mod p in
+          w.widening_iter - rem
+      in
+      { w with widening_counter = next_counter; widening_iter = next_iter }
     in
     w.widening_partition <- Partition.map reset w.widening_partition
 
@@ -308,11 +322,15 @@ struct
         (* Update the widening state *)
         w.previous_state <- curr;
         w.widening_counter <- w.widening_counter - 1;
+        w.widening_iter <- w.widening_iter + 1;
         (* Propagated state decreases, stop propagating *)
         if Domain.is_included curr previous_state then
           None
-          (* Widening is delayed *)
-        else if w.widening_counter >= 0 then
+          (* Widening is delayed: delegate schedule check to Partitioning_core *)
+        else if not
+            (Eva_ext_partitioning.should_widen
+               ~delay:(max 1 widening_delay) ~period:widening_period ~step:w.widening_iter)
+        then
           Some curr
           (* Apply widening *)
         else begin
@@ -341,6 +359,7 @@ struct
             { widened_state = None;
               previous_state = curr;
               widening_counter = widening_delay - 1;
+              widening_iter = 0;
               widening_steps = 0
             }
           in

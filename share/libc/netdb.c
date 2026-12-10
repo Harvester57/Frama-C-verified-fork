@@ -34,6 +34,7 @@ int getaddrinfo(
     case 1: return EAI_AGAIN;
     case 2: return EAI_FAIL;
     case 3: return EAI_FAMILY;
+    case 4: return EAI_NONAME;
     case 5: return EAI_SERVICE;
     case 6: return EAI_SOCKTYPE;
     case 7: {

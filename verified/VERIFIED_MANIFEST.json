@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "dropin_version": "v5",
+  "dropin_version": "v6",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "da7a5c20be7e8be95213572e687cd8ea04972bf76c15bd5a1ce528af6616dd17",
+  "source_commit": "4bc03d8b9dc1c3c051280300a276d37f5048a8349a684e5d3d062c6438fd9ef9",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "9cc2d1137356293066ac4a708266b283c1e7453f",
-  "core_count": 28,
+  "core_count": 38,
   "builtin_eva_domains": [
     "verified-sign",
     "verified-equality",
@@ -223,9 +223,130 @@
       "plugins/security_slicing/src/dune",
       "plugins/volatile/src/dune",
       "plugins/volatile/src/register.ml"
+    ],
+    "hptmap_kernel": [
+      "src/lib/dune"
+    ],
+    "v6_lib_reexport": [
+      "src/lib/dune"
+    ],
+    "v6_variadic": [
+      "src/kernel/services/ast_transformations/variadic/format_parser.ml",
+      "src/kernel/services/ast_transformations/variadic/format_typer.ml",
+      "src/kernel/services/ast_transformations/variadic/generic.ml",
+      "src/kernel/services/ast_transformations/variadic/standard.ml",
+      "src/kernel/services/ast_transformations/variadic/translate.ml"
+    ],
+    "v6_analysis": [
+      "src/kernel/services/analysis/bit_utils.ml",
+      "src/kernel/services/analysis/destructors.ml",
+      "src/kernel/services/analysis/exn_flow.ml",
+      "src/kernel/services/analysis/logic_deps.ml",
+      "src/kernel/services/analysis/service_graph.ml",
+      "src/kernel/services/analysis/undefined_sequence.ml"
+    ],
+    "v6_printing": [
+      "src/kernel/services/ast_printing/cil_printer.ml"
+    ],
+    "v6_libc": [
+      "share/libc/__fc_gcc_builtins.h",
+      "share/libc/__fc_select.h",
+      "share/libc/__fc_string_axiomatic.h",
+      "share/libc/argz.h",
+      "share/libc/ctype.c",
+      "share/libc/fenv.c",
+      "share/libc/fenv.h",
+      "share/libc/float.h",
+      "share/libc/getopt.h",
+      "share/libc/inttypes.h",
+      "share/libc/math.c",
+      "share/libc/math.h",
+      "share/libc/netdb.c",
+      "share/libc/netdb.h",
+      "share/libc/pthread.h",
+      "share/libc/signal.h",
+      "share/libc/stdatomic.c",
+      "share/libc/stdatomic.h",
+      "share/libc/stdio.c",
+      "share/libc/stdio.h",
+      "share/libc/stdlib.h",
+      "share/libc/string.c",
+      "share/libc/string.h",
+      "share/libc/sys/msg.h",
+      "share/libc/sys/resource.h",
+      "share/libc/sys/sendfile.h",
+      "share/libc/sys/socket.h",
+      "share/libc/sys/stat.h",
+      "share/libc/sys/time.h",
+      "share/libc/sys/wait.h",
+      "share/libc/time.h",
+      "share/libc/unistd.c",
+      "share/libc/unistd.h",
+      "share/libc/wchar.c",
+      "share/libc/wchar.h"
+    ],
+    "eva_ext_eva_dune": [
+      "plugins/eva/src/domains/numerors/dune",
+      "plugins/eva/src/dune"
+    ],
+    "eva_ext_builtins_init": [
+      "plugins/eva/src/domains/cvalue/builtins_malloc.ml",
+      "plugins/eva/src/domains/cvalue/builtins_memory.ml",
+      "plugins/eva/src/domains/cvalue/builtins_string.ml",
+      "plugins/eva/src/domains/cvalue/cvalue_domain.ml",
+      "plugins/eva/src/domains/cvalue/cvalue_init.ml",
+      "plugins/eva/src/engine/initialization.ml",
+      "plugins/eva/src/utils/eva_ext_builtins_init.ml",
+      "plugins/eva/src/utils/eva_ext_builtins_init.mli"
+    ],
+    "eva_ext_logic_eval": [
+      "plugins/eva/src/engine/transfer_logic.ml",
+      "plugins/eva/src/legacy/eval_op.ml",
+      "plugins/eva/src/legacy/eval_terms.ml",
+      "plugins/eva/src/legacy/logic_inout.ml",
+      "plugins/eva/src/utils/eva_ext_logic_eval.ml",
+      "plugins/eva/src/utils/eva_ext_logic_eval.mli"
+    ],
+    "eva_ext_partitioning": [
+      "plugins/eva/src/engine/iterator.ml",
+      "plugins/eva/src/partitioning/partitioning_parameters.ml",
+      "plugins/eva/src/partitioning/trace_partitioning.ml",
+      "plugins/eva/src/utils/eva_ext_partitioning.ml",
+      "plugins/eva/src/utils/eva_ext_partitioning.mli",
+      "plugins/eva/src/utils/widen_hints_ext.ml"
+    ],
+    "eva_ext_numerors": [
+      "plugins/eva/src/domains/numerors/domain.ml",
+      "plugins/eva/src/domains/numerors/value.ml",
+      "plugins/eva/src/domains/numerors/value.mli",
+      "plugins/eva/src/utils/eva_ext_numerors.ml",
+      "plugins/eva/src/utils/eva_ext_numerors.mli",
+      "plugins/eva/src/values/non_integer_arithmetic/IEEE754.ml",
+      "plugins/eva/src/values/non_integer_arithmetic/IEEE754_sig.ml"
+    ],
+    "eva_ext_traces": [
+      "plugins/eva/src/domains/traces_domain.ml",
+      "plugins/eva/src/domains/traces_domain.mli",
+      "plugins/eva/src/utils/eva_ext_traces.ml",
+      "plugins/eva/src/utils/eva_ext_traces.mli"
+    ],
+    "eva_ext_mthread": [
+      "plugins/eva/src/domains/mthread/mt_domain.ml",
+      "plugins/eva/src/domains/mthread/mt_register.ml",
+      "plugins/eva/src/engine/concurrency/interferences.ml",
+      "plugins/eva/src/engine/engine_sig.ml",
+      "plugins/eva/src/engine/transfer_stmt.ml",
+      "plugins/eva/src/mthread/mt_analysis_hooks.ml",
+      "plugins/eva/src/mthread/mt_cfg.ml",
+      "plugins/eva/src/mthread/mt_interferences.ml",
+      "plugins/eva/src/mthread/mt_memory.ml",
+      "plugins/eva/src/mthread/mt_mutexes.ml",
+      "plugins/eva/src/mthread/mt_shared_vars.ml",
+      "plugins/eva/src/utils/eva_ext_mthread.ml",
+      "plugins/eva/src/utils/eva_ext_mthread.mli"
     ]
   },
-  "patched_upstream_file_count": 175,
+  "patched_upstream_file_count": 266,
   "cores": [
     {
       "core": "Ival_core",
@@ -456,6 +577,116 @@
       "files": [
         "src/verified_v5_cores/specialized_plugins_core_rocq.ml",
         "src/verified_v5_cores/specialized_plugins_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Hptmap_core",
+      "stage": "hptmap-verified",
+      "module": "hptmap_core_rocq",
+      "layer": "hptmap_kernel",
+      "library": "frama-c.verified_hptmap_kernel",
+      "files": [
+        "src/lib/utils/verified_hptmap_kernel/hptmap_core_rocq.ml",
+        "src/lib/utils/verified_hptmap_kernel/hptmap_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "KernelStdlibAux_core",
+      "stage": "kernel-stdlib-aux-verified",
+      "module": "kernel_stdlib_aux_core_rocq",
+      "layer": "v6",
+      "library": "frama-c.verified_v6_cores",
+      "files": [
+        "src/verified_v6_cores/kernel_stdlib_aux_core_rocq.ml",
+        "src/verified_v6_cores/kernel_stdlib_aux_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "BuiltinsMem_core",
+      "stage": "builtins-mem-verified",
+      "module": "builtins_mem_core_rocq",
+      "layer": "eva_ext",
+      "library": "frama-c.verified_eva_ext_cores",
+      "files": [
+        "src/verified_eva_ext_cores/builtins_mem_core_rocq.ml",
+        "src/verified_eva_ext_cores/builtins_mem_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "InitScoping_core",
+      "stage": "init-scoping-verified",
+      "module": "init_scoping_core_rocq",
+      "layer": "eva_ext",
+      "library": "frama-c.verified_eva_ext_cores",
+      "files": [
+        "src/verified_eva_ext_cores/init_scoping_core_rocq.ml",
+        "src/verified_eva_ext_cores/init_scoping_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Partitioning_core",
+      "stage": "partitioning-verified",
+      "module": "partitioning_core_rocq",
+      "layer": "eva_ext",
+      "library": "frama-c.verified_eva_ext_cores",
+      "files": [
+        "src/verified_eva_ext_cores/partitioning_core_rocq.ml",
+        "src/verified_eva_ext_cores/partitioning_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "LogicEval_core",
+      "stage": "logic-eval-verified",
+      "module": "logic_eval_core_rocq",
+      "layer": "eva_ext",
+      "library": "frama-c.verified_eva_ext_cores",
+      "files": [
+        "src/verified_eva_ext_cores/logic_eval_core_rocq.ml",
+        "src/verified_eva_ext_cores/logic_eval_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "LogicEvalExt_core",
+      "stage": "logic-eval-ext-verified",
+      "module": "logic_eval_ext_core_rocq",
+      "layer": "eva_ext",
+      "library": "frama-c.verified_eva_ext_cores",
+      "files": [
+        "src/verified_eva_ext_cores/logic_eval_ext_core_rocq.ml",
+        "src/verified_eva_ext_cores/logic_eval_ext_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Numerors_core",
+      "stage": "numerors-verified",
+      "module": "numerors_core_rocq",
+      "layer": "eva_ext",
+      "library": "frama-c.verified_eva_ext_cores",
+      "files": [
+        "src/verified_eva_ext_cores/numerors_core_rocq.ml",
+        "src/verified_eva_ext_cores/numerors_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Traces_core",
+      "stage": "traces-verified",
+      "module": "traces_core_rocq",
+      "layer": "eva_ext",
+      "library": "frama-c.verified_eva_ext_cores",
+      "files": [
+        "src/verified_eva_ext_cores/traces_core_rocq.ml",
+        "src/verified_eva_ext_cores/traces_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "Mthread_core",
+      "stage": "mthread-verified",
+      "module": "mthread_core_rocq",
+      "layer": "eva_ext",
+      "library": "frama-c.verified_eva_ext_cores",
+      "files": [
+        "src/verified_eva_ext_cores/mthread_core_rocq.ml",
+        "src/verified_eva_ext_cores/mthread_core_rocq.mli"
       ]
     },
     {
@@ -742,6 +973,31 @@
       "sha256": "24e78771fce3ee4ab730c81b9c22faee2001f772a8ef563166deff7281af79a2"
     },
     {
+      "path": "src/lib/utils/verified_hptmap_kernel/hptmap_core_rocq.ml",
+      "source": "hptmap-verified/rocq/extracted/hptmap_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "hptmap_kernel",
+      "stage": "hptmap-verified",
+      "core": "Hptmap_core",
+      "sha256": "b88feeda43c103504e762c847c62dd76a6a6603d8236866a66d7af66ef09445b"
+    },
+    {
+      "path": "src/lib/utils/verified_hptmap_kernel/hptmap_core_rocq.mli",
+      "source": "hptmap-verified/rocq/extracted/hptmap_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "hptmap_kernel",
+      "stage": "hptmap-verified",
+      "core": "Hptmap_core",
+      "sha256": "61956a1b761efd05a9eef18bd556a061c034a2d947ec8fabff06b3f91163ad6f"
+    },
+    {
+      "path": "src/lib/utils/verified_hptmap_kernel/zarith_shim.ml",
+      "source": "hptmap-verified/rocq/zarith_shim.ml",
+      "kind": "audited_shim",
+      "layer": "hptmap_kernel",
+      "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
+    },
+    {
       "path": "src/verified_cores/builtins_float_core_rocq.ml",
       "source": "builtins-float-verified/rocq/extracted/builtins_float_core_rocq.ml",
       "kind": "extracted_core",
@@ -893,6 +1149,164 @@
       "source": "taint-verified/rocq/zarith_shim.ml",
       "kind": "audited_shim",
       "layer": "engine",
+      "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/builtins_mem_core_rocq.ml",
+      "source": "builtins-mem-verified/rocq/extracted/builtins_mem_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "builtins-mem-verified",
+      "core": "BuiltinsMem_core",
+      "sha256": "4e2067461b1b2ba16243bd2788575728c9bedf98447284d2964cdc180675841f"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/builtins_mem_core_rocq.mli",
+      "source": "builtins-mem-verified/rocq/extracted/builtins_mem_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "builtins-mem-verified",
+      "core": "BuiltinsMem_core",
+      "sha256": "067a804298a3837396528afc389f90c2485c74b659765c66beb28656a1fcaca7"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/float_shim.ml",
+      "source": "fval-verified/rocq/float_shim.ml",
+      "kind": "audited_shim",
+      "layer": "eva_ext",
+      "sha256": "caee97fa1ed22cb2f037526c9631eea6ab8f7f01ad39753520649c5a1370a4bf"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/init_scoping_core_rocq.ml",
+      "source": "init-scoping-verified/rocq/extracted/init_scoping_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "init-scoping-verified",
+      "core": "InitScoping_core",
+      "sha256": "beb34788df9d54cccfa7c3c9e6135865a13ff349b27ef93b045a71bce0415e8e"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/init_scoping_core_rocq.mli",
+      "source": "init-scoping-verified/rocq/extracted/init_scoping_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "init-scoping-verified",
+      "core": "InitScoping_core",
+      "sha256": "64708c04da1c949be0c26170b20f41e3766072a80f345fee8988a5b6aed695ee"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/logic_eval_core_rocq.ml",
+      "source": "logic-eval-verified/rocq/extracted/logic_eval_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "logic-eval-verified",
+      "core": "LogicEval_core",
+      "sha256": "3fe4fb70c5d3f04fd33eadab0b0f7a46371f9232b66a3c3e3ca65f985c1b7bd8"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/logic_eval_core_rocq.mli",
+      "source": "logic-eval-verified/rocq/extracted/logic_eval_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "logic-eval-verified",
+      "core": "LogicEval_core",
+      "sha256": "84469812ac0f13a18e1d454accbfebf16d1d13af99f0f3dc55f48684d35a09b1"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/logic_eval_ext_core_rocq.ml",
+      "source": "logic-eval-ext-verified/rocq/extracted/logic_eval_ext_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "logic-eval-ext-verified",
+      "core": "LogicEvalExt_core",
+      "sha256": "28b06f6002b64eb2637b202f6d2b5e4e671c770e1208c2097f2644d58f9a3b01"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/logic_eval_ext_core_rocq.mli",
+      "source": "logic-eval-ext-verified/rocq/extracted/logic_eval_ext_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "logic-eval-ext-verified",
+      "core": "LogicEvalExt_core",
+      "sha256": "cc9e6ffd7eb221d7fb45128e59ebca57b2da56d778871142bd592ac094e437ff"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/mthread_core_rocq.ml",
+      "source": "mthread-verified/rocq/extracted/mthread_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "mthread-verified",
+      "core": "Mthread_core",
+      "sha256": "c35cdb617179453a5f92dee3c1033291936e4067a54ff2d36733da20946988da"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/mthread_core_rocq.mli",
+      "source": "mthread-verified/rocq/extracted/mthread_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "mthread-verified",
+      "core": "Mthread_core",
+      "sha256": "0bd85308e440ed10c06fea8b00abf751637946604d69cdfe0d7ffaad677ecb57"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/numerors_core_rocq.ml",
+      "source": "numerors-verified/rocq/extracted/numerors_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "numerors-verified",
+      "core": "Numerors_core",
+      "sha256": "4027e7c2c7157d89d276b0f8ca84ff87cd1bd116ca672419cdac2e66e99eb571"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/numerors_core_rocq.mli",
+      "source": "numerors-verified/rocq/extracted/numerors_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "numerors-verified",
+      "core": "Numerors_core",
+      "sha256": "e11c3c90149f4066ef99bc93a310c1ac5c71edbe1b9fa402c42ad4f1f61e25a3"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/partitioning_core_rocq.ml",
+      "source": "partitioning-verified/rocq/extracted/partitioning_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "partitioning-verified",
+      "core": "Partitioning_core",
+      "sha256": "4d09ad43e586f7ab858f5f1c969669bdc9c90226993ab4e2e6b180d081430f90"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/partitioning_core_rocq.mli",
+      "source": "partitioning-verified/rocq/extracted/partitioning_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "partitioning-verified",
+      "core": "Partitioning_core",
+      "sha256": "a252ca96d0f4f479bc9c176efe3824f82d556c56b341593fa3f7b70e78adf78e"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/traces_core_rocq.ml",
+      "source": "traces-verified/rocq/extracted/traces_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "traces-verified",
+      "core": "Traces_core",
+      "sha256": "c998d18993583c4065d8d3b679a228e44376655b5ee7cccf3dfc3a4bef80ceae"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/traces_core_rocq.mli",
+      "source": "traces-verified/rocq/extracted/traces_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_ext",
+      "stage": "traces-verified",
+      "core": "Traces_core",
+      "sha256": "a65688430fd5c6979408fccb9fd3ed2496294821bc0350b123de94a29d66a9ac"
+    },
+    {
+      "path": "src/verified_eva_ext_cores/zarith_shim.ml",
+      "source": "fval-verified/rocq/zarith_shim.ml",
+      "kind": "audited_shim",
+      "layer": "eva_ext",
       "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
     },
     {
@@ -1166,6 +1580,31 @@
       "source": "eacsl-verified/rocq/zarith_shim.ml",
       "kind": "audited_shim",
       "layer": "v5",
+      "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
+    },
+    {
+      "path": "src/verified_v6_cores/kernel_stdlib_aux_core_rocq.ml",
+      "source": "kernel-stdlib-aux-verified/rocq/extracted/kernel_stdlib_aux_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "v6",
+      "stage": "kernel-stdlib-aux-verified",
+      "core": "KernelStdlibAux_core",
+      "sha256": "a2f96a4efc4efc45d2dfd537ec87b11cabbb50b6f4a7843b9bcd6d66b377fe5d"
+    },
+    {
+      "path": "src/verified_v6_cores/kernel_stdlib_aux_core_rocq.mli",
+      "source": "kernel-stdlib-aux-verified/rocq/extracted/kernel_stdlib_aux_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "v6",
+      "stage": "kernel-stdlib-aux-verified",
+      "core": "KernelStdlibAux_core",
+      "sha256": "f048c4e9c46220932ebc46622f16d62e1564095ba6ded33939177b8beb9e6f5f"
+    },
+    {
+      "path": "src/verified_v6_cores/zarith_shim.ml",
+      "source": "fval-verified/rocq/zarith_shim.ml",
+      "kind": "audited_shim",
+      "layer": "v6",
       "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
     }
   ]

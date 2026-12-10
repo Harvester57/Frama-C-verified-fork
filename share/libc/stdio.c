@@ -233,18 +233,19 @@ int __fc_v_scanf(const char * restrict format, va_list arg) {
   while (*p) {
     if (*p == '%') {
       enum length_modifier lm = NONE;
-      char asterisks = 0;
+      int suppress = 0;
       p++;
       if (*p == '%') {
-        break;
+        p++;
+        continue;
+      }
+      // assignment suppression flag
+      if (*p == '*') {
+        suppress = 1;
+        p++;
       }
       // skip field width
       while (*p >= '0' && *p <= '9') {
-        p++;
-      }
-      // special field width
-      if (*p == '*') {
-        asterisks++;
         p++;
       }
       // length modifier
@@ -284,12 +285,9 @@ int __fc_v_scanf(const char * restrict format, va_list arg) {
         lm = UPPER_L;
         break;
       }
-      // read asterisks
-      while (asterisks) {
-        // reading the arguments ensures that initialization errors are detected
-        int ignored = va_arg(arg, int);
-        (void)(ignored); // avoid GCC warning about unused variable
-        asterisks--;
+      if (suppress) {
+        if (*p) p++;
+        continue;
       }
       // conversion specifier
       switch (*p) {
@@ -374,8 +372,9 @@ int __fc_v_scanf(const char * restrict format, va_list arg) {
       case 'A':
         switch (lm) {
         case NONE:
+          *va_arg(arg, float*) = Frama_C_float_interval(-FLT_MAX, FLT_MAX);
+          break;
         case L:
-          // no effect
           *va_arg(arg, double*) = Frama_C_double_interval(-DBL_MAX, DBL_MAX);
           break;
         case UPPER_L:

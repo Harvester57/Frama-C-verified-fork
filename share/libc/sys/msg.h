@@ -45,14 +45,15 @@ extern int msgctl(int msqid, int cmd, struct msqid_ds *buf);
 extern int msgget(key_t key, int msgflg);
 
 /*@
-  assigns \result, ((char*)msgp)[0 .. msgsz-1] \from msqid, msgsz, msgtyp,
-    msgflg;
+  assigns \result, ((char*)msgp)[0 .. sizeof(long) + msgsz - 1]
+    \from msqid, msgsz, msgtyp, msgflg;
 */
 extern ssize_t msgrcv(int msqid, void *msgp, size_t msgsz, long msgtyp,
                       int msgflg);
 
 /*@
-  assigns \result \from msqid, ((char*)msgp)[0 .. msgsz-1], msgsz, msgflg;
+  assigns \result \from msqid, ((char*)msgp)[0 .. sizeof(long) + msgsz - 1],
+                        msgsz, msgflg;
 */
 extern int msgsnd(int msqid, const void *msgp, size_t msgsz, int msgflg);
 

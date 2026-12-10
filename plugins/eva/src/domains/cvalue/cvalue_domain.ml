@@ -189,7 +189,22 @@ module State = struct
   let finalize_call ~pos call recursion ~pre ~post =
     let (pre, clob) = pre in
     let (post, post_clob) = post in
-    Locals_scoping.(remember_bases_with_locals clob post_clob.clob);
+    (* InitScoping_core (#66): revert recursive copy bases in post_clob/clob
+       before joining and substituting in finalize_recursive_call. *)
+    let post_clob_set =
+      match recursion with
+      | None -> post_clob.Locals_scoping.clob
+      | Some r ->
+        Eva_ext_builtins_init.revert_clob_bases r.substitution post_clob.Locals_scoping.clob
+    in
+    Locals_scoping.(remember_bases_with_locals clob post_clob_set);
+    (match recursion with
+     | None -> ()
+     | Some r ->
+       let reverted =
+         Eva_ext_builtins_init.revert_clob_bases r.substitution clob.Locals_scoping.clob
+       in
+       Locals_scoping.remember_bases_with_locals clob reverted);
     let finalize a =
       finalize_recursive_call ~pos call ~pre:(pre, clob) a post
     in

@@ -159,15 +159,32 @@ let eval_assigns_from pre_state it =
       under
     with Eval_terms.LogicEvalError _ -> Memory_zone.bottom
 
+let eval_assigns_over pre_state it =
+  let term = it.it_content in
+  if Logic_utils.is_result it.it_content then
+    Memory_zone.bottom
+  else
+    try
+      let eval_env = Eval_terms.env_assigns ~pre:pre_state in
+      let _, over =
+        Eval_terms.eval_tlval_as_zone_under_over
+          ~alarm_mode:Eval_terms.Ignore Locations.Write eval_env term
+      in
+      over
+    with Eval_terms.LogicEvalError _ -> Memory_zone.top
+
 (** Compute the validity status for [from] in [pre_state], assuming the
     entire clause is [assigns asgn \from from]. The inferred dependencies
     are [found_froms], while [asgn] evaluates to [assigns_zone]. *)
 let check_from pre_state asgn assigns_zone from found_assigns =
+  (* LogicEvalExt_core (#123): look up found dependencies on the OVER-approx
+     zone of [asgn], not the possibly-empty under-approx zone. *)
+  let over_zone = Memory_zone.join assigns_zone (eval_assigns_over pre_state asgn) in
   let found_deps =
     if Logic_utils.is_result asgn.it_content then
       found_assigns.Assigns.return
     else
-      Assigns.Memory.find_precise found_assigns.memory assigns_zone
+      Assigns.Memory.find_precise found_assigns.memory over_zone
   in
   let (indirect_deps,direct_deps) =
     let filter x = List.mem "indirect" x.it_content.term_name in
@@ -188,12 +205,19 @@ let check_from pre_state asgn assigns_zone from found_assigns =
     "unknown (cannot validate "^txt^" dependencies)",
     Alarmset.Unknown
   in
-  match (Memory_zone.is_included found_direct_deps stated_direct_deps,
-         Memory_zone.is_included found_indirect_deps stated_indirect_deps) with
-  | true,true -> "valid", Alarmset.True
-  | false,true -> res_for_unknown "direct"
-  | false,false -> res_for_unknown "direct and indirect"
-  | true,false -> res_for_unknown "indirect"
+  let status, dir_ok, ind_ok =
+    Eva_ext_logic_eval.check_from_verified
+      ~found_direct:found_direct_deps
+      ~found_indirect:found_indirect_deps
+      ~stated_direct:stated_direct_deps
+      ~stated_indirect:stated_indirect_deps
+  in
+  match status, dir_ok, ind_ok with
+  | Alarmset.True, _, _ -> "valid", Alarmset.True
+  | _, false, true -> res_for_unknown "direct"
+  | _, false, false -> res_for_unknown "direct and indirect"
+  | _, true, false -> res_for_unknown "indirect"
+  | _, true, true -> res_for_unknown "direct and indirect"
 
 
 (* Display the message as result/warning depending on [status] *)

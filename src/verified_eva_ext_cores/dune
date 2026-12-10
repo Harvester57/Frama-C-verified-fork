@@ -1,0 +1,13 @@
+; Extracted, Rocq-verified standalone Eva cores linked into Frama-C Eva
+; (BuiltinsMem_core, InitScoping_core, Partitioning_core, LogicEval_core,
+; LogicEvalExt_core, Numerors_core, Traces_core, Mthread_core) by
+; dropin-integration/eva_ext_patch/.
+; The .ml/.mli files in this directory are copied read-only from the verified
+; stage directories by apply_eva_ext_patch.sh; they are never edited.
+; C float stubs are provided by frama-c.verified_cores (kernel_patch).
+
+(library
+ (name frama_c_verified_eva_ext_cores)
+ (public_name frama-c.verified_eva_ext_cores)
+ (flags :standard -w -a)
+ (libraries zarith frama-c.verified_cores))

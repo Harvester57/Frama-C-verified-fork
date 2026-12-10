@@ -21,10 +21,11 @@ int fetestexcept( int excepts )
 {
   static volatile int __fc_random_fetestexcept; /* random represent the FPU status word. */
 
-  return (0x00FF & __fc_random_fetestexcept); /* B, C3, TOSP, C2, C1, and C0 don't matter. Mask the selected bits. */
+  return (0x00FF & __fc_random_fetestexcept & excepts); /* B, C3, TOSP, C2, C1, and C0 don't matter. Mask the selected bits. */
 }
 
 
+const fenv_t __fc_fe_dfl_env = {0};
 volatile fenv_t __fc_fenv_state;
 
 
@@ -51,7 +52,12 @@ int feholdexcept( fenv_t *envp )
  */
 int fesetenv( const fenv_t *envp )
 {
-  __fc_fenv_state = *envp;
+  if (envp == FE_DFL_ENV) {
+    fenv_t dfl = {0};
+    __fc_fenv_state = dfl;
+  } else {
+    __fc_fenv_state = *envp;
+  }
   return 0;
 }
 

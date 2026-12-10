@@ -53,13 +53,16 @@ struct option
     argv[0 .. argc-1],
     indirect:argc,
     indirect:shortopts[0..], indirect:longopts[0..];
+  assigns *longind \from
+    indirect:argc, indirect:argv[0 .. argc-1][0..],
+    indirect:shortopts[0..], indirect:longopts[0..];
   ensures initialization:result_parsing_done_or_found_option:
    \result == -1 || // No more options
    0 < \result < 256 || // Short option or error ('?', ':')
    (longind != \null ==>
      \initialized(longind) &&
      *longind >= 0 &&
-     \valid(longopts + *longind) &&
+     \valid_read(longopts + *longind) &&
      (longopts[*longind].flag == \null ?
         \result == longopts[*longind].val :
         \result == 0 && *longopts[*longind].flag == longopts[*longind].val));
@@ -84,6 +87,9 @@ extern int getopt_long (int argc, char *const argv[],
   assigns optarg \from
     argv[0 .. argc-1],
     indirect:argc,
+    indirect:shortopts[0..], indirect:longopts[0..];
+  assigns *longind \from
+    indirect:argc, indirect:argv[0 .. argc-1][0..],
     indirect:shortopts[0..], indirect:longopts[0..];
  */
 extern int getopt_long_only (int argc, char *const argv[],

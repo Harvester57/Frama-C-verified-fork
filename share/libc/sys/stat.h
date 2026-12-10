@@ -172,8 +172,9 @@ extern mode_t umask(mode_t cmask);
     \valid_read(times+(0 .. 1)) || times == \null;
   requires initialized_times_or_null:initialization:
     \initialized(times+(0 .. 1)) || times == \null;
-  assigns \result \from indirect:dirfd, indirect:path, indirect:path[0..],
-                        indirect:times, indirect:times[0..], indirect:flags;
+  assigns \result, errno \from errno, indirect:dirfd, indirect:path,
+                               indirect:path[0..], indirect:times,
+                               indirect:times[0..], indirect:flags;
   ensures errno_set: errno == \old(errno) ||
                      errno \in {EACCES, EBADF, EFAULT, EINVAL, ELOOP,
                                      ENAMETOOLONG, ENOENT, ENOTDIR, EPERM,

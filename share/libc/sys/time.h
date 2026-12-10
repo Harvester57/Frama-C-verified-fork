@@ -171,21 +171,21 @@ extern int getitimer(int which, struct itimerval *curr_value);
     assigns *old_value \from __fc_itimer_real;
     assigns __fc_itimer_real \from *new_value;
     ensures result_ok: \result == 0;
-    ensures initialization:old_value: \initialized(old_value);
+    ensures initialization:old_value: old_value != \null ==> \initialized(old_value);
   behavior virtual:
     assumes itimer_virtual_and_valid:
       which == ITIMER_VIRTUAL && __VALID_ITIMERVAL(new_value);
     assigns \result \from \nothing;
     assigns *old_value \from __fc_itimer_virtual;
     ensures result_ok: \result == 0;
-    ensures initialization:old_value: \initialized(old_value);
+    ensures initialization:old_value: old_value != \null ==> \initialized(old_value);
   behavior prof:
     assumes itimer_prof_and_valid:
       which == ITIMER_PROF && __VALID_ITIMERVAL(new_value);
     assigns \result \from \nothing;
     assigns *old_value \from __fc_itimer_prof;
     ensures result_ok: \result == 0;
-    ensures initialization:old_value: \initialized(old_value);
+    ensures initialization:old_value: old_value != \null ==> \initialized(old_value);
   behavior invalid:
     assumes invalid_itimer_or_new_value:
       (which != ITIMER_REAL && which != ITIMER_VIRTUAL && which != ITIMER_PROF)

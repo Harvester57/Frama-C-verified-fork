@@ -31,16 +31,33 @@ module Identity = struct
   let resolve () x = x
 end
 
+module EN = Eva__Eva_ext_numerors
+
+(* Verified rational wrapper guarding Rational.sqrt against +inf hang (#134). *)
+module Verified_Rational = struct
+  include Rational
+  let sqrt q =
+    match Q.classify q with
+    | Q.INF ->
+      let _, hi = EN.sqrt_bounds Q.zero q in
+      Field.{ lower = hi; upper = hi }
+    | _ ->
+      let lower, upper = EN.sqrt_bounds q q in
+      Field.{ lower; upper }
+end
+
 (* Interval abstraction over rationals. *)
-module Abstraction = Field_interval.Make (Rational) (Identity)
+module Abstraction = Field_interval.Make (Verified_Rational) (Identity)
 
 
 
 (* Numerors model based on rational intervals and without context. *)
 module Model = struct
 
-  module Scalar = Rational
+  module Scalar = Verified_Rational
   type scalar = Rational.t
+  let to_q (x : scalar) : Q.t = x
+  let of_q (x : Q.t) : scalar = x
 
   module Context = Unit_context
   module Computation = Identity
@@ -131,11 +148,19 @@ module Reduce_Cast (Abstract : Abstractions.S) : Abstractions.S = struct
     | Eval_typ.(TSInt _, TSFloat fkind) ->
       let ival = get_cvalue value |> project_ival in
       let lower, upper = Ival.min_and_max ival in
-      let to_neg_inf v = Option.value v ~default:Rational.neg_inf in
-      let to_pos_inf v = Option.value v ~default:Rational.pos_inf in
-      let lower = Option.(map Q.of_bigint lower |> to_neg_inf) in
-      let upper = Option.(map Q.of_bigint upper |> to_pos_inf) in
-      let numerors = Value.of_scalars fkind lower upper in
+      (* Numerors_core (#133): compute integer-to-float rounding error bounds. *)
+      let fm =
+        match fkind with
+        | Cil_types.FFloat | Cil_types.FFloat32 -> EN.F32
+        | Cil_types.FDouble | Cil_types.FFloat64 | Cil_types.FLongDouble ->
+          EN.F64
+      in
+      let (elo, ehi), (alo, ahi), (rlo, rhi) =
+        EN.int_cast_bounds fm lower upper
+      in
+      let numerors =
+        Value.of_verified_cast fkind ~exact:(elo, ehi) ~abs:(alo, ahi) ~rel:(rlo, rhi)
+      in
       set_numerors numerors result
     | _ -> result
 

@@ -9,6 +9,7 @@
 open Cil_types
 open Va_types
 module Typ = Extends.Typ
+module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
 
 (* In place visitor for translation *)
 
@@ -270,14 +271,35 @@ let translate_variadics (file : file) =
 
     method! vexpr exp =
       begin match exp.enode with
-        | AddrOf (Var vi, NoOffset)
-          when Ast_types.C.is_variadic vi.vtype
-            && Ast_info.is_frama_c_builtin vi ->
-          Kernel.not_yet_implemented
-            ~loc:exp.eloc
-            "Option %s doesn't handle calls to a pointer to the \
-             variadic builtin %s."
-            Kernel.VariadicTranslation.name vi.vname
+        | AddrOf (Var vi, NoOffset) when Ast_types.C.is_variadic vi.vtype ->
+          let ksa_cls_opt =
+            match Table.find_opt classification vi with
+            | Some { vf_class = Builtin } -> Some Ksa.VFBuiltin
+            | Some { vf_class = FormatFun _ } -> Some Ksa.VFFormatFun
+            | Some { vf_class = Overload _ } -> Some Ksa.VFOverload
+            | Some { vf_class = Misc } -> Some Ksa.VFMisc
+            | Some { vf_class = Defined | Aggregator _ | Unknown } ->
+              Some Ksa.VFGeneric
+            | Some { vf_class = NoTranslation } | None ->
+              if Ast_info.is_frama_c_builtin vi then Some Ksa.VFBuiltin
+              else None
+          in
+          (match ksa_cls_opt with
+           | Some cls ->
+             (match Ksa.api_var_funptr_compat cls [] Ksa.VTVoid with
+              | Ksa.KErr _ ->
+                let kind_str =
+                  match cls with
+                  | Ksa.VFBuiltin -> "builtin"
+                  | _ -> "function"
+                in
+                Kernel.not_yet_implemented
+                  ~loc:exp.eloc
+                  "Option %s doesn't handle calls to a pointer to the \
+                   variadic %s %s."
+                  Kernel.VariadicTranslation.name kind_str vi.vname
+              | Ksa.KOk _ -> Cil.DoChildren)
+           | None -> Cil.DoChildren)
         | _ -> Cil.DoChildren
       end
   end

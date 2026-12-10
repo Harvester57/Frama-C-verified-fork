@@ -1,0 +1,11 @@
+; Extracted, Rocq-verified v6 subsystem core (KernelStdlibAux_core, Stage 47/48)
+; linked into Frama-C's kernel variadic translator, shared kernel analyses,
+; and C/ACSL AST printer by dropin-integration/v6_patch/.
+; The .ml/.mli files in this directory are copied read-only from the verified
+; stage directory by apply_v6_patch.sh; they are never edited.
+
+(library
+ (name frama_c_verified_v6_cores)
+ (public_name frama-c.verified_v6_cores)
+ (flags :standard -w -a)
+ (libraries zarith))

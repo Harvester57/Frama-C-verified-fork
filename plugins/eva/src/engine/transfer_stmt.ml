@@ -741,6 +741,20 @@ module Make (Engine: Engine_Subset) = struct
           in
           let finally = InOutCallback.clear in
           let call_result = Fun.protect ~finally do_one_call in
+          (* Mthread_core (#101): inject concurrent interferences into ALL Eva
+             domains (not just Cvalue) after Frama_C_mutex_unlock. *)
+          let call_result =
+            if String.equal (Kernel_function.get_name kf) "Frama_C_mutex_unlock"
+            then
+              let p = Position.of_local pos in
+              let states =
+                List.map
+                  (fun (k, s) -> k, Interferences.inject_after_unlock ~pos:p s)
+                  call_result.Engine_sig.states
+              in
+              Engine_sig.{ call_result with states }
+            else call_result
+          in
           let cacheable =
             if call_result.cacheable = NoCacheCallers then NoCacheCallers
             else Cacheable

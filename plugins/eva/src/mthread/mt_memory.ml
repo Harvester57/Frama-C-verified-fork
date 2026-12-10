@@ -213,7 +213,8 @@ let extract_constant_string value =
 (* *)
 
 let clear_non_globals =
-  Cvalue.Model.filter_base (fun v -> not (Base.is_any_formal_or_local v))
+  (* Mthread_core (#100): retain escaped address-taken locals for cross-thread pointers. *)
+  Cvalue.Model.filter_base Eva_ext_mthread.keep_shared_base
 
 
 (* *)

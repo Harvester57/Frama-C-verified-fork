@@ -546,6 +546,7 @@ let comes_from_fc_stdlib lvar =
     Cil.is_in_libc vi.vattr
 
 let is_noop_cast ~src_typ ~dst_typ =
+  let src_typ_orig = src_typ in
   let src_typ = Ast_types.Acsl.plain_or_set
       (fun lt ->
          match Ast_types.Acsl.unroll lt with
@@ -556,7 +557,18 @@ let is_noop_cast ~src_typ ~dst_typ =
   let open Eval_typ in
   match src_typ, Eval_typ.classify_as_scalar dst_typ with
   | Some (TSInt rsrc), Some (TSInt rdst) ->
-    Eval_typ.range_inclusion rsrc rdst
+    (* LogicEval_core (#87): cast to _Bool from non-_Bool is never a no-op. *)
+    let src_is_bool =
+      match Ast_types.Acsl.plain_or_set (fun lt ->
+          match Ast_types.Acsl.unroll lt with
+          | Ctype t -> Some (Ast_types.C.is_bool t)
+          | _ -> None) (Ast_types.Acsl.unroll src_typ_orig)
+      with
+      | Some b -> b
+      | None -> false
+    in
+    (not (Ast_types.C.is_bool dst_typ) || src_is_bool)
+    && Eval_typ.range_inclusion rsrc rdst
   | Some (TSFloat srckind), Some (TSFloat destkind) ->
     Cil.frank srckind <= Cil.frank destkind
   | Some (TSPtr _), Some (TSPtr _) -> true
@@ -578,6 +590,8 @@ let pass_logic_cast exn typ trm =
     in
     let sityp = Bit_utils.is_signed_int_enum_pointer typ in
     let sisexpr = Bit_utils.is_signed_int_enum_pointer typeoftrm in
+    if Ast_types.C.is_bool typ && not (Ast_types.C.is_bool typeoftrm)
+    then raise exn;
     if (Z.geq styp sexpr && sityp = sisexpr) (* larger, same signedness *)
     || (Z.gt styp sexpr && sityp) (* strictly larger and signed *)
     then ()
@@ -787,7 +801,12 @@ let cast ~src_typ ~dst_typ v =
       (* This operation is not fully defined in ACSL. We raise an alarm
          in case of overflow. *)
       if is_true (Cvalue_forward.assume_not_nan ~assume_finite:true fkind v)
-      then Cvalue_forward.cast_float_to_int dst v
+      then begin
+        (* LogicEval_core (#89): verify float range fits in target integer type. *)
+        Eva_ext_logic_eval.check_float_to_int_range
+          ~signed:dst.i_signed ~bits:dst.i_bits v ~on_alarm:c_alarm;
+        Cvalue_forward.cast_float_to_int dst v
+      end
       else c_alarm ()
 
     | (TSInt dst | TSPtr dst), (TSInt _ | TSPtr _) ->
@@ -1114,17 +1133,26 @@ let rec eval_term ~alarm_mode env t =
 
   | TUnOp (op, t) ->
     let r = eval_term ~alarm_mode env t in
-    let typ' = match op with
-      | Neg -> r.etype
-      | BNot -> r.etype (* can only be used on an integer type *)
-      | LNot -> Cil_const.intType
-    in
-    let op = Eva_ast.translate_unop op in
-    let v = Cvalue_forward.forward_unop r.etype op r.eover in
-    let eover = v in
-    { etype = typ';
-      ldeps = r.ldeps;
-      eover; eunder = under_from_over eover; empty = r.empty; }
+    (* LogicEval_core (#82): mathematical integer BNot must not wrap unsigned. *)
+    if op = BNot
+       && Ast_types.Acsl.plain_or_set Fun.id (Ast_types.Acsl.unroll t.term_type) = Linteger
+    then
+      let eover = Eva_ext_logic_eval.eval_bnot_integer r.eover in
+      { etype = Cil_const.intType;
+        ldeps = r.ldeps;
+        eover; eunder = under_from_over eover; empty = r.empty; }
+    else
+      let typ' = match op with
+        | Neg -> r.etype
+        | BNot -> r.etype (* can only be used on an integer type *)
+        | LNot -> Cil_const.intType
+      in
+      let op = Eva_ast.translate_unop op in
+      let v = Cvalue_forward.forward_unop r.etype op r.eover in
+      let eover = v in
+      { etype = typ';
+        ldeps = r.ldeps;
+        eover; eunder = under_from_over eover; empty = r.empty; }
 
   | Trange (opt_low, opt_high) ->
     (* The overapproximation is the range [min(low.eover)..max(high.eover)].
@@ -1195,7 +1223,9 @@ let rec eval_term ~alarm_mode env t =
        type, that require a conversion. *)
     (match Ast_types.Acsl.plain_or_set Fun.id ltyp with
      | Linteger when Ast_types.Acsl.is_integral t.term_type
-                  || Ast_types.Acsl.is_logic_boolean t.term_type -> r
+                  || Ast_types.Acsl.is_logic_boolean t.term_type ->
+       (* LogicEval_core (#82): coerced integer has signed math semantics. *)
+       { r with etype = Cil_const.intType }
      | Ctype typ when Ast_types.C.is_integral_or_pointer typ -> r
      | Lreal ->
        let eover =
@@ -1319,7 +1349,8 @@ let rec eval_term ~alarm_mode env t =
       with Abstract_interp.Error_Top -> Ival.top
     in
     let eover = V.inject_ival bl in
-    { etype = Cil_const.charPtrType;
+    (* LogicEval_core (#88): \block_length has integral type, not char*. *)
+    { etype = Machine.sizeof_type ();
       ldeps = r.ldeps;
       eover;
       eunder = under_from_over eover;
@@ -1354,7 +1385,8 @@ let rec eval_term ~alarm_mode env t =
     let ldeps =
       Option.fold ~none:r.ldeps ~some:(join_logic_deps r.ldeps) pred_deps
     in
-    { r with empty = true; ldeps }
+    (* LogicEval_core (#94): set comprehension under-approx is bottom. *)
+    { r with eunder = Cvalue.V.bottom; empty = true; ldeps }
 
   | Tlet (li, t') ->
     let env = eval_let_binding ~alarm_mode env li in
@@ -1662,11 +1694,24 @@ and eval_quantifier_extremum backward_left ~min ~max eval_term =
        the evaluation of [eval_term] for these integers, and we can reduce
        these evaluations to only keep results greater (or lower, according to
        [backward_left]) than [r]. *)
-    let below = eval_ival (Ival.inject_range min (Some (Z.pred b)))
-    and above = eval_ival (Ival.inject_range (Some (Z.succ e)) max) in
-    let below = { below with eover = backward_left below.eover r.eover }
-    and above = { above with eover = backward_left above.eover r.eover } in
-    join_eval_result r (join_eval_result below above)
+    (* LogicEvalExt_core (#128): skip empty below/above subranges to avoid
+       evaluating real/float extremum body on Bottom. *)
+    let r =
+      if Eva_ext_logic_eval.extremum_range_nonempty min (Some (Z.pred b)) then
+        let below = eval_ival (Ival.inject_range min (Some (Z.pred b))) in
+        if Cvalue.V.is_bottom below.eover then r
+        else
+          let below = { below with eover = backward_left below.eover r.eover } in
+          join_eval_result r below
+      else r
+    in
+    if Eva_ext_logic_eval.extremum_range_nonempty (Some (Z.succ e)) max then
+      let above = eval_ival (Ival.inject_range (Some (Z.succ e)) max) in
+      if Cvalue.V.is_bottom above.eover then r
+      else
+        let above = { above with eover = backward_left above.eover r.eover } in
+        join_eval_result r above
+    else r
   | (b, _), (_, e) ->
     (* If [min] can be greater than [max], the result is unspecified. *)
     let r = eval_ival (Ival.inject_range b e) in
@@ -1880,7 +1925,11 @@ and eval_term_as_exact_locs ~alarm_mode env t =
 
   | TCast (true, Lreal, t) -> begin
       match eval_term_as_exact_locs ~alarm_mode env t with
-      | Logic_var _ as x -> x
+      | Logic_var _ as x ->
+        (* LogicEval_core (#90): do not narrow integer logic vars by real values. *)
+        if Ast_types.Acsl.is_integral t.term_type
+        then raise Not_an_exact_loc
+        else x
       | Location (_, locs) as r ->
         (* Real is not a supertype of non-finite floats because of NaN and
            infinities, we do not want to go in the case below. Instead,
@@ -2317,14 +2366,19 @@ and reduce_by_predicate ~alarm_mode env positive p =
              it is correct to return the bottom state *)
       end
 
-    | _,Pvalid (_label,tsets) ->
-      (* TODO: label should not be ignored. Instead, we should clear
-         variables that are not in scope at the label. *)
-      reduce_by_valid env positive Write tsets
-    | _,Pvalid_read (_label,tsets) ->
-      reduce_by_valid env positive Read tsets
-    | _,Pobject_pointer (_label, tsets) ->
-      reduce_by_valid env positive Object_pointer tsets
+    | _,Pvalid (lbl,tsets) ->
+      (* LogicEval_core (#92): do not reduce current state using a foreign label. *)
+      if Cil_datatype.Logic_label.equal lbl env.e_cur
+      then reduce_by_valid env positive Write tsets
+      else env
+    | _,Pvalid_read (lbl,tsets) ->
+      if Cil_datatype.Logic_label.equal lbl env.e_cur
+      then reduce_by_valid env positive Read tsets
+      else env
+    | _,Pobject_pointer (lbl, tsets) ->
+      if Cil_datatype.Logic_label.equal lbl env.e_cur
+      then reduce_by_valid env positive Object_pointer tsets
+      else env
 
     | _,Pvalid_function _tsets -> env (* TODO *)
 
@@ -2337,8 +2391,13 @@ and reduce_by_predicate ~alarm_mode env positive p =
         match to_int align.eover with
         | Some align when align > 0 ->
           begin
-            let assume_aligned = Cvalue_forward.assume_aligned align in
-            let reduce _typ = reduce_value_with_truth assume_aligned in
+            let reduce _typ v =
+              if positive then
+                reduce_value_with_truth (Cvalue_forward.assume_aligned align) v
+              else
+                (* LogicEval_core (#84): verified !\aligned reduction. *)
+                Eva_ext_logic_eval.reduce_aligned_value ~positive:false align v
+            in
             try reduce_exact_location ~alarm_mode env reduce t
             with Reduce_to_bottom -> overwrite_current_state env Model.bottom
                | LogicEvalError _ -> env
@@ -2388,10 +2447,9 @@ and reduce_by_predicate ~alarm_mode env positive p =
     | true, Pforall (varl, p) | false, Pexists (varl, p) ->
       begin
         try
-          (* TODO: add case analysis on the variables of the quantification
-             that are constrained *)
+          (* LogicEval_core (#83): !(\exists x; P) reduces with polarity false. *)
           let env = bind_logic_vars env varl in
-          let env_result = reduce_by_predicate ~alarm_mode env true p in
+          let env_result = reduce_by_predicate ~alarm_mode env positive p in
           unbind_logic_vars env_result varl
         with LogicEvalError _ -> env
       end
@@ -2495,10 +2553,9 @@ and eval_predicate env pred =
       ignore (env_state env lbl);
       do_eval { env with e_cur = lbl } p
 
-    | Pvalid (_, tsets)
-    | Pvalid_read (_, tsets)
-    | Pobject_pointer (_, tsets) ->
-      (* TODO: see same constructor in reduce_by_predicate *)
+    | Pvalid (lbl, tsets)
+    | Pvalid_read (lbl, tsets)
+    | Pobject_pointer (lbl, tsets) ->
       let kind: Locations.access =
         match p.pred_content with
         | Pvalid_read _ -> Read
@@ -2507,54 +2564,79 @@ and eval_predicate env pred =
         | _ -> assert false
       in
       let typ_pointed = Ast_types.Acsl.direct_pointed_ctype tsets.term_type in
-      (* Check if we are trying to write in a const l-value *)
-      if kind = Write && Ast_types.C.has_qualifier "const" typ_pointed
-      then False
-      else
-        let eover, eunder, indeterminate, empty =
-          match tsets.term_node with
-          | TLval tlval ->
-            (* Do not use [eval_term]: the evaluation would fail if the value of
-               [tlval] is uninitialized or escaping. *)
-            let r = eval_tlval ~alarm_mode env tlval in
-            let size = Eval_typ.sizeof_lval_typ r.etype in
-            let loc = Locations.make r.eover size in
-            let state = env_current_state env in
-            let v = find_indeterminate ~alarm_mode state loc in
-            let v, indeterminate =
-              Cvalue.V_Or_Uninitialized.(get_v v, is_indeterminate v)
-            in
-            v, Cvalue.V.bottom, indeterminate, r.empty
-          | _ ->
-            let result = eval_term ~alarm_mode env tsets in
-            result.eover, result.eunder, false, result.empty
-        in
-        let status =
-          (* [True] on empty sets, [False] on bottom locations otherwise. *)
-          if Cvalue.V.is_bottom eover
-          then if empty then True else False
-          else
-            let size = Eval_typ.sizeof_lval_typ typ_pointed in
-            let make_loc l =
-              Locations.make (Addresses.Bits.of_bytes l) size
-            in
-            let loc_over = make_loc eover in
-            (* The predicate holds if [eover] is entirely valid. It is false if
-               [eover] is entirely invalid or if [eunder] contains an invalid
-               location. Unknown otherwise. *)
-            if Locations.is_valid kind loc_over
-            then True
-            else if Locations.(is_bottom (valid_part kind loc_over))
-                 || contains_invalid_loc kind (make_loc eunder)
-            then False
-            else Unknown
-        in
-        (* False status on uninitialized or escaping pointers. *)
-        let status =
-          if indeterminate then join_predicate_status status False else status
-        in
-        (* True status on empty sets. *)
-        if empty then join_predicate_status status True else status
+      let is_const = Ast_types.C.has_qualifier "const" typ_pointed in
+      let eover, eunder, indeterminate, empty =
+        match tsets.term_node with
+        | TLval tlval ->
+          let r = eval_tlval ~alarm_mode env tlval in
+          let size = Eval_typ.sizeof_lval_typ r.etype in
+          let loc = Locations.make r.eover size in
+          let state = env_current_state env in
+          let v = find_indeterminate ~alarm_mode state loc in
+          let v, indeterminate =
+            Cvalue.V_Or_Uninitialized.(get_v v, is_indeterminate v)
+          in
+          v, Cvalue.V.bottom, indeterminate, r.empty
+        | _ ->
+          let result = eval_term ~alarm_mode env tsets in
+          result.eover, result.eunder, false, result.empty
+      in
+      let over_is_bottom = Cvalue.V.is_bottom eover in
+      let status =
+        if over_is_bottom then
+          if empty then True else False
+        else
+          let size = Eval_typ.sizeof_lval_typ typ_pointed in
+          (* LogicEval_core (#92): evaluate validity at label [lbl]. *)
+          let base_status =
+            if Cil_datatype.Logic_label.equal lbl env.e_cur then
+              let make_loc l = Locations.make (Addresses.Bits.of_bytes l) size in
+              let loc_over = make_loc eover in
+              if Locations.is_valid kind loc_over then True
+              else if Locations.(is_bottom (valid_part kind loc_over))
+                   || contains_invalid_loc kind (make_loc eunder)
+              then False
+              else Unknown
+            else
+              let base_alive_at_label =
+                match lbl with
+                | Cil_types.StmtLabel sref ->
+                  let stmt = !sref in
+                  let blocks =
+                    try Some (Kernel_function.find_all_enclosing_blocks stmt)
+                    with Not_found -> None
+                  in
+                  (fun b ->
+                     if Base.is_global b || Base.is_null b || Base.is_function b then true
+                     else
+                       match b, blocks with
+                       | Base.Var (vi, _), Some blks when not vi.Cil_types.vformal ->
+                         List.exists
+                           (fun blk ->
+                              List.exists (Cil_datatype.Varinfo.equal vi) blk.Cil_types.blocals)
+                           blks
+                       | _ -> true)
+                | Cil_types.BuiltinLabel _ | Cil_types.FormalLabel _ ->
+                  let label_state = env_state env lbl in
+                  (fun b ->
+                     if Base.is_global b || Base.is_null b || Base.is_function b then true
+                     else
+                       match Cvalue.Model.find_base b label_state with
+                       | `Value _ | `Top -> true
+                       | `Bottom -> false
+                       | exception Not_found -> false)
+              in
+              Eva_ext_logic_eval.eval_valid_at_label
+                ~base_alive_at_label ~kind ~size ~over:eover ~under:eunder
+          in
+          (* LogicEval_core (#91): check const-write over real bases via core. *)
+          Eva_ext_logic_eval.eval_valid_const
+            ~is_write:(kind = Write) ~is_const ~size ~over:eover ~empty ~base_status
+      in
+      let status =
+        if indeterminate then join_predicate_status status False else status
+      in
+      if empty then join_predicate_status status True else status
 
     | Pvalid_function tsets -> begin
         let v = eval_term ~alarm_mode env tsets in
@@ -2716,10 +2798,13 @@ and eval_predicate env pred =
         | True -> do_eval env ptrue
         | False -> do_eval env pfalse
       end
-    | Pfreeable (BuiltinLabel Here, t) ->
+    | Pfreeable (lbl, t) ->
+      (* LogicEvalExt_core (#127): check dynamic allocation AND state liveness at [lbl]. *)
       let r = eval_term ~alarm_mode env t in
-      Builtins_malloc.freeable r.eover
-    | Pfresh _ | Pallocable _ | Pfreeable _ -> Unknown
+      let state = env_state env lbl in
+      let base_status b = Builtins_malloc.freeable (Cvalue.V.inject b Ival.zero) in
+      Eva_ext_logic_eval.eval_freeable ~state ~base_status r.eover
+    | Pfresh _ | Pallocable _ -> Unknown
 
   (* Logic predicates. Update the list known_predicates above if you
      add something here. *)
@@ -2775,20 +2860,10 @@ and eval_predicate env pred =
     | "\\subset", [argl;argr] ->
       let l = eval_term ~alarm_mode env argl in
       let r = eval_term ~alarm_mode env argr in
-      if r.empty then
-        if V.is_bottom l.eover then True
-        else if not (V.is_bottom l.eunder || l.empty) then False
-        else Unknown
-      else if V.is_included l.eover r.eunder then
-        True (* all elements of [l] are included in the guaranteed elements
-                of [r] *)
-      else if not (V.is_included l.eunder r.eover) ||
-              not (V.intersects l.eover r.eover)
-      then False (* one guaranteed element of [l] is not included in [r],
-                    or [l] and [r] are disjoint, in which case there is
-                    an element of [l] not in [r]. (Here, [l] is not bottom,
-                    as [V.is_included bottom r.eunder] holds. *)
-      else Unknown
+      (* LogicEval_core (#85): verified \subset handling possibly-empty lhs/rhs. *)
+      Eva_ext_logic_eval.eval_subset
+        ~l_over:l.eover ~l_under:l.eunder ~l_empty:l.empty
+        ~r_over:r.eover ~r_under:r.eunder ~r_empty:r.empty
     | ("\\tainted" | "\\tainted_directly" | "\\tainted_indirectly"), [_] ->
       Unknown
     | "valid_read_string", [arg] ->

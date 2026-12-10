@@ -173,6 +173,7 @@ extern const char *gai_strerror(int errcode);
       || \result == EAI_FAIL
       || \result == EAI_FAMILY
       || \result == EAI_MEMORY
+      || \result == EAI_NONAME
       || \result == EAI_SERVICE
       || \result == EAI_SOCKTYPE
       || \result == EAI_SYSTEM;

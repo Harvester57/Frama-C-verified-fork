@@ -149,14 +149,18 @@ struct
           let edge = edge.Eva_automata.edge_key in
           (dest, Partition.SyntacticSplit (vertex, edge))
         in
-        (* Find first vertex with several successors. *)
-        let rec find_next_branches vertex =
-          match Eva_automata.G.succ_e automaton.graph vertex with
-          | [] -> [] (* No successor, should probably emit a warning? *)
-          | [_, _, v] -> find_next_branches v (* only one successor *)
-          | l -> List.map do_branch l
+        (* Find first vertex with several successors, guarding against 1-succ cycles (#70). *)
+        let rec find_next_branches visited vertex =
+          let key = vertex.Eva_automata.vertex_key in
+          if List.mem key visited then []
+          else
+            let visited = key :: visited in
+            match Eva_automata.G.succ_e automaton.graph vertex with
+            | [] -> [] (* No successor, should probably emit a warning? *)
+            | [_, _, v] -> find_next_branches visited v (* only one successor *)
+            | l -> List.map do_branch l
         in
-        find_next_branches vertex
+        find_next_branches [] vertex
       | FlowMerge (ConditionalCases) ->
         [vertex, (Partition.MergeSyntacticSplits)]
       | FlowSplit (term, kind) ->
@@ -244,9 +248,11 @@ struct
       match Eva_automata.Vertex.stmt vertex with
       | None when vertex == automaton.return_point ->
         true, split_return_action
-      | Some stmt when not (Cil.is_skip stmt.skind && flow_actions <> []) ->
+      | Some stmt
+        when not (Cil.is_skip stmt.skind && flow_actions <> [])
+             || Eva_automata.is_wto_head vertex ->
         (* A skip statement is created on each split annotation: do not ration
-           states on them to avoid meddling in successive split directives. *)
+           states on them unless the vertex is a WTO loop head (#69). *)
         let limit = slevel stmt and merge = merge stmt in
         true, Ration (Partition.new_rationing ~limit ~merge)
       | _ ->

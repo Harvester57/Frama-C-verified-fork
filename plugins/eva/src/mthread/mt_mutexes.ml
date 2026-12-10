@@ -102,7 +102,10 @@ let check_protection analysis (l: Mt_shared_vars.Precise.list_accesses) : zone_p
     in
     SetNodeIdAccess.iter aux_nodes s;
     let classify_access th_read read th_write write classified =
-      if not (Thread.equal th_read th_write) then begin
+      (* Mthread_core (#97): self-replicated threads can race with themselves. *)
+      if Eva_ext_mthread.can_thread_interfere
+           ~src_tid:(Thread.id th_read) ~dst_tid:(Thread.id th_write)
+      then begin
         let th_read_state = Mt_thread.thread_state analysis th_read in
         let th_write_state = Mt_thread.thread_state analysis th_write in
         let protection =

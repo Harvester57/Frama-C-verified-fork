@@ -817,10 +817,10 @@ extern char *crypt(const char *key, const char *salt);
 
 /*@ // missing: may assign errno EBADF, EMFILE
   requires valid_fildes: 0 <= fildes < __FC_MAX_OPEN_FILES;
-  assigns __fc_fds[fildes..] \from fildes; // missing: \from 'filesystem'
+  assigns __fc_fds[0 .. __FC_MAX_OPEN_FILES-1] \from fildes; // missing: \from 'filesystem'
   assigns \result \from fildes;
   ensures result_valid_fildes_or_error: \result == -1 ||
-    fildes <= \result < __FC_MAX_OPEN_FILES;
+    0 <= \result < __FC_MAX_OPEN_FILES;
 */
 extern int          dup(int fildes);
 
@@ -951,7 +951,7 @@ extern uid_t        geteuid(void);
 extern gid_t        getgid(void);
 
 /*@
-  assigns \result \from gidsetsize, grouplist[0..];
+  assigns \result, grouplist[0 .. gidsetsize - 1] \from indirect:gidsetsize;
 */
 extern int getgroups(int gidsetsize, gid_t grouplist[]);
 
@@ -1373,8 +1373,9 @@ extern char *optarg;
 extern int optind, opterr, optopt;
 
 /*@
-  assigns \result, *optarg, optind, opterr, optopt
-             \from argc, argv[0..argc-1], optstring[0..];
+  assigns \result, optarg, optind, optopt
+             \from argc, argv[0..argc-1], indirect:argv[0..argc-1][0..],
+                   indirect:optstring[0..], optind;
  */
 extern int getopt(int argc, char * const argv[], const char *optstring);
 

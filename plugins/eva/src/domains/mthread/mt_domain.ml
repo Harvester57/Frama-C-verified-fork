@@ -266,7 +266,14 @@ module Transfer = struct
       let arguments = List.map extract_arg call.arguments @ call.rest in
       let extract (exp, v) = Eval.value_assigned v >>-: fun v -> v, exp in
       let* params = map_non_bottom extract arguments in
-      let error = (post, Value.top) in
+      (* Mthread_core (#96): on error/imprecise mutex_unlock, drop locked mutexes
+         instead of keeping stale Locked entries in post. *)
+      let error_state =
+        if String.equal name "Frama_C_mutex_unlock"
+        then { post with mutexes = Mt_register.Mutex.top }
+        else post
+      in
+      let error = (error_state, Value.top) in
       let (state, ret) = f ~pos post params |> Result.log ~error in
       let results = BuiltinsResults.write call.return ret state.results in
       `Value { state with results }

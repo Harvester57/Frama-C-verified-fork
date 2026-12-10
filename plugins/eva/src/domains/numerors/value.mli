@@ -20,6 +20,9 @@ module Make (Model : IEEE754.Modeling) : sig
   include Abstract_value.Leaf with type context = Model.Context.t
   val track_variable : Cil_types.varinfo -> bool
   val of_scalars : Cil_types.fkind -> Model.scalar -> Model.scalar -> t
+  val of_verified_cast :
+    Cil_types.fkind ->
+    exact:(Q.t * Q.t) -> abs:(Q.t * Q.t) -> rel:(Q.t * Q.t) -> t
   val widen : hint:Datatype.Float.Set.t -> t -> t -> t
   val builtins : (string * (context, t) builtin) list
 end

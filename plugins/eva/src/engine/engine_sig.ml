@@ -240,6 +240,9 @@ sig
       is the identity if the Mthread domain can infer that no shared memory
       has been read or written during the last transfer function. *)
   val inject_after_change : pos:Position.t ->  Inout_access.t -> state -> state
+
+  (** Mthread_core (#101): inject interferences into all domains after mutex unlock. *)
+  val inject_after_unlock : pos:Position.t -> state -> state
 end
 
 

@@ -204,10 +204,15 @@ module Make (Engine: Engine_Subset) = struct
   (* Field by field initialization of a variable to zero, or top if volatile.
      Very inefficient. *)
   let initialize_var_zero_or_volatile ~pos vi state =
-    let loc = Position.loc pos in
-    let init = Eva_ast.translate_init (Cil.makeZeroInit ~loc vi.vtype) in
     let lval = Eva_ast.Build.var vi in
-    apply_eva_initializer ~pos ~top_volatile:true lval init state
+    (* InitScoping_core (#62): union with any volatile member must not be
+       zero-initialized solely from its first non-volatile field. *)
+    if Eva_ext_builtins_init.type_has_volatile_union vi.vtype then
+      initialize_top_volatile lval state
+    else
+      let loc = Position.loc pos in
+      let init = Eva_ast.translate_init (Cil.makeZeroInit ~loc vi.vtype) in
+      apply_eva_initializer ~pos ~top_volatile:true lval init state
 
   (* ----------------------- Non Lib-entry mode ----------------------------- *)
 
@@ -229,7 +234,8 @@ module Make (Engine: Engine_Subset) = struct
            must be different from zero somewhere. This is a not-so minor
            optimization. *)
         if padding_initialization ~local = `Initialized &&
-           not (Ast_types.C.is_volatile vi.vtype)
+           not (Ast_types.C.is_volatile vi.vtype) &&
+           not (Eva_ext_builtins_init.type_has_volatile_union vi.vtype)
         then state
         else initialize_var_zero_or_volatile ~pos vi state
     in
@@ -260,6 +266,12 @@ module Make (Engine: Engine_Subset) = struct
       else state
     | CompoundInit (typ, l) ->
       if Ast_types.C.has_qualifier "volatile" typ || not (Ast_types.C.is_const typ)
+         || (match (Ast_types.C.unroll typ).Cil_types.tnode with
+             | Cil_types.TComp ci when not ci.cstruct ->
+               (* InitScoping_core (#63): do not pin const union member over
+                  overlapping mutable member under -lib-entry. *)
+               not (Eva_ext_builtins_init.union_const_init_allowed typ)
+             | _ -> false)
       then state (* initializer is not useful *)
       else
         let doinit offset init _typ state =
@@ -295,16 +307,30 @@ module Make (Engine: Engine_Subset) = struct
        not fully const, as const variables are initialized differently. *)
     if Ast_types.C.is_const vi.vtype && not (vi.vstorage = Extern)
     then
-      let init = match init with
-        | None -> Cil.makeZeroInit ~loc:vi.vdecl vi.vtype
-        | Some (Cil_types.CInit init) -> init
-        | Some (Cil_types.StrInit _) ->
-          (* A char array cannot be partially const. *)
-          Self.fatal
-            "Initializer StrInit for variable %a, which is not a char array"
-            Printer.pp_varinfo vi
-      in
-      apply_cil_const_initializer ~pos state (Cil.var vi) init
+      match init with
+      | Some (Cil_types.StrInit _) ->
+        (* InitScoping_core (#64): handle const char arrays carrying fc_mutable
+           without Self.fatal under -lib-entry. *)
+        let fc_mutable =
+          Ast_types.C.has_attribute_memory_block
+            Ast_attributes.frama_c_mutable vi.vtype
+        in
+        if Eva_ext_builtins_init.lib_entry_strinit_is_mutable
+             ~typ:vi.vtype ~fc_mutable
+        then
+          state
+        else
+          let loc = vi.vdecl in
+          let lval = Eva_ast.Build.var vi in
+          (match init with
+           | Some (Cil_types.StrInit (Str s)) -> init_char_array ~loc ~pos lval s state
+           | Some (Cil_types.StrInit (Wstr a)) -> init_wchar_array ~loc ~pos lval a state
+           | _ -> state)
+      | None ->
+        let init = Cil.makeZeroInit ~loc:vi.vdecl vi.vtype in
+        apply_cil_const_initializer ~pos state (Cil.var vi) init
+      | Some (Cil_types.CInit init) ->
+        apply_cil_const_initializer ~pos state (Cil.var vi) init
     else state
 
 

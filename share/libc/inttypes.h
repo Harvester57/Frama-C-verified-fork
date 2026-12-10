@@ -249,7 +249,7 @@ extern intmax_t imaxabs(intmax_t c);
 
 /*@
   requires no_div_by_zero: denom != 0;
-  requires no_overflow: denom != -1 || (intmax_t)(-numer) != numer;
+  requires no_overflow: !(numer == INTMAX_MIN && denom == -1);
   assigns \result \from numer, denom ;
   ensures correct_div: \result.quot == numer / denom;
   ensures correct_mod: \result.rem == numer % denom;
@@ -268,14 +268,28 @@ extern imaxdiv_t imaxdiv(intmax_t numer, intmax_t denom);
   assigns *endptr \from nptr, indirect:nptr[0 .. strlen(nptr)],
                         indirect:endptr, indirect:base;
   assigns errno \from indirect:nptr[0 .. strlen(nptr)], indirect:base;
-  behavior cannot_convert:
+  behavior cannot_convert_null_endptr:
     assumes
       no_conversion: str_to_integer(nptr, INTMAX_MIN, INTMAX_MAX, base) == 0;
+    assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)],
                           indirect:base;
-    assigns errno \from indirect:nptr[0 .. strlen(nptr)], indirect:base;
+    assigns errno \from errno, indirect:nptr[0 .. strlen(nptr)], indirect:base;
     ensures result_no_conversion: \result == 0;
-    ensures errno_set: errno == EINVAL;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
+  behavior cannot_convert_nonnull_endptr:
+    assumes
+      no_conversion: str_to_integer(nptr, INTMAX_MIN, INTMAX_MAX, base) == 0;
+    assumes nonnull_endptr: endptr != \null;
+    requires valid_endptr: \valid(endptr);
+    assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)],
+                          indirect:base;
+    assigns *endptr \from nptr, indirect:endptr;
+    assigns errno \from errno, indirect:nptr[0 .. strlen(nptr)], indirect:base;
+    ensures result_no_conversion: \result == 0;
+    ensures initialization: \initialized(endptr);
+    ensures endptr_nptr: *endptr == nptr;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
   behavior out_of_range_null_endptr:
     assumes
       out_of_range: str_to_integer(nptr, INTMAX_MIN, INTMAX_MAX, base) == 2;
@@ -333,14 +347,28 @@ extern intmax_t strtoimax(const char * restrict nptr,
   assigns *endptr \from nptr, indirect:nptr[0 .. strlen(nptr)],
                         indirect:endptr, indirect:base;
   assigns errno \from indirect:nptr[0 .. strlen(nptr)], indirect:base;
-  behavior cannot_convert:
+  behavior cannot_convert_null_endptr:
     assumes
       no_conversion: str_to_integer(nptr, 0, UINTMAX_MAX, base) == 0;
+    assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)],
                           indirect:base;
-    assigns errno \from indirect:nptr[0 .. strlen(nptr)], indirect:base;
+    assigns errno \from errno, indirect:nptr[0 .. strlen(nptr)], indirect:base;
     ensures result_no_conversion: \result == 0;
-    ensures errno_set: errno == EINVAL;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
+  behavior cannot_convert_nonnull_endptr:
+    assumes
+      no_conversion: str_to_integer(nptr, 0, UINTMAX_MAX, base) == 0;
+    assumes nonnull_endptr: endptr != \null;
+    requires valid_endptr: \valid(endptr);
+    assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)],
+                          indirect:base;
+    assigns *endptr \from nptr, indirect:endptr;
+    assigns errno \from errno, indirect:nptr[0 .. strlen(nptr)], indirect:base;
+    ensures result_no_conversion: \result == 0;
+    ensures initialization: \initialized(endptr);
+    ensures endptr_nptr: *endptr == nptr;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
   behavior out_of_range_null_endptr:
     assumes
       out_of_range: str_to_integer(nptr, 0, UINTMAX_MAX, base) == 2;
@@ -398,14 +426,28 @@ extern uintmax_t strtoumax(const char * restrict nptr,
   assigns *endptr \from nptr, indirect:nptr[0 .. wcslen(nptr)],
                         indirect:endptr, indirect:base;
   assigns errno \from indirect:nptr[0 .. wcslen(nptr)], indirect:base;
-  behavior cannot_convert:
+  behavior cannot_convert_null_endptr:
     assumes
       no_conversion: wcs_to_integer(nptr, INTMAX_MIN, INTMAX_MAX, base) == 0;
+    assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)],
                           indirect:base;
-    assigns errno \from indirect:nptr[0 .. wcslen(nptr)], indirect:base;
+    assigns errno \from errno, indirect:nptr[0 .. wcslen(nptr)], indirect:base;
     ensures result_no_conversion: \result == 0;
-    ensures errno_set: errno == EINVAL;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
+  behavior cannot_convert_nonnull_endptr:
+    assumes
+      no_conversion: wcs_to_integer(nptr, INTMAX_MIN, INTMAX_MAX, base) == 0;
+    assumes nonnull_endptr: endptr != \null;
+    requires valid_endptr: \valid(endptr);
+    assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)],
+                          indirect:base;
+    assigns *endptr \from nptr, indirect:endptr;
+    assigns errno \from errno, indirect:nptr[0 .. wcslen(nptr)], indirect:base;
+    ensures result_no_conversion: \result == 0;
+    ensures initialization: \initialized(endptr);
+    ensures endptr_nptr: *endptr == nptr;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
   behavior out_of_range_null_endptr:
     assumes
       out_of_range: wcs_to_integer(nptr, INTMAX_MIN, INTMAX_MAX, base) == 2;
@@ -463,14 +505,28 @@ extern intmax_t wcstoimax(const wchar_t * restrict nptr,
   assigns *endptr \from nptr, indirect:nptr[0 .. wcslen(nptr)],
                         indirect:endptr, indirect:base;
   assigns errno \from indirect:nptr[0 .. wcslen(nptr)], indirect:base;
-  behavior cannot_convert:
+  behavior cannot_convert_null_endptr:
     assumes
       no_conversion: wcs_to_integer(nptr, 0, UINTMAX_MAX, base) == 0;
+    assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)],
                           indirect:base;
-    assigns errno \from indirect:nptr[0 .. wcslen(nptr)], indirect:base;
+    assigns errno \from errno, indirect:nptr[0 .. wcslen(nptr)], indirect:base;
     ensures result_no_conversion: \result == 0;
-    ensures errno_set: errno == EINVAL;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
+  behavior cannot_convert_nonnull_endptr:
+    assumes
+      no_conversion: wcs_to_integer(nptr, 0, UINTMAX_MAX, base) == 0;
+    assumes nonnull_endptr: endptr != \null;
+    requires valid_endptr: \valid(endptr);
+    assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)],
+                          indirect:base;
+    assigns *endptr \from nptr, indirect:endptr;
+    assigns errno \from errno, indirect:nptr[0 .. wcslen(nptr)], indirect:base;
+    ensures result_no_conversion: \result == 0;
+    ensures initialization: \initialized(endptr);
+    ensures endptr_nptr: *endptr == nptr;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
   behavior out_of_range_null_endptr:
     assumes
       out_of_range: wcs_to_integer(nptr, 0, UINTMAX_MAX, base) == 2;

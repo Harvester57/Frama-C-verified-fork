@@ -499,17 +499,13 @@ let () =
 
 (* --------------------------------- Calloc --------------------------------- *)
 
-let zero_to_max_bytes () = Ival.inject_range
-    (Some Z.zero) (Some (Bit_utils.max_byte_size ()))
+(* BuiltinsMem_core (#56): verified [0 .. SIZE_MAX] upper bound and size check.
+   Bit_utils.max_byte_size () is SIZE_MAX + 1 (2^bits); SIZE_MAX is Z.pred. *)
+let zero_to_max_bytes () =
+  Eva_ext_builtins_init.zero_to_max_bytes (Z.pred (Bit_utils.max_byte_size ()))
 
 let alloc_size_ok intended_size =
-  try
-    let size = Cvalue.V.project_ival intended_size in
-    let ok_size = zero_to_max_bytes () in
-    if Ival.is_included size ok_size then Alarmset.True
-    else if Ival.intersects size ok_size then Alarmset.Unknown
-    else Alarmset.False
-  with Cvalue.V.Not_based_on_null -> Alarmset.Unknown (* garbled mix in size *)
+  Eva_ext_builtins_init.alloc_size_ok (Z.pred (Bit_utils.max_byte_size ())) intended_size
 
 let calloc_builtin state args =
   let nmemb, sizev =
@@ -662,12 +658,20 @@ let frama_c_vla_free state actuals =
   match actuals with
   | [ _, arg ] ->
     let bases_to_remove, _card_to_remove, _null = resolve_bases_to_free arg in
-    let state, changed = free_aux state ~strong:true bases_to_remove in
-    let c_values = [None, state] in
+    (* BuiltinsMem_core (#54): use verified weak/strong cardinality check. *)
+    let is_dyn b = Base_hptmap.mem b (Dynamic_Alloc_Bases.get ()) in
+    let card_to_remove, strong =
+      Eva_ext_builtins_init.vla_free_is_strong ~is_dyn arg
+    in
     let c_clobbered = Base.SetLattice.bottom in
-    let c_assigns = Some changed in
     let cacheable = Builtins.Cacheable in
-    Builtins.Full { c_values; c_clobbered; c_assigns; cacheable; }
+    if card_to_remove = 0 then
+      Builtins.Full { c_values = []; c_clobbered; c_assigns = None; cacheable; }
+    else
+      let state, changed = free_aux state ~strong bases_to_remove in
+      let c_values = [None, state] in
+      let c_assigns = Some changed in
+      Builtins.Full { c_values; c_clobbered; c_assigns; cacheable; }
   | _ -> raise (Builtins.Invalid_nb_of_args 1)
 
 let () =
@@ -803,11 +807,22 @@ let realloc_multiple bases null size state =
     join res (realloc_alloc_copy Strong Base.Hptset.empty true size state)
   else res
 
-let realloc_imprecise_weakest _bases _null _size state =
+let realloc_imprecise_weakest bases _null sizev state =
   let new_base, max_alloc, cacheable = alloc_weakest_base Base.Malloc in
-  let state = add_uninitialized state new_base max_alloc in
+  let dst_state = add_uninitialized state new_base max_alloc in
   let ret = V.inject new_base Ival.zero in
-  ret, state, cacheable
+  (* BuiltinsMem_core (#55): preserve prior bytes from reallocated bases. *)
+  let dst_state =
+    if not (Base.Hptset.is_empty bases) then
+      let _size_valid, size_max = extract_size sizev in
+      let addr_bits = Addresses.Bits.of_bytes ret in
+      Base.Hptset.fold
+        (fun b acc ->
+           realloc_copy_one size_max ~src_state:state ~dst_state:acc addr_bits b)
+        bases dst_state
+    else dst_state
+  in
+  ret, dst_state, cacheable
 
 let choose_bases_reallocation () =
   match Eva_annotations.get_allocation (current_call_site ()) with

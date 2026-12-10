@@ -715,7 +715,7 @@ __UINT64_T __atomic_fetch_add_8(__UINT64_T* ptr, __UINT64_T val, int model);
     requires initialization: \initialized(ptr);
     assigns \result, *ptr \from *ptr, val, indirect: model;
 */
-__UINT64_T __atomic_fetch_sub__8(__UINT64_T* ptr, __UINT64_T val, int model);
+__UINT64_T __atomic_fetch_sub_8(__UINT64_T* ptr, __UINT64_T val, int model);
 
 /*@ requires validity: \valid(ptr);
     requires initialization: \initialized(ptr);

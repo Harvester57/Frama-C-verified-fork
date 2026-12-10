@@ -28,12 +28,22 @@ __BEGIN_DECLS
   requires valid_out_fd: 0 <= out_fd < __FC_MAX_OPEN_FILES;
   requires valid_offset_or_null: offset == \null || \valid(offset);
   requires initialization:offset: offset == \null || \initialized(offset);
-  assigns errno, \result, *offset \from indirect:out_fd, indirect:in_fd,
+  assigns errno, \result, *offset \from errno, indirect:out_fd, indirect:in_fd,
                                         indirect:offset, indirect:count;
   //missing: assigns "out_fd's state (offset/buffer if file; or socket's state)"
   //missing: assigns "in_fd's offset, if offset == null"
   ensures error_or_chars_sent: \result == -1 || 0 <= \result <= count;
-  ensures initialization:offset: \initialized(offset);
+  ensures initialization:offset: offset != \null ==> \initialized(offset);
+  behavior offset_null:
+    assumes offset_is_null: offset == \null;
+    assigns errno, \result \from errno, indirect:out_fd, indirect:in_fd,
+                                 indirect:count;
+  behavior offset_non_null:
+    assumes offset_is_non_null: offset != \null;
+    assigns errno, \result, *offset \from errno, indirect:out_fd, indirect:in_fd,
+                                          *offset, indirect:count;
+  complete behaviors;
+  disjoint behaviors;
  */
 ssize_t sendfile(int out_fd, int in_fd, off_t *offset, size_t count);
 

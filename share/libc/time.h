@@ -159,19 +159,18 @@ extern struct tm *localtime(const time_t *timer);
 
 /*@
   requires valid_tm: \valid(tm);
-  assigns \result, *tm \from *tm;
-  ensures result_err_or_valid: \result == -1 || \result >= 0;
+  assigns \result, *tm, errno \from *tm, errno;
   ensures maybe_error: errno == \old(errno) || errno == EOVERFLOW;
 */
 extern time_t timegm(struct tm *tm);
 
 /*@
-  requires dst_has_room: \valid(s+(0 .. max-1));
+  requires dst_has_room: max == 0 || \valid(s+(0 .. max-1));
   requires valid_format: valid_read_string(format);
   requires valid_tm: \valid_read(tm);
   assigns s[0 .. max-1] \from indirect:max, indirect:format[0..], indirect:*tm;
   assigns \result \from indirect:max, indirect:format[0..], indirect:*tm;
-  ensures result_bounded: \result < max;
+  ensures result_bounded: (max == 0 && \result == 0) || (max > 0 && \result < max);
   ensures result_valid_string: \result > 0 ==> valid_string(s);
   ensures result_length: \result > 0 ==> s[\result] == 0;
  */
@@ -195,25 +194,29 @@ extern int clock_getres(clockid_t clock_id, struct timespec *res);
 
 /*@
   requires tp: \valid(tp);
-  assigns \result, *tp, __fc_time \from __fc_time;
+  assigns \result, *tp, __fc_time, errno \from __fc_time, indirect:clk_id, errno;
   behavior realtime_clock:
     assumes realtime: clk_id == CLOCK_REALTIME;
+    assigns \result, *tp, __fc_time \from __fc_time;
     ensures success: \result == 0;
     ensures initialization: \initialized(tp);
   behavior monotonic_clock:
     assumes monotonic: clk_id == CLOCK_MONOTONIC;
 #ifndef __FC_NO_MONOTONIC_CLOCK
+    assigns \result, *tp, __fc_time \from __fc_time;
     ensures success: \result == 0;
     ensures initialization: \initialized(tp);
 #else
     // simulates a system without monotonic clock
-    assigns \result\from clk_id;
-    ensures result_error: \result == EINVAL;
+    assigns \result, errno \from indirect:clk_id;
+    ensures result_error: \result == -1;
+    ensures errno_set: errno == EINVAL;
 #endif
   behavior bad_clock_id:
     assumes bad_id: clk_id != CLOCK_REALTIME && clk_id != CLOCK_MONOTONIC;
-    assigns \result \from clk_id;
-    ensures result_error: \result == EINVAL;
+    assigns \result, errno \from indirect:clk_id;
+    ensures result_error: \result == -1;
+    ensures errno_set: errno == EINVAL;
 
   complete behaviors;
   disjoint behaviors;
@@ -293,7 +296,7 @@ extern int clock_settime(clockid_t clock_id, const struct timespec *tp);
 
 /*@
   assigns \result \from buf;
-  assigns *buf \from *timep;
+  assigns buf[0 .. 25] \from *timep;
 */
 extern char *ctime_r(const time_t *timep, char *buf);
 
@@ -398,7 +401,7 @@ extern int daylight;
 extern long timezone;
 extern char *tzname[2];
 
-/*@ assigns tzname[0..1][0..] \from \nothing ;*/
+/*@ assigns daylight, timezone, tzname[0..1], tzname[0..1][0..] \from \nothing; */
 extern void tzset(void);
 
 __END_DECLS

@@ -42,7 +42,8 @@ __BEGIN_DECLS
   @
   @ axiom memchr_def{L}:
   @   \forall char *s; \forall ℤ c; \forall ℤ n;
-  @      memchr(s,c,n) <==> \exists int i; 0 <= i < n && s[i] == c;
+  @      memchr(s,c,n) <==>
+  @        \exists ℤ i; 0 <= i < n && (unsigned char)s[i] == (unsigned char)c;
   @ }
   @*/
 
@@ -53,7 +54,8 @@ __BEGIN_DECLS
   @
   @ axiom memset_def{L}:
   @   \forall char *s; \forall ℤ c; \forall ℤ n;
-  @      memset(s,c,n) <==> \forall ℤ i; 0 <= i < n ==> s[i] == c;
+  @      memset(s,c,n) <==>
+  @        \forall ℤ i; 0 <= i < n ==> (unsigned char)s[i] == (unsigned char)c;
   @ }
   @*/
 
@@ -302,7 +304,7 @@ __BEGIN_DECLS
   @   s == \null || valid_wstring(s);
   @
   @ logic ℤ strnlen(char *s, ℤ n) =
-  @   \min(strlen(s), n);
+  @   (0 <= strlen(s) && strlen(s) < n) ? strlen(s) : n;
   @*/
 
 __END_DECLS

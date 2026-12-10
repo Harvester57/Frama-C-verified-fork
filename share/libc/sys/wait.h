@@ -51,7 +51,7 @@ typedef enum __FC_IDTYPE_T { P_ALL, P_PID, P_PGID } idtype_t;
   assigns *stat_loc \from \nothing;
   ensures result_ok_or_error: \result == -1 || \result >= 0;
   ensures initialization:stat_loc_init_on_success:
-    \result >= 0 && stat_loc != \null ==> \initialized(stat_loc);
+    \result > 0 && stat_loc != \null ==> \initialized(stat_loc);
   behavior stat_loc_null:
     assumes stat_loc_null: stat_loc == \null;
     assigns \result \from \nothing;
@@ -75,7 +75,7 @@ extern int waitid(idtype_t idtype, id_t id, siginfo_t *infop, int options);
   assigns *stat_loc \from indirect:options;
   ensures result_ok_or_error: \result == -1 || \result >= 0;
   ensures initialization:stat_loc_init_on_success:
-    \result >= 0 && stat_loc != \null ==> \initialized(stat_loc);
+    \result > 0 && stat_loc != \null ==> \initialized(stat_loc);
   behavior stat_loc_null:
     assumes stat_loc_null: stat_loc == \null;
     assigns \result \from \nothing;

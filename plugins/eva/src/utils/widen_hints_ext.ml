@@ -120,6 +120,9 @@ let widen_hint_terms_of_terms terms =
       raise Invalid_hint
   with
     Invalid_hint -> None
+  | Logic_to_c.No_conversion ->
+    (* Partitioning_core (#71): reject non-C logic lval widen hints cleanly. *)
+    None
 
 let typer typing_context loc args =
   let var_term, hint_terms =

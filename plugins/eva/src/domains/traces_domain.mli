@@ -38,6 +38,7 @@ module Graph : sig
                         and type 'a map = 'a GraphShape.t
 
   val join : t -> t -> t
+  val epsilon_path : Node.t -> Node.t -> t -> bool
 end
 
 (** stack of open loops *)

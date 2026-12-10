@@ -121,7 +121,8 @@ module Make
     fold
       (fun x (w, wo) -> if f x then add x w, wo else w, add x wo) s (empty, empty)
 
-  let mem x s = try find x s; true with Not_found -> false
+  (* Route directly through M.mem -> Hptmap_core_rocq.pt_mem (no exception). *)
+  let mem x s = M.mem x s
 
   let find x s = find_key x s
 
@@ -138,7 +139,7 @@ module Make
     join ~cache:(Hptmap_sig.PersistentCache name) ~decide:(fun _ () () -> ())
       ~symmetric:true ~idempotent:true
 
-  let singleton x = add x empty
+  let singleton x = M.singleton x ()
 
   let exists f s = exists (fun k () -> f k) s
 

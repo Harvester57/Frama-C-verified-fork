@@ -1,0 +1,13 @@
+; Extracted, Rocq-verified Hptmap_core linked into Frama-C's fclib
+; (src/lib/utils/hptmap.ml and src/lib/utils/hptset.ml) by
+; dropin-integration/hptmap_kernel_patch/.
+; The .ml/.mli files in this directory are copied read-only from
+; hptmap-verified/rocq/ by apply_hptmap_kernel_patch.sh; they are never edited.
+
+(include_subdirs no)
+
+(library
+ (name frama_c_verified_hptmap_kernel)
+ (public_name frama-c.verified_hptmap_kernel)
+ (flags :standard -w -a)
+ (libraries zarith))

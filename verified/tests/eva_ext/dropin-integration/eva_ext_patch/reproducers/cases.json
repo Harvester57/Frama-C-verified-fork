@@ -1,0 +1,2432 @@
+{
+  "cases": [
+    {
+      "id": "bmem_49_memset_imprecise_oob",
+      "issue": 49,
+      "core": "BuiltinsMem_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "builtins_mem/bug_49_memset_imprecise_oob.c",
+      "defect_args": [
+        "-eva",
+        "-eva-builtins-auto"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "NON TERMINATING"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "NON TERMINATING"
+        ],
+        "must_contain": [
+          "reached IN {1}"
+        ]
+      },
+      "control_file": "builtins_mem/ctrl_49_memset_inbounds.c",
+      "control_args": [
+        "-eva",
+        "-eva-builtins-auto"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid",
+          "reached IN {1}"
+        ]
+      }
+    },
+    {
+      "id": "bmem_50_is_base_aligned_div0",
+      "issue": 50,
+      "core": "BuiltinsMem_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "builtins_mem/bug_50_is_base_aligned_div0.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc_not": 0,
+        "must_contain": [
+          "Division_by_zero"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "Division_by_zero"
+        ]
+      },
+      "control_file": "builtins_mem/ctrl_50_is_base_aligned_valid.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "bmem_51_read_exact_char_truncate",
+      "issue": 51,
+      "core": "BuiltinsMem_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "builtins_mem/bug_51_read_exact_char_truncate.c",
+      "defect_args": [
+        "-eva",
+        "-eva-builtins-auto",
+        "-eva-ilevel",
+        "2"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "__retres IN {0}"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "__retres IN [0..3]"
+        ]
+      },
+      "control_file": "builtins_mem/ctrl_51_strlen_exact.c",
+      "control_args": [
+        "-eva",
+        "-eva-builtins-auto"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "bmem_52_return_pointer_null_overwrite",
+      "issue": 52,
+      "core": "BuiltinsMem_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "builtins_mem/bug_52_return_pointer_null_overwrite.c",
+      "defect_args": [
+        "-eva",
+        "-eva-builtins-auto",
+        "-absolute-valid-range",
+        "0x100-0x2ff"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "__retres IN {0}"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "__retres IN {0; 1}",
+          "256"
+        ]
+      },
+      "control_file": "builtins_mem/ctrl_52_strchr_normal.c",
+      "control_args": [
+        "-eva",
+        "-eva-builtins-auto"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "bmem_53_return_top_crash",
+      "issue": 53,
+      "core": "BuiltinsMem_core",
+      "kind": "ocaml_probe",
+      "timeout": 30,
+      "defect_file": "builtins_mem/bug_53_return_top_crash.ml",
+      "defect_args": [],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "strchr_v_top: CRASH"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "CRASH"
+        ],
+        "must_contain": [
+          "strchr_v_top: OK"
+        ]
+      },
+      "control_file": "builtins_mem/ctrl_53_strchr_valid.c",
+      "control_args": [
+        "-eva",
+        "-eva-builtins-auto"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "bmem_54_vla_free_strong_on_weak",
+      "issue": 54,
+      "core": "BuiltinsMem_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "builtins_mem/bug_54_vla_free_strong_on_weak.c",
+      "defect_args": [
+        "-eva",
+        "-eva-alloc-builtin",
+        "imprecise"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "NON TERMINATING"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "NON TERMINATING"
+        ],
+        "must_contain": [
+          "outer_val IN"
+        ]
+      },
+      "control_file": "builtins_mem/ctrl_54_vla_normal.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "bmem_55_realloc_imprecise_loses_data",
+      "issue": 55,
+      "core": "BuiltinsMem_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "builtins_mem/bug_55_realloc_imprecise_loses_data.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "reached IN {0}"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "res IN {0; 42}",
+          "reached IN {0; 1}"
+        ]
+      },
+      "control_file": "builtins_mem/ctrl_55_realloc_fresh.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "bmem_56_calloc_max_bytes_off_by_one",
+      "issue": 56,
+      "core": "BuiltinsMem_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "builtins_mem/bug_56_calloc_max_bytes.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc_not": 0,
+        "must_contain": [
+          "Not_representable"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "Not_representable"
+        ],
+        "must_contain": [
+          "is_null IN {1}"
+        ]
+      },
+      "control_file": "builtins_mem/ctrl_56_calloc_small.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "init_62_union_volatile",
+      "issue": 62,
+      "core": "InitScoping_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "init_scoping/bug_62_union_volatile.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status unknown"
+        ],
+        "must_not_contain": [
+          "got status valid"
+        ]
+      },
+      "control_file": "init_scoping/ctrl_62_union_non_volatile.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "init_63_lib_entry_union_const_overwrite",
+      "issue": 63,
+      "core": "InitScoping_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "init_scoping/bug_63_lib_entry_union_const.c",
+      "defect_args": [
+        "-eva",
+        "-lib-entry"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status unknown"
+        ],
+        "must_not_contain": [
+          "got status valid"
+        ]
+      },
+      "control_file": "init_scoping/ctrl_63_lib_entry_const_struct.c",
+      "control_args": [
+        "-eva",
+        "-lib-entry"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "init_64_lib_entry_fc_mutable_strinit_crash",
+      "issue": 64,
+      "core": "InitScoping_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "init_scoping/bug_64_fc_mutable_strinit.c",
+      "defect_args": [
+        "-eva",
+        "-lib-entry"
+      ],
+      "native_check": {
+        "rc_not": 0,
+        "must_contain": [
+          "StrInit"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "StrInit",
+          "fatal"
+        ]
+      },
+      "control_file": "init_scoping/ctrl_64_const_char_array.c",
+      "control_args": [
+        "-eva",
+        "-lib-entry"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "init_65_cvalue_init_float_special_float",
+      "issue": 65,
+      "core": "InitScoping_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "init_scoping/bug_65_float_special_float.c",
+      "defect_args": [
+        "-eva",
+        "-lib-entry",
+        "-warn-special-float",
+        "none"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "3 valid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "3 unknown"
+        ],
+        "must_not_contain": [
+          "3 valid"
+        ]
+      },
+      "control_file": "init_scoping/ctrl_65_float_finite_default.c",
+      "control_args": [
+        "-eva",
+        "-lib-entry"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "init_66_recursion_clob_base_rename",
+      "issue": 66,
+      "core": "InitScoping_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "init_scoping/bug_66_recursion_clob_direct.c",
+      "defect_args": [
+        "-eva",
+        "-eva-unroll-recursive-calls",
+        "2"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "NON TERMINATING"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "NON TERMINATING"
+        ],
+        "must_contain": [
+          "got status valid"
+        ]
+      },
+      "control_file": "init_scoping/ctrl_66_nonrec_dangling.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "init_67_memset_drops_clobbered_locals",
+      "issue": 67,
+      "core": "InitScoping_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "init_scoping/bug_67_memset_clobbered.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        1 valid     0 unknown     0 invalid      1 total"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        0 valid     1 unknown     0 invalid      1 total",
+          "ESCAPINGADDR"
+        ]
+      },
+      "control_file": "init_scoping/ctrl_67_memset_scalar.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "part_68_hierarchical_convergence_stale_index",
+      "issue": 68,
+      "core": "Partitioning_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "partitioning/bug_68_hier_conv.c",
+      "defect_args": [
+        "-eva",
+        "-eva-hierarchical-convergence"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status unknown"
+        ],
+        "must_not_contain": [
+          "got status valid"
+        ]
+      },
+      "control_file": "partitioning/ctrl_68_hier_conv.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status unknown"
+        ]
+      }
+    },
+    {
+      "id": "part_69_skip_annot_loop_head_never_widens",
+      "issue": 69,
+      "core": "Partitioning_core",
+      "kind": "cli",
+      "timeout": 4,
+      "defect_file": "partitioning/bug_69_skip_annot_wto.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 124
+      },
+      "patched_check": {
+        "rc": 0
+      },
+      "control_file": "partitioning/ctrl_69_goto_loop.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0
+      }
+    },
+    {
+      "id": "part_70_find_next_branches_cycle_diverge",
+      "issue": 70,
+      "core": "Partitioning_core",
+      "kind": "cli",
+      "timeout": 4,
+      "defect_file": "partitioning/bug_70_split_cases_cycle.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 124
+      },
+      "patched_check": {
+        "rc": 0
+      },
+      "control_file": "partitioning/ctrl_70_while1.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0
+      }
+    },
+    {
+      "id": "part_71_widen_hint_non_c_lval_crash",
+      "issue": 71,
+      "core": "Partitioning_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "partitioning/bug_71_widen_hint_logic.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc_not": 0,
+        "must_contain": [
+          "No_conversion"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "No_conversion"
+        ]
+      },
+      "control_file": "partitioning/ctrl_71_widen_hint_c.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0
+      }
+    },
+    {
+      "id": "le_82_bnot_unsigned_etype",
+      "issue": 82,
+      "core": "LogicEval_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval/bug_82_bnot_unsigned.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "NON TERMINATING"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "NON TERMINATING"
+        ],
+        "must_contain": [
+          "got status valid",
+          "reached IN {1}"
+        ]
+      },
+      "control_file": "logic_eval/ctrl_82_bnot_signed.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "le_83_nexists_positive_reduce",
+      "issue": 83,
+      "core": "LogicEval_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval/bug_83_nexists.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status invalid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status valid"
+        ],
+        "must_not_contain": [
+          "got status invalid"
+        ]
+      },
+      "control_file": "logic_eval/ctrl_83_forall.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status valid"
+        ]
+      }
+    },
+    {
+      "id": "le_84_not_aligned_reduce",
+      "issue": 84,
+      "core": "LogicEval_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval/bug_84_not_aligned.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status invalid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "check 'c' got status invalid"
+        ]
+      },
+      "control_file": "logic_eval/ctrl_84_aligned.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status valid"
+        ]
+      }
+    },
+    {
+      "id": "le_85_subset_maybe_empty",
+      "issue": 85,
+      "core": "LogicEval_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval/bug_85_subset_empty.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c1' got status invalid",
+          "check 'c2' got status invalid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "got status invalid"
+        ],
+        "must_contain": [
+          "check 'c1' got status unknown",
+          "check 'c2' got status unknown"
+        ]
+      },
+      "control_file": "logic_eval/ctrl_85_subset_nonempty.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status valid"
+        ]
+      }
+    },
+    {
+      "id": "le_86_not_initialized_aggregate",
+      "issue": 86,
+      "core": "LogicEval_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval/bug_86_not_init_agg.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "NON TERMINATING"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "NON TERMINATING"
+        ],
+        "must_contain": [
+          "reached IN {1}"
+        ]
+      },
+      "control_file": "logic_eval/ctrl_86_init_agg.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status valid"
+        ]
+      }
+    },
+    {
+      "id": "le_87_bool_cast_noop",
+      "issue": 87,
+      "core": "LogicEval_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval/bug_87_bool_cast.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c1' got status invalid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c1' got status valid"
+        ]
+      },
+      "control_file": "logic_eval/ctrl_87_bool_zero.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c1' got status valid"
+        ]
+      }
+    },
+    {
+      "id": "le_88_block_length_etype_crash",
+      "issue": 88,
+      "core": "LogicEval_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval/bug_88_block_length.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc_not": 0,
+        "must_contain": [
+          "eval_terms.ml"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status valid"
+        ]
+      },
+      "control_file": "logic_eval/ctrl_88_block_length_eq.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status valid"
+        ]
+      }
+    },
+    {
+      "id": "le_89_float_to_int_cast_range",
+      "issue": 89,
+      "core": "LogicEval_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval/bug_89_float_to_int.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status valid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status unknown"
+        ],
+        "must_not_contain": [
+          "check 'c' got status valid"
+        ]
+      },
+      "control_file": "logic_eval/ctrl_89_float_to_int_inrange.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status valid"
+        ]
+      }
+    },
+    {
+      "id": "le_90_integer_var_real_narrow_crash",
+      "issue": 90,
+      "core": "LogicEval_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval/bug_90_int_real_narrow.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc_not": 0,
+        "must_contain": [
+          "ival.ml"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "ival.ml",
+          "Assert_failure"
+        ]
+      },
+      "control_file": "logic_eval/ctrl_90_int_forall.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status valid"
+        ]
+      }
+    },
+    {
+      "id": "le_91_valid_const_empty",
+      "issue": 91,
+      "core": "LogicEval_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval/bug_91_valid_const_empty.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c1' got status invalid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c1' got status valid"
+        ]
+      },
+      "control_file": "logic_eval/ctrl_91_valid_const_nonempty.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c1' got status valid",
+          "check 'c2' got status valid"
+        ]
+      }
+    },
+    {
+      "id": "le_92_valid_label_ignored",
+      "issue": 92,
+      "core": "LogicEval_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval/bug_92_valid_label.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status valid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status invalid"
+        ],
+        "must_not_contain": [
+          "check 'c' got status valid"
+        ]
+      },
+      "control_file": "logic_eval/ctrl_92_valid_in_scope.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status valid"
+        ]
+      }
+    },
+    {
+      "id": "le_93_inactive_behavior_invalid",
+      "issue": 93,
+      "core": "LogicEval_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval/bug_93_inactive_bhv.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "postcondition got status invalid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "got status invalid"
+        ],
+        "must_contain": [
+          "postcondition got status unknown"
+        ]
+      },
+      "control_file": "logic_eval/ctrl_93_active_bhv.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "postcondition got status valid"
+        ]
+      }
+    },
+    {
+      "id": "le_94_comprehension_under_separated",
+      "issue": 94,
+      "core": "LogicEval_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval/bug_94_comp_separated.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status invalid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status unknown"
+        ],
+        "must_not_contain": [
+          "got status invalid"
+        ]
+      },
+      "control_file": "logic_eval/ctrl_94_separated_distinct.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "check 'c' got status valid"
+        ]
+      }
+    },
+    {
+      "id": "lex_123_from_verify_under_assigns",
+      "issue": 123,
+      "core": "LogicEvalExt_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval_ext/bug_123_from_verify.c",
+      "defect_args": [
+        "-eva",
+        "-from-verify-assigns"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "part in assign clause got status valid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "part in assign clause got status unknown"
+        ],
+        "must_not_contain": [
+          "part in assign clause got status valid"
+        ]
+      },
+      "control_file": "logic_eval_ext/ctrl_123_from_verify.c",
+      "control_args": [
+        "-eva",
+        "-from-verify-assigns"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "part in assign clause got status unknown"
+        ]
+      }
+    },
+    {
+      "id": "lex_124_use_spec_post_no_hyps",
+      "issue": 124,
+      "core": "LogicEvalExt_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval_ext/bug_124_use_spec.c",
+      "defect_args": [
+        "-eva",
+        "-eva-use-spec",
+        "f",
+        "-then",
+        "-report"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "[  Valid  ] Post-condition"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "[  Valid  ] Post-condition"
+        ]
+      },
+      "control_file": "logic_eval_ext/ctrl_124_body_post.c",
+      "control_args": [
+        "-eva",
+        "-then",
+        "-report"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "[  Valid  ] Post-condition"
+        ]
+      }
+    },
+    {
+      "id": "lex_125_per_behavior_unknown_assumes",
+      "issue": 125,
+      "core": "LogicEvalExt_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval_ext/bug_125_per_bhv.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status invalid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "got status invalid"
+        ]
+      },
+      "control_file": "logic_eval_ext/ctrl_125_per_bhv.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "got status invalid"
+        ]
+      }
+    },
+    {
+      "id": "lex_126_for_behavior_annot_raw_status",
+      "issue": 126,
+      "core": "LogicEvalExt_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval_ext/bug_126_for_bhv.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status invalid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "got status invalid"
+        ]
+      },
+      "control_file": "logic_eval_ext/ctrl_126_for_bhv.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "got status invalid"
+        ]
+      }
+    },
+    {
+      "id": "lex_127_freeable_ignores_free",
+      "issue": 127,
+      "core": "LogicEvalExt_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval_ext/bug_127_freeable.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "'not_freeable' got status invalid"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "'not_freeable' got status valid"
+        ],
+        "must_not_contain": [
+          "got status invalid"
+        ]
+      },
+      "control_file": "logic_eval_ext/ctrl_127_freeable.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "'still_freeable' got status valid"
+        ]
+      }
+    },
+    {
+      "id": "lex_128_extremum_real_empty_range",
+      "issue": 128,
+      "core": "LogicEvalExt_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval_ext/bug_128_extremum.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc_not": 0,
+        "must_contain": [
+          "ival.ml"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "ival.ml",
+          "Assert_failure"
+        ]
+      },
+      "control_file": "logic_eval_ext/ctrl_128_extremum.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0
+      }
+    },
+    {
+      "id": "lex_129_offsm_under_interval_misaligned",
+      "issue": 129,
+      "core": "LogicEvalExt_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "logic_eval_ext/bug_129_offsm_under.c",
+      "defect_args": [
+        "-eva"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        2 valid     0 unknown     0 invalid      2 total"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        1 valid     0 unknown     1 invalid      2 total"
+        ]
+      },
+      "control_file": "logic_eval_ext/ctrl_129_offsm_under.c",
+      "control_args": [
+        "-eva"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status invalid"
+        ]
+      }
+    },
+    {
+      "id": "num_130_elementary_log2_zero",
+      "issue": 130,
+      "core": "Numerors_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "numerors/bug_130_log2_zero.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "native_check": {
+        "rc_not": 0,
+        "must_contain": [
+          "Invalid_argument"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "Invalid_argument"
+        ]
+      },
+      "control_file": "numerors/ctrl_130_normal_mul.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "Real     : [4.5 .. 4.5]"
+        ]
+      }
+    },
+    {
+      "id": "num_131_pow2_scaling_underflow",
+      "issue": 131,
+      "core": "Numerors_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "numerors/bug_131_pow2_underflow.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "Absolute : [0. .. 0.]"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "Absolute : [0. .. 0.]"
+        ]
+      },
+      "control_file": "numerors/ctrl_131_pow2_normal.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "Absolute : [0. .. 0.]"
+        ]
+      }
+    },
+    {
+      "id": "num_132_backward_compare_reals",
+      "issue": 132,
+      "core": "Numerors_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "numerors/bug_132_backward_cmp.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "NON TERMINATING"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "NON TERMINATING"
+        ]
+      },
+      "control_file": "numerors/ctrl_132_exact_cmp.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "NON TERMINATING"
+        ]
+      }
+    },
+    {
+      "id": "num_133_int_to_float_cast_exact",
+      "issue": 133,
+      "core": "Numerors_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "numerors/bug_133_int_cast.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "f : # cvalue: {16777216.}",
+          "Absolute : [0. .. 0.]"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "Absolute : [0. .. 0.]"
+        ]
+      },
+      "control_file": "numerors/ctrl_133_small_int_cast.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "Absolute : [0. .. 0.]"
+        ]
+      }
+    },
+    {
+      "id": "num_134_sqrt_infinite_bound_hang",
+      "issue": 134,
+      "core": "Numerors_core",
+      "kind": "cli",
+      "timeout": 4,
+      "defect_file": "numerors/bug_134_sqrt_inf_hang.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "native_check": {
+        "rc": 124
+      },
+      "patched_check": {
+        "rc": 0
+      },
+      "control_file": "numerors/ctrl_134_sqrt_finite.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "control_check": {
+        "rc": 0
+      }
+    },
+    {
+      "id": "num_135_sqrt_absolute_scale",
+      "issue": 135,
+      "core": "Numerors_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "numerors/bug_135_sqrt_abs_scale.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors",
+        "-eva-numerors-interaction",
+        "none"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "e-17"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "e-17"
+        ]
+      },
+      "control_file": "numerors/ctrl_135_sqrt_both.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "control_check": {
+        "rc": 0
+      }
+    },
+    {
+      "id": "num_136_double_interval_real_bounds",
+      "issue": 136,
+      "core": "Numerors_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "numerors/bug_136_double_itv.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "Real     : [0. .. 0.1]"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "Real     : [0. .. 0.1]"
+        ]
+      },
+      "control_file": "numerors/ctrl_136_double_itv_exact.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "Real     : [0. .. 1.5]"
+        ]
+      }
+    },
+    {
+      "id": "num_137_represents_double_rounding",
+      "issue": 137,
+      "core": "Numerors_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "numerors/bug_137_double_round.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "Absolute : [-5.96046447754e-08 .. -5.96046447754e-08]"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "Absolute : [-5.96046447754e-08 .. -5.96046447754e-08]"
+        ]
+      },
+      "control_file": "numerors/ctrl_137_exact_float.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "Absolute : [0. .. 0.]"
+        ]
+      }
+    },
+    {
+      "id": "num_138_cast_singleton_real_rounding",
+      "issue": 138,
+      "core": "Numerors_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "numerors/bug_138_cast_singleton.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "9.31322574615e-11"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "9.31322574615e-11"
+        ]
+      },
+      "control_file": "numerors/ctrl_138_cast_exact.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "Absolute : [0. .. 0.]"
+        ]
+      }
+    },
+    {
+      "id": "num_139_sterbenz_zero_endpoint",
+      "issue": 139,
+      "core": "Numerors_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "numerors/bug_139_sterbenz_zero.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "Absolute : [0. .. 0.]"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "Absolute : [0. .. 0.]"
+        ]
+      },
+      "control_file": "numerors/ctrl_139_sterbenz_valid.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "numerors",
+        "-eva-msg-key",
+        "d-numerors"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "Absolute : [0. .. 0.]"
+        ]
+      }
+    },
+    {
+      "id": "tr_72_base_is_included",
+      "issue": 72,
+      "core": "Traces_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "traces/bug_72_base_is_included.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "traces",
+        "-eva-no-traces-unroll-loop",
+        "-eva-msg-key",
+        "d-traces",
+        "-eva-traces-project",
+        "-then-on",
+        "Eva.Traces_domain",
+        "-eva",
+        "-eva-domains",
+        "cvalue"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "g_x IN {0; 1; 2}"
+        ],
+        "must_not_contain": [
+          "Assign: x = 3"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assign: x = 3"
+        ]
+      },
+      "control_file": "traces/ctrl_72_traces_basic.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "traces",
+        "-eva-msg-key",
+        "d-traces"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assign: x = 3"
+        ]
+      }
+    },
+    {
+      "id": "tr_73_is_included_top",
+      "issue": 73,
+      "core": "Traces_core",
+      "kind": "ocaml_probe",
+      "timeout": 30,
+      "defect_file": "traces/traces_probe.ml",
+      "defect_args": [
+        "traces/dummy_ast.c"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "PROBE_73_IS_INCL_TOP=false"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "PROBE_73_IS_INCL_TOP=true"
+        ]
+      },
+      "control_file": "traces/ctrl_73_traces_basic.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "traces"
+      ],
+      "control_check": {
+        "rc": 0
+      }
+    },
+    {
+      "id": "tr_74_unroll_open_join",
+      "issue": 74,
+      "core": "Traces_core",
+      "kind": "ocaml_probe",
+      "timeout": 30,
+      "defect_file": "traces/traces_probe.ml",
+      "defect_args": [
+        "traces/dummy_ast.c"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "PROBE_74_UNROLL_OPEN_INCL=true"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "PROBE_74_UNROLL_OPEN_INCL=false"
+        ]
+      },
+      "control_file": "traces/ctrl_74_traces_loop.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "traces"
+      ],
+      "control_check": {
+        "rc": 0
+      }
+    },
+    {
+      "id": "tr_75_not_same_origin_crash",
+      "issue": 75,
+      "core": "Traces_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "traces/bug_75_not_same_origin.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains-function",
+        "traces:f"
+      ],
+      "native_check": {
+        "rc_not": 0,
+        "must_contain": [
+          "Assertion failed"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "Assertion failed"
+        ]
+      },
+      "control_file": "traces/ctrl_75_global_traces.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "traces"
+      ],
+      "control_check": {
+        "rc": 0
+      }
+    },
+    {
+      "id": "tr_76_unify_loop_rec_divergence",
+      "issue": 76,
+      "core": "Traces_core",
+      "kind": "cli",
+      "timeout": 5,
+      "defect_file": "traces/bug_76_unify_loop_rec.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "traces",
+        "-eva-unroll-recursive-calls",
+        "2",
+        "-eva-traces-unify-loop",
+        "-eva-widening-delay",
+        "1"
+      ],
+      "native_check": {
+        "rc": 124
+      },
+      "patched_check": {
+        "rc": 0
+      },
+      "control_file": "traces/ctrl_76_unify_loop_nonrec.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "traces",
+        "-eva-unroll-recursive-calls",
+        "2",
+        "-eva-widening-delay",
+        "1"
+      ],
+      "control_check": {
+        "rc": 0
+      }
+    },
+    {
+      "id": "tr_77_rec_call_scope_shadowing",
+      "issue": 77,
+      "core": "Traces_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "traces/bug_77_rec_scope_shadow.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "traces",
+        "-eva-unroll-recursive-calls",
+        "6",
+        "-eva-traces-project",
+        "-then-on",
+        "Eva.Traces_domain",
+        "-eva",
+        "-eva-domains",
+        "cvalue"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "initialized(&n)",
+          "sure alarm"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "sure alarm",
+          "access to uninitialized"
+        ]
+      },
+      "control_file": "traces/ctrl_77_nonrec_project.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "traces",
+        "-eva-traces-project",
+        "-then-on",
+        "Eva.Traces_domain",
+        "-eva",
+        "-eva-domains",
+        "cvalue"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "got status invalid"
+        ]
+      }
+    },
+    {
+      "id": "tr_78_copy_edges_empty_exit",
+      "issue": 78,
+      "core": "Traces_core",
+      "kind": "ocaml_probe",
+      "timeout": 30,
+      "defect_file": "traces/traces_probe.ml",
+      "defect_args": [
+        "traces/dummy_ast.c"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "PROBE_78_EMPTY_EXIT=CRASH"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "PROBE_78_EMPTY_EXIT=OK"
+        ]
+      },
+      "control_file": "traces/ctrl_78_traces_basic.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "traces"
+      ],
+      "control_check": {
+        "rc": 0
+      }
+    },
+    {
+      "id": "tr_79_top_loop_ops_crash",
+      "issue": 79,
+      "core": "Traces_core",
+      "kind": "ocaml_probe",
+      "timeout": 30,
+      "defect_file": "traces/traces_probe.ml",
+      "defect_args": [
+        "traces/dummy_ast.c"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "PROBE_79_TOP_LOOP_OPS=CRASH"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "PROBE_79_TOP_LOOP_OPS=OK"
+        ]
+      },
+      "control_file": "traces/ctrl_79_traces_basic.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "traces"
+      ],
+      "control_check": {
+        "rc": 0
+      }
+    },
+    {
+      "id": "tr_80_post_analysis_bottom_crash",
+      "issue": 80,
+      "core": "Traces_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "traces/bug_80_post_bottom.c",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "traces",
+        "-eva-traces-project"
+      ],
+      "native_check": {
+        "rc_not": 0,
+        "must_contain": [
+          "Bottom can't generate code"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "User Error"
+        ]
+      },
+      "control_file": "traces/ctrl_80_post_ok.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "traces",
+        "-eva-traces-project"
+      ],
+      "control_check": {
+        "rc": 0
+      }
+    },
+    {
+      "id": "tr_81_backward_epsilon_path",
+      "issue": 81,
+      "core": "Traces_core",
+      "kind": "ocaml_probe",
+      "timeout": 30,
+      "defect_file": "traces/traces_probe_81.ml",
+      "defect_args": [
+        "-eva",
+        "-eva-domains",
+        "traces",
+        "traces/bug_81_backward_epsilon.c"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "PROBE_81_NATIVE BACK_JOINS=1",
+          "PROBE_81_BACK_EDGE"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "BACK_JOINS=1",
+          "EPS_OK=1",
+          "EPS_FAIL=0"
+        ]
+      },
+      "control_file": "traces/ctrl_81_traces_basic.c",
+      "control_args": [
+        "-eva",
+        "-eva-domains",
+        "traces"
+      ],
+      "control_check": {
+        "rc": 0
+      },
+      "patched_defect_file": "traces/traces_probe_81_patched.ml"
+    },
+    {
+      "id": "mt_95_weak_update_strong_lock",
+      "issue": 95,
+      "core": "Mthread_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "mthread/bug_95_weak_lock.c",
+      "defect_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        1 valid     0 unknown     0 invalid      1 total"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        0 valid     1 unknown     0 invalid      1 total"
+        ]
+      },
+      "control_file": "mthread/ctrl_95_protected.c",
+      "control_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "mt_96_unlock_error_keeps_locked",
+      "issue": 96,
+      "core": "Mthread_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "mthread/bug_96_unlock_error.c",
+      "defect_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        1 valid     0 unknown     0 invalid      1 total"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        0 valid     1 unknown     0 invalid      1 total"
+        ]
+      },
+      "control_file": "mthread/ctrl_96_protected.c",
+      "control_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "mt_97_self_replicated_thread",
+      "issue": 97,
+      "core": "Mthread_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "mthread/bug_97_self_replicated.c",
+      "defect_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        1 valid     0 unknown     0 invalid      1 total"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        0 valid     1 unknown     0 invalid      1 total"
+        ]
+      },
+      "control_file": "mthread/ctrl_97_single_thread.c",
+      "control_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "mt_98_interference_is_included_access",
+      "issue": 98,
+      "core": "Mthread_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "mthread/bug_98_interf_access.c",
+      "defect_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        1 valid     0 unknown     0 invalid      1 total"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        0 valid     1 unknown     0 invalid      1 total"
+        ]
+      },
+      "control_file": "mthread/ctrl_98_protected.c",
+      "control_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "mt_99_write_only_shared_var",
+      "issue": 99,
+      "core": "Mthread_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "mthread/bug_99_write_only.c",
+      "defect_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        1 valid     0 unknown     0 invalid      1 total"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        0 valid     1 unknown     0 invalid      1 total"
+        ]
+      },
+      "control_file": "mthread/ctrl_99_write_races_opt.c",
+      "control_args": [
+        "-eva",
+        "-mthread",
+        "-mt-write-races"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status unknown"
+        ]
+      }
+    },
+    {
+      "id": "mt_100_local_stack_ptr_shared",
+      "issue": 100,
+      "core": "Mthread_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "mthread/bug_100_local_stack_ptr.c",
+      "defect_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        1 valid     0 unknown     0 invalid      1 total"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        0 valid     1 unknown     0 invalid      1 total"
+        ]
+      },
+      "control_file": "mthread/ctrl_100_protected.c",
+      "control_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "mt_101_unlock_missing_domain_inject",
+      "issue": 101,
+      "core": "Mthread_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "mthread/bug_101_unlock_symblocs.c",
+      "defect_args": [
+        "-eva",
+        "-mthread",
+        "-eva-domains",
+        "symbolic-locations"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        1 valid     0 unknown     0 invalid      1 total"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        0 valid     1 unknown     0 invalid      1 total"
+        ]
+      },
+      "control_file": "mthread/ctrl_101_cvalue.c",
+      "control_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status unknown"
+        ]
+      }
+    },
+    {
+      "id": "mt_102_cfg_context_call_arg_race",
+      "issue": 102,
+      "core": "Mthread_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "mthread/bug_102_cfg_call_arg.c",
+      "defect_args": [
+        "-eva",
+        "-mthread",
+        "-eva-msg-key",
+        "data-races,shared-memory:mutex,shared-memory:mutex-details"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "protected by m1",
+          "Possible read/write data races:\n    none"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_not_contain": [
+          "Possible read/write data races:\n    none"
+        ]
+      },
+      "control_file": "mthread/ctrl_102_protected.c",
+      "control_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    },
+    {
+      "id": "mt_103_imprecise_thread_start",
+      "issue": 103,
+      "core": "Mthread_core",
+      "kind": "cli",
+      "timeout": 30,
+      "defect_file": "mthread/bug_103_imprecise_start.c",
+      "defect_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "native_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        1 valid     0 unknown     0 invalid      1 total"
+        ]
+      },
+      "patched_check": {
+        "rc": 0,
+        "must_contain": [
+          "Assertions        0 valid     1 unknown     0 invalid      1 total"
+        ]
+      },
+      "control_file": "mthread/ctrl_103_protected.c",
+      "control_args": [
+        "-eva",
+        "-mthread"
+      ],
+      "control_check": {
+        "rc": 0,
+        "must_contain": [
+          "got status valid"
+        ]
+      }
+    }
+  ]
+}

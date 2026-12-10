@@ -8,6 +8,7 @@
 
 open Cil_types
 open Cil_datatype
+module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
 
 exception NYI of string
 let not_yet_implemented = ref ""
@@ -200,6 +201,8 @@ let populate_zone ctx visit cil_node current_zones =
     inherit Visitor.frama_c_inplace
     val mutable current_label = AbsLabel_here
     val mutable zones = current_zones
+    val mutable formal_labels : (string * abs_label) list = []
+    val mutable visiting_li : logic_info list = []
     method get_zones = zones
 
     method private get_ctrl_point () =
@@ -274,22 +277,30 @@ let populate_zone ctx visit cil_node current_zones =
 
     method private change_label_to_post: 'a.'a -> 'a Cil.visitAction =
       fun x ->
-      (* allowed when [before_opt=None] for function/statement contracts *)
+      let in_ensures = ctx.before = Some false in
       match ctx.site, ctx.before with
       (* function contract *)
-      | FunctionContract, Some _ ->
+      | FunctionContract, Some true ->
         failwith "Function contract where the use of the label Post is \
                   forbidden."
-      | FunctionContract, None ->
-        (* refers to the post-state of the contract. *)
-        self#change_label AbsLabel_post x
+      | FunctionContract, (None | Some false) ->
+        (match Ksa.api_ana_resolve_contract_label in_ensures Ksa.LPost with
+         | Ksa.KOk Ksa.LHere -> self#change_label AbsLabel_here x
+         | Ksa.KOk _ -> self#change_label AbsLabel_post x
+         | Ksa.KErr _ ->
+           failwith "Function contract where the use of the label Post is \
+                     forbidden.")
       (* statement contract *)
-      | StatementContract _stmt, Some _  ->
+      | StatementContract _stmt, Some true ->
         failwith "Statement contract where the use of the label Post is \
                   forbidden."
-      | StatementContract _stmt,None ->
-        (* refers to the pre-state of the contract. *)
-        self#change_label AbsLabel_post x
+      | StatementContract _stmt, (None | Some false) ->
+        (match Ksa.api_ana_resolve_contract_label in_ensures Ksa.LPost with
+         | Ksa.KOk Ksa.LHere -> self#change_label AbsLabel_here x
+         | Ksa.KOk _ -> self#change_label AbsLabel_post x
+         | Ksa.KErr _ ->
+           failwith "Statement contract where the use of the label Post is \
+                     forbidden.")
       (* code annotation *)
       | StatementAnnotation _stmt, _ ->
         failwith "The use of the label Post is forbidden inside code \
@@ -300,8 +311,11 @@ let populate_zone ctx visit cil_node current_zones =
       match ctx.site with
       (* function contract *)
       | FunctionContract ->
-        failwith "The use of the label Pre is forbidden inside function \
-                  contracts."
+        (match Ksa.api_ana_resolve_contract_label (ctx.before = Some false) Ksa.LPre with
+         | Ksa.KOk _ -> self#change_label AbsLabel_pre x
+         | Ksa.KErr _ ->
+           failwith "The use of the label Pre is forbidden inside function \
+                     contracts.")
       (* statement contract *)
       (* code annotation *)
       | StatementContract _ | StatementAnnotation _ ->
@@ -342,7 +356,9 @@ let populate_zone ctx visit cil_node current_zones =
       | Pat (_, BuiltinLabel LoopEntry) ->
         self#change_label_aux AbsLabel_loop_entry p
       | Pat (_, FormalLabel s) ->
-        failwith ("unknown logic label" ^ s)
+        (match List.assoc_opt s formal_labels with
+         | Some lbl -> self#change_label lbl p
+         | None -> failwith ("unknown logic label" ^ s))
       | Pat (_, StmtLabel st) -> self#change_label_to_stmt !st p
       | Pfalse | Ptrue | Prel _ | Pand _ | Por _ | Pxor _ | Pimplies _
       | Piff _ | Pnot _ | Pif _ | Plet _ | Pforall _ | Pexists _
@@ -403,7 +419,91 @@ let populate_zone ctx visit cil_node current_zones =
         self#change_label_aux AbsLabel_loop_entry t
       | Tat (_, StmtLabel st) -> self#change_label_to_stmt !st t
       | Tat (_, FormalLabel s) ->
-        failwith ("unknown logic label" ^ s)
+        (match List.assoc_opt s formal_labels with
+         | Some lbl -> self#change_label lbl t
+         | None -> failwith ("unknown logic label" ^ s))
+      | Tapp (li, lbls, args) ->
+        let ksa_label_of = function
+          | BuiltinLabel Here -> Ksa.LHere
+          | BuiltinLabel Pre -> Ksa.LPre
+          | BuiltinLabel Post -> Ksa.LPost
+          | BuiltinLabel Old -> Ksa.LOld
+          | BuiltinLabel (Init | LoopCurrent | LoopEntry) -> Ksa.LPre
+          | StmtLabel st -> Ksa.LStmt (Z.of_int !st.sid)
+          | FormalLabel _ -> Ksa.LHere
+        in
+        let rec ksa_term_of tm =
+          match tm.term_node with
+          | TConst _ -> Ksa.ATConst Z.zero
+          | TLval (TVar lv, _) -> Ksa.ATLval (Z.of_int lv.lv_id, Z.zero)
+          | TLval _ -> Ksa.ATLval (Z.zero, Z.zero)
+          | TBinOp (_, t1, t2) -> Ksa.ATAdd (ksa_term_of t1, ksa_term_of t2)
+          | Tapp (_, ls, a) -> Ksa.ATApp (List.map ksa_label_of ls, ksa_terms_of a)
+          | _ -> Ksa.ATConst Z.zero
+        and ksa_terms_of = function
+          | [] -> Ksa.ATNil
+          | h :: r -> Ksa.ATCons (ksa_term_of h, ksa_terms_of r)
+        in
+        let ksa_lbls = List.map ksa_label_of lbls in
+        let ksa_args = ksa_terms_of args in
+        let ds =
+          Ksa.api_ana_logic_deps_pred
+            (Ksa.APEq (Ksa.ATApp (ksa_lbls, ksa_args), Ksa.ATConst Z.zero))
+        in
+        (match ds.Ksa.ds_zone with
+         | Ksa.DepTop ->
+           let resolve_actual = function
+             | BuiltinLabel Here -> current_label
+             | BuiltinLabel Old ->
+               (match ctx.site with
+                | StatementContract st -> AbsLabel_stmt st
+                | FunctionContract | StatementAnnotation _ -> AbsLabel_pre)
+             | BuiltinLabel Pre -> AbsLabel_pre
+             | BuiltinLabel Post -> AbsLabel_post
+             | BuiltinLabel Init -> AbsLabel_init
+             | BuiltinLabel LoopCurrent -> AbsLabel_loop_current
+             | BuiltinLabel LoopEntry -> AbsLabel_loop_entry
+             | StmtLabel st -> AbsLabel_stmt !st
+             | FormalLabel s ->
+               (match List.assoc_opt s formal_labels with
+                | Some l -> l
+                | None -> current_label)
+           in
+           let bind_formal acc formal actual =
+             match formal with
+             | FormalLabel s -> (s, resolve_actual actual) :: acc
+             | _ -> acc
+           in
+           let visit_body body_terms =
+             if List.memq li visiting_li then
+               raise (NYI (Format.asprintf "[logic_interp] %a" Printer.pp_term t));
+             List.iter
+               (fun arg -> ignore (Visitor.visitFramacTerm (self :> Visitor.frama_c_inplace) arg))
+               args;
+             let saved_formal = formal_labels in
+             let saved_visiting = visiting_li in
+             let new_bindings =
+               try List.fold_left2 bind_formal formal_labels li.l_labels lbls
+               with Invalid_argument _ -> formal_labels
+             in
+             formal_labels <- new_bindings;
+             visiting_li <- li :: visiting_li;
+             Fun.protect
+               ~finally:(fun () ->
+                 formal_labels <- saved_formal;
+                 visiting_li <- saved_visiting)
+               (fun () ->
+                  List.iter
+                    (fun bt -> ignore (Visitor.visitFramacTerm (self :> Visitor.frama_c_inplace) bt))
+                    body_terms);
+             Cil.SkipChildren
+           in
+           (match li.l_body with
+            | LBterm body -> visit_body [body]
+            | LBreads reads -> visit_body (List.map (fun it -> it.it_content) reads)
+            | LBnone | LBpred _ | LBinductive _ ->
+              raise (NYI (Format.asprintf "[logic_interp] %a" Printer.pp_term t)))
+         | Ksa.DepZone _ -> Cil.DoChildren)
       | TSizeOf _ | TSizeOfE _ | TAlignOf _ | TAlignOfE _ ->
         (* These are static constructors, there are no dependencies here *)
         Cil.SkipChildren
@@ -559,15 +659,24 @@ let get_zone_from_annot a (ki,kf) loop_body_opt results =
     end
 
 
+let loop_annot_target ki =
+  match ki.skind with
+  | Loop (_, { bstmts }, _, _, _) ->
+    let body_sids = List.map (fun s -> Z.of_int s.sid) bstmts in
+    (match Ksa.api_ana_loop_annot_target (Z.of_int ki.sid) body_sids with
+     | Ksa.KOk target_sid ->
+       (match bstmts with
+        | body :: _ when Z.equal target_sid (Z.of_int body.sid) -> Some body
+        | _ -> Some ki)
+     | Ksa.KErr _ -> Some ki)
+  | _ -> None
+
 (* Used by annotations entry points. *)
 let get_from_stmt_annots code_annot_filter ((ki, _kf) as stmt) results =
   Option.fold
     ~none:results
     ~some:(fun caf ->
-        let loop_body_opt = match ki.skind with
-          | Loop(_, { bstmts = body :: _ }, _, _, _) -> Some body
-          | _ -> None
-        in
+        let loop_body_opt = loop_annot_target ki in
         Annotations.fold_code_annot
           (fun _ a results ->
              if caf a
@@ -578,10 +687,7 @@ let get_from_stmt_annots code_annot_filter ((ki, _kf) as stmt) results =
 
 (** Used by annotations entry points. *)
 let from_ki_annot annot ((ki, _kf) as stmt) =
-  let real_ki = match ki.skind with
-      Loop(_,{bstmts = loop_entry::_},_,_,_) -> Some loop_entry
-    | _ -> None
-  in
+  let real_ki = loop_annot_target ki in
   get_zone_from_annot annot stmt real_ki
 
 (** Entry point to get the list of [ki] * [Memory_zone.t]

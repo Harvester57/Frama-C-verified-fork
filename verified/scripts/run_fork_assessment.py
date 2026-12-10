@@ -60,11 +60,15 @@ PTESTS_SUITES = (
     "plugins/eva/tests/float",
     "plugins/eva/tests/builtins",
     "plugins/eva/tests/secure_flow",
+    "plugins/eva/tests/numerors",
+    "plugins/eva/tests/traces",
+    "plugins/eva/tests/mthread",
     "plugins/rte/tests/basic",
     "plugins/rte/tests/manual",
     "plugins/wp/tests/wp_acsl",
     "plugins/wp/tests/wp_bts",
     "plugins/wp/tests/wp_bytes",
+    "plugins/wp/tests/wp_eva",
     "plugins/wp/tests/wp_tip",
     "plugins/wp/tests/wp_typed",
     "plugins/report/tests/report",
@@ -75,6 +79,14 @@ PTESTS_SUITES = (
     "plugins/scope/tests/scope",
     "tests/spec",
     "tests/syntax",
+    "tests/libc",
+    "tests/saveload",
+    "tests/misc",
+    "tests/pretty_printing",
+    "tests/variadic/declared",
+    "tests/variadic/defined",
+    "tests/variadic/erroneous",
+    "tests/variadic/known",
     "plugins/e-acsl/tests/acsl-rte",
     "plugins/e-acsl/tests/arith",
     "plugins/e-acsl/tests/bts",
@@ -1095,7 +1107,187 @@ def check_v5_subsystems(jobs: int) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# 7. Upstream ptests across the 19 verified subsystem suites
+# 6d. Kernel-wide Hptmap_core (4 defects, 4 controls, 5 stress suites)
+# ---------------------------------------------------------------------------
+
+
+def check_hptmap_kernel() -> dict[str, Any]:
+    hk_dir = TESTS_ROOT / "hptmap_kernel"
+    with tempfile.TemporaryDirectory(prefix="fork_hptmap_") as tmp_s:
+        tmp = Path(tmp_s)
+        (tmp / "dune-project").write_text("(lang dune 3.8)\n", encoding="utf-8")
+        shutil.copy(hk_dir / "dune", tmp / "dune")
+        shutil.copy(hk_dir / "hptmap_kernel_suite.ml", tmp / "hptmap_kernel_suite.ml")
+        c_b, o_b, _ = run_cmd(["dune", "build", "./hptmap_kernel_suite.exe"], cwd=tmp, timeout=180)
+        if c_b != 0:
+            return {
+                "passed": False,
+                "error": f"dune build failed (rc={c_b}): {o_b[-300:]}",
+                "defects_passed": 0,
+                "defects_total": 4,
+                "controls_passed": 0,
+                "controls_total": 4,
+                "stresses_passed": 0,
+                "stresses_total": 5,
+            }
+        out_json = tmp / "suite.json"
+        env = dict(os.environ, HPTMAP_SUITE_OUT=str(out_json))
+        c_r, o_r, _ = run_cmd(
+            [str(tmp / "_build" / "default" / "hptmap_kernel_suite.exe")],
+            cwd=tmp,
+            env=env,
+            timeout=180,
+        )
+        if c_r != 0 or not out_json.exists():
+            return {
+                "passed": False,
+                "error": f"suite run failed (rc={c_r}): {o_r[-300:]}",
+                "defects_passed": 0,
+                "defects_total": 4,
+                "controls_passed": 0,
+                "controls_total": 4,
+                "stresses_passed": 0,
+                "stresses_total": 5,
+            }
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        defs = data.get("defects", [])
+        ctls = data.get("controls", [])
+        strs = data.get("stresses", [])
+        d_ok = sum(1 for x in defs if x.get("passed"))
+        c_ok = sum(1 for x in ctls if x.get("passed"))
+        s_ok = sum(1 for x in strs if x.get("passed"))
+        ok = (
+            len(defs) > 0
+            and d_ok == len(defs)
+            and c_ok == len(ctls)
+            and s_ok == len(strs)
+        )
+        return {
+            "passed": ok,
+            "defects_passed": d_ok,
+            "defects_total": len(defs),
+            "controls_passed": c_ok,
+            "controls_total": len(ctls),
+            "stresses_passed": s_ok,
+            "stresses_total": len(strs),
+            "failures": [x for x in defs + ctls + strs if not x.get("passed")],
+        }
+
+
+# ---------------------------------------------------------------------------
+# 6e. Unified v6 subsystems (38 defects, 38 controls, 6 round-trips, libc sanity)
+# ---------------------------------------------------------------------------
+
+
+def check_v6_subsystems() -> dict[str, Any]:
+    v6_root = TESTS_ROOT / "v6"
+    with tempfile.TemporaryDirectory(prefix="fork_v6_") as tmp_s:
+        tmp = Path(tmp_s)
+        ksa_out = tmp / "v6_ksa.json"
+        san_out = tmp / "v6_libc_sanity.json"
+        c1, o1, to1 = run_cmd(
+            [sys.executable, str(v6_root / "check_v6_ksa.py"), str(v6_root), str(ksa_out)],
+            cwd=v6_root,
+            timeout=900,
+        )
+        c2, o2, to2 = run_cmd(
+            [sys.executable, str(v6_root / "check_libc_sanity.py"), str(san_out)],
+            cwd=v6_root,
+            timeout=300,
+        )
+        if c1 != 0 or to1 or not ksa_out.exists():
+            return {
+                "passed": False,
+                "error": f"check_v6_ksa failed rc={c1} to={to1}: {o1[-300:]}",
+                "cases_passed": 0,
+                "cases_total": 76,
+                "roundtrips_passed": 0,
+                "roundtrips_total": 6,
+                "libc_sanity_passed": False,
+                "crashes": 0,
+            }
+        data = json.loads(ksa_out.read_text(encoding="utf-8"))
+        cases = data.get("cases", [])
+        sound_n = sum(1 for c in cases if c.get("sound") and not c.get("crash"))
+        crash_n = sum(1 for c in cases if c.get("crash"))
+        rts = data.get("printer_roundtrips", [])
+        rt_ok = sum(1 for r in rts if r.get("reparse_ok") and r.get("gcc_ok"))
+        scanf_ok = bool(data.get("scanf_percent_n_regression", {}).get("passed"))
+        san_ok = False
+        if c2 == 0 and not to2 and san_out.exists():
+            san_ok = bool(json.loads(san_out.read_text(encoding="utf-8")).get("passed"))
+        ok = (
+            len(cases) > 0
+            and sound_n == len(cases)
+            and crash_n == 0
+            and rt_ok == len(rts)
+            and scanf_ok
+            and san_ok
+        )
+        return {
+            "passed": ok,
+            "cases_passed": sound_n,
+            "cases_total": len(cases),
+            "crashes": crash_n,
+            "roundtrips_passed": rt_ok,
+            "roundtrips_total": len(rts),
+            "scanf_percent_n_passed": scanf_ok,
+            "libc_sanity_passed": san_ok,
+            "failures": [c for c in cases if not c.get("sound") or c.get("crash")],
+        }
+
+
+# ---------------------------------------------------------------------------
+# 6f. Standalone Eva cores (eva_ext_patch: 8 cores, 67 defects + 67 controls)
+# ---------------------------------------------------------------------------
+
+
+def check_eva_ext() -> dict[str, Any]:
+    ee_root = TESTS_ROOT / "eva_ext"
+    with tempfile.TemporaryDirectory(prefix="fork_eva_ext_") as tmp_s:
+        tmp = Path(tmp_s)
+        out_json = tmp / "eva_ext_replay.json"
+        code, out, timed_out = run_cmd(
+            [
+                sys.executable,
+                str(ee_root / "eva_ext_report.py"),
+                "replay",
+                str(ee_root),
+                "patched",
+                str(out_json),
+            ],
+            cwd=ee_root,
+            timeout=900,
+        )
+        if timed_out or not out_json.exists():
+            return {
+                "passed": False,
+                "error": f"eva_ext replay failed rc={code} to={timed_out}: {out[-300:]}",
+                "defects_passed": 0,
+                "controls_passed": 0,
+                "cases_total": 67,
+                "crashes": 0,
+            }
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        d_ok = int(data.get("defect_pass", 0))
+        c_ok = int(data.get("control_pass", 0))
+        tot = int(data.get("total_cases", 0))
+        crashes = int(data.get("crashes", 0))
+        ok = bool(data.get("all_passed")) and crashes == 0 and tot > 0
+        return {
+            "passed": ok,
+            "defects_passed": d_ok,
+            "controls_passed": c_ok,
+            "cases_total": tot,
+            "crashes": crashes,
+            "failures": [
+                c for c in data.get("cases", []) if not (c.get("defect_pass") and c.get("control_pass"))
+            ],
+        }
+
+
+# ---------------------------------------------------------------------------
+# 7. Upstream ptests across the verified subsystem suites
 # ---------------------------------------------------------------------------
 
 
@@ -1268,6 +1460,32 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"{v5['cases_passed']}/{v5['cases_total']} sound, {v5['crashes']} crashes",
     )
 
+    hk = report["hptmap_kernel"]
+    row(
+        "Kernel Hptmap_core (Hptmap/Hptset)",
+        hk["passed"],
+        f"defects {hk['defects_passed']}/{hk['defects_total']}, "
+        f"controls {hk['controls_passed']}/{hk['controls_total']}, "
+        f"stresses {hk['stresses_passed']}/{hk['stresses_total']}",
+    )
+
+    v6 = report["v6_subsystems"]
+    row(
+        "v6 Subsystems (KernelStdlibAux: variadic, analysis, printing, libc)",
+        v6["passed"],
+        f"{v6['cases_passed']}/{v6['cases_total']} sound, "
+        f"roundtrips {v6['roundtrips_passed']}/{v6['roundtrips_total']}, "
+        f"libc_sanity={v6['libc_sanity_passed']}, {v6['crashes']} crashes",
+    )
+
+    ee = report["eva_ext"]
+    row(
+        "Standalone Eva Cores (8 cores)",
+        ee["passed"],
+        f"defects {ee['defects_passed']}/{ee['cases_total']}, "
+        f"controls {ee['controls_passed']}/{ee['cases_total']}, {ee['crashes']} crashes",
+    )
+
     pt = report.get("ptests")
     if pt is not None:
         row(
@@ -1341,14 +1559,20 @@ def main() -> int:
         flush=True,
     )
 
-    # 6, 6b, 6c. Run Non-Eva v3, v4, and v5 subsystem checkers concurrently
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    # 6..6f. Run Non-Eva v3, v4, v5, hptmap_kernel, v6, and eva_ext checkers concurrently
+    with ThreadPoolExecutor(max_workers=6) as pool:
         fut_non_eva = pool.submit(check_non_eva)
         fut_v4 = pool.submit(check_v4_subsystems, args.jobs)
         fut_v5 = pool.submit(check_v5_subsystems, args.jobs)
+        fut_hk = pool.submit(check_hptmap_kernel)
+        fut_v6 = pool.submit(check_v6_subsystems)
+        fut_ee = pool.submit(check_eva_ext)
         non_eva_res = fut_non_eva.result()
         v4_res = fut_v4.result()
         v5_res = fut_v5.result()
+        hk_res = fut_hk.result()
+        v6_res = fut_v6.result()
+        ee_res = fut_ee.result()
     print(
         f"[assess] non-eva v3: {'PASS' if non_eva_res['passed'] else 'FAIL'} "
         f"({non_eva_res['cases_passed']}/{non_eva_res['cases_total']})",
@@ -1362,6 +1586,26 @@ def main() -> int:
     print(
         f"[assess] v5 subsystems: {'PASS' if v5_res['passed'] else 'FAIL'} "
         f"({v5_res['cases_passed']}/{v5_res['cases_total']}, crashes={v5_res['crashes']})",
+        flush=True,
+    )
+    print(
+        f"[assess] hptmap_kernel: {'PASS' if hk_res['passed'] else 'FAIL'} "
+        f"(defects {hk_res['defects_passed']}/{hk_res['defects_total']}, "
+        f"controls {hk_res['controls_passed']}/{hk_res['controls_total']}, "
+        f"stresses {hk_res['stresses_passed']}/{hk_res['stresses_total']})",
+        flush=True,
+    )
+    print(
+        f"[assess] v6 subsystems: {'PASS' if v6_res['passed'] else 'FAIL'} "
+        f"({v6_res['cases_passed']}/{v6_res['cases_total']}, "
+        f"roundtrips {v6_res['roundtrips_passed']}/{v6_res['roundtrips_total']}, "
+        f"libc_sanity={v6_res['libc_sanity_passed']}, crashes={v6_res['crashes']})",
+        flush=True,
+    )
+    print(
+        f"[assess] eva_ext (8 cores): {'PASS' if ee_res['passed'] else 'FAIL'} "
+        f"(defects {ee_res['defects_passed']}/{ee_res['cases_total']}, "
+        f"controls {ee_res['controls_passed']}/{ee_res['cases_total']}, crashes={ee_res['crashes']})",
         flush=True,
     )
 
@@ -1388,6 +1632,9 @@ def main() -> int:
         non_eva_res["passed"],
         v4_res["passed"],
         v5_res["passed"],
+        hk_res["passed"],
+        v6_res["passed"],
+        ee_res["passed"],
     ]
     if ptests_res is not None:
         checks.append(ptests_res["passed"])
@@ -1405,6 +1652,9 @@ def main() -> int:
         "non_eva": non_eva_res,
         "v4_subsystems": v4_res,
         "v5_subsystems": v5_res,
+        "hptmap_kernel": hk_res,
+        "v6_subsystems": v6_res,
+        "eva_ext": ee_res,
         "ptests": ptests_res,
     }
 

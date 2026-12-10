@@ -78,9 +78,9 @@ extern int memcmp (const void *s1, const void *s2, size_t n);
   @   assumes char_found: memchr((char*)s,c,n);
   @   ensures result_valid_read: \valid_read((char*)\result);
   @   ensures result_same_base: \base_addr(\result) == \base_addr(s);
-  @   ensures result_char: *(char*)\result == c;
+  @   ensures result_char: *(unsigned char*)\result == (unsigned char)c;
   @   ensures result_in_str: \forall integer i;
-  @     0 <= i < n ==> *((unsigned char*)s+i) == c
+  @     0 <= i < n ==> *((unsigned char*)s+i) == (unsigned char)c
   @     ==> (unsigned char*)\result <= (unsigned char*)s+i;
   @ behavior not_found:
   @   assumes char_not_found: !memchr((char*)s,c,n);
@@ -179,7 +179,7 @@ extern size_t strlen (const char *s);
 
 /*@ requires valid_string_s: valid_read_nstring(s, n);
   @ assigns \result \from indirect:s[0..n-1], indirect:n;
-  @ ensures result_bounded: \result == strlen(s) || \result == n;
+  @ ensures result_bounded: \result == strnlen(s, n);
   @*/
 extern size_t strnlen (const char *s, size_t n);
 
@@ -404,16 +404,23 @@ extern char *strtok_r(char *restrict s, const char *restrict delim, char **restr
 
 /*@
   requires valid_stringp: \valid(stringp);
-  assigns *stringp[0..] \from indirect:delim[0..strlen(delim)], *stringp[0..];
+  assigns *stringp \from \old(*stringp), indirect:(*stringp)[0..],
+                         indirect:delim[0..strlen(delim)];
+  assigns (*stringp)[0..] \from indirect:delim[0..strlen(delim)], (*stringp)[0..];
   assigns \result \from *stringp;
   behavior no_stringp:
     assumes stringp_null: *stringp == \null;
+    assigns \result \from *stringp;
     ensures result_null: \result == \null;
   behavior valid_stringp:
     assumes stringp_not_null: *stringp != \null;
     requires valid_string_stringp: valid_string(*stringp);
+    ensures result_is_old_stringp: \result == \old(*stringp);
     ensures valid_result: valid_string(\result) &&
-                          \base_addr(\result) == \base_addr(*stringp);
+                          \base_addr(\result) == \base_addr(\old(*stringp));
+    ensures updated_stringp:
+      *stringp == \null ||
+      (valid_string(*stringp) && \base_addr(*stringp) == \base_addr(\old(*stringp)));
 */
 extern char *strsep (char **stringp, const char *delim);
 
@@ -422,7 +429,8 @@ __FC_EXTERN char __fc_strerror[64];
 // Note: postcondition "result_nul_terminated" is only a temporary patch,
 //       to help plug-ins which are currently unable to reduce the post-state
 //       using only 'result_valid_string'.
-/*@ assigns \result \from &__fc_strerror, indirect:errnum;
+/*@ assigns __fc_strerror[0..63] \from indirect:errnum;
+  @ assigns \result \from &__fc_strerror, indirect:errnum;
   @ ensures result_internal_str: \result == &__fc_strerror[0];
   @ ensures result_nul_terminated: \result[63] == 0;
   @ ensures result_valid_string: valid_read_string(\result);
@@ -452,10 +460,10 @@ extern char *strcpy(char *restrict dest, const char *restrict src);
   @ ensures result_ptr: \result == dest;
   @ ensures initialization: \initialized(dest+(0 .. n-1));
   @ behavior complete:
-  @   assumes src_fits: strlen(src) < n;
+  @   assumes src_fits: 0 <= strlen(src) < n;
   @   ensures equal_after_copy: strcmp(dest,src) == 0;
   @ behavior partial:
-  @   assumes src_too_long: n <= strlen(src);
+  @   assumes src_too_long: strlen(src) < 0 || n <= strlen(src);
   @   ensures equal_prefix: memcmp{Post,Post}(dest,src,n) == 0;
   @*/
 extern char *strncpy(char *restrict dest,
@@ -631,7 +639,7 @@ extern char *strndup (const char *s, size_t n);
   assigns \result \from dest, indirect:src[0 .. n-1], indirect:n;
   ensures initialization: \initialized(dest+(0 .. n-1));
   behavior src_is_a_string:
-    assumes src_has_nul: strlen(src) < n;
+    assumes src_has_nul: 0 <= strlen(src) < n;
     ensures valid_string_dest: valid_read_string(dest);
     ensures same_contents: strcmp(dest, src) == 0;
     ensures dest_nul_padded:
@@ -648,16 +656,19 @@ extern char *stpncpy(char *restrict dest, const char *restrict src, size_t n);
 
 //extern char *strerror_l(int errnum, locale_t locale);
 
+#include <errno.h>
+
 /*@
   assigns \result \from indirect:errnum, indirect:buflen;
   assigns strerrbuf[0 .. buflen-1] \from indirect:errnum, indirect:buflen;
-  //missing: assigns errno (EINVAL, ERANGE)
+  assigns errno \from indirect:errnum, indirect:buflen;
 */
 extern int strerror_r(int errnum, char *strerrbuf, size_t buflen);
 
 __FC_EXTERN char __fc_strsignal[64];
 
 /*@ //missing: requires valid_signal(signum); assigns \from 'locale';
+  @ assigns __fc_strsignal[0..63] \from indirect:signum;
   @ assigns \result \from &__fc_strsignal, indirect:signum;
   @ ensures result_internal_str: \result == &__fc_strsignal[0];
   @ ensures result_nul_terminated: \result[63] == 0;

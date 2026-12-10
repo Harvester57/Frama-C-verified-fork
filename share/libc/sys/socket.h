@@ -301,7 +301,7 @@ struct linger {
 
 /*@
   requires valid_sockfd: 0 <= sockfd < __FC_MAX_OPEN_SOCKETS;
-  assigns  \result, *(((char *)addr)+(0 .. *addrlen-1)), __fc_sockfds[sockfd]
+  assigns  \result, *addrlen, *(((char *)addr)+(0 .. *addrlen-1)), __fc_sockfds[sockfd]
            \from *addr, *addrlen, __fc_sockfds[sockfd];
   ensures result_error_or_valid_new_sockfd:
     \result == -1 || 0 <= \result < __FC_MAX_OPEN_SOCKETS;
@@ -313,7 +313,11 @@ struct linger {
     assumes addr_is_not_null: addr != \null;
     requires valid_addrlen: \valid(addrlen);
     requires addr_has_room: \valid(((char *)addr)+(0 .. *addrlen-1));
-    ensures initialization:addr: \initialized(((char *)addr)+(0..*addrlen-1));
+    assigns \result, *addrlen, *(((char *)addr)+(0 .. \old(*addrlen)-1)),
+            __fc_sockfds[sockfd]
+            \from *addr, *addrlen, __fc_sockfds[sockfd];
+    ensures initialization:addr:
+      \result >= 0 ==> \initialized(((char *)addr)+(0 .. \min(*addrlen, \old(*addrlen))-1));
   disjoint behaviors;
   // TODO: check what to do when the buffer addr is too small
  */
@@ -363,7 +367,6 @@ extern int getpeername(int socket, struct sockaddr *address,
   assigns \result \from indirect:__fc_sockfds[socket], indirect:socket;
   assigns ((char*)address)[0 .. (*address_len)-1] \from
           indirect:__fc_sockfds[socket], indirect:socket;
-  ensures new_address_len: *address_len <= \old(*address_len);
   ensures result_ok_or_error: \result == 0 || \result == -1;
 */
 extern int getsockname(int socket, struct sockaddr *restrict address,
@@ -447,8 +450,11 @@ extern int listen(int sockfd, int backlog);
   assigns  *((char *)buf+(0 .. len-1)), __fc_sockfds[sockfd], \result
            \from sockfd, len, flags, __fc_sockfds[sockfd];
   ensures  result_error_or_received_length:
-           \result == -1 || 0 <= \result <= len;
-  ensures  initialization: \initialized(((char *)buf+(0 .. \result-1)));
+           \result == -1 || 0 <= \result;
+  ensures  result_bounded_no_trunc:
+           (flags & MSG_TRUNC) == 0 ==> \result <= len;
+  ensures  initialization:
+           \result > 0 ==> \initialized(((char *)buf+(0 .. \min(\result, len)-1)));
  */
 extern ssize_t recv(int sockfd, void * buf, size_t len, int flags);
 
@@ -466,11 +472,14 @@ extern ssize_t recv(int sockfd, void * buf, size_t len, int flags);
   assigns *((char *)addrbuf+(0 .. \old(*addrbuf_len)-1))
           \from indirect:sockfd, indirect: len,
                          indirect:flags, __fc_sockfds[sockfd];
-  ensures result_error_or_received_length: \result == -1 || 0 <= \result <= len;
-  ensures initialization:buf: \initialized(((char *)buf+(0 .. \result-1)));
+  ensures result_error_or_received_length: \result == -1 || 0 <= \result;
+  ensures result_bounded_no_trunc:
+          (flags & MSG_TRUNC) == 0 ==> \result <= len;
+  ensures initialization:buf:
+          \result > 0 ==> \initialized(((char *)buf+(0 .. \min(\result, len)-1)));
   ensures initialization:addrbuf:
-          addrbuf != \null ==>
-            \initialized(((char *)addrbuf+(0 .. \old(*addrbuf_len)-1)));
+          addrbuf != \null && \result >= 0 ==>
+            \initialized(((char *)addrbuf+(0 .. \min(*addrbuf_len, \old(*addrbuf_len))-1)));
 */
 extern ssize_t recvfrom(int sockfd, void *buf, size_t len, int flags,
                         struct sockaddr *addrbuf, socklen_t *addrbuf_len);
@@ -493,7 +502,7 @@ extern ssize_t recvfrom(int sockfd, void *buf, size_t len, int flags,
   @ assigns hdr->msg_flags \from __fc_sockfds[sockfd];
   @ assigns __fc_sockfds[sockfd] \from __fc_sockfds[sockfd];
   @ ensures result_error_or_received_length:
-  @   \result == -1 || 0 <= \result <= hdr->msg_iovlen;
+  @   \result == -1 || 0 <= \result;
 */
 extern ssize_t recvmsg(int sockfd, struct msghdr *hdr, int flags);
 

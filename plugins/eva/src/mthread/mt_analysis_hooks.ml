@@ -257,7 +257,11 @@ let sync_values analysis state =
          | Cvalue.Model.Bottom -> state
          | Cvalue.Model.Top -> Cvalue.Model.top
          | Cvalue.Model.Map written ->
-           if not (ThreadState.equal analysis.curr_thread th) then
+           (* Mthread_core (#97): self-replicated threads synchronize with themselves. *)
+           if Eva_ext_mthread.can_thread_interfere
+                ~src_tid:(Thread.id th.th_eva_thread)
+                ~dst_tid:(Thread.id analysis.curr_thread.th_eva_thread)
+           then
              join ~written ~state
            else state
       )
@@ -379,39 +383,63 @@ let thread_is_running state =
 let hook_thread_creation analysis state : hook_sig = function
   | (_, name) :: (_, f) :: params ->
     let conv = catch_conversion analysis ~prefix:"During thread creation" in
-    (* We clean the state that will be used by the created thread *)
-    let kf = conv (Mt_memory.extract_fun f) "invalid thread function" in
-    let formals = Kernel_function.get_formals kf in
-    let rec trunc_params = function
-      | [], [] -> []
-      | _formal :: qf, param :: qp -> param :: trunc_params (qf, qp)
-      | [], (_ :: _ as params) ->
-        warning analysis
-          "During thread creation, mismatch between function \
-           '%s' signature and actual arguments. Ignoring last \
-           %d argument(s) and continuing."
-          (Kernel_function.get_name kf) (List.length params);
-        []
-      | _ :: _, [] ->
-        error analysis
-          "When creating thread from function %s: too few \
-           arguments, %d expected but %d given. Ignoring.]"
-          (Kernel_function.get_name kf)
-          (List.length formals) (List.length params);
-        hook_fail ()
+    let create_for_kf kf st =
+      let formals = Kernel_function.get_formals kf in
+      let rec trunc_params = function
+        | [], [] -> []
+        | _formal :: qf, param :: qp -> param :: trunc_params (qf, qp)
+        | [], (_ :: _ as params) ->
+          warning analysis
+            "During thread creation, mismatch between function \
+             '%s' signature and actual arguments. Ignoring last \
+             %d argument(s) and continuing."
+            (Kernel_function.get_name kf) (List.length params);
+          []
+        | _ :: _, [] ->
+          error analysis
+            "When creating thread from function %s: too few \
+             arguments, %d expected but %d given. Ignoring.]"
+            (Kernel_function.get_name kf)
+            (List.length formals) (List.length params);
+          hook_fail ()
+      in
+      let params = List.map snd (trunc_params (formals, params)) in
+      let eva_thread =
+        let name = Concurrency.Name.of_cvalue name in
+        let pos = current_position analysis in
+        Thread.spawn pos name kf params
+      in
+      (* Mthread_core (#97): detect self-replicated threads created more than once. *)
+      if not (Cvalue.V.is_zero (Thread.read_state st eva_thread)) then
+        Eva_ext_mthread.mark_thread_replicated (Thread.id eva_thread);
+      ignore (spawn_thread analysis eva_thread analysis.curr_stack kf
+                Cvalue.Model.bottom params (Some analysis.curr_thread));
+      register_event analysis (CreateThread eva_thread);
+      (* Thread is started as suspended *)
+      Thread.write_state st eva_thread 2,
+      Cvalue.V.inject_int (Z.of_int (Thread.id eva_thread))
     in
-    let params = List.map snd (trunc_params (formals, params)) in
-    let eva_thread =
-      let name = Concurrency.Name.of_cvalue name in
-      let pos = current_position analysis in
-      Thread.spawn pos name kf params
-    in
-    ignore (spawn_thread analysis eva_thread analysis.curr_stack kf
-              Cvalue.Model.bottom params (Some analysis.curr_thread));
-    register_event analysis (CreateThread eva_thread);
-    (* Thread is started as suspended *)
-    Thread.write_state state eva_thread 2,
-    wrap_res (Thread.id eva_thread)
+    begin match Mt_memory.extract_fun f with
+    | Ok kf ->
+      let st, res_v = create_for_kf kf state in
+      st, Some res_v
+    | Error _ ->
+      (* Mthread_core (#103): spawn all candidate functions for imprecise fptr. *)
+      (match fst (Main_values.CVal.resolve_functions f) with
+       | `Value (_ :: _ as kfs) ->
+         let st_acc, v_acc =
+           List.fold_left
+             (fun (st_a, v_a) kf ->
+                let st_k, v_k = create_for_kf kf state in
+                Cvalue.Model.join st_a st_k, Cvalue.V.join v_a v_k)
+             (Cvalue.Model.bottom, Cvalue.V.bottom) kfs
+         in
+         st_acc, Some v_acc
+       | _ ->
+         let kf = conv (Mt_memory.extract_fun f) "invalid thread function" in
+         let st, res_v = create_for_kf kf state in
+         st, Some res_v)
+    end
 
   | _ ->
     (* By typing, Frama_C_thread_create must receive at least those arguments *)
@@ -442,18 +470,53 @@ let hook_thread_start_suspend operation aux_state evt analysis state : hook_sig 
   | [_, offset]  ->
     let prefix = "During thread " ^ operation.name in
     let conv v = catch_conversion analysis ~prefix v in
-    let offset = conv (Mt_memory.extract_int offset) "invalid thread id" in
-    if offset <> 0 then
-      let th = conv (find_thread offset) "unknown thread" in
-      let state = ThreadOp.check_and_write analysis state th operation in
-      let evt = evt th in
-      thread_feedback analysis "@[%a@]" Event.pretty evt;
-      register_event analysis evt;
-      let state = aux_state analysis th (state:state) in
-      state, wrap_res 0
-    else (
-      warning analysis "Trying to %s unknown thread. Ignoring." operation.name;
-      hook_fail ~code:(-1) ())
+    let apply_one st off =
+      if off <> 0 then
+        match find_thread off with
+        | Ok th ->
+          let st = ThreadOp.check_and_write analysis st th operation in
+          let e = evt th in
+          thread_feedback analysis "@[%a@]" Event.pretty e;
+          register_event analysis e;
+          aux_state analysis th (st:state), Some (wrap_res 0)
+        | Error _ -> st, None
+      else st, None
+    in
+    begin match Mt_memory.extract_int offset with
+    | Ok offset ->
+      if offset <> 0 then
+        let th = conv (find_thread offset) "unknown thread" in
+        let state = ThreadOp.check_and_write analysis state th operation in
+        let evt = evt th in
+        thread_feedback analysis "@[%a@]" Event.pretty evt;
+        register_event analysis evt;
+        let state = aux_state analysis th (state:state) in
+        state, wrap_res 0
+      else (
+        warning analysis "Trying to %s unknown thread. Ignoring." operation.name;
+        hook_fail ~code:(-1) ())
+    | Error _ ->
+      (* Mthread_core (#103): handle multi-target thread start/suspend weakly. *)
+      let ids =
+        try
+          match Ival.project_small_set (Cvalue.V.project_ival offset) with
+          | Some zs -> List.filter_map Z.to_int_opt zs
+          | None -> []
+        with Cvalue.V.Not_based_on_null -> []
+      in
+      let st_acc, any =
+        List.fold_left
+          (fun (st_a, ok) id ->
+             match apply_one state id with
+             | st', Some _ -> Cvalue.Model.join st_a st', true
+             | _, None -> st_a, ok)
+          (Cvalue.Model.bottom, false) ids
+      in
+      if any then st_acc, wrap_res 0
+      else
+        let _ = conv (Mt_memory.extract_int offset) "invalid thread id" in
+        state, wrap_res (-1)
+    end
 
   | _ ->
     Self.fatal ~current:true
@@ -678,22 +741,49 @@ let aux_mutex ~operation:op ~event analysis state : hook_sig = function
     let prefix = "During mutex " ^ op.name in
     let conv v = catch_conversion analysis ~prefix v in
     let offset_conversion = Mt_memory.extract_int_possibly_zero offset in
-    let offset, exact = conv offset_conversion "invalid mutex id" in
-    if exact = `WithZero then
-      warning analysis "Trying to %s a possibly uninitialized mutex." op.name;
-    if offset <> 0 then
-      let m = conv (find_mutex offset) "unknown mutex" in
-      let state = MutexOp.check_and_write analysis state m op in
-      let evt : event = event m in
-      mutex_feedback analysis "%a" Event.pretty evt;
-      register_event analysis evt;
-      (* XXX: take which mutex is locked into account, and update only
-         those values *)
+    begin match offset_conversion with
+    | Ok (offset, exact) ->
+      if exact = `WithZero then
+        warning analysis "Trying to %s a possibly uninitialized mutex." op.name;
+      if offset <> 0 then
+        let m = conv (find_mutex offset) "unknown mutex" in
+        let state = MutexOp.check_and_write analysis state m op in
+        let evt : event = event m in
+        mutex_feedback analysis "%a" Event.pretty evt;
+        register_event analysis evt;
+        let with_external = sync_values analysis state in
+        with_external, wrap_res 0
+      else (
+        warning analysis "Trying to %s uninitialized mutex. Ignoring" op.name;
+        state, wrap_res (-1))
+    | Error _ when String.equal op.name "unlock" ->
+      (* Mthread_core (#96): imprecise mutex_unlock must weakly unlock candidate
+         mutexes and synchronize values instead of keeping stale locks. *)
+      let ids =
+        try
+          match Ival.project_small_set (Cvalue.V.project_ival offset) with
+          | Some zs -> List.filter_map Z.to_int_opt zs
+          | None -> []
+        with Cvalue.V.Not_based_on_null -> []
+      in
+      let unlock_one st id =
+        match find_mutex id with
+        | Ok m -> Cvalue.Model.join st (Mutex.write_state st m MutexOp.unlocked)
+        | Error _ -> st
+      in
+      let state =
+        if ids <> [] then List.fold_left unlock_one state ids
+        else
+          Mutex.Set.fold
+            (fun m st -> Cvalue.Model.join st (Mutex.write_state st m MutexOp.unlocked))
+            analysis.all_mutexes state
+      in
       let with_external = sync_values analysis state in
-      with_external, wrap_res  0
-    else (
-      warning analysis "Trying to %s uninitialized mutex. Ignoring" op.name;
-      state, wrap_res (-1))
+      with_external, wrap_res 0
+    | err ->
+      let _ = conv err "invalid mutex id" in
+      state, wrap_res (-1)
+    end
 
   | _ -> (* really unlikely unless the code and/or the C binding
             are really strange *)

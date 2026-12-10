@@ -483,10 +483,18 @@ module Make_Dataflow
     | Wto.Node v ->
       ignore (process_vertex v)
     | Wto.Component (v, w) as component ->
-      (* Reset the component if hierarchical_convergence is set.
-         Otherwise, only resets the widening counter for this component. This
-         is especially useful for nested loops. *)
-      if hierarchical_convergence
+      (* Partitioning_core (#68): under hierarchical convergence, only reset an
+         inner component when it actually has incoming states to propagate;
+         resetting on an empty incoming flow wipes out already-converged inner
+         statement stores and turns live statements into dead code. *)
+      let has_incoming =
+        Eva_automata.Vertex.equal v automaton.entry_point
+        || List.exists
+             (fun (_, e, _) ->
+                not (Partitioning.is_empty_tank (get_edge_data e)))
+             (G.pred_e graph v)
+      in
+      if hierarchical_convergence && has_incoming
       then reset_component (v :: Wto.flatten w)
       else Partitioning.reset_widening_counter (get_vertex_widening v);
       (* Iterate until convergence *)

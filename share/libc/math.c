@@ -47,11 +47,11 @@ int __finite(double d)
   unsigned short usExp ;
 
   u.d = d ;            /* Initialize for word access */
-  usExp = (u.w[3] & 0x7F80) ;   /* Isolate the exponent */
-  usExp >>= 7 ;                 /* Right align */
+  usExp = (u.w[3] & 0x7FF0) ;   /* Isolate the 11-bit exponent */
+  usExp >>= 4 ;                 /* Right align */
 
-  /* A floating point value is invalid, if the exponent is 0xff */
-  return !(usExp == 0xff) ;
+  /* A floating point value is invalid, if the exponent is 0x7ff */
+  return !(usExp == 0x7ff) ;
 }
 
 __POP_FC_STDLIB

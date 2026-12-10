@@ -389,7 +389,7 @@ extern double atan(double x);
 extern long double atanl(long double x);
 
 /*@
-  assigns \result \from x, y;
+  assigns errno, \result \from errno, x, y;
   behavior normal_argument:
     assumes number_args: !\is_NaN(x) && !\is_NaN(y);
     ensures finite_result: \is_finite(\result);
@@ -402,7 +402,7 @@ extern long double atanl(long double x);
 extern double atan2(double y, double x);
 
 /*@
-  assigns \result \from x, y;
+  assigns errno, \result \from errno, x, y;
   behavior normal_argument:
     assumes number_args: !\is_NaN(x) && !\is_NaN(y);
     ensures finite_result: \is_finite(\result);
@@ -415,7 +415,7 @@ extern double atan2(double y, double x);
 extern float atan2f(float y, float x);
 
 /*@
-  assigns \result \from x, y;
+  assigns errno, \result \from errno, x, y;
   behavior normal_argument:
     assumes number_args: !\is_NaN(x) && !\is_NaN(y);
     ensures finite_result: \is_finite(\result);
@@ -814,14 +814,19 @@ extern long double tanhl(long double x);
 extern double exp(double x);
 
 /*@
-  assigns errno, \result \from x;
+  assigns errno, \result \from errno, x;
   behavior normal_argument:
     assumes finite_arg: \is_finite(x);
-    assumes domain_arg: x >= -0x1.9fe368p6 && x <= 0x1.62e42ep+6;
+    assumes domain_arg: x >= -0x1.5d589ep+6 && x <= 0x1.62e42ep+6;
     assigns \result \from x;
     ensures res_finite: \is_finite(\result);
     ensures positive_result: \result > 0.;
     ensures no_error: errno == \old(errno);
+  behavior subnormal_underflow_argument:
+    assumes subnormal_arg: \is_finite(x) && x >= -0x1.9fe368p6 && x < -0x1.5d589ep+6;
+    ensures res_finite: \is_finite(\result);
+    ensures nonneg_result: \result >= 0.;
+    ensures errno_opt: errno == \old(errno) || errno == ERANGE;
   behavior overflow_argument:
     assumes overflow_arg: \is_finite(x) && x > 0x1.62e42ep+6;
     ensures infinite_res: \is_plus_infinity(\result);
@@ -892,7 +897,9 @@ extern long double expm1l(long double x);
     assumes finite_arg: \is_finite(x);
     assumes arg_nonzero: x != 0.0;
     ensures finite_result: \is_finite(\result);
-    ensures bounded_result: 0.5 <= \result < 1.0;
+    ensures bounded_result: 0.5 <= \abs(\result) < 1.0;
+    ensures same_sign_pos: x > 0.0 ==> 0.5 <= \result < 1.0;
+    ensures same_sign_neg: x < 0.0 ==> -1.0 < \result <= -0.5;
     ensures initialization:exp: \initialized(exp);
   behavior infinite_argument:
     assumes infinite_arg: \is_plus_infinity(x) || \is_minus_infinity(x);
@@ -919,7 +926,9 @@ extern double frexp(double x, int *exp);
     assumes finite_arg: \is_finite(x);
     assumes arg_nonzero: x != 0.0;
     ensures finite_result: \is_finite(\result);
-    ensures bounded_result: 0.5 <= \result < 1.0;
+    ensures bounded_result: 0.5 <= \abs(\result) < 1.0;
+    ensures same_sign_pos: x > 0.0 ==> 0.5 <= \result < 1.0;
+    ensures same_sign_neg: x < 0.0 ==> -1.0 < \result <= -0.5;
     ensures initialization:exp: \initialized(exp);
   behavior infinite_argument:
     assumes infinite_arg: \is_plus_infinity(x) || \is_minus_infinity(x);
@@ -946,7 +955,9 @@ extern float frexpf(float x, int *exp);
     assumes finite_arg: \is_finite(x);
     assumes arg_nonzero: x != 0.0;
     ensures finite_result: \is_finite(\result);
-    ensures bounded_result: 0.5 <= \result < 1.0;
+    ensures bounded_result: 0.5 <= \abs(\result) < 1.0;
+    ensures same_sign_pos: x > 0.0 ==> 0.5 <= \result < 1.0;
+    ensures same_sign_neg: x < 0.0 ==> -1.0 < \result <= -0.5;
     ensures initialization:exp: \initialized(exp);
   behavior infinite_argument:
     assumes infinite_arg: \is_plus_infinity(x) || \is_minus_infinity(x);
@@ -1482,11 +1493,11 @@ extern double pow(double x, double y);
 /*@
   assigns errno, \result \from x, y;
   behavior normal_argument:
-    assumes finite_logic_res: \is_finite(pow(x, y));
+    assumes finite_logic_res: \is_finite((float)pow((double)x, (double)y));
     ensures finite_result: \is_finite(\result);
     ensures errno: errno == ERANGE || errno == \old(errno);
   behavior overflow_argument:
-    assumes infinite_logic_res: !\is_finite(pow(x, y));
+    assumes infinite_logic_res: !\is_finite((float)pow((double)x, (double)y));
     ensures infinite_result: !\is_finite(\result);
     ensures errno: errno == ERANGE || errno == EDOM || errno == \old(errno);
   complete behaviors;
@@ -1507,7 +1518,7 @@ extern long double powl(long double x, long double y);
     assigns \result \from x;
     ensures finite_result: \is_finite(\result);
     ensures positive_result: \result >= -0.;
-    ensures result_value: \result == sqrt(x);
+    ensures result_value: \result == \round_double(\NearestEven, \sqrt(x));
     ensures no_error: errno == \old(errno);
   behavior negative_argument:
     assumes negative_arg: \is_minus_infinity(x) || (\is_finite(x) && x < -0.);
@@ -1536,7 +1547,7 @@ extern double sqrt(double x);
     assigns \result \from x;
     ensures finite_result: \is_finite(\result);
     ensures positive_result: \result >= -0.;
-    ensures result_value: \result == sqrt(x);
+    ensures result_value: \result == \round_float(\NearestEven, \sqrt(x));
     ensures no_error: errno == \old(errno);
   behavior negative_argument:
     assumes negative_arg: \is_minus_infinity(x) || (\is_finite(x) && x < -0.);
@@ -1948,7 +1959,7 @@ extern long double truncl(long double x);
     ensures finite_result: \is_finite(\result);
     ensures no_error: errno == \old(errno);
   behavior domain_error:
-    assumes out_of_domain: \is_infinite(x) || y == 0.;
+    assumes out_of_domain: !\is_NaN(x) && !\is_NaN(y) && (\is_infinite(x) || y == 0.);
     ensures nan_result: \is_NaN(\result);
     ensures errno_set: errno == EDOM;
   behavior nan_argument:
@@ -1969,7 +1980,7 @@ extern double fmod(double x, double y);
     ensures finite_result: \is_finite(\result);
     ensures no_error: errno == \old(errno);
   behavior domain_error:
-    assumes out_of_domain: \is_infinite(x) || y == 0.;
+    assumes out_of_domain: !\is_NaN(x) && !\is_NaN(y) && (\is_infinite(x) || y == 0.);
     ensures nan_result: \is_NaN(\result);
     ensures errno_set: errno == EDOM;
   behavior nan_argument:

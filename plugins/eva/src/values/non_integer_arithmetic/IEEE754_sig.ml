@@ -134,6 +134,8 @@ module type Modeling = sig
 
   module Scalar : Field.S
   type scalar = Scalar.t
+  val to_q : scalar -> Q.t
+  val of_q : Q.t -> scalar
 
 
   (** {3 The monad used to encode context dependent computations.}

@@ -53,7 +53,9 @@ let is_leaf_postcondition = function
 
 let emit_postcond_status = function
   | PostLeaf | PostBuiltin -> false
-  | PostBody | PostUseSpec -> true
+  | PostBody -> true
+  (* LogicEvalExt_core (#124): do not emit Valid without hyps under -eva-use-spec. *)
+  | PostUseSpec -> false
 
 let pp_p_kind fmt = function
   | Precondition    -> Format.pp_print_string fmt "precondition"
@@ -414,7 +416,7 @@ module Make (Domain: LogicDomain) = struct
        being evaluated.
      - [build_env] is used to build the environment evaluation, in particular
        the pre- and post-states. *)
-  let eval_and_reduce kf behavior active kind ips states build_prop build_env =
+  let eval_and_reduce ?(assumes_status=Alarmset.True) kf behavior active kind ips states build_prop build_env =
     let emit = emit_contract_status kind kf behavior ~active in
     let aux_pred states pred =
       let pr = Logic_const.pred_of_id_pred pred in
@@ -433,8 +435,14 @@ module Make (Domain: LogicDomain) = struct
           let status, reduced_states =
             eval_split_and_reduce ~reduce pr build_env state
           in
-          if record then emit ~empty:false ip pr status;
-          if status <> Alarmset.False then is_false := false;
+          (* LogicEval_core (#93) & LogicEvalExt_core (#125): a clause of a
+             behavior whose assumes is Unknown must not emit Invalid/False. *)
+          let emit_st =
+            Eva_ext_logic_eval.behavior_clause_status
+              ~assumes:assumes_status ~clause:status
+          in
+          if record then emit ~empty:false ip pr emit_st;
+          if emit_st <> Alarmset.False then is_false := false;
           reduced_states
         in
         let reduced_states = List.concat_map do_one_state states in
@@ -454,14 +462,18 @@ module Make (Domain: LogicDomain) = struct
       let build_env s = post_env ~pre:pre_state ~post:s ~result in
       let k = Postcondition (post_kind kf) in
       let check_one_behavior states b =
-        match refine_active ~per_behavior b (is_active b) with
+        let raw_status = is_active b in
+        let assumes_status =
+          if Cil.is_default_behavior b then Alarmset.True else raw_status
+        in
+        match refine_active ~per_behavior b raw_status with
         | None -> states
         | Some active ->
           let posts = List.filter (fun (x, _) -> x = kind) b.b_post_cond in
           let posts = List.map snd posts in
           let build_prop p = Property.ip_of_ensures kf Kglobal b (kind, p) in
           let states =
-            eval_and_reduce kf b active k posts states build_prop build_env
+            eval_and_reduce ~assumes_status kf b active k posts states build_prop build_env
           in
           let interpret_extension extension state =
             Domain.interpret_acsl_extension extension (build_env state) state
@@ -506,7 +518,11 @@ module Make (Domain: LogicDomain) = struct
       let build_env pre = pre_env ~pre in
       let k = Precondition in
       let check_one_behavior states b =
-        match refine_active ~per_behavior b (is_active b) with
+        let raw_status = is_active b in
+        let assumes_status =
+          if Cil.is_default_behavior b then Alarmset.True else raw_status
+        in
+        match refine_active ~per_behavior b raw_status with
         | None -> process_inactive_behavior kf call_ki b; states
         | Some active ->
           let build_prop assume = Property.ip_of_assumes kf Kglobal b assume in
@@ -515,7 +531,7 @@ module Make (Domain: LogicDomain) = struct
           in
           let build_prop = ip_from_precondition kf call_ki b in
           let states =
-            eval_and_reduce kf b active k b.b_requires states build_prop build_env
+            eval_and_reduce ~assumes_status kf b active k b.b_requires states build_prop build_env
           in
           if states = []
           then process_inactive_postconds kf [b];
@@ -583,8 +599,12 @@ module Make (Domain: LogicDomain) = struct
         let eval state =
           let env = here_env ~pre:initial_state ~here:state in
           let res = Domain.evaluate_predicate env state p in
+          (* LogicEvalExt_core (#126): weaken False to Unknown when behavior may be inactive. *)
+          let emit_res =
+            Eva_ext_logic_eval.for_behavior_status ~in_behavior res
+          in
           (* if [record] holds, emit kernel status and print a message *)
-          if record then emit code_annot res;
+          if record then emit code_annot emit_res;
           if reduce then reduce_state state res else [state]
         in
         List.concat_map eval states

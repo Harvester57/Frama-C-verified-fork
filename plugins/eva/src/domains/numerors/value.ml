@@ -25,6 +25,13 @@ module Make (Model : IEEE754.Modeling) = struct
     let relative = Relative.zero in
     make exact absolute relative format
 
+  let of_verified_cast fkind ~exact:(elo, ehi) ~abs:(alo, ahi) ~rel:(rlo, rhi) =
+    let Format format = format_of_fkind fkind in
+    let exact = Exact.between (Model.of_q elo) (Model.of_q ehi) in
+    let absolute = Absolute.between (Model.of_q alo) (Model.of_q ahi) in
+    let relative = Relative.between (Model.of_q rlo) (Model.of_q rhi) in
+    make exact absolute relative format
+
   let set_errors_to_zero value =
     match format value with
     | `Top -> value
@@ -39,7 +46,23 @@ module Make (Model : IEEE754.Modeling) = struct
     | _ -> `Value top
 
   let between _context = function
-    | [ l ; u ] -> `Value (join l u |> set_errors_to_zero)
+    | [ l ; u ] ->
+      (* Numerors_core (#136): Frama_C_double_interval bounds use float (approx) values. *)
+      (match format l, format u with
+       | `Value _, `Value _ ->
+         let qb b = Model.to_q b.Field.lower, Model.to_q b.Field.upper in
+         (match Eva__Eva_ext_numerors.double_interval_bounds
+                  ~l_exact:(qb (Exact.bounds (exact l)))
+                  ~l_abs:(qb (Absolute.bounds (absolute l)))
+                  ~r_exact:(qb (Exact.bounds (exact u)))
+                  ~r_abs:(qb (Absolute.bounds (absolute u)))
+          with
+          | None -> `Value top
+          | Some (lo, hi) ->
+            let ex = Exact.between (Model.of_q lo) (Model.of_q hi) in
+            let v = make ex Absolute.zero Relative.zero Double in
+            `Value v)
+       | _ -> `Value (join l u |> set_errors_to_zero))
     | _ -> `Value top
 
   let builtins =

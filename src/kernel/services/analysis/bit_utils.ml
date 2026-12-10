@@ -11,6 +11,7 @@
 (** Some utilities *)
 
 open Cil_types
+module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
 
 (** [sizeof(char)] in bits *)
 let sizeofchar () = Z.of_int (Cil.bitsSizeOf Cil_const.charType)
@@ -547,28 +548,74 @@ let rec find_offset typ ~offset om =
         end
 
     | TComp ci ->
-      let rec find_field = function
-        | [] -> raise NoMatchingOffset
-        | fi :: q ->
-          try
-            let off_fi, len_fi = Cil.bitsOffset typ (Field (fi, NoOffset)) in
-            let off_fi, len_fi = Z.of_int off_fi, Z.of_int len_fi in
-            if Z.(geq offset (add off_fi len_fi)) then
-              (* [offset] is not in the interval occupied by [fi]. Try the next
-                 one (including for union: maybe the next fields are larger). *)
-              find_field q
-            else
-              let off, typ =
-                find_offset fi.ftype ~offset:(Z.sub offset off_fi) om
-              in
-              Field (fi, off), typ
-          with NoMatchingOffset when not ci.cstruct ->
-            (* Mismatch between [offset] and the structure of [fi.ftype]. In the
-               union case, we try the other fields. In the struct case, the
-               other fields are too far and we abort. *)
-            find_field q
+      let req_size_of_om len_fi =
+        match om with
+        | MatchSize size -> Some size
+        | MatchType typ' -> Some (Z.of_int (Cil.bitsSizeOf typ'))
+        | MatchFirst | MatchLast -> Some len_fi
       in
-      find_field (Option.value ~default:[] ci.cfields)
+      let fields = Option.value ~default:[] ci.cfields in
+      let fields_arr = Array.of_list fields in
+      let mk_desc_opt idx fi =
+        try
+          let off_fi, len_fi = Cil.bitsOffset typ (Field (fi, NoOffset)) in
+          let off_fi, len_fi = Z.of_int off_fi, Z.of_int len_fi in
+          let base_desc : Ksa.bit_field_desc =
+            {
+              Ksa.bf_id = Z.of_int idx;
+              bf_off = off_fi;
+              bf_width = len_fi;
+              bf_typ_bits = Z.of_int (Cil.bitsSizeOf fi.ftype);
+              bf_is_bitfield = Option.is_some fi.fbitfield;
+              bf_volatile = Ast_types.C.is_volatile fi.ftype;
+              bf_elem_bits = Z.one;
+              bf_array_len = len_fi;
+            }
+          in
+          Some (idx, (base_desc, len_fi))
+        with Cil.SizeOfError _ | Cil.Not_representable -> None
+      in
+      let indexed_descs =
+        List.filter_map (fun x -> x) (List.mapi mk_desc_opt fields)
+      in
+      let rec search_descs = function
+        | [] -> raise NoMatchingOffset
+        | candidates ->
+          let ksa_descs = List.map (fun (_, (d, _)) -> d) candidates in
+          (* Route struct/union field interval lookup through verified
+             Kernel_stdlib_aux_core_rocq.api_ana_find_offset (#392):
+             rejects padding gaps (offset < bf_off) and out-of-range offsets. *)
+          match Ksa.api_ana_find_offset ksa_descs offset Z.one with
+          | None -> raise NoMatchingOffset
+          | Some (Ksa.MField (fid, _)) | Some (Ksa.MFieldIndex (fid, _, _)) ->
+            let matched_idx = Z.to_int fid in
+            let fi = fields_arr.(matched_idx) in
+            let desc, len_fi = List.assoc matched_idx candidates in
+            let rem = Z.sub offset desc.Ksa.bf_off in
+            let rec drop_through = function
+              | [] -> []
+              | (i, _) :: rest when i = matched_idx -> rest
+              | _ :: rest -> drop_through rest
+            in
+            try
+              (* For bitfields, verify via api_ana_find_offset that the
+                 requested access matches [fi]'s actual bit width (#392). *)
+              (match fi.fbitfield, req_size_of_om len_fi with
+               | Some _, Some req_sz ->
+                 let scalar_desc =
+                   { desc with Ksa.bf_elem_bits = Z.zero; bf_array_len = Z.zero }
+                 in
+                 (match Ksa.api_ana_find_offset [scalar_desc] offset req_sz with
+                  | None -> raise NoMatchingOffset
+                  | Some _ -> ())
+               | _ -> ());
+              let off, ftyp = find_offset fi.ftype ~offset:rem om in
+              Field (fi, off), ftyp
+            with NoMatchingOffset when not ci.cstruct ->
+              (* In the union case, retry remaining fields. *)
+              search_descs (drop_through candidates)
+      in
+      search_descs indexed_descs
 
     | _ -> raise NoMatchingOffset
 

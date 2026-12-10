@@ -86,15 +86,18 @@ extern long long int atoll(const char *nptr);
   assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
   assigns *endptr \from nptr, indirect:nptr[0 .. strlen(nptr)],
                         indirect:endptr;
+  assigns errno \from errno, indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
   behavior no_storage:
     assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
+    assigns errno \from errno, indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
   behavior store_position:
     assumes nonnull_endptr: endptr != \null;
     requires valid_endptr: \valid(endptr);
     assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
     assigns *endptr \from nptr, indirect:nptr[0 .. strlen(nptr)],
                           indirect:endptr;
+    assigns errno \from errno, indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
     ensures initialization: \initialized(endptr);
     ensures valid_endptr_content: \valid_read(*endptr);
     ensures endptr_same_base: \base_addr(*endptr) == \base_addr(nptr);
@@ -110,14 +113,17 @@ extern double strtod(const char * restrict nptr,
   assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
   assigns *endptr \from nptr, indirect:nptr[0 .. strlen(nptr)],
                         indirect:endptr;
+  assigns errno \from errno, indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
   behavior no_storage:
     assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
+    assigns errno \from errno, indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
   behavior store_position:
     assumes nonnull_endptr: endptr != \null;
     requires valid_endptr: \valid(endptr);
     assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
     assigns *endptr \from nptr, indirect:nptr[0 ..], indirect:endptr;
+    assigns errno \from errno, indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
     ensures initialization: \initialized(endptr);
     ensures valid_endptr_content: \valid_read(*endptr);
     ensures endptr_same_base: \base_addr(*endptr) == \base_addr(nptr);
@@ -133,15 +139,18 @@ extern float strtof(const char * restrict nptr,
   assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
   assigns *endptr \from nptr, indirect:nptr[0 .. strlen(nptr)],
                         indirect:endptr;
+  assigns errno \from errno, indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
   behavior no_storage:
     assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
+    assigns errno \from errno, indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
   behavior store_position:
     assumes nonnull_endptr: endptr != \null;
     requires valid_endptr: \valid(endptr);
     assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
     assigns *endptr \from nptr, indirect:nptr[0 .. strlen(nptr)],
                           indirect:endptr;
+    assigns errno \from errno, indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
     ensures initialization: \initialized(endptr);
     ensures valid_endptr_content: \valid_read(*endptr);
     ensures endptr_same_base: \base_addr(*endptr) == \base_addr(nptr);
@@ -162,14 +171,28 @@ extern long double strtold(const char * restrict nptr,
   assigns *endptr \from nptr, indirect:nptr[0 .. strlen(nptr)],
                         indirect:endptr, indirect:base;
   assigns errno \from indirect:nptr[0 .. strlen(nptr)], indirect:base;
-  behavior cannot_convert:
+  behavior cannot_convert_null_endptr:
     assumes
       no_conversion: str_to_integer(nptr, LONG_MIN, LONG_MAX, base) == 0;
+    assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)],
                           indirect:base;
-    assigns errno \from indirect:nptr[0 .. strlen(nptr)], indirect:base;
+    assigns errno \from errno, indirect:nptr[0 .. strlen(nptr)], indirect:base;
     ensures result_no_conversion: \result == 0;
-    ensures errno_set: errno == EINVAL;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
+  behavior cannot_convert_nonnull_endptr:
+    assumes
+      no_conversion: str_to_integer(nptr, LONG_MIN, LONG_MAX, base) == 0;
+    assumes nonnull_endptr: endptr != \null;
+    requires valid_endptr: \valid(endptr);
+    assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)],
+                          indirect:base;
+    assigns *endptr \from nptr, indirect:endptr;
+    assigns errno \from errno, indirect:nptr[0 .. strlen(nptr)], indirect:base;
+    ensures result_no_conversion: \result == 0;
+    ensures initialization: \initialized(endptr);
+    ensures endptr_nptr: *endptr == nptr;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
   behavior out_of_range_null_endptr:
     assumes
       out_of_range: str_to_integer(nptr, LONG_MIN, LONG_MAX, base) == 2;
@@ -229,14 +252,28 @@ extern long int strtol(
   assigns *endptr \from nptr, indirect:nptr[0 .. strlen(nptr)],
                         indirect:endptr, indirect:base;
   assigns errno \from indirect:nptr[0 .. strlen(nptr)], indirect:base;
-  behavior cannot_convert:
+  behavior cannot_convert_null_endptr:
     assumes
       no_conversion: str_to_integer(nptr, LLONG_MIN, LLONG_MAX, base) == 0;
+    assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)],
                           indirect:base;
-    assigns errno \from indirect:nptr[0 .. strlen(nptr)], indirect:base;
+    assigns errno \from errno, indirect:nptr[0 .. strlen(nptr)], indirect:base;
     ensures result_no_conversion: \result == 0;
-    ensures errno_set: errno == EINVAL;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
+  behavior cannot_convert_nonnull_endptr:
+    assumes
+      no_conversion: str_to_integer(nptr, LLONG_MIN, LLONG_MAX, base) == 0;
+    assumes nonnull_endptr: endptr != \null;
+    requires valid_endptr: \valid(endptr);
+    assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)],
+                          indirect:base;
+    assigns *endptr \from nptr, indirect:endptr;
+    assigns errno \from errno, indirect:nptr[0 .. strlen(nptr)], indirect:base;
+    ensures result_no_conversion: \result == 0;
+    ensures initialization: \initialized(endptr);
+    ensures endptr_nptr: *endptr == nptr;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
   behavior out_of_range_null_endptr:
     assumes
       out_of_range: str_to_integer(nptr, LLONG_MIN, LLONG_MAX, base) == 2;
@@ -296,14 +333,28 @@ extern long long int strtoll(
   assigns *endptr \from nptr, indirect:nptr[0 .. strlen(nptr)],
                         indirect:endptr, indirect:base;
   assigns errno \from indirect:nptr[0 .. strlen(nptr)], indirect:base;
-  behavior cannot_convert:
+  behavior cannot_convert_null_endptr:
     assumes
       no_conversion: str_to_integer(nptr, 0, ULONG_MAX, base) == 0;
+    assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)],
                           indirect:base;
-    assigns errno \from indirect:nptr[0 .. strlen(nptr)], indirect:base;
+    assigns errno \from errno, indirect:nptr[0 .. strlen(nptr)], indirect:base;
     ensures result_no_conversion: \result == 0;
-    ensures errno_set: errno == EINVAL;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
+  behavior cannot_convert_nonnull_endptr:
+    assumes
+      no_conversion: str_to_integer(nptr, 0, ULONG_MAX, base) == 0;
+    assumes nonnull_endptr: endptr != \null;
+    requires valid_endptr: \valid(endptr);
+    assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)],
+                          indirect:base;
+    assigns *endptr \from nptr, indirect:endptr;
+    assigns errno \from errno, indirect:nptr[0 .. strlen(nptr)], indirect:base;
+    ensures result_no_conversion: \result == 0;
+    ensures initialization: \initialized(endptr);
+    ensures endptr_nptr: *endptr == nptr;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
   behavior out_of_range_null_endptr:
     assumes
       out_of_range: str_to_integer(nptr, 0, ULONG_MAX, base) == 2;
@@ -363,14 +414,28 @@ extern unsigned long int strtoul(
   assigns *endptr \from nptr, indirect:nptr[0 .. strlen(nptr)],
                         indirect:endptr, indirect:base;
   assigns errno \from indirect:nptr[0 .. strlen(nptr)], indirect:base;
-  behavior cannot_convert:
+  behavior cannot_convert_null_endptr:
     assumes
       no_conversion: str_to_integer(nptr, 0, ULLONG_MAX, base) == 0;
+    assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)],
                           indirect:base;
-    assigns errno \from indirect:nptr[0 .. strlen(nptr)], indirect:base;
+    assigns errno \from errno, indirect:nptr[0 .. strlen(nptr)], indirect:base;
     ensures result_no_conversion: \result == 0;
-    ensures errno_set: errno == EINVAL;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
+  behavior cannot_convert_nonnull_endptr:
+    assumes
+      no_conversion: str_to_integer(nptr, 0, ULLONG_MAX, base) == 0;
+    assumes nonnull_endptr: endptr != \null;
+    requires valid_endptr: \valid(endptr);
+    assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)],
+                          indirect:base;
+    assigns *endptr \from nptr, indirect:endptr;
+    assigns errno \from errno, indirect:nptr[0 .. strlen(nptr)], indirect:base;
+    ensures result_no_conversion: \result == 0;
+    ensures initialization: \initialized(endptr);
+    ensures endptr_nptr: *endptr == nptr;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
   behavior out_of_range_null_endptr:
     assumes
       out_of_range: str_to_integer(nptr, 0, ULLONG_MAX, base) == 2;
@@ -487,8 +552,8 @@ extern double drand48(void);
 /*@
   requires valid_xsubi: \valid(xsubi+(0..2));
   requires initialization:initialized_xsubi: \initialized(xsubi+(0..2));
-  assigns __fc_random48_counter[0..2] \from __fc_random48_counter[0..2];
-  assigns \result \from __fc_random48_counter[0..2];
+  assigns xsubi[0..2] \from xsubi[0..2];
+  assigns \result \from xsubi[0..2];
   ensures result_range: \is_finite(\result) && 0.0 <= \result < 1.0;
 */
 extern double erand48(unsigned short xsubi[3]);
@@ -504,8 +569,8 @@ extern long int lrand48 (void);
 /*@
   requires valid_xsubi: \valid(xsubi+(0..2));
   requires initialization:initialized_xsubi: \initialized(xsubi+(0..2));
-  assigns __fc_random48_counter[0..2] \from __fc_random48_counter[0..2];
-  assigns \result \from __fc_random48_counter[0..2];
+  assigns xsubi[0..2] \from xsubi[0..2];
+  assigns \result \from xsubi[0..2];
   ensures result_range: 0 <= \result < 2147483648;
 */
 extern long int nrand48 (unsigned short xsubi[3]);
@@ -521,8 +586,8 @@ extern long int mrand48 (void);
 /*@
   requires valid_xsubi: \valid(xsubi+(0..2));
   requires initialization:initialized_xsubi: \initialized(xsubi+(0..2));
-  assigns __fc_random48_counter[0..2] \from __fc_random48_counter[0..2];
-  assigns \result \from __fc_random48_counter[0..2];
+  assigns xsubi[0..2] \from xsubi[0..2];
+  assigns \result \from xsubi[0..2];
   ensures result_range: -2147483648 <= \result < 2147483648;
 */
 extern long int jrand48 (unsigned short xsubi[3]);
@@ -824,8 +889,8 @@ extern int setenv(const char *name, const char *value, int overwrite);
 
 /*@
   requires valid_name: valid_read_string(name);
-  assigns \result, __fc_env[0..]
-    \from __fc_env[0..], indirect:name, indirect:name[0 .. strlen(name)];
+  assigns \result, __fc_env[0..], errno
+    \from errno, __fc_env[0..], indirect:name, indirect:name[0 .. strlen(name)];
   ensures result_ok_or_error: \result == 0 || \result == -1;
 */
 extern int unsetenv(const char *name);
@@ -1005,16 +1070,21 @@ extern size_t wcstombs(char * restrict s,
   requires valid_memptr: \valid(memptr);
   allocates *memptr;
   assigns __fc_heap_status \from indirect:alignment, size, __fc_heap_status;
+  assigns *memptr \from indirect:alignment, indirect:size,
+                        indirect:__fc_heap_status;
   assigns \result \from indirect:alignment, indirect:size,
                         indirect:__fc_heap_status;
   behavior invalid_alignment:
     assumes alignment_not_suitable: !is_posix_alignment(alignment);
+    allocates \nothing;
     assigns \result \from indirect:alignment;
     ensures result_einval: \result == EINVAL;
   behavior allocation:
     assumes alignment_is_suitable: is_posix_alignment(alignment);
     assumes can_allocate: is_allocable(size);
     assigns __fc_heap_status \from indirect:alignment, size, __fc_heap_status;
+    assigns *memptr \from indirect:alignment, indirect:size,
+                          indirect:__fc_heap_status;
     assigns \result \from indirect:alignment, indirect:size,
                           indirect:__fc_heap_status;
     ensures allocation: \fresh(*memptr,size);
@@ -1036,7 +1106,7 @@ extern int posix_memalign(void **memptr, size_t alignment, size_t size);
   requires valid_template: valid_string(templat);
   requires template_len: strlen(templat) >= 6;
   assigns templat[0..] \from \nothing;
-  assigns \result \from \nothing;
+  assigns \result, errno \from errno;
   ensures result_error_or_valid_fd: \result == -1 ||
                                     0 <= \result < __FC_FOPEN_MAX;
  */
@@ -1049,7 +1119,7 @@ extern int mkstemp(char *templat);
   requires valid_template: valid_string(templat);
   requires template_len: strlen(templat) >= 6;
   assigns templat[0..] \from \nothing;
-  assigns \result \from \nothing;
+  assigns \result, errno \from errno;
   ensures result_error_or_valid_fd: \result == -1 ||
                                     0 <= \result < __FC_FOPEN_MAX;
  */
@@ -1062,7 +1132,7 @@ extern int mkostemp(char *templat, int flags);
   requires template_len: strlen(templat) >= 6 + suffixlen;
   requires non_negative_suffixlen: suffixlen >= 0;
   assigns templat[0..] \from \nothing;
-  assigns \result \from \nothing;
+  assigns \result, errno \from errno;
   ensures result_error_or_valid_fd: \result == -1 ||
                                     0 <= \result < __FC_FOPEN_MAX;
  */
@@ -1076,7 +1146,7 @@ extern int mkstemps(char *templat, int suffixlen);
   requires template_len: strlen(templat) >= 6 + suffixlen;
   requires non_negative_suffixlen: suffixlen >= 0;
   assigns templat[0..] \from \nothing;
-  assigns \result \from \nothing;
+  assigns \result, errno \from errno;
   ensures result_error_or_valid_fd: \result == -1 ||
                                     0 <= \result < __FC_FOPEN_MAX;
  */

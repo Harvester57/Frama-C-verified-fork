@@ -302,14 +302,28 @@ extern size_t mbrtowc(wchar_t *restrict pwc, const char *restrict s, size_t n,
   assigns *endptr \from nptr, indirect:nptr[0 .. wcslen(nptr)],
                         indirect:endptr, indirect:base;
   assigns errno \from indirect:nptr[0 .. wcslen(nptr)], indirect:base;
-  behavior cannot_convert:
+  behavior cannot_convert_null_endptr:
     assumes
       no_conversion: wcs_to_integer(nptr, LONG_MIN, LONG_MAX, base) == 0;
+    assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)],
                           indirect:base;
-    assigns errno \from indirect:nptr[0 .. wcslen(nptr)], indirect:base;
+    assigns errno \from errno, indirect:nptr[0 .. wcslen(nptr)], indirect:base;
     ensures result_no_conversion: \result == 0;
-    ensures errno_set: errno == EINVAL;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
+  behavior cannot_convert_nonnull_endptr:
+    assumes
+      no_conversion: wcs_to_integer(nptr, LONG_MIN, LONG_MAX, base) == 0;
+    assumes nonnull_endptr: endptr != \null;
+    requires valid_endptr: \valid(endptr);
+    assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)],
+                          indirect:base;
+    assigns *endptr \from nptr, indirect:endptr;
+    assigns errno \from errno, indirect:nptr[0 .. wcslen(nptr)], indirect:base;
+    ensures result_no_conversion: \result == 0;
+    ensures initialization: \initialized(endptr);
+    ensures endptr_nptr: *endptr == nptr;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
   behavior out_of_range_null_endptr:
     assumes
       out_of_range: wcs_to_integer(nptr, LONG_MIN, LONG_MAX, base) == 2;
@@ -367,14 +381,28 @@ long wcstol(const wchar_t *restrict nptr, wchar_t **restrict endptr,
   assigns *endptr \from nptr, indirect:nptr[0 .. wcslen(nptr)],
                         indirect:endptr, indirect:base;
   assigns errno \from indirect:nptr[0 .. wcslen(nptr)], indirect:base;
-  behavior cannot_convert:
+  behavior cannot_convert_null_endptr:
     assumes
       no_conversion: wcs_to_integer(nptr, LLONG_MIN, LLONG_MAX, base) == 0;
+    assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)],
                           indirect:base;
-    assigns errno \from indirect:nptr[0 .. wcslen(nptr)], indirect:base;
+    assigns errno \from errno, indirect:nptr[0 .. wcslen(nptr)], indirect:base;
     ensures result_no_conversion: \result == 0;
-    ensures errno_set: errno == EINVAL;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
+  behavior cannot_convert_nonnull_endptr:
+    assumes
+      no_conversion: wcs_to_integer(nptr, LLONG_MIN, LLONG_MAX, base) == 0;
+    assumes nonnull_endptr: endptr != \null;
+    requires valid_endptr: \valid(endptr);
+    assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)],
+                          indirect:base;
+    assigns *endptr \from nptr, indirect:endptr;
+    assigns errno \from errno, indirect:nptr[0 .. wcslen(nptr)], indirect:base;
+    ensures result_no_conversion: \result == 0;
+    ensures initialization: \initialized(endptr);
+    ensures endptr_nptr: *endptr == nptr;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
   behavior out_of_range_null_endptr:
     assumes
       out_of_range: wcs_to_integer(nptr, LLONG_MIN, LLONG_MAX, base) == 2;
@@ -432,14 +460,28 @@ long long wcstoll(const wchar_t *restrict nptr,
   assigns *endptr \from nptr, indirect:nptr[0 .. wcslen(nptr)],
                         indirect:endptr, indirect:base;
   assigns errno \from indirect:nptr[0 .. wcslen(nptr)], indirect:base;
-  behavior cannot_convert:
+  behavior cannot_convert_null_endptr:
     assumes
       no_conversion: wcs_to_integer(nptr, 0, ULONG_MAX, base) == 0;
+    assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)],
                           indirect:base;
-    assigns errno \from indirect:nptr[0 .. wcslen(nptr)], indirect:base;
+    assigns errno \from errno, indirect:nptr[0 .. wcslen(nptr)], indirect:base;
     ensures result_no_conversion: \result == 0;
-    ensures errno_set: errno == EINVAL;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
+  behavior cannot_convert_nonnull_endptr:
+    assumes
+      no_conversion: wcs_to_integer(nptr, 0, ULONG_MAX, base) == 0;
+    assumes nonnull_endptr: endptr != \null;
+    requires valid_endptr: \valid(endptr);
+    assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)],
+                          indirect:base;
+    assigns *endptr \from nptr, indirect:endptr;
+    assigns errno \from errno, indirect:nptr[0 .. wcslen(nptr)], indirect:base;
+    ensures result_no_conversion: \result == 0;
+    ensures initialization: \initialized(endptr);
+    ensures endptr_nptr: *endptr == nptr;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
   behavior out_of_range_null_endptr:
     assumes
       out_of_range: wcs_to_integer(nptr, 0, ULONG_MAX, base) == 2;
@@ -497,14 +539,28 @@ unsigned long wcstoul(const wchar_t *restrict nptr,
   assigns *endptr \from nptr, indirect:nptr[0 .. wcslen(nptr)],
                         indirect:endptr, indirect:base;
   assigns errno \from indirect:nptr[0 .. wcslen(nptr)], indirect:base;
-  behavior cannot_convert:
+  behavior cannot_convert_null_endptr:
     assumes
       no_conversion: wcs_to_integer(nptr, 0, ULLONG_MAX, base) == 0;
+    assumes null_endptr: endptr == \null;
     assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)],
                           indirect:base;
-    assigns errno \from indirect:nptr[0 .. wcslen(nptr)], indirect:base;
+    assigns errno \from errno, indirect:nptr[0 .. wcslen(nptr)], indirect:base;
     ensures result_no_conversion: \result == 0;
-    ensures errno_set: errno == EINVAL;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
+  behavior cannot_convert_nonnull_endptr:
+    assumes
+      no_conversion: wcs_to_integer(nptr, 0, ULLONG_MAX, base) == 0;
+    assumes nonnull_endptr: endptr != \null;
+    requires valid_endptr: \valid(endptr);
+    assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)],
+                          indirect:base;
+    assigns *endptr \from nptr, indirect:endptr;
+    assigns errno \from errno, indirect:nptr[0 .. wcslen(nptr)], indirect:base;
+    ensures result_no_conversion: \result == 0;
+    ensures initialization: \initialized(endptr);
+    ensures endptr_nptr: *endptr == nptr;
+    ensures errno_set: errno == \old(errno) || errno == EINVAL;
   behavior out_of_range_null_endptr:
     assumes
       out_of_range: wcs_to_integer(nptr, 0, ULLONG_MAX, base) == 2;
@@ -600,13 +656,15 @@ wint_t ungetwc(wint_t wc, FILE *stream);
 size_t mbrlen(const char *restrict s, size_t n, mbstate_t *restrict ps);
 
 /*@
-  assigns \result, dst[0 .. len-1], *ps \from (*src)[0 .. nms-1], *ps;
+  assigns \result, dst[0 .. len-1], *src, *ps, errno
+    \from *src, (*src)[0 .. nms-1], indirect:nms, indirect:len, *ps, errno;
 */
 size_t mbsnrtowcs(wchar_t *restrict dst, const char **restrict src, size_t nms,
                   size_t len, mbstate_t *restrict ps);
 
 /*@
-  assigns \result, dst[0 .. len-1], *ps \from (*src)[0 .. ], *ps;
+  assigns \result, dst[0 .. len-1], *src, *ps, errno
+    \from *src, (*src)[0 .. ], indirect:len, *ps, errno;
 */
 size_t mbsrtowcs(wchar_t *restrict dst, const char **restrict src, size_t len,
                  mbstate_t *restrict ps);
@@ -729,15 +787,15 @@ int wcsncasecmp_l(const wchar_t *ws1, const wchar_t *ws2, size_t n,
 size_t wcsnlen(const wchar_t *ws, size_t maxlen);
 
 /*@
-  assigns dst[0 .. len-1], *ps \from src[0 .. nwc-1], indirect:nwc,
-                                     indirect:len, *ps;
+  assigns \result, dst[0 .. len-1], *src, *ps, errno
+    \from *src, (*src)[0 .. nwc-1], indirect:nwc, indirect:len, *ps, errno;
 */
 size_t wcsnrtombs(char *restrict dst, const wchar_t **restrict src, size_t nwc,
                   size_t len, mbstate_t *restrict ps);
 
 /*@
-  assigns dst[0 .. len-1], *ps \from (*src)[0 .. wcslen(*src)-1], indirect:len,
-                                     *ps;
+  assigns \result, dst[0 .. len-1], *src, *ps, errno
+    \from *src, (*src)[0 .. wcslen(*src)-1], indirect:len, *ps, errno;
 */
 size_t wcsrtombs(char *restrict dst, const wchar_t **restrict src, size_t len,
                  mbstate_t *restrict ps);
@@ -746,6 +804,7 @@ size_t wcsrtombs(char *restrict dst, const wchar_t **restrict src, size_t len,
   assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)];
   assigns *endptr \from nptr, indirect:nptr[0 .. wcslen(nptr)],
                               indirect:endptr;
+  assigns errno \from errno, indirect:nptr, indirect:nptr[0 .. wcslen(nptr)];
 */
 double wcstod(const wchar_t *restrict nptr, wchar_t **restrict endptr);
 
@@ -753,6 +812,7 @@ double wcstod(const wchar_t *restrict nptr, wchar_t **restrict endptr);
   assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)];
   assigns *endptr \from nptr, indirect:nptr[0 .. wcslen(nptr)],
                               indirect:endptr;
+  assigns errno \from errno, indirect:nptr, indirect:nptr[0 .. wcslen(nptr)];
 */
 float wcstof(const wchar_t *restrict nptr, wchar_t **restrict endptr);
 
@@ -774,6 +834,7 @@ wchar_t *wcstok(wchar_t *restrict ws, const wchar_t *restrict delim,
   assigns \result \from indirect:nptr, indirect:nptr[0 .. wcslen(nptr)];
   assigns *endptr \from nptr, indirect:nptr[0 .. wcslen(nptr)],
                               indirect:endptr;
+  assigns errno \from errno, indirect:nptr, indirect:nptr[0 .. wcslen(nptr)];
 */
 long double wcstold(const wchar_t *restrict nptr, wchar_t **restrict endptr);
 
@@ -785,12 +846,13 @@ int wcswidth(const wchar_t *pwcs, size_t n);
 
 /*@
   //missing: assigns \from 'current locale'
-  assigns \result, *ws1 \from ws2[0 .. n-1], indirect:n;
+  assigns \result, ws1[0 .. n-1] \from ws2[0 .. wcslen(ws2)], indirect:n;
 */
 size_t wcsxfrm(wchar_t *restrict ws1, const wchar_t *restrict ws2, size_t n);
 
 /*@
-  assigns \result, *ws1 \from ws2[0 .. n-1], indirect:n, indirect:locale;
+  assigns \result, ws1[0 .. n-1] \from ws2[0 .. wcslen(ws2)], indirect:n,
+                                       indirect:locale;
 */
 size_t wcsxfrm_l(wchar_t *restrict ws1, const wchar_t *restrict ws2, size_t n,
                  locale_t locale);
