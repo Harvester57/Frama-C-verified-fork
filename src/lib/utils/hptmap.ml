@@ -101,31 +101,34 @@ let th_of = function
 let combine_hash (hl : int) (hr : int) : int =
   ((hl * 65599) lxor hr) lxor 0x243f6a88
 
-let z_hash (z : Core_z.t) : int = Core_z.hash z
-
 let testbit_z (u : Core_z.t) (b : Core_z.t) : bool =
   if Core_z.sign b < 0 then false
   else if Core_z.fits_int b then Core_z.testbit u (Core_z.to_int b)
   else false
 
-(* Allocation-free, 100% immutable bounded leaf-tag hash over raw_tree structure
-   and immutable leaf Tag_comp ids only (never inspects Key.t or V.t).
-   Used exclusively by the Ephemeron.K1 RawToTree reverse map (equal = (==)). *)
-let rec sample_core_hash budget acc = function
-  | H.Empty -> acc
-  | H.Leaf (_, ld) -> (acc * 65599) lxor (Tag_comp.get_tag ld.lt)
-  | H.Branch (p, b, l, r) ->
-    if budget <= 1 then ((acc * 65599) lxor (z_hash p)) lxor (z_hash b)
-    else
-      let half = budget lsr 1 in
-      let acc1 = sample_core_hash half acc l in
-      sample_core_hash (budget - half) acc1 r
+(* Allocation-free, tail-recursive, 100% immutable 4-leaf Tag_comp hash over
+   raw_tree (never inspects Key.t or V.t and never calls Z.hash). Always reaches
+   actual leaves even on large trees with identical key shapes, preventing
+   Weak.Make bucket collisions in CoreLookupTbl (equal = (core_of a == core_of b)). *)
+let rec leftmost_leaf_tag = function
+  | H.Empty -> 37
+  | H.Leaf (_, ld) -> Tag_comp.get_tag ld.lt
+  | H.Branch (_, _, l, _) -> leftmost_leaf_tag l
+
+let rec rightmost_leaf_tag = function
+  | H.Empty -> 37
+  | H.Leaf (_, ld) -> Tag_comp.get_tag ld.lt
+  | H.Branch (_, _, _, r) -> rightmost_leaf_tag r
 
 let hash_raw_poly = function
   | H.Empty -> 37
   | H.Leaf (_, ld) -> Tag_comp.get_tag ld.lt
   | H.Branch (_, _, l, r) ->
-    sample_core_hash 8 (sample_core_hash 8 0x243f6a88 l) r
+    let h1 = leftmost_leaf_tag l in
+    let h2 = rightmost_leaf_tag l in
+    let h3 = leftmost_leaf_tag r in
+    let h4 = rightmost_leaf_tag r in
+    (((((h1 * 65599) lxor h2) * 65599) lxor h3) * 65599) lxor h4
 
 (* Global monotonic positive tag generator (0 is reserved for Empty). *)
 let tag_mask = (1 lsl (Sys.int_size - 2)) - 1
@@ -479,63 +482,76 @@ module Shape(Key: Id_Datatype) = struct
     | H.FD_False -> PFalse
     | H.FD_Unknown -> PUnknown
 
-  let make_binary_predicate top_cache pt ~decide_fast ~decide_fst ~decide_snd ~decide_both =
+  type ('a, 'b) fast_core_mode =
+    | FC_Custom
+    | FC_Inclusion of ((Key.t, 'a) raw_tree -> (Key.t, 'b) raw_tree -> H.fast_decision)
+    | FC_Intersection of ((Key.t, 'a) raw_tree -> (Key.t, 'b) raw_tree -> H.fast_decision)
+
+  let make_binary_predicate
+      fast_mode top_cache pt ~decide_fast ~decide_fst ~decide_snd ~decide_both =
     let mode, empty_res, is_univ =
       match pt with
       | UniversalPredicate -> H.Pred_Universal, true, true
       | ExistentialPredicate -> H.Pred_Existential, false, false
     in
-    let is_std_inc = (Obj.repr decide_fast == Obj.repr decide_fast_inclusion) in
-    let is_std_inter = (Obj.repr decide_fast == Obj.repr decide_fast_intersection) in
     let decide_both_core _ lds ldt = decide_both lds.lk lds.lv ldt.lv in
-    let eval_top s t =
-      let decide_fast_core =
-        if is_std_inc then
-          (fun a b ->
-             if Obj.repr a == Obj.repr b then H.FD_True
-             else match a with H.Empty -> H.FD_True | _ -> H.FD_Unknown)
-        else if is_std_inter then
-          (fun a b ->
-             match a, b with
-             | H.Empty, _ | _, H.Empty -> H.FD_False
-             | _, _ -> if Obj.repr a == Obj.repr b then H.FD_True else H.FD_Unknown)
-        else
+    let rec eval_left_plain = function
+      | H.Empty -> empty_res
+      | H.Leaf (_, ld) -> decide_fst ld.lk ld.lv
+      | H.Branch (_, _, l, r) ->
+        if is_univ then eval_left_plain l && eval_left_plain r
+        else eval_left_plain l || eval_left_plain r
+    in
+    let eval_top =
+      match fast_mode with
+      | FC_Inclusion dfc ->
+        let eval_right_true _ = true in
+        fun s t ->
+          H.pt_binary_predicate mode dfc decide_both_core
+            eval_left_plain eval_right_true (core_of s) (core_of t)
+      | FC_Intersection dfc ->
+        let eval_false _ = false in
+        fun s t ->
+          H.pt_binary_predicate mode dfc decide_both_core
+            eval_false eval_false (core_of s) (core_of t)
+      | FC_Custom ->
+        fun s t ->
           let stack_s = ref [ s ] in
           let stack_t = ref [ t ] in
-          (fun a b ->
-             let sa = lookup_with_stack s stack_s a in
-             let tb = lookup_with_stack t stack_t b in
-             match decide_fast sa tb with
-             | PTrue -> H.FD_True
-             | PFalse -> H.FD_False
-             | PUnknown -> H.FD_Unknown)
-      in
-      let rec eval_left a =
-        match decide_fast_core a H.Empty with
-        | H.FD_True -> true
-        | H.FD_False -> false
-        | H.FD_Unknown ->
-          (match a with
-           | H.Empty -> empty_res
-           | H.Leaf (_, ld) -> decide_fst ld.lk ld.lv
-           | H.Branch (_, _, l, r) ->
-             if is_univ then eval_left l && eval_left r
-             else eval_left l || eval_left r)
-      in
-      let rec eval_right b =
-        match decide_fast_core H.Empty b with
-        | H.FD_True -> true
-        | H.FD_False -> false
-        | H.FD_Unknown ->
-          (match b with
-           | H.Empty -> empty_res
-           | H.Leaf (_, ld) -> decide_snd ld.lk ld.lv
-           | H.Branch (_, _, l, r) ->
-             if is_univ then eval_right l && eval_right r
-             else eval_right l || eval_right r)
-      in
-      H.pt_binary_predicate mode decide_fast_core decide_both_core
-        eval_left eval_right (core_of s) (core_of t)
+          let decide_fast_core a b =
+            let sa = lookup_with_stack s stack_s a in
+            let tb = lookup_with_stack t stack_t b in
+            match decide_fast sa tb with
+            | PTrue -> H.FD_True
+            | PFalse -> H.FD_False
+            | PUnknown -> H.FD_Unknown
+          in
+          let rec eval_left a =
+            match decide_fast_core a H.Empty with
+            | H.FD_True -> true
+            | H.FD_False -> false
+            | H.FD_Unknown ->
+              (match a with
+               | H.Empty -> empty_res
+               | H.Leaf (_, ld) -> decide_fst ld.lk ld.lv
+               | H.Branch (_, _, l, r) ->
+                 if is_univ then eval_left l && eval_left r
+                 else eval_left l || eval_left r)
+          in
+          let rec eval_right b =
+            match decide_fast_core H.Empty b with
+            | H.FD_True -> true
+            | H.FD_False -> false
+            | H.FD_Unknown ->
+              (match b with
+               | H.Empty -> empty_res
+               | H.Leaf (_, ld) -> decide_snd ld.lk ld.lv
+               | H.Branch (_, _, l, r) ->
+                 if is_univ then eval_right l && eval_right r
+                 else eval_right l || eval_right r)
+          in
+          H.pt_binary_predicate mode decide_fast_core decide_both_core
+            eval_left eval_right (core_of s) (core_of t)
     in
     fun s t ->
       match decide_fast s t with
@@ -547,7 +563,20 @@ module Shape(Key: Id_Datatype) = struct
     let top_cache =
       make_binary_cache ~kind:Predicate true "binary_predicate" ct
     in
-    make_binary_predicate top_cache pt
+    (* Hptmap_sig.Shape types binary_predicate heterogeneously ('a map -> 'b map)
+       while decide_fast_inclusion is homogeneous ('v map -> 'v map). Comparing
+       physical identities preserves the polymorphic signature without ~10-15%
+       Eva overhead from ancestor-stack reconstruction on the hot inclusion
+       path; if false, execution conservatively falls through to FC_Custom. *)
+    let fast_mode =
+      if Obj.repr decide_fast == Obj.repr decide_fast_inclusion then
+        FC_Inclusion
+          (fun a b ->
+             if Obj.repr a == Obj.repr b then H.FD_True
+             else match a with H.Empty -> H.FD_True | _ -> H.FD_Unknown)
+      else FC_Custom
+    in
+    make_binary_predicate fast_mode top_cache pt
       ~decide_fast ~decide_fst ~decide_snd ~decide_both
 
   let symmetric_binary_predicate ct pt ~decide_fast ~decide_one ~decide_both =
@@ -555,7 +584,15 @@ module Shape(Key: Id_Datatype) = struct
       make_binary_cache ~kind:SymmetricPredicate true
         "symmetric_binary_predicate" ct
     in
-    make_binary_predicate top_cache pt
+    (* Homogeneous 'v map -> 'v map: direct typed dispatch to verified fast-paths. *)
+    let fast_mode =
+      if decide_fast == decide_fast_inclusion then
+        FC_Inclusion (H.decide_fast_inclusion ( == ))
+      else if decide_fast == decide_fast_intersection then
+        FC_Intersection (H.decide_fast_intersection ( == ))
+      else FC_Custom
+    in
+    make_binary_predicate fast_mode top_cache pt
       ~decide_fast ~decide_fst:decide_one ~decide_snd:decide_one ~decide_both
 end
 
@@ -580,7 +617,20 @@ module Comp_unused = struct
   let compose _ _ = false
 end
 
-module Make_with_compositional_bool
+module type Comp_flag = sig
+  val has_compositional_bool : bool
+end
+
+module Comp_enabled : Comp_flag = struct
+  let has_compositional_bool = true
+end
+
+module Comp_disabled : Comp_flag = struct
+  let has_compositional_bool = false
+end
+
+module Make_internal
+    (Has_comp: Comp_flag)
     (Key: Id_Datatype)
     (V : Datatype.S)
     (Compositional_bool: Compositional_bool with type key := Key.t
@@ -600,14 +650,12 @@ struct
 
   let empty_comp = Compositional_bool.empty
 
-  let has_comp_bool =
-    not (Obj.repr Compositional_bool.compose == Obj.repr Comp_unused.compose
-         && empty_comp = false)
+  let has_compositional_bool = Has_comp.has_compositional_bool
 
   let empty = if empty_comp then empty_tree_true else empty_tree_false
 
   let mk_leaf_val k v =
-    let b = if has_comp_bool then Compositional_bool.leaf k v else false in
+    let b = if has_compositional_bool then Compositional_bool.leaf k v else false in
     let lt = Tag_comp.encode (alloc_tag ()) b empty_comp in
     { lk = k; lv = v; lt }
 
@@ -713,7 +761,7 @@ struct
             | H.Branch (p, b, l, r) ->
               let tl = lookup_init l and tr = lookup_init r in
               let comp =
-                if has_comp_bool then
+                if has_compositional_bool then
                   Compositional_bool.compose
                     (Tag_comp.get_comp (tag_of tl))
                     (Tag_comp.get_comp (tag_of tr))
@@ -731,7 +779,7 @@ struct
       | H.Branch (p, b, l, r) ->
         let tl = lookup_init l and tr = lookup_init r in
         let comp =
-          if has_comp_bool then
+          if has_compositional_bool then
             Compositional_bool.compose
               (Tag_comp.get_comp (tag_of tl))
               (Tag_comp.get_comp (tag_of tr))
@@ -823,7 +871,7 @@ struct
   let self = PatriciaHashconsTbl.self
 
   (* Two-slot LRU cache for the most recently interned (raw_t, t) pairs:
-     - Hits on the root returned by every H.pt_*_hc call (0 RawToTree lookups).
+     - Hits on the root returned by every H.pt_*_hc call (0 CoreLookupTbl lookups).
      - Hits on the just-interned child(ren) during bottom-up branch creation. *)
   let last_c1 : raw_t ref = ref H.Empty
   let last_t1 : t ref = ref empty
@@ -848,7 +896,7 @@ struct
 
   let intern_branch_node (node : raw_t) (p : Core_z.t) (b : Core_z.t) (tl : t) (tr : t) : t =
     let comp =
-      if has_comp_bool then
+      if has_compositional_bool then
         Compositional_bool.compose
           (Tag_comp.get_comp (tag_of tl))
           (Tag_comp.get_comp (tag_of tr))
@@ -1301,9 +1349,18 @@ struct
   let equal_subtree = equal
 end
 
+module Make_with_compositional_bool
+    (Key: Id_Datatype)
+    (V : Datatype.S)
+    (Compositional_bool: Compositional_bool with type key := Key.t
+                                             and type v := V.t)
+    (Info: Info with type key := Key.t
+                 and type v := V.t)
+  = Make_internal (Comp_enabled) (Key) (V) (Compositional_bool) (Info)
+
 module Make
     (Key: Id_Datatype)
     (V : Datatype.S)
     (Info: Info with type key := Key.t
                  and type v := V.t)
-  = Make_with_compositional_bool (Key) (V) (Comp_unused) (Info)
+  = Make_internal (Comp_disabled) (Key) (V) (Comp_unused) (Info)

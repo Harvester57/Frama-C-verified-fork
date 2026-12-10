@@ -18,10 +18,11 @@ open Bottom.Operators
 let pt_destr = function
   | C.Empty -> `Empty | C.Leaf (k, v) -> `Leaf (k, v) | C.Branch (p, b, l, r) -> `Branch (p, b, l, r)
 let pt_leaf k v = C.Leaf (k, v)
+let pt_branch p b l r = C.Branch (p, b, l, r)
 
 module Ps_hc = B.Make_ptree_hc (struct
   type node = C.pset type value = unit
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf
+  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
   let intern_val () = () let hash_val () = 1 let val_phys_eq () () = true let initial_size = 1024
 end)
 
@@ -39,13 +40,14 @@ end)
 
 module Map_hc = B.Make_ptree_hc (struct
   type node = C.cm_entry C.ptree type value = C.cm_entry
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf
+  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
   let intern_val = Entry_hc.intern let hash_val = entry_hash let val_phys_eq a b = a == b
   let initial_size = 2048
 end)
 
 module Pset_cache = B.Make_pset_cache (struct
   type pset = C.pset
+  let name = "Verified_multidim.Pset_cache"
   let empty = C.api_glue_ps_empty
   let add = C.api_glue_ps_add_hc Ps_hc.intern
   let base_id = B.bijective_bid
@@ -59,18 +61,29 @@ let hc : C.cm_hc =
 let opt_ps_eq a b = match a, b with None, None -> true | Some x, Some y -> x == y | _ -> false
 let opt_ps_tag = function None -> -1 | Some s -> Ps_hc.tag_of s
 
-(* Comp / Field interning and C types -> C.mtyp *)
-let fid_tbl : int Cil_datatype.Fieldinfo.Hashtbl.t = Cil_datatype.Fieldinfo.Hashtbl.create 127
-let fid_counter = ref 0
-let fid (fi : Cil_types.fieldinfo) : Z.t =
-  match Cil_datatype.Fieldinfo.Hashtbl.find_opt fid_tbl fi with
-  | Some i -> Z.of_int i
-  | None -> incr fid_counter; Cil_datatype.Fieldinfo.Hashtbl.replace fid_tbl fi !fid_counter; Z.of_int !fid_counter
+(* Project-scoped Comp / Field interning and C types -> C.mtyp *)
+module Fid_intern = B.Make_project_interner (Cil_datatype.Fieldinfo.Hashtbl) (struct
+  let name = "Verified_multidim.Fid" let size = 127
+end)
+let fid (fi : Cil_types.fieldinfo) : Z.t = Fid_intern.intern_z fi
 
-let comp_env_tbl : (int, C.comp_info) Hashtbl.t = Hashtbl.create 64
-let comp_keys_tbl : (int, C.field_id list) Hashtbl.t = Hashtbl.create 64
-let comp_env_cache : C.comp_env option ref = ref None
-let bid_mtyp_tbl : (int, C.mtyp) Hashtbl.t = Hashtbl.create 257
+module Comp_env_tbl = B.Make_project_int_tbl (struct
+  type t = C.comp_info let name = "Verified_multidim.Comp_env"
+  let repr = { C.cmp_id = Z.zero; cmp_struct = true; cmp_fields = [] } let size = 64
+end)
+module Comp_keys_tbl = B.Make_project_int_tbl (struct
+  type t = C.field_id list let name = "Verified_multidim.Comp_keys" let repr = [] let size = 64
+end)
+module Comp_env_data = B.Make_serializable_data (struct
+  type t = C.comp_env let name = "Verified_multidim.comp_env" let repr = []
+end)
+module Comp_env_cache = State_builder.Option_ref (Comp_env_data) (struct
+  let name = "Verified_multidim.Comp_env_cache" let dependencies = [ Ast.self ]
+end)
+module Bid_mtyp_tbl = B.Make_project_int_tbl (struct
+  type t = C.mtyp let name = "Verified_multidim.Bid_mtyp" let repr = C.TVoid let size = 257
+end)
+let () = Ast.add_monotonic_state Comp_env_cache.self
 
 let rec mtyp_of_typ (ty : Cil_types.typ) : C.mtyp =
   match Ast_types.C.unroll_node ty with
@@ -93,8 +106,8 @@ let rec mtyp_of_typ (ty : Cil_types.typ) : C.mtyp =
 
 and register_comp (ci : Cil_types.compinfo) : unit =
   let ckey = ci.Cil_types.ckey in
-  if not (Hashtbl.mem comp_env_tbl ckey) then begin
-    Hashtbl.replace comp_env_tbl ckey { C.cmp_id = Z.of_int ckey; cmp_struct = ci.Cil_types.cstruct; cmp_fields = [] };
+  if not (Comp_env_tbl.mem ckey) then begin
+    Comp_env_tbl.replace ckey { C.cmp_id = Z.of_int ckey; cmp_struct = ci.Cil_types.cstruct; cmp_fields = [] };
     let key_ids = ref [] in
     let cfields = List.map (fun fi ->
       let f_id = fid fi in
@@ -103,29 +116,27 @@ and register_comp (ci : Cil_types.compinfo) : unit =
       { C.fd_id = f_id; fd_typ = mtyp_of_typ fi.Cil_types.ftype; fd_off = f_off;
         fd_width = f_width; fd_volatile = Ast_types.C.is_volatile fi.Cil_types.ftype })
       (Option.value ~default:[] ci.Cil_types.cfields) in
-    Hashtbl.replace comp_env_tbl ckey { C.cmp_id = Z.of_int ckey; cmp_struct = ci.Cil_types.cstruct; cmp_fields = cfields };
-    Hashtbl.replace comp_keys_tbl ckey (List.rev !key_ids);
-    comp_env_cache := None
+    Comp_env_tbl.replace ckey { C.cmp_id = Z.of_int ckey; cmp_struct = ci.Cil_types.cstruct; cmp_fields = cfields };
+    Comp_keys_tbl.replace ckey (List.rev !key_ids);
+    Comp_env_cache.clear ()
   end
 
 let current_comp_env () =
-  match !comp_env_cache with Some e -> e | None ->
-    let e = Hashtbl.fold (fun _ ci acc -> ci :: acc) comp_env_tbl [] in
-    comp_env_cache := Some e; e
+  Comp_env_cache.memo (fun () -> Comp_env_tbl.fold (fun _ ci acc -> ci :: acc) [])
 
 let current_cfg () =
-  let keys cid = if Z.fits_int cid then Option.value ~default:[] (Hashtbl.find_opt comp_keys_tbl (Z.to_int cid)) else [] in
+  let keys cid = if Z.fits_int cid then Option.value ~default:[] (Comp_keys_tbl.find_opt (Z.to_int cid)) else [] in
   C.api_mk_cfg (Parameters.MultidimDisjunctiveInvariants.get ()) (max 1 (Parameters.MultidimSegmentLimit.get ())) keys
 
 let base_typ_fn (z : C.base_id0) : C.mtyp option =
   if not (Z.fits_int z) then None
   else
     let i = Z.to_int z in
-    match Hashtbl.find_opt bid_mtyp_tbl i with
+    match Bid_mtyp_tbl.find_opt i with
     | Some _ as r -> r
     | None ->
       match B.varinfo_of_bijective_bid z with
-      | Some vi -> let mt = mtyp_of_typ vi.Cil_types.vtype in Hashtbl.replace bid_mtyp_tbl i mt; Some mt
+      | Some vi -> let mt = mtyp_of_typ vi.Cil_types.vtype in Bid_mtyp_tbl.replace i mt; Some mt
       | None -> None
 
 let is_weak_base z = match B.base_of_bijective_bid z with Some b -> Base.is_weak b | None -> true
@@ -276,11 +287,16 @@ let mk_bioracle s1 s2 =
   let o1 = mk_mem_oracle s1 and o2 = mk_mem_oracle s2 in
   function C.SLeft -> o1 | C.SRight -> o2
 
+let rehash_entry ((m, r) : C.cm_entry) : C.cm_entry = Entry_hc.intern (Mem_hc.intern m, Ps_hc.intern_rec r)
+let rehash_state (s : C.cm_state) : C.cm_state =
+  { C.cm_map = Map_hc.intern_rec ~rehash_val:rehash_entry s.C.cm_map;
+    cm_tracked = Option.map (fun ps -> Ps_hc.intern_rec ps) s.C.cm_tracked }
+
 module Lattice = struct
   include Datatype.Make_with_collections (struct
     type t = C.cm_state
     let name = "Verified_multidim.state"
-    let rehash = Datatype.identity let structural_descr = Structural_descr.t_abstract
+    let rehash = rehash_state let structural_descr = Structural_descr.t_abstract
     let reprs = [ C.api_glue_cm_top ]
     let compare = compare_state let equal = equal_state let hash = hash_state
     let copy = Datatype.identity let pretty = pretty_state let mem_project = Datatype.never_any_project

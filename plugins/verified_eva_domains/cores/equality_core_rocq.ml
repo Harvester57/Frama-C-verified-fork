@@ -404,15 +404,6 @@ let pt_inter_hc intern fast_eq val_fast_eq decide t1 t2 =
     (fun _ -> Empty) (fun _ -> Empty) (fun k v1 v2 ->
     if val_fast_eq v1 v2 then Some v1 else decide k v1 v2) t1 t2
 
-(** val pt_diff_hc :
-    ('a1 ptree -> 'a1 ptree) -> ('a1 ptree -> 'a1 ptree -> bool) -> 'a1 ptree
-    -> 'a1 ptree -> 'a1 ptree **)
-
-let pt_diff_hc intern fast_eq t1 t2 =
-  pt_generic_merge_hc intern (fun a b ->
-    if fast_eq a b then Some Empty else None) (fun t -> t) (fun _ -> Empty)
-    (fun _ _ _ -> None) t1 t2
-
 type pred_mode =
 | Pred_Universal
 | Pred_Existential
@@ -2228,18 +2219,22 @@ let eqs_equal_fast fast_eq val_fast_eq s1 s2 =
 let eqs_equal s1 s2 =
   eqs_equal_fast (fun _ _ -> false) (fun _ _ -> false) s1 s2
 
+(** val eqs_remove_found_tracked_hc :
+    eq_hc_hooks -> sym_expr -> eq_class -> eq_set -> eq_set * sym_expr list **)
+
+let eqs_remove_found_tracked_hc h e c s =
+  match eq_remove e c with
+  | Trivial -> ((eqs_del_list_hc h.hc_intern_eqs c s), c)
+  | NonTrivial c' ->
+    ((eqs_put_class_hc h.hc_intern_eqs c' c' (eqs_del_hc h.hc_intern_eqs e s)),
+      (e :: []))
+
 (** val eqs_remove_expr_tracked_hc :
     eq_hc_hooks -> sym_expr -> eq_set -> eq_set * sym_expr list **)
 
 let eqs_remove_expr_tracked_hc h e s =
   match eqs_find e s with
-  | Some c ->
-    (match eq_remove e c with
-     | Trivial -> ((eqs_del_list_hc h.hc_intern_eqs c s), c)
-     | NonTrivial c' ->
-       ((eqs_put_class_hc h.hc_intern_eqs c' c'
-          (eqs_del_hc h.hc_intern_eqs e s)),
-         (e :: [])))
+  | Some c -> eqs_remove_found_tracked_hc h e c s
   | None -> (s, [])
 
 (** val eqs_remove_expr_hc : eq_hc_hooks -> sym_expr -> eq_set -> eq_set **)
@@ -2289,50 +2284,6 @@ let eqs_choose_set s =
      | [] -> None
      | p0 :: _ -> let (_, c) = p0 in Some c)
   | None -> None
-
-(** val dep_bucket_join_raw : dep_bucket -> dep_bucket -> dep_bucket **)
-
-let rec dep_bucket_join_raw b1 b2 =
-  match b1 with
-  | [] -> []
-  | p :: r1 ->
-    let (e1, z1) = p in
-    let rec aux m2 = match m2 with
-    | [] -> []
-    | p0 :: r2 ->
-      let (e2, z2) = p0 in
-      ((fun fEq fLt fGt c -> if c = 0 then fEq () else if c < 0 then fLt () else fGt ())
-         (fun _ ->
-         let z0 = if zone_eqb z1 z2 then z1 else z_join z1 z2 in
-         (e1, z0) :: (dep_bucket_join_raw r1 r2))
-         (fun _ -> dep_bucket_join_raw r1 m2)
-         (fun _ -> aux r2)
-         (sym_expr_cmp e1 e2))
-    in aux b2
-
-(** val dep_bucket_join : dep_bucket -> dep_bucket -> dep_bucket option **)
-
-let dep_bucket_join b1 b2 =
-  match dep_bucket_join_raw b1 b2 with
-  | [] -> None
-  | p :: l -> Some (p :: l)
-
-(** val dep_bucket_join_idem :
-    dep_bucket -> dep_bucket -> dep_bucket option **)
-
-let dep_bucket_join_idem b1 b2 =
-  if dep_bucket_eqb b1 b2 then Some b1 else dep_bucket_join b1 b2
-
-(** val dep_join_hc : eq_hc_hooks -> dep_map -> dep_map -> dep_map **)
-
-let dep_join_hc h dm1 dm2 =
-  pt_inter_hc h.hc_intern_dep h.hc_fast_eq_dep h.hc_val_eq_dep (fun _ ->
-    dep_bucket_join_idem) dm1 dm2
-
-(** val dep_join : dep_map -> dep_map -> dep_map **)
-
-let dep_join dm1 dm2 =
-  dep_join_hc eq_hc_default dm1 dm2
 
 (** val rev_empty : eq_rev_index **)
 
@@ -2397,6 +2348,156 @@ let rev_build_hc h eqs dm =
     fold_left (fun a ec -> rev_add_expr_hc h dm (fst ec) a) b acc) eqs
     rev_empty
 
+(** val rev_build : eq_set -> dep_map -> eq_rev_index **)
+
+let rev_build eqs dm =
+  rev_build_hc eq_hc_default eqs dm
+
+(** val kill_cands_hc :
+    eq_hc_hooks -> dep_map -> zone -> sym_expr list -> (eq_set * eq_rev_index)
+    -> eq_set * eq_rev_index **)
+
+let rec kill_cands_hc h dm z0 cands st =
+  match cands with
+  | [] -> st
+  | e :: rest ->
+    let (eqs, rev) = st in
+    if eqs_is_empty eqs
+    then (eqs_empty, rev_empty)
+    else (match eqs_find e eqs with
+          | Some c ->
+            if z_intersects (expr_deps dm e) z0
+            then let (eqs1, dropped) = eqs_remove_found_tracked_hc h e c eqs
+                 in
+                 if eqs_is_empty eqs1
+                 then (eqs_empty, rev_empty)
+                 else let rev1 =
+                        fold_left (fun r x -> rev_remove_expr_hc h dm x r)
+                          dropped rev
+                      in
+                      kill_cands_hc h dm z0 rest (eqs1, rev1)
+            else kill_cands_hc h dm z0 rest st
+          | None -> kill_cands_hc h dm z0 rest st)
+
+(** val kill_bases_hc :
+    eq_hc_hooks -> dep_map -> zone -> rev_map -> base_id0 list ->
+    (eq_set * eq_rev_index) -> eq_set * eq_rev_index **)
+
+let rec kill_bases_hc h dm z0 by_base0 bs st =
+  match bs with
+  | [] -> st
+  | b :: rest ->
+    let (eqs, _) = st in
+    if eqs_is_empty eqs
+    then (eqs_empty, rev_empty)
+    else (match pt_find b by_base0 with
+          | Some cands ->
+            kill_bases_hc h dm z0 by_base0 rest
+              (kill_cands_hc h dm z0 cands st)
+          | None -> kill_bases_hc h dm z0 by_base0 rest st)
+
+(** val kill_zmap_hc :
+    eq_hc_hooks -> dep_map -> zone -> rev_map -> (base_id0 * int_intervals)
+    list -> (eq_set * eq_rev_index) -> eq_set * eq_rev_index **)
+
+let rec kill_zmap_hc h dm z0 by_base0 m st =
+  match m with
+  | [] -> st
+  | p :: rest ->
+    let (b, _) = p in
+    let (eqs, _) = st in
+    if eqs_is_empty eqs
+    then (eqs_empty, rev_empty)
+    else (match pt_find b by_base0 with
+          | Some cands ->
+            kill_zmap_hc h dm z0 by_base0 rest
+              (kill_cands_hc h dm z0 cands st)
+          | None -> kill_zmap_hc h dm z0 by_base0 rest st)
+
+(** val eqs_kill_zone_indexed_hc :
+    eq_hc_hooks -> dep_map -> zone -> eq_set -> eq_rev_index ->
+    eq_set * eq_rev_index **)
+
+let eqs_kill_zone_indexed_hc h dm z0 s rev =
+  if eqs_is_empty s
+  then (eqs_empty, rev_empty)
+  else (match z0 with
+        | ZTop (bs0, _) ->
+          (match bs0 with
+           | BSTop ->
+             let eqs' = eqs_kill_zone_hc h dm z0 s in
+             let rev' =
+               if eqs_is_empty eqs' then rev_empty else rev_build_hc h eqs' dm
+             in
+             (eqs', rev')
+           | BSFin bs ->
+             let st0 =
+               match rev.eri_top with
+               | [] -> (s, rev)
+               | s0 :: l -> kill_cands_hc h dm z0 (s0 :: l) (s, rev)
+             in
+             kill_bases_hc h dm z0 rev.eri_by_base bs st0)
+        | ZMap m ->
+          (match m with
+           | [] -> (s, rev)
+           | _ :: _ ->
+             let st0 =
+               match rev.eri_top with
+               | [] -> (s, rev)
+               | s0 :: l -> kill_cands_hc h dm z0 (s0 :: l) (s, rev)
+             in
+             kill_zmap_hc h dm z0 rev.eri_by_base m st0))
+
+(** val eqs_kill_zone_indexed :
+    dep_map -> zone -> eq_set -> eq_rev_index -> eq_set * eq_rev_index **)
+
+let eqs_kill_zone_indexed dm z0 s rev =
+  eqs_kill_zone_indexed_hc eq_hc_default dm z0 s rev
+
+(** val dep_bucket_join_raw : dep_bucket -> dep_bucket -> dep_bucket **)
+
+let rec dep_bucket_join_raw b1 b2 =
+  match b1 with
+  | [] -> []
+  | p :: r1 ->
+    let (e1, z1) = p in
+    let rec aux m2 = match m2 with
+    | [] -> []
+    | p0 :: r2 ->
+      let (e2, z2) = p0 in
+      ((fun fEq fLt fGt c -> if c = 0 then fEq () else if c < 0 then fLt () else fGt ())
+         (fun _ ->
+         let z0 = if zone_eqb z1 z2 then z1 else z_join z1 z2 in
+         (e1, z0) :: (dep_bucket_join_raw r1 r2))
+         (fun _ -> dep_bucket_join_raw r1 m2)
+         (fun _ -> aux r2)
+         (sym_expr_cmp e1 e2))
+    in aux b2
+
+(** val dep_bucket_join : dep_bucket -> dep_bucket -> dep_bucket option **)
+
+let dep_bucket_join b1 b2 =
+  match dep_bucket_join_raw b1 b2 with
+  | [] -> None
+  | p :: l -> Some (p :: l)
+
+(** val dep_bucket_join_idem :
+    dep_bucket -> dep_bucket -> dep_bucket option **)
+
+let dep_bucket_join_idem b1 b2 =
+  if dep_bucket_eqb b1 b2 then Some b1 else dep_bucket_join b1 b2
+
+(** val dep_join_hc : eq_hc_hooks -> dep_map -> dep_map -> dep_map **)
+
+let dep_join_hc h dm1 dm2 =
+  pt_inter_hc h.hc_intern_dep h.hc_fast_eq_dep h.hc_val_eq_dep (fun _ ->
+    dep_bucket_join_idem) dm1 dm2
+
+(** val dep_join : dep_map -> dep_map -> dep_map **)
+
+let dep_join dm1 dm2 =
+  dep_join_hc eq_hc_default dm1 dm2
+
 (** val rev_bucket_union_idem :
     sym_expr list -> sym_expr list -> sym_expr list **)
 
@@ -2417,34 +2518,29 @@ let rev_join_hc h eqs' r1 r2 =
   if eqs_is_empty eqs'
   then rev_empty
   else let top' =
-         eq_union (filter (fun e -> eqs_contains e eqs') r1.eri_top)
-           (filter (fun e -> eqs_contains e eqs') r2.eri_top)
+         match r1.eri_top with
+         | [] ->
+           (match r2.eri_top with
+            | [] -> []
+            | s :: l ->
+              eq_union (filter (fun e -> eqs_contains e eqs') [])
+                (filter (fun e -> eqs_contains e eqs') (s :: l)))
+         | s :: l ->
+           eq_union (filter (fun e -> eqs_contains e eqs') (s :: l))
+             (filter (fun e -> eqs_contains e eqs') r2.eri_top)
        in
-       let shared =
-         pt_inter_hc h.hc_intern_rev h.hc_fast_eq_rev h.hc_val_eq_rev
+       let by_base' =
+         pt_generic_merge_hc h.hc_intern_rev (fun a b ->
+           if h.hc_fast_eq_rev a b then Some a else None)
+           (pt_filter_map_hc h.hc_intern_rev (fun _ l ->
+             rev_filter_live eqs' l))
+           (pt_filter_map_hc h.hc_intern_rev (fun _ l ->
+             rev_filter_live eqs' l))
            (fun _ l1 l2 ->
-           if eq_equal l1 l2
+           if (||) (h.hc_val_eq_rev l1 l2) (eq_equal l1 l2)
            then Some l1
            else rev_filter_live eqs' (eq_union l1 l2)) r1.eri_by_base
            r2.eri_by_base
-       in
-       let only_l =
-         pt_filter_map_hc h.hc_intern_rev (fun _ l -> rev_filter_live eqs' l)
-           (pt_diff_hc h.hc_intern_rev h.hc_fast_eq_rev r1.eri_by_base
-             r2.eri_by_base)
-       in
-       let only_r =
-         pt_filter_map_hc h.hc_intern_rev (fun _ l -> rev_filter_live eqs' l)
-           (pt_diff_hc h.hc_intern_rev h.hc_fast_eq_rev r2.eri_by_base
-             r1.eri_by_base)
-       in
-       let diff_u =
-         pt_join_hc h.hc_intern_rev h.hc_fast_eq_rev h.hc_val_eq_rev (fun _ ->
-           rev_bucket_union_idem) only_l only_r
-       in
-       let by_base' =
-         pt_join_hc h.hc_intern_rev h.hc_fast_eq_rev h.hc_val_eq_rev (fun _ ->
-           rev_bucket_union_idem) shared diff_u
        in
        { eri_by_base = by_base'; eri_top = top' }
 
@@ -2483,36 +2579,6 @@ let eqd_top =
   { eds_eqs = eqs_empty; eds_deps = dep_empty; eds_modified = z_top; eds_rev =
     rev_empty }
 
-(** val kill_cands_hc :
-    eq_hc_hooks -> dep_map -> zone -> sym_expr list -> (eq_set * eq_rev_index)
-    -> eq_set * eq_rev_index **)
-
-let rec kill_cands_hc h dm z0 cands st =
-  match cands with
-  | [] -> st
-  | e :: rest ->
-    let (eqs, rev) = st in
-    if z_intersects (expr_deps dm e) z0
-    then let (eqs1, dropped) = eqs_remove_expr_tracked_hc h e eqs in
-         let rev1 =
-           fold_left (fun r x -> rev_remove_expr_hc h dm x r) dropped rev
-         in
-         kill_cands_hc h dm z0 rest (eqs1, rev1)
-    else kill_cands_hc h dm z0 rest st
-
-(** val kill_bases_hc :
-    eq_hc_hooks -> dep_map -> zone -> rev_map -> base_id0 list ->
-    (eq_set * eq_rev_index) -> eq_set * eq_rev_index **)
-
-let rec kill_bases_hc h dm z0 by_base0 bs st =
-  match bs with
-  | [] -> st
-  | b :: rest ->
-    (match pt_find b by_base0 with
-     | Some cands ->
-       kill_bases_hc h dm z0 by_base0 rest (kill_cands_hc h dm z0 cands st)
-     | None -> kill_bases_hc h dm z0 by_base0 rest st)
-
 (** val eqd_kill_zone_hc :
     eq_hc_hooks -> kill_type -> zone -> eq_domain_state -> eq_domain_state **)
 
@@ -2525,42 +2591,11 @@ let eqd_kill_zone_hc h kt z0 s =
       else h.hc_intern_zone (z_join s.eds_modified z0)
     | KDeleted -> s.eds_modified
   in
-  if eqs_is_empty s.eds_eqs
-  then { eds_eqs = eqs_empty; eds_deps = s.eds_deps; eds_modified = mod';
-         eds_rev = rev_empty }
-  else (match z0 with
-        | ZTop (bs0, _) ->
-          (match bs0 with
-           | BSTop ->
-             let eqs' = eqs_kill_zone_hc h s.eds_deps z0 s.eds_eqs in
-             let rev' =
-               if eqs_is_empty eqs'
-               then rev_empty
-               else rev_build_hc h eqs' s.eds_deps
-             in
-             { eds_eqs = eqs'; eds_deps = s.eds_deps; eds_modified = mod';
-             eds_rev = rev' }
-           | BSFin bs ->
-             let st0 =
-               kill_cands_hc h s.eds_deps z0 s.eds_rev.eri_top (s.eds_eqs,
-                 s.eds_rev)
-             in
-             let (eqs', rev') =
-               kill_bases_hc h s.eds_deps z0 s.eds_rev.eri_by_base bs st0
-             in
-             { eds_eqs = eqs'; eds_deps = s.eds_deps; eds_modified = mod';
-             eds_rev = rev' })
-        | ZMap m ->
-          let st0 =
-            kill_cands_hc h s.eds_deps z0 s.eds_rev.eri_top (s.eds_eqs,
-              s.eds_rev)
-          in
-          let (eqs', rev') =
-            kill_bases_hc h s.eds_deps z0 s.eds_rev.eri_by_base (map fst m)
-              st0
-          in
-          { eds_eqs = eqs'; eds_deps = s.eds_deps; eds_modified = mod';
-          eds_rev = rev' })
+  let (eqs', rev') =
+    eqs_kill_zone_indexed_hc h s.eds_deps z0 s.eds_eqs s.eds_rev
+  in
+  { eds_eqs = eqs'; eds_deps = s.eds_deps; eds_modified = mod'; eds_rev =
+  rev' }
 
 (** val eqd_kill_zone :
     kill_type -> zone -> eq_domain_state -> eq_domain_state **)
@@ -2657,20 +2692,27 @@ let eqd_narrow s1 s2 =
 
 let eqd_concat_hc h pre post =
   let pre_k = eqd_kill_zone_hc h KDeleted post.eds_modified pre in
-  let eqs' = eqs_union_hc h pre_k.eds_eqs post.eds_eqs in
   let mod' =
     if h.hc_fast_eq_zone pre.eds_modified post.eds_modified
     then pre.eds_modified
     else h.hc_intern_zone (z_join pre.eds_modified post.eds_modified)
   in
-  if eqs_is_empty eqs'
-  then { eds_eqs = eqs_empty; eds_deps = dep_empty; eds_modified = mod';
-         eds_rev = rev_empty }
-  else let dm' = dep_join_hc h pre.eds_deps post.eds_deps in
+  if eqs_is_empty pre_k.eds_eqs
+  then if eqs_is_empty post.eds_eqs
+       then { eds_eqs = eqs_empty; eds_deps = dep_empty; eds_modified = mod';
+              eds_rev = rev_empty }
+       else { eds_eqs = post.eds_eqs; eds_deps = post.eds_deps; eds_modified =
+              mod'; eds_rev = post.eds_rev }
+  else let eqs' = eqs_union_hc h pre_k.eds_eqs post.eds_eqs in
+       let dm' = post.eds_deps in
        let rev' =
-         if h.hc_fast_eq_dep pre.eds_deps post.eds_deps
-         then rev_union_hc h pre_k.eds_rev post.eds_rev
-         else rev_build_hc h eqs' dm'
+         if h.hc_fast_eq_eqs pre_k.eds_eqs post.eds_eqs
+         then post.eds_rev
+         else if h.hc_fast_eq_dep pre.eds_deps post.eds_deps
+              then rev_union_hc h pre_k.eds_rev post.eds_rev
+              else rev_add_from_eqs_hc h dm'
+                     (eqs_diff_for_union_hc h pre_k.eds_eqs post.eds_eqs)
+                     post.eds_rev
        in
        { eds_eqs = eqs'; eds_deps = dm'; eds_modified = mod'; eds_rev = rev' }
 
@@ -2689,16 +2731,25 @@ let eqd_add_dep_hc h lv z0 s =
      if (||) (h.hc_fast_eq_zone z_old z') (zone_eqb z_old z')
      then s
      else let dm' = dep_add_hc h.hc_intern_dep lv z' s.eds_deps in
-          if z_is_included z' z_old
-          then { eds_eqs = s.eds_eqs; eds_deps = dm'; eds_modified =
-                 s.eds_modified; eds_rev = s.eds_rev }
-          else let rev' =
-                 if eqs_is_empty s.eds_eqs
+          let rev' =
+            if z_is_included z' z_old
+            then s.eds_rev
+            else if eqs_is_empty s.eds_eqs
                  then rev_empty
-                 else rev_build_hc h s.eds_eqs dm'
-               in
-               { eds_eqs = s.eds_eqs; eds_deps = dm'; eds_modified =
-               s.eds_modified; eds_rev = rev' }
+                 else (match z_get_bases z_old with
+                       | BSTop -> s.eds_rev
+                       | BSFin bs ->
+                         (match bs with
+                          | [] -> rev_build_hc h s.eds_eqs dm'
+                          | b0 :: _ ->
+                            (match pt_find b0 s.eds_rev.eri_by_base with
+                             | Some cands ->
+                               fold_left (fun r e ->
+                                 rev_add_expr_hc h dm' e r) cands s.eds_rev
+                             | None -> s.eds_rev)))
+          in
+          { eds_eqs = s.eds_eqs; eds_deps = dm'; eds_modified =
+          s.eds_modified; eds_rev = rev' }
    | None ->
      let dm' = dep_add_hc h.hc_intern_dep lv z' s.eds_deps in
      { eds_eqs = s.eds_eqs; eds_deps = dm'; eds_modified = s.eds_modified;
@@ -2714,15 +2765,31 @@ let eqd_add_dep lv z0 s =
     eq_hc_hooks -> sym_expr -> sym_expr -> eq_domain_state -> eq_domain_state **)
 
 let eqd_unite_state_hc h e1 e2 s =
-  if sym_expr_eqb e1 e2
-  then s
-  else let eqs' = eqs_unite_hc h e1 e2 s.eds_eqs in
-       let rev' =
-         rev_add_expr_hc h s.eds_deps e1
-           (rev_add_expr_hc h s.eds_deps e2 s.eds_rev)
+  match eq_pair e1 e2 with
+  | Trivial -> s
+  | NonTrivial c ->
+    (match eqs_find e1 s.eds_eqs with
+     | Some c1 ->
+       if eq_mem e2 c1
+       then s
+       else let eqs' = eqs_add_class_hc h c s.eds_eqs in
+            let rev' =
+              match eqs_find e2 s.eds_eqs with
+              | Some _ -> s.eds_rev
+              | None -> rev_add_expr_hc h s.eds_deps e2 s.eds_rev
+            in
+            { eds_eqs = eqs'; eds_deps = s.eds_deps; eds_modified =
+            s.eds_modified; eds_rev = rev' }
+     | None ->
+       let eqs' = eqs_add_class_hc h c s.eds_eqs in
+       let rev1 =
+         match eqs_find e2 s.eds_eqs with
+         | Some _ -> s.eds_rev
+         | None -> rev_add_expr_hc h s.eds_deps e2 s.eds_rev
        in
+       let rev' = rev_add_expr_hc h s.eds_deps e1 rev1 in
        { eds_eqs = eqs'; eds_deps = s.eds_deps; eds_modified = s.eds_modified;
-       eds_rev = rev' }
+       eds_rev = rev' })
 
 (** val lval_indirect_deps : dep_map -> sym_expr -> zone **)
 
@@ -3619,6 +3686,35 @@ let api_eqs_kill_zone =
 
 let api_eqs_kill_zone_hc =
   eqs_kill_zone_hc
+
+(** val api_rev_empty : eq_rev_index **)
+
+let api_rev_empty =
+  rev_empty
+
+(** val api_rev_build : eq_set -> dep_map -> eq_rev_index **)
+
+let api_rev_build =
+  rev_build
+
+(** val api_rev_build_hc :
+    eq_hc_hooks -> eq_set -> dep_map -> eq_rev_index **)
+
+let api_rev_build_hc =
+  rev_build_hc
+
+(** val api_eqs_kill_zone_indexed :
+    dep_map -> zone -> eq_set -> eq_rev_index -> eq_set * eq_rev_index **)
+
+let api_eqs_kill_zone_indexed =
+  eqs_kill_zone_indexed
+
+(** val api_eqs_kill_zone_indexed_hc :
+    eq_hc_hooks -> dep_map -> zone -> eq_set -> eq_rev_index ->
+    eq_set * eq_rev_index **)
+
+let api_eqs_kill_zone_indexed_hc =
+  eqs_kill_zone_indexed_hc
 
 (** val api_eqs_cardinal : eq_set -> int **)
 

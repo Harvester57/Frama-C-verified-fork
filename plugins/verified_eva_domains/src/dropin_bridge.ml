@@ -17,28 +17,48 @@ open Frama_c_kernel
 open Eva
 
 (* ------------------------------------------------------------------------ *)
-(* Shared bijective base interning (Base.null -> 0, all other bases >= 1)   *)
+(* Shared project-scoped bijective base interning (Base.null -> 0, else >=1)*)
 (* ------------------------------------------------------------------------ *)
 
 let null_bid : Z.t = Z.zero
-let bij_tbl : int Base.Hashtbl.t = Base.Hashtbl.create 257
-let bij_rev : (int, Base.t) Hashtbl.t = Hashtbl.create 257
-let bij_counter = ref 0
+
+module Bij_tbl = State_builder.Hashtbl (Base.Hashtbl) (Datatype.Int) (struct
+  let name = "Dropin_bridge.Bij_tbl"
+  let dependencies = [ Ast.self ]
+  let size = 257
+end)
+
+module Bij_rev = State_builder.Int_hashtbl (Dropin_glue.Base_entry) (struct
+  let name = "Dropin_bridge.Bij_rev"
+  let dependencies = [ Ast.self ]
+  let size = 257
+end)
+
+module Bij_counter = State_builder.Zero_ref (struct
+  let name = "Dropin_bridge.Bij_counter"
+  let dependencies = [ Ast.self ]
+end)
+
+let () =
+  Ast.add_monotonic_state Bij_tbl.self;
+  Ast.add_monotonic_state Bij_rev.self;
+  Ast.add_monotonic_state Bij_counter.self
 
 let bijective_bid (b : Base.t) : Z.t =
   if Base.is_null b then null_bid
   else
-    match Base.Hashtbl.find_opt bij_tbl b with
+    match Bij_tbl.find_opt b with
     | Some i -> Z.of_int i
     | None ->
-      incr bij_counter;
-      Base.Hashtbl.replace bij_tbl b !bij_counter;
-      Hashtbl.replace bij_rev !bij_counter b;
-      Z.of_int !bij_counter
+      let i = Bij_counter.get () + 1 in
+      Bij_counter.set i;
+      Bij_tbl.replace b i;
+      Bij_rev.replace i b;
+      Z.of_int i
 
 let base_of_bijective_bid (z : Z.t) : Base.t option =
   if Z.equal z null_bid then Some Base.null
-  else if Z.fits_int z then Hashtbl.find_opt bij_rev (Z.to_int z)
+  else if Z.fits_int z then Bij_rev.find_opt (Z.to_int z)
   else None
 
 let pretty_bijective_bid fmt (z : Z.t) =
@@ -513,9 +533,126 @@ let classify_base_kind : Base.t -> base_kind_info = function
   | Base.Absolute _ -> BKAbsolute
 
 (* ------------------------------------------------------------------------ *)
-(* Generic weak hash-consing for HptmapVerified Patricia trees & psets      *)
+(* Project-scoped State_builder helpers & pure value-structural hash-consing*)
 (* ------------------------------------------------------------------------ *)
 
+(* Copyable, serializable value datatype for State_builder tables/refs holding
+   immutable OCaml/Zarith/CIL values whose keys do not require rehash. *)
+module Make_serializable_data (T : sig
+  type t
+  val name : string
+  val repr : t
+end) = Datatype.Make (struct
+  include Datatype.Serializable_undefined
+  type t = T.t
+  let name = T.name
+  let reprs = [ T.repr ]
+  let copy = Datatype.identity
+  let pretty fmt _ = Format.pp_print_string fmt T.name
+end)
+
+(* Project-scoped monotonic key -> positive int interner (Ast.self-dependent). *)
+module Make_project_interner (H : Datatype.Hashtbl) (Info : sig
+  val name : string
+  val size : int
+end) = struct
+  module Tbl = State_builder.Hashtbl (H) (Datatype.Int) (struct
+    let name = Info.name ^ ".Tbl"
+    let dependencies = [ Ast.self ]
+    let size = Info.size
+  end)
+  module Counter = State_builder.Zero_ref (struct
+    let name = Info.name ^ ".Counter"
+    let dependencies = [ Ast.self ]
+  end)
+  let () =
+    Ast.add_monotonic_state Tbl.self;
+    Ast.add_monotonic_state Counter.self
+  let intern_int (k : H.key) : int =
+    match Tbl.find_opt k with
+    | Some i -> i
+    | None ->
+      let i = Counter.get () + 1 in
+      Counter.set i;
+      Tbl.replace k i;
+      i
+  let intern_z (k : H.key) : Z.t = Z.of_int (intern_int k)
+end
+
+(* Project-scoped monotonic int -> immutable value table (Ast.self-dependent). *)
+module Make_project_int_tbl (T : sig
+  type t
+  val name : string
+  val repr : t
+  val size : int
+end) = struct
+  module Data = Make_serializable_data (T)
+  include State_builder.Int_hashtbl (Data) (struct
+    let name = T.name ^ ".Tbl"
+    let dependencies = [ Ast.self ]
+    let size = T.size
+  end)
+  let () = Ast.add_monotonic_state self
+end
+
+(* Project-scoped Ephemeron.K1 cache for derived mappings from project-bound
+   Frama-C keys (Base.Hptset.t, Memory_zone.t) to pure Rocq structures.
+   Swaps automatically on Project.set_current / -then-on, clears on
+   Project.clear / Ast.mark_as_changed, stays warm across Ast.mark_as_grown,
+   and allocates a fresh empty cache on Project.copy and Project.save/load
+   without marshaling ephemerons to disk. *)
+module Make_project_ephemeron_cache (C : sig
+  type key
+  type value
+  val name : string
+  val equal : key -> key -> bool
+  val hash : key -> int
+  val initial_size : int
+end) = struct
+  module Cache = Ephemeron.K1.Make (struct
+    type t = C.key
+    let equal = C.equal
+    let hash = C.hash
+  end)
+
+  let tbl : C.value Cache.t ref = ref (Cache.create C.initial_size)
+
+  module D = Datatype.Make (struct
+    include Datatype.Undefined
+    type t = C.value Cache.t
+    let name = C.name ^ ".Cache"
+    let reprs = [ Cache.create 1 ]
+    let copy _ = Cache.create C.initial_size
+    let pretty fmt _ = Format.pp_print_string fmt "<ephemeron_cache>"
+    let mem_project = Datatype.never_any_project
+  end)
+
+  module State = State_builder.Register (D) (struct
+    type t = C.value Cache.t
+    let create () = Cache.create C.initial_size
+    let clear = Cache.clear
+    let get () = !tbl
+    let set x = tbl := x
+    let clear_some_projects _ _ = false
+  end) (struct
+    let name = C.name
+    let unique_name = C.name
+    let dependencies = [ Ast.self ]
+  end)
+
+  let () = Ast.add_monotonic_state State.self
+
+  let find_opt (k : C.key) : C.value option = Cache.find_opt !tbl k
+  let replace (k : C.key) (v : C.value) : unit = Cache.replace !tbl k v
+  let clear () : unit = Cache.clear !tbl
+  let memo (f : C.key -> C.value) (k : C.key) : C.value =
+    match find_opt k with Some v -> v | None -> let v = f k in replace k v; v
+end
+
+(* Pure value-structural weak hash-consing over Zarith-only Rocq terms.
+   These caches hold no Frama-C AST/Base/project values and reclaim entries
+   via OCaml GC weak pointers; [intern_rec] supports Datatype.rehash on
+   Project.load so unmarshaled Patricia trees regain canonical (==) sharing. *)
 let mix_pt h x = (h * 65599) lxor x
 
 module Make_weak_val (V : sig
@@ -537,6 +674,7 @@ module Make_ptree_hc (P : sig
     node ->
     [ `Empty | `Leaf of Z.t * value | `Branch of Z.t * Z.t * node * node ]
   val mk_leaf : Z.t -> value -> node
+  val mk_branch : Z.t -> Z.t -> node -> node -> node
   val intern_val : value -> value
   val hash_val : value -> int
   val val_phys_eq : value -> value -> bool
@@ -588,6 +726,19 @@ end) = struct
       Weak_node.merge table probe
     | `Branch _ -> Weak_node.merge table node
 
+  let rec intern_rec ?(rehash_val = P.intern_val) (node : P.node) : P.node =
+    match P.destr node with
+    | `Empty -> P.empty
+    | `Leaf (k, v) ->
+      let v' = rehash_val v in
+      let probe = if v' == v then node else P.mk_leaf k v' in
+      Weak_node.merge table probe
+    | `Branch (p, b, l, r) ->
+      let l' = intern_rec ~rehash_val l in
+      let r' = intern_rec ~rehash_val r in
+      let probe = if l' == l && r' == r then node else P.mk_branch p b l' r' in
+      Weak_node.merge table probe
+
   let tag_of (node : P.node) : int =
     match P.destr node with
     | `Empty -> 0
@@ -609,28 +760,30 @@ end
 
 module Make_pset_cache (S : sig
   type pset
+  val name : string
   val empty : pset
   val add : Z.t -> pset -> pset
   val base_id : Base.t -> Z.t
   val initial_size : int
 end) = struct
-  module Cache = Ephemeron.K1.Make (struct
-    type t = Base.Hptset.t
+  module Cache = Make_project_ephemeron_cache (struct
+    type key = Base.Hptset.t
+    type value = S.pset
+    let name = S.name
     let equal = Base.Hptset.equal
     let hash = Base.Hptset.hash
+    let initial_size = S.initial_size
   end)
-
-  let tbl : S.pset Cache.t = Cache.create S.initial_size
 
   let of_hptset (bases : Base.Hptset.t) : S.pset =
     if Base.Hptset.is_empty bases then S.empty
     else
-      match Cache.find_opt tbl bases with
+      match Cache.find_opt bases with
       | Some ps -> ps
       | None ->
         let ps =
           Base.Hptset.fold (fun b acc -> S.add (S.base_id b) acc) bases S.empty
         in
-        Cache.replace tbl bases ps;
+        Cache.replace bases ps;
         ps
 end

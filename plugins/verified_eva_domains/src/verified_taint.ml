@@ -22,21 +22,22 @@ let wkey_sf_indirect = Self.register_warn_category "verified-secure-flow:indirec
 let wkey_sf_assume = Self.register_warn_category "verified-secure-flow:condition" ~help:"condition interference under -eva-secure-flow"
 let warn_fallback what = Self.warning ~wkey ~once:true "verified-taint: %s" what
 let default_ns, private_ns, public_ns, auto_ns = "default", "private", "public", "auto"
-let ns_table : (string, int) Hashtbl.t = Hashtbl.create 17
-let ns_names : (int, string) Hashtbl.t = Hashtbl.create 17
-let ns_counter = ref 2
-let () = List.iter (fun (s, i) -> Hashtbl.replace ns_table s i; Hashtbl.replace ns_names i s)
-    [ default_ns, 0; private_ns, 1; public_ns, 2 ]
-let ns_of_string s =
-  match Hashtbl.find_opt ns_table s with
-  | Some i -> Z.of_int i
-  | None -> incr ns_counter; Hashtbl.replace ns_table s !ns_counter; Hashtbl.replace ns_names !ns_counter s; Z.of_int !ns_counter
-let string_of_ns z = Option.value ~default:(Z.to_string z) (Hashtbl.find_opt ns_names (Z.to_int z))
+module Ns_intern = B.Make_project_interner (Datatype.String.Hashtbl) (struct let name = "Verified_taint.Ns" let size = 17 end)
+module Ns_names = B.Make_project_int_tbl (struct type t = string let name = "Verified_taint.Ns_names" let repr = "" let size = 17 end)
+let ns_of_string = function
+  | "default" -> Z.zero | "private" -> Z.one | "public" -> Z.of_int 2
+  | s -> let i = Ns_intern.intern_int s + 2 in if not (Ns_names.mem i) then Ns_names.replace i s; Z.of_int i
+let string_of_ns z =
+  if Z.equal z Z.zero then default_ns else if Z.equal z Z.one then private_ns
+  else if Z.equal z (Z.of_int 2) then public_ns
+  else if Z.fits_int z then Option.value ~default:(Z.to_string z) (Ns_names.find_opt (Z.to_int z))
+  else Z.to_string z
 
 (* Weak hash-consing over Taint_core's HptmapVerified Patricia trees *)
 let pt_destr = function
   | C.Empty -> `Empty | C.Leaf (k, v) -> `Leaf (k, v) | C.Branch (p, b, l, r) -> `Branch (p, b, l, r)
 let pt_leaf k v = C.Leaf (k, v)
+let pt_branch p b l r = C.Branch (p, b, l, r)
 
 let equal_itvs a b =
   a == b || match a, b with
@@ -51,12 +52,12 @@ module Itv_hc = B.Make_weak_val (struct
 end)
 module Tz_hc = B.Make_ptree_hc (struct
   type node = C.int_intervals C.ptree type value = C.int_intervals
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf
+  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
   let intern_val = Itv_hc.intern let hash_val = hash_itvs let val_phys_eq a b = a == b let initial_size = 8192
 end)
 module Ss_hc = B.Make_ptree_hc (struct
   type node = C.stmt_set type value = unit
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf
+  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
   let intern_val () = () let hash_val () = 1 let val_phys_eq () () = true let initial_size = 1024
 end)
 
@@ -81,7 +82,7 @@ module Single_hc = B.Make_weak_val (struct
 end)
 module Mt_hc = B.Make_ptree_hc (struct
   type node = C.single_taint_state C.ptree type value = C.single_taint_state
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf
+  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
   let intern_val = Single_hc.intern let hash_val = hash_single let val_phys_eq a b = a == b let initial_size = 4096
 end)
 let hc : C.taint_hc_hooks = {
@@ -168,6 +169,11 @@ let pretty_state fmt (s : state) =
   | Some m -> Format.fprintf fmt "@[<v>%a@]"
       (Format.pp_print_list (fun f (ns, t) -> Format.fprintf f "%s:@;<1 2>%a" (string_of_ns ns) pretty_single t)) m
 
+let rehash_tzone = function C.TZMap m -> C.TZMap (Tz_hc.intern_rec m) | z -> z
+let rehash_single (t : C.single_taint_state) =
+  Single_hc.intern { t with C.ts_data = rehash_tzone t.C.ts_data; ts_control = rehash_tzone t.C.ts_control; ts_assumes = Ss_hc.intern_rec t.C.ts_assumes }
+let rehash_state = function C.MTTop -> C.MTTop | C.MTMap m -> C.MTMap (Mt_hc.intern_rec ~rehash_val:rehash_single m)
+
 module State = struct
   include Datatype.Make_with_collections (struct
     include Datatype.Serializable_undefined
@@ -175,6 +181,7 @@ module State = struct
     let name = "Verified_taint.State"
     let reprs = [ C.api_mt_empty ]
     let compare = cmp_state let equal = equal_state let hash = hash_state let pretty = pretty_state
+    let copy = Datatype.identity let rehash = rehash_state
   end)
   let name = "verified-taint"
   let top = C.api_mt_top
@@ -497,10 +504,11 @@ let interpret_taint_logic (module Abstract : Eva__Abstractions.S) : (module Eva_
         else state
 
       let logic_assign assign location state =
+        let prev = !pending_lhs_indirect in
         (match assign with
          | Some (Eval.Assigns (term, _), pre) -> pending_lhs_indirect := Some (lhs_indirect_zone (fst (get_cvalue_state pre)) term)
          | _ -> pending_lhs_indirect := None);
-        Fun.protect ~finally:(fun () -> pending_lhs_indirect := None) (fun () -> Abstract.Dom.logic_assign assign location state)
+        Fun.protect ~finally:(fun () -> pending_lhs_indirect := prev) (fun () -> Abstract.Dom.logic_assign assign location state)
     end in
     (module struct module Ctx = Abstract.Ctx module Val = Abstract.Val module Loc = Abstract.Loc module Dom = Dom end)
 

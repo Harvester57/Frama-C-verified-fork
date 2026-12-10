@@ -26,9 +26,10 @@ let intraprocedural () = not (Parameters.OctagonCall.get ())
 
 type ovar = OVar of Cil_types.varinfo | OInt of Cil_types.varinfo | OStartOf of Cil_types.varinfo | OLval of Eva_ast.lval
 
-let lval_id_tbl : int Eva_ast.Lval.Hashtbl.t = Eva_ast.Lval.Hashtbl.create 257
-let lval_counter = ref 0
-let var_rev : (int, ovar) Hashtbl.t = Hashtbl.create 257
+module Lval_id = B.Make_project_interner (Eva_ast.Lval.Hashtbl) (struct let name = "Verified_octagon.Lval_id" let size = 257 end)
+module Var_rev = B.Make_project_int_tbl (struct
+  type t = ovar let name = "Verified_octagon.Var_rev" let repr = OVar (List.hd Cil_datatype.Varinfo.reprs) let size = 257
+end)
 
 let vid (v : ovar) : C.var_id =
   let id =
@@ -36,15 +37,12 @@ let vid (v : ovar) : C.var_id =
     | OVar vi -> 4 * vi.Cil_types.vid
     | OInt vi -> 4 * vi.Cil_types.vid + 1
     | OStartOf vi -> 4 * vi.Cil_types.vid + 2
-    | OLval lv ->
-      (match Eva_ast.Lval.Hashtbl.find_opt lval_id_tbl lv with
-       | Some k -> 4 * k + 3
-       | None -> incr lval_counter; Eva_ast.Lval.Hashtbl.replace lval_id_tbl lv !lval_counter; 4 * !lval_counter + 3)
+    | OLval lv -> 4 * Lval_id.intern_int lv + 3
   in
-  if not (Hashtbl.mem var_rev id) then Hashtbl.replace var_rev id v;
+  if not (Var_rev.mem id) then Var_rev.replace id v;
   Z.of_int id
 
-let var_of_vid z = if Z.fits_int z then Hashtbl.find_opt var_rev (Z.to_int z) else None
+let var_of_vid z = if Z.fits_int z then Var_rev.find_opt (Z.to_int z) else None
 let make_lval_var (lv : Eva_ast.lval) = match lv.Eva_ast.node with Eva_ast.Var vi, Eva_ast.NoOffset -> OVar vi | _ -> OLval lv
 let typ_kind t = match Ast_types.C.unroll_node t with Cil_types.TFloat _ -> C.VKFloat | _ -> C.VKInt
 let var_kind = function OVar vi -> typ_kind vi.Cil_types.vtype | OInt _ | OStartOf _ -> C.VKInt | OLval lv -> typ_kind lv.Eva_ast.typ
@@ -105,6 +103,12 @@ module Make_ptree_hc (V : sig type t val equal : t -> t -> bool val hash : t -> 
   module Tags = Ephemeron.K1.Make (struct type t = V.t C.ptree let equal = ( == ) let hash = node_hash end)
   let tbl = Tbl.create 8192 and tags : int Tags.t = Tags.create 8192 and next_id = ref 1
   let intern = function C.Empty -> C.Empty | t -> Tbl.merge tbl t
+  let rec intern_rec ?(rehash_val = fun v -> v) = function
+    | C.Empty -> C.Empty
+    | C.Leaf (k, v) as t -> let v' = rehash_val v in Tbl.merge tbl (if v' == v then t else C.Leaf (k, v'))
+    | C.Branch (p, m, l, r) as t ->
+      let l' = intern_rec ~rehash_val l and r' = intern_rec ~rehash_val r in
+      Tbl.merge tbl (if l' == l && r' == r then t else C.Branch (p, m, l', r'))
   let tag_of = function
     | C.Empty -> 0
     | t -> match Tags.find_opt tags t with Some id -> id | None ->
@@ -132,10 +136,9 @@ let mzone_tag = function C.OMZTop -> -1 | C.OMZMap m -> Omz_hc.tag_of m
 let vdep_eq a b = a == b || (Z.equal a.C.vd_var b.C.vd_var && mzone_equal a.C.vd_data b.C.vd_data && mzone_equal a.C.vd_indirect b.C.vd_indirect)
 
 module Vdep_hc = Make_ptree_hc (struct
-    type t = C.oct_vdep
-    let equal = vdep_eq
-    let hash d = B.mix3 (Z.hash d.C.vd_var) (mzone_hash d.C.vd_data) (mzone_hash d.C.vd_indirect)
-  end)
+  type t = C.oct_vdep let equal = vdep_eq
+  let hash d = B.mix3 (Z.hash d.C.vd_var) (mzone_hash d.C.vd_data) (mzone_hash d.C.vd_indirect)
+end)
 
 (* Parametric Rocq-verified hooks: unconditional ( == ) for O(1) subtree skip.
    Pset/Pmap (os_rels, os_deps, oes_rev) are never compared in eq_state, so
@@ -144,22 +147,21 @@ let hooks : C.oct_hc_hooks =
   C.api_mk_oct_hc_hooks Row_hc.intern ( == ) diam_eq Oct_hc.intern ( == ) Itv_hc.intern ( == ) ov_eq
     Fun.id ( == ) Fun.id ( == ) Omz_hc.intern ( == ) br_eq Vdep_hc.intern ( == ) vdep_eq
 
-module ZoneMemo = Ephemeron.K1.Make (Memory_zone)
-let zone_memo : C.oct_mzone ZoneMemo.t = ZoneMemo.create 2048
-let mzone_of (z : Memory_zone.t) : C.oct_mzone =
-  match ZoneMemo.find_opt zone_memo z with Some mz -> mz | None ->
-    let mz = match B.zone_to_core z with
-      | B.CZTop B.CBSTop -> C.OMZTop
-      | B.CZTop (B.CBSFin ids) -> C.api_omz_of_list_hc hooks (List.map (fun k -> (k, None)) ids)
-      | B.CZMap entries -> C.api_omz_of_list_hc hooks (List.map (fun (k, br) -> (k, match br with B.CBRTop -> None | B.CBRList rs -> Some rs)) entries)
-    in
-    ZoneMemo.replace zone_memo z mz; mz
+module ZoneMemo = B.Make_project_ephemeron_cache (struct
+  type key = Memory_zone.t type value = C.oct_mzone
+  let name = "Verified_octagon.ZoneMemo" let equal = Memory_zone.equal let hash = Memory_zone.hash let initial_size = 2048
+end)
+let mzone_of = ZoneMemo.memo (fun z ->
+  match B.zone_to_core z with
+  | B.CZTop B.CBSTop -> C.OMZTop
+  | B.CZTop (B.CBSFin ids) -> C.api_omz_of_list_hc hooks (List.map (fun k -> (k, None)) ids)
+  | B.CZMap entries -> C.api_omz_of_list_hc hooks (List.map (fun (k, br) -> (k, match br with B.CBRTop -> None | B.CBRList rs -> Some rs)) entries))
 
-module PsetMemo = Ephemeron.K1.Make (Base.Hptset)
-let pset_memo : C.pset PsetMemo.t = PsetMemo.create 1024
-let pset_of_bases (bs : Base.Hptset.t) : C.pset =
-  match PsetMemo.find_opt pset_memo bs with Some ps -> ps | None ->
-    let ps = C.api_ps_of_list_hc Fun.id (G.zids_of_hptset bs) in PsetMemo.replace pset_memo bs ps; ps
+module PsetMemo = B.Make_project_ephemeron_cache (struct
+  type key = Base.Hptset.t type value = C.pset
+  let name = "Verified_octagon.PsetMemo" let equal = Base.Hptset.equal let hash = Base.Hptset.hash let initial_size = 1024
+end)
+let pset_of_bases = PsetMemo.memo (fun bs -> C.api_ps_of_list_hc Fun.id (G.zids_of_hptset bs))
 
 let vdep_of_ovar ~eval_loc (v : ovar) : C.oct_vdep =
   let data, indirect = match v with
@@ -262,18 +264,20 @@ let proj_cexp ?eval_deps eval (root : Eva_ast.exp) : C.oct_cexp * C.oct_vdep lis
 
 (* State & Eva Domain *)
 
+let rehash_mzone = function C.OMZTop -> C.OMZTop | C.OMZMap m -> C.OMZMap (Omz_hc.intern_rec m)
+let rehash_state (s : C.oct_ext_state) : C.oct_ext_state =
+  let rehash_vd (d : C.oct_vdep) = { d with C.vd_data = rehash_mzone d.C.vd_data; vd_indirect = rehash_mzone d.C.vd_indirect } in
+  { s with C.oes_core = { s.C.oes_core with C.os_octs = Oct_hc.intern_rec ~rehash_val:(fun r -> Row_hc.intern_rec r) s.C.oes_core.C.os_octs;
+                                            os_itvs = Itv_hc.intern_rec s.C.oes_core.C.os_itvs };
+    oes_modified = rehash_mzone s.C.oes_modified; oes_vdeps = Vdep_hc.intern_rec ~rehash_val:rehash_vd s.C.oes_vdeps }
+
 module State = struct
   include Datatype.Make_with_collections (struct
       include Datatype.Serializable_undefined
       type t = C.oct_ext_state
-      let name = "Verified_octagon.State"
-      let reprs = [ C.api_oct_ext_top; C.api_oct_ext_empty ]
-      let compare = cmp_state
-      let equal = eq_state
-      let hash = hash_state
-      let pretty = pp_state
-      let mem_project = Datatype.never_any_project
-      let copy x = x
+      let name = "Verified_octagon.State" and reprs = [ C.api_oct_ext_top; C.api_oct_ext_empty ]
+      let compare = cmp_state and equal = eq_state and hash = hash_state and pretty = pp_state
+      let mem_project = Datatype.never_any_project and copy = Datatype.identity and rehash = rehash_state
     end)
   let name = "verified-octagon"
   let top = C.api_oct_ext_top

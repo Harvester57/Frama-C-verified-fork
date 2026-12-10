@@ -120,10 +120,6 @@ val pt_inter_hc :
   -> bool) -> (Zarith_shim.z -> 'a1 -> 'a1 -> 'a1 option) -> 'a1 ptree -> 'a1
   ptree -> 'a1 ptree
 
-val pt_diff_hc :
-  ('a1 ptree -> 'a1 ptree) -> ('a1 ptree -> 'a1 ptree -> bool) -> 'a1 ptree ->
-  'a1 ptree -> 'a1 ptree
-
 type pred_mode =
 | Pred_Universal
 | Pred_Existential
@@ -581,6 +577,9 @@ val eqs_equal_fast :
 
 val eqs_equal : eq_set -> eq_set -> bool
 
+val eqs_remove_found_tracked_hc :
+  eq_hc_hooks -> sym_expr -> eq_class -> eq_set -> eq_set * sym_expr list
+
 val eqs_remove_expr_tracked_hc :
   eq_hc_hooks -> sym_expr -> eq_set -> eq_set * sym_expr list
 
@@ -601,16 +600,6 @@ val eqs_cardinal : eq_set -> int
 
 val eqs_choose_set : eq_set -> eq_class option
 
-val dep_bucket_join_raw : dep_bucket -> dep_bucket -> dep_bucket
-
-val dep_bucket_join : dep_bucket -> dep_bucket -> dep_bucket option
-
-val dep_bucket_join_idem : dep_bucket -> dep_bucket -> dep_bucket option
-
-val dep_join_hc : eq_hc_hooks -> dep_map -> dep_map -> dep_map
-
-val dep_join : dep_map -> dep_map -> dep_map
-
 val rev_empty : eq_rev_index
 
 val rev_add_base_hc :
@@ -626,6 +615,37 @@ val rev_remove_expr_hc :
   eq_hc_hooks -> dep_map -> sym_expr -> eq_rev_index -> eq_rev_index
 
 val rev_build_hc : eq_hc_hooks -> eq_set -> dep_map -> eq_rev_index
+
+val rev_build : eq_set -> dep_map -> eq_rev_index
+
+val kill_cands_hc :
+  eq_hc_hooks -> dep_map -> zone -> sym_expr list -> (eq_set * eq_rev_index)
+  -> eq_set * eq_rev_index
+
+val kill_bases_hc :
+  eq_hc_hooks -> dep_map -> zone -> rev_map -> base_id0 list ->
+  (eq_set * eq_rev_index) -> eq_set * eq_rev_index
+
+val kill_zmap_hc :
+  eq_hc_hooks -> dep_map -> zone -> rev_map -> (base_id0 * int_intervals) list
+  -> (eq_set * eq_rev_index) -> eq_set * eq_rev_index
+
+val eqs_kill_zone_indexed_hc :
+  eq_hc_hooks -> dep_map -> zone -> eq_set -> eq_rev_index ->
+  eq_set * eq_rev_index
+
+val eqs_kill_zone_indexed :
+  dep_map -> zone -> eq_set -> eq_rev_index -> eq_set * eq_rev_index
+
+val dep_bucket_join_raw : dep_bucket -> dep_bucket -> dep_bucket
+
+val dep_bucket_join : dep_bucket -> dep_bucket -> dep_bucket option
+
+val dep_bucket_join_idem : dep_bucket -> dep_bucket -> dep_bucket option
+
+val dep_join_hc : eq_hc_hooks -> dep_map -> dep_map -> dep_map
+
+val dep_join : dep_map -> dep_map -> dep_map
 
 val rev_bucket_union_idem : sym_expr list -> sym_expr list -> sym_expr list
 
@@ -644,14 +664,6 @@ val state_make : eq_set -> dep_map -> zone -> eq_domain_state
 val eqd_empty : eq_domain_state
 
 val eqd_top : eq_domain_state
-
-val kill_cands_hc :
-  eq_hc_hooks -> dep_map -> zone -> sym_expr list -> (eq_set * eq_rev_index)
-  -> eq_set * eq_rev_index
-
-val kill_bases_hc :
-  eq_hc_hooks -> dep_map -> zone -> rev_map -> base_id0 list ->
-  (eq_set * eq_rev_index) -> eq_set * eq_rev_index
 
 val eqd_kill_zone_hc :
   eq_hc_hooks -> kill_type -> zone -> eq_domain_state -> eq_domain_state
@@ -988,6 +1000,19 @@ val api_eqs_filter_exprs_hc :
 val api_eqs_kill_zone : dep_map -> zone -> eq_set -> eq_set
 
 val api_eqs_kill_zone_hc : eq_hc_hooks -> dep_map -> zone -> eq_set -> eq_set
+
+val api_rev_empty : eq_rev_index
+
+val api_rev_build : eq_set -> dep_map -> eq_rev_index
+
+val api_rev_build_hc : eq_hc_hooks -> eq_set -> dep_map -> eq_rev_index
+
+val api_eqs_kill_zone_indexed :
+  dep_map -> zone -> eq_set -> eq_rev_index -> eq_set * eq_rev_index
+
+val api_eqs_kill_zone_indexed_hc :
+  eq_hc_hooks -> dep_map -> zone -> eq_set -> eq_rev_index ->
+  eq_set * eq_rev_index
 
 val api_eqs_cardinal : eq_set -> int
 

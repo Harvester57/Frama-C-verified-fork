@@ -278,13 +278,18 @@ type binary_float0 =
 | B754_nan of bool * Zarith_shim.z
 | B754_finite of bool * Zarith_shim.z * Zarith_shim.z
 
-val b2BSN : Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> float
-
 val fF2B : Zarith_shim.z -> Zarith_shim.z -> full_float -> binary_float0
+
+val join_bits :
+  Zarith_shim.z -> Zarith_shim.z -> bool -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z
 
 val split_bits :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
   (bool * Zarith_shim.z) * Zarith_shim.z
+
+val bits_of_binary_float :
+  Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> Zarith_shim.z
 
 val binary_float_of_bits_aux :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> full_float
@@ -296,9 +301,13 @@ type binary32 = binary_float0
 
 val b32_of_bits : Zarith_shim.z -> binary32
 
+val bits_of_b32 : binary32 -> Zarith_shim.z
+
 type binary64 = binary_float0
 
 val b64_of_bits : Zarith_shim.z -> binary64
+
+val bits_of_b64 : binary64 -> Zarith_shim.z
 
 val euclid_ext_aux :
   Zarith_shim.z -> Zarith_shim.z ->
@@ -2327,6 +2336,10 @@ val in_rng : Zarith_shim.z option -> Zarith_shim.z option -> cval -> bool
 val small_pos : cval -> bool
 
 val cmp_of : binary_operation -> comparison0 option
+
+val b64_to_flt : float -> flt
+
+val b32_to_flt : float32 -> flt
 
 val fconst64 : float -> cval
 

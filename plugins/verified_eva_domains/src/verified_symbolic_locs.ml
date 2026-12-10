@@ -22,6 +22,7 @@ let sc () = Z.of_int (Int_set.get_small_cardinal ())
 let pt_destr = function
   | C.Empty -> `Empty | C.Leaf (k, v) -> `Leaf (k, v) | C.Branch (p, b, l, r) -> `Branch (p, b, l, r)
 let pt_leaf k v = C.Leaf (k, v)
+let pt_branch p b l r = C.Branch (p, b, l, r)
 
 let bkt_val_eq (a : (C.sym_expr * C.cval) list) (b : (C.sym_expr * C.cval) list) =
   a == b || C.bkt_eqb C.aval_eqb a b
@@ -48,19 +49,19 @@ end)
 
 module Val_hc = B.Make_ptree_hc (struct
   type node = C.cval C.kmap type value = (C.sym_expr * C.cval) list
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf
+  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
   let intern_val = Val_bkt_hc.intern let hash_val = hash_klist let val_phys_eq a b = a == b
   let initial_size = 8192
 end)
 module Zone_hc = B.Make_ptree_hc (struct
   type node = C.zone C.kmap type value = (C.sym_expr * C.zone) list
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf
+  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
   let intern_val = Zone_bkt_hc.intern let hash_val = hash_klist let val_phys_eq a b = a == b
   let initial_size = 8192
 end)
 module Bmap_hc = B.Make_ptree_hc (struct
   type node = C.bmap type value = C.sym_expr list
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf
+  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
   let intern_val = Bmap_bkt_hc.intern let hash_val = hash_bkt let val_phys_eq a b = a == b
   let initial_size = 8192
 end)
@@ -250,6 +251,9 @@ let compare_state (a : C.sl_state) (b : C.sl_state) =
        if c <> 0 then c else Int.compare (Zone_hc.tag_of a.C.sl_zones) (Zone_hc.tag_of b.C.sl_zones)
 
 let hash_state (s : C.sl_state) = B.mix_pt (Val_hc.tag_of s.C.sl_values) (Zone_hc.tag_of s.C.sl_zones)
+let rehash_state (s : C.sl_state) : C.sl_state =
+  { C.sl_values = Val_hc.intern_rec s.C.sl_values; sl_zones = Zone_hc.intern_rec s.C.sl_zones;
+    sl_deps = Bmap_hc.intern_rec s.C.sl_deps; sl_syn = Bmap_hc.intern_rec s.C.sl_syn }
 
 module State = struct
   include Datatype.Make_with_collections (struct
@@ -258,6 +262,7 @@ module State = struct
     let name = "Verified_symbolic_locs.State"
     let reprs = [ C.api_top ]
     let compare = compare_state let equal = equal_state let hash = hash_state
+    let copy = Datatype.identity let rehash = rehash_state
     let pretty fmt s =
       Format.fprintf fmt "@[<v>%a@]"
         (Format.pp_print_list (fun f (k, cv) ->

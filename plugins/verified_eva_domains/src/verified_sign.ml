@@ -59,6 +59,8 @@ module Value = struct
     let compare a b = if a == b then 0 else C.api_sc_sign_cmp a b
     let equal a b = a == b || C.sign_eqb a b
     let hash = sign_hash
+    let copy = Datatype.identity
+    let rehash = intern_sign
     let pretty = sign_pretty
   end)
   let pretty_typ _ = pretty
@@ -104,6 +106,7 @@ module Tree_hc = B.Make_ptree_hc (struct
   let destr = function
     | C.Empty -> `Empty | C.Leaf (k, v) -> `Leaf (k, v) | C.Branch (p, b, l, r) -> `Branch (p, b, l, r)
   let mk_leaf k v = C.Leaf (k, v)
+  let mk_branch p b l r = C.Branch (p, b, l, r)
   let intern_val = intern_sign
   let hash_val = sign_hash
   let val_phys_eq a b = a == b
@@ -112,6 +115,7 @@ end)
 
 module Pset_hc = B.Make_pset_cache (struct
   type pset = C.pset
+  let name = "Verified_sign.Pset_hc"
   let empty = C.api_ps_empty
   let add = C.api_ps_add
   let base_id = G.zid
@@ -127,6 +131,8 @@ module State = struct
     let equal a b = a == b
     let compare a b = if a == b then 0 else Int.compare (Tree_hc.tag_of a) (Tree_hc.tag_of b)
     let hash s = Tree_hc.tag_of s
+    let copy = Datatype.identity
+    let rehash s = Tree_hc.intern_rec s
     let pretty fmt s =
       Format.fprintf fmt "@[<v>%a@]"
         (Format.pp_print_list (fun f (k, v) -> Format.fprintf f "%a -> %a" G.pretty_zid k sign_pretty v))

@@ -151,6 +151,12 @@ struct
       let t' = Tbl.merge tbl t in
       if t' == t && not (Tags.mem tags t') then ignore (assign t');
       t'
+  let rec intern_rec ?(rehash_val = fun v -> v) = function
+    | C.Empty -> C.Empty
+    | C.Leaf (k, v) as t -> let v' = rehash_val v in intern (if v' == v then t else C.Leaf (k, v'))
+    | C.Branch (p, m, l, r) as t ->
+      let l' = intern_rec ~rehash_val l and r' = intern_rec ~rehash_val r in
+      intern (if l' == l && r' == r then t else C.Branch (p, m, l', r'))
   let tag_of = function
     | C.Empty -> 0
     | t ->
@@ -207,27 +213,48 @@ let cmp_state (s1 : C.eq_domain_state) (s2 : C.eq_domain_state) =
 let hash_state (s : C.eq_domain_state) =
   B.mix3 (Eqs_hc.tag_of s.C.eds_eqs) (Dep_hc.tag_of s.C.eds_deps) (Zone_hc.tag_of s.C.eds_modified)
 
-module RevSymTbl = Ephemeron.K1.Make (struct
-    type t = C.sym_expr
-    let equal = sym_fast_eq
-    let hash = Sym_hc.tag_of
-  end)
+let rehash_state (s : C.eq_domain_state) : C.eq_domain_state =
+  let rehash_eqs = List.map (fun (e, c) -> (intern_sym e, List.map intern_sym c)) in
+  let rehash_deps = List.map (fun (e, z) -> (intern_sym e, Zone_hc.intern z)) in
+  let rehash_rev = List.map intern_sym in
+  { C.eds_eqs = Eqs_hc.intern_rec ~rehash_val:rehash_eqs s.C.eds_eqs;
+    eds_deps = Dep_hc.intern_rec ~rehash_val:rehash_deps s.C.eds_deps;
+    eds_modified = Zone_hc.intern s.C.eds_modified;
+    eds_rev = { C.eri_by_base = Rev_hc.intern_rec ~rehash_val:rehash_rev s.C.eds_rev.C.eri_by_base;
+                eri_top = List.map intern_sym s.C.eds_rev.C.eri_top } }
 
-let reverse : Eva_ast.exp RevSymTbl.t = RevSymTbl.create 1024
-let remember key e = if not (RevSymTbl.mem reverse key) then RevSymTbl.replace reverse key e
-let eva_exp_of key = RevSymTbl.find_opt reverse key
+let rec pretty_sym_raw fmt = function
+  | C.EConstInt (v, _, _) -> Format.pp_print_string fmt (Z.to_string v)
+  | C.EConstFloat (v, d) -> Format.fprintf fmt "float%s(0x%s)" (if d then "64" else "32") (Z.format "%x" v)
+  | C.ELVar (v, _, _) -> G.pretty_zid fmt v
+  | C.ELMem (p, _, _) -> Format.fprintf fmt "*(%a)" pretty_sym_raw p
+  | C.EAddrOf l -> Format.fprintf fmt "&(%a)" pretty_sym_raw l
+  | C.EUnOp (_, a, _) | C.ECast (_, a) -> Format.fprintf fmt "op(%a)" pretty_sym_raw a
+  | C.EBinOp (_, a, b, _) -> Format.fprintf fmt "op(%a, %a)" pretty_sym_raw a pretty_sym_raw b
 
-let rec pretty_sym fmt e =
-  match eva_exp_of e with
-  | Some x -> Eva_ast.Exp.pretty fmt x
-  | None -> match e with
-    | C.EConstInt (v, _, _) -> Format.pp_print_string fmt (Z.to_string v)
-    | C.EConstFloat (v, d) -> Format.fprintf fmt "float%s(0x%s)" (if d then "64" else "32") (Z.format "%x" v)
-    | C.ELVar (v, _, _) -> G.pretty_zid fmt v
-    | C.ELMem (p, _, _) -> Format.fprintf fmt "*(%a)" pretty_sym p
-    | C.EAddrOf l -> Format.fprintf fmt "&(%a)" pretty_sym l
-    | C.EUnOp (_, a, _) | C.ECast (_, a) -> Format.fprintf fmt "op(%a)" pretty_sym a
-    | C.EBinOp (_, a, b, _) -> Format.fprintf fmt "op(%a, %a)" pretty_sym a pretty_sym b
+module Sym_key = Datatype.Make_with_collections (struct
+  include Datatype.Serializable_undefined
+  type t = C.sym_expr
+  let name = "Verified_equality.Sym_key"
+  let reprs = [ C.EConstInt (Z.zero, Z.one, false) ]
+  let equal = sym_fast_eq and compare = C.api_sym_expr_cmp and hash = hash_sym
+  let copy = Datatype.identity and pretty = pretty_sym_raw
+end)
+
+module Eva_exp_data = B.Make_serializable_data (struct
+  type t = Eva_ast.exp let name = "Verified_equality.Eva_exp_data" let repr = List.hd Eva_ast.Exp.reprs
+end)
+
+module Reverse_tbl = State_builder.Hashtbl (Sym_key.Hashtbl) (Eva_exp_data) (struct
+  let name = "Verified_equality.Reverse_tbl" let dependencies = [ Ast.self ] let size = 1024
+end)
+let () = Ast.add_monotonic_state Reverse_tbl.self
+
+let remember key e = if not (Reverse_tbl.mem key) then Reverse_tbl.replace key e
+let eva_exp_of key = Reverse_tbl.find_opt key
+
+let pretty_sym fmt e =
+  match eva_exp_of e with Some x -> Eva_ast.Exp.pretty fmt x | None -> pretty_sym_raw fmt e
 
 let pretty_class fmt c =
   Format.fprintf fmt "@[<hov 1>{%a}@]" (Format.pp_print_list ~pp_sep:(fun f () -> Format.fprintf f "@ = ") pretty_sym) c
@@ -236,10 +263,12 @@ let pretty_state fmt (s : C.eq_domain_state) =
   if C.api_eqs_is_empty s.C.eds_eqs then Format.pp_print_string fmt "{}"
   else Format.fprintf fmt "@[<v>%a@]" (Format.pp_print_list pretty_class) (C.api_eqs_classes s.C.eds_eqs)
 
-(* Memoized zone marshaling via Dropin_bridge + verified scope sentinels *)
+(* Project-scoped memoized zone marshaling via Dropin_bridge + verified scope sentinels *)
 
-module ZoneMemo = Ephemeron.K1.Make (Memory_zone)
-let zone_memo : C.zone ZoneMemo.t = ZoneMemo.create 2048
+module ZoneMemo = B.Make_project_ephemeron_cache (struct
+  type key = Memory_zone.t type value = C.zone
+  let name = "Verified_equality.ZoneMemo" let equal = Memory_zone.equal let hash = Memory_zone.hash let initial_size = 2048
+end)
 
 let zone_of_uncached (z : Memory_zone.t) : C.zone =
   match B.zone_to_core z with
@@ -254,10 +283,7 @@ let zone_of_uncached (z : Memory_zone.t) : C.zone =
         in
         C.z_join acc (C.ZMap [ (bid, itvs) ])) C.z_bottom entries)
 
-let zone_of (z : Memory_zone.t) : C.zone =
-  match ZoneMemo.find_opt zone_memo z with
-  | Some cz -> cz
-  | None -> let cz = zone_of_uncached z in ZoneMemo.replace zone_memo z cz; cz
+let zone_of = ZoneMemo.memo zone_of_uncached
 
 let zone_of_vars vars =
   Zone_hc.intern (C.api_eq_zone_of_vars
@@ -358,6 +384,7 @@ module Internal = struct
       type t = C.eq_domain_state
       let name = "Verified_equality.State" and reprs = [ top_state ]
       let compare = cmp_state and equal = equal_state and hash = hash_state and pretty = pretty_state
+      let copy = Datatype.identity and rehash = rehash_state
     end)
   type state = t
   let name = "verified-equality" and top = top_state

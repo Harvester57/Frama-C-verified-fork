@@ -104,17 +104,17 @@ module Pset_hc = Make_ptree_hc (struct
 let hooks : C.gauges_hc_hooks =
   C.api_mk_gauges_hc_hooks Mv_hc.intern ( == ) ( == ) Mc_hc.intern ( == ) ( == )
 
-module PsetMemo = Ephemeron.K1.Make (Base.Hptset)
-let pset_memo : C.pset PsetMemo.t = PsetMemo.create 1024
+module PsetMemo = B.Make_project_ephemeron_cache (struct
+    type key = Base.Hptset.t type value = C.pset
+    let name = "Verified_gauges.PsetMemo"
+    let equal = Base.Hptset.equal let hash = Base.Hptset.hash let initial_size = 1024
+  end)
 
 let pset_of_hptset (bases : Base.Hptset.t) : C.pset =
   if Base.Hptset.is_empty bases then C.api_ps_empty
-  else match PsetMemo.find_opt pset_memo bases with
-    | Some ps -> ps
-    | None ->
-      let ids = Base.Hptset.fold (fun b acc -> if Base.is_null b then acc else B.bijective_bid b :: acc) bases [] in
-      let ps = C.api_ps_of_list_hc Pset_hc.intern ids in
-      PsetMemo.replace pset_memo bases ps; ps
+  else PsetMemo.memo (fun bs ->
+    let ids = Base.Hptset.fold (fun b acc -> if Base.is_null b then acc else B.bijective_bid b :: acc) bs [] in
+    C.api_ps_of_list_hc Pset_hc.intern ids) bases
 
 let intern_state = function
   | C.GSTop -> C.GSTop
@@ -284,6 +284,7 @@ module State = struct
       let pretty = pp_state
       let mem_project = Datatype.never_any_project
       let copy x = x
+      let rehash = intern_state
     end)
   let name = "verified-gauges"
   let top = C.api_gauges_ext_top
