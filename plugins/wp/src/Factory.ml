@@ -137,7 +137,7 @@ let refusage_param ~byref ~context x =
   let kf,init = match WpContext.get_scope () with
     | WpContext.Global -> None , false
     | WpContext.Kf kf -> Some kf , is_init kf x in
-  match RefUsage.get ?kf ~init x with
+  match RefUsage.get_verified ?kf ~init ~context x with
   | RefUsage.NoAccess -> MemoryContext.NotUsed
   | RefUsage.ByAddr -> MemoryContext.ByAddr
   | RefUsage.ByValue ->

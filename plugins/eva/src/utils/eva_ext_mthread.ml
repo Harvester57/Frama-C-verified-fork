@@ -85,11 +85,21 @@ let is_shared_write_write ~zone ~writer_tids =
       List.exists (fun bid -> MT.zset_memb bid shared) base_ids
 
 let keep_shared_base b =
-  if not (Base.is_any_formal_or_local b) then true
-  else
-    match b with
-    | Base.Var (vi, _) -> vi.Cil_types.vaddrof
-    | _ -> false
+  (* Mthread_core (#100) upgraded via EvaGap_core api_glue_fix_100:
+     retain writable globals and escaped address-taken locals. *)
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  let is_null = Base.is_null b in
+  let is_fun = Base.is_function b in
+  let is_ro = Base.is_read_only b in
+  let is_local = Base.is_any_formal_or_local b in
+  let addr_ok =
+    if not is_local then true
+    else
+      match b with
+      | Base.Var (vi, _) -> vi.Cil_types.vaddrof
+      | _ -> false
+  in
+  EG.api_glue_fix_100 is_null is_fun is_ro is_local && addr_ok
 
 let cfg_context_pre_locks ~pre_ids ~post_ids =
   let pre_z = List.map Z.of_int pre_ids in

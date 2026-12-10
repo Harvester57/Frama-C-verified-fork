@@ -94,7 +94,7 @@ let generator =
       status = (module RteGen.Generator.Float_to_int) } ;
     { name = "special float" ; cint = false ;
       option = (module WrapFiniteFloat) ;
-      status = (module RteGen.Generator.Float_to_int) } ;
+      status = (module RteGen.Generator.Finite_float) } ;
   ]
 
 (* Initialized is a specific case: it is associated to a set of functions *)
@@ -121,12 +121,33 @@ let print_unsupported ~asked message =
     Wp_parameters.warning ~once:true ~current:false
       "Skipped RTE guards: %s" message
 
+(* Verified drop-in (WpGap_core, issue #426): check live RTE option and
+   per-kind Generator.is_computed status via Wp_gap_core_rocq.wprte_missing_fixed
+   so special float queries RteGen.Generator.Finite_float rather than Float_to_int. *)
+let rocq_missing_core_rtes kf =
+  let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  let opt_on = function
+    | W.RTE_MemAccess -> RteGen.Options.DoMemAccess.get ()
+    | W.RTE_DivMod -> RteGen.Options.DoDivMod.get ()
+    | W.RTE_SignedOverflow -> Kernel.SignedOverflow.get ()
+    | W.RTE_FloatToInt -> RteGen.Options.DoFloatToInt.get ()
+    | W.RTE_SpecialFloat -> WrapFiniteFloat.get ()
+  in
+  let computed = function
+    | W.RTE_MemAccess -> RteGen.Generator.Mem_access.is_computed kf
+    | W.RTE_DivMod -> RteGen.Generator.Div_mod.is_computed kf
+    | W.RTE_SignedOverflow -> RteGen.Generator.Signed_overflow.is_computed kf
+    | W.RTE_FloatToInt -> RteGen.Generator.Float_to_int.is_computed kf
+    | W.RTE_SpecialFloat -> RteGen.Generator.Finite_float.is_computed kf
+  in
+  W.wprte_missing_fixed opt_on computed
+
 let generate model kf =
   let update = ref false in
   let cint = WpContext.on_context (model,WpContext.Kf kf) Cint.current () in
   List.iter (configure ~update ~generate:true kf cint) generator ;
   configure_initialized ~update ~generate:true kf ;
-  if !update then begin
+  if !update || rocq_missing_core_rtes kf then begin
     print_unsupported ~asked:(Kernel.UnalignedPointer.get ())
       "unaligned pointers (\\aligned not supported)" ;
     print_unsupported ~asked:(RteGen.Options.DoPointerCall.get ())
@@ -148,6 +169,6 @@ let missing_guards model kf =
   let cint = WpContext.on_context (model,WpContext.Kf kf) Cint.current () in
   List.iter (configure ~update ~generate:false kf cint) generator ;
   configure_initialized ~update ~generate:false kf ;
-  !update
+  !update || rocq_missing_core_rtes kf
 
 (* -------------------------------------------------------------------------- *)

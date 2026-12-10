@@ -51,11 +51,16 @@ let is_leaf_postcondition = function
   | Postcondition (PostLeaf | PostUseSpec) -> true
   | _ -> false
 
-let emit_postcond_status = function
+let emit_postcond_status kind =
+  (* LogicEvalExt_core (#124) upgraded via EvaGap_core api_glue_fix_124:
+     do not emit unconditional Valid (2) without hyps under -eva-use-spec. *)
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  match kind with
   | PostLeaf | PostBuiltin -> false
-  | PostBody -> true
-  (* LogicEvalExt_core (#124): do not emit Valid without hyps under -eva-use-spec. *)
-  | PostUseSpec -> false
+  | PostBody | PostUseSpec ->
+    let is_use_spec = (kind = PostUseSpec) in
+    let assumes_verified = not is_use_spec in
+    Z.equal (EG.api_glue_fix_124 is_use_spec assumes_verified true) (Z.of_int 2)
 
 let pp_p_kind fmt = function
   | Precondition    -> Format.pp_print_string fmt "precondition"

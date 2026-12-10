@@ -811,14 +811,24 @@ let realloc_imprecise_weakest bases _null sizev state =
   let new_base, max_alloc, cacheable = alloc_weakest_base Base.Malloc in
   let dst_state = add_uninitialized state new_base max_alloc in
   let ret = V.inject new_base Ival.zero in
-  (* BuiltinsMem_core (#55): preserve prior bytes from reallocated bases. *)
+  (* BuiltinsMem_core (#55) upgraded via EvaGap_core api_glue_fix_55:
+     preserve prior bytes from reallocated source bases. *)
   let dst_state =
-    if not (Base.Hptset.is_empty bases) then
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let src_ids =
+      Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) bases []
+    in
+    let fresh_id = Z.of_int (Base.id new_base) in
+    let planned = EG.api_glue_fix_55 src_ids [ fresh_id ] in
+    let copy_ids = List.filter (fun id -> not (Z.equal id fresh_id)) planned in
+    if copy_ids <> [] then
       let _size_valid, size_max = extract_size sizev in
       let addr_bits = Addresses.Bits.of_bytes ret in
       Base.Hptset.fold
         (fun b acc ->
-           realloc_copy_one size_max ~src_state:state ~dst_state:acc addr_bits b)
+           if List.exists (Z.equal (Z.of_int (Base.id b))) copy_ids then
+             realloc_copy_one size_max ~src_state:state ~dst_state:acc addr_bits b
+           else acc)
         bases dst_state
     else dst_state
   in

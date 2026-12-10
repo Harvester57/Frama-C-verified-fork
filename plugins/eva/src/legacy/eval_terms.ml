@@ -557,7 +557,9 @@ let is_noop_cast ~src_typ ~dst_typ =
   let open Eval_typ in
   match src_typ, Eval_typ.classify_as_scalar dst_typ with
   | Some (TSInt rsrc), Some (TSInt rdst) ->
-    (* LogicEval_core (#87): cast to _Bool from non-_Bool is never a no-op. *)
+    (* LogicEval_core (#87) upgraded via EvaGap_core api_glue_fix_87:
+       cast to _Bool from non-_Bool is never a no-op. *)
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let src_is_bool =
       match Ast_types.Acsl.plain_or_set (fun lt ->
           match Ast_types.Acsl.unroll lt with
@@ -567,8 +569,9 @@ let is_noop_cast ~src_typ ~dst_typ =
       | Some b -> b
       | None -> false
     in
-    (not (Ast_types.C.is_bool dst_typ) || src_is_bool)
-    && Eval_typ.range_inclusion rsrc rdst
+    let target_is_bool = Ast_types.C.is_bool dst_typ && not src_is_bool in
+    let incl = Eval_typ.range_inclusion rsrc rdst in
+    EG.api_glue_fix_87 target_is_bool incl incl
   | Some (TSFloat srckind), Some (TSFloat destkind) ->
     Cil.frank srckind <= Cil.frank destkind
   | Some (TSPtr _), Some (TSPtr _) -> true
@@ -590,10 +593,13 @@ let pass_logic_cast exn typ trm =
     in
     let sityp = Bit_utils.is_signed_int_enum_pointer typ in
     let sisexpr = Bit_utils.is_signed_int_enum_pointer typeoftrm in
-    if Ast_types.C.is_bool typ && not (Ast_types.C.is_bool typeoftrm)
-    then raise exn;
-    if (Z.geq styp sexpr && sityp = sisexpr) (* larger, same signedness *)
-    || (Z.gt styp sexpr && sityp) (* strictly larger and signed *)
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let target_is_bool = Ast_types.C.is_bool typ && not (Ast_types.C.is_bool typeoftrm) in
+    let fits =
+      (Z.geq styp sexpr && sityp = sisexpr) (* larger, same signedness *)
+      || (Z.gt styp sexpr && sityp) (* strictly larger and signed *)
+    in
+    if EG.api_glue_fix_87 target_is_bool fits fits
     then ()
     else raise exn
 
@@ -820,9 +826,29 @@ let cast ~src_typ ~dst_typ v =
 (* V.cast_int_to_int is unsound when the destination type is _Bool.
    Use this function instead. *)
 let cast_to_bool r =
-  let contains_zero = V.contains_zero r.eover
-  and contains_non_zero = V.contains_non_zero r.eover in
-  let eover = V.interp_boolean ~contains_zero ~contains_non_zero in
+  (* LogicEval_core (#87) upgraded via EvaGap_core api_glue_fix_87_norm_bool:
+     normalize nonzero integers to {0, 1}. *)
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  let eover =
+    match
+      (try Ival.project_small_set (V.project_ival r.eover)
+       with V.Not_based_on_null -> None)
+    with
+    | Some zs ->
+      List.fold_left
+        (fun acc z -> V.join acc (V.inject_int (EG.api_glue_fix_87_norm_bool z)))
+        V.bottom zs
+    | None ->
+      let contains_zero = V.contains_zero r.eover
+      and contains_non_zero = V.contains_non_zero r.eover in
+      let acc =
+        if contains_zero then V.inject_int (EG.api_glue_fix_87_norm_bool Z.zero)
+        else V.bottom
+      in
+      if contains_non_zero
+      then V.join acc (V.inject_int (EG.api_glue_fix_87_norm_bool Z.one))
+      else acc
+  in
   { eover; eunder = under_from_over eover; empty = r.empty;
     ldeps = r.ldeps; etype = Cil_const.boolType }
 
@@ -1318,8 +1344,8 @@ let rec eval_term ~alarm_mode env t =
       eunder = under_from_over eover;
       empty = r.empty; }
 
-  | Tblock_length (_lbl, t) -> (* TODO: take label into account for locals *)
-    let r = eval_term ~alarm_mode env t in
+  | Tblock_length (_lbl, arg_t) -> (* TODO: take label into account for locals *)
+    let r = eval_term ~alarm_mode env arg_t in
     let add_block_length b acc =
       let bl =
         (* Convert the validity frontiers into a range of bytes. The
@@ -1349,8 +1375,15 @@ let rec eval_term ~alarm_mode env t =
       with Abstract_interp.Error_Top -> Ival.top
     in
     let eover = V.inject_ival bl in
-    (* LogicEval_core (#88): \block_length has integral type, not char*. *)
-    { etype = Machine.sizeof_type ();
+    (* LogicEval_core (#88) upgraded via EvaGap_core api_glue_fix_88:
+       \block_length has integral type, not char*. *)
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let is_bl = match t.term_node with Tblock_length _ -> true | _ -> false in
+    let etype =
+      if EG.api_glue_fix_88 is_bl true then Cil_const.charPtrType
+      else Machine.sizeof_type ()
+    in
+    { etype;
       ldeps = r.ldeps;
       eover;
       eunder = under_from_over eover;
@@ -1385,8 +1418,14 @@ let rec eval_term ~alarm_mode env t =
     let ldeps =
       Option.fold ~none:r.ldeps ~some:(join_logic_deps r.ldeps) pred_deps
     in
-    (* LogicEval_core (#94): set comprehension under-approx is bottom. *)
-    { r with eunder = Cvalue.V.bottom; empty = true; ldeps }
+    (* LogicEval_core (#94) upgraded via EvaGap_core api_glue_fix_94:
+       comprehension under-approx is bottom when predicate may filter elements. *)
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let eunder_bot, empty =
+      EG.api_glue_fix_94 (Option.is_some predicate) (not (Cvalue.V.is_bottom r.eunder))
+    in
+    let eunder = if eunder_bot then Cvalue.V.bottom else r.eunder in
+    { r with eunder; empty = empty || r.empty; ldeps }
 
   | Tlet (li, t') ->
     let env = eval_let_binding ~alarm_mode env li in
@@ -1923,13 +1962,18 @@ and eval_term_as_exact_locs ~alarm_mode env t =
     then raise Not_an_exact_loc;
     Location (typ, loc)
 
-  | TCast (true, Lreal, t) -> begin
+  | TCast (true, (Lreal as ltyp), t) -> begin
       match eval_term_as_exact_locs ~alarm_mode env t with
       | Logic_var _ as x ->
-        (* LogicEval_core (#90): do not narrow integer logic vars by real values. *)
-        if Ast_types.Acsl.is_integral t.term_type
-        then raise Not_an_exact_loc
-        else x
+        (* LogicEval_core (#90) upgraded via EvaGap_core api_glue_fix_90:
+           do not narrow integer logic vars by real values. *)
+        let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+        let src_is_int = Ast_types.Acsl.is_integral t.term_type in
+        let dst_is_real =
+          match Ast_types.Acsl.unroll ltyp with Lreal -> true | _ -> false
+        in
+        if EG.api_glue_fix_90 src_is_int dst_is_real then x
+        else raise Not_an_exact_loc
       | Location (_, locs) as r ->
         (* Real is not a supertype of non-finite floats because of NaN and
            infinities, we do not want to go in the case below. Instead,
@@ -2447,9 +2491,15 @@ and reduce_by_predicate ~alarm_mode env positive p =
     | true, Pforall (varl, p) | false, Pexists (varl, p) ->
       begin
         try
-          (* LogicEval_core (#83): !(\exists x; P) reduces with polarity false. *)
+          (* LogicEval_core (#83) upgraded via EvaGap_core api_glue_fix_83:
+             !(\exists x; P) must not invert polarity into positive reduction. *)
+          let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+          let is_exists =
+            match p_content with Pexists _ -> true | _ -> false
+          in
+          let pol = EG.api_glue_fix_83 positive is_exists in
           let env = bind_logic_vars env varl in
-          let env_result = reduce_by_predicate ~alarm_mode env positive p in
+          let env_result = reduce_by_predicate ~alarm_mode env pol p in
           unbind_logic_vars env_result varl
         with LogicEvalError _ -> env
       end

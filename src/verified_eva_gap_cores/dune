@@ -1,0 +1,11 @@
+; Extracted, Rocq-verified Stage 50 EvaGap_core linked into Frama-C
+; by dropin-integration/eva_gap_v9_patch/.
+; eva_gap_core_rocq.ml{,i} and zarith_shim.ml are copied read-only from
+; eva-gap-verified/rocq/extracted/ and fval-verified/rocq/ by
+; apply_eva_gap_v9_patch.sh; they are never edited.
+
+(library
+ (name frama_c_verified_eva_gap_cores)
+ (public_name frama-c.verified_eva_gap_cores)
+ (flags :standard -w -a)
+ (libraries zarith))

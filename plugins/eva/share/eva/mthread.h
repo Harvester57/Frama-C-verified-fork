@@ -47,7 +47,12 @@ __fc_mthread_id Frama_C_mutex_init(__fc_mthread_name)
 //@ assigns __fc_mthread_shared \from \nothing;
 int Frama_C_mutex_lock(__fc_mthread_id) __attribute__((FC_BUILTIN));
 //@ assigns __fc_mthread_shared \from \nothing;
+int Frama_C_mutex_trylock(__fc_mthread_id) __attribute__((FC_BUILTIN));
+//@ assigns __fc_mthread_shared \from \nothing;
 int Frama_C_mutex_unlock(__fc_mthread_id) __attribute__((FC_BUILTIN));
+
+//@ assigns __fc_mthread_shared \from \nothing;
+int Frama_C_thread_join(__fc_mthread_id, void **) __attribute__((FC_BUILTIN));
 
 //@ assigns __fc_mthread_shared \from \nothing;
 __fc_mthread_id Frama_C_queue_init(__fc_mthread_name, int)

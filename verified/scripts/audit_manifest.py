@@ -134,6 +134,7 @@ def main() -> int:
     eva_ext_seen: dict[str, str] = {}
     eva_v7_seen: dict[str, str] = {}
     v8_seen: dict[str, str] = {}
+    v9_seen: dict[str, str] = {}
     strict_seen: dict[str, str] = {}
     engine_eva_ext_allowed = {
         "plugins/eva/src/dune",
@@ -143,6 +144,12 @@ def main() -> int:
         "plugins/eva/src/dune",
         "plugins/eva/src/domains/taint_domain.ml",
         "plugins/eva/src/engine/mem_exec.ml",
+    }
+    kernel_v9b_allowed = {
+        "src/kernel/services/abstract_interp/base.ml",
+    }
+    engine_v9b_allowed = {
+        "plugins/eva/src/partitioning/trace_partitioning.ml",
     }
     for layer, plist in patched.items():
         for rel in plist:
@@ -191,6 +198,12 @@ def main() -> int:
                         f"Overlapping v8 sub-patch file across {v8_seen[rel]} and {layer}: {rel}"
                     )
                 v8_seen[rel] = layer
+            elif layer.startswith("v9a_") or layer.startswith("v9b_"):
+                if rel in v9_seen:
+                    errors.append(
+                        f"Overlapping v9 sub-patch file across {v9_seen[rel]} and {layer}: {rel}"
+                    )
+                v9_seen[rel] = layer
     for layer, plist in patched.items():
         if layer not in ("kernel", "engine"):
             for rel in plist:
@@ -205,6 +218,18 @@ def main() -> int:
                         strict_seen[rel] == "engine"
                         and layer.startswith("eva_v7_")
                         and rel in engine_eva_v7_allowed
+                    ):
+                        continue
+                    if (
+                        strict_seen[rel] == "kernel"
+                        and layer.startswith("v9b_")
+                        and rel in kernel_v9b_allowed
+                    ):
+                        continue
+                    if (
+                        strict_seen[rel] == "engine"
+                        and layer.startswith("v9b_")
+                        and rel in engine_v9b_allowed
                     ):
                         continue
                     errors.append(
@@ -224,6 +249,8 @@ def main() -> int:
         FORK_ROOT / "src" / "verified_v6_cores",
         FORK_ROOT / "src" / "verified_eva_ext_cores",
         FORK_ROOT / "src" / "verified_eva_v7_cores",
+        FORK_ROOT / "src" / "verified_wp_gap_cores",
+        FORK_ROOT / "src" / "verified_eva_gap_cores",
         FORK_ROOT / "verified" / "fc_certc",
         FORK_ROOT / "plugins" / "verified_eva_domains",
         FORK_ROOT / ".github" / "workflows",

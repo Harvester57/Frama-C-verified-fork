@@ -19,6 +19,28 @@ module Mode = struct
   let all = { current = all_permission; calls = all_permission; }
   let none = { current = no_permission; calls = no_permission; }
 
+  let to_string t =
+    let string_if c b = if b then c else "" in
+    string_if "r" t.current.read ^ string_if "w" t.current.write ^
+    string_if "R" t.calls.read ^ string_if "W" t.calls.write
+
+  let to_core_mode t =
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    if not t.current.read && not t.current.write
+       && not t.calls.read && not t.calls.write
+    then EG.DMDisabled
+    else if t.current.read && t.current.write
+            && t.calls.read && t.calls.write
+    then EG.DMEnabled
+    else
+      let bits =
+        (if t.current.read then 1 else 0)
+        + (if t.current.write then 2 else 0)
+        + (if t.calls.read then 4 else 0)
+        + (if t.calls.write then 8 else 0)
+      in
+      EG.DMRestricted (Z.of_int bits)
+
   include Datatype.Make_with_collections
       (struct
         include Datatype.Serializable_undefined
@@ -28,6 +50,16 @@ module Mode = struct
         let compare = Stdlib.compare
         let equal = Datatype.from_compare
         let hash = Hashtbl.hash
+        let pretty fmt t =
+          (* EvaGap_core (#438): total verified pretty-printing via
+             api_domain_mode_pretty instead of Datatype.undefined crash. *)
+          let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+          match EG.api_domain_mode_pretty (to_core_mode t) with
+          | EG.PROk tag ->
+            if Z.equal tag Z.zero then Format.pp_print_string fmt "none"
+            else if Z.equal tag Z.one then Format.pp_print_string fmt "all"
+            else Format.pp_print_string fmt (to_string t)
+          | EG.PRAssertFailure -> Format.pp_print_string fmt (to_string t)
       end)
 
   let check str =
@@ -47,11 +79,6 @@ module Mode = struct
         write = String.contains str 'w'; }
     in
     { current; calls; }
-
-  let to_string t =
-    let string_if c b = if b then c else "" in
-    string_if "r" t.current.read ^ string_if "w" t.current.write ^
-    string_if "R" t.calls.read ^ string_if "W" t.calls.write
 end
 
 module Function_Mode = struct

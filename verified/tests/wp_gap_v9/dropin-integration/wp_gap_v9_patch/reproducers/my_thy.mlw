@@ -1,0 +1,4 @@
+theory MyThy
+  type tree = Leaf | Node tree tree
+  function id_tree (t: tree) : tree = t
+end

@@ -1969,6 +1969,149 @@ def check_cil_acsl_full_v8() -> dict[str, Any]:
         }
 
 
+def check_wp_gap_v9() -> dict[str, Any]:
+    """Run all 9 Drop-In v9a Stage 49 WpGap_core live defect + control cases."""
+    v9a_root = TESTS_ROOT / "wp_gap_v9"
+    report_py = v9a_root / "wp_gap_v9_report.py"
+    with tempfile.TemporaryDirectory(prefix="fc_wp_gap_v9_") as td:
+        out_json = Path(td) / "wp_gap_v9_replay.json"
+        code, out, timed_out = run_cmd(
+            [
+                sys.executable,
+                str(report_py),
+                "replay",
+                str(v9a_root),
+                "patched",
+                str(out_json),
+            ],
+            cwd=v9a_root,
+            timeout=600,
+        )
+        if timed_out or not out_json.exists():
+            return {
+                "passed": False,
+                "error": f"wp_gap_v9 replay failed rc={code} to={timed_out}: {out[-300:]}",
+                "defects_passed": 0,
+                "controls_passed": 0,
+                "cases_total": 9,
+                "crashes": 0,
+            }
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        d_ok = int(data.get("defect_pass", 0))
+        c_ok = int(data.get("control_pass", 0))
+        tot = int(data.get("total_cases", 0))
+        crashes = int(data.get("crashes", 0))
+        ok = bool(data.get("all_passed")) and crashes == 0 and tot == 9
+        return {
+            "passed": ok,
+            "defects_passed": d_ok,
+            "controls_passed": c_ok,
+            "cases_total": tot,
+            "crashes": crashes,
+            "failures": [
+                c
+                for c in data.get("cases", [])
+                if not (c.get("defect_pass") and c.get("control_pass"))
+            ],
+        }
+
+
+def check_eva_gap_v9() -> dict[str, Any]:
+    """Run all 10 Drop-In v9b Stage 50 EvaGap_core live defect + control cases and 24/24 Section 3B glue probe."""
+    v9b_root = TESTS_ROOT / "eva_gap_v9"
+    report_py = v9b_root / "eva_gap_v9_report.py"
+    probe_ml = (
+        v9b_root
+        / "dropin-integration"
+        / "eva_gap_v9_patch"
+        / "reproducers"
+        / "glue_upgrade_probe.ml"
+    )
+    with tempfile.TemporaryDirectory(prefix="fc_eva_gap_v9_") as td:
+        td_path = Path(td)
+        out_json = td_path / "eva_gap_v9_replay.json"
+        code, out, timed_out = run_cmd(
+            [
+                sys.executable,
+                str(report_py),
+                "replay",
+                str(v9b_root),
+                "patched",
+                str(out_json),
+            ],
+            cwd=v9b_root,
+            timeout=600,
+        )
+        if timed_out or not out_json.exists():
+            return {
+                "passed": False,
+                "error": f"eva_gap_v9 replay failed rc={code} to={timed_out}: {out[-300:]}",
+                "defects_passed": 0,
+                "controls_passed": 0,
+                "cases_total": 10,
+                "glue_probe_passed": False,
+                "crashes": 0,
+            }
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        glue_probe_passed = False
+        glue_probe_err = ""
+        if probe_ml.is_file():
+            probe_copy = td_path / "glue_upgrade_probe.ml"
+            shutil.copy2(probe_ml, probe_copy)
+            probe_exe = td_path / "glue_upgrade_probe.exe"
+            p_rc, p_out, p_to = run_cmd(
+                [
+                    "ocamlfind",
+                    "ocamlopt",
+                    "-package",
+                    "zarith,frama-c.verified_eva_gap_cores",
+                    "-linkpkg",
+                    str(probe_copy),
+                    "-o",
+                    str(probe_exe),
+                ],
+                cwd=td_path,
+                timeout=120,
+            )
+            if p_rc == 0 and not p_to and probe_exe.exists():
+                r_rc, r_out, r_to = run_cmd([str(probe_exe)], cwd=td_path, timeout=60)
+                glue_probe_passed = (
+                    r_rc == 0
+                    and not r_to
+                    and "GLUE_UPGRADE_24_OF_24=OK" in r_out
+                )
+                if not glue_probe_passed:
+                    glue_probe_err = f"run rc={r_rc} to={r_to}: {r_out[-200:]}"
+            else:
+                glue_probe_err = f"build rc={p_rc} to={p_to}: {p_out[-200:]}"
+        else:
+            glue_probe_err = f"missing {probe_ml}"
+        d_ok = int(data.get("defect_pass", 0))
+        c_ok = int(data.get("control_pass", 0))
+        tot = int(data.get("total_cases", 0))
+        crashes = int(data.get("crashes", 0))
+        ok = (
+            bool(data.get("all_passed"))
+            and glue_probe_passed
+            and crashes == 0
+            and tot == 10
+        )
+        return {
+            "passed": ok,
+            "defects_passed": d_ok,
+            "controls_passed": c_ok,
+            "cases_total": tot,
+            "glue_probe_passed": glue_probe_passed,
+            "glue_probe_error": glue_probe_err,
+            "crashes": crashes,
+            "failures": [
+                c
+                for c in data.get("cases", [])
+                if not (c.get("defect_pass") and c.get("control_pass"))
+            ],
+        }
+
+
 # ---------------------------------------------------------------------------
 # 7. Upstream ptests across the verified subsystem suites
 # ---------------------------------------------------------------------------
@@ -2204,6 +2347,23 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"oracle_parity={v8b['oracle_passed']}, {v8b['crashes']} crashes",
     )
 
+    v9a = report["wp_gap_v9"]
+    row(
+        "Drop-In v9a Stage 49 WpGap_core (1 core)",
+        v9a["passed"],
+        f"defects {v9a['defects_passed']}/{v9a['cases_total']}, "
+        f"controls {v9a['controls_passed']}/{v9a['cases_total']}, {v9a['crashes']} crashes",
+    )
+
+    v9b = report["eva_gap_v9"]
+    row(
+        "Drop-In v9b Stage 50 EvaGap_core + 24 Section 3B upgrades (1 core)",
+        v9b["passed"],
+        f"defects {v9b['defects_passed']}/{v9b['cases_total']}, "
+        f"controls {v9b['controls_passed']}/{v9b['cases_total']}, "
+        f"glue_24={v9b['glue_probe_passed']}, {v9b['crashes']} crashes",
+    )
+
     pt = report.get("ptests")
     if pt is not None:
         row(
@@ -2303,8 +2463,8 @@ def main() -> int:
         flush=True,
     )
 
-    # 6..6i. Run Non-Eva v3, v4, v5, hptmap_kernel, v6, eva_ext, eva_core_v7, v8a, and v8b checkers concurrently
-    with ThreadPoolExecutor(max_workers=9) as pool:
+    # 6..6k. Run Non-Eva v3, v4, v5, hptmap_kernel, v6, eva_ext, eva_core_v7, v8a, v8b, v9a, and v9b checkers concurrently
+    with ThreadPoolExecutor(max_workers=11) as pool:
         fut_non_eva = pool.submit(check_non_eva)
         fut_v4 = pool.submit(check_v4_subsystems, args.jobs)
         fut_v5 = pool.submit(check_v5_subsystems, args.jobs)
@@ -2314,6 +2474,8 @@ def main() -> int:
         fut_v7 = pool.submit(check_eva_core_v7)
         fut_v8a = pool.submit(check_wp_full_v8)
         fut_v8b = pool.submit(check_cil_acsl_full_v8)
+        fut_v9a = pool.submit(check_wp_gap_v9)
+        fut_v9b = pool.submit(check_eva_gap_v9)
         non_eva_res = fut_non_eva.result()
         v4_res = fut_v4.result()
         v5_res = fut_v5.result()
@@ -2323,6 +2485,8 @@ def main() -> int:
         v7_res = fut_v7.result()
         v8a_res = fut_v8a.result()
         v8b_res = fut_v8b.result()
+        v9a_res = fut_v9a.result()
+        v9b_res = fut_v9b.result()
     print(
         f"[assess] non-eva v3: {'PASS' if non_eva_res['passed'] else 'FAIL'} "
         f"({non_eva_res['cases_passed']}/{non_eva_res['cases_total']})",
@@ -2377,6 +2541,19 @@ def main() -> int:
         f"oracle_parity={v8b_res['oracle_passed']}, crashes={v8b_res['crashes']})",
         flush=True,
     )
+    print(
+        f"[assess] wp_gap_v9 (1 core): {'PASS' if v9a_res['passed'] else 'FAIL'} "
+        f"(defects {v9a_res['defects_passed']}/{v9a_res['cases_total']}, "
+        f"controls {v9a_res['controls_passed']}/{v9a_res['cases_total']}, crashes={v9a_res['crashes']})",
+        flush=True,
+    )
+    print(
+        f"[assess] eva_gap_v9 (1 core + 24 Section 3B): {'PASS' if v9b_res['passed'] else 'FAIL'} "
+        f"(defects {v9b_res['defects_passed']}/{v9b_res['cases_total']}, "
+        f"controls {v9b_res['controls_passed']}/{v9b_res['cases_total']}, "
+        f"glue_24={v9b_res['glue_probe_passed']}, crashes={v9b_res['crashes']})",
+        flush=True,
+    )
 
     # 7. Optional upstream ptests
     ptests_res = None
@@ -2410,6 +2587,8 @@ def main() -> int:
         v7_res["passed"],
         v8a_res["passed"],
         v8b_res["passed"],
+        v9a_res["passed"],
+        v9b_res["passed"],
     ]
     if ptests_res is not None:
         checks.append(ptests_res["passed"])
@@ -2433,6 +2612,8 @@ def main() -> int:
         "eva_core_v7": v7_res,
         "wp_full_v8": v8a_res,
         "cil_acsl_full_v8": v8b_res,
+        "wp_gap_v9": v9a_res,
+        "eva_gap_v9": v9b_res,
         "ptests": ptests_res,
     }
 

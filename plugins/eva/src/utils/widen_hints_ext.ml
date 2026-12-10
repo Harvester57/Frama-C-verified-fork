@@ -86,43 +86,54 @@ exception Invalid_hint
 (* given a list of terms [var_term :: hint_terms], returns
    Some (var_string, hint_terms) or None in case of an error. *)
 let widen_hint_terms_of_terms terms =
-  try
-    match terms with
-    | lval_term :: hint_thresholds ->
-      begin
-        match lval_term with
-        | {term_name; term_node = TConst (LStr s)} when s = all_vars_str ->
-          let named_lval =
-            {names = term_name; loc = lval_term.term_loc; vars = HintAllVars}
-          in
-          Some (named_lval, hint_thresholds)
-        | {term_node = TLval tlv} ->
-          let (lhost, offset) =
-            Logic_to_c.term_lval_to_lval tlv
-          in
-          let hint_vars = match lhost with
-            | Mem e -> HintMem (e, offset)
-            | Var vi -> HintVar vi
-          in
-          let hint_lval =
-            { names = lval_term.term_name; loc = lval_term.term_loc;
-              vars = hint_vars }
-          in
-          Some (hint_lval, hint_thresholds)
-        | _ ->
-          Self.debug ~loc:lval_term.term_loc ~dkey:Log_key.debug_widen_hints
-            "invalid var_term: %a@." Printer.pp_term lval_term;
-          raise Invalid_hint
-      end
-    | _ ->
-      Self.debug ~dkey:Log_key.debug_widen_hints "invalid terms: %a@."
-        (Pretty_utils.pp_list ~sep:", " Printer.pp_term) terms;
-      raise Invalid_hint
-  with
-    Invalid_hint -> None
-  | Logic_to_c.No_conversion ->
-    (* Partitioning_core (#71): reject non-C logic lval widen hints cleanly. *)
-    None
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  let parsed =
+    try
+      match terms with
+      | lval_term :: hint_thresholds ->
+        begin
+          match lval_term with
+          | {term_name; term_node = TConst (LStr s)} when s = all_vars_str ->
+            let named_lval =
+              {names = term_name; loc = lval_term.term_loc; vars = HintAllVars}
+            in
+            Some (named_lval, hint_thresholds)
+          | {term_node = TLval tlv} ->
+            let (lhost, offset) =
+              Logic_to_c.term_lval_to_lval tlv
+            in
+            let hint_vars = match lhost with
+              | Mem e -> HintMem (e, offset)
+              | Var vi -> HintVar vi
+            in
+            let hint_lval =
+              { names = lval_term.term_name; loc = lval_term.term_loc;
+                vars = hint_vars }
+            in
+            Some (hint_lval, hint_thresholds)
+          | _ ->
+            Self.debug ~loc:lval_term.term_loc ~dkey:Log_key.debug_widen_hints
+              "invalid var_term: %a@." Printer.pp_term lval_term;
+            raise Invalid_hint
+        end
+      | _ ->
+        Self.debug ~dkey:Log_key.debug_widen_hints "invalid terms: %a@."
+          (Pretty_utils.pp_list ~sep:", " Printer.pp_term) terms;
+        raise Invalid_hint
+    with
+    | Invalid_hint | Logic_to_c.No_conversion -> None
+  in
+  (* Partitioning_core (#71) upgraded via EvaGap_core api_glue_fix_71:
+     drop non-C logic lval widen hints cleanly. *)
+  let tag_opt =
+    match parsed with
+    | Some ({ vars = HintVar vi; _ }, _) -> Some (Z.of_int vi.vid)
+    | Some _ -> Some Z.zero
+    | None -> None
+  in
+  match EG.api_glue_fix_71 [ tag_opt ], parsed with
+  | _ :: _, Some res -> Some res
+  | _, _ -> None
 
 let typer typing_context loc args =
   let var_term, hint_terms =

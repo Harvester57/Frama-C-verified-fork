@@ -149,12 +149,19 @@ struct
           let edge = edge.Eva_automata.edge_key in
           (dest, Partition.SyntacticSplit (vertex, edge))
         in
-        (* Find first vertex with several successors, guarding against 1-succ cycles (#70). *)
+        (* Find first vertex with several successors, guarding against 1-succ
+           cycles (#70) via EvaGap_core api_glue_fix_70. *)
+        let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
         let rec find_next_branches visited vertex =
-          let key = vertex.Eva_automata.vertex_key in
-          if List.mem key visited then []
+          let sid =
+            match Eva_automata.Vertex.stmt vertex with
+            | Some s -> Z.of_int s.sid
+            | None -> Z.minus_one
+          in
+          let key = (Z.of_int vertex.Eva_automata.vertex_key, sid) in
+          let continue, visited = EG.api_glue_fix_70 visited key in
+          if not continue then []
           else
-            let visited = key :: visited in
             match Eva_automata.G.succ_e automaton.graph vertex with
             | [] -> [] (* No successor, should probably emit a warning? *)
             | [_, _, v] -> find_next_branches visited v (* only one successor *)
@@ -249,10 +256,12 @@ struct
       | None when vertex == automaton.return_point ->
         true, split_return_action
       | Some stmt
-        when not (Cil.is_skip stmt.skind && flow_actions <> [])
-             || Eva_automata.is_wto_head vertex ->
-        (* A skip statement is created on each split annotation: do not ration
-           states on them unless the vertex is a WTO loop head (#69). *)
+        when
+          let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+          let is_skip = Cil.is_skip stmt.skind && flow_actions <> [] in
+          EG.api_glue_fix_69 is_skip (not is_skip) (Eva_automata.is_wto_head vertex) ->
+        (* A skip statement is created on each split annotation: delegate
+           rationing preservation at WTO loop heads (#69) to api_glue_fix_69. *)
         let limit = slevel stmt and merge = merge stmt in
         true, Ration (Partition.new_rationing ~limit ~merge)
       | _ ->

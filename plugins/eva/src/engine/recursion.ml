@@ -32,7 +32,10 @@ let mark_unknown_requires kinstr kf funspec =
 
 let check_spec kinstr kf =
   let funspec = Annotations.funspec kf in
-  if List.for_all (fun b -> b.b_assigns = WritesAny) funspec.spec_behavior
+  let has_assigns =
+    not (List.for_all (fun b -> b.b_assigns = WritesAny) funspec.spec_behavior)
+  in
+  if not has_assigns
   then
     Self.warning ~current:true ~wkey:Log_key.warn_missing_assigns ~stacktrace:true
       "@[Recursive call to %a without assigns clause.@ \
@@ -42,7 +45,7 @@ let check_spec kinstr kf =
       Kernel_function.pretty kf
       Parameters.RecursiveUnroll.name
       Kernel_function.pretty kf
-  else
+  else begin
     let depth = Parameters.RecursiveUnroll.get () in
     Self.warning ~once:true ~current:true
       "@[Using specification of function %a@ for recursive calls%s.@ \
@@ -50,8 +53,14 @@ let check_spec kinstr kf =
        relies on the written specification.@]"
       Kernel_function.pretty kf
       (if depth > 0 then Format.asprintf " of depth %i" depth else "")
-      Kernel_function.pretty kf;
-    mark_unknown_requires kinstr kf funspec
+      Kernel_function.pretty kf
+  end;
+  (* EvaGap_core (#435): delegate recursive precondition status decision to
+     verified api_recursion_check_spec regardless of assigns clause presence. *)
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  match EG.api_recursion_check_spec has_assigns EG.ReqValid with
+  | EG.ReqUnknown | EG.ReqInvalid -> mark_unknown_requires kinstr kf funspec
+  | EG.ReqValid -> ()
 
 (* -------------------------------------------------------------------------- *)
 

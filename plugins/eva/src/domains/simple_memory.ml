@@ -142,8 +142,38 @@ module Make_Memory (Info: sig val name: string end) (Value: Value) = struct
     List.fold_left remove_variable state vars
 
   let remove loc state =
+    (* EvaGap_core (#437): handle Top locations soundly via verified
+       api_sm_remove instead of raising Abstract_interp.Error_Top. *)
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let loc = Precise_locs.imprecise_location loc in
-    Locations.(Addresses.Bits.fold_bases remove loc.addr state)
+    let tgt =
+      try
+        let bases =
+          Addresses.Bits.fold_bases
+            (fun b acc -> Z.of_int (Base.id b) :: acc)
+            loc.addr []
+        in
+        EG.SMRBases bases
+      with Abstract_interp.Error_Top -> EG.SMRTop
+    in
+    let dummy_cell =
+      { EG.pc_v = EG.cv_bottom; pc_init = true; pc_esc = false }
+    in
+    let sm_before =
+      fold (fun b _ acc -> (Z.of_int (Base.id b), dummy_cell) :: acc) state []
+      |> List.sort (fun (a, _) (b, _) -> Z.compare a b)
+    in
+    match EG.api_sm_remove tgt sm_before with
+    | EG.SMROk [] | EG.SMRErrorTop -> top
+    | EG.SMROk kept ->
+      let kept_ids =
+        List.fold_left (fun s (bid, _) -> Z.Set.add bid s) Z.Set.empty kept
+      in
+      fold
+        (fun b _ acc ->
+           if Z.Set.mem (Z.of_int (Base.id b)) kept_ids then acc
+           else remove b acc)
+        state state
 
   let find loc typ state =
     let loc = Precise_locs.imprecise_location loc in

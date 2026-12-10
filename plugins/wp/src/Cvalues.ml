@@ -974,10 +974,121 @@ struct
     | Vset a , Vset b -> Vset.subset a b
     | Vloc _ , _ | _ , Vloc _
     | Lset _ , _ | _ , Lset _ ->
+      (* Verified drop-in (WpGap_core, issue #423): check concrete bounded
+         pointer-set inclusion via Wp_gap_core_rocq.api_ptr_subset and encode
+         symbolic unions pointwise (forall x in s, exists t in rb, x in t)
+         instead of unsound exists-branch inclusion. *)
       let ta = Ctypes.object_of_logic_pointed ta in
       let tb = Ctypes.object_of_logic_pointed tb in
       let ra = List.map (fun s -> ta,s) (sloc la) in
       let rb = List.map (fun s -> tb,s) (sloc lb) in
-      p_all (fun s -> p_any (included s) rb) ra
+      let max_span = Z.of_int 256 in
+      let extract_base_off l =
+        try
+          let addr = M.pointer_val l in
+          let b = MemAddr.base addr in
+          let o = MemAddr.offset addr in
+          match F.repr o with
+          | Qed.Logic.Kint oz -> Some (b, oz)
+          | _ -> None
+        with _ -> None
+      in
+      let stride_of l obj =
+        try
+          let o0 = MemAddr.offset (M.pointer_val l) in
+          let o1 = MemAddr.offset (M.pointer_val (M.shift l obj F.e_one)) in
+          match F.repr o0, F.repr o1 with
+          | Qed.Logic.Kint z0, Qed.Logic.Kint z1 when Z.lt z0 z1 -> Some (Z.sub z1 z0)
+          | _ -> None
+        with _ -> None
+      in
+      let extract_seg (obj, s) =
+        match s with
+        | Sloc l ->
+          begin match extract_base_off l, stride_of l obj with
+            | Some (b, oz), Some st when Z.leq st max_span ->
+              Some (b, oz, Z.pred (Z.add oz st))
+            | _ -> None
+          end
+        | Sarray (l, obj', n) when n >= 0 ->
+          begin match extract_base_off l, stride_of l obj' with
+            | Some (b, oz), Some st ->
+              if n = 0 then Some (b, oz, Z.pred oz)
+              else
+                let span = Z.mul (Z.of_int n) st in
+                if Z.leq span max_span
+                then Some (b, oz, Z.pred (Z.add oz span))
+                else None
+            | _ -> None
+          end
+        | Srange (l, obj', Some a, Some b_hi) ->
+          begin match F.repr a, F.repr b_hi, extract_base_off l, stride_of l obj' with
+            | Qed.Logic.Kint lo, Qed.Logic.Kint hi, Some (b, oz), Some st ->
+              if Z.lt hi lo then Some (b, oz, Z.pred oz)
+              else
+                let count = Z.succ (Z.sub hi lo) in
+                let span = Z.mul count st in
+                if Z.leq span max_span then
+                  let plo = Z.add oz (Z.mul lo st) in
+                  let phi = Z.pred (Z.add oz (Z.mul (Z.succ hi) st)) in
+                  Some (b, plo, phi)
+                else None
+            | _ -> None
+          end
+        | Srange _ | Sarray _ | Sdescr _ -> None
+      in
+      let extract_all rs =
+        let rec go acc = function
+          | [] -> Some (List.rev acc)
+          | x :: xs ->
+            match extract_seg x with
+            | None -> None
+            | Some seg -> go (seg :: acc) xs
+        in
+        go [] rs
+      in
+      let concrete_res =
+        match extract_all ra, extract_all rb with
+        | Some sa, Some sb ->
+          let bases = ref [] in
+          let next_id = ref 1 in
+          let id_of b =
+            match List.find_opt (fun (b0, _) -> F.equal b0 b) !bases with
+            | Some (_, id) -> id
+            | None ->
+              let id = Z.of_int !next_id in
+              incr next_id ;
+              bases := (b, id) :: !bases ;
+              id
+          in
+          let to_triples = List.map (fun (b, lo, hi) -> ((id_of b, lo), hi)) in
+          let ta_t = to_triples sa in
+          let tb_t = to_triples sb in
+          let ok = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_ptr_subset ta_t tb_t in
+          if ok then Some F.p_true
+          else if !next_id <= 2 then Some F.p_false
+          else None
+        | _ -> None
+      in
+      begin match concrete_res with
+        | Some p -> p
+        | None ->
+          let included_in_union (obj1, s1) rb =
+            match rb with
+            | [t] -> included (obj1, s1) t
+            | _ ->
+              let xs, l1, p1 = rdescr s1 in
+              let se1 = Rloc (obj1, l1) in
+              let in_target (obj2, s2) =
+                try M.included se1 (rloc obj2 s2)
+                with Exit ->
+                  let ys, l2, p2 = rdescr s2 in
+                  let se2 = Rloc (obj2, l2) in
+                  p_exists ys (p_and p2 (M.included se1 se2))
+              in
+              p_forall xs (p_imply p1 (p_any in_target rb))
+          in
+          p_all (fun s -> included_in_union s rb) ra
+      end
 
 end

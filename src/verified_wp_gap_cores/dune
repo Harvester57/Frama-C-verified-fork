@@ -1,0 +1,11 @@
+; Extracted, Rocq-verified WP gap core linked into Frama-C WP
+; (WpGap_core, Stage 49) by dropin-integration/wp_gap_v9_patch/.
+; The .ml/.mli files in this directory are copied read-only from
+; wp-gap-verified/rocq/extracted/ and fval-verified/rocq/ by
+; apply_wp_gap_v9_patch.sh; they are never edited or vendored here.
+
+(library
+ (name frama_c_verified_wp_gap_cores)
+ (public_name frama-c.verified_wp_gap_cores)
+ (flags :standard -w -a)
+ (libraries zarith))

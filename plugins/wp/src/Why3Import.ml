@@ -154,16 +154,47 @@ let rec lt_of_ty env menv (tvs : tvars)  (ty: W.Ty.ty) : C.logic_type =
 
 and lt_of_ts env menv (ts : W.Ty.tysymbol) (cs: W.Decl.constructor list) : C.logic_type_info =
   try W.Ty.Hts.find env.tenv ts with Not_found ->
+    let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+    (* Verified drop-in (WpGap_core, issue #428): assign dense IDs to live
+       tysymbols and consult Wp_gap_core_rocq.rec_ddata_entries_fixed so ts is
+       registered in env.tenv before visiting constructor arguments. *)
+    let ts_ids = W.Ty.Hts.create 17 in
+    let next_id = ref 0 in
+    let id_of s =
+      try W.Ty.Hts.find ts_ids s
+      with Not_found ->
+        let id = !next_id in
+        incr next_id ;
+        W.Ty.Hts.add ts_ids s id ;
+        id
+    in
+    let seen = W.Ty.Hts.fold (fun k _ acc -> id_of k :: acc) env.tenv [] in
+    let ts_id = id_of ts in
+    let rec collect_ty_ts acc (ty : W.Ty.ty) =
+      match ty.ty_node with
+      | Tyvar _ -> acc
+      | Tyapp (s, args) ->
+        let acc = id_of s :: acc in
+        List.fold_left collect_ty_ts acc args
+    in
+    let ctor_arg_ts =
+      List.fold_left (fun acc (ls, _) ->
+          List.fold_left collect_ty_ts acc ls.W.Term.ls_args)
+        [] cs
+    in
+    let planned = Wg.rec_ddata_entries_fixed ts_id ctor_arg_ts seen in
+    let pre_register = Wg.count_nat ts_id planned = 1 in
     let lt_params,tvars = tvars_of_txs ts.ts_args in
     let lt_name = acsl_name ts.ts_name in
     let lti = C.{ lt_name ; lt_params ; lt_def = None ; lt_attr = []; } in
+    if pre_register then W.Ty.Hts.add env.tenv ts lti ;
     lti.lt_def <-
       (match ts.ts_def with
        | Range _ | Float _ -> None
        | NoDef -> Some (C.LTsum (List.map (cli_of_constr env menv lti) cs))
        | Alias ty -> Some (C.LTsyn (lt_of_ty env menv tvars ty))
       );
-    W.Ty.Hts.add env.tenv ts lti ;
+    if not pre_register then W.Ty.Hts.add env.tenv ts lti ;
     menv.lti <- (lti, (convert_location ts.ts_name.id_loc) ) :: menv.lti;
     Logic_type_info.Hashtbl.add env.ltts lti ts;
     lti

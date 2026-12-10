@@ -1,0 +1,1 @@
+logic integer my_neg(integer x) = "int.Int.(-_)";

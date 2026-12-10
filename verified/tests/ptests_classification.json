@@ -419,6 +419,14 @@
     "category": "soundness_fix",
     "reason": "FromPdgSlicing_core #314 fix (from/from_compute.ml api_from_bind): volatile absolute-address writes preserve SELF dependency instead of strong-overwriting."
   },
+  "plugins/eva/tests/value/absolute_addresses.1": {
+    "category": "precision",
+    "reason": "EvaGap_core #432 fix (addresses.ml Bits.convert_absolute_addresses via api_convert_abs_targets): when every address in a multi-range small set maps into valid absolute ranges, Base.null is cleanly removed, eliminating the three upstream-annotated false alarms at absolute_addresses.c:63,75,82."
+  },
+  "plugins/eva/tests/value/absolute_addresses.2": {
+    "category": "precision",
+    "reason": "EvaGap_core #432 fix (addresses.ml Bits.convert_absolute_addresses via api_convert_abs_targets): when every address in a multi-range small set maps into valid absolute ranges, Base.null is cleanly removed, eliminating the three upstream-annotated false alarms at absolute_addresses.c:63,75,82."
+  },
   "plugins/eva/tests/value/alias.5": {
     "category": "soundness_fix",
     "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
@@ -703,6 +711,10 @@
     "category": "soundness_fix",
     "reason": "Issue #170 (WpQed_core): opaque struct footprint includes distinct sint128/uint128 chunks instead of colliding with f32/f64."
   },
+  "plugins/wp/tests/wp_acsl/pointer_comparable.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #424 (WpGap_core): LogicSemantics.Ppointer_comparable enforces valid_obj-or-null and null-or-same-base via Wp_gap_core_rocq.api_ptr_comparable instead of bare base(a)==base(b)."
+  },
   "plugins/wp/tests/wp_acsl/terminates_call_options.0": {
     "category": "precision",
     "reason": "Preceding v6_patch share/libc/stdlib.h line-number shift (928 -> 993) in missing-spec diagnostic for div."
@@ -711,9 +723,21 @@
     "category": "precision",
     "reason": "Preceding v6_patch share/libc/stdlib.h line-number shift (928 -> 993) in missing-spec diagnostic for div."
   },
+  "plugins/wp/tests/wp_hoare/alias_escapes_hypotheses.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #288 (WpGap_core): global a whose address is taken in the translation unit is placed in HEAP via Wp_gap_core_rocq.refusage_fixed/tu_global_addrof/place_of_access instead of private scalar CVAL."
+  },
+  "plugins/wp/tests/wp_hoare/alias_escapes_hypotheses.1": {
+    "category": "soundness_fix",
+    "reason": "Issue #288 (WpGap_core): global a whose address is taken in the translation unit is placed in HEAP via Wp_gap_core_rocq.refusage_fixed/tu_global_addrof/place_of_access instead of private scalar CVAL."
+  },
   "plugins/wp/tests/wp_hoare/dispatch_var2.0": {
     "category": "soundness_fix",
     "reason": "Issue #174 (WpQed_core): MemVar CREF pointees are no longer hardcoded always initialized (Init_q_0 -> Init_q_1)."
+  },
+  "plugins/wp/tests/wp_hoare/memory_hypotheses_checking.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #288 (WpGap_core): global g whose address is taken by call_add_return_bad is placed in HEAP in add_return_ok, soundly eliminating the CVAL-only separation requirement on legal call add_return_ok(&g)."
   },
   "plugins/wp/tests/wp_plugin/compound_assigns.1": {
     "category": "soundness_fix",
@@ -723,9 +747,21 @@
     "category": "soundness_fix",
     "reason": "Issues #283, #287, and #420 (WpRegionWhy3_core): MemRegion.frame omits unsound region(local) <= 0 on local pointers and places compound local tmp cleanly in MemRegion."
   },
+  "plugins/wp/tests/wp_plugin/nullable.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #422 (WpGap_core): MemoryContext.main_separation emits unguarded \\separated(s, t) alongside nullable-guarded separation clauses via Wp_gap_core_rocq.api_caveat_main_sep."
+  },
+  "plugins/wp/tests/wp_plugin/nullable_ext.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #422 (WpGap_core): MemoryContext.main_separation emits unguarded \\separated(s, t) alongside nullable-guarded separation clauses via Wp_gap_core_rocq.api_caveat_main_sep."
+  },
   "plugins/wp/tests/wp_tip/split.0": {
     "category": "soundness_fix",
     "reason": "Issue #299 (WpBackend_core, v4_patch) and #227 (WpVc_core): sound quantifier/disjunction split and filtering preserves universal scope and complete goal cases."
+  },
+  "plugins/wp/tests/wp_typed/array_initialized.1": {
+    "category": "precision",
+    "reason": "Issue #288 (WpGap_core): address-taken const global arrays h1/h2 are placed in HEAP (Mint_0), emitting their Init axioms alongside g."
   },
   "plugins/wp/tests/wp_typed/bug_9.0": {
     "category": "soundness_fix",
@@ -746,6 +782,22 @@
   "plugins/wp/tests/wp_typed/loader.0": {
     "category": "soundness_fix",
     "reason": "Issues #168 and #169 (WpQed_core): MemLoader requires in-bounds guards before reducing Array_sint32(...)[k] and Array_sint32_d2(...)[i][j]."
+  },
+  "plugins/wp/tests/wp_typed/unit_string.0": {
+    "category": "precision",
+    "reason": "Issue #288 (WpGap_core): address-taken string literal global K___fc_lit_string5 is placed in HEAP (Mchar_0), emitting its Init axioms."
+  },
+  "plugins/wp/tests/wp_typed/user_init.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #288 (WpGap_core): address-taken global 2D array t2 is placed in HEAP (Mint_0) across all functions in the TU via Wp_gap_core_rocq.tu_global_addrof/place_of_access."
+  },
+  "plugins/wp/tests/wp_typed/user_init.1": {
+    "category": "soundness_fix",
+    "reason": "Issue #288 (WpGap_core): address-taken global 2D array t2 is placed in HEAP (Mint_0) across all functions in the TU via Wp_gap_core_rocq.tu_global_addrof/place_of_access."
+  },
+  "plugins/wp/tests/wp_usage/code_spec.0": {
+    "category": "soundness_fix",
+    "reason": "Issue #427 (WpGap_core): RefUsage.param propagates ByAddr actual argument (no_access_addr0) via Wp_gap_core_rocq.wg_refusage_param_fixed instead of dropping it to E.bot."
   },
   "tests/libc/fc_libc.4": {
     "category": "soundness_fix",

@@ -1,0 +1,4 @@
+theory MyFlat
+  type color = Red | Blue
+  function id_color (c: color) : color = c
+end

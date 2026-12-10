@@ -161,6 +161,7 @@ module Transfer = struct
   (* Effects of an assignment [lv = e]. [to_z] converts the lvalues present
      in [lv] and [e] into locations. *)
   let effects_assign to_z lv e =
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let inputs_e = Eva_ast.PreciseDepsOf.zone_of_exp to_z e in
     let inputs_lv =
       Eva_ast.PreciseDepsOf.indirect_zone_of_lval to_z lv.Eval.lval
@@ -170,10 +171,41 @@ module Transfer = struct
       Precise_locs.enumerate_valid_bits Locations.Write lv.Eval.lloc
     in
     let exact_outputs = Precise_locs.cardinal_zero_or_one lv.Eval.lloc in
+    (* EvaGap_core (#436): exclude volatile targets from under_outputs via
+       verified api_inout_assign. *)
+    let base_is_volatile = function
+      | Base.Var (vi, _) | Base.Allocated (vi, _, _) ->
+        Ast_types.C.is_volatile vi.Cil_types.vtype
+      | Base.Absolute { volatile; _ } -> volatile
+      | _ -> false
+    in
+    let is_vol =
+      Ast_types.C.is_volatile lv.Eval.lval.Eva_ast.typ
+      || (match Memory_zone.get_bases outputs with
+          | Base.SetLattice.Top -> true
+          | Base.SetLattice.Set bases ->
+            Base.Hptset.exists base_is_volatile bases)
+    in
+    let loc_id =
+      match Memory_zone.get_bases outputs with
+      | Base.SetLattice.Set bases ->
+        (match Base.Hptset.elements bases with
+         | b :: _ -> Z.of_int (Base.id b)
+         | [] -> Z.zero)
+      | Base.SetLattice.Top -> Z.zero
+    in
+    let empty_st =
+      { EG.io_over_out = []; io_over_in = [];
+        io_under_out = []; io_op_in = [] }
+    in
+    let res_st = EG.api_inout_assign exact_outputs is_vol loc_id empty_st in
+    let under_outputs =
+      if res_st.EG.io_under_out <> [] then outputs else Memory_zone.bottom
+    in
     {
       over_outputs = outputs;
       over_inputs = inputs;
-      under_outputs = if exact_outputs then outputs else Memory_zone.bottom;
+      under_outputs;
       operational_inputs = inputs;
     }
 
@@ -253,9 +285,62 @@ module Domain = struct
   let extract_expr ~oracle:_ _context _state _expr = top_query
   let extract_lval ~oracle:_ _context _state _lv _locs = top_query
 
-  let overwrite bases ~on:state ~by:_ =
+  let overwrite bases ~on:state ~by =
+    (* EvaGap_core (#436): propagate over_inputs and operational_inputs from
+       [by] via verified api_inout_overwrite instead of dropping them. *)
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let zone = Memory_zone.of_bases bases in
-    { state with over_outputs = Memory_zone.join state.over_outputs zone; }
+    let zone_ids z =
+      match Memory_zone.get_bases z with
+      | Base.SetLattice.Top -> []
+      | Base.SetLattice.Set s ->
+        Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) s []
+        |> List.sort_uniq Z.compare
+    in
+    let full_under_ids =
+      match Memory_zone.get_bases state.under_outputs with
+      | Base.SetLattice.Top -> []
+      | Base.SetLattice.Set s ->
+        Base.Hptset.fold
+          (fun b acc ->
+             let bz = Memory_zone.inject b Int_Intervals.top in
+             if Memory_zone.is_included bz state.under_outputs
+             then Z.of_int (Base.id b) :: acc
+             else acc)
+          s []
+        |> List.sort_uniq Z.compare
+    in
+    let st_core =
+      { EG.io_over_out = zone_ids state.over_outputs;
+        io_over_in = zone_ids state.over_inputs;
+        io_under_out = full_under_ids;
+        io_op_in = zone_ids state.operational_inputs }
+    in
+    let out_ids = zone_ids (Memory_zone.join zone by.over_outputs) in
+    let in_ids = zone_ids (Memory_zone.join by.over_inputs by.operational_inputs) in
+    let res = EG.api_inout_overwrite out_ids in_ids st_core in
+    let keep_bases ids z =
+      if Memory_zone.is_top z then z
+      else
+        let id_set =
+          List.fold_left (fun s z_id -> Z.Set.add z_id s) Z.Set.empty ids
+        in
+        Memory_zone.filter_base (fun b -> Z.Set.mem (Z.of_int (Base.id b)) id_set) z
+    in
+    let over_outputs =
+      Memory_zone.join state.over_outputs (Memory_zone.join zone by.over_outputs)
+    in
+    let over_inputs = Memory_zone.join state.over_inputs by.over_inputs in
+    let operational_inputs =
+      let new_op =
+        if Memory_zone.is_top by.operational_inputs then by.operational_inputs
+        else
+          let diffed = Memory_zone.diff by.operational_inputs state.under_outputs in
+          keep_bases res.EG.io_op_in diffed
+      in
+      Memory_zone.join state.operational_inputs new_op
+    in
+    { over_outputs; over_inputs; under_outputs = state.under_outputs; operational_inputs }
 end
 
 include Domain

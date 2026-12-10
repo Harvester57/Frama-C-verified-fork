@@ -150,6 +150,31 @@ CIL_ACSL_FULL_V8_SUBPATCHES = (
     "acsl_typing_full",
 )
 
+WP_GAP_V9_CORES = [
+    ("wp-gap-verified", "wp_gap_core_rocq", "WpGap_core"),
+]
+
+WP_GAP_V9_SUBPATCHES = (
+    "wp_gap_dune",
+    "wp_gap_memory",
+    "wp_gap_logic",
+    "wp_gap_import_driver",
+)
+
+EVA_GAP_V9_CORES = [
+    ("eva-gap-verified", "eva_gap_core_rocq", "EvaGap_core"),
+]
+
+EVA_GAP_V9_SUBPATCHES = (
+    "lib_reexport",
+    "rational_numerors",
+    "abstract_interp",
+    "eva_domains_engine",
+    "mthread_v9",
+    "glue_builtins_part",
+    "glue_traces_logic",
+)
+
 FC_CERTC_FILES = [
     ("cil-clight-bridge/rocq/zarith_shim.ml", "zarith_shim.ml", "audited_shim"),
     (
@@ -635,6 +660,35 @@ def apply_v8_patches(ver_root: Path) -> None:
     )
 
 
+def apply_v9_patches(ver_root: Path) -> None:
+    di_wp = ver_root / "dropin-integration" / "wp_gap_v9_patch" / "patches"
+    di_eva = ver_root / "dropin-integration" / "eva_gap_v9_patch" / "patches"
+    apply_patch_list([di_wp / f"{sub}.patch" for sub in WP_GAP_V9_SUBPATCHES])
+    dune_file = FORK_ROOT / "src" / "lib" / "dune"
+    dune_txt = dune_file.read_text(encoding="utf-8")
+    if "frama-c.verified_eva_gap_cores" not in dune_txt:
+        matches = list(
+            re.finditer(r"\(re_export frama-c\.verified_[^\n)]+\)", dune_txt)
+        )
+        if not matches:
+            raise RuntimeError(
+                "cannot locate verified core re_export form in src/lib/dune"
+            )
+        pos = matches[-1].end()
+        write_lf(
+            dune_file,
+            dune_txt[:pos]
+            + " (re_export frama-c.verified_eva_gap_cores)"
+            + dune_txt[pos:],
+        )
+        print(
+            "[sync] wired (re_export frama-c.verified_eva_gap_cores) into src/lib/dune"
+        )
+    apply_patch_list(
+        [di_eva / f"{sub}.patch" for sub in EVA_GAP_V9_SUBPATCHES if sub != "lib_reexport"]
+    )
+
+
 def apply_upstream_patches(ver_root: Path) -> None:
     di = ver_root / "dropin-integration"
     patches = [
@@ -650,6 +704,7 @@ def apply_upstream_patches(ver_root: Path) -> None:
     apply_eva_ext_patches(ver_root)
     apply_eva_core_v7_patches(ver_root)
     apply_v8_patches(ver_root)
+    apply_v9_patches(ver_root)
 
 
 def apply_v4_patches(ver_root: Path) -> None:
@@ -712,6 +767,11 @@ def main() -> int:
         action="store_true",
         help="Apply the 7 Drop-In v8a (wp_full_v8_patch) + v8b (cil_acsl_full_v8_patch) sub-patches onto an already v7-patched fork.",
     )
+    parser.add_argument(
+        "--apply-v9-patches",
+        action="store_true",
+        help="Apply the 11 Drop-In v9a (wp_gap_v9_patch) + v9b (eva_gap_v9_patch) sub-patches onto an already v8-patched fork.",
+    )
     args = parser.parse_args()
 
     ver_root = args.verification_repo.resolve()
@@ -732,6 +792,8 @@ def main() -> int:
         apply_eva_core_v7_patches(ver_root)
     elif args.apply_v8_patches:
         apply_v8_patches(ver_root)
+    elif args.apply_v9_patches:
+        apply_v9_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -853,6 +915,26 @@ def main() -> int:
     sync_shim("fval-verified/rocq/zarith_shim.ml", v7_dst / "zarith_shim.ml", "eva_v7")
     sync_shim("fval-verified/rocq/float_shim.ml", v7_dst / "float_shim.ml", "eva_v7")
     copy_lf(di / "eva_core_v7_patch" / "verified_eva_v7_cores.dune", v7_dst / "dune")
+
+    # 3g2. Stage 49 WP Gap layer (src/verified_wp_gap_cores)
+    wg_dst = FORK_ROOT / "src" / "verified_wp_gap_cores"
+    sync_core_group(
+        WP_GAP_V9_CORES, wg_dst, "frama-c.verified_wp_gap_cores", "wp_gap_v9"
+    )
+    sync_shim(
+        "fval-verified/rocq/zarith_shim.ml", wg_dst / "zarith_shim.ml", "wp_gap_v9"
+    )
+    copy_lf(di / "wp_gap_v9_patch" / "verified_wp_gap_cores.dune", wg_dst / "dune")
+
+    # 3g3. Stage 50 Eva Gap layer (src/verified_eva_gap_cores)
+    eg_dst = FORK_ROOT / "src" / "verified_eva_gap_cores"
+    sync_core_group(
+        EVA_GAP_V9_CORES, eg_dst, "frama-c.verified_eva_gap_cores", "eva_gap_v9"
+    )
+    sync_shim(
+        "fval-verified/rocq/zarith_shim.ml", eg_dst / "zarith_shim.ml", "eva_gap_v9"
+    )
+    copy_lf(di / "eva_gap_v9_patch" / "verified_eva_gap_cores.dune", eg_dst / "dune")
 
     # 3h. fc-certc v2 (CIL <-> CompCert 3.18 Clight validator & toolchain)
     fc_dst = FORK_ROOT / "verified" / "fc_certc"
@@ -982,6 +1064,30 @@ def main() -> int:
         di / "cil_acsl_full_v8_patch" / "cil_acsl_full_v8_report.py",
         tests_dst / "cil_acsl_full_v8" / "cil_acsl_full_v8_report.py",
     )
+    copy_tree_lf(
+        di / "wp_gap_v9_patch" / "reproducers",
+        tests_dst
+        / "wp_gap_v9"
+        / "dropin-integration"
+        / "wp_gap_v9_patch"
+        / "reproducers",
+    )
+    copy_lf(
+        di / "wp_gap_v9_patch" / "wp_gap_v9_report.py",
+        tests_dst / "wp_gap_v9" / "wp_gap_v9_report.py",
+    )
+    copy_tree_lf(
+        di / "eva_gap_v9_patch" / "reproducers",
+        tests_dst
+        / "eva_gap_v9"
+        / "dropin-integration"
+        / "eva_gap_v9_patch"
+        / "reproducers",
+    )
+    copy_lf(
+        di / "eva_gap_v9_patch" / "eva_gap_v9_report.py",
+        tests_dst / "eva_gap_v9" / "eva_gap_v9_report.py",
+    )
 
     # Merge ptests classifications from all layers into verified/tests/ptests_classification.json
     merged_cls: dict[str, Any] = {}
@@ -996,16 +1102,20 @@ def main() -> int:
         di / "eva_ext_patch" / "ptests_classification.json",
         di / "eva_core_v7_patch" / "ptests_classification.json",
         di / "cil_acsl_full_v8_patch" / "ptests_classification.json",
+        di / "eva_gap_v9_patch" / "ptests_classification.json",
     ):
         if cls_path.exists():
             merged_cls.update(json.loads(cls_path.read_text(encoding="utf-8")))
-    wp_v8_cls_path = di / "wp_full_v8_patch" / "ptests_classification.json"
-    if wp_v8_cls_path.exists():
-        wp_v8_raw = json.loads(wp_v8_cls_path.read_text(encoding="utf-8"))
-        for k, reason in wp_v8_raw.get("soundness_fixes", {}).items():
-            merged_cls[k] = {"category": "soundness_fix", "reason": reason}
-        for k, reason in wp_v8_raw.get("precision_diffs", {}).items():
-            merged_cls[k] = {"category": "precision", "reason": reason}
+    for split_cls_path in (
+        di / "wp_full_v8_patch" / "ptests_classification.json",
+        di / "wp_gap_v9_patch" / "ptests_classification.json",
+    ):
+        if split_cls_path.exists():
+            split_raw = json.loads(split_cls_path.read_text(encoding="utf-8"))
+            for k, reason in split_raw.get("soundness_fixes", {}).items():
+                merged_cls[k] = {"category": "soundness_fix", "reason": reason}
+            for k, reason in split_raw.get("precision_diffs", {}).items():
+                merged_cls[k] = {"category": "precision", "reason": reason}
     merged_cls.update(ENGINE_PTESTS_CLASSIFICATION)
     merged_cls.update(V5_CROSS_LAYER_PTESTS_CLASSIFICATION)
     merged_cls.update(V6_CROSS_LAYER_PTESTS_CLASSIFICATION)
@@ -1058,11 +1168,19 @@ def main() -> int:
         patched_by_layer[f"v8b_{sub}"] = extract_patch_files(
             di / "cil_acsl_full_v8_patch" / "patches" / f"{sub}.patch"
         )
+    for sub in WP_GAP_V9_SUBPATCHES:
+        patched_by_layer[f"v9a_{sub}"] = extract_patch_files(
+            di / "wp_gap_v9_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in EVA_GAP_V9_SUBPATCHES:
+        patched_by_layer[f"v9b_{sub}"] = extract_patch_files(
+            di / "eva_gap_v9_patch" / "patches" / f"{sub}.patch"
+        )
     unique_patched = sorted({f for files in patched_by_layer.values() for f in files})
 
     manifest: dict[str, Any] = {
         "schema_version": 1,
-        "dropin_version": "v8",
+        "dropin_version": "v9",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",

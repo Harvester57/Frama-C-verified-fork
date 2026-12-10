@@ -53,16 +53,26 @@ let ident input = match token input with
   | _ -> failwith "missing identifier"
 
 let kind input =
+  (* Verified drop-in (WpGap_core, issue #429): delegate ACSL type-token kind
+     resolution to Wp_gap_core_rocq.driver_kind_fixed so BOOLEAN maps to B. *)
+  let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  let map_acsl at =
+    match W.driver_kind_fixed at with
+    | W.KB -> LogicBuiltins.B
+    | W.KZ -> LogicBuiltins.Z
+    | W.KR -> LogicBuiltins.R
+    | W.KA | W.KI _ | W.KF _ -> LogicBuiltins.A
+  in
   let kd =
     let open LogicBuiltins in
     match token input with
-    | INTEGER -> Z
-    | REAL -> R
-    | BOOLEAN -> A
+    | INTEGER -> map_acsl W.ATInt
+    | REAL -> map_acsl W.ATReal
+    | BOOLEAN -> map_acsl W.ATBool
     | INT i -> I (Ctypes.c_int i)
     | FLT f -> F (Ctypes.c_float f)
     | KIND x -> x
-    | ID _ -> A
+    | ID _ -> map_acsl W.ATOther
     | _ -> failwith "<type> expected"
   in skip input ; kd
 

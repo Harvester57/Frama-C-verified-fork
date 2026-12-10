@@ -70,6 +70,29 @@ let post_thread_analysis analysis =
   (* We update the multithread events of the thread for its next iteration *)
   th.th_amap <- curr_events analysis;
 
+  (* EvaGap_core (#434): record thread return values (from return statement and
+     ThreadExit events) for verified pthread_join return-pointer preservation. *)
+  let ret_from_stmt =
+    try
+      let ret_stmt = Kernel_function.find_return th.th_fun in
+      match ret_stmt.Cil_types.skind with
+      | Cil_types.Return (Some exp, _) ->
+        Results.(before ret_stmt |> eval_exp exp |> as_cvalue)
+      | _ -> Cvalue.V.bottom
+    with Kernel_function.No_Statement -> Cvalue.V.bottom
+  in
+  let ret_from_exit =
+    Trace.fold' th.th_amap
+      (fun evt acc ->
+         match evt with
+         | ThreadExit v -> Cvalue.V.join acc v
+         | _ -> acc)
+      Cvalue.V.bottom
+  in
+  let ret_v = Cvalue.V.join ret_from_stmt ret_from_exit in
+  if not (Cvalue.V.is_bottom ret_v) then
+    Mt_analysis_hooks.record_thread_return analysis th ret_v;
+
   (* Compute the concurrent graph of this thread *)
   Self.debug "Computing cfg.";
   th.th_cfg <- Mt_cfg.make_cfg th;

@@ -281,13 +281,43 @@ let main_separation loc globals context nullable heaps =
       in
       collect_pairs nullable
     in
+    (* Verified drop-in (WpGap_core, issue #422): always emit unguarded core
+       separation for l_zones even when nullable_args is non-empty, decided via
+       Wp_gap_core_rocq.api_caveat_main_sep on live zone sizes. *)
+    let region_size = function
+      | [] -> Z.one
+      | (Var vi | Ptr vi | Arr vi) :: _ ->
+        Z.of_int (max 1 (try Cil.bytesSizeOf vi.vtype with _ -> 1))
+    in
+    let null_zero =
+      List.map (fun z -> ((Z.zero, Z.zero), region_size z)) nullable
+    in
+    let core_seps =
+      List.filter_map (fun zones ->
+          let core_alias =
+            List.map (fun z -> ((Z.one, Z.zero), region_size z)) zones
+          in
+          if not (Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_caveat_main_sep
+                    core_alias null_zero)
+          then Some (no_nullable zones)
+          else None)
+        l_zones
+    in
     match nullable with
-    | [] -> List.map no_nullable l_zones
+    | [] -> core_seps
     | nullable ->
       let t_nullable = regions_to_terms nullable in
-      let sep_nullable = nullable_inter t_nullable in
+      let null_alias =
+        List.map (fun z -> ((Z.one, Z.zero), region_size z)) nullable
+      in
+      let sep_nullable =
+        if not (Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_caveat_main_sep
+                  [] null_alias)
+        then nullable_inter t_nullable
+        else []
+      in
       let fold n = List.fold_right (acc_with_nullable n) l_zones in
-      List.fold_right fold t_nullable sep_nullable
+      core_seps @ List.fold_right fold t_nullable sep_nullable
 
 (* Filter assigns *)
 let assigned_locations kf filter =

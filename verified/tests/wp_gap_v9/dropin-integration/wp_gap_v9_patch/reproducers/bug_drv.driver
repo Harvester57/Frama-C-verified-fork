@@ -1,0 +1,1 @@
+logic boolean my_not(boolean x) = "bool.Bool.notb";

@@ -31,50 +31,79 @@ let is_valid q =
 
 
 type sign = Positive | Negative
-type exponent = Too_large | Too_small | Num of int | Den of int
 
-let number   = Str.regexp {|\([+-]?\)\([0-9]*[.]?[0-9]*\)|}
-let exponent = Str.regexp {|[eE]\([+-]?\)\([0-9]+\)|}
+let hex_float_re =
+  Str.regexp {|^\([+-]?\)0[xX]\([0-9a-fA-F]*\)\(\.\([0-9a-fA-F]*\)\)?\([pP]\([+-]?\)\([0-9]+\)\)?[fFlL]?$|}
+
+let dec_float_re =
+  Str.regexp {|^\([+-]?\)\([0-9]*\)\(\.\([0-9]*\)\)?\([eE]\([+-]?\)\([0-9]+\)\)?[fFlL]?$|}
 
 let parse_sign = function
   | "" | "+" -> Positive
   | "-" -> Negative
   | _ -> raise (Failure "Invalid rational number")
 
-let parse_number str from =
-  if Str.string_match number str from then
-    let sign = Str.matched_group 1 str |> parse_sign in
-    let number = Str.matched_group 2 str |> Q.of_string in
-    let continue = Str.match_end () in
-    sign, number, continue
-  else raise (Failure "Invalid rational number")
-
-let parse_exponent str from =
-  if Str.string_match exponent str from then
-    let sign = Str.matched_group 1 str |> parse_sign in
-    let exponent = Str.matched_group 2 str in
-    match int_of_string_opt exponent, sign with
-    | Some e, Positive -> Num e
-    | Some e, Negative -> Den e
-    | None, Positive -> Too_large
-    | None, Negative -> Too_small
-  else Num 0
-
-let apply_sign sign number =
-  match sign with
-  | Positive -> number
-  | Negative -> Q.neg number
+let opt_group n s =
+  try Str.matched_group n s with Not_found -> ""
 
 let of_string str =
-  let pow10 e = Z.(pow ten e) |> Q.of_bigint in
-  let sign, number, continue = parse_number str 0 in
-  let rational =
-    match parse_exponent str continue with
-    | Too_large -> pos_inf
-    | Too_small -> zero
-    | Num e -> Q.(number * pow10 e)
-    | Den e -> Q.(number / pow10 e)
-  in apply_sign sign rational
+  (* EvaGap_core (#439): delegate hexadecimal and decimal float literal parsing
+     (including 0x...p... and 0e<huge>) to verified api_rational_of_string. *)
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  let max_safe_exp = 100000 in
+  let s = String.trim str in
+  let lit, neg =
+    if Str.string_match hex_float_re s 0 && Str.match_end () = String.length s then begin
+      let neg = (parse_sign (opt_group 1 s) = Negative) in
+      let int_part = opt_group 2 s in
+      let frac_part = opt_group 4 s in
+      let hex_digits = int_part ^ frac_part in
+      if hex_digits = "" then EG.RSLInvalid, neg
+      else
+        let mant = Z.of_string ("0x" ^ hex_digits) in
+        let frac_bits = 4 * String.length frac_part in
+        let exp_digits = opt_group 7 s in
+        if exp_digits = "" then
+          EG.RSLHex (neg, mant, Z.of_int (- frac_bits)), neg
+        else
+          let exp_neg = (parse_sign (opt_group 6 s) = Negative) in
+          match int_of_string_opt exp_digits with
+          | Some e when e <= max_safe_exp ->
+            let p_exp = if exp_neg then - e else e in
+            EG.RSLHex (neg, mant, Z.of_int (p_exp - frac_bits)), neg
+          | _ ->
+            if exp_neg then EG.RSLDecTinyExp (neg, mant), neg
+            else EG.RSLDecHugeExp (neg, mant), neg
+    end else if Str.string_match dec_float_re s 0 && Str.match_end () = String.length s then begin
+      let neg = (parse_sign (opt_group 1 s) = Negative) in
+      let int_part = opt_group 2 s in
+      let frac_part = opt_group 4 s in
+      let dec_digits = int_part ^ frac_part in
+      if dec_digits = "" then EG.RSLInvalid, neg
+      else
+        let mant = Z.of_string dec_digits in
+        let frac_len = String.length frac_part in
+        let exp_digits = opt_group 7 s in
+        if exp_digits = "" then
+          EG.RSLDec (neg, mant, Z.of_int (- frac_len)), neg
+        else
+          let exp_neg = (parse_sign (opt_group 6 s) = Negative) in
+          match int_of_string_opt exp_digits with
+          | Some e when e <= max_safe_exp ->
+            let dec_exp = if exp_neg then - e else e in
+            EG.RSLDec (neg, mant, Z.of_int (dec_exp - frac_len)), neg
+          | _ ->
+            if exp_neg then EG.RSLDecTinyExp (neg, mant), neg
+            else EG.RSLDecHugeExp (neg, mant), neg
+    end else
+      EG.RSLInvalid, false
+  in
+  match EG.api_rational_of_string lit with
+  | Some q -> Q.make q.EG.qnum q.EG.qden
+  | None ->
+    match lit with
+    | EG.RSLDecHugeExp _ -> if neg then neg_inf else pos_inf
+    | _ -> raise (Failure "Invalid rational number")
 
 
 

@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "dropin_version": "v8",
+  "dropin_version": "v9",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "1d41b67ba04d09286da4a67bc1e42651f5e8130ad625fbbea66357a299a5a788",
+  "source_commit": "141eb2e48a24118e91f1407fbec7067ef8d0c9e074c7fdab63d639a724d51781",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "9cc2d1137356293066ac4a708266b283c1e7453f",
-  "core_count": 46,
+  "core_count": 48,
   "builtin_eva_domains": [
     "verified-sign",
     "verified-equality",
@@ -454,9 +454,72 @@
     ],
     "v8b_acsl_typing_full": [
       "src/kernel/services/ast_queries/logic_typing.ml"
+    ],
+    "v9a_wp_gap_dune": [
+      "plugins/wp/src/dune"
+    ],
+    "v9a_wp_gap_memory": [
+      "plugins/wp/src/Factory.ml",
+      "plugins/wp/src/MemVar.ml",
+      "plugins/wp/src/MemoryContext.ml",
+      "plugins/wp/src/RefUsage.ml",
+      "plugins/wp/src/RefUsage.mli"
+    ],
+    "v9a_wp_gap_logic": [
+      "plugins/wp/src/Cvalues.ml",
+      "plugins/wp/src/LogicSemantics.ml",
+      "plugins/wp/src/TacBitrange.ml",
+      "plugins/wp/src/wpRTE.ml"
+    ],
+    "v9a_wp_gap_import_driver": [
+      "plugins/wp/src/Why3Import.ml",
+      "plugins/wp/src/driver.ml"
+    ],
+    "v9b_lib_reexport": [
+      "src/lib/dune"
+    ],
+    "v9b_rational_numerors": [
+      "plugins/eva/src/values/non_integer_arithmetic/IEEE754.ml",
+      "src/lib/arithmetic/rational.ml"
+    ],
+    "v9b_abstract_interp": [
+      "src/kernel/services/abstract_interp/addresses.ml",
+      "src/kernel/services/abstract_interp/base.ml",
+      "src/kernel/services/abstract_interp/int_set.ml"
+    ],
+    "v9b_eva_domains_engine": [
+      "plugins/eva/src/domains/domain_mode.ml",
+      "plugins/eva/src/domains/inout_domain.ml",
+      "plugins/eva/src/domains/simple_memory.ml",
+      "plugins/eva/src/engine/recursion.ml"
+    ],
+    "v9b_mthread_v9": [
+      "plugins/eva/share/eva/mthread.h",
+      "plugins/eva/share/eva/mthread_pthread.c",
+      "plugins/eva/src/domains/mthread/mt_domain.ml",
+      "plugins/eva/src/domains/mthread/mt_register.ml",
+      "plugins/eva/src/engine/transfer_stmt.ml",
+      "plugins/eva/src/mthread/mt_analysis_fixpoint.ml",
+      "plugins/eva/src/mthread/mt_analysis_hooks.ml",
+      "plugins/eva/src/mthread/mt_analysis_hooks.mli",
+      "plugins/eva/src/mthread/mt_main.ml",
+      "plugins/eva/src/utils/eva_ext_mthread.ml"
+    ],
+    "v9b_glue_builtins_part": [
+      "plugins/eva/src/domains/cvalue/builtins_malloc.ml",
+      "plugins/eva/src/domains/cvalue/builtins_memory.ml",
+      "plugins/eva/src/engine/iterator.ml",
+      "plugins/eva/src/partitioning/partitioning_parameters.ml",
+      "plugins/eva/src/partitioning/trace_partitioning.ml",
+      "plugins/eva/src/utils/widen_hints_ext.ml"
+    ],
+    "v9b_glue_traces_logic": [
+      "plugins/eva/src/domains/traces_domain.ml",
+      "plugins/eva/src/engine/transfer_logic.ml",
+      "plugins/eva/src/legacy/eval_terms.ml"
     ]
   },
-  "patched_upstream_file_count": 337,
+  "patched_upstream_file_count": 357,
   "cores": [
     {
       "core": "Ival_core",
@@ -885,6 +948,28 @@
       "files": [
         "src/verified_eva_v7_cores/engine_core_rocq.ml",
         "src/verified_eva_v7_cores/engine_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "WpGap_core",
+      "stage": "wp-gap-verified",
+      "module": "wp_gap_core_rocq",
+      "layer": "wp_gap_v9",
+      "library": "frama-c.verified_wp_gap_cores",
+      "files": [
+        "src/verified_wp_gap_cores/wp_gap_core_rocq.ml",
+        "src/verified_wp_gap_cores/wp_gap_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "EvaGap_core",
+      "stage": "eva-gap-verified",
+      "module": "eva_gap_core_rocq",
+      "layer": "eva_gap_v9",
+      "library": "frama-c.verified_eva_gap_cores",
+      "files": [
+        "src/verified_eva_gap_cores/eva_gap_core_rocq.ml",
+        "src/verified_eva_gap_cores/eva_gap_core_rocq.mli"
       ]
     },
     {
@@ -1508,6 +1593,31 @@
       "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
     },
     {
+      "path": "src/verified_eva_gap_cores/eva_gap_core_rocq.ml",
+      "source": "eva-gap-verified/rocq/extracted/eva_gap_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_gap_v9",
+      "stage": "eva-gap-verified",
+      "core": "EvaGap_core",
+      "sha256": "6b4a092006f0094ac9b5d929d46159b48d93a920bbfdb541c8c38c8d452f952b"
+    },
+    {
+      "path": "src/verified_eva_gap_cores/eva_gap_core_rocq.mli",
+      "source": "eva-gap-verified/rocq/extracted/eva_gap_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_gap_v9",
+      "stage": "eva-gap-verified",
+      "core": "EvaGap_core",
+      "sha256": "70c6fa8ad6ef750b86ceb0cc5fb56f8088ea51a076dcc9e416c2d1fe6e5fa22c"
+    },
+    {
+      "path": "src/verified_eva_gap_cores/zarith_shim.ml",
+      "source": "fval-verified/rocq/zarith_shim.ml",
+      "kind": "audited_shim",
+      "layer": "eva_gap_v9",
+      "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
+    },
+    {
       "path": "src/verified_eva_v7_cores/apron_glue_core_rocq.ml",
       "source": "apron-glue-verified/rocq/extracted/apron_glue_core_rocq.ml",
       "kind": "extracted_core",
@@ -1961,6 +2071,31 @@
       "source": "fval-verified/rocq/zarith_shim.ml",
       "kind": "audited_shim",
       "layer": "v6",
+      "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
+    },
+    {
+      "path": "src/verified_wp_gap_cores/wp_gap_core_rocq.ml",
+      "source": "wp-gap-verified/rocq/extracted/wp_gap_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "wp_gap_v9",
+      "stage": "wp-gap-verified",
+      "core": "WpGap_core",
+      "sha256": "1dc7b4eaaf79e2247a06bd9c9acd46467a9373b33149356f1424d778602179f3"
+    },
+    {
+      "path": "src/verified_wp_gap_cores/wp_gap_core_rocq.mli",
+      "source": "wp-gap-verified/rocq/extracted/wp_gap_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "wp_gap_v9",
+      "stage": "wp-gap-verified",
+      "core": "WpGap_core",
+      "sha256": "58237412dafa155b4456d7939d73228cb4d3cbfcb1fe372a65e713e19ccf19e0"
+    },
+    {
+      "path": "src/verified_wp_gap_cores/zarith_shim.ml",
+      "source": "fval-verified/rocq/zarith_shim.ml",
+      "kind": "audited_shim",
+      "layer": "wp_gap_v9",
       "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
     },
     {

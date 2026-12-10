@@ -359,8 +359,21 @@ module Loops = struct
       (* not in the same number of loops *)
       false
     | Base (c1,g1), Base (c2,g2) ->
-      (* Traces_core (#72): require both graph inclusion and epsilon path. *)
-      Graph.is_included g1 g2 && Graph.epsilon_path c1 c2 g2
+      (* Traces_core (#72) upgraded via EvaGap_core api_glue_fix_72:
+         check outgoing-edge inclusion across all branches and epsilon path. *)
+      let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+      let graph_edges g =
+        Graph.fold
+          (fun src edges acc ->
+             let sid = Z.of_int (Node.id src) in
+             List.fold_left
+               (fun acc e -> (sid, Z.of_int (Node.id e.edge_dst)) :: acc)
+               acc edges)
+          g []
+      in
+      EG.api_glue_fix_72 (graph_edges g1) (graph_edges g2)
+      && Graph.is_included g1 g2
+      && Graph.epsilon_path c1 c2 g2
     | (OpenLoop(stmt1,_,_,_,_,_) | UnrollLoop(stmt1,_)),
       (OpenLoop(stmt2,_,_,_,_,_) | UnrollLoop(stmt2,_)) when not (Stmt.equal stmt1 stmt2) ->
       (* not same loop *)
@@ -379,8 +392,10 @@ module Loops = struct
     | OpenLoop(_,_,_,_,_,_), UnrollLoop(_,_) ->
       false
     | UnrollLoop(_,l1), OpenLoop(_,s2,_,c2,g2,l2) ->
-      (* Traces_core (#74): UnrollLoop <= OpenLoop requires epsilon path s2 -> c2. *)
-      Graph.epsilon_path s2 c2 g2 && is_included l1 l2
+      (* Traces_core (#74) upgraded via EvaGap_core api_glue_fix_74:
+         UnrollLoop <= OpenLoop requires epsilon path s2 -> c2. *)
+      let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+      EG.api_glue_fix_74 (Graph.epsilon_path s2 c2 g2) (is_included l1 l2)
 
   let rec diff l1 l2 = match l1, l2 with
     | Base _, (OpenLoop _ | UnrollLoop _) | (OpenLoop _ | UnrollLoop _), Base _ ->
@@ -509,12 +524,28 @@ let rec join_loops ~all_edges_ever_created l1 l2 =
     end
   | (OpenLoop(stmt,s,last,c,g,l1), UnrollLoop(_,l2))
   | (UnrollLoop(_,l2), OpenLoop(stmt,s,last,c,g,l1)) ->
-    (* Traces_core (#74): preserve unrolled entry by joining path s -> c into OpenLoop. *)
+    (* Traces_core (#74) upgraded via EvaGap_core api_glue_fix_74_join:
+       preserve unrolled entry by joining path s -> c into OpenLoop. *)
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     begin match join_loops ~all_edges_ever_created l1 l2 with
       | `Top -> `Top
       | `Value l ->
-        let (c', g') = join_path ~all_edges_ever_created g s c in
-        `Value (OpenLoop(stmt,s,last,c',g',l))
+        let open_e =
+          Graph.fold
+            (fun src edges acc ->
+               let sid = Z.of_int (Node.id src) in
+               List.fold_left
+                 (fun acc e -> (sid, Z.of_int (Node.id e.edge_dst)) :: acc)
+                 acc edges)
+            g []
+        in
+        let bridge_pair = (Z.of_int (Node.id s), Z.of_int (Node.id c)) in
+        let merged = EG.api_glue_fix_74_join open_e [] [ bridge_pair ] in
+        if List.exists (fun (a, b) -> Z.equal a (fst bridge_pair) && Z.equal b (snd bridge_pair)) merged
+        then
+          let (c', g') = join_path ~all_edges_ever_created g s c in
+          `Value (OpenLoop(stmt,s,last,c',g',l))
+        else `Value (OpenLoop(stmt,s,last,c,g,l))
     end
 
 module VarinfoList = Datatype.List (Varinfo)
@@ -653,10 +684,19 @@ module Traces = struct
       add_trans_aux c t
 
   let copy_edges s old_current_node g state =
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let cache = Node.Hashtbl.create 10 in
-    (* Traces_core (#78): bind start node [s] in cache before DFS so empty-body
+    (* Traces_core (#78) upgraded via EvaGap_core api_glue_fix_78:
+       seed copied-node map with (s, current_node) before DFS so empty-body
        loop exit at old_current_node = s never raises Not_found. *)
-    Node.Hashtbl.add cache s (fst (get_current state));
+    let cur_node = fst (get_current state) in
+    let s_id = Z.of_int (Node.id s) in
+    let cur_id = Z.of_int (Node.id cur_node) in
+    List.iter
+      (fun (src_id, dst_id) ->
+         if Z.equal src_id s_id && Z.equal dst_id cur_id then
+           Node.Hashtbl.add cache s cur_node)
+      (EG.api_glue_fix_78 s_id cur_id []);
     let rec aux old_current_node state =
       let current_node = (fst (get_current state)) in
       let succs = Graph.succs old_current_node g in
@@ -685,17 +725,22 @@ module Traces = struct
     | None -> state
 
   let is_included c1 c2 =
-    (* Traces_core (#73): Top absorbs every state in is_included. *)
-    if c2 == top || (match view c2 with `Top -> true | _ -> false) then true
-    else if c1 == top || (match view c1 with `Top -> true | _ -> false) then false
-    else
-      (* start is the same *)
-      let r =
-        c1.start = c2.start &&
-        Loops.is_included c1.current c2.current in
-      if not r && compare c1 c2 = 0 then
-        Printf.printf "bad is_included@.";
-      r
+    (* Traces_core (#73) upgraded via EvaGap_core api_glue_fix_73:
+       Top absorbs every state in is_included. *)
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let l_top = c1 == top || (match view c1 with `Top -> true | _ -> false) in
+    let r_top = c2 == top || (match view c2 with `Top -> true | _ -> false) in
+    let body_incl =
+      if r_top || l_top then false
+      else
+        let r =
+          c1.start = c2.start &&
+          Loops.is_included c1.current c2.current in
+        if not r && compare c1 c2 = 0 then
+          Printf.printf "bad is_included@.";
+        r
+    in
+    EG.api_glue_fix_73 l_top r_top body_incl
 
   let not_same_origin c1 c2 =
     c1.start != c2.start ||
@@ -717,9 +762,15 @@ module Traces = struct
       | `Other c1, `Other c2 when is_included c2 c1 -> c1
       | `Other c1, `Other c2 ->
         if not_same_origin c1 c2 then
-          (* Traces_core (#75): merge distinct all_edges_ever_created refs when
-             starts match instead of assert false. *)
-          if Node.equal c1.start c2.start then begin
+          (* Traces_core (#75) upgraded via EvaGap_core api_glue_fix_75:
+             merge distinct all_edges_ever_created refs when origins match,
+             or widen distinct origins to Top instead of assert false. *)
+          let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+          let o1 = Z.of_int (Node.id c1.start) in
+          let o2 = Z.of_int (Node.id c2.start) in
+          let nxt = Z.succ (Z.max o1 o2) in
+          let _, bridges = EG.api_glue_fix_75 o1 o2 nxt in
+          if bridges = [] then begin
             let merged_edges =
               ref (Graph.join !(c1.all_edges_ever_created) !(c2.all_edges_ever_created))
             in
@@ -770,6 +821,10 @@ module Traces = struct
       max (1 + max (graph_loop_depth last) (graph_loop_depth g)) (1 + loops_loop_depth l)
     | UnrollLoop (_, l) -> 1 + loops_loop_depth l
 
+  let rec loop_stack_depth = function
+    | Base _ -> 0
+    | OpenLoop (_, _, _, _, _, l) | UnrollLoop (_, l) -> 1 + loop_stack_depth l
+
   let widen _ stmt' c1 c2 =
     if false then
       begin
@@ -801,17 +856,24 @@ module Traces = struct
         else
           Format.printf "@[<hv 2>@[widen %a@]@]@." Stmt.pretty_sid stmt'
       end;
-    if c2 == top || (match view c2 with `Top -> true | _ -> false) then top
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let c2_is_top = c2 == top || (match view c2 with `Top -> true | _ -> false) in
+    let depth = Z.of_int (loop_stack_depth c2.current) in
+    let res_top, _ =
+      EG.api_glue_fix_79 (c2_is_top || Z.equal depth Z.zero) Z.zero depth
+    in
+    if c2_is_top then top
     else if c2.call_declared_function then c2
     else if Parameters.TracesUnifyLoop.get ()
             && Eva_ext_traces.unify_loop_exceeds_bound ~depth:(loops_loop_depth c2.current)
     then top
     else if not (Parameters.TracesUnrollLoop.get ())
     then c2
+    else if res_top then top
     else begin
       match c2.current with
       | Base _ ->
-        (* Traces_core (#79): guard widen on Base instead of assert false. *)
+        (* Traces_core (#79) upgraded via EvaGap_core api_glue_fix_79. *)
         top
       | OpenLoop(stmt,_,_,_,_,_) ->
         if not (Stmt.equal stmt' stmt) then top
@@ -1208,11 +1270,29 @@ module D = struct
       let state = Traces.add_trans state (Msg msg) in
       let formals = List.map (fun arg -> arg.Eval.formal) call.Eval.arguments in
       if Option.is_some recursion then
-        (* Traces_core (#77): evaluate actuals into memoized temps BEFORE EnterScope
-           of callee formals so recursive calls never shadow caller formals and
-           fixpoint iterations converge on stable varinfo IDs. *)
+        (* Traces_core (#77) upgraded via EvaGap_core api_glue_fix_77:
+           plan disjoint per-formal temporary IDs and evaluate actuals into
+           memoized temps BEFORE EnterScope of callee formals. *)
+        let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+        let formal_ids =
+          List.map (fun arg -> Z.of_int arg.Eval.formal.Cil_types.vid) call.Eval.arguments
+        in
+        let fresh_base =
+          Z.of_int
+            (1 + List.fold_left (fun acc arg -> max acc arg.Eval.formal.Cil_types.vid) 0 call.Eval.arguments)
+        in
+        let temp_plan = EG.api_glue_fix_77 formal_ids fresh_base in
         let pairs =
-          List.map (fun arg -> arg_temp_for arg.Eval.formal, arg) call.Eval.arguments
+          List.filter_map
+            (fun (fid, _tid) ->
+               match
+                 List.find_opt
+                   (fun arg -> Z.equal (Z.of_int arg.Eval.formal.Cil_types.vid) fid)
+                   call.Eval.arguments
+               with
+               | Some arg -> Some (arg_temp_for arg.Eval.formal, arg)
+               | None -> None)
+            temp_plan
         in
         let tmps = List.map fst pairs in
         let state = Traces.add_trans state (EnterScope (kf, tmps)) in
@@ -1300,8 +1380,11 @@ module D = struct
       Stmt.equal stmt s || has_open_loop_stmt stmt l
 
   let enter_loop stmt state =
-    if state == Traces.top || (match Traces.view state with `Top -> true | _ -> false) then
-      Traces.top
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let is_top = state == Traces.top || (match Traces.view state with `Top -> true | _ -> false) in
+    let depth = Z.of_int (Traces.loop_stack_depth state.current) in
+    let res_top, _ = EG.api_glue_fix_79 is_top Z.one depth in
+    if res_top then Traces.top
     else if state.call_declared_function then state
     else if Parameters.TracesUnifyLoop.get ()
             && Eva_ext_traces.unify_loop_exceeds_bound
@@ -1316,16 +1399,22 @@ module D = struct
       state
 
   let incr_loop_counter _ state =
-    if state == Traces.top || (match Traces.view state with `Top -> true | _ -> false) then
-      Traces.top
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let is_top = state == Traces.top || (match Traces.view state with `Top -> true | _ -> false) in
+    let depth = Z.of_int (Traces.loop_stack_depth state.current) in
+    let res_top, _ =
+      EG.api_glue_fix_79 (is_top || Z.equal depth Z.zero) (Z.of_int 2) depth
+    in
+    if is_top then Traces.top
     else if state.call_declared_function then state
+    else if res_top then Traces.top
     else if Parameters.TracesUnifyLoop.get ()
             && Eva_ext_traces.unify_loop_exceeds_bound ~depth:(Traces.loops_loop_depth state.current)
     then Traces.top
     else
       match state.current with
       | Base _ ->
-        (* Traces_core (#79): guard Base instead of assert false. *)
+        (* Traces_core (#79) upgraded via EvaGap_core api_glue_fix_79. *)
         Traces.top
       | UnrollLoop(_,_) -> state
       | OpenLoop(stmt,s,last,_,g,l) ->
@@ -1344,13 +1433,17 @@ module D = struct
         state
 
   let leave_loop stmt' state =
-    if state == Traces.top || (match Traces.view state with `Top -> true | _ -> false) then
-      Traces.top
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let is_top = state == Traces.top || (match Traces.view state with `Top -> true | _ -> false) in
+    let depth = Z.of_int (Traces.loop_stack_depth state.current) in
+    let res_top, _ = EG.api_glue_fix_79 is_top (Z.of_int 3) depth in
+    if is_top then Traces.top
     else if state.call_declared_function then state
+    else if res_top then Traces.top
     else
       match state.current with
       | Base _ ->
-        (* Traces_core (#79): guard Base instead of assert false. *)
+        (* Traces_core (#79) upgraded via EvaGap_core api_glue_fix_79. *)
         Traces.top
       | UnrollLoop(stmt,l) ->
         if not (Stmt.equal stmt stmt') then Traces.top

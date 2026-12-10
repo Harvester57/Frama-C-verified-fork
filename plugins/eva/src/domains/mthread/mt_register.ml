@@ -83,8 +83,13 @@ module Make (Key : Key_sig) (Status : Status_sig) = struct
   let update new_status check keys_value register =
     let open Result.Operators in
     let* keys = Key.of_value keys_value in
-    (* Mthread_core (#95): imprecise multi-key update must be weak (join with old status). *)
-    let weak = List.compare_length_with keys 1 > 0 in
+    (* Mthread_core (#95) upgraded via EvaGap_core api_glue_fix_95:
+       imprecise multi-key update must be weak (join with old status). *)
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let mask =
+      EG.api_glue_fix_95 false (Z.of_int (List.length keys)) Z.one (Z.of_int 2)
+    in
+    let weak = Z.testbit mask 0 in
     let update_one key register =
       match find key register with
       | None ->

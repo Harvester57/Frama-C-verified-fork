@@ -48,8 +48,8 @@ int pthread_mutex_lock(pthread_mutex_t *mutex) {
 }
 
 int pthread_mutex_trylock(pthread_mutex_t *mutex) {
-  int result = Frama_C_mutex_lock(mutex->_fc);
-  return (result != -1 ? 0 : 22 /* EINVAL */);
+  int result = Frama_C_mutex_trylock(mutex->_fc);
+  return result;
 }
 
 int pthread_mutex_unlock(pthread_mutex_t *mutex) {
@@ -63,12 +63,8 @@ int pthread_mutex_unlock(pthread_mutex_t *mutex) {
 // Does not store the return code
 void pthread_exit(void *thread_return) { Frama_C_thread_exit(thread_return); }
 
-extern volatile int NON_DET_JOIN;
-// Overapproximated return code for the function and the joined threads
 int pthread_join(pthread_t thread, void **thread_return) {
-  if (thread_return != 0)
-    *thread_return = NON_DET_JOIN;
-  return NON_DET_JOIN ? -1 : 0;
+  return Frama_C_thread_join(thread, thread_return);
 }
 
 // The mutex is unlocked then locked again, but the condvar is not supported

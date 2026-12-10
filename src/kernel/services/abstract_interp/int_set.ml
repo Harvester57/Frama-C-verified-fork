@@ -339,18 +339,6 @@ let apply_bin_1_strict_incr f x (s : Z.t array) =
   in
   c 0
 
-let apply_bin_1_strict_decr f x (s : Z.t array) =
-  let r, l = Array.zero_copy s in
-  let rec c i =
-    if i = l
-    then r
-    else
-      let v = f x s.(i) in
-      r.(l - i - 1) <- v;
-      c (succ i)
-  in
-  c 0
-
 let apply2 f (s1 : Z.t array) (s2 : Z.t array) =
   let ps = ref empty_ps in
   let l1 = Array.length s1 in
@@ -592,27 +580,43 @@ let remove s v =
   else `Value s
 
 let complement_under ~min ~max set =
-  let l = Array.length set in
-  let get idx =
-    if idx < 0 then Z.pred min
-    else if idx >= l then Z.succ max
-    else set.(idx)
-  in
-  let index = ref (-1) in
-  let max_delta = ref Z.zero in
-  for i = 0 to l do
-    let delta = Z.pred (Z.sub (get i) (get (i-1))) in
-    if Z.gt delta !max_delta then begin
-      index := i;
-      max_delta := delta
-    end
-  done;
-  let b, e = Z.succ (get (!index-1)), Z.pred (get !index) in
-  let card = Z.succ (Z.sub e b) in
-  if Z.(leq card zero) then `Bottom
-  else if Z.leq card (Z.of_int !small_cardinal)
-  then `Set (Array.init (Z.to_int card) (fun i -> Z.add b (Z.of_int i)))
-  else `Top (b, e, Z.one)
+  (* EvaGap_core (#433): clamp excluded elements to [min..max] and delegate
+     every candidate complement sub-interval to verified
+     api_int_set_complement_under. *)
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  if Z.gt min max then `Bottom
+  else
+    let elems = Array.to_list set in
+    let clamped = List.filter (fun x -> Z.geq x min && Z.leq x max) elems in
+    let best = ref None in
+    let best_card = ref Z.zero in
+    let consider = function
+      | None -> ()
+      | Some (b, e) ->
+        let card = Z.succ (Z.sub e b) in
+        if Z.gt card !best_card then begin
+          best := Some (b, e);
+          best_card := card
+        end
+    in
+    begin match clamped with
+    | [] -> consider (EG.api_int_set_complement_under min max elems)
+    | _ ->
+      let rec scan cur_lo = function
+        | [] -> consider (EG.api_int_set_complement_under cur_lo max [])
+        | x :: xs ->
+          consider (EG.api_int_set_complement_under cur_lo max [ x ]);
+          scan (Z.succ x) xs
+      in
+      scan min clamped
+    end;
+    match !best with
+    | None -> `Bottom
+    | Some (b, e) ->
+      let card = !best_card in
+      if Z.leq card (Z.of_int !small_cardinal)
+      then `Set (Array.init (Z.to_int card) (fun i -> Z.add b (Z.of_int i)))
+      else `Top (b, e, Z.one)
 
 (* ------------------------------ Arithmetics ------------------------------- *)
 
@@ -645,9 +649,11 @@ let abs s =
   else map Z.abs s
 
 let scale f s =
-  if Z.(f >= 0z)
-  then apply_bin_1_strict_incr Z.mul f s
-  else apply_bin_1_strict_decr Z.mul f s
+  (* EvaGap_core (#433): delegate scaling (including f = 0 deduplication)
+     to verified api_int_set_scale. *)
+  Array.of_list
+    (Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_int_set_scale f
+       (Array.to_list s))
 
 let mul s1 s2 =
   match s1, s2 with

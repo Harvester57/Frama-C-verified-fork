@@ -745,19 +745,31 @@ module Make (Engine: Engine_Subset) = struct
           in
           let finally = InOutCallback.clear in
           let call_result = Fun.protect ~finally do_one_call in
-          (* Mthread_core (#101): inject concurrent interferences into ALL Eva
-             domains (not just Cvalue) after Frama_C_mutex_unlock. *)
+          (* Mthread_core (#101) upgraded via EvaGap_core api_glue_fix_101:
+             inject concurrent interferences into ALL active Eva domains
+             (not just Cvalue) after Frama_C_mutex_unlock. *)
           let call_result =
-            if String.equal (Kernel_function.get_name kf) "Frama_C_mutex_unlock"
-            then
+            let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+            let is_sync =
+              String.equal (Kernel_function.get_name kf) "Frama_C_mutex_unlock"
+            in
+            let state_ids =
+              List.mapi (fun i _ -> Z.of_int i) call_result.Engine_sig.states
+            in
+            match EG.api_glue_fix_101 state_ids is_sync with
+            | [] -> call_result
+            | inject_ids ->
               let p = Position.of_local pos in
               let states =
-                List.map
-                  (fun (k, s) -> k, Interferences.inject_after_unlock ~pos:p s)
+                List.mapi
+                  (fun i (k, s) ->
+                     let zi = Z.of_int i in
+                     if List.exists (Z.equal zi) inject_ids
+                     then k, Interferences.inject_after_unlock ~pos:p s
+                     else k, s)
                   call_result.Engine_sig.states
               in
               Engine_sig.{ call_result with states }
-            else call_result
           in
           let cacheable =
             if call_result.cacheable = NoCacheCallers then NoCacheCallers

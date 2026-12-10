@@ -222,8 +222,17 @@ struct
       begin
         match logic_var env lv with
         | VAL v ->
-          Wp_parameters.abort ~current:true
-            "Address of logic value (%a)@." (Cvalues.pp_logic M.pretty) v
+          begin match lv.lv_origin with
+            | Some x when x.vformal ->
+              (* Verified drop-in (WpGap_core, issue #427): when a callee spec
+                 takes &p on a formal parameter p, resolve &p at call sites to
+                 the formal's C stack location M.cvar x instead of aborting on
+                 the substituted argument value. *)
+              logic_offset env x.vtype (Vloc (M.cvar x)) loffset
+            | _ ->
+              Wp_parameters.abort ~current:true
+                "Address of logic value (%a)@." (Cvalues.pp_logic M.pretty) v
+          end
         | VAR x ->
           logic_offset env x.vtype (Vloc (M.cvar x)) loffset
       end
@@ -882,14 +891,64 @@ struct
     | Pvalid_read(label,t) -> valid env RD label t
     | Pobject_pointer(label,t) -> valid env OBJ label t
 
-    | Ppointer_comparable (_label, a, b) ->
+    | Ppointer_comparable (label, a, b) ->
+      (* Verified drop-in (WpGap_core, issue #424): enforce C99/ACSL pointer
+         comparability (both pointers valid object pointers or NULL, and either
+         one is NULL or same base), delegating concrete decisions directly to
+         Wp_gap_core_rocq.api_ptr_comparable. *)
+      let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
       let rec strip t =
         match t.term_node with (* we want to keep a pointer type in the end *)
         | TCast(_, _, t) when Ast_types.Acsl.is_ptr t.term_type -> strip t
         | _ -> t
       in
-      let base t = M.base_addr @@ loc_of_term env @@ strip t in
-      M.loc_eq (base a) (base b)
+      let a' = strip a in
+      let b' = strip b in
+      let sigma = C.mem_at env (Clabels.of_logic label) in
+      let la = loc_of_term env a' in
+      let lb = loc_of_term env b' in
+      let null_a = M.is_null la in
+      let null_b = M.is_null lb in
+      let same_base = M.loc_eq (M.base_addr la) (M.base_addr lb) in
+      let obj_a = Ctypes.object_of_logic_pointed a'.term_type in
+      let obj_b = Ctypes.object_of_logic_pointed b'.term_type in
+      let valid_a = M.valid sigma OBJ (Rloc (obj_a, la)) in
+      let valid_b = M.valid sigma OBJ (Rloc (obj_b, lb)) in
+      let bool_of_pred p =
+        if p == F.p_true then Some true
+        else if p == F.p_false then Some false
+        else None
+      in
+      begin match
+        bool_of_pred null_a, bool_of_pred valid_a,
+        bool_of_pred null_b, bool_of_pred valid_b,
+        bool_of_pred same_base
+      with
+      | Some na, Some va, Some nb, Some vb, Some sb ->
+        let ba = if na then Z.zero else Z.one in
+        let bb =
+          if nb then Z.zero
+          else if sb && not na then Z.one
+          else Z.of_int 2
+        in
+        let oa = if na || va then Z.zero else Z.of_int 2 in
+        let ob = if nb || vb then Z.zero else Z.of_int 2 in
+        let alloc =
+          (if na then [] else [(ba, Z.one)]) @
+          (if nb || Z.equal bb ba then [] else [(bb, Z.one)])
+        in
+        if W.api_ptr_comparable alloc ba oa bb ob then F.p_true else F.p_false
+      | Some false, _, Some false, _, Some false ->
+        let alloc = [(Z.one, Z.one); (Z.of_int 2, Z.one)] in
+        if W.api_ptr_comparable alloc Z.one Z.zero (Z.of_int 2) Z.zero
+        then F.p_true else F.p_false
+      | _ ->
+        p_conj [
+          p_or null_a valid_a ;
+          p_or null_b valid_b ;
+          p_disj [ null_a ; null_b ; same_base ] ;
+        ]
+      end
 
     | Pinitialized(label, t) -> initialized env label t
     | Pdangling (label, t) -> dangling env label t

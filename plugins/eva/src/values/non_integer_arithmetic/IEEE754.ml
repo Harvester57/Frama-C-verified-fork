@@ -655,9 +655,69 @@ module Make (Model : Modeling) = struct
         f Typed_float.pretty_format format ;
       Repr { exact ; absolute ; relative ; format }
     | CReal (_, fkind, Some str) ->
+      (* EvaGap_core (#439): validate literal string through verified
+         api_numerors_classify_str_bytes and api_numerors_rational_of_string_guard. *)
+      let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
       let Format format = format_of_fkind fkind in
-      let exact = Scalar.of_string str in
-      represents ~exact ~in_format:format
+      let trimmed = String.trim str in
+      let bytes =
+        List.init (String.length trimmed) (fun i -> Z.of_int (Char.code trimmed.[i]))
+      in
+      if not (Z.equal (EG.api_numerors_classify_str_bytes bytes) Z.zero) then
+        Top
+      else
+        let lit =
+          try
+            let q = Rational.of_string trimmed in
+            match Q.classify q with
+            | Q.UNDEF -> EG.NLNaN
+            | Q.INF -> EG.NLInf false
+            | Q.MINF -> EG.NLInf true
+            | Q.ZERO | Q.NZERO ->
+              let neg = Stdlib.(<) (Q.sign q) 0 in
+              let aq = Q.abs q in
+              let num = Q.num aq and den = Q.den aq in
+              if Z.equal den Z.one then
+                EG.NLFinite (neg, num, false, Z.zero)
+              else if Z.equal (Z.logand den (Z.pred den)) Z.zero then
+                let exp2 = Z.trailing_zeros den in
+                EG.NLFinite (neg, num, true, Z.of_int (Stdlib.(~-) exp2))
+              else
+                (* General decimal rational: check if den = 10^k *)
+                let rec pow10_exp d k =
+                  if Z.equal d Z.one then Some k
+                  else
+                    let q10, r10 = Z.ediv_rem d (Z.of_int 10) in
+                    if Z.equal r10 Z.zero then pow10_exp q10 (Stdlib.(+) k 1) else None
+                in
+                match pow10_exp den 0 with
+                | Some k -> EG.NLFinite (neg, num, false, Z.of_int (Stdlib.(~-) k))
+                | None ->
+                  (* Non-dyadic/non-decimal rational (e.g. reduced fraction from
+                     scaled decimal): multiply num/den by powers of 2/5 to get
+                     exact base-10 exponent if denominator has only 2,5 factors. *)
+                  let rec factor p d k =
+                    let q', r' = Z.ediv_rem d p in
+                    if Z.equal r' Z.zero then factor p q' (Stdlib.(+) k 1) else d, k
+                  in
+                  let d1, c2 = factor (Z.of_int 2) den 0 in
+                  let d2, c5 = factor (Z.of_int 5) d1 0 in
+                  if Z.equal d2 Z.one then
+                    let k = Stdlib.max c2 c5 in
+                    let scale =
+                      Z.mul
+                        (Z.pow (Z.of_int 2) (Stdlib.(-) k c2))
+                        (Z.pow (Z.of_int 5) (Stdlib.(-) k c5))
+                    in
+                    EG.NLFinite (neg, Z.mul num scale, false, Z.of_int (Stdlib.(~-) k))
+                  else EG.NLInvalid
+          with Failure _ | Invalid_argument _ -> EG.NLInvalid
+        in
+        match EG.api_numerors_rational_of_string_guard lit with
+        | Some (lo, _) ->
+          let exact = Model.of_q (Q.make lo.EG.qnum lo.EG.qden) in
+          represents ~exact ~in_format:format
+        | None -> Top
 
   let forward_unop context _ unop value =
     match unop with

@@ -98,7 +98,7 @@ struct
   let cup = Xmap.union (fun _ -> Access.cup)
   let cup_differ e1 e2 =
     let r = cup e1 e2 in
-    let is_modified = not (r==e1) in
+    let is_modified = not (Xmap.equal (=) r e1) in
     (* Format.printf "cup_differ %a %a = %a,%b@."
                      pretty e1 pretty e2 pretty r is_modified; *)
     r, is_modified
@@ -692,11 +692,62 @@ let cvarinit vi initinfo env =
 
 let mk_context () = KFmap.empty
 
-let param a m = match a with
-  | NoAccess | ByAddr -> E.bot (* should never arise *)
-  | ByValue -> e_value m
-  | ByRef -> e_value (load m)
+let ra_of_access =
+  let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  function
+  | NoAccess -> W.RANone
+  | ByRef -> W.RARef
+  | ByArray -> W.RAArray
+  | ByValue -> W.RAValue
+  | ByAddr -> W.RAAddr
+
+let access_of_ra =
+  let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  function
+  | W.RANone -> NoAccess
+  | W.RARef -> ByRef
+  | W.RAArray -> ByArray
+  | W.RAValue -> ByValue
+  | W.RAAddr -> ByAddr
+
+(* Verified drop-in (WpGap_core, issue #427): delegate parameter access
+   propagation to Wp_gap_core_rocq.wg_refusage_param_fixed so ByAddr preserves
+   caller &x instead of dropping it to E.bot. *)
+let param a m =
+  let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  match a with
   | ByArray -> e_value (load (shift m E.bot))
+  | ByRef ->
+    begin match m with
+      | Loc_shift _ | Val_shift _ -> e_value (load m)
+      | Loc_var x ->
+        List.fold_left (fun acc (_, ra) -> E.access x (access_of_ra ra) acc)
+          E.bot (W.wg_refusage_param_fixed W.RARef (W.AMLocVar x.vid))
+      | Val_var x ->
+        List.fold_left (fun acc (_, ra) -> E.access x (access_of_ra ra) acc)
+          E.bot (W.wg_refusage_param_fixed W.RARef (W.AMValVar x.vid))
+      | Val_comp (x, e) ->
+        List.fold_left (fun acc (_, ra) -> E.access x (access_of_ra ra) acc)
+          e (W.wg_refusage_param_fixed W.RARef (W.AMValVar x.vid))
+      | E e -> e
+    end
+  | NoAccess | ByAddr | ByValue ->
+    let am, vi_opt, extra = match m with
+      | Loc_var x -> W.AMLocVar x.vid, Some x, E.bot
+      | Loc_shift (x, e) -> W.AMLocVar x.vid, Some x, e
+      | Val_var x -> W.AMValVar x.vid, Some x, E.bot
+      | Val_comp (x, e) | Val_shift (x, e) -> W.AMValVar x.vid, Some x, e
+      | E e -> W.AMEmpty, None, e
+    in
+    let entries = W.wg_refusage_param_fixed (ra_of_access a) am in
+    let base = match vi_opt with
+      | None -> E.bot
+      | Some vi ->
+        List.fold_left
+          (fun acc (_, ra) -> E.access vi (access_of_ra ra) acc)
+          E.bot entries
+    in
+    if a = NoAccess then base else E.cup base extra
 
 let update_call_env (env:global_ctx) v =
   let r,differ = E.cup_differ env.code v in
@@ -771,7 +822,7 @@ let compute_usage () =
       let callers = try KFmap.find kf callees with Not_found -> KFset.empty
       in
       KFset.iter (fun kf_caller ->
-          try ignore (KFmap.find kf_caller todo)
+          try ignore (KFmap.find kf_caller state_fp.todo)
           (* kf_caller is still into the current remaining working list *)
           with Not_found ->
             (* kf_caller must be added to the next working list. *)
@@ -784,7 +835,7 @@ let compute_usage () =
     if not (KFmap.is_empty todo) then
       let state_fp = {redo=KFmap.empty; todo} in
       ignore (KFmap.interf (kf_fp state_fp) callers todo);
-      fixpoint state_fp.todo
+      fixpoint state_fp.redo
   in fixpoint todo ;
   let u_init = E.cup u_init u_lemmas in
   (* TODO[LC]: take into account compilation of logic functions and predicates; Cf. add_lphi *)
@@ -812,6 +863,97 @@ module S = State_builder.Option_ref(D)
       let name = "RefUsage.Analysis"
       let dependencies = [ Ast.self ]
     end)
+
+(* Verified drop-in (WpGap_core, issue #288): memoized live translation-unit
+   fn_usage_info list fed directly into Wp_gap_core_rocq.{refusage_fixed,
+   tu_global_addrof, place_of_access} so global variables whose address is
+   taken in any callee/function body are placed in HEAP under default Typed
+   even when an assigns ... \from \nothing contract omits them. *)
+module D_tu = Datatype.Make
+    (struct
+      type t = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.fn_usage_info list
+      include Datatype.Serializable_undefined
+      let reprs = [[]]
+      let name = "RefUsage.tu_prog"
+    end)
+
+module S_tu = State_builder.Option_ref(D_tu)
+    (struct
+      let name = "RefUsage.TuProg"
+      let dependencies = [ Ast.self ]
+    end)
+
+let collect_global_entries e =
+  let acc = ref [] in
+  E.iter (fun vi a ->
+      if vi.vglob && a <> NoAccess then
+        acc := (vi.vid, ra_of_access a) :: !acc)
+    e ;
+  !acc
+
+let compute_tu_prog () =
+  let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  let u_init = Globals.Vars.fold cvarinit E.bot in
+  let init_entries = collect_global_entries u_init in
+  let prog = ref (
+    if init_entries = [] then []
+    else [{ W.fn_id = 0 ; fn_code_usage = init_entries ;
+            fn_spec_globals = [] ; fn_callees = [] }]
+  ) in
+  Globals.Functions.iter (fun kf ->
+      let ctx = cfun kf in
+      let code_g = collect_global_entries ctx.code in
+      let spec_g = collect_global_entries ctx.spec_globals in
+      let callees =
+        KFmap.fold (fun callee _ acc -> (Kernel_function.get_id callee + 1) :: acc)
+          ctx.cphi []
+      in
+      if code_g <> [] || spec_g <> [] || callees <> [] then
+        prog := { W.fn_id = Kernel_function.get_id kf + 1 ;
+                  fn_code_usage = code_g ;
+                  fn_spec_globals = spec_g ;
+                  fn_callees = callees } :: !prog) ;
+  !prog
+
+let tu_prog () = S_tu.memo compute_tu_prog
+
+let reachable_subprog prog start_id =
+  let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  let by_id = Hashtbl.create 17 in
+  List.iter (fun info -> Hashtbl.replace by_id info.W.fn_id info) prog ;
+  let visited = Hashtbl.create 17 in
+  let rec dfs id =
+    if not (Hashtbl.mem visited id) then begin
+      Hashtbl.add visited id () ;
+      match Hashtbl.find_opt by_id id with
+      | None -> ()
+      | Some info -> List.iter dfs info.W.fn_callees
+    end
+  in
+  dfs start_id ;
+  List.filter (fun info -> Hashtbl.mem visited info.W.fn_id) prog
+
+let is_acyclic_small prog =
+  let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  if List.length prog > 8 then false
+  else
+    let by_id = Hashtbl.create 17 in
+    List.iter (fun info -> Hashtbl.replace by_id info.W.fn_id info) prog ;
+    let state = Hashtbl.create 17 in
+    let rec has_cycle id =
+      match Hashtbl.find_opt state id with
+      | Some 1 -> true
+      | Some _ -> false
+      | None ->
+        Hashtbl.replace state id 1 ;
+        let cyc = match Hashtbl.find_opt by_id id with
+          | None -> false
+          | Some info -> List.exists has_cycle info.W.fn_callees
+        in
+        Hashtbl.replace state id 2 ;
+        cyc
+    in
+    not (List.exists (fun info -> has_cycle info.W.fn_id) prog)
 
 (* compute_usage is called once per project *)
 let usage () = S.memo compute_usage
@@ -891,6 +1033,36 @@ let get ?kf ?(init=false) vi =
        with Not_found -> NoAccess)
   in
   if init then Access.cup kf_access (E.get vi u_init) else kf_access
+
+let get_verified ?kf ?(init=false) ~context vi =
+  let cur = get ?kf ~init vi in
+  if cur = NoAccess || not vi.vglob then cur
+  else
+    let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+    let prog = tu_prog () in
+    if prog = [] then cur
+    else
+      let ra =
+        if context then
+          (* Caveat separates globals from context via MemoryContext; only
+             promote &x taken in kf's own reachable callees so callers taking
+             &g do not hide g from MemoryContext.main_separation. *)
+          match kf with
+          | None -> ra_of_access cur
+          | Some kf ->
+            let sub = reachable_subprog prog (Kernel_function.get_id kf + 1) in
+            W.ra_cup (ra_of_access cur) (W.tu_global_addrof sub vi.vid)
+        else
+          match kf with
+          | Some kf when is_acyclic_small prog ->
+            W.ra_cup (ra_of_access cur)
+              (W.refusage_fixed prog (Kernel_function.get_id kf + 1) vi.vid)
+          | _ ->
+            W.ra_cup (ra_of_access cur) (W.tu_global_addrof prog vi.vid)
+      in
+      match W.place_of_access ra with
+      | W.VP_HEAP -> ByAddr
+      | W.VP_CVAL -> Access.cup cur (access_of_ra ra)
 
 let compute () = ignore (usage ())
 

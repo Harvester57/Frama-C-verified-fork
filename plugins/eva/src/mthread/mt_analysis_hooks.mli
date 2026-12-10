@@ -29,6 +29,18 @@ val mthread_builtins:
     state * value option)
   ) list
 
+val mthread_multi_builtins:
+  (string *
+   (analysis_state ->
+    state ->
+    (Eva_ast.exp * value) list ->
+    (value option * state) list)
+  ) list
+
+val reset_join_state : unit -> unit
+
+val record_thread_return : analysis_state -> thread_state -> value -> unit
+
 
 (** Function to register with [Cvalue_callbacks.register_call_hooks]
     (called before each function call processed in the analysis) *)

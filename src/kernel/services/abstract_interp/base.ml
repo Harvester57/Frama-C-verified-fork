@@ -161,7 +161,13 @@ let alignof base =
   try
     match base with
     | Null -> 0 (* Address of null is 0. *)
-    | Absolute { start } -> Z.to_int_opt start |> Option.value ~default:1
+    | Absolute { start } ->
+      (* EvaGap_core (#430): Absolute.start is stored in bits; delegate byte
+         alignment computation to verified api_base_alignof_abs. *)
+      let al =
+        Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_base_alignof_abs start
+      in
+      Z.to_int_opt al |> Option.value ~default:1
     | CLogic_Var (_, typ, _) -> Cil.bytesAlignOf typ
     | Var (vi, _) | Allocated (vi, _, _) -> Cil.bytesAlignOfVarinfo vi
   with Cil.SizeOfError (msg, _) ->
@@ -299,26 +305,58 @@ let is_weak = function
   | Allocated (_, _, Variable { weak }) -> weak
   | _ -> false
 
+(* EvaGap_core (#431): build C-type shape and delegate final_empty_struct
+   recursively (handling nested structs and non-empty unions) to verified
+   api_final_empty_struct. *)
+let ctype_shape_of_typ t =
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  let rec build seen t =
+    match t.tnode with
+    | TNamed typeinfo -> build seen typeinfo.ttype
+    | TArray (typ, len_opt) ->
+      let count =
+        match len_opt with
+        | None -> Z.one
+        | Some _ ->
+          let bits =
+            try Z.of_int (Cil.bitsSizeOf t)
+            with Cil.SizeOfError _ -> Z.one
+          in
+          if Z.equal bits Z.zero then Z.zero else Z.one
+      in
+      EG.TArrayShape (build seen typ, count)
+    | TComp compinfo ->
+      if List.mem compinfo.ckey seen then EG.TScalar Z.one
+      else
+        let seen' = compinfo.ckey :: seen in
+        let fields =
+          match compinfo.cfields with
+          | None | Some [] -> EG.CTFNil
+          | Some l ->
+            List.fold_right
+              (fun fi acc -> EG.CTFCons (build seen' fi.ftype, acc))
+              l EG.CTFNil
+        in
+        if compinfo.cstruct then EG.TStructShape fields
+        else EG.TUnionShape fields
+    | TVoid | TInt _ | TFloat _ | TPtr _ | TEnum _
+    | TFun _ | TBuiltin_va_list ->
+      let bits =
+        try Z.of_int (Cil.bitsSizeOf t)
+        with Cil.SizeOfError _ -> Z.one
+      in
+      EG.TScalar (if Z.equal bits Z.zero then Z.one else bits)
+  in
+  build [] t
+
 (* Does a C type end by an empty struct? *)
-let rec final_empty_struct t =
-  match t.tnode with
-  | TArray (typ, _) -> final_empty_struct typ
-  | TComp compinfo ->
-    begin
-      match compinfo.cfields with
-      | Some [] | None -> true
-      | Some l ->
-        let last_field = List.(hd (rev l)) in
-        try Cil.bitsSizeOf last_field.ftype = 0
-        with Cil.SizeOfError _ -> false
-    end
-  | TNamed typeinfo -> final_empty_struct typeinfo.ttype
-  | TVoid | TInt _ | TFloat _ | TPtr _ | TEnum _
-  | TFun _ | TBuiltin_va_list -> false
+let final_empty_struct_typ t =
+  Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_final_empty_struct
+    (ctype_shape_of_typ t)
 
 (* Does a base end by an empty struct? *)
 let final_empty_struct = function
-  | Var (vi, _) | Allocated (vi, _, _) -> final_empty_struct vi.vtype
+  | Var (vi, _) | Allocated (vi, _, _) -> final_empty_struct_typ vi.vtype
   | _ -> false
 
 type access =

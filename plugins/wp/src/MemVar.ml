@@ -379,10 +379,23 @@ struct
 
   let null = Lang.extern_map (fun null -> Loc null) M.null
 
-  let cvar x = match V.param x with
-    | NotUsed | ByValue | ByShift -> Val(CVAL,x,[])
-    | ByAddr -> Val(HEAP,x,[])
+  (* Verified drop-in (WpGap_core, issue #288): dispatch scalar vs heap variable
+     placement through Wp_gap_core_rocq.place_of_access. *)
+  let cvar x =
+    let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+    match V.param x with
     | InContext _ | InArray _ | ByRef -> Ref x
+    | p ->
+      let ra = match p with
+        | NotUsed -> W.RANone
+        | ByValue -> W.RAValue
+        | ByShift -> W.RAArray
+        | ByAddr -> W.RAAddr
+        | InContext _ | InArray _ | ByRef -> W.RARef
+      in
+      match W.place_of_access ra with
+      | W.VP_HEAP -> Val(HEAP,x,[])
+      | W.VP_CVAL -> Val(CVAL,x,[])
 
   (* -------------------------------------------------------------------------- *)
   (* ---  Nullable locations                                                --- *)

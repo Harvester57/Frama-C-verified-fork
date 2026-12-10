@@ -39,6 +39,19 @@ let wrap_builtin analysis builtin = fun state args ->
       cacheable = NoCacheCallers;
     }
 
+let wrap_multi_builtin analysis builtin = fun state args ->
+  let c_values =
+    try builtin analysis state args
+    with Mt_analysis_hooks.Hook_failure res ->
+      [ Some (Mt_memory.int_to_value res), state ]
+  in
+  Builtins.Full
+    { c_values;
+      c_clobbered = Base.SetLattice.bottom;
+      c_assigns = None;
+      cacheable = NoCacheCallers;
+    }
+
 let register_hooks analysis =
   ref_hook_call_function := Mt_analysis_hooks.catch_functions_calls analysis;
   ref_hook_end_function := Mt_analysis_hooks.catch_functions_record analysis;
@@ -46,7 +59,12 @@ let register_hooks analysis =
     wrap_builtin analysis builtin
     |> Builtins.register_builtin name
   in
-  List.iter register Mt_analysis_hooks.mthread_builtins
+  List.iter register Mt_analysis_hooks.mthread_builtins;
+  let register_multi (name, builtin) =
+    wrap_multi_builtin analysis builtin
+    |> Builtins.register_builtin name
+  in
+  List.iter register_multi Mt_analysis_hooks.mthread_multi_builtins
 
 let register_no_hooks () =
   ref_hook_call_function := no_hook;
@@ -59,7 +77,8 @@ let register_no_hooks () =
     in
     Builtins.register_builtin name builtin
   in
-  List.iter register Mt_analysis_hooks.mthread_builtins
+  List.iter register Mt_analysis_hooks.mthread_builtins;
+  List.iter register Mt_analysis_hooks.mthread_multi_builtins
 
 (** Registers Mthread builtins so that they appear in the builtins list,
     even if Mthread has not been enabled yet. *)
@@ -74,6 +93,7 @@ let check_options () =
       Mt_options.ExtractModels.option_name
 
 let make_analysis_state () =
+  Mt_analysis_hooks.reset_join_state ();
   (* We create the record containing the state of the analysis (which must
      remain unique, as it is used to define the callback for the value
      analysis.)

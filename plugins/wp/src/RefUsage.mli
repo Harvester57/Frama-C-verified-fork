@@ -22,6 +22,9 @@ type access =
 
 val get : ?kf:kernel_function -> ?init:bool -> varinfo -> access
 
+val get_verified :
+  ?kf:kernel_function -> ?init:bool -> context:bool -> varinfo -> access
+
 val iter: ?kf:kernel_function -> ?init:bool -> (varinfo -> access -> unit) -> unit
 
 val is_nullable : varinfo -> bool
