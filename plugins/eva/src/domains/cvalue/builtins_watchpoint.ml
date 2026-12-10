@@ -35,34 +35,60 @@ let new_watchpoint name_lv loc v n =
 
 let add_watch make_watch state actuals =
   match actuals with
-  | [(dst_e, dst); (_, size); (_, target_value); (_, number)] ->
-    let size =
+  | [(dst_e, dst); (_, size_v); (_, target_value); (_, number_v)] ->
+    let module BF = Frama_c_verified_cores.Builtins_float_core_rocq in
+    let size_opt =
       try
-        let size = Cvalue.V.project_ival size in
-        Z.mul 8z (Ival.project_int size)
-      with V.Not_based_on_null | Ival.Not_Singleton_Int ->
-        raise Builtins.Outside_builtin_possibilities
+        let size = Cvalue.V.project_ival size_v in
+        Some (Z.mul 8z (Ival.project_int size))
+      with V.Not_based_on_null | Ival.Not_Singleton_Int -> None
     in
-    let number =
+    let number_opt =
       try
-        let number = Cvalue.V.project_ival number in
-        Ival.project_int number
-      with V.Not_based_on_null | Ival.Not_Singleton_Int ->
-        raise Builtins.Outside_builtin_possibilities
+        let number = Cvalue.V.project_ival number_v in
+        Some (Ival.project_int number)
+      with V.Not_based_on_null | Ival.Not_Singleton_Int -> None
     in
-    let addr_bits = Addresses.Bits.of_bytes dst in
-    let loc = Locations.make addr_bits (`Value size) in
-    let target_w = make_watch target_value in
-    let current = !watch_table in
-    if
-      List.for_all
-        (fun {loc=l; v=w} ->
-           not (Locations.equal l loc && equal_watch w target_w))
-        current
-    then
-      watch_table :=
-        (new_watchpoint dst_e loc target_w number) :: current;
-    Builtins.States [state]
+    let target_w_opt =
+      try Some (make_watch target_value)
+      with Builtins.Outside_builtin_possibilities -> None
+    in
+    let watch_sv =
+      let sv_set =
+        match size_opt, number_opt with
+        | Some s, Some n -> [ s; n ]
+        | Some s, None -> [ s ]
+        | None, Some n -> [ n ]
+        | None, None -> []
+      in
+      { BF.sv_set; sv_uninit = (target_w_opt = None) }
+    in
+    (* BuiltinsFloat_core (#110): route watchpoint registration through
+       verified api_add_watch so non-constant size, count, or cardinal
+       warns cleanly and preserves state instead of aborting fatally. *)
+    let outcome = BF.api_add_watch size_opt number_opt watch_sv in
+    (match size_opt, number_opt, target_w_opt, outcome with
+     | Some size, Some number, Some target_w, BF.WatchStates (_ :: _) ->
+       let addr_bits = Addresses.Bits.of_bytes dst in
+       let loc = Locations.make addr_bits (`Value size) in
+       let current = !watch_table in
+       if
+         List.for_all
+           (fun {loc=l; v=w} ->
+              not (Locations.equal l loc && equal_watch w target_w))
+           current
+       then
+         watch_table :=
+           (new_watchpoint dst_e loc target_w number) :: current;
+       Builtins.States [state]
+     | _, _, _, BF.WatchStates states ->
+       Self.warning ~current:true ~once:true
+         "Cannot register watchpoint on %a with non-constant parameters \
+          (size=%a, count=%a). Ignoring."
+         Eva_ast.pp_exp dst_e V.pretty size_v V.pretty number_v;
+       Builtins.States (if states = [] then [] else [state])
+     | _, _, _, BF.WatchFatal ->
+       raise Builtins.Outside_builtin_possibilities)
   | _ -> raise (Builtins.Invalid_nb_of_args 4)
 
 let make_watch_value target_value = Value target_value

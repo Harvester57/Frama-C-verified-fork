@@ -10,6 +10,8 @@ open Eval
 open Cvalue
 open Abstract_interp
 
+module Bw = Frama_c_verified_eva_v10_cores.Bitwise_offsm_rocq
+
 let store_redundant = false
 
 (** Auxiliary functions *)
@@ -65,19 +67,81 @@ let inject ~size v =
   V_Offsetmap.create ~size ~size_v:size (V_Or_Uninitialized.initialized v)
 
 
+(** Verified BitwiseOffsm_core marshaling helpers *)
+
+let vou_to_bw (v : V_Or_Uninitialized.t) : Bw.v_or_uninit =
+  let vou_flags =
+    { Bw.v_init = V_Or_Uninitialized.is_initialized v;
+      Bw.v_esc = not (V_Or_Uninitialized.is_noesc v) }
+  in
+  let vv = V_Or_Uninitialized.get_v v in
+  let vou_val =
+    if V.is_bottom vv then Bw.VBot
+    else if V.is_zero vv then Bw.VZero
+    else
+      try
+        let i = V.project_ival vv in
+        if Ival.is_bottom i then Bw.VBot
+        else if Ival.is_float i && not (Ival.is_int i) then Bw.VTop
+        else
+          let mn, mx, r, m = Ival.min_max_r_mod i in
+          let singleton =
+            match mn, mx with
+            | Some a, Some b -> Z.equal a b
+            | _ -> false
+          in
+          let r, m =
+            if singleton || Z.sign m <= 0 || Z.sign r < 0 || Z.compare r m >= 0
+            then Z.zero, Z.one
+            else r, m
+          in
+          Bw.mk_v_int mn mx r m
+      with V.Not_based_on_null | Abstract_interp.Error_Bottom -> Bw.VTop
+  in
+  { Bw.vou_flags; Bw.vou_val }
+
+let vou_of_bw (bv : Bw.v_or_uninit) : V_Or_Uninitialized.t =
+  let v =
+    match bv.Bw.vou_val with
+    | Bw.VBot -> V.bottom
+    | Bw.VZero -> V.singleton_zero
+    | Bw.VTop -> V.top
+    | Bw.VInt (lo, hi, rem, modu) ->
+      let iv =
+        match lo, hi with
+        | Some a, Some b when Z.equal a b -> Ival.inject_singleton a
+        | _ ->
+          let m = if Z.sign modu <= 0 then Z.one else modu in
+          let r = Z.erem rem m in
+          Ival.inject_interval ~min:lo ~max:hi ~rem:r ~modu:m
+      in
+      V.inject_ival iv
+  in
+  V_Or_Uninitialized.make
+    ~initialized:bv.Bw.vou_flags.Bw.v_init
+    ~escaping:bv.Bw.vou_flags.Bw.v_esc
+    v
+
+let bw_vou_for_slice (v : V_Or_Uninitialized.t) : Bw.v_or_uninit =
+  let bv = vou_to_bw v in
+  if V_Or_Uninitialized.is_isotropic v then bv
+  else if Bw.vou_is_isotropic bv then
+    { bv with Bw.vou_val = Bw.VInt (Some Z.zero, Some Z.one, Z.zero, Z.one) }
+  else bv
+
+
 (** Reading a given bit *)
 
+(* BitwiseOffsm_core (#36): route read_bit through verified api_ov_read_bit so
+   uninitialized, escaping, and bottom bits soundly yield `ZeroOne rather than
+   collapsing to `Zero. *)
 let read_bit o bit =
   let v = basic_find ~start:bit ~size:Z.one o in
-  let v = V_Or_Uninitialized.get_v v in
-  try
-    let i = V.project_ival_bottom v in
-    match Ival.contains_zero i, Ival.contains_non_zero i with
-    | true, true ->  `ZeroOne
-    | true, false -> `Zero
-    | false, true -> `One
-    | false, false (* bottom *) -> `Zero
-  with V.Not_based_on_null -> `ZeroOne
+  let bw_o = Bw.api_ov_inject Z.one (vou_to_bw v) in
+  match Bw.api_ov_read_bit (Machine.little_endian ()) bw_o Z.zero with
+  | Bw.BitZero -> `Zero
+  | Bw.BitOne -> `One
+  | Bw.BitZeroOne -> `ZeroOne
 
 (** Decompose the range [b..e] (inclusive) of [o] into ranges of consecutive
     equal bits. *)
@@ -154,34 +218,67 @@ let equal_offsm_range (v1, s1, r1: offsm_range) (v2, s2, r2: offsm_range) =
 (** Offsetmap as decomposed into a list of ranges *)
 type offsm_as_list = ((Z.t * Z.t) * offsm_range) list
 
-let rec merge_list (f: _ -> offsm_range -> offsm_range -> offsm_range) (l1: offsm_as_list) (l2: offsm_as_list) : offsm_as_list =
+let restrict_range (lo, hi) (v, s, r) new_lo new_hi =
+  let sl =
+    Bw.mk_norm_slice lo hi (Rel.add_abs Z.zero r) s (bw_vou_for_slice v)
+  in
+  let sl' = Bw.slice_restrict sl new_lo new_hi in
+  let rem' = Rel.sub_abs sl'.Bw.sl_rem Z.zero in
+  ((sl'.Bw.sl_lo, sl'.Bw.sl_hi), (v, sl'.Bw.sl_modu, rem'))
+
+let offsm_list_to_bw (l : offsm_as_list) : Bw.offsetmap =
+  List.map
+    (fun ((lo, hi), (v, s, r)) ->
+       Bw.mk_norm_slice lo hi (Rel.add_abs Z.zero r) s (bw_vou_for_slice v))
+    l
+
+let rec merge_list (f: _ -> offsm_range -> offsm_range -> offsm_range) (l1: offsm_as_list) (l2: offsm_as_list) : offsm_as_list option =
   match l1, l2 with
-  | [], [] -> []
-  | [], _ :: _ | _ :: _, [] -> assert false
-  | ((e1, b1 as i1), (v1, s1, r1 as vv1)) :: q1,
-    ((e2, b2 as i2), (v2, s2, r2 as vv2)) :: q2 ->
-    assert (Z.equal e1 e2);
-    if b1 = b2 then
-      (i1, f i1 vv1 vv2) :: merge_list f q1 q2
+  | [], [] -> Some []
+  | [], _ :: _ | _ :: _, [] -> None
+  | ((e1, b1 as i1), vv1) :: q1,
+    ((e2, b2 as i2), vv2) :: q2 ->
+    if not (Z.equal e1 e2) then None
+    else if Z.equal b1 b2 then
+      Option.map (fun tl -> (i1, f i1 vv1 vv2) :: tl) (merge_list f q1 q2)
     else if Z.lt b1 b2 then
-      (* vv1 is shorter, split vv2 in two. The value for the second part (vv2')
-         starts at [e1] while the second part itself starts at [b1 + 1]:
-         correct the offset appropriately. *)
-      let d = Rel.sub_abs e1 (Z.succ b1) in
-      let vv2' = (Z.succ b1, b2), (v2, s2, Rel.add d r2) in
-      ((e1, b1), f i1 vv1 vv2) :: merge_list f q1 (vv2' :: q2)
+      (* vv1 is shorter, split vv2 in two and normalize the shifted remainder
+         modulo s2 via BitwiseOffsm_core (#35). *)
+      let vv2' = restrict_range i2 vv2 (Z.succ b1) b2 in
+      Option.map
+        (fun tl -> (i1, f i1 vv1 vv2) :: tl)
+        (merge_list f q1 (vv2' :: q2))
     else
-      (* Reverse case: vv2 is shorter, split vv1 *)
-      let d = Rel.sub_abs e1 (Z.succ b2) in
-      let vv1' = (Z.succ b2, b1), (v1, s1, Rel.add d r1) in
-      ((e1, b2), f i2 vv1 vv2) :: merge_list f (vv1' :: q1) q2
+      (* Reverse case: vv2 is shorter, split vv1 via verified slice_restrict. *)
+      let vv1' = restrict_range i1 vv1 (Z.succ b2) b1 in
+      Option.map
+        (fun tl -> (i2, f i2 vv1 vv2) :: tl)
+        (merge_list f (vv1' :: q1) q2)
 
 let map2 f o1 o2 =
   let l1 = explode o1 in
   let l2 = explode o2 in
-  let l' = merge_list f l1 l2 in
-  let aux acc (i, vv) = V_Offsetmap.add ~exact:true i vv acc in
-  List.fold_left aux o1 l'
+  let bw1 = offsm_list_to_bw l1 in
+  let bw2 = offsm_list_to_bw l2 in
+  (* BitwiseOffsm_core (#39): guard domain/width compatibility via verified
+     Bw.ov_map2 so mismatched widths return None (-> Top) instead of raising
+     Assert_failure. *)
+  match Bw.ov_map2 (fun s1 _s2 -> s1) bw1 bw2 with
+  | None -> None
+  | Some bw_dom ->
+    let expected_size = Bw.om_size bw_dom in
+    match merge_list f l1 l2 with
+    | None -> None
+    | Some l' ->
+      let merged_size =
+        match List.rev l' with
+        | [] -> Z.zero
+        | ((_, last_hi), _) :: _ -> Z.succ last_hi
+      in
+      if not (Z.equal merged_size expected_size) then None
+      else
+        let aux acc (i, vv) = V_Offsetmap.add ~exact:true i vv acc in
+        Some (List.fold_left aux o1 l')
 
 
 (** Bitwise, pointwise operations *)
@@ -245,15 +342,20 @@ let bitwise_or = map2 aux_or
 let bitwise_and = map2 aux_and
 let bitwise_xor = map2 aux_xor
 
+module V_OffsetmapOptSentinel = struct
+  type t = Cvalue.V_Offsetmap.t option
+  let sentinel = None
+end
+
 module CacheOr =
   Binary_cache.Arity_Two
-    (V_OffsetmapSentinel)(V_OffsetmapSentinel)(V_OffsetmapSentinel)
+    (V_OffsetmapSentinel)(V_OffsetmapSentinel)(V_OffsetmapOptSentinel)
 module CacheAnd =
   Binary_cache.Arity_Two
-    (V_OffsetmapSentinel)(V_OffsetmapSentinel)(V_OffsetmapSentinel)
+    (V_OffsetmapSentinel)(V_OffsetmapSentinel)(V_OffsetmapOptSentinel)
 module CacheXor =
   Binary_cache.Arity_Two
-    (V_OffsetmapSentinel)(V_OffsetmapSentinel)(V_OffsetmapSentinel)
+    (V_OffsetmapSentinel)(V_OffsetmapSentinel)(V_OffsetmapOptSentinel)
 
 let bitwise_or  = CacheOr.merge  bitwise_or
 let bitwise_and = CacheAnd.merge bitwise_and
@@ -264,21 +366,32 @@ let bitwise_xor = CacheXor.merge bitwise_xor
 
 type shift_direction = Left | Right
 
-(* The value of the sign bit, expressed as a cvalue. *)
+(* The value of the sign bit, routed through BitwiseOffsm_core.ov_sign_bit. *)
 let sign_bit size offsm =
-  let sign_bit =
-    if Machine.little_endian ()
-    then Z.pred size
-    else Z.zero
-  in
-  let sign_v = basic_find ~start:sign_bit ~size:Z.one offsm in
-  Cvalue.V_Or_Uninitialized.get_v sign_v
+  let le = Machine.little_endian () in
+  let sb_pos = if le then Z.pred size else Z.zero in
+  let sign_v = basic_find ~start:sb_pos ~size:Z.one offsm in
+  let bw_sb = Bw.api_ov_inject Z.one (vou_to_bw sign_v) in
+  Bw.ov_sign_bit le Z.one bw_sb
 
-(* Creates an offsetmap of size [size] filled with the sign bit of [offsm]. *)
+(* Creates an offsetmap of size [size] filled with the sign bit of [offsm].
+   BitwiseOffsm_core (#37): routes through verified Bw.ov_sign_bit and
+   Bw.ov_signed_default so indeterminate/uninitialized/bottom sign bits yield
+   sound V_Or_Uninitialized.top instead of synthesizing initialized BOTVALUE. *)
 let signed_default ~size ~size_offsm offsm =
-  let default_v = sign_bit size_offsm offsm in
-  let v = V_Or_Uninitialized.initialized default_v in
-  V_Offsetmap.create ~size ~size_v:Z.one v
+  let le = Machine.little_endian () in
+  let sb_vou = sign_bit size_offsm offsm in
+  let bw_def =
+    Bw.ov_signed_default le size Z.one (Bw.api_ov_inject Z.one sb_vou)
+  in
+  match bw_def with
+  | [] -> default size
+  | s :: _ ->
+    let vou = vou_of_bw s.Bw.sl_val in
+    if V_Or_Uninitialized.is_isotropic vou then
+      V_Offsetmap.create_isotropic ~size vou
+    else
+      V_Offsetmap.create ~size ~size_v:s.Bw.sl_modu vou
 
 let shift ~size ~signed offsm shift_direction n =
   let result =
@@ -431,9 +544,12 @@ module Offsm
         (* It is inconvenient to handle shift here, because we need a
            constant for o2 *)
         Top
-      | O o1, O o2, BAnd -> O (bitwise_and o1 o2)
-      | O o1, O o2, BOr -> O (bitwise_or o1 o2)
-      | O o1, O o2, BXor -> O (bitwise_xor o1 o2)
+      | O o1, O o2, BAnd ->
+        Option.fold ~none:Top ~some:(fun o -> O o) (bitwise_and o1 o2)
+      | O o1, O o2, BOr ->
+        Option.fold ~none:Top ~some:(fun o -> O o) (bitwise_or o1 o2)
+      | O o1, O o2, BXor ->
+        Option.fold ~none:Top ~some:(fun o -> O o) (bitwise_xor o1 o2)
       | _ -> Top
     in
     `Value o'

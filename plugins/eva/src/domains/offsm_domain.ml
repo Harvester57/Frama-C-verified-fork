@@ -9,6 +9,8 @@
 open Eval
 open Offsm_value
 
+module Bw = Frama_c_verified_eva_v10_cores.Bitwise_offsm_rocq
+
 let store_redundant = false
 (** If [true], the offsetmap domain stores information that can probably be
     re-synthesized from the value domain. Otherwise, we try to avoid such
@@ -105,6 +107,123 @@ module D : Abstract_domain.Leaf
 
   let update _valuation st = `Value st (* TODO? *)
 
+  let ival_in_of_ival (i : Ival.t) : Bw.ival_in =
+    if Ival.is_bottom i then Bw.IBot
+    else if Ival.is_float i && not (Ival.is_int i) then
+      Bw.IRange (None, None, Z.zero, Z.one)
+    else
+      try
+        let mn, mx, r, m = Ival.min_max_r_mod i in
+        let singleton =
+          match mn, mx with
+          | Some a, Some b -> Z.equal a b
+          | _ -> false
+        in
+        if singleton || Z.sign m <= 0 || Z.sign r < 0 || Z.compare r m >= 0 then
+          Bw.IRange (mn, mx, Z.zero, Z.one)
+        else
+          Bw.IRange (mn, mx, r, m)
+      with Abstract_interp.Error_Bottom -> Bw.IBot
+
+  let base_info_of_base (b : Base.t) : Bw.base_info =
+    let bi_kind =
+      match b with
+      | Base.Null -> Bw.BKNull
+      | Base.Var (vi, _) ->
+        if vi.Cil_types.vglob then Bw.BKGlobal
+        else if vi.Cil_types.vformal then Bw.BKFormal
+        else Bw.BKLocal
+      | Base.CLogic_Var _ -> Bw.BKLogic
+      | Base.Allocated _ -> Bw.BKAllocated
+      | Base.Absolute _ -> Bw.BKAbsolute
+    in
+    let bi_validity =
+      match Base.validity b with
+      | Base.Invalid -> Bw.VInvalid
+      | Base.Empty -> Bw.VEmpty
+      | Base.Known (a, e) -> Bw.VKnown (a, e)
+      | Base.Unknown (a, k, e) ->
+        Bw.VUnknown (a, Option.value ~default:Z.minus_one k, e)
+      | Base.Variable v ->
+        Bw.VVariable (v.Base.weak, v.Base.min_alloc, v.Base.max_alloc)
+    in
+    { Bw.bi_kind; Bw.bi_validity; Bw.bi_read_only = Base.is_read_only b }
+
+  let store_via_bw (loc : Locations.t) (state : state) (o : V_Offsetmap.t) : state =
+    let bid_of_base b =
+      if Base.is_null b then Z.zero else Z.of_int (Base.id b)
+    in
+    let base_table =
+      let add_base acc b = (bid_of_base b, b) :: acc in
+      let from_state =
+        match state with
+        | Memory.Bottom | Memory.Top -> []
+        | Memory.Map m -> Memory.fold (fun b _ acc -> add_base acc b) m []
+      in
+      match loc.Locations.addr with
+      | Addresses.Bits.Top (Base.SetLattice.Top, _) -> from_state
+      | Addresses.Bits.Top (Base.SetLattice.Set s, _) ->
+        Base.Hptset.fold (fun b acc -> add_base acc b) s from_state
+      | Addresses.Bits.Map _ ->
+        Addresses.Bits.fold_topset_ok
+          (fun b _ acc -> add_base acc b) loc.Locations.addr from_state
+    in
+    let env : Bw.model_env = fun z ->
+      match List.find_opt (fun (k, _) -> Z.equal k z) base_table with
+      | Some (_, b) -> base_info_of_base b
+      | None ->
+        { Bw.bi_kind = Bw.BKGlobal;
+          Bw.bi_validity = Bw.VInvalid;
+          Bw.bi_read_only = false }
+    in
+    let bw_loc_addr =
+      match loc.Locations.addr with
+      | Addresses.Bits.Top (Base.SetLattice.Top, _) ->
+        Bw.ABTop (Bw.BSTop, Z.zero)
+      | Addresses.Bits.Top (Base.SetLattice.Set s, _) ->
+        let ids =
+          Base.Hptset.fold (fun b acc -> bid_of_base b :: acc) s []
+          |> List.sort_uniq Z.compare
+        in
+        Bw.ABTop (Bw.BSFin ids, Z.zero)
+      | Addresses.Bits.Map _ ->
+        let entries =
+          Addresses.Bits.fold_topset_ok
+            (fun b iv acc -> (bid_of_base b, ival_in_of_ival iv) :: acc)
+            loc.Locations.addr []
+          |> List.sort (fun (k1, _) (k2, _) -> Z.compare k1 k2)
+        in
+        Bw.ABMap entries
+    in
+    let bw_loc_size =
+      match loc.Locations.size with
+      | `Top -> Bw.STop
+      | `Value sz -> Bw.SValue sz
+    in
+    let bw_loc = { Bw.loc_addr = bw_loc_addr; Bw.loc_size = bw_loc_size } in
+    let bw_offsm_shape (om : V_Offsetmap.t) : Bw.offsetmap =
+      let sz = V_Offsetmap.fold (fun (_, hi) _ _ -> Z.succ hi) om Z.zero in
+      Bw.om_create_isotropic sz Bw.vou_top
+    in
+    let bw_st =
+      match state with
+      | Memory.Bottom -> Bw.api_bw_bottom
+      | Memory.Top -> Bw.api_bw_top
+      | Memory.Map m ->
+        let pt =
+          Memory.fold
+            (fun b om acc -> Bw.pt_add (bid_of_base b) (bw_offsm_shape om) acc)
+            m Bw.pt_empty
+        in
+        Bw.BWMap pt
+    in
+    let bw_v = Bw.O (bw_offsm_shape o) in
+    match Bw.api_bw_store env (Machine.little_endian ()) true bw_loc bw_v bw_st with
+    | Bw.BWBottom -> Memory.bottom
+    | Bw.BWTop -> Memory.top
+    | Bw.BWMap pt' ->
+      Memory.filter_base (fun b -> Option.is_some (Bw.pt_find (bid_of_base b) pt')) state
+
   let store loc state v =
     let state' =
       match v with
@@ -114,10 +233,17 @@ module D : Abstract_domain.Leaf
           kill loc state
         else
           match loc.Locations.size with
-          | `Top -> assert false
+          | `Top ->
+            (* BitwiseOffsm_core (#40): route Top-size stores through verified
+               Bw.api_bw_store to soundly topify affected bases instead of
+               raising Assert_failure. *)
+            store_via_bw loc state o
           | `Value size ->
-            Memory.paste_offsetmap
-              ~from:o ~dst_addr:loc.addr ~size ~exact:true state
+            if Z.leq size Z.zero then
+              store_via_bw loc state o
+            else
+              Memory.paste_offsetmap
+                ~from:o ~dst_addr:loc.addr ~size ~exact:true state
     in
     match state' with
     | Memory.Bottom -> `Bottom

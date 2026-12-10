@@ -135,6 +135,7 @@ def main() -> int:
     eva_v7_seen: dict[str, str] = {}
     v8_seen: dict[str, str] = {}
     v9_seen: dict[str, str] = {}
+    v10_seen: dict[str, str] = {}
     strict_seen: dict[str, str] = {}
     engine_eva_ext_allowed = {
         "plugins/eva/src/dune",
@@ -150,6 +151,9 @@ def main() -> int:
     }
     engine_v9b_allowed = {
         "plugins/eva/src/partitioning/trace_partitioning.ml",
+    }
+    engine_v10_allowed = {
+        "plugins/eva/src/dune",
     }
     for layer, plist in patched.items():
         for rel in plist:
@@ -204,6 +208,12 @@ def main() -> int:
                         f"Overlapping v9 sub-patch file across {v9_seen[rel]} and {layer}: {rel}"
                     )
                 v9_seen[rel] = layer
+            elif layer.startswith("v10_"):
+                if rel in v10_seen:
+                    errors.append(
+                        f"Overlapping v10 sub-patch file across {v10_seen[rel]} and {layer}: {rel}"
+                    )
+                v10_seen[rel] = layer
     for layer, plist in patched.items():
         if layer not in ("kernel", "engine"):
             for rel in plist:
@@ -232,6 +242,12 @@ def main() -> int:
                         and rel in engine_v9b_allowed
                     ):
                         continue
+                    if (
+                        strict_seen[rel] == "engine"
+                        and layer.startswith("v10_")
+                        and rel in engine_v10_allowed
+                    ):
+                        continue
                     errors.append(
                         f"Overlapping patched file across {strict_seen[rel]} and {layer}: {rel}"
                     )
@@ -251,6 +267,7 @@ def main() -> int:
         FORK_ROOT / "src" / "verified_eva_v7_cores",
         FORK_ROOT / "src" / "verified_wp_gap_cores",
         FORK_ROOT / "src" / "verified_eva_gap_cores",
+        FORK_ROOT / "src" / "verified_eva_v10_cores",
         FORK_ROOT / "verified" / "fc_certc",
         FORK_ROOT / "plugins" / "verified_eva_domains",
         FORK_ROOT / ".github" / "workflows",

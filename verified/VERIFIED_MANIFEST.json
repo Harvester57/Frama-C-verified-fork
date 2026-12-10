@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "dropin_version": "v9",
+  "dropin_version": "v10",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "141eb2e48a24118e91f1407fbec7067ef8d0c9e074c7fdab63d639a724d51781",
+  "source_commit": "dfed83440928e33c1efd92dcff930b5a80b77fe1c6318430884b1c29c31dac55",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "9cc2d1137356293066ac4a708266b283c1e7453f",
   "core_count": 48,
@@ -517,9 +517,27 @@
       "plugins/eva/src/domains/traces_domain.ml",
       "plugins/eva/src/engine/transfer_logic.ml",
       "plugins/eva/src/legacy/eval_terms.ml"
+    ],
+    "v10_eva_v10_dune": [
+      "plugins/eva/src/dune"
+    ],
+    "v10_builtins_split_watch": [
+      "plugins/eva/src/domains/cvalue/builtins_split.ml",
+      "plugins/eva/src/domains/cvalue/builtins_watchpoint.ml"
+    ],
+    "v10_inout_domain_v10": [
+      "plugins/eva/src/domains/inout_domain.ml"
+    ],
+    "v10_cvalue_fwd_bwd": [
+      "plugins/eva/src/values/cvalue_backward.ml",
+      "plugins/eva/src/values/cvalue_forward.ml"
+    ],
+    "v10_offsm_native_v10": [
+      "plugins/eva/src/domains/offsm_domain.ml",
+      "plugins/eva/src/values/offsm_value.ml"
     ]
   },
-  "patched_upstream_file_count": 357,
+  "patched_upstream_file_count": 363,
   "cores": [
     {
       "core": "Ival_core",
@@ -970,6 +988,28 @@
       "files": [
         "src/verified_eva_gap_cores/eva_gap_core_rocq.ml",
         "src/verified_eva_gap_cores/eva_gap_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "InoutSign_core",
+      "stage": "inout-sign-verified",
+      "module": "inout_sign_core_rocq",
+      "layer": "eva_tail_v10",
+      "library": "frama-c.verified_eva_v10_cores",
+      "files": [
+        "src/verified_eva_v10_cores/inout_sign_core_rocq.ml",
+        "src/verified_eva_v10_cores/inout_sign_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "BitwiseOffsm_core",
+      "stage": "bitwise-offsm-verified",
+      "module": "bitwise_offsm_rocq",
+      "layer": "eva_tail_v10",
+      "library": "frama-c.verified_eva_v10_cores",
+      "files": [
+        "src/verified_eva_v10_cores/bitwise_offsm_rocq.ml",
+        "src/verified_eva_v10_cores/bitwise_offsm_rocq.mli"
       ]
     },
     {
@@ -1615,6 +1655,49 @@
       "source": "fval-verified/rocq/zarith_shim.ml",
       "kind": "audited_shim",
       "layer": "eva_gap_v9",
+      "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
+    },
+    {
+      "path": "src/verified_eva_v10_cores/bitwise_offsm_rocq.ml",
+      "source": "bitwise-offsm-verified/rocq/extracted/bitwise_offsm_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_tail_v10",
+      "stage": "bitwise-offsm-verified",
+      "core": "BitwiseOffsm_core",
+      "sha256": "9969f6d59407eefdc145d3979a44504ca2a772de5847b9073ba820298aa3224c"
+    },
+    {
+      "path": "src/verified_eva_v10_cores/bitwise_offsm_rocq.mli",
+      "source": "bitwise-offsm-verified/rocq/extracted/bitwise_offsm_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_tail_v10",
+      "stage": "bitwise-offsm-verified",
+      "core": "BitwiseOffsm_core",
+      "sha256": "4e8c0858670217d8ca86b92d53543fd972e680f68abdb8e740ac2db60298f5bd"
+    },
+    {
+      "path": "src/verified_eva_v10_cores/inout_sign_core_rocq.ml",
+      "source": "inout-sign-verified/rocq/extracted/inout_sign_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_tail_v10",
+      "stage": "inout-sign-verified",
+      "core": "InoutSign_core",
+      "sha256": "c6b7338e3a1eeb09aa27095ef8ee946e0f455cecb622a8d6f6f28f16d313c20f"
+    },
+    {
+      "path": "src/verified_eva_v10_cores/inout_sign_core_rocq.mli",
+      "source": "inout-sign-verified/rocq/extracted/inout_sign_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_tail_v10",
+      "stage": "inout-sign-verified",
+      "core": "InoutSign_core",
+      "sha256": "b087eebe936ea8659945c5c20b290662fd09d7105e275d76af0367165ab8ee2a"
+    },
+    {
+      "path": "src/verified_eva_v10_cores/zarith_shim.ml",
+      "source": "fval-verified/rocq/zarith_shim.ml",
+      "kind": "audited_shim",
+      "layer": "eva_tail_v10",
       "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
     },
     {

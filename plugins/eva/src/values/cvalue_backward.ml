@@ -242,11 +242,189 @@ let backward_lor ~v1 ~v2 ~res =
     | true, false -> Some (v1, V.diff v2 V.singleton_zero)
     | false, true -> Some (V.diff v1 V.singleton_zero, v2)
 
+let has_float_null v =
+  match v with
+  | V.Top _ -> false
+  | V.Map _ ->
+    let null_iv, _ = V.split Base.null v in
+    not (Ival.is_bottom null_iv)
+    && not (Ival.is_int null_iv)
+    && Ival.is_float null_iv
+
+let ival_to_cv_bwd ~fprec (iv : Ival.t) =
+  let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
+  if Ival.is_bottom iv then CV.api_iv_bottom
+  else if Ival.is_int iv then
+    match Ival.project_small_set iv with
+    | Some zs -> CV.ISet (List.sort_uniq Z.compare zs)
+    | None ->
+      let min, max, rem, modu = Ival.min_max_r_mod iv in
+      CV.ITop { CV.min; max; rem; modu }
+  else
+    let fv =
+      match Ival.min_and_max_float iv with
+      | None, _ -> CV.FNaN
+      | Some (lo, hi), has_nan ->
+        CV.FItv (Fval.F.to_float lo, Fval.F.to_float hi, has_nan)
+    in
+    match fprec with
+    | CV.Single -> CV.IFloat32 fv
+    | CV.Double -> CV.IFloat64 fv
+
+let ival_of_cv_bwd iv =
+  let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
+  match iv with
+  | CV.ISet [] -> Ival.bottom
+  | CV.ISet zs ->
+    List.fold_left
+      (fun acc z -> Ival.join acc (Ival.inject_singleton z))
+      Ival.bottom zs
+  | CV.ITop t ->
+    Ival.inject_interval ~min:t.CV.min ~max:t.CV.max ~rem:t.CV.rem ~modu:t.CV.modu
+  | CV.IFloat32 fv | CV.IFloat64 fv ->
+    let fval =
+      match fv with
+      | CV.FNaN -> Fval.nan
+      | CV.FItv (lo, hi, has_nan) ->
+        Fval.inject ~nan:has_nan Fval.Real (Fval.F.of_float lo) (Fval.F.of_float hi)
+    in
+    Ival.inject_float fval
+
+let register_base_bwd table b =
+  let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
+  if Base.is_null b then (CV.base_null, table)
+  else
+    match List.find_opt (fun (b', _) -> Base.equal b b') table with
+    | Some (_, id) -> (id, table)
+    | None ->
+      let id = Z.of_int (List.length table + 1) in
+      (id, (b, id) :: table)
+
+let cval_of_fc_bwd ~fprec table v =
+  let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
+  match v with
+  | V.Top (Base.SetLattice.Top, _) -> (CV.CVTop (CV.BSTop, Z.zero), table)
+  | V.Top (Base.SetLattice.Set s, _) ->
+    let ids, table =
+      Base.Hptset.fold
+        (fun b (acc, tbl) ->
+           let id, tbl = register_base_bwd tbl b in
+           if Z.gt id Z.zero then (id :: acc, tbl) else (acc, tbl))
+        s ([], table)
+    in
+    (CV.CVTop (CV.BSFin (List.sort_uniq Z.compare ids), Z.zero), table)
+  | V.Map m ->
+    let entries, table =
+      V.M.fold
+        (fun b iv (acc, tbl) ->
+           if Ival.is_bottom iv then (acc, tbl)
+           else
+             let id, tbl = register_base_bwd tbl b in
+             ((id, ival_to_cv_bwd ~fprec iv) :: acc, tbl))
+        m ([], table)
+    in
+    let sorted = List.sort (fun (k1, _) (k2, _) -> Z.compare k1 k2) entries in
+    (CV.CVMap sorted, table)
+
+let cval_to_fc_bwd table cv =
+  let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
+  let base_of_id id =
+    if Z.equal id CV.base_null then Some Base.null
+    else
+      match List.find_opt (fun (_, id') -> Z.equal id id') table with
+      | Some (b, _) -> Some b
+      | None -> None
+  in
+  match cv with
+  | CV.CVTop (CV.BSTop, _) -> V.top
+  | CV.CVTop (CV.BSFin [], _) -> V.top_int
+  | CV.CVTop (CV.BSFin ids, _) ->
+    let acc =
+      List.fold_left
+        (fun acc id ->
+           match base_of_id id with
+           | Some b -> V.join acc (V.inject b Ival.zero)
+           | None -> V.top)
+        V.bottom ids
+    in
+    V.topify Origin.Arith acc
+  | CV.CVMap entries ->
+    List.fold_left
+      (fun acc (id, iv) ->
+         match base_of_id id with
+         | Some b -> V.join acc (V.inject b (ival_of_cv_bwd iv))
+         | None -> V.top)
+      V.bottom entries
+
+let binop_to_cv_bwd =
+  let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
+  function
+  | Eva_ast.PlusA -> Some CV.BPlusA
+  | MinusA -> Some CV.BMinusA
+  | Mult -> Some CV.BMult
+  | Div -> Some CV.BDiv
+  | Mod -> Some CV.BMod
+  | Shiftlt -> Some CV.BShiftlt
+  | Shiftrt -> Some CV.BShiftrt
+  | BAnd -> Some CV.BBAnd
+  | BOr -> Some CV.BBOr
+  | BXor -> Some CV.BBXor
+  | Lt -> Some CV.BLt
+  | Gt -> Some CV.BGt
+  | Le -> Some CV.BLe
+  | Ge -> Some CV.BGe
+  | Eq -> Some CV.BEq
+  | Ne -> Some CV.BNe
+  | PlusPI | MinusPI | MinusPP | LAnd | LOr -> None
+
+let ctype_of_typ_bwd t =
+  let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
+  match Ast_types.C.unroll_node t with
+  | TInt ik | TEnum { ekind = ik; _ } ->
+    CV.CTInt { CV.ik_size = Z.of_int (Cil.bitsSizeOfInt ik);
+               ik_signed = Cil.isSigned ik }
+  | TFloat FFloat -> CV.CTFloat CV.Single
+  | TFloat (FDouble | FLongDouble) -> CV.CTFloat CV.Double
+  | TPtr _ ->
+    let ik = Machine.uintptr_kind () in
+    CV.CTPtr (Z.of_int (Cil.bitsSizeOfInt ik))
+  | _ ->
+    CV.CTInt { CV.ik_size = Z.of_int 32; ik_signed = true }
+
+(* Cvalue_core (cvalue_backward.ml:351): delegate type-punned Ival.Float and
+   disjoint-from-{0;1} backward_binop cases to verified api_backward_binop
+   instead of crashing with Assert_failure. *)
+let backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value =
+  let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
+  match binop_to_cv_bwd binop with
+  | None -> None
+  | Some cv_op ->
+    let cv_ty =
+      match binop with
+      | Eva_ast.Eq | Ne | Le | Lt | Ge | Gt -> ctype_of_typ_bwd typ_e1
+      | _ -> ctype_of_typ_bwd typ_res
+    in
+    let fprec = match cv_ty with CV.CTFloat p -> p | _ -> CV.Double in
+    let cv1, tbl = cval_of_fc_bwd ~fprec [] v1 in
+    let cv2, tbl = cval_of_fc_bwd ~fprec tbl v2 in
+    let cvr, tbl = cval_of_fc_bwd ~fprec tbl res_value in
+    match CV.api_backward_binop cv_op cv_ty cv1 cv2 cvr with
+    | None -> Some (V.bottom, V.bottom)
+    | Some (r1, r2) -> Some (cval_to_fc_bwd tbl r1, cval_to_fc_bwd tbl r2)
+
 let backward_binop ~typ_res ~res_value ~typ_e1 v1 binop v2 =
   let typ = Ast_types.C.unroll typ_res in
   match binop, typ.tnode with
-  | Eva_ast.PlusA, TInt _ ->  backward_add_int typ ~res_value ~v1 ~v2 true
-  | MinusA, TInt _ -> backward_add_int typ ~res_value ~v1 ~v2 false
+  | Eva_ast.PlusA, TInt _ ->
+    if has_float_null res_value || has_float_null v1 || has_float_null v2 then
+      backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value
+    else
+      backward_add_int typ ~res_value ~v1 ~v2 true
+  | MinusA, TInt _ ->
+    if has_float_null res_value || has_float_null v1 || has_float_null v2 then
+      backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value
+    else
+      backward_add_int typ ~res_value ~v1 ~v2 false
 
   | PlusA, TFloat fk ->  backward_add_float (Fval.kind fk) ~res_value ~v1 ~v2 `Add
   | MinusA, TFloat fk -> backward_add_float (Fval.kind fk) ~res_value ~v1 ~v2 `Sub
@@ -262,7 +440,7 @@ let backward_binop ~typ_res ~res_value ~typ_e1 v1 binop v2 =
 
   (* comparison operators *)
   | (Eq | Ne | Le | Lt | Ge | Gt), _ -> begin
-      let binop = Eva_ast.conv_relation binop in
+      let rel = Eva_ast.conv_relation binop in
       match V.is_included V.singleton_zero res_value,
             V.is_included V.singleton_one  res_value with
       | true, true  ->
@@ -270,12 +448,12 @@ let backward_binop ~typ_res ~res_value ~typ_e1 v1 binop v2 =
         None
       | false, true ->
         (* comparison relation holds *)
-        backward_relation (Ast_types.C.unroll typ_e1) ~positive:true binop v1 v2
+        backward_relation (Ast_types.C.unroll typ_e1) ~positive:true rel v1 v2
       | true, false ->
         (* comparison relation does not hold *)
-        backward_relation (Ast_types.C.unroll typ_e1) ~positive:false binop v1 v2
-      | _ ->
-        assert false (* bottom *)
+        backward_relation (Ast_types.C.unroll typ_e1) ~positive:false rel v1 v2
+      | false, false ->
+        backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value
     end
 
   | (Shiftrt | Shiftlt), TFloat _ -> None
@@ -283,30 +461,33 @@ let backward_binop ~typ_res ~res_value ~typ_e1 v1 binop v2 =
   | Shiftlt, _ -> None
 
   | Mod, TInt _ ->
-    (* the following equality only holds when v1 does not change sign, which
-       is why we split its range: v1 == (v1 / v2) * v2 + res *)
-    let v1' v1 res =
-      V.add_untyped ~factor:Z.one res (V.mul (V.div v1 v2) v2)
-    in
-    let v1_pos =  V.backward_comp_int_left Rge v1 V.singleton_zero in
-    let res_pos = V.backward_comp_int_left Rge res_value V.singleton_zero in
-    let v1'_pos = v1' v1_pos res_pos in
-    let v1_neg =  V.backward_comp_int_left Rle v1 V.singleton_zero in
-    let res_neg = V.backward_comp_int_left Rle res_value V.singleton_zero in
-    let v1'_neg = v1' v1_neg res_neg in
-    let v1' = V.join v1'_pos v1'_neg in
-    (* v2 *)
-    let v2' =
-      if V.intersects v1 res_value then
-        (* v1 % v2 == v1 => always true for v2 farthest from 0 than v1 *)
-        v2
-      else
-        (* v2 = (v1 - res) / (v1 / v2) *)
-        V.div
-          (V.add_untyped ~factor:Z.minus_one v1 res_value)
-          (V.div  v1 v2)
-    in
-    Some (v1', v2')
+    if has_float_null res_value || has_float_null v1 || has_float_null v2 then
+      backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value
+    else
+      (* the following equality only holds when v1 does not change sign, which
+         is why we split its range: v1 == (v1 / v2) * v2 + res *)
+      let v1' v1 res =
+        V.add_untyped ~factor:Z.one res (V.mul (V.div v1 v2) v2)
+      in
+      let v1_pos =  V.backward_comp_int_left Rge v1 V.singleton_zero in
+      let res_pos = V.backward_comp_int_left Rge res_value V.singleton_zero in
+      let v1'_pos = v1' v1_pos res_pos in
+      let v1_neg =  V.backward_comp_int_left Rle v1 V.singleton_zero in
+      let res_neg = V.backward_comp_int_left Rle res_value V.singleton_zero in
+      let v1'_neg = v1' v1_neg res_neg in
+      let v1' = V.join v1'_pos v1'_neg in
+      (* v2 *)
+      let v2' =
+        if V.intersects v1 res_value then
+          (* v1 % v2 == v1 => always true for v2 farthest from 0 than v1 *)
+          v2
+        else
+          (* v2 = (v1 - res) / (v1 / v2) *)
+          V.div
+            (V.add_untyped ~factor:Z.minus_one v1 res_value)
+            (V.div  v1 v2)
+      in
+      Some (v1', v2')
 
 (*
   | Mult, TInt _ -> Some (backward_mult typ v1 v2 res_value)

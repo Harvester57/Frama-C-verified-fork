@@ -175,6 +175,19 @@ EVA_GAP_V9_SUBPATCHES = (
     "glue_traces_logic",
 )
 
+EVA_TAIL_V10_CORES = [
+    ("inout-sign-verified", "inout_sign_core_rocq", "InoutSign_core"),
+    ("bitwise-offsm-verified", "bitwise_offsm_rocq", "BitwiseOffsm_core"),
+]
+
+EVA_TAIL_V10_SUBPATCHES = (
+    "eva_v10_dune",
+    "builtins_split_watch",
+    "inout_domain_v10",
+    "cvalue_fwd_bwd",
+    "offsm_native_v10",
+)
+
 FC_CERTC_FILES = [
     ("cil-clight-bridge/rocq/zarith_shim.ml", "zarith_shim.ml", "audited_shim"),
     (
@@ -689,6 +702,11 @@ def apply_v9_patches(ver_root: Path) -> None:
     )
 
 
+def apply_v10_patches(ver_root: Path) -> None:
+    di = ver_root / "dropin-integration" / "eva_tail_v10_patch" / "patches"
+    apply_patch_list([di / f"{sub}.patch" for sub in EVA_TAIL_V10_SUBPATCHES])
+
+
 def apply_upstream_patches(ver_root: Path) -> None:
     di = ver_root / "dropin-integration"
     patches = [
@@ -705,6 +723,7 @@ def apply_upstream_patches(ver_root: Path) -> None:
     apply_eva_core_v7_patches(ver_root)
     apply_v8_patches(ver_root)
     apply_v9_patches(ver_root)
+    apply_v10_patches(ver_root)
 
 
 def apply_v4_patches(ver_root: Path) -> None:
@@ -772,6 +791,11 @@ def main() -> int:
         action="store_true",
         help="Apply the 11 Drop-In v9a (wp_gap_v9_patch) + v9b (eva_gap_v9_patch) sub-patches onto an already v8-patched fork.",
     )
+    parser.add_argument(
+        "--apply-v10-patches",
+        action="store_true",
+        help="Apply the 5 Drop-In v10 (eva_tail_v10_patch) sub-patches onto an already v9-patched fork.",
+    )
     args = parser.parse_args()
 
     ver_root = args.verification_repo.resolve()
@@ -794,6 +818,8 @@ def main() -> int:
         apply_v8_patches(ver_root)
     elif args.apply_v9_patches:
         apply_v9_patches(ver_root)
+    elif args.apply_v10_patches:
+        apply_v10_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -935,6 +961,24 @@ def main() -> int:
         "fval-verified/rocq/zarith_shim.ml", eg_dst / "zarith_shim.ml", "eva_gap_v9"
     )
     copy_lf(di / "eva_gap_v9_patch" / "verified_eva_gap_cores.dune", eg_dst / "dune")
+
+    # 3g4. Drop-In v10 Native Eva Tail layer (src/verified_eva_v10_cores)
+    v10_dst = FORK_ROOT / "src" / "verified_eva_v10_cores"
+    sync_core_group(
+        EVA_TAIL_V10_CORES,
+        v10_dst,
+        "frama-c.verified_eva_v10_cores",
+        "eva_tail_v10",
+    )
+    sync_shim(
+        "fval-verified/rocq/zarith_shim.ml",
+        v10_dst / "zarith_shim.ml",
+        "eva_tail_v10",
+    )
+    copy_lf(
+        di / "eva_tail_v10_patch" / "verified_eva_v10_cores.dune",
+        v10_dst / "dune",
+    )
 
     # 3h. fc-certc v2 (CIL <-> CompCert 3.18 Clight validator & toolchain)
     fc_dst = FORK_ROOT / "verified" / "fc_certc"
@@ -1088,6 +1132,18 @@ def main() -> int:
         di / "eva_gap_v9_patch" / "eva_gap_v9_report.py",
         tests_dst / "eva_gap_v9" / "eva_gap_v9_report.py",
     )
+    copy_tree_lf(
+        di / "eva_tail_v10_patch" / "reproducers",
+        tests_dst
+        / "eva_tail_v10"
+        / "dropin-integration"
+        / "eva_tail_v10_patch"
+        / "reproducers",
+    )
+    copy_lf(
+        di / "eva_tail_v10_patch" / "eva_tail_v10_report.py",
+        tests_dst / "eva_tail_v10" / "eva_tail_v10_report.py",
+    )
 
     # Merge ptests classifications from all layers into verified/tests/ptests_classification.json
     merged_cls: dict[str, Any] = {}
@@ -1103,6 +1159,7 @@ def main() -> int:
         di / "eva_core_v7_patch" / "ptests_classification.json",
         di / "cil_acsl_full_v8_patch" / "ptests_classification.json",
         di / "eva_gap_v9_patch" / "ptests_classification.json",
+        di / "eva_tail_v10_patch" / "ptests_classification.json",
     ):
         if cls_path.exists():
             merged_cls.update(json.loads(cls_path.read_text(encoding="utf-8")))
@@ -1176,16 +1233,20 @@ def main() -> int:
         patched_by_layer[f"v9b_{sub}"] = extract_patch_files(
             di / "eva_gap_v9_patch" / "patches" / f"{sub}.patch"
         )
+    for sub in EVA_TAIL_V10_SUBPATCHES:
+        patched_by_layer[f"v10_{sub}"] = extract_patch_files(
+            di / "eva_tail_v10_patch" / "patches" / f"{sub}.patch"
+        )
     unique_patched = sorted({f for files in patched_by_layer.values() for f in files})
 
     manifest: dict[str, Any] = {
         "schema_version": 1,
-        "dropin_version": "v9",
+        "dropin_version": "v10",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
         "upstream_base_commit": git_rev_parse(FORK_ROOT, "master"),
-        "core_count": len(manifest_cores),
+        "core_count": len({c["core"] for c in manifest_cores}),
         "builtin_eva_domains": [d for _, d in EVA_ADAPTERS],
         "patched_upstream_files": patched_by_layer,
         "patched_upstream_file_count": len(unique_patched),

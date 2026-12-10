@@ -131,20 +131,94 @@ module LatticeInout = struct
 end
 
 module Transfer = struct
+  module IS = Frama_c_verified_eva_v10_cores.Inout_sign_core_rocq
+
+  let enc_intervals (itvs : Int_Intervals.t) : IS.int_intervals =
+    if Int_Intervals.is_top itvs then IS.IItvTop
+    else if Int_Intervals.equal itvs Int_Intervals.bottom then IS.IItvBot
+    else
+      let pairs =
+        Int_Intervals.fold
+          (fun (lo, hi) acc -> IS.insert_itv lo hi acc)
+          itvs []
+      in
+      IS.itv_of_list pairs
+
+  let dec_intervals = function
+    | IS.IItvBot -> Int_Intervals.bottom
+    | IS.IItvTop -> Int_Intervals.top
+    | IS.IItvList pairs ->
+      List.fold_left
+        (fun acc (lo, hi) ->
+           Int_Intervals.join acc (Int_Intervals.inject_bounds lo hi))
+        Int_Intervals.bottom pairs
+
+  let encode_zone id_to_base (z : Memory_zone.t) : IS.zone =
+    match z with
+    | Memory_zone.Top (Base.SetLattice.Top, _) -> IS.ZTop (IS.BSTop, Z.zero)
+    | Memory_zone.Top (Base.SetLattice.Set s, _) ->
+      Base.Hptset.iter (fun b -> Hashtbl.replace id_to_base (Base.id b) b) s;
+      let ids =
+        Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) s []
+        |> List.sort_uniq Z.compare
+      in
+      IS.ZTop (IS.BSFin ids, Z.zero)
+    | Memory_zone.Map _ ->
+      let entries =
+        Memory_zone.fold_i
+          (fun b itvs acc ->
+             Hashtbl.replace id_to_base (Base.id b) b;
+             match enc_intervals itvs with
+             | IS.IItvBot -> acc
+             | enc -> (Z.of_int (Base.id b), enc) :: acc)
+          z []
+        |> List.sort (fun (a, _) (b, _) -> Z.compare a b)
+      in
+      IS.ZMap entries
+
+  let decode_zone id_to_base = function
+    | IS.ZTop (IS.BSTop, _) -> Memory_zone.top
+    | IS.ZTop (IS.BSFin ids, _) ->
+      List.fold_left
+        (fun acc bid ->
+           match Hashtbl.find_opt id_to_base (Z.to_int bid) with
+           | None -> acc
+           | Some b ->
+             Memory_zone.join acc (Memory_zone.inject b Int_Intervals.top))
+        Memory_zone.bottom ids
+    | IS.ZMap entries ->
+      List.fold_left
+        (fun acc (bid, itv) ->
+           match Hashtbl.find_opt id_to_base (Z.to_int bid) with
+           | None -> acc
+           | Some b ->
+             Memory_zone.join acc (Memory_zone.inject b (dec_intervals itv)))
+        Memory_zone.bottom entries
+
+  let encode_io id_to_base (c : inout) : IS.inout =
+    IS.api_io
+      (encode_zone id_to_base c.over_outputs)
+      (encode_zone id_to_base c.over_inputs)
+      (encode_zone id_to_base c.under_outputs)
+      (encode_zone id_to_base c.operational_inputs)
+
+  let decode_io id_to_base (c : IS.inout) : inout =
+    let oo, (oi, (uo, opi)) = IS.api_io_view c in
+    {
+      over_outputs = decode_zone id_to_base oo;
+      over_inputs = decode_zone id_to_base oi;
+      under_outputs = decode_zone id_to_base uo;
+      operational_inputs = decode_zone id_to_base opi;
+    }
 
   (* Approximations of two consecutive statements [s1; s2], respectively
-     abstracted as [c1] and [c2]. The result is immediate, except for
-     operational inputs. For those, we subtract from the inputs of [c2]
-     the memory locations that have been written in a sure way in [c1],
-     then perform the join. *)
+     abstracted as [c1] and [c2], routed live through verified
+     InoutSign_core api_catenate. *)
   let catenate c1 c2 =
-    { over_outputs = Memory_zone.join c1.over_outputs c2.over_outputs;
-      over_inputs = Memory_zone.join c1.over_inputs c2.over_inputs;
-      under_outputs = Memory_zone.link c1.under_outputs c2.under_outputs;
-      operational_inputs =
-        Memory_zone.join c1.operational_inputs
-          (Memory_zone.diff c2.operational_inputs c1.under_outputs);
-    }
+    let id_to_base = Hashtbl.create 16 in
+    let r1 = encode_io id_to_base c1 in
+    let r2 = encode_io id_to_base c2 in
+    decode_io id_to_base (IS.api_catenate r1 r2)
 
   (* Effects of a conditional [if (e)]. [to_z] converts the lvalues present
      in [e] into locations. Nothing is written, the memory locations
@@ -157,6 +231,100 @@ module Transfer = struct
       under_outputs = Memory_zone.bottom;
       operational_inputs = inputs;
     }
+
+  (* Assumption transfer routed live through verified InoutSign_core
+     api_io_assume. *)
+  let assume_zone inputs state =
+    let id_to_base = Hashtbl.create 16 in
+    let r_in = encode_zone id_to_base inputs in
+    let r_st = encode_io id_to_base state in
+    decode_io id_to_base (IS.api_io_assume r_in r_st)
+
+  (* InoutSign_core (#116): entry state resets global initializer effects
+     through verified api_io_entry_state so global initializers are not
+     recorded as sure outputs or inputs of the entry point. *)
+  let entry_state inits =
+    let id_to_base = Hashtbl.create 16 in
+    let r_inits = List.map (encode_io id_to_base) inits in
+    decode_io id_to_base (IS.api_io_entry_state r_inits)
+
+  (* InoutSign_core (#114): collect live read zones of call arguments and
+     indirect function pointer expressions at a call site, using the
+     unsubstituted caller expressions so recursive calls match [valuation]. *)
+  let call_reads_zone to_z ~pos call recursion =
+    let stmt = Position.Local.stmt pos in
+    match stmt.Cil_types.skind with
+    | Cil_types.Instr (Cil_types.Call (_, callee, cil_args, _)) ->
+      let callee_zone =
+        match callee with
+        | Cil_types.Var _ -> Memory_zone.bottom
+        | Cil_types.Mem fexp ->
+          Eva_ast.PreciseDepsOf.zone_of_exp to_z (Eva_ast.translate_exp fexp)
+      in
+      List.fold_left
+        (fun acc e ->
+           Memory_zone.join acc
+             (Eva_ast.PreciseDepsOf.zone_of_exp to_z (Eva_ast.translate_exp e)))
+        callee_zone cil_args
+    | Cil_types.Instr (Cil_types.Local_init (_, Cil_types.ConsInit (_, cil_args, _), _)) ->
+      List.fold_left
+        (fun acc e ->
+           Memory_zone.join acc
+             (Eva_ast.PreciseDepsOf.zone_of_exp to_z (Eva_ast.translate_exp e)))
+        Memory_zone.bottom cil_args
+    | _ ->
+      let unsubst_exp e =
+        match recursion with
+        | None -> e
+        | Some r ->
+          let tbl = Cil_datatype.Varinfo.Hashtbl.create 9 in
+          List.iter
+            (fun (orig, copy) -> Cil_datatype.Varinfo.Hashtbl.add tbl copy orig)
+            r.Eval.substitution;
+          let rewrite_varinfo ~visitor:_ vi =
+            match Cil_datatype.Varinfo.Hashtbl.find_opt tbl vi with
+            | None -> vi
+            | Some vi' -> vi'
+          in
+          Eva_ast.Rewrite.visit_exp
+            { Eva_ast.Rewrite.default with rewrite_varinfo } e
+      in
+      let z1 =
+        List.fold_left
+          (fun acc arg ->
+             Memory_zone.join acc
+               (Eva_ast.PreciseDepsOf.zone_of_exp to_z
+                  (unsubst_exp arg.Eval.concrete)))
+          Memory_zone.bottom call.Eval.arguments
+      in
+      List.fold_left
+        (fun acc (e, _) ->
+           Memory_zone.join acc
+             (Eva_ast.PreciseDepsOf.zone_of_exp to_z (unsubst_exp e)))
+        z1 call.Eval.rest
+
+  (* InoutSign_core (#114, #115): finalize a call with live call-argument and
+     function-pointer read zones plus reverted recursion substitution through
+     verified api_io_finalize_call. *)
+  let finalize_call ~call_reads recursion ~pre ~post =
+    let id_to_base = Hashtbl.create 16 in
+    let sub =
+      match recursion with
+      | None -> []
+      | Some r ->
+        List.map
+          (fun (copy_vi, orig_vi) ->
+             let b_copy = Base.of_varinfo copy_vi in
+             let b_orig = Base.of_varinfo orig_vi in
+             Hashtbl.replace id_to_base (Base.id b_copy) b_copy;
+             Hashtbl.replace id_to_base (Base.id b_orig) b_orig;
+             (Z.of_int (Base.id b_copy), Z.of_int (Base.id b_orig)))
+          r.Eval.substitution
+    in
+    let r_args = encode_zone id_to_base call_reads in
+    let r_pre = encode_io id_to_base pre in
+    let r_post = encode_io id_to_base post in
+    decode_io id_to_base (IS.api_io_finalize_call r_args sub r_pre r_post)
 
   (* Effects of an assignment [lv = e]. [to_z] converts the lvalues present
      in [lv] and [e] into locations. *)
@@ -251,21 +419,47 @@ module Domain = struct
     | `Value loc -> loc.Eval.loc
     | `Top -> Precise_locs.loc_top (* should not occur *)
 
-  let assign ~pos:_ lv e _v valuation state =
+  module Call_reads =
+    State_builder.Hashtbl
+      (Position.Local.Hashtbl)
+      (Memory_zone)
+      (struct
+        let name = "Eva.Inout_domain.Call_reads"
+        let size = 17
+        let dependencies = [ Self.state ]
+      end)
+
+  let assign ~pos lv e _v valuation state =
     let to_z = to_z valuation in
     let effects = Transfer.effects_assign to_z lv e in
-    `Value (Transfer.catenate state effects)
+    match pos with
+    | Position.GlobalInit _ ->
+      `Value (Transfer.entry_state [state; effects])
+    | Position.Local _ | Position.RootCall _ ->
+      `Value (Transfer.catenate state effects)
 
-  let assume ~pos:_ e _pos valuation state =
+  let assume ~pos e _pos valuation state =
     let to_z = to_z valuation in
-    let effects = Transfer.effects_assume to_z e in
-    `Value (Transfer.catenate state effects)
+    match pos with
+    | Position.GlobalInit _ ->
+      let effects = Transfer.effects_assume to_z e in
+      `Value (Transfer.entry_state [state; effects])
+    | Position.Local _ | Position.RootCall _ ->
+      let inputs = Eva_ast.PreciseDepsOf.zone_of_exp to_z e in
+      `Value (Transfer.assume_zone inputs state)
 
-  let start_call ~pos:_ _call _recursion _valuation _state =
+  let start_call ~pos call recursion valuation _state =
+    let to_z = to_z valuation in
+    let reads = Transfer.call_reads_zone to_z ~pos call recursion in
+    Call_reads.replace pos reads;
     `Value LatticeInout.empty
 
-  let finalize_call ~pos:_ _call _recursion ~pre ~post =
-    `Value (Transfer.catenate pre post)
+  let finalize_call ~pos _call recursion ~pre ~post =
+    let call_reads =
+      try Call_reads.find pos
+      with Not_found -> Memory_zone.bottom
+    in
+    `Value (Transfer.finalize_call ~call_reads recursion ~pre ~post)
 
   let update _valuation state = `Value state
 

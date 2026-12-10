@@ -53,8 +53,8 @@ let warning warn s =
 
 (* Split the contents of lv (by using multiple states), provided that [lv] is a
    singleton location with an arithmetic type, and that it contains no more than
-   [max_card] elements. *)
-let split_v ~warn lv state max_card =
+   [card_z] elements. *)
+let split_v ~warn lv state card_z =
   if Ast_types.C.is_scalar lv.typ then
     let loc = Cvalue_queries.lval_to_loc state lv in
     if Addresses.Bits.cardinal_zero_or_one loc.Locations.addr then
@@ -63,23 +63,74 @@ let split_v ~warn lv state max_card =
       if V.is_bottom v then (* Alarm. *)
         [state] (* Cannot split, but cardinal '0' anyway *)
       else
-        try
-          ignore (V.cardinal_less_than v max_card);
-          let aux_v v states =
-            let v_indet =
-              (* Restore original dangling/unitialized flags *)
-              Cvalue.V_Or_Uninitialized.map (fun _ -> v) v_indet
-            in
-            let state' =
-              Model.add_indeterminate_binding  ~exact:true state loc v_indet
-            in
-            state' :: states
+        let module BF = Frama_c_verified_cores.Builtins_float_core_rocq in
+        let sv_uninit = not (Cvalue.V_Or_Uninitialized.is_initialized v_indet) in
+        let aux_v v states =
+          let v_indet =
+            (* Restore original dangling/unitialized flags *)
+            Cvalue.V_Or_Uninitialized.map (fun _ -> v) v_indet
           in
-          V.fold_enum aux_v v []
-        with Not_less_than ->
-          warning warn "Location %a points to too many values (%a). \
-                        Cannot split." Eva_ast.pp_lval lv V.pretty v;
-          [state]
+          let state' =
+            Model.add_indeterminate_binding  ~exact:true state loc v_indet
+          in
+          state' :: states
+        in
+        (* BuiltinsFloat_core (#107): validate and perform finite integer splits
+           in arbitrary-precision Z via verified api_aux_split so split levels
+           >= 2^62 (or < -2^62) never raise uncaught Z.Overflow in Z.to_int. *)
+        let int_set_opt =
+          match V.cardinal v with
+          | Some c when Z.gt c Z.zero && Z.leq c (Z.of_int 64) ->
+            (try
+               let iv = V.project_ival v in
+               if Ival.is_int iv then
+                 let zs = Ival.fold_int (fun z acc -> z :: acc) iv [] in
+                 if zs = [] then None else Some zs
+               else None
+             with V.Not_based_on_null | Abstract_interp.Error_Top -> None)
+          | _ -> None
+        in
+        match int_set_opt with
+        | Some zs ->
+          (match BF.api_aux_split card_z { BF.sv_set = zs; sv_uninit } with
+           | BF.SplitCrash ->
+             warning warn "Location %a points to too many values (%a). \
+                           Cannot split." Eva_ast.pp_lval lv V.pretty v;
+             [state]
+           | BF.SplitStates [ { BF.sv_set = single; _ } ]
+             when List.length single > 1 || Z.lt card_z Z.one ->
+             warning warn "Location %a points to too many values (%a). \
+                           Cannot split." Eva_ast.pp_lval lv V.pretty v;
+             [state]
+           | BF.SplitStates pieces ->
+             List.fold_left
+               (fun states piece ->
+                  match piece.BF.sv_set with
+                  | [ z ] -> aux_v (V.inject_int z) states
+                  | _ -> state :: states)
+               [] (List.rev pieces))
+        | None ->
+          let guard_sv = { BF.sv_set = [ Z.zero; Z.one ]; sv_uninit } in
+          match BF.api_aux_split card_z guard_sv with
+          | BF.SplitCrash ->
+            warning warn "Location %a points to too many values (%a). \
+                          Cannot split." Eva_ast.pp_lval lv V.pretty v;
+            [state]
+          | BF.SplitStates pieces ->
+            let max_card =
+              if List.length pieces = 2 then
+                if Z.gt card_z BF.ocaml_max_int then Stdlib.max_int
+                else Z.to_int card_z
+              else if Z.lt card_z Z.zero then 0
+              else Z.to_int card_z
+            in
+            try
+              ignore (V.cardinal_less_than v max_card);
+              V.fold_enum aux_v v []
+            with Not_less_than ->
+              warning warn "Location %a points to too many values (%a). \
+                            Cannot split." Eva_ast.pp_lval lv V.pretty v;
+              [state]
     else begin
       warning warn "Location %a is not a singleton (%a). Cannot split."
         Eva_ast.pp_lval lv Locations.pretty loc;
@@ -160,10 +211,8 @@ let aux_split f state = function
   | [({ node = (Lval lv | CastE (_, {node = Lval lv}))}, _); (_, card)] ->
     let states =
       try
-        let max_card =
-          Z.to_int (Ival.project_int (V.project_ival_bottom card))
-        in
-        f ~warn:true lv state max_card
+        let card_z = Ival.project_int (V.project_ival_bottom card) in
+        f ~warn:true lv state card_z
       with V.Not_based_on_null | Ival.Not_Singleton_Int ->
         Self.warning ~current:true ~once:true
           "Cannot use non-constant split level %a" V.pretty card;

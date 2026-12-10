@@ -2112,6 +2112,66 @@ def check_eva_gap_v9() -> dict[str, Any]:
         }
 
 
+def check_eva_tail_v10() -> dict[str, Any]:
+    """Run all 12 Drop-In v10 native Eva tail defects + controls + CLI bitwise smoke."""
+    v10_root = TESTS_ROOT / "eva_tail_v10"
+    report_py = v10_root / "eva_tail_v10_report.py"
+    with tempfile.TemporaryDirectory(prefix="fc_eva_tail_v10_") as td:
+        td_path = Path(td)
+        out_json = td_path / "eva_tail_v10_replay.json"
+        code, out, timed_out = run_cmd(
+            [
+                sys.executable,
+                str(report_py),
+                "replay",
+                str(v10_root),
+                "patched",
+                str(out_json),
+            ],
+            cwd=v10_root,
+            timeout=600,
+        )
+        if timed_out or not out_json.exists():
+            return {
+                "passed": False,
+                "error": f"eva_tail_v10 replay failed rc={code} to={timed_out}: {out[-300:]}",
+                "defects_passed": 0,
+                "controls_passed": 0,
+                "cases_total": 12,
+                "cli_smoke_passed": 0,
+                "cli_smoke_total": 1,
+                "crashes": 0,
+            }
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        d_ok = int(data.get("defect_pass", 0))
+        c_ok = int(data.get("control_pass", 0))
+        tot = int(data.get("total_cases", 0))
+        smoke_ok = int(data.get("cli_smoke_pass", 0))
+        smoke_tot = int(data.get("cli_smoke_total", 0))
+        crashes = int(data.get("crashes", 0))
+        ok = (
+            bool(data.get("all_passed"))
+            and crashes == 0
+            and tot == 12
+            and smoke_ok == smoke_tot
+            and smoke_tot == 1
+        )
+        return {
+            "passed": ok,
+            "defects_passed": d_ok,
+            "controls_passed": c_ok,
+            "cases_total": tot,
+            "cli_smoke_passed": smoke_ok,
+            "cli_smoke_total": smoke_tot,
+            "crashes": crashes,
+            "failures": [
+                c
+                for c in data.get("cases", [])
+                if not (c.get("defect_pass") and c.get("control_pass"))
+            ],
+        }
+
+
 # ---------------------------------------------------------------------------
 # 7. Upstream ptests across the verified subsystem suites
 # ---------------------------------------------------------------------------
@@ -2364,6 +2424,15 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"glue_24={v9b['glue_probe_passed']}, {v9b['crashes']} crashes",
     )
 
+    v10 = report["eva_tail_v10"]
+    row(
+        "Drop-In v10 Native Eva Tail (BuiltinsFloat/Cvalue/InoutSign/BitwiseOffsm)",
+        v10["passed"],
+        f"defects {v10['defects_passed']}/{v10['cases_total']}, "
+        f"controls {v10['controls_passed']}/{v10['cases_total']}, "
+        f"smoke {v10['cli_smoke_passed']}/{v10['cli_smoke_total']}, {v10['crashes']} crashes",
+    )
+
     pt = report.get("ptests")
     if pt is not None:
         row(
@@ -2463,8 +2532,8 @@ def main() -> int:
         flush=True,
     )
 
-    # 6..6k. Run Non-Eva v3, v4, v5, hptmap_kernel, v6, eva_ext, eva_core_v7, v8a, v8b, v9a, and v9b checkers concurrently
-    with ThreadPoolExecutor(max_workers=11) as pool:
+    # 6..6l. Run Non-Eva v3, v4, v5, hptmap_kernel, v6, eva_ext, eva_core_v7, v8a, v8b, v9a, v9b, and v10 checkers concurrently
+    with ThreadPoolExecutor(max_workers=12) as pool:
         fut_non_eva = pool.submit(check_non_eva)
         fut_v4 = pool.submit(check_v4_subsystems, args.jobs)
         fut_v5 = pool.submit(check_v5_subsystems, args.jobs)
@@ -2476,6 +2545,7 @@ def main() -> int:
         fut_v8b = pool.submit(check_cil_acsl_full_v8)
         fut_v9a = pool.submit(check_wp_gap_v9)
         fut_v9b = pool.submit(check_eva_gap_v9)
+        fut_v10 = pool.submit(check_eva_tail_v10)
         non_eva_res = fut_non_eva.result()
         v4_res = fut_v4.result()
         v5_res = fut_v5.result()
@@ -2487,6 +2557,7 @@ def main() -> int:
         v8b_res = fut_v8b.result()
         v9a_res = fut_v9a.result()
         v9b_res = fut_v9b.result()
+        v10_res = fut_v10.result()
     print(
         f"[assess] non-eva v3: {'PASS' if non_eva_res['passed'] else 'FAIL'} "
         f"({non_eva_res['cases_passed']}/{non_eva_res['cases_total']})",
@@ -2554,6 +2625,13 @@ def main() -> int:
         f"glue_24={v9b_res['glue_probe_passed']}, crashes={v9b_res['crashes']})",
         flush=True,
     )
+    print(
+        f"[assess] eva_tail_v10 (native Eva tail): {'PASS' if v10_res['passed'] else 'FAIL'} "
+        f"(defects {v10_res['defects_passed']}/{v10_res['cases_total']}, "
+        f"controls {v10_res['controls_passed']}/{v10_res['cases_total']}, "
+        f"smoke {v10_res['cli_smoke_passed']}/{v10_res['cli_smoke_total']}, crashes={v10_res['crashes']})",
+        flush=True,
+    )
 
     # 7. Optional upstream ptests
     ptests_res = None
@@ -2589,6 +2667,7 @@ def main() -> int:
         v8b_res["passed"],
         v9a_res["passed"],
         v9b_res["passed"],
+        v10_res["passed"],
     ]
     if ptests_res is not None:
         checks.append(ptests_res["passed"])
@@ -2614,6 +2693,7 @@ def main() -> int:
         "cil_acsl_full_v8": v8b_res,
         "wp_gap_v9": v9a_res,
         "eva_gap_v9": v9b_res,
+        "eva_tail_v10": v10_res,
         "ptests": ptests_res,
     }
 

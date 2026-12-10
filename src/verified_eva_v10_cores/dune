@@ -1,0 +1,12 @@
+; Extracted, Rocq-verified Eva tail cores (InoutSign_core and
+; BitwiseOffsm_core) linked into Frama-C by dropin-integration/eva_tail_v10_patch/.
+; inout_sign_core_rocq.ml{,i}, bitwise_offsm_rocq.ml{,i}, and zarith_shim.ml
+; are copied read-only from inout-sign-verified/rocq/extracted/,
+; bitwise-offsm-verified/rocq/extracted/, and fval-verified/rocq/ by
+; apply_eva_tail_v10_patch.sh; they are never edited.
+
+(library
+ (name frama_c_verified_eva_v10_cores)
+ (public_name frama-c.verified_eva_v10_cores)
+ (flags :standard -w -a)
+ (libraries zarith))
