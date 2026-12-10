@@ -364,12 +364,10 @@ def _run_api_probe(rdir: pathlib.Path, tmp: pathlib.Path) -> dict[int, dict[str,
     shutil.copy2(rdir / "wp_qed_api_probe.ml", probe_ml)
     cmxs = tmp / "wp_qed_api_probe.cmxs"
     out_json = tmp / "wp_qed_api_probe.json"
+    ocamlfind_cmd = ["ocamlfind"] if shutil.which("ocamlfind") is not None else ["opam", "exec", "--", "ocamlfind"]
     code, out, _ = _run(
         [
-            "opam",
-            "exec",
-            "--",
-            "ocamlfind",
+            *ocamlfind_cmd,
             "ocamlopt",
             "-shared",
             "-package",
