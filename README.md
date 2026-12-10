@@ -4,7 +4,7 @@
 
 A directly compilable fork of official [Frama-C](https://frama-c.com) (`35.0~~dev`, branched from clean upstream `master` @ `e9c3c961da`) integrating **48 Rocq-verified OCaml cores** (`14,633` proved statements, `0` `Admitted`, `0` custom axioms, bridged to CompCert `3.18`) from [Harvester57/Frama-C-verification](https://github.com/Harvester57/Frama-C-verification).
 
-It eliminates **433 confirmed live GitHub issues** (plus `bug_stale_status_after_tuning_revert` and `2` `Cvalue_core` forward/backward probe defects, with `0` residual structural glue across `eva_ext_patch` and `non_eva_patch`) across Frama-C's kernel, Eva, WP, CIL/ACSL, RTE, E-ACSL, and analysis plug-ins with zero unexpected regressions across `73` upstream test suites, ships **8 built-in verified Eva domains**, and bundles the **`fc-certc`** CIL-to-CompCert `3.18` `Clight` translation validator ([`./verified/fc_certc/`](./verified/fc_certc/fc_certc.py)).
+It eliminates **433 confirmed live GitHub issues** (plus `bug_stale_status_after_tuning_revert` and `2` `Cvalue_core` forward/backward probe defects, with `0` residual structural glue across `eva_ext_patch` and `non_eva_patch`) across Frama-C's kernel, Eva, WP, CIL/ACSL, RTE, E-ACSL, and analysis plug-ins with zero unexpected regressions across `73` upstream test suites, ships **8 built-in verified Eva domains**, and bundles the **`fc-certc` v3** CIL-to-CompCert `3.18` `Clight` translation validator ([`./verified/fc_certc/`](./verified/fc_certc/fc_certc.py)).
 
 ## Quick Start
 
@@ -47,7 +47,7 @@ All formal proofs and Rocq-to-OCaml extractions live in [Harvester57/Frama-C-ver
 | **CIL, Parser, ACSL & RTE** | C/ACSL lexer & parser, CIL typing/lowering/unfolding/inlining, ACSL typechecking, RTE alarms, property status & `-report` | `6` |
 | **E-ACSL** | Runtime assertion typing, translation, temporal/memory tracking, and `segment`/`bittree` C runtimes | `2` |
 | **Slicing & Analysis Plug-ins** | `From`, `PDG`, `Slicing`, `Sparecode`, `Impact`, `Scope`, plus 10 specialized plug-ins (`Aorai`, `Instantiate`, `Inout`, `Loop`, `Nonterm`, `Volatile`, etc.) | `2` |
-| **CompCert `3.18` Bridge (`fc-certc`)** | Verified CIL-to-`Clight` translation validator ([`./verified/fc_certc/`](./verified/fc_certc/fc_certc.py), `347` statements, Multi-TU, `x86_64`/`aarch64`/`riscv64`) | `1` (bundled) |
+| **CompCert `3.18` Bridge (`fc-certc` v3)** | Verified CIL-to-`Clight` translation validator ([`./verified/fc_certc/`](./verified/fc_certc/fc_certc.py), `425` statements, `56/84` `CertifiedEvaChecker`, Multi-TU, `x86_64`/`aarch64`/`riscv64`) | `1` (bundled) |
 
 ## Verification, Testing & TCB
 

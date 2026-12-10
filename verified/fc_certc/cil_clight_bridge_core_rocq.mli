@@ -621,6 +621,81 @@ val tu_imports : tu_unit -> sym_sig list
 
 val lookup_sym : sym_sig list -> Zarith_shim.z -> sym_sig option
 
+type id_binding =
+| Mk_id_binding of Zarith_shim.z list * Zarith_shim.z
+
+val ib_name : id_binding -> Zarith_shim.z list
+
+val ib_id : id_binding -> Zarith_shim.z
+
+val name_eqb : Zarith_shim.z list -> Zarith_shim.z list -> bool
+
+val lookup_id_by_name :
+  id_binding list -> Zarith_shim.z list -> Zarith_shim.z option
+
+val lookup_name_by_id :
+  id_binding list -> Zarith_shim.z -> Zarith_shim.z list option
+
+val check_id_bijection :
+  (Zarith_shim.z -> bridge_error) -> id_binding list -> unit validation_result
+
+val check_tu_id_agreement :
+  (Zarith_shim.z -> bridge_error) -> id_binding list -> id_binding list ->
+  unit validation_result
+
+val check_tu_id_tables :
+  (Zarith_shim.z -> bridge_error) -> id_binding list -> id_binding list list
+  -> tu_unit list -> unit validation_result
+
+val check_id_in_table :
+  (Zarith_shim.z -> bridge_error) -> id_binding list -> Zarith_shim.z -> unit
+  validation_result
+
+val check_ids_in_table :
+  (Zarith_shim.z -> bridge_error) -> id_binding list -> Zarith_shim.z list ->
+  unit validation_result
+
+val check_tu_unit_ids_covered :
+  id_binding list -> id_binding list -> tu_unit -> unit validation_result
+
+val check_tu_ids_covered :
+  id_binding list -> id_binding list -> tu_unit list -> unit validation_result
+
+type extern_effect_class =
+| ExtIoPure
+| ExtPure
+| ExtReadOnlyMem
+| ExtBoundedWriteDst
+
+type extern_spec_entry =
+| Mk_extern_spec of Zarith_shim.z list * sym_sig * extern_effect_class * bool
+
+val es_name : extern_spec_entry -> Zarith_shim.z list
+
+val es_sig : extern_spec_entry -> sym_sig
+
+val es_audited : extern_spec_entry -> bool
+
+val extern_pointee_type_ok : btype -> bool
+
+val extern_arg_type_ok : btype -> bool
+
+val extern_ret_type_ok : btype -> bool
+
+val extern_fn_type_ok : btype -> bool
+
+val lookup_extern_spec :
+  extern_spec_entry list -> Zarith_shim.z -> extern_spec_entry option
+
+val check_extern_spec_entry :
+  id_binding list -> extern_spec_entry -> unit validation_result
+
+val check_extern_spec_entries :
+  id_binding list -> extern_spec_entry list -> unit validation_result
+
+val validate_extern_spec_table :
+  id_binding list -> extern_spec_entry list -> sym_sig list validation_result
+
 val lookup_cil_func :
   cil_function list -> Zarith_shim.z -> cil_function option
 
@@ -656,6 +731,11 @@ val check_all_imports_resolved :
   sym_sig list -> sym_sig list -> tu_unit list -> unit validation_result
 
 val validate_multi_tu : sym_sig list -> tu_unit list -> unit validation_result
+
+val validate_multi_tu_checked :
+  id_binding list -> id_binding list -> id_binding list list -> id_binding
+  list list -> extern_spec_entry list -> tu_unit list -> unit
+  validation_result
 
 val i8_min : Zarith_shim.z
 
@@ -696,6 +776,7 @@ type abs_val =
 | AVU64 of Zarith_shim.z * Zarith_shim.z
 | AVPtr of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
 | AVPtrBound of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
+| AVFloat64
 | AVTop
 
 type abs_env = (Zarith_shim.z * abs_val) list
@@ -735,9 +816,26 @@ val abs_eval_binop_u64 :
 val abs_eval_ptr_arith :
   bbinop -> Zarith_shim.z -> abs_val -> abs_val -> abs_val
 
+val is_cmp_binop : bbinop -> bool
+
+val is_shift_binop : bbinop -> bool
+
+val is_int_btype : btype -> bool
+
+val shift_lhs_btype : btype -> btype option
+
+val binarith_btype : btype -> btype -> btype option
+
+val av_shift_amt : abs_val -> (Zarith_shim.z * Zarith_shim.z) option
+
+val abs_eval_shift : bbinop -> abs_val -> abs_val -> abs_val
+
 val abs_eval_binop : bbinop -> abs_val -> abs_val -> abs_val
 
 val abs_eval_cast : btype -> btype -> abs_val -> abs_val
+
+val abs_eval_int_binop :
+  bbinop -> btype -> btype -> btype -> abs_val -> abs_val -> abs_val
 
 val abs_eval_expr : abs_env -> clight_expr -> abs_val
 
@@ -757,6 +855,8 @@ val abs_binop_ub_free_u64 :
   bbinop -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
   -> bool
 
+val abs_shift_ub_free : bbinop -> abs_val -> abs_val -> bool
+
 val abs_binop_ub_free : bbinop -> abs_val -> abs_val -> bool
 
 val abs_ptr_arith_ub_free :
@@ -764,9 +864,10 @@ val abs_ptr_arith_ub_free :
 
 val abs_ptr_deref_safe : abs_val -> Zarith_shim.z -> bool
 
-val is_cmp_binop : bbinop -> bool
-
 val abs_cast_ub_free : btype -> btype -> abs_val -> bool
+
+val abs_int_binop_ub_free :
+  bbinop -> btype -> btype -> btype -> abs_val -> abs_val -> bool
 
 val abs_expr_ub_free : abs_env -> clight_expr -> bool
 
@@ -815,6 +916,8 @@ val av_of_loaded_btype : btype -> abs_val
 
 val abs_ptr_aligned_ok : abs_val -> Zarith_shim.z -> Zarith_shim.z -> bool
 
+val ptr_expr_is_aligned : abs_env -> clight_expr -> Zarith_shim.z -> bool
+
 val abs_ptr_expr_aligned_ok :
   abs_env -> clight_expr -> Zarith_shim.z -> Zarith_shim.z -> bool
 
@@ -840,6 +943,8 @@ type cfg_instr =
 | CIBranchCmp of bbinop * clight_expr * clight_expr * Zarith_shim.z
    * Zarith_shim.z
 | CIBranchBool of clight_expr * Zarith_shim.z * Zarith_shim.z
+| CISwitch of clight_expr * (Zarith_shim.z * Zarith_shim.z) list
+   * Zarith_shim.z
 | CIBoundsCheck of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
 | CILoad of Zarith_shim.z * clight_expr * btype * Zarith_shim.z
 | CIStore of clight_expr * clight_expr * btype * Zarith_shim.z
@@ -874,6 +979,15 @@ val inv_lookup : inv_map -> Zarith_shim.z -> abs_env option
 val check_edge : inv_map -> abs_env -> Zarith_shim.z -> unit validation_result
 
 val check_call_args : abs_env -> clight_expr list -> abs_val list -> bool
+
+val refine_switch_case : abs_env -> clight_expr -> Zarith_shim.z -> abs_env
+
+val refine_switch_default :
+  abs_env -> clight_expr -> (Zarith_shim.z * Zarith_shim.z) list -> abs_env
+
+val check_switch_cases :
+  inv_map -> abs_env -> clight_expr -> (Zarith_shim.z * Zarith_shim.z) list ->
+  unit validation_result
 
 val check_cfg_node_ext :
   mem_slot_inv list -> callee_summary list -> inv_map -> cfg_node -> unit
@@ -915,6 +1029,105 @@ val check_cfg_module_aux :
   callee_summary list -> cfg_module_entry list -> unit validation_result
 
 val check_cfg_module : cfg_module_entry list -> unit validation_result
+
+type flow_slot =
+| Mk_flow_slot of Zarith_shim.z * Zarith_shim.z * btype * abs_val
+   * Zarith_shim.z option
+
+val fs_base : flow_slot -> Zarith_shim.z
+
+val fs_off : flow_slot -> Zarith_shim.z
+
+val fs_ty : flow_slot -> btype
+
+val fs_av : flow_slot -> abs_val
+
+val fs_alias : flow_slot -> Zarith_shim.z option
+
+type flow_state = abs_env * flow_slot list
+
+type flow_inv_map = (Zarith_shim.z * flow_state) list
+
+val flow_inv_lookup : flow_inv_map -> Zarith_shim.z -> flow_state option
+
+val lookup_flow_slot :
+  flow_slot list -> Zarith_shim.z -> Zarith_shim.z -> btype -> flow_slot
+  option
+
+val flow_alias_le : Zarith_shim.z option -> Zarith_shim.z option -> bool
+
+val flow_slots_le : flow_slot list -> flow_slot list -> bool
+
+val check_flow_edge :
+  flow_inv_map -> abs_env -> flow_slot list -> Zarith_shim.z -> unit
+  validation_result
+
+val clear_slot_alias : Zarith_shim.z -> flow_slot -> flow_slot
+
+val clear_flow_alias : Zarith_shim.z -> flow_slot list -> flow_slot list
+
+val set_slot_load_alias :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> btype -> flow_slot ->
+  flow_slot
+
+val record_flow_load_alias :
+  Zarith_shim.z -> abs_val -> btype -> flow_slot list -> flow_slot list
+
+val flow_load_result_av : flow_slot list -> abs_val -> btype -> abs_val
+
+val refine_flow_slot_from_env : abs_env -> flow_slot -> flow_slot
+
+val refine_flow_slots_from_env : abs_env -> flow_slot list -> flow_slot list
+
+val update_flow_slot_by_store :
+  abs_val -> abs_val -> btype -> flow_slot -> flow_slot option
+
+val update_flow_slots_by_store :
+  flow_slot list -> abs_val -> abs_val -> btype -> flow_slot list
+
+val check_flow_switch_cases :
+  flow_inv_map -> abs_env -> flow_slot list -> clight_expr ->
+  (Zarith_shim.z * Zarith_shim.z) list -> unit validation_result
+
+val check_cfg_node_flow :
+  callee_summary list -> flow_inv_map -> cfg_node -> unit validation_result
+
+val check_cfg_nodes_flow :
+  callee_summary list -> flow_inv_map -> cfg_node list -> unit
+  validation_result
+
+val flow_slots_supported : flow_slot list -> bool
+
+val flow_inv_slots_supported : flow_inv_map -> bool
+
+val check_cfg_fixpoint_flow :
+  cfg_func -> flow_slot list -> callee_summary list -> flow_inv_map -> unit
+  validation_result
+
+type cfg_flow_module_entry =
+| Mk_cfg_flow_mod_entry of Zarith_shim.z * Zarith_shim.z list * cfg_func
+   * flow_slot list * flow_inv_map * callee_summary
+
+val cfme_id : cfg_flow_module_entry -> Zarith_shim.z
+
+val cfme_params : cfg_flow_module_entry -> Zarith_shim.z list
+
+val cfme_func : cfg_flow_module_entry -> cfg_func
+
+val cfme_init_slots : cfg_flow_module_entry -> flow_slot list
+
+val cfme_inv : cfg_flow_module_entry -> flow_inv_map
+
+val cfme_summary : cfg_flow_module_entry -> callee_summary
+
+val check_flow_return_summary :
+  flow_inv_map -> abs_val option -> cfg_node list -> bool
+
+val check_cfg_module_flow_aux :
+  callee_summary list -> cfg_flow_module_entry list -> unit validation_result
+
+val check_cfg_module_flow :
+  cfg_flow_module_entry list -> unit validation_result
 
 val api_x86_64_cil_machdep : cil_machdep
 
@@ -965,6 +1178,24 @@ val api_validate_program :
 val api_validate_multi_tu :
   sym_sig list -> tu_unit list -> unit validation_result
 
+val api_check_id_bijection :
+  (Zarith_shim.z -> bridge_error) -> id_binding list -> unit validation_result
+
+val api_check_tu_id_agreement :
+  (Zarith_shim.z -> bridge_error) -> id_binding list -> id_binding list ->
+  unit validation_result
+
+val api_check_tu_ids_covered :
+  id_binding list -> id_binding list -> tu_unit list -> unit validation_result
+
+val api_validate_extern_spec_table :
+  id_binding list -> extern_spec_entry list -> sym_sig list validation_result
+
+val api_validate_multi_tu_checked :
+  id_binding list -> id_binding list -> id_binding list list -> id_binding
+  list list -> extern_spec_entry list -> tu_unit list -> unit
+  validation_result
+
 val api_norm_cil_body : btype -> cil_stmt -> cil_stmt
 
 val api_norm_clight_body : clight_stmt -> clight_stmt
@@ -980,3 +1211,10 @@ val api_check_cfg_fixpoint_ext :
   validation_result
 
 val api_check_cfg_module : cfg_module_entry list -> unit validation_result
+
+val api_check_cfg_fixpoint_flow :
+  cfg_func -> flow_slot list -> callee_summary list -> flow_inv_map -> unit
+  validation_result
+
+val api_check_cfg_module_flow :
+  cfg_flow_module_entry list -> unit validation_result

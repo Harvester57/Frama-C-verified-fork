@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""fc-certc v2: Certified Multi-TU & Cross-Architecture C99 verification-and-compilation driver.
+"""fc-certc v3: Certified Multi-TU & Cross-Architecture C99 verification-and-compilation driver.
 
-Connects the full 38-core verified Frama-C 35.0~~dev stack (`frama-c-verified`)
+Connects the verified Frama-C 35.0~~dev stack (`frama-c-verified`, 38-core image)
 directly to stock CompCert 3.18 (`ccomp`, `ccomp-aarch64`, `ccomp-riscv64`)
 through the Rocq 9.2 machine-checked CIL <-> Clight translation and Multi-TU
-linking validator (`CilClightBridge_core`) and produces target ELF binaries
-accompanied by machine-readable JSON and self-contained offline HTML Assurance
-Certificates.
+linking validator (`CilClightBridge_core`) with fail-closed `.light.c` parsing,
+producing target ELF binaries accompanied by machine-readable JSON and
+self-contained offline HTML Assurance Certificates.
 """
 
 from __future__ import annotations
@@ -64,8 +64,9 @@ TARGET_SPECS: dict[str, dict[str, Any]] = {
 }
 
 TARGET_DEFAULT_MACHDEP: dict[str, str] = {k: str(v["machdep"]) for k, v in TARGET_SPECS.items()}
-
 VALID_PROP_STATUSES: frozenset[str] = frozenset({"valid", "valid_but_dead", "considered_valid"})
+VERIFIED_FRAMAC_CORES: int = 38
+VERIFIED_FRAMAC_STACK: str = "38-Core Verified Frama-C Stack"
 
 KEY_ROCQ_THEOREMS: list[str] = [
     "MachdepLockstep.check_machdep_x86_64_ok",
@@ -132,9 +133,6 @@ def tool_version(cmd: list[str]) -> str:
 
 def inspect_elf_binary(binary: pathlib.Path, target: str) -> dict[str, Any]:
     spec = TARGET_SPECS[target]
-    expected_id = str(spec["elf_machine_id"])
-    expected_pat = str(spec["readelf_pattern"])
-
     machine_line = "unknown"
     re_res = run_cmd(["readelf", "-h", str(binary)], timeout=15)
     if re_res.returncode == 0:
@@ -150,11 +148,10 @@ def inspect_elf_binary(binary: pathlib.Path, target: str) -> dict[str, Any]:
         if f_res.returncode == 0 and f_res.stdout.strip():
             file_desc = f_res.stdout.strip()
 
-    arch_ok = bool(re.search(expected_pat, machine_line))
     return {
-        "elf_machine_expected": expected_id,
+        "elf_machine_expected": str(spec["elf_machine_id"]),
         "elf_machine_observed": machine_line,
-        "elf_arch_verified": arch_ok,
+        "elf_arch_verified": bool(re.search(str(spec["readelf_pattern"]), machine_line)),
         "file_description": file_desc,
     }
 
@@ -166,8 +163,7 @@ def run_qemu_digest(binary: pathlib.Path, target: str, timeout: int = 60) -> dic
     qemu_bin = shutil.which(str(qemu_cmd[0]))
     if not qemu_bin:
         return {"executed": False, "reason": f"{qemu_cmd[0]} not found"}
-    cmd = [qemu_bin, *qemu_cmd[1:], str(binary)]
-    res = run_cmd(cmd, timeout=timeout)
+    res = run_cmd([qemu_bin, *qemu_cmd[1:], str(binary)], timeout=timeout)
     return {
         "executed": True,
         "emulator": str(qemu_cmd[0]),
@@ -178,32 +174,33 @@ def run_qemu_digest(binary: pathlib.Path, target: str, timeout: int = 60) -> dic
 
 def load_rocq_metadata(report_path: pathlib.Path | None) -> dict[str, Any]:
     if report_path is None or not report_path.is_file():
-        return {
-            "module": "CilClightBridge_core",
-            "rocq_report_present": False,
-            "key_theorems": KEY_ROCQ_THEOREMS,
-        }
+        return {"module": "CilClightBridge_core", "rocq_report_present": False, "key_theorems": KEY_ROCQ_THEOREMS}
     raw = report_path.read_bytes()
     data = json.loads(raw.decode("utf-8"))
-    return {
+    fields = (
+        "rocq_version",
+        "ocaml_version",
+        "status",
+        "admitted_count",
+        "zero_custom_axioms",
+        "theorem_count",
+        "lemma_count",
+        "total_proved_statements",
+        "assumptions_checked",
+        "closed_under_global_context_count",
+        "stdlib_reals_only_count",
+        "stdlib_reals_and_compcert_count",
+    )
+    meta: dict[str, Any] = {
         "module": data.get("module", "CilClightBridge_core"),
         "rocq_report_present": True,
         "rocq_report_sha256": sha256_bytes(raw),
-        "rocq_version": data.get("rocq_version", "unknown"),
-        "ocaml_version": data.get("ocaml_version", "unknown"),
-        "status": data.get("status", "unknown"),
-        "admitted_count": data.get("admitted_count"),
-        "zero_custom_axioms": data.get("zero_custom_axioms"),
-        "theorem_count": data.get("theorem_count"),
-        "lemma_count": data.get("lemma_count"),
-        "total_proved_statements": data.get("total_proved_statements"),
-        "assumptions_checked": data.get("assumptions_checked"),
-        "closed_under_global_context_count": data.get("closed_under_global_context_count"),
-        "stdlib_reals_only_count": data.get("stdlib_reals_only_count"),
-        "stdlib_reals_and_compcert_count": data.get("stdlib_reals_and_compcert_count"),
         "extracted_sha256": data.get("extracted_sha256", {}),
         "key_theorems": KEY_ROCQ_THEOREMS,
     }
+    for k in fields:
+        meta[k] = data.get(k, "unknown" if k in ("rocq_version", "ocaml_version", "status") else None)
+    return meta
 
 
 def evaluate_ub_and_spec_gate(
@@ -211,22 +208,16 @@ def evaluate_ub_and_spec_gate(
     *,
     wp_enabled: bool = False,
 ) -> tuple[bool, dict[str, Any]]:
-    alarms_total = 0
-    alarms_valid = 0
-    acsl_total = 0
-    acsl_valid = 0
+    alarms_total = alarms_valid = acsl_total = acsl_valid = checked_total = 0
     failing: list[dict[str, Any]] = []
     partial_wp: list[dict[str, Any]] = []
-    checked_total = 0
 
     for prop in properties:
         kind = str(prop.get("kind", "other"))
         status = str(prop.get("status", "unknown"))
-        user_loc = bool(prop.get("user_loc", False))
-
         if kind == "reachable":
             continue
-        if not user_loc and status not in ("invalid", "invalid_under_hyp", "inconsistent"):
+        if not bool(prop.get("user_loc", False)) and status not in ("invalid", "invalid_under_hyp", "inconsistent"):
             continue
 
         checked_total += 1
@@ -249,13 +240,13 @@ def evaluate_ub_and_spec_gate(
         elif not is_ok and not is_wp_cycle:
             failing.append(prop)
 
-    if len(failing) == 0 and partial_wp:
+    if not failing and partial_wp:
         acsl_valid += len(partial_wp)
     elif partial_wp:
         failing.extend(partial_wp)
 
     passed = len(failing) == 0
-    summary: dict[str, Any] = {
+    return passed, {
         "gate_passed": passed,
         "properties_checked": checked_total,
         "alarms_total": alarms_total,
@@ -267,13 +258,11 @@ def evaluate_ub_and_spec_gate(
         "wp_mutual_induction_cycles": len(partial_wp),
         "failing_properties": failing[:25],
     }
-    return passed, summary
 
 
 def render_html_certificate(cert: dict[str, Any]) -> str:
     esc = html.escape
     status = str(cert.get("status", "unknown"))
-    badge_cls = "ok" if status == "certified" else "err"
     src = cert.get("source", {})
     fc = cert.get("framac_verification", {})
     ub = fc.get("ub_and_spec_gate", {})
@@ -281,33 +270,29 @@ def render_html_certificate(cert: dict[str, Any]) -> str:
     br = cert.get("bridge_validation", {})
     cc = cert.get("compcert_compilation", {})
 
-    tu_rows = []
-    for tu in src.get("translation_units", []):
-        tu_rows.append(
-            f"<tr><td><code>{esc(str(tu.get('path', '')))}</code></td>"
-            f"<td><code>{esc(str(tu.get('sha256', '')))}</code></td>"
-            f"<td><code>{esc(str(tu.get('preprocessed_sha256', '')))}</code></td></tr>"
-        )
-    tu_section = ""
-    if len(tu_rows) > 1:
-        tu_section = (
-            "<h3>Multi-TU Source Provenance</h3>"
-            "<table><thead><tr><th>Translation Unit</th><th>Source SHA-256</th>"
-            "<th>Preprocessed SHA-256</th></tr></thead>"
-            f"<tbody>{''.join(tu_rows)}</tbody></table>"
-        )
+    def pill(cls: str, text: str) -> str:
+        return f"<span class='pill {cls}'>{esc(text)}</span>"
 
-    fn_rows = []
-    for f in br.get("functions", []):
-        st = str(f.get("status", ""))
-        ek = str(f.get("error_kind", "-"))
-        fn_rows.append(
-            f"<tr><td><code>{esc(str(f.get('function', '')))}</code></td>"
-            f"<td><span class='pill {'ok' if st == 'ok' else 'err'}'>{esc(st)}</span></td>"
-            f"<td><code>{esc(ek)}</code></td></tr>"
-        )
-    if not fn_rows:
-        fn_rows.append("<tr><td colspan='3'>No function verdicts recorded</td></tr>")
+    tu_rows = [
+        f"<tr><td><code>{esc(str(tu.get('path', '')))}</code></td>"
+        f"<td><code>{esc(str(tu.get('sha256', '')))}</code></td>"
+        f"<td><code>{esc(str(tu.get('preprocessed_sha256', '')))}</code></td></tr>"
+        for tu in src.get("translation_units", [])
+    ]
+    tu_section = (
+        "<h3>Multi-TU Source Provenance</h3><table><thead><tr><th>Translation Unit</th>"
+        "<th>Source SHA-256</th><th>Preprocessed SHA-256</th></tr></thead>"
+        f"<tbody>{''.join(tu_rows)}</tbody></table>"
+        if len(tu_rows) > 1
+        else ""
+    )
+
+    fn_rows = [
+        f"<tr><td><code>{esc(str(f.get('function', '')))}</code></td>"
+        f"<td>{pill('ok' if f.get('status') == 'ok' else 'err', str(f.get('status', '')))}</td>"
+        f"<td><code>{esc(str(f.get('error_kind', '-')))}</code></td></tr>"
+        for f in br.get("functions", [])
+    ] or ["<tr><td colspan='3'>No function verdicts recorded</td></tr>"]
 
     eva_rows = []
     for e in br.get("certified_eva_results", []):
@@ -316,56 +301,53 @@ def render_html_certificate(cert: dict[str, Any]) -> str:
         cls = "ok" if st == "certified" else ("warn" if st == "outside_fragment" else "err")
         eva_rows.append(
             f"<tr><td><code>{esc(str(e.get('function', '')))}</code></td>"
-            f"<td><span class='pill {cls}'>{esc(st)}</span></td>"
-            f"<td>{esc(detail)}</td></tr>"
+            f"<td>{pill(cls, st)}</td><td>{esc(detail)}</td></tr>"
         )
     if not eva_rows:
         eva_rows.append("<tr><td colspan='3'>CertifiedEvaChecker not run or no functions analyzed</td></tr>")
 
-    fail_rows = []
-    for p in ub.get("failing_properties", []):
-        fail_rows.append(
-            f"<tr><td><code>{esc(str(p.get('kind', '')))}</code></td>"
-            f"<td><span class='pill err'>{esc(str(p.get('status', '')))}</span></td>"
-            f"<td><code>{esc(str(p.get('function', '')))}:{esc(str(p.get('line', '')))}</code></td>"
-            f"<td>{esc(str(p.get('description', '')))}</td></tr>"
-        )
-
-    fail_section = ""
-    if fail_rows:
-        fail_section = (
-            "<h2>Unproved / Failing Properties</h2>"
-            "<table><thead><tr><th>Kind</th><th>Status</th><th>Location</th><th>Description</th></tr></thead>"
-            f"<tbody>{''.join(fail_rows)}</tbody></table>"
-        )
+    fail_rows = [
+        f"<tr><td><code>{esc(str(p.get('kind', '')))}</code></td>"
+        f"<td>{pill('err', str(p.get('status', '')))}</td>"
+        f"<td><code>{esc(str(p.get('function', '')))}:{esc(str(p.get('line', '')))}</code></td>"
+        f"<td>{esc(str(p.get('description', '')))}</td></tr>"
+        for p in ub.get("failing_properties", [])
+    ]
+    fail_section = (
+        "<h2>Unproved / Failing Properties</h2><table><thead><tr><th>Kind</th><th>Status</th>"
+        "<th>Location</th><th>Description</th></tr></thead>"
+        f"<tbody>{''.join(fail_rows)}</tbody></table>"
+        if fail_rows
+        else ""
+    )
 
     multi_tu_row = ""
     if br.get("mode") == "multi_tu":
         mt_st = str(br.get("multi_tu_link_validation", "not_run"))
         multi_tu_row = (
-            f"<tr><th>Multi-TU Link Validation</th>"
-            f"<td><span class='pill {'ok' if mt_st == 'ok' else 'err'}'>{esc(mt_st)}</span> "
+            f"<tr><th>Multi-TU Link Validation</th><td>{pill('ok' if mt_st == 'ok' else 'err', mt_st)} "
             f"({esc(str(br.get('tu_count', 0)))} TUs; whitelisted externs: "
             f"<code>{esc(', '.join(br.get('whitelisted_externs', [])))}</code>)</td></tr>"
         )
 
-    qemu_row = ""
     qemu = cc.get("qemu_execution")
-    if isinstance(qemu, dict) and qemu.get("executed"):
-        qemu_row = (
-            f"<tr><th>QEMU Cross-Arch Execution</th>"
-            f"<td><code>{esc(str(qemu.get('emulator', '')))}</code> "
-            f"(exit={esc(str(qemu.get('exit_code', '')))}, "
-            f"digest=<code>{esc(str(qemu.get('digest', '')))}</code>)</td></tr>"
-        )
+    qemu_row = (
+        f"<tr><th>QEMU Cross-Arch Execution</th><td><code>{esc(str(qemu.get('emulator', '')))}</code> "
+        f"(exit={esc(str(qemu.get('exit_code', '')))}, digest=<code>{esc(str(qemu.get('digest', '')))}</code>)</td></tr>"
+        if isinstance(qemu, dict) and qemu.get("executed")
+        else ""
+    )
 
     thm_items = "".join(f"<li><code>{esc(t)}</code></li>" for t in rocq.get("key_theorems", []))
+    md_st = str(br.get("machdep_check", "not_run"))
+    cp_st = str(br.get("composite_env_check", "not_run"))
+    pv_st = str(br.get("program_validation", "not_run"))
 
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>fc-certc v2 Assurance Certificate - {esc(str(src.get("path", "")))}</title>
+<title>fc-certc v3 Assurance Certificate - {esc(str(src.get("path", "")))}</title>
 <style>
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
          max-width: 1020px; margin: 24px auto; padding: 0 20px; color: #1b2430; background: #f7f9fc; }}
@@ -387,82 +369,65 @@ def render_html_certificate(cert: dict[str, Any]) -> str:
   <div class="card">
     <h1>fc-certc v2 Full-Stack C99 Assurance Certificate</h1>
     <div class="meta">
-      Status: <span class="pill {badge_cls}">{esc(status.upper())}</span>
+      Status: {pill("ok" if status == "certified" else "err", status.upper())}
+      &nbsp;|&nbsp; Driver: <code>v{esc(str(cert.get("fc_certc_version", "3.0")))}</code>
       &nbsp;|&nbsp; Target: <code>{esc(str(cert.get("target", "")))}</code>
       &nbsp;|&nbsp; Machdep: <code>{esc(str(cert.get("machdep", "")))}</code>
       &nbsp;|&nbsp; TUs: <code>{esc(str(src.get("tu_count", 1)))}</code>
       &nbsp;|&nbsp; Generated: <code>{esc(str(cert.get("timestamp_utc", "")))}</code>
     </div>
   </div>
-
   <div class="card">
     <h2>1. Traceability Chain (Source to Binary)</h2>
-    <table>
-      <tbody>
-        <tr><th>Source Entry</th><td><code>{esc(str(src.get("path", "")))}</code></td></tr>
-        <tr><th>Combined Source SHA-256</th><td><code>{esc(str(src.get("sha256", "")))}</code></td></tr>
-        <tr><th>Preprocessed SHA-256</th><td><code>{esc(str(src.get("preprocessed_sha256", "")))}</code></td></tr>
-        <tr><th>Failed Gate (if any)</th><td><code>{esc(str(cert.get("failed_gate") or "none"))}</code></td></tr>
-        <tr><th>Output Binary</th><td><code>{esc(str(cc.get("output_path") or "NONE (compilation blocked)"))}</code></td></tr>
-        <tr><th>Binary SHA-256</th><td><code>{esc(str(cc.get("binary_sha256") or "NONE"))}</code></td></tr>
-        <tr><th>Target ELF Machine</th><td><code>{esc(str(cc.get("elf_machine_observed") or "NONE"))}</code> (expected <code>{esc(str(cc.get("elf_machine_expected") or ""))}</code>; verified: <code>{esc(str(cc.get("elf_arch_verified", False)))}</code>)</td></tr>
-        {qemu_row}
-      </tbody>
-    </table>
+    <table><tbody>
+      <tr><th>Source Entry</th><td><code>{esc(str(src.get("path", "")))}</code></td></tr>
+      <tr><th>Combined Source SHA-256</th><td><code>{esc(str(src.get("sha256", "")))}</code></td></tr>
+      <tr><th>Preprocessed SHA-256</th><td><code>{esc(str(src.get("preprocessed_sha256", "")))}</code></td></tr>
+      <tr><th>Failed Gate (if any)</th><td><code>{esc(str(cert.get("failed_gate") or "none"))}</code></td></tr>
+      <tr><th>Output Binary</th><td><code>{esc(str(cc.get("output_path") or "NONE (compilation blocked)"))}</code></td></tr>
+      <tr><th>Binary SHA-256</th><td><code>{esc(str(cc.get("binary_sha256") or "NONE"))}</code></td></tr>
+      <tr><th>Target ELF Machine</th><td><code>{esc(str(cc.get("elf_machine_observed") or "NONE"))}</code> (expected <code>{esc(str(cc.get("elf_machine_expected") or ""))}</code>; verified: <code>{esc(str(cc.get("elf_arch_verified", False)))}</code>)</td></tr>
+      {qemu_row}
+    </tbody></table>
     {tu_section}
   </div>
-
   <div class="card">
-    <h2>2. Verified Frama-C Gate (38-Core Verified Stack)</h2>
-    <table>
-      <tbody>
-        <tr><th>Analyzer</th><td><code>{esc(str(fc.get("tool", "")))}</code> ({esc(str(fc.get("version", "")))}; {esc(str(fc.get("verified_cores", 38)))} Rocq-verified cores)</td></tr>
-        <tr><th>WP Enabled</th><td><code>{esc(str(fc.get("wp_enabled", False)))}</code></td></tr>
-        <tr><th>UB &amp; Spec Gate</th><td><span class="pill {"ok" if ub.get("gate_passed") else "err"}">{"PASSED" if ub.get("gate_passed") else "REJECTED"}</span></td></tr>
-        <tr><th>RTE / Eva Alarms</th><td>{esc(str(ub.get("alarms_valid", 0)))} / {esc(str(ub.get("alarms_total", 0)))} Valid</td></tr>
-        <tr><th>ACSL Contracts &amp; Assertions</th><td>{esc(str(ub.get("acsl_valid", 0)))} / {esc(str(ub.get("acsl_total", 0)))} Valid</td></tr>
-      </tbody>
-    </table>
+    <h2>2. Verified Frama-C Gate ({esc(str(fc.get("dropin_version", VERIFIED_FRAMAC_STACK)))})</h2>
+    <table><tbody>
+      <tr><th>Analyzer</th><td><code>{esc(str(fc.get("tool", "")))}</code> ({esc(str(fc.get("version", "")))}; {esc(str(fc.get("verified_cores", VERIFIED_FRAMAC_CORES)))} Rocq-verified cores)</td></tr>
+      <tr><th>WP Enabled</th><td><code>{esc(str(fc.get("wp_enabled", False)))}</code></td></tr>
+      <tr><th>UB &amp; Spec Gate</th><td>{pill("ok" if ub.get("gate_passed") else "err", "PASSED" if ub.get("gate_passed") else "REJECTED")}</td></tr>
+      <tr><th>RTE / Eva Alarms</th><td>{esc(str(ub.get("alarms_valid", 0)))} / {esc(str(ub.get("alarms_total", 0)))} Valid</td></tr>
+      <tr><th>ACSL Contracts &amp; Assertions</th><td>{esc(str(ub.get("acsl_valid", 0)))} / {esc(str(ub.get("acsl_total", 0)))} Valid</td></tr>
+    </tbody></table>
     {fail_section}
   </div>
-
   <div class="card">
     <h2>3. Machine-Checked CIL &lt;-&gt; CompCert Clight &amp; Multi-TU Bridge (Rocq 9.2)</h2>
-    <table>
-      <tbody>
-        <tr><th>Rocq Core Module</th><td><code>{esc(str(rocq.get("module", "CilClightBridge_core")))}</code> ({esc(str(rocq.get("rocq_version", "unknown")))})</td></tr>
-        <tr><th>Proved Statements</th><td>{esc(str(rocq.get("theorem_count", "?")))} Theorems + {esc(str(rocq.get("lemma_count", "?")))} Lemmas = {esc(str(rocq.get("total_proved_statements", "?")))} (Admitted: {esc(str(rocq.get("admitted_count", "?")))} | Custom axioms: 0)</td></tr>
-        <tr><th>Print Assumptions Audit</th><td>{esc(str(rocq.get("closed_under_global_context_count", "?")))} Closed, {esc(str(rocq.get("stdlib_reals_only_count", "?")))} Stdlib.Reals-only, {esc(str(rocq.get("stdlib_reals_and_compcert_count", "?")))} Stdlib.Reals + CompCert Events</td></tr>
-        <tr><th>Machdep Lockstep</th><td><span class="pill {"ok" if br.get("machdep_check") == "ok" else "err"}">{esc(str(br.get("machdep_check", "not_run")))}</span></td></tr>
-        <tr><th>Composite Layout Check</th><td><span class="pill {"ok" if br.get("composite_env_check") == "ok" else "err"}">{esc(str(br.get("composite_env_check", "not_run")))}</span> ({esc(str(br.get("composites_checked", 0)))} composites)</td></tr>
-        <tr><th>Program Translation Validation</th><td><span class="pill {"ok" if br.get("program_validation") == "ok" else "err"}">{esc(str(br.get("program_validation", "not_run")))}</span> {esc(str(br.get("error_kind", "")))}</td></tr>
-        {multi_tu_row}
-      </tbody>
-    </table>
+    <table><tbody>
+      <tr><th>Rocq Core Module</th><td><code>{esc(str(rocq.get("module", "CilClightBridge_core")))}</code> ({esc(str(rocq.get("rocq_version", "unknown")))})</td></tr>
+      <tr><th>Proved Statements</th><td>{esc(str(rocq.get("theorem_count", "?")))} Theorems + {esc(str(rocq.get("lemma_count", "?")))} Lemmas = {esc(str(rocq.get("total_proved_statements", "?")))} (Admitted: {esc(str(rocq.get("admitted_count", "?")))} | Custom axioms: 0)</td></tr>
+      <tr><th>Print Assumptions Audit</th><td>{esc(str(rocq.get("closed_under_global_context_count", "?")))} Closed, {esc(str(rocq.get("stdlib_reals_only_count", "?")))} Stdlib.Reals-only, {esc(str(rocq.get("stdlib_reals_and_compcert_count", "?")))} Stdlib.Reals + CompCert Events</td></tr>
+      <tr><th>Machdep Lockstep</th><td>{pill("ok" if md_st == "ok" else "err", md_st)}</td></tr>
+      <tr><th>Composite Layout Check</th><td>{pill("ok" if cp_st == "ok" else "err", cp_st)} ({esc(str(br.get("composites_checked", 0)))} composites)</td></tr>
+      <tr><th>Program Translation Validation</th><td>{pill("ok" if pv_st == "ok" else "err", pv_st)} {esc(str(br.get("error_kind", "")))}</td></tr>
+      {multi_tu_row}
+    </tbody></table>
     <h3>Per-Function Validation Verdicts</h3>
-    <table>
-      <thead><tr><th>Function</th><th>Verdict</th><th>Diagnostic</th></tr></thead>
-      <tbody>{"".join(fn_rows)}</tbody>
-    </table>
+    <table><thead><tr><th>Function</th><th>Verdict</th><th>Diagnostic</th></tr></thead><tbody>{"".join(fn_rows)}</tbody></table>
     <h3>CertifiedEvaChecker Post-Fixpoint Verification (TCB Reduction)</h3>
-    <table>
-      <thead><tr><th>Function</th><th>Status</th><th>CFG Nodes / Note</th></tr></thead>
-      <tbody>{"".join(eva_rows)}</tbody>
-    </table>
+    <table><thead><tr><th>Function</th><th>Status</th><th>CFG Nodes / Note</th></tr></thead><tbody>{"".join(eva_rows)}</tbody></table>
     <h3>Machine-Checked Bridge Theorems</h3>
     <ul>{thm_items}</ul>
   </div>
-
   <div class="card">
     <h2>4. Stock CompCert 3.18 Compilation</h2>
-    <table>
-      <tbody>
-        <tr><th>Compiler</th><td><code>{esc(str(cc.get("compiler", "ccomp")))}</code> ({esc(str(cc.get("opam_package", "coq-compcert.3.18")))}; banner: {esc(str(cc.get("banner_version", "unknown")))})</td></tr>
-        <tr><th>Flags</th><td><code>{esc(" ".join(cc.get("flags", [])))}</code></td></tr>
-        <tr><th>Compilation Status</th><td><span class="pill {"ok" if cc.get("compiled") else "err"}">{"COMPILED" if cc.get("compiled") else "NOT COMPILED"}</span></td></tr>
-        <tr><th>ELF Description</th><td><code>{esc(str(cc.get("file_description") or "NONE"))}</code></td></tr>
-      </tbody>
-    </table>
+    <table><tbody>
+      <tr><th>Compiler</th><td><code>{esc(str(cc.get("compiler", "ccomp")))}</code> ({esc(str(cc.get("opam_package", "coq-compcert.3.18")))}; banner: {esc(str(cc.get("banner_version", "unknown")))})</td></tr>
+      <tr><th>Flags</th><td><code>{esc(" ".join(cc.get("flags", [])))}</code></td></tr>
+      <tr><th>Compilation Status</th><td>{pill("ok" if cc.get("compiled") else "err", "COMPILED" if cc.get("compiled") else "NOT COMPILED")}</td></tr>
+      <tr><th>ELF Description</th><td><code>{esc(str(cc.get("file_description") or "NONE"))}</code></td></tr>
+    </tbody></table>
   </div>
 </body>
 </html>
@@ -482,104 +447,156 @@ def write_certificates(
         cert_html_path.write_text(render_html_certificate(cert), encoding="utf-8", newline="\n")
 
 
-def main(argv: list[str] | None = None) -> int:
+def reject_gate(
+    cert: dict[str, Any],
+    gate: str,
+    message: str,
+    exit_code: int,
+    args: argparse.Namespace,
+) -> int:
+    cert["failed_gate"] = gate
+    write_certificates(cert, args.cert, args.html)
+    print(f"fc-certc: {message}", file=sys.stderr)
+    return exit_code
+
+
+def parse_validator_verdict(
+    verdict_path: pathlib.Path,
+    val_res: subprocess.CompletedProcess[str],
+    *,
+    mode: str,
+) -> dict[str, Any]:
+    if verdict_path.is_file():
+        return dict(json.loads(verdict_path.read_text(encoding="utf-8")))
+    diag_text = (val_res.stderr or val_res.stdout or "")[-1000:]
+    is_parse_err = "parse_clight:" in diag_text
+    verdict: dict[str, Any] = {
+        "status": "error",
+        "mode": mode,
+        "error_kind": "ParseClightError" if is_parse_err else "ControlFlowMismatch",
+        "stderr": diag_text,
+    }
+    if is_parse_err:
+        verdict["parser_error"] = diag_text.strip()
+    return verdict
+
+
+def run_framac_ub_gate(
+    *,
+    framac_bin: str,
+    machdep: str,
+    input_paths: list[pathlib.Path],
+    exporter_cmxs: pathlib.Path,
+    cil_json_path: pathlib.Path,
+    args: argparse.Namespace,
+    cwd: pathlib.Path,
+    cert: dict[str, Any],
+    label: str,
+) -> tuple[dict[str, Any] | None, int]:
+    fc_cmd = [
+        framac_bin,
+        "-machdep",
+        machdep,
+        "-rte",
+        "-eva",
+        "-eva-slevel",
+        str(args.slevel),
+        "-eva-warn-undefined-pointer-comparison",
+        "none",
+    ]
+    if args.wp:
+        fc_cmd += ["-wp", "-wp-prover", "alt-ergo", "-wp-timeout", "15"]
+    fc_cmd += [*args.framac_extra, "-load-module", str(exporter_cmxs), *(str(p) for p in input_paths)]
+
+    fc_env = os.environ.copy()
+    fc_env["FC_CERTC_EXPORT_JSON"] = str(cil_json_path)
+    fc_res = run_cmd(fc_cmd, cwd=cwd, env=fc_env, timeout=args.timeout)
+    if fc_res.returncode != 0 or not cil_json_path.is_file():
+        cert["framac_verification"]["error"] = (fc_res.stderr or fc_res.stdout or f"{label} failed")[-1000:]
+        return None, reject_gate(
+            cert, "ub_and_spec_gate", f"REJECTED at ub_and_spec_gate ({label} rc={fc_res.returncode})", 10, args
+        )
+
+    cil_data = json.loads(cil_json_path.read_text(encoding="utf-8"))
+    ub_ok, ub_summary = evaluate_ub_and_spec_gate(cil_data.get("properties", []), wp_enabled=bool(args.wp))
+    cert["framac_verification"]["ub_and_spec_gate"] = ub_summary
+    if not ub_ok:
+        return None, reject_gate(
+            cert,
+            "ub_and_spec_gate",
+            f"REJECTED at ub_and_spec_gate (alarms_unproved={ub_summary['alarms_unproved']}, "
+            f"acsl_unproved={ub_summary['acsl_unproved']})",
+            11,
+            args,
+        )
+    return ub_summary, 0
+
+
+def run_ccomp_dclight(
+    *,
+    ccomp_bin: str,
+    ccomp_name: str,
+    input_path: pathlib.Path,
+    out_obj: pathlib.Path,
+    extra_flags: list[str],
+    cwd: pathlib.Path,
+    timeout: int,
+    cert: dict[str, Any],
+    args: argparse.Namespace,
+    mode: str,
+) -> tuple[pathlib.Path | None, int]:
+    dc_cmd = [ccomp_bin, *extra_flags, "-dclight", "-c", *args.ccomp_extra, str(input_path), "-o", str(out_obj)]
+    dc_res = run_cmd(dc_cmd, cwd=cwd, timeout=timeout)
+    light_c_path = cwd / f"{input_path.stem}.light.c"
+    if dc_res.returncode != 0 or not light_c_path.is_file() or not out_obj.is_file():
+        verdict: dict[str, Any] = {
+            "status": "error",
+            "error_kind": "UnsupportedAsmOrGnuExt",
+            "compcert_dclight_stderr": (dc_res.stderr or dc_res.stdout)[-1000:],
+        }
+        if mode == "multi_tu":
+            verdict["mode"] = "multi_tu"
+            verdict["failed_tu"] = input_path.name
+        cert["bridge_validation"] = verdict
+        return None, reject_gate(
+            cert,
+            "bridge_gate",
+            f"REJECTED at bridge_gate ({ccomp_name} -dclight on {input_path.name} rc={dc_res.returncode})",
+            20,
+            args,
+        )
+    return light_c_path, 0
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fc-certc",
         description=(
             "Full-stack Multi-TU & Cross-Architecture C99 verification-and-compilation "
-            "driver connecting the 38-core verified Frama-C stack to stock CompCert 3.18 "
+            "driver connecting the verified Frama-C stack to stock CompCert 3.18 "
             "(x86_64/aarch64/riscv64) via the Rocq 9.2 CilClightBridge_core validator."
         ),
     )
-    parser.add_argument(
-        "inputs",
-        nargs="+",
-        type=pathlib.Path,
-        help="Input C99 source file(s) (1 for single-TU, >=2 for Multi-TU linked program)",
-    )
-    parser.add_argument(
-        "-o",
-        "--output",
-        type=pathlib.Path,
-        required=True,
-        help="Output target ELF binary path",
-    )
-    parser.add_argument(
-        "--target",
-        default="x86_64-linux",
-        choices=sorted(TARGET_SPECS.keys()),
-        help="CompCert target ABI (x86_64-linux, aarch64-linux, riscv64-linux)",
-    )
-    parser.add_argument(
-        "--machdep",
-        default=None,
-        help="Override Frama-C -machdep (defaults to target-locked machdep)",
-    )
-    parser.add_argument(
-        "--wp",
-        action="store_true",
-        help="Run Frama-C WP with Alt-Ergo alongside RTE and Eva",
-    )
-    parser.add_argument(
-        "--cert-eva",
-        action="store_true",
-        help="Run Rocq CertifiedEvaChecker post-fixpoint verifier on supported functions",
-    )
-    parser.add_argument(
-        "--qemu-digest",
-        action="store_true",
-        help="Execute cross-compiled binary under QEMU user-mode and embed digest in certificate",
-    )
-    parser.add_argument(
-        "--slevel",
-        type=int,
-        default=64,
-        help="Eva -eva-slevel parameter (default: 64)",
-    )
-    parser.add_argument(
-        "--cert",
-        type=pathlib.Path,
-        default=None,
-        help="Output JSON Assurance Certificate path",
-    )
-    parser.add_argument(
-        "--html",
-        type=pathlib.Path,
-        default=None,
-        help="Output offline HTML Assurance Certificate path",
-    )
-    parser.add_argument(
-        "--tools-dir",
-        type=pathlib.Path,
-        default=None,
-        help="Directory containing export_cil_sexp.cmxs and cil_clight_validator.exe",
-    )
-    parser.add_argument(
-        "--rocq-report",
-        type=pathlib.Path,
-        default=None,
-        help="Path to cil-clight-bridge/rocq/rocq_report.json",
-    )
-    parser.add_argument(
-        "--framac-extra",
-        action="append",
-        default=[],
-        help="Extra flag passed to frama-c-verified (repeatable)",
-    )
-    parser.add_argument(
-        "--ccomp-extra",
-        action="append",
-        default=[],
-        help="Extra flag passed to ccomp (repeatable)",
-    )
-    parser.add_argument(
-        "--timeout",
-        type=int,
-        default=120,
-        help="Per-stage timeout in seconds (default: 120)",
-    )
-    args = parser.parse_args(argv)
+    parser.add_argument("inputs", nargs="+", type=pathlib.Path, help="Input C99 source file(s)")
+    parser.add_argument("-o", "--output", type=pathlib.Path, required=True, help="Output target ELF binary path")
+    parser.add_argument("--target", default="x86_64-linux", choices=sorted(TARGET_SPECS.keys()))
+    parser.add_argument("--machdep", default=None, help="Override Frama-C -machdep")
+    parser.add_argument("--wp", action="store_true", help="Run Frama-C WP with Alt-Ergo alongside RTE and Eva")
+    parser.add_argument("--cert-eva", action="store_true", help="Run Rocq CertifiedEvaChecker post-fixpoint verifier")
+    parser.add_argument("--qemu-digest", action="store_true", help="Execute cross binary under QEMU user-mode")
+    parser.add_argument("--slevel", type=int, default=64, help="Eva -eva-slevel parameter (default: 64)")
+    parser.add_argument("--cert", type=pathlib.Path, default=None, help="Output JSON Assurance Certificate path")
+    parser.add_argument("--html", type=pathlib.Path, default=None, help="Output offline HTML Assurance Certificate")
+    parser.add_argument("--tools-dir", type=pathlib.Path, default=None, help="Directory with compiled OCaml tools")
+    parser.add_argument("--rocq-report", type=pathlib.Path, default=None, help="Path to rocq/rocq_report.json")
+    parser.add_argument("--framac-extra", action="append", default=[], help="Extra flag passed to frama-c-verified")
+    parser.add_argument("--ccomp-extra", action="append", default=[], help="Extra flag passed to ccomp")
+    parser.add_argument("--timeout", type=int, default=120, help="Per-stage timeout in seconds (default: 120)")
+    return parser
 
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_arg_parser().parse_args(argv)
     script_dir = pathlib.Path(__file__).resolve().parent
     tools_dir = args.tools_dir or (script_dir / "_bin")
     rocq_report_path = args.rocq_report or (script_dir.parent / "rocq" / "rocq_report.json")
@@ -596,10 +613,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"fc-certc: input file not found: {ip}", file=sys.stderr)
             return 2
     if not exporter_cmxs.is_file() or not validator_exe.is_file():
-        print(
-            f"fc-certc: missing compiled tools in {tools_dir} (run build_tools.sh first)",
-            file=sys.stderr,
-        )
+        print(f"fc-certc: missing compiled tools in {tools_dir} (run build_tools.sh first)", file=sys.stderr)
         return 2
 
     target_spec = TARGET_SPECS[args.target]
@@ -609,17 +623,18 @@ def main(argv: list[str] | None = None) -> int:
     ccomp_bin = shutil.which(ccomp_name) or ccomp_name
     is_multi_tu = len(input_paths) > 1
 
-    now_utc = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     tu_shas = [sha256_file(p) for p in input_paths]
     combined_source_sha = tu_shas[0] if not is_multi_tu else sha256_bytes("\n".join(tu_shas).encode("utf-8"))
     source_label = input_paths[0].name if not is_multi_tu else ", ".join(p.name for p in input_paths)
 
     cert: dict[str, Any] = {
         "schema_version": "2.0",
+        "fc_certc_version": "3.0",
         "tool": "fc-certc",
+        "parser_strict_fail_closed": True,
         "status": "rejected",
         "failed_gate": None,
-        "timestamp_utc": now_utc,
+        "timestamp_utc": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "target": args.target,
         "machdep": machdep,
         "source": {
@@ -632,8 +647,8 @@ def main(argv: list[str] | None = None) -> int:
         },
         "framac_verification": {
             "tool": "frama-c-verified",
-            "dropin_version": "38-Core Verified Frama-C Stack",
-            "verified_cores": 38,
+            "dropin_version": VERIFIED_FRAMAC_STACK,
+            "verified_cores": VERIFIED_FRAMAC_CORES,
             "version": tool_version([framac_bin, "-version"]),
             "wp_enabled": bool(args.wp),
             "slevel": args.slevel,
@@ -661,105 +676,51 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(prefix="fc_certc_") as tmp_s:
         tmp = pathlib.Path(tmp_s)
 
-        # Compute per-TU preprocessed SHA-256 (target ccomp -E)
         pp_shas: list[str] = []
         tu_prov: list[dict[str, str]] = []
         for idx, ip in enumerate(input_paths):
             pp_res = run_cmd([ccomp_bin, "-E", *args.ccomp_extra, str(ip)], cwd=tmp, timeout=args.timeout)
             pp_sha = sha256_bytes(pp_res.stdout.encode("utf-8")) if pp_res.returncode == 0 else tu_shas[idx]
             pp_shas.append(pp_sha)
-            tu_prov.append(
-                {
-                    "path": ip.name,
-                    "sha256": tu_shas[idx],
-                    "preprocessed_sha256": pp_sha,
-                }
-            )
+            tu_prov.append({"path": ip.name, "sha256": tu_shas[idx], "preprocessed_sha256": pp_sha})
         cert["source"]["translation_units"] = tu_prov
         cert["source"]["preprocessed_sha256"] = (
             pp_shas[0] if not is_multi_tu else sha256_bytes("\n".join(pp_shas).encode("utf-8"))
         )
 
+        verdict_path = tmp / "bridge_verdict.json"
         if not is_multi_tu:
             input_path = input_paths[0]
-            # Step 1: Run 38-core frama-c-verified
             cil_json_path = tmp / "cil_export.json"
-            fc_cmd = [
-                framac_bin,
-                "-machdep",
-                machdep,
-                "-rte",
-                "-eva",
-                "-eva-slevel",
-                str(args.slevel),
-                "-eva-warn-undefined-pointer-comparison",
-                "none",
-            ]
-            if args.wp:
-                fc_cmd += ["-wp", "-wp-prover", "alt-ergo", "-wp-timeout", "15"]
-            fc_cmd += list(args.framac_extra)
-            fc_cmd += ["-load-module", str(exporter_cmxs), str(input_path)]
+            ub_summary, rc = run_framac_ub_gate(
+                framac_bin=framac_bin,
+                machdep=machdep,
+                input_paths=[input_path],
+                exporter_cmxs=exporter_cmxs,
+                cil_json_path=cil_json_path,
+                args=args,
+                cwd=tmp,
+                cert=cert,
+                label="frama-c-verified",
+            )
+            if rc != 0 or ub_summary is None:
+                return rc
 
-            fc_env = os.environ.copy()
-            fc_env["FC_CERTC_EXPORT_JSON"] = str(cil_json_path)
+            light_c_path, rc = run_ccomp_dclight(
+                ccomp_bin=ccomp_bin,
+                ccomp_name=ccomp_name,
+                input_path=input_path,
+                out_obj=tmp / "out.o",
+                extra_flags=[],
+                cwd=tmp,
+                timeout=args.timeout,
+                cert=cert,
+                args=args,
+                mode="single_tu",
+            )
+            if rc != 0 or light_c_path is None:
+                return rc
 
-            fc_res = run_cmd(fc_cmd, cwd=tmp, env=fc_env, timeout=args.timeout)
-            if fc_res.returncode != 0 or not cil_json_path.is_file():
-                cert["failed_gate"] = "ub_and_spec_gate"
-                cert["framac_verification"]["error"] = (fc_res.stderr or fc_res.stdout or "frama-c-verified failed")[
-                    -1000:
-                ]
-                write_certificates(cert, args.cert, args.html)
-                print(
-                    f"fc-certc: REJECTED at ub_and_spec_gate (frama-c-verified rc={fc_res.returncode})",
-                    file=sys.stderr,
-                )
-                return 10
-
-            cil_data = json.loads(cil_json_path.read_text(encoding="utf-8"))
-
-            # Step 2: Zero-UB & Spec Gate
-            ub_ok, ub_summary = evaluate_ub_and_spec_gate(cil_data.get("properties", []), wp_enabled=bool(args.wp))
-            cert["framac_verification"]["ub_and_spec_gate"] = ub_summary
-            if not ub_ok:
-                cert["failed_gate"] = "ub_and_spec_gate"
-                write_certificates(cert, args.cert, args.html)
-                print(
-                    f"fc-certc: REJECTED at ub_and_spec_gate "
-                    f"(alarms_unproved={ub_summary['alarms_unproved']}, "
-                    f"acsl_unproved={ub_summary['acsl_unproved']})",
-                    file=sys.stderr,
-                )
-                return 11
-
-            # Step 3: Run stock target ccomp -dclight
-            dclight_cmd = [
-                ccomp_bin,
-                "-dclight",
-                "-c",
-                *args.ccomp_extra,
-                str(input_path),
-                "-o",
-                str(tmp / "out.o"),
-            ]
-            dc_res = run_cmd(dclight_cmd, cwd=tmp, timeout=args.timeout)
-            light_c_path = tmp / f"{input_path.stem}.light.c"
-            if dc_res.returncode != 0 or not light_c_path.is_file():
-                cert["failed_gate"] = "bridge_gate"
-                cert["bridge_validation"] = {
-                    "status": "error",
-                    "error_kind": "UnsupportedAsmOrGnuExt",
-                    "compcert_dclight_stderr": (dc_res.stderr or dc_res.stdout)[-1000:],
-                }
-                write_certificates(cert, args.cert, args.html)
-                print(
-                    f"fc-certc: REJECTED at bridge_gate ({ccomp_name} -dclight rc={dc_res.returncode})",
-                    file=sys.stderr,
-                )
-                return 20
-
-            # Step 4: Verified Bridge Gate
-            verdict_path = tmp / "bridge_verdict.json"
             val_cmd = [
                 str(validator_exe),
                 "--cil",
@@ -773,234 +734,139 @@ def main(argv: list[str] | None = None) -> int:
             ]
             if args.cert_eva:
                 val_cmd.append("--cert-eva")
-
             val_res = run_cmd(val_cmd, cwd=tmp, timeout=args.timeout)
-            if verdict_path.is_file():
-                verdict = json.loads(verdict_path.read_text(encoding="utf-8"))
-            else:
-                verdict = {
-                    "status": "error",
-                    "error_kind": "ControlFlowMismatch",
-                    "stderr": (val_res.stderr or val_res.stdout)[-1000:],
-                }
+            verdict = parse_validator_verdict(verdict_path, val_res, mode="single_tu")
             cert["bridge_validation"] = verdict
             if val_res.returncode != 0 or verdict.get("status") != "ok":
-                cert["failed_gate"] = "bridge_gate"
-                write_certificates(cert, args.cert, args.html)
-                print(
-                    f"fc-certc: REJECTED at bridge_gate (diagnostic={verdict.get('error_kind', 'unknown')})",
-                    file=sys.stderr,
+                return reject_gate(
+                    cert,
+                    "bridge_gate",
+                    f"REJECTED at bridge_gate (diagnostic={verdict.get('error_kind', 'unknown')})",
+                    21,
+                    args,
                 )
-                return 21
 
-            # Step 5: Certified Compilation with stock target CompCert 3.18
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            cc_cmd = [
-                ccomp_bin,
-                "-O2",
-                *args.ccomp_extra,
-                str(input_path),
-                "-o",
-                str(output_path),
-            ]
-            cc_res = run_cmd(cc_cmd, cwd=tmp, timeout=args.timeout)
-            if cc_res.returncode != 0 or not output_path.is_file():
-                cert["failed_gate"] = "compcert_compilation"
-                cert["compcert_compilation"]["error"] = (cc_res.stderr or cc_res.stdout)[-1000:]
-                write_certificates(cert, args.cert, args.html)
-                print(
-                    f"fc-certc: FAILED at compcert_compilation (rc={cc_res.returncode})",
-                    file=sys.stderr,
-                )
-                return 30
+            compile_inputs = [str(input_path)]
         else:
-            # Multi-TU pipeline:
-            # Step 1: Per-TU CIL export + target ccomp -dclight -c
             tu_pairs: list[tuple[pathlib.Path, pathlib.Path]] = []
             obj_files: list[pathlib.Path] = []
             for idx, ip in enumerate(input_paths):
                 tu_dir = tmp / f"tu_{idx}"
                 tu_dir.mkdir(parents=True, exist_ok=True)
                 tu_cil_json = tu_dir / f"{ip.stem}.cil.json"
-                fc_tu_cmd = [
-                    framac_bin,
-                    "-machdep",
-                    machdep,
-                    *args.framac_extra,
-                    "-load-module",
-                    str(exporter_cmxs),
-                    str(ip),
-                ]
                 fc_env = os.environ.copy()
                 fc_env["FC_CERTC_EXPORT_JSON"] = str(tu_cil_json)
-                fc_tu_res = run_cmd(fc_tu_cmd, cwd=tu_dir, env=fc_env, timeout=args.timeout)
+                fc_tu_res = run_cmd(
+                    [framac_bin, "-machdep", machdep, *args.framac_extra, "-load-module", str(exporter_cmxs), str(ip)],
+                    cwd=tu_dir,
+                    env=fc_env,
+                    timeout=args.timeout,
+                )
                 if fc_tu_res.returncode != 0 or not tu_cil_json.is_file():
-                    cert["failed_gate"] = "ub_and_spec_gate"
                     cert["framac_verification"]["error"] = (
                         fc_tu_res.stderr or fc_tu_res.stdout or f"frama-c-verified parse failed on {ip.name}"
                     )[-1000:]
-                    write_certificates(cert, args.cert, args.html)
-                    print(
-                        f"fc-certc: REJECTED at ub_and_spec_gate (TU {ip.name} parse rc={fc_tu_res.returncode})",
-                        file=sys.stderr,
+                    return reject_gate(
+                        cert,
+                        "ub_and_spec_gate",
+                        f"REJECTED at ub_and_spec_gate (TU {ip.name} parse rc={fc_tu_res.returncode})",
+                        10,
+                        args,
                     )
-                    return 10
 
                 tu_obj = tu_dir / f"{ip.stem}.o"
-                dc_cmd = [
-                    ccomp_bin,
-                    "-O2",
-                    "-dclight",
-                    "-c",
-                    *args.ccomp_extra,
-                    str(ip),
-                    "-o",
-                    str(tu_obj),
-                ]
-                dc_res = run_cmd(dc_cmd, cwd=tu_dir, timeout=args.timeout)
-                light_c_path = tu_dir / f"{ip.stem}.light.c"
-                if dc_res.returncode != 0 or not light_c_path.is_file() or not tu_obj.is_file():
-                    cert["failed_gate"] = "bridge_gate"
-                    cert["bridge_validation"] = {
-                        "status": "error",
-                        "mode": "multi_tu",
-                        "error_kind": "UnsupportedAsmOrGnuExt",
-                        "failed_tu": ip.name,
-                        "compcert_dclight_stderr": (dc_res.stderr or dc_res.stdout)[-1000:],
-                    }
-                    write_certificates(cert, args.cert, args.html)
-                    print(
-                        f"fc-certc: REJECTED at bridge_gate ({ccomp_name} -dclight on {ip.name} rc={dc_res.returncode})",
-                        file=sys.stderr,
-                    )
-                    return 20
-
+                light_c_path, rc = run_ccomp_dclight(
+                    ccomp_bin=ccomp_bin,
+                    ccomp_name=ccomp_name,
+                    input_path=ip,
+                    out_obj=tu_obj,
+                    extra_flags=["-O2"],
+                    cwd=tu_dir,
+                    timeout=args.timeout,
+                    cert=cert,
+                    args=args,
+                    mode="multi_tu",
+                )
+                if rc != 0 or light_c_path is None:
+                    return rc
                 tu_pairs.append((tu_cil_json, light_c_path))
                 obj_files.append(tu_obj)
 
-            # Step 2: Rocq Multi-TU Link & Translation Validation (api_validate_multi_tu)
-            verdict_path = tmp / "bridge_verdict.json"
             base_val_cmd = [str(validator_exe), "--multi-tu"]
             for c_json, l_c in tu_pairs:
                 base_val_cmd += ["--tu", f"{c_json}:{l_c}"]
             base_val_cmd += ["--target", args.target, "--out", str(verdict_path)]
-
             val_res = run_cmd(base_val_cmd, cwd=tmp, timeout=args.timeout)
-            if verdict_path.is_file():
-                verdict = json.loads(verdict_path.read_text(encoding="utf-8"))
-            else:
-                verdict = {
-                    "status": "error",
-                    "mode": "multi_tu",
-                    "error_kind": "ControlFlowMismatch",
-                    "stderr": (val_res.stderr or val_res.stdout)[-1000:],
-                }
+            verdict = parse_validator_verdict(verdict_path, val_res, mode="multi_tu")
             cert["bridge_validation"] = verdict
             if val_res.returncode != 0 or verdict.get("status") != "ok":
-                cert["failed_gate"] = "bridge_gate"
-                write_certificates(cert, args.cert, args.html)
-                print(
-                    f"fc-certc: REJECTED at bridge_gate (multi-tu diagnostic={verdict.get('error_kind', 'unknown')})",
-                    file=sys.stderr,
+                return reject_gate(
+                    cert,
+                    "bridge_gate",
+                    f"REJECTED at bridge_gate (multi-tu diagnostic={verdict.get('error_kind', 'unknown')})",
+                    21,
+                    args,
                 )
-                return 21
 
-            # Step 3: Combined Whole-Program 38-Core Frama-C UB & Spec Gate
             combined_cil_json = tmp / "combined_cil_export.json"
-            fc_cmd = [
-                framac_bin,
-                "-machdep",
-                machdep,
-                "-rte",
-                "-eva",
-                "-eva-slevel",
-                str(args.slevel),
-                "-eva-warn-undefined-pointer-comparison",
-                "none",
-            ]
-            if args.wp:
-                fc_cmd += ["-wp", "-wp-prover", "alt-ergo", "-wp-timeout", "15"]
-            fc_cmd += list(args.framac_extra)
-            fc_cmd += ["-load-module", str(exporter_cmxs), *(str(p) for p in input_paths)]
+            ub_summary, rc = run_framac_ub_gate(
+                framac_bin=framac_bin,
+                machdep=machdep,
+                input_paths=input_paths,
+                exporter_cmxs=exporter_cmxs,
+                cil_json_path=combined_cil_json,
+                args=args,
+                cwd=tmp,
+                cert=cert,
+                label="combined frama-c-verified",
+            )
+            if rc != 0 or ub_summary is None:
+                return rc
 
-            fc_env = os.environ.copy()
-            fc_env["FC_CERTC_EXPORT_JSON"] = str(combined_cil_json)
-            fc_res = run_cmd(fc_cmd, cwd=tmp, env=fc_env, timeout=args.timeout)
-            if fc_res.returncode != 0 or not combined_cil_json.is_file():
-                cert["failed_gate"] = "ub_and_spec_gate"
-                cert["framac_verification"]["error"] = (
-                    fc_res.stderr or fc_res.stdout or "combined frama-c-verified failed"
-                )[-1000:]
-                write_certificates(cert, args.cert, args.html)
-                print(
-                    f"fc-certc: REJECTED at ub_and_spec_gate (combined frama-c-verified rc={fc_res.returncode})",
-                    file=sys.stderr,
-                )
-                return 10
-
-            comb_data = json.loads(combined_cil_json.read_text(encoding="utf-8"))
-            ub_ok, ub_summary = evaluate_ub_and_spec_gate(comb_data.get("properties", []), wp_enabled=bool(args.wp))
-            cert["framac_verification"]["ub_and_spec_gate"] = ub_summary
-            if not ub_ok:
-                cert["failed_gate"] = "ub_and_spec_gate"
-                write_certificates(cert, args.cert, args.html)
-                print(
-                    f"fc-certc: REJECTED at ub_and_spec_gate "
-                    f"(alarms_unproved={ub_summary['alarms_unproved']}, "
-                    f"acsl_unproved={ub_summary['acsl_unproved']})",
-                    file=sys.stderr,
-                )
-                return 11
-
-            # Step 4: Optional CertifiedEvaChecker across all validated TUs
             if args.cert_eva:
-                eva_val_cmd = [*base_val_cmd, "--combined-cil", str(combined_cil_json), "--cert-eva"]
-                eva_val_res = run_cmd(eva_val_cmd, cwd=tmp, timeout=args.timeout)
-                if eva_val_res.returncode == 0 and verdict_path.is_file():
+                eva_res = run_cmd(
+                    [*base_val_cmd, "--combined-cil", str(combined_cil_json), "--cert-eva"],
+                    cwd=tmp,
+                    timeout=args.timeout,
+                )
+                if eva_res.returncode == 0 and verdict_path.is_file():
                     verdict = json.loads(verdict_path.read_text(encoding="utf-8"))
                     cert["bridge_validation"] = verdict
 
-            # Step 5: Link all validated CompCert 3.18 object files into one ELF binary
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            link_cmd = [
-                ccomp_bin,
-                "-O2",
-                *args.ccomp_extra,
-                *(str(o) for o in obj_files),
-                "-o",
-                str(output_path),
-            ]
-            cc_res = run_cmd(link_cmd, cwd=tmp, timeout=args.timeout)
-            if cc_res.returncode != 0 or not output_path.is_file():
-                cert["failed_gate"] = "compcert_compilation"
-                cert["compcert_compilation"]["error"] = (cc_res.stderr or cc_res.stdout)[-1000:]
-                write_certificates(cert, args.cert, args.html)
-                print(
-                    f"fc-certc: FAILED at compcert_compilation link (rc={cc_res.returncode})",
-                    file=sys.stderr,
-                )
-                return 30
+            compile_inputs = [str(o) for o in obj_files]
 
-        # Step 6: Verify target ELF architecture, optional QEMU digest, and emit Certificates
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        cc_res = run_cmd(
+            [ccomp_bin, "-O2", *args.ccomp_extra, *compile_inputs, "-o", str(output_path)],
+            cwd=tmp,
+            timeout=args.timeout,
+        )
+        if cc_res.returncode != 0 or not output_path.is_file():
+            cert["compcert_compilation"]["error"] = (cc_res.stderr or cc_res.stdout)[-1000:]
+            return reject_gate(
+                cert, "compcert_compilation", f"FAILED at compcert_compilation (rc={cc_res.returncode})", 30, args
+            )
+
         elf_info = inspect_elf_binary(output_path, args.target)
         cert["compcert_compilation"].update(elf_info)
         if not elf_info["elf_arch_verified"]:
             output_path.unlink(missing_ok=True)
-            cert["failed_gate"] = "compcert_compilation"
             cert["compcert_compilation"]["error"] = (
                 f"ELF architecture mismatch: expected {elf_info['elf_machine_expected']}, "
                 f"got {elf_info['elf_machine_observed']}"
             )
-            write_certificates(cert, args.cert, args.html)
-            print(
-                f"fc-certc: FAILED ELF architecture check ({elf_info['elf_machine_observed']})",
-                file=sys.stderr,
+            return reject_gate(
+                cert,
+                "compcert_compilation",
+                f"FAILED ELF architecture check ({elf_info['elf_machine_observed']})",
+                31,
+                args,
             )
-            return 31
 
         if args.qemu_digest or target_spec.get("qemu_cmd") is not None:
-            qemu_info = run_qemu_digest(output_path, args.target, timeout=args.timeout)
-            cert["compcert_compilation"]["qemu_execution"] = qemu_info
+            cert["compcert_compilation"]["qemu_execution"] = run_qemu_digest(
+                output_path, args.target, timeout=args.timeout
+            )
 
         cert["status"] = "certified"
         cert["failed_gate"] = None
@@ -1015,8 +881,7 @@ def main(argv: list[str] | None = None) -> int:
         f"(tus={len(input_paths)}, alarms={ub_summary['alarms_valid']}/{ub_summary['alarms_total']}, "
         f"acsl={ub_summary['acsl_valid']}/{ub_summary['acsl_total']}, "
         f"bridge=OK, elf={elf_info['elf_machine_expected']}, "
-        f"cert_eva={verdict.get('certified_eva_functions', 0)}/"
-        f"{verdict.get('functions_checked', 0)})"
+        f"cert_eva={verdict.get('certified_eva_functions', 0)}/{verdict.get('functions_checked', 0)})"
     )
     return 0
 
