@@ -85,21 +85,42 @@ let add_red_property ki (ip: Property.identified_property) =
 
 let is_red ip =
   let kinstr = Property.get_kinstr ip in
-  let ap =
+  let ap_candidates =
     match ip with
     | Property.IPCodeAnnot ica ->
       begin
         match Alarms.find ica.ica_ca with
-        | Some a -> Alarm a
-        | None -> Prop ip
+        | Some a -> [ Alarm a; Prop ip ]
+        | None -> [ Prop ip ]
       end
-    | _ -> Prop ip
+    | _ -> [ Prop ip ]
   in
-  try
-    let map = RedStatusesTable.find kinstr in
-    let callstacks = AlarmOrProp.Map.find ap map in
-    not (Callstacks.is_empty callstacks)
-  with Not_found -> false
+  let entry_sid =
+    try
+      let kf = fst (Globals.entry_point ()) in
+      (Kernel_function.find_first_stmt kf).sid
+    with Globals.No_such_entry_point _ | Kernel_function.No_Statement -> -1
+  in
+  let enc_ki = function
+    | Kglobal -> `KGlobal
+    | Kstmt s -> `KStmt s.sid
+  in
+  let has_in ki =
+    try
+      let map = RedStatusesTable.find ki in
+      List.exists
+        (fun ap ->
+           try not (Callstacks.is_empty (AlarmOrProp.Map.find ap map))
+           with Not_found -> false)
+        ap_candidates
+    with Not_found -> false
+  in
+  let entries =
+    (if has_in kinstr then [ (enc_ki kinstr, 1) ] else [])
+    @ (if kinstr <> Kglobal && has_in Kglobal then [ (`KGlobal, 1) ] else [])
+  in
+  Eva_v7_infra.red_is_red_query ~entry_sid ~query_ki:(enc_ki kinstr)
+    ~prop_id:1 ~entries
 
 let get_all () =
   let gather kinstr map acc =

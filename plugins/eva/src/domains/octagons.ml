@@ -1825,11 +1825,15 @@ module Domain = struct
         in
         List.fold_left assign_formal (`Value state) call.arguments
 
-  let finalize_call ~pos:_ _call _recursion ~pre ~post =
+  let finalize_call ~pos:_ _call recursion ~pre ~post =
+    let post_modified =
+      Eva_v7_eval_subdiv_memexec.revert_recursive_modified_zone
+        recursion post.modified
+    in
     if intraprocedural ()
-    then `Value (kill post.modified pre)
+    then `Value (kill post_modified pre)
     else
-      let modified = Memory_zone.join post.modified pre.modified in
+      let modified = Memory_zone.join post_modified pre.modified in
       `Value { post with modified }
 
   let logic_assign _logic_assign location state =

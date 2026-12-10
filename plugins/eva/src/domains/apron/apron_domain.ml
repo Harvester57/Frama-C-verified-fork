@@ -143,7 +143,8 @@ let reduce eval expr range =
         try
           let min = scalar_to_mpzf interval.Interval.inf
           and max = scalar_to_mpzf interval.Interval.sup in
-          if Mpzf.cmp (Mpzf.sub min max) size >= 0
+          (* #122 (ApronGlue_core): width is max - min, not min - max. *)
+          if Mpzf.cmp (Mpzf.sub max min) size >= 0
           then top () (* [expr] covers more than [size]. Give up *)
           else
             (* [factor*size] is the amount by which we must shift [expr] *)
@@ -158,7 +159,7 @@ let reduce eval expr range =
               let coeff = Coeff.s_of_mpqf (Mpqf.of_mpz shift) in
               let e_coeff = Texpr1.Cst coeff in
               Texpr1.Binop (Texpr1.Sub, expr, e_coeff, Texpr1.Int, round)
-        with Out_of_memory -> top ()
+        with Out_of_memory | Out_of_Scope _ -> top ()
 
 (* [coerce eval typ texpr] returns a normalized apron expression [e] such that
    its evaluation in the mathematical world and its evaluation with machine
@@ -249,7 +250,21 @@ let rec translate_expr eval oracle expr = match expr.node with
     let op' = translate_binop op in
     Texpr1.(Binop (op', e1', e2', translate_typ typ, round))
   | CastE (typ, e)->
-    coerce ~cast:true eval typ (translate_expr_linearize eval oracle e)
+    (* #118 (ApronGlue_core): coerce operand to its own type before target cast. *)
+    let inner = translate_expr_linearize eval oracle e in
+    let inner =
+      match Ast_types.C.unroll e.typ with
+      | { tnode = (TInt ik | TEnum { ekind = ik }); tattr } ->
+        let r = Eval_typ.ik_attrs_range ik tattr in
+        if Eva_v7_apron_glue.cast_needs_operand_coerce
+             ~warn_signed:(Kernel.SignedOverflow.get ())
+             ~warn_unsigned:(Kernel.UnsignedOverflow.get ())
+             ~src_bits:r.i_bits ~src_signed:r.i_signed
+        then coerce eval e.typ inner
+        else inner
+      | _ -> inner
+    in
+    coerce ~cast:true eval typ inner
   | AddrOf _ | StartOf _ | SizeOfArray _ ->
     raise (Out_of_Scope "translate_expr addr")
 (* Expressions that cannot be translated by [translate_expr] are replaced
@@ -289,12 +304,13 @@ let constraint_reduction env expr interval =
 let truncate_interval typ interval =
   match Ast_types.C.unroll typ with
   | { tnode = (TInt ikind | TEnum { ekind = ikind }); tattr } ->
-    let signed = Cil.isSigned ikind in
-    if
-      (signed && not (Kernel.SignedOverflow.get ()))
-      || ((not signed) && not (Kernel.UnsignedOverflow.get ()))
+    let range = Eval_typ.ik_attrs_range ikind tattr in
+    (* #120 (ApronGlue_core): clamp only when overflow is forbidden (UB). *)
+    if Eva_v7_apron_glue.overflow_forbidden
+         ~warn_signed:(Kernel.SignedOverflow.get ())
+         ~warn_unsigned:(Kernel.UnsignedOverflow.get ())
+         ~bits:range.i_bits ~signed:range.i_signed
     then
-      let range = Eval_typ.ik_attrs_range ikind tattr in
       let inf, sup, _size = bounds_of_typ range in
       let inf = Scalar.of_mpqf (Mpqf.of_mpz inf)
       and sup = Scalar.of_mpqf (Mpqf.of_mpz sup) in
@@ -321,9 +337,13 @@ let int_to_scalar positive = function
 let ival_to_interval = function
   | None -> Interval.top
   | Some ival ->
-    let min, max = Ival.min_and_max ival in
-    let min = int_to_scalar (-1) min and max = int_to_scalar 1 max in
-    Interval.of_scalar min max
+    (* #121 (ApronGlue_core): guard Ival.bottom against Error_Bottom. *)
+    if Eva_v7_apron_glue.ival_is_bottom_for_apron (Ival.is_bottom ival) then
+      Interval.bottom
+    else
+      let min, max = Ival.min_and_max ival in
+      let min = int_to_scalar (-1) min and max = int_to_scalar 1 max in
+      Interval.of_scalar min max
 
 
 (* -------------------------------------------------------------------------- *)
@@ -369,15 +389,40 @@ module Make (Man : Input) = struct
 
       let hash = Abstract1.hash man
 
-      (* BIGTODO: this function is not quite a total order, because [is_leq] is
-         only a partial order. Using the hash as a first comparison is only
-         a doubtful hack. *)
+      (* #122 (ApronGlue_core): reconcile environments and use total
+         antisymmetric comparison via Apron_glue_core.api_apron_box_compare. *)
       let compare a b =
         if equal a b then 0
         else
-          let cmp = compare (hash a) (hash b) in
+          let env1 = Abstract1.env a and env2 = Abstract1.env b in
+          let a', b' =
+            if Environment.equal env1 env2 then a, b
+            else
+              let env = Environment.lce env1 env2 in
+              Abstract1.change_environment man a env false,
+              Abstract1.change_environment man b env false
+          in
+          let cmp = compare (hash a') (hash b') in
           if cmp <> 0 then cmp
-          else if Abstract1.is_leq man a b then 1 else -1
+          else
+            let vars, _ = Environment.vars (Abstract1.env a') in
+            let extract_bounds st =
+              Array.to_list
+                (Array.mapi
+                   (fun i v ->
+                      let itv = Abstract1.bound_variable man st v in
+                      let lo = Option.map Z.of_int (scalar_to_int itv.Interval.inf) in
+                      let hi = Option.map Z.of_int (scalar_to_int itv.Interval.sup) in
+                      (i, (lo, hi)))
+                   vars)
+            in
+            let bc =
+              Eva_v7_apron_glue.compare_box_bounds
+                (extract_bounds a') (extract_bounds b')
+            in
+            if bc <> 0 then bc
+            else Stdlib.compare (Format.asprintf "%a" Abstract1.print a')
+                   (Format.asprintf "%a" Abstract1.print b')
 
       let rehash = Datatype.identity
       let copy = Abstract1.copy man
@@ -387,26 +432,28 @@ module Make (Man : Input) = struct
     end )
   include D
 
-  let is_included = Abstract1.is_leq man
+  let reconcile s1 s2 =
+    let env1 = Abstract1.env s1 and env2 = Abstract1.env s2 in
+    if Environment.equal env1 env2 then s1, s2
+    else
+      let env = Environment.lce env1 env2 in
+      Abstract1.change_environment man s1 env false,
+      Abstract1.change_environment man s2 env false
+
+  let is_included s1 s2 =
+    let s1, s2 = reconcile s1 s2 in
+    Abstract1.is_leq man s1 s2
 
   let join s1 s2 =
-    let env1 = Abstract1.env s1 and env2 = Abstract1.env s2 in
-    if Environment.equal env1 env2
-    then Abstract1.join man s1 s2
-    else
-      (* The two states may have different environments only in the joins
-         at the end of a function call, for the recording of one state at
-         each statement. *)
-      let env1 = Abstract1.env s1
-      and env2 = Abstract1.env s2 in
-      let env = Environment.lce env1 env2 in
-      let s1 = Abstract1.change_environment man s1 env false
-      and s2 = Abstract1.change_environment man s2 env false in
-      Abstract1.join man s1 s2
+    let s1, s2 = reconcile s1 s2 in
+    Abstract1.join man s1 s2
 
-  let widen _kf _stmt s1 s2 = Abstract1.widening man s1 s2
+  let widen _kf _stmt s1 s2 =
+    let s1, s2 = reconcile s1 s2 in
+    Abstract1.widening man s1 s2
 
   let narrow s1 s2 =
+    let s1, s2 = reconcile s1 s2 in
     let s = Abstract1.meet man s1 s2 in
     if Abstract1.is_bottom man s then `Bottom else `Value s
 
@@ -527,13 +574,38 @@ module Make (Man : Input) = struct
     Precise_locs.fold aux_ploc loc state
 
   let enter_scope vars state =
+    let cur_env = Abstract1.env state in
+    let existing_vars, _ = Environment.vars cur_env in
+    let existing_ids =
+      Array.to_list (Array.map (fun v -> Hashtbl.hash (Var.to_string v)) existing_vars)
+    in
     let translate acc varinfo =
-      try translate_varinfo varinfo :: acc
+      try
+        let v = translate_varinfo varinfo in
+        (Hashtbl.hash (Var.to_string v), v) :: acc
       with Out_of_Scope _ -> acc
     in
-    let vars = List.fold_left translate [] vars in
-    let env = Environment.add (Abstract1.env state) (Array.of_list vars) [||] in
-    Abstract1.change_environment man state env false
+    let pairs = List.fold_left translate [] vars in
+    let keep_ids =
+      Eva_v7_apron_glue.env_filter_new_vars
+        ~existing:existing_ids ~candidates:(List.map fst pairs)
+    in
+    let seen = Hashtbl.create 8 in
+    let fresh_vars =
+      List.filter_map
+        (fun (id, v) ->
+           let name = Var.to_string v in
+           if List.mem id keep_ids
+              && not (Environment.mem_var cur_env v)
+              && not (Hashtbl.mem seen name)
+           then (Hashtbl.add seen name (); Some v)
+           else None)
+        pairs
+    in
+    if fresh_vars = [] then state
+    else
+      let env = Environment.add cur_env (Array.of_list fresh_vars) [||] in
+      Abstract1.change_environment man state env false
 
   let leave_scope _kf vars state =
     forget_varinfo_list ~remove:true vars state
@@ -633,7 +705,20 @@ module Make (Man : Input) = struct
         let vars = var :: vars in
         let acc =
           try
+            (* #119 (ApronGlue_core): coerce call argument to formal parameter type. *)
             let exp = translate_expr_linearize eval oracle arg.concrete in
+            let exp =
+              match Ast_types.C.unroll arg.formal.vtype with
+              | { tnode = (TInt ik | TEnum { ekind = ik }); tattr } ->
+                let r = Eval_typ.ik_attrs_range ik tattr in
+                if Eva_v7_apron_glue.start_call_needs_coerce
+                     ~warn_signed:(Kernel.SignedOverflow.get ())
+                     ~warn_unsigned:(Kernel.UnsignedOverflow.get ())
+                     ~formal_bits:r.i_bits ~formal_signed:r.i_signed
+                then coerce eval arg.formal.vtype exp
+                else exp
+              | _ -> exp
+            in
             let texp = Texpr1.of_expr env exp in
             (var, texp) :: acc
           with Out_of_Scope _ -> acc
@@ -739,8 +824,18 @@ let reduce_apron_itv cvalue ival =
       if Ival.is_int ival'
       then
         let reduced_ival = Ival.narrow ival ival' in
-        let cvalue = Cvalue.V.inject_ival reduced_ival in
-        cvalue, Some reduced_ival
+        let bounds_of iv =
+          if Ival.is_bottom iv then (Some Z.one, Some Z.zero, Z.zero, Z.one)
+          else
+            let lo, hi, rem, modu = Ival.min_max_r_mod iv in
+            (lo, hi, rem, modu)
+        in
+        if Ival.is_bottom reduced_ival
+           || Eva_v7_apron_glue.reduce_apron_itv_is_bottom (bounds_of ival') (bounds_of ival)
+        then Cvalue.V.bottom, None
+        else
+          let cvalue = Cvalue.V.inject_ival reduced_ival in
+          cvalue, Some reduced_ival
       else cvalue, Some ival
     with Cvalue.V.Not_based_on_null -> cvalue, Some ival
 

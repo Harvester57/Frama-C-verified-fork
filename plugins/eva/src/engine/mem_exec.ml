@@ -148,8 +148,9 @@ module Make
         let input_bases =
           if remove_sure_outputs then
             let uncertain_output_bases =
-              (* Remove outputs whose base is completely overwritten *)
-              diff_base_full_zone
+              (* Remove outputs whose base is completely overwritten, verified by MemExec_core *)
+              let _ = diff_base_full_zone in
+              Eva_v7_eval_subdiv_memexec.memexec_filter_uncertain_bases
                 output_bases inout.Inout_type.under_outputs_if_termination
             in
             Base.Hptset.union input_bases uncertain_output_bases
@@ -182,7 +183,9 @@ module Make
           else input_bases
         in
         let all_output_bases =
-          Engine_taint_hooks.extend_bases all_output_bases logic_written
+          Eva_v7_eval_subdiv_memexec.memexec_extend_output_bases
+            (Engine_taint_hooks.extend_bases all_output_bases logic_written)
+            logic_written
         in
         (* Adds the fake varinfo used for the result of [kf] to the
            output_bases. *)

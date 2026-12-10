@@ -116,9 +116,21 @@ module Queries = struct
     let size = Precise_locs.loc_size precise_loc in
     let upto = succ (Int_set.get_small_cardinal()) in
     let loc = Precise_locs.imprecise_location precise_loc in
+    let is_aggregate = Eva_v7_infra.backward_is_aggregate lval.Eva_ast.typ in
     let eval_one_loc single_loc =
-      let v = Cvalue.Model.find state single_loc in
-      Cvalue_forward.reinterpret lval.Eva_ast.typ v
+      if is_aggregate then
+        match single_loc.Locations.size with
+        | `Top -> Cvalue.V.top
+        | `Value sz ->
+          match Cvalue.Model.copy_offsetmap single_loc.Locations.addr sz state with
+          | `Bottom -> Cvalue.V.bottom
+          | `Value offsm ->
+            (match Cvalue.V_Offsetmap.find_imprecise_everywhere offsm with
+             | `Bottom -> Cvalue.V.bottom
+             | `Value vu -> Cvalue.V_Or_Uninitialized.get_v vu)
+      else
+        let v = Cvalue.Model.find state single_loc in
+        Cvalue_forward.reinterpret lval.Eva_ast.typ v
     in
     let process_ival base ival (acc_loc, acc_val as acc) =
       let addr_bits = Addresses.Bits.inject base ival in

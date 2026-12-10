@@ -42,6 +42,14 @@ let written_formals kf =
           | Set ((Var vi, _), _, _) ->
             if Kernel_function.is_formal vi kf then
               referenced_formals := S.add vi !referenced_formals
+          | Asm (_, _, Some ext, _) ->
+            List.iter
+              (fun (_, _, lv) ->
+                 match lv with
+                 | Var vi, _ when Kernel_function.is_formal vi kf ->
+                   referenced_formals := S.add vi !referenced_formals
+                 | _ -> ())
+              ext.asm_outputs
           | _ -> ()
         end;
         Cil.SkipChildren

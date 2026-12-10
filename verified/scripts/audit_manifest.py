@@ -122,21 +122,26 @@ def main() -> int:
     # 3. Verify patched upstream files exist and obey layer isolation rules:
     #    - kernel has zero overlap with any other layer
     #    - engine has zero overlap with any other layer except the explicit
-    #      additive eva_ext composition on plugins/eva/src/dune and
-    #      plugins/eva/src/partitioning/trace_partitioning.ml
-    #    - v4_*, v5_*, v6_*, and eva_ext_* sub-patches are strictly pairwise
-    #      disjoint within each layer
-    #    - only intentional clean layering across non_eva / v4 / v5 / hptmap_kernel / v6 / eva_ext
+    #      additive eva_ext and eva_v7 compositions on plugins/eva/src/
+    #    - v4_*, v5_*, v6_*, eva_ext_*, and eva_v7_* sub-patches are strictly
+    #      pairwise disjoint within each layer
+    #    - only intentional clean layering across non_eva / v4 / v5 / hptmap_kernel / v6 / eva_ext / eva_v7
     patched = manifest.get("patched_upstream_files", {})
     all_patched: set[str] = set()
     v4_seen: dict[str, str] = {}
     v5_seen: dict[str, str] = {}
     v6_seen: dict[str, str] = {}
     eva_ext_seen: dict[str, str] = {}
+    eva_v7_seen: dict[str, str] = {}
     strict_seen: dict[str, str] = {}
     engine_eva_ext_allowed = {
         "plugins/eva/src/dune",
         "plugins/eva/src/partitioning/trace_partitioning.ml",
+    }
+    engine_eva_v7_allowed = {
+        "plugins/eva/src/dune",
+        "plugins/eva/src/domains/taint_domain.ml",
+        "plugins/eva/src/engine/mem_exec.ml",
     }
     for layer, plist in patched.items():
         for rel in plist:
@@ -173,6 +178,12 @@ def main() -> int:
                         f"Overlapping eva_ext sub-patch file across {eva_ext_seen[rel]} and {layer}: {rel}"
                     )
                 eva_ext_seen[rel] = layer
+            elif layer.startswith("eva_v7_"):
+                if rel in eva_v7_seen:
+                    errors.append(
+                        f"Overlapping eva_v7 sub-patch file across {eva_v7_seen[rel]} and {layer}: {rel}"
+                    )
+                eva_v7_seen[rel] = layer
     for layer, plist in patched.items():
         if layer not in ("kernel", "engine"):
             for rel in plist:
@@ -181,6 +192,12 @@ def main() -> int:
                         strict_seen[rel] == "engine"
                         and layer.startswith("eva_ext_")
                         and rel in engine_eva_ext_allowed
+                    ):
+                        continue
+                    if (
+                        strict_seen[rel] == "engine"
+                        and layer.startswith("eva_v7_")
+                        and rel in engine_eva_v7_allowed
                     ):
                         continue
                     errors.append(
@@ -199,6 +216,8 @@ def main() -> int:
         FORK_ROOT / "src" / "lib" / "utils" / "verified_hptmap_kernel",
         FORK_ROOT / "src" / "verified_v6_cores",
         FORK_ROOT / "src" / "verified_eva_ext_cores",
+        FORK_ROOT / "src" / "verified_eva_v7_cores",
+        FORK_ROOT / "verified" / "fc_certc",
         FORK_ROOT / "plugins" / "verified_eva_domains",
         FORK_ROOT / ".github" / "workflows",
     ]

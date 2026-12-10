@@ -284,7 +284,12 @@ and const_fold_cast (t : typ) (e : exp) : exp  =
         | Overflow | Underflow | Integer _ -> default ()
       end
     (* int -> float *)
-    | `Int i, `Float fkind -> Build.float ~fkind (Z.to_float i)
+    | `Int i, `Float fkind ->
+      let f = match fkind with
+        | FFloat | FFloat32 -> Eva_v7_infra.int_to_f32_single i
+        | FDouble | FFloat64 | FLongDouble -> Z.to_float i
+      in
+      Build.float ~fkind f
     | _, _ -> default ()
 
 and const_fold_unop (op : unop) (e : exp) (t : typ) : exp =
@@ -315,9 +320,16 @@ and const_fold_binop (op : binop) (e1 : exp) (e2 : exp) (t : typ) : exp =
   (* Integer operations on constants *)
   | `Int ikind, `Int i1, `Int i2 ->
     begin
-      match apply_binop_to_integers op i1 i2 ikind with
-      | Some res -> Build.integer ~ikind res
-      | None -> default ()
+      match op with
+      | LAnd | LOr ->
+        (match Eva_v7_infra.const_fold_land_lor_choice op (Some i1) (Some i2) with
+         | `Zero -> Build.zero
+         | `One -> Build.one
+         | `Keep -> default ())
+      | _ ->
+        match apply_binop_to_integers op i1 i2 ikind with
+        | Some res -> Build.integer ~ikind res
+        | None -> default ()
     end
   (* Special cases for some integer operations *)
   | `Int _, i1, i2 ->
@@ -340,10 +352,11 @@ and const_fold_binop (op : binop) (e1 : exp) (e2 : exp) (t : typ) : exp =
       | Shiftlt | Shiftrt when is_zero i1 || is_zero i2 -> e1
       | LAnd when is_zero i1 || is_zero i2 -> Build.zero
       | LOr when is_non_zero i1 || is_non_zero i2 -> Build.one
-      | LAnd when is_non_zero i1 -> e2
-      | LAnd when is_non_zero i2 -> e1
-      | LOr when is_zero i1 -> e2
-      | LOr when is_zero i2 -> e1
+      | (LAnd | LOr) ->
+        (match Eva_v7_infra.const_fold_land_lor_choice op (to_integer e1) (to_integer e2) with
+         | `Zero -> Build.zero
+         | `One -> Build.one
+         | `Keep -> default ())
       | _ -> default ()
     end
   (* Floating-point operation *)

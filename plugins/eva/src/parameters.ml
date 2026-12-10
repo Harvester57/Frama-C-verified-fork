@@ -208,7 +208,7 @@ module EqualityCallFunction =
     (struct
       let option_name = "-eva-equality-through-calls-function"
       let help = "Propagate equalities through calls to specific functions. \
-                  Overrides -eva-equality-call."
+                  Overrides " ^ Eva_v7_glue_engine.equality_call_help_option "-eva-equality-through-calls-function" ^ "."
       let default = Kernel_function.Map.empty
       let arg_name = "f:none|formals|all"
     end)
@@ -1364,23 +1364,33 @@ module Precision =
 let () = Precision.set_range ~min:(-1) ~max:11
 let () = add_precision_dep Precision.parameter
 
-(* Sets a parameter [P] to [t], unless it has already been set by any other
-   means. *)
+(* Sets a parameter [P] to [t], unless it has already been set explicitly
+   by the user (#216, routed through EvaGlue_core vuser_set/vprec_set). *)
 let set (type t) (module P: Parameter_sig.S with type t = t) =
-  (* Last value set by this function. *)
-  let previous = ref None in
-  let set_value value = P.set value; previous := Some value in
-  let equal_current t = P.equal (P.get ()) t in
-  (* We avoid overwriting a parameter already set, except if the current value
-     is equal to !previous, the last value set by this function — in which case
-     the parameter has probably been set by this function and not by the user. *)
-  let is_unchanged () =
-    Option.fold !previous ~none:false ~some:equal_current
+  let owned_by_precision = ref false in
+  let clear_is_set_flag () =
+    try
+      let st = State.get (P.name ^ " is set") in
+      Project.clear ~selection:(State_selection.singleton st) ()
+    with State.Unknown | Project.NoProject -> ()
   in
+  let equal_current t = P.equal (P.get ()) t in
   fun ~default t ->
-    let already_set = P.is_set () && not (is_unchanged ()) in
-    if not already_set then
-      if default then P.clear () else set_value t;
+    let user_set = P.is_set () in
+    let owned = !owned_by_precision && not user_set in
+    let should_apply, next_owned =
+      Eva_v7_glue_engine.precision_option_step
+        ~user_set ~owned ~reset_default:default
+    in
+    let already_set = not should_apply in
+    if should_apply then begin
+      (if default then P.clear ()
+       else begin
+         P.set t;
+         clear_is_set_flag ()
+       end);
+      owned_by_precision := next_owned
+    end;
     let str = Typed_parameter.get_value P.parameter in
     let str = match P.parameter.Typed_parameter.accessor with
       | Typed_parameter.String _ -> "\'" ^ str ^ "\'"

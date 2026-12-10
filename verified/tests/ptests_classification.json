@@ -205,15 +205,15 @@
   },
   "plugins/eva/tests/builtins/linked_list.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h malloc postcondition diagnostics (KernelStdlibAux_core #399)."
+    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h malloc postcondition diagnostics (KernelStdlibAux_core #399, inherited from v6_patch)."
   },
   "plugins/eva/tests/builtins/linked_list.1": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h malloc postcondition diagnostics (KernelStdlibAux_core #399)."
+    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h malloc postcondition diagnostics (KernelStdlibAux_core #399, inherited from v6_patch)."
   },
   "plugins/eva/tests/builtins/linked_list.2": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h malloc postcondition diagnostics (KernelStdlibAux_core #399)."
+    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h malloc postcondition diagnostics (KernelStdlibAux_core #399, inherited from v6_patch)."
   },
   "plugins/eva/tests/builtins/malloc-size-zero.0": {
     "category": "soundness_fix",
@@ -269,15 +269,15 @@
   },
   "plugins/eva/tests/float/alarms.0": {
     "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #402 fix (cil_printer.ml api_print_lterm): emits explicit (real) coercion cast on integer-to-real TCast in ACSL alarms."
+    "reason": "KernelStdlibAux_core #402 fix (v6_patch cil_printer.ml api_print_lterm): emits explicit (real) coercion cast on integer-to-real TCast in ACSL alarms."
   },
   "plugins/eva/tests/float/alarms.1": {
     "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #402 fix (cil_printer.ml api_print_lterm): emits explicit (real) coercion cast on integer-to-real TCast in ACSL alarms."
+    "reason": "KernelStdlibAux_core #402 fix (v6_patch cil_printer.ml api_print_lterm): emits explicit (real) coercion cast on integer-to-real TCast in ACSL alarms."
   },
   "plugins/eva/tests/float/alarms.2": {
     "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #402 fix (cil_printer.ml api_print_lterm): emits explicit (real) coercion cast on integer-to-real TCast in ACSL alarms."
+    "reason": "KernelStdlibAux_core #402 fix (v6_patch cil_printer.ml api_print_lterm): emits explicit (real) coercion cast on integer-to-real TCast in ACSL alarms."
   },
   "plugins/eva/tests/float/const.0": {
     "category": "soundness_fix",
@@ -293,19 +293,23 @@
   },
   "plugins/eva/tests/float/math_builtins.0": {
     "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #380/#381 fixes (math.h): sqrt/sqrtf use \\round_double/\\round_float instead of exact real equality, and atan2/expf assign errno."
+    "reason": "KernelStdlibAux_core #380/#381 fixes (v6_patch math.h): sqrt/sqrtf use \\round_double/\\round_float instead of exact real equality, and atan2/expf assign errno."
   },
   "plugins/eva/tests/float/parse.0": {
     "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #402 fix (cil_printer.ml api_print_lterm): emits explicit (real) coercion cast on integer-to-real TCast in ACSL alarms."
+    "reason": "KernelStdlibAux_core #402 fix (v6_patch cil_printer.ml api_print_lterm): emits explicit (real) coercion cast on integer-to-real TCast in ACSL alarms."
+  },
+  "plugins/eva/tests/float/special_floats.0": {
+    "category": "soundness_fix",
+    "reason": "EvaInfra_core #140 fix (eva_ast_builder.ml normalize_condition): preserves IEEE-754 NaN semantics on negated floating-point comparisons instead of inverting order relations."
   },
   "plugins/eva/tests/float/sqrt.0": {
     "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #380 fix (math.h): sqrt postcondition uses \\round_double(\\NearestEven, \\sqrt(x)) instead of exact real equality."
+    "reason": "KernelStdlibAux_core #380 fix (v6_patch math.h): sqrt postcondition uses \\round_double(\\NearestEven, \\sqrt(x)) instead of exact real equality."
   },
   "plugins/eva/tests/float/sqrt.1": {
     "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #380 fix (math.h): sqrt postcondition uses \\round_double(\\NearestEven, \\sqrt(x)) instead of exact real equality."
+    "reason": "KernelStdlibAux_core #380 fix (v6_patch math.h): sqrt postcondition uses \\round_double(\\NearestEven, \\sqrt(x)) instead of exact real equality."
   },
   "plugins/eva/tests/mthread/ccfg.0": {
     "category": "soundness_fix",
@@ -419,9 +423,17 @@
     "category": "soundness_fix",
     "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
   },
+  "plugins/eva/tests/value/loopfun.0": {
+    "category": "soundness_fix",
+    "reason": "EvaInfra_core #149 fix (results.ml Response.consolidated): preserves Top under -eva-no-results so Inout soundly reports ANYTHING(origin:Unknown) instead of unsound empty zones."
+  },
   "plugins/eva/tests/value/multi_taint.0": {
     "category": "soundness_fix",
     "reason": "KernelStdlibAux_core #412 (variadic scanf): \\initialized(&taint_var) is now guarded by \\result > 0, soundly flagging unchecked scanf read."
+  },
+  "plugins/eva/tests/value/no_results.0": {
+    "category": "soundness_fix",
+    "reason": "EvaInfra_core #149 fix (results.ml Response.consolidated): preserves Top under -eva-no-results so Inout soundly reports ANYTHING(origin:Unknown)."
   },
   "plugins/eva/tests/value/offsetmap.0": {
     "category": "soundness_fix",
@@ -462,6 +474,10 @@
   "plugins/eva/tests/value/recursion.2": {
     "category": "soundness_fix",
     "reason": "FromPdgSlicing_core #313 fix (from/from_compute.ml + functionwise.ml api_from_recursive): bounded Kleene fixpoint over recursive call cycles instead of premature cache shortcut."
+  },
+  "plugins/eva/tests/value/shift_neg.1": {
+    "category": "precision",
+    "reason": "EvaGlue_core #217 fix (alarmset.ml): corrects right-shift negative LHS alarm diagnostic text from left shift to right shift."
   },
   "plugins/eva/tests/value/small_conditionals.0": {
     "category": "soundness_fix",
@@ -558,6 +574,10 @@
   "plugins/pdg/tests/pdg/multiple_calls.1": {
     "category": "soundness_fix",
     "reason": "FromPdgSlicing_core #318 fix (pdg/build.ml api_pdg_call_ctrl_edges): attaches missing DData/DAddr func_dpds/VarDecl edges onto indirect-call CallCtrl nodes."
+  },
+  "plugins/pdg/tests/pdg/top_pdg_input.0": {
+    "category": "soundness_fix",
+    "reason": "EvaInfra_core #149 (results.ml Response.consolidated): preserves Top under -eva-no-results so Inout/PDG soundly reports ANYTHING(origin:Unknown) instead of unsound partial zones."
   },
   "plugins/report/tests/report/hyp.0": {
     "category": "soundness_fix",
@@ -806,6 +826,10 @@
   "tests/misc/booleans.0": {
     "category": "soundness_fix",
     "reason": "KernelStdlibAux_core #404 (cil_printer.ml): TCast coercion precedence now prints (integer)(x != 0) instead of ((integer)x != 0)."
+  },
+  "tests/misc/help-messages.8": {
+    "category": "precision",
+    "reason": "EvaGlue_core #218 (parameters.ml EqualityCallFunction.help): fixes stale -eva-equality-call option name to canonical -eva-equality-through-calls in Eva help output."
   },
   "tests/pretty_printing/annotations.0": {
     "category": "soundness_fix",

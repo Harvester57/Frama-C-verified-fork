@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "dropin_version": "v6",
+  "dropin_version": "v7",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "f90933315b0a82db3a9b6db9deb6e07450dbc3f3a0b75a979fd924eaa81a4cee",
+  "source_commit": "0dab852b80a3cb2e7aeb96cee240683f61fbdae8306a74696f5ee4c03a5a2dee",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "9cc2d1137356293066ac4a708266b283c1e7453f",
-  "core_count": 38,
+  "core_count": 46,
   "builtin_eva_domains": [
     "verified-sign",
     "verified-equality",
@@ -346,9 +346,58 @@
       "plugins/eva/src/mthread/mt_shared_vars.ml",
       "plugins/eva/src/utils/eva_ext_mthread.ml",
       "plugins/eva/src/utils/eva_ext_mthread.mli"
+    ],
+    "eva_v7_eva_v7_dune": [
+      "plugins/eva/src/dune"
+    ],
+    "eva_v7_eva_infra": [
+      "plugins/eva/src/ast/eva_ast_builder.ml",
+      "plugins/eva/src/ast/eva_ast_utils.ml",
+      "plugins/eva/src/domains/cvalue/builtins.ml",
+      "plugins/eva/src/domains/cvalue/builtins_misc.ml",
+      "plugins/eva/src/domains/cvalue/cvalue_queries.ml",
+      "plugins/eva/src/engine/compute_functions.ml",
+      "plugins/eva/src/legacy/eval_annots.ml",
+      "plugins/eva/src/utils/eva_annotations.ml",
+      "plugins/eva/src/utils/eva_results.ml",
+      "plugins/eva/src/utils/eva_v7_infra.ml",
+      "plugins/eva/src/utils/eva_v7_infra.mli",
+      "plugins/eva/src/utils/eval_typ.ml",
+      "plugins/eva/src/utils/red_statuses.ml",
+      "plugins/eva/src/utils/results.ml",
+      "plugins/eva/src/utils/widen.ml"
+    ],
+    "eva_v7_eva_glue_engine": [
+      "plugins/eva/src/alarmset.ml",
+      "plugins/eva/src/domains/equality/equality_domain.ml",
+      "plugins/eva/src/parameters.ml",
+      "plugins/eva/src/utils/eva_v7_glue_engine.ml",
+      "plugins/eva/src/utils/eva_v7_glue_engine.mli"
+    ],
+    "eva_v7_eval_subdiv_memexec": [
+      "plugins/eva/src/domains/octagons.ml",
+      "plugins/eva/src/engine/evaluation.ml",
+      "plugins/eva/src/engine/mem_exec.ml",
+      "plugins/eva/src/engine/subdivided_evaluation.ml",
+      "plugins/eva/src/engine/transfer_stmt.ml",
+      "plugins/eva/src/utils/backward_formals.ml",
+      "plugins/eva/src/utils/eva_v7_eval_subdiv_memexec.ml",
+      "plugins/eva/src/utils/eva_v7_eval_subdiv_memexec.mli"
+    ],
+    "eva_v7_domain_product": [
+      "plugins/eva/src/domains/domain_mode.ml",
+      "plugins/eva/src/domains/taint_domain.ml",
+      "plugins/eva/src/engine/abstractions.ml",
+      "plugins/eva/src/utils/eva_v7_domain_product.ml",
+      "plugins/eva/src/utils/eva_v7_domain_product.mli"
+    ],
+    "eva_v7_apron_glue": [
+      "plugins/eva/src/domains/apron/apron_domain.ml",
+      "plugins/eva/src/domains/apron/eva_v7_apron_glue.ml",
+      "plugins/eva/src/domains/apron/eva_v7_apron_glue.mli"
     ]
   },
-  "patched_upstream_file_count": 268,
+  "patched_upstream_file_count": 301,
   "cores": [
     {
       "core": "Ival_core",
@@ -689,6 +738,94 @@
       "files": [
         "src/verified_eva_ext_cores/mthread_core_rocq.ml",
         "src/verified_eva_ext_cores/mthread_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "EvaInfra_core",
+      "stage": "eva-infra-verified",
+      "module": "eva_infra_core_rocq",
+      "layer": "eva_v7",
+      "library": "frama-c.verified_eva_v7_cores",
+      "files": [
+        "src/verified_eva_v7_cores/eva_infra_core_rocq.ml",
+        "src/verified_eva_v7_cores/eva_infra_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "ApronGlue_core",
+      "stage": "apron-glue-verified",
+      "module": "apron_glue_core_rocq",
+      "layer": "eva_v7",
+      "library": "frama-c.verified_eva_v7_cores",
+      "files": [
+        "src/verified_eva_v7_cores/apron_glue_core_rocq.ml",
+        "src/verified_eva_v7_cores/apron_glue_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "EvaGlue_core",
+      "stage": "eva-glue-verified",
+      "module": "eva_glue_core_rocq",
+      "layer": "eva_v7",
+      "library": "frama-c.verified_eva_v7_cores",
+      "files": [
+        "src/verified_eva_v7_cores/eva_glue_core_rocq.ml",
+        "src/verified_eva_v7_cores/eva_glue_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "MemExec_core",
+      "stage": "memexec-verified",
+      "module": "memexec_core_rocq",
+      "layer": "eva_v7",
+      "library": "frama-c.verified_eva_v7_cores",
+      "files": [
+        "src/verified_eva_v7_cores/memexec_core_rocq.ml",
+        "src/verified_eva_v7_cores/memexec_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "EvalTransfer_core",
+      "stage": "eval-transfer-verified",
+      "module": "eval_transfer_core_rocq",
+      "layer": "eva_v7",
+      "library": "frama-c.verified_eva_v7_cores",
+      "files": [
+        "src/verified_eva_v7_cores/eval_transfer_core_rocq.ml",
+        "src/verified_eva_v7_cores/eval_transfer_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "DomainProduct_core",
+      "stage": "domain-product-verified",
+      "module": "domain_product_core_rocq",
+      "layer": "eva_v7",
+      "library": "frama-c.verified_eva_v7_cores",
+      "files": [
+        "src/verified_eva_v7_cores/domain_product_core_rocq.ml",
+        "src/verified_eva_v7_cores/domain_product_core_rocq.mli"
+      ]
+    },
+    {
+      "core": "SubdividedEval_core",
+      "stage": "subdivided-eval-verified",
+      "module": "subdivided_eval_rocq",
+      "layer": "eva_v7",
+      "library": "frama-c.verified_eva_v7_cores",
+      "files": [
+        "src/verified_eva_v7_cores/subdivided_eval_rocq.ml",
+        "src/verified_eva_v7_cores/subdivided_eval_rocq.mli"
+      ]
+    },
+    {
+      "core": "Engine_core",
+      "stage": "engine-verified",
+      "module": "engine_core_rocq",
+      "layer": "eva_v7",
+      "library": "frama-c.verified_eva_v7_cores",
+      "files": [
+        "src/verified_eva_v7_cores/engine_core_rocq.ml",
+        "src/verified_eva_v7_cores/engine_core_rocq.mli"
       ]
     },
     {
@@ -1312,6 +1449,164 @@
       "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
     },
     {
+      "path": "src/verified_eva_v7_cores/apron_glue_core_rocq.ml",
+      "source": "apron-glue-verified/rocq/extracted/apron_glue_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "apron-glue-verified",
+      "core": "ApronGlue_core",
+      "sha256": "1998c486b024546d0c86b157fff181b4354fd3053c6886fbf2fd48cf40adb116"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/apron_glue_core_rocq.mli",
+      "source": "apron-glue-verified/rocq/extracted/apron_glue_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "apron-glue-verified",
+      "core": "ApronGlue_core",
+      "sha256": "2a44a23943c8b1e7f3343c5567a404a6a174e0ad744663a7e4d87a12ffff7628"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/domain_product_core_rocq.ml",
+      "source": "domain-product-verified/rocq/extracted/domain_product_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "domain-product-verified",
+      "core": "DomainProduct_core",
+      "sha256": "869e76e5aaf29c1052255e2c72c2dfd79b82365f460244931141769778f53a2f"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/domain_product_core_rocq.mli",
+      "source": "domain-product-verified/rocq/extracted/domain_product_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "domain-product-verified",
+      "core": "DomainProduct_core",
+      "sha256": "c892a0d39387902ad6c8b895ef6171e75a61976ce34837ed54313e0123362563"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/engine_core_rocq.ml",
+      "source": "engine-verified/rocq/extracted/engine_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "engine-verified",
+      "core": "Engine_core",
+      "sha256": "5daf93cf507d81a7af578a286b50476b14938ee411aac387bde9847af83d366f"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/engine_core_rocq.mli",
+      "source": "engine-verified/rocq/extracted/engine_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "engine-verified",
+      "core": "Engine_core",
+      "sha256": "c5131f13a82e0bc608e9317b52022142a438c185de2b2a5791a18294ed7eae57"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/eva_glue_core_rocq.ml",
+      "source": "eva-glue-verified/rocq/extracted/eva_glue_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "eva-glue-verified",
+      "core": "EvaGlue_core",
+      "sha256": "5bab16cbdfad461b3db6bf7fa74c8a7797f44d01e6dd0a6e9f40c917b01ee0eb"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/eva_glue_core_rocq.mli",
+      "source": "eva-glue-verified/rocq/extracted/eva_glue_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "eva-glue-verified",
+      "core": "EvaGlue_core",
+      "sha256": "08d382c59549cead6afd0405aef7b90a3b47efca72e46e1713a0fc059b41bbb2"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/eva_infra_core_rocq.ml",
+      "source": "eva-infra-verified/rocq/extracted/eva_infra_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "eva-infra-verified",
+      "core": "EvaInfra_core",
+      "sha256": "8d5185cab9fa5abdd76e7db1f6a60461a9f2656a9d09b96dee5c20659e50aede"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/eva_infra_core_rocq.mli",
+      "source": "eva-infra-verified/rocq/extracted/eva_infra_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "eva-infra-verified",
+      "core": "EvaInfra_core",
+      "sha256": "ae87d24ebc9486e2ab72122179969562e0bc74aee112fecd6af7541eb49e3a8b"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/eval_transfer_core_rocq.ml",
+      "source": "eval-transfer-verified/rocq/extracted/eval_transfer_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "eval-transfer-verified",
+      "core": "EvalTransfer_core",
+      "sha256": "31f81850d0f2e3b819d59b1382bfc89e9c9cf7a0f77614f0567c55467b509b2e"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/eval_transfer_core_rocq.mli",
+      "source": "eval-transfer-verified/rocq/extracted/eval_transfer_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "eval-transfer-verified",
+      "core": "EvalTransfer_core",
+      "sha256": "e65e62fa74f1c6b0d9b9a15885054128305df06bfc3280fe4f6e25af2bc68da7"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/float_shim.ml",
+      "source": "fval-verified/rocq/float_shim.ml",
+      "kind": "audited_shim",
+      "layer": "eva_v7",
+      "sha256": "caee97fa1ed22cb2f037526c9631eea6ab8f7f01ad39753520649c5a1370a4bf"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/memexec_core_rocq.ml",
+      "source": "memexec-verified/rocq/extracted/memexec_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "memexec-verified",
+      "core": "MemExec_core",
+      "sha256": "0e100b28aa443ac2071f86b92bb52ec9f32d9e0c56c13571ea9e40fe8680ea17"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/memexec_core_rocq.mli",
+      "source": "memexec-verified/rocq/extracted/memexec_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "memexec-verified",
+      "core": "MemExec_core",
+      "sha256": "115c4767f0f7a51776e771ce7e62fa2f717943f327f21ea84c976d9bd783d3ab"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/subdivided_eval_rocq.ml",
+      "source": "subdivided-eval-verified/rocq/extracted/subdivided_eval_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "subdivided-eval-verified",
+      "core": "SubdividedEval_core",
+      "sha256": "f55099735a92dd0a5d777ba18ccee92407d4a1b2b0322fde674890b83624070b"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/subdivided_eval_rocq.mli",
+      "source": "subdivided-eval-verified/rocq/extracted/subdivided_eval_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_v7",
+      "stage": "subdivided-eval-verified",
+      "core": "SubdividedEval_core",
+      "sha256": "93fc7576b1cad96564d8f75e01f1210c21767e1cba191dff884b50a293e7a623"
+    },
+    {
+      "path": "src/verified_eva_v7_cores/zarith_shim.ml",
+      "source": "fval-verified/rocq/zarith_shim.ml",
+      "kind": "audited_shim",
+      "layer": "eva_v7",
+      "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
+    },
+    {
       "path": "src/verified_non_eva_cores/acsl_typing_core_rocq.ml",
       "source": "acsl-typing-verified/rocq/extracted/acsl_typing_core_rocq.ml",
       "kind": "extracted_core",
@@ -1607,6 +1902,80 @@
       "source": "fval-verified/rocq/zarith_shim.ml",
       "kind": "audited_shim",
       "layer": "v6",
+      "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
+    },
+    {
+      "path": "verified/fc_certc/build_tools.sh",
+      "source": "cil-clight-bridge/fc_certc/build_tools.sh",
+      "kind": "fc_certc_tool",
+      "layer": "fc_certc",
+      "sha256": "37d4099a66c8745b7f147c72e5657a42353079d7cfac265ef160a9313574c5ab"
+    },
+    {
+      "path": "verified/fc_certc/cil_clight_bridge_core_rocq.ml",
+      "source": "cil-clight-bridge/rocq/extracted/cil_clight_bridge_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "fc_certc",
+      "sha256": "f6c7840f166f45129cdb282b5a514ee9914eb486b1eb20b943575c8a49b4f618",
+      "stage": "cil-clight-bridge",
+      "core": "CilClightBridge_core"
+    },
+    {
+      "path": "verified/fc_certc/cil_clight_bridge_core_rocq.mli",
+      "source": "cil-clight-bridge/rocq/extracted/cil_clight_bridge_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "fc_certc",
+      "sha256": "e54dc541815c65f0e213d37e4d80c81cb9abb761561b91b94338d1ac59d212dd",
+      "stage": "cil-clight-bridge",
+      "core": "CilClightBridge_core"
+    },
+    {
+      "path": "verified/fc_certc/cil_clight_validator.ml",
+      "source": "cil-clight-bridge/fc_certc/cil_clight_validator.ml",
+      "kind": "fc_certc_tool",
+      "layer": "fc_certc",
+      "sha256": "79c1b36b8998ed6d3a6c85560f9a17eb25735b0341e745416ee79c335581fbda"
+    },
+    {
+      "path": "verified/fc_certc/export_cil_sexp.ml",
+      "source": "cil-clight-bridge/fc_certc/export_cil_sexp.ml",
+      "kind": "fc_certc_tool",
+      "layer": "fc_certc",
+      "sha256": "a8d82ac1c3ce5220c69d4c29eadfe2040dd9da3960f61c0b56431be5704fd87c"
+    },
+    {
+      "path": "verified/fc_certc/fc-certc",
+      "source": "cil-clight-bridge/fc_certc/fc-certc",
+      "kind": "fc_certc_tool",
+      "layer": "fc_certc",
+      "sha256": "af3de29ffe580b58545506c369a93e860bd92a4f6ad8ee5d017e7eb55ef53739"
+    },
+    {
+      "path": "verified/fc_certc/fc_certc.py",
+      "source": "cil-clight-bridge/fc_certc/fc_certc.py",
+      "kind": "fc_certc_tool",
+      "layer": "fc_certc",
+      "sha256": "b3743bbdf8943b737b6a00b5a9f95880d39ef238dd3e8f3c23aeb7f969527ed3"
+    },
+    {
+      "path": "verified/fc_certc/parse_clight.ml",
+      "source": "cil-clight-bridge/fc_certc/parse_clight.ml",
+      "kind": "fc_certc_tool",
+      "layer": "fc_certc",
+      "sha256": "8cf1ab2125a309510fbd403bbab7841ac7c5ba52415ba27844ac571c97e00e71"
+    },
+    {
+      "path": "verified/fc_certc/rocq_report.json",
+      "source": "cil-clight-bridge/rocq/rocq_report.json",
+      "kind": "fc_certc_tool",
+      "layer": "fc_certc",
+      "sha256": "3a2f39fa37fe382630552ec0f96d17e432b0dfa7c621ff7d4fa55dc542426483"
+    },
+    {
+      "path": "verified/fc_certc/zarith_shim.ml",
+      "source": "cil-clight-bridge/rocq/zarith_shim.ml",
+      "kind": "audited_shim",
+      "layer": "fc_certc",
       "sha256": "63301c0e6b33dad6d5ba0b0c0f601241c148974d67da82d17500d6c9a1d18724"
     }
   ]

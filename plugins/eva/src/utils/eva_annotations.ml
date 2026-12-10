@@ -228,13 +228,22 @@ struct
     | _ -> raise Parse_error
 
   let export = function
-    | Term term -> Ext_terms [term]
+    | Term term ->
+      if Eva_v7_infra.export_split_is_cases false
+      then Ext_terms []
+      else Ext_terms [term]
     | Predicate pred -> Ext_preds [pred]
-    | ConditionalCases -> Ext_terms [ Logic_const.tstring "\\cases" ]
+    | ConditionalCases ->
+      if Eva_v7_infra.export_split_is_cases true
+      then Ext_terms []
+      else Ext_terms [ Logic_const.tstring "\\cases" ]
 
   let import = function
-    | Ext_terms [{term_node=TConst (LStr "\\cases")}] -> ConditionalCases
-    | Ext_terms [term] -> Term term
+    | Ext_terms [] when Eva_v7_infra.import_split_is_cases true -> ConditionalCases
+    | Ext_terms [term] ->
+      if Eva_v7_infra.import_split_is_cases false
+      then ConditionalCases
+      else Term term
     | Ext_preds [pred] -> Predicate pred
     | _ -> assert false
 

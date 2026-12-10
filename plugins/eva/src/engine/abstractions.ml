@@ -796,6 +796,28 @@ module Config = struct
       | None -> if enabled then add (registered, None) config else config
       | Some modes -> add (registered, Some (enable modes)) config
     in
+    let cfg_entries =
+      List.mapi
+        (fun i (registered : Domain.registered) ->
+           let name = registered.info.name in
+           let enabled = Parameters.Domains.mem name || registered.auto_enable () in
+           let has_modes = Option.is_some (find name) in
+           let absent_top = not (String.equal name "cvalue") in
+           (name, i, enabled, has_modes, absent_top))
+        !Domain.domains_list
+    in
+    let main_id =
+      if Ast.is_computed () && List.exists (fun (_, _, _, hm, _) -> hm) cfg_entries then
+        try Kernel_function.get_id (main ())
+        with Globals.No_such_entry_point _ -> 0
+      else 0
+    in
+    (match Eva_v7_domain_product.validate_domain_function_config ~main_id cfg_entries with
+     | None -> ()
+     | Some bad_name ->
+       Self.abort
+         "Domain '%s' cannot be restricted per function via -eva-domains-function."
+         bad_name);
     List.fold_left add empty !Domain.domains_list
 end
 

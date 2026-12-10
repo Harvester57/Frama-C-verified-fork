@@ -733,7 +733,9 @@ module Make
     let fbound = Z.to_float ibound in
     let fbound = Floating_point.round_if_single_precision fkind fbound in
     let float_bound =
-      if is_beyond (Z.of_float fbound) ibound
+      if not (Float.is_finite fbound) then
+        Eva_v7_eval_subdiv_memexec.non_finite_float_bound fkind bound_kind bound fbound
+      else if is_beyond (Z.of_float fbound) ibound
       then prev_float (Fval.kind fkind) fbound
       else fbound
     in

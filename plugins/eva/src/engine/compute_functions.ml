@@ -154,9 +154,25 @@ module Make (Engine: Engine_sig.S) = struct
     | `Value final_state ->
       let cvalue_call = get_cvalue_call call in
       let post = Engine.Dom.get_cvalue_or_top final_state in
+      let post_clob =
+        match Engine.Dom.get Cvalue_domain.State.key with
+        | Some get -> (snd (get final_state)).Locals_scoping.clob
+        | None -> Base.SetLattice.bottom
+      in
       let pre = Engine.Dom.get_cvalue_or_top state in
       let cvalue_states, cacheable =
         Builtins.apply_builtin builtin cvalue_call ~pre ~post
+      in
+      let cvalue_states =
+        List.map
+          (fun (m, clob) ->
+             let merged = Locals_scoping.bottom () in
+             let combined =
+               Eva_v7_infra.preserve_clobbered_bases post_clob clob.Locals_scoping.clob
+             in
+             Locals_scoping.remember_bases_with_locals merged combined;
+             m, merged)
+          cvalue_states
       in
       let insert rank cvalue_state =
         let kinstr = Callstack.top_callsite call.callstack in

@@ -193,7 +193,9 @@ let mark_green_and_red () =
         let emit status =
           let status, text_status = match status with
             | `True -> Property_status.True, "valid"
-            | `False -> Property_status.False_if_reachable, "invalid"
+            | `False ->
+              Red_statuses.add_red_property (Property.get_kinstr ip) ip;
+              Property_status.False_if_reachable, "invalid"
           in
           Property_status.emit ~distinct Eva_utils.emitter ~hyps:[] ip status;
           let text_ca = code_annotation_text ca in

@@ -239,10 +239,15 @@ struct
       let v = Equality.Equality.fold aux_eq equality (`Value Value.top) in
       (* Remove the 'origin' information of garbled mixes. *)
       let v = v >>-: fun v -> imprecise_origin v, None in
-      (* All expressions used by the equality domain have already been evaluated
-         before during the analysis; alarms about those expressions have already
-         been emitted. *)
-      v, Alarmset.none
+      (* #198 (EvaGlue_core): return Alarmset.all so the domain product's
+         Alarmset.inter preserves cvalue's !\dangling and \initialized alarms
+         for pointers invalidated by free() or scope exit without a write. *)
+      let alarms =
+        if Eva_v7_glue_engine.eq_coop_returns_all (HCE.id atom_src)
+        then Alarmset.all
+        else Alarmset.none
+      in
+      v, alarms
     | None -> `Value (Value.top, None), Alarmset.all
 
   let extract_expr ~oracle _context (equalities, _, _) expr =
@@ -383,8 +388,37 @@ struct
        uninitialized or escaping. In this case, when using the equality later,
        the reevaluation of [right_expr] would reduce it incorrectly, by
        removing indeterminate flags without emitting alarms. *)
+  let rec unwrap_bitfield_cast (e : Eva_ast.exp) =
+    match e.Eva_ast.node with
+    | Eva_ast_types.CastE (_, inner) -> unwrap_bitfield_cast inner
+    | _ -> e
+
+  let rhs_bounds_of_valuation valuation right_expr =
+    match get_cvalue with
+    | None -> None
+    | Some get ->
+      let query_exp = unwrap_bitfield_cast right_expr in
+      let lookup e =
+        match valuation.Abstract_domain.find e with
+        | `Top -> None
+        | `Value record ->
+          match record.value.v with
+          | `Bottom -> None
+          | `Value v ->
+            try
+              let iv = Cvalue.V.project_ival (get v) in
+              if Ival.is_int iv then Some (Ival.min_and_max iv) else None
+            with Cvalue.V.Not_based_on_null | Abstract_interp.Error_Bottom -> None
+      in
+      match lookup query_exp with
+      | Some _ as r -> r
+      | None -> lookup right_expr
+
   let assign_eq (left_lval: Eva_ast.lval) right_expr value valuation state =
-    if not (Ast_types.C.is_scalar left_lval.typ) || indeterminate_copy value
+    if not (Ast_types.C.is_scalar left_lval.typ)
+       || indeterminate_copy value
+       || Eva_v7_glue_engine.bitfield_assign_truncates left_lval
+            (rhs_bounds_of_valuation valuation right_expr)
     then state
     else
       let right_expr = Eva_ast.const_fold right_expr in

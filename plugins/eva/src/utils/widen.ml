@@ -424,9 +424,14 @@ let dynamic_bases_of_lval states e offset =
   let lv = Eva_ast.mk_lval (Mem e, offset) in
   List.fold_left (fun acc' state ->
       let location = Cvalue_queries.lval_to_loc state lv in
-      Addresses.Bits.fold_bases
-        (fun base acc'' -> Base.Hptset.add base acc'')
-        location.Locations.addr acc'
+      try
+        Addresses.Bits.fold_bases
+          (fun base acc'' -> Base.Hptset.add base acc'')
+          location.Locations.addr acc'
+      with Abstract_interp.Error_Top ->
+        if Eva_v7_infra.dynamic_bases_is_empty_on_top true [] = []
+        then acc'
+        else raise Abstract_interp.Error_Top
     ) Base.Hptset.empty states
 
 (* Find syntactically the dynamic hints on [stmt]. *)

@@ -316,8 +316,12 @@ module Make (Engine: Engine_Subset) = struct
      arguments of non arithmetic or non pointer type. *)
   let filter_safe_arguments valuation call =
     let written_formals = Backward_formals.written_formals call.kf in
+    let written_ids =
+      Cil_datatype.Varinfo.Set.fold (fun vi acc -> vi.vid :: acc) written_formals []
+    in
     let is_safe argument =
-      not (Cil_datatype.Varinfo.Set.mem argument.formal written_formals)
+      Eva_v7_eval_subdiv_memexec.can_reduce_formal
+        ~formal_id:argument.formal.vid ~written_ids
       && Ast_types.C.is_scalar argument.formal.vtype
       && is_safe_argument valuation argument.concrete
     in

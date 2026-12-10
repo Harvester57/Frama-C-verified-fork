@@ -1,0 +1,13 @@
+; Extracted, Rocq-verified standalone Eva cores linked into Frama-C Eva
+; (EvaInfra_core, ApronGlue_core, EvaGlue_core, MemExec_core,
+; EvalTransfer_core, DomainProduct_core, SubdividedEval_core, Engine_core)
+; by dropin-integration/eva_core_v7_patch/.
+; The .ml/.mli files in this directory are copied read-only from the verified
+; stage directories by apply_eva_core_v7_patch.sh; they are never edited.
+; C float stubs are provided by frama-c.verified_cores (kernel_patch).
+
+(library
+ (name frama_c_verified_eva_v7_cores)
+ (public_name frama-c.verified_eva_v7_cores)
+ (flags :standard -w -a)
+ (libraries zarith frama-c.verified_cores))

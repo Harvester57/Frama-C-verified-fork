@@ -121,7 +121,8 @@ struct
   let consolidated ~top =
     function
     | `Bottom -> Bottom
-    | `Top -> Consolidated top
+    | `Top ->
+      if Eva_v7_infra.consolidated_is_top `Top then Top else Consolidated top
     | `Value state -> Consolidated state
 
   let by_callstack : context ->
@@ -258,7 +259,7 @@ struct
     | Cvalue _ -> []
 
   let by_callstack = function
-    | Cvalue _ -> assert false
+    | Cvalue s -> Eva_v7_infra.results_by_callstack_on_cvalue (not (Cvalue.Model.is_reachable s))
     | Point ctx as req ->
       let f cs _res acc =
         (cs, in_callstack cs req) :: acc
@@ -491,10 +492,32 @@ struct
       in
       Alarmset.fold add [] alarmset
 
+  let eval_response_is_bottom
+      (type c) (is_bot : 'x -> bool) (r : ('x, c) Response.t) : bool =
+    let enc = match r with
+      | Response.Bottom -> `Bottom
+      | Response.Top -> `Top
+      | Response.Consolidated x -> `Consolidated (is_bot x)
+      | Response.ByCallstack l ->
+        `ByCallstack (List.map (fun (_, x) -> is_bot x) l)
+    in
+    Eva_v7_infra.results_eval_is_bottom enc
+
   let is_bottom : type a c. (a,c) evaluation -> bool = function
-    | LValue r -> Response.is_bottom r
-    | Value r -> Response.is_bottom r
-    | Address (r, _lval) -> Response.is_bottom r
+    | LValue r ->
+      Response.is_bottom r
+      || eval_response_is_bottom
+        (fun (x, _) ->
+           match x with
+           | `Bottom -> true
+           | `Value (_, fv) -> fv.Eval.v = `Bottom)
+        r
+    | Value r ->
+      Response.is_bottom r
+      || eval_response_is_bottom (fun (x, _) -> x = `Bottom) r
+    | Address (r, _lval) ->
+      Response.is_bottom r
+      || eval_response_is_bottom (fun (x, _) -> x = `Bottom) r
 end
 
 
@@ -589,16 +612,25 @@ let eval_callee f req =
   M.eval_callee f req
 
 let callee stmt =
-  let callee_lv =
+  let callee_lv, call_args =
     match stmt.Cil_types.skind with
-    | Instr (Call (_lval, callee_lv, _args, _loc)) ->
-      callee_lv
-    | Instr (Local_init (_vi, ConsInit (f, _, _), _loc)) ->
-      Var f
+    | Instr (Call (_lval, callee_lv, args, _loc)) ->
+      callee_lv, args
+    | Instr (Local_init (_vi, ConsInit (f, args, _), _loc)) ->
+      Var f, args
     | _ ->
       invalid_arg "Can only evaluate the callee on a statement which is a Call"
   in
-  before stmt |> eval_callee callee_lv |> Result.value ~default:[]
+  let cands =
+    before stmt |> eval_callee callee_lv |> Result.value ~default:[]
+  in
+  let arity_of_kf kf =
+    match Ast_types.C.unroll_node (Kernel_function.get_type kf) with
+    | Cil_types.TFun (_, Some params, false) -> Some (List.length params)
+    | _ -> None
+  in
+  Eva_v7_infra.results_filter_callees (List.length call_args)
+    (List.map (fun kf -> kf, arity_of_kf kf) cands)
 
 (* Value conversion *)
 
@@ -752,7 +784,18 @@ let taint_names_by_kind zone request =
 
 let is_empty rq =
   let module E = Make () in
-  E.callstacks rq = []
+  match rq with
+  | Cvalue s ->
+    Eva_v7_infra.results_req_is_empty (`Cvalue (not (Cvalue.Model.is_reachable s)))
+  | Point _ ->
+    let arg =
+      match E.get rq with
+      | Response.Bottom -> `Point (`Bottom, 0)
+      | Response.Top -> `Point (`Top, -1)
+      | Response.Consolidated _ -> `Point (`Value, -1)
+      | Response.ByCallstack l -> `Point (`Value, List.length l)
+    in
+    Eva_v7_infra.results_req_is_empty arg
 
 let is_bottom : type a. a evaluation -> bool =
   function

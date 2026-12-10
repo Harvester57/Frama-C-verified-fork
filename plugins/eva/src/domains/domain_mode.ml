@@ -72,7 +72,13 @@ module Function_Mode = struct
       | _ -> raise (Invalid_argument ("invalid argument " ^ str))
 
   let to_string (kf, mode) =
-    Kernel_function.get_name kf ^ "+" ^ Mode.to_string mode
+    Eva_v7_domain_product.format_function_mode
+      (Kernel_function.get_name kf)
+      ~mode_str:(Mode.to_string mode)
+      ~read:mode.current.read
+      ~write:mode.current.write
+      ~call_read:mode.calls.read
+      ~call_write:mode.calls.write
 end
 
 include Datatype.List (Function_Mode)

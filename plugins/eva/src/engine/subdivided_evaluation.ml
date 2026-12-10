@@ -704,7 +704,36 @@ module Make
   let make_info_list environment valuation lvals =
     let get_info = get_info environment valuation in
     let list = Bottom.List.filter_map get_info lvals in
-    List.filter (fun info -> can_be_subdivided (get_cval info.lv_value)) list
+    let subdividable =
+      List.filter (fun info -> can_be_subdivided (get_cval info.lv_value)) list
+    in
+    let indexed =
+      List.mapi
+        (fun i info ->
+           let is_vol =
+             info.lv_record.volatile_expr
+             || Ast_types.C.is_volatile info.lval.typ
+           in
+           let bounds_opt =
+             try
+               let iv = Cvalue.V.project_ival (get_cval info.lv_value) in
+               if Ival.is_int iv then
+                 match Ival.min_and_max iv with
+                 | Some lo, Some hi -> Some (lo, hi)
+                 | _ -> None
+               else None
+             with Cvalue.V.Not_based_on_null | Abstract_interp.Error_Bottom -> None
+           in
+           (i, is_vol, true, bounds_opt), info)
+        subdividable
+    in
+    let kept_ids =
+      Eva_v7_eval_subdiv_memexec.filter_subdividable_lvals (List.map fst indexed)
+    in
+    List.filter_map
+      (fun ((i, _, _, _), info) ->
+         if List.mem i kept_ids then Some info else None)
+      indexed
 
   (* Before any subdivision, a first evaluation is needed. If it leads to
      bottom, then returns bottom and the alarms. Otherwise, do the subdivision

@@ -209,7 +209,9 @@ struct
 
   let field (base : lval) (field : Cil_types.fieldinfo) : lval =
     let field_belongs_to_typ fi typ =
-      match typ.Cil_types.tnode with
+      Eva_v7_infra.field_belongs_to_typ fi typ
+      &&
+      match Ast_types.C.unroll_node typ with
       | TComp ci -> ci == fi.Cil_types.fcomp
       | _ -> false
     in
@@ -227,7 +229,8 @@ struct
   let var_addr vi = mk_exp (AddrOf (var vi))
 
   let lval lv =
-    Eva_ast_types.mk_tag ~node:(Lval lv) ~typ:lv.typ ~origin:lv.origin
+    let typ = Eva_v7_infra.strip_lval_qualifiers lv.typ in
+    Eva_ast_types.mk_tag ~node:(Lval lv) ~typ ~origin:lv.origin
 end
 
 
@@ -253,7 +256,9 @@ let rec normalize_condition exp positive =
   | BinOp ((Le|Ne|Eq|Gt|Lt|Ge as binop), e1, e2, typ) ->
     if positive
     then exp
-    else mk_exp (BinOp (invert_relation binop, e1, e2, typ))
+    else if Eva_v7_infra.should_invert_condition binop e1.typ e2.typ
+    then mk_exp (BinOp (invert_relation binop, e1, e2, typ))
+    else mk_exp (BinOp (Eq, zero_typed Cil_const.intType, exp, Cil_const.intType))
   | _ ->
     let op = if positive then Ne else Eq in
     let typ = Ast_types.C.unroll exp.typ in

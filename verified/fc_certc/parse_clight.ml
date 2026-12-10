@@ -1,0 +1,1489 @@
+(* Stock CompCert 3.18 -dclight (.light.c) lexer and parser.
+   Parses standard `ccomp -dclight` output into a typed intermediate AST
+   ready for conversion into the Rocq-extracted CilClightBridge_core Clight
+   representation (zero modifications to CompCert). *)
+
+type cl_signed = Signed | Unsigned
+
+type cl_intsize = I8 | I16 | I32 | IBool
+
+type cl_floatsize = F32 | F64
+
+type cl_type =
+  | TVoid
+  | TInt of cl_intsize * cl_signed * bool
+  | TLong of cl_signed * bool
+  | TFloat of cl_floatsize * bool
+  | TPtr of cl_type * bool
+  | TArray of cl_type * Z.t * bool
+  | TStruct of string * bool
+  | TUnion of string * bool
+  | TFunc of cl_type list * cl_type
+
+type cl_field = {
+  cf_name : string;
+  cf_type : cl_type;
+  cf_offset : int;
+  cf_is_bitfield : bool;
+}
+
+type cl_comp = {
+  cc_name : string;
+  cc_is_struct : bool;
+  cc_packed : bool;
+  cc_sizeof : int;
+  cc_alignof : int;
+  cc_fields : cl_field list;
+}
+
+type cl_init =
+  | CI_Int8 of Z.t
+  | CI_Int16 of Z.t
+  | CI_Int32 of Z.t
+  | CI_Int64 of Z.t
+  | CI_Float32 of Z.t
+  | CI_Float64 of Z.t
+  | CI_Space of int
+  | CI_Addrof of string * int
+
+type cl_global = {
+  cg_name : string;
+  cg_type : cl_type;
+  cg_readonly : bool;
+  cg_volatile : bool;
+  cg_init : cl_init list;
+}
+
+type cl_unop = UNotbool | UNotint | UNeg | UAbsfloat
+
+type cl_binop =
+  | BAdd | BSub | BMul | BDiv | BMod
+  | BAnd | BOr | BXor | BShl | BShr
+  | BEq | BNe | BLt | BGt | BLe | BGe
+
+type cl_expr =
+  | EConstInt of Z.t * cl_type
+  | EConstLong of Z.t * cl_type
+  | EConstFloat32 of Z.t * cl_type
+  | EConstFloat64 of Z.t * cl_type
+  | EVar of string * cl_type
+  | ETemp of int * cl_type
+  | EDeref of cl_expr * cl_type
+  | EAddrof of cl_expr * cl_type
+  | EUnop of cl_unop * cl_expr * cl_type
+  | EBinop of cl_binop * cl_expr * cl_expr * cl_type
+  | ECast of cl_expr * cl_type
+  | EField of cl_expr * string * cl_type
+  | ESizeof of cl_type * cl_type
+  | EAlignof of cl_type * cl_type
+
+type cl_stmt =
+  | SSkip
+  | SAssign of cl_expr * cl_expr
+  | SSet of int * cl_expr
+  | SCall of (int option * string option) * cl_expr * cl_expr list
+  | SVolatileLoad of int * cl_expr * cl_type
+  | SVolatileStore of cl_expr * cl_expr * cl_type
+  | SSeq of cl_stmt * cl_stmt
+  | SIf of cl_expr * cl_stmt * cl_stmt
+  | SLoop of cl_stmt * cl_stmt
+  | SSwitch of cl_expr * (Z.t option * cl_stmt) list
+  | SBreak
+  | SContinue
+  | SReturn of cl_expr option
+  | SAsm of int
+  | SGoto of int
+
+type cl_func = {
+  fn_name : string;
+  fn_return : cl_type;
+  fn_params : (string * cl_type) list;
+  fn_vars : (string * cl_type) list;
+  fn_temps : (int * cl_type) list;
+  fn_body : cl_stmt;
+}
+
+type cl_extern = {
+  ce_name : string;
+  ce_is_func : bool;
+  ce_type : cl_type;
+  ce_readonly : bool;
+  ce_volatile : bool;
+}
+
+type cl_prog = {
+  pr_composites : cl_comp list;
+  pr_globals : cl_global list;
+  pr_functions : cl_func list;
+  pr_externs : cl_extern list;
+}
+
+(* ========================================================================= *)
+(* Lexer                                                                     *)
+(* ========================================================================= *)
+
+type token =
+  | TIdent of string
+  | TTemp of int
+  | TIntLit of Z.t * bool * bool (* value, is_unsigned, is_long *)
+  | TFloatLit of string * bool   (* raw text, is_float32 *)
+  | TStrLit of string
+  | TCharLit of int
+  | TSym of string
+  | TEof
+
+let is_ident_start c =
+  (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c = '_'
+
+let is_ident_char c =
+  is_ident_start c || (c >= '0' && c <= '9')
+
+let is_digit c = c >= '0' && c <= '9'
+let is_hex c = is_digit c || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+
+let parse_int_z (s : string) : Z.t =
+  if String.length s >= 2 && s.[0] = '0' && (s.[1] = 'x' || s.[1] = 'X') then
+    Z.of_string_base 16 (String.sub s 2 (String.length s - 2))
+  else if String.length s >= 2 && s.[0] = '0' && is_digit s.[1] then
+    Z.of_string_base 8 (String.sub s 1 (String.length s - 1))
+  else
+    Z.of_string s
+
+let tokenize (src : string) : token array =
+  let n = String.length src in
+  let i = ref 0 in
+  let acc = ref [] in
+  let emit t = acc := t :: !acc in
+  while !i < n do
+    let c = src.[!i] in
+    if c = ' ' || c = '\t' || c = '\n' || c = '\r' then
+      incr i
+    else if c = '/' && !i + 1 < n && src.[!i + 1] = '/' then begin
+      i := !i + 2;
+      while !i < n && src.[!i] <> '\n' do incr i done
+    end else if c = '/' && !i + 1 < n && src.[!i + 1] = '*' then begin
+      i := !i + 2;
+      while !i + 1 < n && not (src.[!i] = '*' && src.[!i + 1] = '/') do incr i done;
+      i := min n (!i + 2)
+    end else if c = '#' then begin
+      while !i < n && src.[!i] <> '\n' do incr i done
+    end else if c = '$' && !i + 1 < n && is_digit src.[!i + 1] then begin
+      incr i;
+      let start = !i in
+      while !i < n && is_digit src.[!i] do incr i done;
+      emit (TTemp (int_of_string (String.sub src start (!i - start))))
+    end else if is_ident_start c then begin
+      let start = !i in
+      while !i < n && is_ident_char src.[!i] do incr i done;
+      emit (TIdent (String.sub src start (!i - start)))
+    end else if is_digit c || (c = '.' && !i + 1 < n && is_digit src.[!i + 1]) then begin
+      let start = !i in
+      let is_hex_num =
+        c = '0' && !i + 1 < n && (src.[!i + 1] = 'x' || src.[!i + 1] = 'X')
+      in
+      let is_flt = ref false in
+      if is_hex_num then begin
+        i := !i + 2;
+        while !i < n && is_hex src.[!i] do incr i done;
+        if !i < n && src.[!i] = '.' then begin
+          is_flt := true;
+          incr i;
+          while !i < n && is_hex src.[!i] do incr i done
+        end;
+        if !i < n && (src.[!i] = 'p' || src.[!i] = 'P') then begin
+          is_flt := true;
+          incr i;
+          if !i < n && (src.[!i] = '+' || src.[!i] = '-') then incr i;
+          while !i < n && is_digit src.[!i] do incr i done
+        end
+      end else begin
+        while !i < n && is_digit src.[!i] do incr i done;
+        if !i < n && src.[!i] = '.' then begin
+          is_flt := true;
+          incr i;
+          while !i < n && is_digit src.[!i] do incr i done
+        end;
+        if !i < n && (src.[!i] = 'e' || src.[!i] = 'E') then begin
+          is_flt := true;
+          incr i;
+          if !i < n && (src.[!i] = '+' || src.[!i] = '-') then incr i;
+          while !i < n && is_digit src.[!i] do incr i done
+        end
+      end;
+      let num_end = !i in
+      let is_u = ref false in
+      let is_l = ref false in
+      let is_f = ref false in
+      while !i < n && (let ch = src.[!i] in
+        ch = 'u' || ch = 'U' || ch = 'l' || ch = 'L' || ch = 'f' || ch = 'F') do
+        (match src.[!i] with
+         | 'u' | 'U' -> is_u := true
+         | 'l' | 'L' -> is_l := true
+         | 'f' | 'F' -> is_f := true; is_flt := true
+         | _ -> ());
+        incr i
+      done;
+      let raw = String.sub src start (num_end - start) in
+      if !is_flt then
+        emit (TFloatLit (raw, !is_f))
+      else
+        emit (TIntLit (parse_int_z raw, !is_u, !is_l))
+    end else if c = '"' then begin
+      incr i;
+      let buf = Buffer.create 32 in
+      while !i < n && src.[!i] <> '"' do
+        if src.[!i] = '\\' && !i + 1 < n then begin
+          incr i;
+          (match src.[!i] with
+           | 'n' -> Buffer.add_char buf '\n'
+           | 't' -> Buffer.add_char buf '\t'
+           | 'r' -> Buffer.add_char buf '\r'
+           | '0' -> Buffer.add_char buf '\000'
+           | ch -> Buffer.add_char buf ch);
+          incr i
+        end else begin
+          Buffer.add_char buf src.[!i];
+          incr i
+        end
+      done;
+      if !i < n then incr i;
+      emit (TStrLit (Buffer.contents buf))
+    end else if c = '\'' then begin
+      incr i;
+      let code =
+        if !i < n && src.[!i] = '\\' && !i + 1 < n then begin
+          incr i;
+          let ch = src.[!i] in
+          incr i;
+          match ch with 'n' -> 10 | 't' -> 9 | 'r' -> 13 | '0' -> 0 | x -> Char.code x
+        end else if !i < n then begin
+          let ch = src.[!i] in
+          incr i;
+          Char.code ch
+        end else 0
+      in
+      while !i < n && src.[!i] <> '\'' do incr i done;
+      if !i < n then incr i;
+      emit (TCharLit code)
+    end else begin
+      let s3 = if !i + 2 < n then String.sub src !i 3 else "" in
+      let s2 = if !i + 1 < n then String.sub src !i 2 else "" in
+      if s3 = "..." || s3 = "<<=" || s3 = ">>=" then begin
+        emit (TSym s3); i := !i + 3
+      end else if s2 = "<<" || s2 = ">>" || s2 = "<=" || s2 = ">=" ||
+                  s2 = "==" || s2 = "!=" || s2 = "&&" || s2 = "||" ||
+                  s2 = "->" || s2 = "++" || s2 = "--" ||
+                  s2 = "+=" || s2 = "-=" || s2 = "*=" || s2 = "/=" ||
+                  s2 = "%=" || s2 = "&=" || s2 = "|=" || s2 = "^=" then begin
+        emit (TSym s2); i := !i + 2
+      end else begin
+        emit (TSym (String.make 1 c)); incr i
+      end
+    end
+  done;
+  emit TEof;
+  Array.of_list (List.rev !acc)
+
+(* ========================================================================= *)
+(* Parser state & helpers                                                    *)
+(* ========================================================================= *)
+
+type pstate = {
+  toks : token array;
+  mutable pos : int;
+  ptr64 : bool;
+  char_signed : bool;
+  comps : (string, cl_comp) Hashtbl.t;
+  comp_order : cl_comp list ref;
+  globals : (string, cl_type) Hashtbl.t;
+  global_list : cl_global list ref;
+  fn_sigs : (string, cl_type) Hashtbl.t;
+  fn_list : cl_func list ref;
+  extern_list : cl_extern list ref;
+  mutable vars : (string, cl_type) Hashtbl.t;
+  mutable temps : (int, cl_type) Hashtbl.t;
+  mutable cur_ret_ty : cl_type;
+  mutable asm_counter : int;
+  mutable goto_counter : int;
+}
+
+let peek st = if st.pos < Array.length st.toks then st.toks.(st.pos) else TEof
+let peek_at st off =
+  let p = st.pos + off in
+  if p >= 0 && p < Array.length st.toks then st.toks.(p) else TEof
+let next st = let t = peek st in st.pos <- st.pos + 1; t
+let is_sym st s = peek st = TSym s
+let is_kw st s = peek st = TIdent s
+let eat_sym st s =
+  if is_sym st s then ignore (next st)
+  else failwith (Printf.sprintf "parse_clight: expected '%s' at token %d" s st.pos)
+let try_sym st s = if is_sym st s then (ignore (next st); true) else false
+let try_kw st s = if is_kw st s then (ignore (next st); true) else false
+
+let typeof_expr = function
+  | EConstInt (_, t) | EConstLong (_, t) | EConstFloat32 (_, t) | EConstFloat64 (_, t)
+  | EVar (_, t) | ETemp (_, t) | EDeref (_, t) | EAddrof (_, t)
+  | EUnop (_, _, t) | EBinop (_, _, _, t) | ECast (_, t)
+  | EField (_, _, t) | ESizeof (_, t) | EAlignof (_, t) -> t
+
+let rec alignof_cl st = function
+  | TVoid -> 1
+  | TInt (I8, _, _) | TInt (IBool, _, _) -> 1
+  | TInt (I16, _, _) -> 2
+  | TInt (I32, _, _) -> 4
+  | TLong _ -> 8
+  | TFloat (F32, _) -> 4
+  | TFloat (F64, _) -> 8
+  | TPtr _ -> if st.ptr64 then 8 else 4
+  | TArray (et, _, _) -> alignof_cl st et
+  | TStruct (name, _) | TUnion (name, _) ->
+    (match Hashtbl.find_opt st.comps name with Some c -> c.cc_alignof | None -> 1)
+  | TFunc _ -> 1
+
+let rec sizeof_cl st = function
+  | TVoid -> 1
+  | TInt (I8, _, _) | TInt (IBool, _, _) -> 1
+  | TInt (I16, _, _) -> 2
+  | TInt (I32, _, _) -> 4
+  | TLong _ -> 8
+  | TFloat (F32, _) -> 4
+  | TFloat (F64, _) -> 8
+  | TPtr _ -> if st.ptr64 then 8 else 4
+  | TArray (et, len, _) ->
+    let n = try Z.to_int len with _ -> 0 in
+    max 0 n * sizeof_cl st et
+  | TStruct (name, _) | TUnion (name, _) ->
+    (match Hashtbl.find_opt st.comps name with Some c -> c.cc_sizeof | None -> 0)
+  | TFunc _ -> 1
+
+let align_up x a =
+  if a <= 1 then x else ((x + a - 1) / a) * a
+
+let is_type_start st =
+  match peek st with
+  | TIdent ("void" | "_Bool" | "char" | "short" | "int" | "long"
+          | "signed" | "unsigned" | "float" | "double"
+          | "const" | "volatile" | "restrict" | "__restrict"
+          | "struct" | "union" | "enum" | "extern" | "static" | "register" | "inline") -> true
+  | _ -> false
+
+let skip_attributes st =
+  while is_kw st "__attribute__" || is_kw st "__attribute" do
+    ignore (next st);
+    if try_sym st "(" then begin
+      let depth = ref 1 in
+      while !depth > 0 && peek st <> TEof do
+        match next st with
+        | TSym "(" -> incr depth
+        | TSym ")" -> decr depth
+        | _ -> ()
+      done
+    end
+  done
+
+let parse_base_type st : cl_type * bool * bool * bool =
+  (* returns (base_type, is_extern, is_const, is_register) *)
+  let is_extern = ref false in
+  let is_const = ref false in
+  let is_vol = ref false in
+  let is_reg = ref false in
+  let signed_opt = ref None in
+  let saw_char = ref false in
+  let saw_short = ref false in
+  let saw_int = ref false in
+  let long_cnt = ref 0 in
+  let saw_bool = ref false in
+  let saw_float = ref false in
+  let saw_double = ref false in
+  let saw_void = ref false in
+  let comp_opt = ref None in
+  let cont = ref true in
+  while !cont do
+    skip_attributes st;
+    match peek st with
+    | TIdent "extern" -> ignore (next st); is_extern := true
+    | TIdent "static" | TIdent "inline" -> ignore (next st)
+    | TIdent "register" -> ignore (next st); is_reg := true
+    | TIdent "const" -> ignore (next st); is_const := true
+    | TIdent "volatile" -> ignore (next st); is_vol := true
+    | TIdent ("restrict" | "__restrict") -> ignore (next st)
+    | TIdent "signed" -> ignore (next st); signed_opt := Some Signed
+    | TIdent "unsigned" -> ignore (next st); signed_opt := Some Unsigned
+    | TIdent "void" -> ignore (next st); saw_void := true
+    | TIdent "_Bool" -> ignore (next st); saw_bool := true
+    | TIdent "char" -> ignore (next st); saw_char := true
+    | TIdent "short" -> ignore (next st); saw_short := true
+    | TIdent "int" -> ignore (next st); saw_int := true
+    | TIdent "long" -> ignore (next st); incr long_cnt
+    | TIdent "float" -> ignore (next st); saw_float := true
+    | TIdent "double" -> ignore (next st); saw_double := true
+    | TIdent ("struct" | "union" as kw) ->
+      ignore (next st);
+      let is_s = (kw = "struct") in
+      let cname =
+        match peek st with
+        | TIdent nm -> ignore (next st); nm
+        | _ -> Printf.sprintf "__anon_%d" st.pos
+      in
+      comp_opt := Some (is_s, cname)
+    | _ -> cont := false
+  done;
+  let v = !is_vol in
+  let ty =
+    match !comp_opt with
+    | Some (true, nm) -> TStruct (nm, v)
+    | Some (false, nm) -> TUnion (nm, v)
+    | None ->
+      if !saw_void then TVoid
+      else if !saw_bool then TInt (IBool, Unsigned, v)
+      else if !saw_float then TFloat (F32, v)
+      else if !saw_double then TFloat (F64, v)
+      else if !saw_char then
+        let sg = match !signed_opt with Some s -> s | None -> if st.char_signed then Signed else Unsigned in
+        TInt (I8, sg, v)
+      else if !saw_short then
+        let sg = Option.value ~default:Signed !signed_opt in
+        TInt (I16, sg, v)
+      else if !long_cnt >= 2 || (!long_cnt = 1 && st.ptr64) then
+        let sg = Option.value ~default:Signed !signed_opt in
+        TLong (sg, v)
+      else
+        let sg = Option.value ~default:Signed !signed_opt in
+        TInt (I32, sg, v)
+  in
+  (ty, !is_extern, !is_const, !is_reg)
+
+let rec parse_ptr_quals st ty =
+  if try_sym st "*" then begin
+    let pv = ref false in
+    let rec eat_q () =
+      match peek st with
+      | TIdent "const" | TIdent "restrict" | TIdent "__restrict" -> ignore (next st); eat_q ()
+      | TIdent "volatile" -> ignore (next st); pv := true; eat_q ()
+      | _ -> ()
+    in
+    eat_q ();
+    parse_ptr_quals st (TPtr (ty, !pv))
+  end else ty
+
+let rec parse_array_suffixes st ty =
+  if try_sym st "[" then begin
+    let len =
+      match peek st with
+      | TIntLit (z, _, _) -> ignore (next st); z
+      | _ -> Z.zero
+    in
+    eat_sym st "]";
+    let inner = parse_array_suffixes st ty in
+    TArray (inner, len, false)
+  end else ty
+
+(* Parse a declarator after base_type, returning (name_opt, temp_opt, full_type, params_opt) *)
+let rec parse_declarator st base_ty =
+  let ty = parse_ptr_quals st base_ty in
+  let (name_opt, temp_opt, inner_fn_ptr) =
+    if try_sym st "(" then begin
+      (* Function pointer declarator e.g. int ( *f)(int) *)
+      let pty = parse_ptr_quals st ty in
+      let (nm, tmp) =
+        match peek st with
+        | TIdent s -> ignore (next st); (Some s, None)
+        | TTemp k -> ignore (next st); (None, Some k)
+        | _ -> (None, None)
+      in
+      eat_sym st ")";
+      (nm, tmp, Some pty)
+    end else begin
+      match peek st with
+      | TIdent s -> ignore (next st); (Some s, None, None)
+      | TTemp k -> ignore (next st); (None, Some k, None)
+      | _ -> (None, None, None)
+    end
+  in
+  let ty_arr = parse_array_suffixes st (Option.value ~default:ty inner_fn_ptr) in
+  if is_sym st "(" then begin
+    ignore (next st);
+    let params = ref [] in
+    if not (is_sym st ")") then begin
+      if is_kw st "void" && peek_at st 1 = TSym ")" then
+        ignore (next st)
+      else begin
+        let more = ref true in
+        while !more do
+          if try_sym st "..." then
+            more := false
+          else begin
+            let (bt, _, _, _) = parse_base_type st in
+            let (pnm, _, pty, _) = parse_declarator st bt in
+            let pty' =
+              match pty with
+              | TArray (et, _, v) -> TPtr (et, v)
+              | other -> other
+            in
+            params := (Option.value ~default:"" pnm, pty') :: !params;
+            more := try_sym st ","
+          end
+        done
+      end
+    end;
+    eat_sym st ")";
+    let ps = List.rev !params in
+    let fty =
+      match inner_fn_ptr with
+      | Some _ -> TPtr (TFunc (List.map snd ps, base_ty), false)
+      | None -> TFunc (List.map snd ps, ty_arr)
+    in
+    (name_opt, temp_opt, fty, Some ps)
+  end else
+    (name_opt, temp_opt, ty_arr, None)
+
+and parse_type_name st : cl_type =
+  let (bt, _, _, _) = parse_base_type st in
+  let (_, _, full_ty, _) = parse_declarator st bt in
+  full_ty
+
+(* ========================================================================= *)
+(* Expressions                                                               *)
+(* ========================================================================= *)
+
+let float64_bits_of_string s =
+  let f = float_of_string s in
+  let mask = Z.sub (Z.shift_left Z.one 64) Z.one in
+  Z.logand (Z.of_int64 (Int64.bits_of_float f)) mask
+
+let float32_bits_of_string s =
+  let f = float_of_string s in
+  Z.logand (Z.of_int32 (Int32.bits_of_float f)) (Z.of_string "4294967295")
+
+let lookup_field_type st base_ty fname =
+  let cname_opt =
+    match base_ty with
+    | TStruct (n, _) | TUnion (n, _) -> Some n
+    | _ -> None
+  in
+  match cname_opt with
+  | Some cn ->
+    (match Hashtbl.find_opt st.comps cn with
+     | Some comp ->
+       (match List.find_opt (fun f -> f.cf_name = fname) comp.cc_fields with
+        | Some f -> f.cf_type
+        | None -> TInt (I32, Signed, false))
+     | None -> TInt (I32, Signed, false))
+  | None -> TInt (I32, Signed, false)
+
+let is_float_ty = function TFloat _ -> true | _ -> false
+let is_long_ty = function TLong _ -> true | _ -> false
+
+let rec promote_arith_type t1 t2 =
+  match t1, t2 with
+  | TPtr (e, _), _ | _, TPtr (e, _) -> TPtr (e, false)
+  | TArray (e, _, _), _ | _, TArray (e, _, _) -> TPtr (e, false)
+  | TFloat (F64, _), _ | _, TFloat (F64, _) -> TFloat (F64, false)
+  | TFloat (F32, _), _ | _, TFloat (F32, _) -> TFloat (F32, false)
+  | TLong (Unsigned, _), _ | _, TLong (Unsigned, _) -> TLong (Unsigned, false)
+  | TLong (Signed, _), _ | _, TLong (Signed, _) -> TLong (Signed, false)
+  | TInt (I32, Unsigned, _), _ | _, TInt (I32, Unsigned, _) -> TInt (I32, Unsigned, false)
+  | _ -> TInt (I32, Signed, false)
+
+let promote_int_type = function
+  | TInt ((IBool | I8 | I16), _, _) -> TInt (I32, Signed, false)
+  | t -> t
+
+let is_scalar_arith_type = function
+  | TInt _ | TLong _ | TFloat _ -> true
+  | _ -> false
+
+let rec coerce_rhs_for_type (dst_ty : cl_type) (e : cl_expr) : cl_expr =
+  let src_ty = typeof_expr e in
+  if src_ty = dst_ty then e
+  else
+    match dst_ty, e with
+    | TInt (I8, sg, false), EConstInt (z, _) ->
+      EConstInt (z, TInt (I8, sg, false))
+    | TInt (I16, sg, false), EConstInt (z, _) ->
+      EConstInt (z, TInt (I16, sg, false))
+    | TInt (I32, sg, false), EConstInt (z, _) ->
+      EConstInt (z, TInt (I32, sg, false))
+    | TLong (sg, false), EConstInt (z, _) ->
+      EConstLong (z, TLong (sg, false))
+    | TFloat (F64, _), EConstInt (z, _) ->
+      EConstFloat64 (float64_bits_of_string (Z.to_string z ^ ".0"), TFloat (F64, false))
+    | TFloat (F64, _), EUnop (UNeg, EConstInt (z, _), _) when Z.equal z Z.zero ->
+      EConstFloat64 (float64_bits_of_string "-0.0", TFloat (F64, false))
+    | TFloat (F64, _), EUnop (UNeg, EConstInt (z, _), _) ->
+      EConstFloat64 (float64_bits_of_string (Z.to_string (Z.neg z) ^ ".0"), TFloat (F64, false))
+    | TFloat (F32, _), EConstInt (z, _) ->
+      EConstFloat32 (float32_bits_of_string (Z.to_string z ^ ".0"), TFloat (F32, false))
+    | TFloat (F32, _), EUnop (UNeg, EConstInt (z, _), _) when Z.equal z Z.zero ->
+      EConstFloat32 (float32_bits_of_string "-0.0", TFloat (F32, false))
+    | TFloat (F32, _), EUnop (UNeg, EConstInt (z, _), _) ->
+      EConstFloat32 (float32_bits_of_string (Z.to_string (Z.neg z) ^ ".0"), TFloat (F32, false))
+    | (TInt (_, _, false) | TLong (_, false)), _ when is_scalar_arith_type src_ty ->
+      ECast (e, dst_ty)
+    | TPtr (_, false), EConstInt (z, _) when Z.equal z Z.zero ->
+      ECast (e, dst_ty)
+    | TPtr (TVoid, false), _ ->
+      (match src_ty with
+       | TPtr _ | TArray _ -> ECast (e, dst_ty)
+       | _ -> e)
+    | TPtr (_, false), ECast (inner, TPtr (TVoid, false)) ->
+      (match typeof_expr inner with
+       | TPtr _ | TArray _ ->
+         if typeof_expr inner = dst_ty then inner else ECast (inner, dst_ty)
+       | _ -> ECast (e, dst_ty))
+    | TPtr (_, false), _ ->
+      (match src_ty with
+       | TPtr _ -> ECast (e, dst_ty)
+       | _ -> e)
+    | _ -> e
+
+let coerce_binop_operands e1 e2 =
+  match typeof_expr e1, typeof_expr e2 with
+  | (TFloat _ as ft), _ -> (e1, coerce_rhs_for_type ft e2)
+  | _, (TFloat _ as ft) -> (coerce_rhs_for_type ft e1, e2)
+  | t1, t2 when is_scalar_arith_type t1 && is_scalar_arith_type t2 ->
+    let common = promote_arith_type t1 t2 in
+    (coerce_rhs_for_type common e1, coerce_rhs_for_type common e2)
+  | _ -> (e1, e2)
+
+let rec parse_expr st : cl_expr = parse_cond st
+
+and parse_cond st =
+  let e = parse_lor st in
+  e
+
+and parse_lor st =
+  let lhs = ref (parse_land st) in
+  while try_sym st "||" do
+    let rhs = parse_land st in
+    lhs := EBinop (BOr, !lhs, rhs, TInt (I32, Signed, false))
+  done;
+  !lhs
+
+and parse_land st =
+  let lhs = ref (parse_bor st) in
+  while try_sym st "&&" do
+    let rhs = parse_bor st in
+    lhs := EBinop (BAnd, !lhs, rhs, TInt (I32, Signed, false))
+  done;
+  !lhs
+
+and parse_bor st =
+  let lhs = ref (parse_bxor st) in
+  while try_sym st "|" do
+    let rhs = parse_bxor st in
+    let (a, b) = coerce_binop_operands !lhs rhs in
+    let ty = promote_arith_type (typeof_expr a) (typeof_expr b) in
+    lhs := EBinop (BOr, a, b, ty)
+  done;
+  !lhs
+
+and parse_bxor st =
+  let lhs = ref (parse_band st) in
+  while try_sym st "^" do
+    let rhs = parse_band st in
+    let (a, b) = coerce_binop_operands !lhs rhs in
+    let ty = promote_arith_type (typeof_expr a) (typeof_expr b) in
+    lhs := EBinop (BXor, a, b, ty)
+  done;
+  !lhs
+
+and parse_band st =
+  let lhs = ref (parse_eq st) in
+  while try_sym st "&" do
+    let rhs = parse_eq st in
+    let (a, b) = coerce_binop_operands !lhs rhs in
+    let ty = promote_arith_type (typeof_expr a) (typeof_expr b) in
+    lhs := EBinop (BAnd, a, b, ty)
+  done;
+  !lhs
+
+and parse_eq st =
+  let lhs = ref (parse_rel st) in
+  let cont = ref true in
+  while !cont do
+    if try_sym st "==" then
+      let rhs = parse_rel st in
+      let (a, b) = coerce_binop_operands !lhs rhs in
+      lhs := EBinop (BEq, a, b, TInt (I32, Signed, false))
+    else if try_sym st "!=" then
+      let rhs = parse_rel st in
+      let (a, b) = coerce_binop_operands !lhs rhs in
+      lhs := EBinop (BNe, a, b, TInt (I32, Signed, false))
+    else cont := false
+  done;
+  !lhs
+
+and parse_rel st =
+  let lhs = ref (parse_shift st) in
+  let cont = ref true in
+  while !cont do
+    if try_sym st "<" then
+      let rhs = parse_shift st in
+      let (a, b) = coerce_binop_operands !lhs rhs in
+      lhs := EBinop (BLt, a, b, TInt (I32, Signed, false))
+    else if try_sym st ">" then
+      let rhs = parse_shift st in
+      let (a, b) = coerce_binop_operands !lhs rhs in
+      lhs := EBinop (BGt, a, b, TInt (I32, Signed, false))
+    else if try_sym st "<=" then
+      let rhs = parse_shift st in
+      let (a, b) = coerce_binop_operands !lhs rhs in
+      lhs := EBinop (BLe, a, b, TInt (I32, Signed, false))
+    else if try_sym st ">=" then
+      let rhs = parse_shift st in
+      let (a, b) = coerce_binop_operands !lhs rhs in
+      lhs := EBinop (BGe, a, b, TInt (I32, Signed, false))
+    else cont := false
+  done;
+  !lhs
+
+and parse_shift st =
+  let lhs = ref (parse_add st) in
+  let cont = ref true in
+  while !cont do
+    if try_sym st "<<" then
+      let rhs = parse_add st in
+      let lty = promote_int_type (typeof_expr !lhs) in
+      let a = coerce_rhs_for_type lty !lhs in
+      let rty = promote_int_type (typeof_expr rhs) in
+      let b = coerce_rhs_for_type rty rhs in
+      lhs := EBinop (BShl, a, b, lty)
+    else if try_sym st ">>" then
+      let rhs = parse_add st in
+      let lty = promote_int_type (typeof_expr !lhs) in
+      let a = coerce_rhs_for_type lty !lhs in
+      let rty = promote_int_type (typeof_expr rhs) in
+      let b = coerce_rhs_for_type rty rhs in
+      lhs := EBinop (BShr, a, b, lty)
+    else cont := false
+  done;
+  !lhs
+
+and parse_add st =
+  let lhs = ref (parse_mul st) in
+  let cont = ref true in
+  while !cont do
+    if try_sym st "+" then
+      let rhs = parse_mul st in
+      let (a, b) = coerce_binop_operands !lhs rhs in
+      let ty = promote_arith_type (typeof_expr a) (typeof_expr b) in
+      lhs := EBinop (BAdd, a, b, ty)
+    else if try_sym st "-" then
+      let rhs = parse_mul st in
+      let (a, b) = coerce_binop_operands !lhs rhs in
+      let ty =
+        match typeof_expr a, typeof_expr b with
+        | (TPtr _ | TArray _), (TPtr _ | TArray _) ->
+          if st.ptr64 then TLong (Signed, false) else TInt (I32, Signed, false)
+        | t1, t2 -> promote_arith_type t1 t2
+      in
+      lhs := EBinop (BSub, a, b, ty)
+    else cont := false
+  done;
+  !lhs
+
+and parse_mul st =
+  let lhs = ref (parse_unary st) in
+  let cont = ref true in
+  while !cont do
+    if try_sym st "*" then
+      let rhs = parse_unary st in
+      let (a, b) = coerce_binop_operands !lhs rhs in
+      let ty = promote_arith_type (typeof_expr a) (typeof_expr b) in
+      lhs := EBinop (BMul, a, b, ty)
+    else if try_sym st "/" then
+      let rhs = parse_unary st in
+      let (a, b) = coerce_binop_operands !lhs rhs in
+      let ty = promote_arith_type (typeof_expr a) (typeof_expr b) in
+      lhs := EBinop (BDiv, a, b, ty)
+    else if try_sym st "%" then
+      let rhs = parse_unary st in
+      let (a, b) = coerce_binop_operands !lhs rhs in
+      let ty = promote_arith_type (typeof_expr a) (typeof_expr b) in
+      lhs := EBinop (BMod, a, b, ty)
+    else cont := false
+  done;
+  !lhs
+
+and parse_unary st : cl_expr =
+  if is_sym st "(" && (let saved = st.pos in
+      st.pos <- st.pos + 1;
+      let is_ty = is_type_start st in
+      st.pos <- saved; is_ty) then begin
+    eat_sym st "(";
+    let ty = parse_type_name st in
+    eat_sym st ")";
+    let e = parse_unary st in
+    (match e, ty with
+     | EConstInt (z, _), (TInt (I8, _, false) | TInt (I16, _, false) | TInt (I32, _, false)) ->
+       EConstInt (z, ty)
+     | EConstInt (z, _), TLong (_, false) ->
+       EConstLong (z, ty)
+     | _ when typeof_expr e = ty -> e
+     | _ -> ECast (e, ty))
+  end else if try_sym st "*" then begin
+    let e = parse_unary st in
+    let elem_ty =
+      match typeof_expr e with
+      | TPtr (et, _) | TArray (et, _, _) -> et
+      | other -> other
+    in
+    EDeref (e, elem_ty)
+  end else if try_sym st "&" then begin
+    let e = parse_unary st in
+    EAddrof (e, TPtr (typeof_expr e, false))
+  end else if try_sym st "!" then begin
+    let e = parse_unary st in
+    EUnop (UNotbool, e, TInt (I32, Signed, false))
+  end else if try_sym st "~" then begin
+    let e = parse_unary st in
+    EUnop (UNotint, e, typeof_expr e)
+  end else if try_sym st "-" then begin
+    match peek st with
+    | TFloatLit (raw, is_f32) ->
+      ignore (next st);
+      if is_f32 then
+        EConstFloat32 (float32_bits_of_string ("-" ^ raw), TFloat (F32, false))
+      else
+        EConstFloat64 (float64_bits_of_string ("-" ^ raw), TFloat (F64, false))
+    | TIntLit (z, is_u, is_l) when Z.equal z Z.zero ->
+      (* CompCert -dclight prints double -0.0 as -0 *)
+      ignore (next st);
+      if is_u || is_l then
+        EConstLong (Z.zero, TLong ((if is_u then Unsigned else Signed), false))
+      else
+        EUnop (UNeg, EConstInt (Z.zero, TInt (I32, Signed, false)), TInt (I32, Signed, false))
+    | TIntLit (z, is_u, is_l) ->
+      ignore (next st);
+      let nz = Z.neg z in
+      if is_l then EConstLong (nz, TLong ((if is_u then Unsigned else Signed), false))
+      else EConstInt (nz, TInt (I32, (if is_u then Unsigned else Signed), false))
+    | _ ->
+      let e = parse_unary st in
+      EUnop (UNeg, e, typeof_expr e)
+  end else if try_sym st "+" then
+    parse_unary st
+  else if try_kw st "sizeof" then begin
+    eat_sym st "(";
+    let ty = parse_type_name st in
+    eat_sym st ")";
+    let size_ty = if st.ptr64 then TLong (Unsigned, false) else TInt (I32, Unsigned, false) in
+    ESizeof (ty, size_ty)
+  end else if try_kw st "alignof" || try_kw st "_Alignof" || try_kw st "__alignof__" then begin
+    eat_sym st "(";
+    let ty = parse_type_name st in
+    eat_sym st ")";
+    let size_ty = if st.ptr64 then TLong (Unsigned, false) else TInt (I32, Unsigned, false) in
+    EAlignof (ty, size_ty)
+  end else
+    parse_postfix st
+
+and parse_postfix st : cl_expr =
+  let e = ref (parse_primary st) in
+  let cont = ref true in
+  while !cont do
+    if try_sym st "." then begin
+      match next st with
+      | TIdent fn ->
+        let fty = lookup_field_type st (typeof_expr !e) fn in
+        e := EField (!e, fn, fty)
+      | _ -> failwith "parse_clight: expected field name after '.'"
+    end else if try_sym st "->" then begin
+      match next st with
+      | TIdent fn ->
+        let base_ty =
+          match typeof_expr !e with TPtr (t, _) -> t | t -> t
+        in
+        let fty = lookup_field_type st base_ty fn in
+        e := EField (EDeref (!e, base_ty), fn, fty)
+      | _ -> failwith "parse_clight: expected field name after '->'"
+    end else if try_sym st "[" then begin
+      let idx = parse_expr st in
+      eat_sym st "]";
+      let elem_ty =
+        match typeof_expr !e with
+        | TPtr (et, _) | TArray (et, _, _) -> et
+        | t -> t
+      in
+      e := EDeref (EBinop (BAdd, !e, idx, TPtr (elem_ty, false)), elem_ty)
+    end else
+      cont := false
+  done;
+  !e
+
+and parse_primary st : cl_expr =
+  match next st with
+  | TIntLit (z, is_u, is_l) ->
+    let sg = if is_u then Unsigned else Signed in
+    if is_l then EConstLong (z, TLong (sg, false))
+    else EConstInt (z, TInt (I32, sg, false))
+  | TFloatLit (raw, is_f32) ->
+    if is_f32 then EConstFloat32 (float32_bits_of_string raw, TFloat (F32, false))
+    else EConstFloat64 (float64_bits_of_string raw, TFloat (F64, false))
+  | TCharLit c ->
+    EConstInt (Z.of_int c, TInt (I32, Signed, false))
+  | TTemp k ->
+    let ty = Option.value ~default:(TInt (I32, Signed, false)) (Hashtbl.find_opt st.temps k) in
+    ETemp (k, ty)
+  | TIdent nm ->
+    let ty =
+      match Hashtbl.find_opt st.vars nm with
+      | Some t -> t
+      | None ->
+        (match Hashtbl.find_opt st.globals nm with
+         | Some t -> t
+         | None ->
+           (match Hashtbl.find_opt st.fn_sigs nm with
+            | Some t -> t
+            | None -> TInt (I32, Signed, false)))
+    in
+    EVar (nm, ty)
+  | TStrLit _ ->
+    EConstInt (Z.zero, TPtr (TInt (I8, Signed, false), false))
+  | TSym "(" ->
+    let e = parse_expr st in
+    eat_sym st ")";
+    e
+  | _ ->
+    failwith (Printf.sprintf "parse_clight: unexpected token in expression at %d" st.pos)
+
+(* coerce_rhs_for_type defined above *)
+
+let coerce_call_args st (fn_expr : cl_expr) (args : cl_expr list) : cl_expr list =
+  let param_tys =
+    match typeof_expr fn_expr with
+    | TFunc (ps, _) | TPtr (TFunc (ps, _), _) -> ps
+    | _ ->
+      (match fn_expr with
+       | EVar (nm, _) ->
+         (match Hashtbl.find_opt st.fn_sigs nm with
+          | Some (TFunc (ps, _)) -> ps
+          | _ -> [])
+       | _ -> [])
+  in
+  let rec zip pts xs =
+    match pts, xs with
+    | pt :: pt_rest, x :: x_rest -> coerce_rhs_for_type pt x :: zip pt_rest x_rest
+    | _, rest -> rest
+  in
+  zip param_tys args
+
+(* ========================================================================= *)
+(* Statements                                                                *)
+(* ========================================================================= *)
+
+let chunk_to_volatile_type = function
+  | "int8signed" -> TInt (I8, Signed, true)
+  | "int8unsigned" -> TInt (I8, Unsigned, true)
+  | "int16signed" -> TInt (I16, Signed, true)
+  | "int16unsigned" -> TInt (I16, Unsigned, true)
+  | "int32" -> TInt (I32, Signed, true)
+  | "int64" -> TLong (Signed, true)
+  | "float32" -> TFloat (F32, true)
+  | "float64" -> TFloat (F64, true)
+  | "bool" -> TInt (IBool, Unsigned, true)
+  | _ -> TInt (I32, Signed, true)
+
+let parse_call_args st : cl_expr list =
+  eat_sym st "(";
+  let args = ref [] in
+  if not (is_sym st ")") then begin
+    let more = ref true in
+    while !more do
+      args := parse_expr st :: !args;
+      more := try_sym st ","
+    done
+  end;
+  eat_sym st ")";
+  List.rev !args
+
+let seq_of_list = function
+  | [] -> SSkip
+  | [ s ] -> s
+  | s :: rest -> List.fold_left (fun a b -> SSeq (a, b)) s rest
+
+let rec parse_block st : cl_stmt =
+  eat_sym st "{";
+  let stmts = ref [] in
+  while not (is_sym st "}") && peek st <> TEof do
+    stmts := parse_stmt st :: !stmts
+  done;
+  eat_sym st "}";
+  seq_of_list (List.rev !stmts)
+
+and parse_stmt st : cl_stmt =
+  if is_sym st "{" then
+    parse_block st
+  else if try_sym st ";" then
+    SSkip
+  else if try_kw st "if" then begin
+    eat_sym st "(";
+    let c = parse_expr st in
+    eat_sym st ")";
+    let t = parse_stmt st in
+    let e = if try_kw st "else" then parse_stmt st else SSkip in
+    SIf (c, t, e)
+  end else if try_kw st "for" then begin
+    eat_sym st "(";
+    let init_s = if is_sym st ";" then SSkip else parse_simple_stmt_list st in
+    eat_sym st ";";
+    let cond_opt =
+      if is_sym st ";" then None
+      else
+        let c = parse_expr st in
+        match c with
+        | EConstInt (z, _) when Z.equal z Z.one -> None
+        | _ -> Some c
+    in
+    eat_sym st ";";
+    let incr_s = if is_sym st ")" then SSkip else parse_simple_stmt_list st in
+    eat_sym st ")";
+    let body_s = parse_stmt st in
+    let full_body =
+      match cond_opt with
+      | None -> body_s
+      | Some c -> SSeq (SIf (c, SSkip, SBreak), body_s)
+    in
+    let lp = SLoop (full_body, incr_s) in
+    if init_s = SSkip then lp else SSeq (init_s, lp)
+  end else if try_kw st "while" then begin
+    eat_sym st "(";
+    let c = parse_expr st in
+    eat_sym st ")";
+    let body_s = parse_stmt st in
+    let full_body =
+      match c with
+      | EConstInt (z, _) when Z.equal z Z.one -> body_s
+      | _ -> SSeq (SIf (c, SSkip, SBreak), body_s)
+    in
+    SLoop (full_body, SSkip)
+  end else if try_kw st "switch" then begin
+    eat_sym st "(";
+    let e0 = parse_expr st in
+    let e = coerce_rhs_for_type (promote_int_type (typeof_expr e0)) e0 in
+    eat_sym st ")";
+    eat_sym st "{";
+    let cases = ref [] in
+    while not (is_sym st "}") && peek st <> TEof do
+      let key =
+        if try_kw st "case" then begin
+          let v =
+            match next st with
+            | TIntLit (z, _, _) -> z
+            | TSym "-" ->
+              (match next st with TIntLit (z, _, _) -> Z.neg z | _ -> Z.zero)
+            | _ -> Z.zero
+          in
+          eat_sym st ":";
+          Some v
+        end else if try_kw st "default" then begin
+          eat_sym st ":";
+          None
+        end else
+          failwith (Printf.sprintf "parse_clight: expected case/default at %d" st.pos)
+      in
+      let body = ref [] in
+      while not (is_sym st "}") && not (is_kw st "case") && not (is_kw st "default") && peek st <> TEof do
+        body := parse_stmt st :: !body
+      done;
+      cases := (key, seq_of_list (List.rev !body)) :: !cases
+    done;
+    eat_sym st "}";
+    SSwitch (e, List.rev !cases)
+  end else if try_kw st "break" then begin
+    eat_sym st ";"; SBreak
+  end else if try_kw st "continue" then begin
+    eat_sym st ";"; SContinue
+  end else if try_kw st "return" then begin
+    if try_sym st ";" then SReturn None
+    else begin
+      let e = coerce_rhs_for_type st.cur_ret_ty (parse_expr st) in
+      eat_sym st ";";
+      SReturn (Some e)
+    end
+  end else if try_kw st "goto" then begin
+    ignore (next st);
+    eat_sym st ";";
+    st.goto_counter <- st.goto_counter + 1;
+    SGoto st.goto_counter
+  end else if (match peek st, peek_at st 1 with TIdent _, TSym ":" -> true | _ -> false) then begin
+    (* label: stmt *)
+    ignore (next st);
+    eat_sym st ":";
+    parse_stmt st
+  end else begin
+    let s = parse_simple_stmt st in
+    eat_sym st ";";
+    s
+  end
+
+and parse_simple_stmt_list st : cl_stmt =
+  let s = parse_simple_stmt st in
+  let acc = ref [ s ] in
+  while try_sym st "," do
+    acc := parse_simple_stmt st :: !acc
+  done;
+  seq_of_list (List.rev !acc)
+
+and parse_simple_stmt st : cl_stmt =
+  if try_kw st "builtin" then begin
+    if try_kw st "volatile" then begin
+      if try_kw st "store" then begin
+        let chunk = match next st with TIdent s -> s | _ -> "int32" in
+        eat_sym st "(";
+        let addr = parse_expr st in
+        eat_sym st ",";
+        let rhs = parse_expr st in
+        eat_sym st ")";
+        SVolatileStore (addr, rhs, chunk_to_volatile_type chunk)
+      end else begin
+        (* skip unknown volatile builtin *)
+        while not (is_sym st ";") && peek st <> TEof do ignore (next st) done;
+        SSkip
+      end
+    end else if try_kw st "__builtin_debug" || try_kw st "debug" then begin
+      while not (is_sym st ";") && peek st <> TEof do ignore (next st) done;
+      SSkip
+    end else begin
+      (* inline asm or other CompCert builtin *)
+      while not (is_sym st ";") && peek st <> TEof do ignore (next st) done;
+      st.asm_counter <- st.asm_counter + 1;
+      SAsm st.asm_counter
+    end
+  end else if try_kw st "asm" || try_kw st "__asm__" || try_kw st "__asm" then begin
+    while not (is_sym st ";") && peek st <> TEof do ignore (next st) done;
+    st.asm_counter <- st.asm_counter + 1;
+    SAsm st.asm_counter
+  end else begin
+    (* Either `$t = builtin volatile load ...`, `$t = fn(args)`, `$t = expr`,
+       `lhs = fn(args)`, `lhs = expr`, or `fn(args)` *)
+    match peek st, peek_at st 1 with
+    | TTemp k, TSym "=" ->
+      ignore (next st);
+      eat_sym st "=";
+      if try_kw st "builtin" then begin
+        if try_kw st "volatile" && try_kw st "load" then begin
+          let chunk = match next st with TIdent s -> s | _ -> "int32" in
+          eat_sym st "(";
+          let addr = parse_expr st in
+          eat_sym st ")";
+          SVolatileLoad (k, addr, chunk_to_volatile_type chunk)
+        end else begin
+          while not (is_sym st ";") && peek st <> TEof do ignore (next st) done;
+          st.asm_counter <- st.asm_counter + 1;
+          SAsm st.asm_counter
+        end
+      end else begin
+        let e = parse_expr st in
+        if is_sym st "(" then begin
+          let args = coerce_call_args st e (parse_call_args st) in
+          SCall ((Some k, None), e, args)
+        end else begin
+          let tty = Option.value ~default:(typeof_expr e) (Hashtbl.find_opt st.temps k) in
+          let rhs =
+            match e with
+            | ECast (_, TInt (IBool, Unsigned, false)) -> e
+            | _ -> coerce_rhs_for_type tty e
+          in
+          SSet (k, rhs)
+        end
+      end
+    | _ ->
+      let lhs = parse_expr st in
+      if try_sym st "=" then begin
+        let rhs = parse_expr st in
+        if is_sym st "(" then begin
+          let args = coerce_call_args st rhs (parse_call_args st) in
+          let nm = match lhs with EVar (s, _) -> Some s | _ -> None in
+          SCall ((None, nm), rhs, args)
+        end else
+          SAssign (lhs, coerce_rhs_for_type (typeof_expr lhs) rhs)
+      end else if is_sym st "(" then begin
+        let args = coerce_call_args st lhs (parse_call_args st) in
+        SCall ((None, None), lhs, args)
+      end else
+        SSkip
+  end
+
+(* ========================================================================= *)
+(* Top-level parsing (composites, globals, functions)                        *)
+(* ========================================================================= *)
+
+let coalesce_trailing_zero_inits (inits : cl_init list) : cl_init list =
+  let zero_size = function
+    | CI_Int8 z when Z.equal z Z.zero -> Some 1
+    | CI_Int16 z when Z.equal z Z.zero -> Some 2
+    | CI_Int32 z when Z.equal z Z.zero -> Some 4
+    | CI_Int64 z when Z.equal z Z.zero -> Some 8
+    | CI_Space n -> Some n
+    | _ -> None
+  in
+  let rec strip_rev acc_zero = function
+    | x :: tl ->
+      (match zero_size x with
+       | Some k -> strip_rev (acc_zero + k) tl
+       | None -> (List.rev (x :: tl), acc_zero))
+    | [] -> ([], acc_zero)
+  in
+  let (prefix, tz) = strip_rev 0 (List.rev inits) in
+  if tz > 0 then prefix @ [ CI_Space tz ] else prefix
+
+let rec parse_global_init st (ty : cl_type) : cl_init list =
+  if try_sym st "{" then begin
+    let items = ref [] in
+    (match ty with
+     | TArray (et, len, _) ->
+       let n = try Z.to_int len with _ -> 0 in
+       let count = ref 0 in
+       while not (is_sym st "}") && peek st <> TEof do
+         items := !items @ parse_global_init st et;
+         incr count;
+         ignore (try_sym st ",")
+       done;
+       let rem = (n - !count) * sizeof_cl st et in
+       if rem > 0 then items := !items @ [ CI_Space rem ];
+       items := coalesce_trailing_zero_inits !items
+     | TStruct (nm, _) ->
+       let fields =
+         match Hashtbl.find_opt st.comps nm with Some c -> c.cc_fields | None -> []
+       in
+       List.iter (fun f ->
+         if not (is_sym st "}") then begin
+           items := !items @ parse_global_init st f.cf_type;
+           ignore (try_sym st ",")
+         end else
+           items := !items @ [ CI_Space (sizeof_cl st f.cf_type) ]
+       ) fields;
+       while not (is_sym st "}") && peek st <> TEof do ignore (next st) done
+     | _ ->
+       while not (is_sym st "}") && peek st <> TEof do ignore (next st) done);
+    eat_sym st "}";
+    !items
+  end else begin
+    let e = coerce_rhs_for_type ty (parse_expr st) in
+    match ty, e with
+    | TInt ((I8 | IBool), _, _), EConstInt (z, _) -> [ CI_Int8 z ]
+    | TInt (I16, _, _), EConstInt (z, _) -> [ CI_Int16 z ]
+    | TInt (I32, _, _), EConstInt (z, _) -> [ CI_Int32 z ]
+    | TLong _, (EConstLong (z, _) | EConstInt (z, _)) -> [ CI_Int64 z ]
+    | TFloat (F32, _), EConstFloat32 (b, _) -> [ CI_Float32 b ]
+    | TFloat (F64, _), EConstFloat64 (b, _) -> [ CI_Float64 b ]
+    | TPtr _, EAddrof (EVar (nm, _), _) -> [ CI_Addrof (nm, 0) ]
+    | _ -> [ CI_Space (sizeof_cl st ty) ]
+  end
+
+let parse_struct_def st (is_struct : bool) (cname : string) =
+  eat_sym st "{";
+  let fields = ref [] in
+  let cur_off = ref 0 in
+  let max_align = ref 1 in
+  let max_size = ref 0 in
+  while not (is_sym st "}") && peek st <> TEof do
+    let (bt, _, _, _) = parse_base_type st in
+    let (fnm, _, fty, _) = parse_declarator st bt in
+    let is_bf =
+      if try_sym st ":" then begin
+        ignore (next st);
+        true
+      end else false
+    in
+    eat_sym st ";";
+    let fa = alignof_cl st fty in
+    let fs = sizeof_cl st fty in
+    if fa > !max_align then max_align := fa;
+    let off =
+      if is_struct then begin
+        let o = align_up !cur_off fa in
+        cur_off := o + fs;
+        o
+      end else begin
+        if fs > !max_size then max_size := fs;
+        0
+      end
+    in
+    fields := {
+      cf_name = Option.value ~default:"" fnm;
+      cf_type = fty;
+      cf_offset = off;
+      cf_is_bitfield = is_bf;
+    } :: !fields
+  done;
+  eat_sym st "}";
+  skip_attributes st;
+  eat_sym st ";";
+  let total_sz =
+    if is_struct then align_up !cur_off !max_align
+    else align_up !max_size !max_align
+  in
+  let comp = {
+    cc_name = cname;
+    cc_is_struct = is_struct;
+    cc_packed = false;
+    cc_sizeof = total_sz;
+    cc_alignof = !max_align;
+    cc_fields = List.rev !fields;
+  } in
+  Hashtbl.replace st.comps cname comp;
+  st.comp_order := comp :: !(st.comp_order)
+
+let parse_function_body st (fn_name : string) (ret_ty : cl_type) (params : (string * cl_type) list) =
+  eat_sym st "{";
+  st.vars <- Hashtbl.create 32;
+  st.temps <- Hashtbl.create 32;
+  st.cur_ret_ty <- ret_ty;
+  List.iter (fun (nm, ty) -> Hashtbl.replace st.vars nm ty) params;
+  let locals = ref [] in
+  let temps = ref [] in
+  (* Parse leading local variable & register temp declarations *)
+  while is_type_start st do
+    let (bt, _, _, is_reg) = parse_base_type st in
+    let (nm_opt, tmp_opt, full_ty, _) = parse_declarator st bt in
+    eat_sym st ";";
+    match is_reg, nm_opt, tmp_opt with
+    | _, _, Some k ->
+      Hashtbl.replace st.temps k full_ty;
+      temps := (k, full_ty) :: !temps
+    | true, Some nm, None ->
+      Hashtbl.replace st.vars nm full_ty;
+      locals := (nm, full_ty) :: !locals
+    | false, Some nm, None ->
+      Hashtbl.replace st.vars nm full_ty;
+      locals := (nm, full_ty) :: !locals
+    | _ -> ()
+  done;
+  let stmts = ref [] in
+  while not (is_sym st "}") && peek st <> TEof do
+    stmts := parse_stmt st :: !stmts
+  done;
+  eat_sym st "}";
+  let body = seq_of_list (List.rev !stmts) in
+  let fn = {
+    fn_name;
+    fn_return = ret_ty;
+    fn_params = params;
+    fn_vars = List.rev !locals;
+    fn_temps = List.rev !temps;
+    fn_body = body;
+  } in
+  st.fn_list := fn :: !(st.fn_list)
+
+let is_compcert_builtin_name nm =
+  String.starts_with ~prefix:"__compcert_" nm ||
+  String.starts_with ~prefix:"__builtin_" nm
+
+let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
+  let st = {
+    toks = tokenize src;
+    pos = 0;
+    ptr64;
+    char_signed;
+    comps = Hashtbl.create 16;
+    comp_order = ref [];
+    globals = Hashtbl.create 32;
+    global_list = ref [];
+    fn_sigs = Hashtbl.create 32;
+    fn_list = ref [];
+    extern_list = ref [];
+    vars = Hashtbl.create 16;
+    temps = Hashtbl.create 16;
+    cur_ret_ty = TVoid;
+    asm_counter = 0;
+    goto_counter = 0;
+  } in
+  while peek st <> TEof do
+    if try_sym st ";" then ()
+    else if (is_kw st "struct" || is_kw st "union") &&
+            (match peek_at st 1, peek_at st 2 with
+             | TIdent _, TSym "{" -> true
+             | TIdent _, TSym ";" -> true
+             | _ -> false) then begin
+      let is_s = is_kw st "struct" in
+      ignore (next st);
+      let cname = match next st with TIdent s -> s | _ -> "" in
+      if try_sym st ";" then ()
+      else parse_struct_def st is_s cname
+    end else begin
+      let (bt, is_ext, is_const, _) = parse_base_type st in
+      let (nm_opt, _, full_ty, params_opt) = parse_declarator st bt in
+      let nm = Option.value ~default:"" nm_opt in
+      match params_opt with
+      | Some params ->
+        let ret_ty = match full_ty with TFunc (_, r) -> r | t -> t in
+        Hashtbl.replace st.fn_sigs nm full_ty;
+        if is_sym st "{" then
+          parse_function_body st nm ret_ty params
+        else begin
+          eat_sym st ";";
+          if nm <> "" && not (is_compcert_builtin_name nm) then
+            st.extern_list := {
+              ce_name = nm;
+              ce_is_func = true;
+              ce_type = full_ty;
+              ce_readonly = false;
+              ce_volatile = false;
+            } :: !(st.extern_list)
+        end
+      | None ->
+        if is_ext || is_compcert_builtin_name nm then begin
+          if is_ext && nm <> "" && not (is_compcert_builtin_name nm) then begin
+            let is_vol =
+              match full_ty with
+              | TInt (_, _, v) | TLong (_, v) | TFloat (_, v) | TPtr (_, v)
+              | TArray (_, _, v) | TStruct (_, v) | TUnion (_, v) -> v
+              | TVoid | TFunc _ -> false
+            in
+            Hashtbl.replace st.globals nm full_ty;
+            st.extern_list := {
+              ce_name = nm;
+              ce_is_func = false;
+              ce_type = full_ty;
+              ce_readonly = is_const;
+              ce_volatile = is_vol;
+            } :: !(st.extern_list)
+          end;
+          while not (is_sym st ";") && peek st <> TEof do ignore (next st) done;
+          ignore (try_sym st ";")
+        end else begin
+          let init =
+            if try_sym st "=" then parse_global_init st full_ty
+            else [ CI_Space (sizeof_cl st full_ty) ]
+          in
+          eat_sym st ";";
+          let is_vol =
+            match full_ty with
+            | TInt (_, _, v) | TLong (_, v) | TFloat (_, v) | TPtr (_, v)
+            | TArray (_, _, v) | TStruct (_, v) | TUnion (_, v) -> v
+            | TVoid | TFunc _ -> false
+          in
+          Hashtbl.replace st.globals nm full_ty;
+          st.global_list := {
+            cg_name = nm;
+            cg_type = full_ty;
+            cg_readonly = is_const;
+            cg_volatile = is_vol;
+            cg_init = init;
+          } :: !(st.global_list)
+        end
+    end
+  done;
+  let defined_names = Hashtbl.create 32 in
+  List.iter (fun f -> Hashtbl.replace defined_names f.fn_name ()) !(st.fn_list);
+  List.iter (fun g -> Hashtbl.replace defined_names g.cg_name ()) !(st.global_list);
+  let seen_ext = Hashtbl.create 16 in
+  let externs =
+    List.filter (fun ex ->
+      if Hashtbl.mem defined_names ex.ce_name || Hashtbl.mem seen_ext ex.ce_name then
+        false
+      else begin
+        Hashtbl.replace seen_ext ex.ce_name ();
+        true
+      end
+    ) (List.rev !(st.extern_list))
+  in
+  {
+    pr_composites = List.rev !(st.comp_order);
+    pr_globals = List.rev !(st.global_list);
+    pr_functions = List.rev !(st.fn_list);
+    pr_externs = externs;
+  }

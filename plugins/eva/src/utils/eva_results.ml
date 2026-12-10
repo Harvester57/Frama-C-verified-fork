@@ -135,7 +135,7 @@ let get_results () =
         | Some _ -> (* alarm; do not save it here *) ()
       end
     | Property.IPReachable _ ->
-      () (* TODO: save them properly, and restore them *)
+      if Eva_v7_infra.preserve_reachable_status true then add ()
     | _ -> add ()
   in
   Property_status.iter aux_ip;

@@ -150,18 +150,28 @@ let inconsistent_builtin_typ kf = function
   | None -> false (* No expected type provided with the builtin, no check. *)
   | Some typ ->
     let expected_result, expected_args = typ () in
-    match (Kernel_function.get_type kf).tnode with
-    | TFun (result, args, _) ->
-      (* If a builtin expects a void pointer, then accept all pointer types. *)
-      let need_cast typ expected =
-        Cil.need_cast typ expected
-        && not Ast_types.C.(is_void_ptr expected && is_ptr typ)
-      in
-      let args = Cil.argsToList args in
-      need_cast result expected_result
-      || List.length args <> List.length expected_args
-      || List.exists2 (fun (_, t, _) u -> need_cast t u) args expected_args
-    | _ -> assert false
+    let kf_typ = Kernel_function.get_type kf in
+    let expected_arity = List.length expected_args in
+    let kf_var =
+      match Ast_types.C.unroll_node kf_typ with
+      | TFun (_, _, var) -> var
+      | _ -> false
+    in
+    if not (Eva_v7_infra.inconsistent_builtin_is_fun kf_typ expected_arity kf_var) then
+      true
+    else
+      match Ast_types.C.unroll_node kf_typ with
+      | TFun (result, args, _) ->
+        (* If a builtin expects a void pointer, then accept all pointer types. *)
+        let need_cast typ expected =
+          Cil.need_cast typ expected
+          && not Ast_types.C.(is_void_ptr expected && is_ptr typ)
+        in
+        let args = Cil.argsToList args in
+        need_cast result expected_result
+        || List.length args <> expected_arity
+        || List.exists2 (fun (_, t, _) u -> need_cast t u) args expected_args
+      | _ -> true
 
 (* Registers builtin [builtin] of name [name] to be used for the analysis of
    function [kf], if its type is compatible with [expected_typ] and it has a
@@ -280,10 +290,32 @@ let process_result call state call_result =
     in
     List.fold_left process_one_return [] result.c_values
 
+let take_n n l =
+  let rec aux k acc = function
+    | _ when k <= 0 -> List.rev acc
+    | [] -> List.rev acc
+    | x :: xs -> aux (k - 1) (x :: acc) xs
+  in
+  aux n [] l
+
 let apply_builtin (builtin:builtin) call ~pre ~post =
   let arguments = compute_arguments call.arguments call.rest in
+  let is_variadic =
+    match Ast_types.C.unroll_node (Kernel_function.get_type call.kf) with
+    | Cil_types.TFun (_, _, var) -> var
+    | _ -> false
+  in
   try
-    let call_result = builtin pre arguments in
+    let call_result =
+      try builtin pre arguments
+      with Invalid_nb_of_args n when List.length arguments > n ->
+        match
+          Eva_v7_infra.dispatch_extra_args_trim ~expected:n ~variadic:is_variadic
+            (List.length call.arguments) (List.length call.rest)
+        with
+        | Some keep -> builtin pre (take_n keep arguments)
+        | None -> raise (Invalid_nb_of_args n)
+    in
     let states = process_result call post call_result in
     let froms, cacheable =
       match call_result with

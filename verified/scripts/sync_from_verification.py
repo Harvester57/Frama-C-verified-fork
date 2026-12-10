@@ -117,6 +117,55 @@ EVA_EXT_SUBPATCHES = (
     "mthread",
 )
 
+EVA_CORE_V7_CORES = [
+    ("eva-infra-verified", "eva_infra_core_rocq", "EvaInfra_core"),
+    ("apron-glue-verified", "apron_glue_core_rocq", "ApronGlue_core"),
+    ("eva-glue-verified", "eva_glue_core_rocq", "EvaGlue_core"),
+    ("memexec-verified", "memexec_core_rocq", "MemExec_core"),
+    ("eval-transfer-verified", "eval_transfer_core_rocq", "EvalTransfer_core"),
+    ("domain-product-verified", "domain_product_core_rocq", "DomainProduct_core"),
+    ("subdivided-eval-verified", "subdivided_eval_rocq", "SubdividedEval_core"),
+    ("engine-verified", "engine_core_rocq", "Engine_core"),
+]
+
+EVA_CORE_V7_SUBPATCHES = (
+    "eva_v7_dune",
+    "eva_infra",
+    "eva_glue_engine",
+    "eval_subdiv_memexec",
+    "domain_product",
+    "apron_glue",
+)
+
+FC_CERTC_FILES = [
+    ("cil-clight-bridge/rocq/zarith_shim.ml", "zarith_shim.ml", "audited_shim"),
+    (
+        "cil-clight-bridge/rocq/extracted/cil_clight_bridge_core_rocq.ml",
+        "cil_clight_bridge_core_rocq.ml",
+        "extracted_core",
+    ),
+    (
+        "cil-clight-bridge/rocq/extracted/cil_clight_bridge_core_rocq.mli",
+        "cil_clight_bridge_core_rocq.mli",
+        "extracted_core",
+    ),
+    ("cil-clight-bridge/rocq/rocq_report.json", "rocq_report.json", "fc_certc_tool"),
+    (
+        "cil-clight-bridge/fc_certc/export_cil_sexp.ml",
+        "export_cil_sexp.ml",
+        "fc_certc_tool",
+    ),
+    ("cil-clight-bridge/fc_certc/parse_clight.ml", "parse_clight.ml", "fc_certc_tool"),
+    (
+        "cil-clight-bridge/fc_certc/cil_clight_validator.ml",
+        "cil_clight_validator.ml",
+        "fc_certc_tool",
+    ),
+    ("cil-clight-bridge/fc_certc/fc_certc.py", "fc_certc.py", "fc_certc_tool"),
+    ("cil-clight-bridge/fc_certc/fc-certc", "fc-certc", "fc_certc_tool"),
+    ("cil-clight-bridge/fc_certc/build_tools.sh", "build_tools.sh", "fc_certc_tool"),
+]
+
 EVA_DOMAIN_CORES = [
     ("inout-sign-verified", "inout_sign_core_rocq", "InoutSign_core"),
     ("equality-verified", "equality_core_rocq", "Equality_core"),
@@ -292,6 +341,17 @@ V6_CROSS_LAYER_PTESTS_CLASSIFICATION = {
     "plugins/e-acsl/tests/temporal/t_getenv.0": {
         "category": "precision",
         "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h and __fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #399, #401).",
+    },
+}
+
+V7_CROSS_LAYER_PTESTS_CLASSIFICATION = {
+    "plugins/pdg/tests/pdg/top_pdg_input.0": {
+        "category": "soundness_fix",
+        "reason": "EvaInfra_core #149 (results.ml Response.consolidated): preserves Top under -eva-no-results so Inout/PDG soundly reports ANYTHING(origin:Unknown) instead of unsound partial zones.",
+    },
+    "tests/misc/help-messages.8": {
+        "category": "precision",
+        "reason": "EvaGlue_core #218 (parameters.ml EqualityCallFunction.help): fixes stale -eva-equality-call option name to canonical -eva-equality-through-calls in Eva help output.",
     },
 }
 
@@ -521,6 +581,11 @@ def apply_eva_ext_patches(ver_root: Path) -> None:
     apply_patch_list([di / f"{sub}.patch" for sub in EVA_EXT_SUBPATCHES])
 
 
+def apply_eva_core_v7_patches(ver_root: Path) -> None:
+    di = ver_root / "dropin-integration" / "eva_core_v7_patch" / "patches"
+    apply_patch_list([di / f"{sub}.patch" for sub in EVA_CORE_V7_SUBPATCHES])
+
+
 def apply_upstream_patches(ver_root: Path) -> None:
     di = ver_root / "dropin-integration"
     patches = [
@@ -534,6 +599,7 @@ def apply_upstream_patches(ver_root: Path) -> None:
     apply_hptmap_kernel_patches(ver_root)
     apply_v6_patches(ver_root)
     apply_eva_ext_patches(ver_root)
+    apply_eva_core_v7_patches(ver_root)
 
 
 def apply_v4_patches(ver_root: Path) -> None:
@@ -586,6 +652,11 @@ def main() -> int:
         action="store_true",
         help="Apply hptmap_kernel_patch, v6_patch, and eva_ext_patch onto an already v5-patched fork.",
     )
+    parser.add_argument(
+        "--apply-v7-patches",
+        action="store_true",
+        help="Apply only the 6 eva_core_v7_patch sub-patches onto an already v6+eva_ext-patched fork.",
+    )
     args = parser.parse_args()
 
     ver_root = args.verification_repo.resolve()
@@ -602,6 +673,8 @@ def main() -> int:
         apply_v5_patches(ver_root)
     elif args.apply_v6_stack_patches:
         apply_v6_stack_patches(ver_root)
+    elif args.apply_v7_patches:
+        apply_eva_core_v7_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -715,6 +788,34 @@ def main() -> int:
     sync_shim("fval-verified/rocq/float_shim.ml", ee_dst / "float_shim.ml", "eva_ext")
     copy_lf(di / "eva_ext_patch" / "verified_eva_ext_cores.dune", ee_dst / "dune")
 
+    # 3g. Final 8 standalone Eva cores layer (src/verified_eva_v7_cores)
+    v7_dst = FORK_ROOT / "src" / "verified_eva_v7_cores"
+    sync_core_group(
+        EVA_CORE_V7_CORES, v7_dst, "frama-c.verified_eva_v7_cores", "eva_v7"
+    )
+    sync_shim("fval-verified/rocq/zarith_shim.ml", v7_dst / "zarith_shim.ml", "eva_v7")
+    sync_shim("fval-verified/rocq/float_shim.ml", v7_dst / "float_shim.ml", "eva_v7")
+    copy_lf(di / "eva_core_v7_patch" / "verified_eva_v7_cores.dune", v7_dst / "dune")
+
+    # 3h. fc-certc v2 (CIL <-> CompCert 3.18 Clight validator & toolchain)
+    fc_dst = FORK_ROOT / "verified" / "fc_certc"
+    fc_dst.mkdir(parents=True, exist_ok=True)
+    for src_rel, dst_name, kind in FC_CERTC_FILES:
+        src = ver_root / src_rel
+        dst = fc_dst / dst_name
+        copy_lf(src, dst)
+        entry: dict[str, Any] = {
+            "path": rel_posix(dst),
+            "source": src_rel,
+            "kind": kind,
+            "layer": "fc_certc",
+            "sha256": sha256_file(dst),
+        }
+        if kind == "extracted_core":
+            entry["stage"] = "cil-clight-bridge"
+            entry["core"] = "CilClightBridge_core"
+        manifest_files.append(entry)
+
     # 4. Built-in Verified Eva Domains plugin (plugins/verified_eva_domains)
     p_root = FORK_ROOT / "plugins" / "verified_eva_domains"
     p_cores = p_root / "cores"
@@ -788,6 +889,18 @@ def main() -> int:
         di / "eva_ext_patch" / "eva_ext_report.py",
         tests_dst / "eva_ext" / "eva_ext_report.py",
     )
+    copy_tree_lf(
+        di / "eva_core_v7_patch" / "reproducers",
+        tests_dst
+        / "eva_core_v7"
+        / "dropin-integration"
+        / "eva_core_v7_patch"
+        / "reproducers",
+    )
+    copy_lf(
+        di / "eva_core_v7_patch" / "eva_core_v7_report.py",
+        tests_dst / "eva_core_v7" / "eva_core_v7_report.py",
+    )
 
     # Merge ptests classifications from all layers into verified/tests/ptests_classification.json
     merged_cls: dict[str, Any] = {}
@@ -800,12 +913,14 @@ def main() -> int:
         di / "hptmap_kernel_patch" / "ptests_classification.json",
         di / "v6_patch" / "ptests_classification.json",
         di / "eva_ext_patch" / "ptests_classification.json",
+        di / "eva_core_v7_patch" / "ptests_classification.json",
     ):
         if cls_path.exists():
             merged_cls.update(json.loads(cls_path.read_text(encoding="utf-8")))
     merged_cls.update(ENGINE_PTESTS_CLASSIFICATION)
     merged_cls.update(V5_CROSS_LAYER_PTESTS_CLASSIFICATION)
     merged_cls.update(V6_CROSS_LAYER_PTESTS_CLASSIFICATION)
+    merged_cls.update(V7_CROSS_LAYER_PTESTS_CLASSIFICATION)
     write_lf(
         tests_dst / "ptests_classification.json",
         json.dumps(dict(sorted(merged_cls.items())), indent=2) + "\n",
@@ -841,11 +956,15 @@ def main() -> int:
         patched_by_layer[f"eva_ext_{sub}"] = extract_patch_files(
             di / "eva_ext_patch" / "patches" / f"{sub}.patch"
         )
+    for sub in EVA_CORE_V7_SUBPATCHES:
+        patched_by_layer[f"eva_v7_{sub}"] = extract_patch_files(
+            di / "eva_core_v7_patch" / "patches" / f"{sub}.patch"
+        )
     unique_patched = sorted({f for files in patched_by_layer.values() for f in files})
 
     manifest: dict[str, Any] = {
         "schema_version": 1,
-        "dropin_version": "v6",
+        "dropin_version": "v7",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",

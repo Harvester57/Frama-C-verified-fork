@@ -1,0 +1,199 @@
+(**************************************************************************)
+(*                                                                        *)
+(*  SPDX-License-Identifier LGPL-2.1                                      *)
+(*  Copyright (C)                                                         *)
+(*  CEA (Commissariat a l'energie atomique et aux energies alternatives)  *)
+(*                                                                        *)
+(**************************************************************************)
+
+module G = Frama_c_verified_eva_v7_cores.Eva_glue_core_rocq
+module E = Frama_c_verified_eva_v7_cores.Engine_core_rocq
+module ET = Frama_c_verified_eva_v7_cores.Eval_transfer_core_rocq
+
+(* #198: Equality_domain.coop_eval alarmset neutrality *)
+let eq_coop_returns_all (atom_id : int) : bool =
+  let eq_st = [ (Z.of_int atom_id, Z.of_int (atom_id + 1)) ] in
+  match G.api_eq_coop eq_st (Z.of_int atom_id) with
+  | G.AllBut _ -> true
+  | G.Just _ -> false
+
+(* #111: Bitfield assignment truncation check routed through Eval_transfer_core.bf_abs *)
+let rec bitfield_width_of_offset = function
+  | Eva_ast_types.NoOffset -> None
+  | Eva_ast_types.Index (_, sub) -> bitfield_width_of_offset sub
+  | Eva_ast_types.Field (fi, Eva_ast_types.NoOffset) -> fi.Cil_types.fbitfield
+  | Eva_ast_types.Field (_, sub) -> bitfield_width_of_offset sub
+
+let bitfield_assign_truncates (lval : Eva_ast.lval)
+    (rhs_bounds : (Z.t option * Z.t option) option) : bool =
+  let bf_bits =
+    match bitfield_width_of_offset (snd lval.Eva_ast.node) with
+    | Some w -> Some w
+    | None ->
+      match Ast_attributes.find_params Ast_attributes.bitfield_attribute_name lval.Eva_ast.typ.Cil_types.tattr with
+      | [ Cil_types.AInt z ] -> Some (Z.to_int z)
+      | _ -> None
+  in
+  match bf_bits with
+  | None -> false
+  | Some w when w <= 0 -> true
+  | Some w ->
+    let signed =
+      match Ast_types.C.unroll_node lval.Eva_ast.typ with
+      | Cil_types.TInt ik | Cil_types.TEnum { ekind = ik } -> Cil.isSigned ik
+      | _ -> false
+    in
+    let ik_size =
+      match Ast_types.C.unroll_node lval.Eva_ast.typ with
+      | Cil_types.TInt ik | Cil_types.TEnum { ekind = ik } ->
+        Z.of_int (Cil.bitsSizeOfInt ik)
+      | _ -> Z.of_int 32
+    in
+    let lv : ET.lval = {
+      ET.lv_host = ET.HVar Z.zero;
+      ET.lv_off = Z.zero;
+      ET.lv_kind = { ET.ik_size; ET.ik_signed = signed };
+      ET.lv_bf = Some (Z.of_int w);
+    } in
+    match rhs_bounds with
+    | Some (Some lo, Some hi) ->
+      let in_itv = ET.inject_range (Some lo) (Some hi) in
+      let out_itv = ET.bf_abs lv in_itv in
+      (match out_itv.ET.min, out_itv.ET.max with
+       | Some olo, Some ohi -> not (Z.equal olo lo && Z.equal ohi hi)
+       | _ -> true)
+    | _ -> true
+
+(* #216: -eva-precision explicit user ownership tracking *)
+let precision_option_step ~user_set ~owned ~reset_default =
+  let cur = { G.v_val = Z.zero; G.v_is_set = user_set; G.v_owned = owned } in
+  let next = G.vprec_set Z.zero reset_default Z.one cur in
+  let should_apply = not (user_set && not owned) in
+  should_apply, next.G.v_owned
+
+(* #218: -eva-equality-through-calls-function help text *)
+let equality_call_help_option (opt_name : string) =
+  let opt =
+    if String.equal opt_name "-eva-equality-through-calls-function"
+    then G.OEqualityThroughCallsFunction
+    else if String.equal opt_name "-eva-equality-through-calls"
+    then G.OEqualityThroughCalls
+    else G.OEqualityCall
+  in
+  let name_of = function
+    | G.OEqualityThroughCalls -> "-eva-equality-through-calls"
+    | G.OEqualityThroughCallsFunction -> "-eva-equality-through-calls-function"
+    | G.OEqualityCall -> "-eva-equality-call"
+  in
+  match G.api_help_refers opt with
+  | o :: _ -> name_of o
+  | [] -> opt_name
+
+(* #217: Invalid_shift LHS message direction *)
+let rec find_shift_in_exp ~exact (target : Cil_types.exp) (e : Cil_types.exp) :
+    G.shift_dir option =
+  let matches lhs =
+    if exact then lhs.Cil_types.eid = target.Cil_types.eid
+    else Cil_datatype.ExpStructEq.equal lhs target
+  in
+  let first_some a b = match a with Some _ -> a | None -> b in
+  match e.Cil_types.enode with
+  | Cil_types.BinOp (Cil_types.Shiftrt, lhs, rhs, _) ->
+    if matches lhs then Some G.ShRight
+    else first_some (find_shift_in_exp ~exact target lhs) (find_shift_in_exp ~exact target rhs)
+  | Cil_types.BinOp (Cil_types.Shiftlt, lhs, rhs, _) ->
+    if matches lhs then Some G.ShLeft
+    else first_some (find_shift_in_exp ~exact target lhs) (find_shift_in_exp ~exact target rhs)
+  | Cil_types.BinOp (_, e1, e2, _) ->
+    first_some (find_shift_in_exp ~exact target e1) (find_shift_in_exp ~exact target e2)
+  | Cil_types.UnOp (_, e1, _) | Cil_types.CastE (_, e1) ->
+    find_shift_in_exp ~exact target e1
+  | Cil_types.Lval lv | Cil_types.AddrOf lv | Cil_types.StartOf lv ->
+    find_shift_in_lval ~exact target lv
+  | _ -> None
+
+and find_shift_in_lval ~exact target (host, off) =
+  let h = match host with
+    | Cil_types.Var _ -> None
+    | Cil_types.Mem e -> find_shift_in_exp ~exact target e
+  in
+  match h with
+  | Some _ -> h
+  | None -> find_shift_in_offset ~exact target off
+
+and find_shift_in_offset ~exact target = function
+  | Cil_types.NoOffset -> None
+  | Cil_types.Field (_, off) -> find_shift_in_offset ~exact target off
+  | Cil_types.Index (e, off) ->
+    match find_shift_in_exp ~exact target e with
+    | Some _ as r -> r
+    | None -> find_shift_in_offset ~exact target off
+
+let find_shift_in_stmt (stmt : Cil_types.stmt) (target : Cil_types.exp) :
+    G.shift_dir option =
+  let search_exp exact e = find_shift_in_exp ~exact target e in
+  let search_list exact exps = List.find_map (search_exp exact) exps in
+  let run exact =
+    match stmt.Cil_types.skind with
+    | Cil_types.Instr (Cil_types.Set (lv, e, _)) ->
+      (match search_exp exact e with
+       | Some _ as r -> r
+       | None -> find_shift_in_lval ~exact target lv)
+    | Cil_types.Instr (Cil_types.Local_init (_, Cil_types.AssignInit (Cil_types.SingleInit e), _)) ->
+      search_exp exact e
+    | Cil_types.Instr (Cil_types.Call (lv_opt, f, args, _)) ->
+      (match find_shift_in_lval ~exact target (f, Cil_types.NoOffset) with
+       | Some _ as r -> r
+       | None ->
+         match search_list exact args with
+         | Some _ as r -> r
+         | None ->
+           match lv_opt with
+           | None -> None
+           | Some lv -> find_shift_in_lval ~exact target lv)
+    | Cil_types.If (e, _, _, _) | Cil_types.Switch (e, _, _, _)
+    | Cil_types.Return (Some e, _) ->
+      search_exp exact e
+    | _ -> None
+  in
+  match run true with
+  | Some _ as r -> r
+  | None -> run false
+
+let lhs_shift_alarm_message (pos : Position.t) (lhs_exp : Cil_types.exp) : string =
+  let dir =
+    match Position.stmt pos with
+    | Some stmt ->
+      Option.value ~default:G.ShLeft (find_shift_in_stmt stmt lhs_exp)
+    | None -> G.ShLeft
+  in
+  match G.api_lhs_shift_msg dir with
+  | Some G.ShRight -> "invalid LHS operand for right shift"
+  | Some G.ShLeft -> "invalid LHS operand for left shift"
+  | None -> "invalid LHS operand for shift"
+
+(* Engine_core: Alarmset.combine canonicality *)
+let combine_canonical_keep ~closed_set status =
+  let st = match status with
+    | `True -> E.STTrue
+    | `False -> E.STFalse
+    | `Unknown -> E.STUnknown
+  in
+  let key = E.api_alarm_key E.AKDivisionByZero Z.zero in
+  let s1, s2 =
+    if closed_set then
+      let lhs =
+        match st with
+        | E.STTrue -> E.api_as_set key st E.api_as_all
+        | E.STFalse | E.STUnknown -> E.api_as_set key st E.api_as_none
+      in
+      lhs, E.api_as_none
+    else
+      E.api_as_set key st E.api_as_all, E.api_as_all
+  in
+  let combined = E.api_as_combine s1 s2 in
+  match E.api_alarm_list combined with
+  | [] -> None
+  | (_, E.STTrue) :: _ -> Some `True
+  | (_, E.STFalse) :: _ -> Some `False
+  | (_, E.STUnknown) :: _ -> Some `Unknown

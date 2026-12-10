@@ -90,16 +90,23 @@ let is_compatible_function ~typ_pointed ~typ_fun =
     if continue then Incompatible_but_accepted else Incompatible
 
 let refine_fun_ptr typ args =
-  match Ast_types.C.unroll typ, args with
-  | { tnode = TFun (_, Some _, _) }, _ | _, None -> typ
-  | { tnode = TFun (ret, None, var); tattr }, Some l ->
-    let ltyps = List.map (fun arg -> "", arg, []) l in
-    Cil_const.mk_tfun ~tattr ret (Some ltyps) var
-  | _ -> assert false
+  let nargs = Option.fold ~none:0 ~some:List.length args in
+  if not (Eva_v7_infra.refine_fun_ptr_is_fun typ nargs) then typ
+  else
+    match Ast_types.C.unroll typ, args with
+    | { tnode = TFun (_, Some _, _) }, _ | _, None -> typ
+    | { tnode = TFun (ret, None, var); tattr }, Some l ->
+      let ltyps = List.map (fun arg -> "", arg, []) l in
+      Cil_const.mk_tfun ~tattr ret (Some ltyps) var
+    | _ -> typ
 
 (* Filters the list of kernel function [kfs] to only keep functions compatible
    with the type [typ_pointer]. *)
 let compatible_functions typ_pointer ?args kfs =
+  let nargs = Option.fold ~none:0 ~some:List.length args in
+  if not (Eva_v7_infra.refine_fun_ptr_is_fun typ_pointer nargs)
+  then [], kfs <> []
+  else
   let typ_pointer = refine_fun_ptr typ_pointer args in
   let check_pointer (list, alarm) kf =
     let typ = Kernel_function.get_type kf in
@@ -130,12 +137,13 @@ let ik_range ik : integer_range =
   { i_bits = Cil.bitsSizeOfInt ik; i_signed = Cil.isSigned ik }
 
 let ik_attrs_range ik attrs =
+  let base_bits = Cil.bitsSizeOfInt ik in
+  let i_signed = Cil.isSigned ik in
   let i_bits =
-    match bitfield_size_attributes attrs with
-    | None -> Cil.bitsSizeOfInt ik
-    | Some size -> Z.to_int size
+    Eva_v7_infra.ik_attrs_range_bits ~base_bits ~signed:i_signed
+      (bitfield_size_attributes attrs)
   in
-  { i_bits; i_signed = Cil.isSigned ik }
+  { i_bits; i_signed }
 
 let range_inclusion r1 r2 =
   match r1.i_signed, r2.i_signed with
@@ -145,12 +153,10 @@ let range_inclusion r1 r2 =
   | false, true ->  r1.i_bits <= r2.i_bits-1
 
 let range_lower_bound r =
-  if r.i_signed then Cil.min_signed_number r.i_bits else Z.zero
+  Eva_v7_infra.range_lower_bound ~i_bits:r.i_bits ~i_signed:r.i_signed
 
 let range_upper_bound r =
-  if r.i_signed
-  then Cil.max_signed_number r.i_bits
-  else Cil.max_unsigned_number r.i_bits
+  Eva_v7_infra.range_upper_bound ~i_bits:r.i_bits ~i_signed:r.i_signed
 
 
 type scalar_typ =
@@ -183,6 +189,10 @@ let need_cast t1 t2 =
   | None, _ | _, None -> true
   | Some st1, Some st2 ->
     match st1, st2 with
-    | (TSInt ir1 | TSPtr ir1), (TSInt ir2 | TSPtr ir2) -> ir1 <> ir2
+    | TSInt ir1, TSInt ir2 -> ir1 <> ir2
+    | TSPtr ir1, TSPtr ir2 ->
+      ir1 <> ir2 || Eva_v7_infra.need_cast_scalar t1 t2
+    | (TSInt _, TSPtr _) | (TSPtr _, TSInt _) ->
+      Eva_v7_infra.need_cast_scalar t1 t2
     | TSFloat fk1, TSFloat fk2 -> fk1 <> fk2
     | (TSInt _ | TSPtr _ | TSFloat _), (TSInt _ | TSPtr _ | TSFloat _) -> true

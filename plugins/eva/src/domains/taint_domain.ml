@@ -473,11 +473,28 @@ module TransferSingleTaint = struct
       then { state with assume_stmts = Stmt.Set.add stmt state.assume_stmts; }
       else state
 
-  let start_call ~namespace ~pos call _recursion valuation state =
+  let start_call ~namespace ~pos call recursion valuation state =
     let stmt = Position.Local.stmt pos in
     let state = filter_active_tainted_assumes stmt state in
     let tainted_call = is_in_tainted_scope state in
     let state = { state with assume_stmts = Stmt.Set.empty; tainted_call } in
+    (* #33 (MemExec_core): preserve caller local taint across recursive calls. *)
+    let state =
+      match recursion with
+      | None -> state
+      | Some r ->
+        { state with
+          locs_data =
+            Eva_v7_domain_product.rec_start_taint_zone
+              ~depth:r.Eval.depth ~subst:r.Eval.substitution
+              ~withdrawal:r.Eval.withdrawal ~base_withdrawal:r.Eval.base_withdrawal
+              state.locs_data;
+          locs_control =
+            Eva_v7_domain_product.rec_start_taint_zone
+              ~depth:r.Eval.depth ~subst:r.Eval.substitution
+              ~withdrawal:r.Eval.withdrawal ~base_withdrawal:r.Eval.base_withdrawal
+              state.locs_control; }
+    in
     (* Add tainted actual parameters in [state]. *)
     let to_loc = loc_of_lval valuation in
     List.fold_left
@@ -541,11 +558,28 @@ module TransferSingleTaint = struct
       Locations.enumerate_valid_bits Write loc
     | _ -> Memory_zone.bottom
 
-  let finalize_call ~pos:_ _call _recursion ~pre ~post =
+  let finalize_call ~pos:_ _call recursion ~pre ~post =
+    (* #33 (MemExec_core): revert recursive substitution and restore withdrawn
+       caller locals' taint from [pre]. *)
+    let locs_data, locs_control =
+      match recursion with
+      | None -> post.locs_data, post.locs_control
+      | Some r ->
+        Eva_v7_domain_product.rec_finalize_taint_zone
+          ~depth:r.Eval.depth ~subst:r.Eval.substitution
+          ~withdrawal:r.Eval.withdrawal ~base_withdrawal:r.Eval.base_withdrawal
+          ~pre:pre.locs_data ~post:post.locs_data,
+        Eva_v7_domain_product.rec_finalize_taint_zone
+          ~depth:r.Eval.depth ~subst:r.Eval.substitution
+          ~withdrawal:r.Eval.withdrawal ~base_withdrawal:r.Eval.base_withdrawal
+          ~pre:pre.locs_control ~post:post.locs_control
+    in
     (* Recover assume statements from the [pre] abstract state: we assume the
        control-dependency does not extended beyond the function scope. *)
-    { post with assume_stmts = pre.assume_stmts;
-                tainted_call = pre.tainted_call; }
+    { locs_data;
+      locs_control;
+      assume_stmts = pre.assume_stmts;
+      tainted_call = pre.tainted_call; }
 
   (* Adds automatic taint from [call] to [state] for some libc functions.
      Should be called after [finalize_call] only if -eva-taint-auto is set. *)
@@ -731,7 +765,23 @@ module Domain = struct
 
   let logic_assign assign location state =
     match assign with
-    | None -> state
+    | None ->
+      (* #104 (DomainProduct_core): under Restrict without write permission,
+         logic_assign None is a sound havoc; taint the written location so
+         stale untainted facts cannot survive. *)
+      let loc_zone = Precise_locs.enumerate_valid_bits Write location in
+      let bases =
+        match Memory_zone.get_bases loc_zone with
+        | Base.SetLattice.Top -> []
+        | Base.SetLattice.Set s -> Base.Hptset.elements s
+      in
+      if Eva_v7_domain_product.taint_havoc_should_taint bases then
+        let open Lattice_bounds.Top.Operators in
+        let+ state_map = state in
+        LatticeMultiTaint.map
+          (fun s -> { s with locs_data = Memory_zone.join s.locs_data loc_zone })
+          state_map
+      else state
     | Some (loc_assign, taint) ->
       let open Lattice_bounds.Top.Operators in
       let+ state_map = state and+ taint_map = taint in

@@ -121,10 +121,24 @@ let merge ~combine merge_status s1 s2 =
     then function True -> None | p -> Some p
     else function Unknown -> None | p -> Some p
   in
+  let canonical_combine_entry p =
+    let enc = match p with
+      | True -> `True
+      | False -> `False
+      | Unknown -> `Unknown
+    in
+    match Eva_v7_glue_engine.combine_canonical_keep ~closed_set enc with
+    | None -> None
+    | Some `True -> Some True
+    | Some `False -> Some False
+    | Some `Unknown -> Some Unknown
+  in
   let merge _ p1 p2 = match p1, p2 with
     | None, None -> assert false
-    | Some p, None -> if combine then Some p else return (merge_status p d2)
-    | None, Some p -> if combine then Some p else return (merge_status d1 p)
+    | Some p, None ->
+      if combine then canonical_combine_entry p else return (merge_status p d2)
+    | None, Some p ->
+      if combine then canonical_combine_entry p else return (merge_status d1 p)
     | Some p1, Some p2 -> return (merge_status p1 p2)
   in
   if closed_set
@@ -293,8 +307,8 @@ let emit_alarm ~pos alarm (status:status) =
   | Alarms.Invalid_shift (_, Some _) ->
     register_alarm "invalid RHS operand for shift"
 
-  | Alarms.Invalid_shift (_, None) ->
-    register_alarm "invalid LHS operand for left shift"
+  | Alarms.Invalid_shift (lhs_exp, None) ->
+    register_alarm (Eva_v7_glue_engine.lhs_shift_alarm_message pos lhs_exp)
 
   | Alarms.Memory_access (_, access_kind) ->
     let access = match access_kind with

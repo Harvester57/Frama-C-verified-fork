@@ -1784,6 +1784,57 @@ def check_eva_ext() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# 6g. Final 8 standalone Eva cores (eva_core_v7_patch: 8 cores, 41 cases)
+# ---------------------------------------------------------------------------
+
+
+def check_eva_core_v7() -> dict[str, Any]:
+    v7_root = TESTS_ROOT / "eva_core_v7"
+    with tempfile.TemporaryDirectory(prefix="fork_eva_v7_") as tmp_s:
+        tmp = Path(tmp_s)
+        out_json = tmp / "eva_v7_replay.json"
+        code, out, timed_out = run_cmd(
+            [
+                sys.executable,
+                str(v7_root / "eva_core_v7_report.py"),
+                "replay",
+                str(v7_root),
+                "patched",
+                str(out_json),
+            ],
+            cwd=v7_root,
+            timeout=900,
+        )
+        if timed_out or not out_json.exists():
+            return {
+                "passed": False,
+                "error": f"eva_core_v7 replay failed rc={code} to={timed_out}: {out[-300:]}",
+                "defects_passed": 0,
+                "controls_passed": 0,
+                "cases_total": 41,
+                "crashes": 0,
+            }
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        d_ok = int(data.get("defect_pass", 0))
+        c_ok = int(data.get("control_pass", 0))
+        tot = int(data.get("total_cases", 0))
+        crashes = int(data.get("crashes", 0))
+        ok = bool(data.get("all_passed")) and crashes == 0 and tot > 0
+        return {
+            "passed": ok,
+            "defects_passed": d_ok,
+            "controls_passed": c_ok,
+            "cases_total": tot,
+            "crashes": crashes,
+            "failures": [
+                c
+                for c in data.get("cases", [])
+                if not (c.get("defect_pass") and c.get("control_pass"))
+            ],
+        }
+
+
+# ---------------------------------------------------------------------------
 # 7. Upstream ptests across the verified subsystem suites
 # ---------------------------------------------------------------------------
 
@@ -1993,6 +2044,14 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"controls {ee['controls_passed']}/{ee['cases_total']}, {ee['crashes']} crashes",
     )
 
+    v7 = report["eva_core_v7"]
+    row(
+        "Drop-In v7 Final Eva Cores (8 cores)",
+        v7["passed"],
+        f"defects {v7['defects_passed']}/{v7['cases_total']}, "
+        f"controls {v7['controls_passed']}/{v7['cases_total']}, {v7['crashes']} crashes",
+    )
+
     pt = report.get("ptests")
     if pt is not None:
         row(
@@ -2092,20 +2151,22 @@ def main() -> int:
         flush=True,
     )
 
-    # 6..6f. Run Non-Eva v3, v4, v5, hptmap_kernel, v6, and eva_ext checkers concurrently
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    # 6..6g. Run Non-Eva v3, v4, v5, hptmap_kernel, v6, eva_ext, and eva_core_v7 checkers concurrently
+    with ThreadPoolExecutor(max_workers=7) as pool:
         fut_non_eva = pool.submit(check_non_eva)
         fut_v4 = pool.submit(check_v4_subsystems, args.jobs)
         fut_v5 = pool.submit(check_v5_subsystems, args.jobs)
         fut_hk = pool.submit(check_hptmap_kernel)
         fut_v6 = pool.submit(check_v6_subsystems)
         fut_ee = pool.submit(check_eva_ext)
+        fut_v7 = pool.submit(check_eva_core_v7)
         non_eva_res = fut_non_eva.result()
         v4_res = fut_v4.result()
         v5_res = fut_v5.result()
         hk_res = fut_hk.result()
         v6_res = fut_v6.result()
         ee_res = fut_ee.result()
+        v7_res = fut_v7.result()
     print(
         f"[assess] non-eva v3: {'PASS' if non_eva_res['passed'] else 'FAIL'} "
         f"({non_eva_res['cases_passed']}/{non_eva_res['cases_total']})",
@@ -2141,6 +2202,12 @@ def main() -> int:
         f"controls {ee_res['controls_passed']}/{ee_res['cases_total']}, crashes={ee_res['crashes']})",
         flush=True,
     )
+    print(
+        f"[assess] eva_core_v7 (8 cores): {'PASS' if v7_res['passed'] else 'FAIL'} "
+        f"(defects {v7_res['defects_passed']}/{v7_res['cases_total']}, "
+        f"controls {v7_res['controls_passed']}/{v7_res['cases_total']}, crashes={v7_res['crashes']})",
+        flush=True,
+    )
 
     # 7. Optional upstream ptests
     ptests_res = None
@@ -2171,6 +2238,7 @@ def main() -> int:
         hk_res["passed"],
         v6_res["passed"],
         ee_res["passed"],
+        v7_res["passed"],
     ]
     if ptests_res is not None:
         checks.append(ptests_res["passed"])
@@ -2191,6 +2259,7 @@ def main() -> int:
         "hptmap_kernel": hk_res,
         "v6_subsystems": v6_res,
         "eva_ext": ee_res,
+        "eva_core_v7": v7_res,
         "ptests": ptests_res,
     }
 
