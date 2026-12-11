@@ -1359,6 +1359,11 @@ let kf_params = function
 let kf_vars = function
 | Mk_clight_function (_, _, _, kf_vars0, _, _) -> kf_vars0
 
+(** val kf_temps : clight_function -> (Zarith_shim.z * btype) list **)
+
+let kf_temps = function
+| Mk_clight_function (_, _, _, _, kf_temps0, _) -> kf_temps0
+
 (** val kf_body : clight_function -> clight_stmt **)
 
 let kf_body = function
@@ -1645,6 +1650,15 @@ let rec lookup_comp ce cid =
   | [] -> None
   | c :: tl ->
     if Zarith_shim.z_eqb (cd_id c) cid then Some c else lookup_comp tl cid
+
+(** val lookup_field :
+    field_desc list -> Zarith_shim.z -> field_desc option **)
+
+let rec lookup_field fs fid =
+  match fs with
+  | [] -> None
+  | f :: tl ->
+    if Zarith_shim.z_eqb (fd_id f) fid then Some f else lookup_field tl fid
 
 (** val cil_sizeof_type :
     cil_machdep -> comp_desc list -> btype -> Zarith_shim.z **)
@@ -62252,6 +62266,1464 @@ let rec check_cfg_module_rel_aux verified = function
 let check_cfg_module_rel entries =
   check_cfg_module_rel_aux [] entries
 
+(** val z_in_list_b : Zarith_shim.z -> Zarith_shim.z list -> bool **)
+
+let rec z_in_list_b x = function
+| [] -> false
+| y :: tl -> (||) (Zarith_shim.z_eqb x y) (z_in_list_b x tl)
+
+(** val var_cfg_id : Zarith_shim.z -> Zarith_shim.z **)
+
+let var_cfg_id vid =
+  Zarith_shim.z_add
+    (Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one) vid)
+    Zarith_shim.z_one
+
+(** val tmp_cfg_id : Zarith_shim.z -> Zarith_shim.z **)
+
+let tmp_cfg_id tid =
+  Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one) tid
+
+(** val max_id_expr : clight_expr -> Zarith_shim.z **)
+
+let rec max_id_expr = function
+| KEVar (vid, _) -> Zarith_shim.z_max Zarith_shim.z_zero vid
+| KETemp (tid, _) -> Zarith_shim.z_max Zarith_shim.z_zero tid
+| KEDeref (a, _) -> max_id_expr a
+| KEAddrof (a, _) -> max_id_expr a
+| KEUnop (_, a, _) -> max_id_expr a
+| KEBinop (_, a, b, _) -> Zarith_shim.z_max (max_id_expr a) (max_id_expr b)
+| KECast (a, _) -> max_id_expr a
+| KEField (a, _, _) -> max_id_expr a
+| _ -> Zarith_shim.z_zero
+
+(** val max_id_expr_list : clight_expr list -> Zarith_shim.z **)
+
+let rec max_id_expr_list = function
+| [] -> Zarith_shim.z_zero
+| e :: tl -> Zarith_shim.z_max (max_id_expr e) (max_id_expr_list tl)
+
+(** val max_id_stmt : clight_stmt -> Zarith_shim.z **)
+
+let rec max_id_stmt = function
+| KSAssign (l, r) -> Zarith_shim.z_max (max_id_expr l) (max_id_expr r)
+| KSSet (tid, r) ->
+  Zarith_shim.z_max (Zarith_shim.z_max Zarith_shim.z_zero tid) (max_id_expr r)
+| KSCall (ret_opt, fn, args) ->
+  let rmax =
+    match ret_opt with
+    | Some tid -> Zarith_shim.z_max Zarith_shim.z_zero tid
+    | None -> Zarith_shim.z_zero
+  in
+  Zarith_shim.z_max rmax
+    (Zarith_shim.z_max (max_id_expr fn) (max_id_expr_list args))
+| KSVolatileLoad (ret, addr, _) ->
+  Zarith_shim.z_max (Zarith_shim.z_max Zarith_shim.z_zero ret)
+    (max_id_expr addr)
+| KSVolatileStore (addr, rhs, _) ->
+  Zarith_shim.z_max (max_id_expr addr) (max_id_expr rhs)
+| KSSeq (s1, s2) -> Zarith_shim.z_max (max_id_stmt s1) (max_id_stmt s2)
+| KSIf (c, t, e) ->
+  Zarith_shim.z_max (max_id_expr c)
+    (Zarith_shim.z_max (max_id_stmt t) (max_id_stmt e))
+| KSLoop (s1, s2) -> Zarith_shim.z_max (max_id_stmt s1) (max_id_stmt s2)
+| KSSwitch (c, cs) ->
+  Zarith_shim.z_max (max_id_expr c)
+    (let rec go = function
+     | [] -> Zarith_shim.z_zero
+     | y :: tl -> let (_, b) = y in Zarith_shim.z_max (max_id_stmt b) (go tl)
+     in go cs)
+| KSReturn e0 ->
+  (match e0 with
+   | Some e -> max_id_expr e
+   | None -> Zarith_shim.z_zero)
+| _ -> Zarith_shim.z_zero
+
+(** val max_id_zlist : Zarith_shim.z list -> Zarith_shim.z **)
+
+let rec max_id_zlist = function
+| [] -> Zarith_shim.z_zero
+| x :: tl ->
+  Zarith_shim.z_max (Zarith_shim.z_max Zarith_shim.z_zero x) (max_id_zlist tl)
+
+(** val max_id_bindings : (Zarith_shim.z * btype) list -> Zarith_shim.z **)
+
+let rec max_id_bindings = function
+| [] -> Zarith_shim.z_zero
+| p :: tl ->
+  let (id, _) = p in
+  Zarith_shim.z_max (Zarith_shim.z_max Zarith_shim.z_zero id)
+    (max_id_bindings tl)
+
+(** val max_id_func :
+    Zarith_shim.z list -> clight_function -> Zarith_shim.z **)
+
+let max_id_func gvars kf =
+  Zarith_shim.z_max (max_id_zlist gvars)
+    (Zarith_shim.z_max (max_id_bindings (kf_params kf))
+      (Zarith_shim.z_max (max_id_bindings (kf_vars kf))
+        (Zarith_shim.z_max (max_id_bindings (kf_temps kf))
+          (max_id_stmt (kf_body kf)))))
+
+(** val fresh_tmp_base :
+    Zarith_shim.z list -> clight_function -> Zarith_shim.z **)
+
+let fresh_tmp_base gvars kf =
+  Zarith_shim.z_add
+    (Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one)
+      (max_id_func gvars kf))
+    (Zarith_shim.z_2p Zarith_shim.z_one)
+
+(** val is_agg_btype : btype -> bool **)
+
+let is_agg_btype = function
+| BTarray (_, _, _) -> true
+| BTstruct (_, _) -> true
+| BTunion (_, _) -> true
+| _ -> false
+
+(** val collect_addr_taken_expr : clight_expr -> Zarith_shim.z list **)
+
+let rec collect_addr_taken_expr = function
+| KEDeref (a, _) -> collect_addr_taken_expr a
+| KEAddrof (inner, _) -> collect_addr_taken_lval inner
+| KEUnop (_, a, _) -> collect_addr_taken_expr a
+| KEBinop (_, a, b, _) ->
+  app __ (collect_addr_taken_expr a) (collect_addr_taken_expr b)
+| KECast (a, _) -> collect_addr_taken_expr a
+| KEField (a, _, _) -> collect_addr_taken_expr a
+| _ -> []
+
+(** val collect_addr_taken_lval : clight_expr -> Zarith_shim.z list **)
+
+and collect_addr_taken_lval = function
+| KEVar (vid, _) -> vid :: []
+| KEDeref (a, _) -> collect_addr_taken_expr a
+| KEAddrof (inner, _) -> collect_addr_taken_lval inner
+| KEUnop (_, a, _) -> collect_addr_taken_expr a
+| KEBinop (_, a, b, _) ->
+  app __ (collect_addr_taken_expr a) (collect_addr_taken_expr b)
+| KECast (a, _) -> collect_addr_taken_expr a
+| KEField (base, _, _) -> collect_addr_taken_lval base
+| _ -> []
+
+(** val collect_addr_taken_exprs : clight_expr list -> Zarith_shim.z list **)
+
+let rec collect_addr_taken_exprs = function
+| [] -> []
+| e :: tl -> app __ (collect_addr_taken_expr e) (collect_addr_taken_exprs tl)
+
+(** val collect_addr_taken_stmt : clight_stmt -> Zarith_shim.z list **)
+
+let rec collect_addr_taken_stmt = function
+| KSAssign (l, r) ->
+  app __ (collect_addr_taken_expr l) (collect_addr_taken_expr r)
+| KSSet (_, e) -> collect_addr_taken_expr e
+| KSCall (_, fn, args) ->
+  app __ (collect_addr_taken_expr fn) (collect_addr_taken_exprs args)
+| KSVolatileLoad (_, a, _) -> collect_addr_taken_expr a
+| KSVolatileStore (l, r, _) ->
+  app __ (collect_addr_taken_expr l) (collect_addr_taken_expr r)
+| KSSeq (a, b) ->
+  app __ (collect_addr_taken_stmt a) (collect_addr_taken_stmt b)
+| KSIf (c, t, e) ->
+  app __ (collect_addr_taken_expr c)
+    (app __ (collect_addr_taken_stmt t) (collect_addr_taken_stmt e))
+| KSLoop (a, b) ->
+  app __ (collect_addr_taken_stmt a) (collect_addr_taken_stmt b)
+| KSSwitch (c, cs) ->
+  app __ (collect_addr_taken_expr c)
+    (let rec go = function
+     | [] -> []
+     | y :: tl -> let (_, b) = y in app __ (collect_addr_taken_stmt b) (go tl)
+     in go cs)
+| KSReturn e0 ->
+  (match e0 with
+   | Some e -> collect_addr_taken_expr e
+   | None -> [])
+| _ -> []
+
+(** val collect_agg_vars :
+    (Zarith_shim.z * btype) list -> Zarith_shim.z list **)
+
+let rec collect_agg_vars = function
+| [] -> []
+| p :: tl ->
+  let (vid, ty) = p in
+  if is_agg_btype ty
+  then vid :: (collect_agg_vars tl)
+  else collect_agg_vars tl
+
+(** val collect_mem_vars :
+    Zarith_shim.z list -> clight_function -> Zarith_shim.z list **)
+
+let collect_mem_vars gvars kf =
+  app __ gvars
+    (app __ (collect_addr_taken_stmt (kf_body kf))
+      (collect_agg_vars (app __ (kf_params kf) (kf_vars kf))))
+
+(** val is_mem_var : Zarith_shim.z list -> Zarith_shim.z -> bool **)
+
+let is_mem_var mem_vars vid =
+  z_in_list_b vid mem_vars
+
+type lower_config =
+| Mk_lower_config of cil_machdep * comp_desc list * Zarith_shim.z list
+   * Zarith_shim.z list * Zarith_shim.z list
+
+(** val lc_machdep : lower_config -> cil_machdep **)
+
+let lc_machdep = function
+| Mk_lower_config (lc_machdep0, _, _, _, _) -> lc_machdep0
+
+(** val lc_composites : lower_config -> comp_desc list **)
+
+let lc_composites = function
+| Mk_lower_config (_, lc_composites0, _, _, _) -> lc_composites0
+
+(** val lc_global_vars : lower_config -> Zarith_shim.z list **)
+
+let lc_global_vars = function
+| Mk_lower_config (_, _, lc_global_vars0, _, _) -> lc_global_vars0
+
+(** val lc_pure_externs : lower_config -> Zarith_shim.z list **)
+
+let lc_pure_externs = function
+| Mk_lower_config (_, _, _, lc_pure_externs0, _) -> lc_pure_externs0
+
+(** val lc_verified_callees : lower_config -> Zarith_shim.z list **)
+
+let lc_verified_callees = function
+| Mk_lower_config (_, _, _, _, lc_verified_callees0) -> lc_verified_callees0
+
+type lower_state =
+| Mk_lower_state of Zarith_shim.z * Zarith_shim.z * cfg_node list
+
+(** val ls_next_pc : lower_state -> Zarith_shim.z **)
+
+let ls_next_pc = function
+| Mk_lower_state (ls_next_pc0, _, _) -> ls_next_pc0
+
+(** val ls_next_tmp : lower_state -> Zarith_shim.z **)
+
+let ls_next_tmp = function
+| Mk_lower_state (_, ls_next_tmp0, _) -> ls_next_tmp0
+
+(** val ls_nodes : lower_state -> cfg_node list **)
+
+let ls_nodes = function
+| Mk_lower_state (_, _, ls_nodes0) -> ls_nodes0
+
+(** val alloc_pc : lower_state -> Zarith_shim.z * lower_state **)
+
+let alloc_pc st =
+  ((ls_next_pc st), (Mk_lower_state
+    ((Zarith_shim.z_add (ls_next_pc st) Zarith_shim.z_one), (ls_next_tmp st),
+    (ls_nodes st))))
+
+(** val alloc_tmp : lower_state -> Zarith_shim.z * lower_state **)
+
+let alloc_tmp st =
+  ((ls_next_tmp st), (Mk_lower_state ((ls_next_pc st),
+    (Zarith_shim.z_add (ls_next_tmp st) Zarith_shim.z_one), (ls_nodes st))))
+
+(** val emit_node :
+    Zarith_shim.z -> cfg_instr -> lower_state -> lower_state **)
+
+let emit_node pc ins st =
+  Mk_lower_state ((ls_next_pc st), (ls_next_tmp st), ((Mk_cfg_node (pc,
+    ins)) :: (ls_nodes st)))
+
+(** val retype_ptr : clight_expr -> btype -> clight_expr **)
+
+let retype_ptr e target_elem =
+  let pt = BTpointer (target_elem, false) in
+  (match e with
+   | KETemp (id, ty) ->
+     (match ty with
+      | BTpointer (_, vol) ->
+        if vol
+        then if btype_eqb (clight_typeof e) pt then e else KECast (e, pt)
+        else KETemp (id, pt)
+      | _ -> if btype_eqb (clight_typeof e) pt then e else KECast (e, pt))
+   | _ -> if btype_eqb (clight_typeof e) pt then e else KECast (e, pt))
+
+(** val add_byte_offset :
+    clight_expr -> Zarith_shim.z -> btype -> clight_expr **)
+
+let add_byte_offset base_ptr off elem_ty =
+  if Zarith_shim.z_eqb off Zarith_shim.z_zero
+  then retype_ptr base_ptr elem_ty
+  else let i32s = BTint (BI32, BSigned, false) in
+       if Zarith_shim.z_eqb
+            (Zarith_shim.z_fmod off (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p Zarith_shim.z_one))))
+            Zarith_shim.z_zero
+       then let step_ty = BTlong (BUnsigned, false) in
+            let step_sz = (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p Zarith_shim.z_one)))
+            in
+            let advanced = KEBinop (BAdd, (retype_ptr base_ptr step_ty),
+              (KEConstInt ((Zarith_shim.z_fdiv off step_sz), i32s)),
+              (BTpointer (step_ty, false)))
+            in
+            retype_ptr advanced elem_ty
+       else if Zarith_shim.z_eqb
+                 (Zarith_shim.z_fmod off (Zarith_shim.z_2p (Zarith_shim.z_2p
+                   Zarith_shim.z_one)))
+                 Zarith_shim.z_zero
+            then let step_ty = BTint (BI32, BUnsigned, false) in
+                 let step_sz = (Zarith_shim.z_2p (Zarith_shim.z_2p
+                   Zarith_shim.z_one))
+                 in
+                 let advanced = KEBinop (BAdd, (retype_ptr base_ptr step_ty),
+                   (KEConstInt ((Zarith_shim.z_fdiv off step_sz), i32s)),
+                   (BTpointer (step_ty, false)))
+                 in
+                 retype_ptr advanced elem_ty
+            else if Zarith_shim.z_eqb
+                      (Zarith_shim.z_fmod off (Zarith_shim.z_2p
+                        Zarith_shim.z_one))
+                      Zarith_shim.z_zero
+                 then let step_ty = BTint (BI16, BUnsigned, false) in
+                      let step_sz = (Zarith_shim.z_2p Zarith_shim.z_one) in
+                      let advanced = KEBinop (BAdd,
+                        (retype_ptr base_ptr step_ty), (KEConstInt
+                        ((Zarith_shim.z_fdiv off step_sz), i32s)), (BTpointer
+                        (step_ty, false)))
+                      in
+                      retype_ptr advanced elem_ty
+                 else let step_ty = BTint (BI8, BUnsigned, false) in
+                      let step_sz = Zarith_shim.z_one in
+                      let advanced = KEBinop (BAdd,
+                        (retype_ptr base_ptr step_ty), (KEConstInt
+                        ((Zarith_shim.z_fdiv off step_sz), i32s)), (BTpointer
+                        (step_ty, false)))
+                      in
+                      retype_ptr advanced elem_ty
+
+(** val is_idempotent_cast_btype : btype -> bool **)
+
+let is_idempotent_cast_btype = function
+| BTint (sz, _, vol) ->
+  (match sz with
+   | BI32 -> if vol then false else true
+   | _ -> false)
+| BTlong (_, vol) -> if vol then false else true
+| BTfloat (_, vol) -> if vol then false else true
+| BTpointer (_, vol) -> if vol then false else true
+| _ -> false
+
+(** val cast_for_assign : clight_expr -> btype -> clight_expr **)
+
+let cast_for_assign kr dst_ty =
+  if (&&) (btype_eqb (clight_typeof kr) dst_ty)
+       (is_idempotent_cast_btype dst_ty)
+  then kr
+  else KECast (kr, dst_ty)
+
+(** val btype_composites_closed_b : comp_desc list -> btype -> bool **)
+
+let rec btype_composites_closed_b ce = function
+| BTarray (elem, _, _) -> btype_composites_closed_b ce elem
+| BTstruct (cid, _) ->
+  (match lookup_comp ce cid with
+   | Some _ -> true
+   | None -> false)
+| BTunion (cid, _) ->
+  (match lookup_comp ce cid with
+   | Some _ -> true
+   | None -> false)
+| _ -> true
+
+(** val is_float_binop_ok : bbinop -> bool **)
+
+let is_float_binop_ok = function
+| BMod -> false
+| BAnd -> false
+| BOr -> false
+| BXor -> false
+| BShl -> false
+| BShr -> false
+| _ -> true
+
+(** val check_binop_types : bbinop -> btype -> btype -> btype -> bool **)
+
+let check_binop_types op t1 t2 ty =
+  if btype_volatile ty
+  then false
+  else (match t1 with
+        | BTvoid ->
+          (match t2 with
+           | BTvoid -> (match ty with
+                        | BTfloat (_, _) -> false
+                        | _ -> true)
+           | BTfloat (_, _) -> false
+           | BTfunction (_, _) ->
+             (match ty with
+              | BTfloat (_, _) -> false
+              | _ -> true)
+           | _ -> (match ty with
+                   | BTfloat (_, _) -> false
+                   | _ -> true))
+        | BTfloat (fsz, vol) ->
+          (match fsz with
+           | BF32 ->
+             if vol
+             then false
+             else (match t2 with
+                   | BTfloat (fsz0, vol0) ->
+                     (match fsz0 with
+                      | BF32 ->
+                        if vol0
+                        then false
+                        else (match ty with
+                              | BTint (sz, sg, vol1) ->
+                                (match sz with
+                                 | BI32 ->
+                                   (match sg with
+                                    | BSigned ->
+                                      if vol1
+                                      then false
+                                      else is_float_binop_ok op
+                                    | BUnsigned -> false)
+                                 | _ -> false)
+                              | BTfloat (fsz1, vol1) ->
+                                (match fsz1 with
+                                 | BF32 ->
+                                   if vol1
+                                   then false
+                                   else is_float_binop_ok op
+                                 | BF64 -> false)
+                              | _ -> false)
+                      | BF64 -> false)
+                   | _ -> false)
+           | BF64 ->
+             if vol
+             then false
+             else (match t2 with
+                   | BTfloat (fsz0, vol0) ->
+                     (match fsz0 with
+                      | BF32 -> false
+                      | BF64 ->
+                        if vol0
+                        then false
+                        else (match ty with
+                              | BTint (sz, sg, vol1) ->
+                                (match sz with
+                                 | BI32 ->
+                                   (match sg with
+                                    | BSigned ->
+                                      if vol1
+                                      then false
+                                      else is_float_binop_ok op
+                                    | BUnsigned -> false)
+                                 | _ -> false)
+                              | BTfloat (fsz1, vol1) ->
+                                (match fsz1 with
+                                 | BF32 -> false
+                                 | BF64 ->
+                                   if vol1
+                                   then false
+                                   else is_float_binop_ok op)
+                              | _ -> false))
+                   | _ -> false))
+        | BTfunction (_, _) ->
+          (match t2 with
+           | BTvoid -> (match ty with
+                        | BTfloat (_, _) -> false
+                        | _ -> true)
+           | BTfloat (_, _) -> false
+           | BTfunction (_, _) ->
+             (match ty with
+              | BTfloat (_, _) -> false
+              | _ -> true)
+           | _ -> (match ty with
+                   | BTfloat (_, _) -> false
+                   | _ -> true))
+        | _ ->
+          (match t2 with
+           | BTvoid -> (match ty with
+                        | BTfloat (_, _) -> false
+                        | _ -> true)
+           | BTfloat (_, _) -> false
+           | BTfunction (_, _) ->
+             (match ty with
+              | BTfloat (_, _) -> false
+              | _ -> true)
+           | _ -> (match ty with
+                   | BTfloat (_, _) -> false
+                   | _ -> true)))
+
+(** val resolve_field_addr :
+    comp_desc list -> clight_expr -> btype -> Zarith_shim.z -> btype ->
+    (clight_expr * btype) validation_result **)
+
+let resolve_field_addr comps base_ptr base_ty fid fty =
+  match base_ty with
+  | BTstruct (cid, vol) ->
+    if vol
+    then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+    else (match lookup_comp comps cid with
+          | Some c ->
+            if (&&) (cd_is_struct c) (negb (cd_packed c))
+            then (match lookup_field (cd_fields c) fid with
+                  | Some f ->
+                    if (&&)
+                         ((&&)
+                           ((&&)
+                             ((&&) (negb (fd_is_bitfield f))
+                               (negb (btype_volatile fty)))
+                             (btype_eqb (fd_type f) fty))
+                           (Zarith_shim.z_leb Zarith_shim.z_zero
+                             (fd_offset f)))
+                         (Zarith_shim.z_leb (fd_offset f) i32_max)
+                    then let target_elem =
+                           match fty with
+                           | BTarray (et, _, vol0) -> if vol0 then fty else et
+                           | BTstruct (_, _) -> BTint (BI8, BUnsigned, false)
+                           | BTunion (_, _) -> BTint (BI8, BUnsigned, false)
+                           | _ -> fty
+                         in
+                         VOk
+                         ((add_byte_offset base_ptr (fd_offset f) target_elem),
+                         fty)
+                    else VErr (BitfieldUnsupported fid)
+                  | None ->
+                    VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      Zarith_shim.z_one)))))))))))
+            else VErr (BitfieldUnsupported cid)
+          | None ->
+            VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+  | _ ->
+    VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+      (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+
+(** val lower_expr :
+    lower_config -> Zarith_shim.z list -> clight_expr -> lower_state ->
+    ((clight_expr * ((Zarith_shim.z * clight_expr) * btype)
+    list) * lower_state) validation_result **)
+
+let rec lower_expr cfg mem_vars e st =
+  match e with
+  | KEConstInt (v, ty) ->
+    (match ty with
+     | BTint (_, _, vol) ->
+       if vol
+       then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+              (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+       else VOk (((KEConstInt (v, ty)), []), st)
+     | _ ->
+       VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+  | KEConstLong (v, ty) ->
+    (match ty with
+     | BTlong (_, vol) ->
+       if vol
+       then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+       else VOk (((KEConstLong (v, ty)), []), st)
+     | _ ->
+       VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+  | KEConstFloat32 (b, ty) ->
+    (match ty with
+     | BTfloat (fsz, vol) ->
+       (match fsz with
+        | BF32 ->
+          if vol
+          then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                 (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+          else VOk (((KEConstFloat32 (b, ty)), []), st)
+        | BF64 ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+            (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+            (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+     | _ ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+  | KEConstFloat64 (b, ty) ->
+    (match ty with
+     | BTfloat (fsz, vol) ->
+       (match fsz with
+        | BF32 ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+            (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+            (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+        | BF64 ->
+          if vol
+          then VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                 (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+          else VOk (((KEConstFloat64 (b, ty)), []), st))
+     | _ ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+  | KEVar (vid, ty) ->
+    if negb (Zarith_shim.z_gtb vid Zarith_shim.z_zero)
+    then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+    else if btype_volatile ty
+         then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+         else (match ty with
+               | BTarray (et, _, vol) ->
+                 if vol
+                 then if is_mem_var mem_vars vid
+                      then if is_supported_mem_btype ty
+                           then let (t, st1) = alloc_tmp st in
+                                VOk (((KETemp (t, ty)), (((t, (KETemp
+                                ((var_cfg_id vid), (BTpointer (ty, false))))),
+                                ty) :: [])), st1)
+                           else VErr (TypeOrSignednessMismatch
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p
+                                  Zarith_shim.z_one))))))))))
+                      else if is_supported_mem_btype ty
+                           then VOk (((KETemp ((var_cfg_id vid), ty)), []),
+                                  st)
+                           else VErr (TypeOrSignednessMismatch
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p
+                                  Zarith_shim.z_one))))))))))
+                 else if is_mem_var mem_vars vid
+                      then VOk (((KETemp ((var_cfg_id vid), (BTpointer (et,
+                             false)))), []), st)
+                      else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p
+                             Zarith_shim.z_one))))))))))
+               | BTstruct (_, vol) ->
+                 if vol
+                 then if is_mem_var mem_vars vid
+                      then if is_supported_mem_btype ty
+                           then let (t, st1) = alloc_tmp st in
+                                VOk (((KETemp (t, ty)), (((t, (KETemp
+                                ((var_cfg_id vid), (BTpointer (ty, false))))),
+                                ty) :: [])), st1)
+                           else VErr (TypeOrSignednessMismatch
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p
+                                  Zarith_shim.z_one))))))))))
+                      else if is_supported_mem_btype ty
+                           then VOk (((KETemp ((var_cfg_id vid), ty)), []),
+                                  st)
+                           else VErr (TypeOrSignednessMismatch
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p
+                                  Zarith_shim.z_one))))))))))
+                 else if is_mem_var mem_vars vid
+                      then VOk (((KETemp ((var_cfg_id vid), (BTpointer ((BTint
+                             (BI8, BUnsigned, false)), false)))), []), st)
+                      else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p
+                             Zarith_shim.z_one))))))))))
+               | BTunion (_, vol) ->
+                 if vol
+                 then if is_mem_var mem_vars vid
+                      then if is_supported_mem_btype ty
+                           then let (t, st1) = alloc_tmp st in
+                                VOk (((KETemp (t, ty)), (((t, (KETemp
+                                ((var_cfg_id vid), (BTpointer (ty, false))))),
+                                ty) :: [])), st1)
+                           else VErr (TypeOrSignednessMismatch
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p
+                                  Zarith_shim.z_one))))))))))
+                      else if is_supported_mem_btype ty
+                           then VOk (((KETemp ((var_cfg_id vid), ty)), []),
+                                  st)
+                           else VErr (TypeOrSignednessMismatch
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p
+                                  Zarith_shim.z_one))))))))))
+                 else if is_mem_var mem_vars vid
+                      then VOk (((KETemp ((var_cfg_id vid), (BTpointer ((BTint
+                             (BI8, BUnsigned, false)), false)))), []), st)
+                      else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p
+                             Zarith_shim.z_one))))))))))
+               | _ ->
+                 if is_mem_var mem_vars vid
+                 then if is_supported_mem_btype ty
+                      then let (t, st1) = alloc_tmp st in
+                           VOk (((KETemp (t, ty)), (((t, (KETemp
+                           ((var_cfg_id vid), (BTpointer (ty, false))))),
+                           ty) :: [])), st1)
+                      else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p
+                             Zarith_shim.z_one))))))))))
+                 else if is_supported_mem_btype ty
+                      then VOk (((KETemp ((var_cfg_id vid), ty)), []), st)
+                      else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p
+                             Zarith_shim.z_one)))))))))))
+  | KETemp (tid, ty) ->
+    if (&&) (Zarith_shim.z_gtb tid Zarith_shim.z_zero)
+         (negb (btype_volatile ty))
+    then VOk (((KETemp ((tmp_cfg_id tid), ty)), []), st)
+    else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+  | KEDeref (pe, elem_ty) ->
+    if is_supported_mem_btype elem_ty
+    then vbind __ __ (lower_expr cfg mem_vars pe st) (fun pat ->
+           let (p, st1) = pat in
+           let (kptr, loads) = p in
+           (match clight_typeof kptr with
+            | BTpointer (_, vol) ->
+              if vol
+              then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p (Zarith_shim.z_2p
+                     Zarith_shim.z_one))))))))))
+              else let (t, st2) = alloc_tmp st1 in
+                   VOk (((KETemp (t, elem_ty)),
+                   (app __ loads (((t, kptr), elem_ty) :: []))), st2)
+            | _ ->
+              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                (Zarith_shim.z_2p (Zarith_shim.z_2p
+                Zarith_shim.z_one))))))))))))
+    else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+  | KEAddrof (inner, ptr_ty) ->
+    (match ptr_ty with
+     | BTpointer (et, vol) ->
+       if vol
+       then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+       else vbind __ __ (lower_lval_addr cfg mem_vars inner st) (fun pat ->
+              let (p, st1) = pat in
+              let (p0, loads) = p in
+              let (addr_e, _) = p0 in
+              VOk (((retype_ptr addr_e et), loads), st1))
+     | _ ->
+       VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+  | KEUnop (op, a, ty) ->
+    (match op with
+     | BNotbool ->
+       if btype_volatile ty
+       then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+              (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+       else vbind __ __ (lower_expr cfg mem_vars a st) (fun pat ->
+              let (p, st1) = pat in
+              let (ka, loads) = p in
+              (match clight_typeof ka with
+               | BTfloat (_, vol) ->
+                 if vol
+                 then VErr (VolatileMismatch (Zarith_shim.z_2p
+                        (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+                        Zarith_shim.z_one))))))))))
+                 else VOk (((KEUnop (op, ka, ty)), loads), st1)
+               | _ -> VOk (((KEUnop (op, ka, ty)), loads), st1)))
+     | BNotint ->
+       if btype_volatile ty
+       then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+              (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+       else vbind __ __ (lower_expr cfg mem_vars a st) (fun pat ->
+              let (p, st1) = pat in
+              let (ka, loads) = p in
+              (match clight_typeof ka with
+               | BTfloat (_, vol) ->
+                 if vol
+                 then VErr (VolatileMismatch (Zarith_shim.z_2p
+                        (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+                        Zarith_shim.z_one))))))))))
+                 else VOk (((KEUnop (op, ka, ty)), loads), st1)
+               | _ -> VOk (((KEUnop (op, ka, ty)), loads), st1)))
+     | BNeg ->
+       if btype_volatile ty
+       then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+              (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+       else vbind __ __ (lower_expr cfg mem_vars a st) (fun pat ->
+              let (p, st1) = pat in
+              let (ka, loads) = p in
+              (match clight_typeof ka with
+               | BTfloat (_, vol) ->
+                 if vol
+                 then VErr (VolatileMismatch (Zarith_shim.z_2p
+                        (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+                        Zarith_shim.z_one))))))))))
+                 else VOk (((KEUnop (op, ka, ty)), loads), st1)
+               | _ -> VOk (((KEUnop (op, ka, ty)), loads), st1)))
+     | BAbsfloat ->
+       VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+  | KEBinop (op, a, b, ty) ->
+    if btype_volatile ty
+    then VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+    else vbind __ __ (lower_expr cfg mem_vars a st) (fun pat ->
+           let (p, st1) = pat in
+           let (ka, loads1) = p in
+           vbind __ __ (lower_expr cfg mem_vars b st1) (fun pat0 ->
+             let (p0, st2) = pat0 in
+             let (kb, loads2) = p0 in
+             if check_binop_types op (clight_typeof ka) (clight_typeof kb) ty
+             then VOk (((KEBinop (op, ka, kb, ty)), (app __ loads1 loads2)),
+                    st2)
+             else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                    (Zarith_shim.z_2p (Zarith_shim.z_2p
+                    Zarith_shim.z_one))))))))))))
+  | KECast (a, ty) ->
+    if btype_volatile ty
+    then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+    else if is_agg_btype ty
+         then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                (Zarith_shim.z_2p (Zarith_shim.z_2p
+                Zarith_shim.z_one))))))))))
+         else vbind __ __ (lower_expr cfg mem_vars a st) (fun pat ->
+                let (p, st1) = pat in
+                let (ka, loads) = p in
+                let src_ty = clight_typeof ka in
+                (match src_ty with
+                 | BTfloat (_, vol) ->
+                   if vol
+                   then VErr (VolatileMismatch (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p
+                          Zarith_shim.z_one))))))))))
+                   else if (&&) (btype_eqb src_ty ty)
+                             (is_idempotent_cast_btype ty)
+                        then VOk ((ka, loads), st1)
+                        else VOk (((KECast (ka, ty)), loads), st1)
+                 | BTpointer (_, vol) ->
+                   if vol
+                   then if (&&) (btype_eqb src_ty ty)
+                             (is_idempotent_cast_btype ty)
+                        then VOk ((ka, loads), st1)
+                        else VOk (((KECast (ka, ty)), loads), st1)
+                   else (match ty with
+                         | BTpointer (et, vol0) ->
+                           if vol0
+                           then VOk (((KECast (ka, ty)), loads), st1)
+                           else VOk (((retype_ptr ka et), loads), st1)
+                         | _ -> VOk (((KECast (ka, ty)), loads), st1))
+                 | _ ->
+                   if (&&) (btype_eqb src_ty ty) (is_idempotent_cast_btype ty)
+                   then VOk ((ka, loads), st1)
+                   else VOk (((KECast (ka, ty)), loads), st1)))
+  | KEField (base, fid, fty) ->
+    vbind __ __ (lower_lval_addr cfg mem_vars base st) (fun pat ->
+      let (p, st1) = pat in
+      let (p0, loads) = p in
+      let (base_ptr, base_ty) = p0 in
+      vbind __ __
+        (resolve_field_addr (lc_composites cfg) base_ptr base_ty fid fty)
+        (fun pat0 ->
+        let (addr_e, fty') = pat0 in
+        (match fty' with
+         | BTarray (et, _, vol) ->
+           if vol
+           then if is_supported_mem_btype fty'
+                then let (t, st2) = alloc_tmp st1 in
+                     VOk (((KETemp (t, fty')),
+                     (app __ loads (((t, addr_e), fty') :: []))), st2)
+                else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                       (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                       (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       Zarith_shim.z_one))))))))))
+           else VOk (((retype_ptr addr_e et), loads), st1)
+         | _ ->
+           if is_supported_mem_btype fty'
+           then let (t, st2) = alloc_tmp st1 in
+                VOk (((KETemp (t, fty')),
+                (app __ loads (((t, addr_e), fty') :: []))), st2)
+           else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  Zarith_shim.z_one)))))))))))))
+  | KESizeof (aty, ty) ->
+    (match ty with
+     | BTlong (_, vol) ->
+       if vol
+       then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+       else if btype_composites_closed_b (lc_composites cfg) aty
+            then VOk (((KEConstLong
+                   ((cil_sizeof_type (lc_machdep cfg) (lc_composites cfg) aty),
+                   ty)), []), st)
+            else VErr (MachdepMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                   (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+     | _ ->
+       VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+  | KEAlignof (aty, ty) ->
+    (match ty with
+     | BTlong (_, vol) ->
+       if vol
+       then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+              (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+       else if btype_composites_closed_b (lc_composites cfg) aty
+            then VOk (((KEConstLong
+                   ((cil_alignof_type (lc_machdep cfg) (lc_composites cfg)
+                      aty),
+                   ty)), []), st)
+            else VErr (MachdepMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+     | _ ->
+       VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+
+(** val lower_lval_addr :
+    lower_config -> Zarith_shim.z list -> clight_expr -> lower_state ->
+    (((clight_expr * btype) * ((Zarith_shim.z * clight_expr) * btype)
+    list) * lower_state) validation_result **)
+
+and lower_lval_addr cfg mem_vars lv st =
+  match lv with
+  | KEVar (vid, ty) ->
+    if (&&)
+         ((&&) (Zarith_shim.z_gtb vid Zarith_shim.z_zero)
+           (negb (btype_volatile ty)))
+         (is_mem_var mem_vars vid)
+    then let pt =
+           match ty with
+           | BTarray (et, _, vol) ->
+             if vol then BTpointer (ty, false) else BTpointer (et, false)
+           | BTstruct (_, _) ->
+             BTpointer ((BTint (BI8, BUnsigned, false)), false)
+           | BTunion (_, _) ->
+             BTpointer ((BTint (BI8, BUnsigned, false)), false)
+           | _ -> BTpointer (ty, false)
+         in
+         VOk ((((KETemp ((var_cfg_id vid), pt)), ty), []), st)
+    else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+  | KEDeref (pe, ty) ->
+    if btype_volatile ty
+    then VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+    else vbind __ __ (lower_expr cfg mem_vars pe st) (fun pat ->
+           let (p, st1) = pat in
+           let (kptr, loads) = p in
+           (match clight_typeof kptr with
+            | BTpointer (_, vol) ->
+              if vol
+              then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p (Zarith_shim.z_2p
+                     Zarith_shim.z_one))))))))))
+              else VOk ((((retype_ptr kptr ty), ty), loads), st1)
+            | _ ->
+              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                (Zarith_shim.z_2p (Zarith_shim.z_2p
+                Zarith_shim.z_one))))))))))))
+  | KEField (base_lv, fid, fty) ->
+    vbind __ __ (lower_lval_addr cfg mem_vars base_lv st) (fun pat ->
+      let (p, st1) = pat in
+      let (p0, loads) = p in
+      let (base_ptr, base_ty) = p0 in
+      vbind __ __
+        (resolve_field_addr (lc_composites cfg) base_ptr base_ty fid fty)
+        (fun pat0 ->
+        let (addr_e, fty') = pat0 in VOk (((addr_e, fty'), loads), st1)))
+  | _ ->
+    VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+      (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+
+(** val lower_expr_list :
+    lower_config -> Zarith_shim.z list -> clight_expr list -> lower_state ->
+    ((clight_expr list * ((Zarith_shim.z * clight_expr) * btype)
+    list) * lower_state) validation_result **)
+
+let rec lower_expr_list cfg mem_vars es st =
+  match es with
+  | [] -> VOk (([], []), st)
+  | e :: tl ->
+    vbind __ __ (lower_expr cfg mem_vars e st) (fun pat ->
+      let (p, st1) = pat in
+      let (ke, loads1) = p in
+      vbind __ __ (lower_expr_list cfg mem_vars tl st1) (fun pat0 ->
+        let (p0, st2) = pat0 in
+        let (ktl, loads2) = p0 in
+        VOk (((ke :: ktl), (app __ loads1 loads2)), st2)))
+
+(** val emit_loads :
+    Zarith_shim.z -> ((Zarith_shim.z * clight_expr) * btype) list ->
+    lower_state -> Zarith_shim.z * lower_state **)
+
+let rec emit_loads start_pc loads st =
+  match loads with
+  | [] -> (start_pc, st)
+  | p :: tl ->
+    let (p0, elem_ty) = p in
+    let (dst, ptr_e) = p0 in
+    let (nxt, st1) = alloc_pc st in
+    emit_loads nxt tl
+      (emit_node start_pc (CILoad (dst, ptr_e, elem_ty, nxt)) st1)
+
+(** val is_branch_cmp_ty : btype -> bool **)
+
+let is_branch_cmp_ty = function
+| BTint (_, _, vol) -> if vol then false else true
+| BTlong (_, vol) -> if vol then false else true
+| BTfloat (_, vol) -> if vol then false else true
+| BTpointer (_, vol) -> if vol then false else true
+| _ -> false
+
+(** val emit_branch :
+    Zarith_shim.z -> clight_expr -> Zarith_shim.z -> Zarith_shim.z ->
+    lower_state -> lower_state **)
+
+let rec emit_branch br_pc kc t_pc f_pc st =
+  match kc with
+  | KEUnop (op, inner, ty) ->
+    (match op with
+     | BNotbool ->
+       (match ty with
+        | BTint (_, _, vol) ->
+          if vol
+          then emit_node br_pc (CIBranchBool (kc, t_pc, f_pc)) st
+          else emit_branch br_pc inner f_pc t_pc st
+        | _ -> emit_node br_pc (CIBranchBool (kc, t_pc, f_pc)) st)
+     | _ -> emit_node br_pc (CIBranchBool (kc, t_pc, f_pc)) st)
+  | KEBinop (op, e1, e2, ty) ->
+    (match ty with
+     | BTint (sz, sg, vol) ->
+       (match sz with
+        | BI32 ->
+          (match sg with
+           | BSigned ->
+             if vol
+             then emit_node br_pc (CIBranchBool (kc, t_pc, f_pc)) st
+             else let t1 = clight_typeof e1 in
+                  let t2 = clight_typeof e2 in
+                  let ptr_ok =
+                    match t1 with
+                    | BTvoid ->
+                      (match t2 with
+                       | BTpointer (_, _) ->
+                         (match op with
+                          | BEq -> true
+                          | BNe -> true
+                          | _ -> false)
+                       | _ -> true)
+                    | BTpointer (_, _) ->
+                      (match op with
+                       | BEq -> true
+                       | BNe -> true
+                       | _ -> false)
+                    | BTfunction (_, _) ->
+                      (match t2 with
+                       | BTpointer (_, _) ->
+                         (match op with
+                          | BEq -> true
+                          | BNe -> true
+                          | _ -> false)
+                       | _ -> true)
+                    | _ ->
+                      (match t2 with
+                       | BTpointer (_, _) ->
+                         (match op with
+                          | BEq -> true
+                          | BNe -> true
+                          | _ -> false)
+                       | _ -> true)
+                  in
+                  if (&&)
+                       ((&&) ((&&) (is_cmp_binop op) (is_branch_cmp_ty t1))
+                         (is_branch_cmp_ty t2))
+                       ptr_ok
+                  then emit_node br_pc (CIBranchCmp (op, e1, e2, t_pc, f_pc))
+                         st
+                  else emit_node br_pc (CIBranchBool (kc, t_pc, f_pc)) st
+           | BUnsigned -> emit_node br_pc (CIBranchBool (kc, t_pc, f_pc)) st)
+        | _ -> emit_node br_pc (CIBranchBool (kc, t_pc, f_pc)) st)
+     | _ -> emit_node br_pc (CIBranchBool (kc, t_pc, f_pc)) st)
+  | _ -> emit_node br_pc (CIBranchBool (kc, t_pc, f_pc)) st
+
+(** val switch_cases_valid :
+    Zarith_shim.z list -> bool -> (Zarith_shim.z option * clight_stmt) list ->
+    bool **)
+
+let rec switch_cases_valid seen_keys seen_def = function
+| [] -> true
+| p :: tl ->
+  let (o, _) = p in
+  (match o with
+   | Some k ->
+     if z_in_list_b k seen_keys
+     then false
+     else switch_cases_valid (k :: seen_keys) seen_def tl
+   | None -> if seen_def then false else switch_cases_valid seen_keys true tl)
+
+(** val alloc_n_pcs :
+    __ -> 'a1 list -> lower_state -> Zarith_shim.z list * lower_state **)
+
+let rec alloc_n_pcs _ l st =
+  match l with
+  | [] -> ([], st)
+  | _ :: tl ->
+    let (pc, st1) = alloc_pc st in
+    let (pcs, st2) = alloc_n_pcs __ tl st1 in ((pc :: pcs), st2)
+
+(** val build_switch_targets :
+    (Zarith_shim.z option * clight_stmt) list -> Zarith_shim.z list ->
+    Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list * Zarith_shim.z **)
+
+let rec build_switch_targets cases pcs fallback_def =
+  match cases with
+  | [] -> ([], fallback_def)
+  | p :: ctl ->
+    let (o, _) = p in
+    (match o with
+     | Some k ->
+       (match pcs with
+        | [] -> ([], fallback_def)
+        | cpc :: ptl ->
+          let (ts, dp) = build_switch_targets ctl ptl fallback_def in
+          (((k, cpc) :: ts), dp))
+     | None ->
+       (match pcs with
+        | [] -> ([], fallback_def)
+        | cpc :: ptl ->
+          let (ts, _) = build_switch_targets ctl ptl fallback_def in (ts, cpc)))
+
+(** val lower_mem_store :
+    lower_config -> Zarith_shim.z list -> Zarith_shim.z -> Zarith_shim.z ->
+    clight_expr -> clight_expr -> lower_state -> lower_state validation_result **)
+
+let lower_mem_store cfg mem_vars entry_pc next_pc lhs rhs st =
+  vbind __ __ (lower_lval_addr cfg mem_vars lhs st) (fun pat ->
+    let (p, st1) = pat in
+    let (p0, loads1) = p in
+    let (addr_e, elem_ty) = p0 in
+    if is_supported_mem_btype elem_ty
+    then vbind __ __ (lower_expr cfg mem_vars rhs st1) (fun pat0 ->
+           let (p1, st2) = pat0 in
+           let (kr, loads2) = p1 in
+           let (after, st3) = emit_loads entry_pc (app __ loads1 loads2) st2
+           in
+           VOk
+           (emit_node after (CIStore (addr_e, (cast_for_assign kr elem_ty),
+             elem_ty, next_pc)) st3))
+    else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+
+(** val is_skip_stmt : clight_stmt -> bool **)
+
+let is_skip_stmt = function
+| KSSkip -> true
+| _ -> false
+
+(** val lower_stmt :
+    lower_config -> Zarith_shim.z list -> Zarith_shim.z -> Zarith_shim.z ->
+    Zarith_shim.z option -> Zarith_shim.z option -> clight_stmt -> lower_state
+    -> lower_state validation_result **)
+
+let rec lower_stmt cfg mem_vars entry_pc next_pc break_pc cont_pc s st =
+  match s with
+  | KSSkip -> VOk (emit_node entry_pc (CISkip next_pc) st)
+  | KSAssign (lhs, rhs) ->
+    (match lhs with
+     | KEVar (vid, ty) ->
+       if negb (is_mem_var mem_vars vid)
+       then if (&&) (Zarith_shim.z_gtb vid Zarith_shim.z_zero)
+                 (is_supported_mem_btype ty)
+            then vbind __ __ (lower_expr cfg mem_vars rhs st) (fun pat ->
+                   let (p, st1) = pat in
+                   let (kr, loads) = p in
+                   let (after, st2) = emit_loads entry_pc loads st1 in
+                   VOk
+                   (emit_node after (CISet ((var_cfg_id vid),
+                     (cast_for_assign kr ty), next_pc)) st2))
+            else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                   Zarith_shim.z_one))))))))))
+       else lower_mem_store cfg mem_vars entry_pc next_pc lhs rhs st
+     | _ -> lower_mem_store cfg mem_vars entry_pc next_pc lhs rhs st)
+  | KSSet (tid, rhs) ->
+    if Zarith_shim.z_gtb tid Zarith_shim.z_zero
+    then vbind __ __ (lower_expr cfg mem_vars rhs st) (fun pat ->
+           let (p, st1) = pat in
+           let (kr, loads) = p in
+           let (after, st2) = emit_loads entry_pc loads st1 in
+           VOk (emit_node after (CISet ((tmp_cfg_id tid), kr, next_pc)) st2))
+    else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+  | KSCall (ret_opt, fn_expr, args) ->
+    (match fn_expr with
+     | KEVar (fid, _) ->
+       if negb (Zarith_shim.z_gtb fid Zarith_shim.z_zero)
+       then VErr (UnresolvedExtern fid)
+       else vbind __ __ (lower_expr_list cfg mem_vars args st) (fun pat ->
+              let (p, st1) = pat in
+              let (kargs, loads) = p in
+              let (after, st2) = emit_loads entry_pc loads st1 in
+              (match ret_opt with
+               | Some tid ->
+                 if (&&) (Zarith_shim.z_gtb tid Zarith_shim.z_zero)
+                      (z_in_list_b fid (lc_verified_callees cfg))
+                 then VOk
+                        (emit_node after (CICall ((Some (tmp_cfg_id tid)),
+                          fid, kargs, next_pc)) st2)
+                 else VErr (UnresolvedExtern fid)
+               | None ->
+                 if z_in_list_b fid (lc_pure_externs cfg)
+                 then VOk
+                        (emit_node after (CIExternPure (kargs, next_pc)) st2)
+                 else if z_in_list_b fid (lc_verified_callees cfg)
+                      then VOk
+                             (emit_node after (CICall (None, fid, kargs,
+                               next_pc)) st2)
+                      else VErr (UnresolvedExtern fid)))
+     | _ -> VErr (UnresolvedExtern Zarith_shim.z_zero))
+  | KSVolatileLoad (_, _, _) ->
+    VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+      Zarith_shim.z_one))))))))))
+  | KSVolatileStore (_, _, _) ->
+    VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+      Zarith_shim.z_one))))))))))
+  | KSSeq (s1, s2) ->
+    let (mid, st1) = alloc_pc st in
+    vbind __ __ (lower_stmt cfg mem_vars entry_pc mid break_pc cont_pc s1 st1)
+      (fun st2 -> lower_stmt cfg mem_vars mid next_pc break_pc cont_pc s2 st2)
+  | KSIf (cond, t_br, e_br) ->
+    vbind __ __ (lower_expr cfg mem_vars cond st) (fun pat ->
+      let (p, st1) = pat in
+      let (kc, loads) = p in
+      let (br_pc, st2) = emit_loads entry_pc loads st1 in
+      let (t_pc, st3) = alloc_pc st2 in
+      let (f_pc, st4) = alloc_pc st3 in
+      let st5 = emit_branch br_pc kc t_pc f_pc st4 in
+      vbind __ __
+        (lower_stmt cfg mem_vars t_pc next_pc break_pc cont_pc t_br st5)
+        (fun st6 ->
+        lower_stmt cfg mem_vars f_pc next_pc break_pc cont_pc e_br st6))
+  | KSLoop (body, inc) ->
+    let (hdr_pc, st1) = alloc_pc st in
+    let st2 = emit_node entry_pc (CISkip hdr_pc) st1 in
+    if is_skip_stmt inc
+    then lower_stmt cfg mem_vars hdr_pc hdr_pc (Some next_pc) (Some hdr_pc)
+           body st2
+    else let (inc_pc, st3) = alloc_pc st2 in
+         vbind __ __
+           (lower_stmt cfg mem_vars hdr_pc inc_pc (Some next_pc) (Some inc_pc)
+             body st3)
+           (fun st4 ->
+           lower_stmt cfg mem_vars inc_pc hdr_pc (Some next_pc) (Some hdr_pc)
+             inc st4)
+  | KSSwitch (scrut, cases) ->
+    if negb (switch_cases_valid [] false cases)
+    then VErr (ControlFlowMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+    else vbind __ __ (lower_expr cfg mem_vars scrut st) (fun pat ->
+           let (p, st1) = pat in
+           let (kscrut, loads) = p in
+           let (sw_pc, st2) = emit_loads entry_pc loads st1 in
+           let (pcs, st3) = alloc_n_pcs __ cases st2 in
+           let (targets, def_pc) = build_switch_targets cases pcs next_pc in
+           let st4 = emit_node sw_pc (CISwitch (kscrut, targets, def_pc)) st3
+           in
+           let rec lower_cases cs ps cur_st =
+             match cs with
+             | [] ->
+               (match ps with
+                | [] -> VOk cur_st
+                | _ :: _ ->
+                  VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                    (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                    (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                    (Zarith_shim.z_2p (Zarith_shim.z_2p
+                    Zarith_shim.z_one)))))))))))
+             | p0 :: ctl ->
+               let (_, body) = p0 in
+               (match ps with
+                | [] ->
+                  VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                    (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                    (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                    (Zarith_shim.z_2p (Zarith_shim.z_2p
+                    Zarith_shim.z_one))))))))))
+                | cpc :: ptl ->
+                  let fall_pc = match ptl with
+                                | [] -> next_pc
+                                | npc :: _ -> npc
+                  in
+                  vbind __ __
+                    (lower_stmt cfg mem_vars cpc fall_pc (Some next_pc)
+                      cont_pc body cur_st)
+                    (fun st' -> lower_cases ctl ptl st'))
+           in lower_cases cases pcs st4)
+  | KSBreak ->
+    (match break_pc with
+     | Some bp -> VOk (emit_node entry_pc (CISkip bp) st)
+     | None ->
+       VErr (ControlFlowMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+  | KSContinue ->
+    (match cont_pc with
+     | Some cp -> VOk (emit_node entry_pc (CISkip cp) st)
+     | None ->
+       VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+  | KSReturn e0 ->
+    (match e0 with
+     | Some e ->
+       vbind __ __ (lower_expr cfg mem_vars e st) (fun pat ->
+         let (p, st1) = pat in
+         let (ke, loads) = p in
+         let (after, st2) = emit_loads entry_pc loads st1 in
+         VOk (emit_node after (CIReturn ke) st2))
+     | None -> VOk (emit_node entry_pc CIReturnVoid st))
+  | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+  | KSGoto l -> VErr (ControlFlowMismatch l)
+
+(** val lower_clight_function :
+    lower_config -> abs_env -> clight_function -> cfg_func validation_result **)
+
+let lower_clight_function cfg entry_env kf =
+  let mem_vars = collect_mem_vars (lc_global_vars cfg) kf in
+  let fbase = fresh_tmp_base (lc_global_vars cfg) kf in
+  let init_st = Mk_lower_state ((Zarith_shim.z_2p Zarith_shim.z_one), fbase,
+    ((Mk_cfg_node (Zarith_shim.z_one, CIReturnVoid)) :: []))
+  in
+  vbind __ __
+    (lower_stmt cfg mem_vars Zarith_shim.z_zero Zarith_shim.z_one None None
+      (kf_body kf) init_st)
+    (fun st' -> VOk (Mk_cfg_func (Zarith_shim.z_zero, entry_env,
+    (ls_nodes st'))))
+
 (** val api_x86_64_cil_machdep : cil_machdep **)
 
 let api_x86_64_cil_machdep =
@@ -62463,3 +63935,14 @@ let api_check_cfg_fixpoint_rel =
 
 let api_check_cfg_module_rel =
   check_cfg_module_rel
+
+(** val api_collect_addr_taken_stmt : clight_stmt -> Zarith_shim.z list **)
+
+let api_collect_addr_taken_stmt =
+  collect_addr_taken_stmt
+
+(** val api_lower_clight_function :
+    lower_config -> abs_env -> clight_function -> cfg_func validation_result **)
+
+let api_lower_clight_function =
+  lower_clight_function

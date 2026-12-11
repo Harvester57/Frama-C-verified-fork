@@ -429,6 +429,8 @@ val kf_params : clight_function -> (Zarith_shim.z * btype) list
 
 val kf_vars : clight_function -> (Zarith_shim.z * btype) list
 
+val kf_temps : clight_function -> (Zarith_shim.z * btype) list
+
 val kf_body : clight_function -> clight_stmt
 
 type cil_program =
@@ -493,6 +495,8 @@ val check_machdep :
   cil_machdep -> compcert_target_cfg -> unit validation_result
 
 val lookup_comp : comp_desc list -> Zarith_shim.z -> comp_desc option
+
+val lookup_field : field_desc list -> Zarith_shim.z -> field_desc option
 
 val cil_sizeof_type : cil_machdep -> comp_desc list -> btype -> Zarith_shim.z
 
@@ -1979,6 +1983,140 @@ val check_cfg_module_rel_aux :
 
 val check_cfg_module_rel : cfg_rel_module_entry list -> unit validation_result
 
+val z_in_list_b : Zarith_shim.z -> Zarith_shim.z list -> bool
+
+val var_cfg_id : Zarith_shim.z -> Zarith_shim.z
+
+val tmp_cfg_id : Zarith_shim.z -> Zarith_shim.z
+
+val max_id_expr : clight_expr -> Zarith_shim.z
+
+val max_id_expr_list : clight_expr list -> Zarith_shim.z
+
+val max_id_stmt : clight_stmt -> Zarith_shim.z
+
+val max_id_zlist : Zarith_shim.z list -> Zarith_shim.z
+
+val max_id_bindings : (Zarith_shim.z * btype) list -> Zarith_shim.z
+
+val max_id_func : Zarith_shim.z list -> clight_function -> Zarith_shim.z
+
+val fresh_tmp_base : Zarith_shim.z list -> clight_function -> Zarith_shim.z
+
+val is_agg_btype : btype -> bool
+
+val collect_addr_taken_expr : clight_expr -> Zarith_shim.z list
+
+val collect_addr_taken_lval : clight_expr -> Zarith_shim.z list
+
+val collect_addr_taken_exprs : clight_expr list -> Zarith_shim.z list
+
+val collect_addr_taken_stmt : clight_stmt -> Zarith_shim.z list
+
+val collect_agg_vars : (Zarith_shim.z * btype) list -> Zarith_shim.z list
+
+val collect_mem_vars :
+  Zarith_shim.z list -> clight_function -> Zarith_shim.z list
+
+val is_mem_var : Zarith_shim.z list -> Zarith_shim.z -> bool
+
+type lower_config =
+| Mk_lower_config of cil_machdep * comp_desc list * Zarith_shim.z list
+   * Zarith_shim.z list * Zarith_shim.z list
+
+val lc_machdep : lower_config -> cil_machdep
+
+val lc_composites : lower_config -> comp_desc list
+
+val lc_global_vars : lower_config -> Zarith_shim.z list
+
+val lc_pure_externs : lower_config -> Zarith_shim.z list
+
+val lc_verified_callees : lower_config -> Zarith_shim.z list
+
+type lower_state =
+| Mk_lower_state of Zarith_shim.z * Zarith_shim.z * cfg_node list
+
+val ls_next_pc : lower_state -> Zarith_shim.z
+
+val ls_next_tmp : lower_state -> Zarith_shim.z
+
+val ls_nodes : lower_state -> cfg_node list
+
+val alloc_pc : lower_state -> Zarith_shim.z * lower_state
+
+val alloc_tmp : lower_state -> Zarith_shim.z * lower_state
+
+val emit_node : Zarith_shim.z -> cfg_instr -> lower_state -> lower_state
+
+val retype_ptr : clight_expr -> btype -> clight_expr
+
+val add_byte_offset : clight_expr -> Zarith_shim.z -> btype -> clight_expr
+
+val is_idempotent_cast_btype : btype -> bool
+
+val cast_for_assign : clight_expr -> btype -> clight_expr
+
+val btype_composites_closed_b : comp_desc list -> btype -> bool
+
+val is_float_binop_ok : bbinop -> bool
+
+val check_binop_types : bbinop -> btype -> btype -> btype -> bool
+
+val resolve_field_addr :
+  comp_desc list -> clight_expr -> btype -> Zarith_shim.z -> btype ->
+  (clight_expr * btype) validation_result
+
+val lower_expr :
+  lower_config -> Zarith_shim.z list -> clight_expr -> lower_state ->
+  ((clight_expr * ((Zarith_shim.z * clight_expr) * btype) list) * lower_state)
+  validation_result
+
+val lower_lval_addr :
+  lower_config -> Zarith_shim.z list -> clight_expr -> lower_state ->
+  (((clight_expr * btype) * ((Zarith_shim.z * clight_expr) * btype)
+  list) * lower_state) validation_result
+
+val lower_expr_list :
+  lower_config -> Zarith_shim.z list -> clight_expr list -> lower_state ->
+  ((clight_expr list * ((Zarith_shim.z * clight_expr) * btype)
+  list) * lower_state) validation_result
+
+val emit_loads :
+  Zarith_shim.z -> ((Zarith_shim.z * clight_expr) * btype) list -> lower_state
+  -> Zarith_shim.z * lower_state
+
+val is_branch_cmp_ty : btype -> bool
+
+val emit_branch :
+  Zarith_shim.z -> clight_expr -> Zarith_shim.z -> Zarith_shim.z ->
+  lower_state -> lower_state
+
+val switch_cases_valid :
+  Zarith_shim.z list -> bool -> (Zarith_shim.z option * clight_stmt) list ->
+  bool
+
+val alloc_n_pcs :
+  __ -> 'a1 list -> lower_state -> Zarith_shim.z list * lower_state
+
+val build_switch_targets :
+  (Zarith_shim.z option * clight_stmt) list -> Zarith_shim.z list ->
+  Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list * Zarith_shim.z
+
+val lower_mem_store :
+  lower_config -> Zarith_shim.z list -> Zarith_shim.z -> Zarith_shim.z ->
+  clight_expr -> clight_expr -> lower_state -> lower_state validation_result
+
+val is_skip_stmt : clight_stmt -> bool
+
+val lower_stmt :
+  lower_config -> Zarith_shim.z list -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z option -> Zarith_shim.z option -> clight_stmt -> lower_state
+  -> lower_state validation_result
+
+val lower_clight_function :
+  lower_config -> abs_env -> clight_function -> cfg_func validation_result
+
 val api_x86_64_cil_machdep : cil_machdep
 
 val api_x86_64_compcert_cfg : compcert_target_cfg
@@ -2075,3 +2213,8 @@ val api_check_cfg_fixpoint_rel :
 
 val api_check_cfg_module_rel :
   cfg_rel_module_entry list -> unit validation_result
+
+val api_collect_addr_taken_stmt : clight_stmt -> Zarith_shim.z list
+
+val api_lower_clight_function :
+  lower_config -> abs_env -> clight_function -> cfg_func validation_result
