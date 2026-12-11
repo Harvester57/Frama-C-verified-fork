@@ -125,36 +125,118 @@ let audited_extern_catalogue (ptr64 : bool) (char_signed : bool)
   ]
 
 (* ========================================================================= *)
+(* Strict JSON helpers & exact integer-range representability checks         *)
+(* ========================================================================= *)
+
+let parse_z (ctx : string) (s : string) : BigZ.t =
+  try BigZ.of_string s
+  with Invalid_argument _ ->
+    failwith (Printf.sprintf "validate_glue: invalid integer literal in %s: %S" ctx s)
+
+let opt_bool_field (ctx : string) (j : J.t) (field : string) (default : bool) : bool =
+  match JU.(j |> member field) with
+  | `Bool b -> b
+  | `Null -> default
+  | other ->
+    failwith (Printf.sprintf "validate_glue: expected bool or null for %s.%s, got %s" ctx field (J.to_string other))
+
+let opt_string_field (ctx : string) (j : J.t) (field : string) (default : string) : string =
+  match JU.(j |> member field) with
+  | `String s -> s
+  | `Null -> default
+  | other ->
+    failwith (Printf.sprintf "validate_glue: expected string or null for %s.%s, got %s" ctx field (J.to_string other))
+
+let opt_int_field (ctx : string) (j : J.t) (field : string) (default : int) : int =
+  match JU.(j |> member field) with
+  | `Int n -> n
+  | `Null -> default
+  | other ->
+    failwith (Printf.sprintf "validate_glue: expected int or null for %s.%s, got %s" ctx field (J.to_string other))
+
+let opt_z_field (ctx : string) (j : J.t) (field : string) (default : BigZ.t) : BigZ.t =
+  match JU.(j |> member field) with
+  | `String s -> parse_z (ctx ^ "." ^ field) s
+  | `Null -> default
+  | other ->
+    failwith (Printf.sprintf "validate_glue: expected integer string or null for %s.%s, got %s" ctx field (J.to_string other))
+
+let opt_list_field (ctx : string) (j : J.t) (field : string) : J.t list =
+  match JU.(j |> member field) with
+  | `List xs -> xs
+  | `Null -> []
+  | other ->
+    failwith (Printf.sprintf "validate_glue: expected list or null for %s.%s, got %s" ctx field (J.to_string other))
+
+let z_in_bits_range (v : BigZ.t) (bits : int) (sg : bsignedness) : bool =
+  match sg with
+  | BSigned ->
+    let half = BigZ.shift_left BigZ.one (bits - 1) in
+    BigZ.geq v (BigZ.neg half) && BigZ.leq v (BigZ.pred half)
+  | BUnsigned ->
+    let hi = BigZ.pred (BigZ.shift_left BigZ.one bits) in
+    BigZ.geq v BigZ.zero && BigZ.leq v hi
+
+let z_in_btype_range (v : BigZ.t) (ty : btype) : bool =
+  match ty with
+  | BTint (BIBool, _, false) -> BigZ.geq v BigZ.zero && BigZ.leq v BigZ.one
+  | BTint (BI8, sg, false) -> z_in_bits_range v 8 sg
+  | BTint (BI16, sg, false) -> z_in_bits_range v 16 sg
+  | BTint (BI32, sg, false) -> z_in_bits_range v 32 sg
+  | BTlong (sg, false) -> z_in_bits_range v 64 sg
+  | _ -> false
+
+(* ========================================================================= *)
 (* JSON -> Rocq CIL AST conversion                                           *)
 (* ========================================================================= *)
 
-let parse_signed = function "signed" -> BSigned | _ -> BUnsigned
+let parse_signed = function
+  | "signed" -> BSigned
+  | "unsigned" -> BUnsigned
+  | other -> failwith ("validate_glue: unknown signedness: " ^ other)
 
 let rec btype_of_json tbl (j : J.t) : btype =
   let k = JU.(j |> member "kind" |> to_string) in
-  let vol = try JU.(j |> member "volatile" |> to_bool) with _ -> false in
+  let vol = opt_bool_field "btype" j "volatile" false in
   match k with
-  | "void" -> BTvoid
+  | "void" ->
+    if vol then failwith "validate_glue: volatile void type unsupported"
+    else BTvoid
   | "int" ->
     let sz = JU.(j |> member "size" |> to_string) in
     let sg = parse_signed JU.(j |> member "signed" |> to_string) in
     (match sz with
-     | "bool" -> BTint (BIBool, BUnsigned, vol)
+     | "bool" ->
+       if sg <> BUnsigned then failwith "validate_glue: signed bool type unsupported"
+       else BTint (BIBool, BUnsigned, vol)
      | "i8" -> BTint (BI8, sg, vol)
      | "i16" -> BTint (BI16, sg, vol)
      | "i32" -> BTint (BI32, sg, vol)
      | "i64" -> BTlong (sg, vol)
-     | _ -> BTint (BI32, sg, vol))
+     | other -> failwith ("validate_glue: unknown int size: " ^ other))
   | "float" ->
-    BTfloat ((if JU.(j |> member "size" |> to_string) = "f32" then BF32 else BF64), vol)
+    let fsz =
+      match JU.(j |> member "size" |> to_string) with
+      | "f32" -> BF32
+      | "f64" -> BF64
+      | other -> failwith ("validate_glue: unknown float size: " ^ other)
+    in
+    BTfloat (fsz, vol)
   | "pointer" -> BTpointer (btype_of_json tbl JU.(j |> member "elem"), vol)
-  | "array" -> BTarray (btype_of_json tbl JU.(j |> member "elem"), zs JU.(j |> member "len" |> to_string), vol)
+  | "array" ->
+    let len = parse_z "array.len" JU.(j |> member "len" |> to_string) in
+    if BigZ.lt len BigZ.zero then
+      failwith ("validate_glue: negative array length: " ^ BigZ.to_string len)
+    else
+      BTarray (btype_of_json tbl JU.(j |> member "elem"), len, vol)
   | "struct" -> BTstruct (comp_id tbl JU.(j |> member "name" |> to_string), vol)
   | "union" -> BTunion (comp_id tbl JU.(j |> member "name" |> to_string), vol)
   | "function" ->
-    BTfunction (List.map (btype_of_json tbl) JU.(j |> member "args" |> to_list),
-                btype_of_json tbl JU.(j |> member "ret"))
-  | _ -> BTvoid
+    if vol then failwith "validate_glue: volatile function type unsupported"
+    else
+      BTfunction (List.map (btype_of_json tbl) JU.(j |> member "args" |> to_list),
+                  btype_of_json tbl JU.(j |> member "ret"))
+  | other -> failwith ("validate_glue: unknown btype kind: " ^ other)
 
 let machdep_of_json (j : J.t) : cil_machdep =
   let gi k = z JU.(j |> member k |> to_int) in
@@ -189,15 +271,18 @@ let comp_of_json tbl (j : J.t) : comp_desc =
 
 let init_of_json tbl (j : J.t) : init_datum =
   match JU.(j |> member "kind" |> to_string) with
-  | "int8" -> IDInt8 (zs JU.(j |> member "value" |> to_string))
-  | "int16" -> IDInt16 (zs JU.(j |> member "value" |> to_string))
-  | "int32" -> IDInt32 (zs JU.(j |> member "value" |> to_string))
-  | "int64" -> IDInt64 (zs JU.(j |> member "value" |> to_string))
-  | "float32" -> IDFloat32 (zs JU.(j |> member "bits" |> to_string))
-  | "float64" -> IDFloat64 (zs JU.(j |> member "bits" |> to_string))
-  | "space" -> IDSpace (z JU.(j |> member "size" |> to_int))
+  | "int8" -> IDInt8 (parse_z "init.int8" JU.(j |> member "value" |> to_string))
+  | "int16" -> IDInt16 (parse_z "init.int16" JU.(j |> member "value" |> to_string))
+  | "int32" -> IDInt32 (parse_z "init.int32" JU.(j |> member "value" |> to_string))
+  | "int64" -> IDInt64 (parse_z "init.int64" JU.(j |> member "value" |> to_string))
+  | "float32" -> IDFloat32 (parse_z "init.float32" JU.(j |> member "bits" |> to_string))
+  | "float64" -> IDFloat64 (parse_z "init.float64" JU.(j |> member "bits" |> to_string))
+  | "space" ->
+    let sz = JU.(j |> member "size" |> to_int) in
+    if sz < 0 then failwith (Printf.sprintf "validate_glue: negative init space size: %d" sz)
+    else IDSpace (z sz)
   | "addrof" -> IDAddrof (sym_id tbl JU.(j |> member "name" |> to_string), z JU.(j |> member "offset" |> to_int))
-  | _ -> IDSpace (z 0)
+  | other -> failwith ("validate_glue: unknown init datum kind: " ^ other)
 
 let global_of_json tbl (j : J.t) : global_var_desc =
   Mk_global_var_desc (
@@ -209,12 +294,17 @@ let global_of_json tbl (j : J.t) : global_var_desc =
   )
 
 let unop_of_str = function
-  | "notbool" -> BNotbool | "notint" -> BNotint | "neg" -> BNeg | _ -> BAbsfloat
+  | "notbool" -> BNotbool
+  | "notint" -> BNotint
+  | "neg" -> BNeg
+  | "absfloat" -> BAbsfloat
+  | other -> failwith ("validate_glue: unknown unary operator: " ^ other)
 
 let binop_of_str = function
   | "add" -> BAdd | "sub" -> BSub | "mul" -> BMul | "div" -> BDiv | "mod" -> BMod
   | "and" -> BAnd | "or" -> BOr | "xor" -> BXor | "shl" -> BShl | "shr" -> BShr
-  | "eq" -> BEq | "ne" -> BNe | "lt" -> BLt | "gt" -> BGt | "le" -> BLe | _ -> BGe
+  | "eq" -> BEq | "ne" -> BNe | "lt" -> BLt | "gt" -> BGt | "le" -> BLe | "ge" -> BGe
+  | other -> failwith ("validate_glue: unknown binary operator: " ^ other)
 
 let cil_expr_type = function
   | CEConstInt (_, t) | CEConstLong (_, t) | CEConstFloat32 (_, t) | CEConstFloat64 (_, t)
@@ -234,10 +324,10 @@ let hoist_volatile_read tbl hoisted e ty =
 let rec cil_expr_of_json tbl (hoisted : cil_stmt list ref) (j : J.t) : cil_expr =
   let ty = btype_of_json tbl JU.(j |> member "type") in
   match JU.(j |> member "kind" |> to_string) with
-  | "const_int" -> CEConstInt (zs JU.(j |> member "value" |> to_string), ty)
-  | "const_long" -> CEConstLong (zs JU.(j |> member "value" |> to_string), ty)
-  | "const_float32" -> CEConstFloat32 (zs JU.(j |> member "bits" |> to_string), ty)
-  | "const_float64" -> CEConstFloat64 (zs JU.(j |> member "bits" |> to_string), ty)
+  | "const_int" -> CEConstInt (parse_z "const_int" JU.(j |> member "value" |> to_string), ty)
+  | "const_long" -> CEConstLong (parse_z "const_long" JU.(j |> member "value" |> to_string), ty)
+  | "const_float32" -> CEConstFloat32 (parse_z "const_float32" JU.(j |> member "bits" |> to_string), ty)
+  | "const_float64" -> CEConstFloat64 (parse_z "const_float64" JU.(j |> member "bits" |> to_string), ty)
   | "var" -> hoist_volatile_read tbl hoisted (CEVar (sym_id tbl JU.(j |> member "name" |> to_string), ty)) ty
   | "temp" -> CETemp (cil_temp_id tbl JU.(j |> member "name" |> to_string), ty)
   | "deref" -> hoist_volatile_read tbl hoisted (CEDeref (cil_expr_of_json tbl hoisted JU.(j |> member "expr"), ty)) ty
@@ -258,8 +348,12 @@ let rec cil_expr_of_json tbl (hoisted : cil_stmt list ref) (j : J.t) : cil_expr 
     else
       (match e1, t1, ty with
        | _, BTarray (et1, _, false), BTpointer (et2, false) when btype_eqb et1 et2 -> e1
-       | CEConstInt (v, _), _, BTint ((BI8 | BI16 | BI32), _, false) -> CEConstInt (v, ty)
-       | CEConstInt (v, _), _, BTlong (_, false) -> CEConstLong (v, ty)
+       | CEConstInt (v, _), _, BTint ((BI8 | BI16 | BI32), _, false)
+         when z_in_btype_range v t1 && z_in_btype_range v ty ->
+         CEConstInt (v, ty)
+       | CEConstInt (v, _), _, BTlong (_, false)
+         when z_in_btype_range v t1 && z_in_btype_range v ty ->
+         CEConstLong (v, ty)
        | _ -> CECast (e1, ty))
   | "field" ->
     let b = cil_lval_expr_raw tbl hoisted JU.(j |> member "base") in
@@ -269,16 +363,17 @@ let rec cil_expr_of_json tbl (hoisted : cil_stmt list ref) (j : J.t) : cil_expr 
                 field_id tbl JU.(j |> member "field" |> to_string), ty)
   | "sizeof" -> CESizeof (btype_of_json tbl JU.(j |> member "arg_type"), ty)
   | "alignof" -> CEAlignof (btype_of_json tbl JU.(j |> member "arg_type"), ty)
-  | _ -> CEConstInt (z 0, ty)
+  | other -> failwith ("validate_glue: unknown CIL expression kind: " ^ other)
 
 and cil_lval_expr_raw tbl hoisted (j : J.t) : cil_expr =
   let ty = btype_of_json tbl JU.(j |> member "type") in
   match JU.(j |> member "kind" |> to_string) with
   | "var" -> CEVar (sym_id tbl JU.(j |> member "name" |> to_string), ty)
+  | "temp" -> CETemp (cil_temp_id tbl JU.(j |> member "name" |> to_string), ty)
   | "deref" -> CEDeref (cil_expr_of_json tbl hoisted JU.(j |> member "expr"), ty)
   | "field" -> CEField (cil_lval_expr_raw tbl hoisted JU.(j |> member "base"), field_id tbl JU.(j |> member "field" |> to_string), ty)
   | "bitfield" -> CEBitfield (cil_lval_expr_raw tbl hoisted JU.(j |> member "base"), field_id tbl JU.(j |> member "field" |> to_string), ty)
-  | _ -> cil_expr_of_json tbl hoisted j
+  | other -> failwith ("validate_glue: non-lval CIL expression kind in lval context: " ^ other)
 
 let rec cil_lval_of_json tbl hoisted (j : J.t) : cil_lval =
   let ty = btype_of_json tbl JU.(j |> member "type") in
@@ -287,7 +382,7 @@ let rec cil_lval_of_json tbl hoisted (j : J.t) : cil_lval =
   | "deref" -> CLDeref (cil_expr_of_json tbl hoisted JU.(j |> member "expr"), ty)
   | "field" -> CLField (cil_lval_of_json tbl hoisted JU.(j |> member "base"), field_id tbl JU.(j |> member "field" |> to_string), ty)
   | "bitfield" -> CLBitfield (cil_lval_of_json tbl hoisted JU.(j |> member "base"), field_id tbl JU.(j |> member "field" |> to_string), ty)
-  | _ -> CLVar (z 0, ty)
+  | other -> failwith ("validate_glue: unknown CIL lval kind: " ^ other)
 
 let seq_cil stmts =
   match List.filter (fun s -> s <> CSSkip) stmts with
@@ -322,7 +417,7 @@ let rec cil_stmt_of_json tbl (j : J.t) : cil_stmt =
     let stmt =
       match JU.(j |> member "ret") with
       | `Null -> CSCall (None, fn_e, args)
-      | ret_j ->
+      | (`Assoc _ as ret_j) ->
         (match JU.(ret_j |> member "lval") with
          | `Null ->
            let nm = JU.(ret_j |> member "name" |> to_string) in
@@ -331,10 +426,12 @@ let rec cil_stmt_of_json tbl (j : J.t) : cil_stmt =
            else
              let tid = fresh_cil_temp tbl in
              CSSeq (CSCall (Some tid, fn_e, args), CSAssign (CLVar (sym_id tbl nm, rty), CETemp (tid, rty)))
-         | lv_j ->
+         | (`Assoc _ as lv_j) ->
            let lv = cil_lval_of_json tbl hoisted lv_j in
            let tid = fresh_cil_temp tbl in
-           CSSeq (CSCall (Some tid, fn_e, args), CSAssign (lv, CETemp (tid, cil_lval_typeof lv))))
+           CSSeq (CSCall (Some tid, fn_e, args), CSAssign (lv, CETemp (tid, cil_lval_typeof lv)))
+         | other -> failwith ("validate_glue: invalid call ret.lval: " ^ J.to_string other))
+      | other -> failwith ("validate_glue: invalid call ret: " ^ J.to_string other)
     in
     with_hoisted hoisted stmt
   | "seq" -> seq_cil (List.map (cil_stmt_of_json tbl) JU.(j |> member "stmts" |> to_list))
@@ -346,7 +443,12 @@ let rec cil_stmt_of_json tbl (j : J.t) : cil_stmt =
     let e = cil_expr_of_json tbl hoisted JU.(j |> member "expr") in
     let cases =
       List.map (fun cj ->
-        let k = match JU.(cj |> member "case") with `String s -> Some (zs s) | _ -> None in
+        let k =
+          match JU.(cj |> member "case") with
+          | `String s -> Some (parse_z "switch.case" s)
+          | `Null -> None
+          | other -> failwith ("validate_glue: invalid switch case label: " ^ J.to_string other)
+        in
         (k, cil_stmt_of_json tbl JU.(cj |> member "body"))
       ) JU.(j |> member "cases" |> to_list)
     in
@@ -356,14 +458,15 @@ let rec cil_stmt_of_json tbl (j : J.t) : cil_stmt =
   | "return" ->
     (match JU.(j |> member "expr") with
      | `Null -> CSReturn None
-     | ej -> with_hoisted hoisted (CSReturn (Some (cil_expr_of_json tbl hoisted ej))))
+     | (`Assoc _ as ej) -> with_hoisted hoisted (CSReturn (Some (cil_expr_of_json tbl hoisted ej)))
+     | other -> failwith ("validate_glue: invalid return expr: " ^ J.to_string other))
   | "asm" -> CSAsm (z JU.(j |> member "id" |> to_int))
   | "goto" -> CSGoto (z JU.(j |> member "id" |> to_int))
   | "gnu_ext" -> CSGnuExt (z JU.(j |> member "id" |> to_int))
   | "side_effect_hazard" ->
     let t = BTint (BI32, BSigned, false) in
     CSAssign (CLVar (z 0, t), CESideEffectHazard (z JU.(j |> member "id" |> to_int), t))
-  | _ -> CSSkip
+  | other -> failwith ("validate_glue: unknown CIL statement kind: " ^ other)
 
 let rec find_side_effect_hazard = function
   | CSAssign (_, (CESideEffectHazard _ as hz)) -> Some hz
@@ -433,21 +536,83 @@ let rec kexpr_of_cl tbl = function
     if btype_eqb (btype_strip_volatile kt1) (btype_strip_volatile kt) && btype_volatile kt1 = btype_volatile kt then ke
     else
       (match ke, kt with
-       | KEConstInt (v, _), BTint ((BI8 | BI16 | BI32), _, false) -> KEConstInt (v, kt)
-       | KEConstInt (v, _), BTlong (_, false) -> KEConstLong (v, kt)
+       | KEConstInt (v, _), BTint ((BI8 | BI16 | BI32), _, false)
+         when z_in_btype_range v kt1 && z_in_btype_range v kt ->
+         KEConstInt (v, kt)
+       | KEConstInt (v, _), BTlong (_, false)
+         when z_in_btype_range v kt1 && z_in_btype_range v kt ->
+         KEConstLong (v, kt)
        | _ -> KECast (ke, kt))
   | P.EField (e, fn, t) -> KEField (kexpr_of_cl tbl e, field_id tbl fn, btype_of_cl tbl t)
   | P.ESizeof (a, t) -> KESizeof (btype_of_cl tbl a, btype_of_cl tbl t)
   | P.EAlignof (a, t) -> KEAlignof (btype_of_cl tbl a, btype_of_cl tbl t)
 
-let rec kstmt_of_cl tbl = function
+type cl_fn_conv_ctx = {
+  cf_tbl : id_tables;
+  cf_fn_name : string;
+  cf_var_types : (string, btype) Hashtbl.t;
+  cf_next_temp : BigZ.t ref;
+  cf_extra_temps_rev : (BigZ.t * btype) list ref;
+}
+
+let max_temp_in_cl_func (f : P.cl_func) : int =
+  let m = ref 0 in
+  let bump k = if k > !m then m := k in
+  List.iter (fun (k, _) -> bump k) f.P.fn_temps;
+  let rec scan_expr = function
+    | P.ETemp (k, _) -> bump k
+    | P.EDeref (e, _) | P.EAddrof (e, _) | P.EUnop (_, e, _)
+    | P.ECast (e, _) | P.EField (e, _, _) -> scan_expr e
+    | P.EBinop (_, e1, e2, _) -> scan_expr e1; scan_expr e2
+    | P.EConstInt _ | P.EConstLong _ | P.EConstFloat32 _ | P.EConstFloat64 _
+    | P.EVar _ | P.ESizeof _ | P.EAlignof _ -> ()
+  in
+  let rec scan_stmt = function
+    | P.SSkip | P.SBreak | P.SContinue | P.SAsm _ | P.SGoto _ | P.SReturn None -> ()
+    | P.SReturn (Some e) -> scan_expr e
+    | P.SAssign (l, r) -> scan_expr l; scan_expr r
+    | P.SSet (k, r) -> bump k; scan_expr r
+    | P.SCall ((tmp_opt, _), fn, args) ->
+      Option.iter bump tmp_opt;
+      scan_expr fn;
+      List.iter scan_expr args
+    | P.SVolatileLoad (k, a, _) -> bump k; scan_expr a
+    | P.SVolatileStore (a, r, _) -> scan_expr a; scan_expr r
+    | P.SSeq (a, b) | P.SLoop (a, b) -> scan_stmt a; scan_stmt b
+    | P.SIf (c, t, e) -> scan_expr c; scan_stmt t; scan_stmt e
+    | P.SSwitch (e, cs) -> scan_expr e; List.iter (fun (_, b) -> scan_stmt b) cs
+  in
+  scan_stmt f.P.fn_body;
+  !m
+
+let alloc_cl_fresh_temp (fctx : cl_fn_conv_ctx) (ty : btype) : BigZ.t =
+  let tid = !(fctx.cf_next_temp) in
+  fctx.cf_next_temp := BigZ.succ tid;
+  fctx.cf_extra_temps_rev := (tid, ty) :: !(fctx.cf_extra_temps_rev);
+  tid
+
+let lookup_cl_var_type (fctx : cl_fn_conv_ctx) (vnm : string) : btype =
+  match Hashtbl.find_opt fctx.cf_var_types vnm with
+  | Some ty -> ty
+  | None ->
+    failwith (Printf.sprintf "validate_glue: undeclared call return variable %S in function %S"
+                vnm fctx.cf_fn_name)
+
+let rec kstmt_of_cl (fctx : cl_fn_conv_ctx) =
+  let tbl = fctx.cf_tbl in
+  function
   | P.SSkip -> KSSkip
   | P.SAssign (l, r) ->
     let kl = kexpr_of_cl tbl l and kr = kexpr_of_cl tbl r in
     let kr' =
       match clight_typeof kl, kr with
-      | (BTint ((BI8 | BI16 | BI32), _, false) as lt), KEConstInt (v, _) -> KEConstInt (v, lt)
-      | (BTlong (_, false) as lt), KEConstInt (v, _) -> KEConstLong (v, lt)
+      | (BTint ((BI8 | BI16 | BI32), _, false) as lt), KEConstInt (v, rt) ->
+        if btype_eqb lt rt then kr
+        else if z_in_btype_range v rt && z_in_btype_range v lt then KEConstInt (v, lt)
+        else KECast (kr, lt)
+      | (BTlong (_, false) as lt), KEConstInt (v, rt) ->
+        if z_in_btype_range v rt && z_in_btype_range v lt then KEConstLong (v, lt)
+        else KECast (kr, lt)
       | _ -> kr
     in
     KSAssign (kl, kr')
@@ -455,23 +620,59 @@ let rec kstmt_of_cl tbl = function
   | P.SCall ((tmp_opt, var_opt), fn, args) ->
     let kfn = kexpr_of_cl tbl fn and kargs = List.map (kexpr_of_cl tbl) args in
     (match tmp_opt, var_opt with
-     | Some k, _ -> KSCall (Some (z k), kfn, kargs)
+     | Some k, None -> KSCall (Some (z k), kfn, kargs)
      | None, Some vnm ->
-       let fresh = z 900001 and vt = BTint (BI32, BSigned, false) in
+       let vt = lookup_cl_var_type fctx vnm in
+       let fresh = alloc_cl_fresh_temp fctx vt in
        KSSeq (KSCall (Some fresh, kfn, kargs), KSAssign (KEVar (sym_id tbl vnm, vt), KETemp (fresh, vt)))
-     | None, None -> KSCall (None, kfn, kargs))
+     | None, None -> KSCall (None, kfn, kargs)
+     | Some _, Some vnm ->
+       failwith (Printf.sprintf "validate_glue: ambiguous call return targeting both temp and variable %S in function %S"
+                   vnm fctx.cf_fn_name))
   | P.SVolatileLoad (k, a, t) -> KSVolatileLoad (z k, kexpr_of_cl tbl a, btype_of_cl tbl t)
   | P.SVolatileStore (a, r, t) -> KSVolatileStore (kexpr_of_cl tbl a, kexpr_of_cl tbl r, btype_of_cl tbl t)
-  | P.SSeq (a, b) -> KSSeq (kstmt_of_cl tbl a, kstmt_of_cl tbl b)
-  | P.SIf (c, t, e) -> KSIf (kexpr_of_cl tbl c, kstmt_of_cl tbl t, kstmt_of_cl tbl e)
-  | P.SLoop (b, inc) -> KSLoop (kstmt_of_cl tbl b, kstmt_of_cl tbl inc)
-  | P.SSwitch (e, cs) -> KSSwitch (kexpr_of_cl tbl e, List.map (fun (k, b) -> (k, kstmt_of_cl tbl b)) cs)
+  | P.SSeq (a, b) -> KSSeq (kstmt_of_cl fctx a, kstmt_of_cl fctx b)
+  | P.SIf (c, t, e) -> KSIf (kexpr_of_cl tbl c, kstmt_of_cl fctx t, kstmt_of_cl fctx e)
+  | P.SLoop (b, inc) -> KSLoop (kstmt_of_cl fctx b, kstmt_of_cl fctx inc)
+  | P.SSwitch (e, cs) -> KSSwitch (kexpr_of_cl tbl e, List.map (fun (k, b) -> (k, kstmt_of_cl fctx b)) cs)
   | P.SBreak -> KSBreak
   | P.SContinue -> KSContinue
   | P.SReturn None -> KSReturn None
   | P.SReturn (Some e) -> KSReturn (Some (kexpr_of_cl tbl e))
   | P.SAsm id -> KSAsm (z id)
   | P.SGoto id -> KSGoto (z id)
+
+let kfn_of_cl (tbl : id_tables) (prog : P.cl_prog) (f : P.cl_func) : clight_function =
+  let var_types : (string, btype) Hashtbl.t = Hashtbl.create 32 in
+  List.iter (fun (ex : P.cl_extern) ->
+    if not ex.P.ce_is_func then
+      Hashtbl.replace var_types ex.P.ce_name (btype_of_cl tbl ex.P.ce_type)
+  ) prog.P.pr_externs;
+  List.iter (fun (g : P.cl_global) ->
+    Hashtbl.replace var_types g.P.cg_name (btype_of_cl tbl g.P.cg_type)
+  ) prog.P.pr_globals;
+  let params = List.map (fun (nm, ty) ->
+    let bty = btype_of_cl tbl ty in
+    Hashtbl.replace var_types nm bty;
+    (sym_id tbl nm, bty)
+  ) f.P.fn_params in
+  let vars = List.map (fun (nm, ty) ->
+    let bty = btype_of_cl tbl ty in
+    Hashtbl.replace var_types nm bty;
+    (sym_id tbl nm, bty)
+  ) f.P.fn_vars in
+  let base_temps = List.map (fun (k, ty) -> (z k, btype_of_cl tbl ty)) f.P.fn_temps in
+  let start_temp = BigZ.max BigZ.one (BigZ.succ (z (max_temp_in_cl_func f))) in
+  let fctx = {
+    cf_tbl = tbl;
+    cf_fn_name = f.P.fn_name;
+    cf_var_types = var_types;
+    cf_next_temp = ref start_temp;
+    cf_extra_temps_rev = ref [];
+  } in
+  let body = kstmt_of_cl fctx f.P.fn_body in
+  let all_temps = base_temps @ List.rev !(fctx.cf_extra_temps_rev) in
+  Mk_clight_function (sym_id tbl f.P.fn_name, btype_of_cl tbl f.P.fn_return, params, vars, all_temps, body)
 
 (* ========================================================================= *)
 (* CertifiedEvaChecker CFG extraction & interprocedural DAG verification     *)
@@ -616,7 +817,7 @@ let ae_join_map widen_hints (ae1 : abs_env) (ae2 : abs_env) : abs_env =
 
 let av_of_eva_bound_json ?(prefer_ptr = false) base_ids next_base slot_bases (bj : J.t) : (string * abs_val) option =
   let vname = JU.(bj |> member "var" |> to_string) in
-  let kind = try JU.(bj |> member "kind" |> to_string) with _ -> "int" in
+  let kind = opt_string_field "eva_bound" bj "kind" "int" in
   let get_base_id bn =
     match Hashtbl.find_opt base_ids bn with
     | Some id -> id
@@ -624,21 +825,24 @@ let av_of_eva_bound_json ?(prefer_ptr = false) base_ids next_base slot_bases (bj
   in
   match kind with
   | "int" ->
-    let mn = zs JU.(bj |> member "min" |> to_string) and mx = zs JU.(bj |> member "max" |> to_string) in
-    let sg = try JU.(bj |> member "signed" |> to_bool) with _ -> true in
-    let bits = try JU.(bj |> member "bits" |> to_int) with _ -> 32 in
+    let mn = parse_z "eva_bound.min" JU.(bj |> member "min" |> to_string)
+    and mx = parse_z "eva_bound.max" JU.(bj |> member "max" |> to_string) in
+    let sg = opt_bool_field "eva_bound" bj "signed" true in
+    let bits = opt_int_field "eva_bound" bj "bits" 32 in
     let av = if bits = 64 then (if sg then AVI64 (mn, mx) else AVU64 (mn, mx)) else (if sg then AVInt (mn, mx) else AVUInt (mn, mx)) in
     Some (vname, av)
   | "float" ->
-    let mn = zs JU.(bj |> member "min_scaled" |> to_string) and mx = zs JU.(bj |> member "max_scaled" |> to_string) in
-    let bits = try JU.(bj |> member "bits" |> to_int) with _ -> 64 in
+    let mn = parse_z "eva_bound.min_scaled" JU.(bj |> member "min_scaled" |> to_string)
+    and mx = parse_z "eva_bound.max_scaled" JU.(bj |> member "max_scaled" |> to_string) in
+    let bits = opt_int_field "eva_bound" bj "bits" 64 in
     Some (vname, if bits = 32 then AVFloat32Fin (mn, mx) else AVFloat64Fin (mn, mx))
   | "null" -> Some (vname, AVNull)
   | "ptr" ->
     let bname = JU.(bj |> member "base" |> to_string) in
-    let mn = zs JU.(bj |> member "min_off" |> to_string) and mx = zs JU.(bj |> member "max_off" |> to_string) in
-    let bsz = zs JU.(bj |> member "buf_size" |> to_string) in
-    let al = try zs JU.(bj |> member "align" |> to_string) with _ -> z 1 in
+    let mn = parse_z "eva_bound.min_off" JU.(bj |> member "min_off" |> to_string)
+    and mx = parse_z "eva_bound.max_off" JU.(bj |> member "max_off" |> to_string) in
+    let bsz = parse_z "eva_bound.buf_size" JU.(bj |> member "buf_size" |> to_string) in
+    let al = opt_z_field "eva_bound" bj "align" (z 1) in
     if Hashtbl.mem slot_bases bname || (prefer_ptr && BigZ.equal mn mx) then
       Some (vname, AVPtr (get_base_id bname, mn, mx, bsz))
     else
@@ -646,16 +850,16 @@ let av_of_eva_bound_json ?(prefer_ptr = false) base_ids next_base slot_bases (bj
       if BigZ.geq rem BigZ.zero && BigZ.gt al BigZ.zero then Some (vname, AVPtrBound (mn, mx, rem, al))
       else Some (vname, AVPtr (get_base_id bname, mn, mx, bsz))
   | "ptr_bound" ->
-    Some (vname, AVPtrBound (zs JU.(bj |> member "min_off" |> to_string),
-                             zs JU.(bj |> member "max_off" |> to_string),
-                             zs JU.(bj |> member "min_rem" |> to_string),
-                             zs JU.(bj |> member "align" |> to_string)))
+    Some (vname, AVPtrBound (parse_z "eva_bound.min_off" JU.(bj |> member "min_off" |> to_string),
+                             parse_z "eva_bound.max_off" JU.(bj |> member "max_off" |> to_string),
+                             parse_z "eva_bound.min_rem" JU.(bj |> member "min_rem" |> to_string),
+                             parse_z "eva_bound.align" JU.(bj |> member "align" |> to_string)))
   | "ptr_opt" ->
-    Some (vname, AVPtrOpt (zs JU.(bj |> member "min_off" |> to_string),
-                           zs JU.(bj |> member "max_off" |> to_string),
-                           zs JU.(bj |> member "min_rem" |> to_string),
-                           zs JU.(bj |> member "align" |> to_string)))
-  | _ -> None
+    Some (vname, AVPtrOpt (parse_z "eva_bound.min_off" JU.(bj |> member "min_off" |> to_string),
+                           parse_z "eva_bound.max_off" JU.(bj |> member "max_off" |> to_string),
+                           parse_z "eva_bound.min_rem" JU.(bj |> member "min_rem" |> to_string),
+                           parse_z "eva_bound.align" JU.(bj |> member "align" |> to_string)))
+  | other -> failwith ("validate_glue: unknown eva bound kind: " ^ other)
 
 let find_comp_field (comps : comp_desc list) (cid : BigZ.t) (fid : BigZ.t) : (BigZ.t * btype) option =
   match List.find_opt (fun c -> BigZ.equal (cd_id c) cid) comps with
@@ -705,14 +909,14 @@ type cfg_build_ctx = {
   verified_callees : (string, rel_callee_summary) Hashtbl.t;
   id_to_name : (string, string) Hashtbl.t;
   mutable next_pc : int;
-  mutable next_fresh_tmp : int;
+  mutable next_fresh_tmp : BigZ.t;
   mutable nodes : cfg_node list;
   loop_headers : (string, unit) Hashtbl.t;
   mutable unsupported : string option;
 }
 
 let alloc_pc ctx = let p = ctx.next_pc in ctx.next_pc <- p + 1; z p
-let alloc_fresh_tmp ctx = let t = ctx.next_fresh_tmp in ctx.next_fresh_tmp <- t + 1; z t
+let alloc_fresh_tmp ctx = let t = ctx.next_fresh_tmp in ctx.next_fresh_tmp <- BigZ.succ t; t
 let emit_node ctx pc ins = ctx.nodes <- Mk_cfg_node (pc, ins) :: ctx.nodes
 let fail_cfg ctx msg = if ctx.unsupported = None then ctx.unsupported <- Some msg
 
@@ -809,8 +1013,12 @@ let rec lower_expr (ctx : cfg_build_ctx) (loads : (BigZ.t * clight_expr * btype)
        | (BTfloat (_, false) | BTint (_, _, false) | BTlong (_, false)),
          (BTfloat (_, false) | BTint (_, _, false) | BTlong (_, false)) ->
          (match ka, ty with
-          | KEConstInt (v, _), BTint (_, _, false) -> KEConstInt (v, ty)
-          | KEConstInt (v, _), BTlong (_, false) -> KEConstLong (v, ty)
+          | KEConstInt (v, _), BTint (_, _, false)
+            when z_in_btype_range v src_ty && z_in_btype_range v ty ->
+            KEConstInt (v, ty)
+          | KEConstInt (v, _), BTlong (_, false)
+            when z_in_btype_range v src_ty && z_in_btype_range v ty ->
+            KEConstLong (v, ty)
           | _ -> KECast (ka, ty))
        | BTfloat _, _ | _, BTfloat _ -> fail_cfg ctx "floating-point cast"; KECast (ka, ty)
        | _ -> KECast (ka, ty))
@@ -858,8 +1066,12 @@ let cast_if_needed (e : clight_expr) (dst_ty : btype) : clight_expr =
   if btype_eqb st dst_ty then e
   else if is_scalar_int_btype st && is_scalar_int_btype dst_ty then
     match e, dst_ty with
-    | KEConstInt (v, _), BTint (_, _, false) -> KEConstInt (v, dst_ty)
-    | KEConstInt (v, _), BTlong (_, false) -> KEConstLong (v, dst_ty)
+    | KEConstInt (v, _), BTint (_, _, false)
+      when z_in_btype_range v st && z_in_btype_range v dst_ty ->
+      KEConstInt (v, dst_ty)
+    | KEConstInt (v, _), BTlong (_, false)
+      when z_in_btype_range v st && z_in_btype_range v dst_ty ->
+      KEConstLong (v, dst_ty)
     | _ -> KECast (e, dst_ty)
   else
     match st, dst_ty with
@@ -1605,22 +1817,25 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
   List.iter (fun (fn_name, kfn) ->
     let inv_j = Hashtbl.find inv_by_fn fn_name in
     let slot_bases = Hashtbl.create 8 in
-    let raw_slots = try JU.(inv_j |> member "entry_slots" |> to_list) with _ -> [] in
+    let raw_slots = opt_list_field "eva_invariant" inv_j "entry_slots" in
     List.iter (fun sj -> Hashtbl.replace slot_bases JU.(sj |> member "base" |> to_string) ()) raw_slots;
     let init_fslots0 : flow_slot list =
       List.filter_map (fun sj ->
         let ty = btype_of_json tbl JU.(sj |> member "type") in
-        let kind = try JU.(sj |> member "kind" |> to_string) with _ -> "int" in
+        let kind = opt_string_field "eva_slot" sj "kind" "int" in
         let av_opt =
           match kind with
           | "float" ->
-            let mn = zs JU.(sj |> member "min_scaled" |> to_string) and mx = zs JU.(sj |> member "max_scaled" |> to_string) in
-            let bits = try JU.(sj |> member "bits" |> to_int) with _ -> 64 in
+            let mn = parse_z "eva_slot.min_scaled" JU.(sj |> member "min_scaled" |> to_string)
+            and mx = parse_z "eva_slot.max_scaled" JU.(sj |> member "max_scaled" |> to_string) in
+            let bits = opt_int_field "eva_slot" sj "bits" 64 in
             Some (if bits = 32 then AVFloat32Fin (mn, mx) else AVFloat64Fin (mn, mx))
-          | _ ->
+          | "int" ->
             let sg = JU.(sj |> member "signed" |> to_bool) and bits = JU.(sj |> member "bits" |> to_int) in
-            let mn = zs JU.(sj |> member "min" |> to_string) and mx = zs JU.(sj |> member "max" |> to_string) in
+            let mn = parse_z "eva_slot.min" JU.(sj |> member "min" |> to_string)
+            and mx = parse_z "eva_slot.max" JU.(sj |> member "max" |> to_string) in
             Some (if bits = 64 then (if sg then AVI64 (mn, mx) else AVU64 (mn, mx)) else (if sg then AVInt (mn, mx) else AVUInt (mn, mx)))
+          | other -> failwith ("validate_glue: unknown eva entry_slot kind: " ^ other)
         in
         match av_opt with
         | Some av when is_supported_mem_btype ty ->
@@ -1630,7 +1845,7 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
     in
     let entry_bounds_raw =
       List.filter_map (av_of_eva_bound_json base_ids next_base slot_bases)
-        (try JU.(inv_j |> member "entry_bounds" |> to_list) with _ -> [])
+        (opt_list_field "eva_invariant" inv_j "entry_bounds")
     in
     let eva_hints : (string, abs_val) Hashtbl.t = Hashtbl.create 32 in
     let add_hint vname av =
@@ -1643,8 +1858,8 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
     List.iter (fun sb ->
       List.iter (fun bj ->
         Option.iter (fun (vn, av) -> add_hint vn av) (av_of_eva_bound_json base_ids next_base slot_bases bj)
-      ) (try JU.(sb |> member "bounds" |> to_list) with _ -> [])
-    ) (try JU.(inv_j |> member "stmt_bounds" |> to_list) with _ -> []);
+      ) (opt_list_field "eva_stmt_bound" sb "bounds")
+    ) (opt_list_field "eva_invariant" inv_j "stmt_bounds");
     let eva_vars_exported = Hashtbl.length eva_hints in
     let param_tys = Hashtbl.create 8 in
     List.iter (fun (pid, pty) -> Hashtbl.replace param_tys (BigZ.to_string pid) pty) (kf_params kfn);
@@ -1687,9 +1902,19 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
       let needs_mem = match ty with BTarray _ | BTstruct _ | BTunion _ -> true | _ -> Hashtbl.mem taken_set ks in
       if needs_mem then (Hashtbl.replace addr_taken_vars ks ty; alloc_vars := (vid, ty) :: !alloc_vars)
     ) (kf_vars kfn);
+    let cfg_fresh_start =
+      let Mk_clight_function (_, _, kps, kvs, kts, _) = kfn in
+      let max_cfg = ref (z 999999) in
+      let bump id = if BigZ.gt id !max_cfg then max_cfg := id in
+      List.iter (fun (pid, _) -> bump (var_cfg_id pid)) kps;
+      List.iter (fun (vid, _) -> bump (var_cfg_id vid)) kvs;
+      List.iter (fun (tid, _) -> bump (tmp_cfg_id tid)) kts;
+      Hashtbl.iter (fun ks _ -> bump (var_cfg_id (parse_z "global_mem.id" ks))) global_mem;
+      BigZ.succ !max_cfg
+    in
     let ctx = {
       tbl; cil_md; cil_comps; global_mem; addr_taken_vars; verified_callees; id_to_name;
-      next_pc = 0; next_fresh_tmp = 1000000; nodes = []; loop_headers = Hashtbl.create 16; unsupported = None;
+      next_pc = 0; next_fresh_tmp = cfg_fresh_start; nodes = []; loop_headers = Hashtbl.create 16; unsupported = None;
     } in
     let entry_pc = alloc_pc ctx in
     let alloc_plans_rev : (BigZ.t * ((BigZ.t * BigZ.t) * dlist_alloc_part) list) list ref = ref [] in
@@ -1772,7 +1997,7 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
       let build_entry_env_for_slots ?(prefer_ptr = false) active_slot_bases =
         let e_raw =
           List.filter_map (av_of_eva_bound_json ~prefer_ptr base_ids next_base active_slot_bases)
-            (try JU.(inv_j |> member "entry_bounds" |> to_list) with _ -> [])
+            (opt_list_field "eva_invariant" inv_j "entry_bounds")
         in
         map_entry_bounds e_raw @ fallback_float_env e_raw @ entry_env_globals
       in
@@ -2343,8 +2568,8 @@ let sym_sig_of_json tbl (j : J.t) : sym_sig =
     sym_id tbl JU.(j |> member "name" |> to_string),
     JU.(j |> member "is_func" |> to_bool),
     btype_of_json tbl JU.(j |> member "type"),
-    (try JU.(j |> member "readonly" |> to_bool) with _ -> false),
-    (try JU.(j |> member "volatile" |> to_bool) with _ -> false)
+    opt_bool_field "sym_sig" j "readonly" false,
+    opt_bool_field "sym_sig" j "volatile" false
   )
 
 let sym_sig_of_cl_extern tbl (ex : P.cl_extern) : sym_sig =
@@ -2437,13 +2662,7 @@ let prepare_tu tbl target_cfg ptr64 char_signed (cil_json : J.t) (clight_src : s
   in
   let cl_fn_map = Hashtbl.create 16 and cl_fn_order = ref [] in
   List.iter (fun f ->
-    let kf = Mk_clight_function (
-      sym_id tbl f.P.fn_name, btype_of_cl tbl f.P.fn_return,
-      List.map (fun (nm, ty) -> (sym_id tbl nm, btype_of_cl tbl ty)) f.P.fn_params,
-      List.map (fun (nm, ty) -> (sym_id tbl nm, btype_of_cl tbl ty)) f.P.fn_vars,
-      List.map (fun (k, ty) -> (z k, btype_of_cl tbl ty)) f.P.fn_temps,
-      kstmt_of_cl tbl f.P.fn_body
-    ) in
+    let kf = kfn_of_cl tbl cl_prog_raw f in
     Hashtbl.replace cl_fn_map f.P.fn_name kf;
     cl_fn_order := f.P.fn_name :: !cl_fn_order
   ) cl_prog_raw.P.pr_functions;
@@ -2473,8 +2692,8 @@ let prepare_tu tbl target_cfg ptr64 char_signed (cil_json : J.t) (clight_src : s
   let main_id = sym_id tbl "main" in
   let cil_prog = Mk_cil_program (cil_md, cil_comps, cil_globals, List.map Stdlib.snd cil_fn_pairs, main_id) in
   let cl_prog = Mk_clight_program (target_cfg, cl_comps_aligned, cl_globals_aligned, cl_fns_aligned, main_id) in
-  let cil_exports = match JU.(cil_json |> member "exports") with `List xs -> List.map (sym_sig_of_json tbl) xs | _ -> [] in
-  let cil_imports = match JU.(cil_json |> member "imports") with `List xs -> List.map (sym_sig_of_json tbl) xs | _ -> [] in
+  let cil_exports = List.map (sym_sig_of_json tbl) (opt_list_field "cil_program" cil_json "exports") in
+  let cil_imports = List.map (sym_sig_of_json tbl) (opt_list_field "cil_program" cil_json "imports") in
   let defined_ids = Hashtbl.create 32 and cil_imp_ids = Hashtbl.create 16 in
   List.iter (fun (_, cf) -> Hashtbl.replace defined_ids (BigZ.to_string (cf_id cf)) ()) cil_fn_pairs;
   List.iter (fun g -> Hashtbl.replace defined_ids (BigZ.to_string (gv_id g)) ()) cil_globals;
@@ -2586,159 +2805,174 @@ let () =
       ("parser_error", `String msg);
     ]) "error"
   in
+  let emit_glue_error mode msg =
+    emit_verdict (`Assoc [
+      ("status", `String "error"); ("mode", `String mode); ("target", `String !target);
+      ("machdep_check", `String "error"); ("composite_env_check", `String "error");
+      ("program_validation", `String "error"); ("error_kind", `String "ValidateGlueError");
+      ("glue_error", `String msg);
+    ]) "error"
+  in
   if !multi_tu then begin
     let tu_specs = List.rev !tu_specs_rev in
     if tu_specs = [] then (prerr_endline "Usage: cil_clight_validator --multi-tu --tu <cil.json>:<tu.light.c> ... [--symbol-table <tbl.json>] [--combined-cil <all.json>] [--target ...] [--cert-eva] [--out verdict.json]"; exit 2);
-    let prepared =
-      try
+    try
+      let prepared =
         List.mapi (fun idx spec ->
           let (cpath, kpath) = split_tu_pair spec in
           let pt = prepare_tu tbl target_cfg ptr64 char_signed (J.from_file cpath) (read_all kpath) in
           let u = Mk_tu_unit (z (idx + 1), pt.pt_cil_prog, pt.pt_cl_prog, pt.pt_exports, pt.pt_imports) in
           (idx + 1, Filename.basename kpath, pt, u)
         ) tu_specs
-      with Failure msg when String.starts_with ~prefix:"parse_clight:" msg -> emit_parse_error "multi_tu" msg
-    in
-    let tu_units = List.map (fun (_, _, _, u) -> u) prepared in
-    let sym_id_to_name = Hashtbl.create 64 and comp_id_to_name = Hashtbl.create 16 in
-    Hashtbl.iter (fun nm id -> Hashtbl.replace sym_id_to_name (BigZ.to_string id) nm) tbl.syms;
-    Hashtbl.iter (fun nm id -> Hashtbl.replace comp_id_to_name (BigZ.to_string id) nm) tbl.canonical_comps;
-    let exported_ids = Hashtbl.create 32 in
-    List.iter (fun (_, _, pt, _) ->
-      List.iter (fun s -> Hashtbl.replace exported_ids (BigZ.to_string (ss_id s)) ()) pt.pt_exports
-    ) prepared;
-    let (global_syms, global_comps) =
-      if !sym_table_path <> "" then
-        let sj = J.from_file !sym_table_path in
-        let gs =
-          match JU.(sj |> member "global_syms") with
-          | `Null -> bindings_of_hashtbl tbl.syms
-          | j -> parse_id_bindings_json j
-        in
-        let gc =
-          match JU.(sj |> member "global_comps") with
-          | `Null -> bindings_of_hashtbl tbl.canonical_comps
-          | j -> parse_id_bindings_json j
-        in
-        (gs, gc)
-      else
-        (bindings_of_hashtbl tbl.syms, bindings_of_hashtbl tbl.canonical_comps)
-    in
-    let tu_tbl_pairs = List.map (tu_id_tables_of_unit sym_id_to_name comp_id_to_name) tu_units in
-    let tu_sym_tbls = List.map Stdlib.fst tu_tbl_pairs and tu_comp_tbls = List.map Stdlib.snd tu_tbl_pairs in
-    let active_extern_specs, active_extern_labels =
-      List.filter_map (fun (nm, ty, eff, desc) ->
-        match Hashtbl.find_opt tbl.syms nm with
-        | Some sid when not (Hashtbl.mem exported_ids (BigZ.to_string sid)) ->
-          Some (Mk_extern_spec (name_to_zlist nm, Mk_sym_sig (sid, true, ty, false, false), eff, true), desc)
-        | _ -> None
-      ) (audited_extern_catalogue ptr64 char_signed)
-      |> List.split
-    in
-    let hazard_opt = List.find_map (fun (_, _, pt, _) -> pt.pt_hazard_opt) prepared in
-    let md_ok = List.for_all (fun (_, _, pt, _) -> match api_check_machdep pt.pt_cil_md target_cfg with VOk () -> true | VErr _ -> false) prepared in
-    let comp_ok = List.for_all (fun (_, _, pt, _) -> match api_check_composite_env pt.pt_cil_comps pt.pt_cl_comps_aligned with VOk () -> true | VErr _ -> false) prepared in
-    let multi_res =
-      match hazard_opt with
-      | Some hz -> api_validate_expr [] hz (KEConstInt (z 0, BTint (BI32, BSigned, false)))
-      | None -> api_validate_multi_tu_checked global_syms global_comps tu_sym_tbls tu_comp_tbls active_extern_specs tu_units
-    in
-    let per_tu_json =
-      List.map (fun (idx, tu_name, pt, _) ->
-        let tu_prog_ok = match api_validate_program pt.pt_cil_prog pt.pt_cl_prog with VOk () -> "ok" | VErr _ -> "error" in
-        `Assoc [
-          ("tu_index", `Int idx); ("tu_name", `String tu_name); ("per_tu_status", `String tu_prog_ok);
+      in
+      let tu_units = List.map (fun (_, _, _, u) -> u) prepared in
+      let sym_id_to_name = Hashtbl.create 64 and comp_id_to_name = Hashtbl.create 16 in
+      Hashtbl.iter (fun nm id -> Hashtbl.replace sym_id_to_name (BigZ.to_string id) nm) tbl.syms;
+      Hashtbl.iter (fun nm id -> Hashtbl.replace comp_id_to_name (BigZ.to_string id) nm) tbl.canonical_comps;
+      let exported_ids = Hashtbl.create 32 in
+      List.iter (fun (_, _, pt, _) ->
+        List.iter (fun s -> Hashtbl.replace exported_ids (BigZ.to_string (ss_id s)) ()) pt.pt_exports
+      ) prepared;
+      let (global_syms, global_comps) =
+        if !sym_table_path <> "" then
+          let sj = J.from_file !sym_table_path in
+          let gs =
+            match JU.(sj |> member "global_syms") with
+            | `Null -> bindings_of_hashtbl tbl.syms
+            | j -> parse_id_bindings_json j
+          in
+          let gc =
+            match JU.(sj |> member "global_comps") with
+            | `Null -> bindings_of_hashtbl tbl.canonical_comps
+            | j -> parse_id_bindings_json j
+          in
+          (gs, gc)
+        else
+          (bindings_of_hashtbl tbl.syms, bindings_of_hashtbl tbl.canonical_comps)
+      in
+      let tu_tbl_pairs = List.map (tu_id_tables_of_unit sym_id_to_name comp_id_to_name) tu_units in
+      let tu_sym_tbls = List.map Stdlib.fst tu_tbl_pairs and tu_comp_tbls = List.map Stdlib.snd tu_tbl_pairs in
+      let active_extern_specs, active_extern_labels =
+        List.filter_map (fun (nm, ty, eff, desc) ->
+          match Hashtbl.find_opt tbl.syms nm with
+          | Some sid when not (Hashtbl.mem exported_ids (BigZ.to_string sid)) ->
+            Some (Mk_extern_spec (name_to_zlist nm, Mk_sym_sig (sid, true, ty, false, false), eff, true), desc)
+          | _ -> None
+        ) (audited_extern_catalogue ptr64 char_signed)
+        |> List.split
+      in
+      let hazard_opt = List.find_map (fun (_, _, pt, _) -> pt.pt_hazard_opt) prepared in
+      let md_ok = List.for_all (fun (_, _, pt, _) -> match api_check_machdep pt.pt_cil_md target_cfg with VOk () -> true | VErr _ -> false) prepared in
+      let comp_ok = List.for_all (fun (_, _, pt, _) -> match api_check_composite_env pt.pt_cil_comps pt.pt_cl_comps_aligned with VOk () -> true | VErr _ -> false) prepared in
+      let multi_res =
+        match hazard_opt with
+        | Some hz -> api_validate_expr [] hz (KEConstInt (z 0, BTint (BI32, BSigned, false)))
+        | None -> api_validate_multi_tu_checked global_syms global_comps tu_sym_tbls tu_comp_tbls active_extern_specs tu_units
+      in
+      let per_tu_json =
+        List.map (fun (idx, tu_name, pt, _) ->
+          let tu_prog_ok = match api_validate_program pt.pt_cil_prog pt.pt_cl_prog with VOk () -> "ok" | VErr _ -> "error" in
+          `Assoc [
+            ("tu_index", `Int idx); ("tu_name", `String tu_name); ("per_tu_status", `String tu_prog_ok);
+            ("composites_checked", `Int (List.length pt.pt_cil_comps));
+            ("globals_checked", `Int (List.length pt.pt_cil_globals));
+            ("functions_checked", `Int (List.length pt.pt_cil_fn_pairs));
+            ("exports_count", `Int (List.length pt.pt_exports));
+            ("imports_count", `Int (List.length pt.pt_imports));
+          ]
+        ) prepared
+      in
+      let cert_eva_results =
+        if not !cert_eva || !combined_cil_path = "" then []
+        else
+          let comb_json = J.from_file !combined_cil_path in
+          let comb_md = machdep_of_json JU.(comb_json |> member "machdep") in
+          let comb_comps = List.map (comp_of_json tbl) JU.(comb_json |> member "composites" |> to_list) in
+          let comb_globals = List.map (global_of_json tbl) JU.(comb_json |> member "globals" |> to_list) in
+          let merged_cl_fn_map = Hashtbl.create 32 in
+          List.iter (fun (_, _, pt, _) -> Hashtbl.iter (Hashtbl.replace merged_cl_fn_map) pt.pt_cl_fn_map) prepared;
+          run_certified_eva_module tbl comb_md comb_comps comb_globals JU.(comb_json |> member "eva_invariants" |> to_list) merged_cl_fn_map
+      in
+      let certified_fn_count = List.length (List.filter (fun j -> JU.(j |> member "status" |> to_string) = "certified") cert_eva_results) in
+      let (status_s, err_fields) =
+        match multi_res with
+        | VOk () -> ("ok", [])
+        | VErr err ->
+          ("error", [
+            ("error_kind", `String (error_name err));
+            ("error_code", `Int (BigZ.to_int (api_error_code err)));
+            ("error_detail", `Int (BigZ.to_int (api_error_detail err)));
+          ])
+      in
+      let comp_final_ok = comp_ok && (match multi_res with VErr (CrossTuCompositeMismatch _) -> false | _ -> true) in
+      let verdict =
+        `Assoc ([
+          ("status", `String status_s); ("mode", `String "multi_tu"); ("target", `String !target);
+          ("machdep_check", `String (if md_ok then "ok" else "error"));
+          ("composite_env_check", `String (if comp_final_ok then "ok" else "error"));
+          ("program_validation", `String status_s); ("multi_tu_link_validation", `String status_s);
+          ("id_bijection_checked", `Bool true); ("extern_spec_table_checked", `Bool true);
+          ("tu_count", `Int (List.length prepared)); ("tus", `List per_tu_json);
+          ("whitelisted_externs", `List (List.map (fun s -> `String s) active_extern_labels));
+          ("composites_checked", `Int (List.fold_left (fun a (_, _, pt, _) -> a + List.length pt.pt_cil_comps) 0 prepared));
+          ("globals_checked", `Int (List.fold_left (fun a (_, _, pt, _) -> a + List.length pt.pt_cil_globals) 0 prepared));
+          ("functions_checked", `Int (List.fold_left (fun a (_, _, pt, _) -> a + List.length pt.pt_cil_fn_pairs) 0 prepared));
+          ("functions", `List (List.concat_map (fun (_, _, pt, _) -> build_fn_verdicts pt) prepared));
+          ("certified_eva_enabled", `Bool !cert_eva); ("certified_eva_functions", `Int certified_fn_count);
+          ("certified_eva_results", `List cert_eva_results);
+        ] @ err_fields)
+      in
+      emit_verdict verdict status_s
+    with
+    | Failure msg when String.starts_with ~prefix:"parse_clight:" msg -> emit_parse_error "multi_tu" msg
+    | Failure msg when String.starts_with ~prefix:"validate_glue:" msg -> emit_glue_error "multi_tu" msg
+    | JU.Type_error (msg, _) -> emit_glue_error "multi_tu" ("validate_glue: json type error: " ^ msg)
+    | Yojson.Json_error msg -> emit_glue_error "multi_tu" ("validate_glue: malformed json: " ^ msg)
+  end else begin
+    if !cil_path = "" || !clight_path = "" then (prerr_endline "Usage: cil_clight_validator --cil <cil.json> --clight <file.light.c> [--target x86_64-linux] [--cert-eva] [--out verdict.json]"; exit 2);
+    try
+      let cil_json = J.from_file !cil_path in
+      let pt = prepare_tu tbl target_cfg ptr64 char_signed cil_json (read_all !clight_path) in
+      let md_res = api_check_machdep pt.pt_cil_md target_cfg in
+      let comp_res = api_check_composite_env pt.pt_cil_comps pt.pt_cl_comps_aligned in
+      let prog_res =
+        match pt.pt_hazard_opt with
+        | Some hz -> api_validate_expr [] hz (KEConstInt (z 0, BTint (BI32, BSigned, false)))
+        | None -> api_validate_program pt.pt_cil_prog pt.pt_cl_prog
+      in
+      let cert_eva_results =
+        if not !cert_eva then []
+        else run_certified_eva_module tbl pt.pt_cil_md pt.pt_cil_comps pt.pt_cil_globals JU.(cil_json |> member "eva_invariants" |> to_list) pt.pt_cl_fn_map
+      in
+      let certified_fn_count = List.length (List.filter (fun j -> JU.(j |> member "status" |> to_string) = "certified") cert_eva_results) in
+      let (status_s, err_fields) =
+        match prog_res with
+        | VOk () -> ("ok", [])
+        | VErr err ->
+          ("error", [
+            ("error_kind", `String (error_name err));
+            ("error_code", `Int (BigZ.to_int (api_error_code err)));
+            ("error_detail", `Int (BigZ.to_int (api_error_detail err)));
+          ])
+      in
+      let verdict =
+        `Assoc ([
+          ("status", `String status_s); ("mode", `String "single_tu"); ("target", `String !target);
+          ("machdep_check", `String (match md_res with VOk () -> "ok" | VErr _ -> "error"));
+          ("composite_env_check", `String (match comp_res with VOk () -> "ok" | VErr _ -> "error"));
+          ("program_validation", `String status_s);
           ("composites_checked", `Int (List.length pt.pt_cil_comps));
           ("globals_checked", `Int (List.length pt.pt_cil_globals));
           ("functions_checked", `Int (List.length pt.pt_cil_fn_pairs));
-          ("exports_count", `Int (List.length pt.pt_exports));
-          ("imports_count", `Int (List.length pt.pt_imports));
-        ]
-      ) prepared
-    in
-    let cert_eva_results =
-      if not !cert_eva || !combined_cil_path = "" then []
-      else
-        let comb_json = J.from_file !combined_cil_path in
-        let comb_md = machdep_of_json JU.(comb_json |> member "machdep") in
-        let comb_comps = List.map (comp_of_json tbl) JU.(comb_json |> member "composites" |> to_list) in
-        let comb_globals = List.map (global_of_json tbl) JU.(comb_json |> member "globals" |> to_list) in
-        let merged_cl_fn_map = Hashtbl.create 32 in
-        List.iter (fun (_, _, pt, _) -> Hashtbl.iter (Hashtbl.replace merged_cl_fn_map) pt.pt_cl_fn_map) prepared;
-        run_certified_eva_module tbl comb_md comb_comps comb_globals JU.(comb_json |> member "eva_invariants" |> to_list) merged_cl_fn_map
-    in
-    let certified_fn_count = List.length (List.filter (fun j -> JU.(j |> member "status" |> to_string) = "certified") cert_eva_results) in
-    let (status_s, err_fields) =
-      match multi_res with
-      | VOk () -> ("ok", [])
-      | VErr err ->
-        ("error", [
-          ("error_kind", `String (error_name err));
-          ("error_code", `Int (BigZ.to_int (api_error_code err)));
-          ("error_detail", `Int (BigZ.to_int (api_error_detail err)));
-        ])
-    in
-    let comp_final_ok = comp_ok && (match multi_res with VErr (CrossTuCompositeMismatch _) -> false | _ -> true) in
-    let verdict =
-      `Assoc ([
-        ("status", `String status_s); ("mode", `String "multi_tu"); ("target", `String !target);
-        ("machdep_check", `String (if md_ok then "ok" else "error"));
-        ("composite_env_check", `String (if comp_final_ok then "ok" else "error"));
-        ("program_validation", `String status_s); ("multi_tu_link_validation", `String status_s);
-        ("id_bijection_checked", `Bool true); ("extern_spec_table_checked", `Bool true);
-        ("tu_count", `Int (List.length prepared)); ("tus", `List per_tu_json);
-        ("whitelisted_externs", `List (List.map (fun s -> `String s) active_extern_labels));
-        ("composites_checked", `Int (List.fold_left (fun a (_, _, pt, _) -> a + List.length pt.pt_cil_comps) 0 prepared));
-        ("globals_checked", `Int (List.fold_left (fun a (_, _, pt, _) -> a + List.length pt.pt_cil_globals) 0 prepared));
-        ("functions_checked", `Int (List.fold_left (fun a (_, _, pt, _) -> a + List.length pt.pt_cil_fn_pairs) 0 prepared));
-        ("functions", `List (List.concat_map (fun (_, _, pt, _) -> build_fn_verdicts pt) prepared));
-        ("certified_eva_enabled", `Bool !cert_eva); ("certified_eva_functions", `Int certified_fn_count);
-        ("certified_eva_results", `List cert_eva_results);
-      ] @ err_fields)
-    in
-    emit_verdict verdict status_s
-  end else begin
-    if !cil_path = "" || !clight_path = "" then (prerr_endline "Usage: cil_clight_validator --cil <cil.json> --clight <file.light.c> [--target x86_64-linux] [--cert-eva] [--out verdict.json]"; exit 2);
-    let cil_json = J.from_file !cil_path in
-    let pt =
-      try prepare_tu tbl target_cfg ptr64 char_signed cil_json (read_all !clight_path)
-      with Failure msg when String.starts_with ~prefix:"parse_clight:" msg -> emit_parse_error "single_tu" msg
-    in
-    let md_res = api_check_machdep pt.pt_cil_md target_cfg in
-    let comp_res = api_check_composite_env pt.pt_cil_comps pt.pt_cl_comps_aligned in
-    let prog_res =
-      match pt.pt_hazard_opt with
-      | Some hz -> api_validate_expr [] hz (KEConstInt (z 0, BTint (BI32, BSigned, false)))
-      | None -> api_validate_program pt.pt_cil_prog pt.pt_cl_prog
-    in
-    let cert_eva_results =
-      if not !cert_eva then []
-      else run_certified_eva_module tbl pt.pt_cil_md pt.pt_cil_comps pt.pt_cil_globals JU.(cil_json |> member "eva_invariants" |> to_list) pt.pt_cl_fn_map
-    in
-    let certified_fn_count = List.length (List.filter (fun j -> JU.(j |> member "status" |> to_string) = "certified") cert_eva_results) in
-    let (status_s, err_fields) =
-      match prog_res with
-      | VOk () -> ("ok", [])
-      | VErr err ->
-        ("error", [
-          ("error_kind", `String (error_name err));
-          ("error_code", `Int (BigZ.to_int (api_error_code err)));
-          ("error_detail", `Int (BigZ.to_int (api_error_detail err)));
-        ])
-    in
-    let verdict =
-      `Assoc ([
-        ("status", `String status_s); ("mode", `String "single_tu"); ("target", `String !target);
-        ("machdep_check", `String (match md_res with VOk () -> "ok" | VErr _ -> "error"));
-        ("composite_env_check", `String (match comp_res with VOk () -> "ok" | VErr _ -> "error"));
-        ("program_validation", `String status_s);
-        ("composites_checked", `Int (List.length pt.pt_cil_comps));
-        ("globals_checked", `Int (List.length pt.pt_cil_globals));
-        ("functions_checked", `Int (List.length pt.pt_cil_fn_pairs));
-        ("functions", `List (build_fn_verdicts pt));
-        ("certified_eva_enabled", `Bool !cert_eva); ("certified_eva_functions", `Int certified_fn_count);
-        ("certified_eva_results", `List cert_eva_results);
-      ] @ err_fields)
-    in
-    emit_verdict verdict status_s
+          ("functions", `List (build_fn_verdicts pt));
+          ("certified_eva_enabled", `Bool !cert_eva); ("certified_eva_functions", `Int certified_fn_count);
+          ("certified_eva_results", `List cert_eva_results);
+        ] @ err_fields)
+      in
+      emit_verdict verdict status_s
+    with
+    | Failure msg when String.starts_with ~prefix:"parse_clight:" msg -> emit_parse_error "single_tu" msg
+    | Failure msg when String.starts_with ~prefix:"validate_glue:" msg -> emit_glue_error "single_tu" msg
+    | JU.Type_error (msg, _) -> emit_glue_error "single_tu" ("validate_glue: json type error: " ^ msg)
+    | Yojson.Json_error msg -> emit_glue_error "single_tu" ("validate_glue: malformed json: " ^ msg)
   end

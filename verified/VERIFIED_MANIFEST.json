@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v11",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "a86dff387fa5c133db2549b5a6ee4503d5a60ba5eb4d07d2f63234796068a536",
+  "source_commit": "a5b6466fe4059999b6dbbbd540f75144ae397d96eb03ce5effb1cd9c1637c52d",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "9cc2d1137356293066ac4a708266b283c1e7453f",
   "core_count": 48,
@@ -2262,14 +2262,14 @@
       "source": "cil-clight-bridge/fc_certc/cil_clight_validator.ml",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "ccd1d0f2b4f264bbda58ac404fb6b06ed932796de5a645f005d71fb6a88549c4"
+      "sha256": "31648de38b50ae9ba2bca0404a624756b386f1490ac308ba8bea9fb94b369d40"
     },
     {
       "path": "verified/fc_certc/export_cil_sexp.ml",
       "source": "cil-clight-bridge/fc_certc/export_cil_sexp.ml",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "0044d8dc347f398d1ceb7234a95b71a22d8d69dc1e38c340c65fdb7640299dec"
+      "sha256": "7fc5f69744383658ca0cbd8723af6d3566344e62cb0183d39f7379438902a3b0"
     },
     {
       "path": "verified/fc_certc/fc-certc",
@@ -2283,14 +2283,14 @@
       "source": "cil-clight-bridge/fc_certc/fc_certc.py",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "93458cde83ef28912a7e075d7bf8a9c0e0a50adefb8ad203e5b0e3cfa8166316"
+      "sha256": "011fc29d4e7fe6329e62fd396b9ac549a37d7903f6799d4c9be67d3750566d39"
     },
     {
       "path": "verified/fc_certc/parse_clight.ml",
       "source": "cil-clight-bridge/fc_certc/parse_clight.ml",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "a314f94e1fdf4e3847f8e41a4d386130d3f61cfe29be4971216d541e72138d13"
+      "sha256": "63fd9cb188eae123beae65fe5ab6b3a66a097bef655624e199c0a722b4213e9b"
     },
     {
       "path": "verified/fc_certc/rocq_report.json",

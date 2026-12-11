@@ -338,6 +338,8 @@ def render_html_certificate(cert: dict[str, Any]) -> str:
         else ""
     )
 
+    br_detail = br.get("glue_error") or br.get("parser_error") or br.get("export_error") or ""
+    br_detail_html = f" — <code>{esc(str(br_detail))}</code>" if br_detail else ""
     thm_items = "".join(f"<li><code>{esc(t)}</code></li>" for t in rocq.get("key_theorems", []))
     md_st = str(br.get("machdep_check", "not_run"))
     cp_st = str(br.get("composite_env_check", "not_run"))
@@ -410,7 +412,7 @@ def render_html_certificate(cert: dict[str, Any]) -> str:
       <tr><th>Print Assumptions Audit</th><td>{esc(str(rocq.get("closed_under_global_context_count", "?")))} Closed, {esc(str(rocq.get("stdlib_reals_only_count", "?")))} Stdlib.Reals-only, {esc(str(rocq.get("stdlib_reals_and_compcert_count", "?")))} Stdlib.Reals + CompCert Events</td></tr>
       <tr><th>Machdep Lockstep</th><td>{pill("ok" if md_st == "ok" else "err", md_st)}</td></tr>
       <tr><th>Composite Layout Check</th><td>{pill("ok" if cp_st == "ok" else "err", cp_st)} ({esc(str(br.get("composites_checked", 0)))} composites)</td></tr>
-      <tr><th>Program Translation Validation</th><td>{pill("ok" if pv_st == "ok" else "err", pv_st)} {esc(str(br.get("error_kind", "")))}</td></tr>
+      <tr><th>Program Translation Validation</th><td>{pill("ok" if pv_st == "ok" else "err", pv_st)} {esc(str(br.get("error_kind", "")))}{br_detail_html}</td></tr>
       {multi_tu_row}
     </tbody></table>
     <h3>Per-Function Validation Verdicts</h3>
@@ -460,6 +462,46 @@ def reject_gate(
     return exit_code
 
 
+def extract_export_cil_error(stderr: str, stdout: str) -> str | None:
+    combined = "\n".join(part for part in (stderr, stdout) if part)
+    match = re.search(r"export_cil:[^\r\n\"]+", combined)
+    if not match:
+        return None
+    return match.group(0).strip()
+
+
+def reject_export_cil_error(
+    *,
+    cert: dict[str, Any],
+    mode: str,
+    export_err: str,
+    raw_diag: str,
+    args: argparse.Namespace,
+    failed_tu: str | None = None,
+) -> int:
+    cert["framac_verification"]["error"] = raw_diag[-1000:]
+    cert["framac_verification"]["export_error"] = export_err
+    verdict: dict[str, Any] = {
+        "status": "error",
+        "mode": mode,
+        "machdep_check": "error",
+        "composite_env_check": "error",
+        "program_validation": "error",
+        "error_kind": "ExportCilError",
+        "export_error": export_err,
+    }
+    if failed_tu is not None:
+        verdict["failed_tu"] = failed_tu
+    cert["bridge_validation"] = verdict
+    return reject_gate(
+        cert,
+        "bridge_gate",
+        f"REJECTED at bridge_gate (diagnostic=ExportCilError: {export_err})",
+        22,
+        args,
+    )
+
+
 def parse_validator_verdict(
     verdict_path: pathlib.Path,
     val_res: subprocess.CompletedProcess[str],
@@ -468,16 +510,28 @@ def parse_validator_verdict(
 ) -> dict[str, Any]:
     if verdict_path.is_file():
         return dict(json.loads(verdict_path.read_text(encoding="utf-8")))
-    diag_text = (val_res.stderr or val_res.stdout or "")[-1000:]
+    diag_text = "\n".join(part for part in (val_res.stderr, val_res.stdout) if part)[-1000:]
     is_parse_err = "parse_clight:" in diag_text
+    is_glue_err = "validate_glue:" in diag_text
+    if is_parse_err:
+        error_kind = "ParseClightError"
+    elif is_glue_err:
+        error_kind = "ValidateGlueError"
+    else:
+        error_kind = "ControlFlowMismatch"
     verdict: dict[str, Any] = {
         "status": "error",
         "mode": mode,
-        "error_kind": "ParseClightError" if is_parse_err else "ControlFlowMismatch",
+        "machdep_check": "error",
+        "composite_env_check": "error",
+        "program_validation": "error",
+        "error_kind": error_kind,
         "stderr": diag_text,
     }
     if is_parse_err:
         verdict["parser_error"] = diag_text.strip()
+    elif is_glue_err:
+        verdict["glue_error"] = diag_text.strip()
     return verdict
 
 
@@ -512,7 +566,14 @@ def run_framac_ub_gate(
     fc_env["FC_CERTC_EXPORT_JSON"] = str(cil_json_path)
     fc_res = run_cmd(fc_cmd, cwd=cwd, env=fc_env, timeout=args.timeout)
     if fc_res.returncode != 0 or not cil_json_path.is_file():
-        cert["framac_verification"]["error"] = (fc_res.stderr or fc_res.stdout or f"{label} failed")[-1000:]
+        raw_diag = "\n".join(part for part in (fc_res.stderr, fc_res.stdout) if part) or f"{label} failed"
+        export_err = extract_export_cil_error(fc_res.stderr, fc_res.stdout)
+        if export_err is not None:
+            mode = "multi_tu" if len(input_paths) > 1 else "single_tu"
+            return None, reject_export_cil_error(
+                cert=cert, mode=mode, export_err=export_err, raw_diag=raw_diag, args=args
+            )
+        cert["framac_verification"]["error"] = raw_diag[-1000:]
         return None, reject_gate(
             cert, "ub_and_spec_gate", f"REJECTED at ub_and_spec_gate ({label} rc={fc_res.returncode})", 10, args
         )
@@ -738,10 +799,13 @@ def main(argv: list[str] | None = None) -> int:
             verdict = parse_validator_verdict(verdict_path, val_res, mode="single_tu")
             cert["bridge_validation"] = verdict
             if val_res.returncode != 0 or verdict.get("status") != "ok":
+                diag_kind = verdict.get("error_kind", "unknown")
+                diag_detail = verdict.get("glue_error") or verdict.get("parser_error")
+                diag_msg = f"{diag_kind}: {diag_detail}" if diag_detail else str(diag_kind)
                 return reject_gate(
                     cert,
                     "bridge_gate",
-                    f"REJECTED at bridge_gate (diagnostic={verdict.get('error_kind', 'unknown')})",
+                    f"REJECTED at bridge_gate (diagnostic={diag_msg})",
                     21,
                     args,
                 )
@@ -763,9 +827,21 @@ def main(argv: list[str] | None = None) -> int:
                     timeout=args.timeout,
                 )
                 if fc_tu_res.returncode != 0 or not tu_cil_json.is_file():
-                    cert["framac_verification"]["error"] = (
-                        fc_tu_res.stderr or fc_tu_res.stdout or f"frama-c-verified parse failed on {ip.name}"
-                    )[-1000:]
+                    raw_diag = (
+                        "\n".join(part for part in (fc_tu_res.stderr, fc_tu_res.stdout) if part)
+                        or f"frama-c-verified parse failed on {ip.name}"
+                    )
+                    export_err = extract_export_cil_error(fc_tu_res.stderr, fc_tu_res.stdout)
+                    if export_err is not None:
+                        return reject_export_cil_error(
+                            cert=cert,
+                            mode="multi_tu",
+                            export_err=export_err,
+                            raw_diag=raw_diag,
+                            args=args,
+                            failed_tu=ip.name,
+                        )
+                    cert["framac_verification"]["error"] = raw_diag[-1000:]
                     return reject_gate(
                         cert,
                         "ub_and_spec_gate",
@@ -800,10 +876,13 @@ def main(argv: list[str] | None = None) -> int:
             verdict = parse_validator_verdict(verdict_path, val_res, mode="multi_tu")
             cert["bridge_validation"] = verdict
             if val_res.returncode != 0 or verdict.get("status") != "ok":
+                diag_kind = verdict.get("error_kind", "unknown")
+                diag_detail = verdict.get("glue_error") or verdict.get("parser_error")
+                diag_msg = f"{diag_kind}: {diag_detail}" if diag_detail else str(diag_kind)
                 return reject_gate(
                     cert,
                     "bridge_gate",
-                    f"REJECTED at bridge_gate (multi-tu diagnostic={verdict.get('error_kind', 'unknown')})",
+                    f"REJECTED at bridge_gate (multi-tu diagnostic={diag_msg})",
                     21,
                     args,
                 )
