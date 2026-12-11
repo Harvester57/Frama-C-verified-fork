@@ -13,6 +13,9 @@ module Pos :
 
 module Coq_Pos :
  sig
+  val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
+
+  val shiftl : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
  end
 
 module Z :
@@ -225,6 +228,52 @@ val classify_trunc_bound :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> flt ->
   trunc_bound
 
+val widen_down_bound_d2s : flt list -> flt -> flt
+
+val widen_up_bound_d2s : flt list -> flt -> flt
+
+val widen_hints_single : flt list -> fval -> fval -> fval
+
+val subdiv_avg_candidate : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt
+
+val fb32_sign_bit : Zarith_shim.z
+
+val fb32_max_int : Zarith_shim.z
+
+val fb32_pos_inf_bits : Zarith_shim.z
+
+val fb32_neg_inf_sbits : Zarith_shim.z
+
+val fb32_mod_bits : Zarith_shim.z
+
+val fb64_sign_bit : Zarith_shim.z
+
+val fb64_max_int : Zarith_shim.z
+
+val fb64_pos_inf_bits : Zarith_shim.z
+
+val fb64_neg_inf_sbits : Zarith_shim.z
+
+val fb64_mod_bits : Zarith_shim.z
+
+val fb_sbits32 : Zarith_shim.z -> Zarith_shim.z
+
+val fb_sbits64 : Zarith_shim.z -> Zarith_shim.z
+
+val fb_flt32_to_sbits : flt -> Zarith_shim.z
+
+val fb_flt64_to_sbits : flt -> Zarith_shim.z
+
+val fb_split_by_sign :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> (flt * flt)
+  option * (flt * flt) option
+
+val fb_prepend_opt : 'a1 option -> 'a1 list -> 'a1 list
+
+val fb32_nan_ranges : (Zarith_shim.z * Zarith_shim.z) list
+
+val fb64_nan_ranges : (Zarith_shim.z * Zarith_shim.z) list
+
 val default_prec : Zarith_shim.z
 
 val default_emax : Zarith_shim.z
@@ -323,3 +372,21 @@ val cast_int_to_float :
 val cast_float_to_int :
   fprec -> bool -> Zarith_shim.z -> fval -> (Zarith_shim.z * Zarith_shim.z)
   or_bottom
+
+val is_singleton : fval -> bool
+
+val has_greater_min_bound : fval -> fval -> int
+
+val has_smaller_max_bound : fval -> fval -> int
+
+val next_float_frama : fprec -> flt -> flt
+
+val prev_float_frama : fprec -> flt -> flt
+
+val widen_hints : fprec -> flt list -> fval -> fval -> fval
+
+val subdivide : fprec -> fval -> (fval * fval) option
+
+val bits_of_float32_list : fval -> (Zarith_shim.z * Zarith_shim.z) list
+
+val bits_of_float64_list : fval -> (Zarith_shim.z * Zarith_shim.z) list

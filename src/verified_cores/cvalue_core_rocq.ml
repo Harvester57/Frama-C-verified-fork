@@ -30,6 +30,38 @@ let rec app l m =
 
 
 
+(** val eqb : bool -> bool -> bool **)
+
+let eqb b1 b2 =
+  if b1 then b2 else if b2 then false else true
+
+module Nat =
+ struct
+  (** val leb : int -> int -> bool **)
+
+  let rec leb n0 m =
+    (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+      (fun _ -> true)
+      (fun n' ->
+      (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+        (fun _ -> false)
+        (fun m' -> leb n' m')
+        m)
+      n0
+
+  (** val divmod : int -> int -> int -> int -> int * int **)
+
+  let rec divmod x y q u =
+    (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+      (fun _ -> (q, u))
+      (fun x' ->
+      (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+        (fun _ -> divmod x' y (Stdlib.succ q) y)
+        (fun u' -> divmod x' y q u')
+        u)
+      x
+ end
+
 module Pos =
  struct
   type mask =
@@ -246,11 +278,38 @@ let rec map f = function
 | [] -> []
 | a :: l0 -> (f a) :: (map f l0)
 
+(** val firstn : int -> 'a1 list -> 'a1 list **)
+
+let rec firstn n0 l =
+  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+    (fun _ -> [])
+    (fun n1 -> match l with
+               | [] -> []
+               | a :: l0 -> a :: (firstn n1 l0))
+    n0
+
+(** val skipn : int -> 'a1 list -> 'a1 list **)
+
+let rec skipn n0 l =
+  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+    (fun _ -> l)
+    (fun n1 -> match l with
+               | [] -> []
+               | _ :: l0 -> skipn n1 l0)
+    n0
+
 (** val flat_map : ('a1 -> 'a2 list) -> 'a1 list -> 'a2 list **)
 
 let rec flat_map f = function
 | [] -> []
 | x :: l0 -> app (f x) (flat_map f l0)
+
+(** val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1 **)
+
+let rec fold_left f l a0 =
+  match l with
+  | [] -> a0
+  | b :: l0 -> fold_left f l0 (f a0 b)
 
 (** val existsb : ('a1 -> bool) -> 'a1 list -> bool **)
 
@@ -298,6 +357,15 @@ let ediv_eucl a b =
   else if Zarith_shim.z_ltb b Zarith_shim.z_zero
        then Zarith_shim.z_opp (Zarith_shim.z_fdiv a (Zarith_shim.z_opp b))
        else Zarith_shim.z_zero
+
+(** val erem_eucl : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let erem_eucl a b =
+  if Zarith_shim.z_gtb b Zarith_shim.z_zero
+  then Zarith_shim.z_fmod a b
+  else if Zarith_shim.z_ltb b Zarith_shim.z_zero
+       then Zarith_shim.z_fmod a (Zarith_shim.z_opp b)
+       else a
 
 (** val z_cast : Zarith_shim.z -> bool -> Zarith_shim.z -> Zarith_shim.z **)
 
@@ -712,6 +780,297 @@ let contains_nan _ _ = function
 | FNaN -> true
 | FItv (_, _, has_nan) -> has_nan
 
+(** val fb32_sign_bit : Zarith_shim.z **)
+
+let fb32_sign_bit =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    Zarith_shim.z_one)))))))))))))))))))))))))))))))
+
+(** val fb32_max_int : Zarith_shim.z **)
+
+let fb32_max_int =
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    Zarith_shim.z_one))))))))))))))))))))))))))))))
+
+(** val fb32_pos_inf_bits : Zarith_shim.z **)
+
+let fb32_pos_inf_bits =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    Zarith_shim.z_one))))))))))))))))))))))))))))))
+
+(** val fb32_neg_inf_sbits : Zarith_shim.z **)
+
+let fb32_neg_inf_sbits =
+  Zarith_shim.z_opp (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    Zarith_shim.z_one)))))))))))))))))))))))
+
+(** val fb32_mod_bits : Zarith_shim.z **)
+
+let fb32_mod_bits =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    Zarith_shim.z_one))))))))))))))))))))))))))))))))
+
+(** val fb64_sign_bit : Zarith_shim.z **)
+
+let fb64_sign_bit =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    Zarith_shim.z_one)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(** val fb64_max_int : Zarith_shim.z **)
+
+let fb64_max_int =
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1
+    Zarith_shim.z_one))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(** val fb64_pos_inf_bits : Zarith_shim.z **)
+
+let fb64_pos_inf_bits =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1
+    Zarith_shim.z_one))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(** val fb64_neg_inf_sbits : Zarith_shim.z **)
+
+let fb64_neg_inf_sbits =
+  Zarith_shim.z_opp (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p
+    Zarith_shim.z_one))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(** val fb64_mod_bits : Zarith_shim.z **)
+
+let fb64_mod_bits =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    Zarith_shim.z_one))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(** val fb_sbits32 : Zarith_shim.z -> Zarith_shim.z **)
+
+let fb_sbits32 u =
+  if Zarith_shim.z_ltb u fb32_sign_bit
+  then u
+  else Zarith_shim.z_sub u fb32_mod_bits
+
+(** val fb_sbits64 : Zarith_shim.z -> Zarith_shim.z **)
+
+let fb_sbits64 u =
+  if Zarith_shim.z_ltb u fb64_sign_bit
+  then u
+  else Zarith_shim.z_sub u fb64_mod_bits
+
+(** val fb_flt32_to_sbits : flt -> Zarith_shim.z **)
+
+let fb_flt32_to_sbits f =
+  fb_sbits32
+    ((fun f -> let b = Int32.bits_of_float f in let rec go i acc = if i < 0 then acc else let bit = Int32.logand (Int32.shift_right_logical b i) 1l in go (i - 1) (if bit = 0l then Zarith_shim.z_double acc else Zarith_shim.z_succ_double acc) in go 31 Zarith_shim.z_zero)
+      f)
+
+(** val fb_flt64_to_sbits : flt -> Zarith_shim.z **)
+
+let fb_flt64_to_sbits f =
+  fb_sbits64
+    ((fun f -> let b = Int64.bits_of_float f in let rec go i acc = if i < 0 then acc else let bit = Int64.logand (Int64.shift_right_logical b i) 1L in go (i - 1) (if bit = 0L then Zarith_shim.z_double acc else Zarith_shim.z_succ_double acc) in go 63 Zarith_shim.z_zero)
+      f)
+
+(** val fb_split_by_sign :
+    Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> (flt * flt)
+    option * (flt * flt) option **)
+
+let fb_split_by_sign prec emax b e =
+  if flt_leb prec emax e (flt_neg_zero prec emax)
+  then ((Some (b, e)), None)
+  else if flt_leb prec emax (flt_pos_zero prec emax) b
+       then (None, (Some (b, e)))
+       else ((Some (b, (flt_neg_zero prec emax))), (Some
+              ((flt_pos_zero prec emax), e)))
+
+(** val fb_prepend_opt : 'a1 option -> 'a1 list -> 'a1 list **)
+
+let fb_prepend_opt o l =
+  match o with
+  | Some x -> x :: l
+  | None -> l
+
+(** val fb32_nan_ranges : (Zarith_shim.z * Zarith_shim.z) list **)
+
+let fb32_nan_ranges =
+  ((Zarith_shim.z_add fb32_neg_inf_sbits Zarith_shim.z_one),
+    (Zarith_shim.z_opp
+    Zarith_shim.z_one)) :: (((Zarith_shim.z_add fb32_pos_inf_bits
+                               Zarith_shim.z_one),
+    fb32_max_int) :: [])
+
+(** val fb64_nan_ranges : (Zarith_shim.z * Zarith_shim.z) list **)
+
+let fb64_nan_ranges =
+  ((Zarith_shim.z_add fb64_neg_inf_sbits Zarith_shim.z_one),
+    (Zarith_shim.z_opp
+    Zarith_shim.z_one)) :: (((Zarith_shim.z_add fb64_pos_inf_bits
+                               Zarith_shim.z_one),
+    fb64_max_int) :: [])
+
+(** val bits_of_float32_list :
+    fval -> (Zarith_shim.z * Zarith_shim.z) list **)
+
+let bits_of_float32_list = function
+| FNaN -> fb32_nan_ranges
+| FItv (b, e, has_nan) ->
+  let nan_rs = if has_nan then fb32_nan_ranges else [] in
+  let (neg_opt, pos_opt) =
+    fb_split_by_sign (prec_of Single) (emax_of Single) b e
+  in
+  let neg_r =
+    match neg_opt with
+    | Some p ->
+      let (bn, en) = p in
+      Some ((fb_flt32_to_sbits en), (fb_flt32_to_sbits bn))
+    | None -> None
+  in
+  let pos_r =
+    match pos_opt with
+    | Some p ->
+      let (bp, ep) = p in
+      Some ((fb_flt32_to_sbits bp), (fb_flt32_to_sbits ep))
+    | None -> None
+  in
+  fb_prepend_opt pos_r (fb_prepend_opt neg_r nan_rs)
+
+(** val bits_of_float64_list :
+    fval -> (Zarith_shim.z * Zarith_shim.z) list **)
+
+let bits_of_float64_list = function
+| FNaN -> fb64_nan_ranges
+| FItv (b, e, has_nan) ->
+  let nan_rs = if has_nan then fb64_nan_ranges else [] in
+  let (neg_opt, pos_opt) =
+    fb_split_by_sign (prec_of Double) (emax_of Double) b e
+  in
+  let neg_r =
+    match neg_opt with
+    | Some p ->
+      let (bn, en) = p in
+      Some ((fb_flt64_to_sbits en), (fb_flt64_to_sbits bn))
+    | None -> None
+  in
+  let pos_r =
+    match pos_opt with
+    | Some p ->
+      let (bp, ep) = p in
+      Some ((fb_flt64_to_sbits bp), (fb_flt64_to_sbits ep))
+    | None -> None
+  in
+  fb_prepend_opt pos_r (fb_prepend_opt neg_r nan_rs)
+
 type base_validity =
 | VInvalid
 | VEmpty
@@ -951,11 +1310,23 @@ let is_map f s =
 let is_map2 f s1 s2 =
   is_of_list (flat_map (fun x -> map (fun y -> f x y) s2) s1)
 
+(** val is_min : int_set -> Zarith_shim.z option **)
+
+let is_min = function
+| [] -> None
+| x :: _ -> Some x
+
 (** val is_last : Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z **)
 
 let rec is_last d = function
 | [] -> d
 | x :: xs -> is_last x xs
+
+(** val is_max : int_set -> Zarith_shim.z option **)
+
+let is_max = function
+| [] -> None
+| x :: xs -> Some (is_last x xs)
 
 (** val is_intersects : int_set -> int_set -> bool **)
 
@@ -963,6 +1334,18 @@ let is_intersects s1 s2 =
   match is_inter s1 s2 with
   | [] -> false
   | _ :: _ -> true
+
+(** val is_eqb : int_set -> int_set -> bool **)
+
+let rec is_eqb s1 s2 =
+  match s1 with
+  | [] -> (match s2 with
+           | [] -> true
+           | _ :: _ -> false)
+  | x :: xs ->
+    (match s2 with
+     | [] -> false
+     | y :: ys -> (&&) (Zarith_shim.z_eqb x y) (is_eqb xs ys))
 
 (** val is_cardinal_zero_or_one : int_set -> bool **)
 
@@ -1206,6 +1589,48 @@ let neg t =
     (option_map Zarith_shim.z_opp t.min); rem =
     (Zarith_shim.z_fmod (Zarith_shim.z_opp t.rem) t.modu); modu = t.modu }
 
+(** val abs : itv -> itv **)
+
+let abs t =
+  match t.min with
+  | Some mn ->
+    if Zarith_shim.z_geb mn Zarith_shim.z_zero
+    then t
+    else (match t.max with
+          | Some mx ->
+            if Zarith_shim.z_leb mx Zarith_shim.z_zero
+            then neg t
+            else let m =
+                   Zarith_shim.z_gcd t.modu (Zarith_shim.z_add t.rem t.rem)
+                 in
+                 let r = Zarith_shim.z_fmod t.rem m in
+                 { min = (Some (round_up_to_r Zarith_shim.z_zero r m)); max =
+                 (Some
+                 (round_down_to_r
+                   (Zarith_shim.z_max (Zarith_shim.z_opp mn) mx) r m));
+                 rem = r; modu = m }
+          | None ->
+            let m = Zarith_shim.z_gcd t.modu (Zarith_shim.z_add t.rem t.rem)
+            in
+            let r = Zarith_shim.z_fmod t.rem m in
+            { min = (Some (round_up_to_r Zarith_shim.z_zero r m)); max = None;
+            rem = r; modu = m })
+  | None ->
+    (match t.max with
+     | Some mx ->
+       if Zarith_shim.z_leb mx Zarith_shim.z_zero
+       then neg t
+       else let m = Zarith_shim.z_gcd t.modu (Zarith_shim.z_add t.rem t.rem)
+            in
+            let r = Zarith_shim.z_fmod t.rem m in
+            { min = (Some (round_up_to_r Zarith_shim.z_zero r m)); max = None;
+            rem = r; modu = m }
+     | None ->
+       let m = Zarith_shim.z_gcd t.modu (Zarith_shim.z_add t.rem t.rem) in
+       let r = Zarith_shim.z_fmod t.rem m in
+       { min = (Some (round_up_to_r Zarith_shim.z_zero r m)); max = None;
+       rem = r; modu = m })
+
 (** val add_singleton_int : Zarith_shim.z -> itv -> itv **)
 
 let add_singleton_int i t =
@@ -1425,6 +1850,11 @@ let div_generic op x y =
 let div x y =
   div_generic Zarith_shim.z_quot x y
 
+(** val ediv : itv -> itv -> itv or_bottom **)
+
+let ediv x y =
+  div_generic ediv_eucl x y
+
 (** val c_rem : itv -> itv -> itv or_bottom **)
 
 let c_rem t1 t2 =
@@ -1469,6 +1899,37 @@ let c_rem t1 t2 =
             Value (inject_range mn mx)
      | None -> Value top)
   | None -> Value top
+
+(** val complement_under :
+    Zarith_shim.z -> Zarith_shim.z -> itv -> itv or_bottom **)
+
+let complement_under lo hi t =
+  let mk_rng = fun a b ->
+    if Zarith_shim.z_leb a b
+    then Value (inject_range (Some a) (Some b))
+    else Bottom
+  in
+  (match t.min with
+   | Some b ->
+     (match t.max with
+      | Some e ->
+        let delta_min = Zarith_shim.z_sub b lo in
+        let delta_max = Zarith_shim.z_sub hi e in
+        if Zarith_shim.z_leb delta_min delta_max
+        then mk_rng
+               (Zarith_shim.z_max lo (Zarith_shim.z_add e Zarith_shim.z_one))
+               hi
+        else mk_rng lo
+               (Zarith_shim.z_min hi (Zarith_shim.z_sub b Zarith_shim.z_one))
+      | None ->
+        mk_rng lo
+          (Zarith_shim.z_min hi (Zarith_shim.z_sub b Zarith_shim.z_one)))
+   | None ->
+     (match t.max with
+      | Some e ->
+        mk_rng (Zarith_shim.z_max lo (Zarith_shim.z_add e Zarith_shim.z_one))
+          hi
+      | None -> Bottom))
 
 (** val cast : Zarith_shim.z -> bool -> itv -> itv **)
 
@@ -9067,3 +9528,3770 @@ let api_backward_binop op ty v1 v2 res =
 
 let api_backward_cast src dst v res =
   backward_cast sc_default src dst v res
+
+(** val cardinal : itv -> Zarith_shim.z option **)
+
+let cardinal t =
+  match t.min with
+  | Some mn ->
+    (match t.max with
+     | Some mx ->
+       Some
+         (Zarith_shim.z_add (ediv_eucl (Zarith_shim.z_sub mx mn) t.modu)
+           Zarith_shim.z_one)
+     | None -> None)
+  | None -> None
+
+(** val cardinal_zero_or_one : itv -> bool **)
+
+let cardinal_zero_or_one t =
+  match t.min with
+  | Some mn ->
+    (match t.max with
+     | Some mx -> Zarith_shim.z_eqb mn mx
+     | None -> false)
+  | None -> false
+
+(** val intersects : itv -> itv -> bool **)
+
+let intersects t1 t2 =
+  match narrow t1 t2 with
+  | Bottom -> false
+  | Value _ -> true
+
+(** val no_gap_bound :
+    Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z -> bool **)
+
+let no_gap_bound mx mn m =
+  match mx with
+  | Some b ->
+    (match mn with
+     | Some a -> Zarith_shim.z_leb a (Zarith_shim.z_add b m)
+     | None -> true)
+  | None -> true
+
+(** val link : itv -> itv -> itv **)
+
+let link t1 t2 =
+  if (&&)
+       ((&&)
+         ((&&) (Zarith_shim.z_eqb t1.rem t2.rem)
+           (Zarith_shim.z_eqb t1.modu t2.modu))
+         (no_gap_bound t1.max t2.min t1.modu))
+       (no_gap_bound t2.max t1.min t1.modu)
+  then { min = (min_min t1.min t2.min); max = (max_max t1.max t2.max); rem =
+         t1.rem; modu = t1.modu }
+  else t1
+
+(** val add_under : itv -> itv -> itv or_bottom **)
+
+let add_under t1 t2 =
+  if Zarith_shim.z_eqb t1.modu t2.modu
+  then let m = t1.modu in
+       let r = Zarith_shim.z_fmod (Zarith_shim.z_add t1.rem t2.rem) m in
+       let mn = opt_map2 Zarith_shim.z_add t1.min t2.min in
+       let mx = opt_map2 Zarith_shim.z_add t1.max t2.max in
+       Value { min = mn; max = mx; rem = r; modu = m }
+  else Bottom
+
+(** val all_positives : itv -> bool **)
+
+let all_positives t =
+  match t.min with
+  | Some m -> Zarith_shim.z_geb m Zarith_shim.z_zero
+  | None -> false
+
+(** val all_negatives : itv -> bool **)
+
+let all_negatives t =
+  match t.max with
+  | Some m -> Zarith_shim.z_leb m Zarith_shim.z_zero
+  | None -> false
+
+(** val div_op : bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let div_op pos a f =
+  if pos then ediv_eucl a f else Zarith_shim.z_quot a f
+
+(** val scale_div_exact_cond : bool -> Zarith_shim.z -> itv -> bool **)
+
+let scale_div_exact_cond pos f t =
+  (&&)
+    ((||) ((||) ((||) (all_negatives t) pos) (all_positives t))
+      (Zarith_shim.z_eqb (erem_eucl t.rem f) Zarith_shim.z_zero))
+    (Zarith_shim.z_eqb (erem_eucl t.modu f) Zarith_shim.z_zero)
+
+(** val scale_div : bool -> Zarith_shim.z -> itv -> itv **)
+
+let scale_div pos f t =
+  if Zarith_shim.z_eqb f Zarith_shim.z_zero
+  then top
+  else let div_f = fun a -> div_op pos a f in
+       let (r', m') =
+         if scale_div_exact_cond pos f t
+         then let m' = Zarith_shim.z_abs (div_f t.modu) in
+              let r0 =
+                if all_negatives t
+                then Zarith_shim.z_sub t.rem t.modu
+                else t.rem
+              in
+              ((Zarith_shim.z_fmod (div_f r0) m'), m')
+         else (Zarith_shim.z_zero, Zarith_shim.z_one)
+       in
+       let dmn = option_map div_f t.min in
+       let dmx = option_map div_f t.max in
+       if Zarith_shim.z_gtb f Zarith_shim.z_zero
+       then { min = dmn; max = dmx; rem = r'; modu = m' }
+       else { min = dmx; max = dmn; rem = r'; modu = m' }
+
+(** val scale_div_under : bool -> Zarith_shim.z -> itv -> itv or_bottom **)
+
+let scale_div_under pos f t =
+  if Zarith_shim.z_eqb f Zarith_shim.z_zero
+  then Bottom
+  else if scale_div_exact_cond pos f t
+       then let div_f = fun a -> div_op pos a f in
+            let m' = Zarith_shim.z_abs (div_f t.modu) in
+            let r0 =
+              if all_negatives t
+              then Zarith_shim.z_sub t.rem t.modu
+              else t.rem
+            in
+            let r' = Zarith_shim.z_fmod (div_f r0) m' in
+            let dmn = option_map div_f t.min in
+            let dmx = option_map div_f t.max in
+            if Zarith_shim.z_gtb f Zarith_shim.z_zero
+            then Value { min = dmn; max = dmx; rem = r'; modu = m' }
+            else Value { min = dmx; max = dmn; rem = r'; modu = m' }
+       else Bottom
+
+(** val rem_op : bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let rem_op pos a f =
+  if pos then erem_eucl a f else Zarith_shim.z_rem a f
+
+(** val scale_rem : bool -> Zarith_shim.z -> itv -> itv **)
+
+let scale_rem pos f t =
+  if Zarith_shim.z_eqb f Zarith_shim.z_zero
+  then top
+  else let f' = Zarith_shim.z_abs f in
+       let rem_f = fun a -> rem_op pos a f' in
+       let m' = Zarith_shim.z_gcd f' t.modu in
+       let r' = Zarith_shim.z_fmod t.rem m' in
+       let (mn_rem, mx_rem) =
+         match t.min with
+         | Some mn ->
+           (match t.max with
+            | Some mx ->
+              let div_f = fun a -> div_op pos a f' in
+              if Zarith_shim.z_eqb (div_f mn) (div_f mx)
+              then ((rem_f mn), (rem_f mx))
+              else if pos
+                   then ((round_up_to_r Zarith_shim.z_zero r' m'),
+                          (round_down_to_r
+                            (Zarith_shim.z_sub f' Zarith_shim.z_one) r' m'))
+                   else let mn0 =
+                          if all_positives t
+                          then Zarith_shim.z_zero
+                          else Zarith_shim.z_opp
+                                 (Zarith_shim.z_sub f' Zarith_shim.z_one)
+                        in
+                        let mx0 =
+                          if all_negatives t
+                          then Zarith_shim.z_zero
+                          else Zarith_shim.z_sub f' Zarith_shim.z_one
+                        in
+                        ((round_up_to_r mn0 r' m'),
+                        (round_down_to_r mx0 r' m'))
+            | None ->
+              if pos
+              then ((round_up_to_r Zarith_shim.z_zero r' m'),
+                     (round_down_to_r (Zarith_shim.z_sub f' Zarith_shim.z_one)
+                       r' m'))
+              else let mn0 =
+                     if all_positives t
+                     then Zarith_shim.z_zero
+                     else Zarith_shim.z_opp
+                            (Zarith_shim.z_sub f' Zarith_shim.z_one)
+                   in
+                   let mx0 =
+                     if all_negatives t
+                     then Zarith_shim.z_zero
+                     else Zarith_shim.z_sub f' Zarith_shim.z_one
+                   in
+                   ((round_up_to_r mn0 r' m'), (round_down_to_r mx0 r' m')))
+         | None ->
+           if pos
+           then ((round_up_to_r Zarith_shim.z_zero r' m'),
+                  (round_down_to_r (Zarith_shim.z_sub f' Zarith_shim.z_one) r'
+                    m'))
+           else let mn0 =
+                  if all_positives t
+                  then Zarith_shim.z_zero
+                  else Zarith_shim.z_opp
+                         (Zarith_shim.z_sub f' Zarith_shim.z_one)
+                in
+                let mx0 =
+                  if all_negatives t
+                  then Zarith_shim.z_zero
+                  else Zarith_shim.z_sub f' Zarith_shim.z_one
+                in
+                ((round_up_to_r mn0 r' m'), (round_down_to_r mx0 r' m'))
+       in
+       { min = (Some mn_rem); max = (Some mx_rem); rem = r'; modu = m' }
+
+(** val subdivide : itv -> (itv * itv) option **)
+
+let subdivide t =
+  match t.min with
+  | Some mn ->
+    (match t.max with
+     | Some mx ->
+       if Zarith_shim.z_ltb mn mx
+       then let mean =
+              ediv_eucl (Zarith_shim.z_add mn mx) (Zarith_shim.z_2p
+                Zarith_shim.z_one)
+            in
+            let succmean = Zarith_shim.z_add mean Zarith_shim.z_one in
+            let r = t.rem in
+            let m = t.modu in
+            let t1 = { min = (Some mn); max = (Some
+              (round_down_to_r mean r m)); rem = r; modu = m }
+            in
+            let t2 = { min = (Some (round_up_to_r succmean r m)); max = (Some
+              mx); rem = r; modu = m }
+            in
+            Some (t1, t2)
+       else None
+     | None -> None)
+  | None -> None
+
+(** val reduce_sign : itv -> bool -> itv or_bottom **)
+
+let reduce_sign t b =
+  let r = t.rem in
+  let m = t.modu in
+  if b
+  then let mx' =
+         match t.max with
+         | Some u ->
+           if Zarith_shim.z_ltb u Zarith_shim.z_zero
+           then Some u
+           else Some
+                  (round_down_to_r (Zarith_shim.z_opp Zarith_shim.z_one) r m)
+         | None ->
+           Some (round_down_to_r (Zarith_shim.z_opp Zarith_shim.z_one) r m)
+       in
+       make_or_bottom t.min mx' r m
+  else let mn' =
+         match t.min with
+         | Some l ->
+           if Zarith_shim.z_leb Zarith_shim.z_zero l
+           then Some l
+           else Some (round_up_to_r Zarith_shim.z_zero r m)
+         | None -> Some (round_up_to_r Zarith_shim.z_zero r m)
+       in
+       make_or_bottom mn' t.max r m
+
+(** val z_testbit : Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let z_testbit x i =
+  if Zarith_shim.z_ltb i Zarith_shim.z_zero
+  then false
+  else Zarith_shim.z_eqb
+         (Zarith_shim.z_land (Zarith_shim.z_shiftr x i) Zarith_shim.z_one)
+         Zarith_shim.z_one
+
+(** val reduce_bit : Zarith_shim.z -> itv -> bool -> itv or_bottom **)
+
+let reduce_bit i t b =
+  if Zarith_shim.z_ltb i Zarith_shim.z_zero
+  then if b then Bottom else Value t
+  else let r = t.rem in
+       let m = t.modu in
+       let power = Zarith_shim.z_shiftl Zarith_shim.z_one i in
+       let mask0 =
+         Zarith_shim.z_pred
+           (Zarith_shim.z_shiftl Zarith_shim.z_one
+             (Zarith_shim.z_add i Zarith_shim.z_one))
+       in
+       let mn' =
+         match t.min with
+         | Some l ->
+           if negb (eqb (z_testbit l i) b)
+           then let lo =
+                  if b
+                  then Zarith_shim.z_lor
+                         (Zarith_shim.z_land l (Zarith_shim.z_lnot mask0))
+                         power
+                  else Zarith_shim.z_succ (Zarith_shim.z_lor l mask0)
+                in
+                Some (round_up_to_r lo r m)
+           else Some l
+         | None -> None
+       in
+       let mx' =
+         match t.max with
+         | Some u ->
+           if negb (eqb (z_testbit u i) b)
+           then let hi =
+                  if b
+                  then Zarith_shim.z_pred
+                         (Zarith_shim.z_land u (Zarith_shim.z_lnot mask0))
+                  else Zarith_shim.z_land (Zarith_shim.z_lor u mask0)
+                         (Zarith_shim.z_lnot power)
+                in
+                Some (round_down_to_r hi r m)
+           else Some u
+         | None -> None
+       in
+       make_or_bottom mn' mx' r m
+
+(** val is_singleton0 : Zarith_shim.z -> Zarith_shim.z -> fval -> bool **)
+
+let is_singleton0 prec emax = function
+| FNaN -> true
+| FItv (lo, hi, has_nan) -> (&&) (flt_eqb prec emax lo hi) (negb has_nan)
+
+(** val subdiv_avg_candidate :
+    Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt **)
+
+let subdiv_avg_candidate prec emax b e =
+  let sb = (fun _ _ -> Float_shim.f_sign) prec emax b in
+  let se = (fun _ _ -> Float_shim.f_sign) prec emax e in
+  if (&&) sb (negb se)
+  then flt_neg_zero prec emax
+  else let two =
+         Float_shim.f_of_Z prec emax Float_shim.NE (Zarith_shim.z_2p
+           Zarith_shim.z_one)
+       in
+       if (&&) sb se
+       then let diff = Float_shim.f_sub prec emax Float_shim.DN b e in
+            let half = Float_shim.f_div prec emax Float_shim.DN diff two in
+            Float_shim.f_add prec emax Float_shim.DN e half
+       else let diff = Float_shim.f_sub prec emax Float_shim.DN e b in
+            let half = Float_shim.f_div prec emax Float_shim.DN diff two in
+            Float_shim.f_add prec emax Float_shim.DN b half
+
+(** val fval_subdivide :
+    Zarith_shim.z -> Zarith_shim.z -> fval -> (fval * fval) option **)
+
+let fval_subdivide prec emax = function
+| FNaN -> None
+| FItv (b, e, b0) ->
+  if b0
+  then Some ((FItv (b, e, false)), FNaN)
+  else if flt_eqb prec emax b e
+       then None
+       else if flt_eqb prec emax b (flt_neg_inf prec emax)
+            then Some ((FItv ((flt_neg_inf prec emax),
+                   (flt_neg_inf prec emax), false)), (FItv
+                   ((flt_min_fin prec emax), e, false)))
+            else if flt_eqb prec emax e (flt_pos_inf prec emax)
+                 then Some ((FItv (b, (Float_shim.f_max_fin prec emax),
+                        false)), (FItv ((flt_pos_inf prec emax),
+                        (flt_pos_inf prec emax), false)))
+                 else let nb = Float_shim.f_next prec emax b in
+                      if flt_eqb prec emax nb e
+                      then Some ((FItv (b, b, false)), (FItv (e, e, false)))
+                      else let m0 = subdiv_avg_candidate prec emax b e in
+                           let mid =
+                             if (&&)
+                                  ((&&)
+                                    (negb
+                                      ((fun _ _ -> Float_shim.f_is_nan) prec
+                                        emax m0))
+                                    (flt_leb prec emax b m0))
+                                  (flt_ltb prec emax m0 e)
+                             then m0
+                             else b
+                           in
+                           let smid = Float_shim.f_next prec emax mid in
+                           Some ((FItv (b, mid, false)), (FItv (smid, e,
+                           false)))
+
+(** val is_remove : Zarith_shim.z -> int_set -> int_set **)
+
+let rec is_remove z0 = function
+| [] -> []
+| x :: xs ->
+  if Zarith_shim.z_ltb z0 x
+  then x :: xs
+  else if Zarith_shim.z_eqb z0 x then xs else x :: (is_remove z0 xs)
+
+(** val is_subdivide : int_set -> (int_set * int_set) option **)
+
+let is_subdivide s = match s with
+| [] -> None
+| _ :: l ->
+  (match l with
+   | [] -> None
+   | _ :: _ ->
+     let mid =
+       (fun a b -> if b = 0 then 0 else a / b) (length s) (Stdlib.succ
+         (Stdlib.succ 0))
+     in
+     Some ((firstn mid s), (skipn mid s)))
+
+(** val fval_eqb : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> bool **)
+
+let fval_eqb prec emax f1 f2 =
+  match f1 with
+  | FNaN -> (match f2 with
+             | FNaN -> true
+             | FItv (_, _, _) -> false)
+  | FItv (lo1, hi1, n1) ->
+    (match f2 with
+     | FNaN -> false
+     | FItv (lo2, hi2, n2) ->
+       (&&) ((&&) (flt_eqb prec emax lo1 lo2) (flt_eqb prec emax hi1 hi2))
+         (eqb n1 n2))
+
+(** val iv_eqb : ival -> ival -> bool **)
+
+let iv_eqb v1 v2 =
+  match v1 with
+  | ISet s1 -> (match v2 with
+                | ISet s2 -> is_eqb s1 s2
+                | _ -> false)
+  | IFloat32 f1 ->
+    (match v2 with
+     | IFloat32 f2 ->
+       fval_eqb (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         Zarith_shim.z_one))))))) f1 f2
+     | _ -> false)
+  | IFloat64 f1 ->
+    (match v2 with
+     | IFloat64 f2 ->
+       fval_eqb (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) f1 f2
+     | _ -> false)
+  | ITop t1 -> (match v2 with
+                | ITop t2 -> itv_eqb t1 t2
+                | _ -> false)
+
+(** val gcd_with_set :
+    Zarith_shim.z -> Zarith_shim.z -> int_set -> Zarith_shim.z **)
+
+let rec gcd_with_set r modu0 = function
+| [] -> modu0
+| elt :: rest ->
+  gcd_with_set r
+    (Zarith_shim.z_gcd modu0 (Zarith_shim.z_abs (Zarith_shim.z_sub r elt)))
+    rest
+
+(** val join_set_and_itv : int_set -> itv -> itv **)
+
+let join_set_and_itv s t =
+  match s with
+  | [] -> t
+  | x :: xs ->
+    let m' = gcd_with_set t.rem t.modu s in
+    let r' = Zarith_shim.z_fmod t.rem m' in
+    let mn' = option_map (fun a -> Zarith_shim.z_min a x) t.min in
+    let mx' = option_map (fun b -> Zarith_shim.z_max b (is_last x xs)) t.max
+    in
+    { min = mn'; max = mx'; rem = r'; modu = m' }
+
+(** val iv_join_v2 : Zarith_shim.z -> ival -> ival -> ival option **)
+
+let iv_join_v2 sc v1 v2 =
+  match v1 with
+  | ISet s ->
+    (match s with
+     | [] -> Some v2
+     | _ :: _ ->
+       (match v2 with
+        | ISet s2 ->
+          (match s2 with
+           | [] -> Some v1
+           | _ :: _ -> Some (is_promote_or_set sc (is_union s s2)))
+        | ITop t -> Some (iv_of_itv sc (join_set_and_itv s t))
+        | _ -> None))
+  | IFloat32 f1 ->
+    (match v2 with
+     | ISet s -> (match s with
+                  | [] -> Some v1
+                  | _ :: _ -> None)
+     | IFloat32 f2 ->
+       Some (IFloat32
+         (join0 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           Zarith_shim.z_one))))))) f1 f2))
+     | _ -> None)
+  | IFloat64 f1 ->
+    (match v2 with
+     | ISet s -> (match s with
+                  | [] -> Some v1
+                  | _ :: _ -> None)
+     | IFloat64 f2 ->
+       Some (IFloat64
+         (join0 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) f1 f2))
+     | _ -> None)
+  | ITop t1 ->
+    (match v2 with
+     | ISet s ->
+       (match s with
+        | [] -> Some v1
+        | _ :: _ -> Some (iv_of_itv sc (join_set_and_itv s t1)))
+     | ITop t2 -> Some (iv_of_itv sc (join t1 t2))
+     | _ -> None)
+
+(** val iv_join_int_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_join_int_v2 sc v1 v2 =
+  match iv_join_v2 sc v1 v2 with
+  | Some v -> v
+  | None -> iv_top
+
+(** val iv_project_singleton_int : ival -> Zarith_shim.z option **)
+
+let iv_project_singleton_int = function
+| ISet s ->
+  (match s with
+   | [] -> None
+   | x :: l -> (match l with
+                | [] -> Some x
+                | _ :: _ -> None))
+| ITop t ->
+  (match t.min with
+   | Some a ->
+     (match t.max with
+      | Some b -> if Zarith_shim.z_eqb a b then Some a else None
+      | None -> None)
+   | None -> None)
+| _ -> None
+
+(** val iv_diff_if_one : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_diff_if_one sc val0 rem0 =
+  match iv_project_singleton_int rem0 with
+  | Some v ->
+    (match val0 with
+     | ISet s -> ISet (is_remove v s)
+     | ITop t ->
+       let r = t.rem in
+       let m = t.modu in
+       (match t.min with
+        | Some mn ->
+          if Zarith_shim.z_eqb v mn
+          then iv_of_itv_or_bottom sc
+                 (make_or_bottom (Some (Zarith_shim.z_add mn m)) t.max r m)
+          else (match t.max with
+                | Some mx0 ->
+                  if Zarith_shim.z_eqb v mx0
+                  then iv_of_itv_or_bottom sc
+                         (make_or_bottom (Some mn) (Some
+                           (Zarith_shim.z_sub mx0 m)) r m)
+                  else if (&&)
+                            ((&&) (Zarith_shim.z_ltb Zarith_shim.z_zero sc)
+                              (Zarith_shim.z_eqb (Zarith_shim.z_sub mx0 mn)
+                                (Zarith_shim.z_mul m sc)))
+                            (mem v t)
+                       then ISet
+                              (is_remove v
+                                (gen_arith
+                                  ((fun z -> if Zarith_shim.z_leb z Zarith_shim.z_zero then 0 else let rec to_int p = Zarith_shim.z_pos_case (fun q -> (to_int q lsl 1) lor 1) (fun q -> to_int q lsl 1) (fun () -> 1) p in to_int z)
+                                    (Zarith_shim.z_add sc Zarith_shim.z_one))
+                                  mn m))
+                       else val0
+                | None -> val0)
+        | None ->
+          (match t.max with
+           | Some mx0 ->
+             if Zarith_shim.z_eqb v mx0
+             then iv_of_itv_or_bottom sc
+                    (make_or_bottom None (Some (Zarith_shim.z_sub mx0 m)) r m)
+             else val0
+           | None -> val0))
+     | _ -> val0)
+  | None -> val0
+
+(** val iv_diff : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_diff =
+  iv_diff_if_one
+
+(** val iv_backward_comp_int_left_full :
+    Zarith_shim.z -> crel -> ival -> ival -> ival **)
+
+let iv_backward_comp_int_left_full sc op l r =
+  match op with
+  | CNe -> iv_diff_if_one sc l r
+  | _ -> iv_backward_comp_int_left sc op l r
+
+(** val size_widen_hints : Zarith_shim.z option -> Zarith_shim.z list **)
+
+let size_widen_hints = function
+| Some sz ->
+  if (&&) (Zarith_shim.z_ltb Zarith_shim.z_zero sz)
+       (Zarith_shim.z_leb sz (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))
+  then let smin =
+         Zarith_shim.z_opp
+           (Zarith_shim.z_shiftl Zarith_shim.z_one
+             (Zarith_shim.z_sub sz Zarith_shim.z_one))
+       in
+       let smax =
+         Zarith_shim.z_sub
+           (Zarith_shim.z_shiftl Zarith_shim.z_one
+             (Zarith_shim.z_sub sz Zarith_shim.z_one))
+           Zarith_shim.z_one
+       in
+       let umax =
+         Zarith_shim.z_sub (Zarith_shim.z_shiftl Zarith_shim.z_one sz)
+           Zarith_shim.z_one
+       in
+       smin :: (Zarith_shim.z_zero :: (Zarith_shim.z_one :: (smax :: (umax :: []))))
+  else []
+| None -> []
+
+(** val iv_widen_full :
+    Zarith_shim.z -> Zarith_shim.z option -> Zarith_shim.z list -> ival ->
+    ival -> ival option **)
+
+let iv_widen_full sc size hints v1 v2 =
+  match v1 with
+  | ISet s ->
+    (match s with
+     | [] -> Some v2
+     | _ :: _ ->
+       (match v2 with
+        | ISet s0 ->
+          (match s0 with
+           | [] -> Some v1
+           | _ :: _ ->
+             if (&&) (iv_is_included v1 v2)
+                  ((||) (iv_eqb v1 v2) (iv_cardinal_zero_or_one v1))
+             then Some v2
+             else (match iv_to_itv_opt v1 with
+                   | Some t1 ->
+                     (match iv_to_itv_opt v2 with
+                      | Some t2 ->
+                        let all_hints = app (size_widen_hints size) hints in
+                        Some (iv_of_itv sc (widen all_hints t1 t2))
+                      | None -> None)
+                   | None -> None))
+        | ITop _ ->
+          if (&&) (iv_is_included v1 v2)
+               ((||) (iv_eqb v1 v2) (iv_cardinal_zero_or_one v1))
+          then Some v2
+          else (match iv_to_itv_opt v1 with
+                | Some t1 ->
+                  (match iv_to_itv_opt v2 with
+                   | Some t2 ->
+                     let all_hints = app (size_widen_hints size) hints in
+                     Some (iv_of_itv sc (widen all_hints t1 t2))
+                   | None -> None)
+                | None -> None)
+        | _ -> None))
+  | IFloat32 f1 ->
+    (match v2 with
+     | ISet s -> (match s with
+                  | [] -> Some v1
+                  | _ :: _ -> None)
+     | IFloat32 f2 ->
+       if (&&)
+            (is_included0 (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p Zarith_shim.z_one))))))) f1 f2)
+            ((||)
+              (fval_eqb (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                Zarith_shim.z_one))))))) f1 f2)
+              (is_singleton0 (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p Zarith_shim.z_one))))))) f1))
+       then Some (IFloat32 f2)
+       else Some (IFloat32
+              (widen0 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                Zarith_shim.z_one))))))) [] f1 f2))
+     | _ -> None)
+  | IFloat64 f1 ->
+    (match v2 with
+     | ISet s -> (match s with
+                  | [] -> Some v1
+                  | _ :: _ -> None)
+     | IFloat64 f2 ->
+       if (&&)
+            (is_included0 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+              Zarith_shim.z_one))))) (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+              f1 f2)
+            ((||)
+              (fval_eqb (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                Zarith_shim.z_one))))) (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p
+                Zarith_shim.z_one)))))))))) f1 f2)
+              (is_singleton0 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                Zarith_shim.z_one))))) (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p
+                Zarith_shim.z_one)))))))))) f1))
+       then Some (IFloat64 f2)
+       else Some (IFloat64
+              (widen0 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) [] f1 f2))
+     | _ -> None)
+  | ITop _ ->
+    (match v2 with
+     | ISet s ->
+       (match s with
+        | [] -> Some v1
+        | _ :: _ ->
+          if (&&) (iv_is_included v1 v2)
+               ((||) (iv_eqb v1 v2) (iv_cardinal_zero_or_one v1))
+          then Some v2
+          else (match iv_to_itv_opt v1 with
+                | Some t1 ->
+                  (match iv_to_itv_opt v2 with
+                   | Some t2 ->
+                     let all_hints = app (size_widen_hints size) hints in
+                     Some (iv_of_itv sc (widen all_hints t1 t2))
+                   | None -> None)
+                | None -> None))
+     | ITop _ ->
+       if (&&) (iv_is_included v1 v2)
+            ((||) (iv_eqb v1 v2) (iv_cardinal_zero_or_one v1))
+       then Some v2
+       else (match iv_to_itv_opt v1 with
+             | Some t1 ->
+               (match iv_to_itv_opt v2 with
+                | Some t2 ->
+                  let all_hints = app (size_widen_hints size) hints in
+                  Some (iv_of_itv sc (widen all_hints t1 t2))
+                | None -> None)
+             | None -> None)
+     | _ -> None)
+
+(** val iv_cardinal : ival -> Zarith_shim.z option **)
+
+let iv_cardinal = function
+| ISet s ->
+  Some
+    ((let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+      (length s))
+| IFloat32 fv ->
+  if is_singleton0 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+       (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
+       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+       (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))) fv
+  then Some Zarith_shim.z_one
+  else None
+| IFloat64 fv ->
+  if is_singleton0 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+       (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+       (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) fv
+  then Some Zarith_shim.z_one
+  else None
+| ITop t -> cardinal t
+
+(** val iv_intersects : ival -> ival -> bool **)
+
+let iv_intersects v1 v2 =
+  match v1 with
+  | ISet s ->
+    (match v2 with
+     | ISet s2 -> is_intersects s s2
+     | ITop t -> existsb (fun z0 -> mem z0 t) s
+     | _ -> false)
+  | ITop t1 ->
+    (match v2 with
+     | ISet s -> existsb (fun z0 -> mem z0 t1) s
+     | ITop t2 -> intersects t1 t2
+     | _ -> false)
+  | _ -> false
+
+(** val move_max_up :
+    Zarith_shim.z -> Zarith_shim.z -> int_set -> Zarith_shim.z **)
+
+let rec move_max_up m cur = function
+| [] -> cur
+| e :: rest ->
+  let cur' = if Zarith_shim.z_eqb e (Zarith_shim.z_add cur m) then e else cur
+  in
+  move_max_up m cur' rest
+
+(** val move_min_down :
+    Zarith_shim.z -> int_set -> Zarith_shim.z -> Zarith_shim.z **)
+
+let rec move_min_down m s cur =
+  match s with
+  | [] -> cur
+  | e :: rest ->
+    let cur' = move_min_down m rest cur in
+    if Zarith_shim.z_eqb e (Zarith_shim.z_sub cur' m) then e else cur'
+
+(** val link_set_and_itv : Zarith_shim.z -> int_set -> itv -> ival **)
+
+let link_set_and_itv sc s t =
+  let r = t.rem in
+  let m = t.modu in
+  let mn' = option_map (fun a -> move_min_down m s a) t.min in
+  let mx' = option_map (fun b -> move_max_up m b s) t.max in
+  iv_of_itv sc { min = mn'; max = mx'; rem = r; modu = m }
+
+(** val iv_link : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_link sc v1 v2 =
+  match v1 with
+  | ISet s ->
+    (match s with
+     | [] -> v2
+     | _ :: _ ->
+       (match v2 with
+        | ISet s2 ->
+          (match s2 with
+           | [] -> v1
+           | _ :: _ ->
+             let u = is_union s s2 in
+             if Zarith_shim.z_leb
+                  ((let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+                    (length u))
+                  sc
+             then ISet u
+             else let t = is_to_itv u in
+                  (match cardinal t with
+                   | Some c ->
+                     if Zarith_shim.z_eqb c
+                          ((let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+                            (length u))
+                     then ITop t
+                     else ISet s
+                   | None -> ISet s))
+        | ITop t -> link_set_and_itv sc s t
+        | _ -> iv_bottom))
+  | ITop t ->
+    (match v2 with
+     | ISet s -> (match s with
+                  | [] -> v1
+                  | _ :: _ -> link_set_and_itv sc s t)
+     | ITop t2 -> iv_of_itv sc (link t t2)
+     | _ -> iv_bottom)
+  | _ ->
+    (match v2 with
+     | ISet s -> (match s with
+                  | [] -> v1
+                  | _ :: _ -> iv_bottom)
+     | _ -> iv_bottom)
+
+(** val iv_add_under : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_add_under sc v1 v2 =
+  match v1 with
+  | ISet s ->
+    (match s with
+     | [] -> iv_bottom
+     | x :: xs1 ->
+       (match v2 with
+        | ISet s2 ->
+          (match s2 with
+           | [] -> iv_bottom
+           | _ :: _ ->
+             let m2 = is_map2 Zarith_shim.z_add (x :: xs1) s2 in
+             if Zarith_shim.z_leb
+                  ((let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+                    (length m2))
+                  sc
+             then ISet m2
+             else ISet (is_map (Zarith_shim.z_add x) s2))
+        | ITop t -> iv_of_itv sc (add_singleton_int x t)
+        | _ -> iv_bottom))
+  | ITop t ->
+    (match v2 with
+     | ISet s ->
+       (match s with
+        | [] -> iv_bottom
+        | x :: _ -> iv_of_itv sc (add_singleton_int x t))
+     | ITop t2 -> iv_of_itv_or_bottom sc (add_under t t2)
+     | _ -> iv_bottom)
+  | _ -> iv_bottom
+
+(** val iv_add_singleton : Zarith_shim.z -> Zarith_shim.z -> ival -> ival **)
+
+let iv_add_singleton sc k = function
+| ISet s -> ISet (is_map (Zarith_shim.z_add k) s)
+| ITop t -> iv_of_itv sc (add_singleton_int k t)
+| _ -> iv_top
+
+(** val iv_neg : Zarith_shim.z -> ival -> ival **)
+
+let iv_neg sc = function
+| ISet s -> ISet (is_map Zarith_shim.z_opp s)
+| ITop t -> iv_of_itv sc (neg t)
+| _ -> iv_top
+
+(** val iv_abs : Zarith_shim.z -> ival -> ival **)
+
+let iv_abs sc = function
+| ISet s -> ISet (is_map Zarith_shim.z_abs s)
+| ITop t -> iv_of_itv sc (abs t)
+| _ -> iv_top
+
+(** val iv_scale : Zarith_shim.z -> Zarith_shim.z -> ival -> ival **)
+
+let iv_scale sc f v =
+  if Zarith_shim.z_eqb f Zarith_shim.z_zero
+  then if iv_is_bottom v
+       then iv_bottom
+       else iv_inject_singleton sc Zarith_shim.z_zero
+  else (match v with
+        | ISet s -> ISet (is_map (Zarith_shim.z_mul f) s)
+        | ITop t -> iv_of_itv sc (scale f t)
+        | _ -> iv_top)
+
+(** val iv_scale_div :
+    Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival **)
+
+let iv_scale_div sc pos f v =
+  if Zarith_shim.z_eqb f Zarith_shim.z_zero
+  then iv_bottom
+  else (match v with
+        | ISet s -> ISet (is_map (fun x -> div_op pos x f) s)
+        | ITop t -> iv_of_itv sc (scale_div pos f t)
+        | _ -> iv_top)
+
+(** val iv_scale_div_under :
+    Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival **)
+
+let iv_scale_div_under sc pos f v =
+  if Zarith_shim.z_eqb f Zarith_shim.z_zero
+  then iv_bottom
+  else (match v with
+        | ISet s -> ISet (is_map (fun x -> div_op pos x f) s)
+        | ITop t -> iv_of_itv_or_bottom sc (scale_div_under pos f t)
+        | _ -> iv_bottom)
+
+(** val iv_scale_rem :
+    Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival **)
+
+let iv_scale_rem sc pos f v =
+  if Zarith_shim.z_eqb f Zarith_shim.z_zero
+  then iv_bottom
+  else (match v with
+        | ISet s -> ISet (is_map (fun x -> rem_op pos x f) s)
+        | ITop t -> iv_of_itv sc (scale_rem pos f t)
+        | _ -> iv_top)
+
+(** val iv_subdivide : Zarith_shim.z -> ival -> (ival * ival) option **)
+
+let iv_subdivide sc = function
+| ISet s ->
+  (match is_subdivide s with
+   | Some p -> let (s1, s2) = p in Some ((ISet s1), (ISet s2))
+   | None -> None)
+| ITop t ->
+  (match subdivide t with
+   | Some p -> let (t1, t2) = p in Some ((iv_of_itv sc t1), (iv_of_itv sc t2))
+   | None -> None)
+| _ -> None
+
+(** val z_extract_bits :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let z_extract_bits start stop x =
+  rem_op true (div_op true x (Zarith_shim.z_shiftl Zarith_shim.z_one start))
+    (Zarith_shim.z_shiftl Zarith_shim.z_one
+      (Zarith_shim.z_add (Zarith_shim.z_sub stop start) Zarith_shim.z_one))
+
+(** val iv_extract_bits :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> ival -> ival **)
+
+let iv_extract_bits sc start stop v =
+  if (||) (Zarith_shim.z_ltb start Zarith_shim.z_zero)
+       (Zarith_shim.z_ltb stop start)
+  then iv_top
+  else if (||)
+            (Zarith_shim.z_ltb (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))) start)
+            (Zarith_shim.z_ltb (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p Zarith_shim.z_one))))))))))))
+              (Zarith_shim.z_add (Zarith_shim.z_sub stop start)
+                Zarith_shim.z_one))
+       then iv_top
+       else (match v with
+             | ISet s -> ISet (is_map (z_extract_bits start stop) s)
+             | ITop _ ->
+               let dived =
+                 iv_scale_div sc true
+                   (Zarith_shim.z_shiftl Zarith_shim.z_one start) v
+               in
+               iv_scale_rem sc true
+                 (Zarith_shim.z_shiftl Zarith_shim.z_one
+                   (Zarith_shim.z_add (Zarith_shim.z_sub stop start)
+                     Zarith_shim.z_one))
+                 dived
+             | _ -> iv_top)
+
+(** val iv_create_all_values :
+    Zarith_shim.z -> bool -> Zarith_shim.z -> ival **)
+
+let iv_create_all_values sc signed size =
+  if (||) (Zarith_shim.z_ltb size Zarith_shim.z_zero)
+       (Zarith_shim.z_ltb (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))) size)
+  then iv_top
+  else if Zarith_shim.z_eqb size Zarith_shim.z_zero
+       then iv_inject_singleton sc Zarith_shim.z_zero
+       else if signed
+            then let b =
+                   Zarith_shim.z_shiftl Zarith_shim.z_one
+                     (Zarith_shim.z_sub size Zarith_shim.z_one)
+                 in
+                 iv_inject_range sc (Some (Zarith_shim.z_opp b)) (Some
+                   (Zarith_shim.z_sub b Zarith_shim.z_one))
+            else let b = Zarith_shim.z_shiftl Zarith_shim.z_one size in
+                 iv_inject_range sc (Some Zarith_shim.z_zero) (Some
+                   (Zarith_shim.z_sub b Zarith_shim.z_one))
+
+(** val iv_all_values : Zarith_shim.z -> Zarith_shim.z -> ival -> bool **)
+
+let iv_all_values sc size v =
+  if (||) (Zarith_shim.z_ltb size Zarith_shim.z_zero)
+       (Zarith_shim.z_ltb (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))) size)
+  then false
+  else if Zarith_shim.z_eqb size Zarith_shim.z_zero
+       then (&&) (negb (iv_is_bottom v)) (iv_is_int v)
+       else (match v with
+             | ISet s ->
+               (&&)
+                 (Zarith_shim.z_leb
+                   (Zarith_shim.z_shiftl Zarith_shim.z_one size)
+                   ((let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+                     (length s)))
+                 (iv_eqb (iv_cast_int_to_int sc size false (ISet s))
+                   (iv_create_all_values sc false size))
+             | ITop t ->
+               (&&) (Zarith_shim.z_eqb t.modu Zarith_shim.z_one)
+                 (match t.min with
+                  | Some mn ->
+                    (match t.max with
+                     | Some mx ->
+                       Zarith_shim.z_leb
+                         (Zarith_shim.z_shiftl Zarith_shim.z_one size)
+                         (Zarith_shim.z_add (Zarith_shim.z_sub mx mn)
+                           Zarith_shim.z_one)
+                     | None -> true)
+                  | None -> true)
+             | _ -> false)
+
+(** val widest_gap_aux :
+    Zarith_shim.z -> Zarith_shim.z -> int_set ->
+    (Zarith_shim.z * Zarith_shim.z) option -> (Zarith_shim.z * Zarith_shim.z)
+    option **)
+
+let rec widest_gap_aux cur hi s best =
+  let pick = fun a b acc ->
+    if Zarith_shim.z_leb a b
+    then (match acc with
+          | Some p ->
+            let (ba, bb) = p in
+            if Zarith_shim.z_ltb (Zarith_shim.z_sub bb ba)
+                 (Zarith_shim.z_sub b a)
+            then Some (a, b)
+            else acc
+          | None -> Some (a, b))
+    else acc
+  in
+  (match s with
+   | [] -> pick cur hi best
+   | x :: xs ->
+     if Zarith_shim.z_ltb x cur
+     then widest_gap_aux cur hi xs best
+     else if Zarith_shim.z_ltb hi x
+          then pick cur hi best
+          else widest_gap_aux (Zarith_shim.z_add x Zarith_shim.z_one) hi xs
+                 (pick cur (Zarith_shim.z_sub x Zarith_shim.z_one) best))
+
+(** val iv_complement_under :
+    Zarith_shim.z -> Zarith_shim.z -> bool -> ival -> ival **)
+
+let iv_complement_under sc size signed v =
+  if (||) (Zarith_shim.z_ltb size Zarith_shim.z_one)
+       (Zarith_shim.z_ltb (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))) size)
+  then iv_bottom
+  else let b =
+         Zarith_shim.z_shiftl Zarith_shim.z_one
+           (if signed then Zarith_shim.z_sub size Zarith_shim.z_one else size)
+       in
+       let lo = if signed then Zarith_shim.z_opp b else Zarith_shim.z_zero in
+       let hi = Zarith_shim.z_sub b Zarith_shim.z_one in
+       (match v with
+        | ISet s ->
+          (match widest_gap_aux lo hi s None with
+           | Some p -> let (a, c) = p in iv_inject_range sc (Some a) (Some c)
+           | None -> iv_bottom)
+        | ITop t -> iv_of_itv_or_bottom sc (complement_under lo hi t)
+        | _ -> iv_bottom)
+
+(** val iv_add_int_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_add_int_v2 sc v1 v2 =
+  match v1 with
+  | ISet s ->
+    (match s with
+     | [] -> iv_bottom
+     | x :: l ->
+       (match l with
+        | [] ->
+          (match v2 with
+           | ISet s2 ->
+             (match s2 with
+              | [] -> iv_bottom
+              | _ :: _ ->
+                is_promote_or_set sc (is_map2 Zarith_shim.z_add s s2))
+           | ITop t -> iv_add_singleton sc x (ITop t)
+           | _ -> iv_top)
+        | _ :: _ ->
+          (match v2 with
+           | ISet s2 ->
+             (match s2 with
+              | [] -> iv_bottom
+              | _ :: _ ->
+                is_promote_or_set sc (is_map2 Zarith_shim.z_add s s2))
+           | ITop t -> iv_of_itv sc (add (is_to_itv s) t)
+           | _ -> iv_top)))
+  | ITop t1 ->
+    (match v2 with
+     | ISet s ->
+       (match s with
+        | [] -> iv_bottom
+        | x :: l ->
+          (match l with
+           | [] -> iv_add_singleton sc x (ITop t1)
+           | _ :: _ -> iv_of_itv sc (add t1 (is_to_itv s))))
+     | ITop t2 -> iv_of_itv sc (add t1 t2)
+     | _ -> iv_top)
+  | _ ->
+    (match v2 with
+     | ISet s -> (match s with
+                  | [] -> iv_bottom
+                  | _ :: _ -> iv_top)
+     | _ -> iv_top)
+
+(** val iv_sub_int_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_sub_int_v2 sc v1 v2 =
+  iv_add_int_v2 sc v1 (iv_neg sc v2)
+
+(** val iv_mul_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_mul_v2 sc v1 v2 =
+  match v1 with
+  | ISet s ->
+    (match s with
+     | [] -> iv_bottom
+     | x :: l ->
+       (match l with
+        | [] ->
+          (match v2 with
+           | ISet s2 ->
+             (match s2 with
+              | [] -> iv_bottom
+              | _ :: _ ->
+                is_promote_or_set sc (is_map2 Zarith_shim.z_mul s s2))
+           | ITop t -> iv_scale sc x (ITop t)
+           | _ -> iv_top)
+        | _ :: _ ->
+          (match v2 with
+           | ISet s2 ->
+             (match s2 with
+              | [] -> iv_bottom
+              | _ :: _ ->
+                is_promote_or_set sc (is_map2 Zarith_shim.z_mul s s2))
+           | ITop t -> iv_of_itv sc (mul (is_to_itv s) t)
+           | _ -> iv_top)))
+  | ITop t1 ->
+    (match v2 with
+     | ISet s ->
+       (match s with
+        | [] -> iv_bottom
+        | x :: l ->
+          (match l with
+           | [] -> iv_scale sc x (ITop t1)
+           | _ :: _ -> iv_of_itv sc (mul t1 (is_to_itv s))))
+     | ITop t2 -> iv_of_itv sc (mul t1 t2)
+     | _ -> iv_top)
+  | _ ->
+    (match v2 with
+     | ISet s -> (match s with
+                  | [] -> iv_bottom
+                  | _ :: _ -> iv_top)
+     | _ -> iv_top)
+
+(** val fold_join_z :
+    Zarith_shim.z -> (Zarith_shim.z -> ival) -> Zarith_shim.z list -> ival ->
+    ival **)
+
+let rec fold_join_z sc f l acc =
+  match l with
+  | [] -> acc
+  | y :: ys -> fold_join_z sc f ys (iv_join_int_v2 sc acc (f y))
+
+(** val iv_div_generic_v2 : Zarith_shim.z -> bool -> ival -> ival -> ival **)
+
+let iv_div_generic_v2 sc pos v1 v2 =
+  match v1 with
+  | ISet s ->
+    (match s with
+     | [] -> iv_bottom
+     | _ :: _ ->
+       (match v2 with
+        | ISet s2 ->
+          (match s2 with
+           | [] -> iv_bottom
+           | _ :: _ ->
+             fold_join_z sc (fun d -> iv_scale_div sc pos d v1) s2 iv_bottom)
+        | ITop t2 ->
+          (match iv_to_itv_opt v1 with
+           | Some t1 ->
+             let op = if pos then ediv else div in
+             iv_of_itv_or_bottom sc (op t1 t2)
+           | None -> iv_bottom)
+        | _ -> iv_top))
+  | ITop _ ->
+    (match v2 with
+     | ISet s2 ->
+       (match s2 with
+        | [] -> iv_bottom
+        | _ :: _ ->
+          fold_join_z sc (fun d -> iv_scale_div sc pos d v1) s2 iv_bottom)
+     | ITop t2 ->
+       (match iv_to_itv_opt v1 with
+        | Some t1 ->
+          let op = if pos then ediv else div in
+          iv_of_itv_or_bottom sc (op t1 t2)
+        | None -> iv_bottom)
+     | _ -> iv_top)
+  | _ ->
+    (match v2 with
+     | ISet s2 -> (match s2 with
+                   | [] -> iv_bottom
+                   | _ :: _ -> iv_top)
+     | _ -> iv_top)
+
+(** val iv_div_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_div_v2 sc v1 v2 =
+  iv_div_generic_v2 sc false v1 v2
+
+(** val iv_ediv_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_ediv_v2 sc v1 v2 =
+  iv_div_generic_v2 sc true v1 v2
+
+(** val iv_c_rem_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_c_rem_v2 sc v1 v2 =
+  match v1 with
+  | ISet s1 ->
+    (match s1 with
+     | [] -> iv_bottom
+     | _ :: _ ->
+       (match v2 with
+        | ISet s2 ->
+          (match s2 with
+           | [] -> iv_bottom
+           | _ :: _ ->
+             let s2_nz =
+               is_filter (fun d ->
+                 negb (Zarith_shim.z_eqb d Zarith_shim.z_zero)) s2
+             in
+             is_promote_or_set sc (is_map2 Zarith_shim.z_rem s1 s2_nz))
+        | ITop t2 ->
+          (match iv_to_itv_opt v1 with
+           | Some t1 -> iv_of_itv_or_bottom sc (c_rem t1 t2)
+           | None -> iv_bottom)
+        | _ -> iv_top))
+  | ITop _ ->
+    (match v2 with
+     | ISet s2 ->
+       (match s2 with
+        | [] -> iv_bottom
+        | _ :: _ ->
+          fold_join_z sc (fun d -> iv_scale_rem sc false d v1) s2 iv_bottom)
+     | ITop t2 ->
+       (match iv_to_itv_opt v1 with
+        | Some t1 -> iv_of_itv_or_bottom sc (c_rem t1 t2)
+        | None -> iv_bottom)
+     | _ -> iv_top)
+  | _ ->
+    (match v2 with
+     | ISet s -> (match s with
+                  | [] -> iv_bottom
+                  | _ :: _ -> iv_top)
+     | _ -> iv_top)
+
+(** val iv_positive_integers : ival **)
+
+let iv_positive_integers =
+  ITop (inject_range (Some Zarith_shim.z_zero) None)
+
+(** val iv_negative_integers : ival **)
+
+let iv_negative_integers =
+  ITop (inject_range None (Some Zarith_shim.z_zero))
+
+(** val shift_overflow_fallback : ival -> ival **)
+
+let shift_overflow_fallback v =
+  if iv_is_included v iv_positive_integers
+  then iv_positive_integers
+  else if iv_is_included v iv_negative_integers
+       then iv_negative_integers
+       else iv_top
+
+(** val iv_shift_aux_v2 : Zarith_shim.z -> bool -> ival -> ival -> ival **)
+
+let iv_shift_aux_v2 sc is_right v1 v2 =
+  match v1 with
+  | ISet s ->
+    (match s with
+     | [] -> iv_bottom
+     | _ :: _ ->
+       (match v2 with
+        | ISet s0 ->
+          (match s0 with
+           | [] -> iv_bottom
+           | _ :: _ ->
+             let y_nonneg = iv_narrow sc iv_positive_integers v2 in
+             (match y_nonneg with
+              | ISet sy ->
+                (match sy with
+                 | [] -> iv_bottom
+                 | _ :: _ ->
+                   if existsb (fun n0 ->
+                        Zarith_shim.z_ltb (Zarith_shim.z_2p (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p
+                          Zarith_shim.z_one)))))))))))) n0)
+                        sy
+                   then shift_overflow_fallback v1
+                   else let step = fun n0 ->
+                          let p = Zarith_shim.z_shiftl Zarith_shim.z_one n0 in
+                          if is_right
+                          then iv_scale_div sc true p v1
+                          else iv_scale sc p v1
+                        in
+                        fold_join_z sc step sy iv_bottom)
+              | ITop ty ->
+                let ok_bound = fun o ->
+                  match o with
+                  | Some n0 ->
+                    (&&) (Zarith_shim.z_leb Zarith_shim.z_zero n0)
+                      (Zarith_shim.z_leb n0 (Zarith_shim.z_2p
+                        (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                        (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                        (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                        (Zarith_shim.z_2p (Zarith_shim.z_2p
+                        Zarith_shim.z_one)))))))))))))
+                  | None -> true
+                in
+                if (&&) (ok_bound ty.min) (ok_bound ty.max)
+                then let pmn =
+                       option_map (fun n0 ->
+                         Zarith_shim.z_shiftl Zarith_shim.z_one n0) ty.min
+                     in
+                     let pmx =
+                       option_map (fun n0 ->
+                         Zarith_shim.z_shiftl Zarith_shim.z_one n0) ty.max
+                     in
+                     let modu0 =
+                       match pmn with
+                       | Some m -> m
+                       | None -> Zarith_shim.z_one
+                     in
+                     let factor =
+                       iv_inject_interval sc pmn pmx Zarith_shim.z_zero modu0
+                     in
+                     if is_right
+                     then iv_ediv_v2 sc v1 factor
+                     else iv_mul_v2 sc v1 factor
+                else shift_overflow_fallback v1
+              | _ -> iv_top))
+        | ITop _ ->
+          let y_nonneg = iv_narrow sc iv_positive_integers v2 in
+          (match y_nonneg with
+           | ISet sy ->
+             (match sy with
+              | [] -> iv_bottom
+              | _ :: _ ->
+                if existsb (fun n0 ->
+                     Zarith_shim.z_ltb (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))) n0)
+                     sy
+                then shift_overflow_fallback v1
+                else let step = fun n0 ->
+                       let p = Zarith_shim.z_shiftl Zarith_shim.z_one n0 in
+                       if is_right
+                       then iv_scale_div sc true p v1
+                       else iv_scale sc p v1
+                     in
+                     fold_join_z sc step sy iv_bottom)
+           | ITop ty ->
+             let ok_bound = fun o ->
+               match o with
+               | Some n0 ->
+                 (&&) (Zarith_shim.z_leb Zarith_shim.z_zero n0)
+                   (Zarith_shim.z_leb n0 (Zarith_shim.z_2p (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))))
+               | None -> true
+             in
+             if (&&) (ok_bound ty.min) (ok_bound ty.max)
+             then let pmn =
+                    option_map (fun n0 ->
+                      Zarith_shim.z_shiftl Zarith_shim.z_one n0) ty.min
+                  in
+                  let pmx =
+                    option_map (fun n0 ->
+                      Zarith_shim.z_shiftl Zarith_shim.z_one n0) ty.max
+                  in
+                  let modu0 =
+                    match pmn with
+                    | Some m -> m
+                    | None -> Zarith_shim.z_one
+                  in
+                  let factor =
+                    iv_inject_interval sc pmn pmx Zarith_shim.z_zero modu0
+                  in
+                  if is_right
+                  then iv_ediv_v2 sc v1 factor
+                  else iv_mul_v2 sc v1 factor
+             else shift_overflow_fallback v1
+           | _ -> iv_top)
+        | _ -> iv_top))
+  | ITop _ ->
+    (match v2 with
+     | ISet s ->
+       (match s with
+        | [] -> iv_bottom
+        | _ :: _ ->
+          let y_nonneg = iv_narrow sc iv_positive_integers v2 in
+          (match y_nonneg with
+           | ISet sy ->
+             (match sy with
+              | [] -> iv_bottom
+              | _ :: _ ->
+                if existsb (fun n0 ->
+                     Zarith_shim.z_ltb (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))) n0)
+                     sy
+                then shift_overflow_fallback v1
+                else let step = fun n0 ->
+                       let p = Zarith_shim.z_shiftl Zarith_shim.z_one n0 in
+                       if is_right
+                       then iv_scale_div sc true p v1
+                       else iv_scale sc p v1
+                     in
+                     fold_join_z sc step sy iv_bottom)
+           | ITop ty ->
+             let ok_bound = fun o ->
+               match o with
+               | Some n0 ->
+                 (&&) (Zarith_shim.z_leb Zarith_shim.z_zero n0)
+                   (Zarith_shim.z_leb n0 (Zarith_shim.z_2p (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))))
+               | None -> true
+             in
+             if (&&) (ok_bound ty.min) (ok_bound ty.max)
+             then let pmn =
+                    option_map (fun n0 ->
+                      Zarith_shim.z_shiftl Zarith_shim.z_one n0) ty.min
+                  in
+                  let pmx =
+                    option_map (fun n0 ->
+                      Zarith_shim.z_shiftl Zarith_shim.z_one n0) ty.max
+                  in
+                  let modu0 =
+                    match pmn with
+                    | Some m -> m
+                    | None -> Zarith_shim.z_one
+                  in
+                  let factor =
+                    iv_inject_interval sc pmn pmx Zarith_shim.z_zero modu0
+                  in
+                  if is_right
+                  then iv_ediv_v2 sc v1 factor
+                  else iv_mul_v2 sc v1 factor
+             else shift_overflow_fallback v1
+           | _ -> iv_top))
+     | ITop _ ->
+       let y_nonneg = iv_narrow sc iv_positive_integers v2 in
+       (match y_nonneg with
+        | ISet sy ->
+          (match sy with
+           | [] -> iv_bottom
+           | _ :: _ ->
+             if existsb (fun n0 ->
+                  Zarith_shim.z_ltb (Zarith_shim.z_2p (Zarith_shim.z_2p
+                    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                    (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))) n0)
+                  sy
+             then shift_overflow_fallback v1
+             else let step = fun n0 ->
+                    let p = Zarith_shim.z_shiftl Zarith_shim.z_one n0 in
+                    if is_right
+                    then iv_scale_div sc true p v1
+                    else iv_scale sc p v1
+                  in
+                  fold_join_z sc step sy iv_bottom)
+        | ITop ty ->
+          let ok_bound = fun o ->
+            match o with
+            | Some n0 ->
+              (&&) (Zarith_shim.z_leb Zarith_shim.z_zero n0)
+                (Zarith_shim.z_leb n0 (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))))
+            | None -> true
+          in
+          if (&&) (ok_bound ty.min) (ok_bound ty.max)
+          then let pmn =
+                 option_map (fun n0 ->
+                   Zarith_shim.z_shiftl Zarith_shim.z_one n0) ty.min
+               in
+               let pmx =
+                 option_map (fun n0 ->
+                   Zarith_shim.z_shiftl Zarith_shim.z_one n0) ty.max
+               in
+               let modu0 =
+                 match pmn with
+                 | Some m -> m
+                 | None -> Zarith_shim.z_one
+               in
+               let factor =
+                 iv_inject_interval sc pmn pmx Zarith_shim.z_zero modu0
+               in
+               if is_right
+               then iv_ediv_v2 sc v1 factor
+               else iv_mul_v2 sc v1 factor
+          else shift_overflow_fallback v1
+        | _ -> iv_top)
+     | _ -> iv_top)
+  | _ ->
+    (match v2 with
+     | ISet s -> (match s with
+                  | [] -> iv_bottom
+                  | _ :: _ -> iv_top)
+     | _ -> iv_top)
+
+(** val iv_shift_left_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_shift_left_v2 sc v1 v2 =
+  iv_shift_aux_v2 sc false v1 v2
+
+(** val iv_shift_right_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_shift_right_v2 sc v1 v2 =
+  iv_shift_aux_v2 sc true v1 v2
+
+type bit_value =
+| BOff
+| BOn
+| BBoth
+
+(** val bit_eqb : bit_value -> bit_value -> bool **)
+
+let bit_eqb b1 b2 =
+  match b1 with
+  | BOff -> (match b2 with
+             | BOff -> true
+             | _ -> false)
+  | BOn -> (match b2 with
+            | BOn -> true
+            | _ -> false)
+  | BBoth -> (match b2 with
+              | BBoth -> true
+              | _ -> false)
+
+(** val bit_union : bit_value -> bit_value -> bit_value **)
+
+let bit_union b1 b2 =
+  if bit_eqb b1 b2 then b1 else BBoth
+
+(** val bit_not : bit_value -> bit_value **)
+
+let bit_not = function
+| BOff -> BOn
+| BOn -> BOff
+| BBoth -> BBoth
+
+type bw_op =
+| BWAnd
+| BWOr
+| BWXor
+
+(** val bw_concrete :
+    bw_op -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let bw_concrete op x y =
+  match op with
+  | BWAnd -> Zarith_shim.z_land x y
+  | BWOr -> Zarith_shim.z_lor x y
+  | BWXor -> Zarith_shim.z_lxor x y
+
+(** val bw_forward : bw_op -> bit_value -> bit_value -> bit_value **)
+
+let bw_forward op v1 v2 =
+  match op with
+  | BWAnd ->
+    (match v1 with
+     | BOff -> BOff
+     | BOn -> (match v2 with
+               | BOff -> BOff
+               | _ -> v2)
+     | BBoth -> (match v2 with
+                 | BOff -> BOff
+                 | _ -> BBoth))
+  | BWOr ->
+    (match v1 with
+     | BOff -> (match v2 with
+                | BOn -> BOn
+                | _ -> v2)
+     | BOn -> BOn
+     | BBoth -> (match v2 with
+                 | BOff -> BBoth
+                 | x -> x))
+  | BWXor -> (match v1 with
+              | BOff -> v2
+              | BOn -> bit_not v2
+              | BBoth -> BBoth)
+
+(** val bw_backward : bw_op -> bit_value -> bool -> bit_value **)
+
+let bw_backward op other target =
+  match op with
+  | BWAnd ->
+    if target then BOn else (match other with
+                             | BOn -> BOff
+                             | _ -> BBoth)
+  | BWOr ->
+    if target then (match other with
+                    | BOff -> BOn
+                    | _ -> BBoth) else BOff
+  | BWXor -> if target then bit_not other else other
+
+(** val z_sign_bits : Zarith_shim.z -> Zarith_shim.z **)
+
+let z_sign_bits x =
+  if Zarith_shim.z_eqb x Zarith_shim.z_zero
+  then Zarith_shim.z_zero
+  else if Zarith_shim.z_ltb Zarith_shim.z_zero x
+       then Zarith_shim.z_add (Zarith_shim.z_log2 x) Zarith_shim.z_one
+       else if Zarith_shim.z_eqb x (Zarith_shim.z_opp Zarith_shim.z_one)
+            then Zarith_shim.z_zero
+            else Zarith_shim.z_add
+                   (Zarith_shim.z_log2
+                     (Zarith_shim.z_sub (Zarith_shim.z_opp x)
+                       Zarith_shim.z_one))
+                   Zarith_shim.z_one
+
+(** val iv_min_max : ival -> Zarith_shim.z option * Zarith_shim.z option **)
+
+let iv_min_max = function
+| ISet s -> ((is_min s), (is_max s))
+| ITop t -> (t.min, t.max)
+| _ -> (None, None)
+
+(** val iv_extract_sign : ival -> bit_value **)
+
+let iv_extract_sign v =
+  let (o, o0) = iv_min_max v in
+  (match o with
+   | Some l ->
+     (match o0 with
+      | Some u ->
+        if Zarith_shim.z_ltb u Zarith_shim.z_zero
+        then BOn
+        else (match fst (iv_min_max v) with
+              | Some l0 ->
+                if Zarith_shim.z_leb Zarith_shim.z_zero l0
+                then BOff
+                else BBoth
+              | None -> BBoth)
+      | None -> if Zarith_shim.z_leb Zarith_shim.z_zero l then BOff else BBoth)
+   | None ->
+     (match o0 with
+      | Some u ->
+        if Zarith_shim.z_ltb u Zarith_shim.z_zero
+        then BOn
+        else (match fst (iv_min_max v) with
+              | Some l ->
+                if Zarith_shim.z_leb Zarith_shim.z_zero l then BOff else BBoth
+              | None -> BBoth)
+      | None -> BBoth))
+
+(** val is_extract_bit_aux :
+    Zarith_shim.z -> int_set -> bit_value -> bit_value **)
+
+let rec is_extract_bit_aux i s acc =
+  match s with
+  | [] -> acc
+  | x :: xs ->
+    let b = if z_testbit x i then BOn else BOff in
+    is_extract_bit_aux i xs (bit_union acc b)
+
+(** val iv_extract_bit : Zarith_shim.z -> ival -> bit_value **)
+
+let iv_extract_bit i v =
+  if Zarith_shim.z_ltb i Zarith_shim.z_zero
+  then BOff
+  else (match v with
+        | ISet s ->
+          (match s with
+           | [] -> BBoth
+           | x :: xs ->
+             is_extract_bit_aux i xs (if z_testbit x i then BOn else BOff))
+        | ITop t ->
+          (match t.min with
+           | Some l ->
+             (match t.max with
+              | Some u ->
+                if Zarith_shim.z_ltb (Zarith_shim.z_sub u l)
+                     (Zarith_shim.z_shiftl Zarith_shim.z_one i)
+                then bit_union (if z_testbit l i then BOn else BOff)
+                       (if z_testbit u i then BOn else BOff)
+                else BBoth
+              | None -> BBoth)
+           | None -> BBoth)
+        | _ -> BBoth)
+
+(** val iv_reduce_sign : Zarith_shim.z -> ival -> bit_value -> ival **)
+
+let iv_reduce_sign sc v = function
+| BOff ->
+  (match v with
+   | ISet s ->
+     ISet (is_filter (fun x -> Zarith_shim.z_leb Zarith_shim.z_zero x) s)
+   | ITop t -> iv_of_itv_or_bottom sc (reduce_sign t false)
+   | _ -> v)
+| BOn ->
+  (match v with
+   | ISet s ->
+     ISet (is_filter (fun x -> Zarith_shim.z_ltb x Zarith_shim.z_zero) s)
+   | ITop t -> iv_of_itv_or_bottom sc (reduce_sign t true)
+   | _ -> v)
+| BBoth -> v
+
+(** val iv_reduce_bit :
+    Zarith_shim.z -> Zarith_shim.z -> ival -> bit_value -> ival **)
+
+let iv_reduce_bit sc i v = function
+| BOff ->
+  (match v with
+   | ISet s -> ISet (is_filter (fun x -> negb (z_testbit x i)) s)
+   | ITop t -> iv_of_itv_or_bottom sc (reduce_bit i t false)
+   | _ -> v)
+| BOn ->
+  (match v with
+   | ISet s -> ISet (is_filter (fun x -> z_testbit x i) s)
+   | ITop t -> iv_of_itv_or_bottom sc (reduce_bit i t true)
+   | _ -> v)
+| BBoth -> v
+
+(** val trailing_zeros_fuel : int -> Zarith_shim.z -> int **)
+
+let rec trailing_zeros_fuel fuel m =
+  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+    (fun _ -> 0)
+    (fun k ->
+    if Zarith_shim.z_eqb (Zarith_shim.z_land m Zarith_shim.z_one)
+         Zarith_shim.z_zero
+    then Stdlib.succ
+           (trailing_zeros_fuel k (Zarith_shim.z_shiftr m Zarith_shim.z_one))
+    else 0)
+    fuel
+
+(** val z_trailing_zeros : Zarith_shim.z -> int **)
+
+let z_trailing_zeros m =
+  if Zarith_shim.z_leb m Zarith_shim.z_zero
+  then 0
+  else trailing_zeros_fuel
+         ((fun z -> if Zarith_shim.z_leb z Zarith_shim.z_zero then 0 else let rec to_int p = Zarith_shim.z_pos_case (fun q -> (to_int q lsl 1) lor 1) (fun q -> to_int q lsl 1) (fun () -> 1) p in to_int z)
+           (Zarith_shim.z_add (Zarith_shim.z_log2 m) Zarith_shim.z_one))
+         m
+
+type low_bit_mask = { lbm_len : int; lbm_bits : Zarith_shim.z;
+                      lbm_lead : bit_value }
+
+(** val lbm_bit : low_bit_mask -> Zarith_shim.z -> bit_value **)
+
+let lbm_bit lm i =
+  if Zarith_shim.z_ltb i
+       ((let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+         lm.lbm_len)
+  then if z_testbit lm.lbm_bits i then BOn else BOff
+  else lm.lbm_lead
+
+(** val iv_low_bit_mask : ival -> low_bit_mask **)
+
+let iv_low_bit_mask v =
+  match iv_project_singleton_int v with
+  | Some x ->
+    { lbm_len =
+      ((fun z -> if Zarith_shim.z_leb z Zarith_shim.z_zero then 0 else let rec to_int p = Zarith_shim.z_pos_case (fun q -> (to_int q lsl 1) lor 1) (fun q -> to_int q lsl 1) (fun () -> 1) p in to_int z)
+        (z_sign_bits x));
+      lbm_bits = x; lbm_lead =
+      (if Zarith_shim.z_ltb x Zarith_shim.z_zero then BOn else BOff) }
+  | None ->
+    (match iv_to_itv_opt v with
+     | Some t ->
+       { lbm_len = (z_trailing_zeros t.modu); lbm_bits = t.rem; lbm_lead =
+         BBoth }
+     | None ->
+       { lbm_len = 0; lbm_bits = Zarith_shim.z_zero; lbm_lead = BBoth })
+
+(** val compute_modulo_aux :
+    bw_op -> low_bit_mask -> low_bit_mask -> Zarith_shim.z -> Zarith_shim.z ->
+    int -> Zarith_shim.z * int **)
+
+let rec compute_modulo_aux op lm1 lm2 rem0 i fuel =
+  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+    (fun _ -> (rem0,
+    ((fun z -> if Zarith_shim.z_leb z Zarith_shim.z_zero then 0 else let rec to_int p = Zarith_shim.z_pos_case (fun q -> (to_int q lsl 1) lor 1) (fun q -> to_int q lsl 1) (fun () -> 1) p in to_int z)
+      i)))
+    (fun k ->
+    match bw_forward op (lbm_bit lm1 i) (lbm_bit lm2 i) with
+    | BOff ->
+      compute_modulo_aux op lm1 lm2 rem0
+        (Zarith_shim.z_add i Zarith_shim.z_one) k
+    | BOn ->
+      compute_modulo_aux op lm1 lm2
+        (Zarith_shim.z_lor rem0 (Zarith_shim.z_shiftl Zarith_shim.z_one i))
+        (Zarith_shim.z_add i Zarith_shim.z_one) k
+    | BBoth ->
+      (rem0,
+        ((fun z -> if Zarith_shim.z_leb z Zarith_shim.z_zero then 0 else let rec to_int p = Zarith_shim.z_pos_case (fun q -> (to_int q lsl 1) lor 1) (fun q -> to_int q lsl 1) (fun () -> 1) p in to_int z)
+          i)))
+    fuel
+
+(** val compute_modulo : bw_op -> ival -> ival -> Zarith_shim.z * int **)
+
+let compute_modulo op v1 v2 =
+  let lm1 = iv_low_bit_mask v1 in
+  let lm2 = iv_low_bit_mask v2 in
+  let sz = Stdlib.max lm1.lbm_len lm2.lbm_len in
+  compute_modulo_aux op lm1 lm2 Zarith_shim.z_zero Zarith_shim.z_zero sz
+
+(** val iv_significant_bits : ival -> Zarith_shim.z option **)
+
+let iv_significant_bits v =
+  let (o, o0) = iv_min_max v in
+  (match o with
+   | Some l ->
+     (match o0 with
+      | Some u -> Some (Zarith_shim.z_max (z_sign_bits l) (z_sign_bits u))
+      | None -> None)
+   | None -> None)
+
+(** val bw_result_size : bw_op -> ival -> ival -> Zarith_shim.z option **)
+
+let bw_result_size op v1 v2 =
+  let n1 = iv_significant_bits v1 in
+  let n2 = iv_significant_bits v2 in
+  let n1_ge =
+    match n1 with
+    | Some a ->
+      (match n2 with
+       | Some b -> Zarith_shim.z_leb b a
+       | None -> false)
+    | None -> true
+  in
+  if n1_ge
+  then if bit_eqb (bw_forward op BBoth (iv_extract_sign v2)) BBoth
+       then n1
+       else n2
+  else if bit_eqb (bw_forward op (iv_extract_sign v1) BBoth) BBoth
+       then n2
+       else n1
+
+(** val compute_bound_loop :
+    Zarith_shim.z -> bw_op -> bool -> int -> Zarith_shim.z -> ival -> ival ->
+    Zarith_shim.z **)
+
+let rec compute_bound_loop sc op lower k acc v1 v2 =
+  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+    (fun _ -> acc)
+    (fun k' ->
+    let i =
+      (let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+        k'
+    in
+    let b1 = iv_extract_bit i v1 in
+    let b2 = iv_extract_bit i v2 in
+    (match bw_forward op b1 b2 with
+     | BOff -> compute_bound_loop sc op lower k' acc v1 v2
+     | BOn ->
+       compute_bound_loop sc op lower k'
+         (Zarith_shim.z_lor acc (Zarith_shim.z_shiftl Zarith_shim.z_one i)) v1
+         v2
+     | BBoth ->
+       let pref = negb lower in
+       let v1' = iv_reduce_bit sc i v1 (bw_backward op b2 pref) in
+       let v2' = iv_reduce_bit sc i v2 (bw_backward op b1 pref) in
+       if (||) (iv_is_bottom v1') (iv_is_bottom v2')
+       then let v1a = iv_reduce_bit sc i v1 (bw_backward op b2 lower) in
+            let v2a = iv_reduce_bit sc i v2 (bw_backward op b1 lower) in
+            let acc' =
+              if lower
+              then Zarith_shim.z_lor acc
+                     (Zarith_shim.z_shiftl Zarith_shim.z_one i)
+              else acc
+            in
+            if (||) (iv_is_bottom v1a) (iv_is_bottom v2a)
+            then compute_bound_loop sc op lower k' acc' v1 v2
+            else compute_bound_loop sc op lower k' acc' v1a v2a
+       else let acc' =
+              if pref
+              then Zarith_shim.z_lor acc
+                     (Zarith_shim.z_shiftl Zarith_shim.z_one i)
+              else acc
+            in
+            compute_bound_loop sc op lower k' acc' v1' v2'))
+    k
+
+(** val compute_bound :
+    Zarith_shim.z -> bw_op -> int -> ival -> ival -> bool -> Zarith_shim.z **)
+
+let compute_bound sc op sz v1 v2 lower =
+  let s1 = iv_extract_sign v1 in
+  let s2 = iv_extract_sign v2 in
+  let (p, v2_0) =
+    match bw_forward op s1 s2 with
+    | BOff -> ((false, v1), v2)
+    | BOn -> ((true, v1), v2)
+    | BBoth ->
+      let v1' = iv_reduce_sign sc v1 (bw_backward op s2 lower) in
+      let v2' = iv_reduce_sign sc v2 (bw_backward op s1 lower) in
+      if (||) (iv_is_bottom v1') (iv_is_bottom v2')
+      then let alt = negb lower in
+           let v1a = iv_reduce_sign sc v1 (bw_backward op s2 alt) in
+           let v2a = iv_reduce_sign sc v2 (bw_backward op s1 alt) in
+           if (||) (iv_is_bottom v1a) (iv_is_bottom v2a)
+           then ((alt, v1), v2)
+           else ((alt, v1a), v2a)
+      else ((lower, v1'), v2')
+  in
+  let (sb, v1_0) = p in
+  let acc0 =
+    if sb
+    then Zarith_shim.z_opp
+           (Zarith_shim.z_shiftl Zarith_shim.z_one
+             ((let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+               sz))
+    else Zarith_shim.z_zero
+  in
+  compute_bound_loop sc op lower sz acc0 v1_0 v2_0
+
+type bw_state = (Zarith_shim.z * ival) * ival
+
+(** val set_bit_state :
+    Zarith_shim.z -> bw_op -> Zarith_shim.z -> bw_state list -> bw_state ->
+    bw_state list **)
+
+let set_bit_state sc op i acc = function
+| (p, v2) ->
+  let (r, v1) = p in
+  let b1 = iv_extract_bit i v1 in
+  let b2 = iv_extract_bit i v2 in
+  (match bw_forward op b1 b2 with
+   | BOff -> ((r, v1), v2) :: acc
+   | BOn ->
+     (((Zarith_shim.z_lor r (Zarith_shim.z_shiftl Zarith_shim.z_one i)), v1),
+       v2) :: acc
+   | BBoth ->
+     let v1_off = iv_reduce_bit sc i v1 (bw_backward op b2 false) in
+     let v2_off = iv_reduce_bit sc i v2 (bw_backward op b1 false) in
+     let v1_on = iv_reduce_bit sc i v1 (bw_backward op b2 true) in
+     let v2_on = iv_reduce_bit sc i v2 (bw_backward op b1 true) in
+     let acc1 =
+       if (||) (iv_is_bottom v1_off) (iv_is_bottom v2_off)
+       then acc
+       else ((r, v1_off), v2_off) :: acc
+     in
+     if (||) (iv_is_bottom v1_on) (iv_is_bottom v2_on)
+     then acc1
+     else (((Zarith_shim.z_lor r (Zarith_shim.z_shiftl Zarith_shim.z_one i)),
+            v1_on), v2_on) :: acc1)
+
+(** val set_sign_state :
+    Zarith_shim.z -> bw_op -> int -> Zarith_shim.z -> ival -> ival -> bw_state
+    list **)
+
+let set_sign_state sc op sz r0 v1 v2 =
+  let s1 = iv_extract_sign v1 in
+  let s2 = iv_extract_sign v2 in
+  let neg_mask =
+    Zarith_shim.z_opp
+      (Zarith_shim.z_shiftl Zarith_shim.z_one
+        ((let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+          sz))
+  in
+  (match bw_forward op s1 s2 with
+   | BOff -> ((r0, v1), v2) :: []
+   | BOn -> (((Zarith_shim.z_lor neg_mask r0), v1), v2) :: []
+   | BBoth ->
+     let v1_off = iv_reduce_sign sc v1 (bw_backward op s2 false) in
+     let v2_off = iv_reduce_sign sc v2 (bw_backward op s1 false) in
+     let v1_on = iv_reduce_sign sc v1 (bw_backward op s2 true) in
+     let v2_on = iv_reduce_sign sc v2 (bw_backward op s1 true) in
+     let acc1 =
+       if (||) (iv_is_bottom v1_off) (iv_is_bottom v2_off)
+       then []
+       else ((r0, v1_off), v2_off) :: []
+     in
+     if (||) (iv_is_bottom v1_on) (iv_is_bottom v2_on)
+     then acc1
+     else (((Zarith_shim.z_lor neg_mask r0), v1_on), v2_on) :: acc1)
+
+(** val compute_small_set_loop :
+    Zarith_shim.z -> bw_op -> int -> int -> bw_state list -> bw_state list
+    option **)
+
+let rec compute_small_set_loop sc op low_k steps states =
+  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+    (fun _ -> Some states)
+    (fun steps' ->
+    let i =
+      (let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+        ((+) low_k steps')
+    in
+    let states' = fold_left (set_bit_state sc op i) states [] in
+    if Zarith_shim.z_ltb sc
+         ((let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+           (length states'))
+    then None
+    else compute_small_set_loop sc op low_k steps' states')
+    steps
+
+(** val bw_state_admissible : bw_op -> bw_state -> bool **)
+
+let bw_state_admissible op = function
+| (p, v2) ->
+  let (r, v1) = p in
+  (match v1 with
+   | ISet s1 ->
+     (match v2 with
+      | ISet s2 ->
+        existsb (fun x1 ->
+          existsb (fun x2 -> Zarith_shim.z_eqb (bw_concrete op x1 x2) r) s2)
+          s1
+      | _ -> true)
+   | _ -> true)
+
+(** val compute_small_set :
+    Zarith_shim.z -> bw_op -> int -> int -> Zarith_shim.z -> ival -> ival ->
+    ival option **)
+
+let compute_small_set sc op sz low_k r0 v1 v2 =
+  if Zarith_shim.z_ltb sc Zarith_shim.z_one
+  then None
+  else if (<) sz low_k
+       then None
+       else let init = set_sign_state sc op sz r0 v1 v2 in
+            if Zarith_shim.z_ltb sc
+                 ((let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+                   (length init))
+            then None
+            else (match compute_small_set_loop sc op low_k
+                          ((fun a b -> let d = a - b in if d < 0 then 0 else d)
+                            sz low_k)
+                          init with
+                  | Some final_states ->
+                    let kept = filter (bw_state_admissible op) final_states in
+                    let vals = is_of_list (map (fun st -> fst (fst st)) kept)
+                    in
+                    if Zarith_shim.z_leb
+                         ((let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+                           (length vals))
+                         sc
+                    then Some (ISet vals)
+                    else None
+                  | None -> None)
+
+(** val iv_bitwise_precise :
+    Zarith_shim.z -> bw_op -> ival -> ival -> ival **)
+
+let iv_bitwise_precise sc op v1 v2 =
+  match v1 with
+  | ISet s1 ->
+    (match s1 with
+     | [] -> iv_bottom
+     | _ :: _ ->
+       (match v2 with
+        | ISet s2 ->
+          (match s2 with
+           | [] -> iv_bottom
+           | _ :: _ -> is_promote_or_set sc (is_map2 (bw_concrete op) s1 s2))
+        | ITop _ ->
+          let (r, low_k) = compute_modulo op v1 v2 in
+          let modu0 =
+            Zarith_shim.z_shiftl Zarith_shim.z_one
+              ((let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+                low_k)
+          in
+          (match bw_result_size op v1 v2 with
+           | Some sz ->
+             if Zarith_shim.z_ltb (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))) sz
+             then iv_inject_interval sc None None r modu0
+             else let sz_n =
+                    (fun z -> if Zarith_shim.z_leb z Zarith_shim.z_zero then 0 else let rec to_int p = Zarith_shim.z_pos_case (fun q -> (to_int q lsl 1) lor 1) (fun q -> to_int q lsl 1) (fun () -> 1) p in to_int z)
+                      sz
+                  in
+                  (match compute_small_set sc op sz_n low_k r v1 v2 with
+                   | Some res -> res
+                   | None ->
+                     let mn = compute_bound sc op sz_n v1 v2 true in
+                     let mx = compute_bound sc op sz_n v1 v2 false in
+                     iv_inject_interval sc (Some mn) (Some mx) r modu0)
+           | None -> iv_inject_interval sc None None r modu0)
+        | _ -> iv_top))
+  | ITop _ ->
+    (match v2 with
+     | ISet s ->
+       (match s with
+        | [] -> iv_bottom
+        | _ :: _ ->
+          let (r, low_k) = compute_modulo op v1 v2 in
+          let modu0 =
+            Zarith_shim.z_shiftl Zarith_shim.z_one
+              ((let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+                low_k)
+          in
+          (match bw_result_size op v1 v2 with
+           | Some sz ->
+             if Zarith_shim.z_ltb (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))) sz
+             then iv_inject_interval sc None None r modu0
+             else let sz_n =
+                    (fun z -> if Zarith_shim.z_leb z Zarith_shim.z_zero then 0 else let rec to_int p = Zarith_shim.z_pos_case (fun q -> (to_int q lsl 1) lor 1) (fun q -> to_int q lsl 1) (fun () -> 1) p in to_int z)
+                      sz
+                  in
+                  (match compute_small_set sc op sz_n low_k r v1 v2 with
+                   | Some res -> res
+                   | None ->
+                     let mn = compute_bound sc op sz_n v1 v2 true in
+                     let mx = compute_bound sc op sz_n v1 v2 false in
+                     iv_inject_interval sc (Some mn) (Some mx) r modu0)
+           | None -> iv_inject_interval sc None None r modu0))
+     | ITop _ ->
+       let (r, low_k) = compute_modulo op v1 v2 in
+       let modu0 =
+         Zarith_shim.z_shiftl Zarith_shim.z_one
+           ((let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
+             low_k)
+       in
+       (match bw_result_size op v1 v2 with
+        | Some sz ->
+          if Zarith_shim.z_ltb (Zarith_shim.z_2p (Zarith_shim.z_2p
+               (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+               (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+               (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+               (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))) sz
+          then iv_inject_interval sc None None r modu0
+          else let sz_n =
+                 (fun z -> if Zarith_shim.z_leb z Zarith_shim.z_zero then 0 else let rec to_int p = Zarith_shim.z_pos_case (fun q -> (to_int q lsl 1) lor 1) (fun q -> to_int q lsl 1) (fun () -> 1) p in to_int z)
+                   sz
+               in
+               (match compute_small_set sc op sz_n low_k r v1 v2 with
+                | Some res -> res
+                | None ->
+                  let mn = compute_bound sc op sz_n v1 v2 true in
+                  let mx = compute_bound sc op sz_n v1 v2 false in
+                  iv_inject_interval sc (Some mn) (Some mx) r modu0)
+        | None -> iv_inject_interval sc None None r modu0)
+     | _ -> iv_top)
+  | _ ->
+    (match v2 with
+     | ISet s -> (match s with
+                  | [] -> iv_bottom
+                  | _ :: _ -> iv_top)
+     | _ -> iv_top)
+
+(** val iv_bitwise_and_precise : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_bitwise_and_precise sc v1 v2 =
+  iv_bitwise_precise sc BWAnd v1 v2
+
+(** val iv_bitwise_or_precise : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_bitwise_or_precise sc v1 v2 =
+  iv_bitwise_precise sc BWOr v1 v2
+
+(** val iv_bitwise_xor_precise : Zarith_shim.z -> ival -> ival -> ival **)
+
+let iv_bitwise_xor_precise sc v1 v2 =
+  iv_bitwise_precise sc BWXor v1 v2
+
+(** val iv_is_top : ival -> bool **)
+
+let iv_is_top = function
+| ITop t -> itv_eqb t top
+| _ -> false
+
+(** val ival_narrow_full : Zarith_shim.z -> ival -> ival -> ival **)
+
+let ival_narrow_full sc v1 v2 =
+  match v1 with
+  | ISet s ->
+    (match s with
+     | [] -> iv_bottom
+     | _ :: _ ->
+       (match v2 with
+        | ISet s0 ->
+          (match s0 with
+           | [] -> iv_bottom
+           | _ :: _ -> iv_narrow sc v1 v2)
+        | IFloat32 f ->
+          if iv_is_top v1
+          then IFloat32 f
+          else if iv_is_zero v1
+               then if contains_pos_zero (Zarith_shim.z_2p (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                         Zarith_shim.z_one)))) (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                         Zarith_shim.z_one))))))) f
+                    then iv_inject_singleton sc Zarith_shim.z_zero
+                    else iv_bottom
+               else iv_top
+        | IFloat64 f ->
+          if iv_is_top v1
+          then IFloat64 f
+          else if iv_is_zero v1
+               then if contains_pos_zero (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) f
+                    then iv_inject_singleton sc Zarith_shim.z_zero
+                    else iv_bottom
+               else iv_top
+        | ITop _ -> iv_narrow sc v1 v2))
+  | IFloat32 f ->
+    (match v2 with
+     | ISet s ->
+       (match s with
+        | [] -> iv_bottom
+        | _ :: _ ->
+          if iv_is_top v2
+          then IFloat32 f
+          else if iv_is_zero v2
+               then if contains_pos_zero (Zarith_shim.z_2p (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                         Zarith_shim.z_one)))) (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                         Zarith_shim.z_one))))))) f
+                    then iv_inject_singleton sc Zarith_shim.z_zero
+                    else iv_bottom
+               else iv_top)
+     | IFloat32 f0 ->
+       (match narrow0 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                Zarith_shim.z_one))))))) f f0 with
+        | Bottom0 -> iv_bottom
+        | Value0 f1 -> IFloat32 f1)
+     | IFloat64 _ -> iv_top
+     | ITop _ ->
+       if iv_is_top v2
+       then IFloat32 f
+       else if iv_is_zero v2
+            then if contains_pos_zero (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                      Zarith_shim.z_one)))) (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      Zarith_shim.z_one))))))) f
+                 then iv_inject_singleton sc Zarith_shim.z_zero
+                 else iv_bottom
+            else iv_top)
+  | IFloat64 f ->
+    (match v2 with
+     | ISet s ->
+       (match s with
+        | [] -> iv_bottom
+        | _ :: _ ->
+          if iv_is_top v2
+          then IFloat64 f
+          else if iv_is_zero v2
+               then if contains_pos_zero (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) f
+                    then iv_inject_singleton sc Zarith_shim.z_zero
+                    else iv_bottom
+               else iv_top)
+     | IFloat32 _ -> iv_top
+     | IFloat64 f0 ->
+       (match narrow0 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) f f0 with
+        | Bottom0 -> iv_bottom
+        | Value0 f1 -> IFloat64 f1)
+     | ITop _ ->
+       if iv_is_top v2
+       then IFloat64 f
+       else if iv_is_zero v2
+            then if contains_pos_zero (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                      Zarith_shim.z_one))))) (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      Zarith_shim.z_one)))))))))) f
+                 then iv_inject_singleton sc Zarith_shim.z_zero
+                 else iv_bottom
+            else iv_top)
+  | ITop _ ->
+    (match v2 with
+     | ISet s -> (match s with
+                  | [] -> iv_bottom
+                  | _ :: _ -> iv_narrow sc v1 v2)
+     | IFloat32 f ->
+       if iv_is_top v1
+       then IFloat32 f
+       else if iv_is_zero v1
+            then if contains_pos_zero (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                      Zarith_shim.z_one)))) (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      Zarith_shim.z_one))))))) f
+                 then iv_inject_singleton sc Zarith_shim.z_zero
+                 else iv_bottom
+            else iv_top
+     | IFloat64 f ->
+       if iv_is_top v1
+       then IFloat64 f
+       else if iv_is_zero v1
+            then if contains_pos_zero (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                      Zarith_shim.z_one))))) (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      Zarith_shim.z_one)))))))))) f
+                 then iv_inject_singleton sc Zarith_shim.z_zero
+                 else iv_bottom
+            else iv_top
+     | ITop _ -> iv_narrow sc v1 v2)
+
+(** val fval_intersects :
+    Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> bool **)
+
+let fval_intersects prec emax f1 f2 =
+  match narrow0 prec emax f1 f2 with
+  | Bottom0 -> false
+  | Value0 _ -> true
+
+(** val ival_intersects_v2 : ival -> ival -> bool **)
+
+let ival_intersects_v2 v1 v2 =
+  match v1 with
+  | ISet s ->
+    (match s with
+     | [] -> false
+     | _ :: _ ->
+       (match v2 with
+        | ISet s0 ->
+          (match s0 with
+           | [] -> false
+           | _ :: _ -> iv_intersects v1 v2)
+        | IFloat32 f ->
+          (&&) (iv_contains_zero v1)
+            (contains_pos_zero (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p Zarith_shim.z_one))))))) f)
+        | IFloat64 f ->
+          (&&) (iv_contains_zero v1)
+            (contains_pos_zero (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+              Zarith_shim.z_one))))) (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+              f)
+        | ITop _ -> iv_intersects v1 v2))
+  | IFloat32 f ->
+    (match v2 with
+     | ISet s ->
+       (match s with
+        | [] -> false
+        | _ :: _ ->
+          (&&) (iv_contains_zero v2)
+            (contains_pos_zero (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p Zarith_shim.z_one))))))) f))
+     | IFloat32 f0 ->
+       fval_intersects (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         Zarith_shim.z_one))))))) f f0
+     | IFloat64 _ -> false
+     | ITop _ ->
+       (&&) (iv_contains_zero v2)
+         (contains_pos_zero (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p Zarith_shim.z_one))))))) f))
+  | IFloat64 f ->
+    (match v2 with
+     | ISet s ->
+       (match s with
+        | [] -> false
+        | _ :: _ ->
+          (&&) (iv_contains_zero v2)
+            (contains_pos_zero (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+              Zarith_shim.z_one))))) (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+              f))
+     | IFloat32 _ -> false
+     | IFloat64 f0 ->
+       fval_intersects (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) f f0
+     | ITop _ ->
+       (&&) (iv_contains_zero v2)
+         (contains_pos_zero (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+           Zarith_shim.z_one))))) (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) f))
+  | ITop _ ->
+    (match v2 with
+     | ISet s -> (match s with
+                  | [] -> false
+                  | _ :: _ -> iv_intersects v1 v2)
+     | IFloat32 f ->
+       (&&) (iv_contains_zero v1)
+         (contains_pos_zero (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p Zarith_shim.z_one))))))) f)
+     | IFloat64 f ->
+       (&&) (iv_contains_zero v1)
+         (contains_pos_zero (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+           Zarith_shim.z_one))))) (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) f)
+     | ITop _ -> iv_intersects v1 v2)
+
+(** val fold_join_ranges :
+    Zarith_shim.z -> ((Zarith_shim.z * Zarith_shim.z) -> ival) ->
+    (Zarith_shim.z * Zarith_shim.z) list -> ival -> ival **)
+
+let rec fold_join_ranges sc f rs acc =
+  match rs with
+  | [] -> acc
+  | r :: rest -> fold_join_ranges sc f rest (iv_join_int_v2 sc acc (f r))
+
+(** val ival_reinterpret_as_int_v2 :
+    Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival **)
+
+let ival_reinterpret_as_int_v2 sc signed size v = match v with
+| ISet s ->
+  (match s with
+   | [] -> iv_bottom
+   | _ :: _ -> iv_cast_int_to_int sc size signed v)
+| IFloat32 fv ->
+  if Zarith_shim.z_eqb size (Zarith_shim.z_2p (Zarith_shim.z_2p
+       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+       Zarith_shim.z_one)))))
+  then let one = fun pat ->
+         let (b, e) = pat in
+         iv_cast_int_to_int sc (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           Zarith_shim.z_one))))) signed
+           (iv_inject_range sc (Some b) (Some e))
+       in
+       fold_join_ranges sc one (bits_of_float32_list fv) iv_bottom
+  else iv_top
+| IFloat64 fv ->
+  if Zarith_shim.z_eqb size (Zarith_shim.z_2p (Zarith_shim.z_2p
+       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+       Zarith_shim.z_one))))))
+  then let one = fun pat ->
+         let (b, e) = pat in
+         iv_cast_int_to_int sc (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p Zarith_shim.z_one)))))) signed
+           (iv_inject_range sc (Some b) (Some e))
+       in
+       fold_join_ranges sc one (bits_of_float64_list fv) iv_bottom
+  else iv_top
+| ITop _ -> iv_cast_int_to_int sc size signed v
+
+(** val ival_extract_bits_v2 :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> ival
+    -> ival **)
+
+let ival_extract_bits_v2 sc start stop size v = match v with
+| ISet s ->
+  (match s with
+   | [] -> iv_bottom
+   | _ :: _ -> iv_extract_bits sc start stop v)
+| IFloat32 fv ->
+  if Zarith_shim.z_eqb size (Zarith_shim.z_2p (Zarith_shim.z_2p
+       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+       Zarith_shim.z_one)))))
+  then let one = fun pat ->
+         let (b, e) = pat in
+         iv_extract_bits sc start stop (iv_inject_range sc (Some b) (Some e))
+       in
+       fold_join_ranges sc one (bits_of_float32_list fv) iv_bottom
+  else iv_top
+| IFloat64 fv ->
+  if Zarith_shim.z_eqb size (Zarith_shim.z_2p (Zarith_shim.z_2p
+       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+       Zarith_shim.z_one))))))
+  then let one = fun pat ->
+         let (b, e) = pat in
+         iv_extract_bits sc start stop (iv_inject_range sc (Some b) (Some e))
+       in
+       fold_join_ranges sc one (bits_of_float64_list fv) iv_bottom
+  else iv_top
+| ITop _ -> iv_extract_bits sc start stop v
+
+(** val ival_subdivide : Zarith_shim.z -> ival -> (ival * ival) option **)
+
+let ival_subdivide sc v = match v with
+| IFloat32 fv ->
+  (match fval_subdivide (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           Zarith_shim.z_one))))))) fv with
+   | Some p -> let (f1, f2) = p in Some ((IFloat32 f1), (IFloat32 f2))
+   | None -> None)
+| IFloat64 fv ->
+  (match fval_subdivide (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+           Zarith_shim.z_one))))) (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) fv with
+   | Some p -> let (f1, f2) = p in Some ((IFloat64 f1), (IFloat64 f2))
+   | None -> None)
+| _ -> iv_subdivide sc v
+
+(** val ival_cardinal : ival -> Zarith_shim.z option **)
+
+let ival_cardinal =
+  iv_cardinal
+
+(** val ival_cardinal_zero_or_one : ival -> bool **)
+
+let ival_cardinal_zero_or_one = function
+| ISet s -> is_cardinal_zero_or_one s
+| IFloat32 fv ->
+  is_singleton0 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))) fv
+| IFloat64 fv ->
+  is_singleton0 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) fv
+| ITop t -> cardinal_zero_or_one t
+
+(** val cv_contains_zero_v2 : (base_id -> ival -> bool) -> cval -> bool **)
+
+let cv_contains_zero_v2 base_is_valid_zero_offset = function
+| CVTop (_, _) -> true
+| CVMap m ->
+  existsb (fun kv ->
+    let (b, ofs) = kv in
+    if Zarith_shim.z_eqb b base_null
+    then iv_contains_zero ofs
+    else negb (base_is_valid_zero_offset b ofs)) m
+
+(** val bs_eqb : base_set -> base_set -> bool **)
+
+let bs_eqb bs1 bs2 =
+  match bs1 with
+  | BSTop -> (match bs2 with
+              | BSTop -> true
+              | BSFin _ -> false)
+  | BSFin l1 -> (match bs2 with
+                 | BSTop -> false
+                 | BSFin l2 -> is_eqb l1 l2)
+
+(** val cv_map_eqb :
+    (base_id * ival) list -> (base_id * ival) list -> bool **)
+
+let rec cv_map_eqb m1 m2 =
+  match m1 with
+  | [] -> (match m2 with
+           | [] -> true
+           | _ :: _ -> false)
+  | p :: r1 ->
+    let (k1, v1) = p in
+    (match m2 with
+     | [] -> false
+     | p0 :: r2 ->
+       let (k2, v2) = p0 in
+       (&&) ((&&) (Zarith_shim.z_eqb k1 k2) (iv_eqb v1 v2)) (cv_map_eqb r1 r2))
+
+(** val cv_eqb : cval -> cval -> bool **)
+
+let cv_eqb v1 v2 =
+  match v1 with
+  | CVTop (bs1, o1) ->
+    (match v2 with
+     | CVTop (bs2, o2) -> (&&) (bs_eqb bs1 bs2) (Zarith_shim.z_eqb o1 o2)
+     | CVMap _ -> false)
+  | CVMap m1 ->
+    (match v2 with
+     | CVTop (_, _) -> false
+     | CVMap m2 -> cv_map_eqb m1 m2)
+
+(** val cv_cardinal_zero_or_one_v2 : cval -> bool **)
+
+let cv_cardinal_zero_or_one_v2 = function
+| CVTop (_, _) -> false
+| CVMap m ->
+  (match m with
+   | [] -> true
+   | p :: l ->
+     let (_, iv) = p in
+     (match l with
+      | [] -> ival_cardinal_zero_or_one iv
+      | _ :: _ -> false))
+
+(** val cv_intersects_v2 : cval -> cval -> bool **)
+
+let cv_intersects_v2 v1 v2 =
+  match v1 with
+  | CVTop (bs, _) ->
+    (match v2 with
+     | CVTop (_, _) -> true
+     | CVMap m ->
+       existsb (fun kv ->
+         (||) (Zarith_shim.z_eqb (fst kv) base_null) (bs_mem_b (fst kv) bs)) m)
+  | CVMap m1 ->
+    (match v2 with
+     | CVTop (bs, _) ->
+       existsb (fun kv ->
+         (||) (Zarith_shim.z_eqb (fst kv) base_null) (bs_mem_b (fst kv) bs))
+         m1
+     | CVMap m2 ->
+       existsb (fun kv ->
+         match map_lookup (fst kv) m2 with
+         | Some iv2 -> ival_intersects_v2 (snd kv) iv2
+         | None -> false) m1)
+
+(** val ctruth_neg : ctruth -> ctruth **)
+
+let ctruth_neg = function
+| CTTrue -> CTFalse
+| CTFalse -> CTTrue
+| CTUnknown -> CTUnknown
+
+(** val cv_forward_eq_int_v2 : cval -> cval -> ctruth **)
+
+let cv_forward_eq_int_v2 v1 v2 =
+  if (&&) (cv_eqb v1 v2) (cv_cardinal_zero_or_one_v2 v1)
+  then CTTrue
+  else if cv_intersects_v2 v1 v2 then CTUnknown else CTFalse
+
+(** val cv_forward_rel_int_v2 : bool -> crel -> cval -> cval -> ctruth **)
+
+let cv_forward_rel_int_v2 signed op v1 v2 =
+  match v1 with
+  | CVTop (_, _) -> CTUnknown
+  | CVMap m ->
+    (match m with
+     | [] -> CTUnknown
+     | p :: l ->
+       let (k1, iv1) = p in
+       (match l with
+        | [] ->
+          (match v2 with
+           | CVTop (_, _) -> CTUnknown
+           | CVMap m0 ->
+             (match m0 with
+              | [] -> CTUnknown
+              | p0 :: l0 ->
+                let (k2, iv2) = p0 in
+                (match l0 with
+                 | [] ->
+                   if Zarith_shim.z_eqb k1 k2
+                   then iv_forward_comp_int op iv1 iv2
+                   else if signed
+                        then CTUnknown
+                        else let e1_zero = cv_is_zero v1 in
+                             let e2_zero = cv_is_zero v2 in
+                             (match op with
+                              | CLt ->
+                                if e1_zero
+                                then CTTrue
+                                else if e2_zero then CTFalse else CTUnknown
+                              | CLe ->
+                                if e1_zero
+                                then CTTrue
+                                else if e2_zero then CTFalse else CTUnknown
+                              | CGt ->
+                                if e2_zero
+                                then CTTrue
+                                else if e1_zero then CTFalse else CTUnknown
+                              | CGe ->
+                                if e2_zero
+                                then CTTrue
+                                else if e1_zero then CTFalse else CTUnknown
+                              | _ -> CTUnknown)
+                 | _ :: _ -> CTUnknown)))
+        | _ :: _ -> CTUnknown))
+
+(** val cv_forward_comp_int_v2 : bool -> crel -> cval -> cval -> ctruth **)
+
+let cv_forward_comp_int_v2 signed op v1 v2 =
+  match op with
+  | CEq -> cv_forward_eq_int_v2 v1 v2
+  | CNe -> ctruth_neg (cv_forward_eq_int_v2 v1 v2)
+  | _ -> cv_forward_rel_int_v2 signed op v1 v2
+
+(** val cv_map_set_or_remove :
+    base_id -> ival -> (base_id * ival) list -> (base_id * ival) list **)
+
+let cv_map_set_or_remove k iv m =
+  if iv_is_bottom iv then cv_map_remove k m else cv_map_insert k iv m
+
+(** val cv_diff_if_one : Zarith_shim.z -> cval -> cval -> cval **)
+
+let cv_diff_if_one sc v1 v2 =
+  match v1 with
+  | CVTop (_, _) -> v1
+  | CVMap m1 ->
+    (match v2 with
+     | CVTop (_, _) -> v1
+     | CVMap m ->
+       (match m with
+        | [] -> v1
+        | p :: l ->
+          let (k, iv2) = p in
+          (match l with
+           | [] ->
+             if ival_cardinal_zero_or_one iv2
+             then (match map_lookup k m1 with
+                   | Some iv1 ->
+                     CVMap
+                       (cv_map_set_or_remove k (iv_diff_if_one sc iv1 iv2) m1)
+                   | None -> v1)
+             else v1
+           | _ :: _ -> v1)))
+
+(** val cv_backward_comp_int_left_v2 :
+    Zarith_shim.z -> crel -> cval -> cval -> cval **)
+
+let cv_backward_comp_int_left_v2 sc op l r =
+  match op with
+  | CEq -> cv_narrow l r
+  | CNe -> cv_diff_if_one sc l r
+  | _ ->
+    (match l with
+     | CVTop (_, _) -> l
+     | CVMap m1 ->
+       (match r with
+        | CVTop (_, _) -> l
+        | CVMap m ->
+          (match m with
+           | [] -> l
+           | p :: l0 ->
+             let (k, iv2) = p in
+             (match l0 with
+              | [] ->
+                let iv1 =
+                  match map_lookup k m1 with
+                  | Some iv -> iv
+                  | None -> iv_bottom
+                in
+                let iv1' = iv_backward_comp_int_left_full sc op iv1 iv2 in
+                let res = CVMap (cv_map_set_or_remove k iv1' m1) in
+                if (&&) (negb (Zarith_shim.z_eqb k base_null))
+                     (match op with
+                      | CGt -> true
+                      | CGe -> true
+                      | _ -> false)
+                then cv_diff_if_one sc res cv_singleton_zero
+                else res
+              | _ :: _ -> l))))
+
+(** val cv_to_int_v2 :
+    Zarith_shim.z -> (Zarith_shim.z -> bool -> ival -> ival) -> origin ->
+    Zarith_shim.z -> Zarith_shim.z -> bool -> cval -> cval **)
+
+let cv_to_int_v2 _ on_null org ptr_size size signed = function
+| CVTop (bs, o) -> CVTop (bs, o)
+| CVMap m ->
+  let int_part =
+    match map_lookup base_null m with
+    | Some iv -> iv
+    | None -> iv_bottom
+  in
+  let ptr_part = cv_map_remove base_null m in
+  let int_part' = on_null size signed int_part in
+  let m' = cv_map_set_or_remove base_null int_part' ptr_part in
+  let no_garble =
+    (||) (Zarith_shim.z_leb ptr_size size)
+      (match ptr_part with
+       | [] -> true
+       | _ :: _ -> false)
+  in
+  if no_garble then CVMap m' else cv_topify_with_origin org (CVMap m')
+
+(** val cv_cast_int_to_int_v2 :
+    Zarith_shim.z -> origin -> Zarith_shim.z -> Zarith_shim.z -> bool -> cval
+    -> cval **)
+
+let cv_cast_int_to_int_v2 sc org ptr_size size signed v =
+  cv_to_int_v2 sc (fun sz sg iv -> iv_cast_int_to_int sc sz sg iv) org
+    ptr_size size signed v
+
+(** val cv_reinterpret_as_int_v2 :
+    Zarith_shim.z -> origin -> Zarith_shim.z -> Zarith_shim.z -> bool -> cval
+    -> cval **)
+
+let cv_reinterpret_as_int_v2 sc org ptr_size size signed v =
+  cv_to_int_v2 sc (fun sz sg iv -> ival_reinterpret_as_int_v2 sc sg sz iv) org
+    ptr_size size signed v
+
+(** val cv_map_shift :
+    Zarith_shim.z -> ival -> (base_id * ival) list -> (base_id * ival) list **)
+
+let rec cv_map_shift sc ofs = function
+| [] -> []
+| p :: rest ->
+  let (b, iv) = p in
+  let iv' = iv_add_int_v2 sc iv ofs in
+  if iv_is_bottom iv'
+  then cv_map_shift sc ofs rest
+  else (b, iv') :: (cv_map_shift sc ofs rest)
+
+(** val cv_shift : Zarith_shim.z -> ival -> cval -> cval **)
+
+let cv_shift sc ofs v =
+  if iv_is_bottom ofs
+  then cv_bottom
+  else (match v with
+        | CVTop (bs, o) -> CVTop (bs, o)
+        | CVMap m -> CVMap (cv_map_shift sc ofs m))
+
+(** val cv_add_untyped_v2 :
+    Zarith_shim.z -> origin -> Zarith_shim.z -> cval -> cval -> cval **)
+
+let cv_add_untyped_v2 sc org factor v1 v2 =
+  if (||) (cv_is_bottom v1) (cv_is_bottom v2)
+  then cv_bottom
+  else if Zarith_shim.z_eqb factor (Zarith_shim.z_opp Zarith_shim.z_one)
+       then (match v1 with
+             | CVTop (_, _) ->
+               (match v2 with
+                | CVTop (_, _) -> cv_topify_with_origin org (cv_join sc v1 v2)
+                | CVMap m ->
+                  (match m with
+                   | [] -> cv_topify_with_origin org (cv_join sc v1 v2)
+                   | p :: l ->
+                     let (b2, o2) = p in
+                     (match l with
+                      | [] ->
+                        if Zarith_shim.z_eqb b2 Zarith_shim.z_zero
+                        then cv_shift sc
+                               (iv_scale sc (Zarith_shim.z_opp
+                                 Zarith_shim.z_one) o2)
+                               v1
+                        else cv_topify_with_origin org (cv_join sc v1 v2)
+                      | _ :: _ -> cv_topify_with_origin org (cv_join sc v1 v2))))
+             | CVMap m ->
+               (match m with
+                | [] ->
+                  (match v2 with
+                   | CVTop (_, _) ->
+                     cv_topify_with_origin org (cv_join sc v1 v2)
+                   | CVMap m0 ->
+                     (match m0 with
+                      | [] -> cv_topify_with_origin org (cv_join sc v1 v2)
+                      | p :: l ->
+                        let (b2, o2) = p in
+                        (match l with
+                         | [] ->
+                           if Zarith_shim.z_eqb b2 Zarith_shim.z_zero
+                           then cv_shift sc
+                                  (iv_scale sc (Zarith_shim.z_opp
+                                    Zarith_shim.z_one) o2)
+                                  v1
+                           else cv_topify_with_origin org (cv_join sc v1 v2)
+                         | _ :: _ ->
+                           cv_topify_with_origin org (cv_join sc v1 v2))))
+                | p :: l ->
+                  let (b1, o1) = p in
+                  (match l with
+                   | [] ->
+                     (match v2 with
+                      | CVTop (_, _) ->
+                        cv_topify_with_origin org (cv_join sc v1 v2)
+                      | CVMap m0 ->
+                        (match m0 with
+                         | [] -> cv_topify_with_origin org (cv_join sc v1 v2)
+                         | p0 :: l0 ->
+                           let (b2, o2) = p0 in
+                           (match l0 with
+                            | [] ->
+                              if Zarith_shim.z_eqb b1 b2
+                              then cv_inject_ival (iv_sub_int_v2 sc o1 o2)
+                              else if Zarith_shim.z_eqb b2 Zarith_shim.z_zero
+                                   then cv_shift sc
+                                          (iv_scale sc (Zarith_shim.z_opp
+                                            Zarith_shim.z_one) o2)
+                                          v1
+                                   else cv_topify_with_origin org
+                                          (cv_join sc v1 v2)
+                            | _ :: _ ->
+                              cv_topify_with_origin org (cv_join sc v1 v2))))
+                   | _ :: _ ->
+                     (match v2 with
+                      | CVTop (_, _) ->
+                        cv_topify_with_origin org (cv_join sc v1 v2)
+                      | CVMap m0 ->
+                        (match m0 with
+                         | [] -> cv_topify_with_origin org (cv_join sc v1 v2)
+                         | p1 :: l1 ->
+                           let (b2, o2) = p1 in
+                           (match l1 with
+                            | [] ->
+                              if Zarith_shim.z_eqb b2 Zarith_shim.z_zero
+                              then cv_shift sc
+                                     (iv_scale sc (Zarith_shim.z_opp
+                                       Zarith_shim.z_one) o2)
+                                     v1
+                              else cv_topify_with_origin org
+                                     (cv_join sc v1 v2)
+                            | _ :: _ ->
+                              cv_topify_with_origin org (cv_join sc v1 v2)))))))
+       else if Zarith_shim.z_eqb factor Zarith_shim.z_one
+            then (match v2 with
+                  | CVTop (_, _) ->
+                    (match v1 with
+                     | CVTop (_, _) ->
+                       cv_topify_with_origin org (cv_join sc v1 v2)
+                     | CVMap m ->
+                       (match m with
+                        | [] -> cv_topify_with_origin org (cv_join sc v1 v2)
+                        | p :: l ->
+                          let (b1, o1) = p in
+                          (match l with
+                           | [] ->
+                             if Zarith_shim.z_eqb b1 Zarith_shim.z_zero
+                             then cv_shift sc o1 v2
+                             else cv_topify_with_origin org (cv_join sc v1 v2)
+                           | _ :: _ ->
+                             cv_topify_with_origin org (cv_join sc v1 v2))))
+                  | CVMap m ->
+                    (match m with
+                     | [] ->
+                       (match v1 with
+                        | CVTop (_, _) ->
+                          cv_topify_with_origin org (cv_join sc v1 v2)
+                        | CVMap m0 ->
+                          (match m0 with
+                           | [] ->
+                             cv_topify_with_origin org (cv_join sc v1 v2)
+                           | p :: l ->
+                             let (b1, o1) = p in
+                             (match l with
+                              | [] ->
+                                if Zarith_shim.z_eqb b1 Zarith_shim.z_zero
+                                then cv_shift sc o1 v2
+                                else cv_topify_with_origin org
+                                       (cv_join sc v1 v2)
+                              | _ :: _ ->
+                                cv_topify_with_origin org (cv_join sc v1 v2))))
+                     | p :: l ->
+                       let (b2, o2) = p in
+                       (match l with
+                        | [] ->
+                          if Zarith_shim.z_eqb b2 Zarith_shim.z_zero
+                          then cv_shift sc o2 v1
+                          else (match v1 with
+                                | CVTop (_, _) ->
+                                  cv_topify_with_origin org (cv_join sc v1 v2)
+                                | CVMap m0 ->
+                                  (match m0 with
+                                   | [] ->
+                                     cv_topify_with_origin org
+                                       (cv_join sc v1 v2)
+                                   | p0 :: l0 ->
+                                     let (b1, o1) = p0 in
+                                     (match l0 with
+                                      | [] ->
+                                        if Zarith_shim.z_eqb b1
+                                             Zarith_shim.z_zero
+                                        then cv_shift sc o1 v2
+                                        else cv_topify_with_origin org
+                                               (cv_join sc v1 v2)
+                                      | _ :: _ ->
+                                        cv_topify_with_origin org
+                                          (cv_join sc v1 v2))))
+                        | _ :: _ ->
+                          (match v1 with
+                           | CVTop (_, _) ->
+                             cv_topify_with_origin org (cv_join sc v1 v2)
+                           | CVMap m0 ->
+                             (match m0 with
+                              | [] ->
+                                cv_topify_with_origin org (cv_join sc v1 v2)
+                              | p0 :: l0 ->
+                                let (b1, o1) = p0 in
+                                (match l0 with
+                                 | [] ->
+                                   if Zarith_shim.z_eqb b1 Zarith_shim.z_zero
+                                   then cv_shift sc o1 v2
+                                   else cv_topify_with_origin org
+                                          (cv_join sc v1 v2)
+                                 | _ :: _ ->
+                                   cv_topify_with_origin org
+                                     (cv_join sc v1 v2)))))))
+            else (match v2 with
+                  | CVTop (_, _) ->
+                    cv_topify_with_origin org (cv_join sc v1 v2)
+                  | CVMap m ->
+                    (match m with
+                     | [] -> cv_topify_with_origin org (cv_join sc v1 v2)
+                     | p :: l ->
+                       let (b2, o2) = p in
+                       (match l with
+                        | [] ->
+                          if Zarith_shim.z_eqb b2 Zarith_shim.z_zero
+                          then cv_shift sc (iv_scale sc factor o2) v1
+                          else cv_topify_with_origin org (cv_join sc v1 v2)
+                        | _ :: _ ->
+                          cv_topify_with_origin org (cv_join sc v1 v2))))
+
+(** val cv_map_shift_under :
+    Zarith_shim.z -> ival -> (base_id * ival) list -> (base_id * ival) list **)
+
+let rec cv_map_shift_under sc ofs = function
+| [] -> []
+| p :: rest ->
+  let (b, iv) = p in
+  let iv' = iv_add_under sc iv ofs in
+  if iv_is_bottom iv'
+  then cv_map_shift_under sc ofs rest
+  else (b, iv') :: (cv_map_shift_under sc ofs rest)
+
+(** val cv_shift_under : Zarith_shim.z -> ival -> cval -> cval **)
+
+let cv_shift_under sc ofs v =
+  if iv_is_bottom ofs
+  then cv_bottom
+  else (match v with
+        | CVTop (_, _) -> cv_bottom
+        | CVMap m -> CVMap (cv_map_shift_under sc ofs m))
+
+(** val cv_add_untyped_under :
+    Zarith_shim.z -> Zarith_shim.z -> cval -> cval -> cval **)
+
+let cv_add_untyped_under sc factor v1 v2 =
+  if Zarith_shim.z_eqb factor (Zarith_shim.z_opp Zarith_shim.z_one)
+  then (match v1 with
+        | CVTop (_, _) -> cv_bottom
+        | CVMap m ->
+          (match m with
+           | [] -> cv_bottom
+           | p :: l ->
+             let (b1, o1) = p in
+             (match l with
+              | [] ->
+                (match v2 with
+                 | CVTop (_, _) -> cv_bottom
+                 | CVMap m0 ->
+                   (match m0 with
+                    | [] -> cv_bottom
+                    | p0 :: l0 ->
+                      let (b2, o2) = p0 in
+                      (match l0 with
+                       | [] ->
+                         if Zarith_shim.z_eqb b1 b2
+                         then cv_inject_ival
+                                (iv_add_under sc o1 (iv_neg sc o2))
+                         else cv_bottom
+                       | _ :: _ -> cv_bottom)))
+              | _ :: _ -> cv_bottom)))
+  else (match v2 with
+        | CVTop (_, _) -> cv_bottom
+        | CVMap m ->
+          (match m with
+           | [] -> cv_bottom
+           | p :: l ->
+             let (b2, o2) = p in
+             (match l with
+              | [] ->
+                if Zarith_shim.z_eqb b2 Zarith_shim.z_zero
+                then let ofs =
+                       if Zarith_shim.z_eqb factor Zarith_shim.z_one
+                       then o2
+                       else iv_scale sc factor o2
+                     in
+                     cv_shift_under sc ofs v1
+                else cv_bottom
+              | _ :: _ -> cv_bottom)))
+
+(** val cv_map_sub_pointwise :
+    Zarith_shim.z -> (base_id * ival) list -> (base_id * ival) list -> ival ->
+    ival **)
+
+let rec cv_map_sub_pointwise sc m1 m2 acc =
+  match m1 with
+  | [] -> acc
+  | p :: rest ->
+    let (b, o1) = p in
+    let acc' =
+      match map_lookup b m2 with
+      | Some o2 -> iv_join_int_v2 sc acc (iv_sub_int_v2 sc o1 o2)
+      | None -> acc
+    in
+    cv_map_sub_pointwise sc rest m2 acc'
+
+(** val cv_sub_untyped_pointwise_v2 :
+    Zarith_shim.z -> cval -> cval -> ival **)
+
+let cv_sub_untyped_pointwise_v2 sc v1 v2 =
+  match v1 with
+  | CVTop (_, _) -> iv_top
+  | CVMap m1 ->
+    (match v2 with
+     | CVTop (_, _) -> iv_top
+     | CVMap m2 -> cv_map_sub_pointwise sc m1 m2 iv_bottom)
+
+(** val cv_arith_binop :
+    Zarith_shim.z -> origin -> (ival -> ival -> ival) -> cval -> cval -> cval **)
+
+let cv_arith_binop sc org f v1 v2 =
+  match v1 with
+  | CVTop (_, _) ->
+    if (||) (cv_is_bottom v1) (cv_is_bottom v2)
+    then cv_bottom
+    else cv_topify_with_origin org (cv_join sc v1 v2)
+  | CVMap m ->
+    (match m with
+     | [] ->
+       if (||) (cv_is_bottom v1) (cv_is_bottom v2)
+       then cv_bottom
+       else cv_topify_with_origin org (cv_join sc v1 v2)
+     | p :: l ->
+       let (k1, iv1) = p in
+       (match l with
+        | [] ->
+          (match v2 with
+           | CVTop (_, _) ->
+             if (||) (cv_is_bottom v1) (cv_is_bottom v2)
+             then cv_bottom
+             else cv_topify_with_origin org (cv_join sc v1 v2)
+           | CVMap m0 ->
+             (match m0 with
+              | [] ->
+                if (||) (cv_is_bottom v1) (cv_is_bottom v2)
+                then cv_bottom
+                else cv_topify_with_origin org (cv_join sc v1 v2)
+              | p0 :: l0 ->
+                let (k2, iv2) = p0 in
+                (match l0 with
+                 | [] ->
+                   if (&&) (Zarith_shim.z_eqb k1 Zarith_shim.z_zero)
+                        (Zarith_shim.z_eqb k2 Zarith_shim.z_zero)
+                   then cv_inject_ival (f iv1 iv2)
+                   else if (||) (cv_is_bottom v1) (cv_is_bottom v2)
+                        then cv_bottom
+                        else cv_topify_with_origin org (cv_join sc v1 v2)
+                 | _ :: _ ->
+                   if (||) (cv_is_bottom v1) (cv_is_bottom v2)
+                   then cv_bottom
+                   else cv_topify_with_origin org (cv_join sc v1 v2))))
+        | _ :: _ ->
+          if (||) (cv_is_bottom v1) (cv_is_bottom v2)
+          then cv_bottom
+          else cv_topify_with_origin org (cv_join sc v1 v2)))
+
+(** val cv_bitwise_or_v2 : Zarith_shim.z -> origin -> cval -> cval -> cval **)
+
+let cv_bitwise_or_v2 sc org v1 v2 =
+  if cv_is_zero v1
+  then v2
+  else if cv_is_zero v2
+       then v1
+       else if (&&) (cv_eqb v1 v2) (cv_cardinal_zero_or_one_v2 v1)
+            then v1
+            else cv_arith_binop sc org (iv_bitwise_or_precise sc) v1 v2
+
+(** val cv_bitwise_and_v2 :
+    Zarith_shim.z -> origin -> cval -> cval -> cval **)
+
+let cv_bitwise_and_v2 sc org v1 v2 =
+  if (&&) (cv_eqb v1 v2) (cv_cardinal_zero_or_one_v2 v1)
+  then v1
+  else cv_arith_binop sc org (iv_bitwise_and_precise sc) v1 v2
+
+(** val cv_bitwise_xor_v2 :
+    Zarith_shim.z -> origin -> cval -> cval -> cval **)
+
+let cv_bitwise_xor_v2 sc org v1 v2 =
+  cv_arith_binop sc org (iv_bitwise_xor_precise sc) v1 v2
+
+(** val cv_extract_bits_v2 :
+    Zarith_shim.z -> origin -> bool -> Zarith_shim.z -> Zarith_shim.z ->
+    Zarith_shim.z -> Zarith_shim.z -> cval -> bool * cval **)
+
+let cv_extract_bits_v2 sc org le start stop size ptr_size v = match v with
+| CVTop (_, _) -> (false, v)
+| CVMap m ->
+  (match m with
+   | [] -> (false, cv_bottom)
+   | p :: l ->
+     let (k, iv) = p in
+     (match l with
+      | [] ->
+        if Zarith_shim.z_eqb k Zarith_shim.z_zero
+        then let s0 =
+               if le
+               then start
+               else Zarith_shim.z_sub
+                      (Zarith_shim.z_sub size Zarith_shim.z_one) stop
+             in
+             let e0 =
+               if le
+               then stop
+               else Zarith_shim.z_sub
+                      (Zarith_shim.z_sub size Zarith_shim.z_one) start
+             in
+             (false, (cv_inject_ival (ival_extract_bits_v2 sc s0 e0 size iv)))
+        else if (&&)
+                  ((&&) (Zarith_shim.z_eqb start Zarith_shim.z_zero)
+                    (Zarith_shim.z_eqb
+                      (Zarith_shim.z_add stop Zarith_shim.z_one) ptr_size))
+                  (Zarith_shim.z_eqb size ptr_size)
+             then (false, v)
+             else (true, (cv_topify_with_origin org v))
+      | _ :: _ ->
+        if (&&)
+             ((&&) (Zarith_shim.z_eqb start Zarith_shim.z_zero)
+               (Zarith_shim.z_eqb (Zarith_shim.z_add stop Zarith_shim.z_one)
+                 ptr_size))
+             (Zarith_shim.z_eqb size ptr_size)
+        then (false, v)
+        else (true, (cv_topify_with_origin org v))))
+
+(** val restrict_topint_to_size :
+    Zarith_shim.z -> Zarith_shim.z -> cval -> cval **)
+
+let restrict_topint_to_size sc size v =
+  if cv_eqb v cv_top_int
+  then cv_inject_ival (iv_create_all_values sc false size)
+  else v
+
+(** val cv_shift_bits_v2 :
+    Zarith_shim.z -> origin -> Zarith_shim.z -> Zarith_shim.z -> cval -> cval **)
+
+let cv_shift_bits_v2 sc org offset size v =
+  let v1 = restrict_topint_to_size sc size v in
+  (match v1 with
+   | CVTop (_, _) ->
+     if Zarith_shim.z_eqb offset Zarith_shim.z_zero
+     then v1
+     else cv_topify_with_origin org v1
+   | CVMap m ->
+     (match m with
+      | [] -> cv_bottom
+      | p :: l ->
+        let (k, iv) = p in
+        (match l with
+         | [] ->
+           if Zarith_shim.z_eqb k Zarith_shim.z_zero
+           then if (&&) (Zarith_shim.z_leb Zarith_shim.z_zero offset)
+                     (Zarith_shim.z_leb offset (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       Zarith_shim.z_one)))))))))))))
+                then cv_inject_ival
+                       (iv_scale sc
+                         (Zarith_shim.z_shiftl Zarith_shim.z_one offset) iv)
+                else cv_top_int
+           else if Zarith_shim.z_eqb offset Zarith_shim.z_zero
+                then v1
+                else cv_topify_with_origin org v1
+         | _ :: _ ->
+           if Zarith_shim.z_eqb offset Zarith_shim.z_zero
+           then v1
+           else cv_topify_with_origin org v1)))
+
+(** val cv_merge_distinct_bits_v2 :
+    Zarith_shim.z -> origin -> bool -> cval -> cval -> cval **)
+
+let cv_merge_distinct_bits_v2 sc org conflate_bottom v1 v2 =
+  if (||) (cv_is_bottom v1) (cv_is_bottom v2)
+  then if conflate_bottom
+       then cv_bottom
+       else cv_topify_with_origin org (cv_join sc v1 v2)
+  else cv_add_untyped_v2 sc org Zarith_shim.z_one v1 v2
+
+(** val cv_all_values_v2 : Zarith_shim.z -> Zarith_shim.z -> cval -> bool **)
+
+let cv_all_values_v2 sc size v =
+  if Zarith_shim.z_eqb size Zarith_shim.z_zero
+  then true
+  else (match v with
+        | CVTop (_, _) -> false
+        | CVMap m ->
+          (match m with
+           | [] -> false
+           | p :: l ->
+             let (k, iv) = p in
+             (match l with
+              | [] ->
+                if Zarith_shim.z_eqb k Zarith_shim.z_zero
+                then iv_all_values sc size iv
+                else false
+              | _ :: _ -> false)))
+
+(** val cv_anisotropic_cast_v2 :
+    Zarith_shim.z -> Zarith_shim.z -> cval -> cval **)
+
+let cv_anisotropic_cast_v2 sc size v =
+  if cv_all_values_v2 sc size v then cv_top_int else v
+
+(** val api_iv_join_v2 : Zarith_shim.z -> ival -> ival -> ival option **)
+
+let api_iv_join_v2 =
+  iv_join_v2
+
+(** val api_iv_join_int_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_join_int_v2 =
+  iv_join_int_v2
+
+(** val api_iv_diff_if_one : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_diff_if_one =
+  iv_diff_if_one
+
+(** val api_iv_diff : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_diff =
+  iv_diff
+
+(** val api_iv_backward_comp_int_left_full :
+    Zarith_shim.z -> crel -> ival -> ival -> ival **)
+
+let api_iv_backward_comp_int_left_full =
+  iv_backward_comp_int_left_full
+
+(** val api_iv_widen_full :
+    Zarith_shim.z -> Zarith_shim.z option -> Zarith_shim.z list -> ival ->
+    ival -> ival option **)
+
+let api_iv_widen_full =
+  iv_widen_full
+
+(** val api_iv_cardinal : ival -> Zarith_shim.z option **)
+
+let api_iv_cardinal =
+  iv_cardinal
+
+(** val api_iv_intersects : ival -> ival -> bool **)
+
+let api_iv_intersects =
+  iv_intersects
+
+(** val api_iv_link : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_link =
+  iv_link
+
+(** val api_iv_add_under : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_add_under =
+  iv_add_under
+
+(** val api_iv_add_singleton :
+    Zarith_shim.z -> Zarith_shim.z -> ival -> ival **)
+
+let api_iv_add_singleton =
+  iv_add_singleton
+
+(** val api_iv_neg : Zarith_shim.z -> ival -> ival **)
+
+let api_iv_neg =
+  iv_neg
+
+(** val api_iv_abs : Zarith_shim.z -> ival -> ival **)
+
+let api_iv_abs =
+  iv_abs
+
+(** val api_iv_scale : Zarith_shim.z -> Zarith_shim.z -> ival -> ival **)
+
+let api_iv_scale =
+  iv_scale
+
+(** val api_iv_scale_div :
+    Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival **)
+
+let api_iv_scale_div =
+  iv_scale_div
+
+(** val api_iv_scale_div_under :
+    Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival **)
+
+let api_iv_scale_div_under =
+  iv_scale_div_under
+
+(** val api_iv_scale_rem :
+    Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival **)
+
+let api_iv_scale_rem =
+  iv_scale_rem
+
+(** val api_iv_subdivide : Zarith_shim.z -> ival -> (ival * ival) option **)
+
+let api_iv_subdivide =
+  iv_subdivide
+
+(** val api_iv_extract_bits :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> ival -> ival **)
+
+let api_iv_extract_bits =
+  iv_extract_bits
+
+(** val api_iv_create_all_values :
+    Zarith_shim.z -> bool -> Zarith_shim.z -> ival **)
+
+let api_iv_create_all_values =
+  iv_create_all_values
+
+(** val api_iv_all_values : Zarith_shim.z -> Zarith_shim.z -> ival -> bool **)
+
+let api_iv_all_values =
+  iv_all_values
+
+(** val api_iv_complement_under :
+    Zarith_shim.z -> Zarith_shim.z -> bool -> ival -> ival **)
+
+let api_iv_complement_under =
+  iv_complement_under
+
+(** val api_iv_add_int_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_add_int_v2 =
+  iv_add_int_v2
+
+(** val api_iv_sub_int_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_sub_int_v2 =
+  iv_sub_int_v2
+
+(** val api_iv_mul_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_mul_v2 =
+  iv_mul_v2
+
+(** val api_iv_div_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_div_v2 =
+  iv_div_v2
+
+(** val api_iv_ediv_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_ediv_v2 =
+  iv_ediv_v2
+
+(** val api_iv_c_rem_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_c_rem_v2 =
+  iv_c_rem_v2
+
+(** val api_iv_shift_left_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_shift_left_v2 =
+  iv_shift_left_v2
+
+(** val api_iv_shift_right_v2 : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_shift_right_v2 =
+  iv_shift_right_v2
+
+(** val api_iv_bitwise_and_precise : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_bitwise_and_precise =
+  iv_bitwise_and_precise
+
+(** val api_iv_bitwise_or_precise : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_bitwise_or_precise =
+  iv_bitwise_or_precise
+
+(** val api_iv_bitwise_xor_precise : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_iv_bitwise_xor_precise =
+  iv_bitwise_xor_precise
+
+(** val api_ival_narrow_full : Zarith_shim.z -> ival -> ival -> ival **)
+
+let api_ival_narrow_full =
+  ival_narrow_full
+
+(** val api_ival_intersects_v2 : ival -> ival -> bool **)
+
+let api_ival_intersects_v2 =
+  ival_intersects_v2
+
+(** val api_ival_reinterpret_as_int_v2 :
+    Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival **)
+
+let api_ival_reinterpret_as_int_v2 =
+  ival_reinterpret_as_int_v2
+
+(** val api_ival_extract_bits_v2 :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> ival
+    -> ival **)
+
+let api_ival_extract_bits_v2 =
+  ival_extract_bits_v2
+
+(** val api_ival_subdivide : Zarith_shim.z -> ival -> (ival * ival) option **)
+
+let api_ival_subdivide =
+  ival_subdivide
+
+(** val api_ival_cardinal : ival -> Zarith_shim.z option **)
+
+let api_ival_cardinal =
+  ival_cardinal
+
+(** val api_ival_cardinal_zero_or_one : ival -> bool **)
+
+let api_ival_cardinal_zero_or_one =
+  ival_cardinal_zero_or_one
+
+(** val api_cv_contains_zero_v2 :
+    (base_id -> ival -> bool) -> cval -> bool **)
+
+let api_cv_contains_zero_v2 =
+  cv_contains_zero_v2
+
+(** val api_cv_cardinal_zero_or_one_v2 : cval -> bool **)
+
+let api_cv_cardinal_zero_or_one_v2 =
+  cv_cardinal_zero_or_one_v2
+
+(** val api_cv_intersects_v2 : cval -> cval -> bool **)
+
+let api_cv_intersects_v2 =
+  cv_intersects_v2
+
+(** val api_cv_forward_comp_int_v2 :
+    bool -> crel -> cval -> cval -> ctruth **)
+
+let api_cv_forward_comp_int_v2 =
+  cv_forward_comp_int_v2
+
+(** val api_cv_diff_if_one : Zarith_shim.z -> cval -> cval -> cval **)
+
+let api_cv_diff_if_one =
+  cv_diff_if_one
+
+(** val api_cv_backward_comp_int_left_v2 :
+    Zarith_shim.z -> crel -> cval -> cval -> cval **)
+
+let api_cv_backward_comp_int_left_v2 =
+  cv_backward_comp_int_left_v2
+
+(** val api_cv_cast_int_to_int_v2 :
+    Zarith_shim.z -> origin -> Zarith_shim.z -> Zarith_shim.z -> bool -> cval
+    -> cval **)
+
+let api_cv_cast_int_to_int_v2 =
+  cv_cast_int_to_int_v2
+
+(** val api_cv_reinterpret_as_int_v2 :
+    Zarith_shim.z -> origin -> Zarith_shim.z -> Zarith_shim.z -> bool -> cval
+    -> cval **)
+
+let api_cv_reinterpret_as_int_v2 =
+  cv_reinterpret_as_int_v2
+
+(** val api_cv_add_untyped_v2 :
+    Zarith_shim.z -> origin -> Zarith_shim.z -> cval -> cval -> cval **)
+
+let api_cv_add_untyped_v2 =
+  cv_add_untyped_v2
+
+(** val api_cv_add_untyped_under :
+    Zarith_shim.z -> Zarith_shim.z -> cval -> cval -> cval **)
+
+let api_cv_add_untyped_under =
+  cv_add_untyped_under
+
+(** val api_cv_sub_untyped_pointwise_v2 :
+    Zarith_shim.z -> cval -> cval -> ival **)
+
+let api_cv_sub_untyped_pointwise_v2 =
+  cv_sub_untyped_pointwise_v2
+
+(** val api_cv_bitwise_or_v2 :
+    Zarith_shim.z -> origin -> cval -> cval -> cval **)
+
+let api_cv_bitwise_or_v2 =
+  cv_bitwise_or_v2
+
+(** val api_cv_bitwise_and_v2 :
+    Zarith_shim.z -> origin -> cval -> cval -> cval **)
+
+let api_cv_bitwise_and_v2 =
+  cv_bitwise_and_v2
+
+(** val api_cv_bitwise_xor_v2 :
+    Zarith_shim.z -> origin -> cval -> cval -> cval **)
+
+let api_cv_bitwise_xor_v2 =
+  cv_bitwise_xor_v2
+
+(** val api_cv_extract_bits_v2 :
+    Zarith_shim.z -> origin -> bool -> Zarith_shim.z -> Zarith_shim.z ->
+    Zarith_shim.z -> Zarith_shim.z -> cval -> bool * cval **)
+
+let api_cv_extract_bits_v2 =
+  cv_extract_bits_v2
+
+(** val api_cv_shift_bits_v2 :
+    Zarith_shim.z -> origin -> Zarith_shim.z -> Zarith_shim.z -> cval -> cval **)
+
+let api_cv_shift_bits_v2 =
+  cv_shift_bits_v2
+
+(** val api_cv_merge_distinct_bits_v2 :
+    Zarith_shim.z -> origin -> bool -> cval -> cval -> cval **)
+
+let api_cv_merge_distinct_bits_v2 =
+  cv_merge_distinct_bits_v2
+
+(** val api_cv_all_values_v2 :
+    Zarith_shim.z -> Zarith_shim.z -> cval -> bool **)
+
+let api_cv_all_values_v2 =
+  cv_all_values_v2
+
+(** val api_cv_anisotropic_cast_v2 :
+    Zarith_shim.z -> Zarith_shim.z -> cval -> cval **)
+
+let api_cv_anisotropic_cast_v2 =
+  cv_anisotropic_cast_v2

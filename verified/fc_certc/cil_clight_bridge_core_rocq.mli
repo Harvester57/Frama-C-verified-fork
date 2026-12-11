@@ -1,11 +1,15 @@
 
 type __ = Obj.t
 
+val implb : bool -> bool -> bool
+
 val negb : bool -> bool
 
 val fst : __ -> __ -> ('a1 * 'a2) -> 'a1
 
 val snd : __ -> __ -> ('a1 * 'a2) -> 'a2
+
+val length : __ -> 'a1 list -> int
 
 val app : __ -> 'a1 list -> 'a1 list -> 'a1 list
 
@@ -41,11 +45,42 @@ module Pos :
   val div2_up : Zarith_shim.z -> Zarith_shim.z
 
   val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
+  val of_succ_nat : int -> Zarith_shim.z
  end
 
 module Coq_Pos :
  sig
+  val pred_double : Zarith_shim.z -> Zarith_shim.z
+
+  type mask = Pos.mask =
+  | IsNul
+  | IsPos of Zarith_shim.z
+  | IsNeg
+
+  val succ_double_mask : mask -> mask
+
+  val double_mask : mask -> mask
+
+  val double_pred_mask : Zarith_shim.z -> mask
+
+  val sub_mask : Zarith_shim.z -> Zarith_shim.z -> mask
+
+  val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask
+
+  val sub : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
+  val compare : Zarith_shim.z -> Zarith_shim.z -> int
+
   val eqb : Zarith_shim.z -> Zarith_shim.z -> bool
+
+  val size_nat : Zarith_shim.z -> int
+
+  val gcdn : int -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+  val gcd : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
  end
 
 module N :
@@ -66,13 +101,20 @@ module N :
 
 module Z :
  sig
+  val of_nat : int -> Zarith_shim.z
  end
 
 val map : __ -> __ -> ('a1 -> 'a2) -> 'a1 list -> 'a2 list
 
 val flat_map : __ -> __ -> ('a1 -> 'a2 list) -> 'a1 list -> 'a2 list
 
+val existsb : __ -> ('a1 -> bool) -> 'a1 list -> bool
+
 val forallb : __ -> ('a1 -> bool) -> 'a1 list -> bool
+
+val filter : __ -> ('a1 -> bool) -> 'a1 list -> 'a1 list
+
+val find : __ -> ('a1 -> bool) -> 'a1 list -> 'a1 option
 
 type bridge_error =
 | MachdepMismatch of Zarith_shim.z
@@ -417,6 +459,10 @@ val kp_functions : clight_program -> clight_function list
 
 val kp_main : clight_program -> Zarith_shim.z
 
+val split_bits :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  (bool * Zarith_shim.z) * Zarith_shim.z
+
 val ptr64 : bool
 
 val big_endian : bool
@@ -737,6 +783,62 @@ val validate_multi_tu_checked :
   list list -> extern_spec_entry list -> tu_unit list -> unit
   validation_result
 
+val f_scale_exp : Zarith_shim.z
+
+val f_scale : Zarith_shim.z
+
+val f64_fin_max : Zarith_shim.z
+
+val f32_fin_max : Zarith_shim.z
+
+val f_fin_in_range : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val f_div_floor : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val f_div_ceil : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val f_fin_add :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) option
+
+val f_fin_sub :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) option
+
+val f_fin_mul :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) option
+
+val f_fin_div :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) option
+
+val f_fin_binop :
+  Zarith_shim.z -> bbinop -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+  -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) option
+
+val f_fin_to_int_bounds :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  (Zarith_shim.z * Zarith_shim.z) option
+
+val int_to_f_fin_bounds :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  (Zarith_shim.z * Zarith_shim.z) option
+
+val f_fin_refine_cmp :
+  bbinop -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+  -> (Zarith_shim.z * Zarith_shim.z) option
+
+val f_bits_decode_scaled :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) option
+
+val f64_bits_to_fin_bounds :
+  Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) option
+
+val f32_bits_to_fin_bounds :
+  Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) option
+
 val i8_min : Zarith_shim.z
 
 val i8_max : Zarith_shim.z
@@ -776,7 +878,12 @@ type abs_val =
 | AVU64 of Zarith_shim.z * Zarith_shim.z
 | AVPtr of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
 | AVPtrBound of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
+| AVNull
+| AVPtrOpt of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
+| AVFloat32
+| AVFloat32Fin of Zarith_shim.z * Zarith_shim.z
 | AVFloat64
+| AVFloat64Fin of Zarith_shim.z * Zarith_shim.z
 | AVTop
 
 type abs_env = (Zarith_shim.z * abs_val) list
@@ -831,6 +938,8 @@ val av_shift_amt : abs_val -> (Zarith_shim.z * Zarith_shim.z) option
 val abs_eval_shift : bbinop -> abs_val -> abs_val -> abs_val
 
 val abs_eval_binop : bbinop -> abs_val -> abs_val -> abs_val
+
+val abs_eval_float_to_int : Zarith_shim.z -> Zarith_shim.z -> btype -> abs_val
 
 val abs_eval_cast : btype -> btype -> abs_val -> abs_val
 
@@ -989,6 +1098,10 @@ val check_switch_cases :
   inv_map -> abs_env -> clight_expr -> (Zarith_shim.z * Zarith_shim.z) list ->
   unit validation_result
 
+val is_num_btype : btype -> bool
+
+val refine_ptr_bool : bool -> abs_val -> abs_val
+
 val check_cfg_node_ext :
   mem_slot_inv list -> callee_summary list -> inv_map -> cfg_node -> unit
   validation_result
@@ -1082,6 +1195,9 @@ val refine_flow_slots_from_env : abs_env -> flow_slot list -> flow_slot list
 val update_flow_slot_by_store :
   abs_val -> abs_val -> btype -> flow_slot -> flow_slot option
 
+val update_flow_slots_by_store_list :
+  flow_slot list -> abs_val -> abs_val -> btype -> flow_slot list
+
 val update_flow_slots_by_store :
   flow_slot list -> abs_val -> abs_val -> btype -> flow_slot list
 
@@ -1128,6 +1244,740 @@ val check_cfg_module_flow_aux :
 
 val check_cfg_module_flow :
   cfg_flow_module_entry list -> unit validation_result
+
+type int_repr =
+| IRI32
+| IRU32
+| IRI64
+| IRU64
+
+val int_repr_eqb : int_repr -> int_repr -> bool
+
+val btype_int_repr : btype -> int_repr option
+
+val av_bounds_for_repr :
+  int_repr -> abs_val -> (Zarith_shim.z * Zarith_shim.z) option
+
+type ptr_rel =
+| PRRemGe of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z * int_repr
+   * Zarith_shim.z
+| PRDiffLe of Zarith_shim.z * int_repr * Zarith_shim.z * int_repr
+   * Zarith_shim.z
+| PRSubDef of Zarith_shim.z * int_repr * Zarith_shim.z * int_repr
+   * Zarith_shim.z * int_repr * Zarith_shim.z
+| PRAddDef of Zarith_shim.z * int_repr * Zarith_shim.z * int_repr
+   * Zarith_shim.z * int_repr * Zarith_shim.z
+| PRDecOf of Zarith_shim.z * Zarith_shim.z * int_repr
+
+val ptr_rel_eqb : ptr_rel -> ptr_rel -> bool
+
+type cstr_byte_alias =
+| Mk_cstr_byte_alias of Zarith_shim.z * Zarith_shim.z * int_repr * bool
+
+val cba_tmp : cstr_byte_alias -> Zarith_shim.z
+
+val cba_ptr : cstr_byte_alias -> Zarith_shim.z
+
+val cba_ir : cstr_byte_alias -> int_repr
+
+val cba_nz : cstr_byte_alias -> bool
+
+val cba_eqb : cstr_byte_alias -> cstr_byte_alias -> bool
+
+type byte_idx_alias =
+| Mk_byte_idx_alias of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
+   * int_repr
+
+val bia_tmp : byte_idx_alias -> Zarith_shim.z
+
+val bia_src : byte_idx_alias -> Zarith_shim.z
+
+val bia_idx : byte_idx_alias -> Zarith_shim.z
+
+val bia_ir : byte_idx_alias -> int_repr
+
+val bia_eqb : byte_idx_alias -> byte_idx_alias -> bool
+
+val pair_distinct :
+  (Zarith_shim.z * Zarith_shim.z) list -> Zarith_shim.z -> Zarith_shim.z ->
+  bool
+
+val av_is_nonnull_ptr : abs_val -> bool
+
+val av_ptr_align : abs_val -> Zarith_shim.z
+
+val av_static_rem : abs_val -> Zarith_shim.z
+
+val eval_lin_lb :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z
+
+val rel_var_rem_lb_aux :
+  abs_env -> ptr_rel list -> Zarith_shim.z -> Zarith_shim.z
+
+val rel_var_rem_lb :
+  abs_env -> ptr_rel list -> Zarith_shim.z list -> Zarith_shim.z ->
+  Zarith_shim.z
+
+val direct_diff_ub :
+  ptr_rel list -> Zarith_shim.z -> int_repr -> Zarith_shim.z -> int_repr ->
+  Zarith_shim.z option
+
+val trans_diff_ub_aux :
+  ptr_rel list -> ptr_rel list -> Zarith_shim.z -> int_repr -> Zarith_shim.z
+  -> int_repr -> Zarith_shim.z option
+
+val rel_diff_ub :
+  ptr_rel list -> Zarith_shim.z -> int_repr -> Zarith_shim.z -> int_repr ->
+  Zarith_shim.z option
+
+val var_is_nonzero : abs_env -> Zarith_shim.z -> int_repr -> bool
+
+val vars_equal_by_diff :
+  ptr_rel list -> Zarith_shim.z -> int_repr -> Zarith_shim.z -> int_repr ->
+  bool
+
+val var_known_nonzero :
+  abs_env -> ptr_rel list -> Zarith_shim.z -> int_repr -> bool
+
+val cstr_known_non_nul :
+  abs_env -> ptr_rel list -> cstr_byte_alias list -> Zarith_shim.z -> bool
+
+val strip_ptr_casts_var : clight_expr -> Zarith_shim.z option
+
+val unwrap_int_temp : clight_expr -> (Zarith_shim.z * int_repr) option
+
+val expr_int_bounds :
+  abs_env -> clight_expr -> ((int_repr * Zarith_shim.z) * Zarith_shim.z)
+  option
+
+val rel_ptr_add_var_rem_lb_all :
+  ptr_rel list -> ptr_rel list -> Zarith_shim.z -> Zarith_shim.z -> int_repr
+  -> Zarith_shim.z
+
+val rel_ptr_expr_info :
+  abs_env -> ptr_rel list -> Zarith_shim.z list -> clight_expr ->
+  (Zarith_shim.z * Zarith_shim.z) option
+
+val rel_ptr_expr_aligned_ok :
+  abs_env -> ptr_rel list -> Zarith_shim.z list -> clight_expr ->
+  Zarith_shim.z -> Zarith_shim.z -> bool
+
+val rel_i32_inc_safe :
+  abs_env -> ptr_rel list -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val rel_expr_ub_free :
+  abs_env -> ptr_rel list -> Zarith_shim.z list -> cstr_byte_alias list ->
+  clight_expr -> bool
+
+val rel_eval_expr :
+  abs_env -> ptr_rel list -> Zarith_shim.z list -> cstr_byte_alias list ->
+  clight_expr -> abs_val
+
+type copy_prefix_ext =
+| Mk_copy_prefix_ext of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
+   * int_repr * Zarith_shim.z * Zarith_shim.z
+
+val cpe_dst : copy_prefix_ext -> Zarith_shim.z
+
+val cpe_src : copy_prefix_ext -> Zarith_shim.z
+
+val cpe_idx : copy_prefix_ext -> Zarith_shim.z
+
+val cpe_ir : copy_prefix_ext -> int_repr
+
+val cpe_len : copy_prefix_ext -> Zarith_shim.z
+
+val cpe_extra : copy_prefix_ext -> Zarith_shim.z
+
+val cpe_eqb : copy_prefix_ext -> copy_prefix_ext -> bool
+
+type rel_bundle =
+| Mk_rel_bundle of ptr_rel list * Zarith_shim.z list
+   * (Zarith_shim.z * Zarith_shim.z) list * cstr_byte_alias list
+   * copy_prefix_ext list * byte_idx_alias list
+   * (Zarith_shim.z * Zarith_shim.z) list
+
+val rb_rels : rel_bundle -> ptr_rel list
+
+val rb_cstrs : rel_bundle -> Zarith_shim.z list
+
+val rb_cbnds : rel_bundle -> (Zarith_shim.z * Zarith_shim.z) list
+
+val rb_cals : rel_bundle -> cstr_byte_alias list
+
+val rb_cps : rel_bundle -> copy_prefix_ext list
+
+val rb_bias : rel_bundle -> byte_idx_alias list
+
+val rb_dbs : rel_bundle -> (Zarith_shim.z * Zarith_shim.z) list
+
+val ptr_rel_mentions : Zarith_shim.z -> ptr_rel -> bool
+
+val kill_rels : Zarith_shim.z -> ptr_rel list -> ptr_rel list
+
+val kill_cstrs : Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z list
+
+val kill_cbnds :
+  Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
+  (Zarith_shim.z * Zarith_shim.z) list
+
+val kill_cals : Zarith_shim.z -> cstr_byte_alias list -> cstr_byte_alias list
+
+val kill_cps : Zarith_shim.z -> copy_prefix_ext list -> copy_prefix_ext list
+
+val kill_bias : Zarith_shim.z -> byte_idx_alias list -> byte_idx_alias list
+
+val kill_dbs :
+  Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
+  (Zarith_shim.z * Zarith_shim.z) list
+
+val kill_rel_bundle : Zarith_shim.z -> rel_bundle -> rel_bundle
+
+val copy_rels_for_var :
+  Zarith_shim.z -> Zarith_shim.z -> ptr_rel list -> ptr_rel list
+
+val copy_dbs_for_var :
+  Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
+  (Zarith_shim.z * Zarith_shim.z) list
+
+val shift_rem_rels :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> ptr_rel list -> ptr_rel
+  list
+
+val derive_rem_from_subdef :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> int_repr -> Zarith_shim.z
+  -> ptr_rel list -> ptr_rel list
+
+val shift_diff_rels :
+  Zarith_shim.z -> Zarith_shim.z -> int_repr -> Zarith_shim.z -> ptr_rel list
+  -> ptr_rel list
+
+val shift_rem_on_sub :
+  Zarith_shim.z -> Zarith_shim.z -> int_repr -> Zarith_shim.z -> ptr_rel list
+  -> ptr_rel list
+
+val make_dec_of_rels :
+  Zarith_shim.z -> int_repr -> ptr_rel list -> ptr_rel list
+
+val advance_cps_on_inc :
+  Zarith_shim.z -> int_repr -> copy_prefix_ext list -> copy_prefix_ext list
+
+val const_int_of_expr : clight_expr -> (int_repr * Zarith_shim.z) option
+
+val int_add_const_exact :
+  abs_env -> int_repr -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val rel_transfer_set :
+  abs_env -> rel_bundle -> Zarith_shim.z -> clight_expr -> rel_bundle
+
+val resolve_dec_of_rels : abs_env -> ptr_rel list -> ptr_rel list
+
+val promote_copy_cstrs : abs_env -> rel_bundle -> Zarith_shim.z list
+
+val btype_wide_int_repr : btype -> int_repr option
+
+val rel_transfer_branch_cmp :
+  abs_env -> rel_bundle -> bbinop -> clight_expr -> clight_expr -> rel_bundle
+
+val rel_transfer_branch_bool : abs_env -> rel_bundle -> rel_bundle
+
+val rel_transfer_load :
+  abs_env -> rel_bundle -> Zarith_shim.z -> clight_expr -> btype -> rel_bundle
+
+val store_base_var : clight_expr -> Zarith_shim.z option
+
+val rel_transfer_store :
+  abs_env -> rel_bundle -> clight_expr -> clight_expr -> btype -> rel_bundle
+
+val ptr_vars_in_env : abs_env -> Zarith_shim.z list
+
+val rel_transfer_alloc : abs_env -> rel_bundle -> Zarith_shim.z -> rel_bundle
+
+val ptr_rel_entailed : abs_env -> ptr_rel list -> ptr_rel -> bool
+
+val copy_prefix_entailed : abs_env -> rel_bundle -> copy_prefix_ext -> bool
+
+val rel_bundle_le : abs_env -> rel_bundle -> rel_bundle -> bool
+
+val list_hdr_size : Zarith_shim.z
+
+val list_item_size : Zarith_shim.z
+
+type dl_list_entry =
+| Mk_dl_list_entry of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
+   * Zarith_shim.z * bool
+
+val dle_id : dl_list_entry -> Zarith_shim.z
+
+val dle_var : dl_list_entry -> Zarith_shim.z
+
+val dle_off : dl_list_entry -> Zarith_shim.z
+
+val dle_hi : dl_list_entry -> Zarith_shim.z
+
+val dle_nonempty : dl_list_entry -> bool
+
+type dl_list_alias =
+| Mk_dl_list_alias of Zarith_shim.z * Zarith_shim.z list * bool
+
+val dla_var : dl_list_alias -> Zarith_shim.z
+
+val dla_lids : dl_list_alias -> Zarith_shim.z list
+
+val dla_nonempty : dl_list_alias -> bool
+
+type dl_raw_entry =
+| Mk_dl_raw_entry of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
+
+val dre_id : dl_raw_entry -> Zarith_shim.z
+
+val dre_var : dl_raw_entry -> Zarith_shim.z
+
+val dre_off : dl_raw_entry -> Zarith_shim.z
+
+type dl_free_entry =
+| Mk_dl_free_entry of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
+
+val dfe_id : dl_free_entry -> Zarith_shim.z
+
+val dfe_var : dl_free_entry -> Zarith_shim.z
+
+val dfe_off : dl_free_entry -> Zarith_shim.z
+
+type dl_node_var =
+| Mk_dl_node_var of Zarith_shim.z * Zarith_shim.z list * bool * Zarith_shim.z
+
+val dnv_var : dl_node_var -> Zarith_shim.z
+
+val dnv_lids : dl_node_var -> Zarith_shim.z list
+
+val dnv_non_sent : dl_node_var -> bool
+
+val dnv_alias_var : dl_node_var -> Zarith_shim.z
+
+type dlist_phase =
+| DPNone
+| DPInit of Zarith_shim.z * bool * bool * bool * bool
+| DPInsert of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z list
+   * Zarith_shim.z list * bool * bool * bool * bool * bool
+| DPRemove of Zarith_shim.z * Zarith_shim.z list * Zarith_shim.z list
+   * Zarith_shim.z list * bool * bool * bool * bool * bool
+
+type dlist_state =
+| Mk_dlist_state of dl_list_entry list * dl_list_alias list
+   * dl_raw_entry list * dl_free_entry list * dl_node_var list
+   * ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list
+   * (Zarith_shim.z * Zarith_shim.z) list
+   * ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list
+   * (Zarith_shim.z * Zarith_shim.z) list
+   * ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list * dlist_phase
+
+val dl_lists : dlist_state -> dl_list_entry list
+
+val dl_aliases : dlist_state -> dl_list_alias list
+
+val dl_raws : dlist_state -> dl_raw_entry list
+
+val dl_frees : dlist_state -> dl_free_entry list
+
+val dl_nodes : dlist_state -> dl_node_var list
+
+val dl_adj :
+  dlist_state -> ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list
+
+val dl_idx_vars : dlist_state -> (Zarith_shim.z * Zarith_shim.z) list
+
+val dl_num_vars :
+  dlist_state -> ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list
+
+val dl_num_alias : dlist_state -> (Zarith_shim.z * Zarith_shim.z) list
+
+val dl_frames :
+  dlist_state -> ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list
+
+val dl_phase : dlist_state -> dlist_phase
+
+val empty_dlist_state : dlist_state
+
+val ptr_var_const_offset :
+  clight_expr -> (Zarith_shim.z * Zarith_shim.z) option
+
+val find_dle_at :
+  Zarith_shim.z -> Zarith_shim.z -> dl_list_entry list ->
+  (dl_list_entry * Zarith_shim.z) option
+
+val find_dre_at :
+  Zarith_shim.z -> Zarith_shim.z -> dl_raw_entry list ->
+  (dl_raw_entry * Zarith_shim.z) option
+
+val find_dfe_at :
+  Zarith_shim.z -> Zarith_shim.z -> dl_free_entry list ->
+  (dl_free_entry * Zarith_shim.z) option
+
+val find_dla : Zarith_shim.z -> dl_list_alias list -> dl_list_alias option
+
+val find_dnv : Zarith_shim.z -> dl_node_var list -> dl_node_var option
+
+val list_field_valid : Zarith_shim.z -> btype -> bool
+
+val item_field_valid : Zarith_shim.z -> btype -> bool
+
+val z_in_list : Zarith_shim.z -> Zarith_shim.z list -> bool
+
+val dlist_ptr_valid_access : dlist_state -> clight_expr -> btype -> bool
+
+val dlist_load_u32_bounds :
+  dlist_state -> clight_expr -> btype -> (Zarith_shim.z * Zarith_shim.z)
+  option
+
+val kill_dlist_var : Zarith_shim.z -> dlist_state -> dlist_state
+
+val dlist_transfer_set :
+  dlist_state -> Zarith_shim.z -> clight_expr -> dlist_state
+
+val dlist_transfer_load :
+  dlist_state -> Zarith_shim.z -> clight_expr -> btype -> dlist_state
+
+val expr_is_zero_u32 : clight_expr -> bool
+
+val expr_is_null_ptr : clight_expr -> bool
+
+val is_scalar_or_ptr_btype : btype -> bool
+
+val store_in_frame : dlist_state -> clight_expr -> btype -> bool
+
+val dlist_is_raw_only : dlist_state -> bool
+
+val rhs_is_num_delta :
+  dlist_state -> Zarith_shim.z -> clight_expr -> Zarith_shim.z -> bool
+
+val dlist_transfer_store :
+  dlist_state -> clight_expr -> clight_expr -> btype -> dlist_state option
+
+val dlist_transfer_branch_cmp :
+  dlist_state -> bbinop -> clight_expr -> clight_expr -> bool -> dlist_state
+
+type dlist_alloc_part =
+| DAPFrame
+| DAPRawList of Zarith_shim.z
+| DAPFreeItem of Zarith_shim.z
+
+val all_lids : dlist_state -> Zarith_shim.z list
+
+val all_rids : dlist_state -> Zarith_shim.z list
+
+val all_fids : dlist_state -> Zarith_shim.z list
+
+val dlist_alloc_plan_ok :
+  dlist_state -> Zarith_shim.z ->
+  ((Zarith_shim.z * Zarith_shim.z) * dlist_alloc_part) list -> bool
+
+val dlist_transfer_alloc :
+  dlist_state -> Zarith_shim.z -> Zarith_shim.z ->
+  ((Zarith_shim.z * Zarith_shim.z) * dlist_alloc_part) list -> dlist_state
+
+val subset_z : Zarith_shim.z list -> Zarith_shim.z list -> bool
+
+val dlist_phase_le : dlist_phase -> dlist_phase -> bool
+
+val dlist_state_le : dlist_state -> dlist_state -> bool
+
+type rel_state =
+| Mk_rel_state of abs_env * flow_slot list * rel_bundle * dlist_state
+
+val rs_env : rel_state -> abs_env
+
+val rs_slots : rel_state -> flow_slot list
+
+val rs_rel : rel_state -> rel_bundle
+
+val rs_dl : rel_state -> dlist_state
+
+type rel_inv_map = (Zarith_shim.z * rel_state) list
+
+type alloc_plan_map =
+  (Zarith_shim.z * ((Zarith_shim.z * Zarith_shim.z) * dlist_alloc_part) list)
+  list
+
+val rel_inv_lookup : rel_inv_map -> Zarith_shim.z -> rel_state option
+
+val alloc_plan_lookup :
+  alloc_plan_map -> Zarith_shim.z ->
+  ((Zarith_shim.z * Zarith_shim.z) * dlist_alloc_part) list
+
+val ae_has_bot : abs_env -> bool
+
+val rel_state_le : rel_state -> rel_state -> bool
+
+val check_rel_edge :
+  rel_inv_map -> rel_state -> Zarith_shim.z -> unit validation_result
+
+val rel_inv_slots_supported : rel_inv_map -> bool
+
+type dlist_callee_spec =
+| Mk_dlist_callee_spec of (((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * bool)
+                          list
+   * (Zarith_shim.z * Zarith_shim.z) list
+   * (Zarith_shim.z * Zarith_shim.z) list
+   * ((Zarith_shim.z * Zarith_shim.z) * bool) option
+   * ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list
+   * (Zarith_shim.z * Zarith_shim.z) option
+   * (Zarith_shim.z * Zarith_shim.z) list * bool
+
+val dcs_in_lists :
+  dlist_callee_spec ->
+  (((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * bool) list
+
+val dcs_in_raws : dlist_callee_spec -> (Zarith_shim.z * Zarith_shim.z) list
+
+val dcs_in_frees : dlist_callee_spec -> (Zarith_shim.z * Zarith_shim.z) list
+
+val dcs_in_node :
+  dlist_callee_spec -> ((Zarith_shim.z * Zarith_shim.z) * bool) option
+
+val dcs_out_lists :
+  dlist_callee_spec -> ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list
+
+val dcs_consumes_free :
+  dlist_callee_spec -> (Zarith_shim.z * Zarith_shim.z) option
+
+val dcs_promotes_raw :
+  dlist_callee_spec -> (Zarith_shim.z * Zarith_shim.z) list
+
+val dcs_mod_only_dlists : dlist_callee_spec -> bool
+
+type rel_callee_summary =
+| Mk_rel_callee_summary of Zarith_shim.z * bool * abs_val list
+   * abs_val option
+   * (((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * int_repr) option
+   * bool * (((Zarith_shim.z * Zarith_shim.z) * btype) * abs_val) list
+   * (((Zarith_shim.z * Zarith_shim.z) * btype) * abs_val) list
+   * Zarith_shim.z list
+   * ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list * ptr_rel list
+   * Zarith_shim.z list * dlist_callee_spec option
+
+val rcs_id : rel_callee_summary -> Zarith_shim.z
+
+val rcs_callable : rel_callee_summary -> bool
+
+val rcs_arg_reqs : rel_callee_summary -> abs_val list
+
+val rcs_ret_av : rel_callee_summary -> abs_val option
+
+val rcs_ret_lin :
+  rel_callee_summary ->
+  (((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * int_repr) option
+
+val rcs_preserves_slots : rel_callee_summary -> bool
+
+val rcs_in_slots :
+  rel_callee_summary -> (((Zarith_shim.z * Zarith_shim.z) * btype) * abs_val)
+  list
+
+val rcs_out_slots :
+  rel_callee_summary -> (((Zarith_shim.z * Zarith_shim.z) * btype) * abs_val)
+  list
+
+val rcs_mod_params : rel_callee_summary -> Zarith_shim.z list
+
+val rcs_mod_frame_ranges :
+  rel_callee_summary -> ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list
+
+val rcs_in_rels : rel_callee_summary -> ptr_rel list
+
+val rcs_in_cstrs : rel_callee_summary -> Zarith_shim.z list
+
+val rcs_dlist_spec : rel_callee_summary -> dlist_callee_spec option
+
+val lookup_rel_callee_summary :
+  rel_callee_summary list -> Zarith_shim.z -> rel_callee_summary option
+
+val nth_expr_opt : clight_expr list -> Zarith_shim.z -> clight_expr option
+
+val nth_z_opt : Zarith_shim.z list -> Zarith_shim.z -> Zarith_shim.z option
+
+val rel_expr_eval_av : abs_env -> rel_bundle -> clight_expr -> abs_val
+
+val rel_expr_ub_ok : abs_env -> rel_bundle -> clight_expr -> bool
+
+val rel_ptr_arg_av : abs_env -> rel_bundle -> clight_expr -> abs_val
+
+val rel_ptr_access_ok :
+  abs_env -> rel_bundle -> dlist_state -> clight_expr -> btype -> bool
+
+val dlist_var_is_valid_node : dlist_state -> Zarith_shim.z -> bool
+
+val rel_load_result_av :
+  flow_slot list -> dlist_state -> dlist_state -> Zarith_shim.z -> abs_val ->
+  clight_expr -> btype -> abs_val
+
+val slot_covered_by_frames :
+  abs_env -> ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list ->
+  flow_slot -> bool
+
+val preserve_frame_slots :
+  abs_env -> ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list ->
+  flow_slot list -> flow_slot list
+
+val mark_cstr_alias_nz :
+  clight_expr -> bool -> cstr_byte_alias list -> cstr_byte_alias list
+
+val propagate_cstr_alias_nz :
+  abs_env -> ptr_rel list -> cstr_byte_alias list -> cstr_byte_alias list
+
+val rel_transfer_branch_bool_cond :
+  abs_env -> rel_bundle -> clight_expr -> bool -> rel_bundle
+
+val rel_branch_bool_env : abs_env -> clight_expr -> bool -> abs_env
+
+val rel_branch_cmp_can_refine : abs_env -> clight_expr -> clight_expr -> bool
+
+val rel_cond_bool_typed : abs_env -> rel_bundle -> clight_expr -> bool
+
+val check_rel_switch_cases :
+  rel_inv_map -> rel_state -> clight_expr -> (Zarith_shim.z * Zarith_shim.z)
+  list -> unit validation_result
+
+val check_rel_call_args :
+  abs_env -> rel_bundle -> clight_expr list -> abs_val list -> bool
+
+val arg_base_var_opt : clight_expr -> Zarith_shim.z option
+
+val arg_int_var_opt : int_repr -> clight_expr -> Zarith_shim.z option
+
+val subst_param_ptr_rel : clight_expr list -> ptr_rel -> ptr_rel option
+
+val check_call_rem_static :
+  abs_env -> rel_bundle -> clight_expr list -> ptr_rel -> bool
+
+val check_call_in_rels :
+  abs_env -> rel_bundle -> clight_expr list -> ptr_rel list -> bool
+
+val check_call_in_cstrs :
+  rel_bundle -> clight_expr list -> Zarith_shim.z list -> bool
+
+val arg_ptr_base_bid :
+  abs_env -> rel_bundle -> clight_expr -> (Zarith_shim.z * Zarith_shim.z)
+  option
+
+val check_call_in_slots :
+  abs_env -> rel_bundle -> flow_slot list -> clight_expr list ->
+  (((Zarith_shim.z * Zarith_shim.z) * btype) * abs_val) list -> bool
+
+val collect_mod_bids :
+  abs_env -> rel_bundle -> clight_expr list -> Zarith_shim.z list ->
+  Zarith_shim.z list option
+
+val build_out_slots :
+  abs_env -> rel_bundle -> clight_expr list ->
+  (((Zarith_shim.z * Zarith_shim.z) * btype) * abs_val) list -> flow_slot list
+
+val arg_ptr_const_off :
+  clight_expr list -> Zarith_shim.z -> Zarith_shim.z ->
+  (Zarith_shim.z * Zarith_shim.z) option
+
+val slot_disjoint_from_raws :
+  abs_env -> clight_expr list -> (Zarith_shim.z * Zarith_shim.z) list ->
+  flow_slot -> bool
+
+val call_post_slots :
+  abs_env -> rel_bundle -> flow_slot list -> dlist_state -> clight_expr list
+  -> rel_callee_summary -> flow_slot list
+
+val call_post_rel :
+  rel_bundle -> clight_expr list -> rel_callee_summary -> rel_bundle
+
+val apply_ret_lin :
+  abs_env -> rel_bundle -> Zarith_shim.z -> clight_expr list ->
+  (((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * int_repr) option ->
+  ptr_rel list
+
+val check_and_apply_call_dlist :
+  dlist_state -> clight_expr list -> rel_callee_summary -> dlist_state option
+
+val check_cfg_node_rel :
+  rel_callee_summary list -> alloc_plan_map -> rel_inv_map -> cfg_node -> unit
+  validation_result
+
+val check_cfg_nodes_rel :
+  rel_callee_summary list -> alloc_plan_map -> rel_inv_map -> cfg_node list ->
+  unit validation_result
+
+val check_cfg_fixpoint_rel :
+  cfg_func -> rel_state -> alloc_plan_map -> rel_callee_summary list ->
+  rel_inv_map -> unit validation_result
+
+type cfg_rel_module_entry =
+| Mk_cfg_rel_mod_entry of Zarith_shim.z * Zarith_shim.z list * cfg_func
+   * rel_state * alloc_plan_map * rel_inv_map * rel_callee_summary
+
+val crme_id : cfg_rel_module_entry -> Zarith_shim.z
+
+val crme_params : cfg_rel_module_entry -> Zarith_shim.z list
+
+val crme_func : cfg_rel_module_entry -> cfg_func
+
+val crme_init_state : cfg_rel_module_entry -> rel_state
+
+val crme_alloc_plans : cfg_rel_module_entry -> alloc_plan_map
+
+val crme_inv : cfg_rel_module_entry -> rel_inv_map
+
+val crme_summary : cfg_rel_module_entry -> rel_callee_summary
+
+val check_entry_in_slots :
+  abs_env -> Zarith_shim.z list -> flow_slot list ->
+  (((Zarith_shim.z * Zarith_shim.z) * btype) * abs_val) list -> bool
+
+val instantiate_param_ptr_rel :
+  Zarith_shim.z list -> ptr_rel -> ptr_rel option
+
+val check_entry_rel_bundle :
+  Zarith_shim.z list -> rel_bundle -> ptr_rel list -> Zarith_shim.z list ->
+  bool
+
+val check_entry_dlist :
+  Zarith_shim.z list -> dlist_state -> dlist_callee_spec option -> bool
+
+val check_return_lin_at_node :
+  rel_state -> Zarith_shim.z list -> clight_expr ->
+  (((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * int_repr) option ->
+  bool
+
+val check_return_out_slots :
+  abs_env -> Zarith_shim.z list -> rel_state ->
+  (((Zarith_shim.z * Zarith_shim.z) * btype) * abs_val) list -> bool
+
+val check_return_dlist :
+  Zarith_shim.z list -> dlist_state -> rel_state -> dlist_callee_spec option
+  -> bool
+
+val check_rel_return_summary :
+  abs_env -> Zarith_shim.z list -> dlist_state -> rel_inv_map ->
+  rel_callee_summary -> cfg_node list -> bool
+
+val cfg_rel_is_slot_preserving :
+  rel_callee_summary list -> cfg_node list -> bool
+
+val check_mod_frame_ranges_ok :
+  abs_env -> Zarith_shim.z list -> rel_callee_summary list -> rel_inv_map ->
+  ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list -> cfg_node list ->
+  bool
+
+val check_dcs_mod_only_dlists :
+  rel_callee_summary list -> rel_inv_map -> dlist_callee_spec option ->
+  cfg_node list -> bool
+
+val check_mod_params_ok :
+  abs_env -> Zarith_shim.z list -> rel_callee_summary list -> rel_inv_map ->
+  Zarith_shim.z list -> cfg_node list -> bool
+
+val check_cfg_module_rel_aux :
+  rel_callee_summary list -> cfg_rel_module_entry list -> unit
+  validation_result
+
+val check_cfg_module_rel : cfg_rel_module_entry list -> unit validation_result
 
 val api_x86_64_cil_machdep : cil_machdep
 
@@ -1218,3 +2068,10 @@ val api_check_cfg_fixpoint_flow :
 
 val api_check_cfg_module_flow :
   cfg_flow_module_entry list -> unit validation_result
+
+val api_check_cfg_fixpoint_rel :
+  cfg_func -> rel_state -> alloc_plan_map -> rel_callee_summary list ->
+  rel_inv_map -> unit validation_result
+
+val api_check_cfg_module_rel :
+  cfg_rel_module_entry list -> unit validation_result

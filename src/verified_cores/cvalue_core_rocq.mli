@@ -11,6 +11,15 @@ val app : 'a1 list -> 'a1 list -> 'a1 list
 
 
 
+val eqb : bool -> bool -> bool
+
+module Nat :
+ sig
+  val leb : int -> int -> bool
+
+  val divmod : int -> int -> int -> int -> int * int
+ end
+
 module Pos :
  sig
   type mask =
@@ -72,7 +81,13 @@ module Coq_Z :
 
 val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
 
+val firstn : int -> 'a1 list -> 'a1 list
+
+val skipn : int -> 'a1 list -> 'a1 list
+
 val flat_map : ('a1 -> 'a2 list) -> 'a1 list -> 'a2 list
+
+val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1
 
 val existsb : ('a1 -> bool) -> 'a1 list -> bool
 
@@ -101,6 +116,8 @@ type truth =
 | Unknown
 
 val ediv_eucl : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val erem_eucl : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 
 val z_cast : Zarith_shim.z -> bool -> Zarith_shim.z -> Zarith_shim.z
 
@@ -239,6 +256,48 @@ val contains_neg_infinity : Zarith_shim.z -> Zarith_shim.z -> fval -> bool
 
 val contains_nan : Zarith_shim.z -> Zarith_shim.z -> fval -> bool
 
+val fb32_sign_bit : Zarith_shim.z
+
+val fb32_max_int : Zarith_shim.z
+
+val fb32_pos_inf_bits : Zarith_shim.z
+
+val fb32_neg_inf_sbits : Zarith_shim.z
+
+val fb32_mod_bits : Zarith_shim.z
+
+val fb64_sign_bit : Zarith_shim.z
+
+val fb64_max_int : Zarith_shim.z
+
+val fb64_pos_inf_bits : Zarith_shim.z
+
+val fb64_neg_inf_sbits : Zarith_shim.z
+
+val fb64_mod_bits : Zarith_shim.z
+
+val fb_sbits32 : Zarith_shim.z -> Zarith_shim.z
+
+val fb_sbits64 : Zarith_shim.z -> Zarith_shim.z
+
+val fb_flt32_to_sbits : flt -> Zarith_shim.z
+
+val fb_flt64_to_sbits : flt -> Zarith_shim.z
+
+val fb_split_by_sign :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> (flt * flt)
+  option * (flt * flt) option
+
+val fb_prepend_opt : 'a1 option -> 'a1 list -> 'a1 list
+
+val fb32_nan_ranges : (Zarith_shim.z * Zarith_shim.z) list
+
+val fb64_nan_ranges : (Zarith_shim.z * Zarith_shim.z) list
+
+val bits_of_float32_list : fval -> (Zarith_shim.z * Zarith_shim.z) list
+
+val bits_of_float64_list : fval -> (Zarith_shim.z * Zarith_shim.z) list
+
 type base_validity =
 | VInvalid
 | VEmpty
@@ -363,9 +422,15 @@ val is_map2 :
   (Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z) -> int_set -> int_set ->
   int_set
 
+val is_min : int_set -> Zarith_shim.z option
+
 val is_last : Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z
 
+val is_max : int_set -> Zarith_shim.z option
+
 val is_intersects : int_set -> int_set -> bool
+
+val is_eqb : int_set -> int_set -> bool
 
 val is_cardinal_zero_or_one : int_set -> bool
 
@@ -418,6 +483,8 @@ val widen : Zarith_shim.z list -> itv -> itv -> itv
 
 val neg : itv -> itv
 
+val abs : itv -> itv
+
 val add_singleton_int : Zarith_shim.z -> itv -> itv
 
 val add : itv -> itv -> itv
@@ -457,7 +524,11 @@ val div_generic :
 
 val div : itv -> itv -> itv or_bottom
 
+val ediv : itv -> itv -> itv or_bottom
+
 val c_rem : itv -> itv -> itv or_bottom
+
+val complement_under : Zarith_shim.z -> Zarith_shim.z -> itv -> itv or_bottom
 
 val cast : Zarith_shim.z -> bool -> itv -> itv
 
@@ -1356,3 +1427,500 @@ val api_backward_binop :
   binop -> ctype -> cval -> cval -> cval -> (cval * cval) option
 
 val api_backward_cast : ctype -> ctype -> cval -> cval -> cval option
+
+val cardinal : itv -> Zarith_shim.z option
+
+val cardinal_zero_or_one : itv -> bool
+
+val intersects : itv -> itv -> bool
+
+val no_gap_bound :
+  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z -> bool
+
+val link : itv -> itv -> itv
+
+val add_under : itv -> itv -> itv or_bottom
+
+val all_positives : itv -> bool
+
+val all_negatives : itv -> bool
+
+val div_op : bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val scale_div_exact_cond : bool -> Zarith_shim.z -> itv -> bool
+
+val scale_div : bool -> Zarith_shim.z -> itv -> itv
+
+val scale_div_under : bool -> Zarith_shim.z -> itv -> itv or_bottom
+
+val rem_op : bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val scale_rem : bool -> Zarith_shim.z -> itv -> itv
+
+val subdivide : itv -> (itv * itv) option
+
+val reduce_sign : itv -> bool -> itv or_bottom
+
+val z_testbit : Zarith_shim.z -> Zarith_shim.z -> bool
+
+val reduce_bit : Zarith_shim.z -> itv -> bool -> itv or_bottom
+
+val is_singleton0 : Zarith_shim.z -> Zarith_shim.z -> fval -> bool
+
+val subdiv_avg_candidate : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt
+
+val fval_subdivide :
+  Zarith_shim.z -> Zarith_shim.z -> fval -> (fval * fval) option
+
+val is_remove : Zarith_shim.z -> int_set -> int_set
+
+val is_subdivide : int_set -> (int_set * int_set) option
+
+val fval_eqb : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> bool
+
+val iv_eqb : ival -> ival -> bool
+
+val gcd_with_set : Zarith_shim.z -> Zarith_shim.z -> int_set -> Zarith_shim.z
+
+val join_set_and_itv : int_set -> itv -> itv
+
+val iv_join_v2 : Zarith_shim.z -> ival -> ival -> ival option
+
+val iv_join_int_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val iv_project_singleton_int : ival -> Zarith_shim.z option
+
+val iv_diff_if_one : Zarith_shim.z -> ival -> ival -> ival
+
+val iv_diff : Zarith_shim.z -> ival -> ival -> ival
+
+val iv_backward_comp_int_left_full :
+  Zarith_shim.z -> crel -> ival -> ival -> ival
+
+val size_widen_hints : Zarith_shim.z option -> Zarith_shim.z list
+
+val iv_widen_full :
+  Zarith_shim.z -> Zarith_shim.z option -> Zarith_shim.z list -> ival -> ival
+  -> ival option
+
+val iv_cardinal : ival -> Zarith_shim.z option
+
+val iv_intersects : ival -> ival -> bool
+
+val move_max_up : Zarith_shim.z -> Zarith_shim.z -> int_set -> Zarith_shim.z
+
+val move_min_down : Zarith_shim.z -> int_set -> Zarith_shim.z -> Zarith_shim.z
+
+val link_set_and_itv : Zarith_shim.z -> int_set -> itv -> ival
+
+val iv_link : Zarith_shim.z -> ival -> ival -> ival
+
+val iv_add_under : Zarith_shim.z -> ival -> ival -> ival
+
+val iv_add_singleton : Zarith_shim.z -> Zarith_shim.z -> ival -> ival
+
+val iv_neg : Zarith_shim.z -> ival -> ival
+
+val iv_abs : Zarith_shim.z -> ival -> ival
+
+val iv_scale : Zarith_shim.z -> Zarith_shim.z -> ival -> ival
+
+val iv_scale_div : Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival
+
+val iv_scale_div_under :
+  Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival
+
+val iv_scale_rem : Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival
+
+val iv_subdivide : Zarith_shim.z -> ival -> (ival * ival) option
+
+val z_extract_bits :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val iv_extract_bits :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> ival -> ival
+
+val iv_create_all_values : Zarith_shim.z -> bool -> Zarith_shim.z -> ival
+
+val iv_all_values : Zarith_shim.z -> Zarith_shim.z -> ival -> bool
+
+val widest_gap_aux :
+  Zarith_shim.z -> Zarith_shim.z -> int_set -> (Zarith_shim.z * Zarith_shim.z)
+  option -> (Zarith_shim.z * Zarith_shim.z) option
+
+val iv_complement_under :
+  Zarith_shim.z -> Zarith_shim.z -> bool -> ival -> ival
+
+val iv_add_int_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val iv_sub_int_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val iv_mul_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val fold_join_z :
+  Zarith_shim.z -> (Zarith_shim.z -> ival) -> Zarith_shim.z list -> ival ->
+  ival
+
+val iv_div_generic_v2 : Zarith_shim.z -> bool -> ival -> ival -> ival
+
+val iv_div_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val iv_ediv_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val iv_c_rem_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val iv_positive_integers : ival
+
+val iv_negative_integers : ival
+
+val shift_overflow_fallback : ival -> ival
+
+val iv_shift_aux_v2 : Zarith_shim.z -> bool -> ival -> ival -> ival
+
+val iv_shift_left_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val iv_shift_right_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+type bit_value =
+| BOff
+| BOn
+| BBoth
+
+val bit_eqb : bit_value -> bit_value -> bool
+
+val bit_union : bit_value -> bit_value -> bit_value
+
+val bit_not : bit_value -> bit_value
+
+type bw_op =
+| BWAnd
+| BWOr
+| BWXor
+
+val bw_concrete : bw_op -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val bw_forward : bw_op -> bit_value -> bit_value -> bit_value
+
+val bw_backward : bw_op -> bit_value -> bool -> bit_value
+
+val z_sign_bits : Zarith_shim.z -> Zarith_shim.z
+
+val iv_min_max : ival -> Zarith_shim.z option * Zarith_shim.z option
+
+val iv_extract_sign : ival -> bit_value
+
+val is_extract_bit_aux : Zarith_shim.z -> int_set -> bit_value -> bit_value
+
+val iv_extract_bit : Zarith_shim.z -> ival -> bit_value
+
+val iv_reduce_sign : Zarith_shim.z -> ival -> bit_value -> ival
+
+val iv_reduce_bit :
+  Zarith_shim.z -> Zarith_shim.z -> ival -> bit_value -> ival
+
+val trailing_zeros_fuel : int -> Zarith_shim.z -> int
+
+val z_trailing_zeros : Zarith_shim.z -> int
+
+type low_bit_mask = { lbm_len : int; lbm_bits : Zarith_shim.z;
+                      lbm_lead : bit_value }
+
+val lbm_bit : low_bit_mask -> Zarith_shim.z -> bit_value
+
+val iv_low_bit_mask : ival -> low_bit_mask
+
+val compute_modulo_aux :
+  bw_op -> low_bit_mask -> low_bit_mask -> Zarith_shim.z -> Zarith_shim.z ->
+  int -> Zarith_shim.z * int
+
+val compute_modulo : bw_op -> ival -> ival -> Zarith_shim.z * int
+
+val iv_significant_bits : ival -> Zarith_shim.z option
+
+val bw_result_size : bw_op -> ival -> ival -> Zarith_shim.z option
+
+val compute_bound_loop :
+  Zarith_shim.z -> bw_op -> bool -> int -> Zarith_shim.z -> ival -> ival ->
+  Zarith_shim.z
+
+val compute_bound :
+  Zarith_shim.z -> bw_op -> int -> ival -> ival -> bool -> Zarith_shim.z
+
+type bw_state = (Zarith_shim.z * ival) * ival
+
+val set_bit_state :
+  Zarith_shim.z -> bw_op -> Zarith_shim.z -> bw_state list -> bw_state ->
+  bw_state list
+
+val set_sign_state :
+  Zarith_shim.z -> bw_op -> int -> Zarith_shim.z -> ival -> ival -> bw_state
+  list
+
+val compute_small_set_loop :
+  Zarith_shim.z -> bw_op -> int -> int -> bw_state list -> bw_state list
+  option
+
+val bw_state_admissible : bw_op -> bw_state -> bool
+
+val compute_small_set :
+  Zarith_shim.z -> bw_op -> int -> int -> Zarith_shim.z -> ival -> ival ->
+  ival option
+
+val iv_bitwise_precise : Zarith_shim.z -> bw_op -> ival -> ival -> ival
+
+val iv_bitwise_and_precise : Zarith_shim.z -> ival -> ival -> ival
+
+val iv_bitwise_or_precise : Zarith_shim.z -> ival -> ival -> ival
+
+val iv_bitwise_xor_precise : Zarith_shim.z -> ival -> ival -> ival
+
+val iv_is_top : ival -> bool
+
+val ival_narrow_full : Zarith_shim.z -> ival -> ival -> ival
+
+val fval_intersects : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> bool
+
+val ival_intersects_v2 : ival -> ival -> bool
+
+val fold_join_ranges :
+  Zarith_shim.z -> ((Zarith_shim.z * Zarith_shim.z) -> ival) ->
+  (Zarith_shim.z * Zarith_shim.z) list -> ival -> ival
+
+val ival_reinterpret_as_int_v2 :
+  Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival
+
+val ival_extract_bits_v2 :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> ival ->
+  ival
+
+val ival_subdivide : Zarith_shim.z -> ival -> (ival * ival) option
+
+val ival_cardinal : ival -> Zarith_shim.z option
+
+val ival_cardinal_zero_or_one : ival -> bool
+
+val cv_contains_zero_v2 : (base_id -> ival -> bool) -> cval -> bool
+
+val bs_eqb : base_set -> base_set -> bool
+
+val cv_map_eqb : (base_id * ival) list -> (base_id * ival) list -> bool
+
+val cv_eqb : cval -> cval -> bool
+
+val cv_cardinal_zero_or_one_v2 : cval -> bool
+
+val cv_intersects_v2 : cval -> cval -> bool
+
+val ctruth_neg : ctruth -> ctruth
+
+val cv_forward_eq_int_v2 : cval -> cval -> ctruth
+
+val cv_forward_rel_int_v2 : bool -> crel -> cval -> cval -> ctruth
+
+val cv_forward_comp_int_v2 : bool -> crel -> cval -> cval -> ctruth
+
+val cv_map_set_or_remove :
+  base_id -> ival -> (base_id * ival) list -> (base_id * ival) list
+
+val cv_diff_if_one : Zarith_shim.z -> cval -> cval -> cval
+
+val cv_backward_comp_int_left_v2 :
+  Zarith_shim.z -> crel -> cval -> cval -> cval
+
+val cv_to_int_v2 :
+  Zarith_shim.z -> (Zarith_shim.z -> bool -> ival -> ival) -> origin ->
+  Zarith_shim.z -> Zarith_shim.z -> bool -> cval -> cval
+
+val cv_cast_int_to_int_v2 :
+  Zarith_shim.z -> origin -> Zarith_shim.z -> Zarith_shim.z -> bool -> cval ->
+  cval
+
+val cv_reinterpret_as_int_v2 :
+  Zarith_shim.z -> origin -> Zarith_shim.z -> Zarith_shim.z -> bool -> cval ->
+  cval
+
+val cv_map_shift :
+  Zarith_shim.z -> ival -> (base_id * ival) list -> (base_id * ival) list
+
+val cv_shift : Zarith_shim.z -> ival -> cval -> cval
+
+val cv_add_untyped_v2 :
+  Zarith_shim.z -> origin -> Zarith_shim.z -> cval -> cval -> cval
+
+val cv_map_shift_under :
+  Zarith_shim.z -> ival -> (base_id * ival) list -> (base_id * ival) list
+
+val cv_shift_under : Zarith_shim.z -> ival -> cval -> cval
+
+val cv_add_untyped_under :
+  Zarith_shim.z -> Zarith_shim.z -> cval -> cval -> cval
+
+val cv_map_sub_pointwise :
+  Zarith_shim.z -> (base_id * ival) list -> (base_id * ival) list -> ival ->
+  ival
+
+val cv_sub_untyped_pointwise_v2 : Zarith_shim.z -> cval -> cval -> ival
+
+val cv_arith_binop :
+  Zarith_shim.z -> origin -> (ival -> ival -> ival) -> cval -> cval -> cval
+
+val cv_bitwise_or_v2 : Zarith_shim.z -> origin -> cval -> cval -> cval
+
+val cv_bitwise_and_v2 : Zarith_shim.z -> origin -> cval -> cval -> cval
+
+val cv_bitwise_xor_v2 : Zarith_shim.z -> origin -> cval -> cval -> cval
+
+val cv_extract_bits_v2 :
+  Zarith_shim.z -> origin -> bool -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> Zarith_shim.z -> cval -> bool * cval
+
+val restrict_topint_to_size : Zarith_shim.z -> Zarith_shim.z -> cval -> cval
+
+val cv_shift_bits_v2 :
+  Zarith_shim.z -> origin -> Zarith_shim.z -> Zarith_shim.z -> cval -> cval
+
+val cv_merge_distinct_bits_v2 :
+  Zarith_shim.z -> origin -> bool -> cval -> cval -> cval
+
+val cv_all_values_v2 : Zarith_shim.z -> Zarith_shim.z -> cval -> bool
+
+val cv_anisotropic_cast_v2 : Zarith_shim.z -> Zarith_shim.z -> cval -> cval
+
+val api_iv_join_v2 : Zarith_shim.z -> ival -> ival -> ival option
+
+val api_iv_join_int_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_diff_if_one : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_diff : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_backward_comp_int_left_full :
+  Zarith_shim.z -> crel -> ival -> ival -> ival
+
+val api_iv_widen_full :
+  Zarith_shim.z -> Zarith_shim.z option -> Zarith_shim.z list -> ival -> ival
+  -> ival option
+
+val api_iv_cardinal : ival -> Zarith_shim.z option
+
+val api_iv_intersects : ival -> ival -> bool
+
+val api_iv_link : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_add_under : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_add_singleton : Zarith_shim.z -> Zarith_shim.z -> ival -> ival
+
+val api_iv_neg : Zarith_shim.z -> ival -> ival
+
+val api_iv_abs : Zarith_shim.z -> ival -> ival
+
+val api_iv_scale : Zarith_shim.z -> Zarith_shim.z -> ival -> ival
+
+val api_iv_scale_div : Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival
+
+val api_iv_scale_div_under :
+  Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival
+
+val api_iv_scale_rem : Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival
+
+val api_iv_subdivide : Zarith_shim.z -> ival -> (ival * ival) option
+
+val api_iv_extract_bits :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> ival -> ival
+
+val api_iv_create_all_values : Zarith_shim.z -> bool -> Zarith_shim.z -> ival
+
+val api_iv_all_values : Zarith_shim.z -> Zarith_shim.z -> ival -> bool
+
+val api_iv_complement_under :
+  Zarith_shim.z -> Zarith_shim.z -> bool -> ival -> ival
+
+val api_iv_add_int_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_sub_int_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_mul_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_div_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_ediv_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_c_rem_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_shift_left_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_shift_right_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_bitwise_and_precise : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_bitwise_or_precise : Zarith_shim.z -> ival -> ival -> ival
+
+val api_iv_bitwise_xor_precise : Zarith_shim.z -> ival -> ival -> ival
+
+val api_ival_narrow_full : Zarith_shim.z -> ival -> ival -> ival
+
+val api_ival_intersects_v2 : ival -> ival -> bool
+
+val api_ival_reinterpret_as_int_v2 :
+  Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival
+
+val api_ival_extract_bits_v2 :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> ival ->
+  ival
+
+val api_ival_subdivide : Zarith_shim.z -> ival -> (ival * ival) option
+
+val api_ival_cardinal : ival -> Zarith_shim.z option
+
+val api_ival_cardinal_zero_or_one : ival -> bool
+
+val api_cv_contains_zero_v2 : (base_id -> ival -> bool) -> cval -> bool
+
+val api_cv_cardinal_zero_or_one_v2 : cval -> bool
+
+val api_cv_intersects_v2 : cval -> cval -> bool
+
+val api_cv_forward_comp_int_v2 : bool -> crel -> cval -> cval -> ctruth
+
+val api_cv_diff_if_one : Zarith_shim.z -> cval -> cval -> cval
+
+val api_cv_backward_comp_int_left_v2 :
+  Zarith_shim.z -> crel -> cval -> cval -> cval
+
+val api_cv_cast_int_to_int_v2 :
+  Zarith_shim.z -> origin -> Zarith_shim.z -> Zarith_shim.z -> bool -> cval ->
+  cval
+
+val api_cv_reinterpret_as_int_v2 :
+  Zarith_shim.z -> origin -> Zarith_shim.z -> Zarith_shim.z -> bool -> cval ->
+  cval
+
+val api_cv_add_untyped_v2 :
+  Zarith_shim.z -> origin -> Zarith_shim.z -> cval -> cval -> cval
+
+val api_cv_add_untyped_under :
+  Zarith_shim.z -> Zarith_shim.z -> cval -> cval -> cval
+
+val api_cv_sub_untyped_pointwise_v2 : Zarith_shim.z -> cval -> cval -> ival
+
+val api_cv_bitwise_or_v2 : Zarith_shim.z -> origin -> cval -> cval -> cval
+
+val api_cv_bitwise_and_v2 : Zarith_shim.z -> origin -> cval -> cval -> cval
+
+val api_cv_bitwise_xor_v2 : Zarith_shim.z -> origin -> cval -> cval -> cval
+
+val api_cv_extract_bits_v2 :
+  Zarith_shim.z -> origin -> bool -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> Zarith_shim.z -> cval -> bool * cval
+
+val api_cv_shift_bits_v2 :
+  Zarith_shim.z -> origin -> Zarith_shim.z -> Zarith_shim.z -> cval -> cval
+
+val api_cv_merge_distinct_bits_v2 :
+  Zarith_shim.z -> origin -> bool -> cval -> cval -> cval
+
+val api_cv_all_values_v2 : Zarith_shim.z -> Zarith_shim.z -> cval -> bool
+
+val api_cv_anisotropic_cast_v2 :
+  Zarith_shim.z -> Zarith_shim.z -> cval -> cval

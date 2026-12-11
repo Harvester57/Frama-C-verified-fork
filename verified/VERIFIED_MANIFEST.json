@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "dropin_version": "v10b",
+  "dropin_version": "v11",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "58cf46084a1b38ee88257b41b823fe82fbca51d1839bd99a961b9504f96e5de3",
+  "source_commit": "4034c68eb189f13df170dcc5af47db9b007ff44d124486976c555899570dd6b4",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "9cc2d1137356293066ac4a708266b283c1e7453f",
   "core_count": 48,
@@ -566,6 +566,26 @@
     ],
     "v10b_taint_engine_glue_v10": [
       "plugins/eva/src/utils/engine_taint_hooks.ml"
+    ],
+    "v11_int_interval_v11": [
+      "src/kernel/services/abstract_interp/int_interval.ml"
+    ],
+    "v11_int_val_ival_v11": [
+      "src/kernel/services/abstract_interp/int_val.ml",
+      "src/kernel/services/abstract_interp/ival.ml"
+    ],
+    "v11_fval_v11": [
+      "src/kernel/services/abstract_interp/float_interval.ml",
+      "src/kernel/services/abstract_interp/fval.ml"
+    ],
+    "v11_cvalue_offsetmap_v11": [
+      "src/kernel/services/abstract_interp/cvalue.ml",
+      "src/kernel/services/abstract_interp/offsetmap.ml"
+    ],
+    "v11_model_lmap_v11": [
+      "src/kernel/services/abstract_interp/lmap.ml",
+      "src/kernel/services/abstract_interp/lmap_bitwise.ml",
+      "src/kernel/services/abstract_interp/locations.ml"
     ]
   },
   "patched_upstream_file_count": 364,
@@ -1376,7 +1396,7 @@
       "layer": "kernel",
       "stage": "cvalue-verified",
       "core": "Cvalue_core",
-      "sha256": "fd9755444781d0f8c1c861e8bc8f64eb69bc26927106519f424aa98eb1c04666"
+      "sha256": "d14d5ac852058ff6f8adc069a369b766634755e81b0149f09a40118fb3edc6f5"
     },
     {
       "path": "src/verified_cores/cvalue_core_rocq.mli",
@@ -1385,7 +1405,7 @@
       "layer": "kernel",
       "stage": "cvalue-verified",
       "core": "Cvalue_core",
-      "sha256": "eb392966b16dcf8318ebf6c0f5f28ac6817dbaf43c426345e8137a011e2a8136"
+      "sha256": "afaec1589e683eb8697054fc299f054eb0518ff4a125b6818b0f256f6200634b"
     },
     {
       "path": "src/verified_cores/float_shim.ml",
@@ -1408,7 +1428,7 @@
       "layer": "kernel",
       "stage": "fval-verified",
       "core": "Fval_core",
-      "sha256": "d2b395ced405afaa91e81baa1afdb61bb122d58c94be3bfdc2037cd3ca1c6a10"
+      "sha256": "9f6a411393b75cee2779b8f55242b603eb4c1f3831b4a3dad25603639235f798"
     },
     {
       "path": "src/verified_cores/fval_core_rocq.mli",
@@ -1417,7 +1437,7 @@
       "layer": "kernel",
       "stage": "fval-verified",
       "core": "Fval_core",
-      "sha256": "42d9f5cb187dcc091b4317380965c21e44a94e866f7fce4e08a10a1a9814768a"
+      "sha256": "7e2417c7f9cf9f3052e240737f3f40e9dfcc4e65870a6ef2544c04cd74e22cf4"
     },
     {
       "path": "src/verified_cores/ival_core_rocq.ml",
@@ -1426,7 +1446,7 @@
       "layer": "kernel",
       "stage": "ival-verified",
       "core": "Ival_core",
-      "sha256": "1a87fada0d92f6abba98b3f288214d707ca8e259f243eaf02c843c98a6b3dc89"
+      "sha256": "bc259eaf3a48d0936b811b3064514ac54819b305c49dc579386cc98519bd7e04"
     },
     {
       "path": "src/verified_cores/ival_core_rocq.mli",
@@ -1435,7 +1455,7 @@
       "layer": "kernel",
       "stage": "ival-verified",
       "core": "Ival_core",
-      "sha256": "abbc1d3fccd8306f9d23167bb46538f5c2ef88eb922a7ccf09c73b77058ad615"
+      "sha256": "9fc49f56363e8f2c358d60fdc36c401f95b88526a9f1a0c6bca95104acccadbc"
     },
     {
       "path": "src/verified_cores/model_core_rocq.ml",
@@ -1444,7 +1464,7 @@
       "layer": "kernel",
       "stage": "model-verified",
       "core": "Model_core",
-      "sha256": "7cfb64ab95a81bae1ee15d75d9e40d58b3bcda7ce11dda62c63dc2e423a14bbb"
+      "sha256": "2ca91f639209eca86f41219fa437698afba07fde5347054951a8970edd8b9315"
     },
     {
       "path": "src/verified_cores/model_core_rocq.mli",
@@ -1453,7 +1473,7 @@
       "layer": "kernel",
       "stage": "model-verified",
       "core": "Model_core",
-      "sha256": "df8c9a628b6f8313f47ae9f0e48e1917588fd1e2358f7f8f07e7701906628178"
+      "sha256": "6079dfe7bf61355b5fafcfbe05a5a7042242b21e948da5340bb0843fc08c59ab"
     },
     {
       "path": "src/verified_cores/offsetmap_core_rocq.ml",
@@ -1462,7 +1482,7 @@
       "layer": "kernel",
       "stage": "offsetmap-verified",
       "core": "Offsetmap_core",
-      "sha256": "7e8998d3338f3be42cdc1eacfb5daf20b3a2a60012970f64429b7727a4a8dbe2"
+      "sha256": "394ae9c6354bcbfa3835f4494dc3050f5745e4276a4bced8eff7acd15c3154fc"
     },
     {
       "path": "src/verified_cores/offsetmap_core_rocq.mli",
@@ -1471,7 +1491,7 @@
       "layer": "kernel",
       "stage": "offsetmap-verified",
       "core": "Offsetmap_core",
-      "sha256": "962069126eed411cdedc026cf412a64e471c865d569d686e72c67c1c10bf8120"
+      "sha256": "8b97fc911d2dbb461e7fc003d3cc1d23fd300a138d9f08264603600e6fd2e9a2"
     },
     {
       "path": "src/verified_cores/zarith_shim.ml",
@@ -2224,7 +2244,7 @@
       "source": "cil-clight-bridge/rocq/extracted/cil_clight_bridge_core_rocq.ml",
       "kind": "extracted_core",
       "layer": "fc_certc",
-      "sha256": "c1da8f2590d730257c329da394385df58cc11bbd7b8a3208615aca63378c4363",
+      "sha256": "18e70073ea38748f6c63c64ed8509202efe2a91bf0246ef38c8c58f34de1c83d",
       "stage": "cil-clight-bridge",
       "core": "CilClightBridge_core"
     },
@@ -2233,7 +2253,7 @@
       "source": "cil-clight-bridge/rocq/extracted/cil_clight_bridge_core_rocq.mli",
       "kind": "extracted_core",
       "layer": "fc_certc",
-      "sha256": "008ebb27d83462e2a09c659d91e711c2aa363044250ab9bb29f922f6a592c2d7",
+      "sha256": "3df4e5c3afaa6483007a918fb8d525c13482835af9e949a9e565b35c8617034c",
       "stage": "cil-clight-bridge",
       "core": "CilClightBridge_core"
     },
@@ -2242,14 +2262,14 @@
       "source": "cil-clight-bridge/fc_certc/cil_clight_validator.ml",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "c1b096b82d61af7c755e2d13094be899043a3c2a31152b6518093d08abddc0d1"
+      "sha256": "ccd1d0f2b4f264bbda58ac404fb6b06ed932796de5a645f005d71fb6a88549c4"
     },
     {
       "path": "verified/fc_certc/export_cil_sexp.ml",
       "source": "cil-clight-bridge/fc_certc/export_cil_sexp.ml",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "45790dd81ee6fc1976dc4db39e4b9d704524d2696373c667731223e9e940e26f"
+      "sha256": "0044d8dc347f398d1ceb7234a95b71a22d8d69dc1e38c340c65fdb7640299dec"
     },
     {
       "path": "verified/fc_certc/fc-certc",
@@ -2277,7 +2297,7 @@
       "source": "cil-clight-bridge/rocq/rocq_report.json",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "5c677f9c79a0c2904285da311fd2aa95e502811bc70a5ceb566c6ec590668fdb"
+      "sha256": "46bcba401644d9b7ec661bbdc719505c2caefcd515d2c6055c5d442c1436dc39"
     },
     {
       "path": "verified/fc_certc/zarith_shim.ml",

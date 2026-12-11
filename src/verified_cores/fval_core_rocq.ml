@@ -17,6 +17,22 @@ module Pos =
 
 module Coq_Pos =
  struct
+  (** val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1 **)
+
+  let rec iter f x n0 =
+    Zarith_shim.z_pos_case
+      (fun n' -> f (iter f (iter f x n') n'))
+      (fun n' -> iter f (iter f x n') n')
+      (fun _ -> f x)
+      n0
+
+  (** val shiftl : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+  let shiftl p n0 =
+    Zarith_shim.z_n_case
+      (fun _ -> p)
+      (fun n1 -> iter (fun x -> Zarith_shim.z_2p x) p n1)
+      n0
  end
 
 module Z =
@@ -892,6 +908,331 @@ let classify_trunc_bound prec emax min_i max_i x =
     then TB_Underflow
     else TB_Overflow
 
+(** val widen_down_bound_d2s : flt list -> flt -> flt **)
+
+let widen_down_bound_d2s hints b =
+  if flt_eqb (prec_of Single) (emax_of Single) b
+       (flt_neg_inf (prec_of Single) (emax_of Single))
+  then flt_neg_inf (prec_of Single) (emax_of Single)
+  else let b_d =
+         Float_shim.f_conv (prec_of Single) (emax_of Single) (prec_of Double)
+           (emax_of Double) Float_shim.NE b
+       in
+       (match nearest_le_flt (prec_of Double) (emax_of Double) b_d hints with
+        | Some h ->
+          Float_shim.f_conv (prec_of Double) (emax_of Double) (prec_of Single)
+            (emax_of Single) Float_shim.DN h
+        | None ->
+          let mf = flt_min_fin (prec_of Single) (emax_of Single) in
+          if flt_ltb (prec_of Single) (emax_of Single) mf b
+          then mf
+          else flt_neg_inf (prec_of Single) (emax_of Single))
+
+(** val widen_up_bound_d2s : flt list -> flt -> flt **)
+
+let widen_up_bound_d2s hints e =
+  if flt_eqb (prec_of Single) (emax_of Single) e
+       (flt_pos_inf (prec_of Single) (emax_of Single))
+  then flt_pos_inf (prec_of Single) (emax_of Single)
+  else let e_d =
+         Float_shim.f_conv (prec_of Single) (emax_of Single) (prec_of Double)
+           (emax_of Double) Float_shim.NE e
+       in
+       (match nearest_ge_flt (prec_of Double) (emax_of Double) e_d hints with
+        | Some h ->
+          Float_shim.f_conv (prec_of Double) (emax_of Double) (prec_of Single)
+            (emax_of Single) Float_shim.UP h
+        | None ->
+          let mf = Float_shim.f_max_fin (prec_of Single) (emax_of Single) in
+          if flt_ltb (prec_of Single) (emax_of Single) e mf
+          then mf
+          else flt_pos_inf (prec_of Single) (emax_of Single))
+
+(** val widen_hints_single : flt list -> fval -> fval -> fval **)
+
+let widen_hints_single hints v1 v2 =
+  match v1 with
+  | FNaN ->
+    (match v2 with
+     | FNaN -> FNaN
+     | FItv (lo2, hi2, _) -> FItv (lo2, hi2, true))
+  | FItv (lo1, hi1, n1) ->
+    (match v2 with
+     | FNaN -> FItv (lo1, hi1, true)
+     | FItv (lo2, hi2, n2) ->
+       let lo_base = flt_min (prec_of Single) (emax_of Single) lo1 lo2 in
+       let hi_base = flt_max (prec_of Single) (emax_of Single) hi1 hi2 in
+       let lo =
+         if flt_eqb (prec_of Single) (emax_of Single) lo1 lo_base
+         then lo_base
+         else widen_down_bound_d2s hints lo_base
+       in
+       let hi =
+         if flt_eqb (prec_of Single) (emax_of Single) hi1 hi_base
+         then hi_base
+         else widen_up_bound_d2s hints hi_base
+       in
+       FItv (lo, hi, ((||) n1 n2)))
+
+(** val subdiv_avg_candidate :
+    Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt **)
+
+let subdiv_avg_candidate prec emax b e =
+  let sb = (fun _ _ -> Float_shim.f_sign) prec emax b in
+  let se = (fun _ _ -> Float_shim.f_sign) prec emax e in
+  if (&&) sb (negb se)
+  then flt_neg_zero prec emax
+  else let two =
+         Float_shim.f_of_Z prec emax Float_shim.NE (Zarith_shim.z_2p
+           Zarith_shim.z_one)
+       in
+       if (&&) sb se
+       then let diff = Float_shim.f_sub prec emax Float_shim.DN b e in
+            let half = Float_shim.f_div prec emax Float_shim.DN diff two in
+            Float_shim.f_add prec emax Float_shim.DN e half
+       else let diff = Float_shim.f_sub prec emax Float_shim.DN e b in
+            let half = Float_shim.f_div prec emax Float_shim.DN diff two in
+            Float_shim.f_add prec emax Float_shim.DN b half
+
+(** val fb32_sign_bit : Zarith_shim.z **)
+
+let fb32_sign_bit =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    Zarith_shim.z_one)))))))))))))))))))))))))))))))
+
+(** val fb32_max_int : Zarith_shim.z **)
+
+let fb32_max_int =
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    Zarith_shim.z_one))))))))))))))))))))))))))))))
+
+(** val fb32_pos_inf_bits : Zarith_shim.z **)
+
+let fb32_pos_inf_bits =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    Zarith_shim.z_one))))))))))))))))))))))))))))))
+
+(** val fb32_neg_inf_sbits : Zarith_shim.z **)
+
+let fb32_neg_inf_sbits =
+  Zarith_shim.z_opp (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    Zarith_shim.z_one)))))))))))))))))))))))
+
+(** val fb32_mod_bits : Zarith_shim.z **)
+
+let fb32_mod_bits =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    Zarith_shim.z_one))))))))))))))))))))))))))))))))
+
+(** val fb64_sign_bit : Zarith_shim.z **)
+
+let fb64_sign_bit =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    Zarith_shim.z_one)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(** val fb64_max_int : Zarith_shim.z **)
+
+let fb64_max_int =
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1
+    Zarith_shim.z_one))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(** val fb64_pos_inf_bits : Zarith_shim.z **)
+
+let fb64_pos_inf_bits =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1
+    Zarith_shim.z_one))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(** val fb64_neg_inf_sbits : Zarith_shim.z **)
+
+let fb64_neg_inf_sbits =
+  Zarith_shim.z_opp (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p
+    Zarith_shim.z_one))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(** val fb64_mod_bits : Zarith_shim.z **)
+
+let fb64_mod_bits =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    Zarith_shim.z_one))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(** val fb_sbits32 : Zarith_shim.z -> Zarith_shim.z **)
+
+let fb_sbits32 u =
+  if Zarith_shim.z_ltb u fb32_sign_bit
+  then u
+  else Zarith_shim.z_sub u fb32_mod_bits
+
+(** val fb_sbits64 : Zarith_shim.z -> Zarith_shim.z **)
+
+let fb_sbits64 u =
+  if Zarith_shim.z_ltb u fb64_sign_bit
+  then u
+  else Zarith_shim.z_sub u fb64_mod_bits
+
+(** val fb_flt32_to_sbits : flt -> Zarith_shim.z **)
+
+let fb_flt32_to_sbits f =
+  fb_sbits32
+    ((fun f -> let b = Int32.bits_of_float f in let rec go i acc = if i < 0 then acc else let bit = Int32.logand (Int32.shift_right_logical b i) 1l in go (i - 1) (if bit = 0l then Zarith_shim.z_double acc else Zarith_shim.z_succ_double acc) in go 31 Zarith_shim.z_zero)
+      f)
+
+(** val fb_flt64_to_sbits : flt -> Zarith_shim.z **)
+
+let fb_flt64_to_sbits f =
+  fb_sbits64
+    ((fun f -> let b = Int64.bits_of_float f in let rec go i acc = if i < 0 then acc else let bit = Int64.logand (Int64.shift_right_logical b i) 1L in go (i - 1) (if bit = 0L then Zarith_shim.z_double acc else Zarith_shim.z_succ_double acc) in go 63 Zarith_shim.z_zero)
+      f)
+
+(** val fb_split_by_sign :
+    Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> (flt * flt)
+    option * (flt * flt) option **)
+
+let fb_split_by_sign prec emax b e =
+  if flt_leb prec emax e (flt_neg_zero prec emax)
+  then ((Some (b, e)), None)
+  else if flt_leb prec emax (flt_pos_zero prec emax) b
+       then (None, (Some (b, e)))
+       else ((Some (b, (flt_neg_zero prec emax))), (Some
+              ((flt_pos_zero prec emax), e)))
+
+(** val fb_prepend_opt : 'a1 option -> 'a1 list -> 'a1 list **)
+
+let fb_prepend_opt o l =
+  match o with
+  | Some x -> x :: l
+  | None -> l
+
+(** val fb32_nan_ranges : (Zarith_shim.z * Zarith_shim.z) list **)
+
+let fb32_nan_ranges =
+  ((Zarith_shim.z_add fb32_neg_inf_sbits Zarith_shim.z_one),
+    (Zarith_shim.z_opp
+    Zarith_shim.z_one)) :: (((Zarith_shim.z_add fb32_pos_inf_bits
+                               Zarith_shim.z_one),
+    fb32_max_int) :: [])
+
+(** val fb64_nan_ranges : (Zarith_shim.z * Zarith_shim.z) list **)
+
+let fb64_nan_ranges =
+  ((Zarith_shim.z_add fb64_neg_inf_sbits Zarith_shim.z_one),
+    (Zarith_shim.z_opp
+    Zarith_shim.z_one)) :: (((Zarith_shim.z_add fb64_pos_inf_bits
+                               Zarith_shim.z_one),
+    fb64_max_int) :: [])
+
 (** val default_prec : Zarith_shim.z **)
 
 let default_prec =
@@ -1603,3 +1944,177 @@ let cast_float_to_int p signed size v =
                 if Zarith_shim.z_leb a b then Value (a, b) else Bottom
               | TB_Overflow -> Value (a, max_i))
            | TB_Overflow -> Bottom))
+
+(** val is_singleton : fval -> bool **)
+
+let is_singleton = function
+| FNaN -> true
+| FItv (lo, hi, has_nan) ->
+  (&&) (flt_eqb default_prec default_emax lo hi) (negb has_nan)
+
+(** val has_greater_min_bound : fval -> fval -> int **)
+
+let has_greater_min_bound v1 v2 =
+  match v1 with
+  | FNaN -> (match v2 with
+             | FNaN -> 0
+             | FItv (_, _, _) -> 1)
+  | FItv (m1, _, _) ->
+    (match v2 with
+     | FNaN -> (-1)
+     | FItv (m2, _, _) ->
+       (fun _ _ -> Float_shim.f_total_compare) default_prec default_emax m1 m2)
+
+(** val has_smaller_max_bound : fval -> fval -> int **)
+
+let has_smaller_max_bound v1 v2 =
+  match v1 with
+  | FNaN -> (match v2 with
+             | FNaN -> 0
+             | FItv (_, _, _) -> 1)
+  | FItv (_, m1, _) ->
+    (match v2 with
+     | FNaN -> (-1)
+     | FItv (_, m2, _) ->
+       (fun _ _ -> Float_shim.f_total_compare) default_prec default_emax m2 m1)
+
+(** val next_float_frama : fprec -> flt -> flt **)
+
+let next_float_frama p x =
+  let prec = prec_of p in
+  let emax = emax_of p in
+  if (fun _ _ -> Float_shim.f_is_inf) prec emax x
+  then x
+  else flt_next_ieee prec emax x
+
+(** val prev_float_frama : fprec -> flt -> flt **)
+
+let prev_float_frama p x =
+  let prec = prec_of p in
+  let emax = emax_of p in
+  if (fun _ _ -> Float_shim.f_is_inf) prec emax x
+  then x
+  else flt_prev_ieee prec emax x
+
+(** val widen_hints : fprec -> flt list -> fval -> fval -> fval **)
+
+let widen_hints p hints v1 v2 =
+  match p with
+  | Single -> widen_hints_single hints v1 v2
+  | Double ->
+    let prec = prec_of Double in
+    let emax = emax_of Double in
+    (match v1 with
+     | FNaN ->
+       (match v2 with
+        | FNaN -> FNaN
+        | FItv (lo2, hi2, _) -> FItv (lo2, hi2, true))
+     | FItv (lo1, hi1, n1) ->
+       (match v2 with
+        | FNaN -> FItv (lo1, hi1, true)
+        | FItv (lo2, hi2, n2) ->
+          let lo_base = flt_min prec emax lo1 lo2 in
+          let hi_base = flt_max prec emax hi1 hi2 in
+          let lo =
+            if flt_eqb prec emax lo1 lo_base
+            then lo_base
+            else widen_down_bound prec emax hints lo_base
+          in
+          let hi =
+            if flt_eqb prec emax hi1 hi_base
+            then hi_base
+            else widen_up_bound prec emax hints hi_base
+          in
+          FItv (lo, hi, ((||) n1 n2))))
+
+(** val subdivide : fprec -> fval -> (fval * fval) option **)
+
+let subdivide p v =
+  let prec = prec_of p in
+  let emax = emax_of p in
+  (match v with
+   | FNaN -> None
+   | FItv (b, e, b0) ->
+     if b0
+     then Some ((FItv (b, e, false)), FNaN)
+     else if flt_eqb prec emax b e
+          then None
+          else if flt_eqb prec emax b (flt_neg_inf prec emax)
+               then Some ((FItv ((flt_neg_inf prec emax),
+                      (flt_neg_inf prec emax), false)), (FItv
+                      ((flt_min_fin prec emax), e, false)))
+               else if flt_eqb prec emax e (flt_pos_inf prec emax)
+                    then Some ((FItv (b, (Float_shim.f_max_fin prec emax),
+                           false)), (FItv ((flt_pos_inf prec emax),
+                           (flt_pos_inf prec emax), false)))
+                    else let nb = Float_shim.f_next prec emax b in
+                         if flt_eqb prec emax nb e
+                         then Some ((FItv (b, b, false)), (FItv (e, e,
+                                false)))
+                         else let m0 = subdiv_avg_candidate prec emax b e in
+                              let mid =
+                                if (&&)
+                                     ((&&)
+                                       (negb
+                                         ((fun _ _ -> Float_shim.f_is_nan)
+                                           prec emax m0))
+                                       (flt_leb prec emax b m0))
+                                     (flt_ltb prec emax m0 e)
+                                then m0
+                                else b
+                              in
+                              let smid = Float_shim.f_next prec emax mid in
+                              Some ((FItv (b, mid, false)), (FItv (smid, e,
+                              false))))
+
+(** val bits_of_float32_list :
+    fval -> (Zarith_shim.z * Zarith_shim.z) list **)
+
+let bits_of_float32_list = function
+| FNaN -> fb32_nan_ranges
+| FItv (b, e, has_nan) ->
+  let nan_rs = if has_nan then fb32_nan_ranges else [] in
+  let (neg_opt, pos_opt) =
+    fb_split_by_sign (prec_of Single) (emax_of Single) b e
+  in
+  let neg_r =
+    match neg_opt with
+    | Some p ->
+      let (bn, en) = p in
+      Some ((fb_flt32_to_sbits en), (fb_flt32_to_sbits bn))
+    | None -> None
+  in
+  let pos_r =
+    match pos_opt with
+    | Some p ->
+      let (bp, ep) = p in
+      Some ((fb_flt32_to_sbits bp), (fb_flt32_to_sbits ep))
+    | None -> None
+  in
+  fb_prepend_opt pos_r (fb_prepend_opt neg_r nan_rs)
+
+(** val bits_of_float64_list :
+    fval -> (Zarith_shim.z * Zarith_shim.z) list **)
+
+let bits_of_float64_list = function
+| FNaN -> fb64_nan_ranges
+| FItv (b, e, has_nan) ->
+  let nan_rs = if has_nan then fb64_nan_ranges else [] in
+  let (neg_opt, pos_opt) =
+    fb_split_by_sign (prec_of Double) (emax_of Double) b e
+  in
+  let neg_r =
+    match neg_opt with
+    | Some p ->
+      let (bn, en) = p in
+      Some ((fb_flt64_to_sbits en), (fb_flt64_to_sbits bn))
+    | None -> None
+  in
+  let pos_r =
+    match pos_opt with
+    | Some p ->
+      let (bp, ep) = p in
+      Some ((fb_flt64_to_sbits bp), (fb_flt64_to_sbits ep))
+    | None -> None
+  in
+  fb_prepend_opt pos_r (fb_prepend_opt neg_r nan_rs)

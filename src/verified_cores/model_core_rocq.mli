@@ -107,7 +107,13 @@ val insert_itv :
 
 val itv_inject_bounds : Zarith_shim.z -> Zarith_shim.z -> int_intervals
 
+val inject_list_aux :
+  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
+  -> (Zarith_shim.z * Zarith_shim.z) list
+
 val itv_of_list : (Zarith_shim.z * Zarith_shim.z) list -> int_intervals
+
+val itv_inject_list : (Zarith_shim.z * Zarith_shim.z) list -> int_intervals
 
 val itv_contained_in_list :
   Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
@@ -660,6 +666,104 @@ val loc_enumerate_valid_bits : model_env -> access_kind -> location -> zone
 val loc_enumerate_valid_bits_under :
   model_env -> access_kind -> location -> zone
 
+type ival_in_ext =
+| IExtBot
+| IExtSet of Zarith_shim.z list
+| IExtItv of Zarith_shim.z option * Zarith_shim.z option * Zarith_shim.z
+   * Zarith_shim.z
+
+val ival_in_to_ext : ival_in -> ival_in_ext
+
+val itv_from_ival_size_ext :
+  Zarith_shim.z -> ival_in_ext -> Zarith_shim.z -> int_intervals
+
+val itv_from_ival_size_under_ext :
+  Zarith_shim.z -> ival_in_ext -> Zarith_shim.z -> int_intervals
+
+val trim_by_validity_ext :
+  ival_in_ext -> Zarith_shim.z -> base_validity -> tr_offset
+
+val ii_ext_is_bottom : ival_in_ext -> bool
+
+val ii_ext_nonbot : ival_in_ext -> ival_in_ext option
+
+val ii_ext_top : ival_in_ext
+
+val ii_memb_ival_in : ival_in -> Zarith_shim.z -> bool
+
+val ii_ext_is_zero : ival_in_ext -> bool
+
+val ii_ext_card01 : ival_in_ext -> bool
+
+val ii_ext_narrow_ival : ival_in_ext -> ival_in -> ival_in_ext
+
+val ii_ext_bounds_ok :
+  access_kind -> Zarith_shim.z -> ival_in_ext -> Zarith_shim.z ->
+  Zarith_shim.z -> bool
+
+val offset_is_in_validity_ext :
+  access_kind -> Zarith_shim.z -> base_validity -> ival_in_ext -> bool
+
+val is_valid_offset_ext :
+  model_env -> access_kind -> Zarith_shim.z -> base_id0 -> ival_in_ext -> bool
+
+val pair_may_overlap :
+  Zarith_shim.z -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val diff_may_be_small_ext :
+  ival_in_ext -> ival_in_ext -> Zarith_shim.z -> bool -> bool
+
+type addr_bits_ext =
+| ABExtTop of base_set0 * origin0
+| ABExtMap of (base_id0 * ival_in_ext) list
+
+type location_ext = { loc_ext_addr : addr_bits_ext; loc_ext_size : size_or_top }
+
+val addr_to_ext : addr_bits -> addr_bits_ext
+
+val loc_to_ext : location -> location_ext
+
+val afm_ext :
+  (Zarith_shim.z -> 'a1 -> ival_in_ext) -> (Zarith_shim.z * 'a1) list ->
+  (Zarith_shim.z * ival_in_ext) list
+
+val ab_filter_base_ext : (base_id0 -> bool) -> addr_bits_ext -> addr_bits_ext
+
+val ab_cardinal_zero_or_one_ext : model_env -> addr_bits_ext -> bool
+
+val ab_intersects_ext : addr_bits_ext -> addr_bits_ext -> bool
+
+val loc_is_valid_ext : model_env -> access_kind -> location_ext -> bool
+
+val vp_ival_ext :
+  model_env -> access_kind -> bool -> Zarith_shim.z -> base_id0 -> ival_in_ext
+  -> ival_in_ext
+
+val loc_valid_part_ext :
+  model_env -> access_kind -> bool -> location_ext -> location_ext
+
+val loc_cardinal_zero_or_one_ext : model_env -> location_ext -> bool
+
+val loc_valid_cardinal_zero_or_one_ext :
+  model_env -> bool -> location_ext -> bool
+
+val loc_filter_base_ext : (base_id0 -> bool) -> location_ext -> location_ext
+
+val loc_overlaps_ext : bool -> location_ext -> location_ext -> bool
+
+val bits_of_ext : Zarith_shim.z -> size_or_top -> ival_in_ext -> int_intervals
+
+val loc_enumerate_bits_ext : Zarith_shim.z -> location_ext -> zone
+
+val loc_enumerate_bits_under_ext :
+  Zarith_shim.z -> model_env -> location_ext -> zone
+
+val loc_enumerate_valid_bits_ext :
+  Zarith_shim.z -> model_env -> access_kind -> location_ext -> zone
+
+val loc_enumerate_valid_bits_under_ext :
+  Zarith_shim.z -> model_env -> access_kind -> location_ext -> zone
+
 val bo_get : Zarith_shim.z -> 'a1 bit_offsetmap -> 'a1 option
 
 val bo_create : Zarith_shim.z -> 'a1 -> 'a1 bit_offsetmap
@@ -1097,6 +1201,155 @@ val m_paste_offsetmap :
   model_env -> bool -> bool -> model -> offsetmap -> addr_bits ->
   Zarith_shim.z -> model
 
+type 'v default_contents =
+| DCBottom
+| DCTop of 'v
+| DCConstant of 'v
+| DCOther
+
+type 'm lmap_state =
+| LMBottom
+| LMTop
+| LMMap of 'm
+
+type 'oM lm_lookup =
+| LMLBottom
+| LMLTop
+| LMLValue of 'oM
+
+type 'oM lm_update_action =
+| LMKeep
+| LMSet of 'oM
+| LMRemove
+
+type 'oM lm_narrow_decision =
+| LMNBottom
+| LMNNone
+| LMNSome of 'oM
+
+val lm_is_top : 'a1 lmap_state -> bool
+
+val lm_is_bottom : 'a1 lmap_state -> bool
+
+val lm_is_reachable : 'a1 lmap_state -> bool
+
+val lm_is_empty_map : ('a1 -> bool) -> 'a1 lmap_state -> bool
+
+val lm_join_top_bot :
+  ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1
+  lmap_state -> 'a1 lmap_state
+
+val lm_is_included_top_bot :
+  ('a1 -> 'a1 -> bool) -> 'a1 lmap_state -> 'a1 lmap_state -> bool
+
+val lm_narrow_top_bot :
+  ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> 'a1 option) -> 'a1 lmap_state -> 'a1
+  lmap_state -> 'a1 lmap_state
+
+val lm_widen_top_bot :
+  ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state -> 'a1 lmap_state
+
+val lm_merge_top_bot :
+  ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state -> 'a1 lmap_state
+
+val lm_find_base_or_default :
+  ('a1 -> 'a2 option) -> 'a2 or_bottom -> 'a1 lmap_state -> 'a2 lm_lookup
+
+val lm_decide_combine_base :
+  'a1 default_contents -> ('a2 -> 'a2 -> 'a2) -> ('a2 -> 'a1 -> bool) -> ('a2
+  -> 'a2 -> bool) -> 'a2 -> 'a2 option -> 'a2 option -> 'a2 option
+
+val lm_decide_join_base :
+  'a1 default_contents -> ('a2 -> 'a2 -> 'a2) -> ('a2 -> 'a1 -> bool) -> ('a2
+  -> 'a2 -> bool) -> 'a2 -> 'a2 option -> 'a2 option -> 'a2 option
+
+val lm_decide_widen_base :
+  'a1 default_contents -> ('a2 -> 'a2 -> 'a2) -> ('a2 -> 'a1 -> bool) -> ('a2
+  -> 'a2 -> bool) -> 'a2 -> 'a2 option -> 'a2 option -> 'a2 option
+
+val lm_decide_is_included_base :
+  'a1 default_contents -> ('a2 -> 'a2 -> bool) -> 'a2 -> 'a2 option -> 'a2
+  option -> bool
+
+val lm_decide_narrow_base :
+  'a1 default_contents -> ('a2 -> 'a2 -> 'a2 option) -> ('a2 -> 'a2 -> bool)
+  -> 'a2 -> 'a2 option -> 'a2 option -> 'a2 lm_narrow_decision
+
+val lm_add_base_step :
+  'a1 default_contents -> ('a2 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> 'a2
+  -> 'a2 -> 'a2 lm_update_action
+
+val lm_remove_base_step : ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
+
+val lm_filter_base_step : ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
+
+val lm_or_bottom_join :
+  ('a1 -> 'a1 -> 'a1) -> 'a1 or_bottom -> 'a1 or_bottom -> 'a1 or_bottom
+
+val lm_find_step :
+  ('a1 -> 'a1 -> 'a1) -> ('a2 -> 'a1 or_bottom) -> 'a2 or_bottom -> 'a1
+  or_bottom -> 'a1 or_bottom
+
+val lm_copy_offsetmap_step :
+  ('a1 -> 'a1 -> 'a1) -> ('a1 -> 'a1 or_bottom) -> 'a1 or_bottom -> 'a1
+  or_bottom -> 'a1 or_bottom
+
+val lm_add_binding_step :
+  bool -> bool -> ('a1 -> 'a1 -> bool) -> (bool -> 'a1 -> 'a1 or_bottom) ->
+  'a1 or_bottom -> bool -> bool * 'a1 lm_update_action
+
+val lm_paste_offsetmap_step :
+  bool -> bool -> Zarith_shim.z -> ('a1 -> 'a1 -> bool) -> (bool -> 'a1 -> 'a1
+  or_bottom) -> 'a1 or_bottom -> bool -> bool * 'a1 lm_update_action
+
+val lm_finalize_binding : bool -> 'a1 -> 'a1 lmap_state
+
+val bo_is_single_interval : 'a1 bit_offsetmap -> bool
+
+val bo_single_interval_value : 'a1 bit_offsetmap -> 'a1 option
+
+val bo_is_same_value : 'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 -> bool
+
+val tr_offset_is_single : tr_offset -> bool
+
+val bo_add_binding_ival :
+  'a1 lat_ops -> Zarith_shim.z -> bool -> base_validity -> ival_in_ext ->
+  size_or_top -> 'a1 -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap or_bottom
+
+val lmb_top_bot_is_bottom : 'a1 lmap_state -> bool
+
+val lmb_top_bot_is_empty : ('a1 -> bool) -> 'a1 lmap_state -> bool
+
+val lmb_top_bot_join :
+  ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state -> 'a1 lmap_state
+
+val lmb_top_bot_is_included :
+  ('a1 -> 'a1 -> bool) -> 'a1 lmap_state -> 'a1 lmap_state -> bool
+
+val lmb_top_bot_add_base : ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
+
+val lmb_top_bot_remove_base : ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
+
+val lmb_top_bot_filter_base : ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
+
+val lmb_top_bot_map : ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
+
+val lmb_join_base_step :
+  'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap option -> 'a1
+  bit_offsetmap option -> 'a1 bit_offsetmap option
+
+val lmb_is_included_base_step :
+  'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap option -> 'a1
+  bit_offsetmap option -> bool
+
+val lmb_add_binding_base_step :
+  'a1 lat_ops -> bool -> int_intervals -> 'a1 -> 'a1 bit_offsetmap option ->
+  'a1 bit_offsetmap option
+
+val lmb_find_base_step :
+  'a1 lat_ops -> int_intervals -> 'a1 bit_offsetmap option -> 'a1 option ->
+  'a1 option
+
 val api_bs_union : base_set0 -> base_set0 -> base_set0
 
 val api_bs_inter : base_set0 -> base_set0 -> base_set0
@@ -1370,5 +1623,152 @@ val api_m_copy_offsetmap :
 val api_m_paste_offsetmap :
   model_env -> bool -> bool -> model -> offsetmap -> addr_bits ->
   Zarith_shim.z -> model
+
+val api_addr_to_ext : addr_bits -> addr_bits_ext
+
+val api_loc_to_ext : location -> location_ext
+
+val api_loc_is_valid_ext : model_env -> access_kind -> location_ext -> bool
+
+val api_loc_valid_part_ext :
+  model_env -> access_kind -> bool -> location_ext -> location_ext
+
+val api_loc_cardinal_zero_or_one_ext : model_env -> location_ext -> bool
+
+val api_loc_valid_cardinal_zero_or_one_ext :
+  model_env -> bool -> location_ext -> bool
+
+val api_loc_filter_base_ext :
+  (base_id0 -> bool) -> location_ext -> location_ext
+
+val api_loc_overlaps_ext : bool -> location_ext -> location_ext -> bool
+
+val api_loc_enumerate_bits_ext : Zarith_shim.z -> location_ext -> zone
+
+val api_loc_enumerate_bits_under_ext :
+  Zarith_shim.z -> model_env -> location_ext -> zone
+
+val api_loc_enumerate_valid_bits_ext :
+  Zarith_shim.z -> model_env -> access_kind -> location_ext -> zone
+
+val api_loc_enumerate_valid_bits_under_ext :
+  Zarith_shim.z -> model_env -> access_kind -> location_ext -> zone
+
+val api_lm_is_top : 'a1 lmap_state -> bool
+
+val api_lm_is_bottom : 'a1 lmap_state -> bool
+
+val api_lm_is_reachable : 'a1 lmap_state -> bool
+
+val api_lm_is_empty_map : ('a1 -> bool) -> 'a1 lmap_state -> bool
+
+val api_lm_join_top_bot :
+  ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1
+  lmap_state -> 'a1 lmap_state
+
+val api_lm_is_included_top_bot :
+  ('a1 -> 'a1 -> bool) -> 'a1 lmap_state -> 'a1 lmap_state -> bool
+
+val api_lm_narrow_top_bot :
+  ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> 'a1 option) -> 'a1 lmap_state -> 'a1
+  lmap_state -> 'a1 lmap_state
+
+val api_lm_widen_top_bot :
+  ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state -> 'a1 lmap_state
+
+val api_lm_merge_top_bot :
+  ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state -> 'a1 lmap_state
+
+val api_lm_find_base_or_default :
+  ('a1 -> 'a2 option) -> 'a2 or_bottom -> 'a1 lmap_state -> 'a2 lm_lookup
+
+val api_lm_decide_join_base :
+  'a1 default_contents -> ('a2 -> 'a2 -> 'a2) -> ('a2 -> 'a1 -> bool) -> ('a2
+  -> 'a2 -> bool) -> 'a2 -> 'a2 option -> 'a2 option -> 'a2 option
+
+val api_lm_decide_is_included_base :
+  'a1 default_contents -> ('a2 -> 'a2 -> bool) -> 'a2 -> 'a2 option -> 'a2
+  option -> bool
+
+val api_lm_decide_narrow_base :
+  'a1 default_contents -> ('a2 -> 'a2 -> 'a2 option) -> ('a2 -> 'a2 -> bool)
+  -> 'a2 -> 'a2 option -> 'a2 option -> 'a2 lm_narrow_decision
+
+val api_lm_decide_widen_base :
+  'a1 default_contents -> ('a2 -> 'a2 -> 'a2) -> ('a2 -> 'a1 -> bool) -> ('a2
+  -> 'a2 -> bool) -> 'a2 -> 'a2 option -> 'a2 option -> 'a2 option
+
+val api_lm_add_base_step :
+  'a1 default_contents -> ('a2 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> 'a2
+  -> 'a2 -> 'a2 lm_update_action
+
+val api_lm_remove_base_step : ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
+
+val api_lm_filter_base_step : ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
+
+val api_lm_find_step :
+  ('a1 -> 'a1 -> 'a1) -> ('a2 -> 'a1 or_bottom) -> 'a2 or_bottom -> 'a1
+  or_bottom -> 'a1 or_bottom
+
+val api_lm_copy_offsetmap_step :
+  ('a1 -> 'a1 -> 'a1) -> ('a1 -> 'a1 or_bottom) -> 'a1 or_bottom -> 'a1
+  or_bottom -> 'a1 or_bottom
+
+val api_lm_add_binding_step :
+  bool -> bool -> ('a1 -> 'a1 -> bool) -> (bool -> 'a1 -> 'a1 or_bottom) ->
+  'a1 or_bottom -> bool -> bool * 'a1 lm_update_action
+
+val api_lm_paste_offsetmap_step :
+  bool -> bool -> Zarith_shim.z -> ('a1 -> 'a1 -> bool) -> (bool -> 'a1 -> 'a1
+  or_bottom) -> 'a1 or_bottom -> bool -> bool * 'a1 lm_update_action
+
+val api_lm_finalize_binding : bool -> 'a1 -> 'a1 lmap_state
+
+val api_bo_add_binding_ival :
+  'a1 lat_ops -> Zarith_shim.z -> bool -> base_validity -> ival_in_ext ->
+  size_or_top -> 'a1 -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap or_bottom
+
+val api_bo_is_single_interval : 'a1 bit_offsetmap -> bool
+
+val api_bo_single_interval_value : 'a1 bit_offsetmap -> 'a1 option
+
+val api_bo_is_same_value : 'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 -> bool
+
+val api_lmb_join_base_step :
+  'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap option -> 'a1
+  bit_offsetmap option -> 'a1 bit_offsetmap option
+
+val api_lmb_is_included_base_step :
+  'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap option -> 'a1
+  bit_offsetmap option -> bool
+
+val api_lmb_add_binding_base_step :
+  'a1 lat_ops -> bool -> int_intervals -> 'a1 -> 'a1 bit_offsetmap option ->
+  'a1 bit_offsetmap option
+
+val api_lmb_find_base_step :
+  'a1 lat_ops -> int_intervals -> 'a1 bit_offsetmap option -> 'a1 option ->
+  'a1 option
+
+val api_lmb_top_bot_is_bottom : 'a1 lmap_state -> bool
+
+val api_lmb_top_bot_is_empty : ('a1 -> bool) -> 'a1 lmap_state -> bool
+
+val api_lmb_top_bot_join :
+  ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state -> 'a1 lmap_state
+
+val api_lmb_top_bot_is_included :
+  ('a1 -> 'a1 -> bool) -> 'a1 lmap_state -> 'a1 lmap_state -> bool
+
+val api_lmb_top_bot_add_base :
+  ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
+
+val api_lmb_top_bot_remove_base :
+  ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
+
+val api_lmb_top_bot_filter_base :
+  ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
+
+val api_lmb_top_bot_map : ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
 
 val api_exported_ops : Zarith_shim.z

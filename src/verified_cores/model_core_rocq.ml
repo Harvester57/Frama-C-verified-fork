@@ -290,12 +290,31 @@ let rec insert_itv lo hi = function
 let itv_inject_bounds lo hi =
   if Zarith_shim.z_leb lo hi then IItvList ((lo, hi) :: []) else IItvBot
 
+(** val inject_list_aux :
+    (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z)
+    list -> (Zarith_shim.z * Zarith_shim.z) list **)
+
+let rec inject_list_aux l acc =
+  match l with
+  | [] -> acc
+  | p :: tl ->
+    let (lo, hi) = p in
+    if Zarith_shim.z_leb lo hi
+    then inject_list_aux tl (insert_itv lo hi acc)
+    else inject_list_aux tl acc
+
 (** val itv_of_list :
     (Zarith_shim.z * Zarith_shim.z) list -> int_intervals **)
 
 let itv_of_list l = match l with
 | [] -> IItvBot
 | _ :: _ -> IItvList l
+
+(** val itv_inject_list :
+    (Zarith_shim.z * Zarith_shim.z) list -> int_intervals **)
+
+let itv_inject_list l =
+  itv_of_list (inject_list_aux l [])
 
 (** val itv_contained_in_list :
     Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
@@ -2694,6 +2713,542 @@ let loc_enumerate_valid_bits_under env ak l =
            else itv_from_ival_size_under (vp_ival env ak true n b iv) n) m))
   | STop -> z_bottom
 
+type ival_in_ext =
+| IExtBot
+| IExtSet of Zarith_shim.z list
+| IExtItv of Zarith_shim.z option * Zarith_shim.z option * Zarith_shim.z
+   * Zarith_shim.z
+
+(** val ival_in_to_ext : ival_in -> ival_in_ext **)
+
+let ival_in_to_ext = function
+| IBot -> IExtBot
+| IRange (lo, hi, rem, modu) -> IExtItv (lo, hi, rem, modu)
+
+(** val itv_from_ival_size_ext :
+    Zarith_shim.z -> ival_in_ext -> Zarith_shim.z -> int_intervals **)
+
+let itv_from_ival_size_ext plevel iv size =
+  if Zarith_shim.z_leb size Zarith_shim.z_zero
+  then IItvBot
+  else (match iv with
+        | IExtBot -> IItvBot
+        | IExtSet l ->
+          itv_inject_list
+            (map (fun o -> (o,
+              (Zarith_shim.z_sub (Zarith_shim.z_add o size) Zarith_shim.z_one)))
+              l)
+        | IExtItv (lo0, hi0, _, modu) ->
+          (match lo0 with
+           | Some lo ->
+             (match hi0 with
+              | Some hi ->
+                if Zarith_shim.z_leb modu Zarith_shim.z_zero
+                then IItvTop
+                else if Zarith_shim.z_ltb hi lo
+                     then IItvBot
+                     else if Zarith_shim.z_leb modu size
+                          then IItvList ((lo,
+                                 (Zarith_shim.z_sub
+                                   (Zarith_shim.z_add hi size)
+                                   Zarith_shim.z_one)) :: [])
+                          else let count =
+                                 Zarith_shim.z_fdiv (Zarith_shim.z_sub hi lo)
+                                   modu
+                               in
+                               if Zarith_shim.z_leb
+                                    (Zarith_shim.z_add count
+                                      Zarith_shim.z_one)
+                                    plevel
+                               then IItvList
+                                      (enum_strided lo modu size
+                                        (Z.to_nat count))
+                               else IItvList ((lo,
+                                      (Zarith_shim.z_sub
+                                        (Zarith_shim.z_add hi size)
+                                        Zarith_shim.z_one)) :: [])
+              | None -> IItvTop)
+           | None -> IItvTop))
+
+(** val itv_from_ival_size_under_ext :
+    Zarith_shim.z -> ival_in_ext -> Zarith_shim.z -> int_intervals **)
+
+let itv_from_ival_size_under_ext plevel iv size =
+  if Zarith_shim.z_leb size Zarith_shim.z_zero
+  then IItvBot
+  else (match iv with
+        | IExtBot -> IItvBot
+        | IExtSet l ->
+          itv_inject_list
+            (map (fun o -> (o,
+              (Zarith_shim.z_sub (Zarith_shim.z_add o size) Zarith_shim.z_one)))
+              l)
+        | IExtItv (lo0, hi0, _, modu) ->
+          (match lo0 with
+           | Some lo ->
+             (match hi0 with
+              | Some hi ->
+                if (||) (Zarith_shim.z_leb modu Zarith_shim.z_zero)
+                     (Zarith_shim.z_ltb hi lo)
+                then IItvBot
+                else if Zarith_shim.z_leb modu size
+                     then IItvList ((lo,
+                            (Zarith_shim.z_sub (Zarith_shim.z_add hi size)
+                              Zarith_shim.z_one)) :: [])
+                     else let count =
+                            Zarith_shim.z_fdiv (Zarith_shim.z_sub hi lo) modu
+                          in
+                          if Zarith_shim.z_leb
+                               (Zarith_shim.z_add count Zarith_shim.z_one)
+                               plevel
+                          then IItvList
+                                 (enum_strided lo modu size (Z.to_nat count))
+                          else IItvBot
+              | None -> IItvBot)
+           | None -> IItvBot))
+
+(** val trim_by_validity_ext :
+    ival_in_ext -> Zarith_shim.z -> base_validity -> tr_offset **)
+
+let trim_by_validity_ext iv size val0 =
+  if Zarith_shim.z_leb size Zarith_shim.z_zero
+  then TrInvalid
+  else (match validity_bounds val0 with
+        | Some p ->
+          let (vmin, vmax) = p in
+          let omax =
+            Zarith_shim.z_add (Zarith_shim.z_sub vmax size) Zarith_shim.z_one
+          in
+          if Zarith_shim.z_ltb omax vmin
+          then TrInvalid
+          else (match iv with
+                | IExtBot -> TrInvalid
+                | IExtSet l ->
+                  let l' =
+                    filter (fun o ->
+                      (&&) (Zarith_shim.z_leb vmin o)
+                        (Zarith_shim.z_leb o omax))
+                      l
+                  in
+                  (match l' with
+                   | [] -> TrInvalid
+                   | _ :: _ -> TrSet l')
+                | IExtItv (lo_opt, hi_opt, rem, modu) ->
+                  trim_by_validity (IRange (lo_opt, hi_opt, rem, modu)) size
+                    val0)
+        | None -> TrInvalid)
+
+(** val ii_ext_is_bottom : ival_in_ext -> bool **)
+
+let ii_ext_is_bottom = function
+| IExtBot -> true
+| IExtSet l -> (match l with
+                | [] -> true
+                | _ :: _ -> false)
+| IExtItv (_, _, _, _) -> false
+
+(** val ii_ext_nonbot : ival_in_ext -> ival_in_ext option **)
+
+let ii_ext_nonbot iv =
+  if ii_ext_is_bottom iv then None else Some iv
+
+(** val ii_ext_top : ival_in_ext **)
+
+let ii_ext_top =
+  IExtItv (None, None, Zarith_shim.z_zero, Zarith_shim.z_one)
+
+(** val ii_memb_ival_in : ival_in -> Zarith_shim.z -> bool **)
+
+let ii_memb_ival_in iv z0 =
+  match iv with
+  | IBot -> false
+  | IRange (lo, hi, r, m) ->
+    (&&)
+      ((&&)
+        ((&&) (match lo with
+               | Some a -> Zarith_shim.z_leb a z0
+               | None -> true)
+          (match hi with
+           | Some b -> Zarith_shim.z_leb z0 b
+           | None -> true))
+        (Zarith_shim.z_ltb Zarith_shim.z_zero m))
+      (Zarith_shim.z_eqb (Zarith_shim.z_fmod z0 m) r)
+
+(** val ii_ext_is_zero : ival_in_ext -> bool **)
+
+let ii_ext_is_zero = function
+| IExtBot -> false
+| IExtSet l ->
+  (match l with
+   | [] -> false
+   | _ :: _ -> forallb (Zarith_shim.z_eqb Zarith_shim.z_zero) l)
+| IExtItv (lo, hi, _, _) ->
+  (match lo with
+   | Some a ->
+     (match hi with
+      | Some c ->
+        (&&) (Zarith_shim.z_eqb a Zarith_shim.z_zero)
+          (Zarith_shim.z_eqb c Zarith_shim.z_zero)
+      | None -> false)
+   | None -> false)
+
+(** val ii_ext_card01 : ival_in_ext -> bool **)
+
+let ii_ext_card01 = function
+| IExtBot -> true
+| IExtSet l ->
+  (match l with
+   | [] -> true
+   | x :: r -> forallb (Zarith_shim.z_eqb x) r)
+| IExtItv (lo, hi, _, _) ->
+  (match lo with
+   | Some a -> (match hi with
+                | Some b -> Zarith_shim.z_eqb a b
+                | None -> false)
+   | None -> false)
+
+(** val ii_ext_narrow_ival : ival_in_ext -> ival_in -> ival_in_ext **)
+
+let ii_ext_narrow_ival a b =
+  match a with
+  | IExtBot -> IExtBot
+  | IExtSet l ->
+    (match filter (ii_memb_ival_in b) l with
+     | [] -> IExtBot
+     | z0 :: l0 -> IExtSet (z0 :: l0))
+  | IExtItv (lo, hi, r, m) ->
+    ival_in_to_ext (ii_narrow (IRange (lo, hi, r, m)) b)
+
+(** val ii_ext_bounds_ok :
+    access_kind -> Zarith_shim.z -> ival_in_ext -> Zarith_shim.z ->
+    Zarith_shim.z -> bool **)
+
+let ii_ext_bounds_ok ak n iv mn mx =
+  match iv with
+  | IExtBot -> false
+  | IExtSet l ->
+    (match l with
+     | [] -> false
+     | _ :: _ ->
+       forallb (fun o ->
+         (&&) (Zarith_shim.z_leb mn o)
+           (Zarith_shim.z_leb o (last_valid_offset_under ak n mx)))
+         l)
+  | IExtItv (lo, hi, r, m) -> bounds_ok ak n (IRange (lo, hi, r, m)) mn mx
+
+(** val offset_is_in_validity_ext :
+    access_kind -> Zarith_shim.z -> base_validity -> ival_in_ext -> bool **)
+
+let offset_is_in_validity_ext ak n val0 iv =
+  match val0 with
+  | VInvalid -> (&&) (is_anyptr ak) (ii_ext_is_zero iv)
+  | VEmpty -> (&&) (is_empty_access ak n) (ii_ext_is_zero iv)
+  | VKnown (lo, hi) -> ii_ext_bounds_ok ak n iv lo hi
+  | VUnknown (lo, kh, _) ->
+    (&&) (Zarith_shim.z_leb lo kh) (ii_ext_bounds_ok ak n iv lo kh)
+  | VVariable (_, mn, _) -> ii_ext_bounds_ok ak n iv Zarith_shim.z_zero mn
+
+(** val is_valid_offset_ext :
+    model_env -> access_kind -> Zarith_shim.z -> base_id0 -> ival_in_ext ->
+    bool **)
+
+let is_valid_offset_ext env ak n b iv =
+  (||) (ii_ext_is_bottom iv)
+    ((&&) (negb ((&&) (is_write ak) (env b).bi_read_only))
+      ((||) (offset_is_in_validity_ext ak n (env b).bi_validity iv)
+        ((&&) ((&&) (is_anyptr ak) (bi_is_null (env b))) (ii_ext_is_zero iv))))
+
+(** val pair_may_overlap :
+    Zarith_shim.z -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let pair_may_overlap size strict o1 o2 =
+  (&&)
+    ((&&)
+      ((&&) (Zarith_shim.z_leb Zarith_shim.z_one size)
+        (Zarith_shim.z_leb (Zarith_shim.z_sub o1 o2)
+          (Zarith_shim.z_sub size Zarith_shim.z_one)))
+      (Zarith_shim.z_leb (Zarith_shim.z_sub o2 o1)
+        (Zarith_shim.z_sub size Zarith_shim.z_one)))
+    ((||) (negb strict) (negb (Zarith_shim.z_eqb o1 o2)))
+
+(** val diff_may_be_small_ext :
+    ival_in_ext -> ival_in_ext -> Zarith_shim.z -> bool -> bool **)
+
+let diff_may_be_small_ext iv1 iv2 size strict =
+  match iv1 with
+  | IExtBot -> false
+  | IExtSet l1 ->
+    (match iv2 with
+     | IExtBot -> false
+     | IExtSet l2 ->
+       existsb (fun o1 ->
+         existsb (fun o2 -> pair_may_overlap size strict o1 o2) l2) l1
+     | IExtItv (l2, h2, r2, m2) ->
+       existsb (fun o1 ->
+         diff_may_be_small (ival_in_singleton o1) (IRange (l2, h2, r2, m2))
+           size strict)
+         l1)
+  | IExtItv (l1, h1, r1, m1) ->
+    (match iv2 with
+     | IExtBot -> false
+     | IExtSet l2 ->
+       existsb (fun o2 ->
+         diff_may_be_small (IRange (l1, h1, r1, m1)) (ival_in_singleton o2)
+           size strict)
+         l2
+     | IExtItv (l2, h2, r2, m2) ->
+       diff_may_be_small (IRange (l1, h1, r1, m1)) (IRange (l2, h2, r2, m2))
+         size strict)
+
+type addr_bits_ext =
+| ABExtTop of base_set0 * origin0
+| ABExtMap of (base_id0 * ival_in_ext) list
+
+type location_ext = { loc_ext_addr : addr_bits_ext; loc_ext_size : size_or_top }
+
+(** val addr_to_ext : addr_bits -> addr_bits_ext **)
+
+let addr_to_ext = function
+| ABTop (bs, org) -> ABExtTop (bs, org)
+| ABMap m -> ABExtMap (am_map (fun _ -> ival_in_to_ext) m)
+
+(** val loc_to_ext : location -> location_ext **)
+
+let loc_to_ext l =
+  { loc_ext_addr = (addr_to_ext l.loc_addr); loc_ext_size = l.loc_size }
+
+(** val afm_ext :
+    (Zarith_shim.z -> 'a1 -> ival_in_ext) -> (Zarith_shim.z * 'a1) list ->
+    (Zarith_shim.z * ival_in_ext) list **)
+
+let afm_ext g m =
+  am_filter_map (fun k v -> ii_ext_nonbot (g k v)) m
+
+(** val ab_filter_base_ext :
+    (base_id0 -> bool) -> addr_bits_ext -> addr_bits_ext **)
+
+let ab_filter_base_ext f a = match a with
+| ABExtTop (bs, o) ->
+  (match bs with
+   | BSTop -> a
+   | BSFin l -> ABExtTop ((BSFin (ls_filter f l)), o))
+| ABExtMap m -> ABExtMap (am_filter (fun k _ -> f k) m)
+
+(** val ab_cardinal_zero_or_one_ext : model_env -> addr_bits_ext -> bool **)
+
+let ab_cardinal_zero_or_one_ext env = function
+| ABExtTop (_, _) -> false
+| ABExtMap m ->
+  (match m with
+   | [] -> true
+   | p :: l ->
+     let (b, iv) = p in
+     (match l with
+      | [] -> (&&) (negb (bi_is_weak (env b))) (ii_ext_card01 iv)
+      | _ :: _ -> false))
+
+(** val ab_intersects_ext : addr_bits_ext -> addr_bits_ext -> bool **)
+
+let ab_intersects_ext a1 a2 =
+  match a1 with
+  | ABExtTop (bs, _) ->
+    (match a2 with
+     | ABExtTop (bs2, _) -> bs_intersects bs bs2
+     | ABExtMap m -> existsb (fun kv -> bs_memb (fst kv) bs) m)
+  | ABExtMap m1 ->
+    (match a2 with
+     | ABExtTop (bs, _) -> existsb (fun kv -> bs_memb (fst kv) bs) m1
+     | ABExtMap m2 ->
+       existsb (fun kv ->
+         match am_find (fst kv) m2 with
+         | Some _ -> true
+         | None -> false) m1)
+
+(** val loc_is_valid_ext :
+    model_env -> access_kind -> location_ext -> bool **)
+
+let loc_is_valid_ext env ak l =
+  match l.loc_ext_size with
+  | SValue n ->
+    (match l.loc_ext_addr with
+     | ABExtTop (_, _) -> false
+     | ABExtMap m ->
+       forallb (fun kv -> is_valid_offset_ext env ak n (fst kv) (snd kv)) m)
+  | STop -> false
+
+(** val vp_ival_ext :
+    model_env -> access_kind -> bool -> Zarith_shim.z -> base_id0 ->
+    ival_in_ext -> ival_in_ext **)
+
+let vp_ival_ext env ak bitfield n b iv =
+  ii_ext_narrow_ival iv (valid_offset env bitfield ak n b)
+
+(** val loc_valid_part_ext :
+    model_env -> access_kind -> bool -> location_ext -> location_ext **)
+
+let loc_valid_part_ext env ak bitfield l =
+  let n = proj_size l.loc_ext_size in
+  let a =
+    match l.loc_ext_addr with
+    | ABExtTop (bs, _) ->
+      (match bs with
+       | BSTop -> l.loc_ext_addr
+       | BSFin s ->
+         ABExtMap
+           (afm_ext (fun b _ -> vp_ival_ext env ak bitfield n b ii_ext_top)
+             (tag s)))
+    | ABExtMap m ->
+      ABExtMap (afm_ext (fun b iv -> vp_ival_ext env ak bitfield n b iv) m)
+  in
+  { loc_ext_addr = a; loc_ext_size = l.loc_ext_size }
+
+(** val loc_cardinal_zero_or_one_ext : model_env -> location_ext -> bool **)
+
+let loc_cardinal_zero_or_one_ext env l =
+  match l.loc_ext_size with
+  | SValue _ -> ab_cardinal_zero_or_one_ext env l.loc_ext_addr
+  | STop -> false
+
+(** val loc_valid_cardinal_zero_or_one_ext :
+    model_env -> bool -> location_ext -> bool **)
+
+let loc_valid_cardinal_zero_or_one_ext env for_writing l =
+  match l.loc_ext_addr with
+  | ABExtTop (_, _) -> false
+  | ABExtMap m ->
+    (match m with
+     | [] -> true
+     | _ :: _ ->
+       (match l.loc_ext_size with
+        | SValue n ->
+          let ak = if for_writing then AKWrite else AKRead in
+          (&&)
+            (forallb (fun kv ->
+              (&&) (negb (bi_is_weak (env (fst kv))))
+                ((||)
+                  (ii_ext_is_bottom
+                    (vp_ival_ext env ak true n (fst kv) (snd kv)))
+                  (ii_ext_card01
+                    (vp_ival_ext env ak true n (fst kv) (snd kv)))))
+              m)
+            (Nat.leb
+              (length
+                (filter (fun kv ->
+                  negb
+                    (ii_ext_is_bottom
+                      (vp_ival_ext env ak true n (fst kv) (snd kv))))
+                  m))
+              (Stdlib.succ 0))
+        | STop -> false))
+
+(** val loc_filter_base_ext :
+    (base_id0 -> bool) -> location_ext -> location_ext **)
+
+let loc_filter_base_ext f l =
+  { loc_ext_addr = (ab_filter_base_ext f l.loc_ext_addr); loc_ext_size =
+    l.loc_ext_size }
+
+(** val loc_overlaps_ext : bool -> location_ext -> location_ext -> bool **)
+
+let loc_overlaps_ext partial l1 l2 =
+  match l1.loc_ext_size with
+  | SValue n1 ->
+    (match l2.loc_ext_size with
+     | SValue n2 ->
+       let size = Zarith_shim.z_max n1 n2 in
+       let strict = (&&) partial (Zarith_shim.z_eqb n1 n2) in
+       (match l1.loc_ext_addr with
+        | ABExtTop (bs, org) ->
+          ab_intersects_ext (ABExtTop (bs, org)) l2.loc_ext_addr
+        | ABExtMap m1 ->
+          (match l2.loc_ext_addr with
+           | ABExtTop (bs, org) ->
+             ab_intersects_ext (ABExtMap m1) (ABExtTop (bs, org))
+           | ABExtMap m2 ->
+             existsb (fun kv ->
+               match am_find (fst kv) m2 with
+               | Some iv2 -> diff_may_be_small_ext (snd kv) iv2 size strict
+               | None -> false) m1))
+     | STop -> true)
+  | STop -> true
+
+(** val bits_of_ext :
+    Zarith_shim.z -> size_or_top -> ival_in_ext -> int_intervals **)
+
+let bits_of_ext plevel sz iv =
+  match sz with
+  | SValue n -> itv_from_ival_size_ext plevel iv n
+  | STop -> if ii_ext_is_bottom iv then IItvBot else IItvTop
+
+(** val loc_enumerate_bits_ext : Zarith_shim.z -> location_ext -> zone **)
+
+let loc_enumerate_bits_ext plevel l =
+  match l.loc_ext_addr with
+  | ABExtTop (bs, _) ->
+    (match bs with
+     | BSTop -> z_top
+     | BSFin s ->
+       ZMap
+         (zfm (fun _ _ -> bits_of_ext plevel l.loc_ext_size ii_ext_top)
+           (tag s)))
+  | ABExtMap m ->
+    ZMap (zfm (fun _ iv -> bits_of_ext plevel l.loc_ext_size iv) m)
+
+(** val loc_enumerate_bits_under_ext :
+    Zarith_shim.z -> model_env -> location_ext -> zone **)
+
+let loc_enumerate_bits_under_ext plevel env l =
+  match l.loc_ext_size with
+  | SValue n ->
+    (match l.loc_ext_addr with
+     | ABExtTop (_, _) -> z_bottom
+     | ABExtMap m ->
+       ZMap
+         (zfm (fun b iv ->
+           if bi_is_weak (env b)
+           then IItvBot
+           else itv_from_ival_size_under_ext plevel iv n) m))
+  | STop -> z_bottom
+
+(** val loc_enumerate_valid_bits_ext :
+    Zarith_shim.z -> model_env -> access_kind -> location_ext -> zone **)
+
+let loc_enumerate_valid_bits_ext plevel env ak l =
+  let n = proj_size l.loc_ext_size in
+  (match l.loc_ext_addr with
+   | ABExtTop (bs, _) ->
+     (match bs with
+      | BSTop -> z_top
+      | BSFin s ->
+        ZMap
+          (zfm (fun b _ ->
+            bits_of_ext plevel l.loc_ext_size
+              (vp_ival_ext env ak true n b ii_ext_top))
+            (tag s)))
+   | ABExtMap m ->
+     ZMap
+       (zfm (fun b iv ->
+         bits_of_ext plevel l.loc_ext_size (vp_ival_ext env ak true n b iv))
+         m))
+
+(** val loc_enumerate_valid_bits_under_ext :
+    Zarith_shim.z -> model_env -> access_kind -> location_ext -> zone **)
+
+let loc_enumerate_valid_bits_under_ext plevel env ak l =
+  match l.loc_ext_size with
+  | SValue n ->
+    (match l.loc_ext_addr with
+     | ABExtTop (_, _) -> z_bottom
+     | ABExtMap m ->
+       ZMap
+         (zfm (fun b iv ->
+           if bi_is_weak (env b)
+           then IItvBot
+           else itv_from_ival_size_under_ext plevel
+                  (vp_ival_ext env ak true n b iv) n)
+           m))
+  | STop -> z_bottom
+
 (** val bo_get : Zarith_shim.z -> 'a1 bit_offsetmap -> 'a1 option **)
 
 let rec bo_get p = function
@@ -4737,6 +5292,548 @@ let m_paste_offsetmap env le exact st from dst size =
                      (om_find_imprecise_everywhere from)
   | x -> x
 
+type 'v default_contents =
+| DCBottom
+| DCTop of 'v
+| DCConstant of 'v
+| DCOther
+
+type 'm lmap_state =
+| LMBottom
+| LMTop
+| LMMap of 'm
+
+type 'oM lm_lookup =
+| LMLBottom
+| LMLTop
+| LMLValue of 'oM
+
+type 'oM lm_update_action =
+| LMKeep
+| LMSet of 'oM
+| LMRemove
+
+type 'oM lm_narrow_decision =
+| LMNBottom
+| LMNNone
+| LMNSome of 'oM
+
+(** val lm_is_top : 'a1 lmap_state -> bool **)
+
+let lm_is_top = function
+| LMTop -> true
+| _ -> false
+
+(** val lm_is_bottom : 'a1 lmap_state -> bool **)
+
+let lm_is_bottom = function
+| LMBottom -> true
+| _ -> false
+
+(** val lm_is_reachable : 'a1 lmap_state -> bool **)
+
+let lm_is_reachable = function
+| LMBottom -> false
+| _ -> true
+
+(** val lm_is_empty_map : ('a1 -> bool) -> 'a1 lmap_state -> bool **)
+
+let lm_is_empty_map m_is_empty0 = function
+| LMMap m -> m_is_empty0 m
+| _ -> false
+
+(** val lm_join_top_bot :
+    ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1
+    lmap_state -> 'a1 lmap_state **)
+
+let lm_join_top_bot m_equal m_join0 s1 s2 =
+  match s1 with
+  | LMBottom -> s2
+  | LMTop -> (match s2 with
+              | LMBottom -> s1
+              | _ -> LMTop)
+  | LMMap m1 ->
+    (match s2 with
+     | LMBottom -> s1
+     | LMTop -> LMTop
+     | LMMap m2 -> if m_equal m1 m2 then LMMap m1 else LMMap (m_join0 m1 m2))
+
+(** val lm_is_included_top_bot :
+    ('a1 -> 'a1 -> bool) -> 'a1 lmap_state -> 'a1 lmap_state -> bool **)
+
+let lm_is_included_top_bot m_is_included0 s1 s2 =
+  match s1 with
+  | LMBottom -> true
+  | LMTop -> (match s2 with
+              | LMTop -> true
+              | _ -> false)
+  | LMMap m1 ->
+    (match s2 with
+     | LMBottom -> false
+     | LMTop -> true
+     | LMMap m2 -> m_is_included0 m1 m2)
+
+(** val lm_narrow_top_bot :
+    ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> 'a1 option) -> 'a1 lmap_state ->
+    'a1 lmap_state -> 'a1 lmap_state **)
+
+let lm_narrow_top_bot m_equal m_narrow0 s1 s2 =
+  match s1 with
+  | LMBottom -> LMBottom
+  | LMTop -> (match s2 with
+              | LMBottom -> LMBottom
+              | _ -> s2)
+  | LMMap m1 ->
+    (match s2 with
+     | LMBottom -> LMBottom
+     | LMTop -> s1
+     | LMMap m2 ->
+       if m_equal m1 m2
+       then LMMap m1
+       else (match m_narrow0 m1 m2 with
+             | Some m -> LMMap m
+             | None -> LMBottom))
+
+(** val lm_widen_top_bot :
+    ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let lm_widen_top_bot m_widen0 s1 s2 =
+  match s1 with
+  | LMBottom -> (match s2 with
+                 | LMTop -> LMTop
+                 | _ -> s2)
+  | LMTop -> LMTop
+  | LMMap m1 ->
+    (match s2 with
+     | LMBottom -> s1
+     | LMTop -> LMTop
+     | LMMap m2 -> LMMap (m_widen0 m1 m2))
+
+(** val lm_merge_top_bot :
+    ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let lm_merge_top_bot m_merge0 into t =
+  match into with
+  | LMBottom -> LMBottom
+  | LMTop -> (match t with
+              | LMBottom -> LMBottom
+              | _ -> LMTop)
+  | LMMap m1 -> (match t with
+                 | LMMap m2 -> LMMap (m_merge0 m1 m2)
+                 | x -> x)
+
+(** val lm_find_base_or_default :
+    ('a1 -> 'a2 option) -> 'a2 or_bottom -> 'a1 lmap_state -> 'a2 lm_lookup **)
+
+let lm_find_base_or_default m_find_opt default_om = function
+| LMBottom -> LMLBottom
+| LMTop -> LMLTop
+| LMMap m ->
+  (match m_find_opt m with
+   | Some om -> LMLValue om
+   | None ->
+     (match default_om with
+      | Bottom -> LMLBottom
+      | Value d -> LMLValue d))
+
+(** val lm_decide_combine_base :
+    'a1 default_contents -> ('a2 -> 'a2 -> 'a2) -> ('a2 -> 'a1 -> bool) ->
+    ('a2 -> 'a2 -> bool) -> 'a2 -> 'a2 option -> 'a2 option -> 'a2 option **)
+
+let lm_decide_combine_base dc om_op om_is_same_value om_equal default_om o1 o2 =
+  match dc with
+  | DCBottom ->
+    (match o1 with
+     | Some x -> (match o2 with
+                  | Some y -> Some (om_op x y)
+                  | None -> Some x)
+     | None -> o2)
+  | DCTop topv ->
+    (match o1 with
+     | Some x ->
+       (match o2 with
+        | Some y ->
+          let r = om_op x y in
+          if om_is_same_value r topv then None else Some r
+        | None -> None)
+     | None -> None)
+  | DCConstant cv ->
+    let canon = fun r -> if om_is_same_value r cv then None else Some r in
+    (match o1 with
+     | Some x ->
+       (match o2 with
+        | Some y -> canon (om_op x y)
+        | None -> canon (om_op x default_om))
+     | None ->
+       (match o2 with
+        | Some y -> canon (om_op default_om y)
+        | None -> None))
+  | DCOther ->
+    let canon = fun r -> if om_equal r default_om then None else Some r in
+    (match o1 with
+     | Some x ->
+       (match o2 with
+        | Some y -> canon (om_op x y)
+        | None -> canon (om_op x default_om))
+     | None ->
+       (match o2 with
+        | Some y -> canon (om_op default_om y)
+        | None -> None))
+
+(** val lm_decide_join_base :
+    'a1 default_contents -> ('a2 -> 'a2 -> 'a2) -> ('a2 -> 'a1 -> bool) ->
+    ('a2 -> 'a2 -> bool) -> 'a2 -> 'a2 option -> 'a2 option -> 'a2 option **)
+
+let lm_decide_join_base =
+  lm_decide_combine_base
+
+(** val lm_decide_widen_base :
+    'a1 default_contents -> ('a2 -> 'a2 -> 'a2) -> ('a2 -> 'a1 -> bool) ->
+    ('a2 -> 'a2 -> bool) -> 'a2 -> 'a2 option -> 'a2 option -> 'a2 option **)
+
+let lm_decide_widen_base =
+  lm_decide_combine_base
+
+(** val lm_decide_is_included_base :
+    'a1 default_contents -> ('a2 -> 'a2 -> bool) -> 'a2 -> 'a2 option -> 'a2
+    option -> bool **)
+
+let lm_decide_is_included_base dc om_is_included0 default_om o1 o2 =
+  match o1 with
+  | Some x ->
+    (match o2 with
+     | Some y -> om_is_included0 x y
+     | None ->
+       (match dc with
+        | DCTop _ -> true
+        | _ -> om_is_included0 x default_om))
+  | None ->
+    (match o2 with
+     | Some y ->
+       (match dc with
+        | DCBottom -> true
+        | _ -> om_is_included0 default_om y)
+     | None -> true)
+
+(** val lm_decide_narrow_base :
+    'a1 default_contents -> ('a2 -> 'a2 -> 'a2 option) -> ('a2 -> 'a2 -> bool)
+    -> 'a2 -> 'a2 option -> 'a2 option -> 'a2 lm_narrow_decision **)
+
+let lm_decide_narrow_base dc om_narrow om_equal default_om o1 o2 =
+  let narrow_canon = fun x y ->
+    match om_narrow x y with
+    | Some r -> if om_equal r default_om then LMNNone else LMNSome r
+    | None -> LMNBottom
+  in
+  (match dc with
+   | DCBottom ->
+     (match o1 with
+      | Some x -> (match o2 with
+                   | Some y -> narrow_canon x y
+                   | None -> LMNNone)
+      | None -> LMNNone)
+   | DCTop _ ->
+     (match o1 with
+      | Some x ->
+        (match o2 with
+         | Some y ->
+           (match om_narrow x y with
+            | Some r -> LMNSome r
+            | None -> LMNBottom)
+         | None -> LMNSome x)
+      | None -> (match o2 with
+                 | Some y -> LMNSome y
+                 | None -> LMNNone))
+   | _ ->
+     (match o1 with
+      | Some x ->
+        (match o2 with
+         | Some y -> narrow_canon x y
+         | None -> narrow_canon x default_om)
+      | None ->
+        (match o2 with
+         | Some y -> narrow_canon default_om y
+         | None -> LMNNone)))
+
+(** val lm_add_base_step :
+    'a1 default_contents -> ('a2 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) ->
+    'a2 -> 'a2 -> 'a2 lm_update_action **)
+
+let lm_add_base_step dc om_is_same_value om_equal default_om om =
+  match dc with
+  | DCBottom -> LMSet om
+  | DCTop topv -> if om_is_same_value om topv then LMRemove else LMSet om
+  | DCConstant cv -> if om_is_same_value om cv then LMRemove else LMSet om
+  | DCOther -> if om_equal om default_om then LMRemove else LMSet om
+
+(** val lm_remove_base_step :
+    ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let lm_remove_base_step m_remove = function
+| LMMap m -> LMMap (m_remove m)
+| x -> x
+
+(** val lm_filter_base_step :
+    ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let lm_filter_base_step m_filter = function
+| LMMap m -> LMMap (m_filter m)
+| x -> x
+
+(** val lm_or_bottom_join :
+    ('a1 -> 'a1 -> 'a1) -> 'a1 or_bottom -> 'a1 or_bottom -> 'a1 or_bottom **)
+
+let lm_or_bottom_join join x y =
+  match x with
+  | Bottom -> y
+  | Value a -> (match y with
+                | Bottom -> x
+                | Value b -> Value (join a b))
+
+(** val lm_find_step :
+    ('a1 -> 'a1 -> 'a1) -> ('a2 -> 'a1 or_bottom) -> 'a2 or_bottom -> 'a1
+    or_bottom -> 'a1 or_bottom **)
+
+let lm_find_step v_join find_om base_om acc =
+  match base_om with
+  | Bottom -> acc
+  | Value om -> lm_or_bottom_join v_join (find_om om) acc
+
+(** val lm_copy_offsetmap_step :
+    ('a1 -> 'a1 -> 'a1) -> ('a1 -> 'a1 or_bottom) -> 'a1 or_bottom -> 'a1
+    or_bottom -> 'a1 or_bottom **)
+
+let lm_copy_offsetmap_step om_join0 copy_slice base_om acc =
+  match base_om with
+  | Bottom -> acc
+  | Value om -> lm_or_bottom_join om_join0 acc (copy_slice om)
+
+(** val lm_add_binding_step :
+    bool -> bool -> ('a1 -> 'a1 -> bool) -> (bool -> 'a1 -> 'a1 or_bottom) ->
+    'a1 or_bottom -> bool -> bool * 'a1 lm_update_action **)
+
+let lm_add_binding_step exact loc_card01 om_equal update_om base_om had_nb =
+  let exact_eff = (&&) exact loc_card01 in
+  (match base_om with
+   | Bottom -> (had_nb, LMKeep)
+   | Value om ->
+     (match update_om exact_eff om with
+      | Bottom -> (had_nb, LMKeep)
+      | Value om' -> (true, (if om_equal om om' then LMKeep else LMSet om'))))
+
+(** val lm_paste_offsetmap_step :
+    bool -> bool -> Zarith_shim.z -> ('a1 -> 'a1 -> bool) -> (bool -> 'a1 ->
+    'a1 or_bottom) -> 'a1 or_bottom -> bool -> bool * 'a1 lm_update_action **)
+
+let lm_paste_offsetmap_step exact loc_card01 size om_equal paste_slice base_om had_nb =
+  if Zarith_shim.z_leb size Zarith_shim.z_zero
+  then (true, LMKeep)
+  else let exact_eff = (&&) exact loc_card01 in
+       (match base_om with
+        | Bottom -> (had_nb, LMKeep)
+        | Value om_dst ->
+          (match paste_slice exact_eff om_dst with
+           | Bottom -> (had_nb, LMKeep)
+           | Value om_new ->
+             (true, (if om_equal om_dst om_new then LMKeep else LMSet om_new))))
+
+(** val lm_finalize_binding : bool -> 'a1 -> 'a1 lmap_state **)
+
+let lm_finalize_binding had_nb m =
+  if had_nb then LMMap m else LMBottom
+
+(** val bo_is_single_interval : 'a1 bit_offsetmap -> bool **)
+
+let bo_is_single_interval = function
+| [] -> false
+| _ :: l -> (match l with
+             | [] -> true
+             | _ :: _ -> false)
+
+(** val bo_single_interval_value : 'a1 bit_offsetmap -> 'a1 option **)
+
+let bo_single_interval_value = function
+| [] -> None
+| p :: l -> let (_, v) = p in (match l with
+                               | [] -> Some v
+                               | _ :: _ -> None)
+
+(** val bo_is_same_value : 'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 -> bool **)
+
+let bo_is_same_value ops bo v =
+  forallb (fun s -> ops.lo_eqb (snd s) v) bo
+
+(** val tr_offset_is_single : tr_offset -> bool **)
+
+let tr_offset_is_single = function
+| TrSet l ->
+  (match l with
+   | [] -> false
+   | _ :: l0 -> (match l0 with
+                 | [] -> true
+                 | _ :: _ -> false))
+| TrInterval (lo, hi, _) -> Zarith_shim.z_eqb lo hi
+| _ -> false
+
+(** val bo_add_binding_ival :
+    'a1 lat_ops -> Zarith_shim.z -> bool -> base_validity -> ival_in_ext ->
+    size_or_top -> 'a1 -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap or_bottom **)
+
+let bo_add_binding_ival ops plevel exact val0 offsets size v bo =
+  match size with
+  | SValue n ->
+    if Zarith_shim.z_ltb n Zarith_shim.z_zero
+    then Bottom
+    else if Zarith_shim.z_eqb n Zarith_shim.z_zero
+         then (match val0 with
+               | VInvalid -> Bottom
+               | _ -> Value bo)
+         else let tr = trim_by_validity_ext offsets n val0 in
+              let ex = (&&) exact (tr_offset_is_single tr) in
+              (match tr with
+               | TrInvalid -> Bottom
+               | TrSet l ->
+                 let itvs = itv_from_ival_size_ext plevel (IExtSet l) n in
+                 Value (bo_add_iset ops ex itvs v bo)
+               | TrInterval (lo, hi, modu) ->
+                 let itvs =
+                   itv_from_ival_size_ext plevel (IExtItv ((Some lo), (Some
+                     hi), (Zarith_shim.z_fmod lo modu), modu)) n
+                 in
+                 Value (bo_add_iset ops ex itvs v bo)
+               | TrOverlap (lo, hi) -> Value (bo_add ops false lo hi v bo))
+  | STop ->
+    (match validity_bounds val0 with
+     | Some p ->
+       let (vmin, vmax) = p in Value (bo_add ops false vmin vmax v bo)
+     | None -> (match val0 with
+                | VInvalid -> Bottom
+                | _ -> Value bo))
+
+(** val lmb_top_bot_is_bottom : 'a1 lmap_state -> bool **)
+
+let lmb_top_bot_is_bottom =
+  lm_is_bottom
+
+(** val lmb_top_bot_is_empty : ('a1 -> bool) -> 'a1 lmap_state -> bool **)
+
+let lmb_top_bot_is_empty =
+  lm_is_empty_map
+
+(** val lmb_top_bot_join :
+    ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let lmb_top_bot_join m_join0 s1 s2 =
+  match s1 with
+  | LMBottom -> (match s2 with
+                 | LMTop -> LMTop
+                 | _ -> s2)
+  | LMTop -> LMTop
+  | LMMap m1 ->
+    (match s2 with
+     | LMBottom -> s1
+     | LMTop -> LMTop
+     | LMMap m2 -> LMMap (m_join0 m1 m2))
+
+(** val lmb_top_bot_is_included :
+    ('a1 -> 'a1 -> bool) -> 'a1 lmap_state -> 'a1 lmap_state -> bool **)
+
+let lmb_top_bot_is_included m_is_included0 s1 s2 =
+  match s1 with
+  | LMBottom -> true
+  | LMTop -> (match s2 with
+              | LMTop -> true
+              | _ -> false)
+  | LMMap m1 ->
+    (match s2 with
+     | LMBottom -> false
+     | LMTop -> true
+     | LMMap m2 -> m_is_included0 m1 m2)
+
+(** val lmb_top_bot_add_base :
+    ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let lmb_top_bot_add_base m_add_base0 = function
+| LMMap m -> LMMap (m_add_base0 m)
+| x -> x
+
+(** val lmb_top_bot_remove_base :
+    ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let lmb_top_bot_remove_base =
+  lm_remove_base_step
+
+(** val lmb_top_bot_filter_base :
+    ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let lmb_top_bot_filter_base =
+  lm_filter_base_step
+
+(** val lmb_top_bot_map : ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let lmb_top_bot_map m_map = function
+| LMMap m -> LMMap (m_map m)
+| x -> x
+
+(** val lmb_join_base_step :
+    'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap option -> 'a1
+    bit_offsetmap option -> 'a1 bit_offsetmap option **)
+
+let lmb_join_base_step ops default_bo o1 o2 =
+  if ops.lo_default_is_bottom
+  then (match o1 with
+        | Some b1 ->
+          (match o2 with
+           | Some b2 -> bo_canon ops (bo_join ops b1 b2)
+           | None -> bo_canon ops b1)
+        | None -> (match o2 with
+                   | Some b2 -> bo_canon ops b2
+                   | None -> None))
+  else (match o1 with
+        | Some b1 ->
+          (match o2 with
+           | Some b2 -> bo_canon ops (bo_join ops b1 b2)
+           | None -> bo_canon ops (bo_join ops b1 default_bo))
+        | None ->
+          (match o2 with
+           | Some b2 -> bo_canon ops (bo_join ops default_bo b2)
+           | None -> None))
+
+(** val lmb_is_included_base_step :
+    'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap option -> 'a1
+    bit_offsetmap option -> bool **)
+
+let lmb_is_included_base_step ops default_bo o1 o2 =
+  match o1 with
+  | Some b1 ->
+    (match o2 with
+     | Some b2 -> bo_is_included ops b1 b2
+     | None -> bo_is_included ops b1 default_bo)
+  | None ->
+    (match o2 with
+     | Some b2 ->
+       if ops.lo_default_is_bottom
+       then true
+       else bo_is_included ops default_bo b2
+     | None -> true)
+
+(** val lmb_add_binding_base_step :
+    'a1 lat_ops -> bool -> int_intervals -> 'a1 -> 'a1 bit_offsetmap option ->
+    'a1 bit_offsetmap option **)
+
+let lmb_add_binding_base_step ops exact s v = function
+| Some bo -> bo_canon ops (bo_add_iset ops exact s v bo)
+| None -> None
+
+(** val lmb_find_base_step :
+    'a1 lat_ops -> int_intervals -> 'a1 bit_offsetmap option -> 'a1 option ->
+    'a1 option **)
+
+let lmb_find_base_step ops s base_bo acc =
+  match base_bo with
+  | Some bo -> opt_join ops acc (bo_find_iset ops s bo)
+  | None -> acc
+
 (** val api_bs_union : base_set0 -> base_set0 -> base_set0 **)
 
 let api_bs_union =
@@ -5366,8 +6463,313 @@ let api_m_copy_offsetmap =
 let api_m_paste_offsetmap =
   m_paste_offsetmap
 
+(** val api_addr_to_ext : addr_bits -> addr_bits_ext **)
+
+let api_addr_to_ext =
+  addr_to_ext
+
+(** val api_loc_to_ext : location -> location_ext **)
+
+let api_loc_to_ext =
+  loc_to_ext
+
+(** val api_loc_is_valid_ext :
+    model_env -> access_kind -> location_ext -> bool **)
+
+let api_loc_is_valid_ext =
+  loc_is_valid_ext
+
+(** val api_loc_valid_part_ext :
+    model_env -> access_kind -> bool -> location_ext -> location_ext **)
+
+let api_loc_valid_part_ext =
+  loc_valid_part_ext
+
+(** val api_loc_cardinal_zero_or_one_ext :
+    model_env -> location_ext -> bool **)
+
+let api_loc_cardinal_zero_or_one_ext =
+  loc_cardinal_zero_or_one_ext
+
+(** val api_loc_valid_cardinal_zero_or_one_ext :
+    model_env -> bool -> location_ext -> bool **)
+
+let api_loc_valid_cardinal_zero_or_one_ext =
+  loc_valid_cardinal_zero_or_one_ext
+
+(** val api_loc_filter_base_ext :
+    (base_id0 -> bool) -> location_ext -> location_ext **)
+
+let api_loc_filter_base_ext =
+  loc_filter_base_ext
+
+(** val api_loc_overlaps_ext :
+    bool -> location_ext -> location_ext -> bool **)
+
+let api_loc_overlaps_ext =
+  loc_overlaps_ext
+
+(** val api_loc_enumerate_bits_ext : Zarith_shim.z -> location_ext -> zone **)
+
+let api_loc_enumerate_bits_ext =
+  loc_enumerate_bits_ext
+
+(** val api_loc_enumerate_bits_under_ext :
+    Zarith_shim.z -> model_env -> location_ext -> zone **)
+
+let api_loc_enumerate_bits_under_ext =
+  loc_enumerate_bits_under_ext
+
+(** val api_loc_enumerate_valid_bits_ext :
+    Zarith_shim.z -> model_env -> access_kind -> location_ext -> zone **)
+
+let api_loc_enumerate_valid_bits_ext =
+  loc_enumerate_valid_bits_ext
+
+(** val api_loc_enumerate_valid_bits_under_ext :
+    Zarith_shim.z -> model_env -> access_kind -> location_ext -> zone **)
+
+let api_loc_enumerate_valid_bits_under_ext =
+  loc_enumerate_valid_bits_under_ext
+
+(** val api_lm_is_top : 'a1 lmap_state -> bool **)
+
+let api_lm_is_top =
+  lm_is_top
+
+(** val api_lm_is_bottom : 'a1 lmap_state -> bool **)
+
+let api_lm_is_bottom =
+  lm_is_bottom
+
+(** val api_lm_is_reachable : 'a1 lmap_state -> bool **)
+
+let api_lm_is_reachable =
+  lm_is_reachable
+
+(** val api_lm_is_empty_map : ('a1 -> bool) -> 'a1 lmap_state -> bool **)
+
+let api_lm_is_empty_map =
+  lm_is_empty_map
+
+(** val api_lm_join_top_bot :
+    ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1
+    lmap_state -> 'a1 lmap_state **)
+
+let api_lm_join_top_bot =
+  lm_join_top_bot
+
+(** val api_lm_is_included_top_bot :
+    ('a1 -> 'a1 -> bool) -> 'a1 lmap_state -> 'a1 lmap_state -> bool **)
+
+let api_lm_is_included_top_bot =
+  lm_is_included_top_bot
+
+(** val api_lm_narrow_top_bot :
+    ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> 'a1 option) -> 'a1 lmap_state ->
+    'a1 lmap_state -> 'a1 lmap_state **)
+
+let api_lm_narrow_top_bot =
+  lm_narrow_top_bot
+
+(** val api_lm_widen_top_bot :
+    ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let api_lm_widen_top_bot =
+  lm_widen_top_bot
+
+(** val api_lm_merge_top_bot :
+    ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let api_lm_merge_top_bot =
+  lm_merge_top_bot
+
+(** val api_lm_find_base_or_default :
+    ('a1 -> 'a2 option) -> 'a2 or_bottom -> 'a1 lmap_state -> 'a2 lm_lookup **)
+
+let api_lm_find_base_or_default =
+  lm_find_base_or_default
+
+(** val api_lm_decide_join_base :
+    'a1 default_contents -> ('a2 -> 'a2 -> 'a2) -> ('a2 -> 'a1 -> bool) ->
+    ('a2 -> 'a2 -> bool) -> 'a2 -> 'a2 option -> 'a2 option -> 'a2 option **)
+
+let api_lm_decide_join_base =
+  lm_decide_join_base
+
+(** val api_lm_decide_is_included_base :
+    'a1 default_contents -> ('a2 -> 'a2 -> bool) -> 'a2 -> 'a2 option -> 'a2
+    option -> bool **)
+
+let api_lm_decide_is_included_base =
+  lm_decide_is_included_base
+
+(** val api_lm_decide_narrow_base :
+    'a1 default_contents -> ('a2 -> 'a2 -> 'a2 option) -> ('a2 -> 'a2 -> bool)
+    -> 'a2 -> 'a2 option -> 'a2 option -> 'a2 lm_narrow_decision **)
+
+let api_lm_decide_narrow_base =
+  lm_decide_narrow_base
+
+(** val api_lm_decide_widen_base :
+    'a1 default_contents -> ('a2 -> 'a2 -> 'a2) -> ('a2 -> 'a1 -> bool) ->
+    ('a2 -> 'a2 -> bool) -> 'a2 -> 'a2 option -> 'a2 option -> 'a2 option **)
+
+let api_lm_decide_widen_base =
+  lm_decide_widen_base
+
+(** val api_lm_add_base_step :
+    'a1 default_contents -> ('a2 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) ->
+    'a2 -> 'a2 -> 'a2 lm_update_action **)
+
+let api_lm_add_base_step =
+  lm_add_base_step
+
+(** val api_lm_remove_base_step :
+    ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let api_lm_remove_base_step =
+  lm_remove_base_step
+
+(** val api_lm_filter_base_step :
+    ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let api_lm_filter_base_step =
+  lm_filter_base_step
+
+(** val api_lm_find_step :
+    ('a1 -> 'a1 -> 'a1) -> ('a2 -> 'a1 or_bottom) -> 'a2 or_bottom -> 'a1
+    or_bottom -> 'a1 or_bottom **)
+
+let api_lm_find_step =
+  lm_find_step
+
+(** val api_lm_copy_offsetmap_step :
+    ('a1 -> 'a1 -> 'a1) -> ('a1 -> 'a1 or_bottom) -> 'a1 or_bottom -> 'a1
+    or_bottom -> 'a1 or_bottom **)
+
+let api_lm_copy_offsetmap_step =
+  lm_copy_offsetmap_step
+
+(** val api_lm_add_binding_step :
+    bool -> bool -> ('a1 -> 'a1 -> bool) -> (bool -> 'a1 -> 'a1 or_bottom) ->
+    'a1 or_bottom -> bool -> bool * 'a1 lm_update_action **)
+
+let api_lm_add_binding_step =
+  lm_add_binding_step
+
+(** val api_lm_paste_offsetmap_step :
+    bool -> bool -> Zarith_shim.z -> ('a1 -> 'a1 -> bool) -> (bool -> 'a1 ->
+    'a1 or_bottom) -> 'a1 or_bottom -> bool -> bool * 'a1 lm_update_action **)
+
+let api_lm_paste_offsetmap_step =
+  lm_paste_offsetmap_step
+
+(** val api_lm_finalize_binding : bool -> 'a1 -> 'a1 lmap_state **)
+
+let api_lm_finalize_binding =
+  lm_finalize_binding
+
+(** val api_bo_add_binding_ival :
+    'a1 lat_ops -> Zarith_shim.z -> bool -> base_validity -> ival_in_ext ->
+    size_or_top -> 'a1 -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap or_bottom **)
+
+let api_bo_add_binding_ival =
+  bo_add_binding_ival
+
+(** val api_bo_is_single_interval : 'a1 bit_offsetmap -> bool **)
+
+let api_bo_is_single_interval =
+  bo_is_single_interval
+
+(** val api_bo_single_interval_value : 'a1 bit_offsetmap -> 'a1 option **)
+
+let api_bo_single_interval_value =
+  bo_single_interval_value
+
+(** val api_bo_is_same_value :
+    'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 -> bool **)
+
+let api_bo_is_same_value =
+  bo_is_same_value
+
+(** val api_lmb_join_base_step :
+    'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap option -> 'a1
+    bit_offsetmap option -> 'a1 bit_offsetmap option **)
+
+let api_lmb_join_base_step =
+  lmb_join_base_step
+
+(** val api_lmb_is_included_base_step :
+    'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap option -> 'a1
+    bit_offsetmap option -> bool **)
+
+let api_lmb_is_included_base_step =
+  lmb_is_included_base_step
+
+(** val api_lmb_add_binding_base_step :
+    'a1 lat_ops -> bool -> int_intervals -> 'a1 -> 'a1 bit_offsetmap option ->
+    'a1 bit_offsetmap option **)
+
+let api_lmb_add_binding_base_step =
+  lmb_add_binding_base_step
+
+(** val api_lmb_find_base_step :
+    'a1 lat_ops -> int_intervals -> 'a1 bit_offsetmap option -> 'a1 option ->
+    'a1 option **)
+
+let api_lmb_find_base_step =
+  lmb_find_base_step
+
+(** val api_lmb_top_bot_is_bottom : 'a1 lmap_state -> bool **)
+
+let api_lmb_top_bot_is_bottom =
+  lmb_top_bot_is_bottom
+
+(** val api_lmb_top_bot_is_empty : ('a1 -> bool) -> 'a1 lmap_state -> bool **)
+
+let api_lmb_top_bot_is_empty =
+  lmb_top_bot_is_empty
+
+(** val api_lmb_top_bot_join :
+    ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let api_lmb_top_bot_join =
+  lmb_top_bot_join
+
+(** val api_lmb_top_bot_is_included :
+    ('a1 -> 'a1 -> bool) -> 'a1 lmap_state -> 'a1 lmap_state -> bool **)
+
+let api_lmb_top_bot_is_included =
+  lmb_top_bot_is_included
+
+(** val api_lmb_top_bot_add_base :
+    ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let api_lmb_top_bot_add_base =
+  lmb_top_bot_add_base
+
+(** val api_lmb_top_bot_remove_base :
+    ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let api_lmb_top_bot_remove_base =
+  lmb_top_bot_remove_base
+
+(** val api_lmb_top_bot_filter_base :
+    ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let api_lmb_top_bot_filter_base =
+  lmb_top_bot_filter_base
+
+(** val api_lmb_top_bot_map :
+    ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
+
+let api_lmb_top_bot_map =
+  lmb_top_bot_map
+
 (** val api_exported_ops : Zarith_shim.z **)
 
 let api_exported_ops =
-  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
-    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+  (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+    Zarith_shim.z_one)))))))

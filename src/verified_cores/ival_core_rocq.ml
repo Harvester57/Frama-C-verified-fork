@@ -1,4 +1,17 @@
 
+(** val negb : bool -> bool **)
+
+let negb = function
+| true -> false
+| false -> true
+
+
+
+(** val eqb : bool -> bool -> bool **)
+
+let eqb b1 b2 =
+  if b1 then b2 else if b2 then false else true
+
 module Pos =
  struct
   type mask =
@@ -63,6 +76,17 @@ module Coq_Pos =
 
 module N =
  struct
+  (** val coq_land : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+  let coq_land n0 m =
+    Zarith_shim.z_n_case
+      (fun _ -> Zarith_shim.z_zero)
+      (fun p ->
+      Zarith_shim.z_n_case
+        (fun _ -> Zarith_shim.z_zero)
+        (fun q -> Zarith_shim.z_land p q)
+        m)
+      n0
  end
 
 module Z =
@@ -1726,3 +1750,346 @@ let extract_bits start stop t =
                   else inject_range (Some Zarith_shim.z_zero) None
                 | None -> inject_range (Some Zarith_shim.z_zero) None)
              | None -> inject_range (Some Zarith_shim.z_zero) None)
+
+(** val wf_bool : itv -> bool **)
+
+let wf_bool t =
+  (&&)
+    ((&&)
+      ((&&)
+        ((&&)
+          ((&&) (Zarith_shim.z_ltb Zarith_shim.z_zero t.modu)
+            (Zarith_shim.z_leb Zarith_shim.z_zero t.rem))
+          (Zarith_shim.z_ltb t.rem t.modu))
+        (match t.min with
+         | Some a -> Zarith_shim.z_eqb (Zarith_shim.z_fmod a t.modu) t.rem
+         | None -> true))
+      (match t.max with
+       | Some b -> Zarith_shim.z_eqb (Zarith_shim.z_fmod b t.modu) t.rem
+       | None -> true))
+    (match t.min with
+     | Some a ->
+       (match t.max with
+        | Some b -> Zarith_shim.z_leb a b
+        | None -> true)
+     | None -> true)
+
+(** val cardinal : itv -> Zarith_shim.z option **)
+
+let cardinal t =
+  match t.min with
+  | Some mn ->
+    (match t.max with
+     | Some mx ->
+       Some
+         (Zarith_shim.z_add
+           (Zarith_shim.z_ediv (Zarith_shim.z_sub mx mn) t.modu)
+           Zarith_shim.z_one)
+     | None -> None)
+  | None -> None
+
+(** val cardinal_zero_or_one : itv -> bool **)
+
+let cardinal_zero_or_one t =
+  match t.min with
+  | Some mn ->
+    (match t.max with
+     | Some mx -> Zarith_shim.z_eqb mn mx
+     | None -> false)
+  | None -> false
+
+(** val intersects : itv -> itv -> bool **)
+
+let intersects t1 t2 =
+  match narrow t1 t2 with
+  | Bottom -> false
+  | Value _ -> true
+
+(** val no_gap_bound :
+    Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z -> bool **)
+
+let no_gap_bound mx mn m =
+  match mx with
+  | Some b ->
+    (match mn with
+     | Some a -> Zarith_shim.z_leb a (Zarith_shim.z_add b m)
+     | None -> true)
+  | None -> true
+
+(** val link : itv -> itv -> itv **)
+
+let link t1 t2 =
+  if (&&)
+       ((&&)
+         ((&&) (Zarith_shim.z_eqb t1.rem t2.rem)
+           (Zarith_shim.z_eqb t1.modu t2.modu))
+         (no_gap_bound t1.max t2.min t1.modu))
+       (no_gap_bound t2.max t1.min t1.modu)
+  then { min = (min_min t1.min t2.min); max = (max_max t1.max t2.max); rem =
+         t1.rem; modu = t1.modu }
+  else t1
+
+(** val add_under : itv -> itv -> itv or_bottom **)
+
+let add_under t1 t2 =
+  if Zarith_shim.z_eqb t1.modu t2.modu
+  then let m = t1.modu in
+       let r = Zarith_shim.z_fmod (Zarith_shim.z_add t1.rem t2.rem) m in
+       let mn = opt_map2 Zarith_shim.z_add t1.min t2.min in
+       let mx = opt_map2 Zarith_shim.z_add t1.max t2.max in
+       Value { min = mn; max = mx; rem = r; modu = m }
+  else Bottom
+
+(** val all_positives : itv -> bool **)
+
+let all_positives t =
+  match t.min with
+  | Some m -> Zarith_shim.z_geb m Zarith_shim.z_zero
+  | None -> false
+
+(** val all_negatives : itv -> bool **)
+
+let all_negatives t =
+  match t.max with
+  | Some m -> Zarith_shim.z_leb m Zarith_shim.z_zero
+  | None -> false
+
+(** val div_op : bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let div_op pos a f =
+  if pos then Zarith_shim.z_ediv a f else Zarith_shim.z_quot a f
+
+(** val scale_div_exact_cond : bool -> Zarith_shim.z -> itv -> bool **)
+
+let scale_div_exact_cond pos f t =
+  (&&)
+    ((||) ((||) ((||) (all_negatives t) pos) (all_positives t))
+      (Zarith_shim.z_eqb (Zarith_shim.z_erem t.rem f) Zarith_shim.z_zero))
+    (Zarith_shim.z_eqb (Zarith_shim.z_erem t.modu f) Zarith_shim.z_zero)
+
+(** val scale_div : bool -> Zarith_shim.z -> itv -> itv **)
+
+let scale_div pos f t =
+  if Zarith_shim.z_eqb f Zarith_shim.z_zero
+  then top
+  else let div_f = fun a -> div_op pos a f in
+       let (r', m') =
+         if scale_div_exact_cond pos f t
+         then let m' = Zarith_shim.z_abs (div_f t.modu) in
+              let r0 =
+                if all_negatives t
+                then Zarith_shim.z_sub t.rem t.modu
+                else t.rem
+              in
+              ((Zarith_shim.z_fmod (div_f r0) m'), m')
+         else (Zarith_shim.z_zero, Zarith_shim.z_one)
+       in
+       let dmn = option_map div_f t.min in
+       let dmx = option_map div_f t.max in
+       if Zarith_shim.z_gtb f Zarith_shim.z_zero
+       then { min = dmn; max = dmx; rem = r'; modu = m' }
+       else { min = dmx; max = dmn; rem = r'; modu = m' }
+
+(** val scale_div_under : bool -> Zarith_shim.z -> itv -> itv or_bottom **)
+
+let scale_div_under pos f t =
+  if Zarith_shim.z_eqb f Zarith_shim.z_zero
+  then Bottom
+  else if scale_div_exact_cond pos f t
+       then let div_f = fun a -> div_op pos a f in
+            let m' = Zarith_shim.z_abs (div_f t.modu) in
+            let r0 =
+              if all_negatives t
+              then Zarith_shim.z_sub t.rem t.modu
+              else t.rem
+            in
+            let r' = Zarith_shim.z_fmod (div_f r0) m' in
+            let dmn = option_map div_f t.min in
+            let dmx = option_map div_f t.max in
+            if Zarith_shim.z_gtb f Zarith_shim.z_zero
+            then Value { min = dmn; max = dmx; rem = r'; modu = m' }
+            else Value { min = dmx; max = dmn; rem = r'; modu = m' }
+       else Bottom
+
+(** val rem_op : bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let rem_op pos a f =
+  if pos then Zarith_shim.z_erem a f else Zarith_shim.z_rem a f
+
+(** val scale_rem : bool -> Zarith_shim.z -> itv -> itv **)
+
+let scale_rem pos f t =
+  if Zarith_shim.z_eqb f Zarith_shim.z_zero
+  then top
+  else let f' = Zarith_shim.z_abs f in
+       let rem_f = fun a -> rem_op pos a f' in
+       let m' = Zarith_shim.z_gcd f' t.modu in
+       let r' = Zarith_shim.z_fmod t.rem m' in
+       let (mn_rem, mx_rem) =
+         match t.min with
+         | Some mn ->
+           (match t.max with
+            | Some mx ->
+              let div_f = fun a -> div_op pos a f' in
+              if Zarith_shim.z_eqb (div_f mn) (div_f mx)
+              then ((rem_f mn), (rem_f mx))
+              else if pos
+                   then ((round_up_to_r Zarith_shim.z_zero r' m'),
+                          (round_down_to_r
+                            (Zarith_shim.z_sub f' Zarith_shim.z_one) r' m'))
+                   else let mn0 =
+                          if all_positives t
+                          then Zarith_shim.z_zero
+                          else Zarith_shim.z_opp
+                                 (Zarith_shim.z_sub f' Zarith_shim.z_one)
+                        in
+                        let mx0 =
+                          if all_negatives t
+                          then Zarith_shim.z_zero
+                          else Zarith_shim.z_sub f' Zarith_shim.z_one
+                        in
+                        ((round_up_to_r mn0 r' m'),
+                        (round_down_to_r mx0 r' m'))
+            | None ->
+              if pos
+              then ((round_up_to_r Zarith_shim.z_zero r' m'),
+                     (round_down_to_r (Zarith_shim.z_sub f' Zarith_shim.z_one)
+                       r' m'))
+              else let mn0 =
+                     if all_positives t
+                     then Zarith_shim.z_zero
+                     else Zarith_shim.z_opp
+                            (Zarith_shim.z_sub f' Zarith_shim.z_one)
+                   in
+                   let mx0 =
+                     if all_negatives t
+                     then Zarith_shim.z_zero
+                     else Zarith_shim.z_sub f' Zarith_shim.z_one
+                   in
+                   ((round_up_to_r mn0 r' m'), (round_down_to_r mx0 r' m')))
+         | None ->
+           if pos
+           then ((round_up_to_r Zarith_shim.z_zero r' m'),
+                  (round_down_to_r (Zarith_shim.z_sub f' Zarith_shim.z_one) r'
+                    m'))
+           else let mn0 =
+                  if all_positives t
+                  then Zarith_shim.z_zero
+                  else Zarith_shim.z_opp
+                         (Zarith_shim.z_sub f' Zarith_shim.z_one)
+                in
+                let mx0 =
+                  if all_negatives t
+                  then Zarith_shim.z_zero
+                  else Zarith_shim.z_sub f' Zarith_shim.z_one
+                in
+                ((round_up_to_r mn0 r' m'), (round_down_to_r mx0 r' m'))
+       in
+       { min = (Some mn_rem); max = (Some mx_rem); rem = r'; modu = m' }
+
+(** val subdivide : itv -> (itv * itv) option **)
+
+let subdivide t =
+  match t.min with
+  | Some mn ->
+    (match t.max with
+     | Some mx ->
+       if Zarith_shim.z_ltb mn mx
+       then let mean =
+              Zarith_shim.z_ediv (Zarith_shim.z_add mn mx) (Zarith_shim.z_2p
+                Zarith_shim.z_one)
+            in
+            let succmean = Zarith_shim.z_add mean Zarith_shim.z_one in
+            let r = t.rem in
+            let m = t.modu in
+            let t1 = { min = (Some mn); max = (Some
+              (round_down_to_r mean r m)); rem = r; modu = m }
+            in
+            let t2 = { min = (Some (round_up_to_r succmean r m)); max = (Some
+              mx); rem = r; modu = m }
+            in
+            Some (t1, t2)
+       else None
+     | None -> None)
+  | None -> None
+
+(** val reduce_sign : itv -> bool -> itv or_bottom **)
+
+let reduce_sign t b =
+  let r = t.rem in
+  let m = t.modu in
+  if b
+  then let mx' =
+         match t.max with
+         | Some u ->
+           if Zarith_shim.z_ltb u Zarith_shim.z_zero
+           then Some u
+           else Some
+                  (round_down_to_r (Zarith_shim.z_opp Zarith_shim.z_one) r m)
+         | None ->
+           Some (round_down_to_r (Zarith_shim.z_opp Zarith_shim.z_one) r m)
+       in
+       make_or_bottom t.min mx' r m
+  else let mn' =
+         match t.min with
+         | Some l ->
+           if Zarith_shim.z_leb Zarith_shim.z_zero l
+           then Some l
+           else Some (round_up_to_r Zarith_shim.z_zero r m)
+         | None -> Some (round_up_to_r Zarith_shim.z_zero r m)
+       in
+       make_or_bottom mn' t.max r m
+
+(** val z_testbit : Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let z_testbit x i =
+  if Zarith_shim.z_ltb i Zarith_shim.z_zero
+  then false
+  else Zarith_shim.z_eqb
+         (Zarith_shim.z_land (Zarith_shim.z_shiftr x i) Zarith_shim.z_one)
+         Zarith_shim.z_one
+
+(** val reduce_bit : Zarith_shim.z -> itv -> bool -> itv or_bottom **)
+
+let reduce_bit i t b =
+  if Zarith_shim.z_ltb i Zarith_shim.z_zero
+  then if b then Bottom else Value t
+  else let r = t.rem in
+       let m = t.modu in
+       let power = Zarith_shim.z_shiftl Zarith_shim.z_one i in
+       let mask0 =
+         Zarith_shim.z_pred
+           (Zarith_shim.z_shiftl Zarith_shim.z_one
+             (Zarith_shim.z_add i Zarith_shim.z_one))
+       in
+       let mn' =
+         match t.min with
+         | Some l ->
+           if negb (eqb (z_testbit l i) b)
+           then let lo =
+                  if b
+                  then Zarith_shim.z_lor
+                         (Zarith_shim.z_land l (Zarith_shim.z_lnot mask0))
+                         power
+                  else Zarith_shim.z_succ (Zarith_shim.z_lor l mask0)
+                in
+                Some (round_up_to_r lo r m)
+           else Some l
+         | None -> None
+       in
+       let mx' =
+         match t.max with
+         | Some u ->
+           if negb (eqb (z_testbit u i) b)
+           then let hi =
+                  if b
+                  then Zarith_shim.z_pred
+                         (Zarith_shim.z_land u (Zarith_shim.z_lnot mask0))
+                  else Zarith_shim.z_land (Zarith_shim.z_lor u mask0)
+                         (Zarith_shim.z_lnot power)
+                in
+                Some (round_down_to_r hi r m)
+           else Some u
+         | None -> None
+       in
+       make_or_bottom mn' mx' r m

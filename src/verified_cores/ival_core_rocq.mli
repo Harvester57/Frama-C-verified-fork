@@ -1,4 +1,10 @@
 
+val negb : bool -> bool
+
+
+
+val eqb : bool -> bool -> bool
+
 module Pos :
  sig
   type mask =
@@ -29,6 +35,7 @@ module Coq_Pos :
 
 module N :
  sig
+  val coq_land : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
  end
 
 module Z :
@@ -263,3 +270,42 @@ val shift_right_exact : itv -> Zarith_shim.z -> itv
 val shift_right : itv -> itv -> itv or_bottom
 
 val extract_bits : Zarith_shim.z -> Zarith_shim.z -> itv -> itv
+
+val wf_bool : itv -> bool
+
+val cardinal : itv -> Zarith_shim.z option
+
+val cardinal_zero_or_one : itv -> bool
+
+val intersects : itv -> itv -> bool
+
+val no_gap_bound :
+  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z -> bool
+
+val link : itv -> itv -> itv
+
+val add_under : itv -> itv -> itv or_bottom
+
+val all_positives : itv -> bool
+
+val all_negatives : itv -> bool
+
+val div_op : bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val scale_div_exact_cond : bool -> Zarith_shim.z -> itv -> bool
+
+val scale_div : bool -> Zarith_shim.z -> itv -> itv
+
+val scale_div_under : bool -> Zarith_shim.z -> itv -> itv or_bottom
+
+val rem_op : bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val scale_rem : bool -> Zarith_shim.z -> itv -> itv
+
+val subdivide : itv -> (itv * itv) option
+
+val reduce_sign : itv -> bool -> itv or_bottom
+
+val z_testbit : Zarith_shim.z -> Zarith_shim.z -> bool
+
+val reduce_bit : Zarith_shim.z -> itv -> bool -> itv or_bottom

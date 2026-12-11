@@ -3,6 +3,10 @@ val implb : bool -> bool -> bool
 
 val negb : bool -> bool
 
+val fst : ('a1 * 'a2) -> 'a1
+
+val snd : ('a1 * 'a2) -> 'a2
+
 
 
 val eqb : bool -> bool -> bool
@@ -37,6 +41,10 @@ module Coq_Pos :
   val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask
  end
 
+module N :
+ sig
+ end
+
 module Z :
  sig
   val to_nat : Zarith_shim.z -> int
@@ -47,6 +55,8 @@ val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
 val existsb : ('a1 -> bool) -> 'a1 list -> bool
 
 val forallb : ('a1 -> bool) -> 'a1 list -> bool
+
+val filter : ('a1 -> bool) -> 'a1 list -> 'a1 list
 
 type 'a or_bottom =
 | Bottom
@@ -300,6 +310,88 @@ val vou_reduce_by_danglingness : bool -> v_or_uninit -> v_or_uninit
 
 val vou_remove_indeterminateness : v_or_uninit -> v_or_uninit
 
+val vou_flags_make : bool -> bool -> v_flags
+
+val vou_flags_bottom : v_flags
+
+val vou_flags_uninitialized : v_flags
+
+val vou_flags_top : v_flags
+
+val vou_flags_is_initialized : v_flags -> bool
+
+val vou_flags_is_noesc : v_flags -> bool
+
+val vou_flags_is_indeterminate : v_flags -> bool
+
+val vou_flags_is_bottom : v_flags -> bool -> bool
+
+val vou_flags_cardinal_zero_or_one : v_flags -> bool -> bool -> bool
+
+val vou_flags_is_included : v_flags -> v_flags -> bool
+
+val vou_flags_join : v_flags -> v_flags -> v_flags
+
+val vou_flags_narrow : v_flags -> v_flags -> v_flags
+
+val vou_flags_link : v_flags -> v_flags -> v_flags
+
+val vou_flags_meet : v_flags -> v_flags -> v_flags
+
+val vou_flags_widen : v_flags -> v_flags -> v_flags
+
+val vou_flags_reduce_by_initializedness : bool -> v_flags -> v_flags
+
+val vou_flags_reduce_by_danglingness : bool -> v_flags -> v_flags
+
+val vou_flags_remove_indeterminateness : v_flags -> v_flags
+
+val vou_flags_extract_bits : v_flags -> v_flags
+
+val vou_flags_shift_bits : v_flags -> v_flags
+
+val vou_flags_merge_distinct_bits : v_flags -> v_flags -> v_flags
+
+val vou_flags_anisotropic_cast : v_flags -> v_flags
+
+val vou_flags_unspecify_escaping_locals :
+  bool -> bool -> v_flags -> v_flags * bool
+
+type ival_in_ext =
+| IExtBot
+| IExtSet of Zarith_shim.z list
+| IExtItv of Zarith_shim.z option * Zarith_shim.z option * Zarith_shim.z
+   * Zarith_shim.z
+
+val ival_in_to_ext : ival_in -> ival_in_ext
+
+val itv_inject_itv : (Zarith_shim.z * Zarith_shim.z) -> int_intervals
+
+val itv_link : int_intervals -> int_intervals -> int_intervals
+
+val itv_meet : int_intervals -> int_intervals -> int_intervals
+
+val itv_from_ival_size_ext :
+  Zarith_shim.z -> ival_in_ext -> Zarith_shim.z -> int_intervals
+
+val itv_from_ival_size_under_ext :
+  Zarith_shim.z -> ival_in_ext -> Zarith_shim.z -> int_intervals
+
+val trim_by_validity_ext :
+  ival_in_ext -> Zarith_shim.z -> base_validity -> tr_offset
+
+type tr_offset_plan =
+| TrPlanInvalid
+| TrPlanExactSet of Zarith_shim.z list
+| TrPlanExactInterval of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
+| TrPlanImpreciseInterval of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
+   * Zarith_shim.z * bool
+| TrPlanOverlap of Zarith_shim.z * Zarith_shim.z
+
+val om_trim_by_validity_ext :
+  Zarith_shim.z -> ival_in_ext -> Zarith_shim.z -> base_validity ->
+  tr_offset_plan
+
 type slice = { sl_lo : Zarith_shim.z; sl_hi : Zarith_shim.z;
                sl_rem : Zarith_shim.z; sl_modu : Zarith_shim.z;
                sl_val : v_or_uninit }
@@ -467,3 +559,132 @@ val om_paste_interval_loop :
 val om_paste_slice :
   base_validity -> bool -> offsetmap -> Zarith_shim.z -> ival_in -> offsetmap
   -> offsetmap or_bottom
+
+type 'v v_ops = { vop_equal : ('v -> 'v -> bool);
+                  vop_is_isotropic : ('v -> bool);
+                  vop_cardinal_zero_or_one : ('v -> bool);
+                  vop_is_included : ('v -> 'v -> bool);
+                  vop_join : ('v -> 'v -> 'v); vop_topify : ('v -> 'v);
+                  vop_anisotropic_cast : (Zarith_shim.z -> 'v -> 'v);
+                  vop_extract_bits : (Zarith_shim.z -> Zarith_shim.z ->
+                                     Zarith_shim.z -> 'v -> 'v);
+                  vop_shift_bits : (Zarith_shim.z -> Zarith_shim.z -> 'v ->
+                                   'v);
+                  vop_merge_distinct_bits : (bool -> 'v -> 'v -> 'v);
+                  vop_merge_neutral : 'v }
+
+val om_extract_bits_bounds :
+  bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z * Zarith_shim.z
+
+val om_merge_bits_offset :
+  bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val om_realign :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z
+
+val om_is_above :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val om_normalize_rem_modu :
+  ('a1 -> bool) -> Zarith_shim.z -> Zarith_shim.z -> 'a1 ->
+  Zarith_shim.z * Zarith_shim.z
+
+val om_copy_node_params :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> Zarith_shim.z ->
+  (Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z
+
+val om_subspan_params :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  (Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z
+
+val om_are_mergeable_nodes :
+  ('a1 -> 'a1 -> bool) -> ('a1 -> bool) -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> 'a1 -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  'a1 -> bool
+
+val om_is_included_node_step :
+  ('a1 -> bool) -> ('a1 -> 'a1 -> bool) -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> Zarith_shim.z -> 'a1 -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> Zarith_shim.z -> 'a1 -> Zarith_shim.z -> Zarith_shim.z ->
+  bool
+
+val om_extract_and_stitch_step :
+  'a1 v_ops -> bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+  -> Zarith_shim.z -> 'a1 -> Zarith_shim.z -> Zarith_shim.z -> 'a1 ->
+  Zarith_shim.z * 'a1
+
+val om_extract_and_stitch_loop :
+  int -> 'a1 v_ops -> bool -> bool -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> Zarith_shim.z -> 'a1 -> Zarith_shim.z -> Zarith_shim.z ->
+  'a1 -> 'a1
+
+val om_extract_and_stitch :
+  'a1 v_ops -> bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+  -> Zarith_shim.z -> Zarith_shim.z -> 'a1 -> Zarith_shim.z -> 'a1 -> 'a1
+
+val om_find_slice_fold_aux :
+  'a1 v_ops -> bool -> bool -> Zarith_shim.z -> Zarith_shim.z ->
+  ((((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * Zarith_shim.z) * 'a1)
+  list -> 'a1 -> 'a1
+
+val om_find_slice_fold :
+  'a1 v_ops -> bool -> bool -> Zarith_shim.z -> Zarith_shim.z ->
+  ((((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * Zarith_shim.z) * 'a1)
+  list -> 'a1
+
+type merge_mode =
+| MergeGeneric
+| MergeJoin
+| MergeNarrowReinterpret
+
+val om_merge_node_generic :
+  'a1 v_ops -> bool -> (Zarith_shim.z -> 'a1 -> 'a1 -> 'a1) -> Zarith_shim.z
+  -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> 'a1 -> Zarith_shim.z
+  -> Zarith_shim.z -> 'a1 -> (Zarith_shim.z * Zarith_shim.z) * 'a1
+
+val om_merge_node_decision :
+  'a1 v_ops -> bool -> merge_mode -> (Zarith_shim.z -> 'a1 -> 'a1 -> 'a1) ->
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> 'a1 ->
+  Zarith_shim.z -> Zarith_shim.z -> 'a1 ->
+  (Zarith_shim.z * Zarith_shim.z) * 'a1
+
+val om_widen_node_step :
+  'a1 v_ops -> bool -> (Zarith_shim.z -> 'a1 -> 'a1 -> 'a1) -> Zarith_shim.z
+  -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> 'a1 -> Zarith_shim.z
+  -> Zarith_shim.z -> 'a1 -> (Zarith_shim.z * Zarith_shim.z) * 'a1
+
+val om_weak_update_node_step :
+  'a1 v_ops -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> 'a1 -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> 'a1 ->
+  (((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * Zarith_shim.z) * 'a1
+
+val om_tr_offset_approximates :
+  Zarith_shim.z -> tr_offset -> Zarith_shim.z -> bool
+
+val om_update_under_approx : base_validity -> tr_offset_plan -> bool
+
+type copy_slice_plan =
+| CopyBottom
+| CopyEmpty
+| CopyOffsets of tr_offset
+
+val om_copy_slice_plan :
+  base_validity -> ival_in_ext -> Zarith_shim.z -> copy_slice_plan
+
+type paste_slice_plan =
+| PasteBottom
+| PasteNoop
+| PasteFastSingleUpdate
+| PasteExactOffsets of bool * Zarith_shim.z list
+| PasteExactStride of bool * Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
+| PasteApproxFind of bool
+
+val ival_ext_size_ok : ival_in_ext -> Zarith_shim.z -> bool
+
+val om_paste_slice_plan :
+  Zarith_shim.z -> base_validity -> bool -> bool -> Zarith_shim.z ->
+  ival_in_ext -> paste_slice_plan

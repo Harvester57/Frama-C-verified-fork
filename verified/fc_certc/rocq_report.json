@@ -14,8 +14,8 @@
   "gates_passed": 6,
   "rocq_version": "The Rocq Prover, version 9.2",
   "ocaml_version": "5.5.2",
-  "build_time_seconds": 161.74,
-  "build_warning_count": 45,
+  "build_time_seconds": 168.039,
+  "build_warning_count": 75,
   "admitted_count": 0,
   "zero_custom_axioms": true,
   "zero_compcert_parameters_core": true,
@@ -31,14 +31,14 @@
   },
   "extraction_identical_to_committed": true,
   "extracted_sha256": {
-    "extracted/cil_clight_bridge_core_rocq.ml": "c1da8f2590d730257c329da394385df58cc11bbd7b8a3208615aca63378c4363",
-    "extracted/cil_clight_bridge_core_rocq.mli": "008ebb27d83462e2a09c659d91e711c2aa363044250ab9bb29f922f6a592c2d7"
+    "extracted/cil_clight_bridge_core_rocq.ml": "18e70073ea38748f6c63c64ed8509202efe2a91bf0246ef38c8c58f34de1c83d",
+    "extracted/cil_clight_bridge_core_rocq.mli": "3df4e5c3afaa6483007a918fb8d525c13482835af9e949a9e565b35c8617034c"
   },
-  "exported_operations_count": 34,
-  "assumptions_checked": 149,
-  "closed_under_global_context_count": 104,
-  "stdlib_reals_only_count": 18,
-  "stdlib_reals_and_compcert_count": 27,
+  "exported_operations_count": 36,
+  "assumptions_checked": 202,
+  "closed_under_global_context_count": 112,
+  "stdlib_reals_only_count": 61,
+  "stdlib_reals_and_compcert_count": 29,
   "allowed_stdlib_reals_axioms": [
     "ClassicalDedekindReals.sig_forall_dec",
     "ClassicalDedekindReals.sig_not_dec",
@@ -61,13 +61,27 @@
     "ValidatorSoundness.v": "reals_compcert",
     "MultiTuIdExtern.v": "closed",
     "MultiTuLink.v": "reals_compcert",
+    "CertifiedEvaArithAux.v": "closed",
+    "CertifiedEvaFloat.v": "reals",
     "CertifiedEvaDomain.v": "reals",
+    "CertifiedEvaFloatCast.v": "reals",
     "CertifiedEvaBinopSound.v": "reals",
     "CertifiedEvaShiftSound.v": "reals",
     "CertifiedEvaExprSound.v": "reals",
     "CertifiedEvaMemSound.v": "reals",
     "CertifiedEvaChecker.v": "reals_compcert",
     "CertifiedEvaFlowChecker.v": "reals_compcert",
+    "CertifiedEvaRelState.v": "reals",
+    "CertifiedEvaRelTransfer.v": "reals",
+    "CertifiedEvaRelTransferSound.v": "reals",
+    "CertifiedEvaListPool.v": "reals",
+    "CertifiedEvaListTransfer.v": "closed",
+    "CertifiedEvaListSound.v": "reals",
+    "CertifiedEvaListLoadSound.v": "reals",
+    "CertifiedEvaListStoreSound.v": "reals",
+    "CertifiedEvaListStoreMain.v": "reals",
+    "CertifiedEvaRelChecker.v": "closed",
+    "CertifiedEvaRelCheckerSound.v": "reals_compcert",
     "NegativeWitnesses.v": "closed",
     "CilClightBridgeApi.v": "closed"
   },
@@ -97,11 +111,6 @@
       "reals": 0,
       "reals_compcert": 2
     },
-    "CertifiedEvaDomain.v": {
-      "closed": 2,
-      "reals": 0,
-      "reals_compcert": 0
-    },
     "CertifiedEvaChecker.v": {
       "closed": 1,
       "reals": 0,
@@ -112,13 +121,18 @@
       "reals": 0,
       "reals_compcert": 2
     },
+    "CertifiedEvaRelCheckerSound.v": {
+      "closed": 1,
+      "reals": 0,
+      "reals_compcert": 2
+    },
     "NegativeWitnesses.v": {
-      "closed": 38,
+      "closed": 46,
       "reals": 0,
       "reals_compcert": 0
     },
     "CilClightBridgeApi.v": {
-      "closed": 8,
+      "closed": 9,
       "reals": 0,
       "reals_compcert": 0
     },
@@ -131,6 +145,21 @@
       "closed": 0,
       "reals": 5,
       "reals_compcert": 5
+    },
+    "CertifiedEvaFloat.v": {
+      "closed": 0,
+      "reals": 22,
+      "reals_compcert": 0
+    },
+    "CertifiedEvaDomain.v": {
+      "closed": 0,
+      "reals": 2,
+      "reals_compcert": 0
+    },
+    "CertifiedEvaFloatCast.v": {
+      "closed": 0,
+      "reals": 2,
+      "reals_compcert": 0
     },
     "CertifiedEvaBinopSound.v": {
       "closed": 0,
@@ -150,6 +179,41 @@
     "CertifiedEvaMemSound.v": {
       "closed": 0,
       "reals": 3,
+      "reals_compcert": 0
+    },
+    "CertifiedEvaRelState.v": {
+      "closed": 0,
+      "reals": 2,
+      "reals_compcert": 0
+    },
+    "CertifiedEvaRelTransfer.v": {
+      "closed": 0,
+      "reals": 3,
+      "reals_compcert": 0
+    },
+    "CertifiedEvaRelTransferSound.v": {
+      "closed": 0,
+      "reals": 4,
+      "reals_compcert": 0
+    },
+    "CertifiedEvaListSound.v": {
+      "closed": 0,
+      "reals": 4,
+      "reals_compcert": 0
+    },
+    "CertifiedEvaListLoadSound.v": {
+      "closed": 0,
+      "reals": 2,
+      "reals_compcert": 0
+    },
+    "CertifiedEvaListStoreSound.v": {
+      "closed": 0,
+      "reals": 1,
+      "reals_compcert": 0
+    },
+    "CertifiedEvaListStoreMain.v": {
+      "closed": 0,
+      "reals": 1,
       "reals_compcert": 0
     },
     "CilClightShortCircuit.v": {
@@ -223,10 +287,9 @@
     "MultiTuLink.validate_multi_tu_no_dup_exports",
     "MultiTuLink.validate_multi_tu_resolves_imports",
     "MultiTuLink.validate_multi_tu_compcert_link_list_sound",
-    "CertifiedEvaDomain.av_le_sound",
-    "CertifiedEvaDomain.ae_le_sound",
     "CertifiedEvaChecker.check_cfg_module_sound",
     "CertifiedEvaFlowChecker.check_cfg_module_flow_sound",
+    "CertifiedEvaRelCheckerSound.check_cfg_module_rel_sound",
     "NegativeWitnesses.refute_naive_machdep_char_signedness",
     "NegativeWitnesses.validator_rejects_machdep_char_signedness",
     "NegativeWitnesses.refute_naive_implicit_promotion_ternary",
@@ -265,6 +328,14 @@
     "NegativeWitnesses.validator_rejects_unaudited_extern_contract",
     "NegativeWitnesses.refute_naive_unrecorded_forged_symbol_id",
     "NegativeWitnesses.validator_rejects_unrecorded_forged_symbol_id",
+    "NegativeWitnesses.refute_naive_forged_float_to_int_cast",
+    "NegativeWitnesses.validator_rejects_forged_float_to_int_cast",
+    "NegativeWitnesses.refute_naive_forged_rel_off_by_one",
+    "NegativeWitnesses.validator_rejects_forged_rel_off_by_one",
+    "NegativeWitnesses.refute_naive_forged_nullable_and_non_cstr",
+    "NegativeWitnesses.validator_rejects_forged_nullable_and_non_cstr",
+    "NegativeWitnesses.refute_naive_forged_dlist_sentinel_remove",
+    "NegativeWitnesses.validator_rejects_forged_dlist_sentinel_remove",
     "CilClightBridgeApi.api_check_machdep_x86_64",
     "CilClightBridgeApi.api_check_machdep_aarch64",
     "CilClightBridgeApi.api_check_machdep_riscv64",
@@ -272,7 +343,8 @@
     "CilClightBridgeApi.api_validate_type_sound",
     "CilClightBridgeApi.api_validate_program_checks_machdep",
     "CilClightBridgeApi.api_check_id_bijection_injective",
-    "CilClightBridgeApi.api_validate_multi_tu_checked_checks_each_tu"
+    "CilClightBridgeApi.api_validate_multi_tu_checked_checks_each_tu",
+    "CilClightBridgeApi.api_check_cfg_module_rel_checks_each"
   ],
   "stdlib_reals_only_theorems": [
     "ClightEmbedding.to_clight_expr_typeof",
@@ -282,6 +354,32 @@
     "ValidatorSoundness.c99_binop_i32s_defined",
     "ValidatorSoundness.c99_binop_i32u_defined",
     "ValidatorSoundness.c99_expr_ub_free_sound",
+    "CertifiedEvaFloat.f64_fin_binop_sound",
+    "CertifiedEvaFloat.f32_fin_binop_sound",
+    "CertifiedEvaFloat.f64_fin_to_int_sound",
+    "CertifiedEvaFloat.f64_fin_to_intu_sound",
+    "CertifiedEvaFloat.f64_fin_to_long_sound",
+    "CertifiedEvaFloat.f64_fin_to_longu_sound",
+    "CertifiedEvaFloat.f32_fin_to_int_sound",
+    "CertifiedEvaFloat.f32_fin_to_intu_sound",
+    "CertifiedEvaFloat.f32_fin_to_long_sound",
+    "CertifiedEvaFloat.f32_fin_to_longu_sound",
+    "CertifiedEvaFloat.bofz_f64_fin_sound",
+    "CertifiedEvaFloat.bofz_f32_fin_sound",
+    "CertifiedEvaFloat.f32_to_f64_fin_sound",
+    "CertifiedEvaFloat.f64_to_f32_fin_sound",
+    "CertifiedEvaFloat.f64_bits_to_fin_bounds_sound",
+    "CertifiedEvaFloat.f32_bits_to_fin_bounds_sound",
+    "CertifiedEvaFloat.f64_fin_cmp_refine_sound",
+    "CertifiedEvaFloat.f32_fin_cmp_refine_sound",
+    "CertifiedEvaFloat.f64_fin_cmp_false_neg",
+    "CertifiedEvaFloat.f32_fin_cmp_false_neg",
+    "CertifiedEvaFloat.f64_fin_cmp_swap",
+    "CertifiedEvaFloat.f32_fin_cmp_swap",
+    "CertifiedEvaDomain.av_le_sound",
+    "CertifiedEvaDomain.ae_le_sound",
+    "CertifiedEvaFloatCast.abs_eval_cast_f64_fin_sound",
+    "CertifiedEvaFloatCast.abs_eval_cast_f32_fin_sound",
     "CertifiedEvaBinopSound.abs_eval_binop_i32s_sound",
     "CertifiedEvaBinopSound.abs_eval_binop_i64s_sound",
     "CertifiedEvaBinopSound.abs_eval_binop_u64_sound",
@@ -292,7 +390,24 @@
     "CertifiedEvaExprSound.abs_eval_expr_sound",
     "CertifiedEvaMemSound.abs_load_valid_access",
     "CertifiedEvaMemSound.abs_store_valid_access",
-    "CertifiedEvaMemSound.abs_store_preserves_slots"
+    "CertifiedEvaMemSound.abs_store_preserves_slots",
+    "CertifiedEvaRelState.rel_ptr_expr_aligned_valid_access",
+    "CertifiedEvaRelState.rel_eval_expr_sound",
+    "CertifiedEvaRelTransfer.ptr_rel_entailed_sound",
+    "CertifiedEvaRelTransfer.rel_bundle_le_sound",
+    "CertifiedEvaRelTransfer.rel_transfer_branch_cmp_sound",
+    "CertifiedEvaRelTransferSound.rel_transfer_set_sound",
+    "CertifiedEvaRelTransferSound.rel_transfer_load_sound",
+    "CertifiedEvaRelTransferSound.rel_transfer_store_sound",
+    "CertifiedEvaRelTransferSound.rel_transfer_alloc_sound",
+    "CertifiedEvaListSound.dlist_ptr_valid_access_sound",
+    "CertifiedEvaListSound.dlist_load_u32_bounds_sound",
+    "CertifiedEvaListSound.dlist_state_le_sound",
+    "CertifiedEvaListSound.dlist_transfer_set_sound",
+    "CertifiedEvaListLoadSound.dlist_transfer_load_sound",
+    "CertifiedEvaListLoadSound.dlist_transfer_branch_cmp_sound",
+    "CertifiedEvaListStoreSound.dlist_transfer_alloc_sound",
+    "CertifiedEvaListStoreMain.dlist_transfer_store_sound"
   ],
   "stdlib_reals_and_compcert_theorems": [
     "CilClightShortCircuit.norm_sc_pass_sound",
@@ -321,11 +436,13 @@
     "CertifiedEvaChecker.check_cfg_fixpoint_store_safe",
     "CertifiedEvaChecker.check_cfg_fixpoint_switch_safe",
     "CertifiedEvaFlowChecker.check_cfg_fixpoint_flow_inductive",
-    "CertifiedEvaFlowChecker.check_cfg_fixpoint_flow_sound"
+    "CertifiedEvaFlowChecker.check_cfg_fixpoint_flow_sound",
+    "CertifiedEvaRelCheckerSound.check_cfg_fixpoint_rel_inductive",
+    "CertifiedEvaRelCheckerSound.check_cfg_fixpoint_rel_sound"
   ],
-  "theorem_count": 149,
-  "lemma_count": 276,
-  "total_proved_statements": 425,
+  "theorem_count": 202,
+  "lemma_count": 460,
+  "total_proved_statements": 662,
   "theorems_by_file": {
     "CilBridgeTypes.v": 11,
     "MachdepLockstep.v": 25,
@@ -337,15 +454,29 @@
     "ValidatorSoundness.v": 10,
     "MultiTuIdExtern.v": 6,
     "MultiTuLink.v": 7,
+    "CertifiedEvaArithAux.v": 0,
+    "CertifiedEvaFloat.v": 22,
     "CertifiedEvaDomain.v": 2,
+    "CertifiedEvaFloatCast.v": 2,
     "CertifiedEvaBinopSound.v": 4,
     "CertifiedEvaShiftSound.v": 3,
     "CertifiedEvaExprSound.v": 1,
     "CertifiedEvaMemSound.v": 3,
     "CertifiedEvaChecker.v": 8,
     "CertifiedEvaFlowChecker.v": 3,
-    "NegativeWitnesses.v": 38,
-    "CilClightBridgeApi.v": 8,
+    "CertifiedEvaRelState.v": 2,
+    "CertifiedEvaRelTransfer.v": 3,
+    "CertifiedEvaRelTransferSound.v": 4,
+    "CertifiedEvaListPool.v": 0,
+    "CertifiedEvaListTransfer.v": 0,
+    "CertifiedEvaListSound.v": 4,
+    "CertifiedEvaListLoadSound.v": 2,
+    "CertifiedEvaListStoreSound.v": 1,
+    "CertifiedEvaListStoreMain.v": 1,
+    "CertifiedEvaRelChecker.v": 0,
+    "CertifiedEvaRelCheckerSound.v": 3,
+    "NegativeWitnesses.v": 46,
+    "CilClightBridgeApi.v": 9,
     "Extract.v": 0
   },
   "lemmas_by_file": {
@@ -359,18 +490,32 @@
     "ValidatorSoundness.v": 26,
     "MultiTuIdExtern.v": 15,
     "MultiTuLink.v": 25,
-    "CertifiedEvaDomain.v": 16,
+    "CertifiedEvaArithAux.v": 13,
+    "CertifiedEvaFloat.v": 20,
+    "CertifiedEvaDomain.v": 3,
+    "CertifiedEvaFloatCast.v": 2,
     "CertifiedEvaBinopSound.v": 15,
     "CertifiedEvaShiftSound.v": 20,
     "CertifiedEvaExprSound.v": 31,
-    "CertifiedEvaMemSound.v": 16,
-    "CertifiedEvaChecker.v": 6,
-    "CertifiedEvaFlowChecker.v": 14,
+    "CertifiedEvaMemSound.v": 19,
+    "CertifiedEvaChecker.v": 7,
+    "CertifiedEvaFlowChecker.v": 15,
+    "CertifiedEvaRelState.v": 25,
+    "CertifiedEvaRelTransfer.v": 11,
+    "CertifiedEvaRelTransferSound.v": 13,
+    "CertifiedEvaListPool.v": 38,
+    "CertifiedEvaListTransfer.v": 0,
+    "CertifiedEvaListSound.v": 20,
+    "CertifiedEvaListLoadSound.v": 2,
+    "CertifiedEvaListStoreSound.v": 17,
+    "CertifiedEvaListStoreMain.v": 8,
+    "CertifiedEvaRelChecker.v": 0,
+    "CertifiedEvaRelCheckerSound.v": 23,
     "NegativeWitnesses.v": 0,
     "CilClightBridgeApi.v": 0,
     "Extract.v": 0
   },
-  "rocq_loc_total": 18127,
+  "rocq_loc_total": 33914,
   "rocq_loc_by_file": {
     "CilBridgeTypes.v": 718,
     "MachdepLockstep.v": 1042,
@@ -382,23 +527,37 @@
     "ValidatorSoundness.v": 1430,
     "MultiTuIdExtern.v": 643,
     "MultiTuLink.v": 1273,
-    "CertifiedEvaDomain.v": 1452,
-    "CertifiedEvaBinopSound.v": 1233,
-    "CertifiedEvaShiftSound.v": 861,
-    "CertifiedEvaExprSound.v": 835,
-    "CertifiedEvaMemSound.v": 1159,
-    "CertifiedEvaChecker.v": 1216,
-    "CertifiedEvaFlowChecker.v": 1202,
-    "NegativeWitnesses.v": 775,
-    "CilClightBridgeApi.v": 203,
-    "Extract.v": 337
+    "CertifiedEvaArithAux.v": 202,
+    "CertifiedEvaFloat.v": 1260,
+    "CertifiedEvaDomain.v": 1495,
+    "CertifiedEvaFloatCast.v": 340,
+    "CertifiedEvaBinopSound.v": 1317,
+    "CertifiedEvaShiftSound.v": 888,
+    "CertifiedEvaExprSound.v": 872,
+    "CertifiedEvaMemSound.v": 1279,
+    "CertifiedEvaChecker.v": 1282,
+    "CertifiedEvaFlowChecker.v": 1271,
+    "CertifiedEvaRelState.v": 1495,
+    "CertifiedEvaRelTransfer.v": 1493,
+    "CertifiedEvaRelTransferSound.v": 1496,
+    "CertifiedEvaListPool.v": 1233,
+    "CertifiedEvaListTransfer.v": 929,
+    "CertifiedEvaListSound.v": 1081,
+    "CertifiedEvaListLoadSound.v": 649,
+    "CertifiedEvaListStoreSound.v": 1023,
+    "CertifiedEvaListStoreMain.v": 1200,
+    "CertifiedEvaRelChecker.v": 1317,
+    "CertifiedEvaRelCheckerSound.v": 1319,
+    "NegativeWitnesses.v": 969,
+    "CilClightBridgeApi.v": 227,
+    "Extract.v": 423
   },
   "ocaml_loc": {
     "zarith_shim.ml": 121,
-    "extracted/cil_clight_bridge_core_rocq.ml": 42499,
-    "extracted/cil_clight_bridge_core_rocq.mli": 1220
+    "extracted/cil_clight_bridge_core_rocq.ml": 62465,
+    "extracted/cil_clight_bridge_core_rocq.mli": 2077
   },
-  "negative_witness_count": 19,
+  "negative_witness_count": 23,
   "negative_witnesses": [
     {
       "id": "divergence_machdep_char_signedness",
@@ -532,6 +691,34 @@
       "classification": "soundness",
       "refutation_theorem": "NegativeWitnesses.refute_naive_unrecorded_forged_symbol_id",
       "rejection_theorem": "NegativeWitnesses.validator_rejects_unrecorded_forged_symbol_id"
+    },
+    {
+      "id": "soundness_forged_float_to_int_cast",
+      "stem": "forged_float_to_int_cast",
+      "classification": "soundness",
+      "refutation_theorem": "NegativeWitnesses.refute_naive_forged_float_to_int_cast",
+      "rejection_theorem": "NegativeWitnesses.validator_rejects_forged_float_to_int_cast"
+    },
+    {
+      "id": "soundness_forged_rel_off_by_one",
+      "stem": "forged_rel_off_by_one",
+      "classification": "soundness",
+      "refutation_theorem": "NegativeWitnesses.refute_naive_forged_rel_off_by_one",
+      "rejection_theorem": "NegativeWitnesses.validator_rejects_forged_rel_off_by_one"
+    },
+    {
+      "id": "soundness_forged_nullable_and_non_cstr",
+      "stem": "forged_nullable_and_non_cstr",
+      "classification": "soundness",
+      "refutation_theorem": "NegativeWitnesses.refute_naive_forged_nullable_and_non_cstr",
+      "rejection_theorem": "NegativeWitnesses.validator_rejects_forged_nullable_and_non_cstr"
+    },
+    {
+      "id": "soundness_forged_dlist_sentinel_remove",
+      "stem": "forged_dlist_sentinel_remove",
+      "classification": "soundness",
+      "refutation_theorem": "NegativeWitnesses.refute_naive_forged_dlist_sentinel_remove",
+      "rejection_theorem": "NegativeWitnesses.validator_rejects_forged_dlist_sentinel_remove"
     }
   ],
   "compcert_bridge": {
@@ -542,7 +729,7 @@
     "multitu_theorem_count": 7,
     "multitu_lemma_count": 25,
     "certified_eva_theorem_count": 8,
-    "certified_eva_lemma_count": 6,
+    "certified_eva_lemma_count": 7,
     "machdep_theorem_count": 25,
     "machdep_lemma_count": 11,
     "zero_custom_axioms": true

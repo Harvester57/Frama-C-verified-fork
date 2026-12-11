@@ -484,11 +484,23 @@ let rec z_gcd (a : BigZ.t) (b : BigZ.t) : BigZ.t =
   let a = BigZ.abs a and b = BigZ.abs b in
   if BigZ.equal b BigZ.zero then a else z_gcd b (BigZ.erem a b)
 
+let empty_rb : rel_bundle = Mk_rel_bundle ([], [], [], [], [], [], [])
+
+let pow2_align_z (v : BigZ.t) : BigZ.t =
+  if BigZ.equal (BigZ.erem v (z 8)) BigZ.zero then z 8
+  else if BigZ.equal (BigZ.erem v (z 4)) BigZ.zero then z 4
+  else if BigZ.equal (BigZ.erem v (z 2)) BigZ.zero then z 2
+  else z 1
+
 let av_join (v1 : abs_val) (v2 : abs_val) : abs_val =
   match v1, v2 with
   | AVBot, v | v, AVBot -> v
   | AVTop, _ | _, AVTop -> AVTop
-  | AVFloat64, AVFloat64 -> AVFloat64
+  | AVNull, AVNull -> AVNull
+  | AVFloat32, AVFloat32 | AVFloat32, AVFloat32Fin _ | AVFloat32Fin _, AVFloat32 -> AVFloat32
+  | AVFloat32Fin (l1, h1), AVFloat32Fin (l2, h2) -> AVFloat32Fin (BigZ.min l1 l2, BigZ.max h1 h2)
+  | AVFloat64, AVFloat64 | AVFloat64, AVFloat64Fin _ | AVFloat64Fin _, AVFloat64 -> AVFloat64
+  | AVFloat64Fin (l1, h1), AVFloat64Fin (l2, h2) -> AVFloat64Fin (BigZ.min l1 l2, BigZ.max h1 h2)
   | AVInt (l1, h1), AVInt (l2, h2) -> AVInt (BigZ.min l1 l2, BigZ.max h1 h2)
   | AVUInt (l1, h1), AVUInt (l2, h2) -> AVUInt (BigZ.min l1 l2, BigZ.max h1 h2)
   | AVI64 (l1, h1), AVI64 (l2, h2) -> AVI64 (BigZ.min l1 l2, BigZ.max h1 h2)
@@ -497,43 +509,86 @@ let av_join (v1 : abs_val) (v2 : abs_val) : abs_val =
     if BigZ.equal b1 b2 && BigZ.equal s1 s2 then AVPtr (b1, BigZ.min l1 l2, BigZ.max h1 h2, s1)
     else
       let rem = BigZ.min (BigZ.sub s1 h1) (BigZ.sub s2 h2) in
-      if BigZ.geq rem BigZ.zero then AVPtrBound (BigZ.min l1 l2, BigZ.max h1 h2, rem, z 1) else AVTop
-  | AVPtr (_, l1, h1, s1), AVPtrBound (l2, h2, r2, _)
-  | AVPtrBound (l2, h2, r2, _), AVPtr (_, l1, h1, s1) ->
+      let al1 = if BigZ.equal l1 h1 then pow2_align_z l1 else z 1 in
+      let al2 = if BigZ.equal l2 h2 then pow2_align_z l2 else z 1 in
+      if BigZ.geq rem BigZ.zero then AVPtrBound (BigZ.min l1 l2, BigZ.max h1 h2, rem, z_gcd al1 al2) else AVTop
+  | AVPtr (_, l1, h1, s1), AVPtrBound (l2, h2, r2, a2)
+  | AVPtrBound (l2, h2, r2, a2), AVPtr (_, l1, h1, s1) ->
     let rem = BigZ.min (BigZ.sub s1 h1) r2 in
-    if BigZ.geq rem BigZ.zero then AVPtrBound (BigZ.min l1 l2, BigZ.max h1 h2, rem, z 1) else AVTop
+    let al1 = if BigZ.equal l1 h1 then pow2_align_z l1 else z 1 in
+    let al = z_gcd al1 a2 in
+    if BigZ.geq rem BigZ.zero && BigZ.gt al BigZ.zero then AVPtrBound (BigZ.min l1 l2, BigZ.max h1 h2, rem, al) else AVTop
   | AVPtrBound (l1, h1, r1, a1), AVPtrBound (l2, h2, r2, a2) ->
     let rem = BigZ.min r1 r2 and al = z_gcd a1 a2 in
     if BigZ.geq rem BigZ.zero && BigZ.gt al BigZ.zero then AVPtrBound (BigZ.min l1 l2, BigZ.max h1 h2, rem, al)
     else AVTop
+  | AVNull, AVPtr (_, l, h, s) | AVPtr (_, l, h, s), AVNull ->
+    let rem = BigZ.sub s h and al = if BigZ.equal l h then pow2_align_z l else z 1 in
+    if BigZ.geq rem BigZ.zero then AVPtrOpt (l, h, rem, al) else AVTop
+  | AVNull, AVPtrBound (l, h, r, a) | AVPtrBound (l, h, r, a), AVNull
+  | AVNull, AVPtrOpt (l, h, r, a) | AVPtrOpt (l, h, r, a), AVNull ->
+    if BigZ.geq r BigZ.zero && BigZ.gt a BigZ.zero then AVPtrOpt (l, h, r, a) else AVTop
+  | AVPtrOpt (l1, h1, r1, a1), AVPtrOpt (l2, h2, r2, a2)
+  | AVPtrOpt (l1, h1, r1, a1), AVPtrBound (l2, h2, r2, a2)
+  | AVPtrBound (l2, h2, r2, a2), AVPtrOpt (l1, h1, r1, a1) ->
+    let rem = BigZ.min r1 r2 and al = z_gcd a1 a2 in
+    if BigZ.geq rem BigZ.zero && BigZ.gt al BigZ.zero then AVPtrOpt (BigZ.min l1 l2, BigZ.max h1 h2, rem, al) else AVTop
+  | AVPtrOpt (l1, h1, r1, a1), AVPtr (_, l2, h2, s2)
+  | AVPtr (_, l2, h2, s2), AVPtrOpt (l1, h1, r1, a1) ->
+    let rem = BigZ.min r1 (BigZ.sub s2 h2) in
+    let al2 = if BigZ.equal l2 h2 then pow2_align_z l2 else z 1 in
+    let al = z_gcd a1 al2 in
+    if BigZ.geq rem BigZ.zero && BigZ.gt al BigZ.zero then AVPtrOpt (BigZ.min l1 l2, BigZ.max h1 h2, rem, al) else AVTop
   | _, _ -> AVTop
 
 let av_widen (eva_hint : abs_val option) (thresholds : BigZ.t list) (old_v : abs_val) (new_v : abs_val) : abs_val =
   let j = av_join old_v new_v in
   if av_le j old_v then old_v
   else
-    match eva_hint with
-    | Some hv when av_le j hv -> hv
-    | _ ->
-      let wb lo hi old_lo old_hi =
-        let lo' =
-          if BigZ.lt lo old_lo then
-            match List.filter (fun t -> BigZ.leq t lo) thresholds with
-            | [] -> lo | h :: tl -> List.fold_left BigZ.max h tl
-          else lo
-        and hi' =
-          if BigZ.gt hi old_hi then
-            match List.filter (fun t -> BigZ.geq t hi) thresholds with
-            | [] -> hi | h :: tl -> List.fold_left BigZ.min h tl
-          else hi
-        in
-        (lo', hi')
+    let wb lo hi old_lo old_hi =
+      let lo' =
+        if BigZ.lt lo old_lo then
+          match List.filter (fun t -> BigZ.leq t lo) thresholds with
+          | [] -> lo | h :: tl -> List.fold_left BigZ.max h tl
+        else lo
+      and hi' =
+        if BigZ.gt hi old_hi then
+          match List.filter (fun t -> BigZ.geq t hi) thresholds with
+          | [] -> hi | h :: tl -> List.fold_left BigZ.min h tl
+        else hi
       in
+      (lo', hi')
+    in
+    let th_cand =
+      if thresholds = [] then None
+      else
+        let has_hi hi old_hi = BigZ.gt hi old_hi && List.exists (fun t -> BigZ.geq t hi) thresholds in
+        let has_lo lo old_lo = BigZ.lt lo old_lo && List.exists (fun t -> BigZ.leq t lo) thresholds in
+        match old_v, j with
+        | AVInt (ol, oh), AVInt (l, h) ->
+          let (l', h') = wb l h ol oh in if has_lo l ol || has_hi h oh then Some (AVInt (l', h')) else None
+        | AVUInt (ol, oh), AVUInt (l, h) ->
+          let (l', h') = wb l h ol oh in if has_lo l ol || has_hi h oh then Some (AVUInt (l', h')) else None
+        | AVI64 (ol, oh), AVI64 (l, h) ->
+          let (l', h') = wb l h ol oh in if has_lo l ol || has_hi h oh then Some (AVI64 (l', h')) else None
+        | AVU64 (ol, oh), AVU64 (l, h) ->
+          let (l', h') = wb l h ol oh in if has_lo l ol || has_hi h oh then Some (AVU64 (l', h')) else None
+        | _ -> None
+    in
+    match th_cand, eva_hint with
+    | Some tv, Some hv when av_le tv hv -> tv
+    | Some tv, None -> tv
+    | _, Some hv when av_le j hv -> hv
+    | _ ->
       (match old_v, j with
        | AVInt (ol, oh), AVInt (l, h) -> let (l', h') = wb l h ol oh in AVInt (l', h')
        | AVUInt (ol, oh), AVUInt (l, h) -> let (l', h') = wb l h ol oh in AVUInt (l', h')
        | AVI64 (ol, oh), AVI64 (l, h) -> let (l', h') = wb l h ol oh in AVI64 (l', h')
        | AVU64 (ol, oh), AVU64 (l, h) -> let (l', h') = wb l h ol oh in AVU64 (l', h')
+       | AVPtrBound (_, _, _, _), AVPtrBound (l, h, r, a) ->
+         AVPtrBound (BigZ.min (z 0) l, BigZ.max u64_max h, BigZ.min (z 0) r, a)
+       | AVPtrOpt (_, _, _, _), AVPtrOpt (l, h, r, a) ->
+         AVPtrOpt (BigZ.min (z 0) l, BigZ.max u64_max h, BigZ.min (z 0) r, a)
        | _ -> j)
 
 let ae_keys (ae : abs_env) : BigZ.t list =
@@ -574,6 +629,11 @@ let av_of_eva_bound_json ?(prefer_ptr = false) base_ids next_base slot_bases (bj
     let bits = try JU.(bj |> member "bits" |> to_int) with _ -> 32 in
     let av = if bits = 64 then (if sg then AVI64 (mn, mx) else AVU64 (mn, mx)) else (if sg then AVInt (mn, mx) else AVUInt (mn, mx)) in
     Some (vname, av)
+  | "float" ->
+    let mn = zs JU.(bj |> member "min_scaled" |> to_string) and mx = zs JU.(bj |> member "max_scaled" |> to_string) in
+    let bits = try JU.(bj |> member "bits" |> to_int) with _ -> 64 in
+    Some (vname, if bits = 32 then AVFloat32Fin (mn, mx) else AVFloat64Fin (mn, mx))
+  | "null" -> Some (vname, AVNull)
   | "ptr" ->
     let bname = JU.(bj |> member "base" |> to_string) in
     let mn = zs JU.(bj |> member "min_off" |> to_string) and mx = zs JU.(bj |> member "max_off" |> to_string) in
@@ -590,6 +650,11 @@ let av_of_eva_bound_json ?(prefer_ptr = false) base_ids next_base slot_bases (bj
                              zs JU.(bj |> member "max_off" |> to_string),
                              zs JU.(bj |> member "min_rem" |> to_string),
                              zs JU.(bj |> member "align" |> to_string)))
+  | "ptr_opt" ->
+    Some (vname, AVPtrOpt (zs JU.(bj |> member "min_off" |> to_string),
+                           zs JU.(bj |> member "max_off" |> to_string),
+                           zs JU.(bj |> member "min_rem" |> to_string),
+                           zs JU.(bj |> member "align" |> to_string)))
   | _ -> None
 
 let find_comp_field (comps : comp_desc list) (cid : BigZ.t) (fid : BigZ.t) : (BigZ.t * btype) option =
@@ -637,7 +702,7 @@ type cfg_build_ctx = {
   cil_comps : comp_desc list;
   global_mem : (string, BigZ.t * BigZ.t) Hashtbl.t;
   addr_taken_vars : (string, btype) Hashtbl.t;
-  verified_callees : (string, callee_summary) Hashtbl.t;
+  verified_callees : (string, rel_callee_summary) Hashtbl.t;
   id_to_name : (string, string) Hashtbl.t;
   mutable next_pc : int;
   mutable next_fresh_tmp : int;
@@ -677,9 +742,9 @@ let add_byte_offset (base_ptr : clight_expr) (off : BigZ.t) (elem_ty : btype) : 
 
 let rec lower_expr (ctx : cfg_build_ctx) (loads : (BigZ.t * clight_expr * btype) list ref) (e : clight_expr) : clight_expr =
   match e with
-  | KEConstInt _ | KEConstLong _ | KEConstFloat64 (_, BTfloat (BF64, false)) -> e
+  | KEConstInt _ | KEConstLong _ | KEConstFloat32 (_, BTfloat (BF32, false)) | KEConstFloat64 (_, BTfloat (BF64, false)) -> e
   | KEConstFloat32 _ | KEConstFloat64 _ ->
-    fail_cfg ctx "floating-point constant outside integer/pointer/float64 CertifiedEvaChecker fragment"; e
+    fail_cfg ctx "volatile floating-point constant"; e
   | KETemp (tid, ty) -> KETemp (tmp_cfg_id tid, ty)
   | KEVar (vid, ty) ->
     let ks = BigZ.to_string vid in
@@ -719,17 +784,18 @@ let rec lower_expr (ctx : cfg_build_ctx) (loads : (BigZ.t * clight_expr * btype)
   | KEUnop (op, a, ty) ->
     let ka = lower_expr ctx loads a in
     (match clight_typeof ka with
-     | BTfloat (BF32, _) | BTfloat (_, true) -> fail_cfg ctx "floating-point unary op"
+     | BTfloat (_, true) -> fail_cfg ctx "floating-point unary op"
      | _ -> ());
     KEUnop (op, ka, ty)
   | KEBinop (op, a, b, ty) ->
     let ka = lower_expr ctx loads a and kb = lower_expr ctx loads b in
-    let f64_op_ok = match op with
+    let f_op_ok = match op with
       | BAdd | BSub | BMul | BDiv | BEq | BNe | BLt | BLe | BGt | BGe -> true
       | _ -> false
     in
     (match clight_typeof ka, clight_typeof kb, ty with
-     | BTfloat (BF64, false), BTfloat (BF64, false), (BTfloat (BF64, false) | BTint (BI32, BSigned, false)) when f64_op_ok -> ()
+     | BTfloat (BF64, false), BTfloat (BF64, false), (BTfloat (BF64, false) | BTint (BI32, BSigned, false)) when f_op_ok -> ()
+     | BTfloat (BF32, false), BTfloat (BF32, false), (BTfloat (BF32, false) | BTint (BI32, BSigned, false)) when f_op_ok -> ()
      | BTfloat _, _, _ | _, BTfloat _, _ | _, _, BTfloat _ -> fail_cfg ctx "floating-point binary op"
      | _ -> ());
     KEBinop (op, ka, kb, ty)
@@ -740,17 +806,14 @@ let rec lower_expr (ctx : cfg_build_ctx) (loads : (BigZ.t * clight_expr * btype)
     else
       (match src_ty, ty with
        | BTpointer (_, false), BTpointer (et, false) -> retype_ptr ka et
-       | (BTfloat (BF64, false) | BTint (_, _, false) | BTlong (_, false)), BTfloat (BF64, false) -> KECast (ka, ty)
-       | BTfloat _, _ | _, BTfloat _ -> fail_cfg ctx "floating-point cast"; KECast (ka, ty)
-       | _, BTpointer (_, false) ->
-         (match ka with
-          | KEConstInt (v, _) | KEConstLong (v, _) when BigZ.equal v BigZ.zero -> KECast (ka, ty)
-          | _ -> KECast (ka, ty))
-       | _ ->
+       | (BTfloat (_, false) | BTint (_, _, false) | BTlong (_, false)),
+         (BTfloat (_, false) | BTint (_, _, false) | BTlong (_, false)) ->
          (match ka, ty with
           | KEConstInt (v, _), BTint (_, _, false) -> KEConstInt (v, ty)
           | KEConstInt (v, _), BTlong (_, false) -> KEConstLong (v, ty)
-          | _ -> KECast (ka, ty)))
+          | _ -> KECast (ka, ty))
+       | BTfloat _, _ | _, BTfloat _ -> fail_cfg ctx "floating-point cast"; KECast (ka, ty)
+       | _ -> KECast (ka, ty))
   | KESizeof (at, ty) ->
     let sz = api_cil_sizeof ctx.cil_md ctx.cil_comps at in
     (match ty with BTlong (_, false) -> KEConstLong (sz, ty) | _ -> KEConstInt (sz, ty))
@@ -899,7 +962,7 @@ let rec lower_stmt ctx entry_pc next_pc break_pc cont_pc s : unit =
 
 and emit_branch ctx br_pc kc t_pc f_pc : unit =
   let is_branch_cmp_ty = function
-    | BTint (_, _, false) | BTlong (_, false) | BTpointer (_, false) | BTfloat (BF64, false) -> true
+    | BTint (_, _, false) | BTlong (_, false) | BTpointer (_, false) | BTfloat (_, false) -> true
     | _ -> false
   in
   match kc with
@@ -917,6 +980,10 @@ let widen_int_av = function
   | AVU64 _ -> AVU64 (z 0, u64_max)
   | AVInt (l, _) -> if BigZ.geq l BigZ.zero then AVInt (z 0, i32_max) else AVInt (i32_min, i32_max)
   | AVI64 (l, _) -> if BigZ.geq l BigZ.zero then AVI64 (z 0, i64_max) else AVI64 (i64_min, i64_max)
+  | AVFloat32Fin _ -> AVFloat32Fin (BigZ.of_string "-1024000000000", BigZ.of_string "1024000000000")
+  | AVFloat64Fin _ -> AVFloat64Fin (BigZ.of_string "-1024000000000", BigZ.of_string "1024000000000")
+  | AVPtrBound (_, _, _, a) -> AVPtrBound (z 0, u64_max, z 0, a)
+  | AVPtrOpt (_, _, _, a) -> AVPtrOpt (z 0, u64_max, z 0, a)
   | v -> v
 
 let flow_slots_join ~(widen_mode : int) (old_fs : flow_slot list) (new_fs : flow_slot list) : flow_slot list =
@@ -932,133 +999,123 @@ let flow_slots_join ~(widen_mode : int) (old_fs : flow_slot list) (new_fs : flow
         Some (Mk_flow_slot (fs_base s1, fs_off s1, fs_ty s1, av', alias))
   ) old_fs
 
-let can_refine_branch_cmp ae lhs rhs =
-  let t1 = clight_typeof lhs and t2 = clight_typeof rhs in
-  btype_eqb t1 t2 && is_int_btype t1 &&
-  match t1 with
-  | BTint ((BI8 | BI16 | BIBool), _, false) ->
-    (match api_abs_eval_expr ae lhs with AVUInt (_, h1) -> BigZ.leq h1 i32_max | _ -> true) &&
-    (match api_abs_eval_expr ae rhs with AVUInt (_, h2) -> BigZ.leq h2 i32_max | _ -> true)
-  | _ -> true
+let z_list_union (a : BigZ.t list) (b : BigZ.t list) : BigZ.t list =
+  List.fold_left (fun acc x -> if z_in_list x acc then acc else acc @ [ x ]) a b
 
-let refine_bool_env ae cond op =
-  match cond with
-  | KETemp (tid, BTint (_, BSigned, false)) when BigZ.gt tid BigZ.zero ->
-    ae_set ae tid (refine_av_cmp op (ae_get ae tid) (AVInt (z 0, z 0)))
-  | KETemp (tid, BTint (_, BUnsigned, false)) when BigZ.gt tid BigZ.zero ->
-    ae_set ae tid (refine_av_cmp op (ae_get ae tid) (AVUInt (z 0, z 0)))
-  | KETemp (tid, BTlong (BSigned, false)) when BigZ.gt tid BigZ.zero ->
-    ae_set ae tid (refine_av_cmp op (ae_get ae tid) (AVI64 (z 0, z 0)))
-  | KETemp (tid, BTlong (BUnsigned, false)) when BigZ.gt tid BigZ.zero ->
-    ae_set ae tid (refine_av_cmp op (ae_get ae tid) (AVU64 (z 0, z 0)))
-  | _ -> ae
+let dedup_exact_rels (rels : ptr_rel list) : ptr_rel list =
+  let acc = ref [] in
+  List.iter (fun r -> if not (List.exists (ptr_rel_eqb r) !acc) then acc := r :: !acc) rels;
+  List.rev !acc
 
-(* Untrusted worklist fixpoint solver to generate inv_map for Rocq checker *)
-let compute_inv_map (entry_pc : BigZ.t) (entry_env : abs_env)
-    (nodes : cfg_node list) (loop_headers : (string, unit) Hashtbl.t) (slots : mem_slot_inv list)
-    (callees : callee_summary list) (eva_hints : (string, abs_val) Hashtbl.t) : inv_map =
-  let node_tbl = Hashtbl.create 32 in
-  List.iter (fun nd -> Hashtbl.replace node_tbl (BigZ.to_string (cn_pc nd)) nd) nodes;
-  let inv_tbl : (string, BigZ.t * abs_env) Hashtbl.t = Hashtbl.create 32 in
-  let visit_cnt : (string, int) Hashtbl.t = Hashtbl.create 32 in
-  let th_tbl : (string, BigZ.t list) Hashtbl.t = Hashtbl.create 16 in
-  let add_th vid v =
-    let k = BigZ.to_string vid in
-    let cur = Option.value ~default:[] (Hashtbl.find_opt th_tbl k) in
-    if not (List.exists (BigZ.equal v) cur) then Hashtbl.replace th_tbl k (v :: cur)
-  in
-  let add_th_from_av vid = function
-    | AVInt (l, h) | AVUInt (l, h) | AVI64 (l, h) | AVU64 (l, h) ->
-      add_th vid l; add_th vid h; add_th vid (BigZ.sub l BigZ.one); add_th vid (BigZ.add h BigZ.one)
-    | _ -> ()
-  in
-  let q = Queue.create () and in_q = Hashtbl.create 32 in
-  let push_env dst ae =
-    let k = BigZ.to_string dst and ae = ae_canonical ae in
-    match Hashtbl.find_opt inv_tbl k with
-    | None ->
-      Hashtbl.replace inv_tbl k (dst, ae);
-      if not (Hashtbl.mem in_q k) then (Hashtbl.replace in_q k (); Queue.add dst q)
-    | Some (_, old_ae) ->
-      if not (ae_le ae old_ae) then begin
-        let vc = Option.value ~default:0 (Hashtbl.find_opt visit_cnt k) in
-        Hashtbl.replace visit_cnt k (vc + 1);
-        let is_hdr = Hashtbl.mem loop_headers k in
-        let hints = if is_hdr && vc >= 2 then Some (eva_hints, th_tbl) else None in
-        let merged = ae_join_map hints old_ae ae in
-        let merged =
-          if is_hdr && vc >= 16 then
-            List.filter (fun (vk, vv) -> av_le vv (ae_get old_ae vk)) merged
-          else if is_hdr && vc >= 8 then
-            List.map (fun (vk, vv) ->
-              if av_le vv (ae_get old_ae vk) then (vk, vv) else (vk, widen_int_av vv)
-            ) merged
-          else merged
-        in
-        if not (ae_le merged old_ae) then begin
-          Hashtbl.replace inv_tbl k (dst, merged);
-          if not (Hashtbl.mem in_q k) then (Hashtbl.replace in_q k (); Queue.add dst q)
-        end
-      end
-  in
-  push_env entry_pc entry_env;
-  let steps = ref 0 in
-  while not (Queue.is_empty q) && !steps < 5000 do
-    incr steps;
-    let pc = Queue.take q in
-    let k = BigZ.to_string pc in
-    Hashtbl.remove in_q k;
-    match Hashtbl.find_opt inv_tbl k, Hashtbl.find_opt node_tbl k with
-    | Some (_, ae), Some nd ->
-      (match cn_instr nd with
-       | CISkip next | CIBoundsCheck (_, _, next) | CIStore (_, _, _, next) | CIExternPure (_, next) ->
-         push_env next ae
-       | CISet (dst, rhs, next) ->
-         push_env next (ae_set ae dst (api_abs_eval_expr ae rhs))
-       | CIBranchLt (vid, bound, t_next, f_next) ->
-         let v = ae_get ae vid in
-         push_env t_next (ae_set ae vid (refine_lt_true v bound));
-         push_env f_next (ae_set ae vid (refine_lt_false v bound))
-       | CIBranchCmp (op, lhs, rhs, t_next, f_next) ->
-         (match lhs with KETemp (vid, _) -> add_th_from_av vid (api_abs_eval_expr ae rhs) | _ -> ());
-         (match rhs with KETemp (vid, _) -> add_th_from_av vid (api_abs_eval_expr ae lhs) | _ -> ());
-         let cr = can_refine_branch_cmp ae lhs rhs in
-         push_env t_next (if cr then refine_env_cmp ae op lhs rhs else ae);
-         push_env f_next (if cr then refine_env_cmp ae (negate_cmp_op op) lhs rhs else ae)
-       | CIBranchBool (cond, t_next, f_next) ->
-         push_env t_next (refine_bool_env ae cond BNe);
-         push_env f_next (refine_bool_env ae cond BEq)
-       | CISwitch (scrut, cases, def_pc) ->
-         List.iter (fun (ck, t_pc) -> push_env t_pc (refine_switch_case ae scrut ck)) cases;
-         push_env def_pc (refine_switch_default ae scrut cases)
-       | CILoad (dst, ptr, elem_ty, next) ->
-         push_env next (ae_set ae dst (abs_load_result_av slots (api_abs_eval_expr ae ptr) elem_ty))
-       | CIAlloc (vid, bid, bsz, al, next) ->
-         let av = if BigZ.gt bid BigZ.zero then AVPtr (bid, z 0, z 0, bsz) else AVPtrBound (z 0, z 0, bsz, al) in
-         push_env next (ae_set ae vid av)
-       | CICall (ret_opt, cid, _, next) ->
-         (match lookup_callee_summary callees cid, ret_opt with
-          | Some cs, Some d ->
-            (match cs_ret_av cs with Some rav -> push_env next (ae_set ae d rav) | None -> push_env next ae)
-          | _ -> push_env next ae)
-       | CIReturn _ | CIReturnVoid -> ())
-    | _ -> ()
-  done;
-  let bot_env = List.map (fun k -> (k, AVBot)) (ae_keys entry_env) in
-  List.iter (fun nd ->
-    let pc = cn_pc nd in
-    let k = BigZ.to_string pc in
-    if not (Hashtbl.mem inv_tbl k) then Hashtbl.replace inv_tbl k (pc, bot_env)
-  ) nodes;
-  Hashtbl.fold (fun _ (pc, ae) acc -> (pc, ae) :: acc) inv_tbl []
+let dedup_diff_tight (rels : ptr_rel list) : ptr_rel list =
+  let diff_tbl : (string, ptr_rel * BigZ.t) Hashtbl.t = Hashtbl.create 16 in
+  let others = ref [] in
+  let ir_s = function IRI32 -> "i32" | IRU32 -> "u32" | IRI64 -> "i64" | IRU64 -> "u64" in
+  List.iter (fun r ->
+    match r with
+    | PRDiffLe (l, lir, r_, rir, d) ->
+      let k = Printf.sprintf "%s:%s:%s:%s" (BigZ.to_string l) (ir_s lir) (BigZ.to_string r_) (ir_s rir) in
+      (match Hashtbl.find_opt diff_tbl k with
+       | None -> Hashtbl.replace diff_tbl k (r, d)
+       | Some (_, d0) -> if BigZ.lt d d0 then Hashtbl.replace diff_tbl k (r, d))
+    | _ ->
+      if not (List.exists (ptr_rel_eqb r) !others) then others := r :: !others
+  ) rels;
+  let diffs = Hashtbl.fold (fun _ (r, _) acc -> r :: acc) diff_tbl [] in
+  diffs @ List.rev !others
 
-(* Flow-sensitive worklist solver matching CertifiedEvaFlowChecker transfer rules *)
-let compute_flow_inv_map (entry_pc : BigZ.t) (entry_env : abs_env) (init_fslots : flow_slot list)
+let rb_dedup (rb : rel_bundle) : rel_bundle =
+  Mk_rel_bundle (dedup_exact_rels (rb_rels rb), rb_cstrs rb, rb_cbnds rb, rb_cals rb, rb_cps rb, rb_bias rb, rb_dbs rb)
+
+let rb_join ?(widen = false) (ae1 : abs_env) (r1 : rel_bundle) (ae2 : abs_env) (r2 : rel_bundle) : rel_bundle =
+  let rels1 = List.filter (fun r -> ptr_rel_entailed ae2 (rb_rels r2) r) (rb_rels r1) in
+  let rels2 = List.filter (fun r -> ptr_rel_entailed ae1 (rb_rels r1) r && not (List.exists (ptr_rel_eqb r) rels1)) (rb_rels r2) in
+  let rels = dedup_diff_tight (rels1 @ rels2) in
+  let rels =
+    if not widen then rels
+    else
+      List.filter (function
+        | PRDiffLe (l, lir, r_, rir, d) when BigZ.gt d BigZ.zero ->
+          (* Drop strictly growing PRDiffLe bounds on widening so inner loops converge immediately *)
+          List.exists (function
+            | PRDiffLe (l1, lir1, r1_, rir1, d1) ->
+              BigZ.equal l l1 && int_repr_eqb lir lir1 && BigZ.equal r_ r1_ && int_repr_eqb rir rir1 && BigZ.geq d1 d
+            | _ -> false) (rb_rels r1)
+        | _ -> true
+      ) rels
+  in
+  let cstrs = List.filter (fun p -> z_in_list p (rb_cstrs r2)) (rb_cstrs r1) in
+  let cbnds = List.filter (fun (p, k) -> List.exists (fun (p2, k2) -> BigZ.equal p p2 && BigZ.equal k k2) (rb_cbnds r2)) (rb_cbnds r1) in
+  let cals = List.filter (fun a -> List.exists (cba_eqb a) (rb_cals r2)) (rb_cals r1) in
+  let cps = List.filter (fun cp -> copy_prefix_entailed ae2 r2 cp) (rb_cps r1) in
+  let bias = List.filter (fun b -> List.exists (bia_eqb b) (rb_bias r2)) (rb_bias r1) in
+  let dbs = List.filter (fun (a, b) -> List.exists (fun (c, d) -> BigZ.equal a c && BigZ.equal b d) (rb_dbs r2)) (rb_dbs r1) in
+  Mk_rel_bundle (rels, cstrs, cbnds, cals, cps, bias, dbs)
+
+let dlist_join ~(widen : bool) (d1 : dlist_state) (d2 : dlist_state) : dlist_state =
+  let lists =
+    List.filter_map (fun e1 ->
+      match List.find_opt (fun e2 -> BigZ.equal (dle_id e1) (dle_id e2) && BigZ.equal (dle_var e1) (dle_var e2) && BigZ.equal (dle_off e1) (dle_off e2)) (dl_lists d2) with
+      | None -> None
+      | Some e2 ->
+        let hi_raw = BigZ.max (dle_hi e1) (dle_hi e2) in
+        let hi = if widen && BigZ.gt hi_raw (dle_hi e1) then u32_max else hi_raw in
+        Some (Mk_dl_list_entry (dle_id e1, dle_var e1, dle_off e1, hi, dle_nonempty e1 && dle_nonempty e2))
+    ) (dl_lists d1)
+  in
+  let aliases =
+    List.filter_map (fun a1 ->
+      match find_dla (dla_var a1) (dl_aliases d2) with
+      | None -> None
+      | Some a2 -> Some (Mk_dl_list_alias (dla_var a1, z_list_union (dla_lids a1) (dla_lids a2), dla_nonempty a1 && dla_nonempty a2))
+    ) (dl_aliases d1)
+  in
+  let raws = List.filter (fun r1 -> List.exists (fun r2 -> BigZ.equal (dre_id r1) (dre_id r2) && BigZ.equal (dre_var r1) (dre_var r2) && BigZ.equal (dre_off r1) (dre_off r2)) (dl_raws d2)) (dl_raws d1) in
+  let frees = List.filter (fun f1 -> List.exists (fun f2 -> BigZ.equal (dfe_id f1) (dfe_id f2) && BigZ.equal (dfe_var f1) (dfe_var f2) && BigZ.equal (dfe_off f1) (dfe_off f2)) (dl_frees d2)) (dl_frees d1) in
+  let nodes =
+    List.filter_map (fun n1 ->
+      match find_dnv (dnv_var n1) (dl_nodes d2) with
+      | None -> None
+      | Some n2 ->
+        let al = if BigZ.equal (dnv_alias_var n1) (dnv_alias_var n2) then dnv_alias_var n1 else z 0 in
+        Some (Mk_dl_node_var (dnv_var n1, z_list_union (dnv_lids n1) (dnv_lids n2), dnv_non_sent n1 && dnv_non_sent n2, al))
+    ) (dl_nodes d1)
+  in
+  let eq_triple ((a1, b1), c1) ((a2, b2), c2) = BigZ.equal a1 a2 && BigZ.equal b1 b2 && BigZ.equal c1 c2 in
+  let eq_pair (a1, b1) (a2, b2) = BigZ.equal a1 a2 && BigZ.equal b1 b2 in
+  let adj = List.filter (fun x -> List.exists (eq_triple x) (dl_adj d2)) (dl_adj d1) in
+  let idx_vars = List.filter (fun x -> List.exists (eq_pair x) (dl_idx_vars d2)) (dl_idx_vars d1) in
+  let num_vars = List.filter (fun x -> List.exists (eq_triple x) (dl_num_vars d2)) (dl_num_vars d1) in
+  let num_alias = List.filter (fun x -> List.exists (eq_pair x) (dl_num_alias d2)) (dl_num_alias d1) in
+  let frames = List.filter (fun x -> List.exists (eq_triple x) (dl_frames d2)) (dl_frames d1) in
+  let z_list_inter a b = List.filter (fun x -> z_in_list x b) a in
+  let phase =
+    if dlist_phase_le (dl_phase d2) (dl_phase d1) then dl_phase d1
+    else if dlist_phase_le (dl_phase d1) (dl_phase d2) then dl_phase d2
+    else
+      match dl_phase d1, dl_phase d2 with
+      | DPInit (r1, a1, b1, c1, d1'), DPInit (r2, a2, b2, c2, d2') when BigZ.equal r1 r2 ->
+        DPInit (r1, a1 && a2, b1 && b2, c1 && c2, d1' && d2')
+      | DPInsert (l1, f1, pv1, nv1, a1, b1, c1, d1', e1), DPInsert (l2, f2, pv2, nv2, a2, b2, c2, d2', e2)
+        when BigZ.equal l1 l2 && BigZ.equal f1 f2 && c1 = c2 && d1' = d2' && e1 = e2 ->
+        DPInsert (l1, f1, z_list_inter pv1 pv2, z_list_inter nv1 nv2, a1 && a2, b1 && b2, c1, d1', e1)
+      | DPRemove (l1, iv1, pv1, nv1, a1, b1, c1, d1', e1), DPRemove (l2, iv2, pv2, nv2, a2, b2, c2, d2', e2)
+        when BigZ.equal l1 l2 && a1 = a2 && b1 = b2 && e1 = e2 ->
+        DPRemove (l1, z_list_inter iv1 iv2, z_list_inter pv1 pv2, z_list_inter nv1 nv2, a1, b1, c1 && c2, d1' || d2', e1)
+      | _ -> DPNone
+  in
+  Mk_dlist_state (lists, aliases, raws, frees, nodes, adj, idx_vars, num_vars, num_alias, frames, phase)
+
+let ae_is_bot (ae : abs_env) : bool =
+  List.exists (fun (_, v) -> match v with AVBot -> true | _ -> false) ae
+
+(* Unified relational + flow + dlist worklist fixpoint solver *)
+let compute_rel_inv_map (entry_pc : BigZ.t) (init_st : rel_state) (plans : alloc_plan_map)
     (nodes : cfg_node list) (loop_headers : (string, unit) Hashtbl.t)
-    (callees : callee_summary list) (eva_hints : (string, abs_val) Hashtbl.t) : flow_inv_map =
+    (callees : rel_callee_summary list) (eva_hints : (string, abs_val) Hashtbl.t) : rel_inv_map =
   let node_tbl = Hashtbl.create 32 in
   List.iter (fun nd -> Hashtbl.replace node_tbl (BigZ.to_string (cn_pc nd)) nd) nodes;
-  let inv_tbl : (string, BigZ.t * abs_env * flow_slot list) Hashtbl.t = Hashtbl.create 32 in
+  let inv_tbl : (string, BigZ.t * rel_state) Hashtbl.t = Hashtbl.create 32 in
   let visit_cnt : (string, int) Hashtbl.t = Hashtbl.create 32 in
   let th_tbl : (string, BigZ.t list) Hashtbl.t = Hashtbl.create 16 in
   let add_th vid v =
@@ -1071,100 +1128,271 @@ let compute_flow_inv_map (entry_pc : BigZ.t) (entry_env : abs_env) (init_fslots 
       add_th vid l; add_th vid h; add_th vid (BigZ.sub l BigZ.one); add_th vid (BigZ.add h BigZ.one)
     | _ -> ()
   in
-  let q = Queue.create () and in_q = Hashtbl.create 32 in
-  let push_state dst ae fs =
-    let k = BigZ.to_string dst and ae = ae_canonical ae in
-    match Hashtbl.find_opt inv_tbl k with
-    | None ->
-      Hashtbl.replace inv_tbl k (dst, ae, fs);
-      if not (Hashtbl.mem in_q k) then (Hashtbl.replace in_q k (); Queue.add dst q)
-    | Some (_, old_ae, old_fs) ->
-      if not (ae_le ae old_ae && flow_slots_le fs old_fs) then begin
-        let vc = Option.value ~default:0 (Hashtbl.find_opt visit_cnt k) in
-        Hashtbl.replace visit_cnt k (vc + 1);
-        let is_hdr = Hashtbl.mem loop_headers k in
-        let hints = if is_hdr && vc >= 2 then Some (eva_hints, th_tbl) else None in
-        let merged_ae = ae_join_map hints old_ae ae in
-        let merged_ae =
-          if is_hdr && vc >= 16 then
-            List.filter (fun (vk, vv) -> av_le vv (ae_get old_ae vk)) merged_ae
-          else if is_hdr && vc >= 8 then
-            List.map (fun (vk, vv) ->
-              if av_le vv (ae_get old_ae vk) then (vk, vv) else (vk, widen_int_av vv)
-            ) merged_ae
-          else merged_ae
-        in
-        let widen_mode = if is_hdr && vc >= 16 then 2 else if is_hdr && vc >= 8 then 1 else 0 in
-        let merged_fs = flow_slots_join ~widen_mode old_fs fs in
-        if not (ae_le merged_ae old_ae && flow_slots_le merged_fs old_fs) then begin
-          Hashtbl.replace inv_tbl k (dst, merged_ae, merged_fs);
-          if not (Hashtbl.mem in_q k) then (Hashtbl.replace in_q k (); Queue.add dst q)
-        end
-      end
+  let copy_cands =
+    let load_tbl : (string, BigZ.t * BigZ.t * int_repr) Hashtbl.t = Hashtbl.create 8 in
+    List.iter (fun nd ->
+      match cn_instr nd with
+      | CILoad (tmp, KEBinop (BAdd, p_src, idx_e, _), BTint (BI8, _, false), _) ->
+        (match strip_ptr_casts_var p_src, unwrap_int_temp idx_e with
+         | Some sv, Some (iv, iir) -> Hashtbl.replace load_tbl (BigZ.to_string tmp) (sv, iv, iir)
+         | _ -> ())
+      | _ -> ()
+    ) nodes;
+    List.filter_map (fun nd ->
+      match cn_instr nd with
+      | CIStore (KEBinop (BAdd, p_dst, idx_e, _), KETemp (tmp, BTint (BI8, _, false)), BTint (BI8, _, false), _) ->
+        (match Hashtbl.find_opt load_tbl (BigZ.to_string tmp), strip_ptr_casts_var p_dst, unwrap_int_temp idx_e with
+         | Some (sv, iv, iir), Some dv, Some (iv2, iir2) when BigZ.equal iv iv2 && int_repr_eqb iir iir2 ->
+           Some (dv, sv, iv, iir)
+         | _ -> None)
+      | _ -> None
+    ) nodes
   in
-  push_state entry_pc entry_env init_fslots;
+  let inc_cnt_vars =
+    let tbl = Hashtbl.create 8 in
+    List.iter (fun nd ->
+      match cn_instr nd with
+      | CISet (d, KEBinop (BAdd, KETemp (a, BTint (BI32, BSigned, false)), KEConstInt (k, BTint (BI32, BSigned, false)), BTint (BI32, BSigned, false)), _)
+        when BigZ.equal d a && BigZ.equal k BigZ.one ->
+        Hashtbl.replace tbl (BigZ.to_string d) ()
+      | _ -> ()
+    ) nodes;
+    tbl
+  in
+  let ret_lin_vars =
+    let tmp_lin = Hashtbl.create 8 and pos_tbl = Hashtbl.create 8 in
+    List.iter (fun nd ->
+      match cn_instr nd with
+      | CICall (Some d, cid, _, _) ->
+        (match lookup_rel_callee_summary callees cid with
+         | Some cs when rcs_ret_lin cs <> None -> Hashtbl.replace tmp_lin (BigZ.to_string d) ()
+         | _ -> ())
+      | _ -> ()
+    ) nodes;
+    List.iter (fun nd ->
+      match cn_instr nd with
+      | CISet (d, KETemp (s, _), _) when Hashtbl.mem tmp_lin (BigZ.to_string s) ->
+        Hashtbl.replace pos_tbl (BigZ.to_string d) ()
+      | _ -> ()
+    ) nodes;
+    pos_tbl
+  in
+  let seed_loop_rels ae rb =
+    let rb1 =
+      if copy_cands = [] || rb_cbnds rb = [] then rb
+      else
+        let extra =
+          List.filter_map (fun (dv, sv, iv, iir) ->
+            match List.find_opt (fun (p, _) -> BigZ.equal p sv) (rb_cbnds rb), ae_get ae dv with
+            | Some (_, bnd), (AVPtr (_, l, h, len) | AVPtrBound (l, h, len, _))
+              when BigZ.equal l BigZ.zero && BigZ.equal h BigZ.zero && BigZ.leq bnd len ->
+              let cp = Mk_copy_prefix_ext (dv, sv, iv, iir, len, z 0) in
+              if not (List.exists (cpe_eqb cp) (rb_cps rb)) && copy_prefix_entailed ae rb cp then Some cp else None
+            | _ -> None
+          ) copy_cands
+        in
+        if extra = [] then rb
+        else Mk_rel_bundle (rb_rels rb, rb_cstrs rb, rb_cbnds rb, rb_cals rb, extra @ rb_cps rb, rb_bias rb, rb_dbs rb)
+    in
+    (* Seed vacuous PRDiffLe cnt IRI32 pos IRI32 0 for incremented int32 counter vs ret_lin-advanced cursor *)
+    if Hashtbl.length inc_cnt_vars = 0 || Hashtbl.length ret_lin_vars = 0 then rb1
+    else
+      let cnts =
+        List.filter_map (fun (vk, vv) ->
+          match vv with
+          | AVInt (l, h) when BigZ.equal l BigZ.zero && BigZ.equal h BigZ.zero && Hashtbl.mem inc_cnt_vars (BigZ.to_string vk) -> Some vk
+          | _ -> None
+        ) ae
+      and poss =
+        List.filter_map (fun (vk, vv) ->
+          match vv with
+          | AVInt (l, h) when BigZ.equal l BigZ.zero && BigZ.equal h BigZ.zero && Hashtbl.mem ret_lin_vars (BigZ.to_string vk) -> Some vk
+          | _ -> None
+        ) ae
+      in
+      let extra_diffs =
+        List.concat_map (fun a ->
+          List.filter_map (fun b ->
+            if BigZ.equal a b then None
+            else
+              let r = PRDiffLe (a, IRI32, b, IRI32, z 0) in
+              if List.exists (ptr_rel_eqb r) (rb_rels rb1) then None
+              else if ptr_rel_entailed ae (rb_rels rb1) r then Some r else None
+          ) poss
+        ) cnts
+      in
+      if extra_diffs = [] then rb1
+      else Mk_rel_bundle (extra_diffs @ rb_rels rb1, rb_cstrs rb1, rb_cbnds rb1, rb_cals rb1, rb_cps rb1, rb_bias rb1, rb_dbs rb1)
+  in
+  let q = Queue.create () and in_q = Hashtbl.create 32 in
+  let push_state dst st =
+    let ae = ae_canonical (rs_env st) in
+    if ae_is_bot ae then ()
+    else
+      let k = BigZ.to_string dst in
+      let rb0 = rb_dedup (if Hashtbl.mem loop_headers k then seed_loop_rels ae (rs_rel st) else rs_rel st) in
+      let st = Mk_rel_state (ae, rs_slots st, rb0, rs_dl st) in
+      match Hashtbl.find_opt inv_tbl k with
+      | None ->
+        Hashtbl.replace inv_tbl k (dst, st);
+        if not (Hashtbl.mem in_q k) then (Hashtbl.replace in_q k (); Queue.add dst q)
+      | Some (_, old_st) ->
+        if not (rel_state_le st old_st) then begin
+          let vc = Option.value ~default:0 (Hashtbl.find_opt visit_cnt k) in
+          Hashtbl.replace visit_cnt k (vc + 1);
+          let is_hdr = Hashtbl.mem loop_headers k in
+          let hints = if is_hdr && vc >= 2 then Some (eva_hints, th_tbl) else None in
+          let old_ae = rs_env old_st in
+          let merged_ae = ae_join_map hints old_ae ae in
+          let widen_var_with_th vk vv =
+            let k_s = BigZ.to_string vk in
+            let th_try =
+              match vv, Hashtbl.find_opt th_tbl k_s with
+              | AVInt (l, h), Some ths ->
+                let up = List.fold_left (fun acc t -> if BigZ.geq t h && (match acc with None -> true | Some a -> BigZ.lt t a) then Some t else acc) None ths in
+                (match up with Some u -> Some (AVInt (l, u)) | None -> None)
+              | AVUInt (l, h), Some ths ->
+                let up = List.fold_left (fun acc t -> if BigZ.geq t h && (match acc with None -> true | Some a -> BigZ.lt t a) then Some t else acc) None ths in
+                (match up with Some u -> Some (AVUInt (l, u)) | None -> None)
+              | _ -> None
+            in
+            match th_try with
+            | Some tv -> tv
+            | None ->
+              match Hashtbl.find_opt eva_hints k_s with
+              | Some hv when av_le vv hv -> hv
+              | _ -> widen_int_av vv
+          in
+          let merged_ae =
+            if is_hdr && vc >= 24 then
+              List.map (fun (vk, vv) ->
+                if av_le vv (ae_get old_ae vk) then (vk, vv)
+                else
+                  match vv with
+                  | AVPtr _ | AVPtrBound _ | AVPtrOpt _ -> (vk, widen_int_av vv)
+                  | _ -> (vk, widen_var_with_th vk vv)
+              ) merged_ae
+            else if is_hdr && vc >= 8 then
+              List.map (fun (vk, vv) ->
+                if av_le vv (ae_get old_ae vk) then (vk, vv)
+                else (vk, widen_var_with_th vk vv)
+              ) merged_ae
+            else merged_ae
+          in
+          let widen_mode = if is_hdr && vc >= 24 then 2 else if is_hdr && vc >= 8 then 1 else 0 in
+          let merged_fs = flow_slots_join ~widen_mode (rs_slots old_st) (rs_slots st) in
+          let merged_rb = rb_join ~widen:(is_hdr && vc >= 4) old_ae (rs_rel old_st) ae (rs_rel st) in
+          let merged_dl = dlist_join ~widen:(is_hdr && vc >= 4) (rs_dl old_st) (rs_dl st) in
+          let merged_st = Mk_rel_state (merged_ae, merged_fs, merged_rb, merged_dl) in
+          if not (rel_state_le merged_st old_st) then begin
+            Hashtbl.replace inv_tbl k (dst, merged_st);
+            if not (Hashtbl.mem in_q k) then (Hashtbl.replace in_q k (); Queue.add dst q)
+          end
+        end
+  in
+  push_state entry_pc init_st;
   let steps = ref 0 in
-  while not (Queue.is_empty q) && !steps < 5000 do
+  while not (Queue.is_empty q) && !steps < 8000 do
     incr steps;
     let pc = Queue.take q in
     let k = BigZ.to_string pc in
     Hashtbl.remove in_q k;
     match Hashtbl.find_opt inv_tbl k, Hashtbl.find_opt node_tbl k with
-    | Some (_, ae, fs), Some nd ->
+    | Some (_, st), Some nd ->
+      let ae = rs_env st and fs = rs_slots st and rb = rs_rel st and dls = rs_dl st in
       (match cn_instr nd with
-       | CISkip next | CIBoundsCheck (_, _, next) | CIExternPure (_, next) -> push_state next ae fs
+       | CISkip next | CIBoundsCheck (_, _, next) | CIExternPure (_, next) -> push_state next st
        | CISet (dst, rhs, next) ->
-         push_state next (ae_set ae dst (api_abs_eval_expr ae rhs)) (clear_flow_alias dst fs)
+         let v = rel_expr_eval_av ae rb rhs in
+         let ae' = ae_set ae dst v in
+         let fs' = clear_flow_alias dst fs in
+         let rb' = rel_transfer_set ae rb dst rhs in
+         let dls' = dlist_transfer_set dls dst rhs in
+         push_state next (Mk_rel_state (ae', fs', rb', dls'))
        | CIBranchLt (vid, bound, t_next, f_next) ->
          let v = ae_get ae vid in
          let ae_t = ae_set ae vid (refine_lt_true v bound) and ae_f = ae_set ae vid (refine_lt_false v bound) in
-         push_state t_next ae_t (refine_flow_slots_from_env ae_t fs);
-         push_state f_next ae_f (refine_flow_slots_from_env ae_f fs)
+         push_state t_next (Mk_rel_state (ae_t, refine_flow_slots_from_env ae_t fs, rb, dls));
+         push_state f_next (Mk_rel_state (ae_f, refine_flow_slots_from_env ae_f fs, rb, dls))
        | CIBranchCmp (op, lhs, rhs, t_next, f_next) ->
          (match lhs with KETemp (vid, _) -> add_th_from_av vid (api_abs_eval_expr ae rhs) | _ -> ());
          (match rhs with KETemp (vid, _) -> add_th_from_av vid (api_abs_eval_expr ae lhs) | _ -> ());
-         let cr = can_refine_branch_cmp ae lhs rhs in
+         let cr = rel_branch_cmp_can_refine ae lhs rhs in
          let ae_t = if cr then refine_env_cmp ae op lhs rhs else ae in
          let ae_f = if cr then refine_env_cmp ae (negate_cmp_op op) lhs rhs else ae in
-         push_state t_next ae_t (refine_flow_slots_from_env ae_t fs);
-         push_state f_next ae_f (refine_flow_slots_from_env ae_f fs)
+         let fs_t = refine_flow_slots_from_env ae_t fs and fs_f = refine_flow_slots_from_env ae_f fs in
+         let rb_t = rel_transfer_branch_cmp ae_t rb op lhs rhs in
+         let rb_f = rel_transfer_branch_cmp ae_f rb (negate_cmp_op op) lhs rhs in
+         let dls_t = dlist_transfer_branch_cmp dls op lhs rhs true in
+         let dls_f = dlist_transfer_branch_cmp dls op lhs rhs false in
+         push_state t_next (Mk_rel_state (ae_t, fs_t, rb_t, dls_t));
+         push_state f_next (Mk_rel_state (ae_f, fs_f, rb_f, dls_f))
        | CIBranchBool (cond, t_next, f_next) ->
-         let ae_t = refine_bool_env ae cond BNe and ae_f = refine_bool_env ae cond BEq in
-         push_state t_next ae_t (refine_flow_slots_from_env ae_t fs);
-         push_state f_next ae_f (refine_flow_slots_from_env ae_f fs)
+         let ae_t = rel_branch_bool_env ae cond true and ae_f = rel_branch_bool_env ae cond false in
+         let fs_t = refine_flow_slots_from_env ae_t fs and fs_f = refine_flow_slots_from_env ae_f fs in
+         let rb_t = rel_transfer_branch_bool_cond ae_t rb cond true and rb_f = rel_transfer_branch_bool_cond ae_f rb cond false in
+         push_state t_next (Mk_rel_state (ae_t, fs_t, rb_t, dls));
+         push_state f_next (Mk_rel_state (ae_f, fs_f, rb_f, dls))
        | CISwitch (scrut, cases, def_pc) ->
          List.iter (fun (ck, t_pc) ->
            let ae_k = refine_switch_case ae scrut ck in
-           push_state t_pc ae_k (refine_flow_slots_from_env ae_k fs)
+           push_state t_pc (Mk_rel_state (ae_k, refine_flow_slots_from_env ae_k fs, rb, dls))
          ) cases;
          let ae_d = refine_switch_default ae scrut cases in
-         push_state def_pc ae_d (refine_flow_slots_from_env ae_d fs)
+         push_state def_pc (Mk_rel_state (ae_d, refine_flow_slots_from_env ae_d fs, rb, dls))
        | CILoad (dst, ptr, elem_ty, next) ->
-         let pav = api_abs_eval_expr ae ptr in
-         push_state next (ae_set ae dst (flow_load_result_av fs pav elem_ty)) (record_flow_load_alias dst pav elem_ty fs)
+         let ptr_av = rel_expr_eval_av ae rb ptr in
+         let dls' = dlist_transfer_load dls dst ptr elem_ty in
+         let res_av = rel_load_result_av fs dls dls' dst ptr_av ptr elem_ty in
+         let fs' = record_flow_load_alias dst ptr_av elem_ty fs in
+         let rb' = rel_transfer_load ae rb dst ptr elem_ty in
+         push_state next (Mk_rel_state (ae_set ae dst res_av, fs', rb', dls'))
        | CIStore (ptr, rhs, elem_ty, next) ->
-         push_state next ae (update_flow_slots_by_store fs (api_abs_eval_expr ae ptr) (api_abs_eval_expr ae rhs) elem_ty)
+         let ptr_av = rel_expr_eval_av ae rb ptr and rhs_av = rel_expr_eval_av ae rb rhs in
+         let rb' = rel_transfer_store ae rb ptr rhs elem_ty in
+         (match dlist_transfer_store dls ptr rhs elem_ty with
+          | Some dls' ->
+            let fs' = if store_in_frame dls ptr elem_ty || dlist_is_raw_only dls then update_flow_slots_by_store fs ptr_av rhs_av elem_ty
+                      else preserve_frame_slots ae (dl_frames dls) fs in
+            push_state next (Mk_rel_state (ae, fs', rb', dls'))
+          | None ->
+            let fs' = update_flow_slots_by_store fs ptr_av rhs_av elem_ty in
+            push_state next (Mk_rel_state (ae, fs', rb', empty_dlist_state)))
        | CIAlloc (vid, bid, bsz, al, next) ->
          let av = if BigZ.gt bid BigZ.zero then AVPtr (bid, z 0, z 0, bsz) else AVPtrBound (z 0, z 0, bsz, al) in
-         push_state next (ae_set ae vid av) (clear_flow_alias vid fs)
-       | CICall (ret_opt, cid, _, next) ->
-         (match lookup_callee_summary callees cid with
+         let ae' = ae_set ae vid av in
+         let fs' = clear_flow_alias vid fs in
+         let rb' = rel_transfer_alloc ae rb vid in
+         let dls' = dlist_transfer_alloc dls vid bsz (alloc_plan_lookup plans (cn_pc nd)) in
+         push_state next (Mk_rel_state (ae', fs', rb', dls'))
+       | CICall (ret_opt, cid, args, next) ->
+         (match lookup_rel_callee_summary callees cid with
           | Some cs ->
-            let fs_base = if cs_preserves_slots cs then fs else [] in
-            (match ret_opt, cs_ret_av cs with
-             | Some d, Some rav -> push_state next (ae_set ae d rav) (clear_flow_alias d fs_base)
-             | _ -> push_state next ae fs_base)
-          | None -> push_state next ae [])
+            let dls_call = Option.value ~default:empty_dlist_state (check_and_apply_call_dlist dls args cs) in
+            let fs_call = call_post_slots ae rb fs dls args cs in
+            let rb_call = call_post_rel rb args cs in
+            (match ret_opt, rcs_ret_av cs with
+             | Some d, Some rav ->
+               let ae' = ae_set ae d rav in
+               let fs' = clear_flow_alias d fs_call in
+               let rb_k = kill_rel_bundle d rb_call in
+               let lin_rels = apply_ret_lin ae rb d args (rcs_ret_lin cs) in
+               let rb' = Mk_rel_bundle (lin_rels @ rb_rels rb_k, rb_cstrs rb_k, rb_cbnds rb_k, rb_cals rb_k, rb_cps rb_k, rb_bias rb_k, rb_dbs rb_k) in
+               let dls' = kill_dlist_var d dls_call in
+               push_state next (Mk_rel_state (ae', fs', rb', dls'))
+             | _ -> push_state next (Mk_rel_state (ae, fs_call, rb_call, dls_call)))
+          | None -> push_state next (Mk_rel_state (ae, [], empty_rb, empty_dlist_state)))
        | CIReturn _ | CIReturnVoid -> ())
     | _ -> ()
   done;
-  let bot_env = List.map (fun k -> (k, AVBot)) (ae_keys entry_env) in
+  let bot_env = (z 1, AVBot) :: List.map (fun k -> (k, AVBot)) (ae_keys (rs_env init_st)) in
+  let bot_st = Mk_rel_state (bot_env, [], empty_rb, empty_dlist_state) in
   List.iter (fun nd ->
     let pc = cn_pc nd in
     let k = BigZ.to_string pc in
-    if not (Hashtbl.mem inv_tbl k) then Hashtbl.replace inv_tbl k (pc, bot_env, [])
+    if not (Hashtbl.mem inv_tbl k) then Hashtbl.replace inv_tbl k (pc, bot_st)
   ) nodes;
-  Hashtbl.fold (fun _ (pc, ae, fs) acc -> (pc, (ae, fs)) :: acc) inv_tbl []
+  Hashtbl.fold (fun _ (pc, st) acc -> (pc, st) :: acc) inv_tbl []
 
 let rec collect_addr_taken_expr acc = function
   | KEAddrof (KEVar (vid, _), _) -> Hashtbl.replace acc (BigZ.to_string vid) ()
@@ -1199,73 +1427,127 @@ let param_widening_candidates (slots_empty : bool) (pty : btype) (cur_av : abs_v
     | BTint (BI16, BSigned, false), _ -> [ AVInt (i16_min, i16_max) ]
     | BTint (BI16, BUnsigned, false), _ -> [ AVUInt (z 0, u16_max) ]
     | BTint (BI32, BSigned, false), _ ->
-      [ AVInt (i32_min, i32_max); AVInt (z 0, i32_max); AVInt (z 1, z 31); AVInt (z 0, z 31) ]
+      [ AVInt (i32_min, i32_max); AVInt (z 0, i32_max); AVInt (z 0, z 65536); AVInt (z 1, z 31); AVInt (z 0, z 31); AVInt (z (-1000000), z 1000000); AVInt (z (-500), z 500) ]
     | BTint (BI32, BUnsigned, false), _ ->
       [ AVUInt (z 0, u32_max); AVUInt (z 1, z 31); AVUInt (z 0, z 31) ]
     | BTlong (BSigned, false), _ ->
       [ AVI64 (i64_min, i64_max); AVI64 (z 0, i64_max); AVI64 (z 1, z 63); AVI64 (z 0, z 63) ]
     | BTlong (BUnsigned, false), _ ->
       [ AVU64 (z 0, u64_max); AVU64 (z 1, z 63); AVU64 (z 0, z 63) ]
+    | BTfloat (BF64, false), AVFloat64Fin _ ->
+      [ AVFloat64Fin (BigZ.of_string "-512000", BigZ.of_string "512000");
+        AVFloat64Fin (BigZ.of_string "-1024000000", BigZ.of_string "1024000000");
+        AVFloat64Fin (BigZ.of_string "-1024000000000000000", BigZ.of_string "1024000000000000000");
+        AVFloat64Fin (BigZ.of_string "-1024000000000000000000000", BigZ.of_string "1024000000000000000000000") ]
+    | BTfloat (BF32, false), AVFloat32Fin _ ->
+      [ AVFloat32Fin (BigZ.of_string "-512000", BigZ.of_string "512000");
+        AVFloat32Fin (BigZ.of_string "-1024000000", BigZ.of_string "1024000000") ]
     | BTpointer (et, false), AVPtrBound (_, _, rem, al) when slots_empty ->
       let eal = btype_elem_align et in
-      let als =
-        List.filter (fun a -> BigZ.gt a BigZ.zero && BigZ.equal (BigZ.erem al a) BigZ.zero) [ z 1; z 2; eal; z 4; al ]
-      in
-      let rems = List.filter (fun r -> BigZ.leq r rem) [ z 1; z 4; z 8; z 16; z 32; z 40; z 48; z 64; rem ] in
-      List.concat_map (fun a -> List.map (fun r -> AVPtrBound (z 0, i32_max, r, a)) rems) als
+      let als = List.filter (fun a -> BigZ.gt a BigZ.zero && BigZ.equal (BigZ.erem al a) BigZ.zero) [ z 1; z 2; eal; z 4; al ] in
+      let rems = List.filter (fun r -> BigZ.leq r rem) [ z 0; z 1; z 2; z 4; z 8; z 16; z 32; z 40; z 48; z 64; rem ] in
+      List.concat_map (fun a -> List.concat_map (fun r ->
+        [ AVPtrBound (z 0, u64_max, r, a); AVPtrBound (z 0, BigZ.sub u64_max r, r, a) ]) rems) als
     | BTpointer (et, false), AVPtr (_, l, h, sz) when slots_empty && BigZ.equal l h ->
       let rem = BigZ.sub sz h in
       let eal = btype_elem_align et in
-      let als =
-        List.filter (fun a -> BigZ.gt a BigZ.zero && BigZ.equal (BigZ.erem l a) BigZ.zero) [ z 1; z 2; eal; z 4; z 8 ]
-      in
-      let rems = List.filter (fun r -> BigZ.leq r rem) [ z 1; z 4; z 8; z 16; z 32; z 40; z 48; z 64; rem ] in
-      List.concat_map (fun a -> List.map (fun r -> AVPtrBound (z 0, i32_max, r, a)) rems) als
+      let als = List.filter (fun a -> BigZ.gt a BigZ.zero && BigZ.equal (BigZ.erem l a) BigZ.zero) [ z 1; z 2; eal; z 4; z 8 ] in
+      let rems = List.filter (fun r -> BigZ.leq r rem) [ z 0; z 1; z 2; z 4; z 8; z 16; z 32; z 40; z 48; z 64; rem ] in
+      List.concat_map (fun a -> List.concat_map (fun r ->
+        [ AVPtrBound (z 0, u64_max, r, a); AVPtrBound (z 0, BigZ.sub u64_max r, r, a) ]) rems) als
+    | BTpointer (et, false), AVPtrOpt (_, _, rem, al) when slots_empty ->
+      let eal = btype_elem_align et in
+      let als = List.filter (fun a -> BigZ.gt a BigZ.zero && BigZ.equal (BigZ.erem al a) BigZ.zero) [ z 1; eal; al ] in
+      let rems = List.filter (fun r -> BigZ.leq r rem) [ z 0; z 1; rem ] in
+      List.concat_map (fun a -> List.map (fun r -> AVPtrOpt (z 0, u64_max, r, a)) rems) als
     | _ -> []
   in
   List.filter (fun c -> av_le cur_av c && not (av_le c cur_av)) cands
 
 let widen_entry_params (kfn : clight_function) (slots_empty : bool)
     (try_check : abs_env -> 'inv option) (entry_env0 : abs_env) (inv0 : 'inv) : abs_env * 'inv =
+  let is_ptr_ty = function BTpointer _ -> true | _ -> false in
+  let ordered_params =
+    List.filter (fun (_, pty) -> not (is_ptr_ty pty)) (kf_params kfn) @
+    List.filter (fun (_, pty) -> is_ptr_ty pty) (kf_params kfn)
+  in
   List.fold_left (fun (cur_env, cur_inv) (pid, pty) ->
     let pcid = var_cfg_id pid in
     let cands = param_widening_candidates slots_empty pty (ae_get cur_env pcid) in
     let rec try_cands = function
       | [] -> (cur_env, cur_inv)
       | cand :: rest ->
-        let env' = ae_set cur_env pcid cand in
+        let env' = ae_canonical (ae_set cur_env pcid cand) in
         (match try_check env' with Some inv' -> (env', inv') | None -> try_cands rest)
     in
     try_cands cands
-  ) (entry_env0, inv0) (kf_params kfn)
+  ) (entry_env0, inv0) ordered_params
 
-let refine_or_prune_slots (widen_full : bool) (nodes : cfg_node list) (inv : inv_map) (slots : mem_slot_inv list) : mem_slot_inv list =
-  let widen_slot_av = function
-    | AVInt (l, _) when BigZ.geq l BigZ.zero -> AVInt (z 0, i32_max)
-    | AVUInt _ -> AVUInt (z 0, u32_max)
-    | AVI64 (l, _) when BigZ.geq l BigZ.zero -> AVI64 (z 0, i64_max)
-    | AVU64 _ -> AVU64 (z 0, u64_max)
-    | v -> v
-  in
-  let adjust_slot s =
-    List.fold_left (fun cur_opt nd ->
-      match cur_opt, cn_instr nd, inv_lookup inv (cn_pc nd) with
-      | Some (Mk_mem_slot (sb, soff, sty, sav) as cur), CIStore (ptr, rhs, et, _), Some ae ->
-        let pav = api_abs_eval_expr ae ptr and rav = api_abs_eval_expr ae rhs in
-        if slot_preserved_by_store pav rav et cur then Some cur
-        else
-          (match pav with
-           | AVPtr (pb, pl, ph, _) when BigZ.equal pb sb && BigZ.equal pl soff && BigZ.equal ph soff && btype_eqb et sty ->
-             let joined = av_join sav rav in
-             let target = if widen_full then widen_slot_av joined else joined in
-             if av_le target (av_of_loaded_btype sty) && not (av_le target sav) then
-               Some (Mk_mem_slot (sb, soff, sty, target))
-             else None
-           | _ -> None)
-      | _ -> cur_opt
-    ) (Some s) nodes
-  in
-  List.filter_map adjust_slot slots
+(* Structural classifiers for dlist structs (checked fail-closed by Rocq) *)
+let is_list_item_comp (comps : comp_desc list) (cid : BigZ.t) : bool =
+  match List.find_opt (fun c -> BigZ.equal (cd_id c) cid) comps with
+  | Some c when cd_is_struct c && BigZ.equal (cd_sizeof c) list_item_size ->
+    (match cd_fields c with
+     | [ f0; f1; f2; f3 ] ->
+       BigZ.equal (fd_offset f0) (z 0) && btype_eqb (fd_type f0) (BTint (BI32, BUnsigned, false)) &&
+       BigZ.equal (fd_offset f1) (z 8) && (match fd_type f1 with BTpointer (BTstruct (c1, false), false) -> BigZ.equal c1 cid | _ -> false) &&
+       BigZ.equal (fd_offset f2) (z 16) && (match fd_type f2 with BTpointer (BTstruct (c2, false), false) -> BigZ.equal c2 cid | _ -> false) &&
+       BigZ.equal (fd_offset f3) (z 24) && btype_eqb (fd_type f3) (BTint (BI32, BUnsigned, false))
+     | _ -> false)
+  | _ -> false
+
+let is_list_comp (comps : comp_desc list) (cid : BigZ.t) : bool =
+  match List.find_opt (fun c -> BigZ.equal (cd_id c) cid) comps with
+  | Some c when cd_is_struct c && BigZ.equal (cd_sizeof c) list_hdr_size ->
+    (match cd_fields c with
+     | [ f0; f1; f2 ] ->
+       BigZ.equal (fd_offset f0) (z 0) && btype_eqb (fd_type f0) (BTint (BI32, BUnsigned, false)) &&
+       BigZ.equal (fd_offset f1) (z 8) && (match fd_type f1 with BTpointer (BTstruct (ic, false), false) -> is_list_item_comp comps ic | _ -> false) &&
+       BigZ.equal (fd_offset f2) (z 16) && (match fd_type f2 with BTstruct (ic, false) -> is_list_item_comp comps ic | _ -> false)
+     | _ -> false)
+  | _ -> false
+
+let embedded_list_offsets (comps : comp_desc list) (cid : BigZ.t) : BigZ.t list =
+  if is_list_comp comps cid then [ z 0 ]
+  else
+    match List.find_opt (fun c -> BigZ.equal (cd_id c) cid) comps with
+    | Some c when cd_is_struct c ->
+      List.filter_map (fun f ->
+        match fd_type f with
+        | BTstruct (fc, false) when is_list_comp comps fc -> Some (fd_offset f)
+        | _ -> None
+      ) (cd_fields c)
+    | _ -> []
+
+let const_byte_array_nul_pos (g : global_var_desc) : BigZ.t option =
+  if not (gv_readonly g) then None
+  else
+    match gv_type g with
+    | BTarray (BTint (BI8, _, false), len, false) when BigZ.gt len BigZ.zero ->
+      let rec scan off = function
+        | [] -> None
+        | IDInt8 v :: tl ->
+          if BigZ.equal v BigZ.zero && BigZ.lt off len then Some (BigZ.add off BigZ.one)
+          else scan (BigZ.add off BigZ.one) tl
+        | IDSpace n :: _ ->
+          if BigZ.gt n BigZ.zero && BigZ.lt off len then Some (BigZ.add off BigZ.one) else None
+        | _ -> None
+      in
+      scan BigZ.zero (gv_init g)
+    | _ -> None
+
+let node_referenced_pcs (nodes : cfg_node list) : (string, unit) Hashtbl.t =
+  let refs = Hashtbl.create 32 in
+  let add p = Hashtbl.replace refs (BigZ.to_string p) () in
+  List.iter (fun nd ->
+    match cn_instr nd with
+    | CISkip n | CISet (_, _, n) | CIBoundsCheck (_, _, n) | CILoad (_, _, _, n)
+    | CIStore (_, _, _, n) | CIAlloc (_, _, _, _, n) | CIExternPure (_, n) | CICall (_, _, _, n) -> add n
+    | CIBranchLt (_, _, t, f) | CIBranchCmp (_, _, _, t, f) | CIBranchBool (_, t, f) -> add t; add f
+    | CISwitch (_, cs, d) -> List.iter (fun (_, p) -> add p) cs; add d
+    | CIReturn _ | CIReturnVoid -> ()
+  ) nodes;
+  refs
 
 let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc list)
     (cil_globals : global_var_desc list) (eva_invs : J.t list)
@@ -1275,6 +1557,7 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
   let id_to_name = Hashtbl.create 64 in
   Hashtbl.iter (fun nm id -> Hashtbl.replace id_to_name (BigZ.to_string id) nm) tbl.syms;
   let global_mem = Hashtbl.create 16 in
+  let global_cbnds = ref [] and global_cstrs = ref [] and global_var_ids = ref [] in
   List.iter (fun g ->
     let ty = gv_type g in
     let track =
@@ -1284,10 +1567,24 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
     in
     if track then begin
       let bsz = api_cil_sizeof cil_md cil_comps ty and al = api_cil_alignof cil_md cil_comps ty in
-      if BigZ.gt bsz BigZ.zero && BigZ.gt al BigZ.zero then
-        Hashtbl.replace global_mem (BigZ.to_string (gv_id g)) (bsz, al)
+      if BigZ.gt bsz BigZ.zero && BigZ.gt al BigZ.zero then begin
+        let gcid = var_cfg_id (gv_id g) in
+        Hashtbl.replace global_mem (BigZ.to_string (gv_id g)) (bsz, al);
+        global_var_ids := gcid :: !global_var_ids;
+        Option.iter (fun k ->
+          global_cbnds := (gcid, k) :: !global_cbnds;
+          global_cstrs := gcid :: !global_cstrs
+        ) (const_byte_array_nul_pos g)
+      end
     end
   ) cil_globals;
+  let global_dbs =
+    let rec pairs = function
+      | [] -> []
+      | x :: tl -> List.map (fun y -> (x, y)) tl @ pairs tl
+    in
+    pairs !global_var_ids
+  in
   let fn_pairs =
     List.filter_map (fun inv_j ->
       let fn_name = JU.(inv_j |> member "function" |> to_string) in
@@ -1295,29 +1592,40 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
     ) eva_invs
   in
   let sorted_fns = topo_sort_fns id_to_name fn_pairs in
-  let verified_callees : (string, callee_summary) Hashtbl.t = Hashtbl.create 16 in
-  let verified_summaries_rev : callee_summary list ref = ref [] in
-  let verified_flow_entries_rev : cfg_flow_module_entry list ref = ref [] in
+  let verified_callees : (string, rel_callee_summary) Hashtbl.t = Hashtbl.create 16 in
+  let verified_summaries_rev : rel_callee_summary list ref = ref [] in
+  let verified_rel_entries_rev : cfg_rel_module_entry list ref = ref [] in
   let results_by_fn : (string, J.t) Hashtbl.t = Hashtbl.create 16 in
+  let base_ids : (string, BigZ.t) Hashtbl.t = Hashtbl.create 32 and next_base = ref 1 in
+  let get_base_id bn =
+    match Hashtbl.find_opt base_ids bn with
+    | Some id -> id
+    | None -> let id = z !next_base in incr next_base; Hashtbl.replace base_ids bn id; id
+  in
   List.iter (fun (fn_name, kfn) ->
     let inv_j = Hashtbl.find inv_by_fn fn_name in
-    let base_ids = Hashtbl.create 16 and next_base = ref 1 and slot_bases = Hashtbl.create 8 in
+    let slot_bases = Hashtbl.create 8 in
     let raw_slots = try JU.(inv_j |> member "entry_slots" |> to_list) with _ -> [] in
     List.iter (fun sj -> Hashtbl.replace slot_bases JU.(sj |> member "base" |> to_string) ()) raw_slots;
-    let get_base_id bn =
-      match Hashtbl.find_opt base_ids bn with
-      | Some id -> id
-      | None -> let id = z !next_base in incr next_base; Hashtbl.replace base_ids bn id; id
-    in
-    let slots : mem_slot_inv list =
+    let init_fslots0 : flow_slot list =
       List.filter_map (fun sj ->
         let ty = btype_of_json tbl JU.(sj |> member "type") in
-        let sg = JU.(sj |> member "signed" |> to_bool) and bits = JU.(sj |> member "bits" |> to_int) in
-        let mn = zs JU.(sj |> member "min" |> to_string) and mx = zs JU.(sj |> member "max" |> to_string) in
-        let av = if bits = 64 then (if sg then AVI64 (mn, mx) else AVU64 (mn, mx)) else (if sg then AVInt (mn, mx) else AVUInt (mn, mx)) in
-        if is_supported_mem_btype ty then
-          Some (Mk_mem_slot (get_base_id JU.(sj |> member "base" |> to_string), z JU.(sj |> member "offset" |> to_int), ty, av))
-        else None
+        let kind = try JU.(sj |> member "kind" |> to_string) with _ -> "int" in
+        let av_opt =
+          match kind with
+          | "float" ->
+            let mn = zs JU.(sj |> member "min_scaled" |> to_string) and mx = zs JU.(sj |> member "max_scaled" |> to_string) in
+            let bits = try JU.(sj |> member "bits" |> to_int) with _ -> 64 in
+            Some (if bits = 32 then AVFloat32Fin (mn, mx) else AVFloat64Fin (mn, mx))
+          | _ ->
+            let sg = JU.(sj |> member "signed" |> to_bool) and bits = JU.(sj |> member "bits" |> to_int) in
+            let mn = zs JU.(sj |> member "min" |> to_string) and mx = zs JU.(sj |> member "max" |> to_string) in
+            Some (if bits = 64 then (if sg then AVI64 (mn, mx) else AVU64 (mn, mx)) else (if sg then AVInt (mn, mx) else AVUInt (mn, mx)))
+        in
+        match av_opt with
+        | Some av when is_supported_mem_btype ty ->
+          Some (Mk_flow_slot (get_base_id JU.(sj |> member "base" |> to_string), z JU.(sj |> member "offset" |> to_int), ty, av, None))
+        | _ -> None
       ) raw_slots
     in
     let entry_bounds_raw =
@@ -1340,9 +1648,16 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
     let eva_vars_exported = Hashtbl.length eva_hints in
     let param_tys = Hashtbl.create 8 in
     List.iter (fun (pid, pty) -> Hashtbl.replace param_tys (BigZ.to_string pid) pty) (kf_params kfn);
-    let float64_param_env : abs_env =
+    let fallback_float_env (eb : (string * abs_val) list) : abs_env =
+      let present = Hashtbl.create 8 in
+      List.iter (fun (vn, _) -> Hashtbl.replace present vn ()) eb;
       List.filter_map (fun (pid, pty) ->
-        match pty with BTfloat (BF64, false) -> Some (var_cfg_id pid, AVFloat64) | _ -> None
+        let vn = Option.value ~default:"" (Hashtbl.find_opt id_to_name (BigZ.to_string pid)) in
+        if Hashtbl.mem present vn then None
+        else match pty with
+          | BTfloat (BF64, false) -> Some (var_cfg_id pid, AVFloat64)
+          | BTfloat (BF32, false) -> Some (var_cfg_id pid, AVFloat32)
+          | _ -> None
       ) (kf_params kfn)
     in
     let map_entry_bounds e_raw : abs_env =
@@ -1353,6 +1668,9 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
           | AVPtrBound (mn, mx, rem, al), Some (BTpointer (et, false)) ->
             let eal = api_cil_alignof cil_md cil_comps et in
             AVPtrBound (mn, mx, rem, if BigZ.gt eal BigZ.zero then z_gcd al eal else al)
+          | AVPtrOpt (mn, mx, rem, al), Some (BTpointer (et, false)) ->
+            let eal = api_cil_alignof cil_md cil_comps et in
+            AVPtrOpt (mn, mx, rem, if BigZ.gt eal BigZ.zero then z_gcd al eal else al)
           | _ -> av
         in
         (var_cfg_id pid, av')
@@ -1361,7 +1679,7 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
     let entry_env_globals : abs_env =
       Hashtbl.fold (fun ks (bsz, al) acc -> (var_cfg_id (zs ks), AVPtrBound (z 0, z 0, bsz, al)) :: acc) global_mem []
     in
-    let entry_env = map_entry_bounds entry_bounds_raw @ float64_param_env @ entry_env_globals in
+    let entry_env0 = map_entry_bounds entry_bounds_raw @ fallback_float_env entry_bounds_raw @ entry_env_globals in
     let taken_set = Hashtbl.create 16 and addr_taken_vars = Hashtbl.create 16 and alloc_vars = ref [] in
     collect_addr_taken_stmt taken_set (kf_body kfn);
     List.iter (fun (vid, ty) ->
@@ -1374,12 +1692,56 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
       next_pc = 0; next_fresh_tmp = 1000000; nodes = []; loop_headers = Hashtbl.create 16; unsupported = None;
     } in
     let entry_pc = alloc_pc ctx in
+    let alloc_plans_rev : (BigZ.t * ((BigZ.t * BigZ.t) * dlist_alloc_part) list) list ref = ref [] in
+    let next_dl_id = ref 10 in
+    let fresh_dl_id () = let d = z !next_dl_id in incr next_dl_id; d in
+    let has_dlist_alloc =
+      List.exists (fun (_, ty) ->
+        match ty with
+        | BTstruct (cid, false) ->
+          is_list_item_comp cil_comps cid || is_list_comp cil_comps cid || embedded_list_offsets cil_comps cid <> []
+        | _ -> false
+      ) !alloc_vars
+    in
     let body_start_pc =
       List.fold_left (fun cur_pc (vid, ty) ->
         let bsz = api_cil_sizeof cil_md cil_comps ty and al = api_cil_alignof cil_md cil_comps ty in
         if BigZ.gt bsz BigZ.zero && BigZ.gt al BigZ.zero then begin
           let nxt = alloc_pc ctx in
-          let bid = match ty with BTstruct _ | BTunion _ -> let b = z !next_base in incr next_base; b | _ -> z 0 in
+          let bid =
+            let vname = Option.value ~default:"" (Hashtbl.find_opt id_to_name (BigZ.to_string vid)) in
+            match ty with
+            | BTstruct _ | BTunion _ ->
+              if vname <> "" then get_base_id vname else (let b = z !next_base in incr next_base; b)
+            | _ ->
+              if vname <> "" && Hashtbl.mem base_ids vname then get_base_id vname else z 0
+          in
+          let planned =
+            match ty with
+            | BTstruct (cid, false) ->
+              if is_list_item_comp cil_comps cid then
+                (alloc_plans_rev := (cur_pc, [ ((z 0, list_item_size), DAPFreeItem (fresh_dl_id ())) ]) :: !alloc_plans_rev; true)
+              else if is_list_comp cil_comps cid then
+                (alloc_plans_rev := (cur_pc, [ ((z 0, list_hdr_size), DAPRawList (fresh_dl_id ())) ]) :: !alloc_plans_rev; true)
+              else begin
+                let loffs = embedded_list_offsets cil_comps cid in
+                if loffs <> [] then begin
+                  let sorted_offs = List.sort BigZ.compare loffs in
+                  let rec build_parts cur = function
+                    | [] -> if BigZ.lt cur bsz then [ ((cur, bsz), DAPFrame) ] else []
+                    | off :: rest ->
+                      let pre = if BigZ.lt cur off then [ ((cur, off), DAPFrame) ] else [] in
+                      let end_off = BigZ.add off list_hdr_size in
+                      pre @ (((off, end_off), DAPRawList (fresh_dl_id ())) :: build_parts end_off rest)
+                  in
+                  alloc_plans_rev := (cur_pc, build_parts (z 0) sorted_offs) :: !alloc_plans_rev;
+                  true
+                end else false
+              end
+            | _ -> false
+          in
+          if (not planned) && has_dlist_alloc then
+            alloc_plans_rev := (cur_pc, [ ((z 0, bsz), DAPFrame) ]) :: !alloc_plans_rev;
           emit_node ctx cur_pc (CIAlloc (var_cfg_id vid, bid, bsz, al, nxt));
           nxt
         end else (fail_cfg ctx "zero-size stack local"; cur_pc)
@@ -1387,8 +1749,11 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
     in
     let exit_pc = alloc_pc ctx in
     lower_stmt ctx body_start_pc exit_pc None None (api_norm_clight_body (kf_body kfn));
-    emit_node ctx exit_pc CIReturnVoid;
+    let ref_pcs = node_referenced_pcs ctx.nodes in
+    if Hashtbl.mem ref_pcs (BigZ.to_string exit_pc) || BigZ.equal entry_pc exit_pc || ctx.nodes = [] then
+      emit_node ctx exit_pc CIReturnVoid;
     let nodes = List.rev ctx.nodes in
+    let alloc_plans = List.rev !alloc_plans_rev in
     match ctx.unsupported with
     | Some reason ->
       Hashtbl.replace results_by_fn fn_name (`Assoc [
@@ -1397,123 +1762,566 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
       ])
     | None ->
       let callees_list = !verified_summaries_rev in
+      let is_main = fn_name = "main" in
+      let param_list = kf_params kfn in
+      let param_cfg_ids = List.map (fun (pid, _) -> var_cfg_id pid) param_list in
+      let main_init_rb =
+        if is_main then Mk_rel_bundle ([], !global_cstrs, !global_cbnds, [], [], [], global_dbs)
+        else empty_rb
+      in
       let build_entry_env_for_slots ?(prefer_ptr = false) active_slot_bases =
-        let b_ids = Hashtbl.create 16 and nb = ref 1 in
         let e_raw =
-          List.filter_map (av_of_eva_bound_json ~prefer_ptr b_ids nb active_slot_bases)
+          List.filter_map (av_of_eva_bound_json ~prefer_ptr base_ids next_base active_slot_bases)
             (try JU.(inv_j |> member "entry_bounds" |> to_list) with _ -> [])
         in
-        map_entry_bounds e_raw @ float64_param_env @ entry_env_globals
+        map_entry_bounds e_raw @ fallback_float_env e_raw @ entry_env_globals
       in
-      let fslots_of_mem ms = List.map (fun (Mk_mem_slot (b, o, ty, av)) -> Mk_flow_slot (b, o, ty, av, None)) ms in
-      let rec try_with_slots rounds cur_env cur_slots =
+      let try_rel cur_env cur_fslots cur_rb cur_dl =
+        let cur_env = ae_canonical cur_env in
+        let init_st = Mk_rel_state (cur_env, cur_fslots, cur_rb, cur_dl) in
         let cfg_c = Mk_cfg_func (entry_pc, cur_env, nodes) in
-        let inv_c = compute_inv_map entry_pc cur_env nodes ctx.loop_headers cur_slots callees_list eva_hints in
-        match api_check_cfg_fixpoint_ext cfg_c cur_slots callees_list inv_c with
-        | VOk () -> Ok (cur_env, cur_slots, inv_c)
-        | VErr err ->
-          if rounds > 0 && cur_slots <> [] then
-            let next_slots = refine_or_prune_slots (rounds <= 2) nodes inv_c cur_slots in
-            if next_slots <> cur_slots then try_with_slots (rounds - 1) cur_env next_slots
-            else Error err
-          else Error err
-      in
-      let try_flow cur_env cur_fslots =
-        let cfg_c = Mk_cfg_func (entry_pc, cur_env, nodes) in
-        let finv = compute_flow_inv_map entry_pc cur_env cur_fslots nodes ctx.loop_headers callees_list eva_hints in
-        match api_check_cfg_fixpoint_flow cfg_c cur_fslots callees_list finv with
-        | VOk () -> Ok (cur_env, cur_fslots, finv)
+        let rinv = compute_rel_inv_map entry_pc init_st alloc_plans nodes ctx.loop_headers callees_list eva_hints in
+        match api_check_cfg_fixpoint_rel cfg_c init_st alloc_plans callees_list rinv with
+        | VOk () -> Ok (cur_env, cur_fslots, cur_rb, cur_dl, rinv)
         | VErr err -> Error err
       in
-      let widen_static cur_slots cur_env cur_inv =
-        widen_entry_params kfn (cur_slots = []) (fun env' ->
-          let inv' = compute_inv_map entry_pc env' nodes ctx.loop_headers cur_slots callees_list eva_hints in
-          match api_check_cfg_fixpoint_ext (Mk_cfg_func (entry_pc, env', nodes)) cur_slots callees_list inv' with
-          | VOk () -> Some inv' | VErr _ -> None
-        ) cur_env cur_inv
-      in
-      let widen_flow cur_fslots cur_env cur_finv =
+      let widen_rel cur_fslots cur_rb cur_dl cur_env cur_rinv =
         widen_entry_params kfn (cur_fslots = []) (fun env' ->
-          let finv' = compute_flow_inv_map entry_pc env' cur_fslots nodes ctx.loop_headers callees_list eva_hints in
-          match api_check_cfg_fixpoint_flow (Mk_cfg_func (entry_pc, env', nodes)) cur_fslots callees_list finv' with
-          | VOk () -> Some finv' | VErr _ -> None
-        ) cur_env cur_finv
+          match try_rel env' cur_fslots cur_rb cur_dl with
+          | Ok (_, _, _, _, rinv') -> Some rinv'
+          | Error _ -> None
+        ) cur_env cur_rinv
+      in
+      (* Build candidate dlist specs for functions operating on List / ListItem / Queue *)
+      let build_dlist_candidates () : (dlist_state * dlist_callee_spec) list =
+        if is_main then []
+        else
+          let list_params = ref [] and item_params = ref [] and embedded_params = ref [] in
+          List.iteri (fun idx (pid, pty) ->
+            match pty with
+            | BTpointer (BTstruct (cid, false), false) ->
+              if is_list_comp cil_comps cid then list_params := (idx, var_cfg_id pid) :: !list_params
+              else if is_list_item_comp cil_comps cid then item_params := (idx, var_cfg_id pid) :: !item_params
+              else begin
+                let loffs = embedded_list_offsets cil_comps cid in
+                if loffs <> [] then embedded_params := (idx, var_cfg_id pid, loffs) :: !embedded_params
+              end
+            | _ -> ()
+          ) param_list;
+          let lp = List.rev !list_params and ip = List.rev !item_params and ep = List.rev !embedded_params in
+          let mk_dl lists raws frees dnodes =
+            Mk_dlist_state (lists, [], raws, frees, dnodes, [], [], [], [], [], DPNone)
+          in
+          let cands = ref [] in
+          (match lp, ip with
+           | [ (li, lv) ], [] ->
+             (* e.g. vListInitialise(List *list) *)
+             let dl_raw = mk_dl [] [ Mk_dl_raw_entry (z 1, lv, z 0) ] [] [] in
+             let spec_raw = Mk_dlist_callee_spec ([], [ (z li, z 0) ], [], None, [ ((z li, z 0), z 0) ], None, [ (z li, z 0) ], true) in
+             cands := (dl_raw, spec_raw) :: !cands
+           | [], [ (ii, iv) ] ->
+             (* e.g. vListInitialiseItem(ListItem *item, ...) *)
+             let dl_free = mk_dl [] [] [ Mk_dl_free_entry (z 1, iv, z 0) ] [] in
+             let spec_free = Mk_dlist_callee_spec ([], [], [ (z ii, z 0) ], None, [], None, [], true) in
+             cands := (dl_free, spec_free) :: !cands
+           | [ (li, lv) ], [ (ii, iv) ] ->
+             (* Insert: List + FreeItem -> hi_delta=1, consumes free *)
+             let hi_ins = BigZ.sub u32_max BigZ.one in
+             let dl_ins = mk_dl [ Mk_dl_list_entry (z 1, lv, z 0, hi_ins, false) ] [] [ Mk_dl_free_entry (z 2, iv, z 0) ] [] in
+             let spec_ins = Mk_dlist_callee_spec ([ (((z li, z 0), hi_ins), false) ], [], [ (z ii, z 0) ], None, [ ((z li, z 0), z 1) ], Some (z ii, z 0), [], true) in
+             cands := (dl_ins, spec_ins) :: !cands;
+             (* Remove: List + Non-sentinel node -> hi_delta=0 *)
+             let dl_rem = mk_dl [ Mk_dl_list_entry (z 1, lv, z 0, u32_max, false) ] [] [] [ Mk_dl_node_var (iv, [ z 1 ], true, z 0) ] in
+             let spec_rem = Mk_dlist_callee_spec ([ (((z li, z 0), u32_max), false) ], [], [], Some ((z ii, z li), true), [ ((z li, z 0), z 0) ], None, [], true) in
+             cands := (dl_rem, spec_rem) :: !cands
+           | _ -> ());
+          (match ep, ip with
+           | [ (qi, qv, loffs) ], [] ->
+             (* e.g. xQueueInit (raw lists promoted) and xQueueWakeNextWaiter (existing lists) *)
+             let hi_max = u32_max in
+             let lists_ex = List.mapi (fun k off -> Mk_dl_list_entry (z (k + 1), qv, off, hi_max, false)) loffs in
+             let in_ls = List.map (fun off -> (((z qi, off), hi_max), false)) loffs in
+             let out_ls0 = List.map (fun off -> ((z qi, off), z 0)) loffs in
+             cands := (mk_dl lists_ex [] [] [], Mk_dlist_callee_spec (in_ls, [], [], None, out_ls0, None, [], true)) :: !cands;
+             let raws_init = List.mapi (fun k off -> Mk_dl_raw_entry (z (k + 1), qv, off)) loffs in
+             let in_rs = List.map (fun off -> (z qi, off)) loffs in
+             cands := (mk_dl [] raws_init [] [], Mk_dlist_callee_spec ([], in_rs, [], None, out_ls0, None, in_rs, false)) :: !cands
+           | [ (qi, qv, loffs) ], [ (ii, iv) ] ->
+             (* e.g. xQueueRegisterWaiter(Queue *q, ListItem *waiter, int is_rx) *)
+             let hi_ins = BigZ.sub u32_max BigZ.one in
+             let lists_ex = List.mapi (fun k off -> Mk_dl_list_entry (z (k + 1), qv, off, hi_ins, false)) loffs in
+             let frees_ex = [ Mk_dl_free_entry (z (List.length loffs + 1), iv, z 0) ] in
+             let in_ls = List.map (fun off -> (((z qi, off), hi_ins), false)) loffs in
+             let out_ls1 = List.map (fun off -> ((z qi, off), z 1)) loffs in
+             cands := (mk_dl lists_ex [] frees_ex [], Mk_dlist_callee_spec (in_ls, [], [ (z ii, z 0) ], None, out_ls1, Some (z ii, z 0), [], true)) :: !cands
+           | _ -> ());
+          List.rev !cands
+      in
+      (* Build candidate relational preconditions (in_rels, in_cstrs) *)
+      let build_rel_candidates (base_env : abs_env) : (abs_env * ptr_rel list * BigZ.t list) list =
+        if is_main then []
+        else
+          let ptr_ps = ref [] and int_ps = ref [] and char_ps = ref [] in
+          List.iteri (fun idx (pid, pty) ->
+            let pcid = var_cfg_id pid in
+            match pty with
+            | BTpointer (et, false) ->
+              ptr_ps := (idx, pcid, et) :: !ptr_ps;
+              (match et with BTint (BI8, _, false) -> char_ps := (idx, pcid) :: !char_ps | _ -> ())
+            | _ ->
+              Option.iter (fun ir -> int_ps := (idx, pcid, ir) :: !int_ps) (btype_int_repr pty)
+          ) param_list;
+          let pps = List.rev !ptr_ps and ips = List.rev !int_ps and cps = List.rev !char_ps in
+          let cands = ref [] in
+          (* 1. PRRemGe p 1 n ir 0 for pointer + length pairs *)
+          List.iter (fun (ni, ncid, nir) ->
+            let rels_all = List.map (fun (pi, _, _) -> PRRemGe (z pi, z 1, z ni, nir, z 0)) pps in
+            if rels_all <> [] then begin
+              let env_gen =
+                List.fold_left (fun ae (_, pcid, _) ->
+                  match ae_get ae pcid with
+                  | AVPtrOpt (_, _, _, al) -> ae_set ae pcid (AVPtrOpt (z 0, u64_max, z 0, al))
+                  | AVPtr (_, _, _, _) | AVPtrBound _ -> ae_set ae pcid (AVPtrBound (z 0, u64_max, z 0, z 1))
+                  | _ -> ae
+                ) base_env pps
+              in
+              let widen_n_hi hi_i32 ae =
+                match nir, ae_get ae ncid with
+                | IRU64, _ -> ae_set ae ncid (AVU64 (z 0, u64_max))
+                | IRU32, _ -> ae_set ae ncid (AVUInt (z 0, u32_max))
+                | IRI32, AVInt (l, h) when BigZ.geq l BigZ.zero && BigZ.leq h hi_i32 -> ae_set ae ncid (AVInt (z 0, hi_i32))
+                | _ -> ae
+              in
+              let add_n_cands ae rels =
+                cands := (widen_n_hi i32_max ae, rels, []) :: !cands;
+                if nir = IRI32 then cands := (widen_n_hi (z 65536) ae, rels, []) :: !cands
+              in
+              add_n_cands env_gen rels_all;
+              (* Also try with only the first pointer param or first 2 pointer params (e.g. parse_tlv_stream(buf, len, out), crypto_stream(c, m, b, n, k)) *)
+              (match pps with
+               | (p0, p0c, _) :: rest when rest <> [] ->
+                 let env1 =
+                   match ae_get base_env p0c with
+                   | AVPtrOpt (_, _, _, al) -> ae_set base_env p0c (AVPtrOpt (z 0, u64_max, z 0, al))
+                   | _ -> ae_set base_env p0c (AVPtrBound (z 0, u64_max, z 0, z 1))
+                 in
+                 add_n_cands env1 [ PRRemGe (z p0, z 1, z ni, nir, z 0) ];
+                 (match rest with
+                  | (p1, p1c, _) :: _ ->
+                    let env2 =
+                      match ae_get env1 p1c with
+                      | AVPtrOpt (_, _, _, al) -> ae_set env1 p1c (AVPtrOpt (z 0, u64_max, z 0, al))
+                      | _ -> ae_set env1 p1c (AVPtrBound (z 0, u64_max, z 0, z 1))
+                    in
+                    add_n_cands env2 [ PRRemGe (z p0, z 1, z ni, nir, z 0); PRRemGe (z p1, z 1, z ni, nir, z 0) ]
+                  | [] -> ())
+               | _ -> ())
+            end;
+            (* 2. Flag-dependent remaining length: PRRemGe p0 (-32) h IRI32 64 (e.g. tweetnacl::core) *)
+            (match pps, nir, ae_get base_env ncid with
+             | (p0, _, _) :: _, IRI32, AVInt (l, h) when BigZ.geq l BigZ.zero && BigZ.leq h BigZ.one ->
+               cands := (base_env, [ PRRemGe (z p0, z (-32), z ni, IRI32, z 64) ], []) :: !cands
+             | _ -> ())
+          ) ips;
+          (* 3. NUL-terminated C-string params (e.g. musl_strcmp(l, r)) *)
+          if cps <> [] then begin
+            let env_cs =
+              List.fold_left (fun ae (_, pcid) -> ae_set ae pcid (AVPtrBound (z 0, u64_max, z 1, z 1))) base_env cps
+            in
+            cands := (env_cs, [], List.map (fun (i, _) -> z i) cps) :: !cands
+          end;
+          List.rev !cands
+      in
+      let instantiate_rb in_rels in_cstrs =
+        let rels = List.filter_map (instantiate_param_ptr_rel param_cfg_ids) in_rels in
+        let cstrs = List.filter_map (nth_z_opt param_cfg_ids) in_cstrs in
+        Mk_rel_bundle (rels, cstrs, [], [], [], [], [])
+      in
+      let rec try_list f = function
+        | [] -> None
+        | x :: xs -> (match f x with Some r -> Some r | None -> try_list f xs)
       in
       let check_res =
-        match try_with_slots 4 entry_env slots with
-        | Ok (ok_env, ok_slots, ok_inv) ->
-          let (w_env, w_inv) = widen_static ok_slots ok_env ok_inv in
-          let fslots = fslots_of_mem ok_slots in
-          let finv = List.map (fun (pc, ae) -> (pc, (ae, fslots))) w_inv in
-          (match api_check_cfg_fixpoint_flow (Mk_cfg_func (entry_pc, w_env, nodes)) fslots callees_list finv with
-           | VOk () -> Ok (w_env, fslots, finv, false)
-           | VErr _ ->
-             (match try_flow w_env fslots with
-              | Ok (e, fs, fi) -> Ok (e, fs, fi, true)
-              | Error _ -> Ok (w_env, fslots, finv, false)))
-        | Error first_err ->
-          let empty_sb = Hashtbl.create 1 in
-          let try_noslots prefer_ptr =
-            let env_ns = build_entry_env_for_slots ~prefer_ptr empty_sb in
-            match try_with_slots 0 env_ns [] with
-            | Ok (ok_env, _, ok_inv) ->
-              let (w_env, w_inv) = widen_static [] ok_env ok_inv in
-              Some (w_env, [], List.map (fun (pc, ae) -> (pc, (ae, []))) w_inv, false)
+        let dlist_cands = build_dlist_candidates () in
+        let try_dlist_all prefer_ptr with_slots =
+          let env_d = if with_slots then entry_env0 else build_entry_env_for_slots ~prefer_ptr (Hashtbl.create 1) in
+          let fs_d = if with_slots then init_fslots0 else [] in
+          try_list (fun (dl0, dcs) ->
+            let env_use =
+              if (not prefer_ptr) && dcs_in_raws dcs <> [] then build_entry_env_for_slots ~prefer_ptr:true (Hashtbl.create 1)
+              else env_d
+            in
+            match try_rel env_use fs_d empty_rb dl0 with
+            | Ok (ok_env, ok_fs, ok_rb, ok_dl, ok_rinv) ->
+              let (w_env, w_rinv) =
+                if dcs_in_raws dcs <> [] then (ok_env, ok_rinv)
+                else widen_rel ok_fs ok_rb ok_dl ok_env ok_rinv
+              in
+              if check_dcs_mod_only_dlists callees_list w_rinv (Some dcs) nodes &&
+                 List.for_all (fun nd ->
+                   match cn_instr nd, rel_inv_lookup w_rinv (cn_pc nd) with
+                   | (CIReturn _ | CIReturnVoid), Some st -> check_return_dlist param_cfg_ids ok_dl st (Some dcs)
+                   | _ -> true
+                 ) nodes then
+                Some (w_env, ok_fs, ok_rb, ok_dl, w_rinv, [], [], Some dcs)
+              else None
             | Error _ -> None
-          in
-          (match (if slots <> [] then try_noslots false else None) with
-           | Some r -> Ok r
-           | None ->
-             (match try_noslots true with
+          ) dlist_cands
+        in
+        let has_struct_ptr_param =
+          List.exists (function (_, BTpointer (BTstruct _, false)) -> true | _ -> false) param_list
+        in
+        (* Priority 1: dlist specs (try without slots first so AVPtrBound list params pass check_entry_in_slots) *)
+        match try_dlist_all false false with
+        | Some r -> Ok r
+        | None ->
+          match try_dlist_all true false with
+          | Some r -> Ok r
+          | None ->
+            let empty_sb = Hashtbl.create 1 in
+            let upgrade_singleton_ulen w_env ok_fs ok_rb ok_dl w_rinv =
+              let has_singleton_ulen =
+                (not is_main) && ok_fs = [] &&
+                List.exists (fun pcid ->
+                  match ae_get w_env pcid with
+                  | AVUInt (l, h) when BigZ.equal l h && BigZ.gt l BigZ.zero -> true
+                  | _ -> false
+                ) param_cfg_ids
+              in
+              if not has_singleton_ulen then (w_env, ok_fs, ok_rb, ok_dl, w_rinv, [], [], None)
+              else
+                let env_ns0 = build_entry_env_for_slots ~prefer_ptr:false empty_sb in
+                match try_list (fun (cand_env, in_rels, in_cstrs) ->
+                  if in_rels = [] then None
+                  else
+                    let rb0 = instantiate_rb in_rels in_cstrs in
+                    match try_rel cand_env [] rb0 empty_dlist_state with
+                    | Ok (r_env, _, r_rb, r_dl, r_rinv) ->
+                      let (rw_env, rw_rinv) = widen_rel [] r_rb r_dl r_env r_rinv in
+                      Some (rw_env, [], r_rb, r_dl, rw_rinv, in_rels, in_cstrs, None)
+                    | Error _ -> None
+                ) (build_rel_candidates env_ns0) with
+                | Some r -> r
+                | None -> (w_env, ok_fs, ok_rb, ok_dl, w_rinv, [], [], None)
+            in
+            let try_noslots prefer_ptr =
+              let env_ns = build_entry_env_for_slots ~prefer_ptr empty_sb in
+              match try_rel env_ns [] main_init_rb empty_dlist_state with
+              | Ok (ok_env, _, ok_rb, ok_dl, ok_rinv) ->
+                let (w_env, w_rinv) =
+                  if prefer_ptr && has_struct_ptr_param then (ok_env, ok_rinv)
+                  else widen_rel [] ok_rb ok_dl ok_env ok_rinv
+                in
+                Some (upgrade_singleton_ulen w_env [] ok_rb ok_dl w_rinv)
+              | Error _ -> None
+            in
+            (* Priority 2: single-struct-ptr initializer/mutator (e.g. ring_init, powerwindow_debounce_Start) -> prefer AVPtr to emit out_slots *)
+            match (if (not is_main) && has_struct_ptr_param && (List.length param_cfg_ids = 1 || (init_fslots0 = [] && List.length param_cfg_ids <= 2)) && not (cfg_rel_is_slot_preserving callees_list nodes)
+                   then try_noslots true else None) with
+            | Some r -> Ok r
+            | None ->
+              (* Priority 3: standard + flow slots (only if all init_fslots belong to AVPtr(0,0) params, or main) *)
+              let slots_match_params =
+                is_main || init_fslots0 = [] ||
+                let pbids = Hashtbl.create 4 in
+                List.iter (fun pcid ->
+                  match ae_get entry_env0 pcid with
+                  | AVPtr (bid, l, h, _) when BigZ.equal l BigZ.zero && BigZ.equal h BigZ.zero ->
+                    Hashtbl.replace pbids (BigZ.to_string bid) ()
+                  | _ -> ()
+                ) param_cfg_ids;
+                List.for_all (fun s -> Hashtbl.mem pbids (BigZ.to_string (fs_base s))) init_fslots0
+              in
+              (* Priority 3: for non-main callees, try noslots(AVPtrBound) BEFORE rigid in_slots so summaries stay general *)
+              let noslots_first = if (not is_main) && init_fslots0 <> [] then try_noslots false else None in
+              match noslots_first with
               | Some r -> Ok r
               | None ->
-                let init_fslots = fslots_of_mem slots in
-                (match (if init_fslots <> [] then try_flow entry_env init_fslots else Error first_err) with
-                 | Ok (ok_env, ok_fslots, ok_finv) ->
-                   let (w_env, w_finv) = widen_flow ok_fslots ok_env ok_finv in
-                   Ok (w_env, ok_fslots, w_finv, true)
-                 | Error _ -> Error first_err)))
+              let std_res =
+                if slots_match_params then
+                  let e_std =
+                    if (not is_main) && init_fslots0 <> [] &&
+                       (List.length param_cfg_ids >= 4 ||
+                        List.length (List.filter (function (_, BTpointer _) -> true | _ -> false) param_list) >= 2) then
+                      build_entry_env_for_slots ~prefer_ptr:true slot_bases
+                    else entry_env0
+                  in
+                  try_rel e_std init_fslots0 main_init_rb empty_dlist_state
+                else Error (ControlFlowMismatch (z 525))
+              in
+              match std_res with
+              | Ok (ok_env, ok_fs, ok_rb, ok_dl, ok_rinv) ->
+                (* Prune unneeded in_slots (for multi-struct callees) & widen float64 in_slots for general callee summaries *)
+                let (ok_fs, ok_rinv) =
+                  if is_main || ok_fs = [] then (ok_fs, ok_rinv)
+                  else
+                    let same_slot s1 s2 =
+                      BigZ.equal (fs_base s1) (fs_base s2) && BigZ.equal (fs_off s1) (fs_off s2) && btype_eqb (fs_ty s1) (fs_ty s2)
+                    in
+                    let (pruned_fs, cur_rinv) =
+                      if List.length param_cfg_ids < 4 then (ok_fs, ok_rinv)
+                      else
+                        List.fold_left (fun (acc_fs, acc_rinv) s ->
+                          let cand_fs = List.filter (fun s2 -> not (same_slot s2 s)) acc_fs in
+                          match try_rel ok_env cand_fs ok_rb ok_dl with
+                          | Ok (_, _, _, _, rinv') -> (cand_fs, rinv')
+                          | Error _ -> (acc_fs, acc_rinv)
+                        ) (ok_fs, ok_rinv) ok_fs
+                    in
+                    let f64_wide = AVFloat64Fin (BigZ.of_string "-10240000000000", BigZ.of_string "10240000000000") in
+                    let base_is_written bid =
+                      List.exists (fun nd ->
+                        match cn_instr nd, rel_inv_lookup cur_rinv (cn_pc nd) with
+                        | CIStore (ptr, _, _, _), Some st when not (ae_is_bot (rs_env st)) ->
+                          (match rel_expr_eval_av (rs_env st) (rs_rel st) ptr with
+                           | AVPtr (b2, _, _, _) -> BigZ.equal b2 bid
+                           | _ -> true)
+                        | _ -> false
+                      ) nodes
+                    in
+                    let widen_slot_cands s =
+                      match fs_av s with
+                      | AVFloat64Fin _ -> [ f64_wide ]
+                      | AVUInt (l, h) when (not (base_is_written (fs_base s))) && BigZ.equal l h && BigZ.leq h (z 16) ->
+                        [ AVUInt (z 0, z 16); AVUInt (z 0, z 15); AVUInt (z 0, z 8); AVUInt (z 0, z 7) ]
+                      | AVUInt (l, h) when BigZ.equal l BigZ.zero && BigZ.lt h (z 7) ->
+                        [ AVUInt (z 0, z 7) ]
+                      | _ -> []
+                    in
+                    List.fold_left (fun (acc_fs, acc_rinv) s ->
+                      let cands =
+                        List.filter (fun c -> av_le (fs_av s) c && not (av_le c (fs_av s))) (widen_slot_cands s)
+                      in
+                      let rec try_w = function
+                        | [] -> (acc_fs, acc_rinv)
+                        | c :: rest ->
+                          let s' = Mk_flow_slot (fs_base s, fs_off s, fs_ty s, c, fs_alias s) in
+                          let cand_fs = List.map (fun x -> if same_slot x s then s' else x) acc_fs in
+                          (match try_rel ok_env cand_fs ok_rb ok_dl with
+                           | Ok (_, _, _, _, rinv') -> (cand_fs, rinv')
+                           | Error _ -> try_w rest)
+                      in
+                      try_w cands
+                    ) (pruned_fs, cur_rinv) pruned_fs
+                in
+                let (w_env, w_rinv) = widen_rel ok_fs ok_rb ok_dl ok_env ok_rinv in
+                Ok (upgrade_singleton_ulen w_env ok_fs ok_rb ok_dl w_rinv)
+              | Error first_err ->
+                match (if is_main && init_fslots0 <> [] then try_noslots false else None) with
+                | Some r -> Ok r
+                | None ->
+                  match try_noslots true with
+                  | Some r -> Ok r
+                  | None ->
+                    (* Priority 4: relational pointer/length & C-string candidates *)
+                    let env_ns0 = build_entry_env_for_slots ~prefer_ptr:false empty_sb in
+                    let rel_cands = build_rel_candidates env_ns0 in
+                    match try_list (fun (cand_env, in_rels, in_cstrs) ->
+                      let rb0 = instantiate_rb in_rels in_cstrs in
+                      match try_rel cand_env [] rb0 empty_dlist_state with
+                      | Ok (ok_env, _, ok_rb, ok_dl, ok_rinv) ->
+                        let (w_env, w_rinv) = widen_rel [] ok_rb ok_dl ok_env ok_rinv in
+                        Some (w_env, [], ok_rb, ok_dl, w_rinv, in_rels, in_cstrs, None)
+                      | Error _ -> None
+                    ) rel_cands with
+                    | Some r -> Ok r
+                    | None -> Error first_err
       in
       match check_res with
-      | Ok (final_env, final_fslots, final_finv, used_flow) ->
+      | Ok (final_env, final_fslots, final_rb, final_dl, final_rinv, in_rels, in_cstrs, dcs_opt) ->
+        let final_env = ae_canonical final_env in
         let final_cfg = Mk_cfg_func (entry_pc, final_env, nodes) in
+        let final_init_st = Mk_rel_state (final_env, final_fslots, final_rb, final_dl) in
+        let all_ret_states =
+          List.filter_map (fun nd ->
+            match cn_instr nd, rel_inv_lookup final_rinv (cn_pc nd) with
+            | (CIReturn _ | CIReturnVoid), Some st -> Some (nd, st)
+            | _ -> None
+          ) nodes
+        in
+        let reachable_ret_states =
+          List.filter (fun (_, st) -> not (ae_is_bot (rs_env st))) all_ret_states
+        in
         let ret_av_opt =
-          List.fold_left (fun acc nd ->
+          List.fold_left (fun acc (nd, st) ->
             match cn_instr nd with
             | CIReturn expr ->
-              (match flow_inv_lookup final_finv (cn_pc nd) with
-               | Some (ae, _) ->
-                 let v = api_abs_eval_expr ae expr in
-                 (match acc with None -> Some v | Some v0 -> Some (av_join v0 v))
-               | None -> acc)
+              let v = rel_expr_eval_av (rs_env st) (rs_rel st) expr in
+              (match acc with None -> Some v | Some v0 -> Some (av_join v0 v))
             | _ -> acc
-          ) None nodes
+          ) None all_ret_states
         in
-        let param_cfg_ids = List.map (fun (pid, _) -> var_cfg_id pid) (kf_params kfn) in
+        (* Infer linear return relation p_i + p_j + k if present at all CIReturn nodes *)
+        let ret_lin_opt =
+          if is_main then None
+          else
+            match List.find_opt (fun (nd, _) -> match cn_instr nd with CIReturn _ -> true | _ -> false) reachable_ret_states with
+            | Some (nd, st) ->
+              (match cn_instr nd with
+               | CIReturn expr ->
+                 (match unwrap_int_temp expr with
+                  | Some (rv, rir) ->
+                    List.find_map (function
+                      | PRAddDef (d, dir, a, air, b, bir, sb)
+                        when BigZ.equal d rv && int_repr_eqb dir rir && int_repr_eqb air rir && int_repr_eqb bir rir ->
+                        let find_pidx v =
+                          let rec go i = function
+                            | [] -> None
+                            | pv :: tl -> if BigZ.equal pv v then Some (z i) else go (i + 1) tl
+                          in
+                          go 0 param_cfg_ids
+                        in
+                        (match find_pidx a, find_pidx b with
+                         | Some i1, Some i2 ->
+                           let cand = Some (((i1, i2), sb), rir) in
+                           if List.for_all (fun (nd2, st2) ->
+                             match cn_instr nd2 with CIReturn e2 -> check_return_lin_at_node st2 param_cfg_ids e2 cand | _ -> true
+                           ) reachable_ret_states then cand else None
+                         | _ -> None)
+                      | _ -> None
+                    ) (rb_rels (rs_rel st))
+                  | None -> None)
+               | _ -> None)
+            | None -> None
+        in
+        (* Map entry and return flow slots to param-indexed summaries *)
+        let pbid_to_idx = Hashtbl.create 8 in
+        List.iteri (fun idx pcid ->
+          match ae_get final_env pcid with
+          | AVPtr (bid, l, h, _) when BigZ.equal l BigZ.zero && BigZ.equal h BigZ.zero ->
+            Hashtbl.replace pbid_to_idx (BigZ.to_string bid) (z idx)
+          | _ -> ()
+        ) param_cfg_ids;
+        let in_slots =
+          if is_main then []
+          else
+            List.filter_map (fun s ->
+              match fs_alias s, Hashtbl.find_opt pbid_to_idx (BigZ.to_string (fs_base s)) with
+              | None, Some pidx -> Some (((pidx, fs_off s), fs_ty s), fs_av s)
+              | _ -> None
+            ) final_fslots
+        in
+        let pres = cfg_rel_is_slot_preserving callees_list nodes in
+        (* Infer rcs_mod_params if every store/callee writes only to local allocs or pointer params *)
+        let mod_params =
+          if is_main || pres then []
+          else
+            let all_pidxs = List.init (List.length param_cfg_ids) z in
+            let ptr_pidxs =
+              List.filter (fun idx ->
+                match nth_z_opt param_cfg_ids idx with
+                | Some pv -> (match ae_get final_env pv with AVPtr (_, l, h, _) -> BigZ.equal l BigZ.zero && BigZ.equal h BigZ.zero | _ -> false)
+                | None -> false
+              ) all_pidxs
+            in
+            let written_pidxs =
+              List.filter (fun idx ->
+                match nth_z_opt param_cfg_ids idx with
+                | Some pv ->
+                  (match ae_get final_env pv with
+                   | AVPtr (bid, _, _, _) ->
+                     List.exists (fun nd ->
+                       match cn_instr nd, rel_inv_lookup final_rinv (cn_pc nd) with
+                       | CIStore (ptr, _, _, _), Some st when not (ae_is_bot (rs_env st)) ->
+                         (match rel_expr_eval_av (rs_env st) (rs_rel st) ptr with AVPtr (b2, _, _, _) -> BigZ.equal b2 bid | _ -> true)
+                       | CICall (_, _, _, _), _ -> true
+                       | _ -> false
+                     ) nodes
+                   | _ -> false)
+                | None -> false
+              ) ptr_pidxs
+            in
+            if written_pidxs <> [] && check_mod_params_ok final_env param_cfg_ids callees_list final_rinv written_pidxs nodes then written_pidxs
+            else if ptr_pidxs <> [] && check_mod_params_ok final_env param_cfg_ids callees_list final_rinv ptr_pidxs nodes then ptr_pidxs
+            else []
+        in
+        let out_slots =
+          if is_main || all_ret_states = [] then []
+          else
+            let common =
+              match all_ret_states with
+              | [] -> []
+              | (_, st0) :: rest ->
+                List.fold_left (fun acc (_, st) -> flow_slots_join ~widen_mode:0 acc (rs_slots st)) (rs_slots st0) rest
+            in
+            List.filter_map (fun s ->
+              match Hashtbl.find_opt pbid_to_idx (BigZ.to_string (fs_base s)) with
+              | Some pidx when mod_params = [] || z_in_list pidx mod_params -> Some (((pidx, fs_off s), fs_ty s), fs_av s)
+              | _ -> None
+            ) common
+        in
+        (* Infer rcs_mod_frame_ranges for struct-modifying callees *)
+        let mod_frame_ranges =
+          if is_main || pres then []
+          else
+            let range_tbl : (string, BigZ.t * BigZ.t * BigZ.t) Hashtbl.t = Hashtbl.create 4 in
+            List.iter (fun nd ->
+              match cn_instr nd, rel_inv_lookup final_rinv (cn_pc nd) with
+              | CIStore (ptr, _, et, _), Some st when not (ae_is_bot (rs_env st)) ->
+                (match rel_expr_eval_av (rs_env st) (rs_rel st) ptr with
+                 | AVPtr (bid, ol, oh, _) ->
+                   (match Hashtbl.find_opt pbid_to_idx (BigZ.to_string bid) with
+                    | Some pidx ->
+                      let hi = BigZ.add oh (btype_elem_size et) in
+                      let k = BigZ.to_string pidx in
+                      (match Hashtbl.find_opt range_tbl k with
+                       | None -> Hashtbl.replace range_tbl k (pidx, ol, hi)
+                       | Some (_, lo0, hi0) -> Hashtbl.replace range_tbl k (pidx, BigZ.min lo0 ol, BigZ.max hi0 hi))
+                    | None -> ())
+                 | _ -> ())
+              | _ -> ()
+            ) nodes;
+            let cand_ranges = Hashtbl.fold (fun _ (pidx, lo, hi) acc -> ((pidx, lo), hi) :: acc) range_tbl [] in
+            if cand_ranges <> [] && check_mod_frame_ranges_ok final_env param_cfg_ids callees_list final_rinv cand_ranges nodes then
+              cand_ranges
+            else []
+        in
         let param_reqs = List.map (fun pcid -> ae_get final_env pcid) param_cfg_ids in
-        let pres = cfg_is_slot_preserving callees_list nodes in
         let fid = sym_id tbl fn_name in
-        let summary = Mk_callee_summary (fid, param_reqs, ret_av_opt, pres) in
-        let flow_entry = Mk_cfg_flow_mod_entry (fid, param_cfg_ids, final_cfg, final_fslots, final_finv, summary) in
-        let mod_ok =
-          match api_check_cfg_module_flow (List.rev (flow_entry :: !verified_flow_entries_rev)) with
-          | VOk () -> true | VErr _ -> false
+        let summary =
+          Mk_rel_callee_summary (
+            fid, not is_main, param_reqs, ret_av_opt, ret_lin_opt,
+            pres, in_slots, out_slots, mod_params, mod_frame_ranges,
+            in_rels, in_cstrs, dcs_opt
+          )
         in
-        if mod_ok then begin
-          Hashtbl.replace verified_callees fn_name summary;
-          verified_summaries_rev := summary :: !verified_summaries_rev;
-          verified_flow_entries_rev := flow_entry :: !verified_flow_entries_rev
+        let rel_entry = Mk_cfg_rel_mod_entry (fid, param_cfg_ids, final_cfg, final_init_st, alloc_plans, final_rinv, summary) in
+        let mod_ok =
+          match api_check_cfg_module_rel (List.rev (rel_entry :: !verified_rel_entries_rev)) with
+          | VOk () -> true
+          | VErr _ -> false
+        in
+        let (final_mod_ok, final_summary, final_entry) =
+          if mod_ok then (true, summary, rel_entry)
+          else if not is_main then
+            (* Retry as non-callable root if return/slot summary could not be generalized *)
+            let s_nc =
+              Mk_rel_callee_summary (fid, false, param_reqs, ret_av_opt, None, false, [], [], [], [], [], [], None)
+            in
+            let e_nc = Mk_cfg_rel_mod_entry (fid, param_cfg_ids, final_cfg, final_init_st, alloc_plans, final_rinv, s_nc) in
+            match api_check_cfg_module_rel (List.rev (e_nc :: !verified_rel_entries_rev)) with
+            | VOk () -> (true, s_nc, e_nc) | VErr _ -> (false, summary, rel_entry)
+          else (false, summary, rel_entry)
+        in
+        if final_mod_ok then begin
+          if rcs_callable final_summary then begin
+            Hashtbl.replace verified_callees fn_name final_summary;
+            verified_summaries_rev := final_summary :: !verified_summaries_rev
+          end;
+          verified_rel_entries_rev := final_entry :: !verified_rel_entries_rev
         end;
+        let used_rel = in_rels <> [] || in_cstrs <> [] || dcs_opt <> None || alloc_plans <> [] || ret_lin_opt <> None in
         Hashtbl.replace results_by_fn fn_name (`Assoc [
           ("function", `String fn_name); ("status", `String "certified");
           ("cfg_nodes", `Int (List.length nodes)); ("mem_slots", `Int (List.length final_fslots));
-          ("flow_sensitive_slots", `Bool used_flow);
-          ("module_dag_verified", `Bool mod_ok); ("eva_vars_exported", `Int eva_vars_exported);
+          ("flow_sensitive_slots", `Bool (final_fslots <> [] || out_slots <> []));
+          ("relational_checked", `Bool used_rel);
+          ("module_dag_verified", `Bool final_mod_ok); ("eva_vars_exported", `Int eva_vars_exported);
         ])
       | Error err ->
         Hashtbl.replace results_by_fn fn_name (`Assoc [
           ("function", `String fn_name); ("status", `String "outside_fragment");
-          ("reason", `String (Printf.sprintf "non-relational CertifiedEvaChecker check declined (%s code=%d detail=%d)"
+          ("reason", `String (Printf.sprintf "CertifiedEvaRelChecker check declined (%s code=%d detail=%d)"
             (error_name err) (BigZ.to_int (api_error_code err)) (BigZ.to_int (api_error_detail err))));
           ("cfg_nodes", `Int (List.length nodes)); ("eva_vars_exported", `Int eva_vars_exported);
         ])

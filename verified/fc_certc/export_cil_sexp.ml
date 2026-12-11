@@ -503,25 +503,48 @@ let int_bounds_fields (ik : ikind) (mn : Z.t) (mx : Z.t) =
   let (_, sg, bits, _) = ikind_meta ik in
   [ ("signed", bool_j sg); ("bits", int_j bits); ("min", z_j mn); ("max", z_j mx) ]
 
+let fval_scaled_bounds (fv : Fval.t) : (Z.t * Z.t) option =
+  match Fval.min_and_max fv with
+  | Some (fl, fh), false when Fval.F.is_finite fl && Fval.F.is_finite fh ->
+    let lo_f = Fval.F.to_float fl and hi_f = Fval.F.to_float fh in
+    let lo_s = floor (lo_f *. 1024.0) and hi_s = ceil (hi_f *. 1024.0) in
+    if Float.is_finite lo_s && Float.is_finite hi_s
+       && lo_s >= -1e15 && hi_s <= 1e15 then
+      Some (Z.of_float lo_s, Z.of_float hi_s)
+    else None
+  | _ -> None
+
+let fkind_bits = function
+  | FFloat | FFloat32 -> 32
+  | FDouble | FFloat64 | FLongDouble -> 64
+
 let export_eva_ptr_for_var req vi : J.t option =
   try
     let cv = Eva.Results.(req |> eval_var vi |> as_cvalue) in
-    if Cvalue.V.is_bottom cv || Cvalue.V.is_topint cv || Cvalue.V.contains_zero cv then None
+    if Cvalue.V.is_bottom cv || Cvalue.V.is_topint cv then None
+    else if Cvalue.V.is_zero cv then
+      Some (`Assoc [ ("var", str vi.vname); ("vid", int_j vi.vid); ("kind", str "null") ])
     else
+      let has_null = Cvalue.V.contains_zero cv in
       let entries = ref [] and valid = ref true in
       (try
          Cvalue.V.fold_i (fun b ival () ->
-           match base_byte_size_opt b, Ival.min_and_max ival with
-           | Some bsz, (Some mn, Some mx) when Z.geq mn Z.zero && Z.leq mx bsz ->
-             entries := (Format.asprintf "%a" Base.pretty b, mn, mx, bsz, ival_align ival mn mx) :: !entries
-           | _ -> valid := false
+           if Base.is_null b then begin
+             match Ival.min_and_max ival with
+             | Some mn, Some mx when Z.equal mn Z.zero && Z.equal mx Z.zero -> ()
+             | _ -> valid := false
+           end else
+             match base_byte_size_opt b, Ival.min_and_max ival with
+             | Some bsz, (Some mn, Some mx) when Z.geq mn Z.zero && Z.leq mx bsz ->
+               entries := (Format.asprintf "%a" Base.pretty b, mn, mx, bsz, ival_align ival mn mx) :: !entries
+             | _ -> valid := false
          ) cv ()
        with _ -> valid := false);
       if not !valid then None
       else
         match !entries with
         | [] -> None
-        | [ (bname, mn, mx, bsz, al) ] ->
+        | [ (bname, mn, mx, bsz, al) ] when not has_null ->
           Some (`Assoc [
             ("var", str vi.vname); ("vid", int_j vi.vid); ("kind", str "ptr");
             ("base", str bname); ("min_off", z_j mn); ("max_off", z_j mx);
@@ -535,7 +558,8 @@ let export_eva_ptr_for_var req vi : J.t option =
           in
           if Z.geq min_rem Z.zero && Z.gt al Z.zero then
             Some (`Assoc [
-              ("var", str vi.vname); ("vid", int_j vi.vid); ("kind", str "ptr_bound");
+              ("var", str vi.vname); ("vid", int_j vi.vid);
+              ("kind", str (if has_null then "ptr_opt" else "ptr_bound"));
               ("min_off", z_j mn); ("max_off", z_j mx); ("min_rem", z_j min_rem); ("align", z_j al);
             ])
           else None
@@ -552,6 +576,17 @@ let export_eva_val_for_var req vi : J.t option =
                         @ int_bounds_fields ik mn mx))
         | _ -> None)
      | Error _ -> None)
+  | TFloat fk ->
+    (match Eva.Results.(req |> eval_var vi |> as_fval) with
+     | Ok fv ->
+       (match fval_scaled_bounds fv with
+        | Some (mn_s, mx_s) ->
+          Some (`Assoc [
+            ("var", str vi.vname); ("vid", int_j vi.vid); ("kind", str "float");
+            ("bits", int_j (fkind_bits fk)); ("min_scaled", z_j mn_s); ("max_scaled", z_j mx_s);
+          ])
+        | None -> None)
+     | Error _ -> None)
   | TPtr _ -> export_eva_ptr_for_var req vi
   | _ -> None
 
@@ -565,11 +600,11 @@ let export_eva_entry_slots req (formals : varinfo list) : J.t list =
          let comp_ty = mk_typ (TComp ci) in
          let ptr_exp = Cil.dummy_exp (Lval (Var vi, NoOffset)) in
          List.filter_map (fun fi ->
-           match (Ast_types.C.unroll fi.ftype).tnode with
-           | TInt ik when fi.fbitfield = None ->
-             let bit_off = try fst (Cil.bitsOffset comp_ty (Field (fi, NoOffset))) with _ -> -1 in
-             if bit_off < 0 || bit_off mod 8 <> 0 then None
-             else
+           let bit_off = try fst (Cil.bitsOffset comp_ty (Field (fi, NoOffset))) with _ -> -1 in
+           if bit_off < 0 || bit_off mod 8 <> 0 || fi.fbitfield <> None then None
+           else
+             match (Ast_types.C.unroll fi.ftype).tnode with
+             | TInt ik ->
                (match Eva.Results.(req |> eval_lval (Mem ptr_exp, Field (fi, NoOffset)) |> as_ival) with
                 | Ok ival ->
                   (match Ival.min_and_max ival with
@@ -577,11 +612,24 @@ let export_eva_entry_slots req (formals : varinfo list) : J.t list =
                      Some (`Assoc ([
                        ("ptr_var", str vi.vname); ("base", str bname);
                        ("field", str fi.fname); ("offset", int_j (bit_off / 8));
-                       ("type", export_type fi.ftype);
+                       ("type", export_type fi.ftype); ("kind", str "int");
                      ] @ int_bounds_fields ik mn mx))
                    | _ -> None)
                 | Error _ -> None)
-           | _ -> None
+             | TFloat fk ->
+               (match Eva.Results.(req |> eval_lval (Mem ptr_exp, Field (fi, NoOffset)) |> as_fval) with
+                | Ok fv ->
+                  (match fval_scaled_bounds fv with
+                   | Some (mn_s, mx_s) ->
+                     Some (`Assoc [
+                       ("ptr_var", str vi.vname); ("base", str bname);
+                       ("field", str fi.fname); ("offset", int_j (bit_off / 8));
+                       ("type", export_type fi.ftype); ("kind", str "float");
+                       ("bits", int_j (fkind_bits fk)); ("min_scaled", z_j mn_s); ("max_scaled", z_j mx_s);
+                     ])
+                   | None -> None)
+                | Error _ -> None)
+             | _ -> None
          ) (Option.value ~default:[] ci.cfields)
        | _ -> [])
     | _ -> []
@@ -615,7 +663,7 @@ let export_eva_invariants (user_fns : fundec list) : J.t =
       else
         let track_vars =
           List.filter (fun vi ->
-            match (Ast_types.C.unroll vi.vtype).tnode with TInt _ | TPtr _ -> true | _ -> false
+            match (Ast_types.C.unroll vi.vtype).tnode with TInt _ | TFloat _ | TPtr _ -> true | _ -> false
           ) (fd.sformals @ fd.slocals)
         in
         let start_req = Eva.Results.at_start_of kf in
