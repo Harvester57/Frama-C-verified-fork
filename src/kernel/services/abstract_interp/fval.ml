@@ -86,50 +86,25 @@ module F = struct
   let of_float = ensure_not_nan_unary id
   let to_float = id
 
-  let next_previous_normal int64fup int64fdown float =
-    let r = Int64.bits_of_float float in
-    let f =
-      if r >= 0L then
-        int64fup
-      else
-        int64fdown
-    in
-    Int64.float_of_bits (f r)
-
-  let next_previous int64fup int64fdown float =
-    match classify_float float with
-    | FP_nan -> raise Invalid_NaN
-    | FP_infinite -> float
-    | FP_normal | FP_subnormal -> begin
-        let f = next_previous_normal int64fup int64fdown float in
-        match classify_float f with
-        | FP_nan -> assert false (* can only be produced from an infinity *)
-        | FP_infinite | FP_normal | FP_subnormal | FP_zero -> f
-      end
-    | FP_zero ->
-      (next_previous_normal int64fup int64fdown (float +. min_float)) -. min_float
-
   let next_float fkind f' =
-    let f = next_previous Int64.succ Int64.pred f' in
-    match fkind with
-    | Real | Long_Double -> f'
-    | Double -> f
-    | Single ->
-      Floating_point.set_rounding_mode Upward ;
-      let f = Floating_point.round_to_single_precision f in
-      Floating_point.set_rounding_mode Nearest_even ;
-      f
+    match classify_float f' with
+    | FP_nan -> raise Invalid_NaN
+    | _ ->
+      let module C = Frama_c_verified_cores.Fval_core_rocq in
+      match fkind with
+      | Real | Long_Double -> f'
+      | Double -> C.next_float_frama C.Double f'
+      | Single -> C.next_float_frama C.Single f'
 
   let prev_float fkind f' =
-    let f = next_previous Int64.pred Int64.succ f' in
-    match fkind with
-    | Real | Long_Double -> f'
-    | Double -> f
-    | Single ->
-      Floating_point.set_rounding_mode Downward ;
-      let f = Floating_point.round_to_single_precision f in
-      Floating_point.set_rounding_mode Nearest_even ;
-      f
+    match classify_float f' with
+    | FP_nan -> raise Invalid_NaN
+    | _ ->
+      let module C = Frama_c_verified_cores.Fval_core_rocq in
+      match fkind with
+      | Real | Long_Double -> f'
+      | Double -> C.prev_float_frama C.Double f'
+      | Single -> C.prev_float_frama C.Single f'
 end
 
 include Float_interval.Fc_verified

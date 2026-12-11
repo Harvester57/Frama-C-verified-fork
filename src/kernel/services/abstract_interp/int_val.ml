@@ -1011,16 +1011,22 @@ let bitwise_unsigned_not ~size v =
   cast_int_to_int ~size ~signed:false (bitwise_signed_not v)
 
 (* ------------------------------------------------------------------------ *)
-(* Verified drop-in (Frama-C-Verification, dropin-integration/kernel_patch). *)
-(* The exported Int_val operations below are computed by Cvalue_core        *)
-(* (cvalue-verified/rocq/extracted/cvalue_core_rocq.ml), dynamically        *)
+(* Verified drop-in (Frama-C-Verification, dropin-integration/              *)
+(* kernel_v11_patch). All lattice, interval/set arithmetic, shift,          *)
+(* cardinality, subdivision, extraction, complement, comparison, cast, and  *)
+(* precise MSB-to-LSB bitwise operations below delegate directly to         *)
+(* Cvalue_core_rocq (extracted from cvalue-verified/), dynamically          *)
 (* respecting Int_set.get_small_cardinal () (-eva-ilevel).                  *)
-(* Notably, forward_comp fixes int_val.ml:549 (intersects i2 i2 typo).      *)
 (* ------------------------------------------------------------------------ *)
 
 module CV = Frama_c_verified_cores.Cvalue_core_rocq
 
-let cv_sc () = Z.max Z.one (small_cardinal_Int ())
+let cv_z8 = Z.of_int 8
+let cv_sc () =
+  let n = small_cardinal () in
+  if n = 8 then cv_z8 else Z.max Z.one (Z.of_int n)
+
+let mk_singleton x = Set (Int_set.inject_singleton x)
 
 let to_cv = function
   | Set s -> CV.ISet (Int_set.to_list s)
@@ -1030,17 +1036,17 @@ let to_cv = function
 
 let of_cv_or_bottom = function
   | CV.ISet [] -> `Bottom
-  | CV.ISet [ x ] -> `Value (inject_singleton x)
+  | CV.ISet [ x ] -> `Value (mk_singleton x)
   | CV.ISet l -> `Value (Set (Int_set.inject_list l))
   | CV.ITop t ->
     `Value (Itv (Int_interval.make ~min:t.CV.min ~max:t.CV.max
                    ~rem:t.CV.rem ~modu:t.CV.modu))
-  | CV.IFloat32 _ | CV.IFloat64 _ -> `Value top
+  | CV.IFloat32 _ | CV.IFloat64 _ -> `Value (Itv Int_interval.top)
 
 let of_cv_val iv =
   match of_cv_or_bottom iv with
   | `Value v -> v
-  | `Bottom -> top
+  | `Bottom -> Itv Int_interval.top
 
 let crel_of : Cil_types.relation -> CV.crel = function
   | Cil_types.Rlt -> CV.CLt
@@ -1055,45 +1061,175 @@ let ctruth_of = function
   | CV.CTFalse -> False
   | CV.CTUnknown -> Unknown
 
-let is_included t1 t2 = CV.iv_is_included (to_cv t1) (to_cv t2)
+let top = of_cv_val CV.iv_top
 
-(* Delegate Itv/Itv and non-overflowing Set/Set joins to Cvalue_core;
-   keep native Set->Itv promotion so gcd congruence precision is preserved. *)
-let native_join = join
+let inject_singleton e =
+  of_cv_val (CV.iv_inject_singleton (cv_sc ()) e)
+
+let inject_range min max =
+  match of_cv_or_bottom (CV.iv_inject_range (cv_sc ()) min max) with
+  | `Value v -> v
+  | `Bottom -> assert false
+
+let inject_interval ~min ~max ~rem ~modu =
+  assert (Z.geq rem Z.zero && Z.geq modu Z.one && Z.lt rem modu);
+  match of_cv_or_bottom (CV.iv_inject_interval (cv_sc ()) min max rem modu) with
+  | `Value v -> v
+  | `Bottom -> assert false
+
+let make ~min ~max ~rem ~modu =
+  Int_interval.check ~min ~max ~rem ~modu;
+  match of_cv_or_bottom (CV.iv_inject_interval (cv_sc ()) min max rem modu) with
+  | `Value v -> v
+  | `Bottom -> assert false
+
+let is_zero x = CV.iv_is_zero (to_cv x)
+let contains_zero x = CV.iv_contains_zero (to_cv x)
+let contains_non_zero x = CV.iv_contains_non_zero (to_cv x)
+let project_small_set x = CV.iv_project_small_set (to_cv x)
+let cardinal x = CV.api_iv_cardinal (to_cv x)
+let cardinal_zero_or_one x = CV.iv_cardinal_zero_or_one (to_cv x)
+
+let cardinal_less_than v n =
+  match cardinal v with
+  | None -> raise Not_less_than
+  | Some c ->
+    if Z.leq c (Z.of_int n)
+    then Z.to_int c
+    else raise Not_less_than
+
+let cardinal_is_less_than v n =
+  match cardinal v with
+  | None -> false
+  | Some c -> Z.leq c (Z.of_int n)
+
+let is_included t1 t2 =
+  t1 == t2 || CV.iv_is_included (to_cv t1) (to_cv t2)
+
+(* Full congruence-preserving join across all Set/Itv combinations (Trap #6). *)
 let join t1 t2 =
-  match t1, t2 with
-  | Itv _, Itv _ ->
-    (match CV.iv_join (cv_sc ()) (to_cv t1) (to_cv t2) with
-     | Some v -> of_cv_val v
-     | None -> top)
-  | Set _, Set _ ->
-    (match CV.iv_join (cv_sc ()) (to_cv t1) (to_cv t2) with
-     | Some (CV.ISet _ as v) -> of_cv_val v
-     | _ -> native_join t1 t2)
-  | _ -> native_join t1 t2
+  if t1 == t2 then t1
+  else
+    match CV.api_iv_join_v2 (cv_sc ()) (to_cv t1) (to_cv t2) with
+    | Some v -> of_cv_val v
+    | None -> top
 
-let narrow t1 t2 = of_cv_or_bottom (CV.iv_narrow (cv_sc ()) (to_cv t1) (to_cv t2))
+let narrow t1 t2 =
+  if t1 == t2 then `Value t1
+  else of_cv_or_bottom (CV.iv_narrow (cv_sc ()) (to_cv t1) (to_cv t2))
 let meet = narrow
 
-let intersects t1 t2 =
-  not (CV.iv_is_bottom (CV.iv_narrow (cv_sc ()) (to_cv t1) (to_cv t2)))
+let intersects t1 t2 = CV.api_iv_intersects (to_cv t1) (to_cv t2)
+
+(* Diff / diff_if_one with Itv -> Set demotion when card = sc + 1 (Trap #7). *)
+let diff_if_one value rem =
+  of_cv_or_bottom (CV.api_iv_diff_if_one (cv_sc ()) (to_cv value) (to_cv rem))
+
+let diff value rem =
+  of_cv_or_bottom (CV.api_iv_diff (cv_sc ()) (to_cv value) (to_cv rem))
+
+let widen ?size ?hint t1 t2 =
+  if equal t1 t2 then t2
+  else
+    let hints = match hint with None -> [] | Some s -> Z.Set.elements s in
+    match CV.api_iv_widen_full (cv_sc ()) size hints (to_cv t1) (to_cv t2) with
+    | Some v -> of_cv_val v
+    | None -> top
+
+let link v1 v2 =
+  of_cv_val (CV.api_iv_link (cv_sc ()) (to_cv v1) (to_cv v2))
+
+let complement_under ~size ~signed v =
+  of_cv_or_bottom
+    (CV.api_iv_complement_under (cv_sc ()) (Z.of_int size) signed (to_cv v))
+
+let add_singleton i v =
+  of_cv_val (CV.api_iv_add_singleton (cv_sc ()) i (to_cv v))
+
+let add v1 v2 =
+  of_cv_val (CV.api_iv_add_int_v2 (cv_sc ()) (to_cv v1) (to_cv v2))
+
+let add_under v1 v2 =
+  of_cv_or_bottom (CV.api_iv_add_under (cv_sc ()) (to_cv v1) (to_cv v2))
+
+let neg v =
+  of_cv_val (CV.api_iv_neg (cv_sc ()) (to_cv v))
+
+let abs v =
+  of_cv_val (CV.api_iv_abs (cv_sc ()) (to_cv v))
+
+let scale f v =
+  of_cv_val (CV.api_iv_scale (cv_sc ()) f (to_cv v))
+
+let scale_div ~pos f v =
+  assert (not (Z.is_zero f));
+  of_cv_val (CV.api_iv_scale_div (cv_sc ()) pos f (to_cv v))
+
+let scale_div_under ~pos f v =
+  assert (not (Z.is_zero f));
+  of_cv_or_bottom (CV.api_iv_scale_div_under (cv_sc ()) pos f (to_cv v))
+
+let scale_rem ~pos f v =
+  assert (not (Z.is_zero f));
+  of_cv_val (CV.api_iv_scale_rem (cv_sc ()) pos f (to_cv v))
+
+let mul v1 v2 =
+  of_cv_val (CV.api_iv_mul_v2 (cv_sc ()) (to_cv v1) (to_cv v2))
+
+let div v1 v2 =
+  of_cv_or_bottom (CV.api_iv_div_v2 (cv_sc ()) (to_cv v1) (to_cv v2))
+
+let ediv v1 v2 =
+  of_cv_or_bottom (CV.api_iv_ediv_v2 (cv_sc ()) (to_cv v1) (to_cv v2))
+
+let c_rem v1 v2 =
+  of_cv_or_bottom (CV.api_iv_c_rem_v2 (cv_sc ()) (to_cv v1) (to_cv v2))
+
+let shift_left v1 v2 =
+  of_cv_or_bottom (CV.api_iv_shift_left_v2 (cv_sc ()) (to_cv v1) (to_cv v2))
+
+let shift_right v1 v2 =
+  of_cv_or_bottom (CV.api_iv_shift_right_v2 (cv_sc ()) (to_cv v1) (to_cv v2))
 
 let forward_comp op i1 i2 =
   ctruth_of (CV.iv_forward_comp_int (crel_of op) (to_cv i1) (to_cv i2))
 
+(* Full backward comparison including Rneq small-set demotion (Trap #7). *)
 let backward_comp_left op l r =
-  match op with
-  | Cil_types.Rneq -> diff_if_one l r
-  | _ ->
-    of_cv_or_bottom
-      (CV.iv_backward_comp_int_left (cv_sc ()) (crel_of op) (to_cv l) (to_cv r))
+  of_cv_or_bottom
+    (CV.api_iv_backward_comp_int_left_full
+       (cv_sc ()) (crel_of op) (to_cv l) (to_cv r))
+
+let create_all_values ~signed ~size =
+  of_cv_val (CV.api_iv_create_all_values (cv_sc ()) signed (Z.of_int size))
+
+let all_values ~size v =
+  CV.api_iv_all_values (cv_sc ()) size (to_cv v)
 
 let cast_int_to_int ~size ~signed value =
   let res =
     of_cv_val (CV.iv_cast_int_to_int (cv_sc ()) size signed (to_cv value))
   in
-  (* Preserve physical sharing expected by Cvalue.V.to_int (cvalue.ml:427). *)
+  (* Preserve physical sharing expected by Cvalue.V.to_int (cvalue.ml:427, Trap #13). *)
   if equal res value then value else res
+
+let subdivide v =
+  match CV.api_iv_subdivide (cv_sc ()) (to_cv v) with
+  | None -> raise Can_not_subdiv
+  | Some (v1, v2) -> of_cv_val v1, of_cv_val v2
+
+let extract_bits ~start ~stop v =
+  of_cv_val (CV.api_iv_extract_bits (cv_sc ()) start stop (to_cv v))
+
+(* Verified precise MSB-to-LSB bitwise operations (Trap #8). *)
+let bitwise_and v1 v2 =
+  of_cv_val (CV.api_iv_bitwise_and_precise (cv_sc ()) (to_cv v1) (to_cv v2))
+
+let bitwise_or v1 v2 =
+  of_cv_val (CV.api_iv_bitwise_or_precise (cv_sc ()) (to_cv v1) (to_cv v2))
+
+let bitwise_xor v1 v2 =
+  of_cv_val (CV.api_iv_bitwise_xor_precise (cv_sc ()) (to_cv v1) (to_cv v2))
 
 let bitwise_signed_not v =
   of_cv_val (CV.iv_bitwise_not (cv_sc ()) Z.zero true (to_cv v))

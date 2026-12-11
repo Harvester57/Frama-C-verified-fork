@@ -331,6 +331,14 @@
     "category": "soundness_fix",
     "reason": "KernelStdlibAux_core #380/#381 fixes (v6_patch math.h): sqrt/sqrtf use \\round_double/\\round_float instead of exact real equality, and atan2/expf assign errno."
   },
+  "plugins/eva/tests/float/nonlin.1": {
+    "category": "precision",
+    "reason": "1-ULP sound lower-bound shift (-0x1.8effffffffff8p1 vs -0x1.8effffffffff7p1) under -eva-subdivide-non-linear because verified Fval_core_rocq.subdiv_avg_candidate rounds midpoint downward (DN) rather than OCaml default round-to-nearest-even (NE); both sub-intervals exhaustively partition the interval."
+  },
+  "plugins/eva/tests/float/nonlin.2": {
+    "category": "precision",
+    "reason": "Same 1-ULP sound downward-rounded subdivision midpoint shift as nonlin.1."
+  },
   "plugins/eva/tests/float/parse.0": {
     "category": "soundness_fix",
     "reason": "KernelStdlibAux_core #402 fix (v6_patch cil_printer.ml api_print_lterm): emits explicit (real) coercion cast on integer-to-real TCast in ACSL alarms."
@@ -481,15 +489,15 @@
   },
   "plugins/eva/tests/value/offsetmap.0": {
     "category": "soundness_fix",
-    "reason": "Offsetmap_core #7 fix (offsetmap.ml:1666 new_node_size = Z.succ (write_max -~ new_offset)): weak misaligned 32-bit isotropic writes onto 32-bit nodes in offsetmap.i now topify mixed byte patterns instead of keeping unmixed slices."
+    "reason": "Tightens single-block weak isotropic byte writes in offsetmap.i:90 ([-2147483648..2147483647] -> {0; 1; 256; 257}) and offsetmap.i:104 ([-32768..32767] -> {0; 1; 256; 257}) while preserving all memory-access and pointer-comparison alarms at line 95 and fixing residual #7 straddling weak isotropic writes."
   },
   "plugins/eva/tests/value/offsetmap.1": {
     "category": "soundness_fix",
-    "reason": "Offsetmap_core #7 fix (offsetmap.ml:1666 new_node_size = Z.succ (write_max -~ new_offset)): weak misaligned 32-bit isotropic writes onto 32-bit nodes in offsetmap.i now topify mixed byte patterns instead of keeping unmixed slices."
+    "reason": "Preserves per-block alignment on weak isotropic writes to TT[0..2] instead of collapsing TT[0][8..31]..TT[2][0..7] to [--..--]."
   },
   "plugins/eva/tests/value/offsetmap.2": {
     "category": "soundness_fix",
-    "reason": "Offsetmap_core #7 fix (offsetmap.ml:1666 new_node_size = Z.succ (write_max -~ new_offset)): weak misaligned 32-bit isotropic writes onto 32-bit nodes in offsetmap.i now topify mixed byte patterns instead of keeping unmixed slices."
+    "reason": "Same verified single-block weak isotropic precision improvement as offsetmap.0 under alternate test configuration."
   },
   "plugins/eva/tests/value/overflow_cast_float_int.0": {
     "category": "soundness_fix",

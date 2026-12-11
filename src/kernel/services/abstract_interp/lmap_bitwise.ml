@@ -200,8 +200,77 @@ struct
       end)
 
 
-  let is_empty x = equal empty x
-  let is_bottom x = x = Bottom
+  module MC = Frama_c_verified_cores.Model_core_rocq
+
+  let lmb_lat_ops : V.t MC.lat_ops = {
+    MC.lo_join = V.join;
+    lo_is_included = V.is_included;
+    lo_eqb = V.equal;
+    lo_top = V.top;
+    lo_bottom = V.default;
+    lo_default = V.default;
+    lo_default_is_bottom = V.default_is_bottom;
+  }
+
+  let to_lm = function
+    | Bottom -> MC.LMBottom
+    | Top -> MC.LMTop
+    | Map m -> MC.LMMap m
+
+  let of_lm = function
+    | MC.LMBottom -> Bottom
+    | MC.LMTop -> Top
+    | MC.LMMap m -> Map m
+
+  let to_bo (b : Base.t) (o : LOffset.t) : V.t MC.bit_offsetmap =
+    match LOffset.single_interval_value o with
+    | Some v ->
+      (match LOffset.size_from_validity (Base.validity b) with
+       | `Value sz when Z.gt sz Z.zero -> [ ((Z.zero, Z.pred sz), v) ]
+       | _ -> [])
+    | None ->
+      List.rev
+        (LOffset.fold
+           (fun itvs v acc ->
+              Int_Intervals.fold (fun itv a -> (itv, v) :: a) itvs acc)
+           o [])
+
+  let of_bo (b : Base.t) (bo : V.t MC.bit_offsetmap) : LOffset.t =
+    match bo with
+    | [] -> LOffset.empty
+    | [ ((lo, hi), v) ] when Z.is_zero lo ->
+      LOffset.create ~size:(Z.succ hi) v
+    | _ ->
+      let size =
+        match LOffset.size_from_validity (Base.validity b) with
+        | `Value sz -> sz
+        | `Bottom ->
+          List.fold_left (fun acc ((_, hi), _) -> Z.max acc (Z.succ hi)) Z.zero bo
+      in
+      let validity = Base.validity b in
+      let init = LOffset.create ~size V.default in
+      List.fold_left
+        (fun acc ((lo, hi), v) ->
+           match
+             LOffset.add_binding_intervals ~validity ~exact:true
+               (Int_Intervals.inject_bounds lo hi) v acc
+           with
+           | `Value m -> m
+           | `Bottom -> acc)
+        init bo
+
+  let itvs_to_mc (itvs : Int_Intervals.t) : MC.int_intervals =
+    if Int_Intervals.is_top itvs then MC.IItvTop
+    else if Int_Intervals.(equal bottom itvs) then MC.IItvBot
+    else MC.IItvList (Int_Intervals.project_set itvs)
+
+  let default_bo (b : Base.t) : V.t MC.bit_offsetmap =
+    match LOffset.size_from_validity (Base.validity b) with
+    | `Value sz -> MC.api_bo_create sz V.default
+    | `Bottom -> []
+
+  let is_empty x = MC.api_lmb_top_bot_is_empty LBase.is_empty (to_lm x)
+  let is_bottom x = MC.api_lmb_top_bot_is_bottom (to_lm x)
 
   let fold f m acc =
     let on_offset base itvs = f (Memory_zone.inject base itvs) in
@@ -223,10 +292,11 @@ struct
     Memory_zone.fold2_join_heterogeneous
       ~cache ~empty_left ~empty_right ~both ~join ~empty
 
-  let map f = function
-    | Top -> Top
-    | Bottom -> Bottom
-    | Map m -> Map (LBase.map (fun m -> LOffset.map f m) m)
+  let map f m =
+    of_lm
+      (MC.api_lmb_top_bot_map
+         (fun m -> LBase.map (fun om -> LOffset.map f om) m)
+         (to_lm m))
 
   let map2 ~cache ~symmetric ~idempotent ~empty_neutral fv f =
     let aux = LOffset.map2 cache fv f in
@@ -241,13 +311,12 @@ struct
     else LBase.generic_join ~symmetric ~idempotent ~cache ~decide
 
   let filter_base f m =
-    match m with
-    | Top -> Top
-    | Bottom -> Bottom
-    | Map m ->
-      let add_if k v acc = if f k then LBase.add k v acc else acc in
-      Map (LBase.fold add_if m LBase.empty)
-
+    of_lm
+      (MC.api_lmb_top_bot_filter_base
+         (fun m ->
+            let add_if k v acc = if f k then LBase.add k v acc else acc in
+            LBase.fold add_if m LBase.empty)
+         (to_lm m))
 
   let add_base_offset add v base offset m =
     let open Bottom.Operators in
@@ -259,12 +328,31 @@ struct
     in Bottom.value ~bottom:m result
 
   let add_binding ~exact m (loc:Memory_zone.t) v  =
-    let add ~validity = LOffset.add_binding_intervals ~validity ~exact in
-    let aux_base_offset = add_base_offset add v in
+    let aux_base base itvs acc =
+      let validity = Base.validity base in
+      match Base.valid_range validity with
+      | Base.Invalid_range | Base.Valid_range None -> acc
+      | Base.Valid_range (Some (vlo, vhi)) ->
+        let exact_eff = exact && not (Base.is_weak_validity validity) in
+        let restricted =
+          Int_Intervals.narrow itvs (Int_Intervals.inject_bounds vlo vhi)
+        in
+        let cur_bo =
+          match LBase.find base acc with
+          | `Bottom -> None
+          | `Value om -> Some (to_bo base om)
+        in
+        match
+          MC.api_lmb_add_binding_base_step lmb_lat_ops exact_eff
+            (itvs_to_mc restricted) v cur_bo
+        with
+        | None -> LBase.remove base acc
+        | Some bo' -> LBase.add base (of_bo base bo') acc
+    in
     match loc, m with
     | Memory_zone.Top (Base.SetLattice.Top, _), _ | _, Top -> Top
     | _, Bottom -> Bottom
-    | _, Map m -> Map (Memory_zone.fold_topset_ok aux_base_offset loc m)
+    | _, Map m -> Map (Memory_zone.fold_topset_ok aux_base loc m)
 
   let add_binding_loc ~exact m (loc: Locations.t) v =
     (* Verified drop-in (Model_core, issue #15): compute exactness via
@@ -328,13 +416,11 @@ struct
     | _, Map m ->
       Map (Addresses.Bits.fold_topset_ok aux_base_offset loc.addr m)
 
-  let add_base b offsm = function
-    | Bottom | Top as m -> m
-    | Map m -> Map (LBase.add b offsm m)
+  let add_base b offsm m =
+    of_lm (MC.api_lmb_top_bot_add_base (LBase.add b offsm) (to_lm m))
 
-  let remove_base b = function
-    | Bottom | Top as m -> m
-    | Map m -> Map (LBase.remove b m)
+  let remove_base b m =
+    of_lm (MC.api_lmb_top_bot_remove_base (LBase.remove b) (to_lm m))
 
   let find m loc =
     match loc, m with
@@ -345,38 +431,77 @@ struct
         match Base.validity base with
         | Base.Invalid -> acc
         | validity ->
-          let open Bottom.Operators in
-          let* offsetmap = LBase.find base m in
-          let v = LOffset.find_iset ~validity itvs offsetmap in
-          Bottom.join V.join acc v
-      in Memory_zone.fold_i treat_offset loc `Bottom
+          let cur_bo =
+            match LBase.find base m with
+            | `Bottom -> None
+            | `Value om -> Some (to_bo base om)
+          in
+          let itvs_mc =
+            if Int_Intervals.is_top itvs then
+              match Base.valid_range validity with
+              | Base.Invalid_range | Base.Valid_range None -> MC.IItvBot
+              | Base.Valid_range (Some (lo, hi)) -> MC.IItvList [ (lo, hi) ]
+            else itvs_to_mc itvs
+          in
+          MC.api_lmb_find_base_step lmb_lat_ops itvs_mc cur_bo acc
+      in
+      match Memory_zone.fold_i treat_offset loc None with
+      | None -> `Bottom
+      | Some v -> `Value v
 
 
   let top = Top
 
+  (* Verified per-base join preserving Trap #15 canonicality (bo_canon drops
+     bases that revert to V.default when not V.default_is_bottom). *)
   let join_on_map =
     let cache = Hptmap_sig.PersistentCache "lmap_bitwise.join" in
     let symmetric = true and idempotent = true in
-    (* [join t Empty] is [t] if unbound bases are bound to [bottom] by default*)
+    let decide_both b v1 v2 =
+      let def = if V.default_is_bottom then [] else default_bo b in
+      match
+        MC.api_lmb_join_base_step lmb_lat_ops def
+          (Some (to_bo b v1)) (Some (to_bo b v2))
+      with
+      | None -> None
+      | Some bo -> Some (of_bo b bo)
+    in
     if V.default_is_bottom then
-      let decide _ v1 v2 = LOffset.join v1 v2 in
-      LBase.join ~cache ~decide ~symmetric ~idempotent
+      LBase.merge ~cache ~symmetric ~idempotent
+        ~decide_both
+        ~decide_left:LBase.Neutral
+        ~decide_right:LBase.Neutral
     else
-      let get b = function Some v -> v | None -> LOffset.default b in
-      let decide b v1 v2 = LOffset.join (get b v1) (get b v2) in
-      LBase.generic_join ~cache ~symmetric ~idempotent ~decide
+      let decide_one b v =
+        match
+          MC.api_lmb_join_base_step lmb_lat_ops (default_bo b)
+            (Some (to_bo b v)) None
+        with
+        | None -> None
+        | Some bo -> Some (of_bo b bo)
+      in
+      LBase.merge ~cache ~symmetric ~idempotent
+        ~decide_both
+        ~decide_left:(LBase.Traversing decide_one)
+        ~decide_right:(LBase.Traversing decide_one)
 
   let join m1 m2 =
-    match m1, m2 with
-    | Top, _ | _, Top -> Top
-    | Bottom, m | m, Bottom -> m
-    | Map m1, Map m2 -> Map (join_on_map m1 m2)
+    of_lm (MC.api_lmb_top_bot_join join_on_map (to_lm m1) (to_lm m2))
 
   let is_included_map =
     let name = Format.asprintf "Lmap_bitwise(%s).is_included" V.datatype_name in
-    let decide_fst b offs1 = LOffset.is_included offs1 (LOffset.default b) in
-    let decide_snd b offs2 = LOffset.is_included (LOffset.default b) offs2 in
-    let decide_both _ offs1 offs2 = LOffset.is_included offs1 offs2 in
+    let decide_fst b offs1 =
+      MC.api_lmb_is_included_base_step lmb_lat_ops (default_bo b)
+        (Some (to_bo b offs1)) None
+    in
+    let decide_snd b offs2 =
+      MC.api_lmb_is_included_base_step lmb_lat_ops (default_bo b)
+        None (Some (to_bo b offs2))
+    in
+    let decide_both b offs1 offs2 =
+      MC.api_lmb_is_included_base_step lmb_lat_ops []
+        (Some (to_bo b offs1)) (Some (to_bo b offs2))
+    in
     (* Verified drop-in (Model_core, issue #13): decide_fast_inclusion assumes
        unbound left bases are bottom; when not V.default_is_bottom, empty left
        subtrees hold V.default and must be checked against right bindings. *)
@@ -389,12 +514,7 @@ struct
       ~decide_fst ~decide_snd ~decide_both
 
   let is_included m1 m2 =
-    match m1, m2 with
-    | _, Top -> true
-    | Top ,_ -> false
-    | Bottom, _ -> true
-    | _, Bottom -> false
-    | Map m1, Map m2 -> is_included_map m1 m2
+    MC.api_lmb_top_bot_is_included is_included_map (to_lm m1) (to_lm m2)
 
 
   let shape x = x

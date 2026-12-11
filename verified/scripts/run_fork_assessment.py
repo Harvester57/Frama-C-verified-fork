@@ -2242,6 +2242,62 @@ def check_glue_v10() -> dict[str, Any]:
         }
 
 
+def check_kernel_v11() -> dict[str, Any]:
+    """Run Drop-In v11 Track 2 kernel closure live probes (30 ops) and paired C99 Eva tests."""
+    v11_root = TESTS_ROOT / "kernel_v11"
+    report_py = v11_root / "kernel_v11_report.py"
+    repro_dir = v11_root / "reproducers"
+    with tempfile.TemporaryDirectory(prefix="fc_kernel_v11_") as td:
+        out_json = Path(td) / "kernel_v11_replay.json"
+        code, out, timed_out = run_cmd(
+            [
+                sys.executable,
+                str(report_py),
+                "replay",
+                "--label",
+                "patched",
+                "--repro-dir",
+                str(repro_dir),
+                "--out",
+                str(out_json),
+            ],
+            cwd=v11_root,
+            timeout=600,
+        )
+        if timed_out or not out_json.exists():
+            return {
+                "passed": False,
+                "error": f"kernel_v11 replay failed rc={code} to={timed_out}: {out[-300:]}",
+                "probe_passed": 0,
+                "probe_total": 30,
+                "c_reproducers_passed": 0,
+                "c_reproducers_total": 5,
+            }
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        p_ok = int(data.get("probe_passed", 0))
+        p_fail = int(data.get("probe_failed", 0))
+        p_tot = p_ok + p_fail
+        c_res = data.get("c_reproducers", {})
+        c_ok = sum(1 for v in c_res.values() if int(v.get("returncode", 1)) == 0)
+        c_tot = len(c_res)
+        ok = (
+            int(data.get("probe_compile_rc", 1)) == 0
+            and int(data.get("probe_rc", 1)) == 0
+            and p_ok == 30
+            and p_fail == 0
+            and c_tot == 5
+            and c_ok == 5
+        )
+        return {
+            "passed": ok,
+            "probe_passed": p_ok,
+            "probe_total": p_tot,
+            "c_reproducers_passed": c_ok,
+            "c_reproducers_total": c_tot,
+            "failures": [r for r in data.get("probes", []) if not r.get("passed")],
+        }
+
+
 # ---------------------------------------------------------------------------
 # 7. Upstream ptests across the verified subsystem suites
 # ---------------------------------------------------------------------------
@@ -2512,6 +2568,14 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"smoke {v10b['cli_smoke_passed']}/{v10b['cli_smoke_total']}, {v10b['crashes']} crashes",
     )
 
+    v11 = report["kernel_v11"]
+    row(
+        "Drop-In v11 Track 2 Kernel Closure (297 abstract_interp ops, #440/#442/#443/#444)",
+        v11["passed"],
+        f"probes {v11['probe_passed']}/{v11['probe_total']}, "
+        f"C99 reproducers {v11['c_reproducers_passed']}/{v11['c_reproducers_total']}",
+    )
+
     pt = report.get("ptests")
     if pt is not None:
         row(
@@ -2611,8 +2675,8 @@ def main() -> int:
         flush=True,
     )
 
-    # 6..6m. Run Non-Eva v3, v4, v5, hptmap_kernel, v6, eva_ext, eva_core_v7, v8a, v8b, v9a, v9b, v10, and v10b checkers concurrently
-    with ThreadPoolExecutor(max_workers=13) as pool:
+    # 6..6n. Run Non-Eva v3, v4, v5, hptmap_kernel, v6, eva_ext, eva_core_v7, v8a, v8b, v9a, v9b, v10, v10b, and v11 checkers concurrently
+    with ThreadPoolExecutor(max_workers=14) as pool:
         fut_non_eva = pool.submit(check_non_eva)
         fut_v4 = pool.submit(check_v4_subsystems, args.jobs)
         fut_v5 = pool.submit(check_v5_subsystems, args.jobs)
@@ -2626,6 +2690,7 @@ def main() -> int:
         fut_v9b = pool.submit(check_eva_gap_v9)
         fut_v10 = pool.submit(check_eva_tail_v10)
         fut_v10b = pool.submit(check_glue_v10)
+        fut_v11 = pool.submit(check_kernel_v11)
         non_eva_res = fut_non_eva.result()
         v4_res = fut_v4.result()
         v5_res = fut_v5.result()
@@ -2639,6 +2704,7 @@ def main() -> int:
         v9b_res = fut_v9b.result()
         v10_res = fut_v10.result()
         v10b_res = fut_v10b.result()
+        v11_res = fut_v11.result()
     print(
         f"[assess] non-eva v3: {'PASS' if non_eva_res['passed'] else 'FAIL'} "
         f"({non_eva_res['cases_passed']}/{non_eva_res['cases_total']})",
@@ -2720,6 +2786,12 @@ def main() -> int:
         f"smoke {v10b_res['cli_smoke_passed']}/{v10b_res['cli_smoke_total']}, crashes={v10b_res['crashes']})",
         flush=True,
     )
+    print(
+        f"[assess] kernel_v11 (Track 2 297 abstract_interp ops + #440/#442/#443/#444): {'PASS' if v11_res['passed'] else 'FAIL'} "
+        f"(probes {v11_res['probe_passed']}/{v11_res['probe_total']}, "
+        f"C99 reproducers {v11_res['c_reproducers_passed']}/{v11_res['c_reproducers_total']})",
+        flush=True,
+    )
 
     # 7. Optional upstream ptests
     ptests_res = None
@@ -2757,6 +2829,7 @@ def main() -> int:
         v9b_res["passed"],
         v10_res["passed"],
         v10b_res["passed"],
+        v11_res["passed"],
     ]
     if ptests_res is not None:
         checks.append(ptests_res["passed"])
@@ -2784,6 +2857,7 @@ def main() -> int:
         "eva_gap_v9": v9b_res,
         "eva_tail_v10": v10_res,
         "glue_v10": v10b_res,
+        "kernel_v11": v11_res,
         "ptests": ptests_res,
     }
 

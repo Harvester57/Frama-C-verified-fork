@@ -52,7 +52,7 @@ All formal proofs and Rocq-to-OCaml extractions live in [Harvester57/Frama-C-ver
 ## Verification, Testing & TCB
 
 - **Manifest & hygiene audit** ([`./verified/scripts/audit_manifest.py`](./verified/scripts/audit_manifest.py)): Verifies SHA-256 checksums for all `136` tracked files and enforces zero `Obj.magic`, `assert false`, physical equality (`==`), or mutable references across all `102` extracted OCaml files.
-- **Automated assessment** ([`./verified/scripts/run_fork_assessment.py`](./verified/scripts/run_fork_assessment.py)): Checks all `8/8` built-in Eva domains, all live defect/control/stress suites (`0` crashes, `0` regressions), and `3,313` tests across `73` upstream `ptests` suites (`3,040` byte-identical, `221` soundness fixes, `52` precision diffs, `0` unexpected regressions; see [`./verified/tests/ptests_classification.json`](./verified/tests/ptests_classification.json)).
+- **Automated assessment** ([`./verified/scripts/run_fork_assessment.py`](./verified/scripts/run_fork_assessment.py)): Checks all `8/8` built-in Eva domains, all live defect/control/stress suites (`0` crashes, `0` regressions), and `3,313` tests across `73` upstream `ptests` suites (`3,041` byte-identical, `218` soundness fixes, `54` precision diffs, `0` unexpected regressions; see [`./verified/tests/ptests_classification.json`](./verified/tests/ptests_classification.json)).
 - **Trusted Computing Base (TCB):** All `48` extracted OCaml cores (plus `CilClightBridge_core`) are proved in Rocq `9.2` (`0` `Admitted`, `0` custom axioms). The `364` patched upstream wiring sites, `8` thin Eva domain adapters, `3` Zarith/IEEE-754 shims, unpatched Frama-C code, and external SMT solvers remain unverified.
 
 ## Branching, Sync Workflow & CI

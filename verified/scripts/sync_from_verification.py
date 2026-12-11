@@ -199,6 +199,14 @@ GLUE_V10_SUBPATCHES = (
     "taint_engine_glue_v10",
 )
 
+KERNEL_V11_SUBPATCHES = (
+    "int_interval_v11",
+    "int_val_ival_v11",
+    "fval_v11",
+    "cvalue_offsetmap_v11",
+    "model_lmap_v11",
+)
+
 FC_CERTC_FILES = [
     ("cil-clight-bridge/rocq/zarith_shim.ml", "zarith_shim.ml", "audited_shim"),
     (
@@ -723,6 +731,11 @@ def apply_v10b_patches(ver_root: Path) -> None:
     apply_patch_list([di / f"{sub}.patch" for sub in GLUE_V10_SUBPATCHES])
 
 
+def apply_v11_patches(ver_root: Path) -> None:
+    di = ver_root / "dropin-integration" / "kernel_v11_patch" / "patches"
+    apply_patch_list([di / f"{sub}.patch" for sub in KERNEL_V11_SUBPATCHES])
+
+
 def apply_upstream_patches(ver_root: Path) -> None:
     di = ver_root / "dropin-integration"
     patches = [
@@ -741,6 +754,7 @@ def apply_upstream_patches(ver_root: Path) -> None:
     apply_v9_patches(ver_root)
     apply_v10_patches(ver_root)
     apply_v10b_patches(ver_root)
+    apply_v11_patches(ver_root)
 
 
 def apply_v4_patches(ver_root: Path) -> None:
@@ -818,6 +832,11 @@ def main() -> int:
         action="store_true",
         help="Apply the 8 Drop-In v10b (glue_v10_patch) sub-patches onto an already v10-patched fork.",
     )
+    parser.add_argument(
+        "--apply-v11-patches",
+        action="store_true",
+        help="Apply the 5 Drop-In v11 (kernel_v11_patch) Track 2 sub-patches onto an already v10b-patched fork.",
+    )
     args = parser.parse_args()
 
     ver_root = args.verification_repo.resolve()
@@ -844,6 +863,8 @@ def main() -> int:
         apply_v10_patches(ver_root)
     elif args.apply_v10b_patches:
         apply_v10b_patches(ver_root)
+    elif args.apply_v11_patches:
+        apply_v11_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -1180,6 +1201,14 @@ def main() -> int:
         di / "glue_v10_patch" / "glue_v10_report.py",
         tests_dst / "glue_v10" / "glue_v10_report.py",
     )
+    copy_tree_lf(
+        di / "kernel_v11_patch" / "reproducers",
+        tests_dst / "kernel_v11" / "reproducers",
+    )
+    copy_lf(
+        di / "kernel_v11_patch" / "kernel_v11_report.py",
+        tests_dst / "kernel_v11" / "kernel_v11_report.py",
+    )
 
     # Merge ptests classifications from all layers into verified/tests/ptests_classification.json
     merged_cls: dict[str, Any] = {}
@@ -1210,6 +1239,23 @@ def main() -> int:
                 merged_cls[k] = {"category": "soundness_fix", "reason": reason}
             for k, reason in split_raw.get("precision_diffs", {}).items():
                 merged_cls[k] = {"category": "precision", "reason": reason}
+    v11_cls_path = di / "kernel_v11_patch" / "ptests_classification.json"
+    if v11_cls_path.exists():
+        v11_raw = json.loads(v11_cls_path.read_text(encoding="utf-8"))
+        for entry in v11_raw.get("classified_diffs", []):
+            log_path = str(entry.get("log", ""))
+            m = re.match(r"^_build/default/(.+)/result/([^/]+)\.res\.log$", log_path)
+            if not m:
+                continue
+            key = f"{m.group(1)}/{m.group(2)}"
+            raw_cat = str(entry.get("category", ""))
+            cat = "soundness_fix" if key in merged_cls and merged_cls[key].get("category") == "soundness_fix" else "precision"
+            if raw_cat == "soundness_fix":
+                cat = "soundness_fix"
+            merged_cls[key] = {
+                "category": cat,
+                "reason": str(entry.get("summary", "")),
+            }
     merged_cls.update(ENGINE_PTESTS_CLASSIFICATION)
     merged_cls.update(V5_CROSS_LAYER_PTESTS_CLASSIFICATION)
     merged_cls.update(V6_CROSS_LAYER_PTESTS_CLASSIFICATION)
@@ -1278,11 +1324,15 @@ def main() -> int:
         patched_by_layer[f"v10b_{sub}"] = extract_patch_files(
             di / "glue_v10_patch" / "patches" / f"{sub}.patch"
         )
+    for sub in KERNEL_V11_SUBPATCHES:
+        patched_by_layer[f"v11_{sub}"] = extract_patch_files(
+            di / "kernel_v11_patch" / "patches" / f"{sub}.patch"
+        )
     unique_patched = sorted({f for files in patched_by_layer.values() for f in files})
 
     manifest: dict[str, Any] = {
         "schema_version": 1,
-        "dropin_version": "v10b",
+        "dropin_version": "v11",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",

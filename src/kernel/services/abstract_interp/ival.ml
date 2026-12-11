@@ -108,10 +108,59 @@ let pretty fmt = function
   | Float f -> Fval.pretty fmt f
 
 
+(* Verified conversion helpers for Cvalue_core_rocq (Layer 16 kernel_v11). *)
+module CV_ival = struct
+  module CV = Frama_c_verified_cores.Cvalue_core_rocq
+
+  let sc () = Z.max Z.one (Z.of_int (Int_set.get_small_cardinal ()))
+
+  let to_cv_fval (f : Fval.t) : CV.fval =
+    match Fval.min_and_max f with
+    | None, _ -> CV.FNaN
+    | Some (b, e), nan -> CV.FItv (Fval.F.to_float b, Fval.F.to_float e, nan)
+
+  let of_cv_fval (prec : Fval.kind) (cf : CV.fval) : Fval.t =
+    match cf with
+    | CV.FNaN -> Fval.nan
+    | CV.FItv (b, e, nan) ->
+      Fval.inject ~nan prec (Fval.F.of_float b) (Fval.F.of_float e)
+
+  let to_cv ?(single = false) (v : t) : CV.ival =
+    match v with
+    | Bottom -> CV.ISet []
+    | Int i ->
+      (match Int_val.project_small_set i with
+       | Some l -> CV.ISet l
+       | None ->
+         let min, max, rem, modu = Int_val.min_max_rem_modu i in
+         CV.ITop { CV.min; max; rem; modu })
+    | Float f ->
+      let cf = to_cv_fval f in
+      if single then CV.IFloat32 cf else CV.IFloat64 cf
+
+  let of_cv ?(fkind = Fval.Double) (cv : CV.ival) : t =
+    match cv with
+    | CV.ISet [] -> bottom
+    | CV.ISet [ x ] -> inject_singleton x
+    | CV.ISet (hd :: tl) ->
+      inject_int
+        (List.fold_left
+           (fun acc x -> Int_val.join acc (Int_val.inject_singleton x))
+           (Int_val.inject_singleton hd) tl)
+    | CV.ITop t ->
+      inject_int
+        (Int_val.make ~min:t.CV.min ~max:t.CV.max
+           ~rem:t.CV.rem ~modu:t.CV.modu)
+    | CV.IFloat32 fv -> inject_float (of_cv_fval Fval.Single fv)
+    | CV.IFloat64 fv -> inject_float (of_cv_fval fkind fv)
+end
+
 let cardinal_zero_or_one = function
   | Bottom -> true
   | Int i -> Int_val.cardinal_zero_or_one i
-  | Float f -> Fval.is_singleton f
+  | Float f ->
+    CV_ival.CV.api_ival_cardinal_zero_or_one
+      (CV_ival.CV.IFloat64 (CV_ival.to_cv_fval f))
 
 let is_singleton_int = function
   | Bottom -> false
@@ -185,7 +234,9 @@ let project_small_set = function
 let cardinal = function
   | Bottom -> Some Z.zero
   | Int i -> Int_val.cardinal i
-  | Float f -> if Fval.is_singleton f then Some Z.one else None
+  | Float f ->
+    CV_ival.CV.api_ival_cardinal
+      (CV_ival.CV.IFloat64 (CV_ival.to_cv_fval f))
 
 let cardinal_estimate v ~size =
   match v with
@@ -230,13 +281,14 @@ let inject_interval ~min ~max ~rem ~modu =
 let subdivide ~size = function
   | Bottom -> raise Can_not_subdiv
   | Float fval ->
-    let fkind = match Z.to_int size with
-      | 32 -> Fval.Single
-      | 64 -> Fval.Double
+    let fkind, cv_v = match Z.to_int size with
+      | 32 -> Fval.Single, CV_ival.CV.IFloat32 (CV_ival.to_cv_fval fval)
+      | 64 -> Fval.Double, CV_ival.CV.IFloat64 (CV_ival.to_cv_fval fval)
       | _ -> raise Can_not_subdiv (* see Value/Value#105 *)
     in
-    let f1, f2 = Fval.subdiv_float_interval fkind fval in
-    inject_float f1, inject_float f2
+    (match CV_ival.CV.api_ival_subdivide (CV_ival.sc ()) cv_v with
+     | None -> raise Can_not_subdiv
+     | Some (a, b) -> CV_ival.of_cv ~fkind a, CV_ival.of_cv ~fkind b)
   | Int i ->
     let i1, i2 = Int_val.subdivide i in
     inject_int i1, inject_int i2
@@ -337,44 +389,26 @@ let meet v1 v2 =
             pretty v1 pretty v2 pretty result;*)
     result
 
+(* Verified exact concretization intersection (fixes #444: Bottom/Bottom,
+   distinct Float NaN allocations, and {-0.0} vs {+0.0}). *)
 let intersects v1 v2 =
-  v1 == v2 ||
   match v1, v2 with
   | Bottom, _ | _, Bottom -> false
   | Int i1, Int i2 -> Int_val.intersects i1 i2
-  | Float f1, Float f2 -> begin
-      match Fval.forward_comp Req f1 f2 with
-      | False -> false
-      | True | Unknown -> true
-    end
-  | Float f, other | other, Float f ->
-    equal top other || (Fval.contains_plus_zero f && contains_zero other)
+  | Float _, _ | _, Float _ ->
+    CV_ival.CV.api_ival_intersects_v2 (CV_ival.to_cv v1) (CV_ival.to_cv v2)
 
+(* Verified narrowing incl. ill-typed Float /\ non-zero Int -> top (Trap #9). *)
 let narrow v1 v2 =
   if v1 == v2 then v1 else
     match v1, v2 with
     | Bottom, _ | _, Bottom -> bottom
     | Float _, Float _ -> meet v1 v2 (* meet is exact *)
-    | v, (Int _ as t) when equal t top -> v
-    | (Int _ as t), v when equal t top -> v
     | Int i1, Int i2 -> inject_int_or_bottom (Int_val.narrow i1 i2)
-    | Float f, (Int _ as s) | (Int _ as s), Float f when is_zero s ->
-      (* Verified drop-in (Cvalue_core, issue #8): delegate {0} /\ Float
-         narrowing to Cvalue_core.iv_narrow, which distinguishes +0.0 from
-         -0.0 bit-exactly (returning Bottom for narrow {0} {-0.0}). *)
-      let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
-      let sc = Z.max Z.one (Z.of_int (Int_set.get_small_cardinal ())) in
-      let cf =
-        match Fval.min_and_max f with
-        | None, _ -> CV.FNaN
-        | Some (b, e), nan -> CV.FItv (Fval.F.to_float b, Fval.F.to_float e, nan)
-      in
-      (match CV.iv_narrow sc (CV.IFloat64 cf) (CV.ISet [ Z.zero ]) with
-       | CV.IFloat64 _ | CV.IFloat32 _ -> zero
-       | _ -> bottom)
     | Float _, Int _ | Int _, Float _ ->
-      (* ill-typed case. It is better to keep the operation symmetric *)
-      top
+      CV_ival.of_cv
+        (CV_ival.CV.api_ival_narrow_full
+           (CV_ival.sc ()) (CV_ival.to_cv v1) (CV_ival.to_cv v2))
 
 let link v1 v2 = match v1, v2 with
   | Int i1, Int i2 -> inject_int (Int_val.link i1 i2)
@@ -457,7 +491,14 @@ let abs_int = function
   | Float _ -> assert false
   | Int i -> inject_int (Int_val.abs i)
 
-let sub_int v1 v2 = add_int v1 (neg_int v2)
+let sub_int v1 v2 =
+  match v1, v2 with
+  | Bottom, _ | _, Bottom -> bottom
+  | Float _, _ | _, Float _ -> top
+  | Int _, Int _ ->
+    CV_ival.of_cv
+      (CV_ival.CV.api_iv_sub_int_v2
+         (CV_ival.sc ()) (CV_ival.to_cv v1) (CV_ival.to_cv v2))
 let sub_int_under v1 v2 = add_int_under v1 (neg_int v2)
 
 let min_int = function
@@ -529,23 +570,16 @@ let cast_int_to_int ~size ~signed = function
   | Float _ -> create_all_values ~size:(Z.to_int size) ~signed
 
 let reinterpret_float_as_int ~signed ~size f =
-  let reinterpret_list l =
-    let reinterpret_one (b, e) =
-      let i = inject_range (Some b) (Some e) in
-      cast_int_to_int ~size ~signed i
-    in
-    let l = List.map reinterpret_one l in
-    List.fold_left join bottom l
-  in
-  if Z.equal size big_int_64
-  then
-    let itvs = Fval.bits_of_float64_list f in
-    reinterpret_list itvs
-  else
-  if Z.equal size big_int_32
-  then
-    let itvs = Fval.bits_of_float32_list f in
-    reinterpret_list itvs
+  if Z.equal size big_int_64 then
+    CV_ival.of_cv
+      (CV_ival.CV.api_ival_reinterpret_as_int_v2
+         (CV_ival.sc ()) signed size
+         (CV_ival.CV.IFloat64 (CV_ival.to_cv_fval f)))
+  else if Z.equal size big_int_32 then
+    CV_ival.of_cv
+      (CV_ival.CV.api_ival_reinterpret_as_int_v2
+         (CV_ival.sc ()) signed size
+         (CV_ival.CV.IFloat32 (CV_ival.to_cv_fval f)))
   else top
 
 let reinterpret_as_int ~size ~signed i =
@@ -563,7 +597,7 @@ let cast_float_to_float fkind v =
     begin match fkind with
       | Fval.Real | Fval.Long_Double | Fval.Double -> v
       | Fval.Single ->
-        inject_float (Fval.round_to_single_precision_float f)
+        inject_float (Fval.forward_cast ~dst:Fval.Single f)
     end
   | Int _ when is_zero v -> zero
   | Int _ -> top_float
@@ -736,22 +770,23 @@ let backward_comp_float_left_false op fkind f1 f2  =
 
 
 
-let rec extract_bits ~start ~stop ~size v =
+let extract_bits ~start ~stop ~size v =
   match v with
   | Bottom -> bottom
   | Int i -> inject_int (Int_val.extract_bits ~start ~stop i)
   | Float f ->
-    let inject (b, e) = inject_range (Some b) (Some e) in
-    let itvs =
-      if Z.equal size big_int_64 then
-        List.map inject (Fval.bits_of_float64_list f)
-      else if Z.equal size big_int_32 then
-        List.map inject (Fval.bits_of_float32_list f)
-      else (* long double *)
-        [top]
-    in
-    let bits = List.map (extract_bits ~start ~stop ~size) itvs in
-    List.fold_left join bottom bits
+    if Z.equal size big_int_64 then
+      CV_ival.of_cv
+        (CV_ival.CV.api_ival_extract_bits_v2
+           (CV_ival.sc ()) start stop size
+           (CV_ival.CV.IFloat64 (CV_ival.to_cv_fval f)))
+    else if Z.equal size big_int_32 then
+      CV_ival.of_cv
+        (CV_ival.CV.api_ival_extract_bits_v2
+           (CV_ival.sc ()) start stop size
+           (CV_ival.CV.IFloat32 (CV_ival.to_cv_fval f)))
+    else (* long double *)
+      top
 
 let all_values ~size v =
   if Z.lt big_int_64 size then false
@@ -831,9 +866,11 @@ let cast_float_to_int_non_nan ~signed ~size (min, max) =
 let cast_float_to_int ~signed ~size iv =
   if equal top iv then top
   else
-    match Fval.min_and_max (project_float iv) with
-    | Some (min, max), _nan -> cast_float_to_int_non_nan ~signed ~size (min, max)
-    | None, _ -> bottom (* means NaN *)
+    let f = project_float iv in
+    CV_ival.of_cv
+      (CV_ival.CV.iv_cast_float_to_int
+         (CV_ival.sc ()) signed (Z.of_int size)
+         (CV_ival.CV.IFloat64 (CV_ival.to_cv_fval f)))
 
 
 (* These are the bounds of the range of integers that can be represented
@@ -855,41 +892,23 @@ let single_max_exact_integer_d =     2. ** 24.
 (* finds all floating-point values [f] such that casting [f] to an integer
    type returns [i]. *)
 let cast_float_to_int_inverse ~single_precision i =
+  if is_bottom i then raise Error_Bottom;
+  let prec = if single_precision then CV_ival.CV.Single else CV_ival.CV.Double in
+  let fkind = if single_precision then Fval.Single else Fval.Double in
+  let fallback () =
+    if single_precision then top_single_precision_float else top_float
+  in
   let exact_min, exact_max =
     if single_precision
     then single_min_exact_integer, single_max_exact_integer
     else double_min_exact_integer, double_max_exact_integer
   in
-  let fkind = if single_precision then Fval.Single else Fval.Double in
   match min_and_max i with
-  | Some min, Some max when Z.lt exact_min min && Z.lt max exact_max ->
-    let minf =
-      if Z.leq min Z.zero then
-        (* min is negative. We want to return [(float)((real)(min-1)+epsilon)],
-           as converting this number to int will truncate all the fractional
-           part (C99 6.3.1.4). Given [exact_min] and [exact_max], 1ulp
-           is at most 1 here, so adding 1ulp will at most cancel the -1.
-           Hence, we can use [next_float]. *)
-        (* This float is finite because min is small enough *)
-        Fval.F.next_float fkind (Z.to_float (Z.pred min))
-      else (* min is positive. Since casting truncates towards 0,
-              [(int)((real)min-epsilon)] would return [min-1]. Hence, we can
-              simply return the float corresponding to [min] -- which can be
-              represented precisely given [exact_min] and [exact_max]. *)
-        Z.to_float min
-    in
-    (* All operations are dual w.r.t. the min bound. *)
-    let maxf =
-      if Z.leq Z.zero max
-      then
-        (* This float is finite because max is big enough *)
-        Fval.F.prev_float fkind (Z.to_float (Z.succ max))
-      else Z.to_float max
-    in
-    assert (Fval.F.is_finite (Fval.F.of_float minf));
-    assert (Fval.F.is_finite (Fval.F.of_float maxf));
-    inject_float (Fval.inject fkind (Fval.F.of_float minf) (Fval.F.of_float maxf))
-  | _ -> if single_precision then top_single_precision_float else top_float
+  | Some mn, Some mx when Z.lt exact_min mn && Z.lt mx exact_max ->
+    (match CV_ival.CV.iv_cast_float_to_int_inverse prec (CV_ival.to_cv i) with
+     | Some cv -> CV_ival.of_cv ~fkind cv
+     | None -> fallback ())
+  | _ -> fallback ()
 
 
 let cast_int_to_float_inverse_not_nan ~single_precision (min, max) =
@@ -987,69 +1006,24 @@ let cast_int_to_float fkind v =
 let reinterpret_as_float kind i =
   match i with
   | Bottom -> bottom
-  | Float _ ->  i
+  | Float _ -> i
   | Int _ when is_zero i || is_bottom i -> i
   | Int _ ->
-    (* Reinterpret a range of integers as a range of floats.
-       Float are ordered this way :
-       if [min_i], [max_i] are the bounds of the signed integer type that
-       has the same number of bits as the floating point type, and [min_f]
-       [max_f] are the integer representation of the most negative and most
-       positive finite float of the type, and < is signed integer comparison,
-       we have: min_i < min_f <  min_f+1  < -1 <  0 < max_f <  max_f+1  < max_i
-                 |        |       |          |    |      |       |          |
-                 --finite--       -not finite-    -finite-       -not finite-
-                 |        |       |<--------->    |      |       |<--------->
-                -0.     -max    -inf   NaNs      +0.    max     inf   NaNs
-       The float are of the same sign as the integer they convert into.
-       Furthermore, the conversion function is increasing on the positive
-       interval, and decreasing on the negative one. *)
-    let reinterpret size kind format conv =
-      let minf, maxf = Typed_float.finite_range_of ~format in
-      let min_f, max_f = Typed_float.(bits_encoding minf, bits_encoding maxf) in
-      let size = Z.of_int size in
-      let i = cast_int_to_int ~size ~signed:true i in
-      (* Intersect [i'] with [i], and return the (finite) bounds directly. *)
-      let bounds_narrow i' =
-        let r = narrow i i' in
-        if is_bottom r then `Bottom
+    let run prec fkind bits =
+      let i_s = cast_int_to_int ~size:(Z.of_int bits) ~signed:true i in
+      let neg_part = narrow i_s (inject_range None (Some Z.minus_one)) in
+      let pos_part = narrow i_s (inject_range (Some Z.zero) None) in
+      let eval part =
+        if is_bottom part then bottom
         else
-          match min_and_max r with
-          | None, _ | _, None -> assert false (* i is finite thanks to cast *)
-          | Some b, Some e -> `Value (b, e)
+          CV_ival.of_cv ~fkind
+            (CV_ival.CV.iv_reinterpret_as_float prec (CV_ival.to_cv part))
       in
-      let s_max_f = Z.succ max_f (* neg inf *) in
-      let s_min_f = Z.succ min_f (* pos inf *) in
-      let s_s_max_f = Z.succ s_max_f (* first 'positive' NaN *) in
-      let s_s_min_f = Z.succ s_min_f (* first 'negative' NaN  *) in
-      (* positive floats *)
-      let f_pos = inject_range (Some Z.zero) (Some s_max_f) in
-      (* negative floats *)
-      let f_neg = inject_range None (Some s_min_f) in
-      (* 'positive' NaNs *)
-      let nan_pos = inject_range (Some s_s_max_f) None in
-      (* 'negative' NaNs *)
-      let nan_neg = inject_range (Some s_s_min_f) (Some Z.minus_one) in
-      let nan = (* at least one NaN somewhere *)
-        if intersects i nan_pos || intersects i nan_neg
-        then [`Value Fval.nan]
-        else []
-      in
-      let range mn mx = Fval.inject kind (conv mn) (conv mx) in
-      (* convert positive floats; increasing on positive range *)
-      let pos = bounds_narrow f_pos >>-: (fun (b, e) -> range b e) in
-      (* convert negative floats; decreasing on negative range *)
-      let neg = bounds_narrow f_neg >>-: (fun (b, e) -> range e b) in
-      let f = Bottom.List.join_values Fval.join (pos :: neg :: nan) in
-      inject_float (Bottom.non_bottom f)
+      join (eval neg_part) (eval pos_part)
     in
     match kind with
-    | Cil_types.(FFloat  | FFloat32) ->
-      let conv v = Fval.F.of_float(Int32.float_of_bits (Z.to_int32 v)) in
-      reinterpret 32 Fval.Single Typed_float.Single conv
-    | Cil_types.(FDouble | FFloat64) ->
-      let conv v = Fval.F.of_float (Int64.float_of_bits (Z.to_int64 v)) in
-      reinterpret 64 Fval.Double Typed_float.Double conv
+    | Cil_types.(FFloat | FFloat32) -> run CV_ival.CV.Single Fval.Single 32
+    | Cil_types.(FDouble | FFloat64) -> run CV_ival.CV.Double Fval.Double 64
     | Cil_types.FLongDouble ->
       (* currently always imprecise *)
       top_float

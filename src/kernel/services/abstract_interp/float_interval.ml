@@ -1229,16 +1229,15 @@ module Make (F: Float_sig.S) = struct
 end
 
 (* ------------------------------------------------------------------------ *)
-(* Verified drop-in (Frama-C-Verification, dropin-integration/kernel_patch). *)
-(* Instance of [Make] on OCaml floats (the one used by [Fval]) whose         *)
-(* operations are computed, for the binary32 and binary64 precisions, by     *)
-(* Fval_core (fval-verified/) and, for pow/fmod/atan2/exp/log/log10/cos/sin/ *)
-(* acos/asin/atan in binary64, by BuiltinsFloat_core (builtins-float-        *)
-(* verified/), both extracted from Rocq + Flocq. The representation is the   *)
-(* same (an interval with a NaN flag, or NaN alone); the conversions are     *)
-(* constructor copies. Long double and real precisions, and the operations   *)
-(* not listed here (widen, forward_cast, floor/ceil/trunc/round, subdivide,  *)
-(* bit-pattern enumerations, cast_int_to_float), keep the native code.       *)
+(* Verified drop-in (Frama-C-Verification, dropin-integration/              *)
+(* kernel_v11_patch). Instance of [Make] on OCaml floats (used by [Fval])   *)
+(* whose operations are computed, for binary32 and binary64 precisions, by  *)
+(* Fval_core_rocq (fval-verified/) and, for transcendental/fmod/atan2 in    *)
+(* binary64, by Builtins_float_core_rocq (builtins-float-verified/), both   *)
+(* extracted from Rocq + Flocq.                                             *)
+(* Scope boundary: Long_Double and Real precisions (not representable in    *)
+(* IEEE-754 binary32/binary64) and binary32 libm transcendentals retain     *)
+(* Fc_native.                                                               *)
 (* ------------------------------------------------------------------------ *)
 
 module Fc_native = Make (Fc_float)
@@ -1283,10 +1282,59 @@ module Fc_verified = struct
     | Cil_types.Req -> C.Eq
     | Cil_types.Rneq -> C.Ne
 
+  (* Precision-dependent helper: verified for binary32/binary64. *)
+  let with_prec prec ~native f =
+    match prec_c prec with Some p -> f p | None -> native ()
+
+  (* Constants, constructors, and injections. *)
+  let nan = of_c C.nan
+
+  let pos_infinity prec =
+    with_prec prec ~native:(fun () -> Fc_native.pos_infinity prec)
+      (fun p -> of_c (C.pos_infinity p))
+
+  let neg_infinity prec =
+    with_prec prec ~native:(fun () -> Fc_native.neg_infinity prec)
+      (fun p -> of_c (C.neg_infinity p))
+
+  let inject ?(nan=false) b e =
+    match C.inject C.Double nan b e with
+    | C.Value v -> of_c v
+    | C.Bottom ->
+      Kernel.fatal "Invalid bounds for float interval:@ %a .. %a@."
+        Fc_float.pretty b Fc_float.pretty e
+
+  let singleton x =
+    if Fc_float.is_nan x then
+      Kernel.fatal "Invalid bounds for float interval:@ %a .. %a@."
+        Fc_float.pretty x Fc_float.pretty x
+    else
+      of_c (C.singleton C.Double x)
+
+  let top prec =
+    with_prec prec ~native:(fun () -> Fc_native.top prec)
+      (fun p -> of_c (C.top p))
+
+  let top_finite prec =
+    with_prec prec ~native:(fun () -> Fc_native.top_finite prec)
+      (fun p -> of_c (C.top_finite p))
+
   (* Lattice and predicates: precision independent. *)
   let is_included a b = C.is_included (to_c a) (to_c b)
   let join a b = of_c (C.join (to_c a) (to_c b))
   let narrow a b = of_c_bottom (C.narrow (to_c a) (to_c b))
+  let widen ?hint prec f1 f2 =
+    assert (is_included f1 f2);
+    with_prec prec ~native:(fun () -> Fc_native.widen ?hint prec f1 f2)
+      (fun p ->
+         let base_hints = match hint with
+           | None -> []
+           | Some s -> Datatype.Float.Set.elements s
+         in
+         (* Match Fc_float.widen_{up,down}: finite double bounds stay at
+            ±max_float (rather than jumping to ±inf on == max_float). *)
+         let hints = Float.max_float :: (-. Float.max_float) :: base_hints in
+         of_c (C.widen_hints p hints (to_c f1) (to_c f2)))
   let contains_a_zero a = C.contains_a_zero (to_c a)
   let contains_pos_zero a = C.contains_pos_zero (to_c a)
   let contains_neg_zero a = C.contains_neg_zero (to_c a)
@@ -1294,16 +1342,21 @@ module Fc_verified = struct
   let contains_pos_infinity a = C.contains_pos_infinity (to_c a)
   let contains_neg_infinity a = C.contains_neg_infinity (to_c a)
   let contains_nan a = C.contains_nan (to_c a)
+  let is_singleton a = C.is_singleton (to_c a)
   let is_negative a = truth_of (C.is_negative (to_c a))
   let is_finite a = truth_of (C.is_finite (to_c a))
   let is_infinite a = truth_of (C.is_infinite (to_c a))
   let is_not_nan a = truth_of (C.is_not_nan (to_c a))
+  let has_greater_min_bound a b = C.has_greater_min_bound (to_c a) (to_c b)
+  let has_smaller_max_bound a b = C.has_smaller_max_bound (to_c a) (to_c b)
   let neg a = of_c (C.neg (to_c a))
   let forward_comp op a b = truth_of (C.forward_comp (rel_of op) (to_c a) (to_c b))
 
-  (* Precision-dependent operations: verified for binary32/binary64. *)
-  let with_prec prec ~native f =
-    match prec_c prec with Some p -> f p | None -> native ()
+  (* Rounding to integral floats: exact in both binary32 and binary64. *)
+  let floor a = of_c (C.floor C.Double (to_c a))
+  let ceil a = of_c (C.ceil C.Double (to_c a))
+  let trunc a = of_c (C.trunc C.Double (to_c a))
+  let round a = of_c (C.round C.Double (to_c a))
 
   let abs prec a =
     with_prec prec ~native:(fun () -> Fc_native.abs prec a)
@@ -1346,10 +1399,38 @@ module Fc_verified = struct
          | C.Bottom -> `Bottom
          | C.Value (l, r) -> `Value (of_c l, of_c r))
 
+  (* Forward cast: OCaml floats are binary64, so casting to Single uses
+     forward_cast_d2s and casting to Double uses forward_cast_id.
+     Long_Double and Real fall outside IEEE-754 binary32/binary64 scope. *)
+  let forward_cast ~dst a =
+    match dst with
+    | Float_sig.Single -> of_c (C.forward_cast_d2s (to_c a))
+    | Float_sig.Double ->
+      of_c (C.forward_cast_id C.default_prec C.default_emax (to_c a))
+    | Float_sig.Long_Double | Float_sig.Real ->
+      Fc_native.forward_cast ~dst a
+
   let backward_cast ~src ~dst a =
     match prec_c src, prec_c dst with
     | Some s, Some d -> of_c_bottom (C.backward_cast s d (to_c a))
     | _ -> Fc_native.backward_cast ~src ~dst a
+
+  (* Exact single-rounding integer-to-float conversion (fixes #440 double
+     rounding on Single precision). *)
+  let cast_int_to_float prec min max =
+    with_prec prec ~native:(fun () -> Fc_native.cast_int_to_float prec min max)
+      (fun p -> of_c (C.cast_int_to_float p min max))
+
+  let bits_of_float32_list a = C.bits_of_float32_list (to_c a)
+  let bits_of_float64_list a = C.bits_of_float64_list (to_c a)
+
+  let subdivide prec a =
+    assert (prec = Float_sig.Single || prec = Float_sig.Double);
+    with_prec prec ~native:(fun () -> Fc_native.subdivide prec a)
+      (fun p ->
+         match C.subdivide p (to_c a) with
+         | None -> raise Abstract_interp.Can_not_subdiv
+         | Some (i1, i2) -> of_c i1, of_c i2)
 
   (* BuiltinsFloat_core: binary64 only. The C library function is an
      argument of the verified transformer; the host libm (OCaml's Float

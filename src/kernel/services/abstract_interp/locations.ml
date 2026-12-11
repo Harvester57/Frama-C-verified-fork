@@ -27,40 +27,179 @@ let base_access ~size = function
   | Read -> Base.Read (project_size size)
   | Write -> Base.Write (project_size size)
 
-exception Found_two
+(* Verified Model_core_rocq LocationsExt bridge (Layer 16 kernel_v11). *)
+module MC_loc = struct
+  module MC = Frama_c_verified_cores.Model_core_rocq
 
-let valid_cardinal_zero_or_one ~for_writing {addr;size} =
-  Addresses.Bits.equal Addresses.Bits.bottom addr ||
-  let found_one =
-    let already = ref false in
-    function () ->
-      if !already then raise Found_two;
-      already := true
-  in
-  try
-    match addr, size with
-    | Addresses.Bits.Top _, _ -> false
-    | _, `Top -> false
-    | Addresses.Bits.Map m, `Value size ->
-      Addresses.Bits.M.iter
-        (fun base offsets ->
-           if Base.is_weak base then raise Found_two;
-           let access =
-             if for_writing then Base.Write size else Base.Read size
-           in
-           let valid_offsets =
-             Ival.narrow offsets (Base.valid_offset access base)
-           in
-           if Ival.cardinal_zero_or_one valid_offsets
-           then begin
-             if not (Ival.is_bottom valid_offsets)
-             then found_one ()
-           end
-           else raise Found_two
-        ) m;
-      true
-  with
-  | Abstract_interp.Error_Top | Found_two -> false
+  let access_to_mc = function
+    | Read -> MC.AKRead
+    | Write -> MC.AKWrite
+    | Object_pointer -> MC.AKObjectPointer
+    | Any_pointer -> MC.AKAnyPointer
+
+  let val_to_mc = function
+    | Base.Invalid -> MC.VInvalid
+    | Base.Empty -> MC.VEmpty
+    | Base.Known (a, b) -> MC.VKnown (a, b)
+    | Base.Unknown (a, k, b) ->
+      MC.VUnknown (a, (match k with None -> Z.minus_one | Some m -> m), b)
+    | Base.Variable vv ->
+      MC.VVariable (vv.Base.weak, vv.Base.min_alloc, vv.Base.max_alloc)
+
+  let kind_of_base = function
+    | Base.Null -> MC.BKNull
+    | Base.Var _ -> MC.BKLocal
+    | Base.CLogic_Var _ -> MC.BKLogic
+    | Base.Allocated _ -> MC.BKAllocated
+    | Base.Absolute _ -> MC.BKAbsolute
+
+  let ival_to_mc_ext (iv : Ival.t) : MC.ival_in_ext =
+    if Ival.is_bottom iv then MC.IExtBot
+    else
+      match Ival.project_small_set iv with
+      | Some l -> MC.IExtSet l
+      | None ->
+        let mn, mx, r, m = Ival.min_max_r_mod iv in
+        if Z.sign m <= 0 then MC.IExtItv (mn, mx, Z.zero, Z.one)
+        else MC.IExtItv (mn, mx, r, m)
+
+  let ival_of_mc_ext : MC.ival_in_ext -> Ival.t = function
+    | MC.IExtBot | MC.IExtSet [] -> Ival.bottom
+    | MC.IExtSet [ x ] -> Ival.inject_singleton x
+    | MC.IExtSet (hd :: tl) ->
+      List.fold_left
+        (fun acc x -> Ival.join acc (Ival.inject_singleton x))
+        (Ival.inject_singleton hd) tl
+    | MC.IExtItv (mn, mx, r, m) ->
+      Ival.inject_interval ~min:mn ~max:mx ~rem:r ~modu:m
+
+  let record_base (bases : (Z.t * Base.t) list ref) (id : Z.t) (b : Base.t) =
+    bases := (id, b) :: !bases
+
+  let lookup_base (bases : (Z.t * Base.t) list) (id : Z.t) : Base.t option =
+    let rec find = function
+      | [] -> None
+      | (k, b) :: tl -> if Z.equal k id then Some b else find tl
+    in
+    find bases
+
+  let default_bi =
+    { MC.bi_kind = MC.BKGlobal; bi_validity = MC.VInvalid; bi_read_only = false }
+
+  let bi_of_base b =
+    { MC.bi_kind = kind_of_base b;
+      bi_validity = val_to_mc (Base.validity b);
+      bi_read_only = Base.is_read_only b }
+
+  let env_of_bases (bases : (Z.t * Base.t) list) : MC.model_env =
+    match bases with
+    | [] -> fun _ -> default_bi
+    | [ (id0, b0) ] ->
+      let bi0 = bi_of_base b0 in
+      fun id -> if Z.equal id id0 then bi0 else default_bi
+    | _ ->
+      fun id ->
+        match lookup_base bases id with
+        | None -> default_bi
+        | Some b -> bi_of_base b
+
+  let loc_to_mc_ext (bases : (Z.t * Base.t) list ref) (l : t) : MC.location_ext * Origin.t option =
+    let addr_ext, orig =
+      match l.addr with
+      | Addresses.Bits.Top (Base.SetLattice.Top, o) ->
+        MC.ABExtTop (MC.BSTop, Z.zero), Some o
+      | Addresses.Bits.Top (Base.SetLattice.Set bs, o) ->
+        let ids =
+          Base.Hptset.fold
+            (fun b acc ->
+               let id = Z.of_int (Base.id b) in
+               record_base bases id b;
+               id :: acc)
+            bs []
+        in
+        MC.ABExtTop (MC.BSFin (List.sort_uniq Z.compare ids), Z.zero), Some o
+      | Addresses.Bits.Map m ->
+        if Addresses.Bits.(equal bottom l.addr) then MC.ABExtMap [], None
+        else
+          try
+            let b, iv = Addresses.Bits.find_lonely_key l.addr in
+            let id = Z.of_int (Base.id b) in
+            bases := [ (id, b) ];
+            MC.ABExtMap [ (id, ival_to_mc_ext iv) ], None
+          with Not_found ->
+            let entries =
+              Addresses.Bits.M.fold
+                (fun b iv acc ->
+                   let id = Z.of_int (Base.id b) in
+                   record_base bases id b;
+                   (id, ival_to_mc_ext iv) :: acc)
+                m []
+            in
+            (match entries with
+             | [] | [ _ ] -> MC.ABExtMap entries, None
+             | _ ->
+               MC.ABExtMap (List.sort (fun (a, _) (b, _) -> Z.compare a b) entries), None)
+    in
+    let sz_mc = match l.size with `Top -> MC.STop | `Value z -> MC.SValue z in
+    { MC.loc_ext_addr = addr_ext; loc_ext_size = sz_mc }, orig
+
+  let addr_of_mc_ext (bases : (Z.t * Base.t) list) (orig : Origin.t option)
+      (a : MC.addr_bits_ext) : Addresses.Bits.t =
+    match a with
+    | MC.ABExtTop (MC.BSTop, _) ->
+      Addresses.Bits.top_with_origin (Option.value ~default:Origin.unknown orig)
+    | MC.ABExtTop (MC.BSFin ids, _) ->
+      let bs =
+        List.fold_left
+          (fun acc id ->
+             match lookup_base bases id with
+             | Some b -> Base.Hptset.add b acc
+             | None -> acc)
+          Base.Hptset.empty ids
+      in
+      Addresses.Bits.inject_top_origin (Option.value ~default:Origin.unknown orig) bs
+    | MC.ABExtMap entries ->
+      List.fold_left
+        (fun acc (id, iv_ext) ->
+           match lookup_base bases id with
+           | None -> acc
+           | Some b ->
+             let iv = ival_of_mc_ext iv_ext in
+             if Ival.is_bottom iv then acc
+             else Addresses.Bits.add b iv acc)
+        Addresses.Bits.bottom entries
+
+  let itvs_of_mc : MC.int_intervals -> Int_Intervals.t = function
+    | MC.IItvBot -> Int_Intervals.bottom
+    | MC.IItvTop -> Int_Intervals.top
+    | MC.IItvList l -> Int_Intervals.inject l
+
+  let zone_of_mc (bases : (Z.t * Base.t) list) : MC.zone -> Memory_zone.t = function
+    | MC.ZTop (MC.BSTop, _) -> Memory_zone.top
+    | MC.ZTop (MC.BSFin ids, _) ->
+      List.fold_left
+        (fun acc id ->
+           match lookup_base bases id with
+           | Some b -> Memory_zone.add b Int_Intervals.top acc
+           | None -> acc)
+        Memory_zone.bottom ids
+    | MC.ZMap entries ->
+      List.fold_left
+        (fun acc (id, itvs) ->
+           match lookup_base bases id with
+           | None -> acc
+           | Some b ->
+             let ivs = itvs_of_mc itvs in
+             if Int_Intervals.(equal bottom ivs) then acc
+             else Memory_zone.add b ivs acc)
+        Memory_zone.bottom entries
+end
+
+let valid_cardinal_zero_or_one ~for_writing loc =
+  let bases = ref [] in
+  let l_ext, _ = MC_loc.loc_to_mc_ext bases loc in
+  let env = MC_loc.env_of_bases !bases in
+  MC_loc.MC.api_loc_valid_cardinal_zero_or_one_ext env for_writing l_ext
 
 
 let addr_bytes { addr } = Addresses.Bits.to_bytes addr
@@ -68,17 +207,52 @@ let size { size = size } = size
 
 let make addr_bits size = { addr = addr_bits; size = size }
 
-let is_valid access {addr; size} =
-  not (Z_or_top.is_top size) &&
-  let access = base_access ~size access in
-  let is_valid_offset = Base.is_valid_offset access in
-  match addr with
-  | Top _ -> false
-  | Map _ -> Addresses.Bits.for_all is_valid_offset addr
+let is_valid access loc =
+  let bases = ref [] in
+  let l_ext, _ = MC_loc.loc_to_mc_ext bases loc in
+  let base_table = !bases in
+  let env =
+    match loc.size, access with
+    | `Value sz, (Read | Write) when Z.is_zero sz ->
+      (* For zero-size Read/Write on Var/Allocated bases ending in an empty
+         struct (verified via Base.is_valid_offset / Eva_gap_core_rocq),
+         one-past-the-end (hi + 1) is valid. *)
+      fun id ->
+        let bi = MC_loc.env_of_bases base_table id in
+        (match MC_loc.lookup_base base_table id with
+         | Some ((Base.Var _ | Base.Allocated _) as b) ->
+           let bump_hi hi =
+             if Base.is_valid_offset (Base.Read Z.zero) b
+                  (Ival.inject_singleton (Z.succ hi))
+             then Z.succ hi else hi
+           in
+           let bi_validity =
+             match bi.MC_loc.MC.bi_validity with
+             | MC_loc.MC.VKnown (lo, hi) -> MC_loc.MC.VKnown (lo, bump_hi hi)
+             | MC_loc.MC.VUnknown (lo, kh, hi) ->
+               MC_loc.MC.VUnknown (lo, bump_hi kh, hi)
+             | MC_loc.MC.VVariable (w, mn, mx) ->
+               MC_loc.MC.VVariable (w, bump_hi mn, mx)
+             | v -> v
+           in
+           { bi with MC_loc.MC.bi_validity }
+         | _ -> bi)
+    | _ -> MC_loc.env_of_bases base_table
+  in
+  MC_loc.MC.api_loc_is_valid_ext env (MC_loc.access_to_mc access) l_ext
 
 
 let filter_base f loc =
-  { loc with addr = Addresses.Bits.filter_base f loc.addr }
+  let bases = ref [] in
+  let l_ext, orig = MC_loc.loc_to_mc_ext bases loc in
+  let base_table = !bases in
+  let pred id =
+    match MC_loc.lookup_base base_table id with
+    | Some b -> f b
+    | None -> false
+  in
+  let res_ext = MC_loc.MC.api_loc_filter_base_ext pred l_ext in
+  { loc with addr = MC_loc.addr_of_mc_ext base_table orig res_ext.MC_loc.MC.loc_ext_addr }
 
 let size_of_varinfo v =
   try Cil.bitsSizeOf v.vtype |> Z_or_top.of_int
@@ -106,8 +280,17 @@ let top = make Addresses.Bits.top Z_or_top.top
 let bottom = make Addresses.Bits.bottom Z_or_top.top
 let is_bottom l = Addresses.Bits.(equal l.addr bottom)
 
-let cardinal_zero_or_one { addr ; size = size } =
-  Addresses.Bits.cardinal_zero_or_one addr && not (Z_or_top.is_top size)
+let cardinal_zero_or_one loc =
+  match loc.size, loc.addr with
+  | `Top, _ | _, Addresses.Bits.Top _ ->
+    MC_loc.MC.api_loc_cardinal_zero_or_one_ext (fun _ -> MC_loc.default_bi)
+      { MC_loc.MC.loc_ext_addr = MC_loc.MC.ABExtTop (MC_loc.MC.BSTop, Z.zero);
+        loc_ext_size = MC_loc.MC.STop }
+  | _ ->
+    let bases = ref [] in
+    let l_ext, _ = MC_loc.loc_to_mc_ext bases loc in
+    let env = MC_loc.env_of_bases !bases in
+    MC_loc.MC.api_loc_cardinal_zero_or_one_ext env l_ext
 
 let equal_loc { addr = addr1 ; size = size1 } { addr = addr2 ; size = size2 } =
   Z_or_top.equal size1 size2 &&
@@ -152,85 +335,83 @@ let pretty_english ~prefix fmt { addr = m ; size = size } =
       (fun f -> Addresses.Bits.M.iter (fun k v -> f (k, v)))
       print_binding fmt off
 
-(* Case [Top (Top, _)] must be handled by caller. *)
-let enumerate_valid_bits_under_over under_over access {addr; size} =
-  let access = base_access ~size access in
-  let compute_offset base offs acc =
-    let valid_offset = Ival.narrow offs (Base.valid_offset access base) in
-    if Ival.is_bottom valid_offset then
-      acc
-    else
-      let valid_itvs = under_over base valid_offset size in
-      if Int_Intervals.(equal bottom valid_itvs) then acc
-      else Memory_zone.add base valid_itvs acc
-  in
-  Addresses.Bits.fold_topset_ok compute_offset addr Memory_zone.bottom
-
-let interval_from_ival_over _ offset size =
-  Int_Intervals.from_ival_size offset size
-
-let interval_from_ival_under base offset size =
-  match Base.validity base with
-  | Base.Variable { Base.weak = true } -> Int_Intervals.bottom
-  | _ -> Int_Intervals.from_ival_size_under offset size
-
 let enumerate_valid_bits access loc =
-  match loc.addr with
-  | Addresses.Bits.Top (Base.SetLattice.Top, _) -> Memory_zone.top
-  | _ ->
-    enumerate_valid_bits_under_over interval_from_ival_over access loc
-;;
+  let bases = ref [] in
+  let l_ext, _ = MC_loc.loc_to_mc_ext bases loc in
+  let base_table = !bases in
+  let env = MC_loc.env_of_bases base_table in
+  let plevel = Z.of_int (Offsetmap.get_plevel ()) in
+  MC_loc.zone_of_mc base_table
+    (MC_loc.MC.api_loc_enumerate_valid_bits_ext
+       plevel env (MC_loc.access_to_mc access) l_ext)
 
 let enumerate_valid_bits_under access loc =
-  match loc.size with
-  | `Top -> Memory_zone.bottom
-  | `Value _ ->
-    match loc.addr with
-    | Addresses.Bits.Top _ -> Memory_zone.bottom
-    | Addresses.Bits.Map _ ->
-      enumerate_valid_bits_under_over interval_from_ival_under access loc
-;;
+  let bases = ref [] in
+  let l_ext, _ = MC_loc.loc_to_mc_ext bases loc in
+  let base_table = !bases in
+  let env = MC_loc.env_of_bases base_table in
+  let plevel = Z.of_int (Offsetmap.get_plevel ()) in
+  MC_loc.zone_of_mc base_table
+    (MC_loc.MC.api_loc_enumerate_valid_bits_under_ext
+       plevel env (MC_loc.access_to_mc access) l_ext)
 
 (** [valid_part l] is an over-approximation of the valid part
     of the location [l]. *)
-let valid_part access ?(bitfield=true) {addr ; size } =
-  let access = base_access ~size access in
-  let compute_addr base offs acc =
-    let valid_offset =
-      Ival.narrow offs (Base.valid_offset access ~bitfield base)
-    in
-    if Ival.is_bottom valid_offset then
-      acc
-    else
-      Addresses.Bits.add base valid_offset acc
+let valid_part access ?(bitfield=true) loc =
+  let bases = ref [] in
+  let l_ext, orig = MC_loc.loc_to_mc_ext bases loc in
+  let base_table = !bases in
+  let env =
+    match loc.size, access with
+    | `Value sz, (Read | Write) when Z.is_zero sz ->
+      (* Model_core_rocq.last_valid_offset always adds +1 on zero-size R/W;
+         match Base.last_valid_offset which only allows hi+1 when the base
+         ends in an empty struct (verified via Base.is_valid_offset). *)
+      fun id ->
+        let bi = MC_loc.env_of_bases base_table id in
+        (match MC_loc.lookup_base base_table id with
+         | Some b ->
+           let adj_hi hi =
+             if Base.is_valid_offset (Base.Read Z.zero) b
+                  (Ival.inject_singleton (Z.succ hi))
+             then hi else Z.pred hi
+           in
+           let bi_validity =
+             match bi.MC_loc.MC.bi_validity with
+             | MC_loc.MC.VKnown (lo, hi) -> MC_loc.MC.VKnown (lo, adj_hi hi)
+             | MC_loc.MC.VUnknown (lo, kh, hi) ->
+               MC_loc.MC.VUnknown (lo, kh, adj_hi hi)
+             | MC_loc.MC.VVariable (w, mn, mx) ->
+               MC_loc.MC.VVariable (w, mn, adj_hi mx)
+             | v -> v
+           in
+           { bi with MC_loc.MC.bi_validity }
+         | None -> bi)
+    | _ -> MC_loc.env_of_bases base_table
   in
-  let addr_bits =
-    match addr with
-    | Addresses.Bits.Top (Base.SetLattice.Top, _) ->
-      addr
-    | Addresses.Bits.Top (Base.SetLattice.Set _, _)
-    | Addresses.Bits.Map _ ->
-      Addresses.Bits.(fold_topset_ok compute_addr addr bottom)
+  let res_ext =
+    MC_loc.MC.api_loc_valid_part_ext
+      env (MC_loc.access_to_mc access) bitfield l_ext
   in
-  make addr_bits size
-
-let enumerate_bits_under_over under_over {addr; size} =
-  let compute_offset base offs acc =
-    let valid_offset = under_over base offs size in
-    if Int_Intervals.(equal valid_offset bottom) then acc
-    else Memory_zone.add base valid_offset acc
-  in
-  Addresses.Bits.fold_topset_ok compute_offset addr Memory_zone.bottom
+  make
+    (MC_loc.addr_of_mc_ext base_table orig res_ext.MC_loc.MC.loc_ext_addr)
+    loc.size
 
 let enumerate_bits loc =
-  match loc.addr with
-  | Addresses.Bits.Top (Base.SetLattice.Top, _) -> Memory_zone.top
-  | _ -> enumerate_bits_under_over interval_from_ival_over loc
+  let bases = ref [] in
+  let l_ext, _ = MC_loc.loc_to_mc_ext bases loc in
+  let plevel = Z.of_int (Offsetmap.get_plevel ()) in
+  MC_loc.zone_of_mc !bases
+    (MC_loc.MC.api_loc_enumerate_bits_ext plevel l_ext)
 
 let enumerate_bits_under loc =
-  match loc.addr, loc.size with
-  | Addresses.Bits.Top _, _ | _, `Top -> Memory_zone.bottom
-  | _ -> enumerate_bits_under_over interval_from_ival_under loc
+  let bases = ref [] in
+  let l_ext, _ = MC_loc.loc_to_mc_ext bases loc in
+  let base_table = !bases in
+  let env = MC_loc.env_of_bases base_table in
+  let plevel = Z.of_int (Offsetmap.get_plevel ()) in
+  MC_loc.zone_of_mc base_table
+    (MC_loc.MC.api_loc_enumerate_bits_under_ext plevel env l_ext)
 
 
 let zone_of_varinfo var = enumerate_bits (of_varinfo var)
@@ -273,35 +454,12 @@ let is_volatile loc =
   Addresses.Bits.exists is_base_volatile loc.addr
 
 let overlaps ~partial l1 l2 =
-  (* Verified drop-in (Model_core, issue #12): delegate partial and full
-     overlap checks with distinct location sizes to Model_core_rocq.api_loc_overlaps. *)
-  let module MC = Frama_c_verified_cores.Model_core_rocq in
-  let ival_to_mc iv =
-    if Ival.is_bottom iv then MC.IBot
-    else
-      try
-        let mn, mx, r, m = Ival.min_max_r_mod iv in
-        if Z.sign m <= 0 then MC.IRange (mn, mx, Z.zero, Z.one)
-        else MC.IRange (mn, mx, r, m)
-      with Abstract_interp.Error_Bottom -> MC.IBot
-  in
-  let addr_to_mc = function
-    | Addresses.Bits.Top (Base.SetLattice.Top, _) -> MC.ABTop (MC.BSTop, Z.zero)
-    | Addresses.Bits.Top (Base.SetLattice.Set bs, _) ->
-      let ids = Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) bs [] in
-      MC.ABTop (MC.BSFin (List.sort_uniq Z.compare ids), Z.zero)
-    | Addresses.Bits.Map _ as m ->
-      let entries =
-        Addresses.Bits.fold_topset_ok
-          (fun b iv acc -> (Z.of_int (Base.id b), ival_to_mc iv) :: acc) m []
-      in
-      MC.ABMap (List.sort (fun (a, _) (b, _) -> Z.compare a b) entries)
-  in
-  let loc_to_mc l =
-    let loc_size = match l.size with `Top -> MC.STop | `Value z -> MC.SValue z in
-    { MC.loc_addr = addr_to_mc l.addr; loc_size }
-  in
-  MC.api_loc_overlaps partial (loc_to_mc l1) (loc_to_mc l2)
+  (* Verified drop-in (Model_core_rocq.api_loc_overlaps_ext): exact IExtSet
+     overlap check with distinct location sizes. *)
+  let bases = ref [] in
+  let l1_ext, _ = MC_loc.loc_to_mc_ext bases l1 in
+  let l2_ext, _ = MC_loc.loc_to_mc_ext bases l2 in
+  MC_loc.MC.api_loc_overlaps_ext partial l1_ext l2_ext
 
 module Datatype_Input = struct
   include Datatype.Serializable_undefined

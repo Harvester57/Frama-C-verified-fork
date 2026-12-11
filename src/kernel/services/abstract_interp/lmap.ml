@@ -7,7 +7,6 @@
 (**************************************************************************)
 
 open Abstract_interp
-open Lattice_bounds
 
 type 'a default_contents =
   | Bottom
@@ -65,6 +64,23 @@ struct
     | None -> raise Error_Top
     | Some v -> v
 
+  module MC = Frama_c_verified_cores.Model_core_rocq
+
+  let dc_mc : V.t MC.default_contents =
+    match Default_offsetmap.default_contents with
+    | Bottom -> MC.DCBottom
+    | Top v -> MC.DCTop v
+    | Constant v -> MC.DCConstant v
+    | Other -> MC.DCOther
+
+  let to_mc_ob = function
+    | `Bottom -> MC.Bottom
+    | `Value x -> MC.Value x
+
+  let of_mc_ob = function
+    | MC.Bottom -> `Bottom
+    | MC.Value x -> `Value x
+
   module M =  struct
 
     module Offsetmap = struct
@@ -89,19 +105,19 @@ struct
 
     include M
 
-    let add =
-      match Default_offsetmap.default_contents with
-      | Bottom -> fun b o m -> add b o m
-      | Top top ->
-        fun b o m ->
-          if Offsetmap.is_same_value o top then remove b m else add b o m
-      | Constant v ->
-        fun b o m ->
-          if Offsetmap.is_same_value o v then remove b m else add b o m
-      | Other ->
-        fun b o m ->
-          let o' = default_bound_offsetmap b in
-          if Offsetmap.equal o o' then remove b m else add b o m
+    let add b o m =
+      let default_om =
+        match dc_mc with
+        | MC.DCOther -> default_bound_offsetmap b
+        | _ -> Offsetmap.empty
+      in
+      match
+        MC.api_lm_add_base_step dc_mc
+          Offsetmap.is_same_value Offsetmap.equal default_om o
+      with
+      | MC.LMRemove -> remove b m
+      | MC.LMSet o' -> add b o' m
+      | MC.LMKeep -> m
 
     let find_or_default b map =
       try `Value (find b map)
@@ -129,30 +145,32 @@ struct
     exception Result_is_top
 
     let add_binding ~exact mem (loc: Locations.t) v =
-      (* Verified drop-in (Model_core, issue #14): strong updates require a
-         single target location (matching Model_core_rocq.api_m_add_binding). *)
-      let exact = exact && Locations.cardinal_zero_or_one loc in
+      let loc_card01 = Locations.cardinal_zero_or_one loc in
       let had_non_bottom = ref false in
       let result = ref mem in
       let aux origin b offsets =
         let validity = Base.validity b in
-        match find_or_default b mem with
-        | `Bottom -> ()
-        | `Value offm ->
-          let offm' =
-            match loc.size with
-            | `Top ->
-              let orig = Origin.current Origin.Misalign_write in
-              Offsetmap.update_imprecise_everywhere ~validity orig v offm
-            | `Value size ->
-              assert (Z.geq size Z.zero);
-              Offsetmap.update ?origin ~validity ~exact ~offsets ~size v offm
-          in
-          match offm' with
-          | `Bottom -> ()
-          | `Value offm' ->
-            had_non_bottom := true;
-            if offm != offm' then result := add b offm' !result
+        let base_om = to_mc_ob (find_or_default b mem) in
+        let update_om exact_eff offm =
+          to_mc_ob
+            (match loc.size with
+             | `Top ->
+               let orig = Origin.current Origin.Misalign_write in
+               Offsetmap.update_imprecise_everywhere ~validity orig v offm
+             | `Value size ->
+               assert (Z.geq size Z.zero);
+               Offsetmap.update ?origin ~validity ~exact:exact_eff
+                 ~offsets ~size v offm)
+        in
+        let had_nb', action =
+          MC.api_lm_add_binding_step exact loc_card01 Offsetmap.equal
+            update_om base_om !had_non_bottom
+        in
+        had_non_bottom := had_nb';
+        match action with
+        | MC.LMKeep -> ()
+        | MC.LMSet offm' -> result := add b offm' !result
+        | MC.LMRemove -> result := remove b !result
       in
       match loc.addr with
       | Addresses.Bits.Top (Base.SetLattice.Top, orig) ->
@@ -169,40 +187,37 @@ struct
 
     (* may raise Error_Top in the case Top Top. Make sure to annotate callers *)
     let find ?(conflate_bottom=true) mem (loc: Locations.t) =
-      let open Bottom.Operators in
       let handle_imprecise_base base acc =
-        let v =
-          let* offsetmap = find_or_default base mem in
-          Offsetmap.find_imprecise_everywhere offsetmap
-        in
-        Bottom.join V.join v acc
+        MC.api_lm_find_step V.join
+          (fun om -> to_mc_ob (Offsetmap.find_imprecise_everywhere om))
+          (to_mc_ob (find_or_default base mem))
+          acc
       in
       match loc.addr with
       | Addresses.Bits.Top (Base.SetLattice.Top, _) -> `Value (vtop ())
       | Addresses.Bits.Top (Base.SetLattice.Set s, _) ->
-        Base.SetLattice.O.fold handle_imprecise_base s `Bottom
+        of_mc_ob (Base.SetLattice.O.fold handle_imprecise_base s MC.Bottom)
       | Addresses.Bits.Map loc_map -> begin
           match loc.size with
           | `Top ->
             let aux base _ acc = handle_imprecise_base base acc in
-            Addresses.Bits.M.fold aux loc_map `Bottom
+            of_mc_ob (Addresses.Bits.M.fold aux loc_map MC.Bottom)
           | `Value size ->
             let aux_base base offsets acc_v =
               let validity = Base.validity base in
-              match find_or_default base mem with
-              | `Bottom -> acc_v
-              | `Value offsetmap ->
-                let new_v =
-                  Offsetmap.find
-                    ~conflate_bottom ~validity ~offsets ~size offsetmap
-                in
-                Bottom.join V.join new_v acc_v
+              MC.api_lm_find_step V.join
+                (fun offsetmap ->
+                   to_mc_ob
+                     (Offsetmap.find
+                        ~conflate_bottom ~validity ~offsets ~size offsetmap))
+                (to_mc_ob (find_or_default base mem))
+                acc_v
             in
-            Addresses.Bits.M.fold aux_base loc_map `Bottom
+            of_mc_ob (Addresses.Bits.M.fold aux_base loc_map MC.Bottom)
         end
 
-    (* Internal function for join and widen, that handles efficiently the
-       values bound by default in maps. *)
+    (* Internal function for join and widen, using verified Model_core_rocq
+       per-base combinators while preserving Layer 6 Hptmap O(log N) sharing. *)
     let join_widen op =
       let cache = match op with
         | `Join -> Hptmap_sig.PersistentCache "lmap.join"
@@ -210,48 +225,47 @@ struct
         | `Widen Some _ -> Hptmap_sig.NoCache
       in
       let symmetric = match op with `Join -> true | `Widen _ -> false in
-      let op = match op with
+      let decide_step = match op with
+        | `Join -> MC.api_lm_decide_join_base
+        | `Widen _ -> MC.api_lm_decide_widen_base
+      in
+      let op_om = match op with
         | `Join -> fun _b o1 o2 -> Offsetmap.join o1 o2
         | `Widen None -> fun _b o1 o2 -> Offsetmap.widen o1 o2
         | `Widen (Some wh) -> fun b o1 o2 -> Offsetmap.widen ~hint:(wh b) o1 o2
       in
       let idempotent = true in
       let default = default_bound_offsetmap in
-      let decide_both_revert default b o1 o2 =
-        let o = op b o1 o2 in
-        if Offsetmap.is_same_value o default then None else Some o
-      in
       match Default_offsetmap.default_contents with
       | Bottom ->
-        (* Missing keys are neutral w.r.t. merge because they are Bottom.
-           Values cannot revert to default (bottom). *)
-        join ~cache ~symmetric ~idempotent ~decide:op
-      | Top top ->
-        (* Join with a missing key returns Top, hence the default: we can use
-           [inter]. Values can revert to the default through [op]. *)
-        let decide b o1 o2 = decide_both_revert top b o1 o2 in
-        inter ~cache ~symmetric ~idempotent ~decide
-      | Constant v ->
-        (* Missing keys must be treated one by one.
-           Values can revert to default *)
-        let decide_both b o1 o2 = decide_both_revert v b o1 o2 in
-        let decide_left  b o = decide_both_revert v b o (default b) in
-        let decide_right b o = decide_both_revert v b (default b) o in
-        merge ~cache ~symmetric ~idempotent ~decide_both
-          ~decide_left:(Traversing decide_left)
-          ~decide_right:(Traversing decide_right)
-      | Other ->
-        (* Same idea as VCst *)
-        let decide_two b default o1 o2 =
-          let o = op b o1 o2 in
-          if Offsetmap.equal o default then None else Some o
+        let decide b o1 o2 =
+          match
+            decide_step dc_mc (op_om b) Offsetmap.is_same_value Offsetmap.equal
+              Offsetmap.empty (Some o1) (Some o2)
+          with
+          | Some r -> r
+          | None -> assert false
         in
-        let decide_both b o1 o2 = decide_two b (default b) o1 o2 in
+        join ~cache ~symmetric ~idempotent ~decide
+      | Top _ ->
+        let decide b o1 o2 =
+          decide_step dc_mc (op_om b) Offsetmap.is_same_value Offsetmap.equal
+            Offsetmap.empty (Some o1) (Some o2)
+        in
+        inter ~cache ~symmetric ~idempotent ~decide
+      | Constant _ | Other ->
+        let decide_both b o1 o2 =
+          let def = match dc_mc with MC.DCOther -> default b | _ -> Offsetmap.empty in
+          decide_step dc_mc (op_om b) Offsetmap.is_same_value Offsetmap.equal
+            def (Some o1) (Some o2)
+        in
         let decide_left b o =
-          let default = default b in decide_two b default o default
+          decide_step dc_mc (op_om b) Offsetmap.is_same_value Offsetmap.equal
+            (default b) (Some o) None
         in
         let decide_right b o =
-          let default = default b in decide_two b default default o
+          decide_step dc_mc (op_om b) Offsetmap.is_same_value Offsetmap.equal
+            (default b) None (Some o)
         in
         merge ~cache ~symmetric ~idempotent ~decide_both
           ~decide_left:(Traversing decide_left)
@@ -283,38 +297,44 @@ struct
         let cache = Hptmap_sig.PersistentCache "lmap.narrow"
         and symmetric = true
         and idempotent = true in
+        let om_narrow_opt o1 o2 =
+          try Some (OffsetmapNarrow.narrow o1 o2)
+          with NarrowReturnsBottom -> None
+        in
+        let lift_decision = function
+          | MC.LMNBottom -> raise NarrowReturnsBottom
+          | MC.LMNNone -> None
+          | MC.LMNSome r -> Some r
+        in
         match Default_offsetmap.default_contents with
         | Bottom ->
-          (* Bases completely mapped to Bottom disappear from the result, but we
-             do *not* raise NarrowReturnsBottom (otherwise, we would never be
-             able to call narrow with two different sets of variables). *)
           let decide b o1 o2 =
-            let o = OffsetmapNarrow.narrow o1 o2 in
-            let default = default_bound_offsetmap b in
-            if Offsetmap.equal o default then None else Some o
+            lift_decision
+              (MC.api_lm_decide_narrow_base dc_mc om_narrow_opt Offsetmap.equal
+                 (default_bound_offsetmap b) (Some o1) (Some o2))
           in
-          M.inter ~cache~symmetric ~idempotent ~decide
+          M.inter ~cache ~symmetric ~idempotent ~decide
         | Top _ ->
-          (* Missing keys are implicitly bound to Top, hence neutral for the
-             operation. Hence, we can use join. No need to check if a variable
-             reverts to default, because narrow only decreases *)
-          let decide _k v1 v2 = OffsetmapNarrow.narrow v1 v2 in
+          let decide _k v1 v2 =
+            match
+              lift_decision
+                (MC.api_lm_decide_narrow_base dc_mc om_narrow_opt Offsetmap.equal
+                   Offsetmap.empty (Some v1) (Some v2))
+            with
+            | Some r -> r
+            | None -> assert false
+          in
           M.join ~cache ~symmetric ~idempotent ~decide
         | Constant _ | Other ->
-          (* No special optimisation, we perform a pointwise narrow and see if
-             we revert to the default value. [`Constant] case could be improved.
-             Since [narrow] is symmetric, [decide_left == decide_right].
-             Otherwise, see [`Other] case in {!join_widen} *)
-          let decide_two default o1 o2 =
-            let o = OffsetmapNarrow.narrow o1 o2 in
-            if Offsetmap.equal o default then None else Some o
-          in
           let decide_one b o =
-            let default = default_bound_offsetmap b in
-            decide_two default o default
+            lift_decision
+              (MC.api_lm_decide_narrow_base dc_mc om_narrow_opt Offsetmap.equal
+                 (default_bound_offsetmap b) (Some o) None)
           in
           let decide_both b o1 o2 =
-            decide_two (default_bound_offsetmap b) o1 o2
+            lift_decision
+              (MC.api_lm_decide_narrow_base dc_mc om_narrow_opt Offsetmap.equal
+                 (default_bound_offsetmap b) (Some o1) (Some o2))
           in
           let decide_left = Traversing decide_one in
           merge ~cache ~symmetric ~idempotent
@@ -369,12 +389,16 @@ struct
     let is_included =
       let name = Format.asprintf "Lmap(%s).is_included" V.datatype_name in
       let decide_fst base v1 =
-        Offsetmap.is_included v1 (default_bound_offsetmap base)
+        let def = match dc_mc with MC.DCTop _ -> Offsetmap.empty | _ -> default_bound_offsetmap base in
+        MC.api_lm_decide_is_included_base dc_mc Offsetmap.is_included def (Some v1) None
       in
       let decide_snd base v2 =
-        Offsetmap.is_included (default_bound_offsetmap base) v2
+        let def = match dc_mc with MC.DCBottom -> Offsetmap.empty | _ -> default_bound_offsetmap base in
+        MC.api_lm_decide_is_included_base dc_mc Offsetmap.is_included def None (Some v2)
       in
-      let decide_both _ m1 m2 = Offsetmap.is_included m1 m2 in
+      let decide_both _ m1 m2 =
+        MC.api_lm_decide_is_included_base dc_mc Offsetmap.is_included Offsetmap.empty (Some m1) (Some m2)
+      in
       let decide_fast =
         match Default_offsetmap.default_contents with
         | Bottom ->
@@ -471,30 +495,28 @@ struct
     let paste_offsetmap ~from ~dst_addr ~size ~exact m =
       let loc_dst = Locations.make dst_addr (`Value size) in
       assert (Z.leq Z.zero size);
-      (* Verified drop-in (Model_core, issue #17): pasting 0 bits into a
-         reachable state leaves it unchanged even for garbled destinations
-         (matching Model_core_rocq.api_m_paste_offsetmap). *)
+      (* Verified drop-in (Model_core_rocq.api_lm_paste_offsetmap_step, fixes
+         #443 lmap.ml:491 OOB paste non-bottom bug and #17 zero-size paste). *)
       if Z.is_zero size then true, m else
-      let exact = exact && Locations.cardinal_zero_or_one loc_dst in
-      (* TODO: do we want to alter exact here? *)
+      let loc_card01 = Locations.cardinal_zero_or_one loc_dst in
       let had_non_bottom = ref false in
       let treat_dst base_dst i_dst acc =
         let validity = Base.validity base_dst in
-        let offsetmap_dst = find_or_default base_dst m in
-        match offsetmap_dst with
-        | `Bottom -> acc
-        | `Value offsetmap_dst ->
-          let new_offsetmap =
-            Offsetmap.paste_slice ~validity ~exact
-              ~from ~size ~offsets:i_dst offsetmap_dst
-          in
-          had_non_bottom := true;
-          match new_offsetmap with
-          | `Bottom -> acc
-          | `Value new_offsetmap ->
-            if offsetmap_dst != new_offsetmap then
-              add base_dst new_offsetmap acc
-            else acc
+        let base_om = to_mc_ob (find_or_default base_dst m) in
+        let paste_fn exact_eff offsetmap_dst =
+          to_mc_ob
+            (Offsetmap.paste_slice ~validity ~exact:exact_eff
+               ~from ~size ~offsets:i_dst offsetmap_dst)
+        in
+        let had_nb', action =
+          MC.api_lm_paste_offsetmap_step exact loc_card01 size Offsetmap.equal
+            paste_fn base_om !had_non_bottom
+        in
+        had_non_bottom := had_nb';
+        match action with
+        | MC.LMKeep -> acc
+        | MC.LMSet new_offsetmap -> add base_dst new_offsetmap acc
+        | MC.LMRemove -> remove base_dst acc
       in
       match dst_addr with
       | Addresses.Bits.Map _ ->
@@ -519,16 +541,15 @@ struct
     let copy_offsetmap src_loc size m =
       let treat_src k_src i_src acc =
         let validity = Base.validity k_src in
-        match find_or_default k_src m with
-        | `Bottom -> acc
-        | `Value offsetmap_src ->
-          let copy =
-            Offsetmap.copy_slice ~validity~offsets:i_src ~size offsetmap_src
-          in
-          Bottom.join Offsetmap.join acc copy
+        MC.api_lm_copy_offsetmap_step Offsetmap.join
+          (fun offsetmap_src ->
+             to_mc_ob
+               (Offsetmap.copy_slice ~validity ~offsets:i_src ~size offsetmap_src))
+          (to_mc_ob (find_or_default k_src m))
+          acc
       in
       try
-        Addresses.Bits.fold_topset_ok treat_src src_loc `Bottom
+        of_mc_ob (Addresses.Bits.fold_topset_ok treat_src src_loc MC.Bottom)
       with Error_Top -> top_offsetmap size
 
   end
@@ -609,9 +630,19 @@ struct
         let mem_project = Datatype.never_any_project
       end)
 
+  let to_lm = function
+    | Bottom -> MC.LMBottom
+    | Top -> MC.LMTop
+    | Map m -> MC.LMMap m
+
+  let of_lm = function
+    | MC.LMBottom -> Bottom
+    | MC.LMTop -> Top
+    | MC.LMMap m -> Map m
+
   let top = Top
   let bottom = Bottom
-  let is_top x = equal top x
+  let is_top x = MC.api_lm_is_top (to_lm x)
 
   let add_base base offsetmap acc =
     match acc with
@@ -619,15 +650,10 @@ struct
     | Bottom -> Bottom
     | Top -> Top
 
-  let is_empty_map = function
-    | Bottom -> false
-    | Top -> false
-    | Map m -> M.is_empty m
+  let is_empty_map x = MC.api_lm_is_empty_map M.is_empty (to_lm x)
 
-  let filter_base f = function
-    | Top -> Top
-    | Bottom -> Bottom
-    | Map m -> Map (M.filter_base f m)
+  let filter_base f x =
+    of_lm (MC.api_lm_filter_base_step (M.filter_base f) (to_lm x))
 
   let filter_by_shape shape = function
     | Top -> Top
@@ -639,15 +665,23 @@ struct
     | Top -> `Top
     | Map m -> `Value (M.find_base b m)
 
-  let find_base_or_default b = function
-    | Bottom -> `Bottom
-    | Top -> `Top
-    | Map m -> (M.find_or_default b m :> _ or_top_bottom)
+  let find_base_or_default b s =
+    let find_opt m = try Some (M.find_base b m) with Not_found -> None in
+    let def_om =
+      match s with
+      | Map m ->
+        (match find_opt m with
+         | Some _ -> MC.Bottom
+         | None -> to_mc_ob (default_offsetmap b))
+      | Bottom | Top -> MC.Bottom
+    in
+    match MC.api_lm_find_base_or_default find_opt def_om (to_lm s) with
+    | MC.LMLBottom -> `Bottom
+    | MC.LMLTop -> `Top
+    | MC.LMLValue o -> `Value o
 
-  let remove_base b = function
-    | Bottom -> Bottom
-    | Top -> Top
-    | Map m -> Map (M.remove b m)
+  let remove_base b x =
+    of_lm (MC.api_lm_remove_base_step (M.remove b) (to_lm x))
 
   let replace_base shape = function
     | Bottom -> Bottom
@@ -657,9 +691,7 @@ struct
       let modified, map = M.replace_key ~decide shape map in
       if modified then Map map else t
 
-  let is_reachable = function
-    | Bottom -> false
-    | Top | Map _ -> true
+  let is_reachable x = MC.api_lm_is_reachable (to_lm x)
 
   let add_base_value base ~size v ~size_v = function
     | Bottom -> Bottom
@@ -673,7 +705,7 @@ struct
     | Map m ->
       try
         let non_bottom, r = M.add_binding ~exact m loc v in
-        if non_bottom then Map r else Bottom
+        of_lm (MC.api_lm_finalize_binding non_bottom r)
       with M.Result_is_top -> Top
 
   let find ?(conflate_bottom=true) m loc =
@@ -682,11 +714,8 @@ struct
     | Top -> `Value (vtop ())
     | Map m -> M.find ~conflate_bottom m loc
 
-  let join mm1 mm2 = match mm1, mm2 with
-    | Bottom,m | m,Bottom -> m
-    | Top, _ | _, Top -> Top
-    | Map m1, Map m2 ->
-      if M.equal m1 m2 then mm1 else Map (M.join m1 m2)
+  let join mm1 mm2 =
+    of_lm (MC.api_lm_join_top_bot M.equal M.join (to_lm mm1) (to_lm mm2))
 
   module Make_Narrow (X: sig
       include Lattice_type.With_Top with type t := v
@@ -697,28 +726,16 @@ struct
     include M.Make_Narrow(X)
 
     let narrow mm1 mm2 =
-      match mm1, mm2 with
-      | Bottom,_ | _,Bottom -> Bottom
-      | Top, m | m, Top -> m
-      | Map m1, Map m2 ->
-        if M.equal m1 m2 then mm1
-        else
-          try Map (narrow_internal m1 m2)
-          with NarrowReturnsBottom -> Bottom
+      of_lm
+        (MC.api_lm_narrow_top_bot M.equal
+           (fun m1 m2 ->
+              try Some (narrow_internal m1 m2)
+              with NarrowReturnsBottom -> None)
+           (to_lm mm1) (to_lm mm2))
   end
 
   let merge ~into t =
-    (* Verified drop-in (Model_core, issue #16): delegate Top/Bottom merge
-       semantics to Model_core_rocq.api_m_merge so merge ~into:Top preserves Top. *)
-    match into, t with
-    | Map into, Map m -> Map (M.merge into m)
-    | _ ->
-      let module MC = Frama_c_verified_cores.Model_core_rocq in
-      let to_mc = function Bottom -> MC.MBottom | Top -> MC.MTop | Map _ -> MC.MMap [] in
-      (match MC.api_m_merge (to_mc into) (to_mc t) with
-       | MC.MBottom -> Bottom
-       | MC.MTop -> Top
-       | MC.MMap _ -> t)
+    of_lm (MC.api_lm_merge_top_bot M.merge (to_lm into) (to_lm t))
 
   let pretty_diff fmt m1 m2 =
     match m1, m2 with
@@ -729,21 +746,17 @@ struct
     | Map m1, Map m2 -> M.pretty_diff fmt m1 m2
 
   let is_included m1 m2 =
-    match m1, m2 with
-    | Bottom,_ -> true | _,Bottom -> false
-    |   _, Top -> true | Top, _ -> false
-    | Map m1, Map m2 -> M.is_included m1 m2
+    MC.api_lm_is_included_top_bot M.is_included (to_lm m1) (to_lm m2)
 
   type widen_hint = M.widen_hint
 
   (* Precondition : m1 <= m2 *)
   let widen ?priority ?hint r1 r2 =
-    match r1,r2 with
-    | Top, Top | _, Top -> Top
-    | Bottom,Bottom -> Bottom
-    | _, Bottom | Top, Map _-> assert false (* thanks to precondition *)
-    | Bottom, m -> m
-    | Map m1,Map m2 -> Map (M.widen ?priority ?hint m1 m2)
+    match r1, r2 with
+    | _, Bottom when r1 <> Bottom -> assert false
+    | Top, Map _ -> assert false
+    | _ ->
+      of_lm (MC.api_lm_widen_top_bot (M.widen ?priority ?hint) (to_lm r1) (to_lm r2))
 
   let paste_offsetmap ~from ~dst_addr ~size ~exact m =
     match m with
@@ -752,7 +765,7 @@ struct
     | Map m ->
       try
         let non_bottom, r = M.paste_offsetmap ~from ~dst_addr ~size ~exact m in
-        if non_bottom then Map r else Bottom
+        of_lm (MC.api_lm_finalize_binding non_bottom r)
       with M.Result_is_top -> Top
 
   let copy_offsetmap src_loc size m =

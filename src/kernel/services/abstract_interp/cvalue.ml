@@ -48,6 +48,224 @@ module V = struct
 
   include Addresses.Bytes
 
+  (* Verified Cvalue_core_rocq bridge (Layer 16 kernel_v11). *)
+  module CV_v = struct
+    module CV = Frama_c_verified_cores.Cvalue_core_rocq
+
+    let z8 = Z.of_int 8
+    let sc () =
+      let n = Int_set.get_small_cardinal () in
+      if n = 8 then z8 else Z.max Z.one (Z.of_int n)
+
+    let empty_cv_map = CV.CVMap []
+    let top_witness = CV.CVTop (CV.BSTop, Z.one)
+    let nonnull_witness = CV.CVMap [ (Z.one, CV.ISet [ Z.zero ]) ]
+    let multi_witness =
+      CV.CVMap [ (Z.one, CV.ISet []); (Z.of_int 2, CV.ISet []) ]
+
+    let to_cv_fval (f : Fval.t) : CV.fval =
+      match Fval.min_and_max f with
+      | None, _ -> CV.FNaN
+      | Some (b, e), nan -> CV.FItv (Fval.F.to_float b, Fval.F.to_float e, nan)
+
+    let of_cv_fval (prec : Fval.kind) (cf : CV.fval) : Fval.t =
+      match cf with
+      | CV.FNaN -> Fval.nan
+      | CV.FItv (b, e, nan) ->
+        Fval.inject ~nan prec (Fval.F.of_float b) (Fval.F.of_float e)
+
+    let to_cv_ival ?(single = false) (iv : Ival.t) : CV.ival =
+      if Ival.is_bottom iv then CV.ISet []
+      else
+        match Ival.project_int_val iv with
+        | Some i ->
+          (match Int_val.project_small_set i with
+           | Some l -> CV.ISet l
+           | None ->
+             let min, max, rem, modu = Int_val.min_max_rem_modu i in
+             CV.ITop { CV.min; max; rem; modu })
+        | None ->
+          let cf = to_cv_fval (Ival.project_float iv) in
+          if single then CV.IFloat32 cf else CV.IFloat64 cf
+
+    let of_cv_ival ?(fkind = Fval.Double) (cv : CV.ival) : Ival.t =
+      match cv with
+      | CV.ISet [] -> Ival.bottom
+      | CV.ISet [ x ] -> Ival.inject_singleton x
+      | CV.ISet (hd :: tl) ->
+        List.fold_left
+          (fun acc x -> Ival.join acc (Ival.inject_singleton x))
+          (Ival.inject_singleton hd) tl
+      | CV.ITop t ->
+        Ival.inject_interval ~min:t.CV.min ~max:t.CV.max
+          ~rem:t.CV.rem ~modu:t.CV.modu
+      | CV.IFloat32 fv -> Ival.inject_float (of_cv_fval Fval.Single fv)
+      | CV.IFloat64 fv -> Ival.inject_float (of_cv_fval fkind fv)
+
+    let crel_of : Cil_types.relation -> CV.crel = function
+      | Cil_types.Rlt -> CV.CLt
+      | Cil_types.Rle -> CV.CLe
+      | Cil_types.Rgt -> CV.CGt
+      | Cil_types.Rge -> CV.CGe
+      | Cil_types.Req -> CV.CEq
+      | Cil_types.Rneq -> CV.CNe
+
+    let ctruth_of_cv = function
+      | CV.CTTrue -> True
+      | CV.CTFalse -> False
+      | CV.CTUnknown -> Unknown
+
+    let ctruth_to_cv = function
+      | True -> CV.CTTrue
+      | False -> CV.CTFalse
+      | Unknown -> CV.CTUnknown
+
+    let record_base (bases : (Z.t * Base.t) list ref) (id : Z.t) (b : Base.t) =
+      if not (Base.is_null b) then
+        bases := (id, b) :: !bases
+
+    let lookup_base (bases : (Z.t * Base.t) list) (id : Z.t) : Base.t =
+      if Z.is_zero id then Base.null
+      else
+        let rec find = function
+          | [] -> Base.null
+          | (k, b) :: tl -> if Z.equal k id then b else find tl
+        in
+        find bases
+
+    let to_cv_ro ?(single = false) (v : t) : CV.cval =
+      match v with
+      | Top (Base.SetLattice.Top, _) -> top_witness
+      | Top (Base.SetLattice.Set bs, _) ->
+        let ids =
+          Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) bs []
+        in
+        CV.CVTop (CV.BSFin (List.sort_uniq Z.compare ids), Z.one)
+      | Map m ->
+        if equal bottom v then empty_cv_map
+        else
+          try
+            let k, iv = find_lonely_key v in
+            CV.CVMap [ (Z.of_int (Base.id k), to_cv_ival ~single iv) ]
+          with Not_found ->
+            let entries =
+              M.fold
+                (fun b iv acc ->
+                   (Z.of_int (Base.id b), to_cv_ival ~single iv) :: acc)
+                m []
+            in
+            (match entries with
+             | [] | [ _ ] -> CV.CVMap entries
+             | _ ->
+               CV.CVMap (List.sort (fun (a, _) (b, _) -> Z.compare a b) entries))
+
+    (* O(1) structural projection for predicates that only inspect top/empty/
+       single-null-key vs multi-or-pointer-key (is_isotropic, is_bottom,
+       is_arithmetic, contains_non_zero). *)
+    let to_cv_shape (v : t) : CV.cval =
+      match v with
+      | Top _ -> top_witness
+      | Map _ ->
+        if equal bottom v then empty_cv_map
+        else
+          try
+            let k, iv = find_lonely_key v in
+            if Base.is_null k then CV.CVMap [ (Z.zero, to_cv_ival iv) ]
+            else nonnull_witness
+          with Not_found ->
+            multi_witness
+
+    let to_cv_track ?(single = false) (bases : (Z.t * Base.t) list ref)
+        (orig_tag : Z.t) (v : t) : CV.cval * Origin.t option =
+      match v with
+      | Top (Base.SetLattice.Top, o) ->
+        CV.CVTop (CV.BSTop, orig_tag), Some o
+      | Top (Base.SetLattice.Set bs, o) ->
+        let ids =
+          Base.Hptset.fold
+            (fun b acc ->
+               let id = Z.of_int (Base.id b) in
+               record_base bases id b;
+               id :: acc)
+            bs []
+        in
+        CV.CVTop (CV.BSFin (List.sort_uniq Z.compare ids), orig_tag), Some o
+      | Map m ->
+        if equal bottom v then CV.CVMap [], None
+        else
+          try
+            let k, iv = find_lonely_key v in
+            let id = Z.of_int (Base.id k) in
+            record_base bases id k;
+            CV.CVMap [ (id, to_cv_ival ~single iv) ], None
+          with Not_found ->
+            let entries =
+              M.fold
+                (fun b iv acc ->
+                   let id = Z.of_int (Base.id b) in
+                   record_base bases id b;
+                   (id, to_cv_ival ~single iv) :: acc)
+                m []
+            in
+            (match entries with
+             | [] | [ _ ] -> CV.CVMap entries, None
+             | _ ->
+               CV.CVMap (List.sort (fun (a, _) (b, _) -> Z.compare a b) entries), None)
+
+    let resolve_origin ~(fallback : Origin.kind) ~orig1 ~orig2 (o_tag : Z.t) : Origin.t =
+      if Z.equal o_tag Z.one then
+        match orig1 with Some o -> o | None -> Origin.current fallback
+      else if Z.equal o_tag (Z.of_int 2) then
+        match orig2 with Some o -> o | None -> Origin.current fallback
+      else
+        match orig1, orig2 with
+        | Some o1, Some o2 -> Origin.join o1 o2
+        | Some o, None | None, Some o -> o
+        | None, None -> Origin.current fallback
+
+    let of_cv ~bases ~fallback ~orig1 ~orig2 (cv : CV.cval) : t =
+      match cv with
+      | CV.CVMap [] -> bottom
+      | CV.CVMap [ (id, iv) ] ->
+        if Z.is_zero id then inject_ival (of_cv_ival iv)
+        else
+          let iv' = of_cv_ival iv in
+          if Ival.is_bottom iv' then bottom
+          else inject (lookup_base bases id) iv'
+      | CV.CVMap entries ->
+        List.fold_left
+          (fun acc (id, iv) ->
+             let b = lookup_base bases id in
+             let iv' = of_cv_ival iv in
+             if Ival.is_bottom iv' then acc else add b iv' acc)
+          bottom entries
+      | CV.CVTop (bs_cv, o_tag) ->
+        let orig = resolve_origin ~fallback ~orig1 ~orig2 o_tag in
+        match bs_cv with
+        | CV.BSTop -> top_with_origin orig
+        | CV.BSFin ids ->
+          let s =
+            List.fold_left
+              (fun acc id -> Base.Hptset.add (lookup_base bases id) acc)
+              Base.Hptset.empty ids
+          in
+          inject_top_origin orig s
+
+    let of_cv_arith (cv : CV.cval) : t =
+      of_cv ~bases:[] ~fallback:Origin.Arith ~orig1:None ~orig2:None cv
+
+    let run1 ?(single = false) ~fallback (f : CV.cval -> CV.cval) (v : t) : t =
+      let bases = ref [] in
+      let cv1, orig1 = to_cv_track ~single bases Z.one v in
+      of_cv ~bases:!bases ~fallback ~orig1 ~orig2:None (f cv1)
+
+    let run2 ~fallback (f : CV.cval -> CV.cval -> CV.cval) (v1 : t) (v2 : t) : t =
+      let bases = ref [] in
+      let cv1, orig1 = to_cv_track bases Z.one v1 in
+      let cv2, orig2 = to_cv_track bases (Z.of_int 2) v2 in
+      of_cv ~bases:!bases ~fallback ~orig1 ~orig2 (f cv1 cv2)
+  end
+
   exception Not_based_on_null
 
   let project_ival m =
@@ -59,8 +277,7 @@ module V = struct
     with Not_found -> raise Not_based_on_null
 
   let is_arithmetic m =
-    try let base, _ = find_lonely_key m in Base.is_null base
-    with Not_found -> false
+    CV_v.CV.api_cv_is_arithmetic (CV_v.to_cv_shape m)
 
   let project_ival_bottom m =
     if is_bottom m then Ival.bottom else project_ival m
@@ -75,42 +292,71 @@ module V = struct
 
   let is_topint v = equal top_int v
 
-  let is_bottom v = equal bottom v
+  let is_bottom v =
+    CV_v.CV.api_cv_is_bottom (CV_v.to_cv_shape v)
 
   let is_isotropic v =
+    is_topint v || CV_v.CV.api_cv_is_isotropic (CV_v.to_cv_shape v)
+
+  let has_weak_base = function
+    | Top _ -> false
+    | Map _ as v -> exists (fun b _ -> Base.is_weak b) v
+
+  let cardinal_zero_or_one v =
     match v with
-    | Top _ -> true
-    | Map _ -> is_topint v || is_bottom v || is_zero v
+    | Top _ -> CV_v.CV.api_cv_cardinal_zero_or_one_v2 CV_v.top_witness
+    | Map _ ->
+      if equal bottom v then
+        CV_v.CV.api_cv_cardinal_zero_or_one_v2 CV_v.empty_cv_map
+      else
+        try
+          let _, iv = find_lonely_key v in
+          CV_v.CV.api_cv_cardinal_zero_or_one_v2
+            (CV_v.CV.CVMap [ (Z.zero, CV_v.to_cv_ival iv) ])
+        with Not_found ->
+          (* Either a single weak base or >= 2 bases: cardinality > 1. *)
+          CV_v.CV.api_cv_cardinal_zero_or_one_v2 CV_v.multi_witness
+
+  let intersects v1 v2 =
+    CV_v.CV.api_cv_intersects_v2 (CV_v.to_cv_ro v1) (CV_v.to_cv_ro v2)
+
+  let diff_if_one v1 v2 =
+    if not (cardinal_zero_or_one v2) then v1
+    else
+      CV_v.run2 ~fallback:Origin.Arith
+        (fun c1 c2 -> CV_v.CV.api_cv_diff_if_one (CV_v.sc ()) c1 c2) v1 v2
 
   let contains_zero loc =
-    let offset_contains_zero base offset =
-      if Base.is_null base
-      then Ival.contains_zero offset
-      else
-        let bits_offset = Ival.scale (Bit_utils.sizeofchar()) offset in
-        not Base.(is_valid_offset Any_pointer base bits_offset)
+    let bases = ref [] in
+    let cv, _ = CV_v.to_cv_track bases Z.one loc in
+    let base_table = !bases in
+    let base_is_valid_zero_offset bid iv_cv =
+      let b = CV_v.lookup_base base_table bid in
+      let offset = CV_v.of_cv_ival iv_cv in
+      let bits_offset = Ival.scale (Bit_utils.sizeofchar ()) offset in
+      Base.(is_valid_offset Any_pointer b bits_offset)
     in
-    Addresses.Bytes.exists offset_contains_zero loc
+    CV_v.CV.api_cv_contains_zero_v2 base_is_valid_zero_offset cv
 
   let contains_non_zero v =
-    not ((equal v bottom) || (is_zero v))
+    CV_v.CV.api_cv_contains_non_zero (CV_v.to_cv_shape v)
 
   let of_char c = inject_ival (Ival.of_int (Char.code c))
 
   let of_int64 i = inject_ival (Ival.of_int64 i)
 
   let inject_int (v:Z.t) =
-    inject_ival (Ival.inject_singleton v)
+    CV_v.of_cv_arith (CV_v.CV.api_cv_inject_int v)
 
   let inject_float f =
-    inject_ival (Ival.inject_float f)
+    CV_v.of_cv_arith (CV_v.CV.api_cv_inject_float64 (CV_v.to_cv_fval f))
 
   let interp_boolean ~contains_zero ~contains_non_zero =
     match contains_zero, contains_non_zero with
-    | true, true -> zero_or_one
-    | true, false -> singleton_zero
-    | false, true -> singleton_one
-    | false, false -> bottom
+    | true, true -> CV_v.of_cv_arith (CV_v.CV.cv_of_ctruth (CV_v.sc ()) CV_v.CV.CTUnknown)
+    | true, false -> CV_v.of_cv_arith (CV_v.CV.cv_of_ctruth (CV_v.sc ()) CV_v.CV.CTFalse)
+    | false, true -> CV_v.of_cv_arith (CV_v.CV.cv_of_ctruth (CV_v.sc ()) CV_v.CV.CTTrue)
+    | false, false -> CV_v.of_cv_arith CV_v.CV.api_cv_bottom
 
   (* Pretty-printing *)
 
@@ -273,72 +519,16 @@ module V = struct
       Ival.backward_mult_int_left ~right ~result >>-: Option.map inject_ival
     with Not_based_on_null -> `Value None
 
-  let backward_rel_int_left op l r =
-    match l with
-    | Top _  -> l
-    | Map m1 ->
-      try
-        let k,v2 = find_lonely_key r in
-        let v1 = find_or_bottom k m1 in
-        let v1' = Ival.backward_comp_int_left op v1 v2 in
-        let r = add k v1' l in
-        if (not (Base.equal k Base.null)) && (op = Rge || op = Rgt)
-        then diff_if_one r singleton_zero
-        else r
-      with Not_found -> l
-
-  (* More aggressive reduction by relational pointer operators. This version
-     assumes that \pointer_comparable alarms have been emitted, and that
-     we want to reduce by them. For example, &a < &b reduces to bottom,
-     which might be problematic if &a and &b have been cast to uintptr_t *)
-  let _backward_rel_int_left op l r =
-    let debug = false in
-    (* Pointwise operation on the base [b], bound to [il] in [l] *)
-    let aux_base b il acc =
-      let ir = find b r in
-      if Ival.is_bottom ir then acc
-      else
-        let il' = Ival.backward_comp_int_left op il ir in
-        if not (Ival.is_bottom il')
-        then add b il' acc
-        else acc
-    in
-    if true then
-      fold_topset_ok aux_base l bottom
-    else (* Complicated version that accepts comparisons 0 < &p *)
-      try
-        let il, pl = split Base.null l in
-        let ir, pr = split Base.null r in
-        let zl = Ival.contains_zero il in
-        let zr = Ival.contains_zero ir in
-        let il' = Ival.backward_comp_int_left op il ir in
-        let pl' = fold_topset_ok aux_base pl bottom in
-        (* i1' and p1' are pointwise application of the comparison operator,
-           and will be in the result in all cases. *)
-        if debug then Kernel.result "%a %a %a %a %a -> %a %a"
-            Ival.pretty il pretty pl Printer.pp_relation op Ival.pretty ir pretty pr
-            Ival.pretty il' pretty pl';
-        match op, zl, zr with
-        | (Rle | Rlt), false, _ (*  il       + pl <~ (ir + ?0) + pr *)
-        | (Rge | Rgt), _, false (* (il + ?0) + pl >~  ir       + pr *) ->
-          add Base.null il' pl'
-        | (Rle | Rlt), true, _ -> (* 0 + il + pl <~ ir + pr *)
-          if is_bottom pr then
-            add Base.null il' pl'
-          else
-            (* also keep the NULL pointer, that compares less than pr *)
-            add Base.null (Ival.join Ival.zero il') pl'
-        | (Rge | Rgt), _, true -> (* il + pl >~ 0 + pr *)
-          (* keep all of pl, as they are all greater than 0; this includes pl'*)
-          add Base.null il' pl
-        | _ -> assert false
-      with Error_Top -> l
-
   let backward_comp_int_left op l r =
     match op with
-    | Rneq -> diff_if_one l r
-    | Req -> narrow l r
-    | Rle | Rlt | Rge | Rgt -> backward_rel_int_left op l r
+    | Cil_types.Rneq when not (cardinal_zero_or_one r) -> l
+    | Cil_types.(Rlt | Rle | Rgt | Rge) when has_weak_base l || has_weak_base r -> l
+    | _ ->
+      CV_v.run2 ~fallback:Origin.Arith
+        (fun cl cr ->
+           CV_v.CV.api_cv_backward_comp_int_left_v2
+             (CV_v.sc ()) (CV_v.crel_of op) cl cr)
+        l r
 
   let backward_comp_float_left_true op fkind l r =
     try
@@ -354,48 +544,19 @@ module V = struct
       inject_ival (Ival.backward_comp_float_left_false op fkind vl vr)
     with Not_based_on_null -> l
 
-  let inject_comp_result = function
-    | True -> singleton_one
-    | False -> singleton_zero
-    | Unknown -> zero_or_one
-
-  let forward_rel_int ~signed op e1 e2 =
-    try
-      let k1,v1 = find_lonely_key e1 in
-      let k2,v2 = find_lonely_key e2 in
-      if Base.equal k1 k2 then
-        Ival.forward_comp_int op v1 v2
-      else begin
-        if signed then
-          Unknown
-        else begin
-          (* k1 -> v1, k2 -> v2, k1 <> k2 *)
-          let e1_zero = equal e1 singleton_zero in
-          let e2_zero = equal e2 singleton_zero in
-          if (e1_zero && (op = Rle || op = Rlt))
-          || (e2_zero && (op = Rge || op = Rgt))
-          then True (* if e1/e2 is NULL, then e2/e1 is a pointer *)
-          else
-          if (e2_zero && (op = Rle || op = Rlt))
-          || (e1_zero && (op = Rge || op = Rgt))
-          then False
-          else Unknown
-        end
-      end
-    with Not_found -> Unknown
-
-  let forward_eq_int e1 e2 =
-    if (equal e1 e2) && (cardinal_zero_or_one e1)
-    then True
-    else if intersects e1 e2
-    then Unknown
-    else False
+  let inject_comp_result t =
+    CV_v.of_cv_arith (CV_v.CV.cv_of_ctruth (CV_v.sc ()) (CV_v.ctruth_to_cv t))
 
   let forward_comp_int ~signed op v1 v2 =
     match op with
-    | Req -> forward_eq_int v1 v2
-    | Rneq -> inv_truth (forward_eq_int v1 v2)
-    | Rle | Rge | Rlt | Rgt -> forward_rel_int ~signed op v1 v2
+    | Cil_types.(Req | Rneq) when equal v1 v2 && not (cardinal_zero_or_one v1) ->
+      Unknown
+    | Cil_types.(Rlt | Rle | Rgt | Rge) when has_weak_base v1 || has_weak_base v2 ->
+      Unknown
+    | _ ->
+      CV_v.ctruth_of_cv
+        (CV_v.CV.api_cv_forward_comp_int_v2
+           signed (CV_v.crel_of op) (CV_v.to_cv_ro v1) (CV_v.to_cv_ro v2))
 
 
   (** Casts and reinterpretation *)
@@ -414,27 +575,38 @@ module V = struct
       inject_ival i
     with Not_based_on_null -> topify Origin.Arith v
 
-  (* Auxiliary functions for cast and reinterpration to an integer type.
-     [on_null] is the function to apply on the numerical part. *)
-  let to_int on_null ~size ~signed v =
-    let integer_part, pointer_part = split Base.null v in
-    let integer_part'= on_null ~size ~signed integer_part in
-    (* no_garble indicates that we do _not_ create a (new) garbled mix *)
-    let no_garble =
-      Z.geq size (Z.of_int (Bit_utils.sizeofpointer ())) ||
-      is_bottom pointer_part || is_imprecise pointer_part
-    in
-    if no_garble && integer_part' == integer_part then
-      v (* both pointer and integer part are unchanged *)
-    else
-      let v = join (inject_ival integer_part') pointer_part in
-      if no_garble then v else topify Origin.Arith v
-
   let cast_int_to_int ~size ~signed v =
-    to_int Ival.cast_int_to_int ~size ~signed v
+    let ptr_size = Z.of_int (Bit_utils.sizeofpointer ()) in
+    let v_for_cast =
+      match v with
+      | Top _ -> v
+      | Map _ ->
+        let iv_null, ptrs = split Base.null v in
+        if not (Ival.is_int iv_null) then
+          join (inject_ival (Ival.cast_int_to_int ~size ~signed iv_null)) ptrs
+        else v
+    in
+    let res =
+      CV_v.run1 ~fallback:Origin.Arith
+        (fun c ->
+           CV_v.CV.api_cv_cast_int_to_int_v2
+             (CV_v.sc ()) Z.zero ptr_size size signed c)
+        v_for_cast
+    in
+    (* Preserve physical equality when unchanged (Trap #13). *)
+    if equal res v then v else res
 
   let reinterpret_as_int ~signed ~size v =
-    to_int Ival.reinterpret_as_int ~size ~signed v
+    let ptr_size = Z.of_int (Bit_utils.sizeofpointer ()) in
+    let single = Z.equal size 32z in
+    let res =
+      CV_v.run1 ~single ~fallback:Origin.Arith
+        (fun c ->
+           CV_v.CV.api_cv_reinterpret_as_int_v2
+             (CV_v.sc ()) Z.zero ptr_size size signed c)
+        v
+    in
+    if equal res v then v else res
 
   let cast_float_to_int ~signed ~size v =
     try
@@ -477,68 +649,52 @@ module V = struct
       else topify Origin.Arith (join e1 e2)
 
   (* Compute the pointwise difference between two Locations_Bytes.t. *)
-  let sub_untyped_pointwise = sub_pointwise
-
-  (* compute [e1+factor*e2] using C semantic for +, i.e.
-     [ptr+v] is [add_untyped sizeof_in_octets( *ptr) ptr v]. This function
-     handles simultaneously PlusA, MinusA, PlusPI, MinusPI and sometimes
-     MinusPP, by setting [factor] accordingly. This is more precise than
-     having multiple functions, as computations such as
-     [(int)&t[1] - (int)&t[2]] would not be treated precisely otherwise. *)
-  let add_untyped ~origin ~factor e1 e2 =
-    try
-      if Z.(equal factor minus_one)
-      then
-        (* Either e1 and e2 have the same base, and it's a subtraction
-           of pointers, or e2 is really an integer *)
-        let b1, o1 = Addresses.Bytes.find_lonely_key e1 in
-        let b2, o2 = Addresses.Bytes.find_lonely_key e2 in
-        if Base.compare b1 b2 <> 0 then raise Not_found;
-        inject_ival (Ival.sub_int o1 o2)
-      else begin
-        if not Z.(equal factor one) then
-          raise Not_found (* cannot multiply a pointer *);
-        try
-          Addresses.Bytes.shift (project_ival_bottom e2) e1
-        with Not_based_on_null  ->
-        try (* On the off chance that someone writes [i+(int)&p]... *)
-          Addresses.Bytes.shift (project_ival_bottom e1) e2
-        with Not_based_on_null ->
-          topify origin (join e1 e2)
-      end
-    with Not_found ->
-    (* we end up here if the only way left to make this
-       addition is to convert e2 to an integer *)
-    try
-      let right = Ival.scale factor (project_ival_bottom e2)
-      in Addresses.Bytes.shift right e1
-    with Not_based_on_null  -> (* from [project_ival] *)
-      topify origin (join e1 e2)
-
-  (* Under-approximating variant of add_untyped. Takes two
-     under-approximation, and returns an under-approximation.*)
-  let add_untyped_under ~factor e1 e2 =
-    if Z.(equal factor minus_one)
-    then
-      (* Note: we could do a "link" for each pair of matching bases in
-         e1 and e2, so this is an underapproximation in the most
-         common case. *)
-      try
-        let b1, o1 = Addresses.Bytes.find_lonely_key e1 in
-        let b2, o2 = Addresses.Bytes.find_lonely_key e2 in
-        if Base.compare b1 b2 <> 0 then bottom
-        else inject_ival (Ival.sub_int_under o1 o2)
-      with Not_found -> bottom
-    else if Z.(equal factor one)
-    then
-      try Addresses.Bytes.shift_under (project_ival_bottom e2) e1
-      with Not_based_on_null -> bottom
+  let sub_untyped_pointwise ?(factor = Z.one) e1 e2 =
+    let sc = CV_v.sc () in
+    let c1 = CV_v.to_cv_ro e1 in
+    let c2 =
+      if Z.equal factor Z.one then CV_v.to_cv_ro e2
+      else
+        match CV_v.to_cv_ro e2 with
+        | CV_v.CV.CVMap entries ->
+          CV_v.CV.CVMap
+            (List.map
+               (fun (b, iv) ->
+                  let scaled =
+                    match iv with
+                    | CV_v.CV.ISet _ | CV_v.CV.ITop _ ->
+                      CV_v.CV.api_iv_scale sc factor iv
+                    | CV_v.CV.IFloat32 _ | CV_v.CV.IFloat64 _ ->
+                      CV_v.CV.iv_top
+                  in
+                  (b, scaled))
+               entries)
+        | CV_v.CV.CVTop _ as top_c2 -> top_c2
+    in
+    let top_map_disjoint top_c map_c =
+      match top_c, map_c with
+      | CV_v.CV.CVTop (CV_v.CV.BSFin ids, o), CV_v.CV.CVMap _ ->
+        let ids_with_null = List.sort_uniq Z.compare (Z.zero :: ids) in
+        not (CV_v.CV.api_cv_intersects_v2
+               (CV_v.CV.CVTop (CV_v.CV.BSFin ids_with_null, o)) map_c)
+      | _ -> false
+    in
+    if top_map_disjoint c1 c2 || top_map_disjoint c2 c1 then
+      Ival.bottom
     else
-      try
-        let right = Ival.scale factor (project_ival_bottom e2) in
-        Addresses.Bytes.shift_under right e1
-      with Not_based_on_null -> bottom
-  ;;
+      CV_v.of_cv_ival (CV_v.CV.api_cv_sub_untyped_pointwise_v2 sc c1 c2)
+
+  let add_untyped ~origin ~factor e1 e2 =
+    CV_v.run2 ~fallback:origin
+      (fun c1 c2 ->
+         CV_v.CV.api_cv_add_untyped_v2 (CV_v.sc ()) Z.zero factor c1 c2)
+      e1 e2
+
+  let add_untyped_under ~factor e1 e2 =
+    CV_v.run2 ~fallback:Origin.Arith
+      (fun c1 c2 ->
+         CV_v.CV.api_cv_add_untyped_under (CV_v.sc ()) factor c1 c2)
+      e1 e2
 
   let div e1 e2 =
     arithmetic_function Ival.div e1 e2
@@ -553,20 +709,19 @@ module V = struct
     arithmetic_function Ival.shift_left e1 e2
 
   let bitwise_xor v1 v2 =
-    arithmetic_function Ival.bitwise_xor v1 v2
+    CV_v.run2 ~fallback:Origin.Arith
+      (fun c1 c2 -> CV_v.CV.api_cv_bitwise_xor_v2 (CV_v.sc ()) Z.zero c1 c2)
+      v1 v2
 
   let bitwise_or v1 v2 =
-    if equal singleton_zero v1 then v2
-    else if equal singleton_zero v2 then v1
-    else if equal v1 v2 && cardinal_zero_or_one v1 then v1
-    else
-      arithmetic_function Ival.bitwise_or v1 v2
+    CV_v.run2 ~fallback:Origin.Arith
+      (fun c1 c2 -> CV_v.CV.api_cv_bitwise_or_v2 (CV_v.sc ()) Z.zero c1 c2)
+      v1 v2
 
   let bitwise_and v1 v2 =
-    if equal v1 v2 && cardinal_zero_or_one v1 then v1
-    else
-      let f i1 i2 = Ival.bitwise_and i1 i2 in
-      arithmetic_function f v1 v2
+    CV_v.run2 ~fallback:Origin.Arith
+      (fun c1 c2 -> CV_v.CV.api_cv_bitwise_and_v2 (CV_v.sc ()) Z.zero c1 c2)
+      v1 v2
 
   let shift_right e1 e2 =
     arithmetic_function Ival.shift_right e1 e2
@@ -583,67 +738,45 @@ module V = struct
     with Not_based_on_null -> topify Origin.Arith v
 
   let extract_bits ~topify:origin ~start ~stop ~size v =
-    try
-      let i = project_ival_bottom v in
-      false, inject_ival (Ival.extract_bits ~start ~stop ~size i)
-    with Not_based_on_null ->
-      if is_imprecise v
-      then false, v
-      else
-        (* Keep precision if we are reading all the bits of an address *)
-        let ptr_size =
-          Z.of_int (Cil.bitsSizeOfInt (Machine.uintptr_kind ()))
-        in
-        if Z.equal start Z.zero &&
-           Z.equal (Z.succ stop) ptr_size &&
-           Z.equal size ptr_size
-        then false, v
-        else true, topify origin v
+    (* Endianness reversal is already handled by Offsetmap.extract_bits before
+       calling V.extract_bits, so pass le=true to api_cv_extract_bits_v2. *)
+    let ptr_size =
+      Z.of_int (Cil.bitsSizeOfInt (Machine.uintptr_kind ()))
+    in
+    let single = Z.equal size 32z in
+    let bases = ref [] in
+    let cv1, orig1 = CV_v.to_cv_track ~single bases Z.one v in
+    let inform, res_cv =
+      CV_v.CV.api_cv_extract_bits_v2
+        (CV_v.sc ()) Z.zero true start stop size ptr_size cv1
+    in
+    inform, CV_v.of_cv ~bases:!bases ~fallback:origin ~orig1 ~orig2:None res_cv
 
-  (* Computes [e * 2^factor]. Auxiliary function for foo_endian_merge_bits *)
-  let shift_left_by_integer ~topify:origin factor v =
-    try
-      let i = project_ival_bottom v in
-      inject_ival (Ival.scale (Z.two_power factor) i)
-    with
-    | Not_based_on_null  ->
-      if Z.is_zero factor
-      then v
-      else topify origin v
-    | Z.Overflow -> top_int
-
-  let restrict_topint_to_size value size =
-    if is_topint value
-    then inject_ival (Ival.create_all_values ~signed:false ~size)
-    else value
-
-  let shift_bits ~topify ~offset ~size v =
-    let v = restrict_topint_to_size v (Z.to_int size) in
-    shift_left_by_integer ~topify offset v
+  let shift_bits ~topify:origin ~offset ~size v =
+    CV_v.run1 ~fallback:origin
+      (fun c -> CV_v.CV.api_cv_shift_bits_v2 (CV_v.sc ()) Z.zero offset size c)
+      v
 
   let merge_distinct_bits ~topify:origin ~conflate_bottom value acc =
-    if is_bottom acc || is_bottom value
-    then
-      if conflate_bottom
-      then bottom
-      else topify origin (join acc value)
-    else
-      add_untyped ~origin ~factor:Z.one value acc
+    CV_v.run2 ~fallback:origin
+      (fun c1 c2 ->
+         CV_v.CV.api_cv_merge_distinct_bits_v2
+           (CV_v.sc ()) Z.zero conflate_bottom c1 c2)
+      value acc
 
   (* neutral value for foo_endian_merge_bits *)
-  let merge_neutral_element = singleton_zero
+  let merge_neutral_element =
+    CV_v.of_cv_arith CV_v.CV.api_cv_merge_neutral_element
 
   let all_values ~size v =
-    if Z.is_zero size then true
-    else
-      try
-        let i = project_ival v in
-        Ival.all_values ~size i
-      with Not_based_on_null ->
-        false
+    CV_v.CV.api_cv_all_values_v2 (CV_v.sc ()) size (CV_v.to_cv_ro v)
 
   let anisotropic_cast ~size v =
-    if all_values ~size v then top_int else v
+    if is_isotropic v then v
+    else
+      CV_v.run1 ~fallback:Origin.Arith
+        (fun c -> CV_v.CV.api_cv_anisotropic_cast_v2 (CV_v.sc ()) size c)
+        v
 
   let create_all_values ~signed ~size =
     inject_ival (Ival.create_all_values ~signed ~size)
@@ -666,29 +799,41 @@ end
 
 module V_Or_Uninitialized = struct
 
-  (* Note: there is a "cartesian product" of the escape and init flags
-     in the constructors, instead of having a tuple or two sum types,
-     for performance reasons: this avoids an indirection. *)
+  (* Note: constructor order 0..3 MUST NEVER be reordered (Trap #12):
+     caml_obj_tag indexes om_flags_tbl directly for zero-allocation dispatch
+     to Offsetmap_core_rocq.vou_flags_*. *)
   type t =
     | C_uninit_esc of V.t
     | C_uninit_noesc of V.t
     | C_init_esc of V.t
     | C_init_noesc of V.t
 
-  let make ~initialized ~escaping v =
-    match initialized, escaping with
-    | true, false  -> C_init_noesc v
-    | true, true   -> C_init_esc v
-    | false, false -> C_uninit_noesc v
-    | false, true  -> C_uninit_esc v
-
-  let mask_init = 2
-  let mask_noesc = 1
+  module OM_vou = Frama_c_verified_cores.Offsetmap_core_rocq
 
   external get_flags : t -> int = "caml_obj_tag" [@@noalloc]
 
-  let is_initialized v = (get_flags v land mask_init) <> 0
-  let is_noesc v = (get_flags v land mask_noesc) <> 0
+  let om_flags_tbl = [|
+    { OM_vou.v_init = false; v_esc = true };  (* tag 0: C_uninit_esc *)
+    { OM_vou.v_init = false; v_esc = false }; (* tag 1: C_uninit_noesc *)
+    { OM_vou.v_init = true;  v_esc = true };  (* tag 2: C_init_esc *)
+    { OM_vou.v_init = true;  v_esc = false }; (* tag 3: C_init_noesc *)
+  |]
+
+  let flags_to_om (t : t) : OM_vou.v_flags =
+    Array.unsafe_get om_flags_tbl (get_flags t)
+
+  let of_om_flags (fl : OM_vou.v_flags) (v : V.t) : t =
+    match fl.OM_vou.v_init, fl.OM_vou.v_esc with
+    | false, true -> C_uninit_esc v
+    | false, false -> C_uninit_noesc v
+    | true, true -> C_init_esc v
+    | true, false -> C_init_noesc v
+
+  let make ~initialized ~escaping v =
+    of_om_flags (OM_vou.vou_flags_make initialized escaping) v
+
+  let is_initialized v = OM_vou.vou_flags_is_initialized (flags_to_om v)
+  let is_noesc v = OM_vou.vou_flags_is_noesc (flags_to_om v)
 
   let get_v = function
     | C_uninit_esc  v
@@ -696,9 +841,7 @@ module V_Or_Uninitialized = struct
     | C_init_esc v
     | C_init_noesc v -> v
 
-  let is_indeterminate = function
-    | C_init_noesc _ -> false
-    | _ -> true
+  let is_indeterminate v = OM_vou.vou_flags_is_indeterminate (flags_to_om v)
 
   let create : int -> V.t -> t = fun flags v ->
     match flags with
@@ -708,77 +851,58 @@ module V_Or_Uninitialized = struct
     | 3 -> C_init_noesc v
     | _ -> assert false
 
-  (* let (==>) = (fun x y -> (not x) || y) *)
-
   type widen_hint = V.widen_hint
   let widen ?size ?hint t1 t2 =
-    (* Verified drop-in (Offsetmap_core, issue #6): widen initialization and
-       escaping flags via Offsetmap_core_rocq.vou_widen so t1's flags are
-       never dropped. *)
-    let module OM = Frama_c_verified_cores.Offsetmap_core_rocq in
-    let flags_of t =
-      let f = get_flags t in
-      { OM.v_init = (f land 2) <> 0; v_esc = (f land 1) = 0 }
-    in
-    let w = OM.vou_widen
-        { OM.vou_flags = flags_of t1; vou_val = OM.VZero }
-        { OM.vou_flags = flags_of t2; vou_val = OM.VZero }
-    in
-    let fl =
-      (if w.OM.vou_flags.OM.v_init then 2 else 0)
-      lor (if w.OM.vou_flags.OM.v_esc then 0 else 1)
-    in
-    create fl (V.widen ?size ?hint (get_v t1) (get_v t2))
+    of_om_flags
+      (OM_vou.vou_flags_widen (flags_to_om t1) (flags_to_om t2))
+      (V.widen ?size ?hint (get_v t1) (get_v t2))
 
   let equal t1 t2 =
     (get_flags t1) = (get_flags t2) &&
     V.equal (get_v t1) (get_v t2)
 
   let join t1 t2 =
-    create
-      ((get_flags t1) land (get_flags t2))
+    of_om_flags
+      (OM_vou.vou_flags_join (flags_to_om t1) (flags_to_om t2))
       (V.join (get_v t1) (get_v t2))
 
   let narrow t1 t2 =
-    create
-      ((get_flags t1) lor (get_flags t2))
+    of_om_flags
+      (OM_vou.vou_flags_narrow (flags_to_om t1) (flags_to_om t2))
       (V.narrow (get_v t1) (get_v t2))
 
   let link t1 t2 =
-    create
-      ((get_flags t1) land (get_flags t2))
+    of_om_flags
+      (OM_vou.vou_flags_link (flags_to_om t1) (flags_to_om t2))
       (V.link (get_v t1) (get_v t2))
 
   let meet t1 t2 =
-    create
-      ((get_flags t1) lor (get_flags t2))
+    of_om_flags
+      (OM_vou.vou_flags_meet (flags_to_om t1) (flags_to_om t2))
       (V.meet (get_v t1) (get_v t2))
 
   let map f v = create (get_flags v) (f (get_v v))
   let map2 f v1 v2 =
-    create ((get_flags v1) land (get_flags v2)) (f (get_v v1) (get_v v2))
+    of_om_flags
+      (OM_vou.vou_flags_join (flags_to_om v1) (flags_to_om v2))
+      (f (get_v v1) (get_v v2))
 
-  let bottom = C_init_noesc V.bottom
-  let top = C_uninit_esc V.top
+  let bottom = of_om_flags OM_vou.vou_flags_bottom V.bottom
+  let top = of_om_flags OM_vou.vou_flags_top V.top
   let top_opt = Some top
 
-  let is_bottom = equal bottom
+  let is_bottom t =
+    OM_vou.vou_flags_is_bottom (flags_to_om t) (V.is_bottom (get_v t))
 
-  let uninitialized = C_uninit_noesc V.bottom
-  let initialized v = C_init_noesc v
+  let uninitialized = of_om_flags OM_vou.vou_flags_uninitialized V.bottom
+  let initialized v = of_om_flags (OM_vou.vou_flags_make true false) v
 
   let inject_or_bottom = function
     | `Bottom -> bottom
     | `Value v -> v
 
   let is_included t1 t2 =
-    (*    (t2.initialized ==> t1.initialized) &&
-          (t2.no_escaping_adr ==> t1.no_escaping_adr) &&
-          V.is_included t1.v t2.v
-    *)
-    let flags1 = get_flags t1 in
-    let flags2 = get_flags t2 in
-    (lnot flags2) lor flags1 = -1 &&
+    OM_vou.vou_flags_is_included (flags_to_om t1) (flags_to_om t2) &&
     V.is_included (get_v t1) (get_v t2)
 
   let pretty_aux pp fmt t =
@@ -808,10 +932,9 @@ module V_Or_Uninitialized = struct
     pretty_aux (fun fmt v -> V.pretty_typ typ fmt v) fmt v
 
   let cardinal_zero_or_one t =
-    match t with
-      C_init_noesc v -> V.cardinal_zero_or_one v
-    | C_init_esc v | C_uninit_noesc v -> V.is_bottom v
-    | C_uninit_esc _ -> false
+    let v = get_v t in
+    OM_vou.vou_flags_cardinal_zero_or_one
+      (flags_to_om t) (V.is_bottom v) (V.cardinal_zero_or_one v)
 
   let hash t = (get_flags t) * 4513 + (V.hash (get_v t))
 
@@ -857,16 +980,16 @@ module V_Or_Uninitialized = struct
       V.extract_bits ~topify ~start ~stop ~size (get_v t)
     in
     inform_extract_pointer_bits,
-    create (get_flags t) v
+    of_om_flags (OM_vou.vou_flags_extract_bits (flags_to_om t)) v
 
   let shift_bits ~topify ~offset ~size t =
-    create
-      (get_flags t)
+    of_om_flags
+      (OM_vou.vou_flags_shift_bits (flags_to_om t))
       (V.shift_bits ~topify ~offset ~size (get_v t))
 
   let merge_distinct_bits ~topify ~conflate_bottom value t =
-    create
-      ((get_flags t) land (get_flags value))
+    of_om_flags
+      (OM_vou.vou_flags_merge_distinct_bits (flags_to_om value) (flags_to_om t))
       (V.merge_distinct_bits ~topify ~conflate_bottom (get_v value) (get_v t))
 
   let topify_with_origin o t =
@@ -875,46 +998,37 @@ module V_Or_Uninitialized = struct
       (V.topify_with_origin o (get_v t))
 
   let anisotropic_cast ~size t =
-    create
-      (get_flags t)
+    of_om_flags
+      (OM_vou.vou_flags_anisotropic_cast (flags_to_om t))
       (V.anisotropic_cast ~size (get_v t))
 
   let singleton_zero = C_init_noesc (V.singleton_zero)
   let merge_neutral_element = singleton_zero
 
   let unspecify_escaping_locals ~exact is_local t =
-    let flags = get_flags t in
     let v = get_v t in
     let removed, v' = V.remove_escaping_locals is_local v in
-    let t' =
-      if removed then
-        let flags = flags land mask_init (* add escaping flag *) in
-        (* perform a strong escaping if [exact] holds. Otherwise, [v']
-           is included in [v] by definition, so we just add the flag to [v]. *)
-        if exact then create flags v' else create flags v
-      else t (* no update needed *)
+    let fl', use_filtered =
+      OM_vou.vou_flags_unspecify_escaping_locals exact removed (flags_to_om t)
     in
-    removed, t'
+    if removed then
+      true, of_om_flags fl' (if use_filtered then v' else v)
+    else false, t
 
   let replace_base substitution t =
     let modified, v = V.replace_base substitution (get_v t) in
     modified, if modified then create (get_flags t) v else t
 
   let reduce_by_initializedness pos v =
-    if pos then
-      meet v (C_init_esc V.top)
-    else
-      meet v (C_uninit_noesc V.bottom)
+    let fl = OM_vou.vou_flags_reduce_by_initializedness pos (flags_to_om v) in
+    of_om_flags fl (if pos then get_v v else V.bottom)
 
   let reduce_by_danglingness pos v =
-    if pos then
-      narrow v (C_init_esc V.bottom)
-    else
-      narrow v (C_uninit_noesc V.top)
+    let fl = OM_vou.vou_flags_reduce_by_danglingness pos (flags_to_om v) in
+    of_om_flags fl (if pos then V.bottom else get_v v)
 
-  let remove_indeterminateness = function
-    | C_init_noesc _ as v -> v
-    | (C_uninit_noesc v | C_uninit_esc v | C_init_esc v) -> C_init_noesc v
+  let remove_indeterminateness v =
+    of_om_flags (OM_vou.vou_flags_remove_indeterminateness (flags_to_om v)) (get_v v)
 
   let cardinal_estimate v ~size =
     let vcard v = V.cardinal_estimate v ~size in
@@ -987,18 +1101,39 @@ module Default_offsetmap = struct
   let () = Ast.add_monotonic_state StringOffsetmaps.self
 
   let default_offsetmap base =
-    let aux validity v =
-      match V_Offsetmap.size_from_validity validity with
-      | `Bottom -> `Bottom
-      | `Value size -> `Value (V_Offsetmap.create_isotropic ~size v)
+    let module MC = Frama_c_verified_cores.Model_core_rocq in
+    let val_to_mc = function
+      | Base.Invalid -> MC.VInvalid
+      | Base.Empty -> MC.VEmpty
+      | Base.Known (a, b) -> MC.VKnown (a, b)
+      | Base.Unknown (a, k, b) ->
+        MC.VUnknown (a, (match k with None -> Z.minus_one | Some m -> m), b)
+      | Base.Variable vv ->
+        MC.VVariable (vv.Base.weak, vv.Base.min_alloc, vv.Base.max_allocable)
     in
-    match base with
-    | Base.Allocated (_, _, validity) ->
-      aux validity V_Or_Uninitialized.bottom
-    | Base.Var (_, validity) | Base.CLogic_Var (_, _, validity) ->
-      aux validity V_Or_Uninitialized.uninitialized
-    | Base.Null | Base.Absolute _ ->
-      aux (Base.validity base) V_Or_Uninitialized.bottom
+    let kind, validity =
+      match base with
+      | Base.Allocated (_, _, validity) -> MC.BKAllocated, validity
+      | Base.Var (_, validity) -> MC.BKLocal, validity
+      | Base.CLogic_Var (_, _, validity) -> MC.BKLogic, validity
+      | Base.Null -> MC.BKNull, Base.validity base
+      | Base.Absolute _ -> MC.BKAbsolute, Base.validity base
+    in
+    let bi = {
+      MC.bi_kind = kind;
+      bi_validity = val_to_mc validity;
+      bi_read_only = Base.is_read_only base;
+    } in
+    match MC.default_offsetmap bi with
+    | MC.Bottom -> `Bottom
+    | MC.Value [] -> `Value V_Offsetmap.empty
+    | MC.Value (sl :: _) ->
+      let size = Z.succ (Z.sub sl.MC.sl_hi sl.MC.sl_lo) in
+      let fl = sl.MC.sl_val.MC.vou_flags in
+      let v =
+        V_Or_Uninitialized.make ~initialized:fl.MC.v_init ~escaping:fl.MC.v_esc V.bottom
+      in
+      `Value (V_Offsetmap.create_isotropic ~size v)
 
   let default_contents = Lmap.Bottom
   (* this works because, currently:

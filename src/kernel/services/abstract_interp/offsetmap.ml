@@ -6,6 +6,8 @@
 (*                                                                        *)
 (**************************************************************************)
 
+[@@@warning "-32"]
+
 open Abstract_interp
 module Bottom = Lattice_bounds.Bottom
 
@@ -69,12 +71,67 @@ type 'a offsetmap =
   *)
 
 
+(* Verified core modules (Frama-C-Verification, Layer 16 kernel_v11). *)
+module OM_core = Frama_c_verified_cores.Offsetmap_core_rocq
+module MC_core = Frama_c_verified_cores.Model_core_rocq
+
+let rel_to_z (r : Rel.t) : Z.t = Rel.add_abs Z.zero r
+let z_to_rel (z : Z.t) : Rel.t = Rel.sub_abs z Z.zero
+
+(* Allocation size uses max_allocable; access trimming uses max_alloc. *)
+let validity_to_om_size : Base.validity -> OM_core.base_validity = function
+  | Base.Invalid -> OM_core.VInvalid
+  | Base.Empty -> OM_core.VEmpty
+  | Base.Known (b, e) -> OM_core.VKnown (b, e)
+  | Base.Unknown (b, k, e) ->
+    OM_core.VUnknown (b, (match k with None -> Z.minus_one | Some m -> m), e)
+  | Base.Variable v ->
+    OM_core.VVariable (v.Base.weak, v.Base.min_alloc, v.Base.max_allocable)
+
+let validity_to_om : Base.validity -> OM_core.base_validity = function
+  | Base.Invalid -> OM_core.VInvalid
+  | Base.Empty -> OM_core.VEmpty
+  | Base.Known (b, e) -> OM_core.VKnown (b, e)
+  | Base.Unknown (b, k, e) ->
+    OM_core.VUnknown (b, (match k with None -> Z.minus_one | Some m -> m), e)
+  | Base.Variable v ->
+    OM_core.VVariable (v.Base.weak, v.Base.min_alloc, v.Base.max_alloc)
+
+let validity_to_mc : Base.validity -> MC_core.base_validity = function
+  | Base.Invalid -> MC_core.VInvalid
+  | Base.Empty -> MC_core.VEmpty
+  | Base.Known (b, e) -> MC_core.VKnown (b, e)
+  | Base.Unknown (b, k, e) ->
+    MC_core.VUnknown (b, (match k with None -> Z.minus_one | Some m -> m), e)
+  | Base.Variable v ->
+    MC_core.VVariable (v.Base.weak, v.Base.min_alloc, v.Base.max_alloc)
+
+let ival_to_om_ext (iv : Ival.t) : OM_core.ival_in_ext =
+  if Ival.is_bottom iv then OM_core.IExtBot
+  else
+    match Ival.project_small_set iv with
+    | Some l -> OM_core.IExtSet l
+    | None ->
+      let mn, mx, r, m = Ival.min_max_r_mod iv in
+      if Z.sign m <= 0 then OM_core.IExtItv (mn, mx, Z.zero, Z.one)
+      else OM_core.IExtItv (mn, mx, r, m)
+
+let ival_to_mc_ext (iv : Ival.t) : MC_core.ival_in_ext =
+  if Ival.is_bottom iv then MC_core.IExtBot
+  else
+    match Ival.project_small_set iv with
+    | Some l -> MC_core.IExtSet l
+    | None ->
+      let mn, mx, r, m = Ival.min_max_r_mod iv in
+      if Z.sign m <= 0 then MC_core.IExtItv (mn, mx, Z.zero, Z.one)
+      else MC_core.IExtItv (mn, mx, r, m)
+
 (* In a node, the alignment of the value is relative to the start of the
    interval of the node. When splitting or merging nodes, this relative
    alignment must be recomputed wrt the offset of the new interval. The new
    alignment should be consistent with the size of the value. *)
 let realign ~offset ~new_offset rem modu =
-  Rel.erem (Rel.add (Rel.sub_abs offset new_offset) rem) modu
+  z_to_rel (OM_core.om_realign offset new_offset (rel_to_z rem) modu)
 
 (** plevel-related operation: value + hooks to call when the value is modified*)
 let plevel = ref 200
@@ -123,12 +180,10 @@ module Make
       Datatype.Int.compare h1 h2
 
   (* Does not depend on keys. Exported here for convenience for the users *)
-  let size_from_validity = function
-    | Base.Invalid -> `Bottom
-    | Base.Empty -> `Value Z.zero
-    | Base.Known (_, m)
-    | Base.Unknown (_, _, m) -> `Value (Z.succ m)
-    | Base.Variable { Base.max_allocable } -> `Value (Z.succ max_allocable)
+  let size_from_validity v =
+    match OM_core.size_from_validity (validity_to_om_size v) with
+    | OM_core.Bottom -> `Bottom
+    | OM_core.Value z -> `Value z
 
   (** Pretty printing *)
 
@@ -367,13 +422,7 @@ module Make
        is put at the top.
        This ordering of adjacent intervals is an invariant of the offsetmaps. *)
   let is_above min1 max1 min2 max2 =
-    if min1 <=~ Z.zero && max1 >=~ Z.zero then true
-    else if min2 <=~ Z.zero && max2 >=~ Z.zero then false
-    else
-      let signature_interval min max =
-        Z.logxor (Z.pred min) max
-      in
-      signature_interval min1 max1 >~ signature_interval min2 max2
+    OM_core.om_is_above min1 max1 min2 max2
 
 
   (** Zippers : Offset of a node * Node * continuation of the zipper *)
@@ -564,23 +613,19 @@ module Make
   let are_mergeable_nodes ~left_offset ~left ~right_offset ~right =
     let lrem, lmodu, lv = left
     and rrem, rmodu, rv = right in
-    V.equal lv rv && lmodu =~ rmodu &&
-    let new_rrem =
-      realign ~offset:right_offset ~new_offset:left_offset rrem rmodu
-    in
-    Rel.equal new_rrem lrem &&
-    (Rel.is_zero rrem || V.cardinal_zero_or_one lv)
+    OM_core.om_are_mergeable_nodes V.equal V.cardinal_zero_or_one
+      left_offset (rel_to_z lrem) lmodu lv
+      right_offset (rel_to_z rrem) rmodu rv
 
   (** Smart constructor for nodes:
       it glues the node being allocated to potential candidates if needed
       (i.e. leftmost node of right subtree and rightmost node of left subtree),
   *)
   let make_node curr_off max offl subl offr subr rem modu v =
-    let rem, modu =
-      if V.is_isotropic v
-      then Rel.zero, Z.one
-      else rem, modu
+    let rem_z, modu =
+      OM_core.om_normalize_rem_modu V.is_isotropic (rel_to_z rem) modu v
     in
+    let rem = z_to_rel rem_z in
     let curr_vv = (rem, modu, v) in
     let max, offr, subr =
       try
@@ -633,11 +678,10 @@ module Make
 
   (* Creates the tree representing the interval [O..span], bound to [v] *)
   let interval_aux span rem modu v =
-    let rem, modu =
-      if V.is_isotropic v
-      then Rel.zero, Z.one
-      else rem, modu
+    let rem_z, modu =
+      OM_core.om_normalize_rem_modu V.is_isotropic (rel_to_z rem) modu v
     in
+    let rem = z_to_rel rem_z in
     nNode span Z.zero m_empty (Z.succ span) m_empty rem modu v
 
   (* creates a fresh tree that binds [0..size-1] to the isotropic value [v].
@@ -755,20 +799,8 @@ module Make
      [mabs_max], the values (r1, m1, v1) and (r2, m2, v2), respectively
      bound between (amin1, amax1) and (amin2, amax2), are included. *)
   let is_included_nodes_values (amin1 : Z.t) (amax1 : Z.t) r1 m1 v1 amin2 amax2 r2 m2 v2 mabs_min mabs_max =
-    if V.is_isotropic v1 || V.is_isotropic v2 then
-      V.is_included v1 v2
-    else
-      let max_test =
-        if amax1 <~ amax2
-        then (Z.succ mabs_max) %~ m1 =~ r1
-        else true
-      in
-      let ok_min = amin1 =~ amin2 || mabs_min %~ m1 =~ r1
-      and ok_max = amax1 =~ amax2 || max_test
-      in
-      if r1 =~ r2 && m1 =~ m2 && ok_min && ok_max
-      then V.is_included v1 v2
-      else false
+    OM_core.om_is_included_node_step V.is_isotropic V.is_included
+      amin1 amax1 r1 m1 v1 amin2 amax2 r2 m2 v2 mabs_min mabs_max
 
   (* Functional for inclusion test. For this function, the equality
      [bounds o1 t1 = bounds o2 t2] does not need to hold. We test the inclusion
@@ -1025,179 +1057,84 @@ module Make
 
   let map_on_values f t = snd (map_on_values_aux f Z.zero t);;
 
-  let extract_bits ~start ~stop ~modu v =
+  (* Option B parametric verified v_ops records allocated once per functor
+     instantiation to avoid hot-path allocations. *)
+  let make_vops (topify : Origin.kind) : V.t OM_core.v_ops = {
+    OM_core.vop_equal = V.equal;
+    vop_is_isotropic = V.is_isotropic;
+    vop_cardinal_zero_or_one = V.cardinal_zero_or_one;
+    vop_is_included = V.is_included;
+    vop_join = V.join;
+    vop_topify = (fun v -> V.topify_with_origin (Origin.current topify) v);
+    vop_anisotropic_cast = (fun size v -> V.anisotropic_cast ~size v);
+    vop_extract_bits =
+      (fun start stop size v ->
+         snd (V.extract_bits ~topify ~start ~stop ~size v));
+    vop_shift_bits =
+      (fun offset size v ->
+         V.shift_bits ~topify ~offset ~size v);
+    vop_merge_distinct_bits =
+      (fun conflate_bottom v acc ->
+         V.merge_distinct_bits ~topify ~conflate_bottom v acc);
+    vop_merge_neutral = V.merge_neutral_element;
+  }
+
+  let vops_merge = make_vops Origin.Merge
+  let vops_read = make_vops Origin.Misalign_read
+
+  let extract_bits ~topify ~start ~stop ~modu v =
     assert (start <=~ stop && stop <=~ modu);
-    let start,stop =
-      if Machine.little_endian () then
-        start,stop
-      else
-        let mmodu = Z.pred modu in
-        mmodu -~ stop, mmodu -~ start
+    let start, stop =
+      OM_core.om_extract_bits_bounds (Machine.little_endian ()) start stop modu
     in
-    V.extract_bits ~start ~stop ~size:modu v
+    V.extract_bits ~topify ~start ~stop ~size:modu v
   ;;
 
   let merge_bits ~topify ~conflate_bottom ~offset ~length ~value ~total_length acc =
     assert (length +~ offset <=~ total_length);
     let offset =
-      if Machine.little_endian () then
-        offset
-      else
-        Z.sub (Z.sub total_length offset) length
+      OM_core.om_merge_bits_offset
+        (Machine.little_endian ()) offset length total_length
     in
     let value = V.shift_bits ~topify ~size:length ~offset value in
     V.merge_distinct_bits ~topify ~conflate_bottom value acc
   ;;
 
- (*
-   [offset] is the offset where the read has begun (ie the global read start).
-   [size] is the total size we want to read from [offset].
-   [curr_off] and [(rem, modu, v)] refer to the current node to be read.
-   [acc] is the current state of accumulated reads.
- *)
   let extract_bits_and_stitch ~topify ~conflate_bottom ~offset ~size curr_off (rem, modu, v) max acc =
-    let rem = (Rel.add_abs curr_off rem) %~ modu in
-    let r =
-      let abs_max = curr_off +~ max in
-      (*  last bit to be read,
-          be it in the current node or one of its successors *)
-      let max_bit = Z.pred (offset +~ size) in
-      (* for this function, [min >= offset && min >= curr_off] holds *)
-      let extract_single_step min acc =
-        assert (not (V.is_isotropic v));
-        let interval_offset = min -~ offset in
-        let start = (min -~ rem) %~ modu in
-        let modu_end = if rem =~ Z.zero then Z.pred modu else Z.pred rem in
-        (* where do we stop reading ?
-           either at the end of the current slice (round_up_to_r min) or
-           at the end of the interval (abs_max)
-        *)
-        let read_end =
-          Z.min
-            (Z.min (Z.round_up_to_r ~min ~r:modu_end ~modu) abs_max)
-            max_bit
-        in
-        let stop = (read_end -~ rem) %~ modu in
-        (*       Format.printf "Single step: interval offset %a length %a \
-                 start %a stop %a total length %a offset %a max bit %a\
-                 @\n current offset %a Rem %a modu %a V %a@."
-                 Z.pretty interval_offset Z.pretty (Z.length start stop)
-                 Z.pretty start Z.pretty stop Z.pretty size
-                 Z.pretty offset Z.pretty max_bit
-                 Z.pretty curr_off Z.pretty rem Z.pretty modu V.pretty v ; *)
-        (* we ignore the 'inform' information here (and everywhere else in
-           this module, since we do not propagate it), because it is mostly
-           redundant with the 'origin' information in garbled mix *)
-        let _inform, read_bits = extract_bits ~topify ~start ~stop ~modu v in
-        (* Format.printf "After single step: read bits %a@." V.pretty read_bits; *)
-        let result =
-          merge_bits ~topify ~conflate_bottom
-            ~offset:interval_offset ~length:(Z.length start stop)
-            ~value:read_bits ~total_length:size acc
-        in
-        (* Format.printf "After merge_bits: result %a@." V.pretty result; *)
-        read_end, result
-      in
-      let start = Z.max offset curr_off
-      and stop = Z.min max_bit abs_max in
-      if V.is_isotropic v then
-        let offset = start -~ offset in
-        merge_bits ~topify ~conflate_bottom
-          ~offset ~length:(Z.length start stop)
-          ~value:v ~total_length:size acc
-      else
-        let start_point = ref start in
-        let acc = ref acc in
-        while !start_point <=~ stop do
-          let read_end, result = extract_single_step !start_point !acc in
-          acc := result;
-          start_point := Z.succ read_end;
-        done;
-        !acc;
+    let ops =
+      if topify == Origin.Misalign_read then vops_read
+      else if topify == Origin.Merge then vops_merge
+      else make_vops topify
     in
-    (* Format.printf "extract_bits_and_stitch istart@ %a@ size %a\
-       coff %a abs_max -- val %a@\n  acc %a res %a@."
-       Z.pretty offset Z.pretty size Z.pretty curr_off
-       (\* Z.pretty (curr_off +~ (get_max node)) *\)
-       V.pretty v  V.pretty acc V.pretty r; *)
-    r
+    OM_core.om_extract_and_stitch ops (Machine.little_endian ())
+      conflate_bottom offset size curr_off (rel_to_z rem) modu v max acc
   ;;
 
-
-  (** Auxiliary function to join 2 trees with {!merge} above. The merge on two
-      values is done by [merge_v]. Since this function can be [V.widen], the
-      left/right order of arguments must be preserved. When [merge_v] is
-      narrow, it is important that [extract_bits_and_stitch] be canonical
-      enough -- or that {!V.narrow} handles differences in representations
-      soundly. *)
   let f_aux_merge_generic merge_v abs_min abs_max rem1 modu1 v1 rem2 modu2 v2 =
-    if Rel.equal rem1 rem2 && modu1 =~ modu2
-    then
-      rem1, modu1, V.anisotropic_cast ~size:modu1 (merge_v modu1 v1 v2)
-      (*  Format.printf "f_aux_merge: [%a, %a]@.(%a %a %a)@.(%a %a %a)@."
-          Z.pretty abs_min Z.pretty abs_max Z.pretty rem1 Z.pretty
-          modu1 V.pretty v1 Z.pretty rem2 Z.pretty modu2 V.pretty v2 ; *)
-    else
-      let topify = Origin.Merge in
-      let offset = abs_min in
-      let size = Z.length abs_min abs_max in
-      let v1_fit = modu1 =~ size && Rel.is_zero rem1
-      and v2_fit = modu2 =~ size && Rel.is_zero rem2 in
-      let v1', v2' =
-        if (V.is_isotropic v1 || v1_fit) && (V.is_isotropic v2 || v2_fit)
-        then v1, v2
-        else
-          let reinterpret_bits x =
-            extract_bits_and_stitch ~topify ~conflate_bottom:false
-              ~offset ~size offset x abs_max V.merge_neutral_element
-          in
-          reinterpret_bits (rem1, modu1, v1),
-          reinterpret_bits (rem2, modu2, v2)
-      in
-      (* The values were already aligned with the offset or have been
-         reinterpreted, so the alignment is always zero here. *)
-      let rem = Rel.zero in
-      (*     Format.printf "1: (%a, %a, %a);@.2: (%a, %a, %a);@.[%a--%a] -> %a/%a@."
-             Z.pretty rem1 Z.pretty modu1 V.pretty v1
-             Z.pretty rem2 Z.pretty modu2 V.pretty v2
-             Z.pretty abs_min Z.pretty abs_max
-             V.pretty v1' V.pretty v2'; *)
-      rem, size, merge_v size v1' v2'
+    let (rem, modu), v =
+      OM_core.om_merge_node_decision vops_merge (Machine.little_endian ())
+        OM_core.MergeGeneric merge_v abs_min abs_max
+        (rel_to_z rem1) modu1 v1 (rel_to_z rem2) modu2 v2
+    in
+    z_to_rel rem, modu, v
   ;;
 
-  (* similar to [f_aux_merge_generic], but we perform a reinterpretation in
-     all cases. This is to ensure that [V.narrow] can be applied soundly. *)
   let f_aux_merge_narrow merge_v abs_min abs_max rem1 modu1 v1 rem2 modu2 v2 =
-    let topify = Origin.Merge in
-    let offset = abs_min in
-    let size = Z.length abs_min abs_max in
-    let v1' =
-      extract_bits_and_stitch ~topify ~conflate_bottom:false
-        ~offset ~size offset (rem1, modu1, v1) abs_max V.merge_neutral_element
+    let (rem, modu), v =
+      OM_core.om_merge_node_decision vops_merge (Machine.little_endian ())
+        OM_core.MergeNarrowReinterpret merge_v abs_min abs_max
+        (rel_to_z rem1) modu1 v1 (rel_to_z rem2) modu2 v2
     in
-    let v2' =
-      extract_bits_and_stitch ~topify ~conflate_bottom:false
-        ~offset ~size offset (rem2, modu2, v2) abs_max V.merge_neutral_element
-    in
-    Rel.zero, size, (merge_v size v1' v2': v)
+    z_to_rel rem, modu, (v : v)
   ;;
 
-
-  (** More efficient version of {!f_aux_merge_generic}, specialized for
-      join-like functions. When one of the values is isotropic, we do not
-      concretize the other one with {!extract_stitch_and_bits}. Instead,
-      we implicitly "extend" the isotropic value to the full range,
-      and merge on the whole range. This does not work with narrow, because
-      [narrow {0} {1,2}] on the first bit is {0}, but the intersection
-      of the two sets is bottom. *)
   let f_aux_merge_join merge_v abs_min abs_max rem1 modu1 v1 rem2 modu2 v2 =
-    let joined size v1 v2 = V.anisotropic_cast ~size (merge_v size v1 v2) in
-    if V.is_isotropic v2 then
-      rem1, modu1, joined modu1 v1 v2
-    else if V.is_isotropic v1 then
-      rem2, modu2, joined modu2 v1 v2
-    else
-      f_aux_merge_generic merge_v abs_min abs_max rem1 modu1 v1 rem2 modu2 v2
+    let (rem, modu), v =
+      OM_core.om_merge_node_decision vops_merge (Machine.little_endian ())
+        OM_core.MergeJoin merge_v abs_min abs_max
+        (rel_to_z rem1) modu1 v1 (rel_to_z rem2) modu2 v2
+    in
+    z_to_rel rem, modu, v
   ;;
 
 
@@ -1257,14 +1194,15 @@ module Make
   end
 
   let widen ?hint t1 t2 =
-    (* Due to the way f_aux_merge is designed, we can obtain intervals on which
-       the two bindings do not verify [is_included v1 v2]. The widening
-       operations require this, so we correct the arguments here. *)
-    let widen size v1 v2 =
-      let v2 = if not (V.is_included v1 v2) then V.join v1 v2 else v2 in
-      V.widen ~size ?hint v1 v2
+    let v_widen size a b = V.widen ~size ?hint a b in
+    let f_widen abs_min abs_max rem1 modu1 v1 rem2 modu2 v2 =
+      let (rem, modu), v =
+        OM_core.om_widen_node_step vops_merge (Machine.little_endian ())
+          v_widen abs_min abs_max
+          (rel_to_z rem1) modu1 v1 (rel_to_z rem2) modu2 v2
+      in
+      z_to_rel rem, modu, v
     in
-    let f_widen = f_aux_merge_join widen in
     let rec aux t1 t2 =
       if Cacheable.equal t1 t2 then t1
       else merge aux f_widen t1 t2
@@ -1541,36 +1479,41 @@ module Make
     match node with
     | Empty -> assert false
     | Node (max, _, _, _, _subr, rem, modu, v, _) ->
-      (* The current copy starts at [offset], unless the overall copy starts in
-         the middle of the node. The new start is then shifted by [start]. *)
-      let min = (Z.max offset start) -~ start in
-      (* Same kind of reasoning for the end of the current copy. *)
-      let node_end = offset +~ max in
-      let read_end = Z.pred (start +~ size) in
-      let max = (Z.min read_end node_end) -~ start in
-      (* For the first node, if the read starts in the middle of the node,
-         realign the value wrt the offset of the read (but not wrt the offset of
-         the node in the new offsetmap). *)
-      let new_rem =
-        if offset <~ start
-        then realign ~offset:offset ~new_offset:start rem modu
-        else rem
+      let (min, max), new_rem =
+        OM_core.om_copy_node_params offset max (rel_to_z rem) modu start size
       in
-      let o, t = add_node ~min ~max new_rem modu v Z.zero acc in
+      let o, t = add_node ~min ~max (z_to_rel new_rem) modu v Z.zero acc in
       assert (o =~ Z.zero);
       t
 
+  (* Reads [tree] at each offset of a verified OM_core.tr_offset. *)
+  let read_om ~offsets ~size tree ~read_value ~read_nodes ~join =
+    match offsets with
+    | OM_core.TrInterval (min, max, period) ->
+      read_series_itv
+        ~min ~max ~period ~size tree ~read_value ~read_nodes ~join
+    | OM_core.TrSet s ->
+      List.fold_left
+        (fun acc start ->
+           let t = read_one_itv ~start ~size tree ~read_value ~read_nodes in
+           Bottom.join join acc (`Value t))
+        `Bottom s
+    | OM_core.TrOverlap (min, max) ->
+      let open Bottom.Operators in
+      let* v = find_imprecise_between (min, max) tree in
+      `Value (read_value v size)
+    | OM_core.TrInvalid -> `Bottom
+
   let copy_slice ~validity ~offsets ~size tree =
-    let offsets = Tr_offset.trim_by_validity offsets size validity in
-    if Z.is_zero size then `Value Empty
-    else match offsets with
-      | Tr_offset.Invalid -> `Bottom
-      | _ ->
-        let read_one_node = copy_one_node in
-        let neutral = m_empty in
-        let read_nodes = read_successive_nodes ~read_one_node neutral in
-        let read_value v size = interval_aux (Z.pred size) Rel.zero size v in
-        read ~offsets ~size tree ~read_value ~read_nodes ~join
+    match OM_core.om_copy_slice_plan (validity_to_om validity) (ival_to_om_ext offsets) size with
+    | OM_core.CopyBottom -> `Bottom
+    | OM_core.CopyEmpty -> `Value Empty
+    | OM_core.CopyOffsets tr ->
+      let read_one_node = copy_one_node in
+      let neutral = m_empty in
+      let read_nodes = read_successive_nodes ~read_one_node neutral in
+      let read_value v size = interval_aux (Z.pred size) Rel.zero size v in
+      read_om ~offsets:tr ~size tree ~read_value ~read_nodes ~join
 
   (* Keep the part of the tree strictly under (i.e. strictly on the left) of a
      given offset. *)
@@ -1645,59 +1588,28 @@ module Make
         in
         union off2 t2 off_add t_add
       else
-        let v_is_isotropic = V.is_isotropic v in
         let z, o, t = find_bit_offset offset End curr_off tree in
         let left_tree = ref t2 in
         let left_offset = ref off2 in
         let impz = { node = t; offset = o; zipper = z; } in
+        let rem_z = rel_to_z rem in
         while impz.offset <=~ abs_max do
           match impz.node with
           | Empty -> assert false
           | Node (max, _offl, _subl, _offr, _subr, r_node, m_node, v_node, _) ->
-            let new_offset = Z.max offset impz.offset in
-            let rem = realign ~offset ~new_offset rem size in
-            let r_node = realign ~offset:impz.offset ~new_offset r_node m_node in
-            let node_abs_max = impz.offset +~ max in
-            let end_reached, write_max =
-              if node_abs_max >=~ abs_max
-              then true, abs_max
-              else false, node_abs_max
+            (* Verified drop-in (Offsetmap_core, om_weak_update_node_step):
+               fixes both issue #7 off-by-one and residual boundary-straddling
+               weak isotropic shortcut. *)
+            let (((new_offset, write_max), new_r), new_m), new_v =
+              OM_core.om_weak_update_node_step vops_merge once
+                offset abs_max rem_z size v
+                impz.offset max (rel_to_z r_node) m_node v_node
             in
-            (* Verified drop-in (Offsetmap_core, issue #7): write_max and
-               new_offset are inclusive bit indices, so node bit-width is
-               Z.succ (write_max -~ new_offset). *)
-            let new_node_size = Z.succ (write_max -~ new_offset) in
-            let new_r, new_m, new_v =
-              let joined_value = V.join v_node v in
-              (* If the write has the same size and alignment as the existing
-                 node, then afterward each write location contains either the
-                 previous node value or the written value. *)
-              if Rel.equal rem r_node && m_node =~ size
-              then rem, size, joined_value
-              (* Each write location contains either the written value, or bits
-                 from the previous node value, which is a proper value if it is
-                 isotropic. *)
-              else if V.is_isotropic v_node
-              then rem, size, V.anisotropic_cast ~size joined_value
-              (* If the new node is smaller than the write size, then either it
-                 contains only the new value, or only the previous node value.
-                 If the new value is isotropic, we can then reuse the alignment
-                 and size of the existing node. *)
-              else if v_is_isotropic && (once || size >~ new_node_size)
-              then r_node, m_node, V.anisotropic_cast ~size:m_node joined_value
-              else
-                (* Otherwise, bits of the existing node value can be mixed with
-                   the written value. We topify the joined value to be sound,
-                   but this is imprecise. *)
-                let origin = Origin.(current Merge) in
-                let new_value = V.topify_with_origin origin joined_value in
-                let new_rem = Rel.zero and new_modu = Z.one in
-                new_rem, new_modu, new_value
-            in
+            let end_reached = impz.offset +~ max >=~ abs_max in
             let new_left_offset, new_left_tree =
               add_node
                 ~min:new_offset ~max:write_max
-                new_r new_m new_v !left_offset !left_tree
+                (z_to_rel new_r) new_m new_v !left_offset !left_tree
             in
             left_tree := new_left_tree;
             left_offset := new_left_offset;
@@ -1791,73 +1703,63 @@ module Make
 
   exception Update_Result_is_bottom
 
-  (* Returns [true] iff [update_aux_tr_offsets] will approximate the set
-     of offsets written *)
-  let update_aux_tr_offsets_approximates offsets size =
-    (* Verified drop-in (Offsetmap_core, issue #5): Tr_offset.Overlap
-       over-approximates by topifying the entire written span, matching
-       Offsetmap_core_rocq.om_update_under. *)
-    match offsets with
-    | Tr_offset.Overlap _ -> true
-    | Tr_offset.Interval(mn, mx, period) ->
-      let number = Z.succ ((mx -~ mn) /~ period) in
-      let plevel = !plevel in
-      if number <=~ Z.of_int plevel || period =~ size then false
-      else true
-    | Tr_offset.Set _
-    | Tr_offset.Invalid  -> false
-
-  (* Update [t] by writing [v] of size [size] every offsets. Make sure that this
-     function over-approximates the set of location written
-     iff [update_aux_approximates] returns [true] *)
-  let update_aux_tr_offsets ~exact ~offsets ~size v curr_off t =
-    match offsets with
-    | Tr_offset.Overlap (mn, mx, origin) ->
+  (* Execute a verified tr_offset_plan produced by OM_core.om_trim_by_validity_ext. *)
+  let update_aux_plan ?origin ~exact ~plan ~size v curr_off t =
+    match plan with
+    | OM_core.TrPlanOverlap (mn, mx) ->
       let origin =
         match origin with
         | Some origin -> origin
         | None -> Origin.(current Misalign_write)
       in
       let v = V.topify_with_origin origin v in
-      (* TODO: check *)
       update_itv ~exact ~offset:mn ~abs_max:mx ~size:Z.one v curr_off t
-
-    | Tr_offset.Interval(mn, mx, period) ->
-      let number = Z.succ ((mx -~ mn) /~ period) in
-      let plevel = !plevel in
-      assert (period >=~ size); (* Checked by Tr_offset *)
-      if number <=~ Z.of_int plevel || period =~ size then
-        update_itvs ~exact ~mn ~mx ~period ~size v curr_off t
-      else begin
-        if size <~ period && Params.approximation_feedback then
-          (* We are going to write the locations that are between [size+1] and
-             [period] unnecessarily, warn the user *)
-          Abstract_interp.feedback_approximation
-            "more than %d(%a) locations to update in array. Approximating."
-            plevel Z.pretty number;
-        let abs_max = Z.pred (mx +~ size) in
-        let v =
-          if Z.is_zero (period %~ size) then v
-          else
-            let origin = Origin.(current Misalign_write) in
-            let v' = V.topify_with_origin origin v in
-            if not (V.equal v v') && Params.approximation_feedback then
-              Abstract_interp.feedback_approximation
-                "approximating value to write.";
-            v'
-        in
-        update_itv ~exact:false ~offset:mn ~abs_max ~size v curr_off t
-      end
-
-    | Tr_offset.Set s ->
+    | OM_core.TrPlanExactInterval (mn, mx, period) ->
+      update_itvs ~exact ~mn ~mx ~period ~size v curr_off t
+    | OM_core.TrPlanImpreciseInterval (mn, abs_max, sz, period, must_topify) ->
+      if sz <~ period && Params.approximation_feedback then begin
+        let number = Z.succ (((Z.succ abs_max) -~ sz -~ mn) /~ period) in
+        Abstract_interp.feedback_approximation
+          "more than %d(%a) locations to update in array. Approximating."
+          !plevel Z.pretty number
+      end;
+      let v =
+        if not must_topify then v
+        else
+          let orig = Origin.(current Misalign_write) in
+          let v' = V.topify_with_origin orig v in
+          if not (V.equal v v') && Params.approximation_feedback then
+            Abstract_interp.feedback_approximation
+              "approximating value to write.";
+          v'
+      in
+      update_itv ~exact:false ~offset:mn ~abs_max ~size:sz v curr_off t
+    | OM_core.TrPlanExactSet s ->
       List.fold_left
         (fun (curr_off, m) offset ->
            update_itv ~exact ~offset ~size
              ~abs_max:(Z.pred (offset +~ size)) v curr_off m
         ) (curr_off, t) s
-
-    | Tr_offset.Invalid  ->
+    | OM_core.TrPlanInvalid ->
       raise Update_Result_is_bottom
+
+  let update_aux_tr_offsets_approximates offsets size =
+    let tr_om = match offsets with
+      | Tr_offset.Invalid -> OM_core.TrInvalid
+      | Tr_offset.Set s -> OM_core.TrSet s
+      | Tr_offset.Interval (mn, mx, p) -> OM_core.TrInterval (mn, mx, p)
+      | Tr_offset.Overlap (mn, mx, _) -> OM_core.TrOverlap (mn, mx)
+    in
+    OM_core.om_tr_offset_approximates (Z.of_int !plevel) tr_om size
+
+  let trim_plan ~validity ~offsets ~size =
+    match validity with
+    | Base.Empty -> OM_core.TrPlanExactSet []
+    | Base.Invalid -> OM_core.TrPlanInvalid
+    | _ when Z.is_zero size -> OM_core.TrPlanExactSet []
+    | _ ->
+      OM_core.om_trim_by_validity_ext
+        (Z.of_int !plevel) (ival_to_om_ext offsets) size (validity_to_om validity)
 
   (* High-level update function (roughly of type [Ival.t -> v -> offsetmap ->
      offsetmap]. This function does not suppose that offsetmaps are zero-rooted.
@@ -1865,9 +1767,9 @@ module Make
      the memory zones written. *)
   let update_aux ?origin ~validity ~exact ~offsets ~size v curr_off t =
     let v = V.anisotropic_cast ~size v in
-    let reduced = Tr_offset.trim_by_validity ?origin offsets size validity in
+    let plan = trim_plan ~validity ~offsets ~size in
     let exact = exact && not (Base.is_weak_validity validity) in
-    update_aux_tr_offsets ~exact ~offsets:reduced ~size v curr_off t
+    update_aux_plan ?origin ~exact ~plan ~size v curr_off t
 
   (* Same as update_aux, but on zero-rooted offsetmaps. *)
   let update ?origin ~validity ~exact ~offsets ~size v t =
@@ -1883,14 +1785,14 @@ module Make
      there are too many of them. *)
   let update_under ~validity ~exact ~offsets ~size v t =
     let v = V.anisotropic_cast ~size v in
-    let offsets = Tr_offset.trim_by_validity offsets size validity in
-    if Base.is_weak_validity validity ||
-       update_aux_tr_offsets_approximates offsets size
+    let val_om = validity_to_om validity in
+    let plan = trim_plan ~validity ~offsets ~size in
+    if OM_core.om_update_under_approx val_om plan
     then
       `Value t
     else
       try
-        let _, t = update_aux_tr_offsets ~exact ~offsets ~size v Z.zero t in
+        let _, t = update_aux_plan ~exact ~plan ~size v Z.zero t in
         `Value t
       with Update_Result_is_bottom -> `Bottom
 
@@ -1963,85 +1865,62 @@ module Make
     fold_between ~entire:false (Z.zero, stop) treat_interval from to_
   ;;
 
-  (** pastes [from] (of size [size]) at all [offsets] in [dst]. Optimisations
-      for the case where [size] and the periodicity of [offsets] match are
-      treated in [paste_slice] below. [size] is supposed to be strictly
-      positive. *)
-  let paste_slice_not_contiguous ~validity ~exact ~from:src ~size ~offsets dst =
-    try
-      let plevel = !plevel in
+  (** pastes [from] (of size [size]) at all [offsets] in [dst] using the
+      verified plan from Offsetmap_core_rocq.om_paste_slice_plan. *)
+  let paste_slice ~validity ~exact ~from:src ~size ~offsets dst =
+    let single_aligned_v =
+      match src with
+      | Node (_, _, Empty, _, Empty, vrem, vsize, v, _)
+        when Rel.is_zero vrem && (size =~ vsize || V.is_isotropic v) -> Some v
+      | _ -> None
+    in
+    match
+      OM_core.om_paste_slice_plan (Z.of_int !plevel)
+        (validity_to_om validity) exact (single_aligned_v <> None)
+        size (ival_to_om_ext offsets)
+    with
+    | OM_core.PasteBottom -> `Bottom
+    | OM_core.PasteNoop -> `Value dst
+    | OM_core.PasteFastSingleUpdate ->
+      (match single_aligned_v with
+       | Some v -> update ~validity ~exact ~offsets ~size v dst
+       | None -> assert false)
+    | OM_core.PasteExactOffsets (exact_eff, offs) ->
       let stop_src = Z.pred size in
-      ignore (Ival.cardinal_less_than offsets plevel);
-      (* See explanations at the end of [Tr_offset] for what is computed here.*)
-      let min_valid, max_maybe_valid = match validity with
-        | Base.Invalid | Base.Empty (* size > 0 *) -> Z.zero, Z.minus_one
-        | Base.Known (b, e) | Base.Unknown (b, _, e) -> b, e
-        | Base.Variable { Base.max_alloc } -> Z.zero, max_alloc
+      let res =
+        List.fold_left
+          (fun acc start_to ->
+             paste_slice_itv ~exact:exact_eff src stop_src start_to acc)
+          dst offs
       in
-      let aux start_to (acc_offsm, acc_success) =
-        let stop_to = Z.pred (Z.add start_to size) in
-        (* check if at least one access is possibly valid *)
-        if Z.lt start_to min_valid || Z.gt stop_to max_maybe_valid then
-          (* at least one bit cannot be written => invalid access *)
-          acc_offsm, acc_success
-        else
-          let exact = exact && not (Base.is_weak_validity validity) in
-          paste_slice_itv ~exact src stop_src start_to acc_offsm, true
-      in
-      (* TODO: this should be improved if offsets if of the form [a..b]c%d
-         with d >= size. In this case, the write do not overlap, and
-         could be done in one run in the offsetmap itself, using a zipper *)
-      let res, success = Ival.fold_int aux offsets (dst, false) in
-      if success then `Value res else `Bottom
-    with Not_less_than ->
+      `Value res
+    | OM_core.PasteExactStride (exact_eff, lo, hi, modu) ->
+      let stop_src = Z.pred size in
+      let cur = ref lo in
+      let acc = ref dst in
+      while !cur <=~ hi do
+        acc := paste_slice_itv ~exact:exact_eff src stop_src !cur !acc;
+        cur := !cur +~ modu
+      done;
+      `Value !acc
+    | OM_core.PasteApproxFind use_precise_find ->
       let open Bottom.Operators in
-      (* Value to paste, since we cannot be precise *)
       let* v =
-        (* Under this size, this may be an integer. Try to be a bit precise
-           when doing 'find' *)
-        if size <=~ 128z then
+        if use_precise_find then
           let validity_src = Base.validity_from_size size in
           find ~validity:validity_src ~conflate_bottom:false
             ~offsets:Ival.zero ~size src
         else
-          (* This is a struct or an array. Either the result will be imprecise
-             because catenating semi-imprecise values through merge_bits
-             will result in something really imprecise at the end, or we will
-             build very big integers, which is not really helpful either. *)
           find_imprecise_between (Z.zero, Z.pred size) src
       in
-      (* Have we produced an imprecision when calling 'find' ? *)
       let imprecise = match src with
         | Node (_, _, Empty, _, Empty, _, _, v', _) -> not (V.equal v v')
-        | _ -> true (* at least two nodes *)
+        | _ -> true
       in
       if imprecise && Params.approximation_feedback then
         Abstract_interp.feedback_approximation
           "too many locations to update in array. Approximating.";
       update ~validity ~exact ~offsets ~size v dst
-
-  (** pastes [from] (of size [size]) at all [offsets] in [dst] *)
-  let paste_slice ~validity ~exact ~from:src ~size ~offsets dst =
-    (* Verified drop-in (Offsetmap_core, om_paste_slice): guard bottom offsets
-       before calling Ival.min_max_r_mod so Error_Bottom is never raised. *)
-    if Z.is_zero size then (* nothing to do *) `Value dst
-    else if Ival.is_bottom offsets then `Bottom
-    else
-      let size_ok =
-        Ival.is_singleton_int offsets
-        || let _, _, _, modu = Ival.min_max_r_mod offsets in size =~ modu
-      in
-      match src with
-      (*Special case: [from] contains a single (aligned) binding [v], and [size]
-        matches the periodicity of [offsets] and the size of [v]. In this case,
-        it is more efficient to perform an interval update instead of an
-        offsetmap copy. *)
-      | Node (_,_, Empty,_, Empty, vrem, vsize, v,_)
-        when Rel.is_zero vrem && size_ok && (size =~ vsize || V.is_isotropic v)
-        ->
-        update ~validity ~exact ~offsets ~size v dst
-      | _ ->
-        paste_slice_not_contiguous ~validity ~exact ~from:src ~size ~offsets dst
 
   let default_skip _v = false
 
@@ -2480,152 +2359,9 @@ module Int_Intervals = struct
   let top = Top
   let bottom = Bottom
 
-  let is_top = function
-    | Top -> true
-    | _ -> false
-
   let aux_create_interval ~min ~max v =
     (* Use [min] as current offset *)
     Int_Intervals_Map.add_itv ~min ~max v min Int_Intervals_Map.m_empty
-
-  let inject_bounds min max =
-    if Z.gt min max then
-      Bottom
-    else
-      let curr_off, i = aux_create_interval ~min ~max true in
-      Intervals (curr_off, i, min, max)
-
-  let inject_itv (b, e) = inject_bounds b e
-
-  let is_included i1 i2 = match i1, i2 with
-    | Bottom, Bottom
-    | Top, Top
-    | Bottom, (Intervals _ | Top)
-    | Intervals _, Top ->
-      true
-    | Intervals (co1, i1, min1, max1),
-      Intervals (co2, i2, min2, max2) ->
-      min1 >=~ min2 && max1 <=~ max2 &&
-      Int_Intervals_Map.is_included_aux (co1, i1) (co2, i2)
-    | Intervals _, Bottom | Top, (Bottom | Intervals _) -> false
-
-  let join m1 m2 =
-    match m1, m2 with
-    | Top, _ | _, Top -> Top
-    | Bottom, i | i, Bottom -> i
-    | Intervals (co1, i1, min1, max1), Intervals (co2, i2, min2, max2) ->
-      let new_min = Z.min min1 min2 in
-      let new_max = Z.max max1 max2 in
-      (* Enlarge both intervals to the largest bounds. *)
-      let coi1' =
-        Int_Intervals_Map.enlarge_itv
-          co1 i1 ~prev_min:min1 ~new_min ~prev_max:max1 ~new_max
-      in
-      let coi2' =
-        Int_Intervals_Map.enlarge_itv
-          co2 i2 ~prev_min:min2 ~new_min ~prev_max:max2 ~new_max
-      in
-      (* No need to normalize, the leftmost and rightmost bits are still there*)
-      let co, i = Int_Intervals_Map.join coi1' coi2' in
-      Intervals (co, i, new_min, new_max)
-
-  let link = join  (* all constructors but Top, which is never returned,
-                       are exact. *)
-
-  (* Drop the leftmost and rightmost intervals if they are equal to
-     [false], and detect if the result is [Bottom] *)
-  let normalize_itv curr_off m =
-    match m with
-    | Empty | Node (_, _, Empty, _, Empty, _ ,_, false, _) -> Bottom
-    | Node _ ->
-      let curr_off, m, right_bit =
-        Int_Intervals_Map.drop_rightmost_false curr_off m
-      in
-      let curr_off, m, left_bit =
-        Int_Intervals_Map.drop_leftmost_false curr_off m
-      in
-      if m == Empty then Bottom
-      else (Intervals (curr_off, m, left_bit, right_bit))
-
-  let narrow m1 m2 =
-    match m1, m2 with
-    | Bottom, _ | _, Bottom -> Bottom
-    | Top, i | i, Top -> i
-    | Intervals (co1, i1, min1, max1), Intervals (co2, i2, min2, max2) ->
-      if min1 >~ max2 || min2 >~ max1 then Bottom
-      else
-        (* Keep only the part common to both intervals *)
-        let new_min = Z.max min1 min2 in
-        let new_max = Z.min max1 max2 in
-        let coi1' =
-          Int_Intervals_Map.shrink_itv
-            co1 i1 ~prev_min:min1 ~new_min ~prev_max:max1 ~new_max
-        in
-        let coi2' =
-          Int_Intervals_Map.shrink_itv
-            co2 i2 ~prev_min:min2 ~new_min ~prev_max:max2 ~new_max
-        in
-        let co, i = Int_Intervals_Map.narrow coi1' coi2' in
-        (* Normalize *)
-        normalize_itv co i
-
-  let meet = narrow (* all constructors but Top, which is never returned,
-                       are exact. *)
-
-  let intersects_map =
-    let rec aux (o1, t1) (o2, t2) =
-      match t1, t2 with
-      | Empty, Empty | Empty, _ | _, Empty -> false
-
-      | Node (_, offl1, subl1, offr1, subr1, _, _, false, _), Node _ ->
-        aux (o1 +~ offl1, subl1) (o2, t2) || aux (o1 +~ offr1, subr1) (o2, t2)
-
-      | Node _, Node (_, offl2, subl2, offr2, subr2, _, _, false, _) ->
-        aux (o1, t1) (o2 +~ offl2, subl2) || aux (o1, t1) (o2 +~ offr2, subr2)
-
-      | Node (max1, offl1, subl1, offr1, subr1, _, _, true, _),
-        Node (max2, offl2, subl2, offr2, subr2, _, _, true, _) ->
-        if max1 +~ o1 <~ o2  then
-          aux (o1, t1) (o2 +~ offl2, subl2) || aux (o1 +~ offr1, subr1) (o2, t2)
-        else if o1 >~ max2 +~ o2 then
-          aux (o1, t1) (o2 +~ offr2, subr2) || aux (o1 +~ offl1, subl1) (o2, t2)
-        else true (* the two intervals have a non-empty intersection *)
-    in
-    aux
-  ;;
-
-  let intersects i1 i2 = match i1, i2 with
-    | Top, Top | Top, Intervals _ | Intervals _, Top -> true
-    | Bottom, Bottom | Bottom, (Top | Intervals _)
-    | (Top | Intervals _), Bottom -> false
-    | Intervals (co1, i1, min1, max1), Intervals (co2, i2, min2, max2) ->
-      min1 <=~ max2 && min2 <=~ max1 && intersects_map (co1, i1) (co2, i2)
-
-  let diff m1 m2 =
-    match m1, m2 with
-    | Bottom, _ -> Bottom
-    | Top, (Bottom | Intervals _ | Top) -> Top
-    | Intervals _, Top -> Bottom
-    | Intervals _, Bottom -> m1
-    | Intervals (co1, i1, min1, max1), Intervals (co2, i2, min2, max2) ->
-      if max1 >~ max2 && min1 <~ min2 then
-        (* The last bits of i1 will not be unset; grow i2 to the size of i1,
-           then no need to renormalize afterwards . *)
-        let coi2' =
-          Int_Intervals_Map.enlarge_itv
-            co2 i2 ~prev_min:min2 ~new_min:min1 ~prev_max:max2 ~new_max:max1
-        in
-        let co, i = Int_Intervals_Map.diff (co1, i1) coi2' in
-        Intervals (co, i, min1, max1)
-      else
-        (* The result cannot be bigger than i1: resize i2 to the same of i1.
-           But some bits may be diffed to false, we need to renormalize *)
-        let coi2' =
-          Int_Intervals_Map.resize_itv
-            co2 i2 ~prev_min:min2 ~new_min:min1 ~prev_max:max2 ~new_max:max1
-        in
-        let co, i = Int_Intervals_Map.diff (co1, i1) coi2' in
-        normalize_itv co i
 
   let generic_fold ~fold_offset f m acc =
     match m with
@@ -2644,9 +2380,72 @@ module Int_Intervals = struct
     let fold_offset = Int_Intervals_Map.fold_between_offset ~entire itv in
     generic_fold ~fold_offset f m acc
 
-  (* Could be slightly improved *)
-  let inject l =
-    List.fold_left (fun acc itv -> join (inject_itv itv) acc) Bottom l
+  let project_set i = List.rev (fold (fun x y -> x :: y) i [])
+
+  (* Fast conversions between hash-consed Int_Intervals and Offsetmap_core_rocq.
+     Single-interval values take an O(1) fast path without tree traversal. *)
+  let to_om_itvs : intervals -> OM_core.int_intervals = function
+    | Bottom -> OM_core.IItvBot
+    | Top -> OM_core.IItvTop
+    | Intervals (curr_off, Node (max, _, Empty, _, Empty, _, _, true, _), _, _) ->
+      OM_core.IItvList [ (curr_off, curr_off +~ max) ]
+    | Intervals _ as i -> OM_core.IItvList (project_set i)
+
+  let of_om_itvs : OM_core.int_intervals -> intervals = function
+    | OM_core.IItvBot | OM_core.IItvList [] -> Bottom
+    | OM_core.IItvTop -> Top
+    | OM_core.IItvList [ (lo, hi) ] ->
+      let curr_off, i = aux_create_interval ~min:lo ~max:hi true in
+      Intervals (curr_off, i, lo, hi)
+    | OM_core.IItvList ((first_lo, first_hi) :: rest) ->
+      let rec build prev_hi co m = function
+        | [] -> co, m, prev_hi
+        | (lo, hi) :: tl ->
+          let co, m =
+            if Z.succ prev_hi <=~ Z.pred lo then
+              Int_Intervals_Map.add_itv
+                ~min:(Z.succ prev_hi) ~max:(Z.pred lo) false co m
+            else co, m
+          in
+          let co, m = Int_Intervals_Map.add_itv ~min:lo ~max:hi true co m in
+          build hi co m tl
+      in
+      let co0, m0 = aux_create_interval ~min:first_lo ~max:first_hi true in
+      let co, m, last_hi = build first_hi co0 m0 rest in
+      Intervals (co, m, first_lo, last_hi)
+
+  let is_top i = OM_core.itv_is_top (to_om_itvs i)
+
+  let inject_bounds min max = of_om_itvs (OM_core.itv_inject_bounds min max)
+
+  let inject_itv p = of_om_itvs (OM_core.itv_inject_itv p)
+
+  let inject l = of_om_itvs (OM_core.itv_inject_list l)
+
+  let is_included i1 i2 =
+    i1 == i2 || OM_core.itv_is_included (to_om_itvs i1) (to_om_itvs i2)
+
+  let join m1 m2 =
+    if m1 == m2 then m1
+    else of_om_itvs (OM_core.itv_join (to_om_itvs m1) (to_om_itvs m2))
+
+  let link m1 m2 =
+    if m1 == m2 then m1
+    else of_om_itvs (OM_core.itv_link (to_om_itvs m1) (to_om_itvs m2))
+
+  let narrow m1 m2 =
+    if m1 == m2 then m1
+    else of_om_itvs (OM_core.itv_narrow (to_om_itvs m1) (to_om_itvs m2))
+
+  let meet m1 m2 =
+    if m1 == m2 then m1
+    else of_om_itvs (OM_core.itv_meet (to_om_itvs m1) (to_om_itvs m2))
+
+  let intersects i1 i2 =
+    OM_core.itv_intersects (to_om_itvs i1) (to_om_itvs i2)
+
+  let diff m1 m2 =
+    of_om_itvs (OM_core.itv_diff (to_om_itvs m1) (to_om_itvs m2))
 
   let iter f m =
     match m with
@@ -2658,16 +2457,8 @@ module Int_Intervals = struct
       in
       Int_Intervals_Map.iter_offset aux_itv curr_off i
 
-  let project_set i = List.rev (fold (fun x y -> x :: y) i [])
-
   let project_singleton m =
-    match m with
-    | Bottom | Top -> None
-    | Intervals (curr_offset, i, _, _) ->
-      match i with
-      | Node (max, _, Empty, _, Empty, _, _, true, _) ->
-        Some (curr_offset, curr_offset +~ max)
-      | _ -> None
+    OM_core.itv_project_singleton (to_om_itvs m)
 
   let pretty_typ typ fmt i =
     let typ =
@@ -2704,30 +2495,11 @@ module Int_Intervals = struct
     let module Cache = Binary_cache.Arity_Two(Arg1)(Arg2)(Result) in
     Int_Intervals_Map.(clear_caches_ref := Cache.clear :: !clear_caches_ref);
     add_plevel_hook Cache.clear;
-    (* Uncached version *)
+    (* Uncached version via Offsetmap_core_rocq.itv_from_ival_size_ext with
+       dynamic !plevel and exact IExtSet precision. *)
     let from_ival_size_aux ival size =
-      (* Auxiliary function when [ival] is precise. The result will be contained
-         in [min..start_max+size-1]. Create an englobing offsetmap, then update
-         it for all intervals. *)
-      let aux_min_max min start_max =
-        if Z.is_zero size then Bottom else
-          let max = Z.pred (start_max +~ size) in
-          let curr_off, ifalse = aux_create_interval ~min ~max false in
-          let validity = Base.Known (min, max) in
-          let curr_off', i =
-            try
-              Int_Intervals_Map.update_aux
-                ~validity ~exact:true ~offsets:ival ~size true curr_off ifalse
-            with Int_Intervals_Map.Update_Result_is_bottom ->
-              assert false (* in bounds by construction *)
-          in
-          Intervals (curr_off', i, min, max)
-      in
-      try
-        match Ival.min_and_max ival with
-        | None, _ | _, None -> top
-        | Some min, Some max -> aux_min_max min max
-      with Error_Bottom -> bottom
+      of_om_itvs
+        (OM_core.itv_from_ival_size_ext (Z.of_int !plevel) (ival_to_om_ext ival) size)
     in
     Cache.merge from_ival_size_aux
 
@@ -2738,27 +2510,15 @@ module Int_Intervals = struct
     | `Top -> top
     | `Value size -> from_ival_size_over_cached ival size
 
-  (* Under-approximation of the conversion of an ival+size to a set of
-     intervals. Basically, we see if we are going to over-approximate (in which
-     case we return Bottom). Otherwise, we use the over-approximating function,
-     which is by definition exact in this case, and has a cache *)
+  (* Under-approximation via Offsetmap_core_rocq.itv_from_ival_size_under_ext
+     with dynamic !plevel and exact IExtSet precision. *)
   let from_ival_size_under ival size =
     match size with
-    | `Top -> Bottom (* imprecise *)
+    | `Top -> Bottom
     | `Value size ->
-      if Ival.is_small_set ival
-      then from_ival_size_over_cached ival size (* precise *)
-      else
-        match Ival.min_and_max ival with
-        | None, _ | _, None -> Bottom (* imprecise *)
-        | Some min, Some start_max ->
-          (* See if using [from_ival_size] would cause an approximation *)
-          let max = Z.pred (start_max +~ size) in
-          let validity = Base.Known (min, max) in
-          let offsets = Tr_offset.trim_by_validity ival size validity in
-          if Int_Intervals_Map.update_aux_tr_offsets_approximates offsets size
-          then bottom (* imprecise *)
-          else from_ival_size_over_cached ival size (* precise *)
+      of_om_itvs
+        (OM_core.itv_from_ival_size_under_ext
+           (Z.of_int !plevel) (ival_to_om_ext ival) size)
 
   let range_covers_whole_type typ itvs =
     match project_singleton itvs with
@@ -2814,43 +2574,106 @@ module Make_bitwise(V: sig
 
   type intervals = Int_Intervals.intervals
 
-  let create = create_isotropic
+  (* Verified Model_core_rocq.api_bo_* bridge for Make_bitwise. *)
+  let bo_lat_ops : V.t MC_core.lat_ops = {
+    MC_core.lo_join = V.join;
+    lo_is_included = V.is_included;
+    lo_eqb = V.equal;
+    lo_top = V.top;
+    lo_bottom = V.top;
+    lo_default = V.top;
+    lo_default_is_bottom = false;
+  }
 
-  let v_size_mod v = (v, Z.one, Rel.zero)
+  let to_bo (m : t) : V.t MC_core.bit_offsetmap =
+    match m with
+    | Empty -> []
+    | Node (max, _, Empty, _, Empty, _, _, v, _) -> [ ((Z.zero, max), v) ]
+    | _ ->
+      List.rev
+        (fold_offset (fun itv (v, _, _) acc -> (itv, v) :: acc)
+           ~offset:Z.zero m [])
+
+  let of_bo (bo : V.t MC_core.bit_offsetmap) : t =
+    match bo with
+    | [] -> Empty
+    | [ ((lo, hi), v) ] when lo =~ Z.zero ->
+      interval_aux hi Rel.zero Z.one v
+    | _ ->
+      let _, tree =
+        List.fold_left
+          (fun (co, acc) ((lo, hi), v) ->
+             add_node ~min:lo ~max:hi Rel.zero Z.one v co acc)
+          (Z.zero, Empty) bo
+      in
+      tree
+
+  let to_mc_itvs (itvs : Int_Intervals.t) : MC_core.int_intervals =
+    match Int_Intervals.to_om_itvs itvs with
+    | OM_core.IItvBot -> MC_core.IItvBot
+    | OM_core.IItvTop -> MC_core.IItvTop
+    | OM_core.IItvList l -> MC_core.IItvList l
+
+  let create ~size v =
+    assert (Z.geq size Z.zero);
+    of_bo (MC_core.api_bo_create size v)
+
+  let is_single_interval m = MC_core.api_bo_is_single_interval (to_bo m)
+
+  let single_interval_value m = MC_core.api_bo_single_interval_value (to_bo m)
+
+  let is_same_value m v = MC_core.api_bo_is_same_value bo_lat_ops (to_bo m) v
+
+  let join m1 m2 =
+    if equal m1 m2 then m1
+    else of_bo (MC_core.api_bo_join bo_lat_ops (to_bo m1) (to_bo m2))
+
+  let is_included m1 m2 =
+    if equal m1 m2 then true
+    else MC_core.api_bo_is_included bo_lat_ops (to_bo m1) (to_bo m2)
 
   let add_binding_intervals ~validity ~exact itvs v m =
-    try
-      match Base.valid_range validity with
-      | Base.Invalid_range -> `Bottom
-      | Base.Valid_range None -> `Value m (* empty validity *)
-      | Base.Valid_range (Some itv) ->
-        let aux_itv itv m =
-          if Z.leq (fst itv) (snd itv) then
-            add ~exact itv (v_size_mod v) m
-          else m
-        in
-        `Value (Int_Intervals.fold_between ~entire:false itv aux_itv itvs m)
-    with Error_Top ->
-      update_imprecise_everywhere ~validity Origin.(current Misalign_write) v m
+    match Base.valid_range validity with
+    | Base.Invalid_range -> `Bottom
+    | Base.Valid_range None -> `Value m
+    | Base.Valid_range (Some (vlo, vhi)) ->
+      let exact = exact && not (Base.is_weak_validity validity) in
+      let restricted =
+        Int_Intervals.narrow itvs (Int_Intervals.inject_bounds vlo vhi)
+      in
+      let bo' =
+        MC_core.api_bo_add_iset bo_lat_ops exact (to_mc_itvs restricted) v (to_bo m)
+      in
+      `Value (of_bo bo')
 
   let add_binding_ival ~validity ~exact offsets ~size v m =
-    match size with
-    | `Value size ->
-      update ~validity ~exact ~offsets ~size v m
-    | `Top ->
-      update_imprecise_everywhere ~validity Origin.(current Misalign_write) v m
+    let exact = exact && not (Base.is_weak_validity validity) in
+    let sz_mc = match size with `Top -> MC_core.STop | `Value s -> MC_core.SValue s in
+    match
+      MC_core.api_bo_add_binding_ival bo_lat_ops (Z.of_int !plevel) exact
+        (validity_to_mc validity) (ival_to_mc_ext offsets) sz_mc v (to_bo m)
+    with
+    | MC_core.Bottom -> `Bottom
+    | MC_core.Value bo' -> `Value (of_bo bo')
 
   let fold_itv ?direction ~entire f itv m acc =
     let f' itv (v, _, _) acc = f itv v acc in
     fold_between ?direction ~entire itv f' m acc
 
-  let find = find_imprecise_between
+  let find (lo, hi) m =
+    match MC_core.api_bo_find_itv bo_lat_ops lo hi (to_bo m) with
+    | None -> `Bottom
+    | Some v -> `Value v
 
   let find_iset ~validity itvs m =
-    try
-      let aux_itv i acc = Bottom.join V.join acc (find i m) in
-      Int_Intervals.fold aux_itv itvs `Bottom
-    with Error_Top -> find_imprecise ~validity m
+    if Int_Intervals.is_top itvs then
+      match Base.valid_range validity with
+      | Base.Invalid_range | Base.Valid_range None -> `Bottom
+      | Base.Valid_range (Some (lo, hi)) -> find (lo, hi) m
+    else
+      match MC_core.api_bo_find_iset bo_lat_ops (to_mc_itvs itvs) (to_bo m) with
+      | None -> `Bottom
+      | Some v -> `Value v
 
   module V_Hashtbl = Hashtbl.Make(V)
 
@@ -2919,7 +2742,7 @@ module Make_bitwise(V: sig
     if !first then Format.fprintf fmt "%s@ %t" sep Unicode.pp_empty_set;
     Format.fprintf fmt "@]"
 
-  let map = map_on_values
+  let map f m = of_bo (MC_core.api_bo_map f (to_bo m))
   let map2 = map2_on_values
 
   (* Simultaneous recursive descent on an offsetmap bitwise and on an interval
