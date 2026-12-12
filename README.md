@@ -2,9 +2,11 @@
 
 # Frama-C Verified Fork (`verified-main`)
 
-A directly compilable fork of official [Frama-C](https://frama-c.com) (`35.0~~dev`, branched from clean upstream `master` @ `e9c3c961da`) integrating **48 Rocq-verified OCaml cores** (`15,253` proved statements, `0` `Admitted`, `0` custom axioms, bridged to CompCert `3.18`) from [Harvester57/Frama-C-verification](https://github.com/Harvester57/Frama-C-verification).
+<!-- BEGIN GENERATED: headline (python3 verified/scripts/render_readme.py) -->
+A directly compilable fork of [Frama-C](https://frama-c.com) (`VERSION` `35~dev`, upstream base commit `9cc2d11373`). It carries `51` OCaml modules that [Harvester57/Frama-C-verification](https://github.com/Harvester57/Frama-C-verification) extracts from Rocq, in `14` directories; the integration patches change `364` upstream files (OCaml sources for the most part, with build files and files of the C library). It adds `8` Eva domains that are selected by name (`-eva-domains verified-*`) next to the native ones, and bundles the `fc-certc` checker ([`./verified/fc_certc/`](./verified/fc_certc/fc_certc.py)).
 
-It eliminates **438 confirmed live GitHub issues** (including `#441` `cfloat.mlw` `is_finite` guards, plus `bug_stale_status_after_tuning_revert` and `2` `Cvalue_core` forward/backward probe defects, expanding Track 2 `abstract_interp/` verified coverage from `72 -> 297` operations with `0` residual structural glue across `eva_ext_patch` and `non_eva_patch`) across Frama-C's kernel, Eva, WP, CIL/ACSL, RTE, E-ACSL, and analysis plug-ins with zero unexpected regressions across `73` upstream test suites, ships **8 built-in verified Eva domains**, and bundles the **`fc-certc` v4** CIL-to-CompCert `3.18` `Clight` translation validator ([`./verified/fc_certc/`](./verified/fc_certc/fc_certc.py)).
+What the Rocq proofs state about each module, and which extracted functions Frama-C calls on live data, is reported by the [README of that repository](https://github.com/Harvester57/Frama-C-verification#readme) from its evidence ledger. This file restates neither. An earlier version of this file counted GitHub issues as eliminated by the fork; that count is withdrawn until the defect ledger of that repository computes it.
+<!-- END GENERATED: headline -->
 
 ## Quick Start
 
@@ -27,33 +29,44 @@ docker run --rm -v "$PWD:/workspace" ghcr.io/harvester57/frama-c-verified-fork:o
 
 ### Using Verified Features
 
-- **Active by default:** All kernel, Eva engine, WP/Qed/Region/Alias, CIL/Parser/ACSL, RTE, E-ACSL, and plug-in verifications run automatically on every `frama-c` invocation with no extra flags.
-- **Built-in verified Eva domains:** Auto-loaded without `-load-module` and selectable alongside native domains via `-eva-domains`:
+- **Linked by default:** the patched kernel, Eva engine, WP/Qed/Region/Alias, CIL/Parser/ACSL, RTE, E-ACSL and plug-in files call the extracted modules without extra flags. Which of those calls run during a given analysis is not measured here.
+- **Opt-in Eva domains:** loaded without `-load-module` and selected by name next to the native domains via `-eva-domains`:
 
 ```bash
 frama-c -eva-domains help
 frama-c program.c -eva -eva-domains cvalue,verified-sign,verified-equality,verified-symbolic-locs,verified-taint,verified-octagon,verified-gauges,verified-bitwise,verified-multidim
 ```
 
-## What Is Verified
+## What Is Linked
 
-All formal proofs and Rocq-to-OCaml extractions live in [Harvester57/Frama-C-verification](https://github.com/Harvester57/Frama-C-verification). This fork imports the extracted OCaml cores read-only (checksummed in [`./verified/VERIFIED_MANIFEST.json`](./verified/VERIFIED_MANIFEST.json)) and wires them across **364 distinct upstream files**:
+<!-- BEGIN GENERATED: wired (python3 verified/scripts/render_readme.py) -->
+The extracted OCaml is imported read-only from Frama-C-Verification and checksummed in [`./verified/VERIFIED_MANIFEST.json`](./verified/VERIFIED_MANIFEST.json). The table lists the modules of each integration layer as the manifest records them; a module linked by two layers appears in both. It says where a module is linked, not how much of Frama-C's behaviour it decides.
 
-| Subsystem | Verified Scope | Cores |
-| :--- | :--- | ---: |
-| **Kernel & Data Structures** | `Hptmap`/`Hptset` Patricia trees, `Ival`/`Fval`/`Cvalue`/`Offsetmap`/`Model`, variadic, kernel analyses, AST printer, `share/libc` | `8` |
-| **Eva Engine & Domains** | 8 built-in `Hptmap_core`-backed Eva domains ([`./plugins/verified_eva_domains/`](./plugins/verified_eva_domains/src/dune)) plus engine, builtins, partitioning, logic eval, traces, numerors, `mthread`, Apron glue | `25` |
-| **WP, Qed, Region & Alias** | Qed simplifiers, Why3 theories/export, VC calculus & tacticals, `Typed`/`Region`/`Alias` memory models, CFG & `Sigma` lowering | `5` |
-| **CIL, Parser, ACSL & RTE** | C/ACSL lexer & parser, CIL typing/lowering/unfolding/inlining, ACSL typechecking, RTE alarms, property status & `-report` | `6` |
-| **E-ACSL** | Runtime assertion typing, translation, temporal/memory tracking, and `segment`/`bittree` C runtimes | `2` |
-| **Slicing & Analysis Plug-ins** | `From`, `PDG`, `Slicing`, `Sparecode`, `Impact`, `Scope`, plus 10 specialized plug-ins (`Aorai`, `Instantiate`, `Inout`, `Loop`, `Nonterm`, `Volatile`, etc.) | `2` |
-| **CompCert `3.18` Bridge (`fc-certc` v4)** | Verified CIL-to-`Clight` translation validator ([`./verified/fc_certc/`](./verified/fc_certc/fc_certc.py), `662` statements, `84/84` `CertifiedEvaRelChecker`, Multi-TU, `x86_64`/`aarch64`/`riscv64`) | `1` (bundled) |
+| Layer | Modules | Cores |
+| :--- | ---: | :--- |
+| Kernel abstract-interpretation values (`src/kernel/services/abstract_interp/`) | `6` | `BuiltinsFloat_core`, `Cvalue_core`, `Fval_core`, `Ival_core`, `Model_core`, `Offsetmap_core` |
+| `Hptmap` / `Hptset` (`src/lib/utils/`) | `1` | `Hptmap_core` |
+| Eva engine hooks (taint, memexec, partitioning) | `1` | `Taint_core` |
+| Opt-in Eva domains (`plugins/verified_eva_domains/`) | `7` | `BitwiseOffsm_core`, `Equality_core`, `Gauges_core`, `InoutSign_core`, `MultidimGlue_core`, `Octagons_core`, `SymbolicLocs_core` |
+| Eva builtins, logic evaluation, traces, numerors, mthread | `8` | `BuiltinsMem_core`, `InitScoping_core`, `LogicEvalExt_core`, `LogicEval_core`, `Mthread_core`, `Numerors_core`, `Partitioning_core`, `Traces_core` |
+| Eva infrastructure, glue, evaluation and transfer | `8` | `ApronGlue_core`, `DomainProduct_core`, `Engine_core`, `EvaGlue_core`, `EvaInfra_core`, `EvalTransfer_core`, `MemExec_core`, `SubdividedEval_core` |
+| Eva gap layer | `1` | `EvaGap_core` |
+| Eva tail layer | `2` | `BitwiseOffsm_core`, `InoutSign_core` |
+| WP/Qed, E-ACSL, CIL, RTE, kernel specification | `7` | `AcslTyping_core`, `CilTransform_core`, `Cil_core`, `Rte_core`, `WpQed_core`, `WpRegionWhy3_core`, `WpVc_core` |
+| Parser, WP back end, From/PDG/Slicing | `4` | `FromPdgSlicing_core`, `KernelSpec_core`, `Parser_core`, `WpBackend_core` |
+| E-ACSL extensions, CIL transformations, specialized plug-ins | `3` | `EacslExt_core`, `Eacsl_core`, `SpecializedPlugins_core` |
+| Kernel analyses, variadic, printer, `share/libc` | `1` | `KernelStdlibAux_core` |
+| WP gap layer | `1` | `WpGap_core` |
+| `fc-certc` checker (`verified/fc_certc/`) | `1` | `CilClightBridge_core` |
+<!-- END GENERATED: wired -->
 
-## Verification, Testing & TCB
+## Checks and What Stays Unverified
 
-- **Manifest & hygiene audit** ([`./verified/scripts/audit_manifest.py`](./verified/scripts/audit_manifest.py)): Verifies SHA-256 checksums for all `136` tracked files and enforces zero `Obj.magic`, `assert false`, physical equality (`==`), or mutable references across all `102` extracted OCaml files.
-- **Automated assessment** ([`./verified/scripts/run_fork_assessment.py`](./verified/scripts/run_fork_assessment.py)): Checks all `8/8` built-in Eva domains, all live defect/control/stress suites (`0` crashes, `0` regressions), and `3,313` tests across `73` upstream `ptests` suites (`3,041` byte-identical, `218` soundness fixes, `54` precision diffs, `0` unexpected regressions; see [`./verified/tests/ptests_classification.json`](./verified/tests/ptests_classification.json)).
-- **Trusted Computing Base (TCB):** All `48` extracted OCaml cores (plus `CilClightBridge_core`) are proved in Rocq `9.2` (`0` `Admitted`, `0` custom axioms). The `364` patched upstream wiring sites, `8` thin Eva domain adapters, `3` Zarith/IEEE-754 shims, unpatched Frama-C code, and external SMT solvers remain unverified.
+<!-- BEGIN GENERATED: verification (python3 verified/scripts/render_readme.py) -->
+- **Manifest and hygiene audit** ([`./verified/scripts/audit_manifest.py`](./verified/scripts/audit_manifest.py)): checks the SHA-256 of the `136` files the manifest lists (`102` extracted, `17` shims, `10` adapters, `7` `fc-certc` files) and scans the extracted OCaml for `Obj.magic`, `assert false`, physical equality and mutable references.
+- **Assessment** ([`./verified/scripts/run_fork_assessment.py`](./verified/scripts/run_fork_assessment.py)): runs the fork's own cases and `73` upstream `ptests` suites, and fails on a result that differs from upstream's oracle without being listed. `277` results are listed as differing in [`./verified/tests/ptests_classification.json`](./verified/tests/ptests_classification.json), each with a category written by hand (`56` under `precision`, `221` under `soundness_fix`). The categories have not been checked by reverting the change they are attributed to, and no pass count is printed here because no assessment report is committed in this repository.
+- **Not verified:** the patched upstream files, the adapters and shims counted above, the rest of Frama-C, and the external provers.
+<!-- END GENERATED: verification -->
 
 ## Branching, Sync Workflow & CI
 
@@ -66,8 +79,8 @@ python3 verified/scripts/audit_manifest.py
 ```
 
 - **GitHub Actions CI:**
-  - [`./.github/workflows/verified-ci.yml`](./.github/workflows/verified-ci.yml): Runs on every push/PR to `verified-main` (manifest audit, OCaml `5.5` build, defect suites, all `73` upstream `ptests` suites, and `:official` / `:verified` GHCR image builds + smoke tests).
-  - [`./.github/workflows/upstream-reassess.yml`](./.github/workflows/upstream-reassess.yml): Checks upstream Frama-C every 6 hours, trial-merges new commits via [`./verified/scripts/reassess_upstream.py`](./verified/scripts/reassess_upstream.py), and opens or updates a single tracking issue if action is needed.
+  - [`./.github/workflows/verified-ci.yml`](./.github/workflows/verified-ci.yml): Runs on every push/PR to `verified-main` (manifest audit, OCaml `5.5` build, defect suites, the upstream `ptests` suites of the assessment, and `:official` / `:verified` GHCR image builds + smoke tests).
+  - [`./.github/workflows/upstream-reassess.yml`](./.github/workflows/upstream-reassess.yml): Checks upstream Frama-C on a schedule, trial-merges new commits via [`./verified/scripts/reassess_upstream.py`](./verified/scripts/reassess_upstream.py), and opens or updates a single tracking issue if action is needed.
 
 ---
 

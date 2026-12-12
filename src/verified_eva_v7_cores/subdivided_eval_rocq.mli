@@ -53,6 +53,8 @@ module Pos :
 
   val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask
 
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
   val iter_op : ('a1 -> 'a1 -> 'a1) -> Zarith_shim.z -> 'a1 -> 'a1
 
   val to_nat : Zarith_shim.z -> int
@@ -81,6 +83,12 @@ module Coq_Pos :
 
   val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
 
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
+  val size_nat : Zarith_shim.z -> int
+
+  val gcdn : int -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
   val testbit : Zarith_shim.z -> Zarith_shim.z -> bool
 
   val eq_dec : Zarith_shim.z -> Zarith_shim.z -> bool
@@ -88,6 +96,9 @@ module Coq_Pos :
 
 module N :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
+
   val coq_land : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
  end
 
@@ -98,10 +109,15 @@ module Coq_N :
 
 module Z :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 module Coq_Z :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
+
   val iter : Zarith_shim.z -> ('a1 -> 'a1) -> 'a1 -> 'a1
 
   val odd : Zarith_shim.z -> bool
@@ -304,13 +320,18 @@ type binary_float0 =
 | B754_nan of bool * Zarith_shim.z
 | B754_finite of bool * Zarith_shim.z * Zarith_shim.z
 
-val b2BSN : Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> float
-
 val fF2B : Zarith_shim.z -> Zarith_shim.z -> full_float -> binary_float0
+
+val join_bits :
+  Zarith_shim.z -> Zarith_shim.z -> bool -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z
 
 val split_bits :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
   (bool * Zarith_shim.z) * Zarith_shim.z
+
+val bits_of_binary_float :
+  Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> Zarith_shim.z
 
 val binary_float_of_bits_aux :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> full_float
@@ -322,9 +343,13 @@ type binary32 = binary_float0
 
 val b32_of_bits : Zarith_shim.z -> binary32
 
+val bits_of_b32 : binary32 -> Zarith_shim.z
+
 type binary64 = binary_float0
 
 val b64_of_bits : Zarith_shim.z -> binary64
+
+val bits_of_b64 : binary64 -> Zarith_shim.z
 
 val euclid_ext_aux :
   Zarith_shim.z -> Zarith_shim.z ->
@@ -618,6 +643,8 @@ val is_promote_or_set : Zarith_shim.z -> int_set -> ival
 val iv_inject_singleton : Zarith_shim.z -> Zarith_shim.z -> ival
 
 val iv_inject_set : Zarith_shim.z -> Zarith_shim.z list -> ival
+
+
 
 val sorted_mem_b : Zarith_shim.z -> Zarith_shim.z list -> bool
 
@@ -1480,6 +1507,19 @@ val v_scalar_join : v_scalar -> v_scalar -> v_scalar
 
 val vou_join : v_or_uninit -> v_or_uninit -> v_or_uninit
 
+type int_intervals =
+| IItvBot
+| IItvTop
+| IItvList of (Zarith_shim.z * Zarith_shim.z) list
+
+val itv_inject_bounds : Zarith_shim.z -> Zarith_shim.z -> int_intervals
+
+val itv_list_intersects :
+  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
+  -> bool
+
+val itv_intersects : int_intervals -> int_intervals -> bool
+
 type slice = { sl_lo : Zarith_shim.z; sl_hi : Zarith_shim.z;
                sl_rem : Zarith_shim.z; sl_modu : Zarith_shim.z;
                sl_val : v_or_uninit }
@@ -1493,19 +1533,6 @@ val om_last_hi : offsetmap -> Zarith_shim.z
 val om_size : offsetmap -> Zarith_shim.z
 
 val om_create_isotropic : Zarith_shim.z -> v_or_uninit -> offsetmap
-
-type int_intervals =
-| IItvBot
-| IItvTop
-| IItvList of (Zarith_shim.z * Zarith_shim.z) list
-
-val itv_inject_bounds : Zarith_shim.z -> Zarith_shim.z -> int_intervals
-
-val itv_list_intersects :
-  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
-  -> bool
-
-val itv_intersects : int_intervals -> int_intervals -> bool
 
 val om_find_imprecise_everywhere : offsetmap -> v_or_uninit
 
@@ -2075,6 +2102,10 @@ val in_rng : Zarith_shim.z option -> Zarith_shim.z option -> cval -> bool
 val small_pos : cval -> bool
 
 val cmp_of : binary_operation -> comparison0 option
+
+val b64_to_flt : float -> flt
+
+val b32_to_flt : float32 -> flt
 
 val fconst64 : float -> cval
 

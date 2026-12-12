@@ -11,6 +11,7 @@ val app : 'a1 list -> 'a1 list -> 'a1 list
 
 module Pos :
  sig
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
  end
 
 module Z :

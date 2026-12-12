@@ -37,6 +37,10 @@ module Pos :
 
   val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask
 
+  val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
+
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
   val iter_op : ('a1 -> 'a1 -> 'a1) -> Zarith_shim.z -> 'a1 -> 'a1
 
   val to_nat : Zarith_shim.z -> int
@@ -63,20 +67,33 @@ module Coq_Pos :
 
   val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
 
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
+  val size_nat : Zarith_shim.z -> int
+
+  val gcdn : int -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
   val shiftl : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
  end
 
 module N :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
+
   val coq_land : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
  end
 
 module Z :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 module Coq_Z :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list

@@ -32,6 +32,8 @@ module Pos :
 
   val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask
 
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
   val iter_op : ('a1 -> 'a1 -> 'a1) -> Zarith_shim.z -> 'a1 -> 'a1
 
   val to_nat : Zarith_shim.z -> int
@@ -60,6 +62,12 @@ module Coq_Pos :
 
   val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
 
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
+  val size_nat : Zarith_shim.z -> int
+
+  val gcdn : int -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
   val testbit : Zarith_shim.z -> Zarith_shim.z -> bool
 
   val eq_dec : Zarith_shim.z -> Zarith_shim.z -> bool
@@ -67,6 +75,9 @@ module Coq_Pos :
 
 module N :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
+
   val coq_land : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
  end
 
@@ -77,10 +88,15 @@ module Coq_N :
 
 module Z :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 module Coq_Z :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
+
   val iter : Zarith_shim.z -> ('a1 -> 'a1) -> 'a1 -> 'a1
 
   val odd : Zarith_shim.z -> bool
@@ -1526,6 +1542,19 @@ val vou_widen : v_or_uninit -> v_or_uninit -> v_or_uninit
 
 val vou_remove_indeterminateness : v_or_uninit -> v_or_uninit
 
+type int_intervals =
+| IItvBot
+| IItvTop
+| IItvList of (Zarith_shim.z * Zarith_shim.z) list
+
+val itv_inject_bounds : Zarith_shim.z -> Zarith_shim.z -> int_intervals
+
+val itv_list_intersects :
+  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
+  -> bool
+
+val itv_intersects : int_intervals -> int_intervals -> bool
+
 type slice = { sl_lo : Zarith_shim.z; sl_hi : Zarith_shim.z;
                sl_rem : Zarith_shim.z; sl_modu : Zarith_shim.z;
                sl_val : v_or_uninit }
@@ -1579,19 +1608,6 @@ val slice_narrow_reinterpret : bool -> slice -> slice -> slice or_bottom1
 
 val om_narrow_reinterpret :
   bool -> offsetmap -> offsetmap -> offsetmap or_bottom1
-
-type int_intervals =
-| IItvBot
-| IItvTop
-| IItvList of (Zarith_shim.z * Zarith_shim.z) list
-
-val itv_inject_bounds : Zarith_shim.z -> Zarith_shim.z -> int_intervals
-
-val itv_list_intersects :
-  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
-  -> bool
-
-val itv_intersects : int_intervals -> int_intervals -> bool
 
 val om_find_imprecise_everywhere : offsetmap -> v_or_uninit
 

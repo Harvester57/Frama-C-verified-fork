@@ -69,6 +69,39 @@ module Pos =
   | IsPos of Zarith_shim.z
   | IsNeg
 
+  (** val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1 **)
+
+  let rec iter f x n0 =
+    Zarith_shim.z_pos_case
+      (fun n' -> f (iter f (iter f x n') n'))
+      (fun n' -> iter f (iter f x n') n')
+      (fun _ -> f x)
+      n0
+
+  (** val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int **)
+
+  let rec compare_cont r x y =
+    Zarith_shim.z_pos_case
+      (fun p ->
+      Zarith_shim.z_pos_case
+        (fun q0 -> compare_cont r p q0)
+        (fun q0 -> compare_cont 1 p q0)
+        (fun _ -> 1)
+        y)
+      (fun p ->
+      Zarith_shim.z_pos_case
+        (fun q0 -> compare_cont (-1) p q0)
+        (fun q0 -> compare_cont r p q0)
+        (fun _ -> 1)
+        y)
+      (fun _ ->
+      Zarith_shim.z_pos_case
+        (fun _ -> (-1))
+        (fun _ -> (-1))
+        (fun _ -> r)
+        y)
+      x
+
   (** val iter_op : ('a1 -> 'a1 -> 'a1) -> Zarith_shim.z -> 'a1 -> 'a1 **)
 
   let rec iter_op op p a =
@@ -174,6 +207,75 @@ module Coq_Pos =
       (fun _ -> IsNeg)
       x
 
+  (** val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int **)
+
+  let rec compare_cont r x y =
+    Zarith_shim.z_pos_case
+      (fun p ->
+      Zarith_shim.z_pos_case
+        (fun q0 -> compare_cont r p q0)
+        (fun q0 -> compare_cont 1 p q0)
+        (fun _ -> 1)
+        y)
+      (fun p ->
+      Zarith_shim.z_pos_case
+        (fun q0 -> compare_cont (-1) p q0)
+        (fun q0 -> compare_cont r p q0)
+        (fun _ -> 1)
+        y)
+      (fun _ ->
+      Zarith_shim.z_pos_case
+        (fun _ -> (-1))
+        (fun _ -> (-1))
+        (fun _ -> r)
+        y)
+      x
+
+  (** val size_nat : Zarith_shim.z -> int **)
+
+  let rec size_nat p =
+    Zarith_shim.z_pos_case
+      (fun p0 -> Stdlib.succ (size_nat p0))
+      (fun p0 -> Stdlib.succ (size_nat p0))
+      (fun _ -> Stdlib.succ 0)
+      p
+
+  (** val gcdn : int -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+  let rec gcdn n0 a b =
+    (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+      (fun _ -> Zarith_shim.z_one)
+      (fun n1 ->
+      Zarith_shim.z_pos_case
+        (fun a' ->
+        Zarith_shim.z_pos_case
+          (fun b' ->
+          (fun fEq fLt fGt c -> if c = 0 then fEq () else if c < 0 then fLt () else fGt ())
+            (fun _ -> a)
+            (fun _ ->
+            gcdn n1
+              ((fun a b -> Zarith_shim.z_max Zarith_shim.z_one (Zarith_shim.z_sub a b))
+                b' a')
+              a)
+            (fun _ ->
+            gcdn n1
+              ((fun a b -> Zarith_shim.z_max Zarith_shim.z_one (Zarith_shim.z_sub a b))
+                a' b')
+              b)
+            (Zarith_shim.z_compare a' b'))
+          (fun b0 -> gcdn n1 a b0)
+          (fun _ -> Zarith_shim.z_one)
+          b)
+        (fun a0 ->
+        Zarith_shim.z_pos_case
+          (fun _ -> gcdn n1 a0 b)
+          (fun b0 -> Zarith_shim.z_2p (gcdn n1 a0 b0))
+          (fun _ -> Zarith_shim.z_one)
+          b)
+        (fun _ -> Zarith_shim.z_one)
+        a)
+      n0
+
   (** val testbit : Zarith_shim.z -> Zarith_shim.z -> bool **)
 
   let rec testbit p n0 =
@@ -239,6 +341,39 @@ module Z =
       (fun _ -> Zarith_shim.z_zero)
       (fun n1 -> (Pos.of_succ_nat n1))
       n0
+
+  (** val pos_div_eucl :
+      Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z **)
+
+  let rec pos_div_eucl a b =
+    Zarith_shim.z_pos_case
+      (fun a' ->
+      let (q0, r) = pos_div_eucl a' b in
+      let r' =
+        Zarith_shim.z_add
+          (Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one) r)
+          Zarith_shim.z_one
+      in
+      if Zarith_shim.z_ltb r' b
+      then ((Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one) q0), r')
+      else ((Zarith_shim.z_add
+              (Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one) q0)
+              Zarith_shim.z_one),
+             (Zarith_shim.z_sub r' b)))
+      (fun a' ->
+      let (q0, r) = pos_div_eucl a' b in
+      let r' = Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one) r in
+      if Zarith_shim.z_ltb r' b
+      then ((Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one) q0), r')
+      else ((Zarith_shim.z_add
+              (Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one) q0)
+              Zarith_shim.z_one),
+             (Zarith_shim.z_sub r' b)))
+      (fun _ ->
+      if Zarith_shim.z_leb (Zarith_shim.z_2p Zarith_shim.z_one) b
+      then (Zarith_shim.z_zero, Zarith_shim.z_one)
+      else (Zarith_shim.z_one, Zarith_shim.z_zero))
+      a
 
   (** val odd : Zarith_shim.z -> bool **)
 
@@ -5032,7 +5167,7 @@ type num_literal =
 (** val z_pos_pow : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
 
 let z_pos_pow base e =
-  (fun x -> x) (Zarith_shim.z_pow base e)
+  (fun x -> Zarith_shim.z_max Zarith_shim.z_one x) (Zarith_shim.z_pow base e)
 
 (** val scale_q_by_base_exp : Zarith_shim.z -> bool -> Zarith_shim.z -> q **)
 

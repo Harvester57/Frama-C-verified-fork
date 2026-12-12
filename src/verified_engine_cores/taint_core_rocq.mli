@@ -13,6 +13,10 @@ val eqb : bool -> bool -> bool
 
 module Pos :
  sig
+  val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
+
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
   val iter_op : ('a1 -> 'a1 -> 'a1) -> Zarith_shim.z -> 'a1 -> 'a1
 
   val to_nat : Zarith_shim.z -> int
@@ -37,6 +41,9 @@ module Coq_N :
 module Z :
  sig
   val to_nat : Zarith_shim.z -> int
+
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
 
   val odd : Zarith_shim.z -> bool
 

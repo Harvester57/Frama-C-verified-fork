@@ -37,6 +37,9 @@ jobs:
       - name: Audit VERIFIED_MANIFEST.json and extracted OCaml hygiene
         run: python3 verified/scripts/audit_manifest.py
 
+      - name: README generated blocks are current
+        run: python3 verified/scripts/render_readme.py --check
+
   build-and-assess:
     name: Build & Verified Assessment
     needs: manifest-and-hygiene

@@ -102,6 +102,9 @@ module N :
 module Z :
  sig
   val of_nat : int -> Zarith_shim.z
+
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 val map : __ -> __ -> ('a1 -> 'a2) -> 'a1 list -> 'a2 list

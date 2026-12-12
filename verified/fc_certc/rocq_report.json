@@ -14,7 +14,7 @@
   "gates_passed": 6,
   "rocq_version": "The Rocq Prover, version 9.2",
   "ocaml_version": "5.5.2",
-  "build_time_seconds": 186.915,
+  "build_time_seconds": 426.158,
   "build_warning_count": 75,
   "admitted_count": 0,
   "zero_custom_axioms": true,
@@ -31,8 +31,8 @@
   },
   "extraction_identical_to_committed": true,
   "extracted_sha256": {
-    "extracted/cil_clight_bridge_core_rocq.ml": "f8e19697496d15c69c5aed4f4e7cfdedba7704d05a6a028518355c7acc7aa296",
-    "extracted/cil_clight_bridge_core_rocq.mli": "02c4829931bec054ff404496c2fd7566580bc41cd0bc3fc8f83fff662f376c12"
+    "extracted/cil_clight_bridge_core_rocq.ml": "b0bca814fc21e1f3397f59c72736d1f0afa90413063e4c2d4937f4908b3b5fa3",
+    "extracted/cil_clight_bridge_core_rocq.mli": "9eed42b18a89a31b90cd45b155161b027116a25c9875f76a10814dda3ec7627d"
   },
   "exported_operations_count": 38,
   "assumptions_checked": 255,
@@ -600,7 +600,7 @@
     "CilClightBridgeApi.v": 0,
     "Extract.v": 0
   },
-  "rocq_loc_total": 38708,
+  "rocq_loc_total": 38707,
   "rocq_loc_by_file": {
     "CilBridgeTypes.v": 718,
     "MachdepLockstep.v": 1042,
@@ -639,12 +639,12 @@
     "CertifiedEvaLowerStmtSound.v": 1374,
     "NegativeWitnesses.v": 969,
     "CilClightBridgeApi.v": 254,
-    "Extract.v": 490
+    "Extract.v": 489
   },
   "ocaml_loc": {
     "zarith_shim.ml": 121,
-    "extracted/cil_clight_bridge_core_rocq.ml": 63948,
-    "extracted/cil_clight_bridge_core_rocq.mli": 2220
+    "extracted/cil_clight_bridge_core_rocq.ml": 63981,
+    "extracted/cil_clight_bridge_core_rocq.mli": 2223
   },
   "negative_witness_count": 23,
   "negative_witnesses": [

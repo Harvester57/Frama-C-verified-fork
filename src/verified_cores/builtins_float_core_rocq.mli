@@ -16,20 +16,48 @@ module Pos :
   | IsPos of Zarith_shim.z
   | IsNeg
 
+  val succ_double_mask : mask -> mask
+
+  val double_mask : mask -> mask
+
+  val double_pred_mask : Zarith_shim.z -> mask
+
+  val sub_mask : Zarith_shim.z -> Zarith_shim.z -> mask
+
+  val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask
+
+  val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
+
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
+  val sqrtrem_step :
+    (Zarith_shim.z -> Zarith_shim.z) -> (Zarith_shim.z -> Zarith_shim.z) ->
+    (Zarith_shim.z * mask) -> Zarith_shim.z * mask
+
+  val sqrtrem : Zarith_shim.z -> Zarith_shim.z * mask
+
   val of_succ_nat : int -> Zarith_shim.z
  end
 
 module Coq_Pos :
  sig
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
  end
 
 module Z :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
+
+  val sqrtrem : Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 module Coq_Z :
  sig
   val of_nat : int -> Zarith_shim.z
+
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list

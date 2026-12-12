@@ -315,6 +315,10 @@
     "category": "soundness_fix",
     "reason": "KernelStdlibAux_core #402 fix (v6_patch cil_printer.ml api_print_lterm): emits explicit (real) coercion cast on integer-to-real TCast in ACSL alarms."
   },
+  "plugins/eva/tests/float/backward_cast_infinity.0": {
+    "category": "precision",
+    "reason": "EvaInfra_core #140 change (eva_ast_builder.ml normalize_condition): Evaluation.reduce reduces a state by the negation of the condition being false, and the fork negates a floating-point comparison exactly instead of inverting the relation, so the branch where an ordered comparison is true no longer keeps NaN, which upstream's oracle keeps. The test was added upstream after the commit this layer is validated on (upstream commit 77110c0e59); the difference is attributed by reverting that hunk on the fork merged with upstream f796548e0a, after which the result equals the oracle. With and without the hunk, the branches where the comparison is false keep NaN."
+  },
   "plugins/eva/tests/float/const.0": {
     "category": "soundness_fix",
     "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."

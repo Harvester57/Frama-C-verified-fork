@@ -32,6 +32,10 @@ module Pos :
 
   val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask
 
+  val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
+
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
   val of_succ_nat : int -> Zarith_shim.z
  end
 
@@ -56,6 +60,12 @@ module Coq_Pos :
 
   val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
 
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
+  val size_nat : Zarith_shim.z -> int
+
+  val gcdn : int -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
   val shiftl : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 
   val testbit : Zarith_shim.z -> Zarith_shim.z -> bool
@@ -63,6 +73,9 @@ module Coq_Pos :
 
 module N :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
+
   val coq_land : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
  end
 
@@ -77,6 +90,9 @@ module Z :
 
 module Coq_Z :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
+
   val odd : Zarith_shim.z -> bool
  end
 

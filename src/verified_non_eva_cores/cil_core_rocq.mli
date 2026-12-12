@@ -76,6 +76,8 @@ module Coq_Pos :
 
 module N :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 module Coq_N :
@@ -85,6 +87,8 @@ module Coq_N :
 
 module Z :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 module Coq_Z :
@@ -92,6 +96,9 @@ module Coq_Z :
   val to_nat : Zarith_shim.z -> int
 
   val of_nat : int -> Zarith_shim.z
+
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
 
   val iter : Zarith_shim.z -> ('a1 -> 'a1) -> 'a1 -> 'a1
 

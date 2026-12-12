@@ -85,6 +85,8 @@ module Coq_Pos :
 
 module N :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 module Coq_N :
@@ -143,6 +145,9 @@ val find : ('a1 -> bool) -> 'a1 list -> 'a1 option
 module Z :
  sig
   val to_nat : Zarith_shim.z -> int
+
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 type term =

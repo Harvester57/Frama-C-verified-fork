@@ -193,10 +193,74 @@ module Pos =
 
 module N =
  struct
+  (** val pos_div_eucl :
+      Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z **)
+
+  let rec pos_div_eucl a b =
+    Zarith_shim.z_pos_case
+      (fun a' ->
+      let (q, r) = pos_div_eucl a' b in
+      let r' = Zarith_shim.z_succ_double r in
+      if Zarith_shim.z_leb b r'
+      then ((Zarith_shim.z_succ_double q),
+             ((fun a b -> Zarith_shim.z_max Zarith_shim.z_zero (Zarith_shim.z_sub a b))
+               r' b))
+      else ((Zarith_shim.z_double q), r'))
+      (fun a' ->
+      let (q, r) = pos_div_eucl a' b in
+      let r' = Zarith_shim.z_double r in
+      if Zarith_shim.z_leb b r'
+      then ((Zarith_shim.z_succ_double q),
+             ((fun a b -> Zarith_shim.z_max Zarith_shim.z_zero (Zarith_shim.z_sub a b))
+               r' b))
+      else ((Zarith_shim.z_double q), r'))
+      (fun _ ->
+      Zarith_shim.z_n_case
+        (fun _ -> (Zarith_shim.z_zero, Zarith_shim.z_one))
+        (fun p ->
+        Zarith_shim.z_pos_case
+          (fun _ -> (Zarith_shim.z_zero, Zarith_shim.z_one))
+          (fun _ -> (Zarith_shim.z_zero, Zarith_shim.z_one))
+          (fun _ -> (Zarith_shim.z_one, Zarith_shim.z_zero))
+          p)
+        b)
+      a
  end
 
 module Z =
  struct
+  (** val pos_div_eucl :
+      Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z **)
+
+  let rec pos_div_eucl a b =
+    Zarith_shim.z_pos_case
+      (fun a' ->
+      let (q, r) = pos_div_eucl a' b in
+      let r' =
+        Zarith_shim.z_add
+          (Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one) r)
+          Zarith_shim.z_one
+      in
+      if Zarith_shim.z_ltb r' b
+      then ((Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one) q), r')
+      else ((Zarith_shim.z_add
+              (Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one) q)
+              Zarith_shim.z_one),
+             (Zarith_shim.z_sub r' b)))
+      (fun a' ->
+      let (q, r) = pos_div_eucl a' b in
+      let r' = Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one) r in
+      if Zarith_shim.z_ltb r' b
+      then ((Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one) q), r')
+      else ((Zarith_shim.z_add
+              (Zarith_shim.z_mul (Zarith_shim.z_2p Zarith_shim.z_one) q)
+              Zarith_shim.z_one),
+             (Zarith_shim.z_sub r' b)))
+      (fun _ ->
+      if Zarith_shim.z_leb (Zarith_shim.z_2p Zarith_shim.z_one) b
+      then (Zarith_shim.z_zero, Zarith_shim.z_one)
+      else (Zarith_shim.z_one, Zarith_shim.z_zero))
+      a
  end
 
 (** val rev : 'a1 list -> 'a1 list **)
@@ -1482,7 +1546,7 @@ let rec eval_hex_digits_u64_res acc = function
   (match hex_digit_val b with
    | Some d ->
      eval_hex_digits_u64_res
-       ((fun a b -> if Zarith_shim.z_eqb b Zarith_shim.z_zero then Zarith_shim.z_zero else Zarith_shim.z_fmod a b)
+       (Zarith_shim.z_fmod
          (Zarith_shim.z_add
            (Zarith_shim.z_mul acc (Zarith_shim.z_2p (Zarith_shim.z_2p
              (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))
@@ -2548,9 +2612,8 @@ let pp_encode_byte b =
                              (Zarith_shim.z_2p (Zarith_shim.z_2p
                              (Zarith_shim.z_2p Zarith_shim.z_one)))))) :: (
               (hex_digit_char
-                ((fun a b -> if Zarith_shim.z_eqb b Zarith_shim.z_zero then Zarith_shim.z_zero else Zarith_shim.z_fmod a b)
-                  b (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                  (Zarith_shim.z_2p Zarith_shim.z_one)))))) :: []))
+                (Zarith_shim.z_fmod b (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))) :: []))
        else b :: []
 
 (** val pp_encode_utf8 : bstring -> bstring **)
@@ -2612,7 +2675,7 @@ let dec_digits_of_byte b =
               (Zarith_shim.z_fdiv b (Zarith_shim.z_2p (Zarith_shim.z_2p1
                 (Zarith_shim.z_2p Zarith_shim.z_one))))) :: ((Zarith_shim.z_add
                                                                ch_0
-                                                               ((fun a b -> if Zarith_shim.z_eqb b Zarith_shim.z_zero then Zarith_shim.z_zero else Zarith_shim.z_fmod a b)
+                                                               (Zarith_shim.z_fmod
                                                                  b
                                                                  (Zarith_shim.z_2p
                                                                  (Zarith_shim.z_2p1
@@ -2623,7 +2686,7 @@ let dec_digits_of_byte b =
                 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
                 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))) :: ((Zarith_shim.z_add
                                                                    ch_0
-                                                                   ((fun a b -> if Zarith_shim.z_eqb b Zarith_shim.z_zero then Zarith_shim.z_zero else Zarith_shim.z_fmod a b)
+                                                                   (Zarith_shim.z_fmod
                                                                     (Zarith_shim.z_fdiv
                                                                     b
                                                                     (Zarith_shim.z_2p
@@ -2635,9 +2698,8 @@ let dec_digits_of_byte b =
                                                                     (Zarith_shim.z_2p
                                                                     Zarith_shim.z_one))))) :: (
               (Zarith_shim.z_add ch_0
-                ((fun a b -> if Zarith_shim.z_eqb b Zarith_shim.z_zero then Zarith_shim.z_zero else Zarith_shim.z_fmod a b)
-                  b (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
-                  Zarith_shim.z_one))))) :: []))
+                (Zarith_shim.z_fmod b (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  (Zarith_shim.z_2p Zarith_shim.z_one))))) :: []))
 
 (** val pp_encode_utf8_upstream : bstring -> bstring **)
 

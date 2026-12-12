@@ -19,6 +19,10 @@ val eqb : bool -> bool -> bool
 
 module Pos :
  sig
+  val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
+
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
   val of_succ_nat : int -> Zarith_shim.z
  end
 
@@ -28,6 +32,8 @@ module Coq_Pos :
 
 module Z :
  sig
+  val pos_div_eucl :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list

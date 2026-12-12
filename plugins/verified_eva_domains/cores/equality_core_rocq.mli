@@ -24,6 +24,9 @@ module Nat :
 
 module Pos :
  sig
+  val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
+
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
  end
 
 module Coq_Pos :

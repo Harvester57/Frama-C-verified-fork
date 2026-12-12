@@ -72,6 +72,10 @@ EXPECTED_ISSUES = sorted(
     ]
 )
 
+# A case under this name is fixed by upstream Frama-C's own code, which the patch carries
+# unchanged: no extracted function is called. It is counted apart from the three cores.
+UPSTREAM_FIX = "upstream_fix"
+
 WP_BASE_FLAGS = [
     "-no-unicode",
     "-wp",
@@ -771,7 +775,8 @@ def cmd_replay(root: pathlib.Path, phase: str, out_path: pathlib.Path) -> int:
         )
 
         # ------------------------------------------------------------------
-        # 3. WpVc_core: 7 issues (#219, #220, #227, #228, #229, #230, #234)
+        # 3. wp_vc_full.patch: 6 issues through WpVc_core (#219, #220, #227, #228, #230, #234)
+        #    and #229 through upstream's own fix of TacOverflow.ml
         # ------------------------------------------------------------------
         vdir = rdir / "wp_vc"
 
@@ -856,7 +861,8 @@ def cmd_replay(root: pathlib.Path, phase: str, out_path: pathlib.Path) -> int:
             control_detail=f"exit={cc} proved={ctrl_228}",
         )
 
-        # #229: TacOverflow Lower
+        # #229: TacOverflow Lower. The patch replaces TacOverflow.ml by upstream's own fix
+        # (upstream commit bc11f96c56); the patched file calls no extracted code.
         rc, ro, rrows, rto = _run_wp_session(vdir / "repro_229_tac_overflow_lower", "ovc.c", "s", tmp, "d_229")
         cc, co, crows, cto = _run_wp_session(vdir / "ctrl_229_tac_overflow_upper", "ov_hi.c", "s", tmp, "c_229")
         p229 = _any_target_proved(rrows, "ovc.c", "postcondition")
@@ -864,7 +870,7 @@ def cmd_replay(root: pathlib.Path, phase: str, out_path: pathlib.Path) -> int:
         add_case(
             229,
             "vc-229-tac-overflow-lower",
-            "WpVc_core",
+            UPSTREAM_FIX,
             "wp_vc_full",
             "soundness",
             defect_reproduced=p229,
@@ -1443,10 +1449,12 @@ def cmd_report(root: pathlib.Path, out_dir: pathlib.Path, out_json: pathlib.Path
         and v4_ok
     )
 
+    by_upstream = sorted(c["issue"] for c in pat_replay["cases"] if c["core"] == UPSTREAM_FIX)
     report = {
         "passed": overall_passed,
         "core_count": 46,
-        "v8a_defects_wired": 45,
+        "v8a_defects_wired": len(pat_replay["cases"]) - len(by_upstream),
+        "issues_fixed_by_upstream_code": by_upstream,
         "build_seconds": build_seconds,
         "composition": comp,
         "per_core": per_core,
