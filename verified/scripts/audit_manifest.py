@@ -14,15 +14,31 @@ checkout required):
      upstream_base_commit and the drop-in layer patches, and that no layer
      patch failed to apply to that base.
   5. Verifies LF line endings across all fork-added files.
+
+With --reassess-merge-json and --verification-repo (passed only by the
+upstream re-assessment workflow, on a tree where reassess_upstream.py prepare
+merged an upstream target cleanly), step 4 treats the patched files that
+upstream changed between the base and the target apart: each must equal the
+target with the layer patches applied, rebuilt from the layer patches of
+Frama-C-Verification at the manifest's source_commit. A patched file whose
+layer patch does not apply to the target, or whose layer changes the target
+already carries, is listed as a section to rebase before the fork's upstream
+base advances; the audit still exits 1, and reassess_upstream.py report gives
+such a run the verdict PATCH_REBASE_NEEDED, which does not fail the workflow
+when nothing else failed. Every other patched file is checked against its
+recorded SHA-256, as without these options.
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import re
 import sys
+import tempfile
 from pathlib import Path
+from typing import Any
 
 FORK_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = FORK_ROOT / "verified" / "VERIFIED_MANIFEST.json"
@@ -83,8 +99,103 @@ def strip_ocaml_comments_and_strings(src: str) -> str:
     return "".join(out)
 
 
-def main() -> int:
+def check_against_target(
+    manifest: dict[str, Any],
+    expected: dict[str, str],
+    target: str,
+    touched: list[str],
+    verification_repo: Path,
+) -> tuple[int, list[str], list[str]]:
+    """Compare each patched file upstream changed with the target plus the layer patches.
+
+    The layer patches are read from Frama-C-Verification at the manifest's
+    source_commit, and every patched upstream file is rebuilt from the target
+    commit, in sync_from_verification.py's layer order. Returns the number of
+    touched files equal to their rebuild, the errors, and the sections to rebase.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import sync_from_verification as sync
+
     errors: list[str] = []
+    rebase: list[str] = []
+    with tempfile.TemporaryDirectory(
+        prefix="layer-patches-", ignore_cleanup_errors=True
+    ) as tmp:
+        patches_root = Path(tmp)
+        sync.materialize_patches(verification_repo, manifest["source_commit"], patches_root)
+        by_layer = sync.patched_files_by_layer(patches_root / "dropin-integration")
+        paths = sorted({f for files in by_layer.values() for f in files})
+        rebuilt, failures = sync.rebuild_patched_files(patches_root, target, paths)
+    layers: dict[str, list[str]] = {}
+    for layer, files in by_layer.items():
+        for rel in files:
+            layers.setdefault(rel, []).append(layer)
+    target_blobs = sync.read_blobs(FORK_ROOT, target, touched)
+    short = target[:10]
+    equal = 0
+    for rel in touched:
+        via = ", ".join(layers.get(rel, [])) or "no layer patch"
+        merged_file = FORK_ROOT / rel
+        merged = merged_file.read_bytes() if merged_file.is_file() else None
+        target_lf = (
+            target_blobs[rel].replace(b"\r\n", b"\n") if rel in target_blobs else None
+        )
+        if rel in rebuilt:
+            if merged == rebuilt[rel]:
+                equal += 1
+            else:
+                errors.append(
+                    f"Patched upstream file differs from upstream target {short} with its "
+                    f"layer patches applied: {rel} (layers: {via})"
+                )
+        elif (
+            target_lf is not None
+            and hashlib.sha256(target_lf).hexdigest() == expected.get(rel)
+        ):
+            if merged == target_lf:
+                rebase.append(
+                    f"Upstream target {short} already carries the layer changes to {rel}: "
+                    f"drop them from the layer patches before the fork's upstream base "
+                    f"advances (layers: {via})"
+                )
+            else:
+                errors.append(
+                    f"Upstream target {short} carries the layer changes to {rel}, but the "
+                    f"trial-merged file differs from the target's (layers: {via})"
+                )
+        else:
+            reason = failures.get(rel, "not rebuilt")
+            rebase.append(
+                f"A layer patch does not apply to upstream target {short}: {rel} "
+                f"({reason}); rebase it before the fork's upstream base advances "
+                f"(layers: {via})"
+            )
+    return equal, errors, rebase
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--reassess-merge-json",
+        type=Path,
+        help="reassess_upstream.py prepare output for the trial-merged tree being audited",
+    )
+    parser.add_argument(
+        "--verification-repo",
+        type=Path,
+        help="a Frama-C-Verification git repository holding the manifest's source_commit",
+    )
+    parser.add_argument(
+        "--json-out", type=Path, help="also write the result, error by error, to this file"
+    )
+    args = parser.parse_args()
+    if (args.reassess_merge_json is None) != (args.verification_repo is None):
+        parser.error("--reassess-merge-json and --verification-repo go together")
+
+    errors: list[str] = []
+    rebase: list[str] = []
     if not MANIFEST_PATH.is_file():
         print(f"FAIL: missing manifest {MANIFEST_PATH}", file=sys.stderr)
         return 1
@@ -300,16 +411,33 @@ def main() -> int:
     # 4. Verify each patched upstream file is the upstream base with its layer
     #    patches applied, as rebuilt and hashed by sync_from_verification.py.
     #    The fork file is hashed as it is, with no line-ending conversion.
+    #    In a re-assessment, the files upstream changed between the base and
+    #    the target are compared with the target plus the layer patches instead.
     expected = manifest.get("patched_upstream_sha256")
     not_applied = manifest.get("patched_upstream_not_applied", {})
     base = str(manifest.get("upstream_base_commit", ""))[:10]
     rebuilt_ok = 0
+    target = ""
+    touched: list[str] = []
+    target_ok = 0
+    if args.reassess_merge_json is not None:
+        merge = json.loads(args.reassess_merge_json.read_text(encoding="utf-8"))
+        if merge.get("merge_status") == "clean":
+            target = str(merge["target_sha"])
+            touched = sorted(set(merge.get("touched_patched_files", [])) & all_patched)
     if expected is None:
         errors.append(
             "Manifest records no patched_upstream_sha256: rerun sync_from_verification.py"
         )
     else:
+        if touched:
+            target_ok, target_errors, rebase = check_against_target(
+                manifest, expected, target, touched, args.verification_repo
+            )
+            errors.extend(target_errors)
         for rel in sorted(all_patched):
+            if rel in touched:
+                continue
             p = FORK_ROOT / rel
             if rel in not_applied:
                 errors.append(
@@ -357,20 +485,55 @@ def main() -> int:
                     f"CRLF line endings in {f.relative_to(FORK_ROOT).as_posix()}"
                 )
 
-    if errors:
-        print(f"AUDIT FAILED ({len(errors)} error(s)):", file=sys.stderr)
+    def write_json(passed: bool, summary: str) -> None:
+        if args.json_out is None:
+            return
+        result = {
+            "passed": passed,
+            "summary": summary,
+            "errors": errors,
+            "rebase_needed": rebase,
+            "upstream_target": target or None,
+            "touched_patched_files": touched,
+            "touched_equal_to_target_rebuild": target_ok,
+        }
+        args.json_out.write_text(
+            json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n"
+        )
+
+    if errors or rebase:
+        header = f"AUDIT FAILED ({len(errors)} error(s)"
+        if touched:
+            header += (
+                f", {len(rebase)} layer patch section(s) to rebase onto upstream "
+                f"target {target[:10]}"
+            )
+        header += ")"
+        print(f"{header}:", file=sys.stderr)
         for e in errors:
             print(f"  - {e}", file=sys.stderr)
+        for r in rebase:
+            print(f"  - Rebase needed: {r}", file=sys.stderr)
+        write_json(False, header)
         return 1
 
-    print(
+    target_note = (
+        f"; {target_ok} changed upstream and equal to their layer patches applied to "
+        f"upstream target {target[:10]}"
+        if touched
+        else ""
+    )
+    summary = (
         f"AUDIT PASSED: {manifest['core_count']} verified cores "
         f"({extracted_count} extracted OCaml files clean), "
         f"{len(files)} SHA-256 checksums verified, "
         f"{len(all_patched)} patched upstream files "
-        f"({rebuilt_ok} equal to their layer patches applied to upstream base {base}), "
+        f"({rebuilt_ok} equal to their layer patches applied to upstream base {base}"
+        f"{target_note}), "
         f"0 hygiene or CRLF issues."
     )
+    print(summary)
+    write_json(True, summary)
     return 0
 
 

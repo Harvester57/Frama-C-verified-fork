@@ -11,6 +11,12 @@ Handles both:
 Subcommands:
   prepare --target-ref REF --base-branch origin/master --out-json PATH --github-output PATH
   report  --merge-json PATH [--assess-json PATH] [--build-ok true|false] --md-out PATH --json-out PATH
+
+report exits 1 on a merge conflict, a failed build, a failed check or any
+manifest audit error. It exits 0 with verdict PATCH_REBASE_NEEDED when the
+manifest audit reported only layer patch sections to rebase onto the upstream
+target and every other check passed: the sections are listed in the report
+and in its JSON, and the workflow neither fails nor opens an issue.
 """
 
 from __future__ import annotations
@@ -187,6 +193,48 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     return 0
 
 
+def md_cell(value: Any) -> str:
+    """One Markdown table cell: one line, pipes escaped."""
+    return " ".join(str(value).split()).replace("|", "\\|")
+
+
+def only_rebase_needed(assess_data: dict[str, Any]) -> bool:
+    """The manifest audit failed only on layer patch sections to rebase.
+
+    True when every other check of the assessment passed and the audit
+    reported sections to rebase onto the upstream target and no other error.
+    """
+    m = assess_data.get("manifest_audit") or {}
+    if m.get("passed") or m.get("errors") or not m.get("rebase_needed"):
+        return False
+    return all(
+        section["passed"]
+        for name, section in assess_data.items()
+        if name != "manifest_audit" and isinstance(section, dict) and "passed" in section
+    )
+
+
+def manifest_findings(m: dict[str, Any]) -> list[str]:
+    """Every error and every section to rebase the manifest audit reported."""
+    errors = m.get("errors") or []
+    rebase = m.get("rebase_needed") or []
+    if not errors and not rebase:
+        return []
+    lines = ["", "### Manifest Audit Findings", ""]
+    lines.extend(f"- {' '.join(str(e).split())}" for e in errors)
+    if rebase:
+        target = str(m.get("upstream_target") or "")[:10]
+        if errors:
+            lines.append("")
+        lines.append(
+            f"Layer patch sections to rebase onto upstream target `{target}` before the "
+            "fork's upstream base advances:"
+        )
+        lines.append("")
+        lines.extend(f"- {' '.join(str(r).split())}" for r in rebase)
+    return lines
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     merge_data = json.loads(Path(args.merge_json).read_text(encoding="utf-8"))
     assess_data = None
@@ -203,6 +251,12 @@ def cmd_report(args: argparse.Namespace) -> int:
     elif not build_ok:
         verdict = "BUILD_FAILED"
         overall_ok = False
+    elif assess_data is not None and only_rebase_needed(assess_data):
+        # The trial merge, the build and every check passed; only layer patch
+        # sections must be rebased before the fork's upstream base advances.
+        # The run reports them and does not fail.
+        verdict = "PATCH_REBASE_NEEDED"
+        overall_ok = True
     elif not assess_ok:
         verdict = "ASSESSMENT_FAILED"
         overall_ok = False
@@ -210,10 +264,22 @@ def cmd_report(args: argparse.Namespace) -> int:
         verdict = "PASS"
         overall_ok = True
 
+    rebase_needed: list[str] = []
+    if assess_data is not None:
+        rebase_needed = list((assess_data.get("manifest_audit") or {}).get("rebase_needed") or [])
+
     lines = [
         "# Upstream Frama-C Re-Assessment Report",
         "",
         f"- **Verdict:** `{verdict}`",
+    ]
+    if verdict == "PATCH_REBASE_NEEDED":
+        lines.append(
+            f"- **Layer patch sections to rebase before the fork's upstream base advances:** "
+            f"`{len(rebase_needed)}` (listed under Manifest Audit Findings; the trial merge, "
+            "the build and every check passed, so the run does not fail)"
+        )
+    lines += [
         f"- **Fork `verified-main` HEAD:** `{merge_data['head_sha'][:12]}`",
         f"- **Upstream target (`{merge_data['target_ref']}`):** `{merge_data['target_sha'][:12]}` ({merge_data['target_date']})",
         f"- **Upstream commit subject:** `{merge_data['target_subject']}`",
@@ -241,8 +307,9 @@ def cmd_report(args: argparse.Namespace) -> int:
         lines.append("| Check | Result | Details |")
         lines.append("| :--- | :---: | :--- |")
 
-        def add_row(name: str, ok: bool, detail: str) -> None:
-            lines.append(f"| {name} | `{'PASS' if ok else 'FAIL'}` | {detail} |")
+        def add_row(name: str, ok: bool, detail: str, result: str = "") -> None:
+            shown = result or ("PASS" if ok else "FAIL")
+            lines.append(f"| {name} | `{shown}` | {detail} |")
 
         add_row(
             "Merged build (`dune build @install`)",
@@ -250,7 +317,12 @@ def cmd_report(args: argparse.Namespace) -> int:
             "Release install verified" if build_ok else "Build failed",
         )
         m = assess_data["manifest_audit"]
-        add_row("Manifest & extraction hygiene", m["passed"], m["summary"])
+        add_row(
+            "Manifest & extraction hygiene",
+            m["passed"],
+            md_cell(m["summary"]),
+            "REBASE NEEDED" if verdict == "PATCH_REBASE_NEEDED" else "",
+        )
         b = assess_data["builtin_domains"]
         add_row(
             "Built-in verified Eva domains",
@@ -303,6 +375,7 @@ def cmd_report(args: argparse.Namespace) -> int:
                 lines.append("### Unexpected `ptests` Differences")
                 for u in pt["unexpected_diffs"][:30]:
                     lines.append(f"- `{u}`")
+        lines.extend(manifest_findings(m))
     elif merge_status != "conflict":
         lines.append("## Build & Verification Summary")
         lines.append("")
@@ -315,6 +388,7 @@ def cmd_report(args: argparse.Namespace) -> int:
     combined = {
         "verdict": verdict,
         "overall_ok": overall_ok,
+        "rebase_needed": rebase_needed,
         "build_ok": build_ok,
         "merge": merge_data,
         "assessment": assess_data,

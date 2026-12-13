@@ -696,28 +696,74 @@ let test_canonical_subtrees_and_comp_scaling () =
   ignore (bp_and ma1 ma2);
   ignore (bp_and ma2 ma1);
 
-  (* 3. O(log N) scaling check for Make_with_compositional_bool (all-false CompEven)
-        at N = 4096 vs M.add (must NOT degrade quadratically!) *)
+  (* 3. Scaling of MC.add (Make_with_compositional_bool, all-false CompEven)
+        against M.add, each building a map of N = 4096 keys.
+
+        What the bound rejects.  When the compositional_bool of a new branch
+        is composed in O(1) from those of its two children, MC.add does the
+        work of M.add plus one [compose] per node on the insertion path, and
+        the ratio stays near 1.  An MC.add that recomputes compositional_bool
+        by walking the subtree instead (every leaf is false here, so an OR
+        cannot stop early) does O(N) work per insertion and O(N^2) for the
+        loop: its ratio grows with N, and at N = 4096 it lies well above 1.80.
+        The bound also rejects a constant overhead of MC.add over M.add above
+        80%.
+
+        How it is measured.  One loop takes a few milliseconds at most, about
+        as long as the share of a processor the scheduler gives a process on a
+        loaded machine.  Timed by the wall clock, a loop also counts every
+        interval in which the process waited for a processor.  On a shared CI
+        runner, with the other checks of the fork assessment running beside
+        this suite, one wall-clock sample of each loop put the O(1)
+        implementation above the bound, and even the fastest of several
+        wall-clock samples depends on which loop happened to run once without
+        being preempted.  Each loop is therefore timed by the processor time
+        of the process (Sys.time), which does not advance while the process
+        waits, and [scale_reps] times, the two loops interleaved with their
+        order alternated.  The ratio divides the fastest MC.add loop by the
+        fastest M.add loop (not the fastest of the per-repetition ratios,
+        which a slowed M.add sample would lower): what processor time still
+        picks up from other work, such as cache and memory contention, only
+        adds time, so the fastest sample is the closest to the loop's own
+        cost, while a slowdown of MC.add itself is in every sample, the
+        fastest included.  Each repetition inserts its own odd values, so no
+        hash-consed node of an earlier repetition is reused and every leaf
+        stays false, and starts after a Gc.full_major outside the timed
+        region, so every sample starts from the same heap state. *)
   let n_scale = 4096 in
+  let scale_reps = 15 in
   let keys = Array.init n_scale (fun i -> (i * 13) + 1) in
-  let t0 = Unix.gettimeofday () in
-  let m_plain = ref M.empty in
-  for i = 0 to n_scale - 1 do
-    m_plain := M.add keys.(i) (2 * i + 1) !m_plain
-  done;
-  let dt_plain = max 0.0001 (Unix.gettimeofday () -. t0) in
-  let t1 = Unix.gettimeofday () in
-  let m_comp = ref MC.empty in
-  for i = 0 to n_scale - 1 do
-    m_comp := MC.add keys.(i) (2 * i + 1) !m_comp
-  done;
-  let dt_comp = Unix.gettimeofday () -. t1 in
-  let comp_ratio = dt_comp /. dt_plain in
-  let scale_ok =
-    MC.cardinal !m_comp = n_scale
-    && MC.compositional_bool !m_comp = false
-    && comp_ratio < 1.80
+  let time_build add empty rep =
+    let base = 2 * n_scale * rep in
+    Gc.full_major ();
+    let t0 = Sys.time () in
+    let m = ref empty in
+    for i = 0 to n_scale - 1 do
+      m := add keys.(i) (base + (2 * i) + 1) !m
+    done;
+    let dt = Sys.time () -. t0 in
+    (dt, !m)
   in
+  let best_plain = ref infinity and best_comp = ref infinity in
+  let scale_maps_ok = ref true in
+  let run_plain rep =
+    let dt, m = time_build M.add M.empty rep in
+    if dt < !best_plain then best_plain := dt;
+    if M.cardinal m <> n_scale then scale_maps_ok := false
+  in
+  let run_comp rep =
+    let dt, m = time_build MC.add MC.empty rep in
+    if dt < !best_comp then best_comp := dt;
+    if not (MC.cardinal m = n_scale && MC.compositional_bool m = false) then
+      scale_maps_ok := false
+  in
+  for rep = 0 to scale_reps - 1 do
+    if rep mod 2 = 0 then (run_plain rep; run_comp rep)
+    else (run_comp rep; run_plain rep)
+  done;
+  (* The floor only guards against a zero reading of the clock. *)
+  let comp_ratio = !best_comp /. max 1e-6 !best_plain in
+  let scale_ok = !scale_maps_ok && comp_ratio < 1.80 in
 
   let ok =
     !f2_sub_ok && !f2_calls > 0 && escape_ok && !xor_sub_ok
@@ -725,9 +771,9 @@ let test_canonical_subtrees_and_comp_scaling () =
     && !and_empty_ok && scale_ok
   in
   (ok, Printf.sprintf
-     "f2_sub=%b(calls=%d) escape=%b xor_sub=%b bp_sub=%b(calls=%d,phys_hits=%d) and_empty=%b scale_4096=%.3fx"
+     "f2_sub=%b(calls=%d) escape=%b xor_sub=%b bp_sub=%b(calls=%d,phys_hits=%d) and_empty=%b scale_4096=%.3fx(min_of=%d,maps=%b)"
      !f2_sub_ok !f2_calls escape_ok !xor_sub_ok !bp_sub_ok !bp_calls !bp_shared_phys_hits
-     !and_empty_ok comp_ratio)
+     !and_empty_ok comp_ratio scale_reps !scale_maps_ok)
 
 (* ------------------------------------------------------------------------ *)
 (* 5. Non-trivial Hptmap & Hptset callbacks & caches                        *)

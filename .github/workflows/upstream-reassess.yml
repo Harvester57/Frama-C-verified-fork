@@ -212,14 +212,37 @@ jobs:
         continue-on-error: true
         env:
           RUN_PTESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_ptests }}
+          MERGE_STATUS: ${{ steps.merge.outputs.merge_status }}
         run: |
+          set -euo pipefail
           PTESTS_FLAG=""
           if [ "${RUN_PTESTS}" = "true" ]; then
             PTESTS_FLAG="--ptests"
           fi
+          # On a clean trial merge, the manifest audit compares the patched files
+          # upstream changed with the upstream target plus the layer patches, read
+          # from Frama-C-Verification at the manifest's source_commit. It is fetched
+          # outside the workspace so that dune never scans it. Any other tree is
+          # plain verified-main and is audited as the Verified Fork CI audits it.
+          REASSESS_FLAGS=()
+          if [ "${MERGE_STATUS}" = "clean" ]; then
+            read -r SOURCE_REPO SOURCE_COMMIT < <(python3 -c 'import json; m = json.load(open("verified/VERIFIED_MANIFEST.json")); print(m["source_repo"], m["source_commit"])')
+            VERIFICATION_DIR="${RUNNER_TEMP}/frama-c-verification"
+            # Frama-C-Verification uses SHA-256 object names, the fork SHA-1:
+            # the object format is read from the length of the commit name.
+            OBJECT_FORMAT="sha1"
+            if [ "${#SOURCE_COMMIT}" -eq 64 ]; then
+              OBJECT_FORMAT="sha256"
+            fi
+            git init -q --object-format="${OBJECT_FORMAT}" "${VERIFICATION_DIR}"
+            git -C "${VERIFICATION_DIR}" fetch --quiet --depth=1 "${SOURCE_REPO}" "${SOURCE_COMMIT}"
+            echo "[reassess] layer patches from ${SOURCE_REPO} at ${SOURCE_COMMIT:0:12}"
+            REASSESS_FLAGS=(--reassess-merge-json reassess_merge.json --verification-repo "${VERIFICATION_DIR}")
+          fi
           opam exec -- python3 verified/scripts/run_fork_assessment.py \
             ${PTESTS_FLAG} \
             --jobs "$(nproc)" \
+            ${REASSESS_FLAGS[@]+"${REASSESS_FLAGS[@]}"} \
             --json-out reassess_assessment.json \
             --md-out reassess_assessment.md
 

@@ -16,7 +16,12 @@ Validates the compiled and installed verified Frama-C binary standalone
 
 Usage:
     python3 verified/scripts/run_fork_assessment.py \
-        [--ptests] [--jobs N] [--json-out report.json] [--md-out summary.md]
+        [--ptests] [--jobs N] [--json-out report.json] [--md-out summary.md] \
+        [--reassess-merge-json reassess_merge.json --verification-repo DIR]
+
+The last two options are for the upstream re-assessment workflow only: they
+let the manifest audit compare the patched files upstream changed with the
+upstream target plus the layer patches (see audit_manifest.py).
 """
 
 from __future__ import annotations
@@ -2437,6 +2442,83 @@ def check_ptests(jobs: int) -> dict[str, Any]:
 
 
 # Report keys whose value is a list of failed case rows.
+MANIFEST_AUDIT_TIMEOUT_S = 900
+
+
+def run_manifest_audit(
+    merge_json: Path | None, verification_repo: Path | None
+) -> dict[str, Any]:
+    """Run audit_manifest.py and keep every error it reports, not only the last line.
+
+    The audit writes its result to a JSON file. When it writes none (it timed
+    out or stopped early), the error lines are read from its output instead.
+    """
+    cmd = [sys.executable, str(FORK_ROOT / "verified" / "scripts" / "audit_manifest.py")]
+    if merge_json is not None and verification_repo is not None:
+        cmd += [
+            "--reassess-merge-json",
+            str(merge_json.resolve()),
+            "--verification-repo",
+            str(verification_repo.resolve()),
+        ]
+    with tempfile.TemporaryDirectory(prefix="audit-manifest-") as tmp:
+        out_json = Path(tmp) / "audit.json"
+        rc, out, timed_out = run_cmd(
+            [*cmd, "--json-out", str(out_json)],
+            cwd=FORK_ROOT,
+            timeout=MANIFEST_AUDIT_TIMEOUT_S,
+        )
+        data = (
+            json.loads(out_json.read_text(encoding="utf-8")) if out_json.is_file() else None
+        )
+    lines = [ln for ln in out.strip().splitlines() if ln.strip()]
+    res: dict[str, Any] = {
+        "passed": rc == 0,
+        "summary": lines[-1] if lines else "",
+        "errors": [],
+        "rebase_needed": [],
+        "upstream_target": None,
+        "touched_patched_files": [],
+        "timeout": timed_out,
+        "timeout_limit_s": MANIFEST_AUDIT_TIMEOUT_S,
+    }
+    if data is not None:
+        res["passed"] = rc == 0 and bool(data["passed"])
+        res["summary"] = data["summary"]
+        res["errors"] = list(data["errors"])
+        res["rebase_needed"] = list(data["rebase_needed"])
+        res["upstream_target"] = data.get("upstream_target")
+        res["touched_patched_files"] = list(data.get("touched_patched_files", []))
+    elif rc != 0:
+        listed = [ln.strip()[2:] for ln in lines if ln.startswith("  - ")]
+        res["errors"] = listed or lines[-1:]
+    if timed_out:
+        res["passed"] = False
+        res["summary"] = f"audit_manifest.py timed out after {MANIFEST_AUDIT_TIMEOUT_S} s"
+    return res
+
+
+def render_manifest_findings(m: dict[str, Any]) -> list[str]:
+    """Every error and every section to rebase the manifest audit reported."""
+    errors = m.get("errors") or []
+    rebase = m.get("rebase_needed") or []
+    if not errors and not rebase:
+        return []
+    lines = ["", "### Manifest Audit Findings", ""]
+    lines.extend(f"- {' '.join(str(e).split())}" for e in errors)
+    if rebase:
+        target = str(m.get("upstream_target") or "")[:10]
+        if errors:
+            lines.append("")
+        lines.append(
+            f"Layer patch sections to rebase onto upstream target `{target}` before the "
+            "fork's upstream base advances:"
+        )
+        lines.append("")
+        lines.extend(f"- {' '.join(str(r).split())}" for r in rebase)
+    return lines
+
+
 FAILURE_LIST_KEYS = ("failures", "track1_failures", "engine_failures")
 MD_FAILED_CASES_MAX = 50
 MD_DETAIL_MAX = 160
@@ -2523,7 +2605,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         lines.append(f"| {name} | `{'PASS' if ok else 'FAIL'}` | {detail} |")
 
     m = report["manifest_audit"]
-    row("Manifest & extraction hygiene", m["passed"], m["summary"])
+    row("Manifest & extraction hygiene", m["passed"], _md_cell(m["summary"], 600))
 
     b = report["builtin_domains"]
     row(
@@ -2684,6 +2766,7 @@ def render_markdown(report: dict[str, Any]) -> str:
             for u in pt["unexpected_diffs"][:30]:
                 lines.append(f"- `{u}`")
 
+    lines.extend(render_manifest_findings(report["manifest_audit"]))
     lines.extend(render_failed_cases(report))
 
     return "\n".join(lines) + "\n"
@@ -2708,7 +2791,28 @@ def main() -> int:
     parser.add_argument(
         "--md-out", type=Path, default=None, help="Path to write Markdown summary."
     )
+    parser.add_argument(
+        "--reassess-merge-json",
+        type=Path,
+        default=None,
+        help=(
+            "Upstream re-assessment only: reassess_upstream.py prepare output, passed "
+            "to audit_manifest.py so that patched files upstream changed are compared "
+            "with the upstream target plus the layer patches."
+        ),
+    )
+    parser.add_argument(
+        "--verification-repo",
+        type=Path,
+        default=None,
+        help=(
+            "Upstream re-assessment only: a Frama-C-Verification git repository holding "
+            "the manifest's source_commit (with --reassess-merge-json)."
+        ),
+    )
     args = parser.parse_args()
+    if (args.reassess_merge_json is None) != (args.verification_repo is None):
+        parser.error("--reassess-merge-json and --verification-repo go together")
 
     t0 = time.perf_counter()
 
@@ -2723,18 +2827,15 @@ def main() -> int:
     fork_commit = sha_out.strip() if rc_sha == 0 and sha_out.strip() else "uncommitted"
 
     # 1. Manifest & hygiene audit
-    rc_audit, audit_out, _ = run_cmd(
-        [sys.executable, str(FORK_ROOT / "verified" / "scripts" / "audit_manifest.py")],
-        cwd=FORK_ROOT,
-    )
-    manifest_res = {
-        "passed": rc_audit == 0,
-        "summary": audit_out.strip().splitlines()[-1] if audit_out.strip() else "",
-    }
+    manifest_res = run_manifest_audit(args.reassess_merge_json, args.verification_repo)
     print(
         f"[assess] manifest: {'PASS' if manifest_res['passed'] else 'FAIL'} - {manifest_res['summary']}",
         flush=True,
     )
+    for line in manifest_res["errors"]:
+        print(f"[assess] manifest error: {line}", flush=True)
+    for line in manifest_res["rebase_needed"]:
+        print(f"[assess] manifest rebase needed: {line}", flush=True)
 
     # 2. Built-in verified Eva domains
     builtin_res = check_builtin_domains()
