@@ -67,6 +67,8 @@ def blocks() -> dict[str, str]:
     patched = {
         path for paths in manifest["patched_upstream_files"].values() for path in paths
     }
+    rebuilt = manifest.get("patched_upstream_sha256", {})
+    not_applied = manifest.get("patched_upstream_not_applied", {})
     domains = manifest["builtin_eva_domains"]
     version = (FORK_ROOT / "VERSION").read_text(encoding="utf-8").strip()
     classification = json.loads(CLASSIFICATION.read_text(encoding="utf-8"))
@@ -137,8 +139,12 @@ def blocks() -> dict[str, str]:
             (
                 "- **Manifest and hygiene audit** ([`./verified/scripts/audit_manifest.py`](./verified/scripts/audit_manifest.py)): "
                 f"checks the SHA-256 of the `{len(files)}` files the manifest lists (`{kinds['extracted_core']}` extracted, "
-                f"`{kinds['audited_shim']}` shims, `{kinds['adapter']}` adapters, `{kinds['fc_certc_tool']}` `fc-certc` files) and "
-                "scans the extracted OCaml for `Obj.magic`, `assert false`, physical equality and mutable references."
+                f"`{kinds['audited_shim']}` shims, `{kinds['adapter']}` adapters, `{kinds['fc_certc_tool']}` `fc-certc` files), "
+                "scans the extracted OCaml for `Obj.magic`, `assert false`, physical equality and mutable references, and "
+                f"compares each of the `{len(patched)}` patched upstream files with the upstream base commit plus its layer "
+                "patches, as [`./verified/scripts/sync_from_verification.py`](./verified/scripts/sync_from_verification.py) "
+                f"rebuilds it (`{len(rebuilt)}` rebuilt; `{len(not_applied)}` with a layer patch that does not apply to that "
+                "base)."
             ),
             (
                 "- **Assessment** ([`./verified/scripts/run_fork_assessment.py`](./verified/scripts/run_fork_assessment.py)): runs "

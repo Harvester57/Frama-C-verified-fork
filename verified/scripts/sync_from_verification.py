@@ -7,20 +7,32 @@ checkout of Frama-C-Verification, writes Dune build files for the built-in
 verified Eva domains plugin, normalizes text files to LF, and regenerates
 verified/VERIFIED_MANIFEST.json.
 
+Every sync also rebuilds each patched upstream file from upstream_base_commit
+and the drop-in layer patches, in the order apply_upstream_patches applies
+them, records the SHA-256 of each rebuilt file in the manifest (checked by
+audit_manifest.py), and fails when a fork file differs from its rebuild or
+when a layer patch does not apply to the upstream base.
+
 Usage:
     python3 verified/scripts/sync_from_verification.py \
         --verification-repo ../Frama-C-Verification [--apply-patches]
+    python3 verified/scripts/sync_from_verification.py \
+        --verification-repo ../Frama-C-Verification --check-patched-files \
+        [--verification-ref REF]
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -616,127 +628,226 @@ def apply_taint_overlay(taint_ml: Path, overlay_patch: Path) -> None:
     copy_lf(taint_ml, taint_ml)
 
 
-def apply_patch_list(patches: list[Path]) -> None:
+LIB_DUNE = "src/lib/dune"
+
+
+def patch_label(patch_path: Path) -> str:
+    """The patch's path below dropin-integration/, as reports name it."""
+    parts = patch_path.parts
+    if "dropin-integration" in parts:
+        start = len(parts) - parts[::-1].index("dropin-integration")
+        return "/".join(parts[start:])
+    return patch_path.name
+
+
+def apply_patch_list(
+    patches: list[Path],
+    root: Path = FORK_ROOT,
+    failures: dict[str, str] | None = None,
+) -> None:
+    """Apply each layer patch, in order, to the tree at root.
+
+    With failures=None (a sync), a patch that does not apply stops the run.
+    With a dict (a rebuild), each patch is applied one file at a time: a file
+    the patch does not apply to is recorded in failures with the reason, and
+    later patches skip it, so that every such file is reported on its own.
+    """
     for p in patches:
         text = p.read_text(encoding="utf-8").replace("\r\n", "\n")
-        tmp = FORK_ROOT / f".tmp_{p.name}"
+        tmp = root / f".tmp_{p.name}"
         tmp.write_bytes(text.encode("utf-8"))
         try:
-            subprocess.run(
-                ["git", "-C", str(FORK_ROOT), "apply", "--check", str(tmp)], check=True
-            )
-            subprocess.run(["git", "-C", str(FORK_ROOT), "apply", str(tmp)], check=True)
-            print(f"[sync] applied {p.name}")
+            if failures is None:
+                subprocess.run(
+                    ["git", "-C", str(root), "apply", "--check", str(tmp)], check=True
+                )
+                subprocess.run(["git", "-C", str(root), "apply", str(tmp)], check=True)
+                print(f"[sync] applied {p.name}")
+                continue
+            for rel in extract_patch_files(p):
+                if rel in failures:
+                    continue
+                proc = subprocess.run(
+                    ["git", "-C", str(root), "apply", f"--include={rel}", str(tmp)],
+                    capture_output=True,
+                    text=True,
+                )
+                if proc.returncode != 0:
+                    reason = next(
+                        (ln.strip() for ln in proc.stderr.splitlines() if ln.strip()),
+                        "git apply failed",
+                    )
+                    failures[rel] = f"{patch_label(p)}: {reason}"
         finally:
             if tmp.exists():
                 tmp.unlink()
 
 
-def apply_hptmap_kernel_patches(ver_root: Path) -> None:
+def lib_dune_failure(failures: dict[str, str] | None, reason: str) -> None:
+    """A src/lib/dune wiring edit cannot be made: stop a sync, record a rebuild."""
+    if failures is None:
+        raise RuntimeError(reason)
+    failures.setdefault(LIB_DUNE, reason)
+
+
+def apply_hptmap_kernel_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
     di = ver_root / "dropin-integration" / "hptmap_kernel_patch" / "patches"
-    dune_file = FORK_ROOT / "src" / "lib" / "dune"
+    dune_file = root / "src" / "lib" / "dune"
     dune_txt = dune_file.read_text(encoding="utf-8")
     if "frama-c.verified_hptmap_kernel" not in dune_txt:
         needle = "frama-c.fc_internal_z)"
         if needle not in dune_txt:
-            raise RuntimeError(
-                "unexpected src/lib/dune libraries stanza for hptmap_kernel"
+            lib_dune_failure(
+                failures, "unexpected src/lib/dune libraries stanza for hptmap_kernel"
             )
-        write_lf(
-            dune_file,
-            dune_txt.replace(needle, "frama-c.verified_hptmap_kernel " + needle, 1),
-        )
-        print("[sync] wired frama-c.verified_hptmap_kernel into src/lib/dune")
-    apply_patch_list([di / "hptmap_kernel.patch"])
+        else:
+            write_lf(
+                dune_file,
+                dune_txt.replace(needle, "frama-c.verified_hptmap_kernel " + needle, 1),
+            )
+            if failures is None:
+                print("[sync] wired frama-c.verified_hptmap_kernel into src/lib/dune")
+    apply_patch_list([di / "hptmap_kernel.patch"], root, failures)
 
 
-def apply_v6_patches(ver_root: Path) -> None:
+def apply_v6_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
     di = ver_root / "dropin-integration" / "v6_patch" / "patches"
-    dune_file = FORK_ROOT / "src" / "lib" / "dune"
+    dune_file = root / "src" / "lib" / "dune"
     dune_txt = dune_file.read_text(encoding="utf-8")
     if "frama-c.verified_v6_cores" not in dune_txt:
         matches = list(
             re.finditer(r"\(re_export frama-c\.verified_[^\n)]+\)", dune_txt)
         )
         if not matches:
-            raise RuntimeError(
-                "cannot locate verified core re_export form in src/lib/dune"
+            lib_dune_failure(
+                failures, "cannot locate verified core re_export form in src/lib/dune"
             )
-        pos = matches[-1].end()
-        write_lf(
-            dune_file,
-            dune_txt[:pos] + " (re_export frama-c.verified_v6_cores)" + dune_txt[pos:],
-        )
-        print("[sync] wired (re_export frama-c.verified_v6_cores) into src/lib/dune")
+        else:
+            pos = matches[-1].end()
+            write_lf(
+                dune_file,
+                dune_txt[:pos]
+                + " (re_export frama-c.verified_v6_cores)"
+                + dune_txt[pos:],
+            )
+            if failures is None:
+                print(
+                    "[sync] wired (re_export frama-c.verified_v6_cores) into src/lib/dune"
+                )
     apply_patch_list(
-        [di / f"{sub}.patch" for sub in V6_SUBPATCHES if sub != "lib_reexport"]
+        [di / f"{sub}.patch" for sub in V6_SUBPATCHES if sub != "lib_reexport"],
+        root,
+        failures,
     )
 
 
-def apply_eva_ext_patches(ver_root: Path) -> None:
+def apply_eva_ext_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
     di = ver_root / "dropin-integration" / "eva_ext_patch" / "patches"
-    apply_patch_list([di / f"{sub}.patch" for sub in EVA_EXT_SUBPATCHES])
+    apply_patch_list(
+        [di / f"{sub}.patch" for sub in EVA_EXT_SUBPATCHES], root, failures
+    )
 
 
-def apply_eva_core_v7_patches(ver_root: Path) -> None:
+def apply_eva_core_v7_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
     di = ver_root / "dropin-integration" / "eva_core_v7_patch" / "patches"
-    apply_patch_list([di / f"{sub}.patch" for sub in EVA_CORE_V7_SUBPATCHES])
+    apply_patch_list(
+        [di / f"{sub}.patch" for sub in EVA_CORE_V7_SUBPATCHES], root, failures
+    )
 
 
-def apply_v8_patches(ver_root: Path) -> None:
+def apply_v8_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
     di_wp = ver_root / "dropin-integration" / "wp_full_v8_patch" / "patches"
     di_cil = ver_root / "dropin-integration" / "cil_acsl_full_v8_patch" / "patches"
     apply_patch_list(
         [di_wp / f"{sub}.patch" for sub in WP_FULL_V8_SUBPATCHES]
-        + [di_cil / f"{sub}.patch" for sub in CIL_ACSL_FULL_V8_SUBPATCHES]
+        + [di_cil / f"{sub}.patch" for sub in CIL_ACSL_FULL_V8_SUBPATCHES],
+        root,
+        failures,
     )
 
 
-def apply_v9_patches(ver_root: Path) -> None:
+def apply_v9_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
     di_wp = ver_root / "dropin-integration" / "wp_gap_v9_patch" / "patches"
     di_eva = ver_root / "dropin-integration" / "eva_gap_v9_patch" / "patches"
-    apply_patch_list([di_wp / f"{sub}.patch" for sub in WP_GAP_V9_SUBPATCHES])
-    dune_file = FORK_ROOT / "src" / "lib" / "dune"
+    apply_patch_list(
+        [di_wp / f"{sub}.patch" for sub in WP_GAP_V9_SUBPATCHES], root, failures
+    )
+    dune_file = root / "src" / "lib" / "dune"
     dune_txt = dune_file.read_text(encoding="utf-8")
     if "frama-c.verified_eva_gap_cores" not in dune_txt:
         matches = list(
             re.finditer(r"\(re_export frama-c\.verified_[^\n)]+\)", dune_txt)
         )
         if not matches:
-            raise RuntimeError(
-                "cannot locate verified core re_export form in src/lib/dune"
+            lib_dune_failure(
+                failures, "cannot locate verified core re_export form in src/lib/dune"
             )
-        pos = matches[-1].end()
-        write_lf(
-            dune_file,
-            dune_txt[:pos]
-            + " (re_export frama-c.verified_eva_gap_cores)"
-            + dune_txt[pos:],
-        )
-        print(
-            "[sync] wired (re_export frama-c.verified_eva_gap_cores) into src/lib/dune"
-        )
+        else:
+            pos = matches[-1].end()
+            write_lf(
+                dune_file,
+                dune_txt[:pos]
+                + " (re_export frama-c.verified_eva_gap_cores)"
+                + dune_txt[pos:],
+            )
+            if failures is None:
+                print(
+                    "[sync] wired (re_export frama-c.verified_eva_gap_cores) into src/lib/dune"
+                )
     apply_patch_list(
-        [di_eva / f"{sub}.patch" for sub in EVA_GAP_V9_SUBPATCHES if sub != "lib_reexport"]
+        [di_eva / f"{sub}.patch" for sub in EVA_GAP_V9_SUBPATCHES if sub != "lib_reexport"],
+        root,
+        failures,
     )
 
 
-def apply_v10_patches(ver_root: Path) -> None:
+def apply_v10_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
     di = ver_root / "dropin-integration" / "eva_tail_v10_patch" / "patches"
-    apply_patch_list([di / f"{sub}.patch" for sub in EVA_TAIL_V10_SUBPATCHES])
+    apply_patch_list(
+        [di / f"{sub}.patch" for sub in EVA_TAIL_V10_SUBPATCHES], root, failures
+    )
 
 
-def apply_v10b_patches(ver_root: Path) -> None:
+def apply_v10b_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
     di = ver_root / "dropin-integration" / "glue_v10_patch" / "patches"
-    apply_patch_list([di / f"{sub}.patch" for sub in GLUE_V10_SUBPATCHES])
+    apply_patch_list(
+        [di / f"{sub}.patch" for sub in GLUE_V10_SUBPATCHES], root, failures
+    )
 
 
-def apply_v11_patches(ver_root: Path) -> None:
+def apply_v11_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
     di = ver_root / "dropin-integration" / "kernel_v11_patch" / "patches"
-    apply_patch_list([di / f"{sub}.patch" for sub in KERNEL_V11_SUBPATCHES])
+    apply_patch_list(
+        [di / f"{sub}.patch" for sub in KERNEL_V11_SUBPATCHES], root, failures
+    )
 
 
-def apply_upstream_patches(ver_root: Path) -> None:
+def apply_upstream_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
+    """Apply every layer patch and src/lib/dune wiring edit, in layer order.
+
+    Layers that patch the same file do so in this order; the rebuild in
+    rebuild_patched_files relies on it.
+    """
     di = ver_root / "dropin-integration"
     patches = [
         di / "kernel_patch" / "verified-kernel.patch",
@@ -745,16 +856,234 @@ def apply_upstream_patches(ver_root: Path) -> None:
         *(di / "v4_patch" / "patches" / f"{sub}.patch" for sub in V4_SUBPATCHES),
         *(di / "v5_patch" / "patches" / f"{sub}.patch" for sub in V5_SUBPATCHES),
     ]
-    apply_patch_list(patches)
-    apply_hptmap_kernel_patches(ver_root)
-    apply_v6_patches(ver_root)
-    apply_eva_ext_patches(ver_root)
-    apply_eva_core_v7_patches(ver_root)
-    apply_v8_patches(ver_root)
-    apply_v9_patches(ver_root)
-    apply_v10_patches(ver_root)
-    apply_v10b_patches(ver_root)
-    apply_v11_patches(ver_root)
+    apply_patch_list(patches, root, failures)
+    apply_hptmap_kernel_patches(ver_root, root, failures)
+    apply_v6_patches(ver_root, root, failures)
+    apply_eva_ext_patches(ver_root, root, failures)
+    apply_eva_core_v7_patches(ver_root, root, failures)
+    apply_v8_patches(ver_root, root, failures)
+    apply_v9_patches(ver_root, root, failures)
+    apply_v10_patches(ver_root, root, failures)
+    apply_v10b_patches(ver_root, root, failures)
+    apply_v11_patches(ver_root, root, failures)
+
+
+def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
+    """The upstream files each layer patches, keyed by layer, in layer order."""
+    patched_by_layer: dict[str, list[str]] = {
+        "kernel": extract_patch_files(di / "kernel_patch" / "verified-kernel.patch"),
+        "engine": extract_patch_files(di / "engine_patch" / "verified-engine.patch"),
+        "non_eva": extract_patch_files(di / "non_eva_patch" / "verified-non-eva.patch"),
+    }
+    for sub in V4_SUBPATCHES:
+        patched_by_layer[f"v4_{sub}"] = extract_patch_files(
+            di / "v4_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in V5_SUBPATCHES:
+        patched_by_layer[f"v5_{sub}"] = extract_patch_files(
+            di / "v5_patch" / "patches" / f"{sub}.patch"
+        )
+    patched_by_layer["hptmap_kernel"] = sorted(
+        set(
+            extract_patch_files(
+                di / "hptmap_kernel_patch" / "patches" / "hptmap_kernel.patch"
+            )
+            + [LIB_DUNE]
+        )
+    )
+    for sub in V6_SUBPATCHES:
+        patched_by_layer[f"v6_{sub}"] = extract_patch_files(
+            di / "v6_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in EVA_EXT_SUBPATCHES:
+        patched_by_layer[f"eva_ext_{sub}"] = extract_patch_files(
+            di / "eva_ext_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in EVA_CORE_V7_SUBPATCHES:
+        patched_by_layer[f"eva_v7_{sub}"] = extract_patch_files(
+            di / "eva_core_v7_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in WP_FULL_V8_SUBPATCHES:
+        patched_by_layer[f"v8a_{sub}"] = extract_patch_files(
+            di / "wp_full_v8_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in CIL_ACSL_FULL_V8_SUBPATCHES:
+        patched_by_layer[f"v8b_{sub}"] = extract_patch_files(
+            di / "cil_acsl_full_v8_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in WP_GAP_V9_SUBPATCHES:
+        patched_by_layer[f"v9a_{sub}"] = extract_patch_files(
+            di / "wp_gap_v9_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in EVA_GAP_V9_SUBPATCHES:
+        patched_by_layer[f"v9b_{sub}"] = extract_patch_files(
+            di / "eva_gap_v9_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in EVA_TAIL_V10_SUBPATCHES:
+        patched_by_layer[f"v10_{sub}"] = extract_patch_files(
+            di / "eva_tail_v10_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in GLUE_V10_SUBPATCHES:
+        patched_by_layer[f"v10b_{sub}"] = extract_patch_files(
+            di / "glue_v10_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in KERNEL_V11_SUBPATCHES:
+        patched_by_layer[f"v11_{sub}"] = extract_patch_files(
+            di / "kernel_v11_patch" / "patches" / f"{sub}.patch"
+        )
+    return patched_by_layer
+
+
+def read_blobs(repo: Path, commit: str, paths: list[str]) -> dict[str, bytes]:
+    """The content of each path at commit; a path absent there is left out."""
+    request = "".join(f"{commit}:{rel}\n" for rel in paths).encode("utf-8")
+    out = subprocess.run(
+        ["git", "-C", str(repo), "cat-file", "--batch"],
+        input=request,
+        capture_output=True,
+        check=True,
+    ).stdout
+    blobs: dict[str, bytes] = {}
+    pos = 0
+    for rel in paths:
+        eol = out.index(b"\n", pos)
+        header = out[pos:eol].split()
+        pos = eol + 1
+        if header[-1] == b"missing":
+            continue
+        size = int(header[2])
+        if header[1] == b"blob":
+            blobs[rel] = out[pos : pos + size]
+        pos += size + 1
+    return blobs
+
+
+def rebuild_patched_files(
+    ver_root: Path, base: str, paths: list[str]
+) -> tuple[dict[str, bytes], dict[str, str]]:
+    """Rebuild each patched upstream file in a scratch tree.
+
+    Each path starts as its upstream_base_commit version (absent when the
+    base has none), with LF line endings, then every layer patch and
+    src/lib/dune wiring edit under ver_root is applied in apply_upstream_patches
+    order. Returns the rebuilt content of each path, and the reason for each
+    path a layer patch or wiring edit does not apply to.
+    """
+    failures: dict[str, str] = {}
+    rebuilt: dict[str, bytes] = {}
+    with tempfile.TemporaryDirectory(
+        prefix="patched-rebuild-", ignore_cleanup_errors=True
+    ) as tmp:
+        root = Path(tmp)
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        subprocess.run(
+            ["git", "-C", str(root), "config", "core.autocrlf", "false"], check=True
+        )
+        for rel, data in read_blobs(FORK_ROOT, base, paths).items():
+            dst = root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(data.replace(b"\r\n", b"\n"))
+        apply_upstream_patches(ver_root, root, failures)
+        for rel in paths:
+            if rel in failures:
+                continue
+            f = root / rel
+            if f.is_file():
+                rebuilt[rel] = f.read_bytes().replace(b"\r\n", b"\n")
+            else:
+                failures[rel] = "absent from the upstream base and created by no layer patch"
+    return rebuilt, failures
+
+
+def patched_file_problems(
+    rebuilt: dict[str, bytes],
+    not_applied: dict[str, str],
+    base: str,
+    patched_by_layer: dict[str, list[str]],
+) -> list[str]:
+    """One line per patched upstream file of the fork that is not its rebuild.
+
+    The fork file is compared byte for byte, with no line-ending conversion.
+    """
+    layers: dict[str, list[str]] = {}
+    for layer, files in patched_by_layer.items():
+        for rel in files:
+            layers.setdefault(rel, []).append(layer)
+    problems: list[str] = []
+    for rel in sorted(set(rebuilt) | set(not_applied)):
+        via = ", ".join(layers.get(rel, []))
+        if rel in not_applied:
+            problems.append(
+                f"{rel}: a layer patch does not apply to upstream base {base[:10]} "
+                f"({not_applied[rel]}; layers: {via})"
+            )
+            continue
+        fork_file = FORK_ROOT / rel
+        if not fork_file.is_file():
+            problems.append(f"{rel}: missing from the fork (layers: {via})")
+        elif fork_file.read_bytes() != rebuilt[rel]:
+            problems.append(
+                f"{rel}: differs from upstream base {base[:10]} with its layer "
+                f"patches applied (layers: {via})"
+            )
+    return problems
+
+
+def materialize_patches(ver_root: Path, ref: str, dest: Path) -> str:
+    """Write the dropin-integration/**/*.patch files of ver_root at ref under dest.
+
+    Returns the full commit id of ref.
+    """
+    commit = git_rev_parse(ver_root, f"{ref}^{{commit}}")
+    archive = subprocess.run(
+        ["git", "-C", str(ver_root), "archive", "--format=tar", commit, "dropin-integration"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        members = [m for m in tar.getmembers() if m.isfile() and m.name.endswith(".patch")]
+        tar.extractall(dest, members=members, filter="data")
+    return commit
+
+
+def check_patched_files(ver_root: Path, ref: str | None) -> int:
+    """Compare every patched upstream file of the fork with its rebuild.
+
+    The layer patches are read from the Frama-C-Verification commit ref
+    (default: the manifest's source_commit, the commit the fork was synced
+    from), not from the checkout, so the result does not depend on what the
+    checkout has on disk. Nothing in the fork is written.
+    """
+    manifest = json.loads(
+        (FORK_ROOT / "verified" / "VERIFIED_MANIFEST.json").read_text(encoding="utf-8")
+    )
+    base = manifest["upstream_base_commit"]
+    source_ref: str = ref or manifest["source_commit"]
+    with tempfile.TemporaryDirectory(
+        prefix="layer-patches-", ignore_cleanup_errors=True
+    ) as tmp:
+        patches_root = Path(tmp)
+        commit = materialize_patches(ver_root, source_ref, patches_root)
+        patched_by_layer = patched_files_by_layer(patches_root / "dropin-integration")
+        paths = sorted({f for files in patched_by_layer.values() for f in files})
+        rebuilt, not_applied = rebuild_patched_files(patches_root, base, paths)
+    problems = patched_file_problems(rebuilt, not_applied, base, patched_by_layer)
+    print(
+        f"[check] layer patches of Frama-C-Verification {commit[:10]} on upstream base "
+        f"{base[:10]}: {len(paths)} patched upstream files, {len(rebuilt)} rebuilt, "
+        f"{len(not_applied)} not applied"
+    )
+    if problems:
+        print(
+            f"FAIL: {len(problems)} patched upstream file(s) are not their layer patches "
+            f"applied to upstream base {base[:10]}:",
+            file=sys.stderr,
+        )
+        for line in problems:
+            print(f"  - {line}", file=sys.stderr)
+        return 1
+    print(f"OK: every patched upstream file equals its rebuild ({len(rebuilt)} files)")
+    return 0
 
 
 def apply_v4_patches(ver_root: Path) -> None:
@@ -837,9 +1166,30 @@ def main() -> int:
         action="store_true",
         help="Apply the 5 Drop-In v11 (kernel_v11_patch) Track 2 sub-patches onto an already v10b-patched fork.",
     )
+    parser.add_argument(
+        "--check-patched-files",
+        action="store_true",
+        help=(
+            "Sync nothing: rebuild every patched upstream file from upstream_base_commit "
+            "and the layer patches, compare it with the fork's file, and fail on each "
+            "file that differs or that a layer patch does not apply to."
+        ),
+    )
+    parser.add_argument(
+        "--verification-ref",
+        default=None,
+        help=(
+            "With --check-patched-files: the Frama-C-Verification commit to read the "
+            "layer patches from (default: the manifest's source_commit)."
+        ),
+    )
     args = parser.parse_args()
 
     ver_root = args.verification_repo.resolve()
+    if args.check_patched_files:
+        return check_patched_files(ver_root, args.verification_ref)
+    if args.verification_ref is not None:
+        parser.error("--verification-ref only applies with --check-patched-files")
     di = ver_root / "dropin-integration"
     if not di.is_dir():
         print(f"ERROR: dropin-integration not found under {ver_root}", file=sys.stderr)
@@ -1266,69 +1616,13 @@ def main() -> int:
         json.dumps(dict(sorted(merged_cls.items())), indent=2) + "\n",
     )
 
-    # 6. Record exact patched upstream file inventory from all layers
-    patched_by_layer: dict[str, list[str]] = {
-        "kernel": extract_patch_files(di / "kernel_patch" / "verified-kernel.patch"),
-        "engine": extract_patch_files(di / "engine_patch" / "verified-engine.patch"),
-        "non_eva": extract_patch_files(di / "non_eva_patch" / "verified-non-eva.patch"),
-    }
-    for sub in V4_SUBPATCHES:
-        patched_by_layer[f"v4_{sub}"] = extract_patch_files(
-            di / "v4_patch" / "patches" / f"{sub}.patch"
-        )
-    for sub in V5_SUBPATCHES:
-        patched_by_layer[f"v5_{sub}"] = extract_patch_files(
-            di / "v5_patch" / "patches" / f"{sub}.patch"
-        )
-    patched_by_layer["hptmap_kernel"] = sorted(
-        set(
-            extract_patch_files(
-                di / "hptmap_kernel_patch" / "patches" / "hptmap_kernel.patch"
-            )
-            + ["src/lib/dune"]
-        )
-    )
-    for sub in V6_SUBPATCHES:
-        patched_by_layer[f"v6_{sub}"] = extract_patch_files(
-            di / "v6_patch" / "patches" / f"{sub}.patch"
-        )
-    for sub in EVA_EXT_SUBPATCHES:
-        patched_by_layer[f"eva_ext_{sub}"] = extract_patch_files(
-            di / "eva_ext_patch" / "patches" / f"{sub}.patch"
-        )
-    for sub in EVA_CORE_V7_SUBPATCHES:
-        patched_by_layer[f"eva_v7_{sub}"] = extract_patch_files(
-            di / "eva_core_v7_patch" / "patches" / f"{sub}.patch"
-        )
-    for sub in WP_FULL_V8_SUBPATCHES:
-        patched_by_layer[f"v8a_{sub}"] = extract_patch_files(
-            di / "wp_full_v8_patch" / "patches" / f"{sub}.patch"
-        )
-    for sub in CIL_ACSL_FULL_V8_SUBPATCHES:
-        patched_by_layer[f"v8b_{sub}"] = extract_patch_files(
-            di / "cil_acsl_full_v8_patch" / "patches" / f"{sub}.patch"
-        )
-    for sub in WP_GAP_V9_SUBPATCHES:
-        patched_by_layer[f"v9a_{sub}"] = extract_patch_files(
-            di / "wp_gap_v9_patch" / "patches" / f"{sub}.patch"
-        )
-    for sub in EVA_GAP_V9_SUBPATCHES:
-        patched_by_layer[f"v9b_{sub}"] = extract_patch_files(
-            di / "eva_gap_v9_patch" / "patches" / f"{sub}.patch"
-        )
-    for sub in EVA_TAIL_V10_SUBPATCHES:
-        patched_by_layer[f"v10_{sub}"] = extract_patch_files(
-            di / "eva_tail_v10_patch" / "patches" / f"{sub}.patch"
-        )
-    for sub in GLUE_V10_SUBPATCHES:
-        patched_by_layer[f"v10b_{sub}"] = extract_patch_files(
-            di / "glue_v10_patch" / "patches" / f"{sub}.patch"
-        )
-    for sub in KERNEL_V11_SUBPATCHES:
-        patched_by_layer[f"v11_{sub}"] = extract_patch_files(
-            di / "kernel_v11_patch" / "patches" / f"{sub}.patch"
-        )
+    # 6. Record exact patched upstream file inventory from all layers, and the
+    #    SHA-256 of each patched file rebuilt from the upstream base and the
+    #    layer patches (audit_manifest.py checks the fork against it).
+    patched_by_layer = patched_files_by_layer(di)
     unique_patched = sorted({f for files in patched_by_layer.values() for f in files})
+    upstream_base = git_rev_parse(FORK_ROOT, "master")
+    rebuilt, not_applied = rebuild_patched_files(ver_root, upstream_base, unique_patched)
 
     manifest: dict[str, Any] = {
         "schema_version": 1,
@@ -1336,11 +1630,15 @@ def main() -> int:
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
-        "upstream_base_commit": git_rev_parse(FORK_ROOT, "master"),
+        "upstream_base_commit": upstream_base,
         "core_count": len({c["core"] for c in manifest_cores}),
         "builtin_eva_domains": [d for _, d in EVA_ADAPTERS],
         "patched_upstream_files": patched_by_layer,
         "patched_upstream_file_count": len(unique_patched),
+        "patched_upstream_sha256": {
+            rel: hashlib.sha256(data).hexdigest() for rel, data in sorted(rebuilt.items())
+        },
+        "patched_upstream_not_applied": dict(sorted(not_applied.items())),
         "cores": manifest_cores,
         "files": sorted(manifest_files, key=lambda x: x["path"]),
     }
@@ -1351,6 +1649,20 @@ def main() -> int:
         f"[sync] synced {manifest['core_count']} verified cores, "
         f"{len(manifest['builtin_eva_domains'])} built-in Eva domains, "
         f"{len(manifest['files'])} tracked files -> {rel_posix(manifest_path)}"
+    )
+    problems = patched_file_problems(rebuilt, not_applied, upstream_base, patched_by_layer)
+    if problems:
+        print(
+            f"FAIL: {len(problems)} patched upstream file(s) are not their layer patches "
+            f"applied to upstream base {upstream_base[:10]}:",
+            file=sys.stderr,
+        )
+        for line in problems:
+            print(f"  - {line}", file=sys.stderr)
+        return 1
+    print(
+        f"[sync] {len(rebuilt)} patched upstream files equal their layer patches "
+        f"applied to upstream base {upstream_base[:10]}"
     )
     return 0
 

@@ -203,6 +203,32 @@ def has_internal_crash(code: int, out: str) -> bool:
     )
 
 
+# Fields of a harness case that say why it failed. A failure row copies each
+# one only when the harness case carries it, so a missing key means the
+# harness did not report it (not that the value was false or empty).
+#   exit             exit code of the harness's last command for the case
+#   timeout          True when a command of the case hit its time limit
+#   timeout_limit_s  the time limit in seconds that applied to that command
+#   detail           the harness's own one-line explanation
+HARNESS_FAILURE_FIELDS = ("exit", "timeout", "timeout_limit_s", "detail")
+
+
+def harness_failure_row(sub: str, case: dict[str, Any]) -> dict[str, Any]:
+    """Failure row of a v4/v5 subsystem harness case."""
+    row: dict[str, Any] = {
+        "subsystem": sub,
+        "id": case.get("id"),
+        "issue": case.get("issue"),
+        "role": case.get("role"),
+        "observed": case.get("observed"),
+        "crash": case.get("crash"),
+    }
+    for key in HARNESS_FAILURE_FIELDS:
+        if key in case:
+            row[key] = case[key]
+    return row
+
+
 def read_csv(path: Path) -> list[dict[str, str]]:
     if not path.exists():
         return []
@@ -251,6 +277,7 @@ def run_eva_case(
             "exit": code,
             "crash": has_crash(code, out),
             "timeout": timed_out,
+            "timeout_limit_s": timeout,
             "properties": props_for_file(rows, cfile.name),
             "output": out,
         }
@@ -458,6 +485,8 @@ def check_eva_domains_and_engine(jobs: int) -> dict[str, Any]:
             "issue": case.get("issue"),
             "role": case.get("role"),
             "crash": res["crash"],
+            "timeout": res["timeout"],
+            "timeout_limit_s": res["timeout_limit_s"],
             "passed": not fails,
             "failures": fails,
         }
@@ -488,6 +517,8 @@ def check_eva_domains_and_engine(jobs: int) -> dict[str, Any]:
             "role": case.get("role"),
             "expected": expected,
             "observed": line_st,
+            "timeout": res["timeout"],
+            "timeout_limit_s": res["timeout_limit_s"],
             "passed": ok,
         }
 
@@ -580,6 +611,8 @@ def check_simultaneous_fullstack(jobs: int) -> dict[str, Any]:
             "id": t["id"],
             "passed": not fails,
             "crash": res["crash"],
+            "timeout": res["timeout"],
+            "timeout_limit_s": res["timeout_limit_s"],
             "failures": fails,
         }
 
@@ -1446,6 +1479,8 @@ def check_v4_subsystems(jobs: int) -> dict[str, Any]:
     total_crashes = 0
     runner_errors: list[str] = []
 
+    runner_limit_s = 600
+
     with tempfile.TemporaryDirectory(prefix="fork_v4_") as tmp_s:
         tmp = Path(tmp_s)
 
@@ -1457,7 +1492,7 @@ def check_v4_subsystems(jobs: int) -> dict[str, Any]:
             code, out, timed_out = run_cmd(
                 [sys.executable, str(script), str(sub_dir), str(sub_out)],
                 cwd=sub_dir,
-                timeout=600,
+                timeout=runner_limit_s,
             )
             return sub, code, out, timed_out, sub_out
 
@@ -1468,7 +1503,8 @@ def check_v4_subsystems(jobs: int) -> dict[str, Any]:
         for sub, code, out, timed_out, sub_out in results:
             if code != 0 or timed_out or not sub_out.exists():
                 runner_errors.append(
-                    f"{sub}: rc={code} timeout={timed_out} out={out[-200:]}"
+                    f"{sub}: rc={code} timeout={timed_out} "
+                    f"limit={runner_limit_s}s out={out[-200:]}"
                 )
                 by_subsystem[sub] = {
                     "passed": False,
@@ -1494,16 +1530,7 @@ def check_v4_subsystems(jobs: int) -> dict[str, Any]:
             }
             for c in cases:
                 if not c.get("sound") or c.get("crash"):
-                    all_failures.append(
-                        {
-                            "subsystem": sub,
-                            "id": c.get("id"),
-                            "issue": c.get("issue"),
-                            "role": c.get("role"),
-                            "observed": c.get("observed"),
-                            "crash": c.get("crash"),
-                        }
-                    )
+                    all_failures.append(harness_failure_row(sub, c))
 
     return {
         "passed": (
@@ -1535,6 +1562,8 @@ def check_v5_subsystems(jobs: int) -> dict[str, Any]:
     total_crashes = 0
     runner_errors: list[str] = []
 
+    runner_limit_s = 900
+
     with tempfile.TemporaryDirectory(prefix="fork_v5_") as tmp_s:
         tmp = Path(tmp_s)
 
@@ -1546,7 +1575,7 @@ def check_v5_subsystems(jobs: int) -> dict[str, Any]:
             code, out, timed_out = run_cmd(
                 [sys.executable, str(script), str(sub_dir), str(sub_out)],
                 cwd=sub_dir,
-                timeout=900,
+                timeout=runner_limit_s,
             )
             return sub, code, out, timed_out, sub_out
 
@@ -1557,7 +1586,8 @@ def check_v5_subsystems(jobs: int) -> dict[str, Any]:
         for sub, code, out, timed_out, sub_out in results:
             if code != 0 or timed_out or not sub_out.exists():
                 runner_errors.append(
-                    f"{sub}: rc={code} timeout={timed_out} out={out[-200:]}"
+                    f"{sub}: rc={code} timeout={timed_out} "
+                    f"limit={runner_limit_s}s out={out[-200:]}"
                 )
                 by_subsystem[sub] = {
                     "passed": False,
@@ -1583,16 +1613,7 @@ def check_v5_subsystems(jobs: int) -> dict[str, Any]:
             }
             for c in cases:
                 if not c.get("sound") or c.get("crash"):
-                    all_failures.append(
-                        {
-                            "subsystem": sub,
-                            "id": c.get("id"),
-                            "issue": c.get("issue"),
-                            "role": c.get("role"),
-                            "observed": c.get("observed"),
-                            "crash": c.get("crash"),
-                        }
-                    )
+                    all_failures.append(harness_failure_row(sub, c))
 
     return {
         "passed": (
@@ -2415,6 +2436,77 @@ def check_ptests(jobs: int) -> dict[str, Any]:
     }
 
 
+# Report keys whose value is a list of failed case rows.
+FAILURE_LIST_KEYS = ("failures", "track1_failures", "engine_failures")
+MD_FAILED_CASES_MAX = 50
+MD_DETAIL_MAX = 160
+
+
+def _md_cell(value: Any, limit: int = MD_DETAIL_MAX) -> str:
+    """One Markdown table cell: one line, no pipe or backtick, at most `limit` chars."""
+    if isinstance(value, list):
+        value = "; ".join(str(v) for v in value)
+    flat = " ".join(str(value).split())
+    if len(flat) > limit:
+        flat = flat[: limit - 3] + "..."
+    return flat.replace("|", "\\|").replace("`", "'")
+
+
+def failed_case_rows(report: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """(check, row) for every failed case row of every check of the report."""
+    found: list[tuple[str, dict[str, Any]]] = []
+    for check, section in report.items():
+        if not isinstance(section, dict):
+            continue
+        for key in FAILURE_LIST_KEYS:
+            label = check if key == "failures" else f"{check}.{key}"
+            for row in section.get(key) or []:
+                if isinstance(row, dict):
+                    found.append((label, row))
+    return found
+
+
+def render_failed_cases(report: dict[str, Any]) -> list[str]:
+    rows = failed_case_rows(report)
+    if not rows:
+        return []
+    lines = [
+        "",
+        "### Failed Cases",
+        "",
+        "`not reported` means the harness of that check does not record the field.",
+        "",
+        "| Check | Case | Timed out | Time limit | Detail |",
+        "| :--- | :--- | :---: | :---: | :--- |",
+    ]
+    for check, row in rows[:MD_FAILED_CASES_MAX]:
+        scope = [str(row[k]) for k in ("subsystem", "domain", "mode") if row.get(k)]
+        ident = row.get("id") or row.get("file") or row.get("name") or "?"
+        case = "/".join([*scope, str(ident)])
+        if "timeout" not in row:
+            timed_out = "not reported"
+        else:
+            timed_out = "**yes**" if row["timeout"] else "no"
+        limit = row.get("timeout_limit_s")
+        limit_cell = "not reported" if limit is None else f"{limit} s"
+        detail: Any = ""
+        for key in ("detail", "observed", "failures"):
+            if row.get(key) not in (None, "", []):
+                detail = row[key]
+                break
+        lines.append(
+            f"| {check} | `{_md_cell(case, 120)}` | {timed_out} | {limit_cell} "
+            f"| {_md_cell(detail)} |"
+        )
+    if len(rows) > MD_FAILED_CASES_MAX:
+        lines.append("")
+        lines.append(
+            f"{len(rows) - MD_FAILED_CASES_MAX} more failed cases are listed "
+            "in the JSON report."
+        )
+    return lines
+
+
 def render_markdown(report: dict[str, Any]) -> str:
     lines = [
         "## Frama-C Verified Fork Assessment",
@@ -2591,6 +2683,8 @@ def render_markdown(report: dict[str, Any]) -> str:
             lines.append("### Unexpected `ptests` Differences")
             for u in pt["unexpected_diffs"][:30]:
                 lines.append(f"- `{u}`")
+
+    lines.extend(render_failed_cases(report))
 
     return "\n".join(lines) + "\n"
 

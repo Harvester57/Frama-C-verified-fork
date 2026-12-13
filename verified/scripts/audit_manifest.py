@@ -9,7 +9,11 @@ checkout required):
      zero Obj.magic, zero assert false, zero physical equality (==), and
      zero mutable references (ref / :=).
   3. Verifies all patched upstream files exist and are disjoint across layers.
-  4. Verifies LF line endings across all fork-added files.
+  4. Verifies every patched upstream file has the SHA-256 that
+     sync_from_verification.py recorded for it after rebuilding it from
+     upstream_base_commit and the drop-in layer patches, and that no layer
+     patch failed to apply to that base.
+  5. Verifies LF line endings across all fork-added files.
 """
 
 from __future__ import annotations
@@ -293,7 +297,36 @@ def main() -> int:
                         f"Overlapping patched file across {strict_seen[rel]} and {layer}: {rel}"
                     )
 
-    # 4. Verify LF endings on all fork-added scripts, workflows, and dune files
+    # 4. Verify each patched upstream file is the upstream base with its layer
+    #    patches applied, as rebuilt and hashed by sync_from_verification.py.
+    #    The fork file is hashed as it is, with no line-ending conversion.
+    expected = manifest.get("patched_upstream_sha256")
+    not_applied = manifest.get("patched_upstream_not_applied", {})
+    base = str(manifest.get("upstream_base_commit", ""))[:10]
+    rebuilt_ok = 0
+    if expected is None:
+        errors.append(
+            "Manifest records no patched_upstream_sha256: rerun sync_from_verification.py"
+        )
+    else:
+        for rel in sorted(all_patched):
+            p = FORK_ROOT / rel
+            if rel in not_applied:
+                errors.append(
+                    f"Layer patch does not apply to upstream base {base}: {rel} "
+                    f"({not_applied[rel]})"
+                )
+            elif rel not in expected:
+                errors.append(f"No rebuilt SHA-256 recorded for patched upstream file: {rel}")
+            elif p.is_file() and sha256_file(p) != expected[rel]:
+                errors.append(
+                    f"Patched upstream file differs from upstream base {base} with its "
+                    f"layer patches applied: {rel}"
+                )
+            elif p.is_file():
+                rebuilt_ok += 1
+
+    # 5. Verify LF endings on all fork-added scripts, workflows, and dune files
     extra_dirs = [
         FORK_ROOT / "verified" / "scripts",
         FORK_ROOT / "verified" / "docker",
@@ -334,7 +367,8 @@ def main() -> int:
         f"AUDIT PASSED: {manifest['core_count']} verified cores "
         f"({extracted_count} extracted OCaml files clean), "
         f"{len(files)} SHA-256 checksums verified, "
-        f"{len(all_patched)} patched upstream files, "
+        f"{len(all_patched)} patched upstream files "
+        f"({rebuilt_ok} equal to their layer patches applied to upstream base {base}), "
         f"0 hygiene or CRLF issues."
     )
     return 0
