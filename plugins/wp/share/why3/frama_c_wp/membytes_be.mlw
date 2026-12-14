@@ -1549,7 +1549,8 @@ module MemBytes
     (mtgt: map int (block 'a)) (ptgt: addr)
     (msrc: map int (block 'a)) (psrc: addr) (size: int)
     : map int (block 'a) =
-    set mtgt ptgt.base (bwrite_seq (get mtgt ptgt.base) ptgt.offset (to_seq msrc[psrc.base] psrc.offset size))
+    (* Verified drop-in (WpRegionWhy3_core, issue #282): end index is psrc.offset + size. *)
+    set mtgt ptgt.base (bwrite_seq (get mtgt ptgt.base) ptgt.offset (to_seq msrc[psrc.base] psrc.offset (psrc.offset + size)))
 
   predicate eqmem (m1 m2: map int (block 'a)) (a: addr) (size: int) =
     beq_blocks (get m1 a.base) (get m2 a.base) (a.offset) size
@@ -1631,7 +1632,7 @@ module MemBytes
       read_uint8 (memcpy mw aw mc ac size) ar = read_uint8 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> VB.bread_uint8 nb ar.offset = VB.bread_uint8 ob ar.offset
     
   lemma read_uint8_write_uint8_sep:
@@ -1700,7 +1701,7 @@ module MemBytes
       read_uint16 (memcpy mw aw mc ac size) ar = read_uint16 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> VB.bread_uint16 nb ar.offset = VB.bread_uint16 ob ar.offset
     
   lemma read_uint16_write_uint8_sep:
@@ -1769,7 +1770,7 @@ module MemBytes
       read_uint32 (memcpy mw aw mc ac size) ar = read_uint32 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> VB.bread_uint32 nb ar.offset = VB.bread_uint32 ob ar.offset
     
   lemma read_uint32_write_uint8_sep:
@@ -1838,7 +1839,7 @@ module MemBytes
       read_uint64 (memcpy mw aw mc ac size) ar = read_uint64 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> VB.bread_uint64 nb ar.offset = VB.bread_uint64 ob ar.offset
     
   lemma read_uint64_write_uint8_sep:
@@ -1907,7 +1908,7 @@ module MemBytes
       read_uint128 (memcpy mw aw mc ac size) ar = read_uint128 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> VB.bread_uint128 nb ar.offset = VB.bread_uint128 ob ar.offset
     
   lemma read_uint128_write_uint8_sep:
@@ -1976,7 +1977,7 @@ module MemBytes
       read_sint8 (memcpy mw aw mc ac size) ar = read_sint8 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> VB.bread_uint8 nb ar.offset = VB.bread_uint8 ob ar.offset
     
   lemma read_sint8_write_uint8_sep:
@@ -2045,7 +2046,7 @@ module MemBytes
       read_sint16 (memcpy mw aw mc ac size) ar = read_sint16 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> VB.bread_uint16 nb ar.offset = VB.bread_uint16 ob ar.offset
     
   lemma read_sint16_write_uint8_sep:
@@ -2114,7 +2115,7 @@ module MemBytes
       read_sint32 (memcpy mw aw mc ac size) ar = read_sint32 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> VB.bread_uint32 nb ar.offset = VB.bread_uint32 ob ar.offset
     
   lemma read_sint32_write_uint8_sep:
@@ -2183,7 +2184,7 @@ module MemBytes
       read_sint64 (memcpy mw aw mc ac size) ar = read_sint64 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> VB.bread_uint64 nb ar.offset = VB.bread_uint64 ob ar.offset
     
   lemma read_sint64_write_uint8_sep:
@@ -2252,7 +2253,7 @@ module MemBytes
       read_sint128 (memcpy mw aw mc ac size) ar = read_sint128 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> VB.bread_uint128 nb ar.offset = VB.bread_uint128 ob ar.offset
     
   lemma read_sint128_write_uint8_sep:
@@ -2345,7 +2346,7 @@ module MemBytes
       read_init8 (memcpy mw aw mc ac size) ar = read_init8 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> IB.bread_init8 nb ar.offset = IB.bread_init8 ob ar.offset
     
   lemma read_init8_write_init8_sep:
@@ -2383,7 +2384,7 @@ module MemBytes
       read_init16 (memcpy mw aw mc ac size) ar = read_init16 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> IB.bread_init16 nb ar.offset = IB.bread_init16 ob ar.offset
     
   lemma read_init16_write_init8_sep:
@@ -2421,7 +2422,7 @@ module MemBytes
       read_init32 (memcpy mw aw mc ac size) ar = read_init32 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> IB.bread_init32 nb ar.offset = IB.bread_init32 ob ar.offset
     
   lemma read_init32_write_init8_sep:
@@ -2459,7 +2460,7 @@ module MemBytes
       read_init64 (memcpy mw aw mc ac size) ar = read_init64 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> IB.bread_init64 nb ar.offset = IB.bread_init64 ob ar.offset
     
   lemma read_init64_write_init8_sep:
@@ -2497,7 +2498,7 @@ module MemBytes
       read_init128 (memcpy mw aw mc ac size) ar = read_init128 mw ar
     by
       let ob = mw[aw.base] in
-      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset size) in
+      let nb = bwrite_seq ob aw.offset (to_seq mc[ac.base] ac.offset (ac.offset + size)) in
       aw.base = ar.base -> IB.bread_init128 nb ar.offset = IB.bread_init128 ob ar.offset
     
   lemma read_init128_write_init8_sep:
