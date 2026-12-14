@@ -21,7 +21,7 @@ on:
         type: string
         default: "master"
       run_ptests:
-        description: "Run the 19 upstream verified-subsystem ptests suites on the trial-merged tree"
+        description: "Run the upstream verified-subsystem ptests suites (PTESTS_SUITES of run_fork_assessment.py) on the trial-merged tree"
         type: boolean
         default: true
       open_issue_on_failure:

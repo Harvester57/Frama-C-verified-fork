@@ -6,7 +6,9 @@
 
 A block sits between `<!-- BEGIN GENERATED: <id> (...) -->` and `<!-- END GENERATED: <id> -->`.
 Every figure of a block is computed here from `verified/VERIFIED_MANIFEST.json`, the tuple
-`PTESTS_SUITES` of `run_fork_assessment.py` or `verified/tests/ptests_classification.json`.
+`PTESTS_SUITES` of `run_fork_assessment.py` or `verified/tests/ptests_classification.json`. The
+wording of the assessment item follows that file's input: entries with an `attribution` come from
+the generated classification files of Frama-C-Verification, the others from its legacy lists.
 Nothing about the Rocq proofs is restated: that is the README of Frama-C-Verification, which
 computes its figures from its own evidence ledger. Text outside the blocks carries no figure about
 this fork; the sections below "Upstream Frama-C Overview" are upstream's own README.
@@ -134,6 +136,38 @@ def blocks() -> dict[str, str]:
     category_text = ", ".join(
         f"`{count}` under `{name}`" for name, count in sorted(categories.items())
     )
+    if any("attribution" in entry for entry in classification.values()):
+        # Generated input: the entries come from the ablation records of Frama-C-Verification.
+        attributed = {
+            name: count for name, count in categories.items() if name != "unattributed"
+        }
+        attributed_text = ", ".join(
+            f"`{count}` under `{name}`" for name, count in sorted(attributed.items())
+        )
+        assessment = (
+            "- **Assessment** ([`./verified/scripts/run_fork_assessment.py`](./verified/scripts/run_fork_assessment.py)): runs "
+            f"the fork's own cases and `{ptests_suites()}` upstream `ptests` suites, and fails on a result that differs "
+            f"from upstream's oracle without being listed. `{differing}` results are listed in "
+            "[`./verified/tests/ptests_classification.json`](./verified/tests/ptests_classification.json), copied by the sync "
+            "from the classification files that Frama-C-Verification generates from its ablation records. "
+            f"`{sum(attributed.values())}` have a change attributed to a layer ({attributed_text}; `soundness_fix` where the "
+            "computed impact is `soundness`). "
+            f"`{categories.get('unattributed', 0)}` are listed under `unattributed`: their result changes when a layer is "
+            "applied and neither a layer nor an issue is credited with the change "
+            f"([`docs/TEST_ORACLE_ATTRIBUTION.md`]({VERIFICATION_REPO}/blob/main/docs/TEST_ORACLE_ATTRIBUTION.md)); the "
+            "assessment reports them and does not fail on them. No pass count is printed here because no assessment report "
+            "is committed in this repository."
+        )
+    else:
+        assessment = (
+            "- **Assessment** ([`./verified/scripts/run_fork_assessment.py`](./verified/scripts/run_fork_assessment.py)): runs "
+            f"the fork's own cases and `{ptests_suites()}` upstream `ptests` suites, and fails on a result that differs "
+            f"from upstream's oracle without being listed. `{differing}` results are listed as differing in "
+            "[`./verified/tests/ptests_classification.json`](./verified/tests/ptests_classification.json), each with a "
+            f"category written by hand ({category_text}). The categories have not been checked by reverting the change "
+            "they are attributed to, and no pass count is printed here because no assessment report is committed in this "
+            "repository."
+        )
     verification = "\n".join(
         [
             (
@@ -146,15 +180,7 @@ def blocks() -> dict[str, str]:
                 f"rebuilds it (`{len(rebuilt)}` rebuilt; `{len(not_applied)}` with a layer patch that does not apply to that "
                 "base)."
             ),
-            (
-                "- **Assessment** ([`./verified/scripts/run_fork_assessment.py`](./verified/scripts/run_fork_assessment.py)): runs "
-                f"the fork's own cases and `{ptests_suites()}` upstream `ptests` suites, and fails on a result that differs "
-                f"from upstream's oracle without being listed. `{differing}` results are listed as differing in "
-                "[`./verified/tests/ptests_classification.json`](./verified/tests/ptests_classification.json), each with a "
-                f"category written by hand ({category_text}). The categories have not been checked by reverting the change "
-                "they are attributed to, and no pass count is printed here because no assessment report is committed in this "
-                "repository."
-            ),
+            assessment,
             (
                 "- **Not verified:** the patched upstream files, the adapters and shims counted above, the rest of Frama-C, and "
                 "the external provers."

@@ -27,6 +27,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from run_fork_assessment import render_known_unattributed
+
 FORK_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = FORK_ROOT / "verified" / "VERIFIED_MANIFEST.json"
 
@@ -368,6 +370,7 @@ def cmd_report(args: argparse.Namespace) -> int:
                 f"{pt['identical_cases']}/{pt['total_cases']} identical, "
                 f"{pt['classified_soundness_fixes']} soundness, "
                 f"{pt['classified_precision_diffs']} precision, "
+                f"{len(pt.get('known_unattributed_diffs', []))} known unattributed, "
                 f"{len(pt['unexpected_diffs'])} unexpected",
             )
             if pt["unexpected_diffs"]:
@@ -375,6 +378,7 @@ def cmd_report(args: argparse.Namespace) -> int:
                 lines.append("### Unexpected `ptests` Differences")
                 for u in pt["unexpected_diffs"][:30]:
                     lines.append(f"- `{u}`")
+            lines.extend(render_known_unattributed(pt))
         lines.extend(manifest_findings(m))
     elif merge_status != "conflict":
         lines.append("## Build & Verification Summary")

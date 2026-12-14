@@ -11,8 +11,10 @@ Validates the compiled and installed verified Frama-C binary standalone
      plus the 2 flipped Track 1 taint cases (#34, #48).
   6. Cross-layer simultaneous 8-domain full-stack check (107 cases).
   7. All 36 Non-Eva reproducers & controls (RTE, ACSL, CIL, WP/Qed/Why3).
-  8. Optional (--ptests) upstream regression suites across 57 verified
-     subsystem suites (~3,019 cases), classified against verified/tests/ptests_classification.json.
+  8. Optional (--ptests) upstream regression suites of the verified subsystems
+     (PTESTS_SUITES); each result that differs from its oracle is attributed,
+     known unattributed (reported) or unexpected (a failure), by its entry in
+     verified/tests/ptests_classification.json.
 
 Usage:
     python3 verified/scripts/run_fork_assessment.py \
@@ -76,7 +78,8 @@ PTESTS_SUITES = (
     "plugins/wp/tests/wp_eva",
     "plugins/wp/tests/wp_gallery",
     "plugins/wp/tests/wp_hoare",
-    "plugins/wp/tests/wp_manual",
+    # Not plugins/wp/tests/wp_manual: its only test is DONTRUN outside config_qualif, so
+    # naming the suite makes `dev/test.sh -p` exit 1 on stock Frama-C as well.
     "plugins/wp/tests/wp_plugin",
     "plugins/wp/tests/wp_region",
     "plugins/wp/tests/wp_store",
@@ -2330,6 +2333,14 @@ def check_kernel_v11() -> dict[str, Any]:
 
 
 def check_ptests(jobs: int) -> dict[str, Any]:
+    """Run the upstream ptests suites and sort every result that differs from its oracle into
+    three buckets, by its entry in verified/tests/ptests_classification.json:
+      - attributed: category "soundness_fix" or "precision";
+      - known unattributed: category "unattributed", a case whose entry in a generated
+        classification file of Frama-C-Verification has attribution "none" (disclosed in its
+        docs/TEST_ORACLE_ATTRIBUTION.md). Reported, never a failure;
+      - unexpected: no entry. Any unexpected result fails the check.
+    """
     cls_path = TESTS_ROOT / "ptests_classification.json"
     classification = json.loads(cls_path.read_text(encoding="utf-8"))
 
@@ -2346,6 +2357,7 @@ def check_ptests(jobs: int) -> dict[str, Any]:
     identical_cases = 0
     classified_soundness: list[str] = []
     classified_precision: list[str] = []
+    known_unattributed: list[str] = []
     unexpected_diffs: list[str] = []
     per_suite: dict[str, dict[str, int]] = {}
 
@@ -2404,12 +2416,16 @@ def check_ptests(jobs: int) -> dict[str, Any]:
         s_id = s_tot - s_diff
         s_snd = 0
         s_prec = 0
+        s_unattr = 0
         s_unexp = 0
         for k in sorted(diff_keys):
             entry = classification.get(k)
             if entry is None:
                 unexpected_diffs.append(k)
                 s_unexp += 1
+            elif entry.get("category") == "unattributed":
+                known_unattributed.append(k)
+                s_unattr += 1
             elif entry.get("category") == "soundness_fix":
                 classified_soundness.append(k)
                 s_snd += 1
@@ -2424,6 +2440,7 @@ def check_ptests(jobs: int) -> dict[str, Any]:
             "identical": s_id,
             "soundness_fix": s_snd,
             "precision": s_prec,
+            "known_unattributed": s_unattr,
             "unexpected": s_unexp,
         }
 
@@ -2435,6 +2452,15 @@ def check_ptests(jobs: int) -> dict[str, Any]:
         "identical_cases": identical_cases,
         "classified_soundness_fixes": len(classified_soundness),
         "classified_precision_diffs": len(classified_precision),
+        "known_unattributed_diffs": [
+            {
+                "case": k,
+                "layer": classification[k].get("layer", ""),
+                "issues": classification[k].get("issues", []),
+                "reason": classification[k].get("reason", ""),
+            }
+            for k in known_unattributed
+        ],
         "unexpected_diffs": unexpected_diffs,
         "per_suite": per_suite,
         "dune_output_tail": out.splitlines()[-20:] if total_cases == 0 else [],
@@ -2589,6 +2615,36 @@ def render_failed_cases(report: dict[str, Any]) -> list[str]:
     return lines
 
 
+TEST_ORACLE_ATTRIBUTION_URL = (
+    "https://github.com/Harvester57/Frama-C-verification/blob/main/docs/TEST_ORACLE_ATTRIBUTION.md"
+)
+
+
+def render_known_unattributed(pt: dict[str, Any]) -> list[str]:
+    """Every ptests result that differs from its oracle with no layer credited with the change."""
+    rows = pt.get("known_unattributed_diffs", [])
+    if not rows:
+        return []
+    lines = [
+        "",
+        "### Known Unattributed `ptests` Differences",
+        "",
+        (
+            f"`{len(rows)}` results differ from upstream's oracle and their entry in the generated "
+            "classification files of Frama-C-Verification has attribution `none`: neither a layer nor an "
+            f"issue is credited with the change ([`docs/TEST_ORACLE_ATTRIBUTION.md`]({TEST_ORACLE_ATTRIBUTION_URL})). "
+            "The assessment reports them and does not fail on them."
+        ),
+        "",
+        "| Case | Layer | Issues |",
+        "| :--- | :--- | :--- |",
+    ]
+    for r in rows:
+        issues = ", ".join(f"#{i}" for i in r.get("issues", [])) or "-"
+        lines.append(f"| `{r['case']}` | `{r.get('layer') or '-'}` | {issues} |")
+    return lines
+
+
 def render_markdown(report: dict[str, Any]) -> str:
     lines = [
         "## Frama-C Verified Fork Assessment",
@@ -2596,6 +2652,15 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- **Frama-C version:** `{report['frama_c_version']}`",
         f"- **Fork commit:** `{report['fork_commit'][:12]}`",
         f"- **Overall status:** `{'PASS' if report['overall_passed'] else 'FAIL'}` ({report['elapsed_seconds']}s)",
+    ]
+    pt_head = report.get("ptests")
+    if pt_head is not None and pt_head.get("known_unattributed_diffs"):
+        lines.append(
+            f"- **Known unattributed `ptests` differences:** "
+            f"`{len(pt_head['known_unattributed_diffs'])}` (reported, not a failure; listed under "
+            "Known Unattributed `ptests` Differences)"
+        )
+    lines += [
         "",
         "| Check | Result | Details |",
         "| :--- | :---: | :--- |",
@@ -2758,6 +2823,7 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"{pt['identical_cases']}/{pt['total_cases']} identical, "
             f"{pt['classified_soundness_fixes']} soundness fixes, "
             f"{pt['classified_precision_diffs']} precision diffs, "
+            f"{len(pt.get('known_unattributed_diffs', []))} known unattributed, "
             f"{len(pt['unexpected_diffs'])} unexpected ({pt['seconds']}s)",
         )
         if pt["unexpected_diffs"]:
@@ -2765,6 +2831,7 @@ def render_markdown(report: dict[str, Any]) -> str:
             lines.append("### Unexpected `ptests` Differences")
             for u in pt["unexpected_diffs"][:30]:
                 lines.append(f"- `{u}`")
+        lines.extend(render_known_unattributed(pt))
 
     lines.extend(render_manifest_findings(report["manifest_audit"]))
     lines.extend(render_failed_cases(report))
@@ -3001,9 +3068,20 @@ def main() -> int:
             f"({ptests_res['identical_cases']}/{ptests_res['total_cases']} identical, "
             f"{ptests_res['classified_soundness_fixes']} soundness, "
             f"{ptests_res['classified_precision_diffs']} precision, "
+            f"{len(ptests_res['known_unattributed_diffs'])} known unattributed, "
             f"{len(ptests_res['unexpected_diffs'])} unexpected)",
             flush=True,
         )
+        if ptests_res["known_unattributed_diffs"]:
+            print(
+                f"[assess] ptests: {len(ptests_res['known_unattributed_diffs'])} known "
+                "unattributed differences (attribution none; reported, not a failure):",
+                flush=True,
+            )
+            for r in ptests_res["known_unattributed_diffs"]:
+                print(f"[assess]   {r['case']} ({r.get('layer') or '-'})", flush=True)
+        for u in ptests_res["unexpected_diffs"]:
+            print(f"[assess]   unexpected: {u}", flush=True)
 
     checks = [
         manifest_res["passed"],
