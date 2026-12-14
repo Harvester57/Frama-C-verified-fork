@@ -488,20 +488,20 @@
     "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/format/fprintf.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       399
     ],
     "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/format/printf.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at eva_ext_patch; credited by v6_patch (#398, #401). Tier 2: #401 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       398,
       401
@@ -665,10 +665,10 @@
     "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/libc/file.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#398).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       398
     ],
@@ -683,10 +683,10 @@
     "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/libc/str.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#398, #401). Tier 2: #401 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       398,
       401
@@ -901,30 +901,30 @@
     "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/builtins/linked_list.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       399
     ],
     "layer": "v6_patch"
   },
   "plugins/eva/tests/builtins/linked_list.1": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       399
     ],
     "layer": "v6_patch"
   },
   "plugins/eva/tests/builtins/linked_list.2": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       399
     ],
@@ -1121,10 +1121,10 @@
     "layer": "non_eva_patch"
   },
   "plugins/eva/tests/float/math_builtins.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#380, #381).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       380,
       381
@@ -1168,20 +1168,20 @@
     "layer": "eva_core_v7_patch"
   },
   "plugins/eva/tests/float/sqrt.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#380).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       380
     ],
     "layer": "v6_patch"
   },
   "plugins/eva/tests/float/sqrt.1": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#380).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       380
     ],
@@ -1880,10 +1880,10 @@
     "layer": "eva_core_v7_patch"
   },
   "plugins/region/tests/code/assigns.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#284, #288). Tier 2: #288 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       284,
       288
@@ -1891,20 +1891,20 @@
     "layer": "wp_full_v8_patch"
   },
   "plugins/region/tests/code/garbled.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#284).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       284
     ],
     "layer": "wp_full_v8_patch"
   },
   "plugins/region/tests/guards/separated.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#284).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       284
     ],
@@ -2094,50 +2094,50 @@
     "layer": "wp_full_v8_patch"
   },
   "plugins/wp/tests/wp_acsl/pointer_comparable.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#424).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       424
     ],
     "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_acsl/terminates_call_options.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       399
     ],
     "layer": "v6_patch"
   },
   "plugins/wp/tests/wp_acsl/terminates_call_options.1": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       399
     ],
     "layer": "v6_patch"
   },
   "plugins/wp/tests/wp_hoare/alias_escapes_hypotheses.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#288). Tier 2: #288 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       288
     ],
     "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_hoare/alias_escapes_hypotheses.1": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#288). Tier 2: #288 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       288
     ],
@@ -2154,10 +2154,10 @@
     "layer": "wp_full_v8_patch"
   },
   "plugins/wp/tests/wp_hoare/memory_hypotheses_checking.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#288). Tier 2: #288 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       288
     ],
@@ -2188,20 +2188,20 @@
     "layer": "wp_full_v8_patch"
   },
   "plugins/wp/tests/wp_plugin/nullable.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#422).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       422
     ],
     "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_plugin/nullable_ext.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#422).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       422
     ],
@@ -2220,10 +2220,10 @@
     "layer": "v4_patch"
   },
   "plugins/wp/tests/wp_typed/array_initialized.1": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#288). Tier 2: #288 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       288
     ],
@@ -2283,30 +2283,30 @@
     "layer": "wp_full_v8_patch"
   },
   "plugins/wp/tests/wp_typed/unit_string.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#288). Tier 2: #288 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       288
     ],
     "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_typed/user_init.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#288). Tier 2: #288 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       288
     ],
     "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_typed/user_init.1": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#288). Tier 2: #288 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       288
     ],
@@ -2323,10 +2323,10 @@
     "layer": "wp_gap_v9_patch"
   },
   "tests/libc/fc_libc.4": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#388).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       388
     ],
@@ -2353,120 +2353,120 @@
     "layer": "v6_patch"
   },
   "tests/libc/getopt_h.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#387). Tier 2: #387 back.",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       387
     ],
     "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       412
     ],
     "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.1": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       412
     ],
     "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.2": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       412
     ],
     "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.3": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       412
     ],
     "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.4": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       412
     ],
     "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.5": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       412
     ],
     "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.6": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       412
     ],
     "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.7": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       412
     ],
     "layer": "v6_patch"
   },
   "tests/libc/inttypes_h2.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       399
     ],
     "layer": "v6_patch"
   },
   "tests/libc/memchr_off.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#396).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       396
     ],
     "layer": "v6_patch"
   },
   "tests/libc/netdb_c.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#386).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       386
     ],
@@ -2483,50 +2483,50 @@
     "layer": "v6_patch"
   },
   "tests/libc/pwd_c.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#401). Tier 2: #401 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       401
     ],
     "layer": "v6_patch"
   },
   "tests/libc/search_h.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#401). Tier 2: #401 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       401
     ],
     "layer": "v6_patch"
   },
   "tests/libc/socket.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#386).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       386
     ],
     "layer": "v6_patch"
   },
   "tests/libc/socket.1": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#386).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       386
     ],
     "layer": "v6_patch"
   },
   "tests/libc/socket_h.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#386).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       386
     ],
@@ -2544,10 +2544,10 @@
     "layer": "v6_patch"
   },
   "tests/libc/stdatomic_c.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#384).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       384
     ],
@@ -2562,20 +2562,20 @@
     "layer": "eva_ext_patch"
   },
   "tests/libc/stdio_h.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       397
     ],
     "layer": "v6_patch"
   },
   "tests/libc/stdlib_c_env.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#398, #401). Tier 2: #401 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       398,
       401
@@ -2583,50 +2583,50 @@
     "layer": "v6_patch"
   },
   "tests/libc/stdlib_h.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       399
     ],
     "layer": "v6_patch"
   },
   "tests/libc/stdlib_h.1": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       399
     ],
     "layer": "v6_patch"
   },
   "tests/libc/string_c.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at eva_ext_patch; credited by v6_patch (#401). Tier 2: #401 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       401
     ],
     "layer": "eva_ext_patch"
   },
   "tests/libc/string_c_generic.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#401). Tier 2: #401 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       401
     ],
     "layer": "v6_patch"
   },
   "tests/libc/string_h.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#401). Tier 2: #401 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       401
     ],
@@ -2643,60 +2643,60 @@
     "layer": "v6_patch"
   },
   "tests/libc/sys_sendfile_h.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#389).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       389
     ],
     "layer": "v6_patch"
   },
   "tests/libc/sys_wait_h.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#389).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       389
     ],
     "layer": "v6_patch"
   },
   "tests/libc/unistd_c.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#387). Tier 2: #387 back.",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       387
     ],
     "layer": "v6_patch"
   },
   "tests/libc/unistd_c.1": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#387). Tier 2: #387 back.",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       387
     ],
     "layer": "v6_patch"
   },
   "tests/libc/unistd_c.2": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#387). Tier 2: #387 back.",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       387
     ],
     "layer": "v6_patch"
   },
   "tests/libc/utmp_h.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#401). Tier 2: #401 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       401
     ],
@@ -2841,10 +2841,10 @@
     "layer": "cil_acsl_full_v8_patch"
   },
   "tests/spec/precedence.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#341).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       341
     ],
@@ -2891,100 +2891,100 @@
     "layer": "cil_acsl_full_v8_patch"
   },
   "tests/syntax/ghost_else_bad.2": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#336).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       336
     ],
     "layer": "v4_patch"
   },
   "tests/syntax/line_number.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#336).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       336
     ],
     "layer": "v4_patch"
   },
   "tests/variadic/erroneous/printf.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       397
     ],
     "layer": "v6_patch"
   },
   "tests/variadic/known/printf.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#415).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       415
     ],
     "layer": "v6_patch"
   },
   "tests/variadic/known/printf_garbled_mix.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       397
     ],
     "layer": "v6_patch"
   },
   "tests/variadic/known/printf_redefined.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#415).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       415
     ],
     "layer": "v6_patch"
   },
   "tests/variadic/known/printf_wrong_arity.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       397
     ],
     "layer": "v6_patch"
   },
   "tests/variadic/known/printf_wrong_pointers.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       397
     ],
     "layer": "v6_patch"
   },
   "tests/variadic/known/printf_wrong_types.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       397
     ],
     "layer": "v6_patch"
   },
   "tests/variadic/known/scanf.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#410, #412). Tier 2: #410 layer-attributed (entangled hunks), #412 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       410,
       412
@@ -2992,10 +2992,10 @@
     "layer": "v6_patch"
   },
   "tests/variadic/known/scanf.1": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#410, #412). Tier 2: #410 layer-attributed (entangled hunks), #412 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       410,
       412
@@ -3003,20 +3003,20 @@
     "layer": "v6_patch"
   },
   "tests/variadic/known/scanf_loop.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       412
     ],
     "layer": "v6_patch"
   },
   "tests/variadic/known/scanf_wrong.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#410, #412). Tier 2: #410 layer-attributed (entangled hunks), #412 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       410,
       412
@@ -3024,30 +3024,30 @@
     "layer": "v6_patch"
   },
   "tests/variadic/known/snprintf.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       397
     ],
     "layer": "v6_patch"
   },
   "tests/variadic/known/stdio_print.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       397
     ],
     "layer": "v6_patch"
   },
   "tests/variadic/known/stdio_scan.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#410, #412). Tier 2: #410 layer-attributed (entangled hunks), #412 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       410,
       412
@@ -3055,10 +3055,10 @@
     "layer": "v6_patch"
   },
   "tests/variadic/known/swprintf.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397, #403). Tier 2: #397 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       397,
       403
@@ -3066,10 +3066,10 @@
     "layer": "v6_patch"
   },
   "tests/variadic/known/wchar.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#410, #412). Tier 2: #410 layer-attributed (entangled hunks), #412 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       410,
       412
