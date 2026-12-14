@@ -78,8 +78,9 @@ PTESTS_SUITES = (
     "plugins/wp/tests/wp_eva",
     "plugins/wp/tests/wp_gallery",
     "plugins/wp/tests/wp_hoare",
-    # Not plugins/wp/tests/wp_manual: its only test is DONTRUN outside config_qualif, so
-    # naming the suite makes `dev/test.sh -p` exit 1 on stock Frama-C as well.
+    # Not plugins/wp/tests/wp_manual: its only test, manual.i, is DONTRUN outside config_qualif,
+    # so the default config defines no ptests_config alias there and dune exits 1 when the
+    # suite is named, on stock Frama-C as well.
     "plugins/wp/tests/wp_plugin",
     "plugins/wp/tests/wp_region",
     "plugins/wp/tests/wp_store",
