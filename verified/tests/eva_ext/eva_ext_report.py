@@ -323,9 +323,11 @@ def compare_ptests(
 ) -> dict:
     nat = extract_tar_members(nat_tgz)
     pat = extract_tar_members(pat_tgz)
-    cls_data = json.loads(cls_path.read_text(encoding="utf-8")) if cls_path.exists() else {}
-    classifications: dict[str, dict] = (
-        cls_data["classifications"] if isinstance(cls_data.get("classifications"), dict) else cls_data
+    sys.path.insert(0, str(cls_path.resolve().parents[1]))
+    import ptests_allowlist  # the allowlist of this layer's stack, read from the generated classification files
+
+    classifications: dict[str, dict] = dict(
+        ptests_allowlist.allowlist(cls_path.parent.name, cls_path.resolve().parents[1])
     )
 
     # Group log files by test case key (strip _build/default/, result*, and .res/.err.log)

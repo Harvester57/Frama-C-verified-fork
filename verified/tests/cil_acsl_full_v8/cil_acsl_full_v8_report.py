@@ -1068,7 +1068,10 @@ def extract_ptests_map(tgz_path: Path) -> dict[str, dict[str, bytes]]:
 def compare_ptests(native_tgz: Path, patched_tgz: Path, class_path: Path) -> dict[str, Any]:
     native_map = extract_ptests_map(native_tgz)
     patched_map = extract_ptests_map(patched_tgz)
-    classification: dict[str, dict[str, str]] = json.loads(class_path.read_text(encoding="utf-8"))
+    sys.path.insert(0, str(class_path.resolve().parents[1]))
+    import ptests_allowlist  # the allowlist of this layer's stack, read from the generated classification files
+
+    classification: dict[str, dict[str, str]] = ptests_allowlist.allowlist(class_path.parent.name, class_path.resolve().parents[1])
 
     all_keys = sorted(set(native_map.keys()) | set(patched_map.keys()))
     identical = 0

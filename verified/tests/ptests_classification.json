@@ -1,1110 +1,3079 @@
 {
   "plugins/acsl-importer/tests/basic/unroll_loops.12": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #250 (cil_acsl_full_v8_patch unfold_loops.ml): preserves loop invariant \\false as an explicit assertion on the unrolled iteration instead of silently dropping it."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at cil_acsl_full_v8_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "cil_acsl_full_v8_patch"
   },
   "plugins/acsl-importer/tests/basic/unroll_loops.7": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #250 (cil_acsl_full_v8_patch unfold_loops.ml): emits checked loop-invariant assertions on each unrolled loop copy instead of silently dropping them."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at cil_acsl_full_v8_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "cil_acsl_full_v8_patch"
   },
   "plugins/acsl-importer/tests/basic/unroll_loops.8": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #250 (cil_acsl_full_v8_patch unfold_loops.ml): emits checked loop-invariant assertions on each unrolled loop copy instead of silently dropping them."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at cil_acsl_full_v8_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "cil_acsl_full_v8_patch"
   },
   "plugins/acsl-importer/tests/basic/unroll_loops.9": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #250 (cil_acsl_full_v8_patch unfold_loops.ml): emits checked loop-invariant assertions on each unrolled loop copy instead of silently dropping them."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at cil_acsl_full_v8_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "cil_acsl_full_v8_patch"
   },
   "plugins/alias/tests/basic/loop.0": {
-    "category": "soundness_fix",
-    "reason": "Issue #296 (WpRegionWhy3_core): full-depth is_included loop fixpoint converges soundly without spurious extra iteration."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#296).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      296
+    ],
+    "layer": "wp_full_v8_patch"
   },
   "plugins/alias/tests/real_world/example1.0": {
-    "category": "soundness_fix",
-    "reason": "Issue #296 (WpRegionWhy3_core): full-depth is_included loop fixpoint runs an additional iteration to reach the sound depth-2+ fixpoint."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#296).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      296
+    ],
+    "layer": "wp_full_v8_patch"
   },
   "plugins/alias/tests/real_world/example2.0": {
-    "category": "soundness_fix",
-    "reason": "Issue #296 (WpRegionWhy3_core): full-depth is_included loop fixpoint runs an additional iteration to reach the sound depth-2+ fixpoint."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#296).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      296
+    ],
+    "layer": "wp_full_v8_patch"
+  },
+  "plugins/aorai/tests/ya/declared_function.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
+  },
+  "plugins/aorai/tests/ya/floats.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
+  },
+  "plugins/aorai/tests/ya/logical_operators.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/aorai/tests/ya/metavariables-right.0": {
-    "category": "soundness_fix",
-    "reason": "Aorai loop-invariant action equations now bind metavariables at loop entry label instead of Pre (SpecializedPlugins_core #348)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#348).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      348
+    ],
+    "layer": "v5_patch"
+  },
+  "plugins/aorai/tests/ya/serial.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/aorai/tests/ya/stack.0": {
-    "category": "soundness_fix",
-    "reason": "Aorai return postcondition guards now wrap mutated metavariables in \\old(...) (SpecializedPlugins_core #348)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#348).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      348
+    ],
+    "layer": "v5_patch"
   },
   "plugins/aorai/tests/ya/test_factorial.0": {
-    "category": "soundness_fix",
-    "reason": "Refuses constant-folding undefined signed shift 1 << 31 in Cil_core (non_eva_patch #209)."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by v5_patch (#209).",
+    "attribution": "another layer",
+    "impact": "soundness_outside_iso_c",
+    "issues": [
+      209
+    ],
+    "layer": "non_eva_patch"
+  },
+  "plugins/aorai/tests/ya/test_recursion5.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/callgraph/tests/callgraph/function_pointer.0": {
-    "category": "soundness_fix",
-    "reason": "Callgraph Uses.nb_calls now returns exact directed edge count instead of dividing by 2 (SpecializedPlugins_core #364)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#364).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      364
+    ],
+    "layer": "v5_patch"
   },
   "plugins/callgraph/tests/callgraph/function_pointer.1": {
-    "category": "soundness_fix",
-    "reason": "Callgraph Uses.nb_calls now returns exact directed edge count instead of dividing by 2 (SpecializedPlugins_core #364)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#364).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      364
+    ],
+    "layer": "v5_patch"
   },
   "plugins/constant_propagation/tests/constant_propagation/const_globals.0": {
-    "category": "soundness_fix",
-    "reason": "Cil_core #203/#204 (cil_acsl_full_v8_patch substitute_const_globals.ml): refuses to constant-fold reads from incomplete-dimension array float const G[] whose bounds are unknown."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at cil_acsl_full_v8_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "cil_acsl_full_v8_patch"
   },
   "plugins/e-acsl/tests/acsl-rte/rte.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL RTE analysis now checks array comparison guards (EacslExt_core #269) and exact float/interval typing (Eacsl_core #182)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by v5_patch (#182, #269). Tier 2: #182 kept.",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      182,
+      269
+    ],
+    "layer": "v6_patch"
+  },
+  "plugins/e-acsl/tests/arith/arith.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
+  },
+  "plugins/e-acsl/tests/arith/arith.1": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/arith/array.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL RTE analysis no longer skips array comparisons (EacslExt_core #269)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#269).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      269
+    ],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/arith/bitwise.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at kernel_v11_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "kernel_v11_patch"
+  },
+  "plugins/e-acsl/tests/arith/cast.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
+  },
+  "plugins/e-acsl/tests/arith/comparison.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v4_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v4_patch"
+  },
+  "plugins/e-acsl/tests/arith/comparison.1": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v4_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v4_patch"
+  },
+  "plugins/e-acsl/tests/arith/extended_quantifiers.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/arith/extended_quantifiers.1": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/arith/let.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL preserves exact float/GMP typing across let-bound expressions (Eacsl_core #182, #186)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#182, #186). Tier 2: #182 kept.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      182,
+      186
+    ],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/arith/let.1": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/arith/longlong.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/arith/neg_rte_int.0": {
     "category": "precision",
-    "reason": "Eliminates spurious Eva assertion alarm via verified GMP/integer overflow translation (Eacsl_core #189)."
+    "reason": "Tier 1: changes at v6_patch; credited by v5_patch (#189).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      189
+    ],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/arith/rationals.0": {
     "category": "soundness_fix",
-    "reason": "Exact hex float literal formatting eliminates 12-digit float rounding error in E-ACSL rationals (Eacsl_core #182)."
+    "reason": "Tier 1: changes at glue_v10_patch; credited by v5_patch (#182). Tier 2: #182 kept.",
+    "attribution": "another layer",
+    "impact": "soundness",
+    "issues": [
+      182
+    ],
+    "layer": "glue_v10_patch"
   },
   "plugins/e-acsl/tests/bts/bts1307.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL guarded conditional and RTE translation adds missing memory-access check (Eacsl_core #184)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#184).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      184
+    ],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/bts/bts1390.0": {
     "category": "precision",
-    "reason": "Verified Eva/E-ACSL alignment analysis eliminates spurious unknown pointer-alignment alarm."
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (no issue number).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/bts/bts2192.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/__fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #401)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/bts/bts2252.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/string.h and __fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #401)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/bts/bts2386.0": {
-    "category": "soundness_fix",
-    "reason": "AcslTyping_core #241 (cil_acsl_full_v8_patch logic_typing.ml): soundly rejects invalid pointer subtraction between incompatible types unsigned char const * and void const *."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at cil_acsl_full_v8_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "cil_acsl_full_v8_patch"
   },
   "plugins/e-acsl/tests/bts/issue-eacsl-172.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL preserves exact float literals and guarded assertions (Eacsl_core #182, #184)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by v5_patch (#182, #184). Tier 2: #182 kept.",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      182,
+      184
+    ],
+    "layer": "v6_patch"
+  },
+  "plugins/e-acsl/tests/bts/issue-eacsl-177.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/bts/issue-eacsl-40.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/__fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #401)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/bts/issue69.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL exact GMP typing and interval specialization changes generated mpz temporaries (EacslExt_core #260)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#260). Tier 2: #260 kept.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      260
+    ],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/builtin/strcat.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h warnings from KernelStdlibAux_core strto* contract fixes (#399)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/builtin/strcmp.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h warnings from KernelStdlibAux_core strto* contract fixes (#399)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/builtin/strcpy.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h warnings from KernelStdlibAux_core strto* contract fixes (#399)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/builtin/strlen.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h warnings from KernelStdlibAux_core strto* contract fixes (#399)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/concurrency/parallel_threads.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/pthread.h and stdlib.h warnings from KernelStdlibAux_core libc contract fixes (#399, #405)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/concurrency/sequential_threads.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/pthread.h warnings from KernelStdlibAux_core libc contract fixes (#405)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/concurrency/threads_debug.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/pthread.h and stdlib.h warnings from KernelStdlibAux_core libc contract fixes (#399, #405)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/concurrency/threads_safe_locations.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/pthread.h warnings from KernelStdlibAux_core libc contract fixes (#405)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
+  },
+  "plugins/e-acsl/tests/constructs/at.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/constructs/functions.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL keys logic-function memoization by argument interval/type signature so distinct calls do not alias (EacslExt_core #260)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by v5_patch (#260). Tier 2: #260 other.",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      260
+    ],
+    "layer": "v6_patch"
+  },
+  "plugins/e-acsl/tests/constructs/functions.1": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/constructs/let.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL guarded conditional and exact literal translation updates generated check (Eacsl_core #182, #184)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by v5_patch (#182, #184). Tier 2: #182 kept.",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      182,
+      184
+    ],
+    "layer": "v6_patch"
+  },
+  "plugins/e-acsl/tests/constructs/printed_data.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/constructs/quantif.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer bounds in real quantification."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/format/fprintf.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h warnings from strto* behavior fixes (KernelStdlibAux_core #399)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      399
+    ],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/format/printf.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/string.h and __fc_string_axiomatic.h warnings from libc contract fixes (KernelStdlibAux_core #398, #401)."
+    "reason": "Tier 1: changes at eva_ext_patch; credited by v6_patch (#398, #401). Tier 2: #401 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      398,
+      401
+    ],
+    "layer": "eva_ext_patch"
+  },
+  "plugins/e-acsl/tests/inductive/add.0": {
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it. Tier 2: back to the upstream output when the hunks of #262 are reverted.",
+    "attribution": "issue revert",
+    "impact": "not computed",
+    "issues": [
+      262
+    ],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/inductive/contrived.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/inductive/count.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL evaluates inductive hypotheses in source order and specializes per-callsite signatures (EacslExt_core #260, #262)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#260, #262). Tier 2: #260 other, #262 other.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      260,
+      262
+    ],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/inductive/even.0": {
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it. Tier 2: back to the upstream output when the hunks of #262 are reverted.",
+    "attribution": "issue revert",
+    "impact": "not computed",
+    "issues": [
+      262
+    ],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/inductive/fibo.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/inductive/gcd.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL specializes recursive logic/inductive signatures per argument type/interval (EacslExt_core #260)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#260). Tier 2: #260 other.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      260
+    ],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/inductive/ghosts_for_lists.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL evaluates inductive hypotheses in source order (EacslExt_core #262)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#262). Tier 2: #262 back.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      262
+    ],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/inductive/iFM_esys.0": {
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it. Tier 2: back to the upstream output when the hunks of #262 are reverted.",
+    "attribution": "issue revert",
+    "impact": "not computed",
+    "issues": [
+      262
+    ],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/inductive/nfm_2019.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL evaluates inductive hypotheses in source order (EacslExt_core #262)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#262). Tier 2: #262 back.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      262
+    ],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/inductive/pkcs1.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL refuses unsound division inversion and evaluates inductive hypotheses in source order (EacslExt_core #261, #262)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#261, #262). Tier 2: #262 back.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      261,
+      262
+    ],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/inductive/power.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL soundly refuses unsound integer-division inversion in inductive power2 (EacslExt_core #261)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#261).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      261
+    ],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/inductive/reachable.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL evaluates inductive hypotheses in source order (EacslExt_core #262)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#262). Tier 2: #262 back.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      262
+    ],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/inductive/sign.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/inductive/sorted.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL evaluates inductive hypotheses in source order (EacslExt_core #262)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#262). Tier 2: #262 back.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      262
+    ],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/inductive/sum.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL specializes recursive logic/inductive signatures per callsite (EacslExt_core #260)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#260). Tier 2: #260 other.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      260
+    ],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/inductive/vacid_0_union_find.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL evaluates inductive hypotheses in source order (EacslExt_core #262)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#262). Tier 2: #262 back.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      262
+    ],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/libc/file.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/__fc_string_axiomatic.h warnings (KernelStdlibAux_core #398)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#398).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      398
+    ],
+    "layer": "v6_patch"
+  },
+  "plugins/e-acsl/tests/libc/mem.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/libc/str.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/string.h and __fc_string_axiomatic.h warnings (KernelStdlibAux_core #398, #401)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#398, #401). Tier 2: #401 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      398,
+      401
+    ],
+    "layer": "v6_patch"
+  },
+  "plugins/e-acsl/tests/memory/call.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/memory/freeable.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/memory/hidden_malloc.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h and __fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #399, #401)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
+  },
+  "plugins/e-acsl/tests/memory/initialized.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/memory/local_var.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/memory/mainargs.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/__fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #401)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/e-acsl/tests/memory/memalign.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h warnings from KernelStdlibAux_core posix_memalign/strto* contract fixes (#399)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
+  },
+  "plugins/e-acsl/tests/memory/memsize.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/memory/ptr_init.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/memory/ranges_in_builtins.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL deep-copies range size bounds while preserving \\at nodes and aligns GMP range operand types (Eacsl_core #185, #186)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#185, #186).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      185,
+      186
+    ],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/memory/valid.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/memory/valid_alias.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/memory/vector.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/temporal/t_dpointer.0": {
-    "category": "soundness_fix",
-    "reason": "LogicEvalExt_core #127 (eval_freeable): weak/possibly-freed heap base now soundly emits unknown for free precondition 'freeable'."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at eva_ext_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "eva_ext_patch"
   },
   "plugins/e-acsl/tests/temporal/t_fptr.0": {
-    "category": "soundness_fix",
-    "reason": "E-ACSL emits temporal instrumentation warning on function-pointer calls (EacslExt_core #272)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#272).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      272
+    ],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/temporal/t_fun_lib.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h and __fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #399, #401)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
+  },
+  "plugins/e-acsl/tests/temporal/t_fun_ptr.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/e-acsl/tests/temporal/t_getenv.0": {
-    "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h and __fc_string_axiomatic.h warnings from KernelStdlibAux_core libc contract fixes (#398, #399, #401)."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
+  },
+  "plugins/e-acsl/tests/temporal/t_global_init.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/temporal/t_local_init.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/temporal/t_malloc-asan.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/temporal/t_malloc.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/temporal/t_memcpy.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
+  },
+  "plugins/e-acsl/tests/temporal/t_struct.0": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v5_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v5_patch"
   },
   "plugins/eva/tests/builtins/allocated.0": {
     "category": "soundness_fix",
-    "reason": "LogicEvalExt_core #127 fix (eva_ext_logic_eval.ml eval_freeable): weak/possibly-freed heap bases now soundly emit unknown for \\freeable instead of valid."
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#127). Tier 2: #127 back.",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      127
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/builtins/linked_list.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h malloc postcondition diagnostics (KernelStdlibAux_core #399, inherited from v6_patch)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      399
+    ],
+    "layer": "v6_patch"
   },
   "plugins/eva/tests/builtins/linked_list.1": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h malloc postcondition diagnostics (KernelStdlibAux_core #399, inherited from v6_patch)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      399
+    ],
+    "layer": "v6_patch"
   },
   "plugins/eva/tests/builtins/linked_list.2": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdlib.h malloc postcondition diagnostics (KernelStdlibAux_core #399, inherited from v6_patch)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      399
+    ],
+    "layer": "v6_patch"
   },
   "plugins/eva/tests/builtins/malloc-size-zero.0": {
     "category": "soundness_fix",
-    "reason": "LogicEvalExt_core #127 fix (eva_ext_logic_eval.ml eval_freeable): weak/possibly-freed heap bases now soundly emit unknown for \\freeable instead of valid."
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#127). Tier 2: #127 back.",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      127
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/builtins/malloc-size-zero.1": {
     "category": "soundness_fix",
-    "reason": "LogicEvalExt_core #127 fix (eva_ext_logic_eval.ml eval_freeable): weak/possibly-freed heap bases now soundly emit unknown for \\freeable instead of valid."
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#127). Tier 2: #127 back.",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      127
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/builtins/malloc_multiple.0": {
     "category": "soundness_fix",
-    "reason": "LogicEvalExt_core #127 fix (eva_ext_logic_eval.ml eval_freeable): weak/possibly-freed heap bases now soundly emit unknown for \\freeable instead of valid."
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#127). Tier 2: #127 back.",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      127
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/builtins/memchr.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/eva/tests/builtins/memcpy.0": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #315 fix (from/callwise.ml api_callwise_return): reports non-terminating main via per-callsite reachability."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#315).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      315
+    ],
+    "layer": "v4_patch"
   },
   "plugins/eva/tests/builtins/memset.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/eva/tests/builtins/realloc.0": {
     "category": "soundness_fix",
-    "reason": "LogicEvalExt_core #127 fix (eva_ext_logic_eval.ml eval_freeable): weak/possibly-freed heap bases now soundly emit unknown for \\freeable instead of valid."
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#127). Tier 2: #127 back.",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      127
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/builtins/realloc2.0": {
     "category": "soundness_fix",
-    "reason": "LogicEvalExt_core #127 fix (eva_ext_logic_eval.ml eval_freeable): weak/possibly-freed heap bases now soundly emit unknown for \\freeable instead of valid."
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#127). Tier 2: #127 back.",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      127
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/builtins/realloc_imprecise.0": {
     "category": "soundness_fix",
-    "reason": "LogicEvalExt_core #127 fix (eva_ext_logic_eval.ml eval_freeable): weak/possibly-freed heap bases now soundly emit unknown for \\freeable instead of valid."
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#127). Tier 2: #127 back.",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      127
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/builtins/strchr.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/builtins/strlen.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/eva/tests/builtins/strnlen2.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/eva/tests/builtins/wcslen.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/eva/tests/float/alarms.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #402 fix (v6_patch cil_printer.ml api_print_lterm): emits explicit (real) coercion cast on integer-to-real TCast in ACSL alarms."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#402). Tier 2: #402 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      402
+    ],
+    "layer": "v6_patch"
   },
   "plugins/eva/tests/float/alarms.1": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #402 fix (v6_patch cil_printer.ml api_print_lterm): emits explicit (real) coercion cast on integer-to-real TCast in ACSL alarms."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#402). Tier 2: #402 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      402
+    ],
+    "layer": "v6_patch"
   },
   "plugins/eva/tests/float/alarms.2": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #402 fix (v6_patch cil_printer.ml api_print_lterm): emits explicit (real) coercion cast on integer-to-real TCast in ACSL alarms."
-  },
-  "plugins/eva/tests/float/backward_cast_infinity.0": {
     "category": "precision",
-    "reason": "EvaInfra_core #140 change (eva_ast_builder.ml normalize_condition): Evaluation.reduce reduces a state by the negation of the condition being false, and the fork negates a floating-point comparison exactly instead of inverting the relation, so the branch where an ordered comparison is true no longer keeps NaN, which upstream's oracle keeps. The test was added upstream after the commit this layer is validated on (upstream commit 77110c0e59); the difference is attributed by reverting that hunk on the fork merged with upstream f796548e0a, after which the result equals the oracle. With and without the hunk, the branches where the comparison is false keep NaN."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#402). Tier 2: #402 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      402
+    ],
+    "layer": "v6_patch"
   },
   "plugins/eva/tests/float/const.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/eva/tests/float/conv.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/eva/tests/float/div.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/eva/tests/float/math_builtins.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #380/#381 fixes (v6_patch math.h): sqrt/sqrtf use \\round_double/\\round_float instead of exact real equality, and atan2/expf assign errno."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#380, #381).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      380,
+      381
+    ],
+    "layer": "v6_patch"
   },
   "plugins/eva/tests/float/nonlin.1": {
     "category": "precision",
-    "reason": "1-ULP sound lower-bound shift (-0x1.8effffffffff8p1 vs -0x1.8effffffffff7p1) under -eva-subdivide-non-linear because verified Fval_core_rocq.subdiv_avg_candidate rounds midpoint downward (DN) rather than OCaml default round-to-nearest-even (NE); both sub-intervals exhaustively partition the interval."
+    "reason": "Tier 1: changes at kernel_v11_patch; credited by this layer's former list (no issue number).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "kernel_v11_patch"
   },
   "plugins/eva/tests/float/nonlin.2": {
     "category": "precision",
-    "reason": "Same 1-ULP sound downward-rounded subdivision midpoint shift as nonlin.1."
+    "reason": "Tier 1: changes at kernel_v11_patch; credited by this layer's former list (no issue number).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "kernel_v11_patch"
   },
   "plugins/eva/tests/float/parse.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #402 fix (v6_patch cil_printer.ml api_print_lterm): emits explicit (real) coercion cast on integer-to-real TCast in ACSL alarms."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#402). Tier 2: #402 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      402
+    ],
+    "layer": "v6_patch"
   },
   "plugins/eva/tests/float/special_floats.0": {
     "category": "soundness_fix",
-    "reason": "EvaInfra_core #140 fix (eva_ast_builder.ml normalize_condition): preserves IEEE-754 NaN semantics on negated floating-point comparisons instead of inverting order relations."
+    "reason": "Tier 1: changes at eva_core_v7_patch; credited by this layer's former list (#140).",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      140
+    ],
+    "layer": "eva_core_v7_patch"
   },
   "plugins/eva/tests/float/sqrt.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #380 fix (v6_patch math.h): sqrt postcondition uses \\round_double(\\NearestEven, \\sqrt(x)) instead of exact real equality."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#380).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      380
+    ],
+    "layer": "v6_patch"
   },
   "plugins/eva/tests/float/sqrt.1": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #380 fix (v6_patch math.h): sqrt postcondition uses \\round_double(\\NearestEven, \\sqrt(x)) instead of exact real equality."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#380).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      380
+    ],
+    "layer": "v6_patch"
   },
   "plugins/eva/tests/mthread/ccfg.0": {
-    "category": "soundness_fix",
-    "reason": "Mthread_core #100 fix (eva_ext_mthread.ml keep_shared_base): tracks address-taken stack locals (arr, job_f1, job_f2, event) passed across threads."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#100). Tier 2: #100 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      100
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/mthread/interferences.0": {
-    "category": "soundness_fix",
-    "reason": "Mthread_core #100 fix (eva_ext_mthread.ml keep_shared_base): tracks address-taken stack locals (job1, job2, job3) passed to pthread_create."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#100). Tier 2: #100 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      100
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/mthread/interferences.1": {
-    "category": "soundness_fix",
-    "reason": "Mthread_core #100 fix (eva_ext_mthread.ml keep_shared_base): tracks address-taken stack locals (jobptr1, jobptr2) passed to pthread_create."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#100). Tier 2: #100 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      100
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/mthread/interferences.2": {
-    "category": "soundness_fix",
-    "reason": "Mthread_core #97 fix (interferences.ml / mt_analysis_hooks.ml can_thread_interfere): self-replicated thread fjoblooped now includes self-interference on shared_b."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#97).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      97
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/mthread/memcpy.0": {
-    "category": "soundness_fix",
-    "reason": "Mthread_core #100 fix (eva_ext_mthread.ml keep_shared_base): tracks address-taken stack local x in concurrent access analysis."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#100). Tier 2: #100 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      100
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/mthread/one_var_multiple_threads.0": {
-    "category": "soundness_fix",
-    "reason": "Mthread_core #97 fix (mt_mutexes.ml check_protection): self-replicated thread jobs now reports self read/write protection pairs."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#97).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      97
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/mthread/philo.0": {
-    "category": "soundness_fix",
-    "reason": "Mthread_core #99 fix (mt_shared_vars.ml compute_shared_bases): imprecise concurrent accesses now detect end2 as shared and run fixpoint iteration 2."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#99).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      99
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/mthread/sharedarray.0": {
-    "category": "soundness_fix",
-    "reason": "Mthread_core #99 fix (mt_shared_vars.ml compute_shared_bases): imprecise concurrent accesses now detect t[1..2] and tt[0..25] as shared and run fixpoint iteration 2."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#99).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      99
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/mthread/utf8_names.0": {
-    "category": "soundness_fix",
-    "reason": "Mthread_core #100 fix (eva_ext_mthread.ml keep_shared_base): detects concurrent writes to address-taken stack buffer buf across threads."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_gap_v9_patch; credited by this layer's former list (#100). Tier 2: #100 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      100
+    ],
+    "layer": "eva_gap_v9_patch"
   },
   "plugins/eva/tests/numerors/numerors.0": {
-    "category": "soundness_fix",
-    "reason": "Numerors_core #130/#136/#138 fix (IEEE754.ml / numerors_value.ml): sound widening of rounding-error bounds prevents under-approximated absolute/relative errors."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_core_v7_patch; credited by this layer's former list (#130, #136, #138).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      130,
+      136,
+      138
+    ],
+    "layer": "eva_core_v7_patch"
   },
   "plugins/eva/tests/secure_flow/branch7.0": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #329 fix (scope/datascope.ml register_modified_zones): unextended inline asm (__asm__ \"nop\") conservatively marks memory modified so -eva-remove-redundant-alarms does not drop an assertion across it."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#329).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      329
+    ],
+    "layer": "v4_patch"
   },
   "plugins/eva/tests/secure_flow/loop3.0": {
     "category": "precision",
-    "reason": "Taint_core #48 engine hook: trace partitioning merges states when closing a tainted control scope."
+    "reason": "Tier 1: changes at engine_patch; credited by eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch, glue_v10_patch (#48). Tier 2: #48 back.",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      48
+    ],
+    "layer": "engine_patch"
   },
   "plugins/eva/tests/secure_flow/loop4.0": {
     "category": "precision",
-    "reason": "Taint_core #48 engine hook: trace partitioning merges states when closing a tainted control scope."
+    "reason": "Tier 1: changes at engine_patch; credited by eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch, glue_v10_patch (#48). Tier 2: #48 back.",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      48
+    ],
+    "layer": "engine_patch"
   },
   "plugins/eva/tests/secure_flow/loop5.0": {
     "category": "precision",
-    "reason": "Taint_core #48 engine hook: trace partitioning merges states when closing a tainted control scope."
+    "reason": "Tier 1: changes at engine_patch; credited by eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch, glue_v10_patch (#48). Tier 2: #48 back.",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      48
+    ],
+    "layer": "engine_patch"
   },
   "plugins/eva/tests/secure_flow/malloc3.0": {
-    "category": "soundness_fix",
-    "reason": "Taint_core #48 engine hook fix: tainted control scope merges states soundly across allocation paths."
+    "category": "precision",
+    "reason": "Tier 1: changes at engine_patch; credited by eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch, glue_v10_patch (#48, #127). Tier 2: #48 back, #127 kept.",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      48,
+      127
+    ],
+    "layer": "engine_patch"
   },
   "plugins/eva/tests/traces/test4.0": {
-    "category": "soundness_fix",
-    "reason": "Traces_core #74 fix (traces_domain.ml join_loops): joining OpenLoop with UnrollLoop invokes join_path to preserve the unrolled loop-entry epsilon edge (matching TracesGraph.v) instead of silently dropping it; final values and alarms are identical."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#74).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      74
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/traces/test5.0": {
-    "category": "soundness_fix",
-    "reason": "Traces_core #74 fix (traces_domain.ml join_loops): joining OpenLoop with UnrollLoop invokes join_path to preserve the unrolled loop-entry epsilon edge (matching TracesGraph.v) instead of silently dropping it; final values and alarms are identical."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#74).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      74
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/value/absolute_addresses.0": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #314 fix (from/from_compute.ml api_from_bind): volatile absolute-address writes preserve SELF dependency instead of strong-overwriting."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_gap_v9_patch; credited by this layer's former list (#314). Tier 2: #314 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      314
+    ],
+    "layer": "eva_gap_v9_patch"
   },
   "plugins/eva/tests/value/absolute_addresses.1": {
     "category": "precision",
-    "reason": "EvaGap_core #432 fix (addresses.ml Bits.convert_absolute_addresses via api_convert_abs_targets): when every address in a multi-range small set maps into valid absolute ranges, Base.null is cleanly removed, eliminating the three upstream-annotated false alarms at absolute_addresses.c:63,75,82."
+    "reason": "Tier 1: changes at eva_gap_v9_patch; credited by this layer's former list (#432).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      432
+    ],
+    "layer": "eva_gap_v9_patch"
   },
   "plugins/eva/tests/value/absolute_addresses.2": {
     "category": "precision",
-    "reason": "EvaGap_core #432 fix (addresses.ml Bits.convert_absolute_addresses via api_convert_abs_targets): when every address in a multi-range small set maps into valid absolute ranges, Base.null is cleanly removed, eliminating the three upstream-annotated false alarms at absolute_addresses.c:63,75,82."
+    "reason": "Tier 1: changes at eva_gap_v9_patch; credited by this layer's former list (#432).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      432
+    ],
+    "layer": "eva_gap_v9_patch"
   },
   "plugins/eva/tests/value/alias.5": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "v4_patch"
   },
   "plugins/eva/tests/value/annot_valid.0": {
-    "category": "soundness_fix",
-    "reason": "LogicEval_core #92 fix (eval_terms.ml eval_valid_at_label): \\valid(\\at(&x, L)) is now evaluated using the enclosing block scope at label L instead of unsoundly returning invalid."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#92).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      92
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/value/assigns_from.0": {
     "category": "soundness_fix",
-    "reason": "LogicEvalExt_core #123 fix (function_calls.ml): soundly marks unvalidated \\from direct dependencies unknown when assigns is unknown."
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#123).",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      123
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/value/behaviors1.0": {
-    "category": "soundness_fix",
-    "reason": "LogicEval_core #93 / LogicEvalExt_core #125 fix (eval_annots.ml): preconditions of possibly-inactive behaviors now emit unknown instead of unsound invalid."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#93, #125).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      93,
+      125
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/value/cast.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/eva/tests/value/deep_conditionals.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/eva/tests/value/equality.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #387 (share/libc/math.h): sqrtf contract now uses exact IEEE-754 \\round_float postcondition."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_core_v7_patch; credited by this layer's former list (#198).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      198
+    ],
+    "layer": "eva_core_v7_patch"
   },
   "plugins/eva/tests/value/gauges.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real comparison for sound ACSL round-tripping."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#402). Tier 2: #402 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      402
+    ],
+    "layer": "v6_patch"
   },
   "plugins/eva/tests/value/hierarchical_convergence.0": {
-    "category": "soundness_fix",
-    "reason": "Partitioning_core #68 fix (trace_partitioning.ml reset_store + iterator.ml empty-flow guard): resets store_index with store_partition and avoids wiping converged inner loop stores on empty incoming flow under -eva-hierarchical-convergence."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#68).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      68
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/value/local.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/eva/tests/value/loopfun.0": {
-    "category": "soundness_fix",
-    "reason": "EvaInfra_core #149 fix (results.ml Response.consolidated): preserves Top under -eva-no-results so Inout soundly reports ANYTHING(origin:Unknown) instead of unsound empty zones."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_core_v7_patch; credited by this layer's former list (#149).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      149
+    ],
+    "layer": "eva_core_v7_patch"
   },
   "plugins/eva/tests/value/multi_taint.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #412 (variadic scanf): \\initialized(&taint_var) is now guarded by \\result > 0, soundly flagging unchecked scanf read."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#104, #198).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      104,
+      198
+    ],
+    "layer": "v6_patch"
   },
   "plugins/eva/tests/value/no_results.0": {
-    "category": "soundness_fix",
-    "reason": "EvaInfra_core #149 fix (results.ml Response.consolidated): preserves Top under -eva-no-results so Inout soundly reports ANYTHING(origin:Unknown)."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_core_v7_patch; credited by this layer's former list (#149).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      149
+    ],
+    "layer": "eva_core_v7_patch"
   },
   "plugins/eva/tests/value/offsetmap.0": {
     "category": "soundness_fix",
-    "reason": "Tightens single-block weak isotropic byte writes in offsetmap.i:90 ([-2147483648..2147483647] -> {0; 1; 256; 257}) and offsetmap.i:104 ([-32768..32767] -> {0; 1; 256; 257}) while preserving all memory-access and pointer-comparison alarms at line 95 and fixing residual #7 straddling weak isotropic writes."
+    "reason": "Tier 1: changes at kernel_v11_patch; credited by this layer's former list (#7).",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      7
+    ],
+    "layer": "kernel_v11_patch"
   },
   "plugins/eva/tests/value/offsetmap.1": {
-    "category": "soundness_fix",
-    "reason": "Preserves per-block alignment on weak isotropic writes to TT[0..2] instead of collapsing TT[0][8..31]..TT[2][0..7] to [--..--]."
+    "category": "precision",
+    "reason": "Tier 1: changes at kernel_v11_patch; credited by this layer's former list (no issue number).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "kernel_v11_patch"
   },
   "plugins/eva/tests/value/offsetmap.2": {
-    "category": "soundness_fix",
-    "reason": "Same verified single-block weak isotropic precision improvement as offsetmap.0 under alternate test configuration."
+    "category": "precision",
+    "reason": "Tier 1: changes at kernel_v11_patch; credited by this layer's former list (no issue number).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "kernel_v11_patch"
   },
   "plugins/eva/tests/value/overflow_cast_float_int.0": {
-    "category": "soundness_fix",
-    "reason": "Rte_core #194 fix (alarms.ml Float_to_int rounded-float predicate): Eva float_to_int alarm now preserves IEEE-754 floating-point negation (\\neg_double) instead of folding in exact real arithmetic."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#194).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      194
+    ],
+    "layer": "v6_patch"
   },
   "plugins/eva/tests/value/postcond_leaf.0": {
     "category": "soundness_fix",
-    "reason": "LogicEvalExt_core #124 fix (eval_annots.ml): postconditions of possibly-inactive behaviors emit unknown and unreachable leaf functions do not emit spurious Alarm status."
+    "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#124).",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      124
+    ],
+    "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/value/ptr_relation.1": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/eva/tests/value/ptr_relation.2": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/eva/tests/value/recursion.0": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #313 fix (from/from_compute.ml api_from_recursive): under -eva-unroll-recursive-calls 0 where Eva does not reach recursive base cases, falls back soundly to FROMTOP via api_from_recursive rather than dropping recursive dependencies or falsely claiming NON TERMINATING."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#313).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      313
+    ],
+    "layer": "v4_patch"
   },
   "plugins/eva/tests/value/recursion.1": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #313 fix (from/from_compute.ml + functionwise.ml api_from_recursive): bounded Kleene fixpoint without premature cycle caching preserves all mutual-recursion writes (even_ptr/odd_ptr on a and b) and adds missed recursive dependencies in precond and binary_search."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#313).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      313
+    ],
+    "layer": "v4_patch"
   },
   "plugins/eva/tests/value/recursion.2": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #313 fix (from/from_compute.ml + functionwise.ml api_from_recursive): bounded Kleene fixpoint over recursive call cycles instead of premature cache shortcut."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#313).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      313
+    ],
+    "layer": "v4_patch"
   },
   "plugins/eva/tests/value/shift_neg.1": {
     "category": "precision",
-    "reason": "EvaGlue_core #217 fix (alarmset.ml): corrects right-shift negative LHS alarm diagnostic text from left shift to right shift."
+    "reason": "Tier 1: changes at eva_core_v7_patch; credited by this layer's former list (#217).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      217
+    ],
+    "layer": "eva_core_v7_patch"
   },
   "plugins/eva/tests/value/small_conditionals.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes a C99 6.5.15p5 tresult temporary when Cil.need_cast tresult lvt holds, adding only tmp in [inout] Out (internal) with 0 alarm/value/assertion changes."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/eva/tests/value/summary.3": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real float_to_int alarm bounds."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#402). Tier 2: #402 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      402
+    ],
+    "layer": "v6_patch"
   },
   "plugins/eva/tests/value/taint.0": {
     "category": "precision",
-    "reason": "Taint_core #48 engine hook: trace partitioning merges states when closing a tainted control scope."
+    "reason": "Tier 1: changes at engine_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#48). Tier 2: #48 other.",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      48
+    ],
+    "layer": "engine_patch"
   },
   "plugins/eva/tests/value/video_detect.0": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #314 fix (from/from_compute.ml api_from_bind): volatile absolute-address writes preserve SELF dependency and include volatile memory reads in \\result."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#314). Tier 2: #314 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      314
+    ],
+    "layer": "v4_patch"
   },
   "plugins/eva/tests/value/volatilestruct.0": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #314 fix (from/from_compute.ml api_from_bind): volatile struct-field writes preserve SELF dependency instead of strong-overwriting."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#314). Tier 2: #314 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      314
+    ],
+    "layer": "v4_patch"
   },
   "plugins/eva/tests/value/volatilestruct.1": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #314 fix (from/from_compute.ml api_from_bind): volatile struct-field writes preserve SELF dependency instead of strong-overwriting."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#314). Tier 2: #314 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      314
+    ],
+    "layer": "v4_patch"
   },
   "plugins/eva/tests/value/volatilestruct.3": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #314 fix (from/from_compute.ml api_from_bind): volatile struct-field writes preserve SELF dependency instead of strong-overwriting."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#314). Tier 2: #314 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      314
+    ],
+    "layer": "v4_patch"
   },
   "plugins/impact/tests/impact/depend4.0": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #327 fix (impact/compute_impact.ml api_impact_downward_inimpl): computes callee PDG during downward callsite scan with unchanged impacted statement set."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#327).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      327
+    ],
+    "layer": "v4_patch"
   },
   "plugins/impact/tests/impact/loop2.0": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #326 fix (impact/compute_impact.ml api_impact_filter): propagates control-flow impact into conditionally called functions via InCtrl."
+    "category": "precision",
+    "reason": "Tier 1: changes at cil_acsl_full_v8_patch; credited by v4_patch (#326).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      326
+    ],
+    "layer": "cil_acsl_full_v8_patch"
   },
   "plugins/impact/tests/impact/variadic.0": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #326 fix (impact/compute_impact.ml api_impact_filter): propagates control-flow impact into conditionally called functions via InCtrl."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#326).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      326
+    ],
+    "layer": "v4_patch"
   },
   "plugins/instantiate/tests/stdlib/calloc.0": {
-    "category": "soundness_fix",
-    "reason": "Instantiate calloc now quantifies over (num * size) / sizeof(T) elements (SpecializedPlugins_core #354)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#354).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      354
+    ],
+    "layer": "v5_patch"
   },
   "plugins/instantiate/tests/stdlib/no_fc_stdlib.0": {
-    "category": "soundness_fix",
-    "reason": "Instantiate never_allocable axiom uses disjunction (i < 0 || i > MAX) and calloc divides by sizeof(T) (SpecializedPlugins_core #354)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#354).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      354
+    ],
+    "layer": "v5_patch"
   },
   "plugins/instantiate/tests/string/memmove.0": {
-    "category": "soundness_fix",
-    "reason": "Instantiate memmove postcondition now reads \\old(*(src + j0)) for overlapping regions (SpecializedPlugins_core #351)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#351).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      351
+    ],
+    "layer": "v5_patch"
   },
   "plugins/instantiate/tests/string/memset_0.0": {
-    "category": "soundness_fix",
-    "reason": "Instantiate memset now requires aligned_end for multi-byte array-of-char elements (SpecializedPlugins_core #352)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#352).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      352
+    ],
+    "layer": "v5_patch"
   },
   "plugins/instantiate/tests/string/memset_FF.0": {
-    "category": "soundness_fix",
-    "reason": "Instantiate memset now requires aligned_end for multi-byte array-of-char elements (SpecializedPlugins_core #352)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#352).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      352
+    ],
+    "layer": "v5_patch"
   },
   "plugins/instantiate/tests/string/memset_value.0": {
-    "category": "soundness_fix",
-    "reason": "Instantiate memset now requires aligned_end for multi-byte array-of-char elements (SpecializedPlugins_core #352)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#352).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      352
+    ],
+    "layer": "v5_patch"
   },
   "plugins/loop_analysis/tests/loop_analysis/ne.0": {
-    "category": "soundness_fix",
-    "reason": "Loop Analysis fixes descending offset sign (bound - offset): for (i = 100; i + 4 != 50; i--) executes 54 iterations (100..47), not 46 (SpecializedPlugins_core #367)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#367).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      367
+    ],
+    "layer": "v5_patch"
   },
   "plugins/loop_analysis/tests/loop_analysis/with_value.0": {
-    "category": "soundness_fix",
-    "reason": "Loop Analysis fixes descending offset sign (bound - offset) yielding exact 54 iterations instead of 46 (SpecializedPlugins_core #367)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#367).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      367
+    ],
+    "layer": "v5_patch"
   },
   "plugins/nonterm/tests/nonterm/n5.0": {
-    "category": "soundness_fix",
-    "reason": "Nonterm now warns on calls to functions specified with terminates \\false (SpecializedPlugins_core #370)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#370).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      370
+    ],
+    "layer": "v5_patch"
   },
   "plugins/nonterm/tests/nonterm/n8.0": {
-    "category": "soundness_fix",
-    "reason": "Nonterm now detects and warns on closed goto infinite loops (SpecializedPlugins_core #369)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#369).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      369
+    ],
+    "layer": "v5_patch"
   },
   "plugins/nonterm/tests/nonterm/n8.1": {
-    "category": "soundness_fix",
-    "reason": "Nonterm now detects and warns on closed goto infinite loops under -nonterm-dead-code (SpecializedPlugins_core #369)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#369).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      369
+    ],
+    "layer": "v5_patch"
   },
   "plugins/pdg/tests/pdg/bts1194.0": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #315 fix (callwise.ml api_callwise_return): reports non-terminating function g via per-callsite reachability."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#315).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      315
+    ],
+    "layer": "v4_patch"
   },
   "plugins/pdg/tests/pdg/multiple_calls.0": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #318 fix (pdg/build.ml api_pdg_call_ctrl_edges): attaches missing DData/DAddr func_dpds/VarDecl edges onto indirect-call CallCtrl nodes."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#318).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      318
+    ],
+    "layer": "v4_patch"
   },
   "plugins/pdg/tests/pdg/multiple_calls.1": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #318 fix (pdg/build.ml api_pdg_call_ctrl_edges): attaches missing DData/DAddr func_dpds/VarDecl edges onto indirect-call CallCtrl nodes."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#318).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      318
+    ],
+    "layer": "v4_patch"
   },
   "plugins/pdg/tests/pdg/top_pdg_input.0": {
-    "category": "soundness_fix",
-    "reason": "EvaInfra_core #149 (results.ml Response.consolidated): preserves Top under -eva-no-results so Inout/PDG soundly reports ANYTHING(origin:Unknown) instead of unsound partial zones."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_core_v7_patch; credited by glue_v10_patch (#115, #436).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      115,
+      436
+    ],
+    "layer": "eva_core_v7_patch"
   },
   "plugins/region/tests/code/assigns.0": {
-    "category": "soundness_fix",
-    "reason": "Issues #284 and #288 (WpRegionWhy3_core): unseparated formal pointers may alias and assigns \\from \\nothing links address-taken globals."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#284, #288). Tier 2: #288 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      284,
+      288
+    ],
+    "layer": "wp_full_v8_patch"
   },
   "plugins/region/tests/code/garbled.0": {
-    "category": "soundness_fix",
-    "reason": "Issue #284 (WpRegionWhy3_core): unseparated formal pointers p and q may alias."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#284).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      284
+    ],
+    "layer": "wp_full_v8_patch"
   },
   "plugins/region/tests/guards/separated.0": {
-    "category": "soundness_fix",
-    "reason": "Issue #284 (WpRegionWhy3_core): caller formals without \\separated precondition may alias, so Guards soundly emits the missing call-site \\separated checks."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#284).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      284
+    ],
+    "layer": "wp_full_v8_patch"
   },
   "plugins/report/tests/report/hyp.0": {
-    "category": "soundness_fix",
-    "reason": "KernelSpec_core #212/#215 fix (property_status.ml Kernel_spec_core_rocq.hconj_v): dead hypotheses downgrade non-dead dependents from Valid to Partial."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#212, #215).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      212,
+      215
+    ],
+    "layer": "v4_patch"
   },
   "plugins/report/tests/report/hyp.1": {
-    "category": "soundness_fix",
-    "reason": "KernelSpec_core #212/#215 fix (property_status.ml Kernel_spec_core_rocq.hconj_v): dead hypotheses downgrade non-dead dependents from Valid to Partial."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#212, #215).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      212,
+      215
+    ],
+    "layer": "v4_patch"
   },
   "plugins/rte/tests/basic/addsub.0": {
     "category": "soundness_fix",
-    "reason": "Cil_core #199 fix (cil.ml constFold signed overflow guard): constant signed overflow expressions are no longer folded to wrapped integers, so RTE now emits the missing signed_overflow alarm."
+    "reason": "Tier 1: changes at non_eva_patch; credited by this layer's former list (#199).",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      199
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/rte/tests/basic/addsub_typedef.0": {
     "category": "soundness_fix",
-    "reason": "Cil_core #199 fix (cil.ml constFold signed overflow guard): constant signed overflow expressions are no longer folded to wrapped integers, so RTE now emits the missing signed_overflow alarm."
+    "reason": "Tier 1: changes at non_eva_patch; credited by this layer's former list (#199).",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      199
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/rte/tests/basic/float_to_int.0": {
-    "category": "soundness_fix",
-    "reason": "Rte_core #194 + glue_v10 api_f2i fix: alarms.ml Float_to_int bounds the rounded IEEE-754 float expression and Rte_core_rocq.api_f2i exact Flocq ZofB tags out-of-range constants (e.g. 1.5e255) as guaranteed RTE."
+    "category": "precision",
+    "reason": "Tier 1: changes at glue_v10_patch; credited by this layer's former list (#194).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      194
+    ],
+    "layer": "glue_v10_patch"
   },
   "plugins/rte/tests/basic/minus.0": {
     "category": "soundness_fix",
-    "reason": "Cil_core #199 fix (cil.ml constFold -INT_MIN signed overflow guard): unary negation of INT_MIN is no longer folded to INT_MIN, so RTE now emits the missing signed_overflow alarm."
+    "reason": "Tier 1: changes at non_eva_patch; credited by this layer's former list (#199).",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      199
+    ],
+    "layer": "non_eva_patch"
   },
   "plugins/rte/tests/basic/precond.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real float_to_int RTE assertion bounds."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by glue_v10_patch (#194, #402). Tier 2: #402 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      194,
+      402
+    ],
+    "layer": "v6_patch"
   },
   "plugins/rte/tests/manual/float.0": {
-    "category": "soundness_fix",
-    "reason": "Rte_core #194 fix (alarms.ml Float_to_int rounded-float predicate): float_to_int alarms now bound the rounded IEEE-754 float expression instead of exact real arithmetic."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by non_eva_patch, glue_v10_patch (#194).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      194
+    ],
+    "layer": "v6_patch"
   },
   "plugins/slicing/tests/slicing/adpcm.1": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #325 fix (slicing/slicingTransform.ml api_postcond_visible): drops ensures postconditions whose data dependencies returned NoDataInfo."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#325).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      325
+    ],
+    "layer": "v4_patch"
   },
   "plugins/slicing/tests/slicing/bts1248.0": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #325 fix (slicing/slicingCmds.ml api_slice_rd_zone): -slice-rd x now preserves Return expression int x = 0; return x (fixing upstream bts1248)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#325).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      325
+    ],
+    "layer": "v4_patch"
   },
   "plugins/slicing/tests/slicing/bts283.0": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #325 fix (slicing/slicingTransform.ml api_postcond_visible): drops ensures postconditions whose data dependencies returned NoDataInfo."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#325).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      325
+    ],
+    "layer": "v4_patch"
   },
   "plugins/slicing/tests/slicing/bts344.0": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #325 fix (slicing/slicingTransform.ml api_postcond_visible): drops ensures postconditions whose data dependencies returned NoDataInfo."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#325).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      325
+    ],
+    "layer": "v4_patch"
   },
   "plugins/slicing/tests/slicing/unravel-variance.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real float_to_int alarm bounds."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/slicing/tests/slicing/unravel-variance.1": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real float_to_int alarm bounds."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/slicing/tests/slicing/unravel-variance.2": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real float_to_int alarm bounds."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/slicing/tests/slicing/unravel-variance.3": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real float_to_int alarm bounds."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/slicing/tests/slicing/unravel-variance.4": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #404 (cil_printer.ml): explicit (real) coercion printed on integer-to-real float_to_int alarm bounds."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "plugins/sparecode/tests/sparecode/bts334.2": {
-    "category": "soundness_fix",
-    "reason": "FromPdgSlicing_core #315 fix (callwise.ml api_callwise_return): reports non-terminating function process via per-callsite reachability."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#315).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      315
+    ],
+    "layer": "v4_patch"
   },
   "plugins/wp/tests/wp_acsl/opaque_struct.0": {
-    "category": "soundness_fix",
-    "reason": "Issue #170 (WpQed_core): opaque struct footprint includes distinct sint128/uint128 chunks instead of colliding with f32/f64."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#170).",
+    "attribution": "this layer",
+    "impact": "crash",
+    "issues": [
+      170
+    ],
+    "layer": "wp_full_v8_patch"
   },
   "plugins/wp/tests/wp_acsl/pointer_comparable.0": {
-    "category": "soundness_fix",
-    "reason": "Issue #424 (WpGap_core): LogicSemantics.Ppointer_comparable enforces valid_obj-or-null and null-or-same-base via Wp_gap_core_rocq.api_ptr_comparable instead of bare base(a)==base(b)."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#424).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      424
+    ],
+    "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_acsl/terminates_call_options.0": {
     "category": "precision",
-    "reason": "Preceding v6_patch share/libc/stdlib.h line-number shift (928 -> 993) in missing-spec diagnostic for div."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      399
+    ],
+    "layer": "v6_patch"
   },
   "plugins/wp/tests/wp_acsl/terminates_call_options.1": {
     "category": "precision",
-    "reason": "Preceding v6_patch share/libc/stdlib.h line-number shift (928 -> 993) in missing-spec diagnostic for div."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      399
+    ],
+    "layer": "v6_patch"
   },
   "plugins/wp/tests/wp_hoare/alias_escapes_hypotheses.0": {
-    "category": "soundness_fix",
-    "reason": "Issue #288 (WpGap_core): global a whose address is taken in the translation unit is placed in HEAP via Wp_gap_core_rocq.refusage_fixed/tu_global_addrof/place_of_access instead of private scalar CVAL."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#288). Tier 2: #288 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      288
+    ],
+    "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_hoare/alias_escapes_hypotheses.1": {
-    "category": "soundness_fix",
-    "reason": "Issue #288 (WpGap_core): global a whose address is taken in the translation unit is placed in HEAP via Wp_gap_core_rocq.refusage_fixed/tu_global_addrof/place_of_access instead of private scalar CVAL."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#288). Tier 2: #288 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      288
+    ],
+    "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_hoare/dispatch_var2.0": {
     "category": "soundness_fix",
-    "reason": "Issue #174 (WpQed_core): MemVar CREF pointees are no longer hardcoded always initialized (Init_q_0 -> Init_q_1)."
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#174).",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      174
+    ],
+    "layer": "wp_full_v8_patch"
   },
   "plugins/wp/tests/wp_hoare/memory_hypotheses_checking.0": {
-    "category": "soundness_fix",
-    "reason": "Issue #288 (WpGap_core): global g whose address is taken by call_add_return_bad is placed in HEAP in add_return_ok, soundly eliminating the CVAL-only separation requirement on legal call add_return_ok(&g)."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#288). Tier 2: #288 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      288
+    ],
+    "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_plugin/compound_assigns.1": {
-    "category": "soundness_fix",
-    "reason": "Issues #283, #287, and #420 (WpRegionWhy3_core): MemRegion.frame omits unsound region(local) <= 0 on local pointers and places compound local tmp cleanly in MemRegion."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#283, #287, #420).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      283,
+      287,
+      420
+    ],
+    "layer": "wp_full_v8_patch"
   },
   "plugins/wp/tests/wp_plugin/compound_assigns.4": {
-    "category": "soundness_fix",
-    "reason": "Issues #283, #287, and #420 (WpRegionWhy3_core): MemRegion.frame omits unsound region(local) <= 0 on local pointers and places compound local tmp cleanly in MemRegion."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#283, #287, #420).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      283,
+      287,
+      420
+    ],
+    "layer": "wp_full_v8_patch"
   },
   "plugins/wp/tests/wp_plugin/nullable.0": {
-    "category": "soundness_fix",
-    "reason": "Issue #422 (WpGap_core): MemoryContext.main_separation emits unguarded \\separated(s, t) alongside nullable-guarded separation clauses via Wp_gap_core_rocq.api_caveat_main_sep."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#422).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      422
+    ],
+    "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_plugin/nullable_ext.0": {
-    "category": "soundness_fix",
-    "reason": "Issue #422 (WpGap_core): MemoryContext.main_separation emits unguarded \\separated(s, t) alongside nullable-guarded separation clauses via Wp_gap_core_rocq.api_caveat_main_sep."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#422).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      422
+    ],
+    "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_tip/split.0": {
-    "category": "soundness_fix",
-    "reason": "Issue #299 (WpBackend_core, v4_patch) and #227 (WpVc_core): sound quantifier/disjunction split and filtering preserves universal scope and complete goal cases."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by non_eva_patch, wp_full_v8_patch, wp_gap_v9_patch, glue_v10_patch (#227, #232, #299).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      227,
+      232,
+      299
+    ],
+    "layer": "v4_patch"
   },
   "plugins/wp/tests/wp_typed/array_initialized.1": {
     "category": "precision",
-    "reason": "Issue #288 (WpGap_core): address-taken const global arrays h1/h2 are placed in HEAP (Mint_0), emitting their Init axioms alongside g."
+    "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#288). Tier 2: #288 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      288
+    ],
+    "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_typed/bug_9.0": {
     "category": "soundness_fix",
-    "reason": "Issue #177 (WpQed_core): MemTyped Layout.fits rejects incompatible pointee chunks (unsigned int*[1]* -> int** and unsigned char*[1]* -> char**)."
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#177).",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      177
+    ],
+    "layer": "wp_full_v8_patch"
   },
   "plugins/wp/tests/wp_typed/bug_9.1": {
     "category": "soundness_fix",
-    "reason": "Issue #177 (WpQed_core): MemTyped Layout.fits rejects incompatible pointee chunks (unsigned int*[1]* -> int** and unsigned char*[1]* -> char**)."
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#177).",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      177
+    ],
+    "layer": "wp_full_v8_patch"
   },
   "plugins/wp/tests/wp_typed/cast_fits.0": {
-    "category": "soundness_fix",
-    "reason": "Issues #177 and #421 (WpQed_core): cfgWP.assign/init havocs split-heap memory on rejected incompatible pointer casts instead of retaining stale sconst(Mchar_0)."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#177, #421).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      177,
+      421
+    ],
+    "layer": "wp_full_v8_patch"
   },
   "plugins/wp/tests/wp_typed/cast_fits.1": {
-    "category": "soundness_fix",
-    "reason": "Issues #177 and #421 (WpQed_core): cfgWP.assign/init havocs split-heap memory on rejected incompatible pointer casts instead of retaining stale sconst(Mchar_0)."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#177, #421).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      177,
+      421
+    ],
+    "layer": "wp_full_v8_patch"
   },
   "plugins/wp/tests/wp_typed/loader.0": {
     "category": "soundness_fix",
-    "reason": "Issues #168 and #169 (WpQed_core): MemLoader requires in-bounds guards before reducing Array_sint32(...)[k] and Array_sint32_d2(...)[i][j]."
+    "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#168, #169).",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      168,
+      169
+    ],
+    "layer": "wp_full_v8_patch"
   },
   "plugins/wp/tests/wp_typed/unit_string.0": {
     "category": "precision",
-    "reason": "Issue #288 (WpGap_core): address-taken string literal global K___fc_lit_string5 is placed in HEAP (Mchar_0), emitting its Init axioms."
+    "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#288). Tier 2: #288 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      288
+    ],
+    "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_typed/user_init.0": {
-    "category": "soundness_fix",
-    "reason": "Issue #288 (WpGap_core): address-taken global 2D array t2 is placed in HEAP (Mint_0) across all functions in the TU via Wp_gap_core_rocq.tu_global_addrof/place_of_access."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#288). Tier 2: #288 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      288
+    ],
+    "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_typed/user_init.1": {
-    "category": "soundness_fix",
-    "reason": "Issue #288 (WpGap_core): address-taken global 2D array t2 is placed in HEAP (Mint_0) across all functions in the TU via Wp_gap_core_rocq.tu_global_addrof/place_of_access."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#288). Tier 2: #288 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      288
+    ],
+    "layer": "wp_gap_v9_patch"
   },
   "plugins/wp/tests/wp_usage/code_spec.0": {
-    "category": "soundness_fix",
-    "reason": "Issue #427 (WpGap_core): RefUsage.param propagates ByAddr actual argument (no_access_addr0) via Wp_gap_core_rocq.wg_refusage_param_fixed instead of dropping it to E.bot."
+    "category": "precision",
+    "reason": "Tier 1: changes at wp_gap_v9_patch; credited by this layer's former list (#427).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      427
+    ],
+    "layer": "wp_gap_v9_patch"
   },
   "tests/libc/fc_libc.4": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #388 fix (pthread.h): pthread_once no longer fabricates an unsound assigns clause hiding arbitrary init_routine callback side effects."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#388).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      388
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/float_gcc_builtins.3": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #402 fix (cil_printer.ml api_print_lterm): emits explicit (real) coercion cast in float-to-integer conversion alarms."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#402). Tier 2: #402 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      402
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/float_gcc_builtins.4": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #402 fix (cil_printer.ml api_print_lterm): emits explicit (real) coercion cast in float-to-integer conversion alarms."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#402). Tier 2: #402 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      402
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/getopt_h.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #387 fix (getopt.h): replaces contradictory \\valid(longopts + *longind) on const struct option* with \\valid_read and assigns *longind, making case 0 reachable."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#387). Tier 2: #387 back.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      387
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #412 fix (variadic/standard.ml api_var_scanf_ensures_init): scanf postcondition guards \\initialized(param0) with \\result <= 0 ||."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      412
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.1": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #412 fix (variadic/standard.ml api_var_scanf_ensures_init): scanf postcondition guards \\initialized(param0) with \\result <= 0 ||."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      412
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.2": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #412 fix (variadic/standard.ml api_var_scanf_ensures_init): scanf postcondition guards \\initialized(param0) with \\result <= 0 ||."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      412
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.3": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #412 fix (variadic/standard.ml api_var_scanf_ensures_init): scanf postcondition guards \\initialized(param0) with \\result <= 0 ||."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      412
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.4": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #412 fix (variadic/standard.ml api_var_scanf_ensures_init): scanf postcondition guards \\initialized(param0) with \\result <= 0 ||."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      412
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.5": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #412 fix (variadic/standard.ml api_var_scanf_ensures_init): scanf postcondition guards \\initialized(param0) with \\result <= 0 ||."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      412
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.6": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #412 fix (variadic/standard.ml api_var_scanf_ensures_init): scanf postcondition guards \\initialized(param0) with \\result <= 0 ||."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      412
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/inttypes_h.7": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #412 fix (variadic/standard.ml api_var_scanf_ensures_init): scanf postcondition guards \\initialized(param0) with \\result <= 0 ||."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      412
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/inttypes_h2.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #399 fix (inttypes.h): strtoimax/strtoumax/wcstoimax/wcstoumax add cannot_convert_nonnull_endptr behavior and errno handling."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      399
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/memchr_off.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #396 fix (__fc_string_axiomatic.h): memchr/memset axioms cast byte values through (unsigned char)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#396).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      396
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/netdb_c.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #386 fix (netdb.c): fixes getaddrinfo C stub address initialization and length bounds."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#386).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      386
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/poll.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #407 fix (stdio.h): perror assigns *__fc_stderr instead of *__fc_stdout."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#407).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      407
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/pwd_c.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/string.h diagnostics after strsep contract update (KernelStdlibAux_core #401)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#401). Tier 2: #401 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      401
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/search_h.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/string.h diagnostics after strsep contract update (KernelStdlibAux_core #401)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#401). Tier 2: #401 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      401
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/socket.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #386 fix (sys/socket.h): accept/recvfrom no longer over-constrain *addrlen <= \\old(*addrlen) when truncated."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#386).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      386
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/socket.1": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #386 fix (sys/socket.h): accept/recvfrom no longer over-constrain *addrlen <= \\old(*addrlen) when truncated."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#386).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      386
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/socket_h.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #386 fix (sys/socket.h): recvfrom no longer unconditionally guarantees full addr initialization or *addrlen <= \\old(*addrlen)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#386).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      386
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/spawn_h.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #407/#387 fixes (stdio.h/getopt.h): perror assigns *__fc_stderr and getopt_long tracks optarg/longind soundly."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#387, #407). Tier 2: #387 back.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      387,
+      407
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/stdatomic_c.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #384 fix (stdatomic.c): fixes __fc_atomic_compare_exchange_strong double-memcpy defect."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#384).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      384
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/stdio_c.0": {
-    "category": "soundness_fix",
-    "reason": "LogicEvalExt_core #127 (eval_freeable): weak/possibly-freed heap bases now soundly emit unknown for \\freeable precondition."
+    "category": "unattributed",
+    "reason": "Tier 1: changes at eva_ext_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "eva_ext_patch"
   },
   "tests/libc/stdio_h.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #397 fix (stdio.h): fgetpos guards \\initialized(pos) with \\result == 0, exposing unchecked fsetpos initialization alarm."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      397
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/stdlib_c_env.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #398/#401 fixes (__fc_string_axiomatic.h/string.h): strnlen/valid_read_nstring axiom updates and line-number shift."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#398, #401). Tier 2: #401 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      398,
+      401
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/stdlib_h.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #399 fix (stdlib.h): strtol/strtoll/strtoul/strtoull add cannot_convert_nonnull_endptr behavior and errno handling."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      399
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/stdlib_h.1": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #399 fix (stdlib.h): strtol/strtoll/strtoul/strtoull add cannot_convert_nonnull_endptr behavior and errno handling."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      399
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/string_c.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/string.h postcondition diagnostics after strsep contract update (KernelStdlibAux_core #401)."
+    "reason": "Tier 1: changes at eva_ext_patch; credited by v6_patch (#401). Tier 2: #401 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      401
+    ],
+    "layer": "eva_ext_patch"
   },
   "tests/libc/string_c_generic.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/string.h postcondition diagnostics after strsep contract update (KernelStdlibAux_core #401)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#401). Tier 2: #401 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      401
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/string_h.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #401 fix (string.h): strsep now soundly assigns *stringp (which may become NULL on final token) and drops spurious NULL assigns warning."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#401). Tier 2: #401 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      401
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/sys_sem_h.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #407 fix (stdio.h): perror assigns *__fc_stderr instead of *__fc_stdout."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#407).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      407
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/sys_sendfile_h.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #389 fix (sys/sendfile.h): separates offset_null and offset_non_null behaviors, eliminating spurious invalid-location assigns warning."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#389).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      389
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/sys_wait_h.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #389 fix (sys/wait.h): wait guards *stat_loc initialization on success rather than unconditionally."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#389).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      389
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/unistd_c.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #387 fix (unistd.c): replaces contradictory \\valid(&longopts[ind]) on const struct option* with \\valid_read, un-deadening getopt_long long-option branch."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#387). Tier 2: #387 back.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      387
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/unistd_c.1": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #387 fix (unistd.c): replaces contradictory \\valid(&longopts[ind]) on const struct option* with \\valid_read, un-deadening getopt_long long-option branch."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#387). Tier 2: #387 back.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      387
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/unistd_c.2": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #387 fix (unistd.c): replaces contradictory \\valid(&longopts[ind]) on const struct option* with \\valid_read, un-deadening getopt_long long-option branch."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#387). Tier 2: #387 back.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      387
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/utmp_h.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/string.h diagnostics after strsep contract update (KernelStdlibAux_core #401)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#401). Tier 2: #401 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      401
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/vscanf.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #405 fix (stdio.c): fixes __fc_v_scanf C stub return-count and conversion-specifier handling."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#405).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      405
+    ],
+    "layer": "v6_patch"
   },
   "tests/libc/vwscanf.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #405 fix (wchar.c): fixes __fc_v_wscanf C stub return-count and conversion-specifier handling."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#405).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      405
+    ],
+    "layer": "v6_patch"
   },
   "tests/misc/booleans.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #404 (cil_printer.ml): TCast coercion precedence now prints (integer)(x != 0) instead of ((integer)x != 0)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by cil_acsl_full_v8_patch, eva_gap_v9_patch (#402). Tier 2: #402 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      402
+    ],
+    "layer": "v6_patch"
   },
   "tests/misc/help-messages.8": {
     "category": "precision",
-    "reason": "EvaGlue_core #218 (parameters.ml EqualityCallFunction.help): fixes stale -eva-equality-call option name to canonical -eva-equality-through-calls in Eva help output."
+    "reason": "Tier 1: changes at eva_core_v7_patch; credited by cil_acsl_full_v8_patch, eva_gap_v9_patch (no issue number).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "eva_core_v7_patch"
+  },
+  "tests/misc/machdep.t": {
+    "category": "unattributed",
+    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
+    "attribution": "none",
+    "impact": "unattributed",
+    "issues": [],
+    "layer": "v6_patch"
   },
   "tests/pretty_printing/annotations.0": {
-    "category": "soundness_fix",
-    "reason": "KernelSpec_core #222 fix (v4_patch ghost_cfg.ml): checks ghost function termination on ghost_function containing a while loop."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by v6_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch (#222).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      222
+    ],
+    "layer": "v4_patch"
   },
   "tests/pretty_printing/binary_logic_op.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #402 fix (cil_printer.ml api_print_lterm): emits explicit (real) coercion cast in pi / (real)2."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#402). Tier 2: #402 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      402
+    ],
+    "layer": "v6_patch"
   },
   "tests/spec/abrupt.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #245 fix (cfg.ml simplify_cfg switch default): preserves switch/default semantics on abrupt control flow."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by v4_patch, v6_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, glue_v10_patch (#245).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      245
+    ],
+    "layer": "non_eva_patch"
   },
   "tests/spec/assigns_array.0": {
     "category": "precision",
-    "reason": "Parser_core #340 fix (logic_parser.mly api_concat_loop_assigns_alloc): benign behavior-clause print order with identical semantics."
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#340).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      340
+    ],
+    "layer": "v4_patch"
   },
   "tests/spec/behavior_assert.0": {
-    "category": "soundness_fix",
-    "reason": "LogicEvalExt_core #126 (for_behavior_status): behavior-guarded assert \\false with unknown assumes now soundly reports unknown instead of invalid."
+    "category": "precision",
+    "reason": "Tier 1: changes at eva_ext_patch; credited by cil_acsl_full_v8_patch, eva_gap_v9_patch, glue_v10_patch (#93, #125).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      93,
+      125
+    ],
+    "layer": "eva_ext_patch"
   },
   "tests/spec/bts0283.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #243 fix (cabs2cil.ml conditional assignment tresult conversion): materializes C99 6.5.15p5 tresult temporary."
+    "category": "precision",
+    "reason": "Tier 1: changes at non_eva_patch; credited by v4_patch, v6_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, glue_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      243
+    ],
+    "layer": "non_eva_patch"
   },
   "tests/spec/conversion.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #402 fix (cil_printer.ml api_print_lterm): emits explicit (real) coercion casts on implicit integer-to-real conversions."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#402). Tier 2: #402 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      402
+    ],
+    "layer": "v6_patch"
   },
   "tests/spec/float-acsl.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #402 fix (cil_printer.ml api_print_lterm): parenthesizes unary negation of real coercion cast -((real)f)."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#402). Tier 2: #402 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      402
+    ],
+    "layer": "v6_patch"
   },
   "tests/spec/loop_labels_unroll.0": {
-    "category": "soundness_fix",
-    "reason": "CilTransform_core #246 and #250 fix (cil_acsl_full_v8_patch unfold_loops.ml): rebinds \\at(x, LoopEntry) in the residual loop to the pre-unroll entry label and emits checked loop-invariant assertions on each unrolled copy."
+    "category": "precision",
+    "reason": "Tier 1: changes at cil_acsl_full_v8_patch; credited by this layer's former list (#246, #250).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      246,
+      250
+    ],
+    "layer": "cil_acsl_full_v8_patch"
   },
   "tests/spec/precedence.0": {
-    "category": "soundness_fix",
-    "reason": "Parser_core #341 fix (logic_parser.mly mk_unary_plus): preserves unary plus as (0 + x) instead of erasing it (fixing sizeof(+c))."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#341).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      341
+    ],
+    "layer": "v4_patch"
   },
   "tests/spec/statement_behavior.0": {
-    "category": "soundness_fix",
-    "reason": "SpecializedPlugins_core #363 (Inout api_inout_asm): inline asm inputs and outputs are now soundly recorded in operational inputs and sure outputs."
+    "category": "precision",
+    "reason": "Tier 1: changes at v5_patch; credited by v6_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, glue_v10_patch (#361).",
+    "attribution": "another layer",
+    "impact": "not computed",
+    "issues": [
+      361
+    ],
+    "layer": "v5_patch"
   },
   "tests/spec/update_acsl.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #409 fix (cil_printer.ml api_needs_lexpr_inner_parens): parenthesizes \\let expressions inside functional updates for clean reparse."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#409).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      409
+    ],
+    "layer": "v6_patch"
   },
   "tests/spec/updater.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #409 fix (cil_printer.ml api_needs_lexpr_inner_parens): parenthesizes \\let expressions inside functional updates for clean reparse."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#409).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      409
+    ],
+    "layer": "v6_patch"
   },
   "tests/syntax/built.0": {
     "category": "precision",
-    "reason": "Cil_core #208 fix (cil_acsl_full_v8_patch cabs2cil.ml doCondExp via Cil_core_rocq.cond_const): folds constant logical negation !(!0) to 0 in integer constant array size expression."
+    "reason": "Tier 1: changes at cil_acsl_full_v8_patch; credited by this layer's former list (#208).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      208
+    ],
+    "layer": "cil_acsl_full_v8_patch"
   },
   "tests/syntax/ghost_else_bad.2": {
     "category": "precision",
-    "reason": "Parser_core #336 fix (clexer.mll deferred one-line newline): same syntax error before or at token else with diagnostic span covering lines 48-49."
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#336).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      336
+    ],
+    "layer": "v4_patch"
   },
   "tests/syntax/line_number.0": {
-    "category": "soundness_fix",
-    "reason": "Parser_core #336 fix (logic_preprocess.mll api_pp_emit_oneline): preserves single-line //@ annotations verbatim."
+    "category": "precision",
+    "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#336).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      336
+    ],
+    "layer": "v4_patch"
   },
   "tests/variadic/erroneous/printf.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdio.h variadic declaration log (KernelStdlibAux_core #397)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      397
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/printf.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #415 fix (variadic/format_typer.ml api_var_type_int_lm): %zd/%zn expect signed ssize_t and %tu expects unsigned ptrdiff_t."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#415).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      415
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/printf_garbled_mix.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdio.h variadic declaration log (KernelStdlibAux_core #397)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      397
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/printf_redefined.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #415 fix (variadic/format_typer.ml api_var_type_int_lm): %zd now expects signed ssize_t (long), eliminating spurious size_t cast warning."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#415).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      415
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/printf_wrong_arity.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdio.h variadic declaration log (KernelStdlibAux_core #397)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      397
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/printf_wrong_pointers.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdio.h variadic declaration log (KernelStdlibAux_core #397)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      397
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/printf_wrong_types.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdio.h variadic declaration log (KernelStdlibAux_core #397)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      397
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/scanf.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #410/#412 fixes (variadic): scanf uses full buffer assigns *(param + (0 ..)) and return-guarded \\initialized postconditions."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#410, #412). Tier 2: #410 layer-attributed (entangled hunks), #412 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      410,
+      412
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/scanf.1": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #410/#412 fixes (variadic): scanf uses full buffer assigns *(param + (0 ..)) and return-guarded \\initialized postconditions."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#410, #412). Tier 2: #410 layer-attributed (entangled hunks), #412 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      410,
+      412
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/scanf_loop.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #412 fix (variadic/standard.ml api_var_scanf_ensures_init): exposes missing initialization alarm on unchecked scanf return value."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#412). Tier 2: #412 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      412
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/scanf_wrong.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #410/#412 fixes (variadic): scanf uses full buffer assigns *(param + (0 ..)) and return-guarded \\initialized postconditions."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#410, #412). Tier 2: #410 layer-attributed (entangled hunks), #412 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      410,
+      412
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/snprintf.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdio.h variadic declaration log (KernelStdlibAux_core #397)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      397
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/stdio_print.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/stdio.h variadic declaration log (KernelStdlibAux_core #397)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397). Tier 2: #397 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      397
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/stdio_scan.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #410/#412 fixes (variadic): scanf/fscanf/sscanf use full buffer assigns *(param + (0 ..)) and return-guarded \\initialized postconditions."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#410, #412). Tier 2: #410 layer-attributed (entangled hunks), #412 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      410,
+      412
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/swprintf.0": {
     "category": "precision",
-    "reason": "Line-number shift in FRAMAC_SHARE/libc/wchar.h and stdio.h variadic declaration logs (KernelStdlibAux_core #397, #403)."
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#397, #403). Tier 2: #397 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      397,
+      403
+    ],
+    "layer": "v6_patch"
   },
   "tests/variadic/known/wchar.0": {
-    "category": "soundness_fix",
-    "reason": "KernelStdlibAux_core #410/#412 fixes (variadic): wscanf/swscanf use full buffer assigns and return-guarded \\initialized postconditions."
+    "category": "precision",
+    "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#410, #412). Tier 2: #410 layer-attributed (entangled hunks), #412 layer-attributed (entangled hunks).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [
+      410,
+      412
+    ],
+    "layer": "v6_patch"
   }
 }
