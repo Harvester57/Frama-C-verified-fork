@@ -2637,7 +2637,7 @@ def render_known_unattributed(pt: dict[str, Any]) -> list[str]:
             "The assessment reports them and does not fail on them."
         ),
         "",
-        "| Case | Layer | Issues |",
+        "| Case | Changes at the Tier 1 step of | Issues |",
         "| :--- | :--- | :--- |",
     ]
     for r in rows:
@@ -3080,7 +3080,10 @@ def main() -> int:
                 flush=True,
             )
             for r in ptests_res["known_unattributed_diffs"]:
-                print(f"[assess]   {r['case']} ({r.get('layer') or '-'})", flush=True)
+                print(
+                    f"[assess]   {r['case']} (changes at the step of {r.get('layer') or '-'})",
+                    flush=True,
+                )
         for u in ptests_res["unexpected_diffs"]:
             print(f"[assess]   unexpected: {u}", flush=True)
 
