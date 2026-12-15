@@ -1090,6 +1090,16 @@
     ],
     "layer": "v6_patch"
   },
+  "plugins/eva/tests/float/backward_cast_infinity.0": {
+    "category": "soundness_fix",
+    "reason": "Tier 1: changes at eva_core_v7_patch; credited by this layer's former list (#140).",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      140
+    ],
+    "layer": "eva_core_v7_patch"
+  },
   "plugins/eva/tests/float/const.0": {
     "category": "precision",
     "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
@@ -2739,24 +2749,6 @@
     "impact": "not computed",
     "issues": [],
     "layer": "eva_core_v7_patch"
-  },
-  "tests/misc/machdep.t": {
-    "category": "unattributed",
-    "reason": "Tier 1: changes at v6_patch; no former list credits it.",
-    "attribution": "none",
-    "impact": "unattributed",
-    "issues": [],
-    "layer": "v6_patch"
-  },
-  "tests/pretty_printing/annotations.0": {
-    "category": "precision",
-    "reason": "Tier 1: changes at v4_patch; credited by v6_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch (#222).",
-    "attribution": "another layer",
-    "impact": "not computed",
-    "issues": [
-      222
-    ],
-    "layer": "v4_patch"
   },
   "tests/pretty_printing/binary_logic_op.0": {
     "category": "precision",
