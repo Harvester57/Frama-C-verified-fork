@@ -415,9 +415,8 @@ let rec infer ~force ~logic_env t =
       in
       (match t.term_type with
        | Lreal ->
-         (match Frama_c_verified_v5_cores.Eacsl_core_rocq.real_binop_type None Frama_c_verified_v5_cores.Eacsl_core_rocq.LReal false with
-          | Frama_c_verified_v5_cores.Eacsl_core_rocq.RealQ -> Rational
-          | _ -> res)
+         (* fix informed by a verified model (Eacsl_core, #187) *)
+         Rational
        | _ -> res)
 
     | TCast (false, Ctype ty, t) ->
@@ -426,9 +425,8 @@ let rec infer ~force ~logic_env t =
       Error.map (fun src -> cast ~src ~dst) src
     | TCast (true, Lreal, t) ->
       ignore (recurse t);
-      (match Frama_c_verified_v5_cores.Eacsl_core_rocq.real_binop_type None Frama_c_verified_v5_cores.Eacsl_core_rocq.LReal false with
-       | Frama_c_verified_v5_cores.Eacsl_core_rocq.RealQ -> Rational
-       | _ -> get_res (recurse t))
+      (* fix informed by a verified model (Eacsl_core, #187) *)
+      Rational
     | TCast (true, _, t) -> get_res (recurse t)
     | TCast (false, _,_) -> assert false
     | Tif (cond, t1, t2) ->

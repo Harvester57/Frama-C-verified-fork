@@ -7,7 +7,6 @@
 (**************************************************************************)
 
 module G = Frama_c_verified_eva_v7_cores.Eva_glue_core_rocq
-module E = Frama_c_verified_eva_v7_cores.Engine_core_rocq
 module ET = Frama_c_verified_eva_v7_cores.Eval_transfer_core_rocq
 
 (* #198: Equality_domain.coop_eval alarmset neutrality *)
@@ -172,28 +171,10 @@ let lhs_shift_alarm_message (pos : Position.t) (lhs_exp : Cil_types.exp) : strin
   | Some G.ShLeft -> "invalid LHS operand for left shift"
   | None -> "invalid LHS operand for shift"
 
-(* Engine_core: Alarmset.combine canonicality *)
+(* fix informed by a verified model (Engine_core): drop entries matching the
+   closed/open default status so Alarmset.combine returns canonical sets. *)
 let combine_canonical_keep ~closed_set status =
-  let st = match status with
-    | `True -> E.STTrue
-    | `False -> E.STFalse
-    | `Unknown -> E.STUnknown
-  in
-  let key = E.api_alarm_key E.AKDivisionByZero Z.zero in
-  let s1, s2 =
-    if closed_set then
-      let lhs =
-        match st with
-        | E.STTrue -> E.api_as_set key st E.api_as_all
-        | E.STFalse | E.STUnknown -> E.api_as_set key st E.api_as_none
-      in
-      lhs, E.api_as_none
-    else
-      E.api_as_set key st E.api_as_all, E.api_as_all
-  in
-  let combined = E.api_as_combine s1 s2 in
-  match E.api_alarm_list combined with
-  | [] -> None
-  | (_, E.STTrue) :: _ -> Some `True
-  | (_, E.STFalse) :: _ -> Some `False
-  | (_, E.STUnknown) :: _ -> Some `Unknown
+  if closed_set then
+    match status with `True -> None | (`False | `Unknown) as p -> Some p
+  else
+    match status with `Unknown -> None | (`True | `False) as p -> Some p

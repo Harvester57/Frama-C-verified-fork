@@ -329,7 +329,7 @@ let rec mk_nested_loops ~loc mk_innermost_block kf env lscope_vars =
     (* if [t2] is of the form [t2'+1], generate the guard [x <= t2']
        to avoid the extra addition (relevant when computing with GMP).
        Deep-copy the bound and coerce both guard operands to counter [ctx]
-       as verified by Frama_c_verified_v5_cores.Eacsl_core_rocq.quantif_guard_types. *)
+       (fix informed by a verified model (Eacsl_core, #186)). *)
     let rec deep_copy_preserving_at t =
       match t.term_node with
       | Tat _ -> t
@@ -348,15 +348,8 @@ let rec mk_nested_loops ~loc mk_innermost_block kf env lscope_vars =
         Lt, deep_copy_preserving_at t2
     in
     let tlv_guard = deep_copy_preserving_at tlv in
-    let guard_aligned =
-      let cty_ctr, cty_bnd =
-        Frama_c_verified_v5_cores.Eacsl_core_rocq.quantif_guard_types None
-          { Frama_c_verified_v5_cores.Eacsl_core_rocq.ilo = Z.zero; ihi = Z.zero }
-          { Frama_c_verified_v5_cores.Eacsl_core_rocq.ilo = Z.zero; ihi = Z.one }
-      in
-      Frama_c_verified_v5_cores.Eacsl_core_rocq.operand_ok cty_ctr cty_bnd
-    in
-    if guard_aligned && ctx = Gmpz then begin
+    (* fix informed by a verified model (Eacsl_core, #186) *)
+    if ctx = Gmpz then begin
       Typing.unsafe_set ~logic_env tlv_guard ctx;
       Typing.preprocess_term ~use_gmp_opt:false ~ctx ~logic_env bound_term
     end;

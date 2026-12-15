@@ -330,7 +330,7 @@ let rocq_q_of_finite_float (x : float) =
     in
     let frac_bits = Int64.logand bits 0xfffffffffffffL in
     if exp_bits = 0 then
-      if frac_bits = 0L then Some (AT.inject_Z Z.zero)
+      if frac_bits = 0L then Some { AT.qnum = Z.zero; qden = Z.one }
       else Some (AT.q_of_mant_exp sign (Z.of_int64 frac_bits) (Z.of_int (-1074)))
     else
       let mant = Z.of_int64 (Int64.logor frac_bits 0x10000000000000L) in
@@ -398,7 +398,7 @@ let rocq_parse_literal_q (raw : string) =
           match scan 0 false 0 0 Z.zero with
           | None -> None
           | Some (0, _, _) -> None
-          | Some (_, _, m) when Z.equal m Z.zero -> Some (AT.inject_Z Z.zero)
+          | Some (_, _, m) when Z.equal m Z.zero -> Some { AT.qnum = Z.zero; qden = Z.one }
           | Some (_, frac_digits, m) ->
             let bin_exp = exp_val - 4 * frac_digits in
             if abs bin_exp > 2000 then None
@@ -436,7 +436,7 @@ let rocq_parse_literal_q (raw : string) =
         match scan 0 false 0 0 Z.zero with
         | None -> None
         | Some (0, _, _) -> None
-        | Some (_, _, m) when Z.equal m Z.zero -> Some (AT.inject_Z Z.zero)
+        | Some (_, _, m) when Z.equal m Z.zero -> Some { AT.qnum = Z.zero; qden = Z.one }
         | Some (_, frac_digits, m) ->
           let dec_exp = exp_val - frac_digits in
           if abs dec_exp > 1100 then None

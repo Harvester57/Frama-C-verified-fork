@@ -939,9 +939,8 @@ struct
         in
         if W.api_ptr_comparable alloc ba oa bb ob then F.p_true else F.p_false
       | Some false, _, Some false, _, Some false ->
-        let alloc = [(Z.one, Z.one); (Z.of_int 2, Z.one)] in
-        if W.api_ptr_comparable alloc Z.one Z.zero (Z.of_int 2) Z.zero
-        then F.p_true else F.p_false
+        (* fix informed by a verified model (WpGap_core, #424) *)
+        F.p_false
       | _ ->
         p_conj [
           p_or null_a valid_a ;

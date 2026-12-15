@@ -1052,6 +1052,12 @@ val slots_preserved_by_store :
 val lookup_callee_summary :
   callee_summary list -> Zarith_shim.z -> callee_summary option
 
+val av_uses_base : Zarith_shim.z -> abs_val -> bool
+
+val ae_base_fresh : abs_env -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val slots_base_fresh : mem_slot_inv list -> Zarith_shim.z -> bool
+
 type cfg_instr =
 | CISkip of Zarith_shim.z
 | CISet of Zarith_shim.z * clight_expr * Zarith_shim.z
@@ -1211,6 +1217,8 @@ val update_flow_slots_by_store :
 val check_flow_switch_cases :
   flow_inv_map -> abs_env -> flow_slot list -> clight_expr ->
   (Zarith_shim.z * Zarith_shim.z) list -> unit validation_result
+
+val flow_slots_base_fresh : flow_slot list -> Zarith_shim.z -> bool
 
 val check_cfg_node_flow :
   callee_summary list -> flow_inv_map -> cfg_node -> unit validation_result

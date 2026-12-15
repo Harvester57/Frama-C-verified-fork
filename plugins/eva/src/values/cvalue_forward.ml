@@ -279,9 +279,9 @@ let ival_of_cv_fwd iv =
     in
     Ival.inject_float fval
 
-let assume_pointer_null_via_core ival =
+let decode_assume_pointer_null ival =
   let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
-  match CV.api_assume_pointer (CV.CVMap [ (CV.base_null, ival_to_cv_fwd ival) ]) with
+  function
   | CV.TTrue -> ival, true
   | CV.TFalse -> Ival.bottom, false
   | CV.TUnknown (CV.CVMap m) ->
@@ -289,6 +289,11 @@ let assume_pointer_null_via_core ival =
      | Some iv' -> ival_of_cv_fwd iv', false
      | None -> Ival.bottom, false)
   | CV.TUnknown (CV.CVTop _) -> ival, false
+
+let assume_pointer_null_via_core ival =
+  let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
+  decode_assume_pointer_null ival
+    (CV.api_assume_pointer (CV.CVMap [ (CV.base_null, ival_to_cv_fwd ival) ]))
 
 (* Reduces [ival] to nearly valid offsets (pointing in or one past the object),
    expressed in bits, for [base]. Also returns a boolean which is [true] if

@@ -646,19 +646,6 @@ let rec pt_to_list_acc t acc =
 let pt_to_list t =
   pt_to_list_acc t []
 
-(** val pt_of_list_hc :
-    ('a1 ptree -> 'a1 ptree) -> (Zarith_shim.z * 'a1) list -> 'a1 ptree **)
-
-let rec pt_of_list_hc intern = function
-| [] -> Empty
-| p :: rest ->
-  let (k, v) = p in pt_add_hc intern k v (pt_of_list_hc intern rest)
-
-(** val pt_of_list : (Zarith_shim.z * 'a1) list -> 'a1 ptree **)
-
-let pt_of_list l =
-  pt_of_list_hc (fun x -> x) l
-
 (** val pt_generic_merge_hc :
     ('a3 ptree -> 'a3 ptree) -> ('a1 ptree -> 'a2 ptree -> 'a3 ptree option)
     -> ('a1 ptree -> 'a3 ptree) -> ('a2 ptree -> 'a3 ptree) -> (Zarith_shim.z
@@ -1088,11 +1075,6 @@ let am_remove_hc =
 let am_add_hc =
   pt_add_hc
 
-(** val am_of_list : (base_id0 * 'a1) list -> 'a1 amap **)
-
-let am_of_list =
-  pt_of_list
-
 (** val am_to_list : 'a1 amap -> (base_id0 * 'a1) list **)
 
 let am_to_list =
@@ -1388,16 +1370,6 @@ let gb_backward_nb b r =
 
 type gval = { gv_base : base_id0; gv_itv : itv }
 
-(** val gv_of_int : Zarith_shim.z -> gval **)
-
-let gv_of_int z0 =
-  { gv_base = base_null0; gv_itv = (inject_singleton z0) }
-
-(** val gv_of_itv : itv -> gval **)
-
-let gv_of_itv i =
-  { gv_base = base_null0; gv_itv = i }
-
 (** val gv_add : gval -> gval -> gval option **)
 
 let gv_add v1 v2 =
@@ -1445,13 +1417,6 @@ type gauges_hc_hooks = { gh_mv_intern : (gval ptree -> gval ptree);
                          gh_mc_fast_eq : (gbounds ptree -> gbounds ptree ->
                                          bool);
                          gh_gb_fast_eq : (gbounds -> gbounds -> bool) }
-
-(** val gauges_hc_hooks_default : gauges_hc_hooks **)
-
-let gauges_hc_hooks_default =
-  { gh_mv_intern = (fun x -> x); gh_mv_fast_eq = (fun _ _ -> false);
-    gh_gv_fast_eq = (fun _ _ -> false); gh_mc_intern = (fun x -> x);
-    gh_mc_fast_eq = (fun _ _ -> false); gh_gb_fast_eq = (fun _ _ -> false) }
 
 type iter_info =
 | PreciseIteration of Zarith_shim.z
@@ -1612,11 +1577,6 @@ let g_store_gauge_hc h b g s =
     Some { gs_mv = (am_add_hc h.gh_mv_intern b g.g_ct s.gs_mv); gs_loops = l }
   | None -> None
 
-(** val g_store_gauge : base_id0 -> gauge -> gstate -> gstate option **)
-
-let g_store_gauge b g s =
-  g_store_gauge_hc gauges_hc_hooks_default b g s
-
 (** val g_kill_base_hc : gauges_hc_hooks -> base_id0 -> gstate -> gstate **)
 
 let g_kill_base_hc h b s =
@@ -1628,11 +1588,6 @@ let g_kill_base_hc h b s =
         ((fst sl), (MultipleIterations (nb,
           (am_remove_hc h.gh_mc_intern b coeffs)))))
       s.gs_loops) }
-
-(** val g_kill_base : base_id0 -> gstate -> gstate **)
-
-let g_kill_base b s =
-  g_kill_base_hc gauges_hc_hooks_default b s
 
 (** val g_kill_pset_hc : gauges_hc_hooks -> pset -> gstate -> gstate **)
 
@@ -1820,11 +1775,6 @@ let g_inc_hc h s =
        Some { gs_mv = (mv_minus_mc_hc h s.gs_mv coeffs); gs_loops = ((id,
          (MultipleIterations ((gb_succ nb), coeffs))) :: q) })
 
-(** val g_inc : gstate -> gstate option **)
-
-let g_inc s =
-  g_inc_hc gauges_hc_hooks_default s
-
 (** val g_leave_loop_hc :
     gauges_hc_hooks -> loop_id -> gstate -> gstate option **)
 
@@ -1839,22 +1789,6 @@ let g_leave_loop_hc h l s =
           | MultipleIterations (nb, coeffs) ->
             Some { gs_mv = (mv_forget_hc h nb s.gs_mv coeffs); gs_loops = q })
     else None
-
-(** val g_leave_loop : loop_id -> gstate -> gstate option **)
-
-let g_leave_loop l s =
-  g_leave_loop_hc gauges_hc_hooks_default l s
-
-(** val g_kill_bases_hc :
-    gauges_hc_hooks -> base_id0 list -> gstate -> gstate **)
-
-let g_kill_bases_hc h bs s =
-  fold_left (fun acc b -> g_kill_base_hc h b acc) bs s
-
-(** val g_kill_bases : base_id0 list -> gstate -> gstate **)
-
-let g_kill_bases bs s =
-  g_kill_bases_hc gauges_hc_hooks_default bs s
 
 (** val remove_coeffs_nat_hc :
     gauges_hc_hooks -> gbounds amap -> int -> gval amap -> gval amap **)
@@ -1977,21 +1911,6 @@ let g_join_gen_hc h upstream s1 s2 =
     Some { gs_mv = ct; gs_loops = (restrict_hc h ct (snd (fst r))) }
   | None -> None
 
-(** val g_join_gen : bool -> gstate -> gstate -> gstate option **)
-
-let g_join_gen upstream s1 s2 =
-  g_join_gen_hc gauges_hc_hooks_default upstream s1 s2
-
-(** val g_join_upstream : gstate -> gstate -> gstate option **)
-
-let g_join_upstream =
-  g_join_gen true
-
-(** val g_join : gstate -> gstate -> gstate option **)
-
-let g_join =
-  g_join_gen false
-
 (** val g_join_hc : gauges_hc_hooks -> gstate -> gstate -> gstate option **)
 
 let g_join_hc h =
@@ -2032,11 +1951,6 @@ let rec loops_is_included_hc h l1 l2 =
 let g_is_included_hc h s1 s2 =
   (&&) (mv_is_included_hc h s1.gs_mv s2.gs_mv)
     (loops_is_included_hc h s1.gs_loops s2.gs_loops)
-
-(** val g_is_included : gstate -> gstate -> bool **)
-
-let g_is_included s1 s2 =
-  g_is_included_hc gauges_hc_hooks_default s1 s2
 
 (** val iter_info_eqb_hc :
     gauges_hc_hooks -> iter_info -> iter_info -> bool **)
@@ -2118,22 +2032,6 @@ let g_widen_gen_hc h upstream hints stmt s1 s2 =
     Some { gs_mv = ct; gs_loops = (restrict_hc h ct l) }
   | None -> None
 
-(** val g_widen_gen :
-    bool -> Zarith_shim.z list -> loop_id -> gstate -> gstate -> gstate option **)
-
-let g_widen_gen upstream hints stmt s1 s2 =
-  g_widen_gen_hc gauges_hc_hooks_default upstream hints stmt s1 s2
-
-(** val g_widen_upstream : loop_id -> gstate -> gstate -> gstate option **)
-
-let g_widen_upstream stmt s1 s2 =
-  g_widen_gen true [] stmt s1 s2
-
-(** val g_widen : loop_id -> gstate -> gstate -> gstate option **)
-
-let g_widen stmt s1 s2 =
-  g_widen_gen false [] stmt s1 s2
-
 (** val g_widen_hc :
     gauges_hc_hooks -> loop_id -> gstate -> gstate -> gstate option **)
 
@@ -2152,13 +2050,6 @@ type gtyp =
 
 type gconfig = { cfg_signed_overflow : bool; cfg_unsigned_overflow : 
                  bool; cfg_ptr_bits : Zarith_shim.z }
-
-(** val gconfig_default : gconfig **)
-
-let gconfig_default =
-  { cfg_signed_overflow = true; cfg_unsigned_overflow = false; cfg_ptr_bits =
-    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-    (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))) }
 
 (** val cfg_overflow_alarm : gconfig -> bool -> bool **)
 
@@ -2342,29 +2233,6 @@ let rec g_translate_gen strict cfg s e =
          gt_bind (g_translate_gen strict cfg s e2) (fun g2 ->
            gt_bind (g_binop_gauge op g1 g2) (g_fits_gen strict cfg s false ty))))
 
-(** val g_fits_in_type :
-    gconfig -> gstate -> bool -> gtyp -> gauge -> gauge option **)
-
-let g_fits_in_type =
-  g_fits_gen true
-
-(** val g_fits_in_type_upstream :
-    gconfig -> gstate -> bool -> gtyp -> gauge -> gauge option **)
-
-let g_fits_in_type_upstream =
-  g_fits_gen false
-
-(** val g_translate_exp : gconfig -> gstate -> gexp -> gauge option **)
-
-let g_translate_exp =
-  g_translate_gen true
-
-(** val g_translate_exp_upstream :
-    gconfig -> gstate -> gexp -> gauge option **)
-
-let g_translate_exp_upstream =
-  g_translate_gen false
-
 type gdest =
 | GDVar of base_id0
 | GDBases of base_id0 list
@@ -2375,11 +2243,6 @@ type gdest =
 
 let g_kill_list_hc h bs s =
   fold_left (fun acc b -> g_kill_base_hc h b acc) bs s
-
-(** val g_kill_list : base_id0 list -> gstate -> gstate **)
-
-let g_kill_list bs s =
-  g_kill_list_hc gauges_hc_hooks_default bs s
 
 (** val g_assign_gen_hc :
     gauges_hc_hooks -> bool -> gconfig -> gstate -> gdest -> gexp -> gstate **)
@@ -2396,27 +2259,11 @@ let g_assign_gen_hc h strict cfg s d e =
   | GDBases bs -> g_kill_list_hc h bs s
   | GDTop -> g_top s
 
-(** val g_assign_gen :
-    bool -> gconfig -> gstate -> gdest -> gexp -> gstate **)
-
-let g_assign_gen strict cfg s d e =
-  g_assign_gen_hc gauges_hc_hooks_default strict cfg s d e
-
-(** val g_assign : gconfig -> gstate -> gdest -> gexp -> gstate **)
-
-let g_assign =
-  g_assign_gen true
-
 (** val g_assign_hc :
     gauges_hc_hooks -> gconfig -> gstate -> gdest -> gexp -> gstate **)
 
 let g_assign_hc h =
   g_assign_gen_hc h true
-
-(** val g_assign_upstream : gconfig -> gstate -> gdest -> gexp -> gstate **)
-
-let g_assign_upstream =
-  g_assign_gen false
 
 (** val g_eval_var : gstate -> base_id0 -> gval option **)
 
@@ -2513,11 +2360,6 @@ let g_bind_arg_hc h b ov s =
      | None -> s)
   | None -> s
 
-(** val g_bind_arg : base_id0 -> gval option -> gstate -> gstate **)
-
-let g_bind_arg b ov s =
-  g_bind_arg_hc gauges_hc_hooks_default b ov s
-
 (** val g_bind_args_hc :
     gauges_hc_hooks -> (base_id0 * gval option) list -> gstate -> gstate **)
 
@@ -2529,11 +2371,6 @@ let g_bind_args_hc h args s =
 
 let g_start_call_hc h args =
   g_bind_args_hc h args g_empty
-
-(** val g_start_call : (base_id0 * gval option) list -> gstate **)
-
-let g_start_call args =
-  g_start_call_hc gauges_hc_hooks_default args
 
 (** val canon_gstate : gstate -> gstate **)
 
@@ -2578,11 +2415,6 @@ let gauges_is_included_checked_hc h s1 s2 =
      | GSTop -> true
      | GSVal g2 -> g_is_included_hc h g1 g2)
 
-(** val gauges_is_included_checked : gstate_ext -> gstate_ext -> bool **)
-
-let gauges_is_included_checked s1 s2 =
-  gauges_is_included_checked_hc gauges_hc_hooks_default s1 s2
-
 (** val gauges_join_checked_hc :
     gauges_hc_hooks -> gstate_ext -> gstate_ext -> gstate_ext **)
 
@@ -2594,11 +2426,6 @@ let gauges_join_checked_hc h s1 s2 =
      | GSTop -> GSTop
      | GSVal g2 -> gauges_wrap_opt (g_join_hc h g1 g2))
 
-(** val gauges_join_checked : gstate_ext -> gstate_ext -> gstate_ext **)
-
-let gauges_join_checked s1 s2 =
-  gauges_join_checked_hc gauges_hc_hooks_default s1 s2
-
 (** val gauges_widen_checked_hc :
     gauges_hc_hooks -> loop_id -> gstate_ext -> gstate_ext -> gstate_ext **)
 
@@ -2609,12 +2436,6 @@ let gauges_widen_checked_hc h stmt s1 s2 =
     (match s2 with
      | GSTop -> GSTop
      | GSVal g2 -> gauges_wrap_opt (g_widen_hc h stmt g1 g2))
-
-(** val gauges_widen_checked :
-    loop_id -> gstate_ext -> gstate_ext -> gstate_ext **)
-
-let gauges_widen_checked stmt s1 s2 =
-  gauges_widen_checked_hc gauges_hc_hooks_default stmt s1 s2
 
 (** val gauges_narrow_checked : gstate_ext -> gstate_ext -> gstate_ext **)
 
@@ -2643,22 +2464,12 @@ let gauges_inc_checked_hc h = function
 | GSTop -> GSTop
 | GSVal gs -> gauges_wrap_opt (g_inc_hc h gs)
 
-(** val gauges_inc_checked : gstate_ext -> gstate_ext **)
-
-let gauges_inc_checked s =
-  gauges_inc_checked_hc gauges_hc_hooks_default s
-
 (** val gauges_leave_loop_checked_hc :
     gauges_hc_hooks -> loop_id -> gstate_ext -> gstate_ext **)
 
 let gauges_leave_loop_checked_hc h lid = function
 | GSTop -> GSTop
 | GSVal gs -> gauges_wrap_opt (g_leave_loop_hc h lid gs)
-
-(** val gauges_leave_loop_checked : loop_id -> gstate_ext -> gstate_ext **)
-
-let gauges_leave_loop_checked lid s =
-  gauges_leave_loop_checked_hc gauges_hc_hooks_default lid s
 
 (** val gauges_kill_bases_checked_hc :
     gauges_hc_hooks -> base_id0 list -> gstate_ext -> gstate_ext **)
@@ -2670,12 +2481,6 @@ let gauges_kill_bases_checked_hc h bs = function
   (match non_null with
    | [] -> GSVal gs
    | _ :: _ -> gauges_wrap (g_kill_list_hc h non_null gs))
-
-(** val gauges_kill_bases_checked :
-    base_id0 list -> gstate_ext -> gstate_ext **)
-
-let gauges_kill_bases_checked bs s =
-  gauges_kill_bases_checked_hc gauges_hc_hooks_default bs s
 
 (** val gauges_kill_pset_checked_hc :
     gauges_hc_hooks -> pset -> gstate_ext -> gstate_ext **)
@@ -2714,12 +2519,6 @@ let gauges_assume_checked s b v =
 
 let gauges_start_call_checked_hc h args =
   gauges_wrap (g_start_call_hc h args)
-
-(** val gauges_start_call_checked :
-    (base_id0 * gval option) list -> gstate_ext **)
-
-let gauges_start_call_checked args =
-  gauges_start_call_checked_hc gauges_hc_hooks_default args
 
 (** val gauges_gv_make_checked : bool -> base_id0 -> itv -> gval option **)
 
@@ -2769,12 +2568,6 @@ let rec lower_gauge_cexp = function
           (lower_gauge_cexp e2))
       | None -> GELeaf (ty, o)))
 
-(** val gauges_translate_cexp :
-    gconfig -> gstate -> gauge_cexp -> gauge option **)
-
-let gauges_translate_cexp cfg s ce =
-  g_translate_exp cfg s (lower_gauge_cexp ce)
-
 (** val gauges_assign_cexp_hc :
     gauges_hc_hooks -> gconfig -> gstate_ext -> gdest -> gauge_cexp ->
     gstate_ext **)
@@ -2784,140 +2577,10 @@ let gauges_assign_cexp_hc h cfg s d ce =
   | GSTop -> GSTop
   | GSVal gs -> gauges_wrap (g_assign_hc h cfg gs d (lower_gauge_cexp ce))
 
-(** val gauges_assign_cexp :
-    gconfig -> gstate_ext -> gdest -> gauge_cexp -> gstate_ext **)
-
-let gauges_assign_cexp cfg s d ce =
-  gauges_assign_cexp_hc gauges_hc_hooks_default cfg s d ce
-
-(** val api_gb_make :
-    Zarith_shim.z option -> Zarith_shim.z option -> gbounds **)
-
-let api_gb_make lo hi =
-  { gb_lo = lo; gb_hi = hi }
-
-(** val api_gb_lo : gbounds -> Zarith_shim.z option **)
-
-let api_gb_lo b =
-  b.gb_lo
-
-(** val api_gb_hi : gbounds -> Zarith_shim.z option **)
-
-let api_gb_hi b =
-  b.gb_hi
-
-(** val api_gb_zero : gbounds **)
-
-let api_gb_zero =
-  gb_zero
-
-(** val api_gb_singleton : Zarith_shim.z -> gbounds **)
-
-let api_gb_singleton =
-  gb_singleton
-
-(** val api_gb_inject_range : Zarith_shim.z -> Zarith_shim.z -> gbounds **)
-
-let api_gb_inject_range =
-  gb_inject_range
-
-(** val api_gb_enlarge : Zarith_shim.z -> gbounds -> gbounds **)
-
-let api_gb_enlarge =
-  gb_enlarge
-
 (** val api_gb_equal : gbounds -> gbounds -> bool **)
 
 let api_gb_equal =
   gb_equal
-
-(** val api_gb_is_included : gbounds -> gbounds -> bool **)
-
-let api_gb_is_included =
-  gb_is_included
-
-(** val api_gb_delta : gbounds -> gbounds -> gbounds **)
-
-let api_gb_delta =
-  gb_delta
-
-(** val api_gb_join : gbounds -> gbounds -> gbounds **)
-
-let api_gb_join =
-  gb_join
-
-(** val api_gb_add : gbounds -> gbounds -> gbounds **)
-
-let api_gb_add =
-  gb_add
-
-(** val api_gb_narrow : gbounds -> gbounds -> gbounds option **)
-
-let api_gb_narrow =
-  gb_narrow
-
-(** val api_gb_succ : gbounds -> gbounds **)
-
-let api_gb_succ =
-  gb_succ
-
-(** val api_gb_neg : gbounds -> gbounds **)
-
-let api_gb_neg =
-  gb_neg
-
-(** val api_gb_mul_ct : Zarith_shim.z -> gbounds -> gbounds **)
-
-let api_gb_mul_ct =
-  gb_mul_ct
-
-(** val api_gb_mul : gbounds -> gbounds -> gbounds **)
-
-let api_gb_mul =
-  gb_mul
-
-(** val api_gb_widen :
-    Zarith_shim.z option -> gbounds -> gbounds -> gbounds **)
-
-let api_gb_widen =
-  gb_widen
-
-(** val api_gb_to_itv : gbounds -> itv **)
-
-let api_gb_to_itv =
-  gb_to_itv
-
-(** val api_gb_from_itv : itv -> gbounds **)
-
-let api_gb_from_itv =
-  gb_from_itv
-
-(** val api_gb_classify_sign : gbounds -> gb_sign **)
-
-let api_gb_classify_sign =
-  gb_classify_sign
-
-(** val api_div_towards_minus_infty :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
-
-let api_div_towards_minus_infty =
-  div_towards_minus_infty
-
-(** val api_div_towards_plus_infty :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
-
-let api_div_towards_plus_infty =
-  div_towards_plus_infty
-
-(** val api_gb_backward_nb : gbounds -> gbounds -> gbounds **)
-
-let api_gb_backward_nb =
-  gb_backward_nb
-
-(** val api_gv_make : base_id0 -> itv -> gval **)
-
-let api_gv_make base i =
-  { gv_base = base; gv_itv = i }
 
 (** val api_gv_base : gval -> base_id0 **)
 
@@ -2929,103 +2592,6 @@ let api_gv_base v =
 let api_gv_itv v =
   v.gv_itv
 
-(** val api_gv_of_int : Zarith_shim.z -> gval **)
-
-let api_gv_of_int =
-  gv_of_int
-
-(** val api_gv_of_itv : itv -> gval **)
-
-let api_gv_of_itv =
-  gv_of_itv
-
-(** val api_gv_add : gval -> gval -> gval option **)
-
-let api_gv_add =
-  gv_add
-
-(** val api_gv_neg : gval -> gval option **)
-
-let api_gv_neg =
-  gv_neg
-
-(** val api_gv_scale : Zarith_shim.z -> gval -> gval option **)
-
-let api_gv_scale =
-  gv_scale
-
-(** val api_gv_shift : gval -> gbounds -> gval **)
-
-let api_gv_shift =
-  gv_shift
-
-(** val api_gv_project_int : gval -> Zarith_shim.z option **)
-
-let api_gv_project_int =
-  gv_project_int
-
-(** val api_gauge_make : gval -> gbounds list -> gauge **)
-
-let api_gauge_make ct coeffs =
-  { g_ct = ct; g_coeffs = coeffs }
-
-(** val api_gauge_ct_part : gauge -> gval **)
-
-let api_gauge_ct_part g =
-  g.g_ct
-
-(** val api_gauge_coeffs : gauge -> gbounds list **)
-
-let api_gauge_coeffs g =
-  g.g_coeffs
-
-(** val api_gauge_ct : gval -> gauge **)
-
-let api_gauge_ct =
-  gauge_ct
-
-(** val api_gauge_neg : gauge -> gauge option **)
-
-let api_gauge_neg =
-  gauge_neg
-
-(** val api_gauge_mul_ct : Zarith_shim.z -> gauge -> gauge option **)
-
-let api_gauge_mul_ct =
-  gauge_mul_ct
-
-(** val api_gauge_mul : gauge -> gauge -> gauge option **)
-
-let api_gauge_mul =
-  gauge_mul
-
-(** val api_gauge_add : gauge -> gauge -> gauge option **)
-
-let api_gauge_add =
-  gauge_add
-
-(** val api_gauge_sub : gauge -> gauge -> gauge option **)
-
-let api_gauge_sub =
-  gauge_sub
-
-(** val api_iter_precise : Zarith_shim.z -> iter_info **)
-
-let api_iter_precise n0 =
-  PreciseIteration n0
-
-(** val api_iter_multiple :
-    gbounds -> (base_id0 * gbounds) list -> iter_info **)
-
-let api_iter_multiple nb coeffs =
-  MultipleIterations (nb, (am_of_list coeffs))
-
-(** val api_state_make :
-    (base_id0 * gval) list -> (loop_id * iter_info) list -> gstate **)
-
-let api_state_make mv loops =
-  { gs_mv = (am_of_list mv); gs_loops = loops }
-
 (** val api_state_values : gstate -> (base_id0 * gval) list **)
 
 let api_state_values s =
@@ -3036,56 +2602,11 @@ let api_state_values s =
 let api_state_loops s =
   s.gs_loops
 
-(** val api_empty : gstate **)
-
-let api_empty =
-  g_empty
-
-(** val api_top : gstate -> gstate **)
-
-let api_top =
-  g_top
-
-(** val api_find_value : gstate -> base_id0 -> gval option **)
-
-let api_find_value s b =
-  am_find b s.gs_mv
-
-(** val api_coeffs_of : gstate -> base_id0 -> gbounds list **)
-
-let api_coeffs_of s b =
-  coeffs_of b s.gs_loops
-
-(** val api_extract_gauge : gstate -> base_id0 -> gauge option **)
-
-let api_extract_gauge =
-  g_extract_gauge
-
-(** val api_eval_gauge : gstate -> gauge -> gval **)
-
-let api_eval_gauge =
-  g_eval_gauge
-
-(** val api_store_gauge : base_id0 -> gauge -> gstate -> gstate option **)
-
-let api_store_gauge =
-  g_store_gauge
-
-(** val api_kill_base : base_id0 -> gstate -> gstate **)
-
-let api_kill_base =
-  g_kill_base
-
 (** val api_config_make : bool -> bool -> Zarith_shim.z -> gconfig **)
 
 let api_config_make signed_overflow unsigned_overflow ptr_bits =
   { cfg_signed_overflow = signed_overflow; cfg_unsigned_overflow =
     unsigned_overflow; cfg_ptr_bits = ptr_bits }
-
-(** val api_config_default : gconfig **)
-
-let api_config_default =
-  gconfig_default
 
 (** val api_typ_int : Zarith_shim.z -> bool -> gtyp **)
 
@@ -3102,60 +2623,6 @@ let api_typ_ptr =
 let api_typ_other =
   GTOther
 
-(** val api_exp_leaf : gtyp -> gval option -> gexp **)
-
-let api_exp_leaf ty o =
-  GELeaf (ty, o)
-
-(** val api_exp_var : gtyp -> gval option -> base_id0 -> gexp **)
-
-let api_exp_var ty o b =
-  GEVar (ty, o, b)
-
-(** val api_exp_cast : gtyp -> gval option -> gexp -> gexp **)
-
-let api_exp_cast ty o e =
-  GECast (ty, o, e)
-
-(** val api_exp_neg : gtyp -> gval option -> gexp -> gexp **)
-
-let api_exp_neg ty o e =
-  GENeg (ty, o, e)
-
-(** val api_exp_bin :
-    gtyp -> gval option -> gbinop -> gexp -> gexp -> gexp **)
-
-let api_exp_bin ty o op e1 e2 =
-  GEBin (ty, o, op, e1, e2)
-
-(** val api_fits_in_type :
-    gconfig -> gstate -> bool -> gtyp -> gauge -> gauge option **)
-
-let api_fits_in_type =
-  g_fits_in_type
-
-(** val api_fits_in_type_upstream :
-    gconfig -> gstate -> bool -> gtyp -> gauge -> gauge option **)
-
-let api_fits_in_type_upstream =
-  g_fits_in_type_upstream
-
-(** val api_gauge_from_state_upstream : gstate -> base_id0 -> gauge option **)
-
-let api_gauge_from_state_upstream =
-  g_gauge_from_state_upstream
-
-(** val api_translate_exp : gconfig -> gstate -> gexp -> gauge option **)
-
-let api_translate_exp =
-  g_translate_exp
-
-(** val api_translate_exp_upstream :
-    gconfig -> gstate -> gexp -> gauge option **)
-
-let api_translate_exp_upstream =
-  g_translate_exp_upstream
-
 (** val api_dest_var : base_id0 -> gdest **)
 
 let api_dest_var b =
@@ -3171,96 +2638,6 @@ let api_dest_bases bs =
 let api_dest_top =
   GDTop
 
-(** val api_assign : gconfig -> gstate -> gdest -> gexp -> gstate **)
-
-let api_assign =
-  g_assign
-
-(** val api_assign_upstream : gconfig -> gstate -> gdest -> gexp -> gstate **)
-
-let api_assign_upstream =
-  g_assign_upstream
-
-(** val api_kill_list : base_id0 list -> gstate -> gstate **)
-
-let api_kill_list =
-  g_kill_list
-
-(** val api_eval_var : gstate -> base_id0 -> gval option **)
-
-let api_eval_var =
-  g_eval_var
-
-(** val api_backward_loop : gstate -> base_id0 -> gval -> gbackward **)
-
-let api_backward_loop =
-  g_backward_loop
-
-(** val api_assume : gstate -> base_id0 -> gval -> gstate option **)
-
-let api_assume =
-  g_assume
-
-(** val api_bind_arg : base_id0 -> gval option -> gstate -> gstate **)
-
-let api_bind_arg =
-  g_bind_arg
-
-(** val api_start_call : (base_id0 * gval option) list -> gstate **)
-
-let api_start_call =
-  g_start_call
-
-(** val api_enter_loop : loop_id -> gstate -> gstate **)
-
-let api_enter_loop =
-  g_enter_loop
-
-(** val api_inc : gstate -> gstate option **)
-
-let api_inc =
-  g_inc
-
-(** val api_leave_loop : loop_id -> gstate -> gstate option **)
-
-let api_leave_loop =
-  g_leave_loop
-
-(** val api_join : gstate -> gstate -> gstate option **)
-
-let api_join =
-  g_join
-
-(** val api_join_upstream : gstate -> gstate -> gstate option **)
-
-let api_join_upstream =
-  g_join_upstream
-
-(** val api_is_included : gstate -> gstate -> bool **)
-
-let api_is_included =
-  g_is_included
-
-(** val api_widen : loop_id -> gstate -> gstate -> gstate option **)
-
-let api_widen =
-  g_widen
-
-(** val api_widen_upstream : loop_id -> gstate -> gstate -> gstate option **)
-
-let api_widen_upstream =
-  g_widen_upstream
-
-(** val api_narrow : gstate -> gstate -> gstate **)
-
-let api_narrow =
-  g_narrow
-
-(** val api_kill_bases : base_id0 list -> gstate -> gstate **)
-
-let api_kill_bases =
-  g_kill_bases
-
 (** val api_gauges_ext_top : gstate_ext **)
 
 let api_gauges_ext_top =
@@ -3270,27 +2647,6 @@ let api_gauges_ext_top =
 
 let api_gauges_ext_empty =
   gauges_ext_empty
-
-(** val api_gauges_canon_state : gstate -> gstate **)
-
-let api_gauges_canon_state =
-  canon_gstate
-
-(** val api_gauges_is_included_checked : gstate_ext -> gstate_ext -> bool **)
-
-let api_gauges_is_included_checked =
-  gauges_is_included_checked
-
-(** val api_gauges_join_checked : gstate_ext -> gstate_ext -> gstate_ext **)
-
-let api_gauges_join_checked =
-  gauges_join_checked
-
-(** val api_gauges_widen_checked :
-    loop_id -> gstate_ext -> gstate_ext -> gstate_ext **)
-
-let api_gauges_widen_checked =
-  gauges_widen_checked
 
 (** val api_gauges_narrow_checked : gstate_ext -> gstate_ext -> gstate_ext **)
 
@@ -3303,63 +2659,16 @@ let api_gauges_narrow_checked =
 let api_gauges_enter_loop_checked =
   gauges_enter_loop_checked
 
-(** val api_gauges_leave_loop_checked :
-    loop_id -> gstate_ext -> gstate_ext **)
-
-let api_gauges_leave_loop_checked =
-  gauges_leave_loop_checked
-
-(** val api_gauges_inc_checked : gstate_ext -> gstate_ext **)
-
-let api_gauges_inc_checked =
-  gauges_inc_checked
-
-(** val api_gauges_kill_bases_checked :
-    base_id0 list -> gstate_ext -> gstate_ext **)
-
-let api_gauges_kill_bases_checked =
-  gauges_kill_bases_checked
-
 (** val api_gauges_top_preserve_loops : gstate_ext -> gstate_ext **)
 
 let api_gauges_top_preserve_loops =
   gauges_top_preserve_loops
-
-(** val api_gauges_eval_var_checked :
-    gstate_ext -> base_id0 -> gval option **)
-
-let api_gauges_eval_var_checked =
-  gauges_eval_var_checked
-
-(** val api_gauges_assume_checked :
-    gstate_ext -> base_id0 -> gval -> gstate_ext option **)
-
-let api_gauges_assume_checked =
-  gauges_assume_checked
-
-(** val api_gauges_start_call_checked :
-    (base_id0 * gval option) list -> gstate_ext **)
-
-let api_gauges_start_call_checked =
-  gauges_start_call_checked
 
 (** val api_gauges_gv_make_checked :
     bool -> base_id0 -> itv -> gval option **)
 
 let api_gauges_gv_make_checked =
   gauges_gv_make_checked
-
-(** val api_gauges_translate_cexp :
-    gconfig -> gstate -> gauge_cexp -> gauge option **)
-
-let api_gauges_translate_cexp =
-  gauges_translate_cexp
-
-(** val api_gauges_assign_cexp :
-    gconfig -> gstate_ext -> gdest -> gauge_cexp -> gstate_ext **)
-
-let api_gauges_assign_cexp =
-  gauges_assign_cexp
 
 (** val api_mk_gauges_hc_hooks :
     (gval ptree -> gval ptree) -> (gval ptree -> gval ptree -> bool) -> (gval
@@ -3381,11 +2690,6 @@ let api_gv_eqb =
 let api_mc_cardinal =
   pt_cardinal
 
-(** val api_mc_to_list : gbounds amap -> (base_id0 * gbounds) list **)
-
-let api_mc_to_list =
-  am_to_list
-
 (** val api_ps_empty : pset **)
 
 let api_ps_empty =
@@ -3401,18 +2705,6 @@ let api_ps_of_list_hc =
 
 let api_gauges_is_included_checked_hc =
   gauges_is_included_checked_hc
-
-(** val api_gauges_join_checked_hc :
-    gauges_hc_hooks -> gstate_ext -> gstate_ext -> gstate_ext **)
-
-let api_gauges_join_checked_hc =
-  gauges_join_checked_hc
-
-(** val api_gauges_widen_checked_hc :
-    gauges_hc_hooks -> loop_id -> gstate_ext -> gstate_ext -> gstate_ext **)
-
-let api_gauges_widen_checked_hc =
-  gauges_widen_checked_hc
 
 (** val api_gauges_inc_checked_hc :
     gauges_hc_hooks -> gstate_ext -> gstate_ext **)
@@ -3444,9 +2736,49 @@ let api_gauges_kill_pset_checked_hc =
 let api_gauges_start_call_checked_hc =
   gauges_start_call_checked_hc
 
-(** val api_gauges_assign_cexp_hc :
-    gauges_hc_hooks -> gconfig -> gstate_ext -> gdest -> gauge_cexp ->
-    gstate_ext **)
+(** val api_gauges_join_checked_hc_fast :
+    gauges_hc_hooks -> (gstate_ext -> gstate_ext -> bool) -> gstate_ext ->
+    gstate_ext -> gstate_ext **)
 
-let api_gauges_assign_cexp_hc =
-  gauges_assign_cexp_hc
+let api_gauges_join_checked_hc_fast h eq s1 s2 =
+  if eq s1 s2 then s1 else gauges_join_checked_hc h s1 s2
+
+(** val api_gauges_widen_checked_hc_fast :
+    gauges_hc_hooks -> (gstate_ext -> gstate_ext -> bool) -> loop_id ->
+    gstate_ext -> gstate_ext -> gstate_ext **)
+
+let api_gauges_widen_checked_hc_fast h eq stmt s1 s2 =
+  if eq s1 s2 then s1 else gauges_widen_checked_hc h stmt s1 s2
+
+(** val gauges_assume_list :
+    gstate_ext -> (base_id0 * gval) list -> gstate_ext option **)
+
+let rec gauges_assume_list s = function
+| [] -> Some s
+| p :: tl0 ->
+  let (b, v) = p in
+  (match gauges_assume_checked s b v with
+   | Some s' -> gauges_assume_list s' tl0
+   | None -> None)
+
+(** val api_gauges_assume_list :
+    gstate_ext -> (base_id0 * gval) list -> gstate_ext option **)
+
+let api_gauges_assume_list =
+  gauges_assume_list
+
+(** val api_gauges_assign_cexp_after_assume_hc :
+    gauges_hc_hooks -> gconfig -> gstate_ext -> (base_id0 * gval) list ->
+    gdest -> gauge_cexp -> gstate_ext option **)
+
+let api_gauges_assign_cexp_after_assume_hc h cfg s facts d ce =
+  match gauges_assume_list s facts with
+  | Some s' -> Some (gauges_assign_cexp_hc h cfg s' d ce)
+  | None -> None
+
+(** val api_gauges_eval_opt_var :
+    gstate_ext -> base_id0 option -> gval option **)
+
+let api_gauges_eval_opt_var s = function
+| Some b -> gauges_eval_var_checked s b
+| None -> None

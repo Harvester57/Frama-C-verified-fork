@@ -442,43 +442,38 @@ let find_or_create_var_vertex (var : varinfo) s =
   try VarMap.find var s.varmap, s
   with Not_found -> create_var_vertex var s
 
-(* Verified drop-in (WpRegionWhy3_core, issues #294 & #297): convert C
-   struct/union types into Wp_region_why3_core_rocq.ctype so overlapping
-   union members and C99 first-member casts resolve to identical (base, byte_off)
-   vertices via api_alias_lval_vertex. *)
-let rec rocq_ctype_of_comp depth ci =
-  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
-  if depth <= 0 then WR.TPrim (Z.of_int 8)
-  else
-    let fields = Option.value ~default:[] ci.cfields in
-    if ci.cstruct then
-      let ctyp = Cil_const.mk_tcomp ci in
-      let entries =
-        List.map (fun fd ->
-          let off =
-            try fst (Cil.bitsOffset ctyp (Field (fd, NoOffset))) / 8
-            with Cil.SizeOfError _ | Invalid_argument _ -> 0
-          in
-          let fty = rocq_ctype_of_typ (depth - 1) fd.ftype in
-          ((Fieldinfo.hash fd, Z.of_int off), fty)
-        ) fields
-      in
-      WR.TStruct entries
+(* fix informed by a verified model (WpRegionWhy3_core, #294, #297):
+   compute struct/union field byte offsets and C99 first-member chains so
+   overlapping union members and first-member struct casts share vertices. *)
+let field_byte_offset ci fd =
+  match ci.cfields with
+  | None -> None
+  | Some fields ->
+    if not (List.exists (fun d -> Fieldinfo.hash d = Fieldinfo.hash fd) fields) then None
+    else if not ci.cstruct then Some 0
     else
-      let entries =
-        List.map (fun fd ->
-          (Fieldinfo.hash fd, rocq_ctype_of_typ (depth - 1) fd.ftype)
-        ) fields
+      let ctyp = Cil_const.mk_tcomp ci in
+      let off =
+        try fst (Cil.bitsOffset ctyp (Field (fd, NoOffset))) / 8
+        with Cil.SizeOfError _ | Invalid_argument _ -> 0
       in
-      WR.TUnion entries
+      Some off
 
-and rocq_ctype_of_typ depth ty =
-  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
-  match Ast_types.C.unroll_node ty with
-  | TComp ci -> rocq_ctype_of_comp depth ci
-  | _ ->
-    let sz = try max 1 (Cil.bytesSizeOf ty) with Cil.SizeOfError _ -> 8 in
-    WR.TPrim (Z.of_int sz)
+let rec eval_field_chain depth ci = function
+  | [] -> Some 0
+  | fd :: rest ->
+    if depth <= 0 then None
+    else
+      match field_byte_offset ci fd with
+      | None -> None
+      | Some off ->
+        match rest with
+        | [] -> Some off
+        | _ ->
+          match Ast_types.C.unroll_node fd.ftype with
+          | TComp next_ci ->
+            Option.map (fun r -> off + r) (eval_field_chain (depth - 1) next_ci rest)
+          | _ -> None
 
 let rec first_member_chain depth src_ci target_ci =
   if depth <= 0 then None
@@ -512,22 +507,16 @@ let rec find_or_create_lval_vertex ((lhost, offset) : lval) s : V.t * state =
     match G.fsucc_opt s.graph v f with
     | Some v' -> v', s
     | None ->
-      (* #294: union members sharing byte offset 0 share the same vertex *)
+      (* fix informed by a verified model (WpRegionWhy3_core, #294):
+         union members sharing byte offset 0 share the same vertex *)
       let union_peer =
         if not f.fcomp.cstruct then
-          let u_ty = rocq_ctype_of_comp 4 f.fcomp in
-          let f_vtx =
-            WR.api_alias_lval_vertex [(0, u_ty)]
-              { WR.lbase = 0; WR.lview = None; WR.lfields = [Fieldinfo.hash f] }
-          in
+          let f_off = field_byte_offset f.fcomp f in
           let matching_edge e =
             match E.label e with
             | Field f' when Compinfo.equal f.fcomp f'.fcomp ->
-              let f'_vtx =
-                WR.api_alias_lval_vertex [(0, u_ty)]
-                  { WR.lbase = 0; WR.lview = None; WR.lfields = [Fieldinfo.hash f'] }
-              in
-              f_vtx <> None && f_vtx = f'_vtx
+              let f'_off = field_byte_offset f.fcomp f' in
+              f_off <> None && f_off = f'_off
             | _ -> false
           in
           Option.map E.dst (List.find_opt matching_edge (G.succ_e s.graph v))
@@ -538,7 +527,8 @@ let rec find_or_create_lval_vertex ((lhost, offset) : lval) s : V.t * state =
         let new_graph = G.add_edge_e s.graph @@ E.create v (Field f) v_peer in
         v_peer, {s with graph = new_graph}
       | None ->
-        (* #297: first-member struct cast, e.g. struct I ptr cast from &o vs o.in.g *)
+        (* fix informed by a verified model (WpRegionWhy3_core, #297):
+           first-member struct cast, e.g. struct I ptr cast from &o vs o.in.g *)
         let cast_chain =
           if f.fcomp.cstruct then
             let vars = get_vars v s in
@@ -550,18 +540,9 @@ let rec find_or_create_lval_vertex ((lhost, offset) : lval) s : V.t * state =
                 | TComp outer_ci when outer_ci.cstruct && not (Compinfo.equal outer_ci f.fcomp) ->
                   begin match first_member_chain 8 outer_ci f.fcomp with
                   | Some (_ :: _ as chain) ->
-                    let outer_ty = rocq_ctype_of_comp 8 outer_ci in
-                    let inner_ty = rocq_ctype_of_comp 4 f.fcomp in
-                    let v_cast =
-                      WR.api_alias_lval_vertex [(0, outer_ty)]
-                        { WR.lbase = 0; WR.lview = Some inner_ty; WR.lfields = [Fieldinfo.hash f] }
-                    in
-                    let v_orig =
-                      WR.api_alias_lval_vertex [(0, outer_ty)]
-                        { WR.lbase = 0; WR.lview = None;
-                          WR.lfields = List.map Fieldinfo.hash (chain @ [f]) }
-                    in
-                    if v_cast <> None && v_cast = v_orig then Some chain else None
+                    let off_cast = field_byte_offset f.fcomp f in
+                    let off_orig = eval_field_chain 8 outer_ci (chain @ [f]) in
+                    if off_cast <> None && off_cast = off_orig then Some chain else None
                   | _ -> None
                   end
                 | _ -> None
@@ -756,9 +737,9 @@ let set_type s v1 v2 : state =
   let new_g = G.add_edge g v1 v2 in
   asserting_invariants {s with graph = new_g; vmap = new_vmap}
 
-(* Verified drop-in (WpRegionWhy3_core, issue #293): collect pointer-typed
-   field offsets inside structs/unions so aggregate assignments s2 = s1
-   unify all pointer fields, validated via Wp_region_why3_core_rocq.api_may_alias. *)
+(* fix informed by a verified model (WpRegionWhy3_core, #293): collect
+   pointer-typed field offsets inside structs/unions so aggregate assignments
+   s2 = s1 unify all pointer fields. *)
 let rec ptr_field_offsets depth ty =
   if depth <= 0 then []
   else match Ast_types.C.unroll_node ty with
@@ -796,29 +777,21 @@ let assignment s lv exp : state =
         in s
       else asserting_invariants @@ join s v1 v2
     | false, Some (LvalOrRef.Lval rhs_lv) when Ast_types.C.is_struct_or_union ty_e ->
-      let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
       let paths = ptr_field_offsets 8 ty_e in
       if paths = [] then s
       else
-        let should_copy =
-          match WR.api_may_alias 3 [WR.SAssign (0, WR.EAddr 2); WR.SCopy ([1], [0])] 0 1 with
-          | Some true -> true
-          | _ -> false
+        let s_res =
+          List.fold_left (fun acc path ->
+            let dst_f = Lval.simplify (add_field_path lv_simp path) in
+            let src_f = Lval.simplify (add_field_path rhs_lv path) in
+            let vd, acc = find_or_create_lval_vertex dst_f acc in
+            let vs, acc = find_or_create_lval_vertex src_f acc in
+            if List.mem vs (G.psucc acc.graph vd) || List.mem vd (G.psucc acc.graph vs)
+            then acc
+            else join acc vd vs
+          ) s paths
         in
-        if not should_copy then s
-        else
-          let s_res =
-            List.fold_left (fun acc path ->
-              let dst_f = Lval.simplify (add_field_path lv_simp path) in
-              let src_f = Lval.simplify (add_field_path rhs_lv path) in
-              let vd, acc = find_or_create_lval_vertex dst_f acc in
-              let vs, acc = find_or_create_lval_vertex src_f acc in
-              if List.mem vs (G.psucc acc.graph vd) || List.mem vd (G.psucc acc.graph vs)
-              then acc
-              else join acc vd vs
-            ) s paths
-          in
-          asserting_invariants s_res
+        asserting_invariants s_res
     | _ -> s
 
 (* assignment x = allocate(y) *)

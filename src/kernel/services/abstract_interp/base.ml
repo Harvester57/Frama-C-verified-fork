@@ -385,40 +385,39 @@ let last_valid_offset base max = function
   | Object_pointer | Any_pointer ->
     Z.succ max (* A pointer can point just beyond its object. *)
 
+let of_mc_ival_in =
+  let module MC = Frama_c_verified_cores.Model_core_rocq in
+  function
+  | MC.IBot -> Ival.bottom
+  | MC.IRange (mn, mx, r, m) ->
+    Ival.inject_interval ~min:mn ~max:mx ~rem:r ~modu:m
+
 let offset_for_validity ~bitfield access base =
-  match validity base with
-  | Empty -> if is_empty_access access then Ival.zero else Ival.bottom
-  | Invalid -> if access = Any_pointer then Ival.zero else Ival.bottom
-  | Known (min, max) | Unknown (min, _, max) ->
-    let max = last_valid_offset base max access in
-    if bitfield
-    then Ival.inject_range (Some min) (Some max)
-    else
-      (* Verified drop-in (Model_core, api_offset_for_validity): avoid
-         Int_val.ml:77 Assert_failure when [min..max] contains no byte-aligned
-         offset (e.g. Known(1, 6)). *)
-      let module MC = Frama_c_verified_cores.Model_core_rocq in
-      let ak, sz =
-        match access with
-        | Read sz -> MC.AKRead, sz
-        | Write sz -> MC.AKWrite, sz
-        | Object_pointer -> MC.AKObjectPointer, Z.zero
-        | Any_pointer -> MC.AKAnyPointer, Z.zero
-      in
-      let v_mc =
-        match validity base with
-        | Known (a, b) -> MC.VKnown (a, b)
-        | Unknown (a, k, b) ->
-          MC.VUnknown (a, (match k with None -> Z.minus_one | Some m -> m), b)
-        | _ -> MC.VKnown (min, max)
-      in
-      (match MC.api_offset_for_validity false ak sz v_mc with
-       | MC.IBot -> Ival.bottom
-       | MC.IRange (mn, mx, r, m) ->
-         Ival.inject_interval ~min:mn ~max:mx ~rem:r ~modu:m)
-  | Variable variable_v ->
-    let maxv = last_valid_offset base variable_v.max_alloc access in
-    Ival.inject_range (Some 0z) (Some maxv)
+  (* Verified drop-in (Model_core, api_offset_for_validity): route all validity
+     constructors and bitfield modes through Model_core_rocq, avoiding
+     Int_val.ml:77 Assert_failure when [min..max] has no byte-aligned offset. *)
+  let module MC = Frama_c_verified_cores.Model_core_rocq in
+  let ak, sz, zero_rw =
+    match access with
+    | Read sz -> MC.AKRead, sz, Z.is_zero sz
+    | Write sz -> MC.AKWrite, sz, Z.is_zero sz
+    | Object_pointer -> MC.AKObjectPointer, Z.zero, false
+    | Any_pointer -> MC.AKAnyPointer, Z.zero, false
+  in
+  let adj_max hi =
+    if zero_rw && not (final_empty_struct base) then Z.pred hi else hi
+  in
+  let v_mc =
+    match validity base with
+    | Empty -> MC.VEmpty
+    | Invalid -> MC.VInvalid
+    | Known (a, b) -> MC.VKnown (a, adj_max b)
+    | Unknown (a, k, b) ->
+      MC.VUnknown (a, (match k with None -> Z.minus_one | Some m -> m), adj_max b)
+    | Variable variable_v ->
+      MC.VVariable (variable_v.weak, variable_v.min_alloc, adj_max variable_v.max_alloc)
+  in
+  of_mc_ival_in (MC.api_offset_for_validity bitfield ak sz v_mc)
 
 let valid_offset ?(bitfield=true) access base =
   if for_writing access && is_read_only base

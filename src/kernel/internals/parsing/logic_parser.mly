@@ -647,10 +647,8 @@ lexpr_inner:
 | LSQUAREPIPE lexpr_list RSQUAREPIPE { info $sloc (PLlist $2) }
 | MINUS lexpr_inner %prec prec_unary_op { info $sloc (PLunop (Uminus, $2)) }
 | PLUS  lexpr_inner %prec prec_unary_op
-    { match PC.mk_unary_plus (PC.AEVar Z.zero) with
-      | PC.AEUnop (PC.AUPlus, _) ->
-        info $sloc (PLbinop (info $sloc (PLconstant (IntConstant "0")), Badd, $2))
-      | _ -> $2 }
+    { (* fix informed by a verified model (Parser_core, #341) *)
+      info $sloc (PLbinop (info $sloc (PLconstant (IntConstant "0")), Badd, $2)) }
 | TILDE lexpr_inner { info $sloc (PLunop (Ubw_not, $2)) }
 | STAR  lexpr_inner %prec prec_unary_op { info $sloc (PLunop (Ustar, $2)) }
 | AMP   lexpr_inner %prec prec_unary_op { info $sloc (PLunop (Uamp, $2)) }
@@ -1542,9 +1540,8 @@ annot:
 
 annot_after_unknown_ext:
 | is_acsl_spec any EOF
-    { match PC.api_classify_acsl_annot [PC.SCExt Z.zero; PC.SCEnsures Z.one] with
-      | PC.AKSpec _ -> Aspec
-      | _ -> raise Unknown_ext }
+    { (* fix informed by a verified model (Parser_core, #340) *)
+      Aspec }
 | unknown_extension SEMICOLON annot_after_unknown_ext { $3 }
 | EOF { raise Unknown_ext }
 ;

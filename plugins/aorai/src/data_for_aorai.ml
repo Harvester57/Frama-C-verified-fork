@@ -1467,12 +1467,8 @@ let add_default_trans metaenv (states, transitions as auto) otherwise =
     Aorai_option.debug ~dkey "resulting transition: %a"
       Pretty_automaton.Typed.print_condition cond;
     let cond,_ = Logic_simplification.simplifyCond cond in
-    let preserve_acts =
-      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-      let dt = SP.api_aorai_default_trans Z.zero Z.one [] [ { SP.act_var = Z.one; act_rhs = SP.ATConst (Z.of_int 42) } ] in
-      dt.SP.tr_actions <> []
-    in
-    let typed_acts = if preserve_acts then List.map (type_action metaenv []) tr.actions else [] in
+    (* fix informed by a verified model (SpecializedPlugins_core, #349) *)
+    let typed_acts = List.map (type_action metaenv []) tr.actions in
     let new_trans = new_trans st tr.stop cond typed_acts in
     new_trans::acc
   in

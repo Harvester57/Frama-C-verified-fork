@@ -665,17 +665,6 @@ let rec pt_filter_map_hc intern f = function
   mk_branch_hc intern p b (pt_filter_map_hc intern f l)
     (pt_filter_map_hc intern f r)
 
-(** val pt_filter_hc :
-    ('a1 ptree -> 'a1 ptree) -> (Zarith_shim.z -> 'a1 -> bool) -> 'a1 ptree ->
-    'a1 ptree **)
-
-let rec pt_filter_hc intern pred t = match t with
-| Empty -> Empty
-| Leaf (k, v) -> if pred k v then t else Empty
-| Branch (p, b, l, r) ->
-  mk_branch_hc intern p b (pt_filter_hc intern pred l)
-    (pt_filter_hc intern pred r)
-
 (** val pt_to_list_acc :
     'a1 ptree -> (Zarith_shim.z * 'a1) list -> (Zarith_shim.z * 'a1) list **)
 
@@ -898,26 +887,10 @@ type pset = unit ptree
 let ps_empty =
   pt_empty
 
-(** val ps_add_hc : (pset -> pset) -> Zarith_shim.z -> pset -> pset **)
-
-let ps_add_hc intern k s =
-  pt_add_hc intern k () s
-
 (** val ps_add : Zarith_shim.z -> pset -> pset **)
 
 let ps_add k s =
   pt_add k () s
-
-(** val ps_of_list_hc : (pset -> pset) -> Zarith_shim.z list -> pset **)
-
-let rec ps_of_list_hc intern = function
-| [] -> ps_empty
-| k :: rest -> ps_add_hc intern k (ps_of_list_hc intern rest)
-
-(** val ps_of_list : Zarith_shim.z list -> pset **)
-
-let ps_of_list l =
-  ps_of_list_hc (fun x -> x) l
 
 type 'a or_bottom =
 | Bottom
@@ -2199,15 +2172,6 @@ type model_env = base_id0 -> base_info
 let env_validity env b =
   (env b).bi_validity
 
-(** val bi_is_static : base_info -> bool **)
-
-let bi_is_static bi =
-  match bi.bi_kind with
-  | BKAllocated -> false
-  | _ -> (match bi.bi_validity with
-          | VInvalid -> false
-          | _ -> true)
-
 type addr_bits =
 | ABTop of base_set0 * origin0
 | ABMap of (base_id0 * ival_in) list
@@ -3486,87 +3450,6 @@ let om_add exact lo hi rem0 modu0 v m =
                  om_append_coalesce (om_take_before lo_c m)
                    (cons_coalesce s_new (om_drop_through hi_c m))
             else om_add_weak_aux lo hi rem0 modu0 v m
-
-(** val om_add_weak_set :
-    Zarith_shim.z -> v_or_uninit -> Zarith_shim.z list -> offsetmap ->
-    offsetmap **)
-
-let rec om_add_weak_set size v l m =
-  match l with
-  | [] -> m
-  | o :: tl ->
-    om_add_weak_set size v tl
-      (om_add false o
-        (Zarith_shim.z_sub (Zarith_shim.z_add o size) Zarith_shim.z_one)
-        Zarith_shim.z_zero size v m)
-
-(** val om_add_weak_interval_loop :
-    int -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> v_or_uninit ->
-    offsetmap -> offsetmap **)
-
-let rec om_add_weak_interval_loop fuel cur modu0 size v m =
-  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-    (fun _ -> m)
-    (fun fuel' ->
-    om_add_weak_interval_loop fuel' (Zarith_shim.z_add cur modu0) modu0 size v
-      (om_add false cur
-        (Zarith_shim.z_sub (Zarith_shim.z_add cur size) Zarith_shim.z_one)
-        Zarith_shim.z_zero size v m))
-    fuel
-
-(** val om_update :
-    bool -> bool -> base_validity -> ival_in -> Zarith_shim.z -> v_or_uninit
-    -> Zarith_shim.z -> offsetmap -> offsetmap or_bottom **)
-
-let om_update _ exact validity offsets size v plevel m =
-  let eff_exact = (&&) exact (negb (is_weak_validity validity)) in
-  (match trim_by_validity offsets size validity with
-   | TrInvalid -> Bottom
-   | TrSet l ->
-     (match l with
-      | [] -> Value (om_add_weak_set size v l m)
-      | o :: l0 ->
-        (match l0 with
-         | [] ->
-           Value
-             (om_add eff_exact o
-               (Zarith_shim.z_sub (Zarith_shim.z_add o size)
-                 Zarith_shim.z_one)
-               Zarith_shim.z_zero size v m)
-         | _ :: _ -> Value (om_add_weak_set size v l m)))
-   | TrInterval (lo, hi, modu0) ->
-     let n_steps =
-       Zarith_shim.z_add (Zarith_shim.z_fdiv (Zarith_shim.z_sub hi lo) modu0)
-         Zarith_shim.z_one
-     in
-     let cap =
-       Zarith_shim.z_min (Zarith_shim.z_max Zarith_shim.z_zero plevel)
-         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-         (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
-         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
-         Zarith_shim.z_one)))))))))
-     in
-     if (&&) (Zarith_shim.z_ltb Zarith_shim.z_zero n_steps)
-          (Zarith_shim.z_leb n_steps cap)
-     then Value
-            (om_add_weak_interval_loop (Coq_Z.to_nat n_steps) lo modu0 size v
-              m)
-     else if Zarith_shim.z_eqb (Zarith_shim.z_fmod modu0 size)
-               Zarith_shim.z_zero
-          then Value
-                 (om_add false lo
-                   (Zarith_shim.z_sub (Zarith_shim.z_add hi size)
-                     Zarith_shim.z_one)
-                   Zarith_shim.z_zero size v m)
-          else Value
-                 (om_add false lo
-                   (Zarith_shim.z_sub (Zarith_shim.z_add hi size)
-                     Zarith_shim.z_one)
-                   Zarith_shim.z_zero Zarith_shim.z_one (vou_topify v) m)
-   | TrOverlap (lo, hi) ->
-     Value
-       (om_add false lo hi Zarith_shim.z_zero Zarith_shim.z_one (vou_topify v)
-         m))
 
 (** val om_copy_slice_aux :
     Zarith_shim.z -> Zarith_shim.z -> offsetmap -> offsetmap **)
@@ -5587,21 +5470,6 @@ let vou_reinterpret_unsigned size v =
 let ov_basic_find le start size m =
   vou_reinterpret_unsigned size (om_find_single le false start size m)
 
-(** val ov_basic_add :
-    bool -> Zarith_shim.z -> Zarith_shim.z -> v_or_uninit -> offsetmap ->
-    offsetmap or_bottom **)
-
-let ov_basic_add le start size v m =
-  let v_init_only = { vou_flags = { v_init = true; v_esc = false }; vou_val =
-    v.vou_val }
-  in
-  om_update le true (VKnown (Zarith_shim.z_zero,
-    (Zarith_shim.z_sub (om_size m) Zarith_shim.z_one))) (IRange ((Some start),
-    (Some start), Zarith_shim.z_zero, Zarith_shim.z_one)) size v_init_only
-    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
-    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
-    Zarith_shim.z_one))))))) m
-
 (** val ival_in_has_zero : ival_in -> bool **)
 
 let ival_in_has_zero = function
@@ -6022,19 +5890,6 @@ let ov_join o1 o2 =
      | Top -> Top)
   | Top -> Top
 
-(** val ov_widen : offsm_or_top -> offsm_or_top -> offsm_or_top **)
-
-let ov_widen o1 o2 =
-  match o1 with
-  | O m1 ->
-    (match o2 with
-     | O m2 ->
-       if Zarith_shim.z_eqb (om_size m1) (om_size m2)
-       then O (om_widen m1 m2)
-       else Top
-     | Top -> Top)
-  | Top -> Top
-
 (** val ov_narrow :
     bool -> offsm_or_top -> offsm_or_top -> offsm_or_top or_bottom **)
 
@@ -6118,26 +5973,6 @@ let ov_forward_cast le src_t dst_t = function
       | STFloat _ -> Top)
    | STFloat _ -> Top)
 | Top -> Top
-
-(** val ov_backward_unop :
-    bw_unop -> offsm_or_top -> offsm_or_top -> offsm_or_top option **)
-
-let ov_backward_unop _ _ _ =
-  None
-
-(** val ov_backward_binop :
-    bw_binop -> offsm_or_top -> offsm_or_top -> offsm_or_top -> offsm_or_top
-    option * offsm_or_top option **)
-
-let ov_backward_binop _ _ _ _ =
-  (None, None)
-
-(** val ov_backward_cast :
-    scalar_type -> scalar_type -> offsm_or_top -> offsm_or_top -> offsm_or_top
-    option **)
-
-let ov_backward_cast _ _ _ _ =
-  None
 
 (** val scalar_bits : scalar_type -> Zarith_shim.z **)
 
@@ -6318,93 +6153,6 @@ let ov_float64_bits_to_offsm bits =
         (z_cast (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
           Zarith_shim.z_one)))))) false bits)))
-
-(** val ov_merge_split_rem_upstream :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
-    Zarith_shim.z **)
-
-let ov_merge_split_rem_upstream e1 b1 r2 _ =
-  Zarith_shim.z_add
-    (Zarith_shim.z_sub e1 (Zarith_shim.z_add b1 Zarith_shim.z_one)) r2
-
-(** val ov_read_bit_upstream :
-    bool -> offsetmap -> Zarith_shim.z -> bit_info **)
-
-let ov_read_bit_upstream le m bit =
-  let v = ov_basic_find le bit Zarith_shim.z_one m in
-  (match v.vou_val with
-   | VInt (lo, hi, rem0, modu0) ->
-     let iv = IRange (lo, hi, rem0, modu0) in
-     if ival_in_has_zero iv
-     then if ival_in_has_nonzero iv then BitZeroOne else BitZero
-     else if ival_in_has_nonzero iv then BitOne else BitZero
-   | VTop -> BitZeroOne
-   | _ -> BitZero)
-
-(** val ov_signed_default_upstream :
-    bool -> Zarith_shim.z -> Zarith_shim.z -> offsetmap -> offsetmap **)
-
-let ov_signed_default_upstream le size size_offsm m =
-  let sb = ov_sign_bit le size_offsm m in
-  om_create size { vou_flags = { v_init = true; v_esc = false }; vou_val =
-    sb.vou_val } Zarith_shim.z_one
-
-(** val ov_bnot_float_upstream : bool -> offsetmap -> offsetmap option **)
-
-let ov_bnot_float_upstream is_float_slice m =
-  if is_float_slice then None else Some (ov_bnot m)
-
-(** val ov_merge_mismatch_upstream :
-    bool -> bw_binop -> offsetmap -> offsetmap -> offsetmap option **)
-
-let ov_merge_mismatch_upstream le op m1 m2 =
-  if Zarith_shim.z_eqb (om_size m1) (om_size m2)
-  then (match op with
-        | BwBAnd -> ov_bitwise_and le m1 m2
-        | BwBOr -> ov_bitwise_or le m1 m2
-        | BwBXor -> ov_bitwise_xor le m1 m2
-        | _ -> None)
-  else None
-
-(** val ov_reduced_shift_upstream :
-    bool -> scalar_type -> bw_binop -> prod_val -> prod_val -> cval ->
-    prod_val **)
-
-let ov_reduced_shift_upstream le st op p1 p2 cv_res =
-  match op with
-  | BwShiftlt ->
-    let dir = match op with
-              | BwShiftlt -> SLeft
-              | _ -> SRight in
-    let signed = match st with
-                 | STInt (_, s) -> s
-                 | _ -> false in
-    let w = scalar_bits st in
-    (match cval_project_int p2.pv_cval with
-     | Some sh ->
-       (match ov_to_offsm st p1.pv_cval p1.pv_offsm with
-        | O m1 ->
-          { pv_cval = cv_res; pv_offsm = (O
-            (ov_shift le w signed m1 dir sh)) }
-        | Top -> { pv_cval = cv_res; pv_offsm = Top })
-     | None -> { pv_cval = cv_res; pv_offsm = Top })
-  | BwShiftrt ->
-    let dir = match op with
-              | BwShiftlt -> SLeft
-              | _ -> SRight in
-    let signed = match st with
-                 | STInt (_, s) -> s
-                 | _ -> false in
-    let w = scalar_bits st in
-    (match cval_project_int p2.pv_cval with
-     | Some sh ->
-       (match ov_to_offsm st p1.pv_cval p1.pv_offsm with
-        | O m1 ->
-          { pv_cval = cv_res; pv_offsm = (O
-            (ov_shift le w signed m1 dir sh)) }
-        | Top -> { pv_cval = cv_res; pv_offsm = Top })
-     | None -> { pv_cval = cv_res; pv_offsm = Top })
-  | _ -> ov_reduced_binop le st op p1 p2 cv_res
 
 (** val ival_top : ival_in **)
 
@@ -6618,16 +6366,6 @@ let bw_widen_hc intern fast_eq val_fast_eq _ st1 st2 =
      | BWMap m2 ->
        BWMap (bw_combine_hc intern fast_eq val_fast_eq om_widen m1 m2))
 
-(** val bw_join : model_env -> bw_state -> bw_state -> bw_state **)
-
-let bw_join env st1 st2 =
-  bw_join_hc (fun t -> t) (fun _ _ -> false) (fun _ _ -> false) env st1 st2
-
-(** val bw_widen : model_env -> bw_state -> bw_state -> bw_state **)
-
-let bw_widen env st1 st2 =
-  bw_widen_hc (fun t -> t) (fun _ _ -> false) (fun _ _ -> false) env st1 st2
-
 (** val bw_is_included_hc :
     (offsetmap ptree -> offsetmap ptree -> bool) -> (offsetmap -> offsetmap ->
     bool) -> model_env -> bw_state -> bw_state -> bool **)
@@ -6657,69 +6395,6 @@ let bw_is_included_hc fast_eq val_fast_eq env st1 st2 =
            | Bottom -> true
            | Value d -> om_is_included d o2))
          m1 m2)
-
-(** val bw_is_included : model_env -> bw_state -> bw_state -> bool **)
-
-let bw_is_included env st1 st2 =
-  bw_is_included_hc (fun _ _ -> false) (fun _ _ -> false) env st1 st2
-
-(** val bw_narrow_collapses_hc :
-    (offsetmap ptree -> offsetmap ptree -> bool) -> (offsetmap -> offsetmap ->
-    bool) -> model_env -> bool -> offsetmap ptree -> offsetmap ptree -> bool **)
-
-let bw_narrow_collapses_hc fast_eq val_fast_eq env le m1 m2 =
-  pt_binary_predicate Pred_Existential (fun a b ->
-    if fast_eq a b then FD_False else FD_Unknown) (fun b o1 o2 ->
-    if val_fast_eq o1 o2
-    then false
-    else (match om_narrow_reinterpret le o1 o2 with
-          | Bottom -> bi_is_static (env b)
-          | Value _ -> false))
-    (fun _ -> false) (fun _ -> false) m1 m2
-
-(** val bw_narrow_merge_hc :
-    (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap
-    ptree -> bool) -> (offsetmap -> offsetmap -> bool) -> bool -> offsetmap
-    ptree -> offsetmap ptree -> offsetmap ptree **)
-
-let bw_narrow_merge_hc intern fast_eq val_fast_eq le m1 m2 =
-  pt_generic_merge_hc intern (fun a b -> if fast_eq a b then Some a else None)
-    (fun t -> t) (fun t -> t) (fun _ o1 o2 ->
-    if val_fast_eq o1 o2
-    then Some o1
-    else (match om_narrow_reinterpret le o1 o2 with
-          | Bottom -> None
-          | Value om -> Some om))
-    m1 m2
-
-(** val bw_narrow_hc :
-    (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap
-    ptree -> bool) -> (offsetmap -> offsetmap -> bool) -> model_env -> bool ->
-    bw_state -> bw_state -> bw_state **)
-
-let bw_narrow_hc intern fast_eq val_fast_eq env le st1 st2 =
-  match st1 with
-  | BWBottom -> BWBottom
-  | BWTop -> (match st2 with
-              | BWBottom -> BWBottom
-              | _ -> st2)
-  | BWMap m1 ->
-    (match st2 with
-     | BWBottom -> BWBottom
-     | BWTop -> st1
-     | BWMap m2 ->
-       if fast_eq m1 m2
-       then BWMap m1
-       else if bw_narrow_collapses_hc fast_eq val_fast_eq env le m1 m2
-            then BWBottom
-            else BWMap
-                   (bw_narrow_merge_hc intern fast_eq val_fast_eq le m1 m2))
-
-(** val bw_narrow : model_env -> bool -> bw_state -> bw_state -> bw_state **)
-
-let bw_narrow env le st1 st2 =
-  bw_narrow_hc (fun t -> t) (fun _ _ -> false) (fun _ _ -> false) env le st1
-    st2
 
 (** val bw_update_keys_hc :
     (offsetmap ptree -> offsetmap ptree) -> model_env -> offsetmap ptree ->
@@ -6793,11 +6468,6 @@ let bw_kill_bases_hc intern _ addr = function
   else BWMap (bw_remove_list_hc intern (map fst (loc_keys addr)) m)
 | x -> x
 
-(** val bw_kill_bases : model_env -> addr_bits -> bw_state -> bw_state **)
-
-let bw_kill_bases env addr st =
-  bw_kill_bases_hc (fun t -> t) env addr st
-
 (** val bw_paste_offsetmap_hc :
     (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> bool ->
     bw_state -> offsetmap -> addr_bits -> Zarith_shim.z -> bw_state **)
@@ -6815,13 +6485,6 @@ let bw_paste_offsetmap_hc intern env _ exact st from dst size =
                        from size)
               else bw_kill_bases_hc intern env dst st
   | x -> x
-
-(** val bw_paste_offsetmap :
-    model_env -> bool -> bool -> bw_state -> offsetmap -> addr_bits ->
-    Zarith_shim.z -> bw_state **)
-
-let bw_paste_offsetmap env le exact st from dst size =
-  bw_paste_offsetmap_hc (fun t -> t) env le exact st from dst size
 
 (** val bw_kill_keys_hc :
     (offsetmap ptree -> offsetmap ptree) -> model_env -> Zarith_shim.z ->
@@ -6865,11 +6528,6 @@ let bw_kill_hc intern env _ loc st =
           | x -> x)
   | STop -> bw_kill_bases_hc intern env loc.loc_addr st
 
-(** val bw_kill : model_env -> bool -> location -> bw_state -> bw_state **)
-
-let bw_kill env le loc st =
-  bw_kill_hc (fun t -> t) env le loc st
-
 (** val bw_store_hc :
     (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> bool ->
     location -> offsm_or_top -> bw_state -> bw_state **)
@@ -6894,20 +6552,6 @@ let bw_store_hc intern env le exact dst v st =
 
 let bw_store env le exact dst v st =
   bw_store_hc (fun t -> t) env le exact dst v st
-
-(** val bw_assign_hc :
-    (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> bool ->
-    location -> offsm_or_top -> bw_state -> bw_state **)
-
-let bw_assign_hc =
-  bw_store_hc
-
-(** val bw_assign :
-    model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
-    bw_state **)
-
-let bw_assign =
-  bw_store
 
 (** val bw_copy_keys :
     model_env -> offsetmap ptree -> (base_id0 * ival_in) list -> Zarith_shim.z
@@ -6945,42 +6589,6 @@ let bw_find_loc env _ st loc =
 let bw_extract_lval =
   bw_find_loc
 
-type bw_expr =
-| BELval of location * Zarith_shim.z * bool
-| BEConst of Zarith_shim.z * Zarith_shim.z
-| BEUnop of bw_unop * bw_expr * Zarith_shim.z
-| BEBinop of bw_binop * bw_expr * bw_expr * Zarith_shim.z
-| BECast of bw_expr * scalar_type * scalar_type
-
-(** val bw_extract_expr :
-    model_env -> bool -> bw_state -> bw_expr -> offsm_or_top **)
-
-let rec bw_extract_expr env le st = function
-| BELval (loc, _, _) -> bw_extract_lval env le st loc
-| BEConst (z0, w) ->
-  if Zarith_shim.z_ltb Zarith_shim.z_zero w
-  then O (ov_inject w (vou_singleton z0))
-  else Top
-| BEUnop (op, e1, _) -> ov_forward_unop op (bw_extract_expr env le st e1)
-| BEBinop (op, e1, e2, _) ->
-  ov_forward_binop le op (bw_extract_expr env le st e1)
-    (bw_extract_expr env le st e2)
-| BECast (e1, src_t, dst_t) ->
-  ov_forward_cast le src_t dst_t (bw_extract_expr env le st e1)
-
-(** val bw_filter_base_hc :
-    (offsetmap ptree -> offsetmap ptree) -> (base_id0 -> bool) -> bw_state ->
-    bw_state **)
-
-let bw_filter_base_hc intern f st = match st with
-| BWMap m -> BWMap (pt_filter_hc intern (fun b _ -> f b) m)
-| _ -> st
-
-(** val bw_filter_base : (base_id0 -> bool) -> bw_state -> bw_state **)
-
-let bw_filter_base f st =
-  bw_filter_base_hc (fun t -> t) f st
-
 (** val bw_filter_shape_hc :
     (offsetmap ptree -> offsetmap ptree) -> pset -> bw_state -> bw_state **)
 
@@ -7014,11 +6622,6 @@ let bw_remove_variables_hc intern bs st = match st with
 | BWMap m -> BWMap (bw_remove_list_hc intern bs m)
 | _ -> st
 
-(** val bw_remove_variables : base_id0 list -> bw_state -> bw_state **)
-
-let bw_remove_variables bs st =
-  bw_remove_variables_hc (fun t -> t) bs st
-
 (** val bw_enter_scope_hc :
     (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> bw_state ->
     bw_state **)
@@ -7032,112 +6635,6 @@ let bw_enter_scope_hc =
 
 let bw_leave_scope_hc =
   bw_remove_variables_hc
-
-(** val bw_finalize_call_hc :
-    (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> bw_state ->
-    bw_state **)
-
-let bw_finalize_call_hc =
-  bw_remove_variables_hc
-
-(** val bw_enter_scope : base_id0 list -> bw_state -> bw_state **)
-
-let bw_enter_scope =
-  bw_remove_variables
-
-(** val bw_leave_scope : base_id0 list -> bw_state -> bw_state **)
-
-let bw_leave_scope =
-  bw_remove_variables
-
-(** val bw_start_call_hc :
-    (offsetmap ptree -> offsetmap ptree) ->
-    ((base_id0 * location) * offsm_or_top) list -> model_env -> bool ->
-    bw_state -> bw_state **)
-
-let bw_start_call_hc intern formals env le st =
-  fold_left (fun acc item ->
-    let (y, v) = item in
-    let (_, loc) = y in bw_store_hc intern env le true loc v acc) formals st
-
-(** val bw_start_call :
-    ((base_id0 * location) * offsm_or_top) list -> model_env -> bool ->
-    bw_state -> bw_state **)
-
-let bw_start_call formals env le st =
-  bw_start_call_hc (fun t -> t) formals env le st
-
-(** val bw_finalize_call : base_id0 list -> bw_state -> bw_state **)
-
-let bw_finalize_call =
-  bw_remove_variables
-
-(** val bw_assume_hc :
-    (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> location ->
-    offsm_or_top -> bw_state -> bw_state **)
-
-let bw_assume_hc intern env le loc expected st =
-  match expected with
-  | O om_exp ->
-    (match loc.loc_size with
-     | SValue sz ->
-       if (||) (negb (Zarith_shim.z_eqb (om_size om_exp) sz))
-            (Zarith_shim.z_leb sz Zarith_shim.z_zero)
-       then st
-       else (match loc.loc_addr with
-             | ABTop (_, _) -> st
-             | ABMap m0 ->
-               (match m0 with
-                | [] -> st
-                | p :: l ->
-                  let (b, i) = p in
-                  (match i with
-                   | IBot -> st
-                   | IRange (lo0, hi0, r, m) ->
-                     (match lo0 with
-                      | Some lo ->
-                        (match hi0 with
-                         | Some hi ->
-                           (match l with
-                            | [] ->
-                              if Zarith_shim.z_eqb lo hi
-                              then bw_paste_offsetmap_hc intern env le true st
-                                     om_exp (ABMap ((b, (IRange ((Some lo),
-                                     (Some hi), r, m))) :: [])) sz
-                              else st
-                            | _ :: _ -> st)
-                         | None -> st)
-                      | None -> st))))
-     | STop -> st)
-  | Top -> st
-
-(** val bw_assume :
-    model_env -> bool -> location -> offsm_or_top -> bw_state -> bw_state **)
-
-let bw_assume env le loc expected st =
-  bw_assume_hc (fun t -> t) env le loc expected st
-
-(** val bw_store_top_size_upstream :
-    model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
-    bw_state option **)
-
-let bw_store_top_size_upstream env le exact dst v st =
-  match dst.loc_size with
-  | SValue _ -> Some (bw_store env le exact dst v st)
-  | STop -> None
-
-(** val bw_store_size0_garbled_upstream :
-    model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
-    bw_state **)
-
-let bw_store_size0_garbled_upstream _ _ _ dst _ st =
-  match dst.loc_size with
-  | SValue sz ->
-    (match dst.loc_addr with
-     | ABTop (_, _) ->
-       if Zarith_shim.z_leb sz Zarith_shim.z_zero then BWBottom else st
-     | ABMap _ -> st)
-  | STop -> st
 
 (** val bw_cexp_is_single_slice : offsetmap -> bool **)
 
@@ -7540,88 +7037,15 @@ let bw_hash_offsm_or_top = function
     (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
     Zarith_shim.z_one))))))))))))
 
-(** val api_ov_default : Zarith_shim.z -> offsetmap **)
-
-let api_ov_default =
-  ov_default
-
 (** val api_ov_inject : Zarith_shim.z -> v_or_uninit -> offsetmap **)
 
 let api_ov_inject =
   ov_inject
 
-(** val api_ov_basic_copy :
-    Zarith_shim.z -> Zarith_shim.z -> offsetmap -> offsetmap or_bottom **)
-
-let api_ov_basic_copy =
-  ov_basic_copy
-
-(** val api_ov_basic_paste :
-    Zarith_shim.z -> Zarith_shim.z -> offsetmap -> offsetmap -> offsetmap
-    or_bottom **)
-
-let api_ov_basic_paste =
-  ov_basic_paste
-
-(** val api_ov_basic_find :
-    bool -> Zarith_shim.z -> Zarith_shim.z -> offsetmap -> v_or_uninit **)
-
-let api_ov_basic_find =
-  ov_basic_find
-
-(** val api_ov_basic_add :
-    bool -> Zarith_shim.z -> Zarith_shim.z -> v_or_uninit -> offsetmap ->
-    offsetmap or_bottom **)
-
-let api_ov_basic_add =
-  ov_basic_add
-
 (** val api_ov_read_bit : bool -> offsetmap -> Zarith_shim.z -> bit_info **)
 
 let api_ov_read_bit =
   ov_read_bit
-
-(** val api_ov_explode : bool -> offsetmap -> offsetmap **)
-
-let api_ov_explode =
-  ov_explode
-
-(** val api_ov_bitwise_or :
-    bool -> offsetmap -> offsetmap -> offsetmap option **)
-
-let api_ov_bitwise_or =
-  ov_bitwise_or
-
-(** val api_ov_bitwise_and :
-    bool -> offsetmap -> offsetmap -> offsetmap option **)
-
-let api_ov_bitwise_and =
-  ov_bitwise_and
-
-(** val api_ov_bitwise_xor :
-    bool -> offsetmap -> offsetmap -> offsetmap option **)
-
-let api_ov_bitwise_xor =
-  ov_bitwise_xor
-
-(** val api_ov_bnot : offsetmap -> offsetmap **)
-
-let api_ov_bnot =
-  ov_bnot
-
-(** val api_ov_shift :
-    bool -> Zarith_shim.z -> bool -> offsetmap -> shift_dir -> Zarith_shim.z
-    -> offsetmap **)
-
-let api_ov_shift =
-  ov_shift
-
-(** val api_ov_cast :
-    bool -> Zarith_shim.z -> Zarith_shim.z -> bool -> offsetmap ->
-    offsm_or_top **)
-
-let api_ov_cast =
-  ov_cast
 
 (** val api_ov_top : offsm_or_top **)
 
@@ -7633,22 +7057,6 @@ let api_ov_top =
 let api_ov_is_included =
   ov_is_included
 
-(** val api_ov_join : offsm_or_top -> offsm_or_top -> offsm_or_top **)
-
-let api_ov_join =
-  ov_join
-
-(** val api_ov_widen : offsm_or_top -> offsm_or_top -> offsm_or_top **)
-
-let api_ov_widen =
-  ov_widen
-
-(** val api_ov_narrow :
-    bool -> offsm_or_top -> offsm_or_top -> offsm_or_top or_bottom **)
-
-let api_ov_narrow =
-  ov_narrow
-
 (** val api_ov_forward_unop : bw_unop -> offsm_or_top -> offsm_or_top **)
 
 let api_ov_forward_unop =
@@ -7659,80 +7067,6 @@ let api_ov_forward_unop =
 
 let api_ov_forward_binop =
   ov_forward_binop
-
-(** val api_ov_forward_cast :
-    bool -> scalar_type -> scalar_type -> offsm_or_top -> offsm_or_top **)
-
-let api_ov_forward_cast =
-  ov_forward_cast
-
-(** val api_ov_backward_unop :
-    bw_unop -> offsm_or_top -> offsm_or_top -> offsm_or_top option **)
-
-let api_ov_backward_unop =
-  ov_backward_unop
-
-(** val api_ov_backward_binop :
-    bw_binop -> offsm_or_top -> offsm_or_top -> offsm_or_top -> offsm_or_top
-    option * offsm_or_top option **)
-
-let api_ov_backward_binop =
-  ov_backward_binop
-
-(** val api_ov_backward_cast :
-    scalar_type -> scalar_type -> offsm_or_top -> offsm_or_top -> offsm_or_top
-    option **)
-
-let api_ov_backward_cast =
-  ov_backward_cast
-
-(** val api_ov_to_offsm :
-    scalar_type -> cval -> offsm_or_top -> offsm_or_top **)
-
-let api_ov_to_offsm =
-  ov_to_offsm
-
-(** val api_ov_strengthen_v :
-    bool -> scalar_type -> cval -> offsm_or_top -> cval **)
-
-let api_ov_strengthen_v =
-  ov_strengthen_v
-
-(** val api_ov_reduced_unop :
-    bool -> scalar_type -> bw_unop -> prod_val -> prod_val **)
-
-let api_ov_reduced_unop =
-  ov_reduced_unop
-
-(** val api_ov_reduced_binop :
-    bool -> scalar_type -> bw_binop -> prod_val -> prod_val -> cval ->
-    prod_val **)
-
-let api_ov_reduced_binop =
-  ov_reduced_binop
-
-(** val api_ov_reduced_cast :
-    bool -> scalar_type -> scalar_type -> prod_val -> cval -> prod_val **)
-
-let api_ov_reduced_cast =
-  ov_reduced_cast
-
-(** val api_ov_float32_bits_to_offsm : Zarith_shim.z -> offsm_or_top **)
-
-let api_ov_float32_bits_to_offsm =
-  ov_float32_bits_to_offsm
-
-(** val api_ov_float64_bits_to_offsm : Zarith_shim.z -> offsm_or_top **)
-
-let api_ov_float64_bits_to_offsm =
-  ov_float64_bits_to_offsm
-
-(** val api_ov_bool_cast_fixed :
-    bool -> Zarith_shim.z -> Zarith_shim.z -> bool -> offsetmap ->
-    offsm_or_top **)
-
-let api_ov_bool_cast_fixed =
-  ov_cast
 
 (** val api_bw_bottom : bw_state **)
 
@@ -7749,45 +7083,6 @@ let api_bw_top =
 let api_bw_empty =
   bw_empty
 
-(** val api_bw_join : model_env -> bw_state -> bw_state -> bw_state **)
-
-let api_bw_join =
-  bw_join
-
-(** val api_bw_widen : model_env -> bw_state -> bw_state -> bw_state **)
-
-let api_bw_widen =
-  bw_widen
-
-(** val api_bw_is_included : model_env -> bw_state -> bw_state -> bool **)
-
-let api_bw_is_included =
-  bw_is_included
-
-(** val api_bw_narrow :
-    model_env -> bool -> bw_state -> bw_state -> bw_state **)
-
-let api_bw_narrow =
-  bw_narrow
-
-(** val api_bw_kill_bases : model_env -> addr_bits -> bw_state -> bw_state **)
-
-let api_bw_kill_bases =
-  bw_kill_bases
-
-(** val api_bw_paste_offsetmap :
-    model_env -> bool -> bool -> bw_state -> offsetmap -> addr_bits ->
-    Zarith_shim.z -> bw_state **)
-
-let api_bw_paste_offsetmap =
-  bw_paste_offsetmap
-
-(** val api_bw_kill :
-    model_env -> bool -> location -> bw_state -> bw_state **)
-
-let api_bw_kill =
-  bw_kill
-
 (** val api_bw_store :
     model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
     bw_state **)
@@ -7795,122 +7090,16 @@ let api_bw_kill =
 let api_bw_store =
   bw_store
 
-(** val api_bw_assign :
-    model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
-    bw_state **)
+(** val api_ov_join_fast :
+    (offsm_or_top -> offsm_or_top -> bool) -> offsm_or_top -> offsm_or_top ->
+    offsm_or_top **)
 
-let api_bw_assign =
-  bw_assign
+let api_ov_join_fast eq o1 o2 =
+  if eq o1 o2 then o1 else ov_join o1 o2
 
-(** val api_bw_find_loc :
-    model_env -> bool -> bw_state -> location -> offsm_or_top **)
+(** val api_ov_narrow_fast :
+    (offsm_or_top -> offsm_or_top -> bool) -> bool -> offsm_or_top ->
+    offsm_or_top -> offsm_or_top or_bottom **)
 
-let api_bw_find_loc =
-  bw_find_loc
-
-(** val api_bw_extract_lval :
-    model_env -> bool -> bw_state -> location -> offsm_or_top **)
-
-let api_bw_extract_lval =
-  bw_extract_lval
-
-(** val api_bw_extract_expr :
-    model_env -> bool -> bw_state -> bw_expr -> offsm_or_top **)
-
-let api_bw_extract_expr =
-  bw_extract_expr
-
-(** val api_bw_assume :
-    model_env -> bool -> location -> offsm_or_top -> bw_state -> bw_state **)
-
-let api_bw_assume =
-  bw_assume
-
-(** val api_bw_filter_base : (base_id0 -> bool) -> bw_state -> bw_state **)
-
-let api_bw_filter_base =
-  bw_filter_base
-
-(** val api_bw_remove_variables : base_id0 list -> bw_state -> bw_state **)
-
-let api_bw_remove_variables =
-  bw_remove_variables
-
-(** val api_bw_enter_scope : base_id0 list -> bw_state -> bw_state **)
-
-let api_bw_enter_scope =
-  bw_enter_scope
-
-(** val api_bw_leave_scope : base_id0 list -> bw_state -> bw_state **)
-
-let api_bw_leave_scope =
-  bw_leave_scope
-
-(** val api_bw_start_call :
-    ((base_id0 * location) * offsm_or_top) list -> model_env -> bool ->
-    bw_state -> bw_state **)
-
-let api_bw_start_call =
-  bw_start_call
-
-(** val api_bw_finalize_call : base_id0 list -> bw_state -> bw_state **)
-
-let api_bw_finalize_call =
-  bw_finalize_call
-
-(** val api_ov_merge_split_rem_upstream :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
-    Zarith_shim.z **)
-
-let api_ov_merge_split_rem_upstream =
-  ov_merge_split_rem_upstream
-
-(** val api_ov_read_bit_upstream :
-    bool -> offsetmap -> Zarith_shim.z -> bit_info **)
-
-let api_ov_read_bit_upstream =
-  ov_read_bit_upstream
-
-(** val api_ov_signed_default_upstream :
-    bool -> Zarith_shim.z -> Zarith_shim.z -> offsetmap -> offsetmap **)
-
-let api_ov_signed_default_upstream =
-  ov_signed_default_upstream
-
-(** val api_ov_bnot_float_upstream : bool -> offsetmap -> offsetmap option **)
-
-let api_ov_bnot_float_upstream =
-  ov_bnot_float_upstream
-
-(** val api_ov_merge_mismatch_upstream :
-    bool -> bw_binop -> offsetmap -> offsetmap -> offsetmap option **)
-
-let api_ov_merge_mismatch_upstream =
-  ov_merge_mismatch_upstream
-
-(** val api_ov_reduced_shift_upstream :
-    bool -> scalar_type -> bw_binop -> prod_val -> prod_val -> cval ->
-    prod_val **)
-
-let api_ov_reduced_shift_upstream =
-  ov_reduced_shift_upstream
-
-(** val api_bw_store_top_size_upstream :
-    model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
-    bw_state option **)
-
-let api_bw_store_top_size_upstream =
-  bw_store_top_size_upstream
-
-(** val api_bw_store_size0_garbled_upstream :
-    model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
-    bw_state **)
-
-let api_bw_store_size0_garbled_upstream =
-  bw_store_size0_garbled_upstream
-
-(** val api_exported_ops : Zarith_shim.z **)
-
-let api_exported_ops =
-  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
-    (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+let api_ov_narrow_fast eq le o1 o2 =
+  if eq o1 o2 then Value o1 else ov_narrow le o1 o2

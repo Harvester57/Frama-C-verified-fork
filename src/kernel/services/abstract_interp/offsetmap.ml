@@ -2629,8 +2629,15 @@ module Make_bitwise(V: sig
     else of_bo (MC_core.api_bo_join bo_lat_ops (to_bo m1) (to_bo m2))
 
   let is_included m1 m2 =
-    if equal m1 m2 then true
-    else MC_core.api_bo_is_included bo_lat_ops (to_bo m1) (to_bo m2)
+    equal m1 m2 || MC_core.api_bo_is_included bo_lat_ops (to_bo m1) (to_bo m2)
+
+  let of_mc_opt = function
+    | None -> `Bottom
+    | Some v -> `Value v
+
+  let of_mc_ob = function
+    | MC_core.Bottom -> `Bottom
+    | MC_core.Value bo' -> `Value (of_bo bo')
 
   let add_binding_intervals ~validity ~exact itvs v m =
     match Base.valid_range validity with
@@ -2649,31 +2656,26 @@ module Make_bitwise(V: sig
   let add_binding_ival ~validity ~exact offsets ~size v m =
     let exact = exact && not (Base.is_weak_validity validity) in
     let sz_mc = match size with `Top -> MC_core.STop | `Value s -> MC_core.SValue s in
-    match
-      MC_core.api_bo_add_binding_ival bo_lat_ops (Z.of_int !plevel) exact
-        (validity_to_mc validity) (ival_to_mc_ext offsets) sz_mc v (to_bo m)
-    with
-    | MC_core.Bottom -> `Bottom
-    | MC_core.Value bo' -> `Value (of_bo bo')
+    of_mc_ob
+      (MC_core.api_bo_add_binding_ival bo_lat_ops (Z.of_int !plevel) exact
+         (validity_to_mc validity) (ival_to_mc_ext offsets) sz_mc v (to_bo m))
 
   let fold_itv ?direction ~entire f itv m acc =
     let f' itv (v, _, _) acc = f itv v acc in
     fold_between ?direction ~entire itv f' m acc
 
   let find (lo, hi) m =
-    match MC_core.api_bo_find_itv bo_lat_ops lo hi (to_bo m) with
-    | None -> `Bottom
-    | Some v -> `Value v
+    of_mc_opt (MC_core.api_bo_find_itv bo_lat_ops lo hi (to_bo m))
 
   let find_iset ~validity itvs m =
-    if Int_Intervals.is_top itvs then
-      match Base.valid_range validity with
-      | Base.Invalid_range | Base.Valid_range None -> `Bottom
-      | Base.Valid_range (Some (lo, hi)) -> find (lo, hi) m
-    else
-      match MC_core.api_bo_find_iset bo_lat_ops (to_mc_itvs itvs) (to_bo m) with
-      | None -> `Bottom
-      | Some v -> `Value v
+    let itvs_mc =
+      if Int_Intervals.is_top itvs then
+        match Base.valid_range validity with
+        | Base.Invalid_range | Base.Valid_range None -> MC_core.IItvBot
+        | Base.Valid_range (Some (lo, hi)) -> MC_core.IItvList [ (lo, hi) ]
+      else to_mc_itvs itvs
+    in
+    of_mc_opt (MC_core.api_bo_find_iset bo_lat_ops itvs_mc (to_bo m))
 
   module V_Hashtbl = Hashtbl.Make(V)
 

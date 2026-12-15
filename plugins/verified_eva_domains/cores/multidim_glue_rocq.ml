@@ -974,16 +974,6 @@ let mv_top =
 let mv_uninit =
   { mv_v = SBot; mv_init = MaybeUninit }
 
-(** val mv_of_itv : itv -> mval **)
-
-let mv_of_itv i =
-  { mv_v = (SInt i); mv_init = SurelyInit }
-
-(** val mv_of_int : Zarith_shim.z -> mval **)
-
-let mv_of_int z0 =
-  mv_of_itv (inject_singleton z0)
-
 (** val mv_of_bit : bit -> mval **)
 
 let mv_of_bit = function
@@ -1021,8 +1011,6 @@ let mv_is_initialized v =
 type mbound =
 | BConst of Zarith_shim.z
 | BVar of var_id * Zarith_shim.z
-
-type env = var_id -> Zarith_shim.z
 
 type abound = mbound*Zarith_shim.z
 
@@ -1267,20 +1255,6 @@ let rec ao_is_singleton o = function
 | AIndex (l, u, _, sub) ->
   (&&) ((||) (mb_eqb l u) (mb_same_value o l u)) (ao_is_singleton o sub)
 | AField (_, _, _, sub) -> ao_is_singleton o sub
-
-(** val mb_vars : mbound -> var_id list **)
-
-let mb_vars = function
-| BConst _ -> []
-| BVar (x, _) -> x::[]
-
-(** val ao_references : aoffset -> var_id list **)
-
-let rec ao_references = function
-| ANoOffset _ -> []
-| AIndex (l, u, _, sub) ->
-  app (mb_vars l) (app (mb_vars u) (ao_references sub))
-| AField (_, _, _, sub) -> ao_references sub
 
 (** val ao_of_var_address : mtyp -> aoffset **)
 
@@ -3112,50 +3086,10 @@ let rec tm_incr fuel c o x i m =
 let tm_incr_bound c o x i m =
   tm_incr (mem_size m) c o x i m
 
-(** val api_mv_top : mval **)
-
-let api_mv_top =
-  mv_top
-
-(** val api_mv_of_int : Zarith_shim.z -> mval **)
-
-let api_mv_of_int =
-  mv_of_int
-
-(** val api_mv_of_itv : itv -> mval **)
-
-let api_mv_of_itv =
-  mv_of_itv
-
-(** val api_mv_of_bit : bit -> mval **)
-
-let api_mv_of_bit =
-  mv_of_bit
-
 (** val api_mv_to_bit : mval -> bit **)
 
 let api_mv_to_bit =
   mv_to_bit
-
-(** val api_mv_to_integer : mval -> Zarith_shim.z option **)
-
-let api_mv_to_integer =
-  mv_to_integer
-
-(** val api_mv_is_initialized : mval -> bool **)
-
-let api_mv_is_initialized =
-  mv_is_initialized
-
-(** val api_mv_join : mval -> mval -> mval **)
-
-let api_mv_join =
-  mv_join
-
-(** val api_mv_narrow : mval -> mval -> mval option **)
-
-let api_mv_narrow =
-  mv_narrow
 
 (** val api_mk_cfg : bool -> int -> (comp_id -> field_id list) -> cfg **)
 
@@ -3336,20 +3270,6 @@ let rec pt_cardinal = function
 | Empty -> 0
 | Leaf (_, _) -> Stdlib.succ 0
 | Branch (_, _, l, r) -> (+) (pt_cardinal l) (pt_cardinal r)
-
-(** val pt_to_list_acc :
-    'a1 ptree -> (Zarith_shim.z*'a1) list -> (Zarith_shim.z*'a1) list **)
-
-let rec pt_to_list_acc t acc =
-  match t with
-  | Empty -> acc
-  | Leaf (k, v) -> (k,v)::acc
-  | Branch (_, _, l, r) -> pt_to_list_acc l (pt_to_list_acc r acc)
-
-(** val pt_to_list : 'a1 ptree -> (Zarith_shim.z*'a1) list **)
-
-let pt_to_list t =
-  pt_to_list_acc t []
 
 (** val pt_generic_merge_hc :
     ('a3 ptree -> 'a3 ptree) -> ('a1 ptree -> 'a2 ptree -> 'a3 ptree option)
@@ -3555,11 +3475,6 @@ let ps_union_hc intern fast_eq s1 s2 =
 let ps_fold f s acc =
   pt_fold (fun k _ a -> f k a) s acc
 
-(** val ps_elements : pset -> Zarith_shim.z list **)
-
-let ps_elements s =
-  map fst (pt_to_list s)
-
 (** val ps_of_list_hc : (pset -> pset) -> Zarith_shim.z list -> pset **)
 
 let rec ps_of_list_hc intern = function
@@ -3596,117 +3511,6 @@ type bexp =
 | BEAddrDiff of base_id0 * bexp list * bexp list
 | BECast of ityp * bexp
 | BEOther of var_id list
-
-(** val list_sum : Zarith_shim.z list -> Zarith_shim.z **)
-
-let rec list_sum = function
-| [] -> Zarith_shim.z_zero
-| x::q -> Zarith_shim.z_add x (list_sum q)
-
-(** val be_eval : env -> bexp -> Zarith_shim.z **)
-
-let rec be_eval e = function
-| BEConst c -> c
-| BEVar x -> e x
-| BENeg (ty, a) -> ityp_eval ty (Zarith_shim.z_opp (be_eval e a))
-| BEAdd (ty, a, b) ->
-  ityp_eval ty (Zarith_shim.z_add (be_eval e a) (be_eval e b))
-| BESub (ty, a, b) ->
-  ityp_eval ty (Zarith_shim.z_sub (be_eval e a) (be_eval e b))
-| BEAddrOf (b, idxs) -> Zarith_shim.z_add b (list_sum (map (be_eval e) idxs))
-| BEStartOf (b, idxs) -> Zarith_shim.z_add b (list_sum (map (be_eval e) idxs))
-| BEAddrDiff (_, idxs1, idxs2) ->
-  Zarith_shim.z_sub (list_sum (map (be_eval e) idxs1))
-    (list_sum (map (be_eval e) idxs2))
-| BECast (ty, a) -> ityp_eval ty (be_eval e a)
-| BEOther _ -> Zarith_shim.z_zero
-
-(** val be_vars : bexp -> var_id list **)
-
-let rec be_vars = function
-| BEConst _ -> []
-| BEVar x -> x::[]
-| BENeg (_, a) -> be_vars a
-| BEAdd (_, a, b) -> app (be_vars a) (be_vars b)
-| BESub (_, a, b) -> app (be_vars a) (be_vars b)
-| BEAddrOf (_, idxs) -> flat_map be_vars idxs
-| BEStartOf (_, idxs) -> flat_map be_vars idxs
-| BEAddrDiff (_, idxs1, idxs2) ->
-  app (flat_map be_vars idxs1) (flat_map be_vars idxs2)
-| BECast (_, a) -> be_vars a
-| BEOther vs -> vs
-
-(** val be_linearity : var_id -> bexp -> Zarith_shim.z option **)
-
-let rec be_linearity x ex =
-  let lin_list =
-    let rec lin_list = function
-    | [] -> Some Zarith_shim.z_zero
-    | h::t ->
-      (match be_linearity x h with
-       | Some l1 ->
-         (match lin_list t with
-          | Some l2 -> Some (Zarith_shim.z_add l1 l2)
-          | None -> None)
-       | None -> None)
-    in lin_list
-  in
-  (match ex with
-   | BEConst _ -> Some Zarith_shim.z_zero
-   | BEVar y ->
-     Some
-       (if Zarith_shim.z_eqb y x
-        then Zarith_shim.z_one
-        else Zarith_shim.z_zero)
-   | BENeg (ty, a) ->
-     (match ty with
-      | IUnsigned _ ->
-        if zmem x (be_vars a) then None else Some Zarith_shim.z_zero
-      | _ ->
-        (match be_linearity x a with
-         | Some l -> Some (Zarith_shim.z_opp l)
-         | None -> None))
-   | BEAdd (ty, a, b) ->
-     (match ty with
-      | IUnsigned _ ->
-        if (||) (zmem x (be_vars a)) (zmem x (be_vars b))
-        then None
-        else Some Zarith_shim.z_zero
-      | _ ->
-        (match be_linearity x a with
-         | Some l1 ->
-           (match be_linearity x b with
-            | Some l2 -> Some (Zarith_shim.z_add l1 l2)
-            | None -> None)
-         | None -> None))
-   | BESub (ty, a, b) ->
-     (match ty with
-      | IUnsigned _ ->
-        if (||) (zmem x (be_vars a)) (zmem x (be_vars b))
-        then None
-        else Some Zarith_shim.z_zero
-      | _ ->
-        (match be_linearity x a with
-         | Some l1 ->
-           (match be_linearity x b with
-            | Some l2 -> Some (Zarith_shim.z_sub l1 l2)
-            | None -> None)
-         | None -> None))
-   | BEAddrOf (_, idxs) -> lin_list idxs
-   | BEStartOf (_, idxs) -> lin_list idxs
-   | BEAddrDiff (_, idxs1, idxs2) ->
-     (match lin_list idxs1 with
-      | Some l1 ->
-        (match lin_list idxs2 with
-         | Some l2 -> Some (Zarith_shim.z_sub l1 l2)
-         | None -> None)
-      | None -> None)
-   | BECast (ty, a) ->
-     (match ty with
-      | IUnsigned _ ->
-        if zmem x (be_vars a) then None else Some Zarith_shim.z_zero
-      | _ -> be_linearity x a)
-   | BEOther vs -> if zmem x vs then None else Some Zarith_shim.z_zero)
 
 (** val itv_singleton0 : Zarith_shim.z -> itv **)
 
@@ -3893,16 +3697,6 @@ let add_index_checked o t base d =
 
 type cloc = (base_id0*aoffset option) list
 
-(** val cloc_empty : cloc **)
-
-let cloc_empty =
-  []
-
-(** val cloc_singleton : base_id0 -> aoffset option -> cloc **)
-
-let cloc_singleton b off =
-  (b,off)::[]
-
 (** val cloc_of_var : base_id0 -> mtyp -> cloc **)
 
 let cloc_of_var b ty =
@@ -3949,16 +3743,6 @@ let cloc_to_singleton_var base_typ loc =
         | _ -> None)
      | None -> None)
   | None -> None
-
-(** val cloc_references : cloc -> var_id list **)
-
-let rec cloc_references = function
-| [] -> []
-| p::q ->
-  let _,o = p in
-  (match o with
-   | Some off -> app (ao_references off) (cloc_references q)
-   | None -> cloc_references q)
 
 (** val cloc_add_opt_index :
     oracle -> mtyp -> mbound option -> aoffset -> aoffset option **)
@@ -4031,14 +3815,6 @@ type cm_hc = { hc_intern_map : (cm_entry ptree -> cm_entry ptree);
                hc_intern_entry : (cm_entry -> cm_entry);
                hc_fast_eq_entry : (cm_entry -> cm_entry -> bool) }
 
-(** val cm_hc_id : cm_hc **)
-
-let cm_hc_id =
-  { hc_intern_map = (fun t -> t); hc_fast_eq_map = (fun _ _ -> false);
-    hc_intern_ps = (fun s -> s); hc_fast_eq_ps = (fun _ _ -> false);
-    hc_intern_mem = (fun m -> m); hc_fast_eq_mem = (fun _ _ -> false);
-    hc_intern_entry = (fun e -> e); hc_fast_eq_entry = (fun _ _ -> false) }
-
 type cm_state = { cm_map : cm_entry ptree; cm_tracked : pset option }
 
 (** val cm_top : cm_state **)
@@ -4073,11 +3849,6 @@ let cm_find_mem st b =
 let cm_find_refs_set st x =
   snd (cm_find_entry st x)
 
-(** val cm_find_refs : cm_state -> var_id -> base_id0 list **)
-
-let cm_find_refs st x =
-  ps_elements (cm_find_refs_set st x)
-
 (** val cm_covers_base : pset option -> base_id0 -> bool **)
 
 let cm_covers_base tracked b =
@@ -4105,33 +3876,6 @@ let cm_add_ref_one_hc hc st referee referer =
        { cm_map = (cm_put_entry_hc hc referee m refs' st.cm_map); cm_tracked =
        st.cm_tracked }
 
-(** val cm_add_references_ps_hc :
-    cm_hc -> cm_state -> base_id0 -> pset -> cm_state **)
-
-let cm_add_references_ps_hc hc st referee referers' =
-  if ps_is_empty referers'
-  then st
-  else let m,refs = cm_find_entry st referee in
-       let refs' = ps_union_hc hc.hc_intern_ps hc.hc_fast_eq_ps refs referers'
-       in
-       if hc.hc_fast_eq_ps refs refs'
-       then st
-       else { cm_map = (cm_put_entry_hc hc referee m refs' st.cm_map);
-              cm_tracked = st.cm_tracked }
-
-(** val cm_add_references_hc :
-    cm_hc -> cm_state -> base_id0 -> base_id0 list -> cm_state **)
-
-let cm_add_references_hc hc st referee referers' =
-  cm_add_references_ps_hc hc st referee
-    (ps_of_list_hc hc.hc_intern_ps referers')
-
-(** val cm_add_references :
-    cm_state -> base_id0 -> base_id0 list -> cm_state **)
-
-let cm_add_references st referee referers' =
-  cm_add_references_hc cm_hc_id st referee referers'
-
 (** val cm_write_base_hc :
     cm_hc -> cm_state -> base_id0 -> mem -> cm_state **)
 
@@ -4154,11 +3898,6 @@ let cm_write_base_hc hc st b m' =
           in
           fold_left (fun s r -> cm_add_ref_one_hc hc s r b) (mem_vars m'') st1)
 
-(** val cm_write_base : cm_state -> base_id0 -> mem -> cm_state **)
-
-let cm_write_base st b m' =
-  cm_write_base_hc cm_hc_id st b m'
-
 (** val cm_update_var_references_hc :
     cm_hc -> cfg -> oracle -> var_id -> Zarith_shim.z option -> cm_state ->
     cm_state **)
@@ -4170,12 +3909,6 @@ let cm_update_var_references_hc hc c o x incr st =
   else ps_fold (fun b s ->
          let m' = tm_incr_bound c o x incr (cm_find_mem s b) in
          cm_write_base_hc hc s b m') refs st
-
-(** val cm_update_var_references_nodup :
-    cfg -> oracle -> var_id -> Zarith_shim.z option -> cm_state -> cm_state **)
-
-let cm_update_var_references_nodup c o x incr st =
-  cm_update_var_references_hc cm_hc_id c o x incr st
 
 (** val cm_update_references_hc :
     cm_hc -> cfg -> oracle -> (base_id0 -> mtyp option) -> cloc -> bexp option
@@ -4193,13 +3926,6 @@ let cm_update_references_hc hc c o base_typ dst src st =
   | None ->
     fold_left (fun s b -> cm_update_var_references_hc hc c o b None s)
       (cloc_bases dst) st
-
-(** val cm_update_references :
-    cfg -> oracle -> (base_id0 -> mtyp option) -> cloc -> bexp option ->
-    cm_state -> cm_state **)
-
-let cm_update_references c o base_typ dst src st =
-  cm_update_references_hc cm_hc_id c o base_typ dst src st
 
 (** val bm_get : oracle -> mem -> aoffset option -> mval **)
 
@@ -4321,13 +4047,6 @@ let cm_set_hc hc c is_weak o st dst v =
   let weak = negb (cloc_is_singleton is_weak o dst) in
   cm_write_hc hc (bm_set c o weak v) st dst
 
-(** val cm_set :
-    cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> mval ->
-    cm_state **)
-
-let cm_set c is_weak o st dst v =
-  cm_set_hc cm_hc_id c is_weak o st dst v
-
 (** val cm_replace_hc :
     cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> cloc
     -> cm_state **)
@@ -4338,13 +4057,6 @@ let cm_replace_hc hc c is_weak o st dst src =
     let weak = negb (cloc_is_singleton is_weak o dst) in
     cm_write_hc hc (bm_replace c o weak v) st dst
   | None -> st
-
-(** val cm_replace :
-    cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> cloc ->
-    cm_state **)
-
-let cm_replace c is_weak o st dst src =
-  cm_replace_hc cm_hc_id c is_weak o st dst src
 
 (** val cm_erase_hc :
     cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> bool option -> cm_state ->
@@ -4358,13 +4070,6 @@ let cm_erase_hc hc c is_weak o force_weak st dst bv =
   in
   cm_write_hc hc (bm_erase c o weak bv) st dst
 
-(** val cm_erase :
-    cfg -> (base_id0 -> bool) -> oracle -> bool option -> cm_state -> cloc ->
-    bit -> cm_state **)
-
-let cm_erase c is_weak o force_weak st dst bv =
-  cm_erase_hc cm_hc_id c is_weak o force_weak st dst bv
-
 (** val cm_reinforce_hc :
     cm_hc -> cfg -> oracle -> (mval -> mval option) -> cm_state -> cloc ->
     cm_state option **)
@@ -4372,24 +4077,11 @@ let cm_erase c is_weak o force_weak st dst bv =
 let cm_reinforce_hc hc c o red st dst =
   cm_write_opt_hc hc (bm_reinforce c o red) st dst
 
-(** val cm_reinforce :
-    cfg -> oracle -> (mval -> mval option) -> cm_state -> cloc -> cm_state
-    option **)
-
-let cm_reinforce c o red st dst =
-  cm_reinforce_hc cm_hc_id c o red st dst
-
 (** val cm_segmentation_hint_hc :
     cm_hc -> cfg -> oracle -> cm_state -> cloc -> mbound list -> cm_state **)
 
 let cm_segmentation_hint_hc hc c o st dst bounds =
   cm_write_hc hc (bm_segmentation_hint c o bounds) st dst
-
-(** val cm_segmentation_hint :
-    cfg -> oracle -> cm_state -> cloc -> mbound list -> cm_state **)
-
-let cm_segmentation_hint c o st dst bounds =
-  cm_segmentation_hint_hc cm_hc_id c o st dst bounds
 
 (** val cm_remove_hc :
     cm_hc -> cfg -> oracle -> base_id0 -> cm_state -> cm_state **)
@@ -4404,11 +4096,6 @@ let cm_remove_hc hc c o vi st =
      else { cm_map = (cm_put_entry_hc hc vi tm_top old_refs st1.cm_map);
             cm_tracked = st1.cm_tracked }
    | None -> st1)
-
-(** val cm_remove : cfg -> oracle -> base_id0 -> cm_state -> cm_state **)
-
-let cm_remove c o vi st =
-  cm_remove_hc cm_hc_id c o vi st
 
 (** val cm_topify_entry_hc : cm_hc -> cm_entry -> cm_entry option **)
 
@@ -4444,11 +4131,6 @@ let cm_set_tracking_ps_hc hc st bases0 =
 let cm_set_tracking_hc hc st bases0 =
   cm_set_tracking_ps_hc hc st (ps_of_list_hc hc.hc_intern_ps bases0)
 
-(** val cm_set_tracking : cm_state -> base_id0 list -> cm_state **)
-
-let cm_set_tracking st bases0 =
-  cm_set_tracking_hc cm_hc_id st bases0
-
 (** val cm_filter_ps_hc : cm_hc -> pset -> cm_state -> cm_state **)
 
 let cm_filter_ps_hc hc keep st =
@@ -4481,11 +4163,6 @@ let cm_is_included_hc hc st1 st2 =
          then true
          else tm_is_included (fst e1) (fst e2))
     (fun _ -> true) pt_all_mem_top st1.cm_map st2.cm_map
-
-(** val cm_is_included : cm_state -> cm_state -> bool **)
-
-let cm_is_included st1 st2 =
-  cm_is_included_hc cm_hc_id st1 st2
 
 (** val merge_tracked_hc :
     cm_hc -> pset option -> pset option -> pset option **)
@@ -4530,11 +4207,6 @@ let cm_join_hc hc c bo st1 st2 =
   { cm_map = map'; cm_tracked =
   (merge_tracked_hc hc st1.cm_tracked st2.cm_tracked) }
 
-(** val cm_join : cfg -> bioracle -> cm_state -> cm_state -> cm_state **)
-
-let cm_join c bo st1 st2 =
-  cm_join_hc cm_hc_id c bo st1 st2
-
 (** val cm_widen_hc :
     cm_hc -> cfg -> bioracle -> (base_id0 -> Zarith_shim.z list) -> cm_state
     -> cm_state -> cm_state **)
@@ -4550,13 +4222,6 @@ let cm_widen_hc hc c bo hints st1 st2 =
   { cm_map = map'; cm_tracked =
   (merge_tracked_hc hc st1.cm_tracked st2.cm_tracked) }
 
-(** val cm_widen :
-    cfg -> bioracle -> (base_id0 -> Zarith_shim.z list) -> cm_state ->
-    cm_state -> cm_state **)
-
-let cm_widen c bo hints st1 st2 =
-  cm_widen_hc cm_hc_id c bo hints st1 st2
-
 (** val cm_narrow_hc : cm_hc -> cm_state -> cm_state -> cm_state **)
 
 let cm_narrow_hc hc st1 st2 =
@@ -4569,11 +4234,6 @@ let cm_narrow_hc hc st1 st2 =
   in
   { cm_map = map'; cm_tracked =
   (merge_tracked_hc hc st1.cm_tracked st2.cm_tracked) }
-
-(** val cm_narrow : cm_state -> cm_state -> cm_state **)
-
-let cm_narrow st1 st2 =
-  cm_narrow_hc cm_hc_id st1 st2
 
 (** val cm_overwrite_ps_hc :
     cm_hc -> cfg -> pset -> cm_state -> cm_state -> cm_state **)
@@ -4589,18 +4249,6 @@ let cm_overwrite_ps_hc hc c mods on_st by_st =
   in
   { cm_map = installed.cm_map; cm_tracked =
   (merge_tracked_hc hc on_st.cm_tracked by_st.cm_tracked) }
-
-(** val cm_overwrite_sound_op_hc :
-    cm_hc -> cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
-
-let cm_overwrite_sound_op_hc hc c modified on_st by_st =
-  cm_overwrite_ps_hc hc c (ps_of_list_hc hc.hc_intern_ps modified) on_st by_st
-
-(** val cm_overwrite_sound_op :
-    cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
-
-let cm_overwrite_sound_op c modified on_st by_st =
-  cm_overwrite_sound_op_hc cm_hc_id c modified on_st by_st
 
 type dom_assigned_val =
 | DAssign of mval
@@ -4621,13 +4269,6 @@ let dom_assign_hc hc c iw bt o dst src_exp av st =
      | DErase b -> cm_erase_hc hc c iw o None st1 dloc b)
   | None -> cm_top
 
-(** val dom_assign :
-    cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle -> cloc
-    option -> bexp option -> dom_assigned_val -> cm_state -> cm_state **)
-
-let dom_assign c iw bt o dst src_exp av st =
-  dom_assign_hc cm_hc_id c iw bt o dst src_exp av st
-
 (** val dom_assume_hc :
     cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cloc option -> (mval ->
     mval option) -> cm_state -> cm_state option **)
@@ -4639,13 +4280,6 @@ let dom_assume_hc hc c iw o lv red st =
     then cm_reinforce_hc hc c o red st loc
     else Some st
   | None -> Some st
-
-(** val dom_assume :
-    cfg -> (base_id0 -> bool) -> oracle -> cloc option -> (mval -> mval
-    option) -> cm_state -> cm_state option **)
-
-let dom_assume c iw o lv red st =
-  dom_assume_hc cm_hc_id c iw o lv red st
 
 type dom_arg = ((base_id0*mtyp)*bexp option)*dom_assigned_val
 
@@ -4661,33 +4295,6 @@ let dom_start_call_hc hc c iw bt o args st =
     dom_assign_hc hc c iw bt o (Some (cloc_of_var formal ftyp)) concrete av s)
     args st
 
-(** val dom_start_call :
-    cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
-    dom_arg list -> cm_state -> cm_state **)
-
-let dom_start_call c iw bt o args st =
-  dom_start_call_hc cm_hc_id c iw bt o args st
-
-(** val dom_finalize_call_hc :
-    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
-    -> ((base_id0*mtyp)*mval) option -> cm_state -> cm_state **)
-
-let dom_finalize_call_hc hc c iw bt o ret st =
-  match ret with
-  | Some p ->
-    let p0,rval = p in
-    let rvar,rtyp = p0 in
-    dom_assign_hc hc c iw bt o (Some (cloc_of_var rvar rtyp)) None (DAssign
-      rval) st
-  | None -> st
-
-(** val dom_finalize_call :
-    cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
-    ((base_id0*mtyp)*mval) option -> cm_state -> cm_state **)
-
-let dom_finalize_call c iw bt o ret st =
-  dom_finalize_call_hc cm_hc_id c iw bt o ret st
-
 (** val dom_enter_scope_hc :
     cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> (base_id0*mtyp) list ->
     cm_state -> cm_state **)
@@ -4697,24 +4304,11 @@ let dom_enter_scope_hc hc c iw o vars st =
     let vi,ty = pat in
     cm_erase_hc hc c iw o None s (cloc_of_var vi ty) bit_uninit) vars st
 
-(** val dom_enter_scope :
-    cfg -> (base_id0 -> bool) -> oracle -> (base_id0*mtyp) list -> cm_state ->
-    cm_state **)
-
-let dom_enter_scope c iw o vars st =
-  dom_enter_scope_hc cm_hc_id c iw o vars st
-
 (** val dom_leave_scope_hc :
     cm_hc -> cfg -> oracle -> base_id0 list -> cm_state -> cm_state **)
 
 let dom_leave_scope_hc hc c o vars st =
   fold_left (fun s vi -> cm_remove_hc hc c o vi s) vars st
-
-(** val dom_leave_scope :
-    cfg -> oracle -> base_id0 list -> cm_state -> cm_state **)
-
-let dom_leave_scope c o vars st =
-  dom_leave_scope_hc cm_hc_id c o vars st
 
 (** val map_some : ('a1 -> 'a2 option) -> 'a1 list -> 'a2 list **)
 
@@ -4734,34 +4328,11 @@ let dom_array_partition_hc hc c o dst bound_exps st =
     cm_segmentation_hint_hc hc c o st dloc bounds
   | None -> st
 
-(** val dom_array_partition :
-    cfg -> oracle -> cloc option -> bexp list -> cm_state -> cm_state **)
-
-let dom_array_partition c o dst bound_exps st =
-  dom_array_partition_hc cm_hc_id c o dst bound_exps st
-
 (** val dom_eva_domain_scope_hc :
     cm_hc -> base_id0 list -> cm_state -> cm_state **)
 
 let dom_eva_domain_scope_hc hc bases0 st =
   cm_set_tracking_hc hc st bases0
-
-(** val dom_eva_domain_scope : base_id0 list -> cm_state -> cm_state **)
-
-let dom_eva_domain_scope bases0 st =
-  dom_eva_domain_scope_hc cm_hc_id bases0 st
-
-(** val dom_memexec_reuse_hc :
-    cm_hc -> cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
-
-let dom_memexec_reuse_hc =
-  cm_overwrite_sound_op_hc
-
-(** val dom_memexec_reuse :
-    cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
-
-let dom_memexec_reuse c modified current_input previous_output =
-  dom_memexec_reuse_hc cm_hc_id c modified current_input previous_output
 
 (** val md_cexp_bound_bounds :
     oracle -> bexp -> itv option -> (mbound*mbound) option **)
@@ -4982,120 +4553,20 @@ let md_cexp_init_var_type_hc hc c iw bt o v ty st =
   dom_assign_hc hc c iw bt o (Some (cloc_of_var v ty)) None (DErase bit_top)
     st
 
-(** val api_glue_ityp_eval : ityp -> Zarith_shim.z -> Zarith_shim.z **)
-
-let api_glue_ityp_eval =
-  ityp_eval
-
-(** val api_glue_be_eval : env -> bexp -> Zarith_shim.z **)
-
-let api_glue_be_eval =
-  be_eval
-
-(** val api_glue_be_vars : bexp -> var_id list **)
-
-let api_glue_be_vars =
-  be_vars
-
-(** val api_glue_be_linearity : var_id -> bexp -> Zarith_shim.z option **)
-
-let api_glue_be_linearity =
-  be_linearity
-
 (** val api_glue_co_eval_exp : oracle -> bexp -> itv **)
 
 let api_glue_co_eval_exp =
   co_eval_exp
-
-(** val api_glue_guard_no_wrap :
-    Zarith_shim.z -> oracle -> var_id -> Zarith_shim.z -> bool **)
-
-let api_glue_guard_no_wrap =
-  guard_no_wrap
 
 (** val api_glue_bound_of_exp_guarded : oracle -> bexp -> mbound option **)
 
 let api_glue_bound_of_exp_guarded =
   bound_of_exp_guarded
 
-(** val api_glue_incr_of_exp_guarded :
-    oracle -> var_id -> bexp -> Zarith_shim.z option **)
-
-let api_glue_incr_of_exp_guarded =
-  incr_of_exp_guarded
-
-(** val api_glue_ao_in_bounds : oracle -> mtyp -> aoffset -> bool **)
-
-let api_glue_ao_in_bounds =
-  ao_in_bounds
-
-(** val api_glue_add_index_checked :
-    oracle -> mtyp -> aoffset -> mbound -> aoffset option **)
-
-let api_glue_add_index_checked =
-  add_index_checked
-
-(** val api_glue_cloc_empty : cloc **)
-
-let api_glue_cloc_empty =
-  cloc_empty
-
-(** val api_glue_cloc_singleton : base_id0 -> aoffset option -> cloc **)
-
-let api_glue_cloc_singleton =
-  cloc_singleton
-
 (** val api_glue_cloc_of_var : base_id0 -> mtyp -> cloc **)
 
 let api_glue_cloc_of_var =
   cloc_of_var
-
-(** val api_glue_cloc_bases : cloc -> base_id0 list **)
-
-let api_glue_cloc_bases =
-  cloc_bases
-
-(** val api_glue_cloc_to_singleton :
-    cloc -> (base_id0*aoffset option) option **)
-
-let api_glue_cloc_to_singleton =
-  cloc_to_singleton
-
-(** val api_glue_cloc_is_singleton :
-    (base_id0 -> bool) -> oracle -> cloc -> bool **)
-
-let api_glue_cloc_is_singleton =
-  cloc_is_singleton
-
-(** val api_glue_cloc_to_singleton_var :
-    (base_id0 -> mtyp option) -> cloc -> base_id0 option **)
-
-let api_glue_cloc_to_singleton_var =
-  cloc_to_singleton_var
-
-(** val api_glue_cloc_references : cloc -> var_id list **)
-
-let api_glue_cloc_references =
-  cloc_references
-
-(** val api_glue_cloc_append_offset_checked :
-    comp_env -> oracle -> mtyp -> mtyp -> itv -> mbound option -> aoffset
-    option -> aoffset option **)
-
-let api_glue_cloc_append_offset_checked =
-  cloc_append_offset_checked
-
-(** val api_glue_cloc_of_lval_var : base_id0 -> aoffset option -> cloc **)
-
-let api_glue_cloc_of_lval_var =
-  cloc_of_lval_var
-
-(** val api_glue_cloc_of_lval_mem :
-    comp_env -> (base_id0 -> mtyp option) -> oracle -> mtyp -> mbound option
-    -> aoffset option -> (base_id0*itv) list -> cloc **)
-
-let api_glue_cloc_of_lval_mem =
-  cloc_of_lval_mem
 
 (** val api_glue_mk_cm_hc :
     (cm_entry ptree -> cm_entry ptree) -> (cm_entry ptree -> cm_entry ptree ->
@@ -5119,11 +4590,6 @@ let api_glue_ps_empty =
 let api_glue_ps_add_hc =
   ps_add_hc
 
-(** val api_glue_mem_vars : mem -> var_id list **)
-
-let api_glue_mem_vars =
-  mem_vars
-
 (** val api_glue_cm_top : cm_state **)
 
 let api_glue_cm_top =
@@ -5139,299 +4605,26 @@ let api_glue_cm_is_empty =
 let api_glue_cm_cardinal =
   cm_cardinal
 
-(** val api_glue_cm_find_mem : cm_state -> base_id0 -> mem **)
-
-let api_glue_cm_find_mem =
-  cm_find_mem
-
-(** val api_glue_cm_find_refs : cm_state -> var_id -> base_id0 list **)
-
-let api_glue_cm_find_refs =
-  cm_find_refs
-
-(** val api_glue_cm_add_references :
-    cm_state -> base_id0 -> base_id0 list -> cm_state **)
-
-let api_glue_cm_add_references =
-  cm_add_references
-
-(** val api_glue_cm_add_references_hc :
-    cm_hc -> cm_state -> base_id0 -> base_id0 list -> cm_state **)
-
-let api_glue_cm_add_references_hc =
-  cm_add_references_hc
-
-(** val api_glue_cm_write_base : cm_state -> base_id0 -> mem -> cm_state **)
-
-let api_glue_cm_write_base =
-  cm_write_base
-
-(** val api_glue_cm_write_base_hc :
-    cm_hc -> cm_state -> base_id0 -> mem -> cm_state **)
-
-let api_glue_cm_write_base_hc =
-  cm_write_base_hc
-
-(** val api_glue_cm_update_var_references :
-    cfg -> oracle -> var_id -> Zarith_shim.z option -> cm_state -> cm_state **)
-
-let api_glue_cm_update_var_references =
-  cm_update_var_references_nodup
-
-(** val api_glue_cm_update_var_references_hc :
-    cm_hc -> cfg -> oracle -> var_id -> Zarith_shim.z option -> cm_state ->
-    cm_state **)
-
-let api_glue_cm_update_var_references_hc =
-  cm_update_var_references_hc
-
-(** val api_glue_cm_update_references :
-    cfg -> oracle -> (base_id0 -> mtyp option) -> cloc -> bexp option ->
-    cm_state -> cm_state **)
-
-let api_glue_cm_update_references =
-  cm_update_references
-
-(** val api_glue_cm_update_references_hc :
-    cm_hc -> cfg -> oracle -> (base_id0 -> mtyp option) -> cloc -> bexp option
-    -> cm_state -> cm_state **)
-
-let api_glue_cm_update_references_hc =
-  cm_update_references_hc
-
 (** val api_glue_cm_get : oracle -> cm_state -> cloc -> mval option **)
 
 let api_glue_cm_get =
   cm_get
-
-(** val api_glue_cm_extract :
-    cfg -> oracle -> cm_state -> cloc -> mem option **)
-
-let api_glue_cm_extract =
-  cm_extract
-
-(** val api_glue_cm_set :
-    cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> mval ->
-    cm_state **)
-
-let api_glue_cm_set =
-  cm_set
-
-(** val api_glue_cm_set_hc :
-    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> mval
-    -> cm_state **)
-
-let api_glue_cm_set_hc =
-  cm_set_hc
-
-(** val api_glue_cm_replace :
-    cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> cloc ->
-    cm_state **)
-
-let api_glue_cm_replace =
-  cm_replace
-
-(** val api_glue_cm_replace_hc :
-    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> cloc
-    -> cm_state **)
-
-let api_glue_cm_replace_hc =
-  cm_replace_hc
-
-(** val api_glue_cm_erase :
-    cfg -> (base_id0 -> bool) -> oracle -> bool option -> cm_state -> cloc ->
-    bit -> cm_state **)
-
-let api_glue_cm_erase =
-  cm_erase
-
-(** val api_glue_cm_erase_hc :
-    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> bool option -> cm_state ->
-    cloc -> bit -> cm_state **)
-
-let api_glue_cm_erase_hc =
-  cm_erase_hc
-
-(** val api_glue_cm_reinforce :
-    cfg -> oracle -> (mval -> mval option) -> cm_state -> cloc -> cm_state
-    option **)
-
-let api_glue_cm_reinforce =
-  cm_reinforce
-
-(** val api_glue_cm_reinforce_hc :
-    cm_hc -> cfg -> oracle -> (mval -> mval option) -> cm_state -> cloc ->
-    cm_state option **)
-
-let api_glue_cm_reinforce_hc =
-  cm_reinforce_hc
-
-(** val api_glue_cm_segmentation_hint :
-    cfg -> oracle -> cm_state -> cloc -> mbound list -> cm_state **)
-
-let api_glue_cm_segmentation_hint =
-  cm_segmentation_hint
-
-(** val api_glue_cm_segmentation_hint_hc :
-    cm_hc -> cfg -> oracle -> cm_state -> cloc -> mbound list -> cm_state **)
-
-let api_glue_cm_segmentation_hint_hc =
-  cm_segmentation_hint_hc
-
-(** val api_glue_cm_remove :
-    cfg -> oracle -> base_id0 -> cm_state -> cm_state **)
-
-let api_glue_cm_remove =
-  cm_remove
-
-(** val api_glue_cm_remove_hc :
-    cm_hc -> cfg -> oracle -> base_id0 -> cm_state -> cm_state **)
-
-let api_glue_cm_remove_hc =
-  cm_remove_hc
-
-(** val api_glue_cm_set_tracking : cm_state -> base_id0 list -> cm_state **)
-
-let api_glue_cm_set_tracking =
-  cm_set_tracking
-
-(** val api_glue_cm_set_tracking_hc :
-    cm_hc -> cm_state -> base_id0 list -> cm_state **)
-
-let api_glue_cm_set_tracking_hc =
-  cm_set_tracking_hc
 
 (** val api_glue_cm_filter_ps_hc : cm_hc -> pset -> cm_state -> cm_state **)
 
 let api_glue_cm_filter_ps_hc =
   cm_filter_ps_hc
 
-(** val api_glue_cm_is_included : cm_state -> cm_state -> bool **)
-
-let api_glue_cm_is_included =
-  cm_is_included
-
 (** val api_glue_cm_is_included_hc : cm_hc -> cm_state -> cm_state -> bool **)
 
 let api_glue_cm_is_included_hc =
   cm_is_included_hc
-
-(** val api_glue_cm_join :
-    cfg -> bioracle -> cm_state -> cm_state -> cm_state **)
-
-let api_glue_cm_join =
-  cm_join
-
-(** val api_glue_cm_join_hc :
-    cm_hc -> cfg -> bioracle -> cm_state -> cm_state -> cm_state **)
-
-let api_glue_cm_join_hc =
-  cm_join_hc
-
-(** val api_glue_cm_widen :
-    cfg -> bioracle -> (base_id0 -> Zarith_shim.z list) -> cm_state ->
-    cm_state -> cm_state **)
-
-let api_glue_cm_widen =
-  cm_widen
-
-(** val api_glue_cm_widen_hc :
-    cm_hc -> cfg -> bioracle -> (base_id0 -> Zarith_shim.z list) -> cm_state
-    -> cm_state -> cm_state **)
-
-let api_glue_cm_widen_hc =
-  cm_widen_hc
-
-(** val api_glue_cm_narrow : cm_state -> cm_state -> cm_state **)
-
-let api_glue_cm_narrow =
-  cm_narrow
-
-(** val api_glue_cm_narrow_hc : cm_hc -> cm_state -> cm_state -> cm_state **)
-
-let api_glue_cm_narrow_hc =
-  cm_narrow_hc
-
-(** val api_glue_cm_overwrite :
-    cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
-
-let api_glue_cm_overwrite =
-  cm_overwrite_sound_op
-
-(** val api_glue_cm_overwrite_hc :
-    cm_hc -> cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
-
-let api_glue_cm_overwrite_hc =
-  cm_overwrite_sound_op_hc
 
 (** val api_glue_cm_overwrite_ps_hc :
     cm_hc -> cfg -> pset -> cm_state -> cm_state -> cm_state **)
 
 let api_glue_cm_overwrite_ps_hc =
   cm_overwrite_ps_hc
-
-(** val api_glue_dom_assign :
-    cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle -> cloc
-    option -> bexp option -> dom_assigned_val -> cm_state -> cm_state **)
-
-let api_glue_dom_assign =
-  dom_assign
-
-(** val api_glue_dom_assign_hc :
-    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
-    -> cloc option -> bexp option -> dom_assigned_val -> cm_state -> cm_state **)
-
-let api_glue_dom_assign_hc =
-  dom_assign_hc
-
-(** val api_glue_dom_assume :
-    cfg -> (base_id0 -> bool) -> oracle -> cloc option -> (mval -> mval
-    option) -> cm_state -> cm_state option **)
-
-let api_glue_dom_assume =
-  dom_assume
-
-(** val api_glue_dom_assume_hc :
-    cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cloc option -> (mval ->
-    mval option) -> cm_state -> cm_state option **)
-
-let api_glue_dom_assume_hc =
-  dom_assume_hc
-
-(** val api_glue_dom_start_call :
-    cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
-    dom_arg list -> cm_state -> cm_state **)
-
-let api_glue_dom_start_call =
-  dom_start_call
-
-(** val api_glue_dom_start_call_hc :
-    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
-    -> dom_arg list -> cm_state -> cm_state **)
-
-let api_glue_dom_start_call_hc =
-  dom_start_call_hc
-
-(** val api_glue_dom_finalize_call :
-    cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
-    ((base_id0*mtyp)*mval) option -> cm_state -> cm_state **)
-
-let api_glue_dom_finalize_call =
-  dom_finalize_call
-
-(** val api_glue_dom_finalize_call_hc :
-    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle
-    -> ((base_id0*mtyp)*mval) option -> cm_state -> cm_state **)
-
-let api_glue_dom_finalize_call_hc =
-  dom_finalize_call_hc
-
-(** val api_glue_dom_enter_scope :
-    cfg -> (base_id0 -> bool) -> oracle -> (base_id0*mtyp) list -> cm_state ->
-    cm_state **)
-
-let api_glue_dom_enter_scope =
-  dom_enter_scope
 
 (** val api_glue_dom_enter_scope_hc :
     cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> (base_id0*mtyp) list ->
@@ -5440,23 +4633,11 @@ let api_glue_dom_enter_scope =
 let api_glue_dom_enter_scope_hc =
   dom_enter_scope_hc
 
-(** val api_glue_dom_leave_scope :
-    cfg -> oracle -> base_id0 list -> cm_state -> cm_state **)
-
-let api_glue_dom_leave_scope =
-  dom_leave_scope
-
 (** val api_glue_dom_leave_scope_hc :
     cm_hc -> cfg -> oracle -> base_id0 list -> cm_state -> cm_state **)
 
 let api_glue_dom_leave_scope_hc =
   dom_leave_scope_hc
-
-(** val api_glue_dom_array_partition :
-    cfg -> oracle -> cloc option -> bexp list -> cm_state -> cm_state **)
-
-let api_glue_dom_array_partition =
-  dom_array_partition
 
 (** val api_glue_dom_array_partition_hc :
     cm_hc -> cfg -> oracle -> cloc option -> bexp list -> cm_state -> cm_state **)
@@ -5464,60 +4645,17 @@ let api_glue_dom_array_partition =
 let api_glue_dom_array_partition_hc =
   dom_array_partition_hc
 
-(** val api_glue_dom_eva_domain_scope :
-    base_id0 list -> cm_state -> cm_state **)
-
-let api_glue_dom_eva_domain_scope =
-  dom_eva_domain_scope
-
 (** val api_glue_dom_eva_domain_scope_hc :
     cm_hc -> base_id0 list -> cm_state -> cm_state **)
 
 let api_glue_dom_eva_domain_scope_hc =
   dom_eva_domain_scope_hc
 
-(** val api_glue_dom_memexec_reuse :
-    cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
-
-let api_glue_dom_memexec_reuse =
-  dom_memexec_reuse
-
-(** val api_glue_dom_memexec_reuse_hc :
-    cm_hc -> cfg -> base_id0 list -> cm_state -> cm_state -> cm_state **)
-
-let api_glue_dom_memexec_reuse_hc =
-  dom_memexec_reuse_hc
-
-(** val api_glue_cexp_bound_bounds :
-    oracle -> bexp -> itv option -> (mbound*mbound) option **)
-
-let api_glue_cexp_bound_bounds =
-  md_cexp_bound_bounds
-
-(** val api_glue_cexp_aoffset_of_raw :
-    oracle -> md_raw_offset -> aoffset option **)
-
-let api_glue_cexp_aoffset_of_raw =
-  md_cexp_aoffset_of_raw
-
-(** val api_glue_cexp_bits_pts :
-    (base_id0*itv option) list -> (base_id0*itv) list option **)
-
-let api_glue_cexp_bits_pts =
-  md_cexp_bits_pts
-
 (** val api_glue_cexp_cloc_of_var_raw :
     oracle -> base_id0 -> md_raw_offset -> cloc **)
 
 let api_glue_cexp_cloc_of_var_raw =
   md_cexp_cloc_of_var_raw
-
-(** val api_glue_cexp_cloc_of_mem_raw :
-    comp_env -> (base_id0 -> mtyp option) -> oracle -> mtyp -> mbound option
-    -> md_raw_offset -> (base_id0*itv option) list -> cloc option **)
-
-let api_glue_cexp_cloc_of_mem_raw =
-  md_cexp_cloc_of_mem_raw
 
 (** val api_glue_cexp_cloc_of_bases : base_id0 list -> cloc option **)
 
@@ -5577,3 +4715,82 @@ let api_glue_cexp_init_var_hc =
 
 let api_glue_cexp_init_var_type_hc =
   md_cexp_init_var_type_hc
+
+(** val api_glue_cm_join_fast_hc :
+    cm_hc -> (cm_state -> cm_state -> bool) -> cfg -> bioracle -> cm_state ->
+    cm_state -> cm_state **)
+
+let api_glue_cm_join_fast_hc hc eq c bo st1 st2 =
+  if eq st1 st2 then st1 else cm_join_hc hc c bo st1 st2
+
+(** val api_glue_cm_widen_fast_hc :
+    cm_hc -> (cm_state -> cm_state -> bool) -> cfg -> bioracle -> (base_id0 ->
+    Zarith_shim.z list) -> cm_state -> cm_state -> cm_state **)
+
+let api_glue_cm_widen_fast_hc hc eq c bo hints st1 st2 =
+  if eq st1 st2 then st1 else cm_widen_hc hc c bo hints st1 st2
+
+(** val api_glue_cm_narrow_fast_hc :
+    cm_hc -> (cm_state -> cm_state -> bool) -> cm_state -> cm_state ->
+    cm_state **)
+
+let api_glue_cm_narrow_fast_hc hc eq st1 st2 =
+  if eq st1 st2 then st1 else cm_narrow_hc hc st1 st2
+
+(** val api_glue_cexp_cloc_of_mem_raw_opt :
+    comp_env -> (base_id0 -> mtyp option) -> oracle -> mtyp -> mbound option
+    -> md_raw_offset -> (base_id0*itv option) list option -> cloc option **)
+
+let api_glue_cexp_cloc_of_mem_raw_opt cenv btf o ty idx off = function
+| Some es -> md_cexp_cloc_of_mem_raw cenv btf o ty idx off es
+| None -> None
+
+(** val api_glue_cexp_assume_step_hc_fold :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (cm_state -> (((oracle*cloc
+    option)*mval)*bool) option) list -> cm_state -> cm_state option **)
+
+let rec api_glue_cexp_assume_step_hc_fold hc c iw steps st =
+  match steps with
+  | [] -> Some st
+  | step::rest ->
+    (match step st with
+     | Some p ->
+       let p0,esc = p in
+       let p1,inc = p0 in
+       let o,cl = p1 in
+       (match api_glue_cexp_assume_step_hc hc c iw o cl inc esc st with
+        | Some s' -> api_glue_cexp_assume_step_hc_fold hc c iw rest s'
+        | None -> None)
+     | None -> api_glue_cexp_assume_step_hc_fold hc c iw rest st)
+
+(** val api_glue_cexp_assign_hc_after_steps :
+    cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> bool ->
+    (cm_state -> (((oracle*cloc option)*mval)*bool) option) list -> (cm_state
+    -> ((oracle*cloc option)*bexp option)*dom_assigned_val) -> cm_state ->
+    cm_state option **)
+
+let api_glue_cexp_assign_hc_after_steps hc c iw bt z0 steps mk st =
+  if z0
+  then Some st
+  else (match api_glue_cexp_assume_step_hc_fold hc c iw steps st with
+        | Some st' ->
+          let p,av = mk st' in
+          let p0,se = p in
+          let o,dst = p0 in
+          Some (api_glue_cexp_assign_hc hc c iw bt o false dst se av st')
+        | None -> None)
+
+type md_acsl_ext =
+| ExtArrayPartition of oracle * cloc option * bexp list
+| ExtDomainScope of base_id0 list
+| ExtOther
+
+(** val api_glue_dom_acsl_extension_hc :
+    cm_hc -> cfg -> md_acsl_ext -> cm_state -> cm_state **)
+
+let api_glue_dom_acsl_extension_hc hc c ext st =
+  match ext with
+  | ExtArrayPartition (o, dst, bounds) ->
+    api_glue_dom_array_partition_hc hc c o dst bounds st
+  | ExtDomainScope bases0 -> api_glue_dom_eva_domain_scope_hc hc bases0 st
+  | ExtOther -> st

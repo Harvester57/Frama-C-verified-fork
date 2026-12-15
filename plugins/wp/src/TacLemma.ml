@@ -68,8 +68,8 @@ type env = {
 
 type lemma = Definitions.dlemma Tactical.named
 
-(* Verified drop-in (WpVc_core, issue #235): track current lemma goal to block
-   circular self-application via Wp_vc_core_rocq.api_tac_lemma. *)
+(* fix informed by a verified model (WpVc_core, #235): track current lemma
+   goal to block circular self-application. *)
 let current_goal_lemma : string option ref = ref None
 
 let find thm = named (Definitions.find_name thm)
@@ -123,9 +123,8 @@ class instance =
             let circular =
               match !current_goal_lemma with
               | Some cur when cur = dlem.l_name ->
-                let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-                let dummy = { WV.hyps = WV.SNil; goal = WV.FTrue } in
-                WV.api_tac_lemma [ WV.FTrue ] 0 0 dummy = None
+                (* fix informed by a verified model (WpVc_core, #235) *)
+                true
               | _ -> false
             in
             if circular then (

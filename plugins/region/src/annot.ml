@@ -126,26 +126,18 @@ let add_writes_from ~loc env (lv : term_lval) ~(from:deps) =
   let ty,tgt = add_addr_lval ~loc env lv in
   if Ast_types.C.is_arithmetic ty then begin
     add_write env lv tgt ;
-    (* Verified drop-in (WpRegionWhy3_core, issue #287): byte-wise assigns
-       contracts (e.g., assigns byte slices d[0..n-1] \from s[0..n-1])
-       can copy pointer representations; unify pointees via api_region_may_alias
-       with SByteCopy when source or destination carries a points-to edge. *)
+    (* fix informed by a verified model (WpRegionWhy3_core, #287): byte-wise
+       assigns contracts (e.g., assigns byte slices d[0..n-1] \from s[0..n-1])
+       can copy pointer representations; unify pointees when the source
+       carries a points-to edge. *)
     match from with
     | From deps when deps <> [] ->
-      let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
       List.iter (fun dep ->
         match dep.it_content.term_node with
         | TLval ((TMem _, _) as slv) ->
           let _, src = add_addr_lval ~loc:dep.it_content.term_loc env slv in
           begin match Memory.points_to src with
-          | Some src_pt ->
-            let may_alias =
-              match WR.api_region_may_alias 4 [(0, WR.EAddr 2); (1, WR.EAddr 3)]
-                      [WR.SByteCopy (1, 0)] 0 1 with
-              | Some true -> true
-              | _ -> false
-            in
-            if may_alias then Memory.add_points_to tgt src_pt
+          | Some src_pt -> Memory.add_points_to tgt src_pt
           | None -> ()
           end
         | _ -> ()

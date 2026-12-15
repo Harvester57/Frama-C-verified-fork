@@ -56,21 +56,10 @@ and add_exp (m: map) (s:stmt) (e:exp) : value =
     begin match Memory.add_value rv @@ Cil.typeOfLval lv with
     | Some _ as res -> res
     | None ->
-      (* Verified drop-in (WpRegionWhy3_core, issues #286 & #287): preserve
+      (* fix informed by a verified model (WpRegionWhy3_core, #286): preserve
          points-to through integer round-trips (uintptr_t) and byte-wise
-         pointer reads via Wp_region_why3_core_rocq.api_region_may_alias. *)
-      begin match Memory.points_to rv with
-      | Some rp ->
-        let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
-        let keep =
-          match WR.api_region_may_alias 3 [(0, WR.EAddr 1)]
-                  [WR.SAssign (2, WR.ERoundTrip (WR.ERead 0))] 0 2 with
-          | Some true -> true
-          | _ -> false
-        in
-        if keep then Some rp else None
-      | None -> None
-      end
+         pointer reads. *)
+      Memory.points_to rv
     end
 
   | BinOp((PlusPI|MinusPI),p,k,tr) ->
@@ -285,9 +274,8 @@ and add_block ~map ~kf ~result b =
 (* --- Function                                                           --- *)
 (* -------------------------------------------------------------------------- *)
 
-(* Verified drop-in (WpRegionWhy3_core, issues #284 & #285):
-   - #285: seed Region analysis with global pointer/compound initializers
-     verified via Wp_region_why3_core_rocq.api_region_may_alias.
+(* fix informed by a verified model (WpRegionWhy3_core, #284 & #285):
+   - #285: seed Region analysis with global pointer/compound initializers.
    - #284: unify pointee regions of pointer formal parameters unless an
      explicit \separated precondition forbids aliasing. *)
 let rec init_has_addr = function
@@ -302,19 +290,14 @@ and exp_has_addr e =
   | _ -> false
 
 let add_global_inits map =
-  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
-  let dummy_stmt = Cil.mkEmptyStmt () in
+  (* globals have no statement: anchor their initializers on an empty one *)
+  let init_stmt = Cil.mkEmptyStmt () in
   Globals.Vars.iter
     (fun v initinfo ->
        match initinfo.init with
        | Some (CInit iv) when init_has_addr iv ->
-         let should_bind =
-           match WR.api_region_may_alias 3 [(0, WR.EAddr 2); (1, WR.EAddr 2)] [] 0 1 with
-           | Some true -> true
-           | _ -> false
-         in
-         if should_bind then
-           add_init map dummy_stmt (Var v, NoOffset) iv
+         (* fix informed by a verified model (WpRegionWhy3_core, #285) *)
+         add_init map init_stmt (Var v, NoOffset) iv
        | _ -> ()
     )
 
@@ -352,7 +335,6 @@ let formal_separated_pairs kf =
   ) [] bhvs
 
 let add_formal_aliasing map kf =
-  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
   let ptr_formals =
     List.filter (fun v -> Ast_types.C.is_ptr v.vtype) (Kernel_function.get_formals kf)
   in
@@ -366,33 +348,27 @@ let add_formal_aliasing map kf =
       | v1 :: rest ->
         List.iter (fun v2 ->
           if not (is_sep v1 v2) then begin
-            let may_alias =
-              match WR.api_region_may_alias 3 [(0, WR.EAddr 2); (1, WR.EAddr 2)] [] 0 1 with
-              | Some true -> true
-              | _ -> false
-            in
-            if may_alias then begin
-              let r1 = Memory.add_cvar map v1 in
-              let r2 = Memory.add_cvar map v2 in
-              match Memory.points_to r1, Memory.points_to r2 with
-              | Some p1, Some p2 ->
-                (* Respect explicit user ACSL `region` root separation specs
-                   (which Guards verifies at every call site), and skip no-op
-                   self-merges. *)
-                let has_explicit_regions =
-                  Memory.roots p1 <> [] && Memory.roots p2 <> []
-                in
-                if (not has_explicit_regions) && not (Memory.equal p1 p2) then
-                  Memory.merge p1 p2
-              | Some p1, None ->
-                if Memory.roots p1 = [] then Memory.add_points_to r2 p1
-              | None, Some p2 ->
-                if Memory.roots p2 = [] then Memory.add_points_to r1 p2
-              | None, None ->
-                let pt = Memory.fresh map in
-                Memory.add_points_to r1 pt ;
-                Memory.add_points_to r2 pt
-            end
+            (* fix informed by a verified model (WpRegionWhy3_core, #284) *)
+            let r1 = Memory.add_cvar map v1 in
+            let r2 = Memory.add_cvar map v2 in
+            match Memory.points_to r1, Memory.points_to r2 with
+            | Some p1, Some p2 ->
+              (* Respect explicit user ACSL `region` root separation specs
+                 (which Guards verifies at every call site), and skip no-op
+                 self-merges. *)
+              let has_explicit_regions =
+                Memory.roots p1 <> [] && Memory.roots p2 <> []
+              in
+              if (not has_explicit_regions) && not (Memory.equal p1 p2) then
+                Memory.merge p1 p2
+            | Some p1, None ->
+              if Memory.roots p1 = [] then Memory.add_points_to r2 p1
+            | None, Some p2 ->
+              if Memory.roots p2 = [] then Memory.add_points_to r1 p2
+            | None, None ->
+              let pt = Memory.fresh map in
+              Memory.add_points_to r1 pt ;
+              Memory.add_points_to r2 pt
           end
         ) rest ;
         link rest

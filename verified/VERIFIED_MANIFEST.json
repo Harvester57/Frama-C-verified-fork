@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v11",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "92c426c41e60386206bf509cc77391d9a95a093d187371b37e970e70a0b454c5",
+  "source_commit": "db21a8b200f546dbf93aa11f6bb76a2001677ebbec688f57a0253a1d46abc2dc",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 48,
@@ -590,24 +590,24 @@
   "patched_upstream_file_count": 363,
   "patched_upstream_sha256": {
     "plugins/acsl-importer/src/dune": "3d129c4947851fa28e0798f1f7168dccad6eef539f987442140151ec4464c13a",
-    "plugins/acsl-importer/src/import.ml": "a7579074145a3d03e571d82022b72c481da1fe40dcea14cdebd030d640b4d2f1",
-    "plugins/acsl-importer/src/paste.ml": "ee007a20eb1771a0b0d1c1893eab0ba774ac0533594ff8dc78674090a34a0dbf",
-    "plugins/acsl-importer/src/transform.ml": "d5166decbf142fb2c5ede45c003461e5dccdaee46cc087aaa79422cccab8b647",
-    "plugins/alias/src/abstract_state.ml": "7daf9f517950c6b5003cbf9c88c193e5d7c1ce61136bea3250b9163bab75030d",
+    "plugins/acsl-importer/src/import.ml": "21d84f7038ca1d0026552ac2351d93fc53db3113ef77b207c1d27c4bdfd51e67",
+    "plugins/acsl-importer/src/paste.ml": "e07477e1870f257fe1da5e9bba73625b7a9c2fb00f3efda2c850379b822753d0",
+    "plugins/acsl-importer/src/transform.ml": "0fcb65e6820ec4e47b164a0975419757d49da6f0b60c0f7577ac1d293edad3d9",
+    "plugins/alias/src/abstract_state.ml": "b08e973b17a1f6d6362de00fa0c325a5223c0622597de0694e1f352a10f91962",
     "plugins/alias/src/dune": "f9df35b8eb6141e3db5d374662d2d0fa7d93855461bd730a241ed7e4eb6806e6",
-    "plugins/aorai/src/aorai_dataflow.ml": "e5a422013c4e90af08b27adc8853fef716a71f8a924504c219f1ca875b0f0725",
-    "plugins/aorai/src/aorai_utils.ml": "143c7024a610da2db642e3a3e255900191430282b4533b01f6099a7be95160eb",
-    "plugins/aorai/src/data_for_aorai.ml": "978efed69ea1aa9c2094e062a5d812f49e5ad41af1ce8ff71e042c2759533385",
+    "plugins/aorai/src/aorai_dataflow.ml": "7a1c823fab942b29659e892cce1aeced52da6a7d7b5cb4175493f9e48435057d",
+    "plugins/aorai/src/aorai_utils.ml": "7b8e6ede98df3b4f91753a62c5a0f19f8c75fc4061ca25e66493c10d1b452d17",
+    "plugins/aorai/src/data_for_aorai.ml": "fc2456e97eaba5f4e465d8ace66bd87e9a3f93675a0b0c92bb0ad6e569093fb9",
     "plugins/aorai/src/dune": "4dca2217ed8304ad603dd2794ffe01ebfc2c631f89a9bdd8f6dedd81ef9abd42",
-    "plugins/aorai/src/logic_simplification.ml": "343645e6f701888dde851e13d8826c297792d672ada11f44c2196169ed040dde",
+    "plugins/aorai/src/logic_simplification.ml": "268ab8024c7fe7ac0baea3c167d2346c222fa990a8429792cfb1fd24b7114416",
     "plugins/aorai/src/yaparser.mly": "bb5d259cdf9dcc94defc82e79e495baf99bb6b7568df2315c1b8caf1cdf682ca",
     "plugins/callgraph/src/dune": "959377684f20706af13b423dfe9bf506867c8bb9514b129fb3fc68063d71b66f",
     "plugins/callgraph/src/register.ml": "3f29a642f41b7581e8c6b85db2d0cd66750533507b5e14e64363e31cbada74e0",
-    "plugins/callgraph/src/services.ml": "1cd874c607ab2fa74134c748b527eee176e4e35da3d6ce2bf96acc6304a004be",
-    "plugins/callgraph/src/subgraph.ml": "96462f20f38429020c65272faae1b45a3d943d083ae60866cbcaf2113bff5223",
+    "plugins/callgraph/src/services.ml": "374667890620fd3bdd809b5778de4b6a04fcbacae4b3ccaaa9ec87cc538f95aa",
+    "plugins/callgraph/src/subgraph.ml": "2e11002a7916a67264455df8b61d306885b8e5bc4036aedd94392e48ead71857",
     "plugins/callgraph/src/subgraph.mli": "0502c41362a2057c389bab4a8421501b72fe86bdf904fc04adffd1ffece079a3",
-    "plugins/callgraph/src/uses.ml": "0f8918744feba60aaabfdf44e1b4478dd800647b3ea1b92a67222ea8a194f1ab",
-    "plugins/constant_propagation/src/api.ml": "df22e48f4a296b5dfab2947962fe9598170d9fa33119d02a2291136fe7d37cd9",
+    "plugins/callgraph/src/uses.ml": "5d47d31b712daeb1783ab8225db496ddb68c7104be0c3e57f849ce402a708fd8",
+    "plugins/constant_propagation/src/api.ml": "fd5e8fe482ee49c6a8aec4189def96bc392b8b77acd59a75348c8256bd49615e",
     "plugins/constant_propagation/src/dune": "c393a80ab5c9f8a2b8d5d5f764abe315bfe628263e48cb3166f1447a22a75005",
     "plugins/e-acsl/share/e-acsl/instrumentation_model/e_acsl_contract.c": "03a8d356d369ccf81f34a4f1941c7498f419d337b401dd263564199ef1f4a3c1",
     "plugins/e-acsl/share/e-acsl/internals/e_acsl_bits.h": "3459a98386cca6f9d141a33226d890e793e53bcba242bb98685f6f32af78db47",
@@ -621,32 +621,32 @@
     "plugins/e-acsl/share/e-acsl/observation_model/segment_model/e_acsl_segment_observation_model.c": "d71bc664b346cd48f158295f576f743ef8827e3053eadb77869e8f6c5ef4e79a",
     "plugins/e-acsl/share/e-acsl/observation_model/segment_model/e_acsl_segment_tracking.c": "2a68d40c9e554cbf83758b67723e8f1031822e5eb2f66d096a1d0652273ecdd6",
     "plugins/e-acsl/share/e-acsl/observation_model/segment_model/e_acsl_segment_tracking.h": "9f0384468ccc82f8c20382d1b9c088bb4e0f8223954f3b82c7d744c2122e6233",
-    "plugins/e-acsl/src/analyses/bound_variables.ml": "c23000477c9a68c485de23d79e78c389b19f5661c932a8db2f9466e3d0d83001",
-    "plugins/e-acsl/src/analyses/exit_points.ml": "adb0cdf03935a46077ea836760203f551908520cd25b6cc5e3037d9c4064bfc1",
-    "plugins/e-acsl/src/analyses/inductive.ml": "e8f8dcb84f0b62742520db1c53ea504005f7448f286e37be1559293298e8a12c",
-    "plugins/e-acsl/src/analyses/interval.ml": "0420e56f23a8e6b785f155cb88994225cf5e77266b863a567fc635a4c63afcd1",
-    "plugins/e-acsl/src/analyses/labels.ml": "d1e8d2dd360f41705378de8c5c64874c51c1fe4938d37b8ad65793fd56af267b",
-    "plugins/e-acsl/src/analyses/logic_normalizer.ml": "def56871712658d2e8c1d90a282638fa671bcee585f2d2566bd280f4676a19ed",
+    "plugins/e-acsl/src/analyses/bound_variables.ml": "cc75daae6daf113cff8642f64d4836dc7f697de9f9d6e6ae8f89490fb8b21c25",
+    "plugins/e-acsl/src/analyses/exit_points.ml": "c11797d9cf80e9f069ec024be3f32f918ec8c134323561ff0c00f7733126001b",
+    "plugins/e-acsl/src/analyses/inductive.ml": "aff0e5c7dcd874f478ca304ed84bc002de07b67aa93fd69f3fb0375d883a68b3",
+    "plugins/e-acsl/src/analyses/interval.ml": "95a3fd57f47d3e86f26596c99a04470a10d64c06f22696a0f51319a1f55a522a",
+    "plugins/e-acsl/src/analyses/labels.ml": "cf8d861c813ebdcb3a12f747c1d58113ea90649e25a2f368a62c4a793c437fc8",
+    "plugins/e-acsl/src/analyses/logic_normalizer.ml": "8cfd8b7859d9c0fd7b65657d0eedc307911abe3a83647000894b548609c3e1cf",
     "plugins/e-acsl/src/analyses/memory_tracking.ml": "6025fc090cd01004f03f07bf59805efccd4563f99f89e9124f97efdf1958165e",
-    "plugins/e-acsl/src/analyses/rte_analysis.ml": "04387a446029bb16422e9639a169feea77f3417dabeb8cd0f8f04c52dc1720d8",
-    "plugins/e-acsl/src/code_generator/env.ml": "0f4d0a8740e2d4ca233731206dd997db68886a211b4b0669794639859edfd8a9",
+    "plugins/e-acsl/src/analyses/rte_analysis.ml": "27b8bc8c1c8a314720f23f608fa007d7ad47dcd7f08f46053db09b71686af893",
+    "plugins/e-acsl/src/code_generator/env.ml": "eb7221d0a34c3d07d2b9a7a4a9afd0cea1b86e7411743271e85021b36409778e",
     "plugins/e-acsl/src/code_generator/env.mli": "b0dc6452cffad0efc197d0d0e0682226044797c720bb4feac79ea27e02d07ef1",
-    "plugins/e-acsl/src/code_generator/global_observer.ml": "16dae9486cff17382f29f4d13038c9a77ea8d7aeb603b533fa632fb50fc7531d",
-    "plugins/e-acsl/src/code_generator/gmp.ml": "2953f26daf304b04ee57d80e100a419376fa098da58bce732e9dc9efff910b9b",
-    "plugins/e-acsl/src/code_generator/injector.ml": "ba86512e53a3342a730f750ba7ca7d84674dd6c929f9e2b409fe1b0630fd6ae4",
-    "plugins/e-acsl/src/code_generator/libc.ml": "90fb07754b23f9650b097334d8343e4016bb2ce91014c45f210ec2f4d31bcb65",
+    "plugins/e-acsl/src/code_generator/global_observer.ml": "6c90f5cdc1b75725ea4860d35f69c77e5b0c36738e6944c290b99d114e233fe7",
+    "plugins/e-acsl/src/code_generator/gmp.ml": "4f6c0466d305bce57336f397bb591a380ba2653e5f0d82b633578b5806a4df8b",
+    "plugins/e-acsl/src/code_generator/injector.ml": "439885cb376c5ca3c07b7aa40bcc25eae3caff63162f5b87500f9228611ae79d",
+    "plugins/e-acsl/src/code_generator/libc.ml": "60fd82f219b41ae250dd910984be4053cf31ce8288dba7aaddc5e0a0796d587a",
     "plugins/e-acsl/src/code_generator/logic_array.ml": "7e43a9f8be9c9e0f5cd70f57879fd6d251764e21ea75d7d7f41dfbfb3e24f287",
-    "plugins/e-acsl/src/code_generator/logic_functions.ml": "0dfd49e949014f283a93f3361272708f88eeab7b80103841e5b8aee8c6a1905b",
-    "plugins/e-acsl/src/code_generator/loops.ml": "675c9f5113a459c2bbf05e10926f8233cbca78613bffc4ba81ce1687dbe54703",
-    "plugins/e-acsl/src/code_generator/memory_translate.ml": "e1c86b834e3b621dbda63e2a433e9fbd3aba19bd3b028b7d92e8f0ce55179fe0",
-    "plugins/e-acsl/src/code_generator/temporal.ml": "4145b0ba53a44c9f035b833ed3c87ab48333a6a9626d2d4c2a44d635877c645a",
-    "plugins/e-acsl/src/code_generator/translate_ats.ml": "fe1fbb9f3402108d41b0b2f3e118bcf602ef887f2f2a3946adb627adae31b5c9",
-    "plugins/e-acsl/src/code_generator/translate_terms.ml": "5e351bd26a370dce9472d800c1420723f255b13d9df616f76552cc6735aed221",
+    "plugins/e-acsl/src/code_generator/logic_functions.ml": "e82ec5d21277873b65a64528e89c552d60a2739d5fabdce54785f1a8a69cb785",
+    "plugins/e-acsl/src/code_generator/loops.ml": "0883794b8f0c24b9ee0dbf1d9bf621fb06aed6c9d7c840ca82b3e09e83cd14d3",
+    "plugins/e-acsl/src/code_generator/memory_translate.ml": "413aa9303fb76fc173ffd787a7e6050b92b1accafa151629499d135e227bd1ec",
+    "plugins/e-acsl/src/code_generator/temporal.ml": "03c79947554822b12163fa89cb0128ef94ecd9af0d82a23ce4f40bd843121eee",
+    "plugins/e-acsl/src/code_generator/translate_ats.ml": "45ca4b72d3026f68ba45a9e0cec32994fde13cbc1fe64b7a4d7f4008612aaa02",
+    "plugins/e-acsl/src/code_generator/translate_terms.ml": "cc2277d325276fa5909a1de1a0dd02d7607a0779f1fb87b18ae8f5ca531bdae1",
     "plugins/e-acsl/src/code_generator/translate_utils.ml": "6c331589e928e1f49414f6b6621cfcf3e27c4957271471f33220538b4faecb44",
     "plugins/e-acsl/src/dune": "034758731cad101b82b8edc045c99b619420140438d30d7dbecb537bc9aa7a2d",
-    "plugins/e-acsl/src/interlang/interlang.ml": "b59ad17c7786e047c29748cbd796d38430b2c2a50fae32eb0a1fc3797b1d1eef",
+    "plugins/e-acsl/src/interlang/interlang.ml": "8a3269edb37ed19bf77301396885151345559d053e0e6343cdba33b31c5bc663",
     "plugins/e-acsl/src/interlang/interlang_trans.ml": "a3964212bb0a005b3f4b87957b8cb321963482af116cb1ead9b8338d60fd3fc3",
-    "plugins/e-acsl/src/libraries/analyses_datatype.ml": "0072f8a6ef7e20ce6250f8fb51e34e135c50ece1ba37a4ddccd0fe3797fc67ec",
+    "plugins/e-acsl/src/libraries/analyses_datatype.ml": "a1cd6448b3b70721cffec660fcce9490da2454015e987d55638271d1f4ff92a7",
     "plugins/eva/share/eva/mthread.h": "08f919ddd8b935f9d10b16d16ceab2b8372e14df1f24b49ae450aded573b70aa",
     "plugins/eva/share/eva/mthread_pthread.c": "96eddcd8de9258557281a4c8a82a2bd80e9856178aee8ffefc17d1106975c662",
     "plugins/eva/src/alarmset.ml": "c9c6645bbaf7510413b66bce83ccc5eef882c2b4a15a15206bf606be3d0297e1",
@@ -676,7 +676,7 @@
     "plugins/eva/src/domains/numerors/value.mli": "9895ae38fe687cf70fe89b4abc2ae6064d696b5cea9c9cebe879f720fac48fe1",
     "plugins/eva/src/domains/octagons.ml": "18f37e41ad4725645e34fa5caae7d54aaf8692981630750d3f22e57c081f5e69",
     "plugins/eva/src/domains/offsm_domain.ml": "79ffd43c756c16dcaed4f44f0a963e52b96bc22e239f2366bc87908f244cf4e0",
-    "plugins/eva/src/domains/simple_memory.ml": "70556de290c31b3af1d79149af4783c97c0c5545ed351b1fcf45d90712ee0ea2",
+    "plugins/eva/src/domains/simple_memory.ml": "680e51824c2ab0d7b2018be36b24e0323197a22b6c320b2e67162455bd16e6bc",
     "plugins/eva/src/domains/taint_domain.ml": "93ad85f9b58c2c03111b022b68db505e264c327df869dd3af302d98548563264",
     "plugins/eva/src/domains/traces_domain.ml": "90576378cdaf6fcc7cb3fcd7758f91bf1e8c66d0260c472620d48c784a78340c",
     "plugins/eva/src/domains/traces_domain.mli": "c81aff42ef5ff2ab2485abb75c900147ebd37647cc6c0041a6552fa59e423ace",
@@ -695,7 +695,7 @@
     "plugins/eva/src/engine/transfer_stmt.ml": "1b115a4cfb4ac938f98525dbbbee74f69b1000cdd849bf10eca9f8fa0b1cd860",
     "plugins/eva/src/legacy/eval_annots.ml": "797dcde165c060f3434d8c958f604af745c8505f691359603abdb9480bba6982",
     "plugins/eva/src/legacy/eval_op.ml": "9b523527bd3b4a686d24618f7b92c312620fbffaf772a1baf4a8721bad7175ab",
-    "plugins/eva/src/legacy/eval_terms.ml": "6800b0c0bbeedb9c2c262de00f3c616a746d70a8bab6cd0402927f41f1c433de",
+    "plugins/eva/src/legacy/eval_terms.ml": "73deacfd3555dd81d3578041db34502177015b6be649ab758fe1c50c8d0aa1d4",
     "plugins/eva/src/legacy/logic_inout.ml": "24d2926076313ec51eacaff5050babebd5cf422ad0c92df2c9a8a045fd13d4fd",
     "plugins/eva/src/mthread/mt_analysis_fixpoint.ml": "d6a77c55b930db69947873c21a54be18886a33388a1da4566ca795c86955079c",
     "plugins/eva/src/mthread/mt_analysis_hooks.ml": "3bf3ccc4c7e7ff1e865eec0f74b749b3c253c2cc226d85162883391cbd7feb06",
@@ -717,7 +717,7 @@
     "plugins/eva/src/utils/eva_annotations.ml": "c5a5e42c78c9d9eafafd0b5d987326c368f6d009bb9f68fa5860e6f645fb3e13",
     "plugins/eva/src/utils/eva_ext_builtins_init.ml": "c87d577023d3dd3a1113f60b08d1efb94dcd6316835bc2fe0aa2debd9da75d03",
     "plugins/eva/src/utils/eva_ext_builtins_init.mli": "4d4c53127a6d226f5df65be0ec8c34a38bf79d452fa0c30f07ebd2e35dc1f1f7",
-    "plugins/eva/src/utils/eva_ext_logic_eval.ml": "e42fe326b9d2eac2c0e31f28688830ea0b14181c18250fa840c4cc39be0eeca5",
+    "plugins/eva/src/utils/eva_ext_logic_eval.ml": "a2e7399e4cbe216e544038a065482ff0d2461559284695ebea0e4b8c720b070e",
     "plugins/eva/src/utils/eva_ext_logic_eval.mli": "1008b91d466bbc02a1b10b53aa51371cdbabd91ab88c41f4063e3e59433e0543",
     "plugins/eva/src/utils/eva_ext_mthread.ml": "3e3197361fb68f3aad5fcb30d2d71459b73f0ba0a38ea6840f9c8c7407bf5678",
     "plugins/eva/src/utils/eva_ext_mthread.mli": "cef2c62ca5971ae5c4c901cd8c98381a13dd7b4cd8914c17a927db318231eb86",
@@ -730,19 +730,19 @@
     "plugins/eva/src/utils/eva_results.ml": "afa0d1e502047ee471cb5a7bc452c67568256602ba59907acc1f3244712c4b31",
     "plugins/eva/src/utils/eva_v7_domain_product.ml": "8e148f406a77804975d656d7002fe08f37d4e82be8bd67a6ff2ef4f73d670d2b",
     "plugins/eva/src/utils/eva_v7_domain_product.mli": "d884b2578f14298a3b9f36615ae8322cc84f1c0223a685698c25e83822c8a3a8",
-    "plugins/eva/src/utils/eva_v7_eval_subdiv_memexec.ml": "66b1e40329a43464a38f860d5c23b890260b4fbda3ec5f30d69ac7ca3b670feb",
-    "plugins/eva/src/utils/eva_v7_eval_subdiv_memexec.mli": "9839efeefb6053e573fb3425bbc4f2362d5ef2da1d6b94b10e6a30449d708cdc",
-    "plugins/eva/src/utils/eva_v7_glue_engine.ml": "78c7606a8e84ab8adc9501c1eb61d650353e3a59e127b192dbbcfbd597783130",
-    "plugins/eva/src/utils/eva_v7_glue_engine.mli": "db90d3363d292ee6c3243b11f2dc5d153e3c8c28e5f1efce7745f201f8981113",
-    "plugins/eva/src/utils/eva_v7_infra.ml": "be267fdfe265136d572513cc8090a9a4947440e987ad6ad8df8431b237282dfb",
+    "plugins/eva/src/utils/eva_v7_eval_subdiv_memexec.ml": "059cde77ca2eeab7ee7dd2315a68b4befae40b833f32891e53dacf311707af33",
+    "plugins/eva/src/utils/eva_v7_eval_subdiv_memexec.mli": "0dd94b512a16162178937744125476344286bbd6241338dcd8b50ab3d50e46ba",
+    "plugins/eva/src/utils/eva_v7_glue_engine.ml": "5b799b3dead4a699fd64e4a310734548fa7831085c12a7ad4672d614fe063d8e",
+    "plugins/eva/src/utils/eva_v7_glue_engine.mli": "a6c55f257d101eddafd9974d7e79a32430ac0fe917f0aac6f27d60b34b8a01ad",
+    "plugins/eva/src/utils/eva_v7_infra.ml": "ee66146b27d6a6eda58f93762d55238c514ed8e4fd428d94f8daacb0b932097e",
     "plugins/eva/src/utils/eva_v7_infra.mli": "66d3c4b4496279935a20dd03549264999d8faedb7580e4b0890e08eb6ac112ae",
     "plugins/eva/src/utils/eval_typ.ml": "150e2d47f37993b09edc7f870f77658bbe53640dc3ef2b31302fff3f7706b2e2",
     "plugins/eva/src/utils/red_statuses.ml": "4a59cbfbd67de8f7bdb5924339dc10d89e157b92ff0b9f6230ce86ac38fb5fc4",
     "plugins/eva/src/utils/results.ml": "3e35c7b598dcd1870f7b411fb87e8b8874dac6d8e2f9497d6c50ce33fa54dc30",
     "plugins/eva/src/utils/widen.ml": "0a5778ef258accb72af9885d3490441d55606ef76356fbe76951f5547d224353",
     "plugins/eva/src/utils/widen_hints_ext.ml": "07dc07da5e4d15823181d6cc7013e5c693479ffed006cbfcc37a6ff266bd7bcf",
-    "plugins/eva/src/values/cvalue_backward.ml": "f2149e58dd0c3107f6475c7e16709813fbe157b26db0a2f7c1702461272c1bfe",
-    "plugins/eva/src/values/cvalue_forward.ml": "e340ae5529a761279a52cb80d6fbd49a92e4f6f03a7e1ba0e17bc7a873f2a66d",
+    "plugins/eva/src/values/cvalue_backward.ml": "ce2410b8a078f5f00cb0c8e46b168e6f2168fa9a549c04cb455dcd9d6629960c",
+    "plugins/eva/src/values/cvalue_forward.ml": "9b7723634918cad42a62ef39ba47e03c0080965d276126e2aa5cdd98619fbc12",
     "plugins/eva/src/values/non_integer_arithmetic/IEEE754.ml": "bdd7b9c464c44688f9d6db1950cf6a264393a6a4d4bf5325144fa802bfdf424f",
     "plugins/eva/src/values/non_integer_arithmetic/IEEE754_sig.ml": "f4541bb07e608b440bdff9ee1921f3d187063267aba761584f917bf8ecb957b2",
     "plugins/eva/src/values/offsm_value.ml": "400570f977849542c5b17fe38d7d4e8c2142c2e18ee8d5940daf49c480c3f214",
@@ -752,27 +752,27 @@
     "plugins/from/src/functionwise.ml": "9236f824d5505b110ca14befafd7859d874c5fc43c57361009128fc765195882",
     "plugins/impact/src/compute_impact.ml": "df9e035e415b1cf756dc77e912c17aec5a80c340f705ee7e3fc3c829a65de6de",
     "plugins/impact/src/dune": "9437ba583d699c647d8eddda05fcfb9a62ffc50ccee1b0860a980f2f17991d1a",
-    "plugins/impact/src/pdg_aux.ml": "56cc50a6363a80a929dc3ee9af0bdb3369e3c25c80dcc7e29dfcd20c632124f7",
-    "plugins/inout/src/derefs.ml": "612bafe397aeea4cee398e0e6cb23742c0f762edaafbb6d45ef46b2f7428c057",
+    "plugins/impact/src/pdg_aux.ml": "9d116222db4068a2c3bc59cc0e5322efcc029d2c6ff79a33e8be5535de55b320",
+    "plugins/inout/src/derefs.ml": "9127929b7a05ee605b0b6ce50eec1b0854fe5f73b2ca8b88a8494ae01ebe196d",
     "plugins/inout/src/dune": "28ec7c932758662bd6cf888ce8f90423e3e1db7a6a767cac8ca734429a5c6d6c",
-    "plugins/inout/src/operational_inputs.ml": "4b0e73e010a51aaa8257b1a258c6f3885ec62986c1b9a974a3a5447fda51e701",
+    "plugins/inout/src/operational_inputs.ml": "c99e52944096cfa2547392a133add2aabd0823fdd4f746d4cdbb2cf3b23f7e68",
     "plugins/instantiate/src/basic_blocks.ml": "73c69a908daa688f6f880327456a129eb0a3678edebe7aaf5bece038770ab684",
     "plugins/instantiate/src/basic_blocks.mli": "3db8e1a2219b96f2b08403730045e6801ef6a3dd411f598174c70cadaef1df39",
     "plugins/instantiate/src/dune": "213b096d58bf543f0678f43435fca4226da9bfdf4685919fc338d3d7eb2f76d0",
     "plugins/instantiate/src/stdlib/basic_alloc.ml": "8807893de5f7830123be681e82cf1d6385c07d75749086c61c5a809b76609877",
-    "plugins/instantiate/src/stdlib/calloc.ml": "276ff64b2ee789bfbc4e12d505e40ab178b4105b20b6aba7d97143e39b5e8a43",
+    "plugins/instantiate/src/stdlib/calloc.ml": "1a236ce4219ded765c2987402e1e166f3cadf645cfb9930d72c3d0e964434a75",
     "plugins/instantiate/src/string/mem_utils.ml": "563c34d0364640d637222aa14f6dc3cf79c65b7399f0fd542041bc06012bfebe",
     "plugins/instantiate/src/string/mem_utils.mli": "4d0ded193e9853c17365b73111d3033a68e900c61d7a67fd211e8549a1a1625d",
     "plugins/instantiate/src/string/memcmp.ml": "7ab37ee5cca34e30d57a647252187c22f2f74f20294d343d21688a125c3ba82f",
     "plugins/instantiate/src/string/memmove.ml": "a78ab1231f9fc716d523def311b507b213844bf63f75f4c2be2a2a5772256a14",
-    "plugins/instantiate/src/string/memset.ml": "3c8d5c5176fccdc2ee7303b744727b4f74da16eeeefa325b69c0f93274588d42",
+    "plugins/instantiate/src/string/memset.ml": "6325c026676a62591fcd008b76e4dccc0015c0dfdf78cd3f7116299afdb9edd2",
     "plugins/instantiate/src/transform.ml": "5a14754441101d46786676b794fd3f2613652916810dc9dcad95a5fb40fcf139",
     "plugins/loop_analysis/src/dune": "e046ecb78acd7009743a0f7645b32720788cb26ee5ee729ecae10f39653fe7c0",
-    "plugins/loop_analysis/src/loop_analysis.ml": "72b36886d42a1eeeb023a8c4794c2d651c4fee39bd33414e3ee895f182714fd3",
+    "plugins/loop_analysis/src/loop_analysis.ml": "6b9494d3c6fc3306dcebb48a11aea85402ad51d78cd1ce659a9e5cda9278af0d",
     "plugins/loop_analysis/src/region_analysis.ml": "d89d53f34ffb19ba9972e4c7906912bfec7277471c3715e5f2689c4d55c7d6b5",
     "plugins/nonterm/src/dune": "b8e1b6214325c00e623a748bdf051071552dcbf494802a9d9fd57aba5eb76fa2",
-    "plugins/nonterm/src/nonterm_run.ml": "e802846f9c8615c7a781eb8b90cd06e8ae01b768191d347c0296781fe29ce3ed",
-    "plugins/pdg/src/build.ml": "40054020e1ae6c9a44dbcb433dfd4759d0af3335c1293bcfe5e0e9a1bc916a37",
+    "plugins/nonterm/src/nonterm_run.ml": "8fd7836ab8d830f6168f2e74c853e7a549a55a08f0cd74b286fd70a92ea3abd7",
+    "plugins/pdg/src/build.ml": "a1c156be5237042c1c69e8ae5349d00d2618f9a4c987f19581ae224c1d1110b1",
     "plugins/pdg/src/ctrlDpds.ml": "43b12c25f951b4460f0296acff8d7e5e31f04232578603482f7bae2caafea4d5",
     "plugins/pdg/src/dune": "aa69ec78cbc70167eb75b879835ab20732d4690efb99c5195f93aaa3b34476dd",
     "plugins/pdg/src/pdg_types/dune": "db0e97222c8b20559dbb61a98ec0e01843111d440cf77019946781f20eb34ac1",
@@ -781,11 +781,11 @@
     "plugins/reduc/src/dune": "46ed9bf7d258447a38940fe019c24727e4a3000221aa214e3586e9ca6c7f686d",
     "plugins/reduc/src/misc.ml": "9ae64fd62d95895b1f0976982bc18c966cd099749193a6e9d4801e6460447313",
     "plugins/reduc/src/value2acsl.ml": "658d634653adb40ccf7068bdf821e0863028d2616eeb6fef51151e9e548f9ee3",
-    "plugins/region/src/annot.ml": "1f69ed0565add92ab1f22dc6950eb3f88f0782589c7be0781289d47b20d53cde",
-    "plugins/region/src/code.ml": "281787ec9c70314bff4e0b5b36a8b1b2c954119c2c40d096cfb909a77e43cfce",
+    "plugins/region/src/annot.ml": "99c6865ce9da17f110960a6b1770f635e25e5718acbfad3eb7c274454820768c",
+    "plugins/region/src/code.ml": "40fa03ad4e24dac12123e869e30d4922c3f15513dec09a9b7c04f152c655feed",
     "plugins/region/src/dune": "5c3e221ec226e6f88317ca398c6750258c1839e4784904d5e839b82410c5cd57",
-    "plugins/region/src/fields.ml": "3b259f09061e6688f6f8fa57f70f6a8902924d53a9cb33df043a81520d048baa",
-    "plugins/region/src/guards.ml": "1e445e9416cb235965ff108f062f53c36b001256a4be3609eeacd4ecf7b2bf4e",
+    "plugins/region/src/fields.ml": "43b7fe097d005b38f549b528e5a540c306e402925fde2f461a1b0ce54cfbb230",
+    "plugins/region/src/guards.ml": "b4d957141c45299d308099b92bc655b8810fc8419c33befc838809db498cc2ed",
     "plugins/region/src/memory.ml": "eafba4e357464c53e31954c178059e261c478771870ac5dcbc8d2a87f4358443",
     "plugins/region/src/ranges.ml": "b99b7e44afb313d03f6b52e249c2d478d3bda4945b3eba31e534cf8c530d0e66",
     "plugins/report/src/classify.ml": "eff3f0981318fb288afc32572f9dac584ccc51eea439ea417f84800393d4c296",
@@ -797,7 +797,7 @@
     "plugins/scope/src/defs.ml": "14efe61ff2e49eb831265b88a04f5b6b48ff393e52f3c8243a191b09c052de1f",
     "plugins/scope/src/dune": "ad774a6a209464bfe5886e16172fb1514adacd1069d4310195ebbfd05f427387",
     "plugins/scope/src/zones.ml": "a1915ba3af8250e96ed50e30efb3984e4f52015fb5bc8574b0b1d44bcc65640a",
-    "plugins/security_slicing/src/components.ml": "96774dc12447935de706eed7300108109b5c5f36b1c7bd4e601d0111a500abba",
+    "plugins/security_slicing/src/components.ml": "ae261b2991c1666cfd12126e8ec5e2fae96d90892902d435be17dc51188600bb",
     "plugins/security_slicing/src/dune": "d9563d0da8fd362227c34df7271dbbb030a698ac252b3b9424f1444020ca4ad4",
     "plugins/slicing/src/api.ml": "a1db9deee311adda95b11743a3b12978c8af30f24af1860af01b6bb0b1491561",
     "plugins/slicing/src/dune": "a20045f89cebaba8b940e4f084cc583d4d1994167354676bfd6e48758c190bc1",
@@ -807,7 +807,7 @@
     "plugins/sparecode/src/dune": "9b3efb769fd306a9bd2ab34a5d12781717f2b128029f28081160224df09aec57",
     "plugins/sparecode/src/transform.ml": "b2d35de6bda84b3d826ce93022b8659b0e2cf550578784567ac55d27f720996e",
     "plugins/volatile/src/dune": "0260422db771b28bab4a50f4802bcdb606c4743d86b85ebcd24124917619875f",
-    "plugins/volatile/src/register.ml": "94777737c83a5d0411c77faf8b26c30594d8fb0af39f9256b7bba90c4e8f7899",
+    "plugins/volatile/src/register.ml": "03b2efcd1900ad7d4b3513786a0dc78ba0d37148799073f27c72791c62d56f0f",
     "plugins/wp/share/why3/frama_c_wp/cfloat.mlw": "46540d6bbd44bd511f25264789a9d8b917d6701faf51d7a179a392cb731b42df",
     "plugins/wp/share/why3/frama_c_wp/membytesgen.ml": "a12fcc848cda3f84bd4882c0fca50270ec85be434a752147759ddfd75f582146",
     "plugins/wp/src/Cfloat.ml": "3ec5dac28bfc4f9c8a4c70c78fdbb204a4e070e347621af2e4bf775c7ade21dd",
@@ -821,19 +821,19 @@
     "plugins/wp/src/Factory.ml": "88209e49f1926590fce9c6a0e47afdb59fd8f43e70b4f867ccd7ecd3c98ced9e",
     "plugins/wp/src/Filtering.ml": "11a7f33d06426e890dd1e33b5c25f71a49dffed67728f25431be65d674f41aec",
     "plugins/wp/src/LogicCompiler.ml": "7dcb12f8b6e67a074e3c10114681b47a6fe1ac43d6e068d2d7b4f518bfa80363",
-    "plugins/wp/src/LogicSemantics.ml": "ec2203577ef9fb2cd3592b6b16ce10c55c3e8cb3e23c2f3a81a3a9a2a7fe9f66",
+    "plugins/wp/src/LogicSemantics.ml": "3de89e49d7e4ea8ab690aedcc39bc3a5c90584f527ca83cf4f82ba8d4c764f6b",
     "plugins/wp/src/LogicUsage.ml": "cee7e88e4029e65682c9ee93aabe3c7a6dd20b379284618de1f5756527f74976",
-    "plugins/wp/src/MemAddr.ml": "97f5de2ba6aa53176fd7529c9189541a3dc9ac6e30a17b2e540009975602132d",
-    "plugins/wp/src/MemBytes.ml": "c4fde40a775b864a39f7edf63999d3305bfde1b4f63b7177f2489d0c8912badb",
-    "plugins/wp/src/MemLoader.ml": "98f730f348dc40a2b8cb0af44bdd33d971b5dcef34dc6cc7a87b533c050c48ac",
+    "plugins/wp/src/MemAddr.ml": "26ccf00b7c8d37c9f7de41c6da88580a1d5521cbaf346d9b5bb8d1b2c69d2246",
+    "plugins/wp/src/MemBytes.ml": "534ceb9fc78b47bbb6ac277c198b29243f329ebc45e94dfee94796df9e95c67e",
+    "plugins/wp/src/MemLoader.ml": "bdbbdef615f9da29e091d41878e920ffc8d8b1650cbdb2366e897a3b857f6982",
     "plugins/wp/src/MemRegion.ml": "14f0ae9c8d2e77743044cf1a78fb1b6d1d4596aed4d0d25e935b2004a85aa036",
     "plugins/wp/src/MemRegion.mli": "e3407b3993d4e93be9859f2ee334fc9d3e1bbae8cdbb259d570f1613f97a701d",
     "plugins/wp/src/MemTyped.ml": "2afc3b1f8408d7b27cbab2aad9f89b663d3d960f8a20212f1499b35ae1dbf5f4",
-    "plugins/wp/src/MemVal.ml": "22be98822620aacc662cdc397b4874514f1c77e7a5fc5e8ed0a73dbe22aa0a7a",
-    "plugins/wp/src/MemVar.ml": "6f1bf93d1c7f61c6c10ec184f34f39aca68e3eb5fa1a6d6e3e8d53771221f2f4",
+    "plugins/wp/src/MemVal.ml": "9020259ab38c960af3b9f344a21adda89a0b7e178a21f54d38ed3055a0d97074",
+    "plugins/wp/src/MemVar.ml": "5c7ad596c3df89970df73e886a033e7a52a99e0fc9fc197678e222470cf63945",
     "plugins/wp/src/MemZeroAlias.ml": "04dbcab1c39ea819835e6de1b9ad2a3283bfec677c0b10905ffa2596c1381c5e",
     "plugins/wp/src/MemoryContext.ml": "b242011372002b4daf9f930b039fbe83b30e5528519873fa2e3aa02644c73b05",
-    "plugins/wp/src/ProofSession.ml": "c707e2c9e2ca77970f44803974371a69ed31e93b3daecef190a2f593289fb221",
+    "plugins/wp/src/ProofSession.ml": "f7f20871658ce6b86fcf827af8992eaa36fecf3d10c49760f0cb22f49f5efb99",
     "plugins/wp/src/ProverScript.ml": "c56bbcf29385afa69cb980f6d6bd96faa950f4a64e368726e48e0f1ab6c3f9c7",
     "plugins/wp/src/RefUsage.ml": "f3e5666b54d64d1e7c194af92a026f3a0378cf27a92adeae40c6e21ef28fb984",
     "plugins/wp/src/RefUsage.mli": "ac33ebe80de08b51f77128021661fa9a0f60e565e7236d01b100a3cd5b01775d",
@@ -843,11 +843,11 @@
     "plugins/wp/src/TacCompute.ml": "bf9fb5e017d56538b550bf3d4abb9cbaa64aeb770052dd6834a61d0c4aa27627",
     "plugins/wp/src/TacCongruence.ml": "0659816f231845285c7892a2503cd9a97592ba81fcc3c04f6bb035f40e881812",
     "plugins/wp/src/TacHavoc.ml": "b9ab8df28540012c41f38fdeee1f1c7a0ac6e8d10173eb7e45f86967b217cf99",
-    "plugins/wp/src/TacLemma.ml": "99226119049ca21601a2dbdf7ffc4b3ddcbb666e6dc512cbc85931b995bf42d0",
+    "plugins/wp/src/TacLemma.ml": "362a8e7530a1d5fe39169215de6ff4511fc1634d3e6584e632434a392f873ef4",
     "plugins/wp/src/TacLemma.mli": "e1b566ae07726c4c194e9dff355ea69b012f3df5e44e79cbb5f38d31c372f381",
     "plugins/wp/src/TacSplit.ml": "e3e016063398182010ba3131a7a0b076de9aea421abf5439e03a13e67e3e9e21",
     "plugins/wp/src/Why3Import.ml": "7b56db91992814f7db9568b6f3069f06a88bf5928998b32acbfdab503f585896",
-    "plugins/wp/src/WpTac.ml": "5ac510e2cea5a9a2bf3fdc90d8b06897fde934f17f0699e40660d17fd1aadce8",
+    "plugins/wp/src/WpTac.ml": "408f8f874a533c316a823b185404cefa0953752dcfa58f0c8c9114e2fee30122",
     "plugins/wp/src/cfgCalculus.ml": "e321ac36455eceec5aa15849203e45b6acc6b10468122fd1ba087c05843c2662",
     "plugins/wp/src/cfgInfos.ml": "40ecc947129fd2b3a5a24f58f80029a35c4654287f23e74f0611119661fed7fb",
     "plugins/wp/src/cfgInfos.mli": "a6b178b54aa21421240558b507f94b7176fc44504759f1b075899e0ee583449e",
@@ -895,14 +895,14 @@
     "share/libc/wchar.h": "7e8c8ac9b15d729a1e222f14d4582f67f36d3158ab651fa974c1ae35cec7bf3d",
     "src/kernel/dune": "2807b4bf8f04e69a1375eaa234d6f975b75a69a99c9b34e9bb78904e20b742ae",
     "src/kernel/internals/parsing/clexer.mll": "b855c8514d76b95f55d9160fb9080cd902392e7110afb6cc61a4a346990524be",
-    "src/kernel/internals/parsing/cparser.mly": "723b0ec7911ab3ffa17ed4293faaaacc1f1f333ac04e3c6b691c3dec92f4c79a",
+    "src/kernel/internals/parsing/cparser.mly": "8bdce100464e3328a71cb251a0aa4501184210e7f8659a28448196dda51e3e3f",
     "src/kernel/internals/parsing/lexerhack.ml": "af1107b7eb1165c0247d8c3b4c1d86db9a6c2f3fac1f31a824263ef8eb5dac6b",
     "src/kernel/internals/parsing/lexerhack.mli": "bdb9404172b7545b718e49127f54f4e7c24a9bde8fd2a501ddaf52d7fe7e9b06",
     "src/kernel/internals/parsing/logic_lexer.mll": "822d1841eceacf46a397273511ebdd582b51184235bd253149e89311053a4dbb",
-    "src/kernel/internals/parsing/logic_parser.mly": "9843de3c62578f062b7426318a4b2d9c03c69f3889f39fa01feac593b26ff574",
+    "src/kernel/internals/parsing/logic_parser.mly": "e13ede73eef98983c4bcc38138d0ad770893f9b61a7626f18aa787eee07348ca",
     "src/kernel/internals/parsing/logic_preprocess.mll": "fff1ea758940f860d6b29aa44f35e9a2bb97fe12ac3f5d386180fdde5a044cd7",
     "src/kernel/internals/parsing/parse_env.ml": "d6e15c425d206ea549a0f040908f2df49a365cafb6c34d821adc8412e69028bd",
-    "src/kernel/internals/typing/cabs2cil.ml": "3683ed6f697944134ba44a962b7e5d5e7fda7dd061675a6885efcc279e7350bc",
+    "src/kernel/internals/typing/cabs2cil.ml": "840294f17859516cb67ccfbbd8817707909aecad46b7f975d2ec611f01a03892",
     "src/kernel/internals/typing/cfg.ml": "37e69c0d233f3abe20614af409f55c6b754fd8d0c7cff9bb96f9f1913d2306b9",
     "src/kernel/internals/typing/ghost_accesses.ml": "9046a7bca4aa5b8c3075037c921fe51a67e0f70ed04520d9da8cf77bf933a845",
     "src/kernel/internals/typing/ghost_cfg.ml": "8abcc7f768d38518879dac166aea1491b73a542b6b28b3f37671716d5703ff07",
@@ -910,21 +910,21 @@
     "src/kernel/internals/typing/translate_lightweight.ml": "5af285bcad80aed548332009145112e1b7b7ef791fdc4167e0c5b7693a02540b",
     "src/kernel/internals/typing/unfold_loops.ml": "1783ba1ab3016f1b71243e54c7e01396acfb859b140aef346891a08b40d4448c",
     "src/kernel/services/abstract_interp/addresses.ml": "db4c1342a3261ce8c1271e0e57ceb1da9e168a164b27349b59ed5352ec394b09",
-    "src/kernel/services/abstract_interp/base.ml": "002ba2418162a13938233a92d47cf878834a03a3b06fa122f23c397699060802",
-    "src/kernel/services/abstract_interp/cvalue.ml": "0f7977e5845c63c4a8f411461efe690b3b3ec2bf37cc4521cd188510f97a0dd6",
-    "src/kernel/services/abstract_interp/float_interval.ml": "b0345b5057917c630634d25142d2e2ca740cb13b7c9039accfaf53da22796b10",
+    "src/kernel/services/abstract_interp/base.ml": "be61aad2f48fdfa6edbc9ddc91e7b71664db4bfcc62b8dab86d490bca3509a3b",
+    "src/kernel/services/abstract_interp/cvalue.ml": "dcea4867f786e33c5f5ab21ab4b7be951e8cedc9968ba401b15ce606881204da",
+    "src/kernel/services/abstract_interp/float_interval.ml": "96f2ccc7694742ad93f19333af0c3c7cf540005f51232a523a77e6d5aaba4b86",
     "src/kernel/services/abstract_interp/float_interval.mli": "09358241b452cf6ae373a167a420362e3be3a75d67d92092bc2e3a9c1f72069a",
     "src/kernel/services/abstract_interp/fval.ml": "335aa5dcb7c30073584315ae96aa4881c8f77c50c70ff41ec015f7f10f28dd8d",
     "src/kernel/services/abstract_interp/int_interval.ml": "d4d209f01d26caa19857921793518b2fb04505ad1102ae1caccf2c247e7f6b25",
     "src/kernel/services/abstract_interp/int_set.ml": "c037121cde006f39c35ea2816ea49294d4b8518db2798cabc843d54793f532aa",
-    "src/kernel/services/abstract_interp/int_val.ml": "b273602dae98509e153ef4373f187455c3ed01abb74697b85af431d4a987fdc0",
-    "src/kernel/services/abstract_interp/ival.ml": "567cc1ce5443658e50d4fd8850a0e2d1816554f861d1aec8d993675e67f617dd",
-    "src/kernel/services/abstract_interp/lmap.ml": "661b31185c039d25aa0e3a8d16451ef47ed2631154c1ff1b1452667fc614ce72",
-    "src/kernel/services/abstract_interp/lmap_bitwise.ml": "b3571fe696aba82e0669bc57100f661b824f86f1fa5f8eed0b5af9ab275b9aad",
+    "src/kernel/services/abstract_interp/int_val.ml": "acef01b7c3e4c702bfad74cb1605cb51e7eccac1b768ac203538ba3e0a93a579",
+    "src/kernel/services/abstract_interp/ival.ml": "e0ae26ab5980df985cf006d3c8d8a761005c475e026a7bf7c5f1457c82f94935",
+    "src/kernel/services/abstract_interp/lmap.ml": "b8756f583b21fe0989d29aedea06ba930f65bac3540fb16c33ea626958d1e4a9",
+    "src/kernel/services/abstract_interp/lmap_bitwise.ml": "711598ced61455fe21b652d1cc2b386fc1b5776dfba4f9ebe0807bad454bb60d",
     "src/kernel/services/abstract_interp/locations.ml": "5757a5a2620da9c0355be89985d9aa4eebe0f33a409b08b0f438f8176a9e462b",
-    "src/kernel/services/abstract_interp/offsetmap.ml": "a7d7fa69b8cad42cb5d08e5ff924b526ce144f3b2107fa658c26242458b00fe7",
+    "src/kernel/services/abstract_interp/offsetmap.ml": "ef33538f2425c2e834e7d64e6c65c3a74ddb6f82e53da8acb5c312bd556c45e4",
     "src/kernel/services/analysis/bit_utils.ml": "f07c0f791bd2018f41ec1b9c9668911bb6c7321c3ac432edbd2590f564c18e67",
-    "src/kernel/services/analysis/destructors.ml": "dc97ee53de0841bb31fcb476385ca1915bd4782d420d8b01665946631c6fc64f",
+    "src/kernel/services/analysis/destructors.ml": "974318988c29403de3c467de2d59e65cb03fc92e4f20909e00cf12195a21ffda",
     "src/kernel/services/analysis/exn_flow.ml": "7ca976299f996933095899568f81bdd7320d9fbfe185b0e2e088ecf4f8e45615",
     "src/kernel/services/analysis/logic_deps.ml": "622b7f9e40a85ed05a136f1c28b054b5364649d6ff6cb5eed580c687187de133",
     "src/kernel/services/analysis/service_graph.ml": "dfe6ab904aec5e13b3547eb99c877be8a824f99d69fda1cb6ca5d458c42ba5bc",
@@ -934,9 +934,9 @@
     "src/kernel/services/ast_data/statuses_by_call.ml": "012f01d1d8354042f0ead2b335d8ae0cec233441b34a20c57ee809a75874945a",
     "src/kernel/services/ast_printing/cil_printer.ml": "e8d16627d2da35e8c0fa7d645797872a152c5e4a24dddee41f497ff990b2544e",
     "src/kernel/services/ast_queries/cil.ml": "ffb698f78efd95e6102895563132c92448cfd6817ab5d0d07a4167d6ae599945",
-    "src/kernel/services/ast_queries/logic_const.ml": "df3a274b29913d9e1fde51c1ebdb22a99b03532cdefdcba621394ef9b56523ee",
+    "src/kernel/services/ast_queries/logic_const.ml": "3a0df4e5a7aad8fdd2b0613f287bf4cf4c39b09639ee60d720f953e19b4d9586",
     "src/kernel/services/ast_queries/logic_typing.ml": "a7a863874f0d3d0b57b6b8e6c942abc8fc5b76d7e54e9451fa0688d7adc7a3bc",
-    "src/kernel/services/ast_queries/logic_utils.ml": "057f894fd460e06040fba5ab10e99d75768cc0c104b62a2360c9280b15e9fc77",
+    "src/kernel/services/ast_queries/logic_utils.ml": "0b8a393ef245d84fc9c436db026a7453ceccdd58d2540d53397d395ccfa9c5a1",
     "src/kernel/services/ast_transformations/contract_special_float.ml": "102f182daeb6f0ffe3dbb698f9cbda750fcafb9df386e51a648dc9f9fdad6d8a",
     "src/kernel/services/ast_transformations/inline.ml": "ea383563bdd4e4371c160ce23d794d31f354098d19a0fa1fd70db1de6c5c3376",
     "src/kernel/services/ast_transformations/variadic/format_parser.ml": "8d265718b3cb4b49b05e06cbd97edd15e6c0d2d8546f085b9ef1de730eb41cf5",
@@ -950,7 +950,7 @@
     "src/lib/qed/dune": "1aad4aa8c3f3e4e5abb897627ed2fc6d447eaa6e6a5224709941543f6322d9cd",
     "src/lib/qed/symbol.ml": "9da551001cc54c1d4a2312ee6c43aa69bde4b3d2a41378a18e6e8d10421b4c0b",
     "src/lib/qed/term.ml": "95b0a9863484b9af3256ffc89c35fbd2e5be9547c9bd409cfa7a33edecf1610c",
-    "src/lib/utils/hptmap.ml": "e71896398b2721c62ec2424be9139494639ebe7127bdb9b5a7b25c3975c80664",
+    "src/lib/utils/hptmap.ml": "3c98cbacba2b4967eb3ae00713c737dfe810493126d6ab03a0247d7423c6c1f3",
     "src/lib/utils/hptset.ml": "dd5057c1e8f02b2d5c9fb6128758c6d4b4119befd1989edd236f646e78b11a6d"
   },
   "patched_upstream_not_applied": {},
@@ -1514,7 +1514,7 @@
       "layer": "eva_domains",
       "stage": "bitwise-offsm-verified",
       "core": "BitwiseOffsm_core",
-      "sha256": "b90e3edf83e43c76f82d1d8b7f2c5534293b272732f3f999d99d67b26ddb76c3"
+      "sha256": "146c60e8074b2c8ed9f66ac13c17198847844aff706515267a453709cd8832d2"
     },
     {
       "path": "plugins/verified_eva_domains/cores/bitwise_offsm_rocq.mli",
@@ -1523,7 +1523,7 @@
       "layer": "eva_domains",
       "stage": "bitwise-offsm-verified",
       "core": "BitwiseOffsm_core",
-      "sha256": "47d5150cdd5bcf4500608c6fcc62ddf968f9ecd201ec106acee978612ee0d55b"
+      "sha256": "37bc6d0104a3ce9c3e895a5a7635374af19630a1cd7bce9c15edc8118c44ff6d"
     },
     {
       "path": "plugins/verified_eva_domains/cores/equality_core_rocq.ml",
@@ -1532,7 +1532,7 @@
       "layer": "eva_domains",
       "stage": "equality-verified",
       "core": "Equality_core",
-      "sha256": "18e78e0fce7d22008069c27626c88474e86137a0afe7472e0e1ea921b858c28a"
+      "sha256": "9b50e13651f5f00a8a3d9dfb757702445e57e6cfc0b7b2dc0dd8d2d73e613d91"
     },
     {
       "path": "plugins/verified_eva_domains/cores/equality_core_rocq.mli",
@@ -1541,7 +1541,7 @@
       "layer": "eva_domains",
       "stage": "equality-verified",
       "core": "Equality_core",
-      "sha256": "3eb4d0457f03ed0bbf2af13f2ff585bad1cb45a40c423b4b165208713e92b8a6"
+      "sha256": "f60d3e398cbb4fd17a6e4266b90ef6d9772fbe0880bf2f4f246a9b5ff0fcbcda"
     },
     {
       "path": "plugins/verified_eva_domains/cores/gauges_core_rocq.ml",
@@ -1550,7 +1550,7 @@
       "layer": "eva_domains",
       "stage": "gauges-verified",
       "core": "Gauges_core",
-      "sha256": "bc91e28c4528185cfcbb1f199db1fc542916060f25912460da09309687bede92"
+      "sha256": "f49a20b2e07f0b48130bca60952c449109b5d89332fefa37786cba9ad842b491"
     },
     {
       "path": "plugins/verified_eva_domains/cores/gauges_core_rocq.mli",
@@ -1559,7 +1559,7 @@
       "layer": "eva_domains",
       "stage": "gauges-verified",
       "core": "Gauges_core",
-      "sha256": "2e673f4f2c11572183304a804666467a952934395ff58fa2099232c07ba4eee1"
+      "sha256": "6bbebf29cb9224a4e1dc9fcd9b141540049efd6214e0d82fed1a59c5468720a5"
     },
     {
       "path": "plugins/verified_eva_domains/cores/inout_sign_core_rocq.ml",
@@ -1568,7 +1568,7 @@
       "layer": "eva_domains",
       "stage": "inout-sign-verified",
       "core": "InoutSign_core",
-      "sha256": "09b81bdcbc5b7c6da0f7b14fdfa7188da8ae2871b09246fd8771bf7f13fc0c07"
+      "sha256": "73e9352dd8ec4cfc6366f56a5ebee39a9e1d15e10562c8306f04484555304739"
     },
     {
       "path": "plugins/verified_eva_domains/cores/inout_sign_core_rocq.mli",
@@ -1577,7 +1577,7 @@
       "layer": "eva_domains",
       "stage": "inout-sign-verified",
       "core": "InoutSign_core",
-      "sha256": "0e87c7111657fa08a8c7b0a92191829e0e66844649fa7f20289f5f629eb4f86a"
+      "sha256": "46ef121fb7ffc7fc96a7958bcdef2b1892aef013c804c75b23f9be1328470b73"
     },
     {
       "path": "plugins/verified_eva_domains/cores/multidim_glue_rocq.ml",
@@ -1586,7 +1586,7 @@
       "layer": "eva_domains",
       "stage": "multidim-glue-verified",
       "core": "MultidimGlue_core",
-      "sha256": "c9a35757329e69b96541228241b54a59f23a5eb98bccc297f858a76c681139fa"
+      "sha256": "4c1f3e79dda9ec5b9fe58a46a4af31bc3e406ebe7c7e7e8b33e4732d6a685cf5"
     },
     {
       "path": "plugins/verified_eva_domains/cores/multidim_glue_rocq.mli",
@@ -1595,7 +1595,7 @@
       "layer": "eva_domains",
       "stage": "multidim-glue-verified",
       "core": "MultidimGlue_core",
-      "sha256": "e69be28c8c48a4e4575a86d266ac3981fe3623ec8056645c5a8f2f1646a1a479"
+      "sha256": "06ccf14324cb7b466a1f6e6426cd407e995afec73148fc0216fc53333f6eca91"
     },
     {
       "path": "plugins/verified_eva_domains/cores/octagons_core_rocq.ml",
@@ -1604,7 +1604,7 @@
       "layer": "eva_domains",
       "stage": "octagons-verified",
       "core": "Octagons_core",
-      "sha256": "04a2bf25ebdadc78cd510b20166c515bcc77ba32f14f0653ce89dee4b8e71ab5"
+      "sha256": "4447eadfab406cf9f2ab538baf4b732b9e670bb387421550f8a3870759d30608"
     },
     {
       "path": "plugins/verified_eva_domains/cores/octagons_core_rocq.mli",
@@ -1613,7 +1613,7 @@
       "layer": "eva_domains",
       "stage": "octagons-verified",
       "core": "Octagons_core",
-      "sha256": "9ee0afe5ae6287bbc118ad62931758335bfb53e95a73d5a9990c899a1b8b4832"
+      "sha256": "e0c95d5f9802406f703900e31bfd3897e28f790ecf5de0e132623de8f7975a05"
     },
     {
       "path": "plugins/verified_eva_domains/cores/symbolic_locs_core_rocq.ml",
@@ -1622,7 +1622,7 @@
       "layer": "eva_domains",
       "stage": "symbolic-locs-verified",
       "core": "SymbolicLocs_core",
-      "sha256": "8c5431a0066bdbde4330b5804ca1116d40fb0dc13e24f8c0662732d145b5db73"
+      "sha256": "b89e24a47b61686b0ff7fbed2d07382a1ebd13d9c3d8d1e5874f2e1d6ebc20ce"
     },
     {
       "path": "plugins/verified_eva_domains/cores/symbolic_locs_core_rocq.mli",
@@ -1631,14 +1631,14 @@
       "layer": "eva_domains",
       "stage": "symbolic-locs-verified",
       "core": "SymbolicLocs_core",
-      "sha256": "7819b72cfc2e9b99aa3845fbe59660c1cd17bc8d37739373d88f95e1a8cbc89d"
+      "sha256": "a3a33c23cb5019dd1e283a902dcedafa512ffc085e5815be4761c21fefb2e279"
     },
     {
       "path": "plugins/verified_eva_domains/src/dropin_bridge.ml",
       "source": "dropin-integration/eva_plugins/common/dropin_bridge.ml",
       "kind": "adapter",
       "layer": "eva_domains",
-      "sha256": "116fe9e8d7ab3a16f306ba794e720e828025b6f5b36d295e66978ac104fb8719"
+      "sha256": "440da1c914e166d995150ed0cdcb4b3bbb1405aece527767622bf3e939b4928f"
     },
     {
       "path": "plugins/verified_eva_domains/src/dropin_glue.ml",
@@ -1653,7 +1653,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "fcb3c2a12b8b491a048dcd3307643b74f0cbb902662514ea97454b6b6a97809d"
+      "sha256": "8e1a9d7e021e0491de2ab0c885428826af642f9b29c5bab74134dbce8d39946b"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_equality.ml",
@@ -1661,7 +1661,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "b70ddd356fa63707b7c6d9027bee0d69d5c51e55612b3dfb7414182cae3cf492"
+      "sha256": "1048fb175866c7a90c7ece13dfc82099f864c1cfdbeb5aeb0623d47f8835084e"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_gauges.ml",
@@ -1669,7 +1669,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "bfa76f6b729b00410c8a3b19f084867c36147e5997df6a7b57874805aad7833c"
+      "sha256": "9df6d7e97d9a707cf32566046b5819fe421a8ec70d13efc2bc6d907a2fad69e4"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_multidim.ml",
@@ -1677,7 +1677,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "d452b12a89c12e1f628b618501ef00a88924597d35c10e4718b03e2edeade32e"
+      "sha256": "4faa7e3b5f684f96a11d2144fe54483305b298e80899cb8724842e4e4d2f1331"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_octagon.ml",
@@ -1685,7 +1685,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "ae3aeab92e7ad9c72401df683c2654e25178a1b69d4f740d03144b35b74c22e5"
+      "sha256": "b4ad410f8ec2090b86c7d4e3c6604d1e711d413e49ff2313d623d19fe36ed8be"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_sign.ml",
@@ -1693,7 +1693,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "984b675dedb7ee1a24c9bc5164f101730dbb7c9d3df4bcf7526d9f8fa32de5d4"
+      "sha256": "76bf4b640bd7f87e40c98c28f716c076a18b700e28b47ca70bb68bc01199c1b4"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_symbolic_locs.ml",
@@ -1701,7 +1701,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "81d27bcff2b0be37cacf7933f06e299dd8ca4536dd4769438dbba7e04e437fa3"
+      "sha256": "891cf8200c2f6597fbec1d4a3c34d39d165c94af0b1d02f49fed5c78e115531d"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_taint.ml",
@@ -1709,7 +1709,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": true,
-      "sha256": "3203cd93fdcab34928dd44e2e082c95f63d8bd3b4880c91caddbc548a2e5d492"
+      "sha256": "11c84de7b2eade31a05928684d27d6b6040588dc119c3da6f667d7a0108221bb"
     },
     {
       "path": "src/lib/utils/verified_hptmap_kernel/hptmap_core_rocq.ml",
@@ -1718,7 +1718,7 @@
       "layer": "hptmap_kernel",
       "stage": "hptmap-verified",
       "core": "Hptmap_core",
-      "sha256": "b88feeda43c103504e762c847c62dd76a6a6603d8236866a66d7af66ef09445b"
+      "sha256": "ccca3b7d246fddb4fe86f2cc841838406c9b345a29147477681fc7dfc85c6c7b"
     },
     {
       "path": "src/lib/utils/verified_hptmap_kernel/hptmap_core_rocq.mli",
@@ -1727,7 +1727,7 @@
       "layer": "hptmap_kernel",
       "stage": "hptmap-verified",
       "core": "Hptmap_core",
-      "sha256": "61956a1b761efd05a9eef18bd556a061c034a2d947ec8fabff06b3f91163ad6f"
+      "sha256": "43b967287c5a84c57640559ca870ad9ea32b7926bdaa4eda740b7d3d526df41a"
     },
     {
       "path": "src/lib/utils/verified_hptmap_kernel/zarith_shim.ml",
@@ -1761,7 +1761,7 @@
       "layer": "kernel",
       "stage": "cvalue-verified",
       "core": "Cvalue_core",
-      "sha256": "6db5c7c918eeffdf7978e4ee6cbfd5190ddf1215b6d9fdc3c5c276ab2763c06b"
+      "sha256": "99f21e5c7fc3984eda2e2544953126fe713e57fd8a919cd0c23c4818674439b5"
     },
     {
       "path": "src/verified_cores/cvalue_core_rocq.mli",
@@ -1770,7 +1770,7 @@
       "layer": "kernel",
       "stage": "cvalue-verified",
       "core": "Cvalue_core",
-      "sha256": "75c62a322ee312418de007a983d5c5e8b158217b2dc76a5e972630d697dc9086"
+      "sha256": "23d5dac36ed89417ac485d874813400cb7f71f086f70d042ea3d3bbf7bfac20d"
     },
     {
       "path": "src/verified_cores/float_shim.ml",
@@ -1793,7 +1793,7 @@
       "layer": "kernel",
       "stage": "fval-verified",
       "core": "Fval_core",
-      "sha256": "3435bc34d29423e3097efb5834c4030110f8f006ad3782990af84c126d8f4da4"
+      "sha256": "3d206e60e70ba05cf41c953927464fa6f91b62f6a86096456172d7a664fa3949"
     },
     {
       "path": "src/verified_cores/fval_core_rocq.mli",
@@ -1802,7 +1802,7 @@
       "layer": "kernel",
       "stage": "fval-verified",
       "core": "Fval_core",
-      "sha256": "4d2ad99a89ae576271f54491d86e14064ba3b2bb2c262691ef1469dfe9378d0b"
+      "sha256": "3cb6c7ff3543f4243e4ccf6b84a79f725a254a7b0433766cc92edbe10b31b9c2"
     },
     {
       "path": "src/verified_cores/ival_core_rocq.ml",
@@ -1811,7 +1811,7 @@
       "layer": "kernel",
       "stage": "ival-verified",
       "core": "Ival_core",
-      "sha256": "99faec1a8cd3f8e38e53bba84078457e26e1f0121b89e392932fde8fa0e5a913"
+      "sha256": "280ac2a842f7c0a3815b993feb749fb81913cc6f1762671ad0218eda270ddf17"
     },
     {
       "path": "src/verified_cores/ival_core_rocq.mli",
@@ -1820,7 +1820,7 @@
       "layer": "kernel",
       "stage": "ival-verified",
       "core": "Ival_core",
-      "sha256": "6242f8b18934aa23c651b0fee13dbe7cd98bd33fb2322bf53fc42152901b6d4e"
+      "sha256": "9934017b0185f85ea503e11300a6052546075b4134fa82e58f62c04b4979bba9"
     },
     {
       "path": "src/verified_cores/model_core_rocq.ml",
@@ -1829,7 +1829,7 @@
       "layer": "kernel",
       "stage": "model-verified",
       "core": "Model_core",
-      "sha256": "b70de69abb9f8ac2f9269bfbb02762ea19110c3fda82b7d5120becfe28d396c0"
+      "sha256": "b0bf403aa6708d0d3d5cfba785079b8ebdc9c57030b9e08e8b2d3046a1b5ba96"
     },
     {
       "path": "src/verified_cores/model_core_rocq.mli",
@@ -1838,7 +1838,7 @@
       "layer": "kernel",
       "stage": "model-verified",
       "core": "Model_core",
-      "sha256": "71781b89183713debb7a507b88b8cd1415e1200755e028740ef6db01e71b46a0"
+      "sha256": "55efafb52cbaa9222eaa9c88a598d58bfa926a957b4c78e6e983dd0f420bd8ed"
     },
     {
       "path": "src/verified_cores/offsetmap_core_rocq.ml",
@@ -1847,7 +1847,7 @@
       "layer": "kernel",
       "stage": "offsetmap-verified",
       "core": "Offsetmap_core",
-      "sha256": "db4ab336f15cc4a0ab6d27701f0480d0b33fd91c91e28d2a57af6825df482c03"
+      "sha256": "7f17fd5e6dc7f1877d28a5aa860db105bf06db1d29e1a6072977f667acf05e82"
     },
     {
       "path": "src/verified_cores/offsetmap_core_rocq.mli",
@@ -1856,7 +1856,7 @@
       "layer": "kernel",
       "stage": "offsetmap-verified",
       "core": "Offsetmap_core",
-      "sha256": "744d0e20d5d976743fc90eea9227ffbe59c333804b23c068050540ece181fc0b"
+      "sha256": "d1652c60a85ea7a032a175d3d7a0cc1dc147d210a73f86e31e617df95bbd6725"
     },
     {
       "path": "src/verified_cores/zarith_shim.ml",
@@ -1872,7 +1872,7 @@
       "layer": "engine",
       "stage": "taint-verified",
       "core": "Taint_core",
-      "sha256": "a3450001875a9b77d8c6ee69fca56ac0b1d179f8889145e21fa1168597ff124a"
+      "sha256": "251baa67775368478dac0636c1cddde8d9e1e171f3ec516012a0004218235a13"
     },
     {
       "path": "src/verified_engine_cores/taint_core_rocq.mli",
@@ -1881,7 +1881,7 @@
       "layer": "engine",
       "stage": "taint-verified",
       "core": "Taint_core",
-      "sha256": "16b2f1c5558704fc183a5ff76cd9ea80706c5b6ae74d238220cd6137d2fa1cd6"
+      "sha256": "c2230d911e5eb9f5b336771b999fec35807bfc86b487763a0ed5dfa0fca1f11a"
     },
     {
       "path": "src/verified_engine_cores/zarith_shim.ml",
@@ -2080,7 +2080,7 @@
       "layer": "eva_tail_v10",
       "stage": "bitwise-offsm-verified",
       "core": "BitwiseOffsm_core",
-      "sha256": "b90e3edf83e43c76f82d1d8b7f2c5534293b272732f3f999d99d67b26ddb76c3"
+      "sha256": "146c60e8074b2c8ed9f66ac13c17198847844aff706515267a453709cd8832d2"
     },
     {
       "path": "src/verified_eva_v10_cores/bitwise_offsm_rocq.mli",
@@ -2089,7 +2089,7 @@
       "layer": "eva_tail_v10",
       "stage": "bitwise-offsm-verified",
       "core": "BitwiseOffsm_core",
-      "sha256": "47d5150cdd5bcf4500608c6fcc62ddf968f9ecd201ec106acee978612ee0d55b"
+      "sha256": "37bc6d0104a3ce9c3e895a5a7635374af19630a1cd7bce9c15edc8118c44ff6d"
     },
     {
       "path": "src/verified_eva_v10_cores/inout_sign_core_rocq.ml",
@@ -2098,7 +2098,7 @@
       "layer": "eva_tail_v10",
       "stage": "inout-sign-verified",
       "core": "InoutSign_core",
-      "sha256": "09b81bdcbc5b7c6da0f7b14fdfa7188da8ae2871b09246fd8771bf7f13fc0c07"
+      "sha256": "73e9352dd8ec4cfc6366f56a5ebee39a9e1d15e10562c8306f04484555304739"
     },
     {
       "path": "src/verified_eva_v10_cores/inout_sign_core_rocq.mli",
@@ -2107,7 +2107,7 @@
       "layer": "eva_tail_v10",
       "stage": "inout-sign-verified",
       "core": "InoutSign_core",
-      "sha256": "0e87c7111657fa08a8c7b0a92191829e0e66844649fa7f20289f5f629eb4f86a"
+      "sha256": "46ef121fb7ffc7fc96a7958bcdef2b1892aef013c804c75b23f9be1328470b73"
     },
     {
       "path": "src/verified_eva_v10_cores/zarith_shim.ml",
@@ -2609,7 +2609,7 @@
       "source": "cil-clight-bridge/rocq/extracted/cil_clight_bridge_core_rocq.ml",
       "kind": "extracted_core",
       "layer": "fc_certc",
-      "sha256": "b0bca814fc21e1f3397f59c72736d1f0afa90413063e4c2d4937f4908b3b5fa3",
+      "sha256": "feb39e8da26c921cda336d40abee71c5efe3e099d0a3565fc38d419da8ffc0cf",
       "stage": "cil-clight-bridge",
       "core": "CilClightBridge_core"
     },
@@ -2618,7 +2618,7 @@
       "source": "cil-clight-bridge/rocq/extracted/cil_clight_bridge_core_rocq.mli",
       "kind": "extracted_core",
       "layer": "fc_certc",
-      "sha256": "9eed42b18a89a31b90cd45b155161b027116a25c9875f76a10814dda3ec7627d",
+      "sha256": "10171155822d206474a3a3ce66b6a51246d1ea6a45e52440cccdc3ba8746ef9d",
       "stage": "cil-clight-bridge",
       "core": "CilClightBridge_core"
     },
@@ -2662,7 +2662,7 @@
       "source": "cil-clight-bridge/rocq/rocq_report.json",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "fc908650e639e38c366f5efa404cc5ffe85ba3b3418eb1ee9a09cdbba2a35fd4"
+      "sha256": "1d73bd96f7ecaa69d7a8cd236961bc11c44bfcb135c18f8c2d9c6b68df131f88"
     },
     {
       "path": "verified/fc_certc/zarith_shim.ml",

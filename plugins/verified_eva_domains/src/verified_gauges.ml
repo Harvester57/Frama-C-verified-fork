@@ -140,9 +140,12 @@ let gval_of_v (v : Cvalue.V.t) : C.gval option =
     Stdlib.Option.bind (itv_of_ival i) (C.api_gauges_gv_make_checked is_weak (B.bijective_bid b))
   with Not_found -> None
 
+(* Representation conversion of an extracted interval into an [Ival.t]. *)
+let ival_of_itv (i : C.itv) : Ival.t =
+  B.bounds_to_ival { B.ib_min = i.C.min; ib_max = i.C.max; ib_rem = i.C.rem; ib_modu = i.C.modu }
+
 let v_of_gval (g : C.gval) : Cvalue.V.t =
-  let i = C.api_gv_itv g in
-  let iv = B.bounds_to_ival { B.ib_min = i.C.min; ib_max = i.C.max; ib_rem = i.C.rem; ib_modu = i.C.modu } in
+  let iv = ival_of_itv (C.api_gv_itv g) in
   let b_id = C.api_gv_base g in
   if Z.equal b_id C.base_null0 then Cvalue.V.inject_ival iv
   else Stdlib.Option.fold ~none:Cvalue.V.top ~some:(fun b -> Cvalue.V.inject b iv) (B.base_of_bijective_bid b_id)
@@ -304,10 +307,12 @@ module Domain = struct
 
   let empty () = C.api_gauges_ext_empty
   let is_included a b = a == b || C.api_gauges_is_included_checked_hc hooks a b
-  let join a b = if a == b then a else C.api_gauges_join_checked_hc hooks a b
+  (* The equal-state shortcut is the core's: [api_gauges_join_checked_hc_fast] returns its
+     first argument when the caller's equality test holds. *)
+  let join a b = C.api_gauges_join_checked_hc_fast hooks ( == ) a b
   let widen _kf (stmt : Cil_types.stmt) a b =
-    if a == b then a else C.api_gauges_widen_checked_hc hooks (Z.of_int stmt.Cil_types.sid) a b
-  let narrow a b = `Value (C.api_gauges_narrow_checked a b)
+    C.api_gauges_widen_checked_hc_fast hooks ( == ) (Z.of_int stmt.Cil_types.sid) a b
+  let narrow a b = B.to_value (C.api_gauges_narrow_checked a b)
 
   let enter_loop (stmt : Cil_types.stmt) state =
     let s', dup = C.api_gauges_enter_loop_checked (Z.of_int stmt.Cil_types.sid) state in
@@ -320,21 +325,18 @@ module Domain = struct
   let incr_loop_counter _stmt = C.api_gauges_inc_checked_hc hooks
   let leave_loop (stmt : Cil_types.stmt) = C.api_gauges_leave_loop_checked_hc hooks (Z.of_int stmt.Cil_types.sid)
 
+  (* [gauges_kill_bases_checked_hc] answers [GSTop] on [GSTop], drops the null base
+     (bijective id 0 = [base_null]) and returns the state unchanged on an empty list. *)
   let kill_base_list bases state =
-    match state with
-    | C.GSTop -> C.GSTop
-    | C.GSVal _ ->
-      let ids = List.filter_map (fun b -> if Base.is_null b then None else Some (B.bijective_bid b)) bases in
-      if ids = [] then state else C.api_gauges_kill_bases_checked_hc hooks ids state
+    C.api_gauges_kill_bases_checked_hc hooks (List.map B.bijective_bid bases) state
 
+  (* A location whose bases cannot be enumerated forgets every value but keeps the
+     loop stack: [gauges_top_preserve_loops], which answers [GSTop] on [GSTop]. *)
   let kill_ploc ploc state =
-    match state with
-    | C.GSTop -> C.GSTop
-    | C.GSVal _ ->
-      try
-        let ids = B.non_null_bijective_bids (Precise_locs.imprecise_location ploc) in
-        if ids = [] then state else C.api_gauges_kill_bases_checked_hc hooks ids state
-      with Abstract_interp.Error_Top -> C.api_gauges_top_preserve_loops state
+    try
+      C.api_gauges_kill_bases_checked_hc hooks
+        (B.non_null_bijective_bids (Precise_locs.imprecise_location ploc)) state
+    with Abstract_interp.Error_Top -> C.api_gauges_top_preserve_loops state
 
   let dest_of_ploc ploc typ =
     let loc = Precise_locs.imprecise_location ploc in
@@ -344,45 +346,49 @@ module Domain = struct
 
   let extract_expr ~oracle:_ _ctx _state _exp = `Value (Cvalue.V.top, None), Alarmset.all
 
-  let extract_lval ~oracle:_ _ctx state (lv : Eva_ast.lval) ploc =
-    let v =
-      match state with
-      | C.GSTop -> Cvalue.V.top
-      | C.GSVal _ ->
-        match loc_to_base (Precise_locs.imprecise_location ploc) lv.Eva_ast.typ with
-        | Some b -> Stdlib.Option.fold ~none:Cvalue.V.top ~some:v_of_gval (C.api_gauges_eval_var_checked state (B.bijective_bid b))
-        | None -> Cvalue.V.top
-    in
-    `Value (v, None), Alarmset.all
+  (* [None] from the core means no information: [Cvalue.V.top]. *)
+  let v_of_gval_opt (o : C.gval option) : Cvalue.V.t =
+    Stdlib.Option.fold ~none:Cvalue.V.top ~some:v_of_gval o
 
+  (* [api_gauges_eval_opt_var] answers [None] for a location that is not a tracked
+     variable and on [GSTop]. *)
+  let extract_lval ~oracle:_ _ctx state (lv : Eva_ast.lval) ploc =
+    let b = Stdlib.Option.map B.bijective_bid
+        (loc_to_base (Precise_locs.imprecise_location ploc) lv.Eva_ast.typ) in
+    B.to_value (v_of_gval_opt (C.api_gauges_eval_opt_var state b), None), Alarmset.all
+
+  (* The facts of a valuation, in the order of its fold: the initialized,
+     non-escaping values that Eva created or reduced for a tracked variable. *)
+  let valuation_facts valuation : (Z.t * C.gval) list =
+    let aux (expr : Eva_ast.exp) (r : _ Eval.record_val) acc =
+      match r.Eval.reductness, expr.Eva_ast.node, r.Eval.value with
+      | (Eval.Created | Eval.Reduced), Eva_ast.Lval lv,
+        { Eval.initialized = true; escaping = false; v = `Value cv } ->
+        (match lval_base valuation lv, gval_of_v cv with
+         | Some b, Some gv -> (B.bijective_bid b, gv) :: acc
+         | _ -> acc)
+      | _ -> acc
+    in
+    List.rev (valuation.Abstract_domain.fold aux [])
+
+  (* Hash-consing of an extracted state: the same state, its maps shared. *)
+  let intern_result ~prev s = if s == prev then prev else intern_state s
+
+  (* [api_gauges_assume_list] assumes the facts in order and answers [None] (bottom)
+     as soon as one contradicts the state; [GSTop] stays [GSTop]. *)
   let update valuation state =
-    match state with
-    | C.GSTop -> `Value C.GSTop
-    | C.GSVal _ ->
-      let aux (expr : Eva_ast.exp) (r : _ Eval.record_val) acc =
-        match acc, r.Eval.reductness, expr.Eva_ast.node, r.Eval.value with
-        | `Value cur, (Eval.Created | Eval.Reduced), Eva_ast.Lval lv,
-          { Eval.initialized = true; escaping = false; v = `Value cv } ->
-          (match lval_base valuation lv, gval_of_v cv with
-           | Some b, Some gv ->
-             Stdlib.Option.fold ~none:`Bottom ~some:(fun s -> `Value s)
-               (C.api_gauges_assume_checked cur (B.bijective_bid b) gv)
-           | _ -> `Value cur)
-        | _ -> acc
-      in
-      match valuation.Abstract_domain.fold aux (`Value state) with
-      | `Bottom -> `Bottom
-      | `Value s -> `Value (if s == state then state else intern_state s)
+    B.opt_to_bottom
+      (Stdlib.Option.map (intern_result ~prev:state)
+         (C.api_gauges_assume_list state (valuation_facts valuation)))
 
   let assume ~pos:_ _exp _positive = update
 
+  (* [api_gauges_assign_cexp_after_assume_hc] assumes the valuation's facts, then assigns;
+     [gauges_assign_cexp_hc] answers [GSTop] on [GSTop]. *)
   let assign ~pos:_ (lv : _ Eval.left_value) e _assigned valuation state =
-    match update valuation state with
-    | `Bottom -> `Bottom
-    | `Value C.GSTop -> `Value C.GSTop
-    | `Value s ->
-      `Value (C.api_gauges_assign_cexp_hc hooks (current_config ()) s
-                (dest_of_ploc lv.Eval.lloc lv.Eval.lval.Eva_ast.typ) (cexp_of_exp valuation e))
+    B.opt_to_bottom
+      (C.api_gauges_assign_cexp_after_assume_hc hooks (current_config ()) state (valuation_facts valuation)
+         (dest_of_ploc lv.Eval.lloc lv.Eval.lval.Eva_ast.typ) (cexp_of_exp valuation e))
 
   let start_call ~pos:_ (call : _ Eval.call) _recursion _valuation _state =
     let bind_arg (a : _ Eval.argument) =
@@ -395,22 +401,19 @@ module Domain = struct
         in
         Some (B.bijective_bid (Base.of_varinfo a.Eval.formal), v)
     in
-    `Value (C.api_gauges_start_call_checked_hc hooks (List.filter_map bind_arg call.Eval.arguments))
+    B.to_value (C.api_gauges_start_call_checked_hc hooks (List.filter_map bind_arg call.Eval.arguments))
 
   let finalize_call ~pos:_ _call _recursion ~pre ~post:_ = `Value pre
   let enter_scope _kind _vars state = state
-  let leave_scope _kf vars state =
-    match state, vars with C.GSTop, _ | _, [] -> state | _ -> kill_base_list (List.map Base.of_varinfo vars) state
+  let leave_scope _kf vars state = kill_base_list (List.map Base.of_varinfo vars) state
   let initialize_variable _ _ ~initialized:_ _ state = state
   let initialize_variable_using_type _ _ state = state
   let logic_assign _assigns loc state = kill_ploc loc state
   let relate _bases _state = Base.SetLattice.empty
+  (* [gauges_kill_pset_checked_hc] answers [GSTop] on [GSTop] and returns the state
+     unchanged on an empty set. *)
   let overwrite bases ~on ~by:_ =
-    match on with
-    | C.GSTop -> C.GSTop
-    | C.GSVal _ ->
-      if Base.Hptset.is_empty bases then on
-      else C.api_gauges_kill_pset_checked_hc hooks (pset_of_hptset bases) on
+    C.api_gauges_kill_pset_checked_hc hooks (pset_of_hptset bases) on
 end
 
 let registered =

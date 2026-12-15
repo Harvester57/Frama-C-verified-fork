@@ -62,7 +62,7 @@ let oct_val_of_ival (kind : C.var_kind) (iv : Ival.t) : C.oct_val option =
   else match kind with
     | C.VKInt ->
       (match B.ival_to_bounds iv with
-       | None -> Some (C.api_ov_top C.VKInt)
+       | None -> Some C.api_ov_top_int
        | Some b ->
          match b.B.ib_min, b.B.ib_max with
          | Some a, Some c when Z.equal a c -> Some (C.api_ov_singleton_int a)
@@ -209,7 +209,7 @@ let project_ov kind = function
   | `Value cv -> try oct_val_of_ival kind (Cvalue.V.project_ival cv) with Cvalue.V.Not_based_on_null -> None
 
 let rec offset_to_coeff eval base_type = function
-  | Eva_ast.NoOffset -> Some (C.api_ov_singleton_int Z.zero)
+  | Eva_ast.NoOffset -> Some C.api_ov_zero_int
   | Eva_ast.Field (fi, sub) ->
     Stdlib.Option.bind (offset_to_coeff eval fi.Cil_types.ftype sub) (fun sc ->
         try Some (C.api_ov_add (C.api_ov_singleton_int (Z.of_int (fst (Cil.fieldBitsOffset fi) / 8))) sc) with Cil.SizeOfError _ -> None)
@@ -222,9 +222,9 @@ let rec offset_to_coeff eval base_type = function
 let mk_var eval (e : Eva_ast.exp) =
   let is_single = match eval e with `Value v -> Cvalue.V.cardinal_zero_or_one v | `Top -> false in
   match e.Eva_ast.node with
-  | Eva_ast.Lval lv when Ast_types.C.is_integral_or_pointer lv.Eva_ast.typ && not is_single -> Some (make_lval_var lv, C.api_ov_singleton_int Z.zero)
+  | Eva_ast.Lval lv when Ast_types.C.is_integral_or_pointer lv.Eva_ast.typ && not is_single -> Some (make_lval_var lv, C.api_ov_zero_int)
   | Eva_ast.CastE (typ, { Eva_ast.node = Eva_ast.Lval { Eva_ast.node = Eva_ast.Var vi, Eva_ast.NoOffset; _ }; _ })
-    when Ast_types.C.is_integral typ && Ast_types.C.is_float vi.Cil_types.vtype && not is_single -> Some (OInt vi, C.api_ov_singleton_int Z.zero)
+    when Ast_types.C.is_integral typ && Ast_types.C.is_float vi.Cil_types.vtype && not is_single -> Some (OInt vi, C.api_ov_zero_int)
   | Eva_ast.StartOf { Eva_ast.node = Eva_ast.Var vi, off; _ } | Eva_ast.AddrOf { Eva_ast.node = Eva_ast.Var vi, off; _ } ->
     Stdlib.Option.map (fun c -> (OStartOf vi, c)) (offset_to_coeff eval vi.Cil_types.vtype off)
   | _ -> None
@@ -264,6 +264,14 @@ let proj_cexp ?eval_deps eval (root : Eva_ast.exp) : C.oct_cexp * C.oct_vdep lis
 
 (* State & Eva Domain *)
 
+(* Eva's answer for an extracted [oct_result]. *)
+let oct_or_bottom = function C.OBot -> `Bottom | C.OVal s -> `Value s
+
+(* Representation conversion of an extracted base set into Eva's: [None] is top. *)
+let base_set_of_core = function
+  | None -> Base.SetLattice.top
+  | Some ps -> B.base_set_of_zids (C.api_ps_elements ps)
+
 let rehash_mzone = function C.OMZTop -> C.OMZTop | C.OMZMap m -> C.OMZMap (Omz_hc.intern_rec m)
 let rehash_state (s : C.oct_ext_state) : C.oct_ext_state =
   let rehash_vd (d : C.oct_vdep) = { d with C.vd_data = rehash_mzone d.C.vd_data; vd_indirect = rehash_mzone d.C.vd_indirect } in
@@ -283,9 +291,10 @@ module State = struct
   let top = C.api_oct_ext_top
   let empty () = C.api_oct_ext_empty
   let is_included a b = eq_state a b || C.api_oct_ext_is_included_hc hooks a b
-  let join a b = if eq_state a b then a else C.api_oct_ext_join_hc hooks infer_intervals a b
-  let widen _kf _stmt a b = if eq_state a b then a else C.api_oct_ext_widen_hc hooks infer_intervals [] a b
-  let narrow a b = if eq_state a b then `Value a else match C.api_oct_ext_narrow_hc hooks a b with C.OBot -> `Bottom | C.OVal s -> `Value s
+  (* The equal-state shortcut is the core's ([api_oct_ext_*_fast_hc]). *)
+  let join a b = C.api_oct_ext_join_fast_hc hooks eq_state infer_intervals a b
+  let widen _kf _stmt a b = C.api_oct_ext_widen_fast_hc hooks eq_state infer_intervals [] a b
+  let narrow a b = oct_or_bottom (C.api_oct_ext_narrow_fast_hc hooks eq_state a b)
 end
 
 module Domain = struct
@@ -344,9 +353,9 @@ module Domain = struct
     | _ -> []
 
   let kill z state = C.api_oct_ext_kill_mzone_hc hooks (mzone_of z) state
+  (* [oct_ext_kill_varinfos_hc] returns the state unchanged on an empty base list. *)
   let kill_varinfos vis state =
-    if vis = [] then state
-    else C.api_oct_ext_kill_varinfos_hc hooks (List.map (fun vi -> G.zid (Base.of_varinfo vi)) vis) (mzone_of (B.zone_of_varinfos vis)) state
+    C.api_oct_ext_kill_varinfos_hc hooks (List.map (fun vi -> G.zid (Base.of_varinfo vi)) vis) (mzone_of (B.zone_of_varinfos vis)) state
 
   let update valuation state =
     let eval_exp, eval_deps = eval_of_valuation valuation in
@@ -385,8 +394,7 @@ module Domain = struct
     in
     let lhs_ce, _ = proj_cexp eval_exp (Eva_ast.Build.lval lvalue) in
     let rhs_ce, rhs_deps = proj_cexp ~eval_deps eval_exp expr in
-    match C.api_oct_assign_cexp_hc hooks saturate_octagons infer_intervals (vid v) lv_dep.C.vd_data lv_dep.C.vd_indirect lhs_ov lhs_ce rhs_ce rhs_deps state with
-    | C.OBot -> `Bottom | C.OVal s' -> `Value s'
+    oct_or_bottom (C.api_oct_assign_cexp_hc hooks saturate_octagons infer_intervals (vid v) lv_dep.C.vd_data lv_dep.C.vd_indirect lhs_ov lhs_ce rhs_ce rhs_deps state)
 
   let assign ~pos (lv : _ Eval.left_value) expr assigned valuation state =
     if Eva__Position.is_local pos && Ast_types.C.is_integral_or_pointer lv.Eval.lval.Eva_ast.typ
@@ -409,7 +417,7 @@ module Domain = struct
 
   let finalize_call ~pos:_ _call recursion ~pre ~post =
     let subst = match recursion with None -> [] | Some r -> List.map (fun (c, o) -> (mzone_of (Locations.zone_of_varinfo c), mzone_of (Locations.zone_of_varinfo o))) r.Eval.substitution in
-    `Value (C.api_oct_finalize_recursive_hc hooks (intraprocedural ()) subst pre post)
+    B.to_value (C.api_oct_finalize_recursive_hc hooks (intraprocedural ()) subst pre post)
 
   let logic_assign _assigns loc state = kill (B.write_zone_of_ploc loc) state
   let enter_scope _kind _vis state = state
@@ -417,23 +425,17 @@ module Domain = struct
   let initialize_variable _ _ ~initialized:_ _ state = state
   let initialize_variable_using_type _ _ state = state
 
+  (* The intraprocedural setting is decided by the core ([api_oct_ext_*_cfg_hc]). *)
   let relate bases state =
-    if intraprocedural () then Base.SetLattice.empty
-    else
-      match C.api_oct_ext_relate_bases_hc hooks (pset_of_bases bases) state with
-      | None -> Base.SetLattice.top
-      | Some ps -> B.base_set_of_zids (C.api_ps_elements ps)
+    base_set_of_core (C.api_oct_ext_relate_bases_cfg_hc hooks (intraprocedural ()) (pset_of_bases bases) state)
 
   let filter bases state =
-    if intraprocedural () then state
-    else C.api_oct_ext_filter_bases_hc hooks (pset_of_bases bases) state
+    C.api_oct_ext_filter_bases_cfg_hc hooks (intraprocedural ()) (pset_of_bases bases) state
 
   let reuse _bases ~current_input ~previous_output =
-    if intraprocedural () then previous_output
-    else
-      let res, conflict = C.api_oct_ext_reuse_hc hooks saturate_octagons current_input previous_output in
-      if conflict then Self.warning ~current:true ~once:true "verified-octagon: memexec reuse produced bottom; dropping conflicting relation";
-      res
+    let res, conflict = C.api_oct_ext_reuse_cfg_hc hooks (intraprocedural ()) saturate_octagons current_input previous_output in
+    if conflict then Self.warning ~current:true ~once:true "verified-octagon: memexec reuse produced bottom; dropping conflicting relation";
+    res
 
   let overwrite bases ~on ~by:_ = C.api_oct_ext_kill_varinfos_hc hooks (G.zids_of_hptset bases) (mzone_of (Memory_zone.of_bases bases)) on
 end

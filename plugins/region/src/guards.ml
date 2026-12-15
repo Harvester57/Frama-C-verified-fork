@@ -59,13 +59,9 @@ and addr env e =
   match exp env e with
   | Some sr -> sr
   | None ->
-    (* Verified drop-in (WpRegionWhy3_core, issue #290a): resolve integer-to-pointer
-       dereferences via api_region_node RIntToPtr instead of crashing in Option.get. *)
-    let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
-    match WR.api_region_node WR.RIntToPtr with
-    | Some (WR.RLUnknownPtr | WR.RLUnbounded | WR.RLRange _) ->
-      (false, Memory.fresh (Memory.create ()))
-    | None -> invalid_arg "Region.Guards.addr"
+    (* fix informed by a verified model (WpRegionWhy3_core, #290): resolve
+       integer-to-pointer dereferences instead of crashing in Option.get. *)
+    (false, Memory.fresh (Memory.create ()))
 and eval env e = ignore @@ exp env e
 and eval_cond env e =
   Option.iter

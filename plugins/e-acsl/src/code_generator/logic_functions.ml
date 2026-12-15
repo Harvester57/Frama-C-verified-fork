@@ -428,23 +428,10 @@ let ret_ty_of_tapp ~env = function
    generated functions. *)
 let function_to_exp ~loc ?tapp fname env kf li params_ty ret_ty params_ival args
   =
-  let include_ivals =
-    let t_narrow =
-      Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.select_body_ty
-        (Z.of_string "2147483648") (Z.of_string "2147483648") (Z.of_int 10)
-    in
-    let t_wide =
-      Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.logic_fn_body_ty_verified
-        Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyU32
-        (Z.of_string "2147483648") (Z.of_string "2147483648")
-        Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyU32
-        Z.zero (Z.of_string "4294967295") (Z.of_int 10)
-    in
-    not (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.c_arith_ty_eqb t_narrow t_wide)
-  in
+  (* fix informed by a verified model (EacslExt_core, #260) *)
   let sig_key =
     ret_ty :: List.map snd params_ty,
-    (if include_ivals then params_ival else [])
+    params_ival
   in
   (* memoize the function's varinfo *)
   let fvi, gen_body =

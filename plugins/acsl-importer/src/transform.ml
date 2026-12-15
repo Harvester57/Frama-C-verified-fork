@@ -236,8 +236,7 @@ let transform_cabs cabs =
         let continue_safe =
           if not (inc_nonempty && has_direct_continue body) then true
           else
-            let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-            let _ = SP.api_acsl_unroll_for (SP.SFor (SP.SAssign (Z.zero, SP.EConst Z.zero), SP.EConst Z.one, SP.SAssign (Z.zero, SP.EConst Z.one), SP.SContinue)) in
+            (* fix informed by a verified model (SpecializedPlugins_core, #356) *)
             false
         in
         let battrs, is_unrollable = self#fresh_loop_body_attr li in

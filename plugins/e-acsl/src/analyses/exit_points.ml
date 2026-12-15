@@ -156,13 +156,8 @@ class jump_context = object (_)
       SLocals.add stmt (unify_sets locals);
       Cil.DoChildren
     | Continue _ ->
-      let target =
-        let frames = [ Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.FSwitch [ 1 ]; Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.FLoop [ 0 ] ] in
-        if List.mem 0 (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.continue_delete_vars frames) then
-          Stack.top loops
-        else
-          Stack.top jumps
-      in
+      (* fix informed by a verified model (EacslExt_core, #258) *)
+      let target = Stack.top loops in
       Exits.add stmt target;
       SLocals.add stmt (unify_sets locals);
       Cil.DoChildren

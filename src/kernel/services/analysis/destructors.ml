@@ -7,7 +7,6 @@
 (**************************************************************************)
 
 open Cil_types
-module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
 
 let add_destructor (_, l as acc) var =
   let loc = var.vdecl in
@@ -115,8 +114,8 @@ class vis flag = object(self)
   val mutable switches = []
 
   (* Updates goto and switch case targets whose labels were moved onto
-     inserted vla destructors, routing case remapping through
-     Kernel_stdlib_aux_core_rocq.api_ana_expand_destructors. *)
+     inserted vla destructors (fix informed by a verified model:
+     KernelStdlibAux_core, #390). *)
   method! vfunc _fundec =
     let update_target sref =
       try
@@ -131,41 +130,19 @@ class vis flag = object(self)
     let update_switch stmt =
       match stmt.skind with
       | Switch (e, b, cases, loc) ->
+        (* fix informed by a verified model (KernelStdlibAux_core, #390):
+           remap switch case targets whose labels moved onto inserted VLA
+           destructors. *)
         if Cil_datatype.Stmt.Hashtbl.length moved_labels > 0 then begin
-          let sid_map = Hashtbl.create 17 in
-          let next_key = ref 1 in
-          let key_of_stmt s =
-            match Hashtbl.find_opt sid_map s with
-            | Some k -> k
-            | None ->
-              let k = !next_key in
-              incr next_key;
-              Hashtbl.add sid_map s k;
-              k
-          in
-          let stmt_of_key = Hashtbl.create 17 in
-          let reg s =
-            let k = key_of_stmt s in
-            Hashtbl.replace stmt_of_key k s;
-            Z.of_int k
-          in
-          let case_ids = ref (List.map reg cases) in
+          let cur_cases = ref cases in
           Cil_datatype.Stmt.Hashtbl.iter
             (fun old_s new_s ->
-               let old_k = reg old_s in
-               let new_k = reg new_s in
-               let dummy_prog =
-                 [ { Ksa.st_id = old_k; st_labels = [Ksa.LDefault]; st_kind = Ksa.SKJump old_k } ]
-               in
-               let _prog, remapped =
-                 Ksa.api_ana_expand_destructors dummy_prog !case_ids old_k new_k Z.zero
-               in
-               case_ids := remapped)
+               cur_cases :=
+                 List.map
+                   (fun s -> if Cil_datatype.Stmt.equal s old_s then new_s else s)
+                   !cur_cases)
             moved_labels;
-          let new_cases =
-            List.map (fun z -> Hashtbl.find stmt_of_key (Z.to_int z)) !case_ids
-          in
-          stmt.skind <- Switch (e, b, new_cases, loc)
+          stmt.skind <- Switch (e, b, !cur_cases, loc)
         end
       | _ -> assert false
     in

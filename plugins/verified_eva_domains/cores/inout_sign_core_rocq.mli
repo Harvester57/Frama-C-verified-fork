@@ -5,10 +5,6 @@ val fst : ('a1 * 'a2) -> 'a1
 
 val snd : ('a1 * 'a2) -> 'a2
 
-val length : 'a1 list -> int
-
-val app : 'a1 list -> 'a1 list -> 'a1 list
-
 
 
 val eqb : bool -> bool -> bool
@@ -20,21 +16,6 @@ module Nat :
 
 module Pos :
  sig
-  type mask =
-  | IsNul
-  | IsPos of Zarith_shim.z
-  | IsNeg
-
-  val succ_double_mask : mask -> mask
-
-  val double_mask : mask -> mask
-
-  val double_pred_mask : Zarith_shim.z -> mask
-
-  val sub_mask : Zarith_shim.z -> Zarith_shim.z -> mask
-
-  val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask
-
   val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
 
   val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
@@ -49,10 +30,6 @@ module Coq_Pos :
 
 module N :
  sig
-  val pos_div_eucl :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
-
-  val coq_land : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
  end
 
 module Coq_N :
@@ -62,8 +39,6 @@ module Coq_N :
 
 module Z :
  sig
-  val pos_div_eucl :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
@@ -71,10 +46,6 @@ val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
 val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1
 
 val existsb : ('a1 -> bool) -> 'a1 list -> bool
-
-val forallb : ('a1 -> bool) -> 'a1 list -> bool
-
-val find : ('a1 -> bool) -> 'a1 list -> 'a1 option
 
 type base_id = Zarith_shim.z
 
@@ -128,8 +99,6 @@ val mul : sign -> sign -> sign
 
 val cdiv : sign -> sign -> sign
 
-val cmod : sign -> sign -> sign
-
 val bitwise_and : sign -> sign -> sign
 
 val bitwise_or : sign -> sign -> sign
@@ -147,8 +116,6 @@ val ir_min : irange -> Zarith_shim.z
 val ir_max : irange -> Zarith_shim.z
 
 val range_inclusion : irange -> irange -> bool
-
-val wrap : irange -> Zarith_shim.z -> Zarith_shim.z
 
 type unop =
 | UNeg
@@ -216,13 +183,6 @@ val binop_rel : binop -> rel option
 val backward_binop :
   binop -> sign -> sign -> sign -> (sign option * sign option) option
 
-val cmp_value : rel -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
-
-val math_binop :
-  binop -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option
-
-val set_sign : Zarith_shim.z list -> sign
-
 val encode_key : Zarith_shim.z -> Zarith_shim.z
 
 val mask_prefix : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
@@ -281,9 +241,6 @@ val pt_to_list_acc :
 
 val pt_to_list : 'a1 ptree -> (Zarith_shim.z * 'a1) list
 
-val pt_of_list_hc :
-  ('a1 ptree -> 'a1 ptree) -> (Zarith_shim.z * 'a1) list -> 'a1 ptree
-
 val pt_generic_merge_hc :
   ('a3 ptree -> 'a3 ptree) -> ('a1 ptree -> 'a2 ptree -> 'a3 ptree option) ->
   ('a1 ptree -> 'a3 ptree) -> ('a2 ptree -> 'a3 ptree) -> (Zarith_shim.z ->
@@ -301,11 +258,6 @@ val pt_merge_hc :
   ('a1 ptree -> 'a1 ptree) -> ('a1 ptree -> 'a1 ptree -> bool) -> bool ->
   (Zarith_shim.z -> 'a1 -> 'a1 -> 'a1 option) -> 'a1 homo_empty_action -> 'a1
   homo_empty_action -> 'a1 ptree -> 'a1 ptree -> 'a1 ptree
-
-val pt_merge :
-  ('a1 ptree -> 'a1 ptree -> bool) -> bool -> (Zarith_shim.z -> 'a1 -> 'a1 ->
-  'a1 option) -> 'a1 homo_empty_action -> 'a1 homo_empty_action -> 'a1 ptree
-  -> 'a1 ptree -> 'a1 ptree
 
 val pt_join_hc :
   ('a1 ptree -> 'a1 ptree) -> ('a1 ptree -> 'a1 ptree -> bool) -> ('a1 -> 'a1
@@ -356,13 +308,7 @@ type pset = unit ptree
 
 val ps_empty : pset
 
-val ps_add_hc : (pset -> pset) -> Zarith_shim.z -> pset -> pset
-
 val ps_add : Zarith_shim.z -> pset -> pset
-
-val ps_of_list_hc : (pset -> pset) -> Zarith_shim.z list -> pset
-
-val ps_of_list : Zarith_shim.z list -> pset
 
 val sm_find : Zarith_shim.z -> (Zarith_shim.z * 'a1) list -> 'a1 option
 
@@ -401,11 +347,6 @@ val sm_top : 'a1 state
 
 val sm_bindings : 'a1 state -> (Zarith_shim.z * 'a1) list
 
-val sm_of_list_hc :
-  ('a1 state -> 'a1 state) -> (Zarith_shim.z * 'a1) list -> 'a1 state
-
-val sm_of_list : (Zarith_shim.z * 'a1) list -> 'a1 state
-
 val add_renamed_hc :
   ('a1 state -> 'a1 state) -> (Zarith_shim.z -> Zarith_shim.z) ->
   (Zarith_shim.z * 'a1) list -> 'a1 state -> 'a1 state
@@ -428,9 +369,6 @@ val sm_add_hc :
   ('a1 state -> 'a1 state) -> 'a1 vops -> env -> sloc -> Zarith_shim.z -> 'a1
   -> 'a1 state -> 'a1 state
 
-val sm_add :
-  'a1 vops -> env -> sloc -> Zarith_shim.z -> 'a1 -> 'a1 state -> 'a1 state
-
 val find_base :
   'a1 vops -> env -> Zarith_shim.z option -> Zarith_shim.z -> 'a1 state -> 'a1
   option -> (Zarith_shim.z * offsets) -> 'a1 option
@@ -440,17 +378,11 @@ val sm_find_loc : 'a1 vops -> env -> sloc -> Zarith_shim.z -> 'a1 state -> 'a1
 val sm_remove_loc_hc :
   ('a1 state -> 'a1 state) -> sloc -> 'a1 state -> 'a1 state option
 
-val sm_remove_loc : sloc -> 'a1 state -> 'a1 state option
-
 val sm_remove_loc_fixed_hc :
   ('a1 state -> 'a1 state) -> sloc -> 'a1 state -> 'a1 state
 
-val sm_remove_loc_fixed : sloc -> 'a1 state -> 'a1 state
-
 val sm_remove_variables_hc :
   ('a1 state -> 'a1 state) -> Zarith_shim.z list -> 'a1 state -> 'a1 state
-
-val sm_remove_variables : Zarith_shim.z list -> 'a1 state -> 'a1 state
 
 val join_decide_hc : 'a1 vops -> Zarith_shim.z -> 'a1 -> 'a1 -> 'a1 option
 
@@ -462,13 +394,9 @@ val sm_widen_hc :
   ('a1 state -> 'a1 state) -> ('a1 state -> 'a1 state -> bool) -> ('a1 -> 'a1
   -> bool) -> 'a1 vops -> 'a1 state -> 'a1 state -> 'a1 state
 
-val sm_join : 'a1 vops -> 'a1 state -> 'a1 state -> 'a1 state
-
 val sm_is_included_hc :
   ('a1 state -> 'a1 state -> bool) -> ('a1 -> 'a1 -> bool) -> 'a1 vops -> 'a1
   state -> 'a1 state -> bool
-
-val sm_is_included : 'a1 vops -> 'a1 state -> 'a1 state -> bool
 
 val sm_narrow_compat_hc :
   ('a1 state -> 'a1 state -> bool) -> ('a1 -> 'a1 -> bool) -> 'a1 vops -> 'a1
@@ -479,10 +407,6 @@ val narrow_decide_hc : 'a1 vops -> Zarith_shim.z -> 'a1 -> 'a1 -> 'a1
 val sm_narrow_hc :
   ('a1 state -> 'a1 state) -> ('a1 state -> 'a1 state -> bool) -> ('a1 -> 'a1
   -> bool) -> 'a1 vops -> 'a1 state -> 'a1 state -> 'a1 state option
-
-val sm_narrow_compat_plain : 'a1 vops -> 'a1 state -> 'a1 state -> bool
-
-val sm_narrow : 'a1 vops -> 'a1 state -> 'a1 state -> 'a1 state option
 
 type subst = (Zarith_shim.z * Zarith_shim.z) list
 
@@ -499,9 +423,6 @@ val sm_start_recursive_call_hc :
   ('a1 state -> 'a1 state) -> Zarith_shim.z list -> subst -> 'a1 state -> 'a1
   state option
 
-val sm_start_recursive_call :
-  Zarith_shim.z list -> subst -> 'a1 state -> 'a1 state option
-
 val sm_filter_shape_hc :
   ('a1 state -> 'a1 state) -> pset -> 'a1 state -> 'a1 state
 
@@ -513,9 +434,6 @@ val sm_finalize_recursive_call_shape_hc :
   ('a1 state -> 'a1 state) -> ('a1 state -> 'a1 state -> bool) -> pset ->
   subst -> 'a1 state -> 'a1 state -> 'a1 state option
 
-val sm_finalize_recursive_call :
-  Zarith_shim.z list -> subst -> 'a1 state -> 'a1 state -> 'a1 state option
-
 val sm_overwrite_shape_hc :
   ('a1 state -> 'a1 state) -> ('a1 state -> 'a1 state -> bool) -> pset -> 'a1
   state -> 'a1 state -> 'a1 state
@@ -523,10 +441,6 @@ val sm_overwrite_shape_hc :
 val sm_reuse_shape_hc :
   ('a1 state -> 'a1 state) -> ('a1 state -> 'a1 state -> bool) -> pset -> 'a1
   state -> 'a1 state -> 'a1 state
-
-val sm_overwrite : Zarith_shim.z list -> 'a1 state -> 'a1 state -> 'a1 state
-
-val sm_reuse : Zarith_shim.z list -> 'a1 state -> 'a1 state -> 'a1 state
 
 val sign_vops : sign vops
 
@@ -577,31 +491,11 @@ val insert_itv :
 
 val itv_of_list : (Zarith_shim.z * Zarith_shim.z) list -> int_intervals
 
-val itv_contained_in_list :
-  Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
-  bool
-
-val itv_list_included :
-  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
-  -> bool
-
-val itv_is_included : int_intervals -> int_intervals -> bool
-
 val itv_list_union :
   (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
   -> (Zarith_shim.z * Zarith_shim.z) list
 
 val itv_join : int_intervals -> int_intervals -> int_intervals
-
-val intersect_one :
-  Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
-  (Zarith_shim.z * Zarith_shim.z) list
-
-val itv_list_inter :
-  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
-  -> (Zarith_shim.z * Zarith_shim.z) list
-
-val itv_narrow : int_intervals -> int_intervals -> int_intervals
 
 val diff_one :
   Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
@@ -618,10 +512,6 @@ type base_id0 = base_id
 type origin0 = origin
 
 type base_set0 = base_set
-
-val bs_memb : base_id0 -> base_set0 -> bool
-
-val am_find : Zarith_shim.z -> (Zarith_shim.z * 'a1) list -> 'a1 option
 
 val am_filter_map :
   (Zarith_shim.z -> 'a1 -> 'a2 option) -> (Zarith_shim.z * 'a1) list ->
@@ -640,11 +530,6 @@ val am_merge :
   option) -> (Zarith_shim.z -> 'a2 -> 'a3 option) -> (Zarith_shim.z * 'a1)
   list -> (Zarith_shim.z * 'a2) list -> (Zarith_shim.z * 'a3) list
 
-val am_forall2 :
-  (Zarith_shim.z -> 'a1 -> 'a2 -> bool) -> (Zarith_shim.z -> 'a1 -> bool) ->
-  (Zarith_shim.z -> 'a2 -> bool) -> (Zarith_shim.z * 'a1) list ->
-  (Zarith_shim.z * 'a2) list -> bool
-
 type zone =
 | ZTop of base_set0 * origin0
 | ZMap of (base_id0 * int_intervals) list
@@ -653,16 +538,7 @@ val tag : Zarith_shim.z list -> (Zarith_shim.z * unit) list
 
 val ls_union : Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list
 
-val ls_inter : Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list
-
-val ls_filter :
-  (Zarith_shim.z -> bool) -> Zarith_shim.z list -> Zarith_shim.z list
-
 val bs_union : base_set0 -> base_set0 -> base_set0
-
-val bs_inter : base_set0 -> base_set0 -> base_set0
-
-val bs_included : base_set0 -> base_set0 -> bool
 
 val itv_nonbot : int_intervals -> int_intervals option
 
@@ -672,29 +548,17 @@ val z_top : zone
 
 val z_inject : base_id0 -> int_intervals -> zone
 
-val z_mem_base : base_id0 -> zone -> bool
-
-val z_is_included : zone -> zone -> bool
-
 val z_join_map :
   (base_id0 * int_intervals) list -> (base_id0 * int_intervals) list ->
   (base_id0 * int_intervals) list
 
 val z_join : zone -> zone -> zone
 
-val z_narrow_map :
-  (base_id0 * int_intervals) list -> (base_id0 * int_intervals) list ->
-  (base_id0 * int_intervals) list
-
-val z_narrow : zone -> zone -> zone
-
 val z_diff_map :
   (base_id0 * int_intervals) list -> (base_id0 * int_intervals) list ->
   (base_id0 * int_intervals) list
 
 val z_diff : zone -> zone -> zone
-
-val z_filter_base : (base_id0 -> bool) -> zone -> zone
 
 val z_link : zone -> zone -> zone
 
@@ -703,27 +567,11 @@ type inout = { over_outputs : zone; over_inputs : zone; under_outputs :
 
 val io_empty : inout
 
-val io_top : inout
-
-val io_join : inout -> inout -> inout
-
-val io_narrow : inout -> inout -> inout
-
-val io_is_included : inout -> inout -> bool
-
 val catenate : inout -> inout -> inout
 
 val effects_assume : zone -> inout
 
-val effects_assign : zone -> zone -> bool -> inout
-
-val io_remove_variables : Zarith_shim.z list -> inout -> inout
-
-val io_assign : zone -> zone -> bool -> inout -> inout
-
 val io_assume : zone -> inout -> inout
-
-val io_finalize_call_upstream : inout -> inout -> inout
 
 val z_rename_over : (Zarith_shim.z -> Zarith_shim.z) -> zone -> zone
 
@@ -734,174 +582,7 @@ val io_rename : (Zarith_shim.z -> Zarith_shim.z) -> inout -> inout
 val io_finalize_call_fixed :
   zone -> (Zarith_shim.z -> Zarith_shim.z) option -> inout -> inout -> inout
 
-val io_entry_state_upstream : inout list -> inout
-
 val io_entry_state_fixed : inout list -> inout
-
-type constant =
-| CInt of Zarith_shim.z * Zarith_shim.z
-| CReal of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z option
-| COther of Zarith_shim.z
-
-type unop0 =
-| UNeg0
-| UBNot0
-| ULNot0
-
-type binop0 =
-| BPlus
-| BMinus
-| BMult0
-| BOtherOp of Zarith_shim.z
-
-type exp =
-| EConst of constant
-| ELval of lval
-| EUnOp of unop0 * exp
-| EBinOp of binop0 * exp * exp
-| ECast of Zarith_shim.z * exp
-| EAddrOf of lval
-| EStartOf of lval
-and lval =
-| LVar of Zarith_shim.z
-| LMem of exp
-| LIndex of lval * exp
-
-val pow52 : Zarith_shim.z
-
-val sign_bit64 : Zarith_shim.z
-
-val is_nan_bits : Zarith_shim.z -> bool
-
-val is_zero_bits : Zarith_shim.z -> bool
-
-val float_eq_upstream : Zarith_shim.z -> Zarith_shim.z -> bool
-
-val float_eq_fixed : Zarith_shim.z -> Zarith_shim.z -> bool
-
-val opt_eqb : Zarith_shim.z option -> Zarith_shim.z option -> bool
-
-val const_eqb :
-  (Zarith_shim.z -> Zarith_shim.z -> bool) -> constant -> constant -> bool
-
-val unop_eqb : unop0 -> unop0 -> bool
-
-val binop_eqb : binop0 -> binop0 -> bool
-
-val exp_eqb : (Zarith_shim.z -> Zarith_shim.z -> bool) -> exp -> exp -> bool
-
-val lval_eqb :
-  (Zarith_shim.z -> Zarith_shim.z -> bool) -> lval -> lval -> bool
-
-val exp_eqb_upstream : exp -> exp -> bool
-
-val exp_eqb_fixed : exp -> exp -> bool
-
-val lval_eqb_upstream : lval -> lval -> bool
-
-val lval_eqb_fixed : lval -> lval -> bool
-
-val hashcons : (exp -> exp -> bool) -> exp list -> exp -> exp list * exp
-
-val hashcons_upstream : exp list -> exp -> exp list * exp
-
-val hashcons_fixed : exp list -> exp -> exp list * exp
-
-val syntactic_lvalues : exp -> lval list * lval list
-
-type kill_type =
-| Modified
-| Deleted
-
-val replace :
-  (lval -> lval -> bool) -> kill_type -> lval -> exp -> exp -> exp option
-
-val replace_upstream : kill_type -> lval -> exp -> exp -> exp option
-
-val replace_fixed : kill_type -> lval -> exp -> exp -> exp option
-
-val api_sign : bool -> bool -> bool -> sign
-
-val api_sign_flags : sign -> bool * (bool * bool)
-
-val api_sign_top : sign
-
-val api_sign_join : sign -> sign -> sign
-
-val api_sign_narrow : sign -> sign -> sign option
-
-val api_sign_is_included : sign -> sign -> bool
-
-val api_sign_eqb : sign -> sign -> bool
-
-val api_inject_int : Zarith_shim.z -> sign
-
-val api_neg_unop : sign -> sign
-
-val api_bitwise_not : bool -> Zarith_shim.z -> sign -> sign
-
-val api_logical_not : sign -> sign
-
-val api_plus : sign -> sign -> sign
-
-val api_mul : sign -> sign -> sign
-
-val api_cdiv : sign -> sign -> sign
-
-val api_cmod : sign -> sign -> sign
-
-val api_bitwise_and : sign -> sign -> sign
-
-val api_bitwise_or : sign -> sign -> sign
-
-val api_bitwise_xor : sign -> sign -> sign
-
-val api_logical_and : sign -> sign -> sign
-
-val api_logical_or : sign -> sign -> sign
-
-val binop_of_code : Zarith_shim.z -> binop
-
-val api_forward_binop : Zarith_shim.z -> sign -> sign -> sign option
-
-val api_math_binop :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option
-
-val api_rewrap_integer : Zarith_shim.z -> bool -> sign -> sign
-
-val api_wrap : Zarith_shim.z -> bool -> Zarith_shim.z -> Zarith_shim.z
-
-val api_forward_cast :
-  Zarith_shim.z -> bool -> Zarith_shim.z -> bool -> sign -> sign
-
-val api_assume_non_zero : sign -> Zarith_shim.z * sign
-
-val rel_of_code : Zarith_shim.z -> rel
-
-val api_backward_comp_right :
-  Zarith_shim.z -> sign -> sign -> sign option option
-
-val api_backward_binop :
-  Zarith_shim.z -> sign -> sign -> sign -> (sign option * sign option) option
-
-val api_cmp_value :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
-
-val api_sign_of_ints : Zarith_shim.z list -> sign
-
-val api_reduce_with_ints : Zarith_shim.z list -> sign -> sign option
-
-val api_sign_mem : sign -> Zarith_shim.z -> bool
-
-val api_var_info : Zarith_shim.z -> Zarith_shim.z -> bool -> bool -> var_info
-
-val api_loc_map :
-  (Zarith_shim.z * Zarith_shim.z list option) list -> Zarith_shim.z option ->
-  sloc
-
-val api_loc_garbled : Zarith_shim.z list -> Zarith_shim.z option -> sloc
-
-val api_loc_top : Zarith_shim.z option -> sloc
 
 val api_sm_top : sign state
 
@@ -909,37 +590,13 @@ val api_ps_empty : pset
 
 val api_ps_add : Zarith_shim.z -> pset -> pset
 
-val api_sm_add :
-  env -> sloc -> Zarith_shim.z -> sign -> sign state -> sign state
-
-val api_sm_add_hc :
-  (sign state -> sign state) -> env -> sloc -> Zarith_shim.z -> sign -> sign
-  state -> sign state
-
-val api_sm_find : env -> sloc -> Zarith_shim.z -> sign state -> sign
-
-val api_sm_binding : Zarith_shim.z -> sign state -> sign option
-
 val api_sm_bindings : sign state -> (Zarith_shim.z * sign) list
-
-val api_sm_of_list : (Zarith_shim.z * sign) list -> sign state
-
-val api_sm_of_list_hc :
-  (sign state -> sign state) -> (Zarith_shim.z * sign) list -> sign state
-
-val api_sm_remove_upstream : sloc -> sign state -> sign state option
-
-val api_sm_remove : sloc -> sign state -> sign state
 
 val api_sm_remove_hc :
   (sign state -> sign state) -> sloc -> sign state -> sign state
 
-val api_sm_remove_variables : Zarith_shim.z list -> sign state -> sign state
-
 val api_sm_remove_variables_hc :
   (sign state -> sign state) -> Zarith_shim.z list -> sign state -> sign state
-
-val api_sm_join : sign state -> sign state -> sign state
 
 val api_sm_join_hc :
   (sign state -> sign state) -> (sign state -> sign state -> bool) -> (sign ->
@@ -949,13 +606,9 @@ val api_sm_widen_hc :
   (sign state -> sign state) -> (sign state -> sign state -> bool) -> (sign ->
   sign -> bool) -> sign state -> sign state -> sign state
 
-val api_sm_is_included : sign state -> sign state -> bool
-
 val api_sm_is_included_hc :
   (sign state -> sign state -> bool) -> (sign -> sign -> bool) -> sign state
   -> sign state -> bool
-
-val api_sm_narrow : sign state -> sign state -> sign state option
 
 val api_sm_narrow_hc :
   (sign state -> sign state) -> (sign state -> sign state -> bool) -> (sign ->
@@ -968,104 +621,22 @@ val api_sm_overwrite_shape_hc :
   (sign state -> sign state) -> (sign state -> sign state -> bool) -> pset ->
   sign state -> sign state -> sign state
 
-val api_sm_reuse :
-  Zarith_shim.z list -> sign state -> sign state -> sign state
-
 val api_sm_reuse_shape_hc :
   (sign state -> sign state) -> (sign state -> sign state -> bool) -> pset ->
   sign state -> sign state -> sign state
-
-val api_sm_start_recursive_call :
-  Zarith_shim.z list -> (Zarith_shim.z * Zarith_shim.z) list -> sign state ->
-  sign state option
-
-val api_sm_start_recursive_call_hc :
-  (sign state -> sign state) -> Zarith_shim.z list ->
-  (Zarith_shim.z * Zarith_shim.z) list -> sign state -> sign state option
-
-val api_sm_finalize_recursive_call :
-  Zarith_shim.z list -> (Zarith_shim.z * Zarith_shim.z) list -> sign state ->
-  sign state -> sign state option
-
-val api_sm_finalize_recursive_call_shape_hc :
-  (sign state -> sign state) -> (sign state -> sign state -> bool) -> pset ->
-  (Zarith_shim.z * Zarith_shim.z) list -> sign state -> sign state -> sign
-  state option
-
-val api_zone_bottom : zone
-
-val api_zone_top : zone
-
-val api_zone_var : Zarith_shim.z -> zone
-
-val api_zone_join : zone -> zone -> zone
-
-val api_zone_mem_base : Zarith_shim.z -> zone -> bool
-
-val api_zone_is_included : zone -> zone -> bool
 
 val api_io : zone -> zone -> zone -> zone -> inout
 
 val api_io_view : inout -> zone * (zone * (zone * zone))
 
-val api_io_empty : inout
-
-val api_io_top : inout
-
-val api_io_join : inout -> inout -> inout
-
-val api_io_narrow : inout -> inout -> inout
-
-val api_io_is_included : inout -> inout -> bool
-
 val api_catenate : inout -> inout -> inout
 
-val api_io_assign : zone -> zone -> bool -> inout -> inout
-
 val api_io_assume : zone -> inout -> inout
-
-val api_io_remove_variables : Zarith_shim.z list -> inout -> inout
-
-val api_io_finalize_call_upstream : inout -> inout -> inout
 
 val api_io_finalize_call :
   zone -> (Zarith_shim.z * Zarith_shim.z) list -> inout -> inout -> inout
 
-val api_io_entry_state_upstream : inout list -> inout
-
 val api_io_entry_state : inout list -> inout
-
-val api_ecint : Zarith_shim.z -> Zarith_shim.z -> exp
-
-val api_ecreal : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option -> exp
-
-val api_evar : Zarith_shim.z -> exp
-
-val api_emul : exp -> exp -> exp
-
-val api_eplus : exp -> exp -> exp
-
-val api_eaddrof_var : Zarith_shim.z -> exp
-
-val api_eindex_var : Zarith_shim.z -> exp -> exp
-
-val api_float_eq_upstream : Zarith_shim.z -> Zarith_shim.z -> bool
-
-val api_exp_eqb_upstream : exp -> exp -> bool
-
-val api_exp_eqb : exp -> exp -> bool
-
-val api_hashcons_upstream : exp list -> exp -> exp list * exp
-
-val api_hashcons : exp list -> exp -> exp list * exp
-
-val api_replace_upstream : bool -> Zarith_shim.z -> exp -> exp -> exp option
-
-val api_replace : bool -> Zarith_shim.z -> exp -> exp -> exp option
-
-val api_syntactic_read_count : exp -> int
-
-val api_syntactic_addr_count : exp -> int
 
 val api_sc_sign_code : sign -> int
 
@@ -1076,10 +647,6 @@ val api_sc_constant : Zarith_shim.z option -> sign
 val api_sc_forward_unop : irange option -> unop -> sign -> sign
 
 val api_sc_find_hc : env -> sloc -> Zarith_shim.z -> sign state -> sign
-
-val api_sc_bind_loc_hc :
-  (sign state -> sign state) -> env -> sloc -> Zarith_shim.z -> sign option ->
-  sign state -> sign state
 
 val api_sc_bind_entries_hc :
   (sign state -> sign state) -> sc_loc_entry list -> sign state -> sign state

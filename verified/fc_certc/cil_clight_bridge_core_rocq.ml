@@ -50410,6 +50410,30 @@ let rec lookup_callee_summary callees cid =
     then Some c
     else lookup_callee_summary tl cid
 
+(** val av_uses_base : Zarith_shim.z -> abs_val -> bool **)
+
+let av_uses_base bid = function
+| AVPtr (b, _, _, _) -> Zarith_shim.z_eqb b bid
+| _ -> false
+
+(** val ae_base_fresh : abs_env -> Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let ae_base_fresh ae skip_id bid =
+  forallb __ (fun pat ->
+    let (k, _) = pat in
+    if (||) (Zarith_shim.z_leb k Zarith_shim.z_zero)
+         (Zarith_shim.z_eqb k skip_id)
+    then true
+    else negb (av_uses_base bid (ae_get ae k))) ae
+
+(** val slots_base_fresh : mem_slot_inv list -> Zarith_shim.z -> bool **)
+
+let slots_base_fresh slots bid =
+  forallb __ (fun s ->
+    (&&) (negb (Zarith_shim.z_eqb (ms_base s) bid))
+      (negb (av_uses_base bid (ms_av s))))
+    slots
+
 type cfg_instr =
 | CISkip of Zarith_shim.z
 | CISet of Zarith_shim.z * clight_expr * Zarith_shim.z
@@ -50954,10 +50978,14 @@ let check_cfg_node_ext slots callees inv nd =
      | CIAlloc (var_id, base_id, byte_size, align, next) ->
        if (&&)
             ((&&)
-              ((&&) (Zarith_shim.z_gtb var_id Zarith_shim.z_zero)
-                (Zarith_shim.z_ltb Zarith_shim.z_zero byte_size))
-              (Zarith_shim.z_ltb Zarith_shim.z_zero align))
-            (Zarith_shim.z_leb byte_size u64_max)
+              ((&&)
+                ((&&) (Zarith_shim.z_gtb var_id Zarith_shim.z_zero)
+                  (Zarith_shim.z_ltb Zarith_shim.z_zero byte_size))
+                (Zarith_shim.z_ltb Zarith_shim.z_zero align))
+              (Zarith_shim.z_leb byte_size u64_max))
+            ((||) (negb (Zarith_shim.z_gtb base_id Zarith_shim.z_zero))
+              ((&&) (ae_base_fresh ae var_id base_id)
+                (slots_base_fresh slots base_id)))
        then let av =
               if Zarith_shim.z_gtb base_id Zarith_shim.z_zero
               then AVPtr (base_id, Zarith_shim.z_zero, Zarith_shim.z_zero,
@@ -51444,6 +51472,14 @@ let rec check_flow_switch_cases inv ae fs scrut = function
   vbind __ __ (check_flow_edge inv ae_k fs_k dst_pc) (fun _ ->
     check_flow_switch_cases inv ae fs scrut tl)
 
+(** val flow_slots_base_fresh : flow_slot list -> Zarith_shim.z -> bool **)
+
+let flow_slots_base_fresh fslots bid =
+  forallb __ (fun s ->
+    (&&) (negb (Zarith_shim.z_eqb (fs_base s) bid))
+      (negb (av_uses_base bid (fs_av s))))
+    fslots
+
 (** val check_cfg_node_flow :
     callee_summary list -> flow_inv_map -> cfg_node -> unit validation_result **)
 
@@ -51755,10 +51791,14 @@ let check_cfg_node_flow callees inv nd =
      | CIAlloc (var_id, base_id, byte_size, align, next) ->
        if (&&)
             ((&&)
-              ((&&) (Zarith_shim.z_gtb var_id Zarith_shim.z_zero)
-                (Zarith_shim.z_ltb Zarith_shim.z_zero byte_size))
-              (Zarith_shim.z_ltb Zarith_shim.z_zero align))
-            (Zarith_shim.z_leb byte_size u64_max)
+              ((&&)
+                ((&&) (Zarith_shim.z_gtb var_id Zarith_shim.z_zero)
+                  (Zarith_shim.z_ltb Zarith_shim.z_zero byte_size))
+                (Zarith_shim.z_ltb Zarith_shim.z_zero align))
+              (Zarith_shim.z_leb byte_size u64_max))
+            ((||) (negb (Zarith_shim.z_gtb base_id Zarith_shim.z_zero))
+              ((&&) (ae_base_fresh ae var_id base_id)
+                (flow_slots_base_fresh fs base_id)))
        then let av =
               if Zarith_shim.z_gtb base_id Zarith_shim.z_zero
               then AVPtr (base_id, Zarith_shim.z_zero, Zarith_shim.z_zero,
@@ -61524,10 +61564,14 @@ let check_cfg_node_rel callees plans inv nd =
      | CIAlloc (var_id, base_id, byte_size, align, next) ->
        if (&&)
             ((&&)
-              ((&&) (Zarith_shim.z_gtb var_id Zarith_shim.z_zero)
-                (Zarith_shim.z_ltb Zarith_shim.z_zero byte_size))
-              (Zarith_shim.z_ltb Zarith_shim.z_zero align))
-            (Zarith_shim.z_leb byte_size u64_max)
+              ((&&)
+                ((&&) (Zarith_shim.z_gtb var_id Zarith_shim.z_zero)
+                  (Zarith_shim.z_ltb Zarith_shim.z_zero byte_size))
+                (Zarith_shim.z_ltb Zarith_shim.z_zero align))
+              (Zarith_shim.z_leb byte_size u64_max))
+            ((||) (negb (Zarith_shim.z_gtb base_id Zarith_shim.z_zero))
+              ((&&) (ae_base_fresh ae var_id base_id)
+                (flow_slots_base_fresh fs base_id)))
        then let av =
               if Zarith_shim.z_gtb base_id Zarith_shim.z_zero
               then AVPtr (base_id, Zarith_shim.z_zero, Zarith_shim.z_zero,

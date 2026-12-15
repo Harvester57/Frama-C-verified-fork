@@ -265,9 +265,12 @@ struct
     else MC.IItvList (Int_Intervals.project_set itvs)
 
   let default_bo (b : Base.t) : V.t MC.bit_offsetmap =
-    match LOffset.size_from_validity (Base.validity b) with
-    | `Value sz -> MC.api_bo_create sz V.default
-    | `Bottom -> []
+    let sz =
+      match LOffset.size_from_validity (Base.validity b) with
+      | `Value s -> s
+      | `Bottom -> Z.zero
+    in
+    MC.api_bo_create sz V.default
 
   let is_empty x = MC.api_lmb_top_bot_is_empty LBase.is_empty (to_lm x)
   let is_bottom x = MC.api_lmb_top_bot_is_bottom (to_lm x)

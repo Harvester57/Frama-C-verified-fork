@@ -167,13 +167,9 @@ let enclosing_loops kf stmt =
 let set_call_state stmt state =
   let kf = Kernel_function.find_englobing_kf stmt in
   let loops = enclosing_loops kf stmt in
-  let compose_all =
-    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-    SP.api_aorai_exit_loops [ [(Z.zero, Z.one)]; [(Z.one, Z.of_int 2)] ] [(Z.of_int 2, Z.of_int 3)]
-    = [(Z.zero, Z.of_int 3)]
-  in
   let real_state =
-    let loops_to_use = if compose_all then loops else (match loops with l :: _ -> [ l ] | [] -> []) in
+    (* fix informed by a verified model (SpecializedPlugins_core, #347) *)
+    let loops_to_use = match loops with l :: _ -> [ l ] | [] -> [] in
     List.fold_left
       (fun st loop ->
          try

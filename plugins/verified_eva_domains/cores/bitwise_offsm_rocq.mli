@@ -173,10 +173,6 @@ val pt_filter_map_hc :
   ('a2 ptree -> 'a2 ptree) -> (Zarith_shim.z -> 'a1 -> 'a2 option) -> 'a1
   ptree -> 'a2 ptree
 
-val pt_filter_hc :
-  ('a1 ptree -> 'a1 ptree) -> (Zarith_shim.z -> 'a1 -> bool) -> 'a1 ptree ->
-  'a1 ptree
-
 val pt_to_list_acc :
   'a1 ptree -> (Zarith_shim.z * 'a1) list -> (Zarith_shim.z * 'a1) list
 
@@ -226,13 +222,7 @@ type pset = unit ptree
 
 val ps_empty : pset
 
-val ps_add_hc : (pset -> pset) -> Zarith_shim.z -> pset -> pset
-
 val ps_add : Zarith_shim.z -> pset -> pset
-
-val ps_of_list_hc : (pset -> pset) -> Zarith_shim.z list -> pset
-
-val ps_of_list : Zarith_shim.z list -> pset
 
 type 'a or_bottom =
 | Bottom
@@ -578,8 +568,6 @@ type model_env = base_id0 -> base_info
 
 val env_validity : model_env -> base_id0 -> base_validity
 
-val bi_is_static : base_info -> bool
-
 type addr_bits =
 | ABTop of base_set0 * origin0
 | ABMap of (base_id0 * ival_in) list
@@ -753,17 +741,6 @@ val om_add_weak_aux :
 val om_add :
   bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
   v_or_uninit -> offsetmap -> offsetmap
-
-val om_add_weak_set :
-  Zarith_shim.z -> v_or_uninit -> Zarith_shim.z list -> offsetmap -> offsetmap
-
-val om_add_weak_interval_loop :
-  int -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> v_or_uninit ->
-  offsetmap -> offsetmap
-
-val om_update :
-  bool -> bool -> base_validity -> ival_in -> Zarith_shim.z -> v_or_uninit ->
-  Zarith_shim.z -> offsetmap -> offsetmap or_bottom
 
 val om_copy_slice_aux :
   Zarith_shim.z -> Zarith_shim.z -> offsetmap -> offsetmap
@@ -1051,10 +1028,6 @@ val vou_reinterpret_unsigned : Zarith_shim.z -> v_or_uninit -> v_or_uninit
 val ov_basic_find :
   bool -> Zarith_shim.z -> Zarith_shim.z -> offsetmap -> v_or_uninit
 
-val ov_basic_add :
-  bool -> Zarith_shim.z -> Zarith_shim.z -> v_or_uninit -> offsetmap ->
-  offsetmap or_bottom
-
 val ival_in_has_zero : ival_in -> bool
 
 val ival_in_has_nonzero : ival_in -> bool
@@ -1125,8 +1098,6 @@ val ov_is_included : offsm_or_top -> offsm_or_top -> bool
 
 val ov_join : offsm_or_top -> offsm_or_top -> offsm_or_top
 
-val ov_widen : offsm_or_top -> offsm_or_top -> offsm_or_top
-
 val ov_narrow : bool -> offsm_or_top -> offsm_or_top -> offsm_or_top or_bottom
 
 val ov_forward_unop : bw_unop -> offsm_or_top -> offsm_or_top
@@ -1136,17 +1107,6 @@ val ov_forward_binop :
 
 val ov_forward_cast :
   bool -> scalar_type -> scalar_type -> offsm_or_top -> offsm_or_top
-
-val ov_backward_unop :
-  bw_unop -> offsm_or_top -> offsm_or_top -> offsm_or_top option
-
-val ov_backward_binop :
-  bw_binop -> offsm_or_top -> offsm_or_top -> offsm_or_top -> offsm_or_top
-  option * offsm_or_top option
-
-val ov_backward_cast :
-  scalar_type -> scalar_type -> offsm_or_top -> offsm_or_top -> offsm_or_top
-  option
 
 val scalar_bits : scalar_type -> Zarith_shim.z
 
@@ -1171,23 +1131,6 @@ val ov_reduced_cast :
 val ov_float32_bits_to_offsm : Zarith_shim.z -> offsm_or_top
 
 val ov_float64_bits_to_offsm : Zarith_shim.z -> offsm_or_top
-
-val ov_merge_split_rem_upstream :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
-  Zarith_shim.z
-
-val ov_read_bit_upstream : bool -> offsetmap -> Zarith_shim.z -> bit_info
-
-val ov_signed_default_upstream :
-  bool -> Zarith_shim.z -> Zarith_shim.z -> offsetmap -> offsetmap
-
-val ov_bnot_float_upstream : bool -> offsetmap -> offsetmap option
-
-val ov_merge_mismatch_upstream :
-  bool -> bw_binop -> offsetmap -> offsetmap -> offsetmap option
-
-val ov_reduced_shift_upstream :
-  bool -> scalar_type -> bw_binop -> prod_val -> prod_val -> cval -> prod_val
 
 val ival_top : ival_in
 
@@ -1258,31 +1201,9 @@ val bw_widen_hc :
   -> bool) -> (offsetmap -> offsetmap -> bool) -> model_env -> bw_state ->
   bw_state -> bw_state
 
-val bw_join : model_env -> bw_state -> bw_state -> bw_state
-
-val bw_widen : model_env -> bw_state -> bw_state -> bw_state
-
 val bw_is_included_hc :
   (offsetmap ptree -> offsetmap ptree -> bool) -> (offsetmap -> offsetmap ->
   bool) -> model_env -> bw_state -> bw_state -> bool
-
-val bw_is_included : model_env -> bw_state -> bw_state -> bool
-
-val bw_narrow_collapses_hc :
-  (offsetmap ptree -> offsetmap ptree -> bool) -> (offsetmap -> offsetmap ->
-  bool) -> model_env -> bool -> offsetmap ptree -> offsetmap ptree -> bool
-
-val bw_narrow_merge_hc :
-  (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap ptree
-  -> bool) -> (offsetmap -> offsetmap -> bool) -> bool -> offsetmap ptree ->
-  offsetmap ptree -> offsetmap ptree
-
-val bw_narrow_hc :
-  (offsetmap ptree -> offsetmap ptree) -> (offsetmap ptree -> offsetmap ptree
-  -> bool) -> (offsetmap -> offsetmap -> bool) -> model_env -> bool ->
-  bw_state -> bw_state -> bw_state
-
-val bw_narrow : model_env -> bool -> bw_state -> bw_state -> bw_state
 
 val bw_update_keys_hc :
   (offsetmap ptree -> offsetmap ptree) -> model_env -> offsetmap ptree ->
@@ -1306,15 +1227,9 @@ val bw_kill_bases_hc :
   (offsetmap ptree -> offsetmap ptree) -> model_env -> addr_bits -> bw_state
   -> bw_state
 
-val bw_kill_bases : model_env -> addr_bits -> bw_state -> bw_state
-
 val bw_paste_offsetmap_hc :
   (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> bool ->
   bw_state -> offsetmap -> addr_bits -> Zarith_shim.z -> bw_state
-
-val bw_paste_offsetmap :
-  model_env -> bool -> bool -> bw_state -> offsetmap -> addr_bits ->
-  Zarith_shim.z -> bw_state
 
 val bw_kill_keys_hc :
   (offsetmap ptree -> offsetmap ptree) -> model_env -> Zarith_shim.z ->
@@ -1324,21 +1239,11 @@ val bw_kill_hc :
   (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> location ->
   bw_state -> bw_state
 
-val bw_kill : model_env -> bool -> location -> bw_state -> bw_state
-
 val bw_store_hc :
   (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> bool ->
   location -> offsm_or_top -> bw_state -> bw_state
 
 val bw_store :
-  model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
-  bw_state
-
-val bw_assign_hc :
-  (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> bool ->
-  location -> offsm_or_top -> bw_state -> bw_state
-
-val bw_assign :
   model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
   bw_state
 
@@ -1351,21 +1256,6 @@ val bw_find_loc : model_env -> bool -> bw_state -> location -> offsm_or_top
 val bw_extract_lval :
   model_env -> bool -> bw_state -> location -> offsm_or_top
 
-type bw_expr =
-| BELval of location * Zarith_shim.z * bool
-| BEConst of Zarith_shim.z * Zarith_shim.z
-| BEUnop of bw_unop * bw_expr * Zarith_shim.z
-| BEBinop of bw_binop * bw_expr * bw_expr * Zarith_shim.z
-| BECast of bw_expr * scalar_type * scalar_type
-
-val bw_extract_expr : model_env -> bool -> bw_state -> bw_expr -> offsm_or_top
-
-val bw_filter_base_hc :
-  (offsetmap ptree -> offsetmap ptree) -> (base_id0 -> bool) -> bw_state ->
-  bw_state
-
-val bw_filter_base : (base_id0 -> bool) -> bw_state -> bw_state
-
 val bw_filter_shape_hc :
   (offsetmap ptree -> offsetmap ptree) -> pset -> bw_state -> bw_state
 
@@ -1377,48 +1267,12 @@ val bw_remove_variables_hc :
   (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> bw_state ->
   bw_state
 
-val bw_remove_variables : base_id0 list -> bw_state -> bw_state
-
 val bw_enter_scope_hc :
   (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> bw_state ->
   bw_state
 
 val bw_leave_scope_hc :
   (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> bw_state ->
-  bw_state
-
-val bw_finalize_call_hc :
-  (offsetmap ptree -> offsetmap ptree) -> base_id0 list -> bw_state ->
-  bw_state
-
-val bw_enter_scope : base_id0 list -> bw_state -> bw_state
-
-val bw_leave_scope : base_id0 list -> bw_state -> bw_state
-
-val bw_start_call_hc :
-  (offsetmap ptree -> offsetmap ptree) ->
-  ((base_id0 * location) * offsm_or_top) list -> model_env -> bool -> bw_state
-  -> bw_state
-
-val bw_start_call :
-  ((base_id0 * location) * offsm_or_top) list -> model_env -> bool -> bw_state
-  -> bw_state
-
-val bw_finalize_call : base_id0 list -> bw_state -> bw_state
-
-val bw_assume_hc :
-  (offsetmap ptree -> offsetmap ptree) -> model_env -> bool -> location ->
-  offsm_or_top -> bw_state -> bw_state
-
-val bw_assume :
-  model_env -> bool -> location -> offsm_or_top -> bw_state -> bw_state
-
-val bw_store_top_size_upstream :
-  model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
-  bw_state option
-
-val bw_store_size0_garbled_upstream :
-  model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
   bw_state
 
 val bw_cexp_is_single_slice : offsetmap -> bool
@@ -1516,92 +1370,18 @@ val bw_hash_offsm : offsetmap -> Zarith_shim.z
 
 val bw_hash_offsm_or_top : offsm_or_top -> Zarith_shim.z
 
-val api_ov_default : Zarith_shim.z -> offsetmap
-
 val api_ov_inject : Zarith_shim.z -> v_or_uninit -> offsetmap
 
-val api_ov_basic_copy :
-  Zarith_shim.z -> Zarith_shim.z -> offsetmap -> offsetmap or_bottom
-
-val api_ov_basic_paste :
-  Zarith_shim.z -> Zarith_shim.z -> offsetmap -> offsetmap -> offsetmap
-  or_bottom
-
-val api_ov_basic_find :
-  bool -> Zarith_shim.z -> Zarith_shim.z -> offsetmap -> v_or_uninit
-
-val api_ov_basic_add :
-  bool -> Zarith_shim.z -> Zarith_shim.z -> v_or_uninit -> offsetmap ->
-  offsetmap or_bottom
-
 val api_ov_read_bit : bool -> offsetmap -> Zarith_shim.z -> bit_info
-
-val api_ov_explode : bool -> offsetmap -> offsetmap
-
-val api_ov_bitwise_or : bool -> offsetmap -> offsetmap -> offsetmap option
-
-val api_ov_bitwise_and : bool -> offsetmap -> offsetmap -> offsetmap option
-
-val api_ov_bitwise_xor : bool -> offsetmap -> offsetmap -> offsetmap option
-
-val api_ov_bnot : offsetmap -> offsetmap
-
-val api_ov_shift :
-  bool -> Zarith_shim.z -> bool -> offsetmap -> shift_dir -> Zarith_shim.z ->
-  offsetmap
-
-val api_ov_cast :
-  bool -> Zarith_shim.z -> Zarith_shim.z -> bool -> offsetmap -> offsm_or_top
 
 val api_ov_top : offsm_or_top
 
 val api_ov_is_included : offsm_or_top -> offsm_or_top -> bool
 
-val api_ov_join : offsm_or_top -> offsm_or_top -> offsm_or_top
-
-val api_ov_widen : offsm_or_top -> offsm_or_top -> offsm_or_top
-
-val api_ov_narrow :
-  bool -> offsm_or_top -> offsm_or_top -> offsm_or_top or_bottom
-
 val api_ov_forward_unop : bw_unop -> offsm_or_top -> offsm_or_top
 
 val api_ov_forward_binop :
   bool -> bw_binop -> offsm_or_top -> offsm_or_top -> offsm_or_top
-
-val api_ov_forward_cast :
-  bool -> scalar_type -> scalar_type -> offsm_or_top -> offsm_or_top
-
-val api_ov_backward_unop :
-  bw_unop -> offsm_or_top -> offsm_or_top -> offsm_or_top option
-
-val api_ov_backward_binop :
-  bw_binop -> offsm_or_top -> offsm_or_top -> offsm_or_top -> offsm_or_top
-  option * offsm_or_top option
-
-val api_ov_backward_cast :
-  scalar_type -> scalar_type -> offsm_or_top -> offsm_or_top -> offsm_or_top
-  option
-
-val api_ov_to_offsm : scalar_type -> cval -> offsm_or_top -> offsm_or_top
-
-val api_ov_strengthen_v : bool -> scalar_type -> cval -> offsm_or_top -> cval
-
-val api_ov_reduced_unop :
-  bool -> scalar_type -> bw_unop -> prod_val -> prod_val
-
-val api_ov_reduced_binop :
-  bool -> scalar_type -> bw_binop -> prod_val -> prod_val -> cval -> prod_val
-
-val api_ov_reduced_cast :
-  bool -> scalar_type -> scalar_type -> prod_val -> cval -> prod_val
-
-val api_ov_float32_bits_to_offsm : Zarith_shim.z -> offsm_or_top
-
-val api_ov_float64_bits_to_offsm : Zarith_shim.z -> offsm_or_top
-
-val api_ov_bool_cast_fixed :
-  bool -> Zarith_shim.z -> Zarith_shim.z -> bool -> offsetmap -> offsm_or_top
 
 val api_bw_bottom : bw_state
 
@@ -1609,79 +1389,14 @@ val api_bw_top : bw_state
 
 val api_bw_empty : bw_state
 
-val api_bw_join : model_env -> bw_state -> bw_state -> bw_state
-
-val api_bw_widen : model_env -> bw_state -> bw_state -> bw_state
-
-val api_bw_is_included : model_env -> bw_state -> bw_state -> bool
-
-val api_bw_narrow : model_env -> bool -> bw_state -> bw_state -> bw_state
-
-val api_bw_kill_bases : model_env -> addr_bits -> bw_state -> bw_state
-
-val api_bw_paste_offsetmap :
-  model_env -> bool -> bool -> bw_state -> offsetmap -> addr_bits ->
-  Zarith_shim.z -> bw_state
-
-val api_bw_kill : model_env -> bool -> location -> bw_state -> bw_state
-
 val api_bw_store :
   model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
   bw_state
 
-val api_bw_assign :
-  model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
-  bw_state
+val api_ov_join_fast :
+  (offsm_or_top -> offsm_or_top -> bool) -> offsm_or_top -> offsm_or_top ->
+  offsm_or_top
 
-val api_bw_find_loc :
-  model_env -> bool -> bw_state -> location -> offsm_or_top
-
-val api_bw_extract_lval :
-  model_env -> bool -> bw_state -> location -> offsm_or_top
-
-val api_bw_extract_expr :
-  model_env -> bool -> bw_state -> bw_expr -> offsm_or_top
-
-val api_bw_assume :
-  model_env -> bool -> location -> offsm_or_top -> bw_state -> bw_state
-
-val api_bw_filter_base : (base_id0 -> bool) -> bw_state -> bw_state
-
-val api_bw_remove_variables : base_id0 list -> bw_state -> bw_state
-
-val api_bw_enter_scope : base_id0 list -> bw_state -> bw_state
-
-val api_bw_leave_scope : base_id0 list -> bw_state -> bw_state
-
-val api_bw_start_call :
-  ((base_id0 * location) * offsm_or_top) list -> model_env -> bool -> bw_state
-  -> bw_state
-
-val api_bw_finalize_call : base_id0 list -> bw_state -> bw_state
-
-val api_ov_merge_split_rem_upstream :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
-  Zarith_shim.z
-
-val api_ov_read_bit_upstream : bool -> offsetmap -> Zarith_shim.z -> bit_info
-
-val api_ov_signed_default_upstream :
-  bool -> Zarith_shim.z -> Zarith_shim.z -> offsetmap -> offsetmap
-
-val api_ov_bnot_float_upstream : bool -> offsetmap -> offsetmap option
-
-val api_ov_merge_mismatch_upstream :
-  bool -> bw_binop -> offsetmap -> offsetmap -> offsetmap option
-
-val api_ov_reduced_shift_upstream :
-  bool -> scalar_type -> bw_binop -> prod_val -> prod_val -> cval -> prod_val
-
-val api_bw_store_top_size_upstream :
-  model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
-  bw_state option
-
-val api_bw_store_size0_garbled_upstream :
-  model_env -> bool -> bool -> location -> offsm_or_top -> bw_state ->
-  bw_state
-
-val api_exported_ops : Zarith_shim.z
+val api_ov_narrow_fast :
+  (offsm_or_top -> offsm_or_top -> bool) -> bool -> offsm_or_top ->
+  offsm_or_top -> offsm_or_top or_bottom

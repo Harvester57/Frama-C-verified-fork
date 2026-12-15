@@ -7,7 +7,6 @@
 (**************************************************************************)
 
 module ET = Frama_c_verified_eva_v7_cores.Eval_transfer_core_rocq
-module SE = Frama_c_verified_eva_v7_cores.Subdivided_eval_rocq
 module ME = Frama_c_verified_eva_v7_cores.Memexec_core_rocq
 
 (* #113: Safe finite float bound when Z.to_float overflows to +-inf (e.g. f2u128). *)
@@ -32,55 +31,30 @@ let non_finite_float_bound (fkind : Cil_types.fkind)
     if fbound < 0.0 && check_bound Z.zero then -. max_fin
     else max_fin
 
-(* #112: Formal back-reduction guard routed through Eval_transfer_core.reduce_one_arg *)
+(* fix informed by a verified model (EvalTransfer_core, #112): do not
+   backward-reduce a formal parameter that appears in written_ids. *)
 let can_reduce_formal ~formal_id ~written_ids : bool =
-  let fid = Z.of_int formal_id in
-  let cid = Z.of_int (formal_id + 1000003) in
-  let written_z = List.map Z.of_int written_ids in
-  let venv = [
-    (fid, { ET.vi_cells = Z.one; ET.vi_volatile = false });
-    (cid, { ET.vi_cells = Z.one; ET.vi_volatile = false });
-  ] in
-  let ik = { ET.ik_size = Z.of_int 32; ET.ik_signed = true } in
-  let pre_cell = { ET.ac_val = Some (ET.inject_range (Some Z.zero) (Some (Z.of_int 9))); ET.ac_uninit = false } in
-  let post_cell = { ET.ac_val = Some (ET.inject_singleton (Z.of_int 5)); ET.ac_uninit = false } in
-  let mem v _ = if Z.equal v fid then post_cell else pre_cell in
-  let arg_exp = ET.EVar (cid, Z.zero, ik) in
-  let mem' = ET.reduce_one_arg venv written_z [] mem (fid, arg_exp) in
-  match (mem' cid Z.zero).ET.ac_val with
-  | Some iv ->
-    (match iv.ET.min, iv.ET.max with
-     | Some lo, Some hi -> Z.equal lo (Z.of_int 5) && Z.equal hi (Z.of_int 5)
-     | _ -> false)
-  | None -> false
+  not (List.mem formal_id written_ids)
 
-(* #42: Volatile-safe non-linear variable selection via Subdivided_eval_rocq *)
+(* fix informed by a verified model (SubdividedEval_core, #42): keep only
+   non-volatile, singleton-location lvalues for nonlinear subdivision. *)
 let filter_subdividable_lvals
     (cands : (int * bool * bool * (Z.t * Z.t) option) list) : int list =
-  let occs =
-    List.concat_map
-      (fun (id, is_vol, is_sing, _) ->
-         let o = {
-           SE.lo_id = Z.of_int id;
-           SE.lo_volatile = is_vol;
-           SE.lo_singleton_loc = is_sing;
-         } in
-         [ o; o ])
+  let all_safe id =
+    List.for_all
+      (fun (cid, is_vol, is_sing, _) -> cid <> id || (not is_vol && is_sing))
       cands
   in
-  let tbl = Hashtbl.create (List.length cands + 1) in
-  List.iter
-    (fun (id, _, _, bounds_opt) ->
-       let cv = match bounds_opt with
-         | Some (lo, hi) when Z.lt lo hi -> SE.api_cv_range lo hi
-         | _ -> SE.api_cv_range Z.zero Z.one
-       in
-       Hashtbl.replace tbl id cv)
-    cands;
-  let lookup z = Hashtbl.find_opt tbl (Z.to_int z) in
-  List.map Z.to_int (SE.api_select_nonlinear_vars occs lookup)
+  let rec dedup = function
+    | [] -> []
+    | (id, _, _, _) :: rest ->
+      if List.exists (fun (cid, _, _, _) -> cid = id) rest then dedup rest
+      else id :: dedup rest
+  in
+  List.filter all_safe (dedup cands)
 
-(* #32: Octagons recursive finalize_call modified-zone revert via Memexec_core *)
+(* fix informed by a verified model (MemExec_core, #32): map recursive copy
+   bases back to their original bases in the octagons modified zone. *)
 let revert_recursive_modified_zone (recursion : Eval.recursion option)
     (modified : Memory_zone.t) : Memory_zone.t =
   match recursion with
@@ -88,59 +62,22 @@ let revert_recursive_modified_zone (recursion : Eval.recursion option)
   | Some r ->
     (* Note: Transfer_stmt already applied Recursion.revert before finalize_call,
        so r.Eval.substitution maps (copy -> orig). *)
-    let subst_pairs =
-      List.map
-        (fun (copy, orig) ->
-           let b_orig = Z.of_int (Base.id (Base.of_varinfo orig)) in
-           let b_copy = Z.of_int (Base.id (Base.of_varinfo copy)) in
-           (b_orig, b_copy))
-        r.Eval.substitution
-    in
-    let rec_info = {
-      ME.rec_depth = Z.of_int r.Eval.depth;
-      ME.rec_subst = subst_pairs;
-      ME.rec_withdrawal =
-        List.map (fun vi -> Z.of_int (Base.id (Base.of_varinfo vi))) r.Eval.withdrawal;
-    } in
-    let dummy_pre = {
-      ME.rs_pairs =
-        List.map
-          (fun (b_orig, _) ->
-             { ME.rp_x = b_orig; ME.rp_y = Z.of_int (-1);
-               ME.rp_lo = Z.zero; ME.rp_hi = Z.zero })
-          subst_pairs;
-      ME.rs_modified = [];
-    } in
-    let id_to_base = Hashtbl.create (List.length r.Eval.substitution * 2 + 8) in
-    List.iter
-      (fun (copy, orig) ->
-         let bc = Base.of_varinfo copy and bo = Base.of_varinfo orig in
-         Hashtbl.replace id_to_base (Base.id bc) bc;
-         Hashtbl.replace id_to_base (Base.id bo) bo)
-      r.Eval.substitution;
     match modified with
     | Memory_zone.Top _ ->
-      let mod_copy_ids = List.map snd subst_pairs in
-      let final_rs =
-        ME.api_rec_finalize_oct_fixed (Some rec_info) dummy_pre
-          { ME.rs_pairs = []; ME.rs_modified = mod_copy_ids }
-      in
-      if final_rs.ME.rs_modified = [] then Memory_zone.bottom else modified
+      if r.Eval.substitution = [] then Memory_zone.bottom else modified
     | Memory_zone.Map _ ->
+      let copy_to_orig = Hashtbl.create (List.length r.Eval.substitution + 8) in
+      List.iter
+        (fun (copy, orig) ->
+           let bc = Base.of_varinfo copy and bo = Base.of_varinfo orig in
+           Hashtbl.replace copy_to_orig (Base.id bc) bo)
+        (List.rev r.Eval.substitution);
       Memory_zone.fold_topset_ok
         (fun b itvs acc ->
-           Hashtbl.replace id_to_base (Base.id b) b;
-           let final_rs =
-             ME.api_rec_finalize_oct_fixed (Some rec_info) dummy_pre
-               { ME.rs_pairs = []; ME.rs_modified = [ Z.of_int (Base.id b) ] }
-           in
            let b' =
-             match final_rs.ME.rs_modified with
-             | bid :: _ ->
-               (match Hashtbl.find_opt id_to_base (Z.to_int bid) with
-                | Some dst -> dst
-                | None -> b)
-             | [] -> b
+             match Hashtbl.find_opt copy_to_orig (Base.id b) with
+             | Some dst -> dst
+             | None -> b
            in
            Memory_zone.join acc (Memory_zone.inject b' itvs))
         modified Memory_zone.bottom

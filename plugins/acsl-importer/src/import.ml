@@ -118,10 +118,9 @@ let typecheck ~iDir ext_spec_file ast =
 
   let active_includes : string list ref = ref [] in
   let rec typecheck (ext_spec, parsed_file) =
-    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
     let canon = try Unix.realpath parsed_file with _ -> parsed_file in
     if List.mem canon !active_includes then begin
-      let _ = SP.api_acsl_resolve_includes [ (Z.zero, [ Z.zero ]) ] Z.zero in
+      (* fix informed by a verified model (SpecializedPlugins_core, #358) *)
       Options.abort "cyclic ACSL include detected: %s" parsed_file
     end;
     active_includes := canon :: !active_includes;

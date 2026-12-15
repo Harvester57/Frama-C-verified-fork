@@ -48,72 +48,6 @@ module Pos =
   | IsPos of Zarith_shim.z
   | IsNeg
 
-  (** val succ_double_mask : mask -> mask **)
-
-  let succ_double_mask = function
-  | IsNul -> IsPos Zarith_shim.z_one
-  | IsPos p -> IsPos (Zarith_shim.z_2p1 p)
-  | IsNeg -> IsNeg
-
-  (** val double_mask : mask -> mask **)
-
-  let double_mask = function
-  | IsPos p -> IsPos (Zarith_shim.z_2p p)
-  | x0 -> x0
-
-  (** val double_pred_mask : Zarith_shim.z -> mask **)
-
-  let double_pred_mask x =
-    Zarith_shim.z_pos_case
-      (fun p -> IsPos (Zarith_shim.z_2p (Zarith_shim.z_2p p)))
-      (fun p -> IsPos (Zarith_shim.z_2p
-      (Zarith_shim.z_pred_double p)))
-      (fun _ -> IsNul)
-      x
-
-  (** val sub_mask : Zarith_shim.z -> Zarith_shim.z -> mask **)
-
-  let rec sub_mask x y =
-    Zarith_shim.z_pos_case
-      (fun p ->
-      Zarith_shim.z_pos_case
-        (fun q -> double_mask (sub_mask p q))
-        (fun q -> succ_double_mask (sub_mask p q))
-        (fun _ -> IsPos (Zarith_shim.z_2p p))
-        y)
-      (fun p ->
-      Zarith_shim.z_pos_case
-        (fun q -> succ_double_mask (sub_mask_carry p q))
-        (fun q -> double_mask (sub_mask p q))
-        (fun _ -> IsPos (Zarith_shim.z_pred_double p))
-        y)
-      (fun _ ->
-      Zarith_shim.z_pos_case
-        (fun _ -> IsNeg)
-        (fun _ -> IsNeg)
-        (fun _ -> IsNul)
-        y)
-      x
-
-  (** val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask **)
-
-  and sub_mask_carry x y =
-    Zarith_shim.z_pos_case
-      (fun p ->
-      Zarith_shim.z_pos_case
-        (fun q -> succ_double_mask (sub_mask_carry p q))
-        (fun q -> double_mask (sub_mask p q))
-        (fun _ -> IsPos (Zarith_shim.z_pred_double p))
-        y)
-      (fun p ->
-      Zarith_shim.z_pos_case
-        (fun q -> double_mask (sub_mask_carry p q))
-        (fun q -> succ_double_mask (sub_mask_carry p q))
-        (fun _ -> double_pred_mask p)
-        y)
-      (fun _ -> IsNeg)
-      x
-
   (** val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1 **)
 
   let rec iter f x n0 =
@@ -238,15 +172,6 @@ module Coq_Pos =
       (fun _ -> IsNeg)
       x
 
-  (** val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1 **)
-
-  let rec iter f x n0 =
-    Zarith_shim.z_pos_case
-      (fun n' -> f (iter f (iter f x n') n'))
-      (fun n' -> iter f (iter f x n') n')
-      (fun _ -> f x)
-      n0
-
   (** val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int **)
 
   let rec compare_cont r x y =
@@ -316,14 +241,6 @@ module Coq_Pos =
         a)
       n0
 
-  (** val shiftl : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
-
-  let shiftl p n0 =
-    Zarith_shim.z_n_case
-      (fun _ -> p)
-      (fun n1 -> iter (fun x -> Zarith_shim.z_2p x) p n1)
-      n0
-
   (** val testbit : Zarith_shim.z -> Zarith_shim.z -> bool **)
 
   let rec testbit p n0 =
@@ -347,50 +264,6 @@ module Coq_Pos =
 
 module N =
  struct
-  (** val pos_div_eucl :
-      Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z **)
-
-  let rec pos_div_eucl a b =
-    Zarith_shim.z_pos_case
-      (fun a' ->
-      let (q, r) = pos_div_eucl a' b in
-      let r' = Zarith_shim.z_succ_double r in
-      if Zarith_shim.z_leb b r'
-      then ((Zarith_shim.z_succ_double q),
-             ((fun a b -> Zarith_shim.z_max Zarith_shim.z_zero (Zarith_shim.z_sub a b))
-               r' b))
-      else ((Zarith_shim.z_double q), r'))
-      (fun a' ->
-      let (q, r) = pos_div_eucl a' b in
-      let r' = Zarith_shim.z_double r in
-      if Zarith_shim.z_leb b r'
-      then ((Zarith_shim.z_succ_double q),
-             ((fun a b -> Zarith_shim.z_max Zarith_shim.z_zero (Zarith_shim.z_sub a b))
-               r' b))
-      else ((Zarith_shim.z_double q), r'))
-      (fun _ ->
-      Zarith_shim.z_n_case
-        (fun _ -> (Zarith_shim.z_zero, Zarith_shim.z_one))
-        (fun p ->
-        Zarith_shim.z_pos_case
-          (fun _ -> (Zarith_shim.z_zero, Zarith_shim.z_one))
-          (fun _ -> (Zarith_shim.z_zero, Zarith_shim.z_one))
-          (fun _ -> (Zarith_shim.z_one, Zarith_shim.z_zero))
-          p)
-        b)
-      a
-
-  (** val coq_land : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
-
-  let coq_land n0 m =
-    Zarith_shim.z_n_case
-      (fun _ -> Zarith_shim.z_zero)
-      (fun p ->
-      Zarith_shim.z_n_case
-        (fun _ -> Zarith_shim.z_zero)
-        (fun q -> Zarith_shim.z_land p q)
-        m)
-      n0
  end
 
 module Coq_N =
@@ -405,10 +278,6 @@ module Coq_N =
  end
 
 module Z =
- struct
- end
-
-module Coq_Z =
  struct
   (** val pos_div_eucl :
       Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z **)
@@ -481,12 +350,6 @@ let rec fold_left f l a0 =
   match l with
   | [] -> a0
   | b :: l0 -> fold_left f l0 (f a0 b)
-
-(** val fold_right : ('a2 -> 'a1 -> 'a1) -> 'a1 -> 'a2 list -> 'a1 **)
-
-let rec fold_right f a0 = function
-| [] -> a0
-| b :: l0 -> f b (fold_right f a0 l0)
 
 (** val existsb : ('a1 -> bool) -> 'a1 list -> bool **)
 
@@ -706,11 +569,6 @@ type ival =
 
 type base_id = Zarith_shim.z
 
-(** val base_null : base_id **)
-
-let base_null =
-  Zarith_shim.z_zero
-
 type base_set =
 | BSTop
 | BSFin of base_id list
@@ -720,13 +578,6 @@ type origin = Zarith_shim.z
 type cval =
 | CVTop of base_set * origin
 | CVMap of (base_id * ival) list
-
-type cval_conc =
-| CCInt of Zarith_shim.z
-| CCFloat32 of flt
-| CCFloat64 of flt
-| CCPtr of base_id * Zarith_shim.z
-| CCGarbled of base_set
 
 (** val join : itv -> itv -> itv **)
 
@@ -1023,11 +874,6 @@ let rec list_last_Z d = function
 let int_set_to_itv = function
 | [] -> top
 | x :: xs -> inject_range (Some x) (Some (list_last_Z x xs))
-
-(** val cv_inject_int : Zarith_shim.z -> cval **)
-
-let cv_inject_int z0 =
-  CVMap ((base_null, (ISet (z0 :: []))) :: [])
 
 (** val iv_is_included : ival -> ival -> bool **)
 
@@ -1456,32 +1302,6 @@ let rec pt_filter_map_hc intern f = function
   mk_branch_hc intern p b (pt_filter_map_hc intern f l)
     (pt_filter_map_hc intern f r)
 
-(** val pt_filter_hc :
-    ('a1 ptree -> 'a1 ptree) -> (Zarith_shim.z -> 'a1 -> bool) -> 'a1 ptree ->
-    'a1 ptree **)
-
-let rec pt_filter_hc intern pred t = match t with
-| Empty -> Empty
-| Leaf (k, v) -> if pred k v then t else Empty
-| Branch (p, b, l, r) ->
-  mk_branch_hc intern p b (pt_filter_hc intern pred l)
-    (pt_filter_hc intern pred r)
-
-(** val pt_filter :
-    (Zarith_shim.z -> 'a1 -> bool) -> 'a1 ptree -> 'a1 ptree **)
-
-let pt_filter pred t =
-  pt_filter_hc (fun x -> x) pred t
-
-(** val pt_fold :
-    (Zarith_shim.z -> 'a1 -> 'a2 -> 'a2) -> 'a1 ptree -> 'a2 -> 'a2 **)
-
-let rec pt_fold f t acc =
-  match t with
-  | Empty -> acc
-  | Leaf (k, v) -> f k v acc
-  | Branch (_, _, l, r) -> pt_fold f r (pt_fold f l acc)
-
 (** val pt_to_list_acc :
     'a1 ptree -> (Zarith_shim.z * 'a1) list -> (Zarith_shim.z * 'a1) list **)
 
@@ -1579,13 +1399,6 @@ let pt_join_hc intern fast_eq val_fast_eq decide t1 t2 =
   pt_generic_merge_hc intern (fun a b -> if fast_eq a b then Some a else None)
     (fun t -> t) (fun t -> t) (fun k v1 v2 -> Some
     (if val_fast_eq v1 v2 then v1 else decide k v1 v2)) t1 t2
-
-(** val pt_join :
-    ('a1 ptree -> 'a1 ptree -> bool) -> ('a1 -> 'a1 -> bool) -> (Zarith_shim.z
-    -> 'a1 -> 'a1 -> 'a1) -> 'a1 ptree -> 'a1 ptree -> 'a1 ptree **)
-
-let pt_join fast_eq val_fast_eq decide t1 t2 =
-  pt_join_hc (fun x -> x) fast_eq val_fast_eq decide t1 t2
 
 (** val pt_inter_hc :
     ('a1 ptree -> 'a1 ptree) -> ('a1 ptree -> 'a1 ptree -> bool) -> ('a1 ->
@@ -2243,364 +2056,6 @@ let sym_expr_eqb e1 e2 =
     (fun _ -> false)
     (sym_expr_cmp e1 e2)
 
-(** val wrap_int : Zarith_shim.z -> Zarith_shim.z -> bool -> Zarith_shim.z **)
-
-let wrap_int v bits signed =
-  if Zarith_shim.z_leb bits Zarith_shim.z_zero
-  then v
-  else let m = Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) bits in
-       let u = Zarith_shim.z_fmod v m in
-       if signed
-       then let half =
-              Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one)
-                (Zarith_shim.z_sub bits Zarith_shim.z_one)
-            in
-            if Zarith_shim.z_ltb u half then u else Zarith_shim.z_sub u m
-       else u
-
-(** val float_of_bits : Zarith_shim.z -> bool -> cval_conc **)
-
-let float_of_bits bits = function
-| true ->
-  CCFloat64
-    ((fun b -> let rec go i cur acc = if i = 64 then acc else let bit = if Zarith_shim.z_eqb (Zarith_shim.z_land cur Zarith_shim.z_one) Zarith_shim.z_one then Int64.shift_left 1L i else 0L in go (i + 1) (Zarith_shim.z_shiftr cur Zarith_shim.z_one) (Int64.logor acc bit) in Int64.float_of_bits (go 0 b 0L))
-      bits)
-| false ->
-  CCFloat32
-    ((fun b -> let rec go i cur acc = if i = 32 then acc else let bit = if Zarith_shim.z_eqb (Zarith_shim.z_land cur Zarith_shim.z_one) Zarith_shim.z_one then Int32.shift_left 1l i else 0l in go (i + 1) (Zarith_shim.z_shiftr cur Zarith_shim.z_one) (Int32.logor acc bit) in Int32.float_of_bits (go 0 b 0l))
-      bits)
-
-(** val conc_eq : cval_conc -> cval_conc -> bool option **)
-
-let conc_eq v1 v2 =
-  match v1 with
-  | CCInt a ->
-    (match v2 with
-     | CCInt b -> Some (Zarith_shim.z_eqb a b)
-     | _ -> None)
-  | CCPtr (b1, o1) ->
-    (match v2 with
-     | CCPtr (b2, o2) ->
-       if Zarith_shim.z_eqb b1 b2
-       then Some (Zarith_shim.z_eqb o1 o2)
-       else None
-     | _ -> None)
-  | _ -> None
-
-(** val eval_unop : unop -> cval_conc -> scalar_ty -> cval_conc option **)
-
-let eval_unop op v ty =
-  match op with
-  | UNeg ->
-    (match v with
-     | CCInt a ->
-       (match ty with
-        | TyInt (bits, s) ->
-          Some (CCInt (wrap_int (Zarith_shim.z_opp a) bits s))
-        | _ -> None)
-     | _ -> None)
-  | UBitNot ->
-    (match v with
-     | CCInt a ->
-       (match ty with
-        | TyInt (bits, s) ->
-          Some (CCInt (wrap_int (Zarith_shim.z_lnot a) bits s))
-        | _ -> None)
-     | _ -> None)
-  | ULNot ->
-    (match v with
-     | CCInt a ->
-       (match ty with
-        | TyInt (_, _) ->
-          Some (CCInt
-            (if Zarith_shim.z_eqb a Zarith_shim.z_zero
-             then Zarith_shim.z_one
-             else Zarith_shim.z_zero))
-        | _ -> None)
-     | _ -> None)
-
-(** val eval_binop :
-    binop -> cval_conc -> cval_conc -> scalar_ty -> cval_conc option **)
-
-let eval_binop op v1 v2 ty =
-  match op with
-  | BAdd ->
-    (match v1 with
-     | CCInt a ->
-       (match v2 with
-        | CCInt b ->
-          (match ty with
-           | TyInt (bits, s) ->
-             Some (CCInt (wrap_int (Zarith_shim.z_add a b) bits s))
-           | _ -> None)
-        | _ -> None)
-     | CCPtr (base, ofs) ->
-       (match v2 with
-        | CCInt d ->
-          (match ty with
-           | TyPtr -> Some (CCPtr (base, (Zarith_shim.z_add ofs d)))
-           | _ -> None)
-        | _ -> None)
-     | _ -> None)
-  | BSub ->
-    (match v1 with
-     | CCInt a ->
-       (match v2 with
-        | CCInt b ->
-          (match ty with
-           | TyInt (bits, s) ->
-             Some (CCInt (wrap_int (Zarith_shim.z_sub a b) bits s))
-           | _ -> None)
-        | _ -> None)
-     | CCPtr (base, ofs) ->
-       (match v2 with
-        | CCInt d ->
-          (match ty with
-           | TyPtr -> Some (CCPtr (base, (Zarith_shim.z_sub ofs d)))
-           | _ -> None)
-        | _ -> None)
-     | _ -> None)
-  | BMul ->
-    (match v1 with
-     | CCInt a ->
-       (match v2 with
-        | CCInt b ->
-          (match ty with
-           | TyInt (bits, s) ->
-             Some (CCInt (wrap_int (Zarith_shim.z_mul a b) bits s))
-           | _ -> None)
-        | _ -> None)
-     | _ -> None)
-  | BDiv ->
-    (match v1 with
-     | CCInt a ->
-       (match v2 with
-        | CCInt b ->
-          (match ty with
-           | TyInt (bits, s) ->
-             if Zarith_shim.z_eqb b Zarith_shim.z_zero
-             then None
-             else Some (CCInt (wrap_int (Zarith_shim.z_quot a b) bits s))
-           | _ -> None)
-        | _ -> None)
-     | _ -> None)
-  | BMod ->
-    (match v1 with
-     | CCInt a ->
-       (match v2 with
-        | CCInt b ->
-          (match ty with
-           | TyInt (bits, s) ->
-             if Zarith_shim.z_eqb b Zarith_shim.z_zero
-             then None
-             else Some (CCInt (wrap_int (Zarith_shim.z_rem a b) bits s))
-           | _ -> None)
-        | _ -> None)
-     | _ -> None)
-  | BBitAnd ->
-    (match v1 with
-     | CCInt a ->
-       (match v2 with
-        | CCInt b ->
-          (match ty with
-           | TyInt (bits, s) ->
-             Some (CCInt (wrap_int (Zarith_shim.z_land a b) bits s))
-           | _ -> None)
-        | _ -> None)
-     | _ -> None)
-  | BBitOr ->
-    (match v1 with
-     | CCInt a ->
-       (match v2 with
-        | CCInt b ->
-          (match ty with
-           | TyInt (bits, s) ->
-             Some (CCInt (wrap_int (Zarith_shim.z_lor a b) bits s))
-           | _ -> None)
-        | _ -> None)
-     | _ -> None)
-  | BBitXor ->
-    (match v1 with
-     | CCInt a ->
-       (match v2 with
-        | CCInt b ->
-          (match ty with
-           | TyInt (bits, s) ->
-             Some (CCInt (wrap_int (Zarith_shim.z_lxor a b) bits s))
-           | _ -> None)
-        | _ -> None)
-     | _ -> None)
-  | BEq ->
-    (match ty with
-     | TyInt (_, _) ->
-       (match conc_eq v1 v2 with
-        | Some b ->
-          if b
-          then Some (CCInt Zarith_shim.z_one)
-          else Some (CCInt Zarith_shim.z_zero)
-        | None -> None)
-     | _ -> None)
-  | BNe ->
-    (match ty with
-     | TyInt (_, _) ->
-       (match conc_eq v1 v2 with
-        | Some b ->
-          if b
-          then Some (CCInt Zarith_shim.z_zero)
-          else Some (CCInt Zarith_shim.z_one)
-        | None -> None)
-     | _ -> None)
-  | BLt ->
-    (match v1 with
-     | CCInt a ->
-       (match v2 with
-        | CCInt b ->
-          (match ty with
-           | TyInt (_, _) ->
-             Some (CCInt
-               (if Zarith_shim.z_ltb a b
-                then Zarith_shim.z_one
-                else Zarith_shim.z_zero))
-           | _ -> None)
-        | _ -> None)
-     | _ -> None)
-  | BLe ->
-    (match v1 with
-     | CCInt a ->
-       (match v2 with
-        | CCInt b ->
-          (match ty with
-           | TyInt (_, _) ->
-             Some (CCInt
-               (if Zarith_shim.z_leb a b
-                then Zarith_shim.z_one
-                else Zarith_shim.z_zero))
-           | _ -> None)
-        | _ -> None)
-     | _ -> None)
-  | BGt ->
-    (match v1 with
-     | CCInt a ->
-       (match v2 with
-        | CCInt b ->
-          (match ty with
-           | TyInt (_, _) ->
-             Some (CCInt
-               (if Zarith_shim.z_ltb b a
-                then Zarith_shim.z_one
-                else Zarith_shim.z_zero))
-           | _ -> None)
-        | _ -> None)
-     | _ -> None)
-  | BGe ->
-    (match v1 with
-     | CCInt a ->
-       (match v2 with
-        | CCInt b ->
-          (match ty with
-           | TyInt (_, _) ->
-             Some (CCInt
-               (if Zarith_shim.z_leb b a
-                then Zarith_shim.z_one
-                else Zarith_shim.z_zero))
-           | _ -> None)
-        | _ -> None)
-     | _ -> None)
-  | _ -> None
-
-(** val eval_cast : scalar_ty -> cval_conc -> cval_conc option **)
-
-let eval_cast ty v =
-  match ty with
-  | TyInt (bits, s) ->
-    (match v with
-     | CCInt a -> Some (CCInt (wrap_int a bits s))
-     | _ -> None)
-  | TyFloat is_double ->
-    if is_double
-    then (match v with
-          | CCFloat64 f -> Some (CCFloat64 f)
-          | _ -> None)
-    else (match v with
-          | CCFloat32 f -> Some (CCFloat32 f)
-          | _ -> None)
-  | TyPtr -> (match v with
-              | CCPtr (b, o) -> Some (CCPtr (b, o))
-              | _ -> None)
-
-type cmem = { cm_cell : (base_id0 -> Zarith_shim.z -> cval_conc option);
-              cm_live : (base_id0 -> bool) }
-
-(** val cell : cmem -> base_id0 -> Zarith_shim.z -> cval_conc option **)
-
-let cell st b p =
-  if st.cm_live b then st.cm_cell b p else None
-
-(** val cm_write : cmem -> base_id0 -> Zarith_shim.z -> cval_conc -> cmem **)
-
-let cm_write st b p c =
-  { cm_cell = (fun b' p' ->
-    if (&&) (Zarith_shim.z_eqb b' b) (Zarith_shim.z_eqb p' p)
-    then Some c
-    else st.cm_cell b' p'); cm_live = st.cm_live }
-
-(** val cm_kill : base_id0 list -> cmem -> cmem **)
-
-let cm_kill d st =
-  { cm_cell = st.cm_cell; cm_live = (fun b ->
-    if existsb (Zarith_shim.z_eqb b) d then false else st.cm_live b) }
-
-(** val raw_eval : cmem -> sym_expr -> cval_conc option **)
-
-let rec raw_eval st = function
-| EConstInt (v, bits, s) -> Some (CCInt (wrap_int v bits s))
-| EConstFloat (bits64, d) -> Some (float_of_bits bits64 d)
-| ELVar (vid, _, _) -> cell st vid Zarith_shim.z_zero
-| ELMem (ptr, _, _) ->
-  (match raw_eval st ptr with
-   | Some c -> (match c with
-                | CCPtr (b, ofs) -> cell st b ofs
-                | _ -> None)
-   | None -> None)
-| EAddrOf lv ->
-  (match lv with
-   | ELVar (vid, _, _) -> Some (CCPtr (vid, Zarith_shim.z_zero))
-   | ELMem (ptr, _, _) ->
-     (match raw_eval st ptr with
-      | Some c ->
-        (match c with
-         | CCPtr (b, ofs) -> Some (CCPtr (b, ofs))
-         | _ -> None)
-      | None -> None)
-   | _ -> None)
-| EUnOp (op, e1, ty) ->
-  (match raw_eval st e1 with
-   | Some v1 -> eval_unop op v1 ty
-   | None -> None)
-| EBinOp (op, e1, e2, ty) ->
-  (match raw_eval st e1 with
-   | Some v1 ->
-     (match raw_eval st e2 with
-      | Some v2 -> eval_binop op v1 v2 ty
-      | None -> None)
-   | None -> None)
-| ECast (ty, e1) ->
-  (match raw_eval st e1 with
-   | Some v1 -> eval_cast ty v1
-   | None -> None)
-
-(** val eval_addr : cmem -> sym_expr -> (base_id0 * Zarith_shim.z) option **)
-
-let eval_addr st = function
-| ELVar (vid, _, _) -> Some (vid, Zarith_shim.z_zero)
-| ELMem (ptr, _, _) ->
-  (match raw_eval st ptr with
-   | Some c -> (match c with
-                | CCPtr (b, ofs) -> Some (b, ofs)
-                | _ -> None)
-   | None -> None)
-| _ -> None
-
 (** val key_vars : sym_expr -> base_id0 list **)
 
 let rec key_vars = function
@@ -3006,11 +2461,6 @@ let kadd_hc intern k a m =
   in
   pt_add_hc intern h b m
 
-(** val kadd : sym_expr -> 'a1 -> 'a1 kmap -> 'a1 kmap **)
-
-let kadd k a m =
-  kadd_hc (fun x -> x) k a m
-
 (** val kremove_hc :
     ('a1 kmap -> 'a1 kmap) -> sym_expr -> 'a1 kmap -> 'a1 kmap **)
 
@@ -3029,20 +2479,10 @@ let kremove_hc intern k m =
 let kfilter_hc intern f m =
   pt_filter_map_hc intern (fun _ b -> bkt_filter f b) m
 
-(** val kfilter : (sym_expr -> bool) -> 'a1 kmap -> 'a1 kmap **)
-
-let kfilter f m =
-  kfilter_hc (fun x -> x) f m
-
 (** val kto_list : 'a1 kmap -> (sym_expr * 'a1) list **)
 
 let kto_list m =
   flat_map snd (pt_to_list m)
-
-(** val kcardinal : 'a1 kmap -> int **)
-
-let kcardinal m =
-  pt_fold (fun _ b acc -> (+) (length b) acc) m 0
 
 (** val kmem : sym_expr -> sym_expr list -> bool **)
 
@@ -3144,15 +2584,6 @@ type sl_hc_hooks = { slhc_intern_val : (cval kmap -> cval kmap);
                      slhc_val_eq_bmap : (sym_expr list -> sym_expr list ->
                                         bool) }
 
-(** val sl_hc_default : sl_hc_hooks **)
-
-let sl_hc_default =
-  { slhc_intern_val = (fun t -> t); slhc_fast_eq_val = (fun _ _ -> false);
-    slhc_val_eq_val = (fun _ _ -> false); slhc_intern_zone = (fun t -> t);
-    slhc_fast_eq_zone = (fun _ _ -> false); slhc_val_eq_zone = (fun _ _ ->
-    false); slhc_intern_bmap = (fun t -> t); slhc_fast_eq_bmap = (fun _ _ ->
-    false); slhc_val_eq_bmap = (fun _ _ -> false) }
-
 type sl_state = { sl_values : cval kmap; sl_zones : zone kmap; sl_deps : 
                   bmap; sl_syn : bmap }
 
@@ -3208,11 +2639,6 @@ let sl_remove_key_hc h k s =
         (bremove_bases_hc h.slhc_intern_bmap b_syn k s.sl_syn) }
       | None -> s))
 
-(** val sl_remove_key : sym_expr -> sl_state -> sl_state **)
-
-let sl_remove_key k s =
-  sl_remove_key_hc sl_hc_default k s
-
 (** val sl_remove_keys_hc :
     sl_hc_hooks -> sym_expr list -> sl_state -> sl_state **)
 
@@ -3241,11 +2667,6 @@ let sl_add_key_hc h k v z0 s =
                (badd_all_hc h.slhc_intern_bmap (app (key_vars k) (map fst vm))
                  k s.sl_syn) }))
 
-(** val sl_add_key : sym_expr -> cval -> zone -> sl_state -> sl_state **)
-
-let sl_add_key k v z0 s =
-  sl_add_key_hc sl_hc_default k v z0 s
-
 (** val sl_kill_candidates : zone -> sl_state -> sym_expr list **)
 
 let sl_kill_candidates zw s =
@@ -3266,11 +2687,6 @@ let sl_kill_hc h zw s =
          (filter (sl_overwritten zw s) (sl_kill_candidates zw s)) s
   else sl_top
 
-(** val sl_kill : zone -> sl_state -> sl_state **)
-
-let sl_kill zw s =
-  sl_kill_hc sl_hc_default zw s
-
 (** val sl_gather_keys : base_id0 list -> sl_state -> sym_expr list **)
 
 let sl_gather_keys d s =
@@ -3281,55 +2697,17 @@ let sl_gather_keys d s =
 let sl_gather_deps d s =
   flat_map (fun b -> bfind b s.sl_deps) d
 
-(** val sl_gather_syn : base_id0 list -> sl_state -> sym_expr list **)
-
-let sl_gather_syn d s =
-  flat_map (fun b -> bfind b s.sl_syn) d
-
 (** val sl_remove_bases_hc :
     sl_hc_hooks -> base_id0 list -> sl_state -> sl_state **)
 
 let sl_remove_bases_hc h d s =
   sl_remove_keys_hc h (sl_gather_keys d s) s
 
-(** val sl_remove_bases : base_id0 list -> sl_state -> sl_state **)
-
-let sl_remove_bases d s =
-  sl_remove_bases_hc sl_hc_default d s
-
 (** val sl_remove_by_deps_hc :
     sl_hc_hooks -> base_id0 list -> sl_state -> sl_state **)
 
 let sl_remove_by_deps_hc h d s =
   sl_remove_keys_hc h (sl_gather_deps d s) s
-
-(** val sl_remove_by_deps : base_id0 list -> sl_state -> sl_state **)
-
-let sl_remove_by_deps d s =
-  sl_remove_by_deps_hc sl_hc_default d s
-
-(** val sl_remove_by_syn_hc :
-    sl_hc_hooks -> base_id0 list -> sl_state -> sl_state **)
-
-let sl_remove_by_syn_hc h d s =
-  sl_remove_keys_hc h (sl_gather_syn d s) s
-
-(** val sl_remove_by_syn : base_id0 list -> sl_state -> sl_state **)
-
-let sl_remove_by_syn d s =
-  sl_remove_by_syn_hc sl_hc_default d s
-
-(** val sl_prune_hc :
-    sl_hc_hooks -> (sym_expr -> bool) -> sl_state -> sl_state **)
-
-let sl_prune_hc h keep s =
-  sl_remove_keys_hc h
-    (filter (fun k -> negb (keep k)) (map fst (kto_list s.sl_values))) s
-
-(** val sl_prune : (sym_expr -> bool) -> sl_state -> sl_state **)
-
-let sl_prune keep s =
-  sl_prune_hc sl_hc_default keep s
 
 (** val aval_combine_opt :
     (cval -> cval -> cval) -> sym_expr -> cval -> cval -> cval option **)
@@ -3371,23 +2749,12 @@ let sl_combine_hc h fv s1 s2 =
 let sl_join_hc h sc s1 s2 =
   sl_combine_hc h (cv_join sc) s1 s2
 
-(** val sl_join : Zarith_shim.z -> sl_state -> sl_state -> sl_state **)
-
-let sl_join sc s1 s2 =
-  sl_join_hc sl_hc_default sc s1 s2
-
 (** val sl_widen_hc :
     sl_hc_hooks -> Zarith_shim.z -> Zarith_shim.z list -> sl_state -> sl_state
     -> sl_state **)
 
 let sl_widen_hc h sc hints s1 s2 =
   sl_combine_hc h (cv_widen sc hints) s1 s2
-
-(** val sl_widen :
-    Zarith_shim.z -> Zarith_shim.z list -> sl_state -> sl_state -> sl_state **)
-
-let sl_widen sc hints s1 s2 =
-  sl_widen_hc sl_hc_default sc hints s1 s2
 
 (** val sl_narrow : sl_state -> sl_state -> sl_state **)
 
@@ -3402,11 +2769,6 @@ let sl_is_included_hc h s1 s2 =
       (bkt_included aval_eqb cv_is_included) s2.sl_values s1.sl_values)
     (pt_is_included h.slhc_fast_eq_zone h.slhc_val_eq_zone
       (bkt_included zone_eqb z_is_included) s2.sl_zones s1.sl_zones)
-
-(** val sl_is_included : sl_state -> sl_state -> bool **)
-
-let sl_is_included s1 s2 =
-  sl_is_included_hc sl_hc_default s1 s2
 
 (** val is_comparison : binop -> bool **)
 
@@ -3446,123 +2808,10 @@ let interesting_exp imprecise_loc imprecise_val = function
 
 type val_entry = { ve_key : sym_expr; ve_val : cval; ve_zone : zone }
 
-(** val sl_update_one : val_entry -> sl_state -> sl_state **)
-
-let sl_update_one e s =
-  sl_add_key e.ve_key e.ve_val e.ve_zone (sl_remove_key e.ve_key s)
-
-(** val sl_update : val_entry list -> sl_state -> sl_state **)
-
-let rec sl_update ents s =
-  match ents with
-  | [] -> s
-  | e :: r -> sl_update r (sl_update_one e s)
-
-(** val sl_assume : val_entry list -> sl_state -> sl_state **)
-
-let sl_assume =
-  sl_update
-
 (** val sl_extract : sym_expr -> sl_state -> cval option **)
 
 let sl_extract =
   sl_find
-
-(** val sl_store_value :
-    sym_expr -> zone -> zone -> cval -> bool -> sl_state -> sl_state **)
-
-let sl_store_value lv z_lv z_ind v exact s =
-  let s1 = sl_kill z_lv s in
-  if exact
-  then s1
-  else if negb (is_lval lv)
-       then s1
-       else if z_intersects z_lv z_ind
-            then s1
-            else sl_add_key lv v (z_join z_lv z_ind) s1
-
-(** val sl_store_indeterminate : zone -> sl_state -> sl_state **)
-
-let sl_store_indeterminate =
-  sl_kill
-
-(** val sl_assign :
-    val_entry list -> sym_expr -> zone -> zone -> cval option -> bool -> bool
-    -> bool -> sl_state -> sl_state **)
-
-let sl_assign ents lv z_lv z_ind ov exact volatile scalar s =
-  let s0 = sl_update ents s in
-  if (||) volatile (negb scalar)
-  then sl_store_indeterminate z_lv s0
-  else (match ov with
-        | Some v -> sl_store_value lv z_lv z_ind v exact s0
-        | None -> sl_store_indeterminate z_lv s0)
-
-(** val sl_logic_assign : zone -> sl_state -> sl_state **)
-
-let sl_logic_assign =
-  sl_kill
-
-(** val sl_enter_scope : base_id0 list -> sl_state -> sl_state **)
-
-let sl_enter_scope =
-  sl_remove_bases
-
-(** val sl_leave_scope : base_id0 list -> sl_state -> sl_state **)
-
-let sl_leave_scope =
-  sl_remove_bases
-
-(** val sl_leave_scope_upstream : base_id0 list -> sl_state -> sl_state **)
-
-let sl_leave_scope_upstream =
-  sl_remove_by_syn
-
-(** val sl_free : base_id0 list -> sl_state -> sl_state **)
-
-let sl_free =
-  sl_remove_bases
-
-(** val sl_free_upstream : base_id0 list -> sl_state -> sl_state **)
-
-let sl_free_upstream _ s =
-  s
-
-(** val sl_overwrite : base_id0 list -> sl_state -> sl_state **)
-
-let sl_overwrite =
-  sl_remove_by_deps
-
-(** val sl_start_call :
-    val_entry list -> base_id0 list option -> sl_state -> sl_state **)
-
-let sl_start_call ents rec_bases s =
-  let s0 = sl_update ents s in
-  (match rec_bases with
-   | Some d -> sl_remove_bases d s0
-   | None -> s0)
-
-(** val sl_start_call_upstream :
-    val_entry list -> base_id0 list option -> sl_state -> sl_state **)
-
-let sl_start_call_upstream ents rec_bases s =
-  let s0 = sl_update ents s in
-  (match rec_bases with
-   | Some d -> sl_remove_by_syn d s0
-   | None -> s0)
-
-(** val sl_finalize_call : base_id0 list option -> sl_state -> sl_state **)
-
-let sl_finalize_call rec_bases post =
-  match rec_bases with
-  | Some d -> sl_remove_bases d post
-  | None -> post
-
-(** val sl_finalize_call_upstream :
-    base_id0 list option -> sl_state -> sl_state **)
-
-let sl_finalize_call_upstream _ post =
-  post
 
 (** val sl_filter_hc :
     sl_hc_hooks -> base_id0 list -> sl_state -> sl_state **)
@@ -3574,35 +2823,6 @@ let sl_filter_hc h b s =
   sl_zones =
   (kfilter_hc h.slhc_intern_zone (fun k -> kmem k keys) s.sl_zones); sl_deps =
   bempty; sl_syn = bempty }
-
-(** val sl_filter : base_id0 list -> sl_state -> sl_state **)
-
-let sl_filter b s =
-  sl_filter_hc sl_hc_default b s
-
-(** val sl_rebuild_list_hc :
-    sl_hc_hooks -> sl_state -> (sym_expr * cval) list -> sl_state **)
-
-let rec sl_rebuild_list_hc h s = function
-| [] -> sl_top
-| e :: r ->
-  let acc = sl_rebuild_list_hc h s r in
-  (match kfind (fst e) s.sl_values with
-   | Some v ->
-     (match kfind (fst e) s.sl_zones with
-      | Some z0 -> sl_add_key_hc h (fst e) v z0 acc
-      | None -> acc)
-   | None -> acc)
-
-(** val sl_rebuild_hc : sl_hc_hooks -> sl_state -> sl_state **)
-
-let sl_rebuild_hc h s =
-  sl_rebuild_list_hc h s (kto_list s.sl_values)
-
-(** val sl_rebuild : sl_state -> sl_state **)
-
-let sl_rebuild s =
-  sl_rebuild_hc sl_hc_default s
 
 (** val base_mem : base_id0 -> base_id0 list -> bool **)
 
@@ -3644,62 +2864,6 @@ let rec sl_reuse_list_hc h b prev l acc =
 let sl_reuse_hc h b current_input previous_output =
   sl_reuse_list_hc h b previous_output (kto_list previous_output.sl_values)
     (sl_remove_bases_hc h b current_input)
-
-(** val sl_reuse : base_id0 list -> sl_state -> sl_state -> sl_state **)
-
-let sl_reuse b current_input previous_output =
-  sl_reuse_hc sl_hc_default b current_input previous_output
-
-(** val sl_diff_upstream : base_id0 list -> sl_state -> sl_state **)
-
-let sl_diff_upstream b s =
-  let keys = sl_gather_keys b s in
-  { sl_values = (kfilter (fun k -> negb (kmem k keys)) s.sl_values);
-  sl_zones = (kfilter (fun k -> negb (kmem k keys)) s.sl_zones); sl_deps =
-  (pt_filter (fun b0 _ -> negb (base_mem b0 b)) s.sl_deps); sl_syn =
-  (pt_filter (fun b0 _ -> negb (base_mem b0 b)) s.sl_syn) }
-
-(** val kmap_merge : 'a1 kmap -> 'a1 kmap -> 'a1 kmap **)
-
-let kmap_merge into t =
-  fold_right (fun e acc -> kadd (fst e) (snd e) acc) into (kto_list t)
-
-(** val sl_merge_upstream : sl_state -> sl_state -> sl_state option **)
-
-let sl_merge_upstream into t =
-  if existsb (fun e ->
-       match kfind (fst e) into.sl_values with
-       | Some _ -> true
-       | None -> false) (kto_list t.sl_values)
-  then None
-  else Some { sl_values = (kmap_merge into.sl_values t.sl_values); sl_zones =
-         (kmap_merge into.sl_zones t.sl_zones); sl_deps =
-         (pt_join (fun _ _ -> false) (fun _ _ -> false) (fun _ -> klist_union)
-           into.sl_deps t.sl_deps);
-         sl_syn =
-         (pt_join (fun _ _ -> false) (fun _ _ -> false) (fun _ -> klist_union)
-           into.sl_syn t.sl_syn) }
-
-(** val sl_reuse_upstream :
-    base_id0 list -> sl_state -> sl_state -> sl_state option **)
-
-let sl_reuse_upstream b current_input previous_output =
-  sl_merge_upstream (sl_diff_upstream b current_input)
-    (sl_rebuild previous_output)
-
-(** val sl_widen_upstream :
-    Zarith_shim.z -> Zarith_shim.z list -> sl_state -> sl_state -> sl_state **)
-
-let sl_widen_upstream sc hints s1 s2 =
-  { sl_values =
-    (fold_right (fun e acc ->
-      match kfind (fst e) s1.sl_values with
-      | Some v1 ->
-        (match kfind (fst e) s2.sl_values with
-         | Some v2 -> kadd (fst e) (cv_widen sc hints v1 v2) acc
-         | None -> acc)
-      | None -> acc) kempty (kto_list s1.sl_values));
-    sl_zones = s2.sl_zones; sl_deps = s2.sl_deps; sl_syn = s2.sl_syn }
 
 (** val sl_update_one_hc :
     sl_hc_hooks -> val_entry -> sl_state -> sl_state **)
@@ -4223,183 +3387,6 @@ let zone_of_bit_entries entries =
   fold_left (fun acc e -> z_join acc (zone_of_bit_entry (fst e) (snd e)))
     entries z_bottom
 
-(** val cmp_list : ('a1 -> 'a1 -> int) -> 'a1 list -> 'a1 list -> int **)
-
-let rec cmp_list f l1 l2 =
-  match l1 with
-  | [] -> (match l2 with
-           | [] -> 0
-           | _ :: _ -> (-1))
-  | a :: r1 ->
-    (match l2 with
-     | [] -> 1
-     | b :: r2 -> lex_cmp (f a b) (cmp_list f r1 r2))
-
-(** val cmp_opt : ('a1 -> 'a1 -> int) -> 'a1 option -> 'a1 option -> int **)
-
-let cmp_opt f o1 o2 =
-  match o1 with
-  | Some x -> (match o2 with
-               | Some y -> f x y
-               | None -> 1)
-  | None -> (match o2 with
-             | Some _ -> (-1)
-             | None -> 0)
-
-(** val cmp_pair :
-    ('a1 -> 'a1 -> int) -> ('a2 -> 'a2 -> int) -> ('a1 * 'a2) -> ('a1 * 'a2)
-    -> int **)
-
-let cmp_pair f g p1 p2 =
-  lex_cmp (f (fst p1) (fst p2)) (g (snd p1) (snd p2))
-
-(** val fval_cmp : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> int **)
-
-let fval_cmp prec emax f1 f2 =
-  match f1 with
-  | FNaN -> (match f2 with
-             | FNaN -> 0
-             | FItv (_, _, _) -> (-1))
-  | FItv (lo1, hi1, n1) ->
-    (match f2 with
-     | FNaN -> 1
-     | FItv (lo2, hi2, n2) ->
-       lex_cmp ((fun _ _ -> Float_shim.f_total_compare) prec emax lo1 lo2)
-         (lex_cmp ((fun _ _ -> Float_shim.f_total_compare) prec emax hi1 hi2)
-           (bool_cmp n1 n2)))
-
-(** val ival_tag : ival -> Zarith_shim.z **)
-
-let ival_tag = function
-| ISet _ -> Zarith_shim.z_zero
-| IFloat32 _ -> Zarith_shim.z_one
-| IFloat64 _ -> (Zarith_shim.z_2p Zarith_shim.z_one)
-| ITop _ -> (Zarith_shim.z_2p1 Zarith_shim.z_one)
-
-(** val ival_cmp : ival -> ival -> int **)
-
-let ival_cmp v1 v2 =
-  match v1 with
-  | ISet l1 ->
-    (match v2 with
-     | ISet l2 -> cmp_list Zarith_shim.z_compare l1 l2
-     | _ -> Zarith_shim.z_compare (ival_tag v1) (ival_tag v2))
-  | IFloat32 f1 ->
-    (match v2 with
-     | IFloat32 f2 ->
-       fval_cmp (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-         (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
-         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-         Zarith_shim.z_one))))))) f1 f2
-     | _ -> Zarith_shim.z_compare (ival_tag v1) (ival_tag v2))
-  | IFloat64 f1 ->
-    (match v2 with
-     | IFloat64 f2 ->
-       fval_cmp (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
-         (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
-         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-         (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) f1 f2
-     | _ -> Zarith_shim.z_compare (ival_tag v1) (ival_tag v2))
-  | ITop i1 ->
-    (match v2 with
-     | ITop i2 ->
-       lex_cmp (cmp_opt Zarith_shim.z_compare i1.min i2.min)
-         (lex_cmp (cmp_opt Zarith_shim.z_compare i1.max i2.max)
-           (lex_cmp (Zarith_shim.z_compare i1.rem i2.rem)
-             (Zarith_shim.z_compare i1.modu i2.modu)))
-     | _ -> Zarith_shim.z_compare (ival_tag v1) (ival_tag v2))
-
-(** val base_set_cmp : base_set -> base_set -> int **)
-
-let base_set_cmp b1 b2 =
-  match b1 with
-  | BSTop -> (match b2 with
-              | BSTop -> 0
-              | BSFin _ -> (-1))
-  | BSFin l1 ->
-    (match b2 with
-     | BSTop -> 1
-     | BSFin l2 -> cmp_list Zarith_shim.z_compare l1 l2)
-
-(** val aval_cmp : cval -> cval -> int **)
-
-let aval_cmp v1 v2 =
-  match v1 with
-  | CVTop (s1, o1) ->
-    (match v2 with
-     | CVTop (s2, o2) ->
-       lex_cmp (base_set_cmp s1 s2) (Zarith_shim.z_compare o1 o2)
-     | CVMap _ -> (-1))
-  | CVMap m1 ->
-    (match v2 with
-     | CVTop (_, _) -> 1
-     | CVMap m2 -> cmp_list (cmp_pair Zarith_shim.z_compare ival_cmp) m1 m2)
-
-(** val itvs_cmp : int_intervals -> int_intervals -> int **)
-
-let itvs_cmp i1 i2 =
-  match i1 with
-  | IItvBot -> (match i2 with
-                | IItvBot -> 0
-                | _ -> (-1))
-  | IItvTop -> (match i2 with
-                | IItvBot -> 1
-                | IItvTop -> 0
-                | IItvList _ -> (-1))
-  | IItvList l1 ->
-    (match i2 with
-     | IItvList l2 ->
-       cmp_list (cmp_pair Zarith_shim.z_compare Zarith_shim.z_compare) l1 l2
-     | _ -> 1)
-
-(** val zone_cmp : zone -> zone -> int **)
-
-let zone_cmp z1 z2 =
-  match z1 with
-  | ZTop (s1, o1) ->
-    (match z2 with
-     | ZTop (s2, o2) ->
-       lex_cmp (base_set_cmp s1 s2) (Zarith_shim.z_compare o1 o2)
-     | ZMap _ -> (-1))
-  | ZMap m1 ->
-    (match z2 with
-     | ZTop (_, _) -> 1
-     | ZMap m2 -> cmp_list (cmp_pair Zarith_shim.z_compare itvs_cmp) m1 m2)
-
-(** val sl_state_cmp : sl_state -> sl_state -> int **)
-
-let sl_state_cmp s1 s2 =
-  lex_cmp
-    (cmp_list
-      (cmp_pair Zarith_shim.z_compare
-        (cmp_list (cmp_pair sym_expr_cmp aval_cmp)))
-      (pt_to_list s1.sl_values) (pt_to_list s2.sl_values))
-    (cmp_list
-      (cmp_pair Zarith_shim.z_compare
-        (cmp_list (cmp_pair sym_expr_cmp zone_cmp)))
-      (pt_to_list s1.sl_zones) (pt_to_list s2.sl_zones))
-
-(** val sl_state_eqb : sl_state -> sl_state -> bool **)
-
-let sl_state_eqb s1 s2 =
-  (fun fEq fLt fGt c -> if c = 0 then fEq () else if c < 0 then fLt () else fGt ())
-    (fun _ -> true)
-    (fun _ -> false)
-    (fun _ -> false)
-    (sl_state_cmp s1 s2)
-
-(** val sl_state_hash : sl_state -> Zarith_shim.z **)
-
-let sl_state_hash s =
-  pt_fold (fun hk b acc ->
-    fold_left (fun h e -> hash_mix h (sym_expr_hash (fst e))) b
-      (hash_mix acc hk))
-    s.sl_values (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
-    (Zarith_shim.z_2p Zarith_shim.z_one))))
-
 (** val insert_sorted_kv :
     (sym_expr * 'a1) -> (sym_expr * 'a1) list -> (sym_expr * 'a1) list **)
 
@@ -4417,269 +3404,15 @@ let rec insert_sorted_kv e = function
 let sl_values_sorted s =
   fold_left (fun acc e -> insert_sorted_kv e acc) (kto_list s.sl_values) []
 
-(** val api_ty_int : Zarith_shim.z -> bool -> scalar_ty **)
-
-let api_ty_int bits signed =
-  TyInt (bits, signed)
-
-(** val api_ty_float : bool -> scalar_ty **)
-
-let api_ty_float is_double =
-  TyFloat is_double
-
-(** val api_ty_ptr : scalar_ty **)
-
-let api_ty_ptr =
-  TyPtr
-
-(** val api_econst_int :
-    Zarith_shim.z -> Zarith_shim.z -> bool -> sym_expr **)
-
-let api_econst_int v bits signed =
-  EConstInt (v, bits, signed)
-
-(** val api_econst_float : Zarith_shim.z -> bool -> sym_expr **)
-
-let api_econst_float bits64 is_double =
-  EConstFloat (bits64, is_double)
-
-(** val api_elvar : Zarith_shim.z -> scalar_ty -> bool -> sym_expr **)
-
-let api_elvar vid ty vol =
-  ELVar (vid, ty, vol)
-
-(** val api_elmem : sym_expr -> scalar_ty -> bool -> sym_expr **)
-
-let api_elmem ptr ty vol =
-  ELMem (ptr, ty, vol)
-
-(** val api_eaddrof : sym_expr -> sym_expr **)
-
-let api_eaddrof lv =
-  EAddrOf lv
-
-(** val api_eunop : unop -> sym_expr -> scalar_ty -> sym_expr **)
-
-let api_eunop op e ty =
-  EUnOp (op, e, ty)
-
-(** val api_ebinop :
-    binop -> sym_expr -> sym_expr -> scalar_ty -> sym_expr **)
-
-let api_ebinop op e1 e2 ty =
-  EBinOp (op, e1, e2, ty)
-
-(** val api_ecast : scalar_ty -> sym_expr -> sym_expr **)
-
-let api_ecast ty e =
-  ECast (ty, e)
-
-(** val api_is_lval : sym_expr -> bool **)
-
-let api_is_lval =
-  is_lval
-
-(** val api_expr_ty : sym_expr -> scalar_ty **)
-
-let api_expr_ty =
-  expr_ty
-
-(** val api_expr_is_volatile : sym_expr -> bool **)
-
-let api_expr_is_volatile =
-  expr_is_volatile
-
-(** val api_sym_expr_cmp : sym_expr -> sym_expr -> int **)
-
-let api_sym_expr_cmp =
-  sym_expr_cmp
-
 (** val api_sym_expr_eqb : sym_expr -> sym_expr -> bool **)
 
 let api_sym_expr_eqb =
   sym_expr_eqb
 
-(** val api_sym_expr_hash : sym_expr -> Zarith_shim.z **)
-
-let api_sym_expr_hash =
-  sym_expr_hash
-
-(** val api_key_vars : sym_expr -> Zarith_shim.z list **)
-
-let api_key_vars =
-  key_vars
-
-(** val api_conc_int : Zarith_shim.z -> cval_conc **)
-
-let api_conc_int z0 =
-  CCInt z0
-
-(** val api_conc_ptr : Zarith_shim.z -> Zarith_shim.z -> cval_conc **)
-
-let api_conc_ptr b ofs =
-  CCPtr (b, ofs)
-
-(** val api_conc_float : Zarith_shim.z -> bool -> cval_conc **)
-
-let api_conc_float =
-  float_of_bits
-
-(** val api_conc_view :
-    cval_conc -> Zarith_shim.z * (Zarith_shim.z * Zarith_shim.z) **)
-
-let api_conc_view = function
-| CCInt z0 -> (Zarith_shim.z_zero, (z0, Zarith_shim.z_zero))
-| CCFloat32 f ->
-  (Zarith_shim.z_one,
-    (((fun f -> let b = Int32.bits_of_float f in let rec go i acc = if i < 0 then acc else let bit = Int32.logand (Int32.shift_right_logical b i) 1l in go (i - 1) (if bit = 0l then Zarith_shim.z_double acc else Zarith_shim.z_succ_double acc) in go 31 Zarith_shim.z_zero)
-       f),
-    Zarith_shim.z_zero))
-| CCFloat64 f ->
-  ((Zarith_shim.z_2p Zarith_shim.z_one),
-    (((fun f -> let b = Int64.bits_of_float f in let rec go i acc = if i < 0 then acc else let bit = Int64.logand (Int64.shift_right_logical b i) 1L in go (i - 1) (if bit = 0L then Zarith_shim.z_double acc else Zarith_shim.z_succ_double acc) in go 63 Zarith_shim.z_zero)
-       f),
-    Zarith_shim.z_zero))
-| CCPtr (b, o) -> ((Zarith_shim.z_2p1 Zarith_shim.z_one), (b, o))
-| CCGarbled _ ->
-  ((Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)),
-    (Zarith_shim.z_zero, Zarith_shim.z_zero))
-
-(** val api_wrap_int :
-    Zarith_shim.z -> Zarith_shim.z -> bool -> Zarith_shim.z **)
-
-let api_wrap_int =
-  wrap_int
-
-(** val api_eval_unop : unop -> cval_conc -> scalar_ty -> cval_conc option **)
-
-let api_eval_unop =
-  eval_unop
-
-(** val api_eval_binop :
-    binop -> cval_conc -> cval_conc -> scalar_ty -> cval_conc option **)
-
-let api_eval_binop =
-  eval_binop
-
-(** val api_eval_cast : scalar_ty -> cval_conc -> cval_conc option **)
-
-let api_eval_cast =
-  eval_cast
-
-(** val api_conc_eq : cval_conc -> cval_conc -> bool option **)
-
-let api_conc_eq =
-  conc_eq
-
-(** val mem_lookup :
-    Zarith_shim.z -> Zarith_shim.z ->
-    ((Zarith_shim.z * Zarith_shim.z) * cval_conc) list -> cval_conc option **)
-
-let rec mem_lookup b p = function
-| [] -> None
-| p0 :: r ->
-  let (p1, c) = p0 in
-  let (b', p') = p1 in
-  if (&&) (Zarith_shim.z_eqb b b') (Zarith_shim.z_eqb p p')
-  then Some c
-  else mem_lookup b p r
-
-(** val api_mem_make :
-    ((Zarith_shim.z * Zarith_shim.z) * cval_conc) list -> Zarith_shim.z list
-    -> cmem **)
-
-let api_mem_make cells dead =
-  { cm_cell = (fun b p -> mem_lookup b p cells); cm_live = (fun b ->
-    negb (existsb (Zarith_shim.z_eqb b) dead)) }
-
-(** val api_mem_write :
-    cmem -> Zarith_shim.z -> Zarith_shim.z -> cval_conc -> cmem **)
-
-let api_mem_write =
-  cm_write
-
-(** val api_mem_kill : Zarith_shim.z list -> cmem -> cmem **)
-
-let api_mem_kill =
-  cm_kill
-
-(** val api_mem_cell :
-    cmem -> Zarith_shim.z -> Zarith_shim.z -> cval_conc option **)
-
-let api_mem_cell =
-  cell
-
-(** val api_raw_eval : cmem -> sym_expr -> cval_conc option **)
-
-let api_raw_eval =
-  raw_eval
-
-(** val api_eval_addr :
-    cmem -> sym_expr -> (Zarith_shim.z * Zarith_shim.z) option **)
-
-let api_eval_addr =
-  eval_addr
-
-(** val api_aval_int : Zarith_shim.z -> cval **)
-
-let api_aval_int =
-  cv_inject_int
-
-(** val api_aval_ints : Zarith_shim.z list -> cval **)
-
-let api_aval_ints zs =
-  CVMap ((Zarith_shim.z_zero, (ISet zs)) :: [])
-
-(** val api_aval_ptr : Zarith_shim.z -> Zarith_shim.z -> cval **)
-
-let api_aval_ptr b ofs =
-  CVMap ((b, (ISet (ofs :: []))) :: [])
-
-(** val api_aval_join : Zarith_shim.z -> cval -> cval -> cval **)
-
-let api_aval_join =
-  cv_join
-
-(** val api_aval_is_included : cval -> cval -> bool **)
-
-let api_aval_is_included =
-  cv_is_included
-
-(** val api_aval_bases : cval -> Zarith_shim.z list **)
-
-let api_aval_bases =
-  aval_base_list
-
 (** val api_zone_bottom : zone **)
 
 let api_zone_bottom =
   z_bottom
-
-(** val api_zone_base : Zarith_shim.z -> zone **)
-
-let api_zone_base b =
-  z_inject b IItvTop
-
-(** val api_zone_range :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> zone **)
-
-let api_zone_range b lo hi =
-  z_inject b (IItvList ((lo, hi) :: []))
-
-(** val api_zone_join : zone -> zone -> zone **)
-
-let api_zone_join =
-  z_join
-
-(** val api_zone_intersects : zone -> zone -> bool **)
-
-let api_zone_intersects =
-  z_intersects
-
-(** val api_zone_bases : zone -> Zarith_shim.z list **)
-
-let api_zone_bases =
-  zone_base_list
 
 (** val api_top : sl_state **)
 
@@ -4691,82 +3424,10 @@ let api_top =
 let api_empty =
   sl_empty
 
-(** val api_find : sym_expr -> sl_state -> cval option **)
-
-let api_find =
-  sl_find
-
-(** val api_find_zone : sym_expr -> sl_state -> zone option **)
-
-let api_find_zone k s =
-  kfind k s.sl_zones
-
-(** val api_keys : sl_state -> sym_expr list **)
-
-let api_keys s =
-  map fst (kto_list s.sl_values)
-
-(** val api_cardinal : sl_state -> Zarith_shim.z **)
-
-let api_cardinal s =
-  (let rec of_int n = if n <= 0 then Zarith_shim.z_zero else if n = 1 then Zarith_shim.z_one else if n land 1 = 0 then Zarith_shim.z_2p (of_int (n lsr 1)) else Zarith_shim.z_2p1 (of_int (n lsr 1)) in of_int)
-    (kcardinal s.sl_values)
-
-(** val api_deps_of : Zarith_shim.z -> sl_state -> sym_expr list **)
-
-let api_deps_of b s =
-  bfind b s.sl_deps
-
-(** val api_syn_of : Zarith_shim.z -> sl_state -> sym_expr list **)
-
-let api_syn_of b s =
-  bfind b s.sl_syn
-
-(** val api_add_key : sym_expr -> cval -> zone -> sl_state -> sl_state **)
-
-let api_add_key =
-  sl_add_key
-
-(** val api_remove_key : sym_expr -> sl_state -> sl_state **)
-
-let api_remove_key =
-  sl_remove_key
-
-(** val api_kill : zone -> sl_state -> sl_state **)
-
-let api_kill =
-  sl_kill
-
-(** val api_remove_bases : Zarith_shim.z list -> sl_state -> sl_state **)
-
-let api_remove_bases =
-  sl_remove_bases
-
-(** val api_prune : (sym_expr -> bool) -> sl_state -> sl_state **)
-
-let api_prune =
-  sl_prune
-
-(** val api_join : Zarith_shim.z -> sl_state -> sl_state -> sl_state **)
-
-let api_join =
-  sl_join
-
-(** val api_widen :
-    Zarith_shim.z -> Zarith_shim.z list -> sl_state -> sl_state -> sl_state **)
-
-let api_widen =
-  sl_widen
-
 (** val api_narrow : sl_state -> sl_state -> sl_state **)
 
 let api_narrow =
   sl_narrow
-
-(** val api_is_included : sl_state -> sl_state -> bool **)
-
-let api_is_included =
-  sl_is_included
 
 (** val api_entry : sym_expr -> cval -> zone -> val_entry **)
 
@@ -4778,173 +3439,6 @@ let api_entry k v z0 =
 
 let api_interesting_exp =
   interesting_exp
-
-(** val api_update : val_entry list -> sl_state -> sl_state **)
-
-let api_update =
-  sl_update
-
-(** val api_assume : val_entry list -> sl_state -> sl_state **)
-
-let api_assume =
-  sl_assume
-
-(** val api_extract : sym_expr -> sl_state -> cval option **)
-
-let api_extract =
-  sl_extract
-
-(** val api_store_value :
-    sym_expr -> zone -> zone -> cval -> bool -> sl_state -> sl_state **)
-
-let api_store_value =
-  sl_store_value
-
-(** val api_store_indeterminate : zone -> sl_state -> sl_state **)
-
-let api_store_indeterminate =
-  sl_store_indeterminate
-
-(** val api_assign :
-    val_entry list -> sym_expr -> zone -> zone -> cval option -> bool -> bool
-    -> bool -> sl_state -> sl_state **)
-
-let api_assign =
-  sl_assign
-
-(** val api_logic_assign : zone -> sl_state -> sl_state **)
-
-let api_logic_assign =
-  sl_logic_assign
-
-(** val api_enter_scope : Zarith_shim.z list -> sl_state -> sl_state **)
-
-let api_enter_scope =
-  sl_enter_scope
-
-(** val api_leave_scope : Zarith_shim.z list -> sl_state -> sl_state **)
-
-let api_leave_scope =
-  sl_leave_scope
-
-(** val api_free : Zarith_shim.z list -> sl_state -> sl_state **)
-
-let api_free =
-  sl_free
-
-(** val api_overwrite : Zarith_shim.z list -> sl_state -> sl_state **)
-
-let api_overwrite =
-  sl_overwrite
-
-(** val api_start_call :
-    val_entry list -> Zarith_shim.z list option -> sl_state -> sl_state **)
-
-let api_start_call =
-  sl_start_call
-
-(** val api_finalize_call :
-    Zarith_shim.z list option -> sl_state -> sl_state **)
-
-let api_finalize_call =
-  sl_finalize_call
-
-(** val api_filter : Zarith_shim.z list -> sl_state -> sl_state **)
-
-let api_filter =
-  sl_filter
-
-(** val api_rebuild : sl_state -> sl_state **)
-
-let api_rebuild =
-  sl_rebuild
-
-(** val api_reuse : Zarith_shim.z list -> sl_state -> sl_state -> sl_state **)
-
-let api_reuse =
-  sl_reuse
-
-(** val api_leave_scope_upstream :
-    Zarith_shim.z list -> sl_state -> sl_state **)
-
-let api_leave_scope_upstream =
-  sl_leave_scope_upstream
-
-(** val api_free_upstream : Zarith_shim.z list -> sl_state -> sl_state **)
-
-let api_free_upstream =
-  sl_free_upstream
-
-(** val api_start_call_upstream :
-    val_entry list -> Zarith_shim.z list option -> sl_state -> sl_state **)
-
-let api_start_call_upstream =
-  sl_start_call_upstream
-
-(** val api_finalize_call_upstream :
-    Zarith_shim.z list option -> sl_state -> sl_state **)
-
-let api_finalize_call_upstream =
-  sl_finalize_call_upstream
-
-(** val api_reuse_upstream :
-    Zarith_shim.z list -> sl_state -> sl_state -> sl_state option **)
-
-let api_reuse_upstream =
-  sl_reuse_upstream
-
-(** val api_widen_upstream :
-    Zarith_shim.z -> Zarith_shim.z list -> sl_state -> sl_state -> sl_state **)
-
-let api_widen_upstream =
-  sl_widen_upstream
-
-(** val api_hc_default : sl_hc_hooks **)
-
-let api_hc_default =
-  sl_hc_default
-
-(** val api_add_key_hc :
-    sl_hc_hooks -> sym_expr -> cval -> zone -> sl_state -> sl_state **)
-
-let api_add_key_hc =
-  sl_add_key_hc
-
-(** val api_remove_key_hc :
-    sl_hc_hooks -> sym_expr -> sl_state -> sl_state **)
-
-let api_remove_key_hc =
-  sl_remove_key_hc
-
-(** val api_kill_hc : sl_hc_hooks -> zone -> sl_state -> sl_state **)
-
-let api_kill_hc =
-  sl_kill_hc
-
-(** val api_remove_bases_hc :
-    sl_hc_hooks -> Zarith_shim.z list -> sl_state -> sl_state **)
-
-let api_remove_bases_hc =
-  sl_remove_bases_hc
-
-(** val api_prune_hc :
-    sl_hc_hooks -> (sym_expr -> bool) -> sl_state -> sl_state **)
-
-let api_prune_hc =
-  sl_prune_hc
-
-(** val api_join_hc :
-    sl_hc_hooks -> Zarith_shim.z -> sl_state -> sl_state -> sl_state **)
-
-let api_join_hc =
-  sl_join_hc
-
-(** val api_widen_hc :
-    sl_hc_hooks -> Zarith_shim.z -> Zarith_shim.z list -> sl_state -> sl_state
-    -> sl_state **)
-
-let api_widen_hc =
-  sl_widen_hc
 
 (** val api_is_included_hc : sl_hc_hooks -> sl_state -> sl_state -> bool **)
 
@@ -4963,37 +3457,12 @@ let api_update_hc =
 let api_assume_hc =
   sl_assume_hc
 
-(** val api_store_value_hc :
-    sl_hc_hooks -> sym_expr -> zone -> zone -> cval -> bool -> sl_state ->
-    sl_state **)
-
-let api_store_value_hc =
-  sl_store_value_hc
-
-(** val api_store_indeterminate_hc :
-    sl_hc_hooks -> zone -> sl_state -> sl_state **)
-
-let api_store_indeterminate_hc =
-  sl_store_indeterminate_hc
-
-(** val api_assign_hc :
-    sl_hc_hooks -> val_entry list -> sym_expr -> zone -> zone -> cval option
-    -> bool -> bool -> bool -> sl_state -> sl_state **)
-
-let api_assign_hc =
-  sl_assign_hc
-
 (** val api_assign_lval_hc :
     sl_hc_hooks -> val_entry list -> sym_expr option -> zone -> zone -> cval
     option -> bool -> bool -> bool -> sl_state -> sl_state **)
 
 let api_assign_lval_hc =
   sl_assign_lval_hc
-
-(** val api_logic_assign_hc : sl_hc_hooks -> zone -> sl_state -> sl_state **)
-
-let api_logic_assign_hc =
-  sl_logic_assign_hc
 
 (** val api_logic_assign_dispatch_hc :
     sl_hc_hooks -> bool -> Zarith_shim.z list option -> zone -> sl_state ->
@@ -5013,12 +3482,6 @@ let api_enter_scope_hc =
 
 let api_leave_scope_hc =
   sl_leave_scope_hc
-
-(** val api_free_hc :
-    sl_hc_hooks -> Zarith_shim.z list -> sl_state -> sl_state **)
-
-let api_free_hc =
-  sl_free_hc
 
 (** val api_overwrite_hc :
     sl_hc_hooks -> Zarith_shim.z list -> sl_state -> sl_state **)
@@ -5045,11 +3508,6 @@ let api_finalize_call_hc =
 let api_filter_hc =
   sl_filter_hc
 
-(** val api_rebuild_hc : sl_hc_hooks -> sl_state -> sl_state **)
-
-let api_rebuild_hc =
-  sl_rebuild_hc
-
 (** val api_reuse_hc :
     sl_hc_hooks -> Zarith_shim.z list -> sl_state -> sl_state -> sl_state **)
 
@@ -5067,12 +3525,6 @@ let api_lower_cexp_tagged =
 let api_lower_cexp =
   lower_cexp
 
-(** val api_lower_clval_tagged :
-    sl_clval -> (sym_expr * (sym_expr * Zarith_shim.z) list) option **)
-
-let api_lower_clval_tagged =
-  lower_clval_tagged
-
 (** val api_lower_clval : sl_clval -> sym_expr option **)
 
 let api_lower_clval =
@@ -5084,22 +3536,40 @@ let api_lower_clval =
 let api_zone_of_bit_entries =
   zone_of_bit_entries
 
-(** val api_state_cmp : sl_state -> sl_state -> int **)
-
-let api_state_cmp =
-  sl_state_cmp
-
-(** val api_state_eqb : sl_state -> sl_state -> bool **)
-
-let api_state_eqb =
-  sl_state_eqb
-
-(** val api_state_hash : sl_state -> Zarith_shim.z **)
-
-let api_state_hash =
-  sl_state_hash
-
 (** val api_values_sorted : sl_state -> (sym_expr * cval) list **)
 
 let api_values_sorted =
   sl_values_sorted
+
+(** val api_join_hc_fast :
+    sl_hc_hooks -> (sl_state -> sl_state -> bool) -> Zarith_shim.z -> sl_state
+    -> sl_state -> sl_state **)
+
+let api_join_hc_fast h eq sc s1 s2 =
+  if eq s1 s2 then s1 else sl_join_hc h sc s1 s2
+
+(** val api_widen_hc_fast :
+    sl_hc_hooks -> (sl_state -> sl_state -> bool) -> Zarith_shim.z ->
+    Zarith_shim.z list -> sl_state -> sl_state -> sl_state **)
+
+let api_widen_hc_fast h eq sc hints s1 s2 =
+  if eq s1 s2 then s1 else sl_widen_hc h sc hints s1 s2
+
+(** val api_expr_fkind : sym_expr -> bool option **)
+
+let api_expr_fkind e =
+  match expr_ty e with
+  | TyFloat d -> Some d
+  | _ -> None
+
+(** val api_extract_opt : sym_expr option -> sl_state -> cval option **)
+
+let api_extract_opt k s =
+  match k with
+  | Some k' -> sl_extract k' s
+  | None -> None
+
+(** val api_zone_top : zone **)
+
+let api_zone_top =
+  ZTop (BSTop, Zarith_shim.z_zero)

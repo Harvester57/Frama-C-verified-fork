@@ -218,6 +218,17 @@ let pretty_state fmt = function
       (Format.pp_print_list ~pp_sep:Format.pp_print_cut
          (fun f (k, o) -> Format.fprintf f "%a -> %a" B.pretty_bijective_bid k pretty_offsm o)) (C.pt_to_list m)
 
+(* Physical equality of two values, the test of the core's equal-value shortcut. *)
+let ov_phys_eq (a : C.offsm_or_top) (b : C.offsm_or_top) =
+  a == b || match a, b with C.O x, C.O y -> x == y | _ -> false
+
+(* Eva's answer for an extracted [or_bottom] value, hash-consed. *)
+let ov_or_bottom r =
+  match r with C.Bottom -> `Bottom | C.Value v -> `Value (intern_offsm_or_top v)
+
+(* Eva's answer for an extracted state: [BWBottom] is bottom. *)
+let state_or_bottom (st : C.bw_state) = match st with C.BWBottom -> `Bottom | st -> `Value st
+
 (* Verified bitwise abstract value (Abstract_value.Leaf) *)
 module Verified_Offsm : Abstract_value.Leaf with type t = C.offsm_or_top and type context = unit = struct
   include Datatype.Make_with_collections (struct
@@ -236,12 +247,14 @@ module Verified_Offsm : Abstract_value.Leaf with type t = C.offsm_or_top and typ
   let pretty_typ _ fmt v = pretty fmt v
   let top = C.api_ov_top let zero = C.Top let top_int = C.Top
   let is_included a b = a == b || match a, b with _, C.Top -> true | C.O x, C.O y when x == y -> true | _ -> C.api_ov_is_included a b
-  let join a b = if a == b then a else match a, b with
-    | C.Top, _ | _, C.Top -> C.Top | C.O x, C.O y when x == y -> a | _ -> intern_offsm_or_top (C.api_ov_join a b)
-  let narrow a b = if a == b then `Value a else match a, b with
-    | C.O x, C.O y when x == y -> `Value a
-    | _ -> match C.api_ov_narrow (le ()) a b with C.Bottom -> `Bottom | C.Value v -> `Value (intern_offsm_or_top v)
-  let inject_int typ i = try intern_offsm_or_top (C.bw_cexp_inject_int (Z.of_int (Cil.bitsSizeOf typ)) i) with Cil.SizeOfError _ -> C.Top
+  (* The equal-value shortcut is the core's ([api_ov_join_fast], [api_ov_narrow_fast]);
+     [ov_join] and [ov_narrow] decide [Top]. *)
+  let join a b = intern_offsm_or_top (C.api_ov_join_fast ov_phys_eq a b)
+  let narrow a b = ov_or_bottom (C.api_ov_narrow_fast ov_phys_eq (le ()) a b)
+  (* A type of unknown size gives the core's top value. *)
+  let inject_int typ i =
+    try intern_offsm_or_top (C.bw_cexp_inject_int (Z.of_int (Cil.bitsSizeOf typ)) i)
+    with Cil.SizeOfError _ -> C.api_ov_top
   let assume_non_zero v = `Unknown v let assume_bounded _ _ v = `Unknown v let assume_not_nan ~assume_finite:_ _ v = `Unknown v
   let assume_pointer v = `Unknown v let assume_aligned _ v = `Unknown v let assume_comparable _ v1 v2 = `Unknown (v1, v2)
   let resolve_functions _ = `Top, true let replace_base _ v = v let rewrap_integer _ _ o = o
@@ -249,13 +262,15 @@ module Verified_Offsm : Abstract_value.Leaf with type t = C.offsm_or_top and typ
   let backward_unop _ ~typ_arg:_ _ ~arg:_ ~res:_ = `Value None
   let backward_cast _ ~src_typ:_ ~dst_typ:_ ~src_val:_ ~dst_val:_ = `Value None
   let constant _ e _ = if store_redundant then (match Eva_ast.fold_to_integer e with Some i -> inject_int e.Eva_ast.typ i | None -> C.Top) else C.Top
-  let forward_unop _ _ op o = `Value (match op with Eva_ast.BNot -> intern_offsm_or_top (C.api_ov_forward_unop C.BwBNot o) | _ -> C.Top)
-  let forward_binop _ _ op o1 o2 = `Value (match op with
+  (* Operators other than the bitwise ones give the core's top value. *)
+  let forward_unop _ _ op o =
+    B.to_value (match op with Eva_ast.BNot -> intern_offsm_or_top (C.api_ov_forward_unop C.BwBNot o) | _ -> C.api_ov_top)
+  let forward_binop _ _ op o1 o2 = B.to_value (match op with
     | Eva_ast.BAnd -> intern_offsm_or_top (C.api_ov_forward_binop (le ()) C.BwBAnd o1 o2)
     | Eva_ast.BOr -> intern_offsm_or_top (C.api_ov_forward_binop (le ()) C.BwBOr o1 o2)
-    | Eva_ast.BXor -> intern_offsm_or_top (C.api_ov_forward_binop (le ()) C.BwBXor o1 o2) | _ -> C.Top)
+    | Eva_ast.BXor -> intern_offsm_or_top (C.api_ov_forward_binop (le ()) C.BwBXor o1 o2) | _ -> C.api_ov_top)
   let forward_cast _ ~src_type ~dst_type o =
-    `Value (intern_offsm_or_top (C.bw_cexp_forward_cast (le ()) (scalar_type_of_eval_typ src_type)
+    B.to_value (intern_offsm_or_top (C.bw_cexp_forward_cast (le ()) (scalar_type_of_eval_typ src_type)
               (scalar_type_of_eval_typ dst_type) (is_bool_eval_typ dst_type) o))
 end
 
@@ -366,8 +381,10 @@ module Memory = struct
   let name = "verified-bitwise"
   let top = C.api_bw_top
   let is_included a b = a == b || C.bw_is_included_hc Tree_hc.phys_eq ( == ) model_env a b
-  let join a b = if a == b then a else C.bw_join_hc Tree_hc.intern Tree_hc.phys_eq ( == ) model_env a b
-  let widen _kf _stmt a b = if a == b then a else C.bw_widen_hc Tree_hc.intern Tree_hc.phys_eq ( == ) model_env a b
+  (* No equal-state shortcut: [bw_combine_hc] answers the first map when [fast_eq]
+     holds, and [BWBottom] / [BWTop] are decided by [bw_join_hc] / [bw_widen_hc]. *)
+  let join a b = C.bw_join_hc Tree_hc.intern Tree_hc.phys_eq ( == ) model_env a b
+  let widen _kf _stmt a b = C.bw_widen_hc Tree_hc.intern Tree_hc.phys_eq ( == ) model_env a b
   let narrow a _b = `Value a
 end
 
@@ -398,20 +415,17 @@ module Domain :
   let initialize_variable_using_type _ _ state = state
   let initialize_variable _ _ ~initialized:_ _ state = state
 
+  (* [bw_remove_variables_hc] returns [BWBottom] and [BWTop] unchanged, and removing
+     from the empty map gives the empty map. *)
   let enter_scope _kind vars state =
-    match state with
-    | C.BWBottom | C.BWTop | C.BWMap C.Empty -> state
-    | _ -> C.bw_enter_scope_hc Tree_hc.intern (B.bijective_bids_of_vis vars) state
+    C.bw_enter_scope_hc Tree_hc.intern (B.bijective_bids_of_vis vars) state
 
   let leave_scope _kf vars state =
-    match state with
-    | C.BWBottom | C.BWTop | C.BWMap C.Empty -> state
-    | _ -> C.bw_leave_scope_hc Tree_hc.intern (B.bijective_bids_of_vis vars) state
+    C.bw_leave_scope_hc Tree_hc.intern (B.bijective_bids_of_vis vars) state
 
   let store_loc (loc : Locations.t) (state : state) (v : value) =
-    match C.bw_cexp_store_loc_hc Tree_hc.intern model_env (le ()) store_redundant
-            (location_of_fc loc) v state with
-    | C.BWBottom -> `Bottom | st -> `Value st
+    state_or_bottom (C.bw_cexp_store_loc_hc Tree_hc.intern model_env (le ()) store_redundant
+                       (location_of_fc loc) v state)
 
   let assign ~pos:_ lv _e assignment _valuation state =
     let v = match Eval.value_assigned assignment with `Value v -> v | `Bottom -> C.Top in
@@ -433,16 +447,12 @@ module Domain :
       if (not store_redundant && C.bw_cexp_is_empty_or_top state) || vol || not scalar then []
       else List.rev (Precise_locs.fold (fun l acc -> location_of_fc l :: acc) locs [])
     in
-    let res =
-      match C.bw_cexp_extract_lval_fold model_env (le ()) store_redundant vol scalar state loc_list with
-      | None -> `Bottom | Some v -> `Value (intern_offsm_or_top v, None)
-    in
-    res, Alarmset.all
+    B.opt_to_bottom (Stdlib.Option.map (fun v -> intern_offsm_or_top v, None)
+                       (C.bw_cexp_extract_lval_fold model_env (le ()) store_redundant vol scalar state loc_list)),
+    Alarmset.all
 
-  let filter bases state =
-    match state with
-    | C.BWBottom | C.BWTop | C.BWMap C.Empty -> state
-    | C.BWMap _ -> C.bw_filter_shape_hc Tree_hc.intern (Pset_hc.of_hptset bases) state
+  (* [bw_filter_shape_hc] returns [BWBottom] and [BWTop] unchanged. *)
+  let filter bases state = C.bw_filter_shape_hc Tree_hc.intern (Pset_hc.of_hptset bases) state
 
   let project = filter
 
@@ -452,10 +462,9 @@ module Domain :
   let reuse bases ~current_input ~previous_output =
     overwrite bases ~on:current_input ~by:previous_output
 
+  (* [bw_kill_hc] returns [BWBottom] and [BWTop] unchanged. *)
   let logic_assign _assign location state =
-    match state with
-    | C.BWBottom | C.BWTop -> state
-    | _ -> C.bw_kill_hc Tree_hc.intern model_env (le ()) (location_of_fc (Precise_locs.imprecise_location location)) state
+    C.bw_kill_hc Tree_hc.intern model_env (le ()) (location_of_fc (Precise_locs.imprecise_location location)) state
 end
 
 let registered =

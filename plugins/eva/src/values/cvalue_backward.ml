@@ -394,10 +394,14 @@ let ctype_of_typ_bwd t =
 (* Cvalue_core (cvalue_backward.ml:351): delegate type-punned Ival.Float and
    disjoint-from-{0;1} backward_binop cases to verified api_backward_binop
    instead of crashing with Assert_failure. *)
+let decode_bwd_binop_res tbl = function
+  | None -> Some (V.bottom, V.bottom)
+  | Some (r1, r2) -> Some (cval_to_fc_bwd tbl r1, cval_to_fc_bwd tbl r2)
+
 let backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value =
   let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
   match binop_to_cv_bwd binop with
-  | None -> None
+  | None -> assert false
   | Some cv_op ->
     let cv_ty =
       match binop with
@@ -408,9 +412,7 @@ let backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value =
     let cv1, tbl = cval_of_fc_bwd ~fprec [] v1 in
     let cv2, tbl = cval_of_fc_bwd ~fprec tbl v2 in
     let cvr, tbl = cval_of_fc_bwd ~fprec tbl res_value in
-    match CV.api_backward_binop cv_op cv_ty cv1 cv2 cvr with
-    | None -> Some (V.bottom, V.bottom)
-    | Some (r1, r2) -> Some (cval_to_fc_bwd tbl r1, cval_to_fc_bwd tbl r2)
+    decode_bwd_binop_res tbl (CV.api_backward_binop cv_op cv_ty cv1 cv2 cvr)
 
 let backward_binop ~typ_res ~res_value ~typ_e1 v1 binop v2 =
   let typ = Ast_types.C.unroll typ_res in

@@ -163,6 +163,10 @@ let pretty_single fmt (t : C.single_taint_state) =
     (Format.pp_print_list ~pp_sep:Format.pp_print_space (fun f z -> Format.pp_print_string f (Z.to_string z)))
     (C.api_ss_elements t.C.ts_assumes) t.C.ts_tainted_call
 
+(* Representation conversion of an extracted base set into Eva's. *)
+let base_set_of_core (bs : C.base_set) : Base.SetLattice.t =
+  match bs with C.BSTop -> Base.SetLattice.top | C.BSFin l -> B.base_set_of_zids l
+
 let pretty_state fmt (s : state) =
   match C.api_mt_bindings s with
   | None -> Format.pp_print_string fmt "TOP (everything tainted)"
@@ -290,9 +294,12 @@ module Domain = struct
   let location_dependencies = Main_locations.ploc
   let top = C.api_mt_top
   let is_included a b = a == b || C.api_mt_is_included_hc hc a b
-  let join a b = if a == b then a else C.api_mt_join_hc hc a b
-  let widen _kf _stmt a b = if a == b then a else C.api_mt_widen_hc hc a b
-  let narrow a b = `Value (if a == b then a else C.api_mt_narrow_hc hc a b)
+  (* No equal-state shortcut: on two equal maps [mt_join_map_hc] and
+     [mt_narrow_map_hc] answer the first through [thc_fast_eq_mt], and [MTTop]
+     absorbs; [mt_widen_hc] is [mt_join_hc]. *)
+  let join a b = C.api_mt_join_hc hc a b
+  let widen _kf _stmt a b = C.api_mt_widen_hc hc a b
+  let narrow a b = B.to_value (C.api_mt_narrow_hc hc a b)
   let top_query = `Value (Cvalue.V.top, None), Alarmset.all
   let extract_expr ~oracle:_ _ _ _ = top_query
   let extract_lval ~oracle:_ _ _ _ _ = top_query
@@ -301,33 +308,36 @@ module Domain = struct
   let initialize_variable _ _ ~initialized:_ _ state = state
   let initialize_variable_using_type _ _ state = state
 
+  (* assign, assume and logic_assign pass their case as an option; None keeps the state. *)
   let assign ~pos (lv : location Eval.left_value) exp _v valuation state =
-    match Position.stmt pos with
-    | None -> `Value state
-    | Some stmt ->
-      let to_loc = loc_of_lval valuation in
-      let info, lv_zone = lval_info to_loc lv.Eval.lval in
-      let deps = deps_of_exp valuation to_loc exp and st_id = sid stmt in
-      if secure_flow_analysis () then begin
-        let pub_mz = filter_public_zone lv_zone in
-        let d_int, c_int = C.api_mt_assign_interference_hc hc postdom st_id (over pub_mz) info deps state in
-        let warn w k = Self.warning ~wkey:w ~loc:(Position.loc pos) ~once:true
-            "@[<hv 2>%s non-interference violation on@ @[<hov>{%a}@]" k Memory_zone.pretty pub_mz in
-        if d_int then warn wkey_sf_direct "direct";
-        if c_int then warn wkey_sf_indirect "indirect"
-      end;
-      `Value (C.api_mt_assign_hc hc postdom st_id info deps state)
+    let case = match Position.stmt pos with
+      | None -> None
+      | Some stmt ->
+        let to_loc = loc_of_lval valuation in
+        let info, lv_zone = lval_info to_loc lv.Eval.lval in
+        let deps = deps_of_exp valuation to_loc exp and st_id = sid stmt in
+        if secure_flow_analysis () then begin
+          let pub_mz = filter_public_zone lv_zone in
+          let d_int, c_int = C.api_mt_assign_interference_hc hc postdom st_id (over pub_mz) info deps state in
+          let warn w k = Self.warning ~wkey:w ~loc:(Position.loc pos) ~once:true
+              "@[<hv 2>%s non-interference violation on@ @[<hov>{%a}@]" k Memory_zone.pretty pub_mz in
+          if d_int then warn wkey_sf_direct "direct";
+          if c_int then warn wkey_sf_indirect "indirect"
+        end;
+        Some ((st_id, info), deps) in
+    B.to_value (C.api_mt_assign_hc_opt hc postdom case state)
 
   let assume ~pos exp _b valuation state =
-    match Position.stmt pos with
-    | None -> `Value state
-    | Some stmt ->
-      let exp_mz = Eva_ast.PreciseDepsOf.zone_of_exp (loc_of_lval valuation) exp in
-      let exp_zone = over exp_mz and st_id = sid stmt in
-      if secure_flow_analysis () && C.api_mt_assume_interference_hc hc postdom st_id exp_zone state then
-        Self.warning ~wkey:wkey_sf_assume ~loc:(Position.loc pos) ~once:true
-          "@[<hv 2>non-interference violation on condition involving@ @[<hov>{%a}@]" Memory_zone.pretty exp_mz;
-      `Value (C.api_mt_assume_hc hc postdom st_id exp_zone state)
+    let case = match Position.stmt pos with
+      | None -> None
+      | Some stmt ->
+        let exp_mz = Eva_ast.PreciseDepsOf.zone_of_exp (loc_of_lval valuation) exp in
+        let exp_zone = over exp_mz and st_id = sid stmt in
+        if secure_flow_analysis () && C.api_mt_assume_interference_hc hc postdom st_id exp_zone state then
+          Self.warning ~wkey:wkey_sf_assume ~loc:(Position.loc pos) ~once:true
+            "@[<hv 2>non-interference violation on condition involving@ @[<hov>{%a}@]" Memory_zone.pretty exp_mz;
+        Some (st_id, exp_zone) in
+    B.to_value (C.api_mt_assume_hc_opt hc postdom case state)
 
   let start_call ~pos (call : (location, value) Eval.call) (recursion : Eval.recursion option) valuation state =
     let stmt = Position.Local.stmt pos and to_loc = loc_of_lval valuation in
@@ -335,15 +345,15 @@ module Domain = struct
       over (Locations.zone_of_varinfo a.Eval.formal), deps_of_exp valuation to_loc a.Eval.concrete) call.Eval.arguments in
     let fz = callee_zone valuation stmt in
     match recursion with
-    | None -> `Value (C.api_mt_start_call_hc hc postdom (sid stmt) fz args state)
-    | Some r -> `Value (C.api_mt_start_recursive_call_hc hc postdom (sid stmt) fz (subst_of r) args state)
+    | None -> B.to_value (C.api_mt_start_call_hc hc postdom (sid stmt) fz args state)
+    | Some r -> B.to_value (C.api_mt_start_recursive_call_hc hc postdom (sid stmt) fz (subst_of r) args state)
 
   let finalize_call ~pos:_ call (recursion : Eval.recursion option) ~pre ~post =
     let s = match recursion with
       | None -> C.api_mt_finalize_call_hc hc pre post
       | Some r -> C.api_mt_finalize_recursive_call_hc hc (subst_of r) (G.zids_of_hptset r.Eval.base_withdrawal) pre post
     in
-    `Value (if auto_taint () then C.api_mt_apply_auto_taint_hc hc model_env (ns_of_string auto_ns) (auto_taint_target call) s else s)
+    B.to_value (if auto_taint () then C.api_mt_apply_auto_taint_hc hc model_env (ns_of_string auto_ns) (auto_taint_target call) s else s)
 
   let show_expr valuation state fmt exp =
     let exp_zone = over (Eva_ast.PreciseDepsOf.zone_of_exp (loc_of_lval valuation) exp) in
@@ -352,21 +362,22 @@ module Domain = struct
     | Some m -> List.iter (fun (ns, ts) -> Format.fprintf fmt "%s@.%B" (string_of_ns ns) (C.api_ts_intersects ts exp_zone)) m
 
   let logic_assign assign location state =
-    match assign with
-    | None | Some ((Eval.Frees _ | Eval.Allocates _), _) -> state
-    | Some (Eval.Assigns (_, deps), pre) ->
-      let lhs_ind = match !pending_lhs_indirect with
-        | Some z -> z
-        | None -> warn_fallback "logic_assign without the cvalue pre-state: assigned-address dependencies taken as top"; C.api_z_top
-      in
-      let items = List.map (fun (d : location Eval.logic_dependency) ->
-        match d.Eval.location with
-        | Eval.Address _ -> C.LDAddress
-        | Eval.Location loc ->
-          let z = over (Precise_locs.enumerate_valid_bits Locations.Read loc) in
-          if d.Eval.direct then C.LDDirect z else C.LDIndirect z) deps in
-      let dst = over (Precise_locs.enumerate_valid_bits Locations.Write location) in
-      C.api_mt_logic_assign_deps_hc hc items (Some lhs_ind) dst pre state
+    let case = match assign with
+      | None | Some ((Eval.Frees _ | Eval.Allocates _), _) -> None
+      | Some (Eval.Assigns (_, deps), pre) ->
+        let lhs_ind = match !pending_lhs_indirect with
+          | Some z -> z
+          | None -> warn_fallback "logic_assign without the cvalue pre-state: assigned-address dependencies taken as top"; C.api_z_top
+        in
+        let items = List.map (fun (d : location Eval.logic_dependency) ->
+          match d.Eval.location with
+          | Eval.Address _ -> C.LDAddress
+          | Eval.Location loc ->
+            let z = over (Precise_locs.enumerate_valid_bits Locations.Read loc) in
+            if d.Eval.direct then C.LDDirect z else C.LDIndirect z) deps in
+        let dst = over (Precise_locs.enumerate_valid_bits Locations.Write location) in
+        Some (((items, Some lhs_ind), dst), pre) in
+    C.api_mt_logic_assign_deps_hc_opt hc case state
 
   let enter_scope _kind vars state =
     let sf = secure_flow_analysis () in
@@ -375,8 +386,7 @@ module Domain = struct
     C.api_mt_enter_scope_hc hc sf zones state
 
   let leave_scope kf vars state = C.api_mt_leave_scope_hc hc (is_recursive kf) (G.zids_of_varinfos vars) state
-  let relate bases state =
-    match C.api_mt_relate (G.zids_of_hptset bases) state with C.BSTop -> Base.SetLattice.top | C.BSFin l -> B.base_set_of_zids l
+  let relate bases state = base_set_of_core (C.api_mt_relate (G.zids_of_hptset bases) state)
   let filter bases state = C.api_mt_filter_hc hc (G.zids_of_hptset bases) state
   let project = filter
   let reuse bases ~current_input ~previous_output = C.api_mt_reuse_hc hc (G.zids_of_hptset bases) current_input previous_output

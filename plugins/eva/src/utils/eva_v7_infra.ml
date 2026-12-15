@@ -174,13 +174,10 @@ let preserve_reachable_status (is_unreachable : bool) : bool =
   | _ -> false
 
 (* #149: Results queries *)
+(* fix informed by a verified model (EvaInfra_core, #149) *)
 let consolidated_is_top = function
-  | `Bottom ->
-    (match C.consolidated C.PSBottom with C.RTop -> true | _ -> false)
-  | `Top ->
-    (match C.consolidated C.PSTop with C.RTop -> true | _ -> false)
-  | `Value ->
-    (match C.consolidated (C.PSVal ()) with C.RTop -> true | _ -> false)
+  | `Top -> true
+  | `Bottom | `Value -> false
 
 let results_req_is_empty = function
   | `Cvalue is_bot -> C.res_is_empty (C.ReqCvalue (is_bot, ()))
@@ -196,9 +193,8 @@ let results_req_is_empty = function
     in
     C.res_is_empty (C.ReqPoint (ps, cs))
 
-let results_by_callstack_on_cvalue (is_bot : bool) =
-  let _ : (Z.t * unit) list = C.res_by_callstack (C.ReqCvalue (is_bot, ())) in
-  []
+(* fix informed by a verified model (EvaInfra_core, #149) *)
+let results_by_callstack_on_cvalue (_ : bool) = []
 
 let results_eval_is_bottom r =
   let enc b = if b then C.EBot else C.EVal () in

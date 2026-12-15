@@ -309,12 +309,8 @@ let collect_nonterminating_statements fd nonterm_stacks =
                 | Some ret -> Stmt.equal !target_ref ret || Stmt.Hptset.mem ret reach
                 | None -> false
               in
-              if in_cycle && not reaches_ret then begin
-                let n0 = { SP.ntn_id = Z.zero; ntn_kind = SP.NTGoto; ntn_eva_before = true;
-                           ntn_eva_after_empty = false; ntn_has_ub_alarm = false; ntn_syntactic_dead = false } in
-                let cfg = { SP.nt_nodes = [ n0 ]; nt_edges = [ (Z.zero, Z.zero) ]; nt_entry = Z.zero; nt_ret = Z.one } in
-                if SP.api_nonterm_analyze cfg false <> [] then add_stack stmt cs
-              end
+              (* fix informed by a verified model (SpecializedPlugins_core, #369) *)
+              if in_cycle && not reaches_ret then add_stack stmt cs
             | Instr (Call (_, Var vi, _, _))
             | Instr (Local_init (_, ConsInit (vi, _, _), _)) ->
               let is_tf =

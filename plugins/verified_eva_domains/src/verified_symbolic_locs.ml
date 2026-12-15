@@ -146,7 +146,7 @@ and raw_of_lval tag_lv (lv : Eva_ast.lval) : C.sl_clval =
     | None -> C.SCLMem (C.SCEOther, false, rty, lvol, C.SCONoOffset)
 
 let no_tag _ _ = Z.zero
-let fkind_of_key k = match C.api_expr_ty k with C.TyFloat d -> Some d | _ -> None
+let fkind_of_key k = C.api_expr_fkind k
 
 (* ------------------------------------------------------------------------ *)
 (* Cvalue.V & Memory_zone <-> SymbolicLocs_core                             *)
@@ -219,7 +219,7 @@ let cval_of_v (fk : bool option) (v : V.t) : C.cval option =
 
 let zone_of_mz (z : Memory_zone.t) : C.zone =
   match z with
-  | Memory_zone.Top (Base.SetLattice.Top, _) -> C.ZTop (C.BSTop, Z.zero)
+  | Memory_zone.Top (Base.SetLattice.Top, _) -> C.api_zone_top
   | Memory_zone.Top (Base.SetLattice.Set s, _) ->
     C.api_zone_of_bit_entries (List.map (fun b -> (b, None)) (B.bijective_bids_of_hptset s))
   | Memory_zone.Map _ ->
@@ -315,6 +315,11 @@ let rec_bases (r : Eval.recursion) : Z.t list =
 
 let top_query = `Value (V.top, None), Alarmset.all
 
+(* Eva's answer to a query: the value with no alarm when the core knows it,
+   otherwise no information ([top_query]). *)
+let query_result (o : V.t option) =
+  match o with Some v -> `Value (v, None), Alarmset.none | None -> top_query
+
 module Domain = struct
   include State
   include Domain_builder.Complete (State)
@@ -328,23 +333,24 @@ module Domain = struct
   let top = C.api_top
   let empty () = C.api_empty
   let is_included a b = equal_state a b || C.api_is_included_hc hc a b
-  let join a b = if equal_state a b then a else C.api_join_hc hc (sc ()) a b
-  let widen _kf _stmt a b = if equal_state a b then a else C.api_widen_hc hc (sc ()) [] a b
-  let narrow a b = `Value (C.api_narrow a b)
+  (* The equal-state shortcut is the core's: [api_join_hc_fast] returns its first
+     argument when [equal_state] (same value and zone maps) holds. *)
+  let join a b = C.api_join_hc_fast hc equal_state (sc ()) a b
+  let widen _kf _stmt a b = C.api_widen_hc_fast hc equal_state (sc ()) [] a b
+  let narrow a b = B.to_value (C.api_narrow a b)
   let initialize_variable _ _ ~initialized:_ _ state = state
   let initialize_variable_using_type _ _ state = state
   let relate _ _ = Base.SetLattice.empty
   let project _ _ = C.api_top
 
-  let query_key k_opt state =
-    match Stdlib.Option.bind k_opt (fun k -> C.api_extract k state) with
-    | None -> top_query
-    | Some cv -> match v_back cv with Some v -> `Value (v, None), Alarmset.none | None -> top_query
+  (* [api_extract_opt] answers [None] when there is no key; [v_back] answers [None]
+     when the extracted value has no exact [Cvalue.V.t] counterpart. *)
+  let query_key k_opt state = query_result (Stdlib.Option.bind (C.api_extract_opt k_opt state) v_back)
 
   let extract_expr ~oracle:_ _ state expr = query_key (C.api_lower_cexp (raw_of_exp no_tag expr)) state
   let extract_lval ~oracle:_ _ state lv _ = query_key (C.api_lower_clval (raw_of_lval no_tag lv)) state
-  let update valuation state = `Value (C.api_update_hc hc (entries valuation) state)
-  let assume ~pos:_ _ _ valuation state = `Value (C.api_assume_hc hc (entries valuation) state)
+  let update valuation state = B.to_value (C.api_update_hc hc (entries valuation) state)
+  let assume ~pos:_ _ _ valuation state = B.to_value (C.api_assume_hc hc (entries valuation) state)
 
   let assign ~pos:_ (lv : location Eval.left_value) _expr (v : (location, value) Eval.assigned) valuation state =
     let ents = entries valuation in
@@ -363,12 +369,12 @@ module Domain = struct
     let ov = Stdlib.Option.bind k_opt (fun k -> Stdlib.Option.bind raw (cval_of_v (fkind_of_key k))) in
     let res = C.api_assign_lval_hc hc ents k_opt z_lv z_ind ov exact volatile scalar state in
     if debug then Format.eprintf "DBG assign state=%a@." State.pretty res;
-    `Value res
+    B.to_value res
 
   let start_call ~pos:_ _ recursion valuation state =
-    `Value (C.api_start_call_hc hc (entries valuation) (Option.map rec_bases recursion) state)
+    B.to_value (C.api_start_call_hc hc (entries valuation) (Option.map rec_bases recursion) state)
   let finalize_call ~pos:_ _ recursion ~pre:_ ~post =
-    `Value (C.api_finalize_call_hc hc (Option.map rec_bases recursion) post)
+    B.to_value (C.api_finalize_call_hc hc (Option.map rec_bases recursion) post)
   let enter_scope _ vars state = C.api_enter_scope_hc hc (B.bijective_bids_of_vis vars) state
   let leave_scope _ vars state = C.api_leave_scope_hc hc (B.bijective_bids_of_vis vars) state
 

@@ -254,10 +254,6 @@ val mv_top : mval
 
 val mv_uninit : mval
 
-val mv_of_itv : itv -> mval
-
-val mv_of_int : Zarith_shim.z -> mval
-
 val mv_of_bit : bit -> mval
 
 val mv_to_bit : mval -> bit
@@ -269,8 +265,6 @@ val mv_is_initialized : mval -> bool
 type mbound =
 | BConst of Zarith_shim.z
 | BVar of var_id * Zarith_shim.z
-
-type env = var_id -> Zarith_shim.z
 
 type abound = mbound*Zarith_shim.z
 
@@ -340,10 +334,6 @@ val mb_same_value : oracle -> mbound -> mbound -> bool
 val ao_add_index : oracle -> aoffset -> mbound -> aoffset option
 
 val ao_is_singleton : oracle -> aoffset -> bool
-
-val mb_vars : mbound -> var_id list
-
-val ao_references : aoffset -> var_id list
 
 val ao_of_var_address : mtyp -> aoffset
 
@@ -813,23 +803,7 @@ val tm_incr :
 val tm_incr_bound :
   cfg -> oracle -> var_id -> Zarith_shim.z option -> mem -> mem
 
-val api_mv_top : mval
-
-val api_mv_of_int : Zarith_shim.z -> mval
-
-val api_mv_of_itv : itv -> mval
-
-val api_mv_of_bit : bit -> mval
-
 val api_mv_to_bit : mval -> bit
-
-val api_mv_to_integer : mval -> Zarith_shim.z option
-
-val api_mv_is_initialized : mval -> bool
-
-val api_mv_join : mval -> mval -> mval
-
-val api_mv_narrow : mval -> mval -> mval option
 
 val api_mk_cfg : bool -> int -> (comp_id -> field_id list) -> cfg
 
@@ -890,11 +864,6 @@ val pt_fold : (Zarith_shim.z -> 'a1 -> 'a2 -> 'a2) -> 'a1 ptree -> 'a2 -> 'a2
 
 val pt_cardinal : 'a1 ptree -> int
 
-val pt_to_list_acc :
-  'a1 ptree -> (Zarith_shim.z*'a1) list -> (Zarith_shim.z*'a1) list
-
-val pt_to_list : 'a1 ptree -> (Zarith_shim.z*'a1) list
-
 val pt_generic_merge_hc :
   ('a3 ptree -> 'a3 ptree) -> ('a1 ptree -> 'a2 ptree -> 'a3 ptree option) ->
   ('a1 ptree -> 'a3 ptree) -> ('a2 ptree -> 'a3 ptree) -> (Zarith_shim.z ->
@@ -936,8 +905,6 @@ val ps_union_hc :
 
 val ps_fold : (Zarith_shim.z -> 'a1 -> 'a1) -> pset -> 'a1 -> 'a1
 
-val ps_elements : pset -> Zarith_shim.z list
-
 val ps_of_list_hc : (pset -> pset) -> Zarith_shim.z list -> pset
 
 type ityp =
@@ -961,14 +928,6 @@ type bexp =
 | BECast of ityp * bexp
 | BEOther of var_id list
 
-val list_sum : Zarith_shim.z list -> Zarith_shim.z
-
-val be_eval : env -> bexp -> Zarith_shim.z
-
-val be_vars : bexp -> var_id list
-
-val be_linearity : var_id -> bexp -> Zarith_shim.z option
-
 val itv_singleton0 : Zarith_shim.z -> itv
 
 val itv_project_singleton : itv -> Zarith_shim.z option
@@ -989,10 +948,6 @@ val add_index_checked : oracle -> mtyp -> aoffset -> mbound -> aoffset option
 
 type cloc = (base_id0*aoffset option) list
 
-val cloc_empty : cloc
-
-val cloc_singleton : base_id0 -> aoffset option -> cloc
-
 val cloc_of_var : base_id0 -> mtyp -> cloc
 
 val cloc_bases : cloc -> base_id0 list
@@ -1003,8 +958,6 @@ val cloc_is_singleton : (base_id0 -> bool) -> oracle -> cloc -> bool
 
 val cloc_to_singleton_var :
   (base_id0 -> mtyp option) -> cloc -> base_id0 option
-
-val cloc_references : cloc -> var_id list
 
 val cloc_add_opt_index :
   oracle -> mtyp -> mbound option -> aoffset -> aoffset option
@@ -1034,8 +987,6 @@ type cm_hc = { hc_intern_map : (cm_entry ptree -> cm_entry ptree);
                hc_intern_entry : (cm_entry -> cm_entry);
                hc_fast_eq_entry : (cm_entry -> cm_entry -> bool) }
 
-val cm_hc_id : cm_hc
-
 type cm_state = { cm_map : cm_entry ptree; cm_tracked : pset option }
 
 val cm_top : cm_state
@@ -1050,8 +1001,6 @@ val cm_find_mem : cm_state -> base_id0 -> mem
 
 val cm_find_refs_set : cm_state -> var_id -> pset
 
-val cm_find_refs : cm_state -> var_id -> base_id0 list
-
 val cm_covers_base : pset option -> base_id0 -> bool
 
 val cm_put_entry_hc :
@@ -1059,32 +1008,15 @@ val cm_put_entry_hc :
 
 val cm_add_ref_one_hc : cm_hc -> cm_state -> base_id0 -> base_id0 -> cm_state
 
-val cm_add_references_ps_hc :
-  cm_hc -> cm_state -> base_id0 -> pset -> cm_state
-
-val cm_add_references_hc :
-  cm_hc -> cm_state -> base_id0 -> base_id0 list -> cm_state
-
-val cm_add_references : cm_state -> base_id0 -> base_id0 list -> cm_state
-
 val cm_write_base_hc : cm_hc -> cm_state -> base_id0 -> mem -> cm_state
-
-val cm_write_base : cm_state -> base_id0 -> mem -> cm_state
 
 val cm_update_var_references_hc :
   cm_hc -> cfg -> oracle -> var_id -> Zarith_shim.z option -> cm_state ->
   cm_state
 
-val cm_update_var_references_nodup :
-  cfg -> oracle -> var_id -> Zarith_shim.z option -> cm_state -> cm_state
-
 val cm_update_references_hc :
   cm_hc -> cfg -> oracle -> (base_id0 -> mtyp option) -> cloc -> bexp option
   -> cm_state -> cm_state
-
-val cm_update_references :
-  cfg -> oracle -> (base_id0 -> mtyp option) -> cloc -> bexp option ->
-  cm_state -> cm_state
 
 val bm_get : oracle -> mem -> aoffset option -> mval
 
@@ -1118,41 +1050,22 @@ val cm_set_hc :
   cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> mval ->
   cm_state
 
-val cm_set :
-  cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> mval -> cm_state
-
 val cm_replace_hc :
   cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> cloc ->
   cm_state
-
-val cm_replace :
-  cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> cloc -> cm_state
 
 val cm_erase_hc :
   cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> bool option -> cm_state ->
   cloc -> bit -> cm_state
 
-val cm_erase :
-  cfg -> (base_id0 -> bool) -> oracle -> bool option -> cm_state -> cloc ->
-  bit -> cm_state
-
 val cm_reinforce_hc :
   cm_hc -> cfg -> oracle -> (mval -> mval option) -> cm_state -> cloc ->
   cm_state option
 
-val cm_reinforce :
-  cfg -> oracle -> (mval -> mval option) -> cm_state -> cloc -> cm_state
-  option
-
 val cm_segmentation_hint_hc :
   cm_hc -> cfg -> oracle -> cm_state -> cloc -> mbound list -> cm_state
 
-val cm_segmentation_hint :
-  cfg -> oracle -> cm_state -> cloc -> mbound list -> cm_state
-
 val cm_remove_hc : cm_hc -> cfg -> oracle -> base_id0 -> cm_state -> cm_state
-
-val cm_remove : cfg -> oracle -> base_id0 -> cm_state -> cm_state
 
 val cm_topify_entry_hc : cm_hc -> cm_entry -> cm_entry option
 
@@ -1162,15 +1075,11 @@ val cm_set_tracking_ps_hc : cm_hc -> cm_state -> pset -> cm_state
 
 val cm_set_tracking_hc : cm_hc -> cm_state -> base_id0 list -> cm_state
 
-val cm_set_tracking : cm_state -> base_id0 list -> cm_state
-
 val cm_filter_ps_hc : cm_hc -> pset -> cm_state -> cm_state
 
 val pt_all_mem_top : cm_entry ptree -> bool
 
 val cm_is_included_hc : cm_hc -> cm_state -> cm_state -> bool
-
-val cm_is_included : cm_state -> cm_state -> bool
 
 val merge_tracked_hc : cm_hc -> pset option -> pset option -> pset option
 
@@ -1180,28 +1089,14 @@ val cm_combine_both_hc :
 
 val cm_join_hc : cm_hc -> cfg -> bioracle -> cm_state -> cm_state -> cm_state
 
-val cm_join : cfg -> bioracle -> cm_state -> cm_state -> cm_state
-
 val cm_widen_hc :
   cm_hc -> cfg -> bioracle -> (base_id0 -> Zarith_shim.z list) -> cm_state ->
   cm_state -> cm_state
 
-val cm_widen :
-  cfg -> bioracle -> (base_id0 -> Zarith_shim.z list) -> cm_state -> cm_state
-  -> cm_state
-
 val cm_narrow_hc : cm_hc -> cm_state -> cm_state -> cm_state
-
-val cm_narrow : cm_state -> cm_state -> cm_state
 
 val cm_overwrite_ps_hc :
   cm_hc -> cfg -> pset -> cm_state -> cm_state -> cm_state
-
-val cm_overwrite_sound_op_hc :
-  cm_hc -> cfg -> base_id0 list -> cm_state -> cm_state -> cm_state
-
-val cm_overwrite_sound_op :
-  cfg -> base_id0 list -> cm_state -> cm_state -> cm_state
 
 type dom_assigned_val =
 | DAssign of mval
@@ -1212,17 +1107,9 @@ val dom_assign_hc :
   cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
   cloc option -> bexp option -> dom_assigned_val -> cm_state -> cm_state
 
-val dom_assign :
-  cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle -> cloc
-  option -> bexp option -> dom_assigned_val -> cm_state -> cm_state
-
 val dom_assume_hc :
   cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cloc option -> (mval -> mval
   option) -> cm_state -> cm_state option
-
-val dom_assume :
-  cfg -> (base_id0 -> bool) -> oracle -> cloc option -> (mval -> mval option)
-  -> cm_state -> cm_state option
 
 type dom_arg = ((base_id0*mtyp)*bexp option)*dom_assigned_val
 
@@ -1230,48 +1117,19 @@ val dom_start_call_hc :
   cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
   dom_arg list -> cm_state -> cm_state
 
-val dom_start_call :
-  cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle -> dom_arg
-  list -> cm_state -> cm_state
-
-val dom_finalize_call_hc :
-  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
-  ((base_id0*mtyp)*mval) option -> cm_state -> cm_state
-
-val dom_finalize_call :
-  cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
-  ((base_id0*mtyp)*mval) option -> cm_state -> cm_state
-
 val dom_enter_scope_hc :
   cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> (base_id0*mtyp) list ->
   cm_state -> cm_state
 
-val dom_enter_scope :
-  cfg -> (base_id0 -> bool) -> oracle -> (base_id0*mtyp) list -> cm_state ->
-  cm_state
-
 val dom_leave_scope_hc :
   cm_hc -> cfg -> oracle -> base_id0 list -> cm_state -> cm_state
-
-val dom_leave_scope : cfg -> oracle -> base_id0 list -> cm_state -> cm_state
 
 val map_some : ('a1 -> 'a2 option) -> 'a1 list -> 'a2 list
 
 val dom_array_partition_hc :
   cm_hc -> cfg -> oracle -> cloc option -> bexp list -> cm_state -> cm_state
 
-val dom_array_partition :
-  cfg -> oracle -> cloc option -> bexp list -> cm_state -> cm_state
-
 val dom_eva_domain_scope_hc : cm_hc -> base_id0 list -> cm_state -> cm_state
-
-val dom_eva_domain_scope : base_id0 list -> cm_state -> cm_state
-
-val dom_memexec_reuse_hc :
-  cm_hc -> cfg -> base_id0 list -> cm_state -> cm_state -> cm_state
-
-val dom_memexec_reuse :
-  cfg -> base_id0 list -> cm_state -> cm_state -> cm_state
 
 val md_cexp_bound_bounds :
   oracle -> bexp -> itv option -> (mbound*mbound) option
@@ -1339,55 +1197,11 @@ val md_cexp_init_var_type_hc :
   cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
   base_id0 -> mtyp -> cm_state -> cm_state
 
-val api_glue_ityp_eval : ityp -> Zarith_shim.z -> Zarith_shim.z
-
-val api_glue_be_eval : env -> bexp -> Zarith_shim.z
-
-val api_glue_be_vars : bexp -> var_id list
-
-val api_glue_be_linearity : var_id -> bexp -> Zarith_shim.z option
-
 val api_glue_co_eval_exp : oracle -> bexp -> itv
-
-val api_glue_guard_no_wrap :
-  Zarith_shim.z -> oracle -> var_id -> Zarith_shim.z -> bool
 
 val api_glue_bound_of_exp_guarded : oracle -> bexp -> mbound option
 
-val api_glue_incr_of_exp_guarded :
-  oracle -> var_id -> bexp -> Zarith_shim.z option
-
-val api_glue_ao_in_bounds : oracle -> mtyp -> aoffset -> bool
-
-val api_glue_add_index_checked :
-  oracle -> mtyp -> aoffset -> mbound -> aoffset option
-
-val api_glue_cloc_empty : cloc
-
-val api_glue_cloc_singleton : base_id0 -> aoffset option -> cloc
-
 val api_glue_cloc_of_var : base_id0 -> mtyp -> cloc
-
-val api_glue_cloc_bases : cloc -> base_id0 list
-
-val api_glue_cloc_to_singleton : cloc -> (base_id0*aoffset option) option
-
-val api_glue_cloc_is_singleton : (base_id0 -> bool) -> oracle -> cloc -> bool
-
-val api_glue_cloc_to_singleton_var :
-  (base_id0 -> mtyp option) -> cloc -> base_id0 option
-
-val api_glue_cloc_references : cloc -> var_id list
-
-val api_glue_cloc_append_offset_checked :
-  comp_env -> oracle -> mtyp -> mtyp -> itv -> mbound option -> aoffset option
-  -> aoffset option
-
-val api_glue_cloc_of_lval_var : base_id0 -> aoffset option -> cloc
-
-val api_glue_cloc_of_lval_mem :
-  comp_env -> (base_id0 -> mtyp option) -> oracle -> mtyp -> mbound option ->
-  aoffset option -> (base_id0*itv) list -> cloc
 
 val api_glue_mk_cm_hc :
   (cm_entry ptree -> cm_entry ptree) -> (cm_entry ptree -> cm_entry ptree ->
@@ -1399,203 +1213,36 @@ val api_glue_ps_empty : pset
 
 val api_glue_ps_add_hc : (pset -> pset) -> Zarith_shim.z -> pset -> pset
 
-val api_glue_mem_vars : mem -> var_id list
-
 val api_glue_cm_top : cm_state
 
 val api_glue_cm_is_empty : cm_state -> bool
 
 val api_glue_cm_cardinal : cm_state -> int
 
-val api_glue_cm_find_mem : cm_state -> base_id0 -> mem
-
-val api_glue_cm_find_refs : cm_state -> var_id -> base_id0 list
-
-val api_glue_cm_add_references :
-  cm_state -> base_id0 -> base_id0 list -> cm_state
-
-val api_glue_cm_add_references_hc :
-  cm_hc -> cm_state -> base_id0 -> base_id0 list -> cm_state
-
-val api_glue_cm_write_base : cm_state -> base_id0 -> mem -> cm_state
-
-val api_glue_cm_write_base_hc :
-  cm_hc -> cm_state -> base_id0 -> mem -> cm_state
-
-val api_glue_cm_update_var_references :
-  cfg -> oracle -> var_id -> Zarith_shim.z option -> cm_state -> cm_state
-
-val api_glue_cm_update_var_references_hc :
-  cm_hc -> cfg -> oracle -> var_id -> Zarith_shim.z option -> cm_state ->
-  cm_state
-
-val api_glue_cm_update_references :
-  cfg -> oracle -> (base_id0 -> mtyp option) -> cloc -> bexp option ->
-  cm_state -> cm_state
-
-val api_glue_cm_update_references_hc :
-  cm_hc -> cfg -> oracle -> (base_id0 -> mtyp option) -> cloc -> bexp option
-  -> cm_state -> cm_state
-
 val api_glue_cm_get : oracle -> cm_state -> cloc -> mval option
-
-val api_glue_cm_extract : cfg -> oracle -> cm_state -> cloc -> mem option
-
-val api_glue_cm_set :
-  cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> mval -> cm_state
-
-val api_glue_cm_set_hc :
-  cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> mval ->
-  cm_state
-
-val api_glue_cm_replace :
-  cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> cloc -> cm_state
-
-val api_glue_cm_replace_hc :
-  cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cm_state -> cloc -> cloc ->
-  cm_state
-
-val api_glue_cm_erase :
-  cfg -> (base_id0 -> bool) -> oracle -> bool option -> cm_state -> cloc ->
-  bit -> cm_state
-
-val api_glue_cm_erase_hc :
-  cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> bool option -> cm_state ->
-  cloc -> bit -> cm_state
-
-val api_glue_cm_reinforce :
-  cfg -> oracle -> (mval -> mval option) -> cm_state -> cloc -> cm_state
-  option
-
-val api_glue_cm_reinforce_hc :
-  cm_hc -> cfg -> oracle -> (mval -> mval option) -> cm_state -> cloc ->
-  cm_state option
-
-val api_glue_cm_segmentation_hint :
-  cfg -> oracle -> cm_state -> cloc -> mbound list -> cm_state
-
-val api_glue_cm_segmentation_hint_hc :
-  cm_hc -> cfg -> oracle -> cm_state -> cloc -> mbound list -> cm_state
-
-val api_glue_cm_remove : cfg -> oracle -> base_id0 -> cm_state -> cm_state
-
-val api_glue_cm_remove_hc :
-  cm_hc -> cfg -> oracle -> base_id0 -> cm_state -> cm_state
-
-val api_glue_cm_set_tracking : cm_state -> base_id0 list -> cm_state
-
-val api_glue_cm_set_tracking_hc :
-  cm_hc -> cm_state -> base_id0 list -> cm_state
 
 val api_glue_cm_filter_ps_hc : cm_hc -> pset -> cm_state -> cm_state
 
-val api_glue_cm_is_included : cm_state -> cm_state -> bool
-
 val api_glue_cm_is_included_hc : cm_hc -> cm_state -> cm_state -> bool
-
-val api_glue_cm_join : cfg -> bioracle -> cm_state -> cm_state -> cm_state
-
-val api_glue_cm_join_hc :
-  cm_hc -> cfg -> bioracle -> cm_state -> cm_state -> cm_state
-
-val api_glue_cm_widen :
-  cfg -> bioracle -> (base_id0 -> Zarith_shim.z list) -> cm_state -> cm_state
-  -> cm_state
-
-val api_glue_cm_widen_hc :
-  cm_hc -> cfg -> bioracle -> (base_id0 -> Zarith_shim.z list) -> cm_state ->
-  cm_state -> cm_state
-
-val api_glue_cm_narrow : cm_state -> cm_state -> cm_state
-
-val api_glue_cm_narrow_hc : cm_hc -> cm_state -> cm_state -> cm_state
-
-val api_glue_cm_overwrite :
-  cfg -> base_id0 list -> cm_state -> cm_state -> cm_state
-
-val api_glue_cm_overwrite_hc :
-  cm_hc -> cfg -> base_id0 list -> cm_state -> cm_state -> cm_state
 
 val api_glue_cm_overwrite_ps_hc :
   cm_hc -> cfg -> pset -> cm_state -> cm_state -> cm_state
-
-val api_glue_dom_assign :
-  cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle -> cloc
-  option -> bexp option -> dom_assigned_val -> cm_state -> cm_state
-
-val api_glue_dom_assign_hc :
-  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
-  cloc option -> bexp option -> dom_assigned_val -> cm_state -> cm_state
-
-val api_glue_dom_assume :
-  cfg -> (base_id0 -> bool) -> oracle -> cloc option -> (mval -> mval option)
-  -> cm_state -> cm_state option
-
-val api_glue_dom_assume_hc :
-  cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> cloc option -> (mval -> mval
-  option) -> cm_state -> cm_state option
-
-val api_glue_dom_start_call :
-  cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle -> dom_arg
-  list -> cm_state -> cm_state
-
-val api_glue_dom_start_call_hc :
-  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
-  dom_arg list -> cm_state -> cm_state
-
-val api_glue_dom_finalize_call :
-  cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
-  ((base_id0*mtyp)*mval) option -> cm_state -> cm_state
-
-val api_glue_dom_finalize_call_hc :
-  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
-  ((base_id0*mtyp)*mval) option -> cm_state -> cm_state
-
-val api_glue_dom_enter_scope :
-  cfg -> (base_id0 -> bool) -> oracle -> (base_id0*mtyp) list -> cm_state ->
-  cm_state
 
 val api_glue_dom_enter_scope_hc :
   cm_hc -> cfg -> (base_id0 -> bool) -> oracle -> (base_id0*mtyp) list ->
   cm_state -> cm_state
 
-val api_glue_dom_leave_scope :
-  cfg -> oracle -> base_id0 list -> cm_state -> cm_state
-
 val api_glue_dom_leave_scope_hc :
   cm_hc -> cfg -> oracle -> base_id0 list -> cm_state -> cm_state
-
-val api_glue_dom_array_partition :
-  cfg -> oracle -> cloc option -> bexp list -> cm_state -> cm_state
 
 val api_glue_dom_array_partition_hc :
   cm_hc -> cfg -> oracle -> cloc option -> bexp list -> cm_state -> cm_state
 
-val api_glue_dom_eva_domain_scope : base_id0 list -> cm_state -> cm_state
-
 val api_glue_dom_eva_domain_scope_hc :
   cm_hc -> base_id0 list -> cm_state -> cm_state
 
-val api_glue_dom_memexec_reuse :
-  cfg -> base_id0 list -> cm_state -> cm_state -> cm_state
-
-val api_glue_dom_memexec_reuse_hc :
-  cm_hc -> cfg -> base_id0 list -> cm_state -> cm_state -> cm_state
-
-val api_glue_cexp_bound_bounds :
-  oracle -> bexp -> itv option -> (mbound*mbound) option
-
-val api_glue_cexp_aoffset_of_raw : oracle -> md_raw_offset -> aoffset option
-
-val api_glue_cexp_bits_pts :
-  (base_id0*itv option) list -> (base_id0*itv) list option
-
 val api_glue_cexp_cloc_of_var_raw :
   oracle -> base_id0 -> md_raw_offset -> cloc
-
-val api_glue_cexp_cloc_of_mem_raw :
-  comp_env -> (base_id0 -> mtyp option) -> oracle -> mtyp -> mbound option ->
-  md_raw_offset -> (base_id0*itv option) list -> cloc option
 
 val api_glue_cexp_cloc_of_bases : base_id0 list -> cloc option
 
@@ -1628,3 +1275,36 @@ val api_glue_cexp_init_var_hc :
 val api_glue_cexp_init_var_type_hc :
   cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> oracle ->
   base_id0 -> mtyp -> cm_state -> cm_state
+
+val api_glue_cm_join_fast_hc :
+  cm_hc -> (cm_state -> cm_state -> bool) -> cfg -> bioracle -> cm_state ->
+  cm_state -> cm_state
+
+val api_glue_cm_widen_fast_hc :
+  cm_hc -> (cm_state -> cm_state -> bool) -> cfg -> bioracle -> (base_id0 ->
+  Zarith_shim.z list) -> cm_state -> cm_state -> cm_state
+
+val api_glue_cm_narrow_fast_hc :
+  cm_hc -> (cm_state -> cm_state -> bool) -> cm_state -> cm_state -> cm_state
+
+val api_glue_cexp_cloc_of_mem_raw_opt :
+  comp_env -> (base_id0 -> mtyp option) -> oracle -> mtyp -> mbound option ->
+  md_raw_offset -> (base_id0*itv option) list option -> cloc option
+
+val api_glue_cexp_assume_step_hc_fold :
+  cm_hc -> cfg -> (base_id0 -> bool) -> (cm_state -> (((oracle*cloc
+  option)*mval)*bool) option) list -> cm_state -> cm_state option
+
+val api_glue_cexp_assign_hc_after_steps :
+  cm_hc -> cfg -> (base_id0 -> bool) -> (base_id0 -> mtyp option) -> bool ->
+  (cm_state -> (((oracle*cloc option)*mval)*bool) option) list -> (cm_state ->
+  ((oracle*cloc option)*bexp option)*dom_assigned_val) -> cm_state -> cm_state
+  option
+
+type md_acsl_ext =
+| ExtArrayPartition of oracle * cloc option * bexp list
+| ExtDomainScope of base_id0 list
+| ExtOther
+
+val api_glue_dom_acsl_extension_hc :
+  cm_hc -> cfg -> md_acsl_ext -> cm_state -> cm_state

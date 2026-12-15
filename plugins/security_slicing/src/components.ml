@@ -343,23 +343,16 @@ module Component = struct
     (* do not consider address dependencies now (except for impact analysis):
        just consider them during the last slicing pass
        (for semantic preservation of pointers) *)
-    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-    let include_addr =
-      let g = { SP.ipdg_nodes = [ Z.zero; Z.one ];
-                ipdg_status = SP.PdgExact [ { SP.ie_src = Z.zero; ie_dst = Z.one; ie_kind = SP.EDAddr } ] } in
-      SP.z_mem Z.one (SP.api_sec_slice_fwd g [ Z.zero ])
-      && SP.z_mem Z.zero (SP.api_sec_slice_bwd g [ Z.one ])
-    in
+    (* fix informed by a verified model (SpecializedPlugins_core, #373) *)
     let direct node =
-      if include_addr then Pdg.Api.direct_data_dpds pdg node @ Pdg.Api.direct_addr_dpds pdg node
-      else Pdg.Api.direct_data_dpds pdg node
+      Pdg.Api.direct_data_dpds pdg node @ Pdg.Api.direct_addr_dpds pdg node
     in
     match kind with
     | Direct -> direct node
     | Indirect_Backward -> direct node @ Pdg.Api.direct_ctrl_dpds pdg node
     | Forward Security ->
       Pdg.Api.direct_data_uses pdg node @ Pdg.Api.direct_ctrl_uses pdg node
-      @ (if include_addr then Pdg.Api.direct_addr_uses pdg node else [])
+      @ Pdg.Api.direct_addr_uses pdg node
     | Forward Impact ->
       Pdg.Api.direct_data_uses pdg node @ Pdg.Api.direct_ctrl_uses pdg node
       @ Pdg.Api.direct_addr_uses pdg node
@@ -699,15 +692,13 @@ module Component = struct
       in
       Stmt.Set.elements set
     with Pdg.Api.Top | Pdg.Api.Bottom ->
-      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-      let top_g = { SP.ipdg_nodes = [ Z.zero; Z.one ]; ipdg_status = SP.PdgTop } in
+      (* fix informed by a verified model (SpecializedPlugins_core, #374) *)
       Security_slicing_parameters.warning
         "PDG is top/bottom for %a; soundly over-approximating forward slice."
         Kernel_function.pretty kf;
-      (match SP.api_sec_handle_top top_g true [ Z.zero ] with
-       | SP.SecSlice _ when Kernel_function.is_definition kf ->
-         (Kernel_function.get_definition kf).sallstmts
-       | _ -> [])
+      if Kernel_function.is_definition kf then
+        (Kernel_function.get_definition kf).sallstmts
+      else []
 
   let get_component kind stmt =
     let kf = Kernel_function.find_englobing_kf stmt in

@@ -105,19 +105,20 @@ struct
 
     include M
 
+    let apply_lm_action b m = function
+      | MC.LMRemove -> remove b m
+      | MC.LMSet o' -> add b o' m
+      | MC.LMKeep -> m
+
     let add b o m =
       let default_om =
         match dc_mc with
         | MC.DCOther -> default_bound_offsetmap b
         | _ -> Offsetmap.empty
       in
-      match
-        MC.api_lm_add_base_step dc_mc
-          Offsetmap.is_same_value Offsetmap.equal default_om o
-      with
-      | MC.LMRemove -> remove b m
-      | MC.LMSet o' -> add b o' m
-      | MC.LMKeep -> m
+      apply_lm_action b m
+        (MC.api_lm_add_base_step dc_mc
+           Offsetmap.is_same_value Offsetmap.equal default_om o)
 
     let find_or_default b map =
       try `Value (find b map)
@@ -225,9 +226,10 @@ struct
         | `Widen Some _ -> Hptmap_sig.NoCache
       in
       let symmetric = match op with `Join -> true | `Widen _ -> false in
-      let decide_step = match op with
-        | `Join -> MC.api_lm_decide_join_base
-        | `Widen _ -> MC.api_lm_decide_widen_base
+      let decide_step dc op_fn is_same eq def o1 o2 =
+        match op with
+        | `Join -> MC.api_lm_decide_join_base dc op_fn is_same eq def o1 o2
+        | `Widen _ -> MC.api_lm_decide_widen_base dc op_fn is_same eq def o1 o2
       in
       let op_om = match op with
         | `Join -> fun _b o1 o2 -> Offsetmap.join o1 o2
@@ -665,6 +667,11 @@ struct
     | Top -> `Top
     | Map m -> `Value (M.find_base b m)
 
+  let of_lm_lookup = function
+    | MC.LMLBottom -> `Bottom
+    | MC.LMLTop -> `Top
+    | MC.LMLValue o -> `Value o
+
   let find_base_or_default b s =
     let find_opt m = try Some (M.find_base b m) with Not_found -> None in
     let def_om =
@@ -675,10 +682,7 @@ struct
          | None -> to_mc_ob (default_offsetmap b))
       | Bottom | Top -> MC.Bottom
     in
-    match MC.api_lm_find_base_or_default find_opt def_om (to_lm s) with
-    | MC.LMLBottom -> `Bottom
-    | MC.LMLTop -> `Top
-    | MC.LMLValue o -> `Value o
+    of_lm_lookup (MC.api_lm_find_base_or_default find_opt def_om (to_lm s))
 
   let remove_base b x =
     of_lm (MC.api_lm_remove_base_step (M.remove b) (to_lm x))

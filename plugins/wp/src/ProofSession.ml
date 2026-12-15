@@ -85,13 +85,10 @@ let load wpo =
         end else
           Wp_parameters.abort "Unexpected script loader error in %a" pp_file f
       | Sys_error msg ->
-        let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
-        if WB.api_load_script None >= 0 then begin
-          Wp_parameters.warning ~current:false
-            "Cannot read %a (%s, ignored)" pp_file f msg ;
-          `Null
-        end else
-          Wp_parameters.abort "Unexpected script loader error in %a" pp_file f
+        (* fix informed by a verified model (WpBackend_core, #307) *)
+        Wp_parameters.warning ~current:false
+          "Cannot read %a (%s, ignored)" pp_file f msg ;
+        `Null
     else `Null
 
 let remove wpo =

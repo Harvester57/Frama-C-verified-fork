@@ -222,8 +222,6 @@ val forward_cast_gen :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> fval ->
   fval
 
-val forward_cast_s2d : fval -> fval
-
 val forward_cast_d2s : fval -> fval
 
 val forward_cast_id : Zarith_shim.z -> Zarith_shim.z -> fval -> fval
@@ -242,19 +240,6 @@ val backward_cast_d2s : fval -> fval or_bottom
 
 val backward_cast_id :
   Zarith_shim.z -> Zarith_shim.z -> fval -> fval or_bottom
-
-val min_int : bool -> Zarith_shim.z -> Zarith_shim.z
-
-val max_int : bool -> Zarith_shim.z -> Zarith_shim.z
-
-type trunc_bound =
-| TB_Underflow
-| TB_InRange of Zarith_shim.z
-| TB_Overflow
-
-val classify_trunc_bound :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> flt ->
-  trunc_bound
 
 val widen_down_bound_d2s : flt list -> flt -> flt
 
@@ -326,8 +311,6 @@ val join : fval -> fval -> fval
 
 val narrow : fval -> fval -> fval or_bottom
 
-val widen : fprec -> flt list -> fval -> fval -> fval
-
 val is_finite : fval -> truth
 
 val is_infinite : fval -> truth
@@ -390,16 +373,10 @@ val backward_add : fprec -> fval -> fval -> fval -> (fval * fval) or_bottom
 
 val backward_sub : fprec -> fval -> fval -> fval -> (fval * fval) or_bottom
 
-val forward_cast : fprec -> fprec -> fval -> fval
-
 val backward_cast : fprec -> fprec -> fval -> fval or_bottom
 
 val cast_int_to_float :
   fprec -> Zarith_shim.z option -> Zarith_shim.z option -> fval
-
-val cast_float_to_int :
-  fprec -> bool -> Zarith_shim.z -> fval -> (Zarith_shim.z * Zarith_shim.z)
-  or_bottom
 
 val is_singleton : fval -> bool
 

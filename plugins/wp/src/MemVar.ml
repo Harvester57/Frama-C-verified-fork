@@ -548,13 +548,12 @@ struct
         (fun l -> Loc l)
         (M.load sigma obj (mloc_of_path m x ofs))
 
-  (* Verified drop-in (WpQed_core, issue #174): CREF denotes the pointee *x,
-     which is NOT guaranteed initialized by formal pointer x; route through
-     Wp_qed_core_rocq.api_memvar_cref_init. *)
+  (* fix informed by a verified model (WpQed_core, #174): CREF denotes the
+     pointee *x, which is NOT guaranteed initialized by formal pointer x. *)
   let is_always_init_mem m x =
     let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
     match m with
-    | CREF -> W.api_memvar_cref_init false
+    | CREF -> false
     | _ -> W.api_memvar_cref_init (Cvalues.always_initialized x)
 
   let load_init sigma obj = function
@@ -565,10 +564,10 @@ struct
     | Val((CREF|CVAL) as m,x,ofs) ->
       let sinit = access_init (SINIT.value sigma x) ofs in
       if m = CREF then
-        let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+        (* fix informed by a verified model (WpQed_core, #174) *)
         match F.repr sinit with
-        | Qed.Logic.True -> F.e_bool (W.api_memvar_cref_init true)
-        | Qed.Logic.False -> F.e_bool (W.api_memvar_cref_init false)
+        | Qed.Logic.True -> F.e_bool true
+        | Qed.Logic.False -> F.e_bool false
         | _ -> sinit
       else sinit
     | Loc l ->
@@ -656,13 +655,10 @@ struct
     let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
     let distinct () =
       if ordered then
-        (* Verified drop-in (WpQed_core, issue #173): distinct variables have
-           unknown order under < / <= (api_memvar_loc_lt false _ _ = CmpUnknown);
-           delegate to M.loc_lt / M.loc_leq instead of returning p_not same. *)
-        match W.api_memvar_loc_lt false Z.zero Z.zero with
-        | W.CmpTrue -> p_true
-        | W.CmpFalse -> p_false
-        | W.CmpUnknown -> lcmp (mloc_of_loc a) (mloc_of_loc b)
+        (* fix informed by a verified model (WpQed_core, #173): distinct
+           variables have unknown order under < / <=; delegate to
+           M.loc_lt / M.loc_leq instead of returning p_not same. *)
+        lcmp (mloc_of_loc a) (mloc_of_loc b)
       else p_not same
     in
     match a , b with

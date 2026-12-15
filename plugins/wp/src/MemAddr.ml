@@ -396,56 +396,44 @@ let range ~shift ~addrof ~sizeof = function
   | Memory.Rrange(loc,_obj,None,None) ->
     RANGE( base (addrof loc) , Vset.range None None )
   | Memory.Rrange(loc,obj,Some a,None) ->
-    (* Verified drop-in (WpQed_core, issue #171): preserve base offset of loc
-       on semi-infinite ranges via Wp_qed_core_rocq.api_memaddr_range. *)
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    (* fix informed by a verified model (WpQed_core, #171): preserve base
+       offset of loc on semi-infinite ranges. *)
     let p = addrof loc in
     let s = sizeof obj in
     let ofs = offset p in
     let lo_t =
       match repr ofs, repr s, repr a with
       | Kint zofs, Kint zs, Kint za ->
-        let ((_, lo_opt), _) =
-          W.api_memaddr_range { W.a_base = Z.zero; W.a_offset = zofs } zs (Some za) None
-        in
-        Option.map e_zint lo_opt
+        if Z.leq zs Z.zero then Some e_one
+        else Some (e_zint (Z.add zofs (Z.mul za zs)))
       | _ -> Some (e_add ofs (e_mul s a))
     in
     RANGE( base p , Vset.range lo_t None )
   | Memory.Rrange(loc,obj,None,Some b) ->
-    (* Verified drop-in (WpQed_core, issue #171): preserve base offset and
-       inclusive upper bound offset + (b + 1) * s - 1 via api_memaddr_range. *)
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    (* fix informed by a verified model (WpQed_core, #171): preserve base
+       offset and inclusive upper bound offset + (b + 1) * s - 1. *)
     let p = addrof loc in
     let s = sizeof obj in
     let ofs = offset p in
     let hi_t =
       match repr ofs, repr s, repr b with
       | Kint zofs, Kint zs, Kint zb ->
-        let ((_, _), hi_opt) =
-          W.api_memaddr_range { W.a_base = Z.zero; W.a_offset = zofs } zs None (Some zb)
-        in
-        Option.map e_zint hi_opt
+        if Z.leq zs Z.zero then Some e_zero
+        else Some (e_zint (Z.sub (Z.add zofs (Z.mul (Z.succ zb) zs)) Z.one))
       | _ -> Some (e_sub (e_add ofs (e_mul s (e_add b e_one))) e_one)
     in
     RANGE( base p , Vset.range None hi_t )
 
 let range_set = function
   | LOC(l,n) ->
-    (* Verified drop-in (WpQed_core, issue #171): closed range [a, a + n - 1]
-       computed via Wp_qed_core_rocq.api_memaddr_range on concrete bounds. *)
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    (* fix informed by a verified model (WpQed_core, #171): closed range
+       [a, a + n - 1] (empty [1, 0] when n <= 0). *)
     let a = offset l in
     let lo_t, hi_t =
       match repr a, repr n with
       | Kint zofs, Kint zn ->
         if Z.leq zn Z.zero then (Some e_one, Some e_zero)
-        else
-          let ((_, lo_opt), hi_opt) =
-            W.api_memaddr_range { W.a_base = Z.zero; W.a_offset = zofs }
-              Z.one (Some Z.zero) (Some (Z.pred zn))
-          in
-          (Option.map e_zint lo_opt, Option.map e_zint hi_opt)
+        else (Some (e_zint zofs), Some (e_zint (Z.pred (Z.add zofs zn))))
       | _ -> (Some a, Some (e_sub (e_add a n) e_one))
     in
     base l , Vset.range lo_t hi_t

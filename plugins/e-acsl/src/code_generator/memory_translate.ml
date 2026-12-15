@@ -231,17 +231,10 @@ let range_to_ptr_and_size ~adata ~loc kf env ptr r p =
   in
   (* size *)
   let size_term =
-    (* Since [s], [n1], and [n2] may already be memoized in [Typing] from
+    (* fix informed by a verified model (Eacsl_core, #185)
+       Since [s], [n1], and [n2] may already be memoized in [Typing] from
        [ptr] or the surrounding range, deep-copy all three so retyping aligns
-       operands as verified by Frama_c_verified_v5_cores.Eacsl_core_rocq.range_size_types. *)
-    let _ =
-      let (_, _), rty =
-        Frama_c_verified_v5_cores.Eacsl_core_rocq.range_size_types Z.one
-          { Frama_c_verified_v5_cores.Eacsl_core_rocq.ilo = Z.zero; ihi = Z.zero }
-          { Frama_c_verified_v5_cores.Eacsl_core_rocq.ilo = Z.zero; ihi = Z.one }
-      in
-      Frama_c_verified_v5_cores.Eacsl_core_rocq.operand_ok rty rty
-    in
+       operands. *)
     let s = deep_copy_preserving_at s in
     let n1 = deep_copy_preserving_at n1 in
     let n2 = deep_copy_preserving_at n2 in

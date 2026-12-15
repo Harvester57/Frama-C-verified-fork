@@ -856,14 +856,9 @@ end = struct
 
   (** Find variables related to a code annotation. *)
   let find_var_annot ~file kf stmt ?label var =
-    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-    let pre_excludes_locals =
-      let g = { SP.ag_name = Z.zero; ag_vid = Z.one; ag_tu = Z.zero; ag_link = SP.LinkExtern } in
-      let fenv = { SP.af_tu = Z.zero; af_formals = []; af_locals = [ { SP.al_name = Z.zero; al_vid = Z.of_int 2 } ]; af_c_labels = [] } in
-      Option.equal Z.equal (SP.api_acsl_resolve_var false [ g ] fenv SP.LblPre0 Z.zero) (Some Z.one)
-    in
     match label with
-    | Some "Pre" when pre_excludes_locals ->
+    (* fix informed by a verified model (SpecializedPlugins_core, #357) *)
+    | Some "Pre" ->
       find_var_funspec ~file kf var
     | Some "Init" ->
       Cil.cvar_to_lvar (find_varinfo ~file var)
@@ -1221,10 +1216,9 @@ let add_funspec spec loc =
       Options.debug ~level:2 ~dkey
         "Adding function specification:@.%a" Printer.pp_funspec spec;
       Annotations.add_behaviors Options.emitter kf spec_behavior;
-      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
       Option.iter (fun t ->
         if Option.is_some old_spec.spec_terminates then begin
-          let _ = SP.api_acsl_merge_funspec { SP.fs_terminates = Some Z.zero; fs_decreases = None; fs_labels_used = []; fs_assigns = [] } { SP.fs_terminates = Some Z.one; fs_decreases = None; fs_labels_used = []; fs_assigns = [] } in
+          (* fix informed by a verified model (SpecializedPlugins_core, #358) *)
           Options.abort "duplicate terminates clause for %a" Kernel_function.pretty kf
         end else
           Annotations.add_terminates Options.emitter kf t)

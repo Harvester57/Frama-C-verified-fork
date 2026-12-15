@@ -201,15 +201,12 @@ module Z = struct
     let e, env =
       match (Cil.typeOf e).tnode, e.enode with
       | TInt IULongLong, Lval (_, off) when is_bitfield_offset off ->
-        (match Frama_c_verified_v5_cores.Eacsl_core_rocq.gmp_init_verified Frama_c_verified_v5_cores.Eacsl_core_rocq.LvBitfield
-                 (Frama_c_verified_v5_cores.Eacsl_core_rocq.CInt (Z.of_int 64, false)) with
-         | Some Frama_c_verified_v5_cores.Eacsl_core_rocq.ImportFromTemp ->
-           let _, tmp_e, env =
-             Env.new_var ~loc ~name:"ull_bf" env kf None Cil_const.ulongLongType
-               (fun vi _ -> [ Smart_stmt.assigns ~loc ~result:(Cil.var vi) e ])
-           in
-           tmp_e, env
-         | _ -> e, env)
+        (* fix informed by a verified model (Eacsl_core, #188) *)
+        let _, tmp_e, env =
+          Env.new_var ~loc ~name:"ull_bf" env kf None Cil_const.ulongLongType
+            (fun vi _ -> [ Smart_stmt.assigns ~loc ~result:(Cil.var vi) e ])
+        in
+        tmp_e, env
       | _ -> e, env
     in
     let _, e, env =

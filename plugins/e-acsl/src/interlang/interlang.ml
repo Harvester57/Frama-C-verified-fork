@@ -304,30 +304,18 @@ module Optimisation = struct
     | And -> lconj ~origin e1 e2
     | Or -> ldisj ~origin e1 e2
 
+  (* fix informed by a verified model (EacslExt_core, #265) *)
   let conditional ~origin ~ity e1 e2 e3 =
-    let keep_coerce =
-      let sample =
-        Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.ILIf
-          (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.ILConst (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyI32, Z.one),
-           Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.ILCoerce (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyI64, Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.ILVar (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyI32, Z.minus_one)),
-           Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.ILConst (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyI64, Z.zero))
-      in
-      Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.c_arith_ty_eqb
-        (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.il_typeof (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.il_opt_verified sample))
-        Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyI64
-    in
     let e1 = under_coerce e1 in
     let res = conditional ~origin e1 e2 e3 in
-    if keep_coerce then
-      match ity with
-      | Analyses_types.C_integer ik ->
-        of_exp_node ~origin ~rtes:res.rtes
-          (Coerce { coerce_to = Cil_const.mk_tint ik; coerced = { res with rtes = [] } })
-      | Analyses_types.C_float fk ->
-        of_exp_node ~origin ~rtes:res.rtes
-          (Coerce { coerce_to = Cil_const.mk_tfloat fk; coerced = { res with rtes = [] } })
-      | _ -> res
-    else res
+    match ity with
+    | Analyses_types.C_integer ik ->
+      of_exp_node ~origin ~rtes:res.rtes
+        (Coerce { coerce_to = Cil_const.mk_tint ik; coerced = { res with rtes = [] } })
+    | Analyses_types.C_float fk ->
+      of_exp_node ~origin ~rtes:res.rtes
+        (Coerce { coerce_to = Cil_const.mk_tfloat fk; coerced = { res with rtes = [] } })
+    | _ -> res
 end
 
 module Exp = struct

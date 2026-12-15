@@ -210,8 +210,8 @@ let inject_in_instr env kf stmt = function
     let env =
       match result with
       | Some lv when not (Functions.RTL.is_generated_kf kf) ->
-        let callee_sees_init, _after_init = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.call_init_verified false in
-        add_initializer loc lv ~post:(not callee_sees_init) stmt env kf
+        (* fix informed by a verified model (EacslExt_core, #259) *)
+        add_initializer loc lv ~post:true stmt env kf
       | _ ->
         env
     in

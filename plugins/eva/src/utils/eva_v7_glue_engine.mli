@@ -6,9 +6,9 @@
 (*                                                                        *)
 (**************************************************************************)
 
-(** Live-data bridge to [Eva_glue_core_rocq] (#198, #216..#218),
-    [Engine_core_rocq] ([Alarmset.combine] canonicality), and
-    [Eval_transfer_core_rocq] (#111 bitfield truncation guard). *)
+(** Live-data bridge to [Eva_glue_core_rocq] (#198, #216..#218) and
+    [Eval_transfer_core_rocq] (#111 bitfield truncation guard), plus
+    [Alarmset.combine] canonicality informed by [Engine_core]. *)
 
 val eq_coop_returns_all : int -> bool
 

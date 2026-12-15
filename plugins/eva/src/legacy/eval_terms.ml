@@ -841,12 +841,13 @@ let cast_to_bool r =
     | None ->
       let contains_zero = V.contains_zero r.eover
       and contains_non_zero = V.contains_non_zero r.eover in
+      (* fix informed by a verified model (EvaGap_core, #87) *)
       let acc =
-        if contains_zero then V.inject_int (EG.api_glue_fix_87_norm_bool Z.zero)
+        if contains_zero then V.inject_int Z.zero
         else V.bottom
       in
       if contains_non_zero
-      then V.join acc (V.inject_int (EG.api_glue_fix_87_norm_bool Z.one))
+      then V.join acc (V.inject_int Z.one)
       else acc
   in
   { eover; eunder = under_from_over eover; empty = r.empty;

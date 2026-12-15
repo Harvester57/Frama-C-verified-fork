@@ -345,21 +345,13 @@ let () =
 
 let preprocess ast =
   Preprocessor.visit_file ast;
-  let norm_funs =
-    let p = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.normalize_prog_verified
-      { Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.lp_funs = [ (0, Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.LTNumof (Z.zero, Z.one)) ];
-        lp_annots = [] }
-    in
-    not (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.prog_has_numof p)
+  (* fix informed by a verified model (EacslExt_core, #263) *)
+  let rec visit_ga = function
+    | Dfun_or_pred (li, _) -> !normalize_logic_info_ref li
+    | Daxiomatic (_, l, _, _) -> List.iter visit_ga l
+    | _ -> ()
   in
-  if norm_funs then begin
-    let rec visit_ga = function
-      | Dfun_or_pred (li, _) -> !normalize_logic_info_ref li
-      | Daxiomatic (_, l, _, _) -> List.iter visit_ga l
-      | _ -> ()
-    in
-    Annotations.iter_global (fun _ ga -> visit_ga ga)
-  end;
+  Annotations.iter_global (fun _ ga -> visit_ga ga);
   Inductive.Derived_functions.iter Auxiliary_functions.M.add
 
 let preprocess_predicate p =

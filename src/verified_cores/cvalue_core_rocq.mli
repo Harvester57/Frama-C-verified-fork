@@ -239,11 +239,6 @@ type 'a or_bottom0 =
 | Bottom0
 | Value0 of 'a
 
-type truth0 =
-| True0
-| False0
-| Unknown0
-
 val singleton : Zarith_shim.z -> Zarith_shim.z -> flt -> fval
 
 val inject :
@@ -252,8 +247,6 @@ val inject :
 val top0 : Zarith_shim.z -> Zarith_shim.z -> fval
 
 val top_finite : Zarith_shim.z -> Zarith_shim.z -> fval
-
-val add_nan : Zarith_shim.z -> Zarith_shim.z -> fval -> fval
 
 val add_pos_infinity : Zarith_shim.z -> Zarith_shim.z -> fval -> fval
 
@@ -315,15 +308,6 @@ val bits_of_float32_list : fval -> (Zarith_shim.z * Zarith_shim.z) list
 
 val bits_of_float64_list : fval -> (Zarith_shim.z * Zarith_shim.z) list
 
-type base_validity =
-| VInvalid
-| VEmpty
-| VKnown of Zarith_shim.z * Zarith_shim.z
-| VUnknown of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
-| VVariable of bool * Zarith_shim.z * Zarith_shim.z
-
-val is_weak_validity : base_validity -> bool
-
 type 'a cval_or_bottom =
 | CVBot
 | CVVal of 'a
@@ -368,8 +352,6 @@ type base_id = Zarith_shim.z
 
 val base_null : base_id
 
-type base_env = base_id -> base_validity
-
 type base_set =
 | BSTop
 | BSFin of base_id list
@@ -381,11 +363,6 @@ type cval =
 | CVMap of (base_id * ival) list
 
 val map_lookup : base_id -> (base_id * ival) list -> ival option
-
-type unop =
-| UNeg
-| UBNot
-| ULNot
 
 type binop =
 | BPlusA
@@ -551,37 +528,11 @@ val cast : Zarith_shim.z -> bool -> itv -> itv
 
 val shift_cap : Zarith_shim.z
 
-val bit_mask : Zarith_shim.z -> Zarith_shim.z
-
-val pow2_factor_aux : Zarith_shim.z -> Zarith_shim.z
-
-val pow2_factor : Zarith_shim.z -> Zarith_shim.z
-
 val bitwise_signed_not : itv -> itv
 
 val bitwise_unsigned_not : Zarith_shim.z -> itv -> itv
 
 val is_singleton_val : itv -> Zarith_shim.z option
-
-val refine_with_mod : itv -> Zarith_shim.z -> Zarith_shim.z -> itv
-
-val opt_min_upper :
-  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z option
-
-val bitwise_and_quad : itv -> itv -> itv
-
-val quad_app :
-  (itv -> itv -> itv) -> itv or_bottom -> itv or_bottom -> itv or_bottom
-
-val eval_quads : (itv -> itv -> itv) -> itv -> itv -> itv
-
-val bitwise_and : itv -> itv -> itv
-
-val bitwise_or : itv -> itv -> itv
-
-val bitwise_xor_quad : itv -> itv -> itv
-
-val bitwise_xor : itv -> itv -> itv
 
 val is_zero_singleton : itv -> bool
 
@@ -590,8 +541,6 @@ val shift_left : itv -> itv -> itv or_bottom
 val shift_right_exact : itv -> Zarith_shim.z -> itv
 
 val shift_right : itv -> itv -> itv or_bottom
-
-val extract_bits : Zarith_shim.z -> Zarith_shim.z -> itv -> itv
 
 val inv_truth : truth -> truth
 
@@ -651,26 +600,6 @@ val widen_up_bound : Zarith_shim.z -> Zarith_shim.z -> flt list -> flt -> flt
 val widen0 :
   Zarith_shim.z -> Zarith_shim.z -> flt list -> fval -> fval -> fval
 
-val forward_cast_gen :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> fval ->
-  fval
-
-val forward_cast_s2d : fval -> fval
-
-val forward_cast_d2s : fval -> fval
-
-val backward_cast_narrow_gen :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> fval ->
-  fval or_bottom0
-
-val backward_cast_s2d : fval -> fval or_bottom0
-
-val backward_cast_widen_gen :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> fval ->
-  fval or_bottom0
-
-val backward_cast_d2s : fval -> fval or_bottom0
-
 val cast_int_to_float :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option -> Zarith_shim.z
   option -> fval
@@ -700,10 +629,6 @@ val iv_of_itv_or_bottom : Zarith_shim.z -> itv or_bottom -> ival
 
 val iv_bottom : ival
 
-val iv_zero : ival
-
-val iv_one : ival
-
 val iv_top : ival
 
 val iv_inject_singleton : Zarith_shim.z -> Zarith_shim.z -> ival
@@ -717,17 +642,11 @@ val iv_inject_interval :
   Zarith_shim.z -> Zarith_shim.z option -> Zarith_shim.z option ->
   Zarith_shim.z -> Zarith_shim.z -> ival
 
-val iv_inject_float32 : fval -> ival
-
-val iv_inject_float64 : fval -> ival
-
 val iv_is_bottom : ival -> bool
 
 val iv_is_zero : ival -> bool
 
 val iv_is_int : ival -> bool
-
-val iv_is_float : ival -> bool
 
 val iv_contains_zero : ival -> bool
 
@@ -741,48 +660,16 @@ val fval_is_pos_zero_only : Zarith_shim.z -> Zarith_shim.z -> fval -> bool
 
 val iv_is_included : ival -> ival -> bool
 
-val iv_join : Zarith_shim.z -> ival -> ival -> ival option
-
 val iv_narrow : Zarith_shim.z -> ival -> ival -> ival
-
-val iv_widen :
-  Zarith_shim.z -> Zarith_shim.z list -> ival -> ival -> ival option
-
-val iv_binop_int :
-  Zarith_shim.z -> (Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z) -> (itv
-  -> itv -> itv) -> ival -> ival -> ival
-
-val iv_add_int : Zarith_shim.z -> ival -> ival -> ival
-
-val iv_sub_int : Zarith_shim.z -> ival -> ival -> ival
-
-val iv_mul : Zarith_shim.z -> ival -> ival -> ival
-
-val iv_div : Zarith_shim.z -> ival -> ival -> ival
-
-val iv_c_rem : Zarith_shim.z -> ival -> ival -> ival
 
 val iv_cast_int_to_int :
   Zarith_shim.z -> Zarith_shim.z -> bool -> ival -> ival
 
-val iv_bitwise_and : Zarith_shim.z -> ival -> ival -> ival
-
-val iv_bitwise_or : Zarith_shim.z -> ival -> ival -> ival
-
-val iv_bitwise_xor : Zarith_shim.z -> ival -> ival -> ival
-
 val iv_bitwise_not : Zarith_shim.z -> Zarith_shim.z -> bool -> ival -> ival
-
-val iv_shift_left : Zarith_shim.z -> ival -> ival -> ival
-
-val iv_shift_right : Zarith_shim.z -> ival -> ival -> ival
 
 val iv_forward_comp_int : crel -> ival -> ival -> ctruth
 
 val iv_backward_comp_int_left : Zarith_shim.z -> crel -> ival -> ival -> ival
-
-val iv_backward_mult_int_left :
-  Zarith_shim.z -> ival -> ival -> ival option cval_or_bottom
 
 val f32_sign_bit : Zarith_shim.z
 
@@ -812,17 +699,6 @@ val join_fval_list :
   list -> fval option
 
 val iv_reinterpret_as_float : fprec -> ival -> ival
-
-val opt_range_join :
-  (Zarith_shim.z * Zarith_shim.z) option -> (Zarith_shim.z * Zarith_shim.z)
-  option -> (Zarith_shim.z * Zarith_shim.z) option
-
-val f32_bits_range : fval -> Zarith_shim.z * Zarith_shim.z
-
-val f64_bits_range : fval -> Zarith_shim.z * Zarith_shim.z
-
-val iv_reinterpret_as_int :
-  Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival
 
 val iv_cast_float_to_int :
   Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival
@@ -855,8 +731,6 @@ val iv_cast_int_to_float_inverse :
 
 val sorted_mem_b : Zarith_shim.z -> Zarith_shim.z list -> bool
 
-val sorted_remove : Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z list
-
 val sorted_union :
   Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list
 
@@ -865,8 +739,6 @@ val sorted_inter :
 
 val sorted_subset_b : Zarith_shim.z list -> Zarith_shim.z list -> bool
 
-val bs_singleton : base_id -> base_set
-
 val bs_mem_b : base_id -> base_set -> bool
 
 val bs_subset_b : base_set -> base_set -> bool
@@ -874,10 +746,6 @@ val bs_subset_b : base_set -> base_set -> bool
 val bs_union : base_set -> base_set -> base_set
 
 val bs_inter : base_set -> base_set -> base_set
-
-val bs_filter : (base_id -> bool) -> base_set -> base_set
-
-val bs_remove : base_id -> base_set -> base_set
 
 val cv_map_insert :
   base_id -> ival -> (base_id * ival) list -> (base_id * ival) list
@@ -901,8 +769,6 @@ val ival_contains_zero_b : ival -> bool
 
 val ival_contains_non_zero_b : ival -> bool
 
-val ival_cardinal_zero_or_one_b : ival -> bool
-
 val list_last_Z : Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z
 
 val int_set_to_itv : int_set -> itv
@@ -910,8 +776,6 @@ val int_set_to_itv : int_set -> itv
 val ival_to_itv_over : ival -> itv
 
 val cv_bottom : cval
-
-val cv_top : cval
 
 val cv_top_int : cval
 
@@ -925,8 +789,6 @@ val cv_inject_float32 : fval -> cval
 
 val cv_inject_float64 : fval -> cval
 
-val cv_inject_ptr : base_id -> ival -> cval
-
 val cv_is_bottom : cval -> bool
 
 val cv_is_arithmetic : cval -> bool
@@ -937,26 +799,13 @@ val cv_contains_zero : cval -> bool
 
 val cv_contains_non_zero : cval -> bool
 
-val cv_cardinal_zero_or_one : cval -> bool
-
-val cv_may_reach : base_id -> cval -> bool
-
 val cv_topify_with_origin : origin -> cval -> cval
-
-val cv_filter_base : (base_id -> bool) -> cval -> cval
-
-val cv_remove_escaping_locals : (base_id -> bool) -> cval -> cval
-
-val cv_replace_base : base_id -> base_id -> cval -> cval
 
 val iv_is_included0 : ival -> ival -> bool
 
-val iv_join0 : Zarith_shim.z -> ival -> ival -> ival option
+val cv_lat_iv_join : Zarith_shim.z -> ival -> ival -> ival option
 
 val iv_narrow0 : ival -> ival -> ival
-
-val iv_widen0 :
-  Zarith_shim.z -> Zarith_shim.z list -> ival -> ival -> ival option
 
 val cv_map_is_included :
   (base_id * ival) list -> (base_id * ival) list -> bool
@@ -974,30 +823,15 @@ val cv_join : Zarith_shim.z -> cval -> cval -> cval
 
 val cv_narrow : cval -> cval -> cval
 
-val cv_widen : Zarith_shim.z -> Zarith_shim.z list -> cval -> cval -> cval
-
 val cv_is_zero : cval -> bool
 
-val cv_anisotropic_cast : Zarith_shim.z -> cval -> cval
-
-val cv_extract_bits :
-  bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> cval -> cval
-
-val cv_shift_bits : Zarith_shim.z -> cval -> cval
-
 val cv_merge_neutral_element : cval
-
-val cv_merge_distinct_bits : bool -> cval -> cval -> cval
-
-val flt_ieee_ltb : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool
 
 val flt_ieee_leb : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool
 
 val flt_ieee_eqb : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool
 
 val flt_is_a_zero : Zarith_shim.z -> Zarith_shim.z -> flt -> bool
-
-val inv_truth0 : truth0 -> truth0
 
 val opposite_rel : relation0 -> relation0
 
@@ -1006,18 +840,6 @@ val ob_join :
   or_bottom0
 
 val bwd_neg_fval : Zarith_shim.z -> Zarith_shim.z -> fval -> fval
-
-val forward_eq0 :
-  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> flt -> truth0
-
-val forward_le0 :
-  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> flt -> truth0
-
-val forward_lt0 :
-  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> flt -> truth0
-
-val forward_comp0 :
-  Zarith_shim.z -> Zarith_shim.z -> relation0 -> fval -> fval -> truth0
 
 val backward_le_aux :
   Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> fval or_bottom0
@@ -1082,33 +904,15 @@ val cv_lift_binop_itv : (itv -> itv -> itv) -> cval -> cval -> cval
 val cv_lift_binop_itv_opt :
   (itv -> itv -> itv or_bottom) -> cval -> cval -> cval
 
-val cv_lift_unop_itv : (itv -> itv) -> cval -> cval
-
 val cv_add_untyped : Zarith_shim.z -> cval -> cval -> cval
 
 val cv_sub_untyped_pointwise : Zarith_shim.z -> cval -> cval -> cval
 
-val cv_cast_int_to_int : Zarith_shim.z -> bool -> cval -> cval
-
 val cv_mul : cval -> cval -> cval
-
-val cv_div : cval -> cval -> cval
-
-val cv_c_rem : cval -> cval -> cval
 
 val cv_shift_left : cval -> cval -> cval
 
 val cv_shift_right : cval -> cval -> cval
-
-val cv_bitwise_and : cval -> cval -> cval
-
-val cv_bitwise_or : cval -> cval -> cval
-
-val cv_bitwise_xor : cval -> cval -> cval
-
-val cv_bitwise_not : cval -> cval
-
-val cv_forward_comp_int : crel -> cval -> cval -> ctruth
 
 val cv_backward_comp_int_left : crel -> cval -> cval -> cval
 
@@ -1122,38 +926,9 @@ val cv_backward_comp_float64_left_false : crel -> cval -> cval -> cval
 
 val cv_backward_mult_int_left : cval -> cval -> cval option cval_or_bottom
 
-val join_opt :
-  Zarith_shim.z -> Zarith_shim.z -> fval option -> fval option -> fval option
-
-val neg0 : Zarith_shim.z -> Zarith_shim.z -> fval -> fval
-
-val add0 : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval
-
-val sub0 : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval
-
-val split_sign_bounds :
-  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> (flt * flt)
-  option * (flt * flt) option
-
-val combine_quadrants :
-  Zarith_shim.z -> Zarith_shim.z -> (flt -> flt -> flt -> flt -> fval) -> fval
-  -> fval -> fval
-
-val mul_pp :
-  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> flt -> fval
-
-val mul0 : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval
-
-val div_pp :
-  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> flt -> fval
-
-val div0 : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval
-
 val crel_swap : crel -> crel
 
 val crel_neg : crel -> crel
-
-val is_equality_rel : crel -> bool
 
 val binop_to_crel : binop -> crel option
 
@@ -1169,53 +944,9 @@ val cv_extract_f64 : cval -> fval option
 
 val cv_of_ctruth : Zarith_shim.z -> ctruth -> cval
 
-val cv_non_bottom_opt : cval -> cval option
-
-val ival_remove_zero : ival -> ival
-
-val assume_non_zero : Zarith_shim.z -> cval -> cval atruth
-
 val range_cval : Zarith_shim.z -> Zarith_shim.z -> cval
 
-val assume_bounded :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> cval -> cval atruth
-
-val assume_not_nan : fprec -> cval -> cval atruth
-
 val assume_pointer : Zarith_shim.z -> cval -> cval atruth
-
-val align_itv : Zarith_shim.z -> itv
-
-val cv_map_narrow_ival :
-  ival -> (base_id * ival) list -> (base_id * ival) list
-
-val assume_aligned : Zarith_shim.z -> Zarith_shim.z -> cval -> cval atruth
-
-val valid_ptr_or_one_past_bounds :
-  base_validity -> (Zarith_shim.z * Zarith_shim.z) option
-
-val ptr_valid_ival : base_validity -> ival option
-
-val assume_comparable :
-  base_env -> Zarith_shim.z -> crel -> cval -> cval -> (cval * cval) atruth
-
-val rewrap_integer : Zarith_shim.z -> ikind -> cval -> cval
-
-val forward_unop : Zarith_shim.z -> unop -> ctype -> cval -> cval
-
-val forward_binop_int :
-  Zarith_shim.z -> binop -> ikind -> cval -> cval -> cval
-
-val cv_of_fval_truth : truth0 -> cval
-
-val forward_binop_float : fprec -> binop -> cval -> cval -> cval
-
-val forward_cast : Zarith_shim.z -> ctype -> ctype -> cval -> cval
-
-val reinterpret : Zarith_shim.z -> ctype -> cval -> cval
-
-val backward_unop :
-  Zarith_shim.z -> unop -> ctype -> cval -> cval -> cval option
 
 val cv_pair_non_bottom_opt : cval -> cval -> (cval * cval) option
 
@@ -1223,116 +954,15 @@ val backward_binop :
   Zarith_shim.z -> binop -> ctype -> cval -> cval -> cval -> (cval * cval)
   option
 
-val backward_cast :
-  Zarith_shim.z -> ctype -> ctype -> cval -> cval -> cval option
-
 val sc_default : Zarith_shim.z
 
 val api_iv_bottom : ival
 
-val api_iv_zero : ival
-
-val api_iv_one : ival
-
-val api_iv_top : ival
-
-val api_iv_inject_singleton : Zarith_shim.z -> ival
-
-val api_iv_inject_set : Zarith_shim.z list -> ival
-
-val api_iv_inject_range : Zarith_shim.z option -> Zarith_shim.z option -> ival
-
-val api_iv_inject_interval :
-  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
-  Zarith_shim.z -> ival
-
-val api_iv_inject_float32 : fval -> ival
-
-val api_iv_inject_float64 : fval -> ival
-
-val api_iv_is_bottom : ival -> bool
-
-val api_iv_is_zero : ival -> bool
-
-val api_iv_is_int : ival -> bool
-
-val api_iv_is_float : ival -> bool
-
-val api_iv_contains_zero : ival -> bool
-
-val api_iv_contains_non_zero : ival -> bool
-
-val api_iv_cardinal_zero_or_one : ival -> bool
-
-val api_iv_project_small_set : ival -> int_set option
-
-val api_iv_is_included : ival -> ival -> bool
-
-val api_iv_join : ival -> ival -> ival option
-
-val api_iv_narrow : ival -> ival -> ival
-
-val api_iv_widen : Zarith_shim.z list -> ival -> ival -> ival option
-
-val api_iv_add_int : ival -> ival -> ival
-
-val api_iv_sub_int : ival -> ival -> ival
-
-val api_iv_mul : ival -> ival -> ival
-
-val api_iv_div : ival -> ival -> ival
-
-val api_iv_c_rem : ival -> ival -> ival
-
-val api_iv_cast_int_to_int : Zarith_shim.z -> bool -> ival -> ival
-
-val api_iv_bitwise_and : ival -> ival -> ival
-
-val api_iv_bitwise_or : ival -> ival -> ival
-
-val api_iv_bitwise_xor : ival -> ival -> ival
-
-val api_iv_bitwise_not : Zarith_shim.z -> bool -> ival -> ival
-
-val api_iv_shift_left : ival -> ival -> ival
-
-val api_iv_shift_right : ival -> ival -> ival
-
-val api_iv_forward_comp_int : crel -> ival -> ival -> ctruth
-
-val api_iv_backward_comp_int_left : crel -> ival -> ival -> ival
-
-val api_iv_backward_mult_int_left : ival -> ival -> ival option cval_or_bottom
-
-val api_iv_reinterpret_as_float : fprec -> ival -> ival
-
-val api_iv_reinterpret_as_int : bool -> Zarith_shim.z -> ival -> ival
-
-val api_iv_cast_float_to_int : bool -> Zarith_shim.z -> ival -> ival
-
-val api_iv_cast_int_to_float : fprec -> ival -> ival
-
-val api_iv_cast_float_to_int_inverse : fprec -> ival -> ival option
-
-val api_iv_cast_int_to_float_inverse : fprec -> ival -> ival option
-
 val api_cv_bottom : cval
-
-val api_cv_top : cval
-
-val api_cv_top_int : cval
-
-val api_cv_singleton_zero : cval
 
 val api_cv_inject_int : Zarith_shim.z -> cval
 
-val api_cv_inject_ival : ival -> cval
-
-val api_cv_inject_float32 : fval -> cval
-
 val api_cv_inject_float64 : fval -> cval
-
-val api_cv_inject_ptr : base_id -> ival -> cval
 
 val api_cv_is_bottom : cval -> bool
 
@@ -1340,110 +970,14 @@ val api_cv_is_arithmetic : cval -> bool
 
 val api_cv_is_isotropic : cval -> bool
 
-val api_cv_contains_zero : cval -> bool
-
 val api_cv_contains_non_zero : cval -> bool
-
-val api_cv_cardinal_zero_or_one : cval -> bool
-
-val api_cv_may_reach : base_id -> cval -> bool
-
-val api_cv_topify_with_origin : origin -> cval -> cval
-
-val api_cv_filter_base : (base_id -> bool) -> cval -> cval
-
-val api_cv_remove_escaping_locals : (base_id -> bool) -> cval -> cval
-
-val api_cv_replace_base : base_id -> base_id -> cval -> cval
-
-val api_cv_is_included : cval -> cval -> bool
-
-val api_cv_join : cval -> cval -> cval
-
-val api_cv_narrow : cval -> cval -> cval
-
-val api_cv_widen : Zarith_shim.z list -> cval -> cval -> cval
-
-val api_cv_anisotropic_cast : Zarith_shim.z -> cval -> cval
-
-val api_cv_extract_bits :
-  bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> cval -> cval
-
-val api_cv_shift_bits : Zarith_shim.z -> cval -> cval
 
 val api_cv_merge_neutral_element : cval
 
-val api_cv_merge_distinct_bits : bool -> cval -> cval -> cval
-
-val api_cv_add_untyped : Zarith_shim.z -> cval -> cval -> cval
-
-val api_cv_sub_untyped_pointwise : Zarith_shim.z -> cval -> cval -> cval
-
-val api_cv_cast_int_to_int : Zarith_shim.z -> bool -> cval -> cval
-
-val api_cv_mul : cval -> cval -> cval
-
-val api_cv_div : cval -> cval -> cval
-
-val api_cv_c_rem : cval -> cval -> cval
-
-val api_cv_shift_left : cval -> cval -> cval
-
-val api_cv_shift_right : cval -> cval -> cval
-
-val api_cv_bitwise_and : cval -> cval -> cval
-
-val api_cv_bitwise_or : cval -> cval -> cval
-
-val api_cv_bitwise_xor : cval -> cval -> cval
-
-val api_cv_bitwise_not : cval -> cval
-
-val api_cv_forward_comp_int : crel -> cval -> cval -> ctruth
-
-val api_cv_backward_comp_int_left : crel -> cval -> cval -> cval
-
-val api_cv_backward_comp_float32_left_true : crel -> cval -> cval -> cval
-
-val api_cv_backward_comp_float32_left_false : crel -> cval -> cval -> cval
-
-val api_cv_backward_comp_float64_left_true : crel -> cval -> cval -> cval
-
-val api_cv_backward_comp_float64_left_false : crel -> cval -> cval -> cval
-
-val api_cv_backward_mult_int_left : cval -> cval -> cval option cval_or_bottom
-
-val api_assume_non_zero : cval -> cval atruth
-
-val api_assume_bounded : Zarith_shim.z -> Zarith_shim.z -> cval -> cval atruth
-
-val api_assume_not_nan : fprec -> cval -> cval atruth
-
 val api_assume_pointer : cval -> cval atruth
-
-val api_assume_aligned : Zarith_shim.z -> cval -> cval atruth
-
-val api_assume_comparable :
-  base_env -> crel -> cval -> cval -> (cval * cval) atruth
-
-val api_forward_unop : unop -> ctype -> cval -> cval
-
-val api_forward_binop_int : binop -> ikind -> cval -> cval -> cval
-
-val api_forward_binop_float : fprec -> binop -> cval -> cval -> cval
-
-val api_forward_cast : ctype -> ctype -> cval -> cval
-
-val api_rewrap_integer : ikind -> cval -> cval
-
-val api_reinterpret : ctype -> cval -> cval
-
-val api_backward_unop : unop -> ctype -> cval -> cval -> cval option
 
 val api_backward_binop :
   binop -> ctype -> cval -> cval -> cval -> (cval * cval) option
-
-val api_backward_cast : ctype -> ctype -> cval -> cval -> cval option
 
 val cardinal : itv -> Zarith_shim.z option
 
@@ -1804,8 +1338,6 @@ val cv_all_values_v2 : Zarith_shim.z -> Zarith_shim.z -> cval -> bool
 val cv_anisotropic_cast_v2 : Zarith_shim.z -> Zarith_shim.z -> cval -> cval
 
 val api_iv_join_v2 : Zarith_shim.z -> ival -> ival -> ival option
-
-val api_iv_join_int_v2 : Zarith_shim.z -> ival -> ival -> ival
 
 val api_iv_diff_if_one : Zarith_shim.z -> ival -> ival -> ival
 

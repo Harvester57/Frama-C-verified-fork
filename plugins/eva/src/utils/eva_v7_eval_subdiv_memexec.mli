@@ -6,9 +6,9 @@
 (*                                                                        *)
 (**************************************************************************)
 
-(** Live-data bridge to [Eval_transfer_core_rocq] (#112, #113),
-    [Subdivided_eval_rocq] (#42), and [Memexec_core_rocq] (#32, Mem_exec
-    cache-key and output-base guards). *)
+(** Live-data bridge to [Eval_transfer_core_rocq] (#113) and
+    [Memexec_core_rocq] (Mem_exec cache-key and output-base guards), plus
+    helpers informed by verified models (#112, #42, #32). *)
 
 val non_finite_float_bound :
   Cil_types.fkind -> Alarms.bound_kind -> Z.t -> float -> float

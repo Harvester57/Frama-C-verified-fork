@@ -289,15 +289,8 @@ module Computer(Fenv:Dataflows.FUNCTION_ENV)(X:sig
     let new_inputs = Memory_zone.diff deps data.under_outputs_d in
     store_non_terminating_inputs new_inputs;
     let is_vol = Ast_types.C.is_volatile (Cil.typeOfLval lv) in
-    let add_to_under =
-      if not exact then false
-      else if not is_vol then true
-      else
-        let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-        let st0 = { SP.os_over_in = []; os_under_out = []; os_over_out = []; os_nonterm_in = [] } in
-        let st1 = SP.api_inout_add_out [ Z.one ] [] true [ Z.one ] [] st0 in
-        SP.z_mem Z.one st1.SP.os_under_out
-    in
+    (* fix informed by a verified model (SpecializedPlugins_core, #361) *)
+    let add_to_under = exact && not is_vol in
     let new_sure_outs =
       if add_to_under then
         Memory_zone.link data.under_outputs_d new_outs
@@ -325,14 +318,8 @@ module Computer(Fenv:Dataflows.FUNCTION_ENV)(X:sig
       List.fold_left
         (fun acc kf ->
            let res = X.at_call s kf in
-           let use_under =
-             let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-             let st = { SP.os_over_in = []; os_under_out = []; os_over_out = [ Z.one ]; os_nonterm_in = [] } in
-             let st' = SP.api_inout_nonterm_subcall st [ Z.one ] in
-             SP.z_mem Z.one st'.SP.os_nonterm_in
-           in
-           store_non_terminating_subcall
-             (if use_under then data.under_outputs_d else data.over_outputs_d) res;
+           (* fix informed by a verified model (SpecializedPlugins_core, #359) *)
+           store_non_terminating_subcall data.under_outputs_d res;
            let for_function = {
              over_inputs_d = res.over_inputs_if_termination;
              under_outputs_d = res.under_outputs_if_termination;
@@ -396,15 +383,8 @@ module Computer(Fenv:Dataflows.FUNCTION_ENV)(X:sig
           let doinit o i _ data = aux (Cil.addOffsetLval o lv) i data in
           let data = Cil.foldLeftCompound ~implicit ~doinit ~ct ~initl ~acc in
           if implicit then data else
-            let preserve_data =
-              let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-              let init_st = { SP.os_over_in = []; os_under_out = []; os_over_out = []; os_nonterm_in = [] } in
-              let f0 = { SP.if_target = [ Z.zero ]; if_deps = [ Z.one ]; if_exact = true } in
-              let res = SP.api_inout_compound_init [] [] false [ Z.zero; Z.of_int 2 ] [ f0 ] init_st in
-              SP.z_mem Z.one res.SP.os_over_in
-            in
-            add_out ~for_writing:false request lv Memory_zone.bottom
-              (if preserve_data then data else acc)
+            (* fix informed by a verified model (SpecializedPlugins_core, #360) *)
+            add_out ~for_writing:false request lv Memory_zone.bottom data
       in
       aux (Cil.var v) i data
     | Call (lvaloption,funclv,argl,loc) ->
@@ -414,13 +394,7 @@ module Computer(Fenv:Dataflows.FUNCTION_ENV)(X:sig
       Cil.treat_constructor_as_func transfer v f args kind loc data
     | Asm (_, _, Some ext, _) ->
       let request = X.stmt_request stmt in
-      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-      let handle_asm =
-        let st0 = { SP.os_over_in = []; os_under_out = []; os_over_out = []; os_nonterm_in = [] } in
-        let ai = { SP.asm_outs = [ Z.zero ]; asm_ins = [ Z.one ]; asm_exact_outs = true } in
-        SP.z_mem Z.one (SP.api_inout_asm [] [] ai st0).SP.os_over_in
-      in
-      if not handle_asm then data else
+      (* fix informed by a verified model (SpecializedPlugins_core, #362) *)
       let data = List.fold_left (fun acc (_, _, e) -> transfer_exp stmt e acc) data ext.asm_inputs in
       List.fold_left (fun acc (_, _, lv) -> add_out ~for_writing:true request lv Memory_zone.bottom acc) data ext.asm_outputs
     | Asm (_, _, None, _) | Code_annot _ | Skip _ -> data

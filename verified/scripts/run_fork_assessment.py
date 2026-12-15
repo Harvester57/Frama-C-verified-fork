@@ -1692,12 +1692,48 @@ def check_hptmap_kernel() -> dict[str, Any]:
         d_ok = sum(1 for x in defs if x.get("passed"))
         c_ok = sum(1 for x in ctls if x.get("passed"))
         s_ok = sum(1 for x in strs if x.get("passed"))
+        # Exercise Hptmap.pretty_prefix -> Hptmap_core_rocq.pt_prefix_match via CLI debug flag
+        # (hptmap-verified/TCB_AUDIT.md Section 5).
+        prefix_c = tmp / "prefix_debug.c"
+        prefix_c.write_text(
+            "int a, b, c;\n"
+            "volatile int v;\n"
+            "int main(void) {\n"
+            "  for (int i = 0; i < 10; i++) {\n"
+            "    if (v) a = i; else b = i;\n"
+            "    c += a + b;\n"
+            "  }\n"
+            "  return c;\n"
+            "}\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        c_p, o_p, _ = run_cmd(
+            [
+                "frama-c",
+                str(prefix_c),
+                "-eva",
+                "-eva-slevel",
+                "20",
+                "-kernel-msg-key",
+                "hptmap",
+                "-kernel-debug",
+                "1",
+            ],
+            cwd=tmp,
+            timeout=60,
+        )
+        prefix_debug_ok = c_p == 0 and "PREF" in o_p
         ok = (
             len(defs) > 0
             and d_ok == len(defs)
             and c_ok == len(ctls)
             and s_ok == len(strs)
+            and prefix_debug_ok
         )
+        failures = [x for x in defs + ctls + strs if not x.get("passed")]
+        if not prefix_debug_ok:
+            failures.append({"id": "prefix_debug_cli", "rc": c_p, "tail": o_p[-200:]})
         return {
             "passed": ok,
             "defects_passed": d_ok,
@@ -1706,7 +1742,8 @@ def check_hptmap_kernel() -> dict[str, Any]:
             "controls_total": len(ctls),
             "stresses_passed": s_ok,
             "stresses_total": len(strs),
-            "failures": [x for x in defs + ctls + strs if not x.get("passed")],
+            "prefix_debug_cli_passed": prefix_debug_ok,
+            "failures": failures,
         }
 
 

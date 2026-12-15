@@ -395,7 +395,8 @@ let add_stmt ?(post=false) ?(append=false) ?annot env stmt =
   let block =
     if post then
       let post_stmts =
-        if append && Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_temporal_vla_init (Z.of_int 100) (Z.of_int 16) (Z.of_int 100) then
+        (* fix informed by a verified model (EacslExt_core, #271) *)
+        if append then
           block.post_stmts @ [ stmt ]
         else
           stmt :: block.post_stmts

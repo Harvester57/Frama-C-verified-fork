@@ -308,20 +308,16 @@ struct
           let nsz = List.length env.size_var in
           Lang.F.set_builtin_get d_lfun
             (fun es ks ->
-               (* Verified drop-in (WpQed_core, issues #168 & #169): enforce
-                  in-bounds indexing before reducing Array_*_access, checking
-                  1D/2D fixed dimensions via Wp_qed_core_rocq.api_memloader_2d_get. *)
+               (* fix informed by a verified model (WpQed_core, #168, #169):
+                  enforce in-bounds indexing on fixed 1D/2D dimensions before
+                  reducing Array_*_access. *)
                if List.length ks <> nk then raise Not_found ;
-               let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
-               let dummy_mem (a : W.wp_addr) = a.W.a_offset in
-               let base_p : W.wp_addr = { W.a_base = Z.zero; W.a_offset = Z.zero } in
                let in_bounds =
                  match nsz, es, ks with
                  | 1, _ :: s1 :: _, [k1] ->
                    begin match F.repr s1, F.repr k1 with
                    | Qed.Logic.Kint cols, Qed.Logic.Kint jk ->
-                     Option.is_some
-                       (W.api_memloader_2d_get dummy_mem base_p Z.one cols Z.zero jk)
+                     Z.leq Z.zero jk && Z.lt jk cols
                    | _ ->
                      F.is_true (F.e_apply pr_guard (es @ ks)) = Qed.Logic.Yes
                    end
@@ -329,8 +325,8 @@ struct
                    begin match F.repr s1, F.repr s2, F.repr k1, F.repr k2 with
                    | Qed.Logic.Kint rows, Qed.Logic.Kint cols,
                      Qed.Logic.Kint ik, Qed.Logic.Kint jk ->
-                     Option.is_some
-                       (W.api_memloader_2d_get dummy_mem base_p rows cols ik jk)
+                     Z.leq Z.zero ik && Z.lt ik rows
+                     && Z.leq Z.zero jk && Z.lt jk cols
                    | _ ->
                      F.is_true (F.e_apply pr_guard (es @ ks)) = Qed.Logic.Yes
                    end

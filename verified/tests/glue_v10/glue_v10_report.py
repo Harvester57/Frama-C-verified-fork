@@ -124,7 +124,6 @@ EXPECTED_LIVE_SYMBOLS_BY_SUBPATCH: dict[str, list[str]] = {
         "Wp_vc_core_rocq",
         "api_tac_compute_ite",
         "api_tac_split",
-        "api_tac_nf_xor",
     ],
     "cil_acsl_glue_v10": [
         "Cil_core_rocq",
@@ -138,11 +137,7 @@ EXPECTED_LIVE_SYMBOLS_BY_SUBPATCH: dict[str, list[str]] = {
         "api_numeric_coerce",
         "q_of_mant_exp",
         "dec_value",
-        "inject_Z",
         "api_is_same_behavior",
-        "Cil_transform_core_rocq",
-        "api_lower",
-        "api_collapse",
     ],
     "kernel_180_fix": [
         "find_matching_predicate",

@@ -33,6 +33,8 @@ let alarmset_of_lx_status = function
   | LX.SFalse -> Alarmset.False
   | LX.SUnknown -> Alarmset.Unknown
 
+let le_itv_single z = { LE.min = Some z; max = Some z; rem = Z.zero; modu = Z.one }
+
 let le_itv_of_ival iv =
   let lo, hi = Ival.min_and_max iv in
   LE.api_itv_range lo hi
@@ -195,8 +197,8 @@ let eval_valid_const ~is_write ~is_const ~size ~over ~empty ~base_status =
         Option.value ~default:LE.api_base_invalid (Hashtbl.find_opt tbl bid)
       in
       let il, ih =
-        if ptrs = [] && empty then LE.api_itv_single Z.one, LE.api_itv_single Z.zero
-        else LE.api_itv_single Z.zero, LE.api_itv_single Z.zero
+        if ptrs = [] && empty then le_itv_single Z.one, le_itv_single Z.zero
+        else le_itv_single Z.zero, le_itv_single Z.zero
       in
       let st =
         alarmset_of_le_status
@@ -252,7 +254,7 @@ let eval_valid_at_label ~base_alive_at_label ~kind ~size ~over ~under =
       in
       let st =
         LE.valid_at env_here env_lbl (kind = Locations.Write) elem_bytes ptrs
-          (LE.api_itv_single Z.zero) (LE.api_itv_single Z.zero)
+          (le_itv_single Z.zero) (le_itv_single Z.zero)
       in
       let rocq_st = alarmset_of_le_status st in
       if std_status = Alarmset.False then Alarmset.False else rocq_st

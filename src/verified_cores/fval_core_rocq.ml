@@ -1042,12 +1042,6 @@ let forward_cast_gen p1 e1 p2 e2 = function
   FItv ((Float_shim.f_conv p1 e1 p2 e2 Float_shim.NE lo),
     (Float_shim.f_conv p1 e1 p2 e2 Float_shim.NE hi), hn)
 
-(** val forward_cast_s2d : fval -> fval **)
-
-let forward_cast_s2d v =
-  forward_cast_gen (prec_of Single) (emax_of Single) (prec_of Double)
-    (emax_of Double) v
-
 (** val forward_cast_d2s : fval -> fval **)
 
 let forward_cast_d2s v =
@@ -1112,47 +1106,6 @@ let backward_cast_d2s v =
 
 let backward_cast_id _ _ v =
   Value v
-
-(** val min_int : bool -> Zarith_shim.z -> Zarith_shim.z **)
-
-let min_int signed size =
-  if signed
-  then Zarith_shim.z_opp
-         (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one)
-           (Zarith_shim.z_sub size Zarith_shim.z_one))
-  else Zarith_shim.z_zero
-
-(** val max_int : bool -> Zarith_shim.z -> Zarith_shim.z **)
-
-let max_int signed size =
-  if signed
-  then Zarith_shim.z_sub
-         (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one)
-           (Zarith_shim.z_sub size Zarith_shim.z_one))
-         Zarith_shim.z_one
-  else Zarith_shim.z_sub
-         (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) size)
-         Zarith_shim.z_one
-
-type trunc_bound =
-| TB_Underflow
-| TB_InRange of Zarith_shim.z
-| TB_Overflow
-
-(** val classify_trunc_bound :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> flt ->
-    trunc_bound **)
-
-let classify_trunc_bound prec emax min_i max_i x =
-  match (fun _ _ -> Float_shim.f_trunc_to_Z) prec emax x with
-  | Some z0 ->
-    if Zarith_shim.z_ltb z0 min_i
-    then TB_Underflow
-    else if Zarith_shim.z_ltb max_i z0 then TB_Overflow else TB_InRange z0
-  | None ->
-    if (fun _ _ -> Float_shim.f_sign) prec emax x
-    then TB_Underflow
-    else TB_Overflow
 
 (** val widen_down_bound_d2s : flt list -> flt -> flt **)
 
@@ -1590,34 +1543,6 @@ let narrow v1 v2 =
        if flt_leb default_prec default_emax lo hi
        then Value (FItv (lo, hi, hn))
        else if hn then Value FNaN else Bottom)
-
-(** val widen : fprec -> flt list -> fval -> fval -> fval **)
-
-let widen p hints v1 v2 =
-  let prec = prec_of p in
-  let emax = emax_of p in
-  (match v1 with
-   | FNaN ->
-     (match v2 with
-      | FNaN -> FNaN
-      | FItv (lo2, hi2, _) -> FItv (lo2, hi2, true))
-   | FItv (lo1, hi1, n1) ->
-     (match v2 with
-      | FNaN -> FItv (lo1, hi1, true)
-      | FItv (lo2, hi2, n2) ->
-        let lo_base = flt_min prec emax lo1 lo2 in
-        let hi_base = flt_max prec emax hi1 hi2 in
-        let lo =
-          if flt_eqb prec emax lo1 lo_base
-          then lo_base
-          else widen_down_bound prec emax hints lo_base
-        in
-        let hi =
-          if flt_eqb prec emax hi1 hi_base
-          then hi_base
-          else widen_up_bound prec emax hints hi_base
-        in
-        FItv (lo, hi, ((||) n1 n2))))
 
 (** val is_finite : fval -> truth **)
 
@@ -2119,19 +2044,6 @@ let backward_sub p left right result =
      let (left', nright') = p0 in
      Value (left', (bwd_neg_fval prec emax nright')))
 
-(** val forward_cast : fprec -> fprec -> fval -> fval **)
-
-let forward_cast src dst v =
-  match src with
-  | Single ->
-    (match dst with
-     | Single -> forward_cast_id (prec_of Single) (emax_of Single) v
-     | Double -> forward_cast_s2d v)
-  | Double ->
-    (match dst with
-     | Single -> forward_cast_d2s v
-     | Double -> forward_cast_id (prec_of Double) (emax_of Double) v)
-
 (** val backward_cast : fprec -> fprec -> fval -> fval or_bottom **)
 
 let backward_cast src dst v =
@@ -2162,34 +2074,6 @@ let cast_int_to_float p lo_opt hi_opt =
     | None -> flt_pos_inf prec emax
   in
   FItv (lo, hi, false)
-
-(** val cast_float_to_int :
-    fprec -> bool -> Zarith_shim.z -> fval -> (Zarith_shim.z * Zarith_shim.z)
-    or_bottom **)
-
-let cast_float_to_int p signed size v =
-  let prec = prec_of p in
-  let emax = emax_of p in
-  if Zarith_shim.z_leb size Zarith_shim.z_zero
-  then Bottom
-  else (match v with
-        | FNaN -> Bottom
-        | FItv (lo, hi, _) ->
-          let min_i = min_int signed size in
-          let max_i = max_int signed size in
-          (match classify_trunc_bound prec emax min_i max_i lo with
-           | TB_Underflow ->
-             (match classify_trunc_bound prec emax min_i max_i hi with
-              | TB_Underflow -> Bottom
-              | TB_InRange b -> Value (min_i, b)
-              | TB_Overflow -> Value (min_i, max_i))
-           | TB_InRange a ->
-             (match classify_trunc_bound prec emax min_i max_i hi with
-              | TB_Underflow -> Bottom
-              | TB_InRange b ->
-                if Zarith_shim.z_leb a b then Value (a, b) else Bottom
-              | TB_Overflow -> Value (a, max_i))
-           | TB_Overflow -> Bottom))
 
 (** val is_singleton : fval -> bool **)
 

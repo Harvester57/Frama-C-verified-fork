@@ -850,19 +850,6 @@ type 'a or_bottom =
 | Bottom
 | Value of 'a
 
-(** val z_cast : Zarith_shim.z -> bool -> Zarith_shim.z -> Zarith_shim.z **)
-
-let z_cast size signed v =
-  let factor = Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) size in
-  if signed
-  then let mask0 =
-         Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one)
-           (Zarith_shim.z_sub size Zarith_shim.z_one)
-       in
-       Zarith_shim.z_sub
-         (Zarith_shim.z_fmod (Zarith_shim.z_add v mask0) factor) mask0
-  else Zarith_shim.z_fmod v factor
-
 (** val option_map : ('a1 -> 'a2) -> 'a1 option -> 'a2 option **)
 
 let option_map f = function
@@ -1116,13 +1103,6 @@ type truth =
 | False
 | Unknown
 
-(** val singleton : Zarith_shim.z -> Zarith_shim.z -> flt -> fval **)
-
-let singleton prec emax x =
-  if (fun _ _ -> Float_shim.f_is_nan) prec emax x
-  then FNaN
-  else FItv (x, x, false)
-
 (** val top0 : Zarith_shim.z -> Zarith_shim.z -> fval **)
 
 let top0 prec emax =
@@ -1290,13 +1270,6 @@ let neg t =
     (option_map Zarith_shim.z_opp t.min); rem =
     (Zarith_shim.z_fmod (Zarith_shim.z_opp t.rem) t.modu); modu = t.modu }
 
-(** val add_singleton_int : Zarith_shim.z -> itv -> itv **)
-
-let add_singleton_int i t =
-  { min = (option_map (Zarith_shim.z_add i) t.min); max =
-    (option_map (Zarith_shim.z_add i) t.max); rem =
-    (Zarith_shim.z_fmod (Zarith_shim.z_add i t.rem) t.modu); modu = t.modu }
-
 (** val add : itv -> itv -> itv **)
 
 let add t1 t2 =
@@ -1325,58 +1298,6 @@ let scale f t =
             { min = (option_map (Zarith_shim.z_mul f) t.max); max =
             (option_map (Zarith_shim.z_mul f) t.min); rem =
             (Zarith_shim.z_fmod (Zarith_shim.z_mul f t.rem) m); modu = m }
-
-(** val cast : Zarith_shim.z -> bool -> itv -> itv **)
-
-let cast size signed t =
-  if Zarith_shim.z_leb size Zarith_shim.z_zero
-  then top
-  else let factor =
-         Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) size
-       in
-       let mask0 =
-         Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one)
-           (Zarith_shim.z_sub size Zarith_shim.z_one)
-       in
-       let best_effort =
-         let m = Zarith_shim.z_gcd factor t.modu in
-         let r = Zarith_shim.z_fmod t.rem m in
-         let lo =
-           if signed then Zarith_shim.z_opp mask0 else Zarith_shim.z_zero
-         in
-         let hi =
-           if signed
-           then Zarith_shim.z_sub mask0 Zarith_shim.z_one
-           else Zarith_shim.z_sub factor Zarith_shim.z_one
-         in
-         { min = (Some (round_up_to_r lo r m)); max = (Some
-         (round_down_to_r hi r m)); rem = r; modu = m }
-       in
-       (match t.min with
-        | Some mn ->
-          (match t.max with
-           | Some mx ->
-             let hb_mn =
-               if signed
-               then Zarith_shim.z_fdiv (Zarith_shim.z_add mn mask0) factor
-               else Zarith_shim.z_fdiv mn factor
-             in
-             let hb_mx =
-               if signed
-               then Zarith_shim.z_fdiv (Zarith_shim.z_add mx mask0) factor
-               else Zarith_shim.z_fdiv mx factor
-             in
-             if Zarith_shim.z_eqb hb_mn hb_mx
-             then if Zarith_shim.z_eqb hb_mn Zarith_shim.z_zero
-                  then t
-                  else let mn' = z_cast size signed mn in
-                       let mx' = z_cast size signed mx in
-                       let r' = Zarith_shim.z_fmod mn' t.modu in
-                       { min = (Some mn'); max = (Some mx'); rem = r'; modu =
-                       t.modu }
-             else best_effort
-           | None -> best_effort)
-        | None -> best_effort)
 
 (** val is_included0 :
     Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> bool **)
@@ -1526,8 +1447,6 @@ let prec64 =
 
 let emax64 =
   emax_of Double
-
-type flt64 = flt
 
 type fval64 = fval
 
@@ -1770,8 +1689,6 @@ type rev_map = pset ptree
 
 type oct_entry = { oe_pair : var_pair; oe_diamond : diamond }
 
-type itv_entry = { ie_var : var_id; ie_val : oct_val }
-
 type oct_state = { os_octs : oct_map; os_itvs : itv_map; os_rels : rel_map;
                    os_deps : dep_map }
 
@@ -1793,20 +1710,6 @@ type oct_hc_hooks = { hc_intern_row : (oct_row -> oct_row);
                       hc_intern_vdep : (vdep_map -> vdep_map);
                       hc_fast_eq_vdep : (vdep_map -> vdep_map -> bool);
                       hc_val_eq_vdep : (oct_vdep -> oct_vdep -> bool) }
-
-(** val oct_hc_default : oct_hc_hooks **)
-
-let oct_hc_default =
-  { hc_intern_row = (fun x -> x); hc_fast_eq_row = (fun _ _ -> false);
-    hc_val_eq_diam = (fun _ _ -> false); hc_intern_oct = (fun x -> x);
-    hc_fast_eq_oct = (fun _ _ -> false); hc_intern_itv = (fun x -> x);
-    hc_fast_eq_itv = (fun _ _ -> false); hc_val_eq_ov = (fun _ _ -> false);
-    hc_intern_pset = (fun x -> x); hc_fast_eq_pset = (fun _ _ -> false);
-    hc_intern_pmap = (fun x -> x); hc_fast_eq_pmap = (fun _ _ -> false);
-    hc_intern_omz = (fun x -> x); hc_fast_eq_omz = (fun _ _ -> false);
-    hc_val_eq_br = (fun _ _ -> false); hc_intern_vdep = (fun x -> x);
-    hc_fast_eq_vdep = (fun _ _ -> false); hc_val_eq_vdep = (fun _ _ ->
-    false) }
 
 (** val oct_find : var_pair -> oct_state -> diamond option **)
 
@@ -1832,18 +1735,6 @@ let rel_find_set v st =
 let rel_find v st =
   ps_elements (rel_find_set v st)
 
-(** val dep_find_set : var_id -> oct_state -> pset **)
-
-let dep_find_set v st =
-  match pt_find v st.os_deps with
-  | Some s -> s
-  | None -> ps_empty
-
-(** val dep_find : var_id -> oct_state -> zone_id list **)
-
-let dep_find v st =
-  ps_elements (dep_find_set v st)
-
 (** val oct_entries : oct_state -> oct_entry list **)
 
 let oct_entries st =
@@ -1851,12 +1742,6 @@ let oct_entries st =
     map (fun yd -> { oe_pair = { vp_fst = (fst xr); vp_snd = (fst yd) };
       oe_diamond = (snd yd) }) (pt_to_list (snd xr)))
     (pt_to_list st.os_octs)
-
-(** val itv_entries : oct_state -> itv_entry list **)
-
-let itv_entries st =
-  map (fun kv -> { ie_var = (fst kv); ie_val = (snd kv) })
-    (pt_to_list st.os_itvs)
 
 (** val ov_is_included : oct_val -> oct_val -> bool **)
 
@@ -2025,11 +1910,6 @@ let ov_singleton_int z0 =
 let ov_range_int mn mx =
   OVInt (inject_range mn mx)
 
-(** val ov_singleton_float : flt64 -> oct_val **)
-
-let ov_singleton_float f =
-  OVFloat (singleton prec64 emax64 f)
-
 (** val diamond_top : var_kind -> diamond **)
 
 let diamond_top k =
@@ -2051,11 +1931,6 @@ let diamond_make op v =
 
 let diamond_swap sw d =
   if sw then { d_add = d.d_add; d_sub = (ov_neg d.d_sub) } else d
-
-(** val diamond_neg : diamond -> diamond **)
-
-let diamond_neg d =
-  { d_add = (ov_neg d.d_add); d_sub = (ov_neg d.d_sub) }
 
 (** val diamond_is_included : diamond -> diamond -> bool **)
 
@@ -2250,11 +2125,6 @@ let oct_top =
   { os_octs = pt_empty; os_itvs = pt_empty; os_rels = pt_empty; os_deps =
     pt_empty }
 
-(** val oct_is_top : oct_state -> bool **)
-
-let oct_is_top st =
-  (&&) (pt_is_empty st.os_octs) (pt_is_empty st.os_itvs)
-
 (** val oct_set_interval_hc :
     oct_hc_hooks -> var_id -> oct_val -> oct_state -> oct_state **)
 
@@ -2266,48 +2136,6 @@ let oct_set_interval_hc h v ov st =
   in
   { os_octs = st.os_octs; os_itvs = itvs'; os_rels = st.os_rels; os_deps =
   st.os_deps }
-
-(** val oct_set_interval : var_id -> oct_val -> oct_state -> oct_state **)
-
-let oct_set_interval v ov st =
-  oct_set_interval_hc oct_hc_default v ov st
-
-(** val oct_narrow_interval_hc :
-    oct_hc_hooks -> var_id -> oct_val -> oct_state -> oct_state oct_result **)
-
-let oct_narrow_interval_hc h v ov st =
-  match itv_find v st with
-  | Some ov0 ->
-    if h.hc_val_eq_ov ov0 ov
-    then OVal st
-    else (match ov_narrow ov0 ov with
-          | OBot -> OBot
-          | OVal ov' -> OVal (oct_set_interval_hc h v ov' st))
-  | None -> OVal (oct_set_interval_hc h v ov st)
-
-(** val oct_narrow_interval :
-    var_id -> oct_val -> oct_state -> oct_state oct_result **)
-
-let oct_narrow_interval v ov st =
-  oct_narrow_interval_hc oct_hc_default v ov st
-
-(** val oct_set_deps_hc :
-    oct_hc_hooks -> var_id -> zone_id list -> oct_state -> oct_state **)
-
-let oct_set_deps_hc h v zs st =
-  let s = ps_of_list_hc h.hc_intern_pset zs in
-  let deps' =
-    if ps_is_empty s
-    then pt_remove_hc h.hc_intern_pmap v st.os_deps
-    else pt_add_hc h.hc_intern_pmap v s st.os_deps
-  in
-  { os_octs = st.os_octs; os_itvs = st.os_itvs; os_rels = st.os_rels;
-  os_deps = deps' }
-
-(** val oct_set_deps : var_id -> zone_id list -> oct_state -> oct_state **)
-
-let oct_set_deps v zs st =
-  oct_set_deps_hc oct_hc_default v zs st
 
 (** val oct_add_diamond_nosat_hc :
     oct_hc_hooks -> var_pair -> diamond -> oct_state -> oct_state oct_result **)
@@ -2401,25 +2229,12 @@ let oct_add_diamond_hc h saturate x y d st =
        else OVal st1)
   | None -> OVal st
 
-(** val oct_add_diamond :
-    bool -> var_id -> var_id -> diamond -> oct_state -> oct_state oct_result **)
-
-let oct_add_diamond saturate x y d st =
-  oct_add_diamond_hc oct_hc_default saturate x y d st
-
 (** val oct_add_hc :
     oct_hc_hooks -> bool -> var_id -> var_id -> operation -> oct_val ->
     oct_state -> oct_state oct_result **)
 
 let oct_add_hc h saturate x y op v st =
   oct_add_diamond_hc h saturate x y (diamond_make op v) st
-
-(** val oct_add :
-    bool -> var_id -> var_id -> operation -> oct_val -> oct_state -> oct_state
-    oct_result **)
-
-let oct_add saturate x y op v st =
-  oct_add_hc oct_hc_default saturate x y op v st
 
 (** val diamond_le_refl : diamond -> diamond -> bool **)
 
@@ -2445,11 +2260,6 @@ let oct_is_included_hc h st1 st2 =
       st2.os_octs st1.os_octs)
     (pt_is_included h.hc_fast_eq_itv h.hc_val_eq_ov ov_le_refl st2.os_itvs
       st1.os_itvs)
-
-(** val oct_is_included : oct_state -> oct_state -> bool **)
-
-let oct_is_included st1 st2 =
-  oct_is_included_hc oct_hc_default st1 st2
 
 (** val infer_row_with_other_hc :
     oct_hc_hooks -> (diamond -> diamond -> diamond) -> bool -> oct_state ->
@@ -2576,11 +2386,6 @@ let oct_join_hc h infer_itvs st1 st2 =
   let deps = dep_union_hc h st1.os_deps st2.os_deps in
   { os_octs = octs; os_itvs = itvs; os_rels = rels; os_deps = deps }
 
-(** val oct_join : bool -> oct_state -> oct_state -> oct_state **)
-
-let oct_join infer_itvs st1 st2 =
-  oct_join_hc oct_hc_default infer_itvs st1 st2
-
 (** val oct_widen_hc :
     oct_hc_hooks -> bool -> Zarith_shim.z list -> oct_state -> oct_state ->
     oct_state **)
@@ -2601,12 +2406,6 @@ let oct_widen_hc h infer_itvs hints st1 st2 =
   in
   let deps = dep_union_hc h st1.os_deps st2.os_deps in
   { os_octs = octs; os_itvs = itvs; os_rels = rels; os_deps = deps }
-
-(** val oct_widen :
-    bool -> Zarith_shim.z list -> oct_state -> oct_state -> oct_state **)
-
-let oct_widen infer_itvs hints st1 st2 =
-  oct_widen_hc oct_hc_default infer_itvs hints st1 st2
 
 (** val merge_octs_narrow_hc :
     oct_hc_hooks -> oct_map -> oct_map -> oct_map oct_result **)
@@ -2645,11 +2444,6 @@ let oct_narrow_hc h st1 st2 =
        OVal { os_octs = octs; os_itvs = itvs; os_rels = rels; os_deps =
        (dep_union_hc h st1.os_deps st2.os_deps) })
 
-(** val oct_narrow : oct_state -> oct_state -> oct_state oct_result **)
-
-let oct_narrow st1 st2 =
-  oct_narrow_hc oct_hc_default st1 st2
-
 (** val oct_forget_var_hc :
     oct_hc_hooks -> var_id -> oct_state -> oct_state **)
 
@@ -2667,11 +2461,6 @@ let oct_forget_var_hc h x st =
   let deps' = pt_remove_hc h.hc_intern_pmap x st.os_deps in
   { os_octs = octs'; os_itvs = itvs'; os_rels = rels'; os_deps = deps' }
 
-(** val oct_forget_var : var_id -> oct_state -> oct_state **)
-
-let oct_forget_var x st =
-  oct_forget_var_hc oct_hc_default x st
-
 (** val oct_kill_zone_hc :
     oct_hc_hooks -> zone_id -> oct_state -> oct_state **)
 
@@ -2684,11 +2473,6 @@ let oct_kill_zone_hc h z0 st =
        in
        fold_left (fun acc v -> oct_forget_var_hc h v acc) to_kill st
 
-(** val oct_kill_zone : zone_id -> oct_state -> oct_state **)
-
-let oct_kill_zone z0 st =
-  oct_kill_zone_hc oct_hc_default z0 st
-
 (** val oct_kill_zones_hc :
     oct_hc_hooks -> zone_id list -> oct_state -> oct_state **)
 
@@ -2696,43 +2480,6 @@ let oct_kill_zones_hc h zs st =
   if pt_is_empty st.os_deps
   then st
   else fold_left (fun s z0 -> oct_kill_zone_hc h z0 s) zs st
-
-(** val oct_kill_zones : zone_id list -> oct_state -> oct_state **)
-
-let oct_kill_zones zs st =
-  oct_kill_zones_hc oct_hc_default zs st
-
-(** val diff_if_one : itv -> itv -> itv or_bottom **)
-
-let diff_if_one l r =
-  match r.min with
-  | Some a ->
-    (match r.max with
-     | Some b ->
-       if Zarith_shim.z_eqb a b
-       then (match l.min with
-             | Some mn ->
-               if Zarith_shim.z_eqb mn a
-               then make_or_bottom (Some (Zarith_shim.z_add mn l.modu)) l.max
-                      l.rem l.modu
-               else (match l.max with
-                     | Some mx ->
-                       if Zarith_shim.z_eqb mx a
-                       then make_or_bottom l.min (Some
-                              (Zarith_shim.z_sub mx l.modu)) l.rem l.modu
-                       else Value l
-                     | None -> Value l)
-             | None ->
-               (match l.max with
-                | Some mx ->
-                  if Zarith_shim.z_eqb mx a
-                  then make_or_bottom l.min (Some
-                         (Zarith_shim.z_sub mx l.modu)) l.rem l.modu
-                  else Value l
-                | None -> Value l))
-       else Value l
-     | None -> Value l)
-  | None -> Value l
 
 (** val flt_ieee_ltb :
     Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool **)
@@ -2867,48 +2614,12 @@ let oct_truth_of_fval_truth = function
 | False -> OFalse
 | Unknown -> OUnknown
 
-(** val eval_rel_op_Z_bool :
-    oct_rel_op -> Zarith_shim.z -> Zarith_shim.z -> bool **)
-
-let eval_rel_op_Z_bool op x y =
-  match op with
-  | RLt -> Zarith_shim.z_ltb x y
-  | RLe -> Zarith_shim.z_leb x y
-  | RGt -> Zarith_shim.z_gtb x y
-  | RGe -> Zarith_shim.z_geb x y
-  | REq -> Zarith_shim.z_eqb x y
-  | RNe -> negb (Zarith_shim.z_eqb x y)
-
 (** val ov_narrow_or_left : oct_val -> oct_val -> oct_val **)
 
 let ov_narrow_or_left v1 v2 =
   match ov_narrow v1 v2 with
   | OBot -> v1
   | OVal v -> v
-
-(** val oct_eval_add :
-    var_id -> var_id -> var_kind -> oct_state -> oct_val **)
-
-let oct_eval_add x y k st =
-  let v_oct =
-    match make_pair x y with
-    | Some p0 ->
-      let (p, _) = p0 in
-      (match oct_find p st with
-       | Some d ->
-         if var_kind_eqb (diamond_kind d) k then d.d_add else ov_top k
-       | None -> ov_top k)
-    | None -> ov_top k
-  in
-  (match itv_find x st with
-   | Some vx ->
-     (match itv_find y st with
-      | Some vy ->
-        if (&&) (var_kind_eqb (ov_kind vx) k) (var_kind_eqb (ov_kind vy) k)
-        then ov_narrow_or_left v_oct (ov_add vx vy)
-        else v_oct
-      | None -> v_oct)
-   | None -> v_oct)
 
 (** val oct_eval_sub :
     var_id -> var_id -> var_kind -> oct_state -> oct_val **)
@@ -2976,203 +2687,6 @@ let oct_eval_cmp op x y k st =
                   (forward_comp prec64 emax64 (fval_rel_of_oct_rel op) fx fy))
            | None -> OUnknown))
      | None -> OUnknown)
-
-(** val oct_infer_var_aux :
-    var_kind -> oct_val -> (var_id * diamond) list -> oct_state -> oct_val **)
-
-let rec oct_infer_var_aux k acc rels st =
-  match rels with
-  | [] -> acc
-  | p :: rest ->
-    let (y, d) = p in
-    let acc' =
-      if var_kind_eqb (diamond_kind d) k
-      then (match itv_find y st with
-            | Some vy ->
-              if var_kind_eqb (ov_kind vy) k
-              then let acc1 = ov_narrow_or_left acc (ov_sub d.d_add vy) in
-                   ov_narrow_or_left acc1 (ov_add d.d_sub vy)
-              else acc
-            | None -> acc)
-      else acc
-    in
-    oct_infer_var_aux k acc' rest st
-
-(** val oct_infer_var_interval :
-    var_id -> var_kind -> oct_state -> oct_val **)
-
-let oct_infer_var_interval x k st =
-  let init =
-    match itv_find x st with
-    | Some vx -> if var_kind_eqb (ov_kind vx) k then vx else ov_top k
-    | None -> ov_top k
-  in
-  oct_infer_var_aux k init (oct_related_diamonds x st) st
-
-(** val oct_assume_double_hc :
-    oct_hc_hooks -> var_id -> oct_rel_op -> Zarith_shim.z -> oct_state ->
-    oct_state oct_result **)
-
-let oct_assume_double_hc hc x cmp c st =
-  match cmp with
-  | RLt ->
-    oct_narrow_interval_hc hc x
-      (ov_range_int None (Some
-        (Zarith_shim.z_fdiv (Zarith_shim.z_sub c Zarith_shim.z_one)
-          (Zarith_shim.z_2p Zarith_shim.z_one))))
-      st
-  | RLe ->
-    oct_narrow_interval_hc hc x
-      (ov_range_int None (Some
-        (Zarith_shim.z_fdiv c (Zarith_shim.z_2p Zarith_shim.z_one))))
-      st
-  | RGt ->
-    oct_narrow_interval_hc hc x
-      (ov_range_int (Some
-        (Zarith_shim.z_fdiv
-          (Zarith_shim.z_add c (Zarith_shim.z_2p Zarith_shim.z_one))
-          (Zarith_shim.z_2p Zarith_shim.z_one)))
-        None)
-      st
-  | RGe ->
-    oct_narrow_interval_hc hc x
-      (ov_range_int (Some
-        (Zarith_shim.z_fdiv (Zarith_shim.z_add c Zarith_shim.z_one)
-          (Zarith_shim.z_2p Zarith_shim.z_one)))
-        None)
-      st
-  | REq ->
-    if (fun a -> Zarith_shim.z_eqb (Zarith_shim.z_land a Zarith_shim.z_one) Zarith_shim.z_one)
-         c
-    then OBot
-    else oct_narrow_interval_hc hc x
-           (ov_singleton_int
-             (Zarith_shim.z_fdiv c (Zarith_shim.z_2p Zarith_shim.z_one)))
-           st
-  | RNe ->
-    if (fun a -> Zarith_shim.z_eqb (Zarith_shim.z_land a Zarith_shim.z_one) Zarith_shim.z_zero)
-         c
-    then (match itv_find x st with
-          | Some o ->
-            (match o with
-             | OVInt tx ->
-               (match diff_if_one tx
-                        (inject_singleton
-                          (Zarith_shim.z_fdiv c (Zarith_shim.z_2p
-                            Zarith_shim.z_one))) with
-                | Bottom -> OBot
-                | Value tx' -> OVal (oct_set_interval_hc hc x (OVInt tx') st))
-             | OVFloat _ -> OVal st)
-          | None -> OVal st)
-    else OVal st
-
-(** val oct_assume_rel_hc :
-    oct_hc_hooks -> bool -> var_id -> var_id -> operation -> oct_rel_op ->
-    Zarith_shim.z -> oct_state -> oct_state oct_result **)
-
-let oct_assume_rel_hc hc saturate x y op_arith cmp c st =
-  if Zarith_shim.z_eqb x y
-  then (match op_arith with
-        | OpAdd -> oct_assume_double_hc hc x cmp c st
-        | OpSub ->
-          if eval_rel_op_Z_bool cmp Zarith_shim.z_zero c
-          then OVal st
-          else OBot)
-  else (match cmp with
-        | RNe ->
-          let cur =
-            match op_arith with
-            | OpAdd -> oct_eval_add x y VKInt st
-            | OpSub -> oct_eval_sub x y VKInt st
-          in
-          (match cur with
-           | OVInt t ->
-             (match diff_if_one t (inject_singleton c) with
-              | Bottom -> OBot
-              | Value t' -> oct_add_hc hc saturate x y op_arith (OVInt t') st)
-           | OVFloat _ -> OVal st)
-        | _ ->
-          oct_add_hc hc saturate x y op_arith (OVInt (comparison_range cmp c))
-            st)
-
-(** val oct_assume_rel :
-    bool -> var_id -> var_id -> operation -> oct_rel_op -> Zarith_shim.z ->
-    oct_state -> oct_state oct_result **)
-
-let oct_assume_rel saturate x y op_arith cmp c st =
-  oct_assume_rel_hc oct_hc_default saturate x y op_arith cmp c st
-
-(** val oct_assume_cmp_hc :
-    oct_hc_hooks -> bool -> var_id -> var_id -> oct_rel_op -> oct_state ->
-    oct_state oct_result **)
-
-let oct_assume_cmp_hc hc saturate x y cmp st =
-  oct_assume_rel_hc hc saturate x y OpSub cmp Zarith_shim.z_zero st
-
-(** val oct_assume_cmp :
-    bool -> var_id -> var_id -> oct_rel_op -> oct_state -> oct_state
-    oct_result **)
-
-let oct_assume_cmp saturate x y cmp st =
-  oct_assume_cmp_hc oct_hc_default saturate x y cmp st
-
-(** val oct_reduce_from_intervals_aux_hc :
-    oct_hc_hooks -> var_kind -> oct_val -> (var_id * diamond) list ->
-    oct_state -> oct_state oct_result **)
-
-let rec oct_reduce_from_intervals_aux_hc hc k vx rels st =
-  match rels with
-  | [] -> OVal st
-  | p :: rest ->
-    let (y, d) = p in
-    if var_kind_eqb (diamond_kind d) k
-    then (match oct_narrow_interval_hc hc y (ov_sub d.d_add vx) st with
-          | OBot -> OBot
-          | OVal st1 ->
-            (match oct_narrow_interval_hc hc y (ov_sub vx d.d_sub) st1 with
-             | OBot -> OBot
-             | OVal st2 -> oct_reduce_from_intervals_aux_hc hc k vx rest st2))
-    else oct_reduce_from_intervals_aux_hc hc k vx rest st
-
-(** val oct_reduce_from_intervals_hc :
-    oct_hc_hooks -> var_id -> var_kind -> oct_state -> oct_state oct_result **)
-
-let oct_reduce_from_intervals_hc hc x k st =
-  match itv_find x st with
-  | Some vx ->
-    if var_kind_eqb (ov_kind vx) k
-    then oct_reduce_from_intervals_aux_hc hc k vx (oct_related_diamonds x st)
-           st
-    else OVal st
-  | None -> OVal st
-
-(** val oct_reduce_from_intervals :
-    var_id -> var_kind -> oct_state -> oct_state oct_result **)
-
-let oct_reduce_from_intervals x k st =
-  oct_reduce_from_intervals_hc oct_hc_default x k st
-
-(** val oct_assign_unknown_hc :
-    oct_hc_hooks -> var_id -> oct_state -> oct_state **)
-
-let oct_assign_unknown_hc =
-  oct_forget_var_hc
-
-(** val oct_assign_unknown : var_id -> oct_state -> oct_state **)
-
-let oct_assign_unknown x st =
-  oct_assign_unknown_hc oct_hc_default x st
-
-(** val oct_assign_const_hc :
-    oct_hc_hooks -> var_id -> oct_val -> oct_state -> oct_state **)
-
-let oct_assign_const_hc hc x c st =
-  oct_set_interval_hc hc x c (oct_forget_var_hc hc x st)
-
-(** val oct_assign_const : var_id -> oct_val -> oct_state -> oct_state **)
-
-let oct_assign_const x c st =
-  oct_assign_const_hc oct_hc_default x c st
 
 (** val diamond_self_shift : bool -> bool -> oct_val -> diamond -> diamond **)
 
@@ -3243,107 +2757,6 @@ let oct_assign_self_shift_hc hc x neg_x delta st =
             (pt_remove_hc hc.hc_intern_itv x st.os_itvs); os_rels =
             st.os_rels; os_deps = st.os_deps }
    | None -> st_octs)
-
-(** val oct_assign_self_shift :
-    var_id -> bool -> oct_val -> oct_state -> oct_state **)
-
-let oct_assign_self_shift x neg_x delta st =
-  oct_assign_self_shift_hc oct_hc_default x neg_x delta st
-
-(** val oct_assign_copy_offset_hc :
-    oct_hc_hooks -> bool -> var_id -> var_id -> bool -> oct_val -> oct_state
-    -> oct_state oct_result **)
-
-let oct_assign_copy_offset_hc hc saturate x y neg_y c st =
-  if Zarith_shim.z_eqb x y
-  then OVal (oct_assign_self_shift_hc hc x neg_y (ov_neg c) st)
-  else let st1 = oct_forget_var_hc hc x st in
-       let st2 =
-         match itv_find y st with
-         | Some vy ->
-           if var_kind_eqb (ov_kind vy) (ov_kind c)
-           then let vx = if neg_y then ov_add (ov_neg vy) c else ov_add vy c
-                in
-                oct_set_interval_hc hc x vx st1
-           else st1
-         | None -> st1
-       in
-       let rel_op = if neg_y then OpAdd else OpSub in
-       oct_add_hc hc saturate x y rel_op c st2
-
-(** val oct_assign_copy_offset :
-    bool -> var_id -> var_id -> bool -> oct_val -> oct_state -> oct_state
-    oct_result **)
-
-let oct_assign_copy_offset saturate x y neg_y c st =
-  oct_assign_copy_offset_hc oct_hc_default saturate x y neg_y c st
-
-(** val int_min_bound : Zarith_shim.z -> bool -> Zarith_shim.z **)
-
-let int_min_bound bits = function
-| true ->
-  Zarith_shim.z_opp
-    (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one)
-      (Zarith_shim.z_sub bits Zarith_shim.z_one))
-| false -> Zarith_shim.z_zero
-
-(** val int_max_bound : Zarith_shim.z -> bool -> Zarith_shim.z **)
-
-let int_max_bound bits = function
-| true ->
-  Zarith_shim.z_sub
-    (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one)
-      (Zarith_shim.z_sub bits Zarith_shim.z_one))
-    Zarith_shim.z_one
-| false ->
-  Zarith_shim.z_sub
-    (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) bits)
-    Zarith_shim.z_one
-
-(** val itv_fits_bounds : Zarith_shim.z -> bool -> itv -> bool **)
-
-let itv_fits_bounds bits signed t =
-  (&&) (Zarith_shim.z_leb Zarith_shim.z_one bits)
-    (match t.min with
-     | Some lo ->
-       (match t.max with
-        | Some hi ->
-          (&&) (Zarith_shim.z_leb (int_min_bound bits signed) lo)
-            (Zarith_shim.z_leb hi (int_max_bound bits signed))
-        | None -> false)
-     | None -> false)
-
-(** val oct_assign_int_checked_hc :
-    oct_hc_hooks -> bool -> Zarith_shim.z -> bool -> var_id -> var_id -> bool
-    -> Zarith_shim.z -> oct_state -> oct_state oct_result **)
-
-let oct_assign_int_checked_hc hc saturate bits signed x y neg_y c st =
-  let res_itv =
-    match itv_find y st with
-    | Some o ->
-      (match o with
-       | OVInt ty ->
-         if neg_y
-         then add_singleton_int c (neg ty)
-         else add_singleton_int c ty
-       | OVFloat _ -> top)
-    | None -> top
-  in
-  if itv_fits_bounds bits signed res_itv
-  then oct_assign_copy_offset_hc hc saturate x y neg_y (ov_singleton_int c) st
-  else let wrapped =
-         if Zarith_shim.z_leb Zarith_shim.z_one bits
-         then OVInt (cast bits signed res_itv)
-         else ov_top VKInt
-       in
-       OVal (oct_assign_const_hc hc x wrapped st)
-
-(** val oct_assign_int_checked :
-    bool -> Zarith_shim.z -> bool -> var_id -> var_id -> bool -> Zarith_shim.z
-    -> oct_state -> oct_state oct_result **)
-
-let oct_assign_int_checked saturate bits signed x y neg_y c st =
-  oct_assign_int_checked_hc oct_hc_default saturate bits signed x y neg_y c st
 
 (** val ov_scale_int : Zarith_shim.z -> oct_val -> oct_val **)
 
@@ -3549,11 +2962,6 @@ let rec omz_map_of_list_hc hc = function
 let omz_of_list_hc hc l =
   OMZMap (omz_map_of_list_hc hc l)
 
-(** val omz_of_list : (zone_id * bit_ranges) list -> oct_mzone **)
-
-let omz_of_list l =
-  omz_of_list_hc oct_hc_default l
-
 (** val omz_map_join_hc : oct_hc_hooks -> omz_map -> omz_map -> omz_map **)
 
 let omz_map_join_hc hc m1 m2 =
@@ -3569,11 +2977,6 @@ let omz_join_hc hc z1 z2 =
     (match z2 with
      | OMZTop -> OMZTop
      | OMZMap m2 -> OMZMap (omz_map_join_hc hc m1 m2))
-
-(** val omz_join : oct_mzone -> oct_mzone -> oct_mzone **)
-
-let omz_join z1 z2 =
-  omz_join_hc oct_hc_default z1 z2
 
 (** val omz_map_narrow_hc : oct_hc_hooks -> omz_map -> omz_map -> omz_map **)
 
@@ -3596,11 +2999,6 @@ let omz_narrow_hc hc z1 z2 =
     (match z2 with
      | OMZTop -> z1
      | OMZMap m2 -> OMZMap (omz_map_narrow_hc hc m1 m2))
-
-(** val omz_narrow : oct_mzone -> oct_mzone -> oct_mzone **)
-
-let omz_narrow z1 z2 =
-  omz_narrow_hc oct_hc_default z1 z2
 
 (** val omz_map_is_empty : omz_map -> bool **)
 
@@ -3627,11 +3025,6 @@ let omz_intersects_hc hc z1 z2 =
      | OMZTop -> negb (omz_map_is_empty m1)
      | OMZMap m2 -> omz_map_intersects_fast hc.hc_fast_eq_omz m1 m2)
 
-(** val omz_intersects : oct_mzone -> oct_mzone -> bool **)
-
-let omz_intersects z1 z2 =
-  omz_intersects_hc oct_hc_default z1 z2
-
 (** val omz_is_included_hc :
     oct_hc_hooks -> oct_mzone -> oct_mzone -> bool **)
 
@@ -3646,11 +3039,6 @@ let omz_is_included_hc hc z1 z2 =
      | OMZMap m2 ->
        pt_is_included hc.hc_fast_eq_omz hc.hc_val_eq_br bit_ranges_subset m1
          m2)
-
-(** val omz_is_included : oct_mzone -> oct_mzone -> bool **)
-
-let omz_is_included z1 z2 =
-  omz_is_included_hc oct_hc_default z1 z2
 
 (** val vdep_intersects_mzone_hc :
     oct_hc_hooks -> oct_vdep -> oct_mzone -> bool **)
@@ -3798,11 +3186,6 @@ let oct_ext_is_included_hc hc s1 s2 =
       (omz_is_included_hc hc s1.oes_modified s2.oes_modified))
     (vdeps_is_included_hc hc s1.oes_vdeps s2.oes_vdeps)
 
-(** val oct_ext_is_included : oct_ext_state -> oct_ext_state -> bool **)
-
-let oct_ext_is_included s1 s2 =
-  oct_ext_is_included_hc oct_hc_default s1 s2
-
 (** val oct_ext_join_hc :
     oct_hc_hooks -> bool -> oct_ext_state -> oct_ext_state -> oct_ext_state **)
 
@@ -3816,12 +3199,6 @@ let oct_ext_join_hc hc infer_itvs s1 s2 =
   in
   { oes_core = core; oes_modified = modified; oes_vdeps = vdeps; oes_rev =
   rev; oes_top_deps = top_deps }
-
-(** val oct_ext_join :
-    bool -> oct_ext_state -> oct_ext_state -> oct_ext_state **)
-
-let oct_ext_join infer_itvs s1 s2 =
-  oct_ext_join_hc oct_hc_default infer_itvs s1 s2
 
 (** val oct_ext_widen_hc :
     oct_hc_hooks -> bool -> Zarith_shim.z list -> oct_ext_state ->
@@ -3837,13 +3214,6 @@ let oct_ext_widen_hc hc infer_itvs hints s1 s2 =
   in
   { oes_core = core; oes_modified = modified; oes_vdeps = vdeps; oes_rev =
   rev; oes_top_deps = top_deps }
-
-(** val oct_ext_widen :
-    bool -> Zarith_shim.z list -> oct_ext_state -> oct_ext_state ->
-    oct_ext_state **)
-
-let oct_ext_widen infer_itvs hints s1 s2 =
-  oct_ext_widen_hc oct_hc_default infer_itvs hints s1 s2
 
 (** val oct_ext_narrow_hc :
     oct_hc_hooks -> oct_ext_state -> oct_ext_state -> oct_ext_state oct_result **)
@@ -3861,12 +3231,6 @@ let oct_ext_narrow_hc hc s1 s2 =
     OVal { oes_core = core; oes_modified = modified; oes_vdeps = vdeps;
     oes_rev = rev; oes_top_deps = top_deps }
 
-(** val oct_ext_narrow :
-    oct_ext_state -> oct_ext_state -> oct_ext_state oct_result **)
-
-let oct_ext_narrow s1 s2 =
-  oct_ext_narrow_hc oct_hc_default s1 s2
-
 (** val oct_ext_remove_var_hc :
     oct_hc_hooks -> var_id -> oct_ext_state -> oct_ext_state **)
 
@@ -3881,11 +3245,6 @@ let oct_ext_remove_var_hc hc v s =
    | None ->
      { oes_core = core'; oes_modified = s.oes_modified; oes_vdeps =
        s.oes_vdeps; oes_rev = s.oes_rev; oes_top_deps = s.oes_top_deps })
-
-(** val oct_ext_remove_var : var_id -> oct_ext_state -> oct_ext_state **)
-
-let oct_ext_remove_var v s =
-  oct_ext_remove_var_hc oct_hc_default v s
 
 (** val oct_ext_register_var_hc :
     oct_hc_hooks -> oct_vdep -> oct_ext_state -> oct_ext_state **)
@@ -3910,11 +3269,6 @@ let oct_ext_register_var_hc hc d s =
     { oes_core = s.oes_core; oes_modified = s.oes_modified; oes_vdeps =
     vdeps'; oes_rev = rev'; oes_top_deps = top' }
 
-(** val oct_ext_register_var : oct_vdep -> oct_ext_state -> oct_ext_state **)
-
-let oct_ext_register_var d s =
-  oct_ext_register_var_hc oct_hc_default d s
-
 (** val oct_ext_set_interval_hc :
     oct_hc_hooks -> bool -> oct_vdep -> oct_val -> oct_ext_state ->
     oct_ext_state **)
@@ -3934,12 +3288,6 @@ let oct_ext_set_interval_hc hc infer_itvs d ov s =
           { oes_core = (oct_set_interval_hc hc d.vd_var ov s1.oes_core);
             oes_modified = s1.oes_modified; oes_vdeps = s1.oes_vdeps;
             oes_rev = s1.oes_rev; oes_top_deps = s1.oes_top_deps })
-
-(** val oct_ext_set_interval :
-    bool -> oct_vdep -> oct_val -> oct_ext_state -> oct_ext_state **)
-
-let oct_ext_set_interval infer_itvs d ov s =
-  oct_ext_set_interval_hc oct_hc_default infer_itvs d ov s
 
 (** val oct_is_redundant :
     bool -> oct_state -> var_id -> var_id -> operation -> oct_val -> bool **)
@@ -3980,13 +3328,6 @@ let oct_ext_add_rel_hc hc saturate infer_itvs dx dy x y op v s =
             s2.oes_vdeps; oes_rev = s2.oes_rev; oes_top_deps =
             s2.oes_top_deps })
 
-(** val oct_ext_add_rel :
-    bool -> bool -> oct_vdep option -> oct_vdep option -> var_id -> var_id ->
-    operation -> oct_val -> oct_ext_state -> oct_ext_state oct_result **)
-
-let oct_ext_add_rel saturate infer_itvs dx dy x y op v s =
-  oct_ext_add_rel_hc oct_hc_default saturate infer_itvs dx dy x y op v s
-
 (** val oct_ext_kill_mzone_hc :
     oct_hc_hooks -> oct_mzone -> oct_ext_state -> oct_ext_state **)
 
@@ -4015,11 +3356,6 @@ let oct_ext_kill_mzone_hc hc z0 s =
          { oes_core = s1.oes_core; oes_modified = modified; oes_vdeps =
          s1.oes_vdeps; oes_rev = s1.oes_rev; oes_top_deps = s1.oes_top_deps }
 
-(** val oct_ext_kill_mzone : oct_mzone -> oct_ext_state -> oct_ext_state **)
-
-let oct_ext_kill_mzone z0 s =
-  oct_ext_kill_mzone_hc oct_hc_default z0 s
-
 (** val oct_ext_kill_varinfos_hc :
     oct_hc_hooks -> zone_id list -> oct_mzone -> oct_ext_state ->
     oct_ext_state **)
@@ -4043,12 +3379,6 @@ let oct_ext_kill_varinfos_hc hc base_ids z0 s =
            then oct_ext_remove_var_hc hc v acc
            else acc
          | None -> acc) cand s0)
-
-(** val oct_ext_kill_varinfos :
-    zone_id list -> oct_mzone -> oct_ext_state -> oct_ext_state **)
-
-let oct_ext_kill_varinfos base_ids z0 s =
-  oct_ext_kill_varinfos_hc oct_hc_default base_ids z0 s
 
 (** val oct_ext_relate_bases_hc :
     oct_hc_hooks -> pset -> oct_ext_state -> pset option **)
@@ -4695,15 +4025,6 @@ let oct_assign_cexp_hc hc saturate infer_itvs lhs_var lhs_data lhs_indirect lhs_
            else OVal st)
          octs (OVal s3)
 
-(** val oct_assign_cexp :
-    bool -> bool -> var_id -> oct_mzone -> oct_mzone -> oct_val option ->
-    oct_cexp -> oct_cexp -> oct_vdep list -> oct_ext_state -> oct_ext_state
-    oct_result **)
-
-let oct_assign_cexp saturate infer_itvs lhs_var lhs_data lhs_indirect lhs_val lhs_cexp rhs_cexp rhs_var_deps s =
-  oct_assign_cexp_hc oct_hc_default saturate infer_itvs lhs_var lhs_data
-    lhs_indirect lhs_val lhs_cexp rhs_cexp rhs_var_deps s
-
 (** val oct_revert_recursion_mzone_hc :
     oct_hc_hooks -> (oct_mzone * oct_mzone) list -> oct_mzone -> oct_mzone **)
 
@@ -4728,18 +4049,6 @@ let oct_finalize_recursive_hc hc intraprocedural subst pre post =
          post.oes_vdeps; oes_rev = post.oes_rev; oes_top_deps =
          post.oes_top_deps }
 
-(** val oct_finalize_recursive :
-    bool -> (oct_mzone * oct_mzone) list -> oct_ext_state -> oct_ext_state ->
-    oct_ext_state **)
-
-let oct_finalize_recursive intraprocedural subst pre post =
-  oct_finalize_recursive_hc oct_hc_default intraprocedural subst pre post
-
-(** val api_make_pair : var_id -> var_id -> (var_pair * bool) option **)
-
-let api_make_pair =
-  make_pair
-
 (** val api_ov_top : var_kind -> oct_val **)
 
 let api_ov_top =
@@ -4750,51 +4059,15 @@ let api_ov_top =
 let api_ov_is_top =
   ov_is_top
 
-(** val api_ov_kind : oct_val -> var_kind **)
-
-let api_ov_kind =
-  ov_kind
-
 (** val api_ov_singleton_int : Zarith_shim.z -> oct_val **)
 
 let api_ov_singleton_int =
   ov_singleton_int
 
-(** val api_ov_range_int :
-    Zarith_shim.z option -> Zarith_shim.z option -> oct_val **)
-
-let api_ov_range_int =
-  ov_range_int
-
-(** val api_ov_singleton_float : flt64 -> oct_val **)
-
-let api_ov_singleton_float =
-  ov_singleton_float
-
-(** val api_ov_is_included : oct_val -> oct_val -> bool **)
-
-let api_ov_is_included =
-  ov_is_included
-
-(** val api_ov_join : oct_val -> oct_val -> oct_val **)
-
-let api_ov_join =
-  ov_join
-
 (** val api_ov_narrow : oct_val -> oct_val -> oct_val oct_result **)
 
 let api_ov_narrow =
   ov_narrow
-
-(** val api_ov_widen : Zarith_shim.z list -> oct_val -> oct_val -> oct_val **)
-
-let api_ov_widen =
-  ov_widen
-
-(** val api_ov_neg : oct_val -> oct_val **)
-
-let api_ov_neg =
-  ov_neg
 
 (** val api_ov_add : oct_val -> oct_val -> oct_val **)
 
@@ -4806,242 +4079,11 @@ let api_ov_add =
 let api_ov_sub =
   ov_sub
 
-(** val api_ov_apply : operation -> oct_val -> oct_val -> oct_val **)
-
-let api_ov_apply =
-  ov_apply
-
-(** val api_diamond_top : var_kind -> diamond **)
-
-let api_diamond_top =
-  diamond_top
-
-(** val api_diamond_is_top : diamond -> bool **)
-
-let api_diamond_is_top =
-  diamond_is_top
-
-(** val api_diamond_make : operation -> oct_val -> diamond **)
-
-let api_diamond_make =
-  diamond_make
-
-(** val api_diamond_swap : bool -> diamond -> diamond **)
-
-let api_diamond_swap =
-  diamond_swap
-
-(** val api_diamond_neg : diamond -> diamond **)
-
-let api_diamond_neg =
-  diamond_neg
-
-(** val api_diamond_is_included : diamond -> diamond -> bool **)
-
-let api_diamond_is_included =
-  diamond_is_included
-
-(** val api_diamond_join : diamond -> diamond -> diamond **)
-
-let api_diamond_join =
-  diamond_join
-
-(** val api_diamond_narrow : diamond -> diamond -> diamond oct_result **)
-
-let api_diamond_narrow =
-  diamond_narrow
-
-(** val api_diamond_widen :
-    Zarith_shim.z list -> diamond -> diamond -> diamond **)
-
-let api_diamond_widen =
-  diamond_widen
-
-(** val api_diamond_from_intervals : oct_val -> oct_val -> diamond **)
-
-let api_diamond_from_intervals =
-  diamond_from_intervals
-
-(** val api_diamond_transitive : diamond -> diamond -> diamond oct_result **)
-
-let api_diamond_transitive =
-  diamond_transitive
-
-(** val api_oct_top : oct_state **)
-
-let api_oct_top =
-  oct_top
-
-(** val api_oct_is_top : oct_state -> bool **)
-
-let api_oct_is_top =
-  oct_is_top
-
-(** val api_oct_find : var_pair -> oct_state -> diamond option **)
-
-let api_oct_find =
-  oct_find
-
-(** val api_itv_find : var_id -> oct_state -> oct_val option **)
-
-let api_itv_find =
-  itv_find
-
-(** val api_rel_find : var_id -> oct_state -> var_id list **)
-
-let api_rel_find =
-  rel_find
-
-(** val api_dep_find : var_id -> oct_state -> zone_id list **)
-
-let api_dep_find =
-  dep_find
-
 (** val api_oct_related_diamonds :
     var_id -> oct_state -> (var_id * diamond) list **)
 
 let api_oct_related_diamonds =
   oct_related_diamonds
-
-(** val api_oct_set_interval : var_id -> oct_val -> oct_state -> oct_state **)
-
-let api_oct_set_interval =
-  oct_set_interval
-
-(** val api_oct_narrow_interval :
-    var_id -> oct_val -> oct_state -> oct_state oct_result **)
-
-let api_oct_narrow_interval =
-  oct_narrow_interval
-
-(** val api_oct_set_deps :
-    var_id -> zone_id list -> oct_state -> oct_state **)
-
-let api_oct_set_deps =
-  oct_set_deps
-
-(** val api_oct_add_diamond :
-    bool -> var_id -> var_id -> diamond -> oct_state -> oct_state oct_result **)
-
-let api_oct_add_diamond =
-  oct_add_diamond
-
-(** val api_oct_add :
-    bool -> var_id -> var_id -> operation -> oct_val -> oct_state -> oct_state
-    oct_result **)
-
-let api_oct_add =
-  oct_add
-
-(** val api_oct_is_included : oct_state -> oct_state -> bool **)
-
-let api_oct_is_included =
-  oct_is_included
-
-(** val api_oct_join : bool -> oct_state -> oct_state -> oct_state **)
-
-let api_oct_join =
-  oct_join
-
-(** val api_oct_narrow : oct_state -> oct_state -> oct_state oct_result **)
-
-let api_oct_narrow =
-  oct_narrow
-
-(** val api_oct_widen :
-    bool -> Zarith_shim.z list -> oct_state -> oct_state -> oct_state **)
-
-let api_oct_widen =
-  oct_widen
-
-(** val api_oct_forget_var : var_id -> oct_state -> oct_state **)
-
-let api_oct_forget_var =
-  oct_forget_var
-
-(** val api_oct_kill_zone : zone_id -> oct_state -> oct_state **)
-
-let api_oct_kill_zone =
-  oct_kill_zone
-
-(** val api_oct_kill_zones : zone_id list -> oct_state -> oct_state **)
-
-let api_oct_kill_zones =
-  oct_kill_zones
-
-(** val api_oct_eval_add :
-    var_id -> var_id -> var_kind -> oct_state -> oct_val **)
-
-let api_oct_eval_add =
-  oct_eval_add
-
-(** val api_oct_eval_sub :
-    var_id -> var_id -> var_kind -> oct_state -> oct_val **)
-
-let api_oct_eval_sub =
-  oct_eval_sub
-
-(** val api_oct_eval_cmp :
-    oct_rel_op -> var_id -> var_id -> var_kind -> oct_state -> oct_truth **)
-
-let api_oct_eval_cmp =
-  oct_eval_cmp
-
-(** val api_oct_infer_var_interval :
-    var_id -> var_kind -> oct_state -> oct_val **)
-
-let api_oct_infer_var_interval =
-  oct_infer_var_interval
-
-(** val api_oct_assume_rel :
-    bool -> var_id -> var_id -> operation -> oct_rel_op -> Zarith_shim.z ->
-    oct_state -> oct_state oct_result **)
-
-let api_oct_assume_rel =
-  oct_assume_rel
-
-(** val api_oct_assume_cmp :
-    bool -> var_id -> var_id -> oct_rel_op -> oct_state -> oct_state
-    oct_result **)
-
-let api_oct_assume_cmp =
-  oct_assume_cmp
-
-(** val api_oct_reduce_from_intervals :
-    var_id -> var_kind -> oct_state -> oct_state oct_result **)
-
-let api_oct_reduce_from_intervals =
-  oct_reduce_from_intervals
-
-(** val api_oct_assign_const : var_id -> oct_val -> oct_state -> oct_state **)
-
-let api_oct_assign_const =
-  oct_assign_const
-
-(** val api_oct_assign_copy_offset :
-    bool -> var_id -> var_id -> bool -> oct_val -> oct_state -> oct_state
-    oct_result **)
-
-let api_oct_assign_copy_offset =
-  oct_assign_copy_offset
-
-(** val api_oct_assign_self_shift :
-    var_id -> bool -> oct_val -> oct_state -> oct_state **)
-
-let api_oct_assign_self_shift =
-  oct_assign_self_shift
-
-(** val api_oct_assign_unknown : var_id -> oct_state -> oct_state **)
-
-let api_oct_assign_unknown =
-  oct_assign_unknown
-
-(** val api_oct_assign_int_checked :
-    bool -> Zarith_shim.z -> bool -> var_id -> var_id -> bool -> Zarith_shim.z
-    -> oct_state -> oct_state oct_result **)
-
-let api_oct_assign_int_checked =
-  oct_assign_int_checked
 
 (** val api_ov_scale_int : Zarith_shim.z -> oct_val -> oct_val **)
 
@@ -5053,31 +4095,6 @@ let api_ov_scale_int =
 let api_omz_bottom =
   omz_bottom
 
-(** val api_omz_top : oct_mzone **)
-
-let api_omz_top =
-  omz_top
-
-(** val api_omz_join : oct_mzone -> oct_mzone -> oct_mzone **)
-
-let api_omz_join =
-  omz_join
-
-(** val api_omz_narrow : oct_mzone -> oct_mzone -> oct_mzone **)
-
-let api_omz_narrow =
-  omz_narrow
-
-(** val api_omz_intersects : oct_mzone -> oct_mzone -> bool **)
-
-let api_omz_intersects =
-  omz_intersects
-
-(** val api_omz_is_included : oct_mzone -> oct_mzone -> bool **)
-
-let api_omz_is_included =
-  omz_is_included
-
 (** val api_oct_ext_top : oct_ext_state **)
 
 let api_oct_ext_top =
@@ -5087,77 +4104,6 @@ let api_oct_ext_top =
 
 let api_oct_ext_empty =
   oct_ext_empty
-
-(** val api_oct_ext_is_included : oct_ext_state -> oct_ext_state -> bool **)
-
-let api_oct_ext_is_included =
-  oct_ext_is_included
-
-(** val api_oct_ext_join :
-    bool -> oct_ext_state -> oct_ext_state -> oct_ext_state **)
-
-let api_oct_ext_join =
-  oct_ext_join
-
-(** val api_oct_ext_widen :
-    bool -> Zarith_shim.z list -> oct_ext_state -> oct_ext_state ->
-    oct_ext_state **)
-
-let api_oct_ext_widen =
-  oct_ext_widen
-
-(** val api_oct_ext_narrow :
-    oct_ext_state -> oct_ext_state -> oct_ext_state oct_result **)
-
-let api_oct_ext_narrow =
-  oct_ext_narrow
-
-(** val api_oct_ext_remove_var : var_id -> oct_ext_state -> oct_ext_state **)
-
-let api_oct_ext_remove_var =
-  oct_ext_remove_var
-
-(** val api_oct_ext_register_var :
-    oct_vdep -> oct_ext_state -> oct_ext_state **)
-
-let api_oct_ext_register_var =
-  oct_ext_register_var
-
-(** val api_oct_ext_set_interval :
-    bool -> oct_vdep -> oct_val -> oct_ext_state -> oct_ext_state **)
-
-let api_oct_ext_set_interval =
-  oct_ext_set_interval
-
-(** val api_oct_ext_add_rel :
-    bool -> bool -> oct_vdep option -> oct_vdep option -> var_id -> var_id ->
-    operation -> oct_val -> oct_ext_state -> oct_ext_state oct_result **)
-
-let api_oct_ext_add_rel =
-  oct_ext_add_rel
-
-(** val api_oct_ext_kill_mzone :
-    oct_mzone -> oct_ext_state -> oct_ext_state **)
-
-let api_oct_ext_kill_mzone =
-  oct_ext_kill_mzone
-
-(** val api_oct_ext_kill_varinfos :
-    zone_id list -> oct_mzone -> oct_ext_state -> oct_ext_state **)
-
-let api_oct_ext_kill_varinfos =
-  oct_ext_kill_varinfos
-
-(** val api_oct_rewrite_exp : oct_cexp -> oct_lin list **)
-
-let api_oct_rewrite_exp =
-  oct_rewrite_exp
-
-(** val api_oct_rewrite_binop :
-    operation -> oct_cexp -> oct_cexp -> oct_rewritten list **)
-
-let api_oct_rewrite_binop =
-  oct_rewrite_binop
 
 (** val api_oct_make_octagons : oct_cexp -> oct_val -> oct_constraint list **)
 
@@ -5169,26 +4115,6 @@ let api_oct_make_octagons =
 
 let api_oct_eval_cexp =
   oct_eval_cexp
-
-(** val api_oct_assign_cexp :
-    bool -> bool -> var_id -> oct_mzone -> oct_mzone -> oct_val option ->
-    oct_cexp -> oct_cexp -> oct_vdep list -> oct_ext_state -> oct_ext_state
-    oct_result **)
-
-let api_oct_assign_cexp =
-  oct_assign_cexp
-
-(** val api_oct_finalize_recursive :
-    bool -> (oct_mzone * oct_mzone) list -> oct_ext_state -> oct_ext_state ->
-    oct_ext_state **)
-
-let api_oct_finalize_recursive =
-  oct_finalize_recursive
-
-(** val api_oct_hc_default : oct_hc_hooks **)
-
-let api_oct_hc_default =
-  oct_hc_default
 
 (** val api_mk_oct_hc_hooks :
     (oct_row -> oct_row) -> (oct_row -> oct_row -> bool) -> (diamond ->
@@ -5225,39 +4151,15 @@ let api_diamond_eqb =
 let api_bit_ranges_eqb =
   bit_ranges_eqb
 
-(** val api_omz_eqb_fast :
-    (omz_map -> omz_map -> bool) -> (bit_ranges -> bit_ranges -> bool) ->
-    oct_mzone -> oct_mzone -> bool **)
-
-let api_omz_eqb_fast =
-  omz_eqb_fast
-
-(** val api_vdep_eqb_fast :
-    (omz_map -> omz_map -> bool) -> (bit_ranges -> bit_ranges -> bool) ->
-    oct_vdep -> oct_vdep -> bool **)
-
-let api_vdep_eqb_fast =
-  vdep_eqb_fast
-
 (** val api_oct_entries : oct_state -> oct_entry list **)
 
 let api_oct_entries =
   oct_entries
 
-(** val api_itv_entries : oct_state -> itv_entry list **)
-
-let api_itv_entries =
-  itv_entries
-
 (** val api_ps_empty : pset **)
 
 let api_ps_empty =
   ps_empty
-
-(** val api_ps_add_hc : (pset -> pset) -> Zarith_shim.z -> pset -> pset **)
-
-let api_ps_add_hc =
-  ps_add_hc
 
 (** val api_ps_of_list_hc : (pset -> pset) -> Zarith_shim.z list -> pset **)
 
@@ -5275,198 +4177,11 @@ let api_ps_elements =
 let api_omz_of_list_hc =
   omz_of_list_hc
 
-(** val api_omz_of_list : (zone_id * bit_ranges) list -> oct_mzone **)
-
-let api_omz_of_list =
-  omz_of_list
-
-(** val api_omz_join_hc :
-    oct_hc_hooks -> oct_mzone -> oct_mzone -> oct_mzone **)
-
-let api_omz_join_hc =
-  omz_join_hc
-
-(** val api_omz_narrow_hc :
-    oct_hc_hooks -> oct_mzone -> oct_mzone -> oct_mzone **)
-
-let api_omz_narrow_hc =
-  omz_narrow_hc
-
-(** val api_omz_intersects_hc :
-    oct_hc_hooks -> oct_mzone -> oct_mzone -> bool **)
-
-let api_omz_intersects_hc =
-  omz_intersects_hc
-
-(** val api_omz_is_included_hc :
-    oct_hc_hooks -> oct_mzone -> oct_mzone -> bool **)
-
-let api_omz_is_included_hc =
-  omz_is_included_hc
-
-(** val api_oct_set_interval_hc :
-    oct_hc_hooks -> var_id -> oct_val -> oct_state -> oct_state **)
-
-let api_oct_set_interval_hc =
-  oct_set_interval_hc
-
-(** val api_oct_narrow_interval_hc :
-    oct_hc_hooks -> var_id -> oct_val -> oct_state -> oct_state oct_result **)
-
-let api_oct_narrow_interval_hc =
-  oct_narrow_interval_hc
-
-(** val api_oct_set_deps_hc :
-    oct_hc_hooks -> var_id -> zone_id list -> oct_state -> oct_state **)
-
-let api_oct_set_deps_hc =
-  oct_set_deps_hc
-
-(** val api_oct_add_diamond_hc :
-    oct_hc_hooks -> bool -> var_id -> var_id -> diamond -> oct_state ->
-    oct_state oct_result **)
-
-let api_oct_add_diamond_hc =
-  oct_add_diamond_hc
-
-(** val api_oct_add_hc :
-    oct_hc_hooks -> bool -> var_id -> var_id -> operation -> oct_val ->
-    oct_state -> oct_state oct_result **)
-
-let api_oct_add_hc =
-  oct_add_hc
-
-(** val api_oct_is_included_hc :
-    oct_hc_hooks -> oct_state -> oct_state -> bool **)
-
-let api_oct_is_included_hc =
-  oct_is_included_hc
-
-(** val api_oct_join_hc :
-    oct_hc_hooks -> bool -> oct_state -> oct_state -> oct_state **)
-
-let api_oct_join_hc =
-  oct_join_hc
-
-(** val api_oct_narrow_hc :
-    oct_hc_hooks -> oct_state -> oct_state -> oct_state oct_result **)
-
-let api_oct_narrow_hc =
-  oct_narrow_hc
-
-(** val api_oct_widen_hc :
-    oct_hc_hooks -> bool -> Zarith_shim.z list -> oct_state -> oct_state ->
-    oct_state **)
-
-let api_oct_widen_hc =
-  oct_widen_hc
-
-(** val api_oct_forget_var_hc :
-    oct_hc_hooks -> var_id -> oct_state -> oct_state **)
-
-let api_oct_forget_var_hc =
-  oct_forget_var_hc
-
-(** val api_oct_kill_zone_hc :
-    oct_hc_hooks -> zone_id -> oct_state -> oct_state **)
-
-let api_oct_kill_zone_hc =
-  oct_kill_zone_hc
-
-(** val api_oct_kill_zones_hc :
-    oct_hc_hooks -> zone_id list -> oct_state -> oct_state **)
-
-let api_oct_kill_zones_hc =
-  oct_kill_zones_hc
-
-(** val api_oct_assume_rel_hc :
-    oct_hc_hooks -> bool -> var_id -> var_id -> operation -> oct_rel_op ->
-    Zarith_shim.z -> oct_state -> oct_state oct_result **)
-
-let api_oct_assume_rel_hc =
-  oct_assume_rel_hc
-
-(** val api_oct_assume_cmp_hc :
-    oct_hc_hooks -> bool -> var_id -> var_id -> oct_rel_op -> oct_state ->
-    oct_state oct_result **)
-
-let api_oct_assume_cmp_hc =
-  oct_assume_cmp_hc
-
-(** val api_oct_reduce_from_intervals_hc :
-    oct_hc_hooks -> var_id -> var_kind -> oct_state -> oct_state oct_result **)
-
-let api_oct_reduce_from_intervals_hc =
-  oct_reduce_from_intervals_hc
-
-(** val api_oct_assign_const_hc :
-    oct_hc_hooks -> var_id -> oct_val -> oct_state -> oct_state **)
-
-let api_oct_assign_const_hc =
-  oct_assign_const_hc
-
-(** val api_oct_assign_copy_offset_hc :
-    oct_hc_hooks -> bool -> var_id -> var_id -> bool -> oct_val -> oct_state
-    -> oct_state oct_result **)
-
-let api_oct_assign_copy_offset_hc =
-  oct_assign_copy_offset_hc
-
-(** val api_oct_assign_self_shift_hc :
-    oct_hc_hooks -> var_id -> bool -> oct_val -> oct_state -> oct_state **)
-
-let api_oct_assign_self_shift_hc =
-  oct_assign_self_shift_hc
-
-(** val api_oct_assign_unknown_hc :
-    oct_hc_hooks -> var_id -> oct_state -> oct_state **)
-
-let api_oct_assign_unknown_hc =
-  oct_assign_unknown_hc
-
-(** val api_oct_assign_int_checked_hc :
-    oct_hc_hooks -> bool -> Zarith_shim.z -> bool -> var_id -> var_id -> bool
-    -> Zarith_shim.z -> oct_state -> oct_state oct_result **)
-
-let api_oct_assign_int_checked_hc =
-  oct_assign_int_checked_hc
-
 (** val api_oct_ext_is_included_hc :
     oct_hc_hooks -> oct_ext_state -> oct_ext_state -> bool **)
 
 let api_oct_ext_is_included_hc =
   oct_ext_is_included_hc
-
-(** val api_oct_ext_join_hc :
-    oct_hc_hooks -> bool -> oct_ext_state -> oct_ext_state -> oct_ext_state **)
-
-let api_oct_ext_join_hc =
-  oct_ext_join_hc
-
-(** val api_oct_ext_widen_hc :
-    oct_hc_hooks -> bool -> Zarith_shim.z list -> oct_ext_state ->
-    oct_ext_state -> oct_ext_state **)
-
-let api_oct_ext_widen_hc =
-  oct_ext_widen_hc
-
-(** val api_oct_ext_narrow_hc :
-    oct_hc_hooks -> oct_ext_state -> oct_ext_state -> oct_ext_state oct_result **)
-
-let api_oct_ext_narrow_hc =
-  oct_ext_narrow_hc
-
-(** val api_oct_ext_remove_var_hc :
-    oct_hc_hooks -> var_id -> oct_ext_state -> oct_ext_state **)
-
-let api_oct_ext_remove_var_hc =
-  oct_ext_remove_var_hc
-
-(** val api_oct_ext_register_var_hc :
-    oct_hc_hooks -> oct_vdep -> oct_ext_state -> oct_ext_state **)
-
-let api_oct_ext_register_var_hc =
-  oct_ext_register_var_hc
 
 (** val api_oct_ext_set_interval_hc :
     oct_hc_hooks -> bool -> oct_vdep -> oct_val -> oct_ext_state ->
@@ -5511,26 +4226,59 @@ let api_oct_assign_cexp_hc =
 let api_oct_finalize_recursive_hc =
   oct_finalize_recursive_hc
 
-(** val api_oct_ext_relate_bases_hc :
-    oct_hc_hooks -> pset -> oct_ext_state -> pset option **)
-
-let api_oct_ext_relate_bases_hc =
-  oct_ext_relate_bases_hc
-
-(** val api_oct_ext_filter_bases_hc :
-    oct_hc_hooks -> pset -> oct_ext_state -> oct_ext_state **)
-
-let api_oct_ext_filter_bases_hc =
-  oct_ext_filter_bases_hc
-
-(** val api_oct_ext_reuse_hc :
-    oct_hc_hooks -> bool -> oct_ext_state -> oct_ext_state ->
-    oct_ext_state * bool **)
-
-let api_oct_ext_reuse_hc =
-  oct_ext_reuse_hc
-
 (** val api_vdeps_list_find : var_id -> oct_vdep list -> oct_vdep option **)
 
 let api_vdeps_list_find =
   vdeps_list_find
+
+(** val api_ov_top_int : oct_val **)
+
+let api_ov_top_int =
+  ov_top VKInt
+
+(** val api_ov_zero_int : oct_val **)
+
+let api_ov_zero_int =
+  ov_singleton_int Zarith_shim.z_zero
+
+(** val api_oct_ext_join_fast_hc :
+    oct_hc_hooks -> (oct_ext_state -> oct_ext_state -> bool) -> bool ->
+    oct_ext_state -> oct_ext_state -> oct_ext_state **)
+
+let api_oct_ext_join_fast_hc hc eq infer_itvs s1 s2 =
+  if eq s1 s2 then s1 else oct_ext_join_hc hc infer_itvs s1 s2
+
+(** val api_oct_ext_widen_fast_hc :
+    oct_hc_hooks -> (oct_ext_state -> oct_ext_state -> bool) -> bool ->
+    Zarith_shim.z list -> oct_ext_state -> oct_ext_state -> oct_ext_state **)
+
+let api_oct_ext_widen_fast_hc hc eq infer_itvs hints s1 s2 =
+  if eq s1 s2 then s1 else oct_ext_widen_hc hc infer_itvs hints s1 s2
+
+(** val api_oct_ext_narrow_fast_hc :
+    oct_hc_hooks -> (oct_ext_state -> oct_ext_state -> bool) -> oct_ext_state
+    -> oct_ext_state -> oct_ext_state oct_result **)
+
+let api_oct_ext_narrow_fast_hc hc eq s1 s2 =
+  if eq s1 s2 then OVal s1 else oct_ext_narrow_hc hc s1 s2
+
+(** val api_oct_ext_relate_bases_cfg_hc :
+    oct_hc_hooks -> bool -> pset -> oct_ext_state -> pset option **)
+
+let api_oct_ext_relate_bases_cfg_hc hc intra base_set s =
+  if intra then Some api_ps_empty else oct_ext_relate_bases_hc hc base_set s
+
+(** val api_oct_ext_filter_bases_cfg_hc :
+    oct_hc_hooks -> bool -> pset -> oct_ext_state -> oct_ext_state **)
+
+let api_oct_ext_filter_bases_cfg_hc hc intra base_set s =
+  if intra then s else oct_ext_filter_bases_hc hc base_set s
+
+(** val api_oct_ext_reuse_cfg_hc :
+    oct_hc_hooks -> bool -> bool -> oct_ext_state -> oct_ext_state ->
+    oct_ext_state * bool **)
+
+let api_oct_ext_reuse_cfg_hc hc intra saturate current_input previous_output =
+  if intra
+  then (previous_output, false)
+  else oct_ext_reuse_hc hc saturate current_input previous_output

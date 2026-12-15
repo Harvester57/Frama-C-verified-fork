@@ -254,16 +254,11 @@ module V = struct
     let of_cv_arith (cv : CV.cval) : t =
       of_cv ~bases:[] ~fallback:Origin.Arith ~orig1:None ~orig2:None cv
 
-    let run1 ?(single = false) ~fallback (f : CV.cval -> CV.cval) (v : t) : t =
-      let bases = ref [] in
-      let cv1, orig1 = to_cv_track ~single bases Z.one v in
-      of_cv ~bases:!bases ~fallback ~orig1 ~orig2:None (f cv1)
+    let share_if_equal (orig : t) (res : t) : t =
+      if equal res orig then orig else res
 
-    let run2 ~fallback (f : CV.cval -> CV.cval -> CV.cval) (v1 : t) (v2 : t) : t =
-      let bases = ref [] in
-      let cv1, orig1 = to_cv_track bases Z.one v1 in
-      let cv2, orig2 = to_cv_track bases (Z.of_int 2) v2 in
-      of_cv ~bases:!bases ~fallback ~orig1 ~orig2 (f cv1 cv2)
+    let finish_sub_pointwise (disjoint : bool) (res_cv : CV.ival) : Ival.t =
+      if disjoint then Ival.bottom else of_cv_ival res_cv
   end
 
   exception Not_based_on_null
@@ -323,8 +318,11 @@ module V = struct
   let diff_if_one v1 v2 =
     if not (cardinal_zero_or_one v2) then v1
     else
-      CV_v.run2 ~fallback:Origin.Arith
-        (fun c1 c2 -> CV_v.CV.api_cv_diff_if_one (CV_v.sc ()) c1 c2) v1 v2
+      let bases = ref [] in
+      let c1, orig1 = CV_v.to_cv_track bases Z.one v1 in
+      let c2, orig2 = CV_v.to_cv_track bases (Z.of_int 2) v2 in
+      CV_v.of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2
+        (CV_v.CV.api_cv_diff_if_one (CV_v.sc ()) c1 c2)
 
   let contains_zero loc =
     let bases = ref [] in
@@ -524,11 +522,12 @@ module V = struct
     | Cil_types.Rneq when not (cardinal_zero_or_one r) -> l
     | Cil_types.(Rlt | Rle | Rgt | Rge) when has_weak_base l || has_weak_base r -> l
     | _ ->
-      CV_v.run2 ~fallback:Origin.Arith
-        (fun cl cr ->
-           CV_v.CV.api_cv_backward_comp_int_left_v2
-             (CV_v.sc ()) (CV_v.crel_of op) cl cr)
-        l r
+      let bases = ref [] in
+      let cl, orig1 = CV_v.to_cv_track bases Z.one l in
+      let cr, orig2 = CV_v.to_cv_track bases (Z.of_int 2) r in
+      CV_v.of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2
+        (CV_v.CV.api_cv_backward_comp_int_left_v2
+           (CV_v.sc ()) (CV_v.crel_of op) cl cr)
 
   let backward_comp_float_left_true op fkind l r =
     try
@@ -586,27 +585,27 @@ module V = struct
           join (inject_ival (Ival.cast_int_to_int ~size ~signed iv_null)) ptrs
         else v
     in
+    let bases = ref [] in
+    let c, orig1 = CV_v.to_cv_track bases Z.one v_for_cast in
     let res =
-      CV_v.run1 ~fallback:Origin.Arith
-        (fun c ->
-           CV_v.CV.api_cv_cast_int_to_int_v2
-             (CV_v.sc ()) Z.zero ptr_size size signed c)
-        v_for_cast
+      CV_v.of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2:None
+        (CV_v.CV.api_cv_cast_int_to_int_v2
+           (CV_v.sc ()) Z.zero ptr_size size signed c)
     in
     (* Preserve physical equality when unchanged (Trap #13). *)
-    if equal res v then v else res
+    CV_v.share_if_equal v res
 
   let reinterpret_as_int ~signed ~size v =
     let ptr_size = Z.of_int (Bit_utils.sizeofpointer ()) in
     let single = Z.equal size 32z in
+    let bases = ref [] in
+    let c, orig1 = CV_v.to_cv_track ~single bases Z.one v in
     let res =
-      CV_v.run1 ~single ~fallback:Origin.Arith
-        (fun c ->
-           CV_v.CV.api_cv_reinterpret_as_int_v2
-             (CV_v.sc ()) Z.zero ptr_size size signed c)
-        v
+      CV_v.of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2:None
+        (CV_v.CV.api_cv_reinterpret_as_int_v2
+           (CV_v.sc ()) Z.zero ptr_size size signed c)
     in
-    if equal res v then v else res
+    CV_v.share_if_equal v res
 
   let cast_float_to_int ~signed ~size v =
     try
@@ -679,22 +678,23 @@ module V = struct
                (CV_v.CV.CVTop (CV_v.CV.BSFin ids_with_null, o)) map_c)
       | _ -> false
     in
-    if top_map_disjoint c1 c2 || top_map_disjoint c2 c1 then
-      Ival.bottom
-    else
-      CV_v.of_cv_ival (CV_v.CV.api_cv_sub_untyped_pointwise_v2 sc c1 c2)
+    let disjoint = top_map_disjoint c1 c2 || top_map_disjoint c2 c1 in
+    CV_v.finish_sub_pointwise disjoint
+      (CV_v.CV.api_cv_sub_untyped_pointwise_v2 sc c1 c2)
 
   let add_untyped ~origin ~factor e1 e2 =
-    CV_v.run2 ~fallback:origin
-      (fun c1 c2 ->
-         CV_v.CV.api_cv_add_untyped_v2 (CV_v.sc ()) Z.zero factor c1 c2)
-      e1 e2
+    let bases = ref [] in
+    let c1, orig1 = CV_v.to_cv_track bases Z.one e1 in
+    let c2, orig2 = CV_v.to_cv_track bases (Z.of_int 2) e2 in
+    CV_v.of_cv ~bases:!bases ~fallback:origin ~orig1 ~orig2
+      (CV_v.CV.api_cv_add_untyped_v2 (CV_v.sc ()) Z.zero factor c1 c2)
 
   let add_untyped_under ~factor e1 e2 =
-    CV_v.run2 ~fallback:Origin.Arith
-      (fun c1 c2 ->
-         CV_v.CV.api_cv_add_untyped_under (CV_v.sc ()) factor c1 c2)
-      e1 e2
+    let bases = ref [] in
+    let c1, orig1 = CV_v.to_cv_track bases Z.one e1 in
+    let c2, orig2 = CV_v.to_cv_track bases (Z.of_int 2) e2 in
+    CV_v.of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2
+      (CV_v.CV.api_cv_add_untyped_under (CV_v.sc ()) factor c1 c2)
 
   let div e1 e2 =
     arithmetic_function Ival.div e1 e2
@@ -709,19 +709,25 @@ module V = struct
     arithmetic_function Ival.shift_left e1 e2
 
   let bitwise_xor v1 v2 =
-    CV_v.run2 ~fallback:Origin.Arith
-      (fun c1 c2 -> CV_v.CV.api_cv_bitwise_xor_v2 (CV_v.sc ()) Z.zero c1 c2)
-      v1 v2
+    let bases = ref [] in
+    let c1, orig1 = CV_v.to_cv_track bases Z.one v1 in
+    let c2, orig2 = CV_v.to_cv_track bases (Z.of_int 2) v2 in
+    CV_v.of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2
+      (CV_v.CV.api_cv_bitwise_xor_v2 (CV_v.sc ()) Z.zero c1 c2)
 
   let bitwise_or v1 v2 =
-    CV_v.run2 ~fallback:Origin.Arith
-      (fun c1 c2 -> CV_v.CV.api_cv_bitwise_or_v2 (CV_v.sc ()) Z.zero c1 c2)
-      v1 v2
+    let bases = ref [] in
+    let c1, orig1 = CV_v.to_cv_track bases Z.one v1 in
+    let c2, orig2 = CV_v.to_cv_track bases (Z.of_int 2) v2 in
+    CV_v.of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2
+      (CV_v.CV.api_cv_bitwise_or_v2 (CV_v.sc ()) Z.zero c1 c2)
 
   let bitwise_and v1 v2 =
-    CV_v.run2 ~fallback:Origin.Arith
-      (fun c1 c2 -> CV_v.CV.api_cv_bitwise_and_v2 (CV_v.sc ()) Z.zero c1 c2)
-      v1 v2
+    let bases = ref [] in
+    let c1, orig1 = CV_v.to_cv_track bases Z.one v1 in
+    let c2, orig2 = CV_v.to_cv_track bases (Z.of_int 2) v2 in
+    CV_v.of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2
+      (CV_v.CV.api_cv_bitwise_and_v2 (CV_v.sc ()) Z.zero c1 c2)
 
   let shift_right e1 e2 =
     arithmetic_function Ival.shift_right e1 e2
@@ -753,16 +759,18 @@ module V = struct
     inform, CV_v.of_cv ~bases:!bases ~fallback:origin ~orig1 ~orig2:None res_cv
 
   let shift_bits ~topify:origin ~offset ~size v =
-    CV_v.run1 ~fallback:origin
-      (fun c -> CV_v.CV.api_cv_shift_bits_v2 (CV_v.sc ()) Z.zero offset size c)
-      v
+    let bases = ref [] in
+    let c, orig1 = CV_v.to_cv_track bases Z.one v in
+    CV_v.of_cv ~bases:!bases ~fallback:origin ~orig1 ~orig2:None
+      (CV_v.CV.api_cv_shift_bits_v2 (CV_v.sc ()) Z.zero offset size c)
 
   let merge_distinct_bits ~topify:origin ~conflate_bottom value acc =
-    CV_v.run2 ~fallback:origin
-      (fun c1 c2 ->
-         CV_v.CV.api_cv_merge_distinct_bits_v2
-           (CV_v.sc ()) Z.zero conflate_bottom c1 c2)
-      value acc
+    let bases = ref [] in
+    let c1, orig1 = CV_v.to_cv_track bases Z.one value in
+    let c2, orig2 = CV_v.to_cv_track bases (Z.of_int 2) acc in
+    CV_v.of_cv ~bases:!bases ~fallback:origin ~orig1 ~orig2
+      (CV_v.CV.api_cv_merge_distinct_bits_v2
+         (CV_v.sc ()) Z.zero conflate_bottom c1 c2)
 
   (* neutral value for foo_endian_merge_bits *)
   let merge_neutral_element =
@@ -774,9 +782,10 @@ module V = struct
   let anisotropic_cast ~size v =
     if is_isotropic v then v
     else
-      CV_v.run1 ~fallback:Origin.Arith
-        (fun c -> CV_v.CV.api_cv_anisotropic_cast_v2 (CV_v.sc ()) size c)
-        v
+      let bases = ref [] in
+      let c, orig1 = CV_v.to_cv_track bases Z.one v in
+      CV_v.of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2:None
+        (CV_v.CV.api_cv_anisotropic_cast_v2 (CV_v.sc ()) size c)
 
   let create_all_values ~signed ~size =
     inject_ival (Ival.create_all_values ~signed ~size)
@@ -895,7 +904,7 @@ module V_Or_Uninitialized = struct
     OM_vou.vou_flags_is_bottom (flags_to_om t) (V.is_bottom (get_v t))
 
   let uninitialized = of_om_flags OM_vou.vou_flags_uninitialized V.bottom
-  let initialized v = of_om_flags (OM_vou.vou_flags_make true false) v
+  let initialized v = of_om_flags { OM_vou.v_init = true; v_esc = false } v
 
   let inject_or_bottom = function
     | `Bottom -> bottom
@@ -1124,16 +1133,18 @@ module Default_offsetmap = struct
       bi_validity = val_to_mc validity;
       bi_read_only = Base.is_read_only base;
     } in
-    match MC.default_offsetmap bi with
-    | MC.Bottom -> `Bottom
-    | MC.Value [] -> `Value V_Offsetmap.empty
-    | MC.Value (sl :: _) ->
-      let size = Z.succ (Z.sub sl.MC.sl_hi sl.MC.sl_lo) in
-      let fl = sl.MC.sl_val.MC.vou_flags in
-      let v =
-        V_Or_Uninitialized.make ~initialized:fl.MC.v_init ~escaping:fl.MC.v_esc V.bottom
-      in
-      `Value (V_Offsetmap.create_isotropic ~size v)
+    let decode_default_offsetmap = function
+      | MC.Bottom -> `Bottom
+      | MC.Value [] -> `Value V_Offsetmap.empty
+      | MC.Value (sl :: _) ->
+        let size = Z.succ (Z.sub sl.MC.sl_hi sl.MC.sl_lo) in
+        let fl = sl.MC.sl_val.MC.vou_flags in
+        let v =
+          V_Or_Uninitialized.make ~initialized:fl.MC.v_init ~escaping:fl.MC.v_esc V.bottom
+        in
+        `Value (V_Offsetmap.create_isotropic ~size v)
+    in
+    decode_default_offsetmap (MC.default_offsetmap bi)
 
   let default_contents = Lmap.Bottom
   (* this works because, currently:

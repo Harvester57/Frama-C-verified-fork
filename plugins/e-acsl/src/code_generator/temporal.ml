@@ -137,10 +137,8 @@ let assign ?(ltype) lhs rhs loc =
       (match (Cil.stripCasts base).enode with
        | AddrOf _
        | StartOf _ ->
-         if Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_temporal_one_past_end (Z.of_int 100) (Z.of_int 16) (Z.of_int 12) then
-           base, Direct
-         else
-           rhs, Direct
+         (* fix informed by a verified model (EacslExt_core, #270) *)
+         base, Direct
        (* Unary operator describes !, ~ or -: treat it same as Const since
           it implies integer or logical operations. This case is rare but
           happens: for instance in Gap SPEC CPU benchmark the returned pointer
@@ -335,18 +333,16 @@ end = struct
     in
     (* Handle special cases of memcpy/memset *)
     let env = call_memxxx loc args f env in
-    (* Memory allocating functions have no definitions, whereas indirect
+    (* fix informed by a verified model (EacslExt_core, #272)
+       Memory allocating functions have no definitions, whereas indirect
        function-pointer calls pull their return referent instead of laundering
-       dangling pointers as fresh allocations (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_temporal_fp_call). *)
-    let preserve_fp_dangling =
-      not (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_temporal_fp_call (Z.of_int 100) (Z.of_int 8) (Z.of_int 200))
-    in
+       dangling pointers as fresh allocations. *)
     let is_fun_ptr =
       match f with
       | Mem _ -> Ast_types.C.is_fun (Cil.typeOfLhost f)
       | Var _ -> false
     in
-    let alloc = not (has_def || (preserve_fp_dangling && is_fun_ptr)) in
+    let alloc = not (has_def || is_fun_ptr) in
     Option.fold
       ~some:(fun lhs ->
           if Memory_tracking.must_monitor_lval ~kf lhs then

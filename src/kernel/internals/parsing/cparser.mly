@@ -141,16 +141,10 @@ let disambiguate_param_paren (n, dt, attrs, loc) =
     (n, dt, attrs, loc)
 
 let doDeclaration logic_spec (loc: Fileloc.t) (specs: spec_elem list) (nl: init_name list)  =
-  let dk =
-    if isTypedef specs then PC.DeclTypedef
-    else if nl = [] then PC.DeclOnlyTypedef
-    else PC.DeclFun
-  in
-  (match PC.api_attach_decl_spec dk (Option.map (fun _ -> Z.one) logic_spec) with
-   | PC.Err PC.ErrDroppedSpec ->
-     Kernel.warning ~wkey:Kernel.wkey_annot_error ~loc
-       "Contract cannot be attached to a typedef or type declaration"
-   | _ -> ());
+  (* fix informed by a verified model (Parser_core, #334) *)
+  if Option.is_some logic_spec && (isTypedef specs || nl = []) then
+    Kernel.warning ~wkey:Kernel.wkey_annot_error ~loc
+      "Contract cannot be attached to a typedef or type declaration";
   if isTypedef specs then begin
     TYPEDEF ((specs, List.map (fun (n, _) -> n) nl), loc)
   end else

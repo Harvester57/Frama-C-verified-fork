@@ -69,10 +69,8 @@ let pset_len_bytes_all_bits_to_one ?loc ptr bytes_len =
     | Ctype { tnode = TPtr _ } ->
       pnot ?loc (pvalid_read ?loc (here_label, t))
     | Ctype ({ tnode = TInt IBool }) ->
-      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-      (match SP.api_inst_memset_byte_val SP.CTBool (Z.of_int 255) with
-       | None -> ptrue
-       | Some v -> prel ?loc (Req, t, term ?loc (TConst (Integer (v, None))) Linteger))
+      (* fix informed by a verified model (SpecializedPlugins_core, #352) *)
+      ptrue
     | Ctype ({ tnode = (TInt kind | TEnum { ekind = kind }) } as typ) ->
       let is_signed = Cil.isSigned kind in
       let bits = Cil.bitsSizeOfInt kind in

@@ -30,13 +30,9 @@ class virtual do_it_ = object(self)
       | Var _ -> ()
       | Mem _ ->
         let stmt = Option.get self#current_stmt in
-        let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-        let use_offset =
-          SP.z_mem (Z.of_int 4) (SP.api_inout_derefs [] (SP.DSReadMem (Z.zero, Z.of_int 4, 4)))
-        in
-        if use_offset then
-          let z = Eva.Results.(before stmt |> eval_address ~for_writing:false lv |> as_zone) in
-          self#join z
+        (* fix informed by a verified model (SpecializedPlugins_core, #362) *)
+        let z = Eva.Results.(before stmt |> eval_address ~for_writing:false lv |> as_zone) in
+        self#join z
     end;
     Cil.DoChildren
 

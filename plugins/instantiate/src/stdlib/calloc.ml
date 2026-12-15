@@ -34,13 +34,7 @@ let pset_len_to_zero ?loc alloc_type num size =
       punfold_flexible_struct_pred ?loc access size eq_simpl_value
 
     else
-      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-      let bytes_len = term ?loc (TBinOp (Mult, num, size)) Linteger in
-      if Option.equal Z.equal (SP.api_inst_calloc_count SP.CTInt (Z.of_int 4) Z.zero) (Some Z.zero) then
-        plet_len_div_size ?loc result.term_type bytes_len
-          (fun len -> punfold_all_elems_pred ?loc result len eq_simpl_value)
-      else
-        punfold_all_elems_pred ?loc result num eq_simpl_value
+      punfold_all_elems_pred ?loc result num eq_simpl_value
   in
   new_predicate { p with pred_name = [ "zero_initialization" ] }
 

@@ -72,19 +72,6 @@ type 'a or_bottom =
 | Bottom
 | Value of 'a
 
-type relation =
-| Lt
-| Le
-| Gt
-| Ge
-| Eq
-| Ne
-
-type truth =
-| True
-| False
-| Unknown
-
 val z_cast : Zarith_shim.z -> bool -> Zarith_shim.z -> Zarith_shim.z
 
 val option_map : ('a1 -> 'a2) -> 'a1 option -> 'a2 option
@@ -122,10 +109,6 @@ val inject_singleton : Zarith_shim.z -> itv
 val inject_range : Zarith_shim.z option -> Zarith_shim.z option -> itv
 
 val make_or_bottom :
-  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
-  Zarith_shim.z -> itv or_bottom
-
-val make :
   Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
   Zarith_shim.z -> itv or_bottom
 
@@ -178,8 +161,6 @@ val add_singleton_int : Zarith_shim.z -> itv -> itv
 
 val add : itv -> itv -> itv
 
-val sub : itv -> itv -> itv
-
 val scale : Zarith_shim.z -> itv -> itv
 
 type ext_value =
@@ -221,19 +202,7 @@ val complement_under : Zarith_shim.z -> Zarith_shim.z -> itv -> itv or_bottom
 
 val cast : Zarith_shim.z -> bool -> itv -> itv
 
-val inv_truth : truth -> truth
-
-val forward_le : itv -> itv -> truth
-
-val forward_lt : itv -> itv -> truth
-
-val forward_eq : itv -> itv -> truth
-
-val forward_comp : relation -> itv -> itv -> truth
-
 val diff_if_one : itv -> itv -> itv or_bottom
-
-val backward_comp_left : relation -> itv -> itv -> itv or_bottom
 
 val infty_lt0 : Zarith_shim.z option -> bool
 
@@ -249,50 +218,6 @@ val backward_mult_neg_left :
   Zarith_shim.z option -> Zarith_shim.z -> itv -> itv
 
 val backward_mult_int_left : itv -> itv -> itv option or_bottom
-
-val shift_cap : Zarith_shim.z
-
-val bit_mask : Zarith_shim.z -> Zarith_shim.z
-
-val pow2_factor_aux : Zarith_shim.z -> Zarith_shim.z
-
-val pow2_factor : Zarith_shim.z -> Zarith_shim.z
-
-val bitwise_signed_not : itv -> itv
-
-val bitwise_unsigned_not : Zarith_shim.z -> itv -> itv
-
-val is_singleton_val : itv -> Zarith_shim.z option
-
-val refine_with_mod : itv -> Zarith_shim.z -> Zarith_shim.z -> itv
-
-val opt_min_upper :
-  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z option
-
-val bitwise_and_quad : itv -> itv -> itv
-
-val quad_app :
-  (itv -> itv -> itv) -> itv or_bottom -> itv or_bottom -> itv or_bottom
-
-val eval_quads : (itv -> itv -> itv) -> itv -> itv -> itv
-
-val bitwise_and : itv -> itv -> itv
-
-val bitwise_or : itv -> itv -> itv
-
-val bitwise_xor_quad : itv -> itv -> itv
-
-val bitwise_xor : itv -> itv -> itv
-
-val is_zero_singleton : itv -> bool
-
-val shift_left : itv -> itv -> itv or_bottom
-
-val shift_right_exact : itv -> Zarith_shim.z -> itv
-
-val shift_right : itv -> itv -> itv or_bottom
-
-val extract_bits : Zarith_shim.z -> Zarith_shim.z -> itv -> itv
 
 val wf_bool : itv -> bool
 

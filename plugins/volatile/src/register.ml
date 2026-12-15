@@ -118,13 +118,8 @@ struct
   and of_host = function
     | Var x -> Lvar x
     | Mem e ->
-      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-      let qt_int = { SP.vqt_const = false; vqt_vol = true; vqt_base = SP.VBTInt } in
-      let b = { SP.vb_path = SP.VPDeref (SP.VPVar Z.zero); vb_type = qt_int;
-                vb_read_hook = Some Z.one; vb_write_hook = None } in
-      if not (SP.api_vol_match_lpath false (SP.VPVar Z.zero) qt_int b) then
-        Lderef (of_expr e)
-      else of_expr e
+      (* fix informed by a verified model (SpecializedPlugins_core, #371) *)
+      Lderef (of_expr e)
 
   and of_offset p = function
     | NoOffset -> p
@@ -908,20 +903,13 @@ class process_volatile_access project binding_map kf_tbl vol_tbl index =
             match self#get_volatile_access ~is_wr_access:true lv with
             | None -> i
             | Some (wr_fct, _typ) ->
-              let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-              let qt = { SP.vqt_const = false; vqt_vol = true; vqt_base = SP.VBTInt } in
-              let b = { SP.vb_path = SP.VPVar Z.zero; vb_type = qt;
-                        vb_read_hook = None; vb_write_hook = Some Z.one } in
-              (match SP.api_vol_rewrite_instr [ b ]
-                       (SP.VILocalInitAssign (SP.VPVar Z.zero, qt, false, Z.zero)) with
-               | SP.VRHookWrite _ ->
-                 let wr_fct = Visitor_behavior.Memo.varinfo self#behavior wr_fct in
-                 let _, arg1_typ, arg2_typ = get_wr_types wr_fct in
-                 let wr_fct = Var wr_fct in
-                 let addr = add_eventual_cast_to_param arg1_typ (Cil.mkAddrOf ~loc lv) in
-                 let e = add_eventual_cast_to_param arg2_typ e in
-                 Call (None, wr_fct, [addr; e], loc)
-               | _ -> i)
+              (* fix informed by a verified model (SpecializedPlugins_core, #372) *)
+              let wr_fct = Visitor_behavior.Memo.varinfo self#behavior wr_fct in
+              let _, arg1_typ, arg2_typ = get_wr_types wr_fct in
+              let wr_fct = Var wr_fct in
+              let addr = add_eventual_cast_to_param arg1_typ (Cil.mkAddrOf ~loc lv) in
+              let e = add_eventual_cast_to_param arg2_typ e in
+              Call (None, wr_fct, [addr; e], loc)
           end
         | Local_init (vi, ConsInit (f, a, Plain_func), loc) as i ->
           let lv = (Var vi, NoOffset) in

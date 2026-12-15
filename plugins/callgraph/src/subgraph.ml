@@ -41,15 +41,11 @@ struct
       else
         let subg = G.create () in
         let visited = HNodes.create 17 in
-        let add_root_v =
-          let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-          let sg = SP.api_cg_subgraph { SP.dg_nodes = [ Z.zero; Z.one ]; dg_edges = [] } [ Z.one ] in
-          SP.z_mem Z.one sg.SP.dg_nodes
-        in
         let rec add_component v =
           if G.mem_vertex g v && not (HNodes.mem visited v) then begin
             HNodes.add visited v ();
-            if add_root_v then G.add_vertex subg v;
+            (* fix informed by a verified model (SpecializedPlugins_core, #363) *)
+            G.add_vertex subg v;
             G.iter_succ_e
               (fun e ->
                  G.add_edge_e subg e;

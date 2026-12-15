@@ -128,13 +128,8 @@ let mk_init_function () =
 
                  fields
              | _ ->
-               let use_addr =
-                 Z.equal (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.global_mark_ro_verified Z.one Z.zero) Z.one
-               in
-               let arg =
-                 if use_addr then Cil.mkAddrOrStartOf ~loc (Cil.var vi)
-                 else Cil.evar ~loc vi
-               in
+               (* fix informed by a verified model (EacslExt_core, #268) *)
+               let arg = Cil.mkAddrOrStartOf ~loc (Cil.var vi) in
                [Smart_stmt.mark_readonly ~loc arg]
            in
            let stmts =

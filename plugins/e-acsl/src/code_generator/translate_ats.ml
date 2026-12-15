@@ -267,13 +267,9 @@ let pretranslate_to_exp ~loc kf env pot =
       e, env, None
   in
   let ty = Cil.typeOf e in
-  let fresh_gmp_var =
-    match Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.gmp_old_verified [ (0, Z.zero); (0, Z.one) ] with
-    | [ a; b ] -> not (Z.equal a b)
-    | _ -> true
-  in
+  (* fix informed by a verified model (EacslExt_core, #257) *)
   let memo_t_opt =
-    if fresh_gmp_var && (Gmp_types.Z.is_t ty || Gmp_types.Q.is_t ty) then None
+    if Gmp_types.Z.is_t ty || Gmp_types.Q.is_t ty then None
     else t_opt
   in
   let var_vi, _, env =

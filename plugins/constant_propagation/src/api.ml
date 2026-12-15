@@ -137,10 +137,8 @@ class propagate project fnames ~cast_intro = object(self)
         | Field (_, o) -> offset_has_volatile o
         | Index (e, o) -> expr_has_volatile e || offset_has_volatile o
       in
-      if expr_has_volatile expr then begin
-        let res = SP.api_cp_fold_expr (SP.CPEVar (Z.zero, true)) (Some (SP.CPInt Z.zero)) in
-        (match res with SP.CPEConst _ -> () | _ -> raise Cannot_expand)
-      end;
+      (* fix informed by a verified model (SpecializedPlugins_core, #375) *)
+      if expr_has_volatile expr then raise Cannot_expand;
       let rec exp_contains_exp ~needle hay =
         Cil_datatype.Exp.equal needle hay ||
         match hay.enode with
@@ -187,11 +185,8 @@ class propagate project fnames ~cast_intro = object(self)
           (fun ca -> match Alarms.find ca with Some a -> alarm_affects_expr a | None -> false)
           (Annotations.code_annot stmt)
       in
-      if has_alarm then begin
-        match SP.api_cp_guard_fold true (SP.CPInt Z.zero) with
-        | SP.CPNoFold -> raise Cannot_expand
-        | _ -> ()
-      end;
+      (* fix informed by a verified model (SpecializedPlugins_core, #377) *)
+      if has_alarm then raise Cannot_expand;
       let evaled = Eva.Results.(before stmt |> eval_exp expr |> as_cvalue) in
       let b, m = Cvalue.V.find_lonely_binding evaled in
       let can_replace vi =

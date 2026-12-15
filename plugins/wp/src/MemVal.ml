@@ -552,8 +552,9 @@ struct
   let vset_from_validity =
     let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
     function
-    | Base.Empty -> vset_of_rocq_vset (WR.vset_of_validity_fixed WR.BEmpty)
-    | Base.Invalid -> vset_of_rocq_vset (WR.vset_of_validity_fixed WR.BInvalid)
+    (* fix informed by a verified model (WpRegionWhy3_core, #289) *)
+    | Base.Empty -> Vset.empty
+    | Base.Invalid -> Vset.empty
     | Base.Known (min_valid, max_valid)
     | Base.Unknown (min_valid, Some max_valid, _) ->
       (* valid between min_valid .. max_valid inclusive *)
@@ -564,7 +565,7 @@ struct
       (* valid between 0 .. min_valid inclusive *)
       let mx = Z.(ediv min_valid (of_int 8)) in
       vset_of_rocq_vset (WR.vset_of_validity_fixed (WR.BKnown (Z.zero, mx)))
-    | Base.Unknown (_, None, _) -> vset_of_rocq_vset (WR.vset_of_validity_fixed WR.BEmpty)
+    | Base.Unknown (_, None, _) -> Vset.empty
 
   let valid_range acs r =
     let for_writing = match acs with RW -> true | RD -> false
@@ -683,22 +684,15 @@ struct
       | _ ->
         let _, vs1 = range_to_base_offset r1 in
         let _, vs2 = range_to_base_offset r2 in
-        let sep_distinct_bases = WR.api_separated Z.one Z.zero Z.one (Z.of_int 2) Z.zero Z.one in
-        if sep_distinct_bases then
-          F.p_imply (F.p_equal b1 b2) (Vset.disjoint vs1 vs2)
-        else
-          F.p_and (F.p_equal b1 b2) (Vset.disjoint vs1 vs2)
+        (* fix informed by a verified model (WpRegionWhy3_core, #289) *)
+        F.p_imply (F.p_equal b1 b2) (Vset.disjoint vs1 vs2)
       end
     | _ ->
       let l1, vs1 = range_to_base_offset r1 in
       let l2, vs2 = range_to_base_offset r2 in
-      let sep_distinct_bases = WR.api_separated Z.one Z.zero Z.one (Z.of_int 2) Z.zero Z.one in
-      if sep_distinct_bases then
-        F.p_imply (F.p_equal (MemAddr.base l1.loc_t) (MemAddr.base l2.loc_t))
-          (Vset.disjoint vs1 vs2)
-      else
-        F.p_and (F.p_equal (MemAddr.base l1.loc_t) (MemAddr.base l2.loc_t))
-          (Vset.disjoint vs1 vs2)
+      (* fix informed by a verified model (WpRegionWhy3_core, #289) *)
+      F.p_imply (F.p_equal (MemAddr.base l1.loc_t) (MemAddr.base l2.loc_t))
+        (Vset.disjoint vs1 vs2)
 
   module MEMVAL_INIT = WpContext.StaticGenerator(Datatype.Unit)
       (struct

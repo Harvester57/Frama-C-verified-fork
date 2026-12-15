@@ -1432,13 +1432,13 @@ module Fc_verified = struct
   let bits_of_float32_list a = C.bits_of_float32_list (to_c a)
   let bits_of_float64_list a = C.bits_of_float64_list (to_c a)
 
+  (* Subdivision is defined on binary32/binary64 only, as in Fc_native
+     (see Value/Value#105): there is no native fallback to reach. *)
   let subdivide prec a =
-    assert (prec = Float_sig.Single || prec = Float_sig.Double);
-    with_prec prec ~native:(fun () -> Fc_native.subdivide prec a)
-      (fun p ->
-         match C.subdivide p (to_c a) with
-         | None -> raise Abstract_interp.Can_not_subdiv
-         | Some (i1, i2) -> of_c i1, of_c i2)
+    let p = match prec_c prec with Some p -> p | None -> assert false in
+    match C.subdivide p (to_c a) with
+    | None -> raise Abstract_interp.Can_not_subdiv
+    | Some (i1, i2) -> of_c i1, of_c i2
 
   (* BuiltinsFloat_core: binary64 only. The C library function is an
      argument of the verified transformer; the host libm (OCaml's Float

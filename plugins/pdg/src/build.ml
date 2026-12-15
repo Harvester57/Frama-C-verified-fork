@@ -591,16 +591,11 @@ let finalize_pdg pdg from_opt =
          if not (Kernel_function.returns_void pdg.fct) then begin
            let deps_ret = froms.Eva.Assigns.return in
            let deps_ret = Eva.Deps.to_zone deps_ret in
-           (* Route spec-only \result state selection through Fps_rocq.api_pdg_spec_ret_deps:
-              must resolve \result dependencies in pre-assigns [state], not [new_state]. *)
-           let pre_probe = Fps_rocq.PS_State ([(Z.zero, [Z.one])], []) in
-           let post_probe = Fps_rocq.PS_State ([(Z.zero, [Z.of_int 2])], [Z.zero]) in
-           let (ret_src, _) = Fps_rocq.api_pdg_spec_ret_deps pre_probe post_probe [Z.zero] in
-           let ret_state =
-             if List.exists (Z.equal Z.one) ret_src then state else new_state
-           in
+           (* fix informed by a verified model (FromPdgSlicing_core, #319):
+              resolve spec-only \result dependencies in the pre-assigns
+              [state], not [new_state]. *)
            ignore
-             (create_fun_output_node pdg (Some ret_state) deps_ret)
+             (create_fun_output_node pdg (Some state) deps_ret)
          end;
          new_state
      in

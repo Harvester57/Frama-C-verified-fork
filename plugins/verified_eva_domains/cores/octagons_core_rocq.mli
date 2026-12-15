@@ -234,8 +234,6 @@ type 'a or_bottom =
 | Bottom
 | Value of 'a
 
-val z_cast : Zarith_shim.z -> bool -> Zarith_shim.z -> Zarith_shim.z
-
 val option_map : ('a1 -> 'a2) -> 'a1 option -> 'a2 option
 
 val opt_map2 : ('a1 -> 'a2 -> 'a3) -> 'a1 option -> 'a2 option -> 'a3 option
@@ -324,8 +322,6 @@ type truth =
 | False
 | Unknown
 
-val singleton : Zarith_shim.z -> Zarith_shim.z -> flt -> fval
-
 val top0 : Zarith_shim.z -> Zarith_shim.z -> fval
 
 val euclid_ext_aux :
@@ -364,15 +360,11 @@ val widen : Zarith_shim.z list -> itv -> itv -> itv
 
 val neg : itv -> itv
 
-val add_singleton_int : Zarith_shim.z -> itv -> itv
-
 val add : itv -> itv -> itv
 
 val sub : itv -> itv -> itv
 
 val scale : Zarith_shim.z -> itv -> itv
-
-val cast : Zarith_shim.z -> bool -> itv -> itv
 
 val is_included0 : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> bool
 
@@ -409,8 +401,6 @@ type zone_id = Zarith_shim.z
 val prec64 : Zarith_shim.z
 
 val emax64 : Zarith_shim.z
-
-type flt64 = flt
 
 type fval64 = fval
 
@@ -516,8 +506,6 @@ type rev_map = pset ptree
 
 type oct_entry = { oe_pair : var_pair; oe_diamond : diamond }
 
-type itv_entry = { ie_var : var_id; ie_val : oct_val }
-
 type oct_state = { os_octs : oct_map; os_itvs : itv_map; os_rels : rel_map;
                    os_deps : dep_map }
 
@@ -540,8 +528,6 @@ type oct_hc_hooks = { hc_intern_row : (oct_row -> oct_row);
                       hc_fast_eq_vdep : (vdep_map -> vdep_map -> bool);
                       hc_val_eq_vdep : (oct_vdep -> oct_vdep -> bool) }
 
-val oct_hc_default : oct_hc_hooks
-
 val oct_find : var_pair -> oct_state -> diamond option
 
 val itv_find : var_id -> oct_state -> oct_val option
@@ -550,13 +536,7 @@ val rel_find_set : var_id -> oct_state -> pset
 
 val rel_find : var_id -> oct_state -> var_id list
 
-val dep_find_set : var_id -> oct_state -> pset
-
-val dep_find : var_id -> oct_state -> zone_id list
-
 val oct_entries : oct_state -> oct_entry list
-
-val itv_entries : oct_state -> itv_entry list
 
 val ov_is_included : oct_val -> oct_val -> bool
 
@@ -584,8 +564,6 @@ val ov_singleton_int : Zarith_shim.z -> oct_val
 
 val ov_range_int : Zarith_shim.z option -> Zarith_shim.z option -> oct_val
 
-val ov_singleton_float : flt64 -> oct_val
-
 val diamond_top : var_kind -> diamond
 
 val diamond_is_top : diamond -> bool
@@ -593,8 +571,6 @@ val diamond_is_top : diamond -> bool
 val diamond_make : operation -> oct_val -> diamond
 
 val diamond_swap : bool -> diamond -> diamond
-
-val diamond_neg : diamond -> diamond
 
 val diamond_is_included : diamond -> diamond -> bool
 
@@ -627,23 +603,8 @@ val rels_from_octs_hc : oct_hc_hooks -> oct_map -> rel_map
 
 val oct_top : oct_state
 
-val oct_is_top : oct_state -> bool
-
 val oct_set_interval_hc :
   oct_hc_hooks -> var_id -> oct_val -> oct_state -> oct_state
-
-val oct_set_interval : var_id -> oct_val -> oct_state -> oct_state
-
-val oct_narrow_interval_hc :
-  oct_hc_hooks -> var_id -> oct_val -> oct_state -> oct_state oct_result
-
-val oct_narrow_interval :
-  var_id -> oct_val -> oct_state -> oct_state oct_result
-
-val oct_set_deps_hc :
-  oct_hc_hooks -> var_id -> zone_id list -> oct_state -> oct_state
-
-val oct_set_deps : var_id -> zone_id list -> oct_state -> oct_state
 
 val oct_add_diamond_nosat_hc :
   oct_hc_hooks -> var_pair -> diamond -> oct_state -> oct_state oct_result
@@ -661,16 +622,9 @@ val oct_add_diamond_hc :
   oct_hc_hooks -> bool -> var_id -> var_id -> diamond -> oct_state ->
   oct_state oct_result
 
-val oct_add_diamond :
-  bool -> var_id -> var_id -> diamond -> oct_state -> oct_state oct_result
-
 val oct_add_hc :
   oct_hc_hooks -> bool -> var_id -> var_id -> operation -> oct_val ->
   oct_state -> oct_state oct_result
-
-val oct_add :
-  bool -> var_id -> var_id -> operation -> oct_val -> oct_state -> oct_state
-  oct_result
 
 val diamond_le_refl : diamond -> diamond -> bool
 
@@ -679,8 +633,6 @@ val ov_le_refl : oct_val -> oct_val -> bool
 val oct_row_included_hc : oct_hc_hooks -> oct_row -> oct_row -> bool
 
 val oct_is_included_hc : oct_hc_hooks -> oct_state -> oct_state -> bool
-
-val oct_is_included : oct_state -> oct_state -> bool
 
 val infer_row_with_other_hc :
   oct_hc_hooks -> (diamond -> diamond -> diamond) -> bool -> oct_state ->
@@ -714,14 +666,9 @@ val dep_union_hc : oct_hc_hooks -> dep_map -> dep_map -> dep_map
 
 val oct_join_hc : oct_hc_hooks -> bool -> oct_state -> oct_state -> oct_state
 
-val oct_join : bool -> oct_state -> oct_state -> oct_state
-
 val oct_widen_hc :
   oct_hc_hooks -> bool -> Zarith_shim.z list -> oct_state -> oct_state ->
   oct_state
-
-val oct_widen :
-  bool -> Zarith_shim.z list -> oct_state -> oct_state -> oct_state
 
 val merge_octs_narrow_hc :
   oct_hc_hooks -> oct_map -> oct_map -> oct_map oct_result
@@ -732,21 +679,11 @@ val merge_itvs_narrow_hc :
 val oct_narrow_hc :
   oct_hc_hooks -> oct_state -> oct_state -> oct_state oct_result
 
-val oct_narrow : oct_state -> oct_state -> oct_state oct_result
-
 val oct_forget_var_hc : oct_hc_hooks -> var_id -> oct_state -> oct_state
-
-val oct_forget_var : var_id -> oct_state -> oct_state
 
 val oct_kill_zone_hc : oct_hc_hooks -> zone_id -> oct_state -> oct_state
 
-val oct_kill_zone : zone_id -> oct_state -> oct_state
-
 val oct_kill_zones_hc : oct_hc_hooks -> zone_id list -> oct_state -> oct_state
-
-val oct_kill_zones : zone_id list -> oct_state -> oct_state
-
-val diff_if_one : itv -> itv -> itv or_bottom
 
 val flt_ieee_ltb : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool
 
@@ -774,59 +711,12 @@ val fval_rel_of_oct_rel : oct_rel_op -> relation
 
 val oct_truth_of_fval_truth : truth -> oct_truth
 
-val eval_rel_op_Z_bool : oct_rel_op -> Zarith_shim.z -> Zarith_shim.z -> bool
-
 val ov_narrow_or_left : oct_val -> oct_val -> oct_val
-
-val oct_eval_add : var_id -> var_id -> var_kind -> oct_state -> oct_val
 
 val oct_eval_sub : var_id -> var_id -> var_kind -> oct_state -> oct_val
 
 val oct_eval_cmp :
   oct_rel_op -> var_id -> var_id -> var_kind -> oct_state -> oct_truth
-
-val oct_infer_var_aux :
-  var_kind -> oct_val -> (var_id * diamond) list -> oct_state -> oct_val
-
-val oct_infer_var_interval : var_id -> var_kind -> oct_state -> oct_val
-
-val oct_assume_double_hc :
-  oct_hc_hooks -> var_id -> oct_rel_op -> Zarith_shim.z -> oct_state ->
-  oct_state oct_result
-
-val oct_assume_rel_hc :
-  oct_hc_hooks -> bool -> var_id -> var_id -> operation -> oct_rel_op ->
-  Zarith_shim.z -> oct_state -> oct_state oct_result
-
-val oct_assume_rel :
-  bool -> var_id -> var_id -> operation -> oct_rel_op -> Zarith_shim.z ->
-  oct_state -> oct_state oct_result
-
-val oct_assume_cmp_hc :
-  oct_hc_hooks -> bool -> var_id -> var_id -> oct_rel_op -> oct_state ->
-  oct_state oct_result
-
-val oct_assume_cmp :
-  bool -> var_id -> var_id -> oct_rel_op -> oct_state -> oct_state oct_result
-
-val oct_reduce_from_intervals_aux_hc :
-  oct_hc_hooks -> var_kind -> oct_val -> (var_id * diamond) list -> oct_state
-  -> oct_state oct_result
-
-val oct_reduce_from_intervals_hc :
-  oct_hc_hooks -> var_id -> var_kind -> oct_state -> oct_state oct_result
-
-val oct_reduce_from_intervals :
-  var_id -> var_kind -> oct_state -> oct_state oct_result
-
-val oct_assign_unknown_hc : oct_hc_hooks -> var_id -> oct_state -> oct_state
-
-val oct_assign_unknown : var_id -> oct_state -> oct_state
-
-val oct_assign_const_hc :
-  oct_hc_hooks -> var_id -> oct_val -> oct_state -> oct_state
-
-val oct_assign_const : var_id -> oct_val -> oct_state -> oct_state
 
 val diamond_self_shift : bool -> bool -> oct_val -> diamond -> diamond
 
@@ -838,31 +728,6 @@ val oct_self_shift_octs_hc :
 
 val oct_assign_self_shift_hc :
   oct_hc_hooks -> var_id -> bool -> oct_val -> oct_state -> oct_state
-
-val oct_assign_self_shift :
-  var_id -> bool -> oct_val -> oct_state -> oct_state
-
-val oct_assign_copy_offset_hc :
-  oct_hc_hooks -> bool -> var_id -> var_id -> bool -> oct_val -> oct_state ->
-  oct_state oct_result
-
-val oct_assign_copy_offset :
-  bool -> var_id -> var_id -> bool -> oct_val -> oct_state -> oct_state
-  oct_result
-
-val int_min_bound : Zarith_shim.z -> bool -> Zarith_shim.z
-
-val int_max_bound : Zarith_shim.z -> bool -> Zarith_shim.z
-
-val itv_fits_bounds : Zarith_shim.z -> bool -> itv -> bool
-
-val oct_assign_int_checked_hc :
-  oct_hc_hooks -> bool -> Zarith_shim.z -> bool -> var_id -> var_id -> bool ->
-  Zarith_shim.z -> oct_state -> oct_state oct_result
-
-val oct_assign_int_checked :
-  bool -> Zarith_shim.z -> bool -> var_id -> var_id -> bool -> Zarith_shim.z
-  -> oct_state -> oct_state oct_result
 
 val ov_scale_int : Zarith_shim.z -> oct_val -> oct_val
 
@@ -919,19 +784,13 @@ val omz_map_of_list_hc :
 
 val omz_of_list_hc : oct_hc_hooks -> (zone_id * bit_ranges) list -> oct_mzone
 
-val omz_of_list : (zone_id * bit_ranges) list -> oct_mzone
-
 val omz_map_join_hc : oct_hc_hooks -> omz_map -> omz_map -> omz_map
 
 val omz_join_hc : oct_hc_hooks -> oct_mzone -> oct_mzone -> oct_mzone
 
-val omz_join : oct_mzone -> oct_mzone -> oct_mzone
-
 val omz_map_narrow_hc : oct_hc_hooks -> omz_map -> omz_map -> omz_map
 
 val omz_narrow_hc : oct_hc_hooks -> oct_mzone -> oct_mzone -> oct_mzone
-
-val omz_narrow : oct_mzone -> oct_mzone -> oct_mzone
 
 val omz_map_is_empty : omz_map -> bool
 
@@ -940,11 +799,7 @@ val omz_map_intersects_fast :
 
 val omz_intersects_hc : oct_hc_hooks -> oct_mzone -> oct_mzone -> bool
 
-val omz_intersects : oct_mzone -> oct_mzone -> bool
-
 val omz_is_included_hc : oct_hc_hooks -> oct_mzone -> oct_mzone -> bool
-
-val omz_is_included : oct_mzone -> oct_mzone -> bool
 
 val vdep_intersects_mzone_hc : oct_hc_hooks -> oct_vdep -> oct_mzone -> bool
 
@@ -986,43 +841,25 @@ val rev_candidates_for_shape :
 val oct_ext_is_included_hc :
   oct_hc_hooks -> oct_ext_state -> oct_ext_state -> bool
 
-val oct_ext_is_included : oct_ext_state -> oct_ext_state -> bool
-
 val oct_ext_join_hc :
   oct_hc_hooks -> bool -> oct_ext_state -> oct_ext_state -> oct_ext_state
-
-val oct_ext_join : bool -> oct_ext_state -> oct_ext_state -> oct_ext_state
 
 val oct_ext_widen_hc :
   oct_hc_hooks -> bool -> Zarith_shim.z list -> oct_ext_state -> oct_ext_state
   -> oct_ext_state
 
-val oct_ext_widen :
-  bool -> Zarith_shim.z list -> oct_ext_state -> oct_ext_state ->
-  oct_ext_state
-
 val oct_ext_narrow_hc :
   oct_hc_hooks -> oct_ext_state -> oct_ext_state -> oct_ext_state oct_result
-
-val oct_ext_narrow :
-  oct_ext_state -> oct_ext_state -> oct_ext_state oct_result
 
 val oct_ext_remove_var_hc :
   oct_hc_hooks -> var_id -> oct_ext_state -> oct_ext_state
 
-val oct_ext_remove_var : var_id -> oct_ext_state -> oct_ext_state
-
 val oct_ext_register_var_hc :
   oct_hc_hooks -> oct_vdep -> oct_ext_state -> oct_ext_state
-
-val oct_ext_register_var : oct_vdep -> oct_ext_state -> oct_ext_state
 
 val oct_ext_set_interval_hc :
   oct_hc_hooks -> bool -> oct_vdep -> oct_val -> oct_ext_state ->
   oct_ext_state
-
-val oct_ext_set_interval :
-  bool -> oct_vdep -> oct_val -> oct_ext_state -> oct_ext_state
 
 val oct_is_redundant :
   bool -> oct_state -> var_id -> var_id -> operation -> oct_val -> bool
@@ -1032,20 +869,11 @@ val oct_ext_add_rel_hc :
   -> var_id -> operation -> oct_val -> oct_ext_state -> oct_ext_state
   oct_result
 
-val oct_ext_add_rel :
-  bool -> bool -> oct_vdep option -> oct_vdep option -> var_id -> var_id ->
-  operation -> oct_val -> oct_ext_state -> oct_ext_state oct_result
-
 val oct_ext_kill_mzone_hc :
   oct_hc_hooks -> oct_mzone -> oct_ext_state -> oct_ext_state
 
-val oct_ext_kill_mzone : oct_mzone -> oct_ext_state -> oct_ext_state
-
 val oct_ext_kill_varinfos_hc :
   oct_hc_hooks -> zone_id list -> oct_mzone -> oct_ext_state -> oct_ext_state
-
-val oct_ext_kill_varinfos :
-  zone_id list -> oct_mzone -> oct_ext_state -> oct_ext_state
 
 val oct_ext_relate_bases_hc :
   oct_hc_hooks -> pset -> oct_ext_state -> pset option
@@ -1140,11 +968,6 @@ val oct_assign_cexp_hc :
   option -> oct_cexp -> oct_cexp -> oct_vdep list -> oct_ext_state ->
   oct_ext_state oct_result
 
-val oct_assign_cexp :
-  bool -> bool -> var_id -> oct_mzone -> oct_mzone -> oct_val option ->
-  oct_cexp -> oct_cexp -> oct_vdep list -> oct_ext_state -> oct_ext_state
-  oct_result
-
 val oct_revert_recursion_mzone_hc :
   oct_hc_hooks -> (oct_mzone * oct_mzone) list -> oct_mzone -> oct_mzone
 
@@ -1152,203 +975,31 @@ val oct_finalize_recursive_hc :
   oct_hc_hooks -> bool -> (oct_mzone * oct_mzone) list -> oct_ext_state ->
   oct_ext_state -> oct_ext_state
 
-val oct_finalize_recursive :
-  bool -> (oct_mzone * oct_mzone) list -> oct_ext_state -> oct_ext_state ->
-  oct_ext_state
-
-val api_make_pair : var_id -> var_id -> (var_pair * bool) option
-
 val api_ov_top : var_kind -> oct_val
 
 val api_ov_is_top : oct_val -> bool
 
-val api_ov_kind : oct_val -> var_kind
-
 val api_ov_singleton_int : Zarith_shim.z -> oct_val
 
-val api_ov_range_int : Zarith_shim.z option -> Zarith_shim.z option -> oct_val
-
-val api_ov_singleton_float : flt64 -> oct_val
-
-val api_ov_is_included : oct_val -> oct_val -> bool
-
-val api_ov_join : oct_val -> oct_val -> oct_val
-
 val api_ov_narrow : oct_val -> oct_val -> oct_val oct_result
-
-val api_ov_widen : Zarith_shim.z list -> oct_val -> oct_val -> oct_val
-
-val api_ov_neg : oct_val -> oct_val
 
 val api_ov_add : oct_val -> oct_val -> oct_val
 
 val api_ov_sub : oct_val -> oct_val -> oct_val
 
-val api_ov_apply : operation -> oct_val -> oct_val -> oct_val
-
-val api_diamond_top : var_kind -> diamond
-
-val api_diamond_is_top : diamond -> bool
-
-val api_diamond_make : operation -> oct_val -> diamond
-
-val api_diamond_swap : bool -> diamond -> diamond
-
-val api_diamond_neg : diamond -> diamond
-
-val api_diamond_is_included : diamond -> diamond -> bool
-
-val api_diamond_join : diamond -> diamond -> diamond
-
-val api_diamond_narrow : diamond -> diamond -> diamond oct_result
-
-val api_diamond_widen : Zarith_shim.z list -> diamond -> diamond -> diamond
-
-val api_diamond_from_intervals : oct_val -> oct_val -> diamond
-
-val api_diamond_transitive : diamond -> diamond -> diamond oct_result
-
-val api_oct_top : oct_state
-
-val api_oct_is_top : oct_state -> bool
-
-val api_oct_find : var_pair -> oct_state -> diamond option
-
-val api_itv_find : var_id -> oct_state -> oct_val option
-
-val api_rel_find : var_id -> oct_state -> var_id list
-
-val api_dep_find : var_id -> oct_state -> zone_id list
-
 val api_oct_related_diamonds : var_id -> oct_state -> (var_id * diamond) list
-
-val api_oct_set_interval : var_id -> oct_val -> oct_state -> oct_state
-
-val api_oct_narrow_interval :
-  var_id -> oct_val -> oct_state -> oct_state oct_result
-
-val api_oct_set_deps : var_id -> zone_id list -> oct_state -> oct_state
-
-val api_oct_add_diamond :
-  bool -> var_id -> var_id -> diamond -> oct_state -> oct_state oct_result
-
-val api_oct_add :
-  bool -> var_id -> var_id -> operation -> oct_val -> oct_state -> oct_state
-  oct_result
-
-val api_oct_is_included : oct_state -> oct_state -> bool
-
-val api_oct_join : bool -> oct_state -> oct_state -> oct_state
-
-val api_oct_narrow : oct_state -> oct_state -> oct_state oct_result
-
-val api_oct_widen :
-  bool -> Zarith_shim.z list -> oct_state -> oct_state -> oct_state
-
-val api_oct_forget_var : var_id -> oct_state -> oct_state
-
-val api_oct_kill_zone : zone_id -> oct_state -> oct_state
-
-val api_oct_kill_zones : zone_id list -> oct_state -> oct_state
-
-val api_oct_eval_add : var_id -> var_id -> var_kind -> oct_state -> oct_val
-
-val api_oct_eval_sub : var_id -> var_id -> var_kind -> oct_state -> oct_val
-
-val api_oct_eval_cmp :
-  oct_rel_op -> var_id -> var_id -> var_kind -> oct_state -> oct_truth
-
-val api_oct_infer_var_interval : var_id -> var_kind -> oct_state -> oct_val
-
-val api_oct_assume_rel :
-  bool -> var_id -> var_id -> operation -> oct_rel_op -> Zarith_shim.z ->
-  oct_state -> oct_state oct_result
-
-val api_oct_assume_cmp :
-  bool -> var_id -> var_id -> oct_rel_op -> oct_state -> oct_state oct_result
-
-val api_oct_reduce_from_intervals :
-  var_id -> var_kind -> oct_state -> oct_state oct_result
-
-val api_oct_assign_const : var_id -> oct_val -> oct_state -> oct_state
-
-val api_oct_assign_copy_offset :
-  bool -> var_id -> var_id -> bool -> oct_val -> oct_state -> oct_state
-  oct_result
-
-val api_oct_assign_self_shift :
-  var_id -> bool -> oct_val -> oct_state -> oct_state
-
-val api_oct_assign_unknown : var_id -> oct_state -> oct_state
-
-val api_oct_assign_int_checked :
-  bool -> Zarith_shim.z -> bool -> var_id -> var_id -> bool -> Zarith_shim.z
-  -> oct_state -> oct_state oct_result
 
 val api_ov_scale_int : Zarith_shim.z -> oct_val -> oct_val
 
 val api_omz_bottom : oct_mzone
 
-val api_omz_top : oct_mzone
-
-val api_omz_join : oct_mzone -> oct_mzone -> oct_mzone
-
-val api_omz_narrow : oct_mzone -> oct_mzone -> oct_mzone
-
-val api_omz_intersects : oct_mzone -> oct_mzone -> bool
-
-val api_omz_is_included : oct_mzone -> oct_mzone -> bool
-
 val api_oct_ext_top : oct_ext_state
 
 val api_oct_ext_empty : oct_ext_state
 
-val api_oct_ext_is_included : oct_ext_state -> oct_ext_state -> bool
-
-val api_oct_ext_join : bool -> oct_ext_state -> oct_ext_state -> oct_ext_state
-
-val api_oct_ext_widen :
-  bool -> Zarith_shim.z list -> oct_ext_state -> oct_ext_state ->
-  oct_ext_state
-
-val api_oct_ext_narrow :
-  oct_ext_state -> oct_ext_state -> oct_ext_state oct_result
-
-val api_oct_ext_remove_var : var_id -> oct_ext_state -> oct_ext_state
-
-val api_oct_ext_register_var : oct_vdep -> oct_ext_state -> oct_ext_state
-
-val api_oct_ext_set_interval :
-  bool -> oct_vdep -> oct_val -> oct_ext_state -> oct_ext_state
-
-val api_oct_ext_add_rel :
-  bool -> bool -> oct_vdep option -> oct_vdep option -> var_id -> var_id ->
-  operation -> oct_val -> oct_ext_state -> oct_ext_state oct_result
-
-val api_oct_ext_kill_mzone : oct_mzone -> oct_ext_state -> oct_ext_state
-
-val api_oct_ext_kill_varinfos :
-  zone_id list -> oct_mzone -> oct_ext_state -> oct_ext_state
-
-val api_oct_rewrite_exp : oct_cexp -> oct_lin list
-
-val api_oct_rewrite_binop :
-  operation -> oct_cexp -> oct_cexp -> oct_rewritten list
-
 val api_oct_make_octagons : oct_cexp -> oct_val -> oct_constraint list
 
 val api_oct_eval_cexp : oct_state -> oct_cexp -> oct_val oct_result option
-
-val api_oct_assign_cexp :
-  bool -> bool -> var_id -> oct_mzone -> oct_mzone -> oct_val option ->
-  oct_cexp -> oct_cexp -> oct_vdep list -> oct_ext_state -> oct_ext_state
-  oct_result
-
-val api_oct_finalize_recursive :
-  bool -> (oct_mzone * oct_mzone) list -> oct_ext_state -> oct_ext_state ->
-  oct_ext_state
-
-val api_oct_hc_default : oct_hc_hooks
 
 val api_mk_oct_hc_hooks :
   (oct_row -> oct_row) -> (oct_row -> oct_row -> bool) -> (diamond -> diamond
@@ -1366,21 +1017,9 @@ val api_diamond_eqb : diamond -> diamond -> bool
 
 val api_bit_ranges_eqb : bit_ranges -> bit_ranges -> bool
 
-val api_omz_eqb_fast :
-  (omz_map -> omz_map -> bool) -> (bit_ranges -> bit_ranges -> bool) ->
-  oct_mzone -> oct_mzone -> bool
-
-val api_vdep_eqb_fast :
-  (omz_map -> omz_map -> bool) -> (bit_ranges -> bit_ranges -> bool) ->
-  oct_vdep -> oct_vdep -> bool
-
 val api_oct_entries : oct_state -> oct_entry list
 
-val api_itv_entries : oct_state -> itv_entry list
-
 val api_ps_empty : pset
-
-val api_ps_add_hc : (pset -> pset) -> Zarith_shim.z -> pset -> pset
 
 val api_ps_of_list_hc : (pset -> pset) -> Zarith_shim.z list -> pset
 
@@ -1389,98 +1028,8 @@ val api_ps_elements : pset -> Zarith_shim.z list
 val api_omz_of_list_hc :
   oct_hc_hooks -> (zone_id * bit_ranges) list -> oct_mzone
 
-val api_omz_of_list : (zone_id * bit_ranges) list -> oct_mzone
-
-val api_omz_join_hc : oct_hc_hooks -> oct_mzone -> oct_mzone -> oct_mzone
-
-val api_omz_narrow_hc : oct_hc_hooks -> oct_mzone -> oct_mzone -> oct_mzone
-
-val api_omz_intersects_hc : oct_hc_hooks -> oct_mzone -> oct_mzone -> bool
-
-val api_omz_is_included_hc : oct_hc_hooks -> oct_mzone -> oct_mzone -> bool
-
-val api_oct_set_interval_hc :
-  oct_hc_hooks -> var_id -> oct_val -> oct_state -> oct_state
-
-val api_oct_narrow_interval_hc :
-  oct_hc_hooks -> var_id -> oct_val -> oct_state -> oct_state oct_result
-
-val api_oct_set_deps_hc :
-  oct_hc_hooks -> var_id -> zone_id list -> oct_state -> oct_state
-
-val api_oct_add_diamond_hc :
-  oct_hc_hooks -> bool -> var_id -> var_id -> diamond -> oct_state ->
-  oct_state oct_result
-
-val api_oct_add_hc :
-  oct_hc_hooks -> bool -> var_id -> var_id -> operation -> oct_val ->
-  oct_state -> oct_state oct_result
-
-val api_oct_is_included_hc : oct_hc_hooks -> oct_state -> oct_state -> bool
-
-val api_oct_join_hc :
-  oct_hc_hooks -> bool -> oct_state -> oct_state -> oct_state
-
-val api_oct_narrow_hc :
-  oct_hc_hooks -> oct_state -> oct_state -> oct_state oct_result
-
-val api_oct_widen_hc :
-  oct_hc_hooks -> bool -> Zarith_shim.z list -> oct_state -> oct_state ->
-  oct_state
-
-val api_oct_forget_var_hc : oct_hc_hooks -> var_id -> oct_state -> oct_state
-
-val api_oct_kill_zone_hc : oct_hc_hooks -> zone_id -> oct_state -> oct_state
-
-val api_oct_kill_zones_hc :
-  oct_hc_hooks -> zone_id list -> oct_state -> oct_state
-
-val api_oct_assume_rel_hc :
-  oct_hc_hooks -> bool -> var_id -> var_id -> operation -> oct_rel_op ->
-  Zarith_shim.z -> oct_state -> oct_state oct_result
-
-val api_oct_assume_cmp_hc :
-  oct_hc_hooks -> bool -> var_id -> var_id -> oct_rel_op -> oct_state ->
-  oct_state oct_result
-
-val api_oct_reduce_from_intervals_hc :
-  oct_hc_hooks -> var_id -> var_kind -> oct_state -> oct_state oct_result
-
-val api_oct_assign_const_hc :
-  oct_hc_hooks -> var_id -> oct_val -> oct_state -> oct_state
-
-val api_oct_assign_copy_offset_hc :
-  oct_hc_hooks -> bool -> var_id -> var_id -> bool -> oct_val -> oct_state ->
-  oct_state oct_result
-
-val api_oct_assign_self_shift_hc :
-  oct_hc_hooks -> var_id -> bool -> oct_val -> oct_state -> oct_state
-
-val api_oct_assign_unknown_hc :
-  oct_hc_hooks -> var_id -> oct_state -> oct_state
-
-val api_oct_assign_int_checked_hc :
-  oct_hc_hooks -> bool -> Zarith_shim.z -> bool -> var_id -> var_id -> bool ->
-  Zarith_shim.z -> oct_state -> oct_state oct_result
-
 val api_oct_ext_is_included_hc :
   oct_hc_hooks -> oct_ext_state -> oct_ext_state -> bool
-
-val api_oct_ext_join_hc :
-  oct_hc_hooks -> bool -> oct_ext_state -> oct_ext_state -> oct_ext_state
-
-val api_oct_ext_widen_hc :
-  oct_hc_hooks -> bool -> Zarith_shim.z list -> oct_ext_state -> oct_ext_state
-  -> oct_ext_state
-
-val api_oct_ext_narrow_hc :
-  oct_hc_hooks -> oct_ext_state -> oct_ext_state -> oct_ext_state oct_result
-
-val api_oct_ext_remove_var_hc :
-  oct_hc_hooks -> var_id -> oct_ext_state -> oct_ext_state
-
-val api_oct_ext_register_var_hc :
-  oct_hc_hooks -> oct_vdep -> oct_ext_state -> oct_ext_state
 
 val api_oct_ext_set_interval_hc :
   oct_hc_hooks -> bool -> oct_vdep -> oct_val -> oct_ext_state ->
@@ -1506,14 +1055,30 @@ val api_oct_finalize_recursive_hc :
   oct_hc_hooks -> bool -> (oct_mzone * oct_mzone) list -> oct_ext_state ->
   oct_ext_state -> oct_ext_state
 
-val api_oct_ext_relate_bases_hc :
-  oct_hc_hooks -> pset -> oct_ext_state -> pset option
-
-val api_oct_ext_filter_bases_hc :
-  oct_hc_hooks -> pset -> oct_ext_state -> oct_ext_state
-
-val api_oct_ext_reuse_hc :
-  oct_hc_hooks -> bool -> oct_ext_state -> oct_ext_state ->
-  oct_ext_state * bool
-
 val api_vdeps_list_find : var_id -> oct_vdep list -> oct_vdep option
+
+val api_ov_top_int : oct_val
+
+val api_ov_zero_int : oct_val
+
+val api_oct_ext_join_fast_hc :
+  oct_hc_hooks -> (oct_ext_state -> oct_ext_state -> bool) -> bool ->
+  oct_ext_state -> oct_ext_state -> oct_ext_state
+
+val api_oct_ext_widen_fast_hc :
+  oct_hc_hooks -> (oct_ext_state -> oct_ext_state -> bool) -> bool ->
+  Zarith_shim.z list -> oct_ext_state -> oct_ext_state -> oct_ext_state
+
+val api_oct_ext_narrow_fast_hc :
+  oct_hc_hooks -> (oct_ext_state -> oct_ext_state -> bool) -> oct_ext_state ->
+  oct_ext_state -> oct_ext_state oct_result
+
+val api_oct_ext_relate_bases_cfg_hc :
+  oct_hc_hooks -> bool -> pset -> oct_ext_state -> pset option
+
+val api_oct_ext_filter_bases_cfg_hc :
+  oct_hc_hooks -> bool -> pset -> oct_ext_state -> oct_ext_state
+
+val api_oct_ext_reuse_cfg_hc :
+  oct_hc_hooks -> bool -> bool -> oct_ext_state -> oct_ext_state ->
+  oct_ext_state * bool

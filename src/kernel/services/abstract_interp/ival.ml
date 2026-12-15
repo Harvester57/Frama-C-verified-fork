@@ -6,10 +6,6 @@
 (*                                                                        *)
 (**************************************************************************)
 
-(* Native definitions shadowed by the verified drop-in at the end of this
-   file are kept for reference: silence the unused-value warning. *)
-[@@@warning "-32"]
-
 open Abstract_interp
 open Lattice_bounds
 open Bottom.Operators
@@ -570,17 +566,12 @@ let cast_int_to_int ~size ~signed = function
   | Float _ -> create_all_values ~size:(Z.to_int size) ~signed
 
 let reinterpret_float_as_int ~signed ~size f =
-  if Z.equal size big_int_64 then
-    CV_ival.of_cv
-      (CV_ival.CV.api_ival_reinterpret_as_int_v2
-         (CV_ival.sc ()) signed size
-         (CV_ival.CV.IFloat64 (CV_ival.to_cv_fval f)))
-  else if Z.equal size big_int_32 then
-    CV_ival.of_cv
-      (CV_ival.CV.api_ival_reinterpret_as_int_v2
-         (CV_ival.sc ()) signed size
-         (CV_ival.CV.IFloat32 (CV_ival.to_cv_fval f)))
-  else top
+  let cv_f =
+    if Z.equal size big_int_32 then CV_ival.CV.IFloat32 (CV_ival.to_cv_fval f)
+    else CV_ival.CV.IFloat64 (CV_ival.to_cv_fval f)
+  in
+  CV_ival.of_cv
+    (CV_ival.CV.api_ival_reinterpret_as_int_v2 (CV_ival.sc ()) signed size cv_f)
 
 let reinterpret_as_int ~size ~signed i =
   match i with
@@ -634,66 +625,6 @@ let interp_boolean ~contains_zero ~contains_non_zero =
   | false, true -> one
   | false, false -> bottom
 
-
-module Infty = struct
-  let lt0 = function
-    | None -> true
-    | Some a -> Z.lt a Z.zero
-
-  let div a b = match a with
-    | None -> None
-    | Some a -> match b with
-      | None -> Some Z.zero
-      | Some b -> Some (Z.ediv a b)
-
-  let neg = function
-    | Some a -> Some (Z.neg a)
-    | None -> None
-end
-
-let backward_mult_pos_left min_right max_right result =
-  let min_res, max_res = min_and_max result in
-  let min_left =
-    Infty.div min_res (if Infty.lt0 min_res then Some min_right else max_right)
-  and max_left =
-    Infty.div max_res (if Infty.lt0 max_res then max_right else Some min_right)
-  in
-  inject_range min_left max_left
-
-let backward_mult_neg_left min_right max_right result =
-  backward_mult_pos_left (Z.neg max_right) (Infty.neg min_right) (neg_int result)
-
-let backward_mult_int_left ~right ~result =
-  match min_and_max right with
-  | None, None -> `Value None
-  | Some a, Some b when a > b -> `Bottom
-
-  | Some a, Some b when a = Z.zero && b = Z.zero ->
-    if contains_zero result then `Value None else `Bottom
-
-  | Some a, max when a > Z.zero ->
-    `Value (Some (backward_mult_pos_left a max result))
-
-  | Some a, max when a >= Z.zero ->
-    if contains_zero result
-    then `Value None
-    else `Value (Some (backward_mult_pos_left Z.one max result))
-
-  | min, Some b when b < Z.zero ->
-    `Value (Some (backward_mult_neg_left min b result))
-
-  | min, Some b when b = Z.zero ->
-    if contains_zero result
-    then `Value None
-    else `Value (Some (backward_mult_neg_left min Z.minus_one result))
-
-  | min, max ->
-    if contains_zero result
-    then `Value None
-    else
-      `Value (Some (join
-                      (backward_mult_pos_left Z.one max result)
-                      (backward_mult_neg_left min Z.minus_one result)))
 
 (* Verified drop-in (Frama-C-Verification, dropin-integration/kernel_patch):
    the reduction is computed by Ival_core.backward_mult_int_left (extracted
@@ -835,34 +766,6 @@ let scale_or_top factor v = match factor with
   | `Top -> top
   | `Value f -> scale f v
 
-let cast_float_to_int_non_nan ~signed ~size (min, max) =
-  let all = create_all_values ~size ~signed in
-  let min_all = Option.get (min_int all) in
-  let max_all = Option.get (max_int all) in
-  let range l u = inject_range (Some l) (Some u) in
-  let convert f =
-    match Floating_point.truncate_to_integer f with
-    | Integer i when Z.lt i min_all -> Floating_point.Underflow
-    | Integer i when Z.gt i max_all -> Floating_point.Overflow
-    | truncated -> truncated
-  in
-  let min_int = convert (Fval.F.to_float min) in
-  let max_int = convert (Fval.F.to_float max) in
-  match min_int, max_int with
-  (* no overflow nor underflow *)
-  | Integer min_int, Integer max_int -> range min_int max_int
-  (* one underflow *)
-  | Underflow, Integer max_int -> range min_all max_int
-  (* one overflow *)
-  | Integer min_int, Overflow -> range min_int max_all
-  (* one underflow and one overflow *)
-  | Underflow, Overflow -> range min_all max_all
-  (* completely out of range *)
-  | Underflow, Underflow | Overflow, Overflow -> bottom
-  (* impossible if min-max are correct *)
-  | Overflow, Underflow | Overflow, Integer _ | Integer _, Underflow ->
-    assert false
-
 let cast_float_to_int ~signed ~size iv =
   if equal top iv then top
   else
@@ -910,29 +813,6 @@ let cast_float_to_int_inverse ~single_precision i =
      | None -> fallback ())
   | _ -> fallback ()
 
-
-let cast_int_to_float_inverse_not_nan ~single_precision (min, max) =
-  (* We restrict ourselves to (min,max) \in [exact_min, exact_max]. Outside of
-     this range, the conversion int -> float is not exact, and the operation
-     is more involved. *)
-  let exact_min, exact_max =
-    if single_precision
-    then single_min_exact_integer_d, single_max_exact_integer_d
-    else double_min_exact_integer_d, double_max_exact_integer_d
-  in
-  (* We find the integer range included in [f] *)
-  let min = Fval.F.to_float min in
-  let max = Fval.F.to_float max in
-  if exact_min < min && max < exact_max then
-    (* Round to integers in the proper direction: discard the non-floating-point
-       values on each extremity. *)
-    let min = ceil min in
-    let max = floor max in
-    let conv f = try  Some (Z.of_float f) with Z.Overflow -> None in
-    let r = inject_range (conv min) (conv max) in
-    (* Kernel.result "Cast I->F inv:  %a -> %a@." pretty f pretty r; *)
-    r
-  else top (* Approximate *)
 
 let cast_int_to_float_inverse ~single_precision f =
   let module CV = Frama_c_verified_cores.Cvalue_core_rocq in

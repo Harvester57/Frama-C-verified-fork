@@ -82,6 +82,9 @@ let varinfo_of_bijective_bid (z : Z.t) : Cil_types.varinfo option =
 
 let opt_to_bottom = function None -> `Bottom | Some v -> `Value v
 let bottom_to_opt = function `Bottom -> None | `Value v -> Some v
+(* Representation conversion of an extracted result into Eva's [`Value] case:
+   it decides nothing, the result is the extracted value itself. *)
+let to_value v = `Value v
 let sort_dedup_z (l : Z.t list) : Z.t list = List.sort_uniq Z.compare l
 let sort_assoc_z (l : (Z.t * 'a) list) : (Z.t * 'a) list =
   List.sort (fun (k1, _) (k2, _) -> Z.compare k1 k2) l

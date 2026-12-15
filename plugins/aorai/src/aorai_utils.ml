@@ -2344,9 +2344,8 @@ let get_preds_wrt_params_reachable_states state f status =
     let pred =
       match status with
       | Automaton_ast.Return ->
-        let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-        let pgs = SP.api_aorai_post_guard (SP.ACRel (SP.REq, SP.ATVar Z.one, SP.ATConst Z.zero)) [ { SP.act_var = Z.one; act_rhs = SP.ATConst Z.one } ] in
-        if pgs.SP.pg_label = SP.LblPre then wrap_old_mutated (mutated_lvars_of_trans my_trans) pred else pred
+        (* fix informed by a verified model (SpecializedPlugins_core, #348) *)
+        wrap_old_mutated (mutated_lvars_of_trans my_trans) pred
       | _ -> pred
     in
     Logic_const.pand (acc, pimplies (is_state_pred state, pred))
@@ -2370,12 +2369,8 @@ let get_preds_post_bc_wrt_params f =
   get_preds_wrt_params_reachable_states post f Automaton_ast.Return
 
 let treat_val ~start loc base range pred =
-  let lbl =
-    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-    match SP.api_aorai_loop_inv_label SP.LblLoopEntry with
-    | SP.LblLoopEntry -> start
-    | _ -> Logic_const.pre_label
-  in
+  (* fix informed by a verified model (SpecializedPlugins_core, #348) *)
+  let lbl = start in
   let add term =
     if Cil.isLogicZero base then term
     else Logic_const.term

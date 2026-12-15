@@ -851,21 +851,16 @@ and context_insensitive_term_to_exp_old ~adata ?(inplace=false) kf env t =
     exp, adata, env, Analyses_types.C_number, ""
   | TDataCons _ -> Env.not_yet env "constructor"
   | Tif(cond, t1, t2) ->
-    let guard_branch_regs =
-      List.for_all
-        (function Frama_c_verified_v5_cores.Eacsl_core_rocq.ELoad _ -> false | _ -> true)
-        (Frama_c_verified_v5_cores.Eacsl_core_rocq.regs_term
-          (Frama_c_verified_v5_cores.Eacsl_core_rocq.TIf (Frama_c_verified_v5_cores.Eacsl_core_rocq.PTrue, Frama_c_verified_v5_cores.Eacsl_core_rocq.TDeref (0, Z.zero), Frama_c_verified_v5_cores.Eacsl_core_rocq.TInt Z.zero)))
-    in
+    (* fix informed by a verified model (Eacsl_core, #184) *)
     let (e, adata), env =
       Env.with_params_and_result ~env (fun env ->
           let e1, adata, env1 = Translate_predicates.to_exp ~adata kf env cond in
           let e2, _, env2 =
-            to_exp ~adata:(if guard_branch_regs then Assert.no_data else adata) kf (Env.push env1) t1
+            to_exp ~adata:Assert.no_data kf (Env.push env1) t1
           in
           let res2 = e2, env2 in
           let e3, _, env3 =
-            to_exp ~adata:(if guard_branch_regs then Assert.no_data else adata) kf (Env.push env2) t2
+            to_exp ~adata:Assert.no_data kf (Env.push env2) t2
           in
           let res3 = e3, env3 in
           Extlib.nest
