@@ -200,7 +200,7 @@ val cv_singleton_zero : cval
 
 val iv_is_included : ival -> ival -> bool
 
-val iv_join : Zarith_shim.z -> ival -> ival -> ival option
+val cv_lat_iv_join : Zarith_shim.z -> ival -> ival -> ival option
 
 val cv_map_is_included :
   (base_id * ival) list -> (base_id * ival) list -> bool

@@ -1751,7 +1751,7 @@ val cv_topify_with_origin : origin -> cval -> cval
 
 val iv_is_included : ival -> ival -> bool
 
-val iv_join : Zarith_shim.z -> ival -> ival -> ival option
+val cv_lat_iv_join : Zarith_shim.z -> ival -> ival -> ival option
 
 val iv_narrow : ival -> ival -> ival
 

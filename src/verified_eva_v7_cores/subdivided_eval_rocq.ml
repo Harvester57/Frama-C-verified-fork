@@ -3317,9 +3317,9 @@ let iv_is_included v1 v2 =
                  | ITop iv2 -> is_included iv1 iv2
                  | _ -> false)
 
-(** val iv_join : Zarith_shim.z -> ival -> ival -> ival option **)
+(** val cv_lat_iv_join : Zarith_shim.z -> ival -> ival -> ival option **)
 
-let iv_join sc v1 v2 =
+let cv_lat_iv_join sc v1 v2 =
   match v1 with
   | ISet s1 ->
     (match s1 with
@@ -3714,7 +3714,7 @@ let cv_join sc v1 v2 =
           (match m2 with
            | [] -> v1
            | _ :: _ ->
-             (match cv_map_merge_opt (iv_join sc) m1 m2 with
+             (match cv_map_merge_opt (cv_lat_iv_join sc) m1 m2 with
               | Some m -> CVMap m
               | None ->
                 CVTop ((bs_union (cv_map_bases m1) (cv_map_bases m2)),
