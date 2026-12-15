@@ -10826,11 +10826,6 @@ let ePERM =
 let eAGAIN =
   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))
 
-(** val eFAULT : Zarith_shim.z **)
-
-let eFAULT =
-  (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))
-
 (** val eINVAL : Zarith_shim.z **)
 
 let eINVAL =
@@ -11296,7 +11291,7 @@ let pthread_sigmask_post_upstream res =
 (** val pthread_sigmask_errors_verified : Zarith_shim.z list **)
 
 let pthread_sigmask_errors_verified =
-  Zarith_shim.z_zero :: (eINVAL :: (eFAULT :: []))
+  Zarith_shim.z_zero :: (eINVAL :: [])
 
 (** val pthread_sigmask_post_verified : Zarith_shim.z -> bool **)
 

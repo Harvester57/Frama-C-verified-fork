@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v11",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "1be0b6fcb5282c063dae20726f8fb781f49a1158c90b6999dd7910c57d9164c6",
+  "source_commit": "1ad58d51e15a4d8ae6430a3c6b3b72eda984992ee0a9efa63c28af6a4449c7d3",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "9cc2d1137356293066ac4a708266b283c1e7453f",
   "core_count": 48,
@@ -875,7 +875,7 @@
     "share/libc/netdb.c": "92469dbdbb6cb4126ab8aba2cfc3a29a89b6fcd5f6bef870399f92889421bcf4",
     "share/libc/netdb.h": "efd5cca0b7617b849e9692d77a5f244fa65aa57d29e757327fc1dd3b310d31d6",
     "share/libc/pthread.h": "3179206a05a696817445d341b682b1b38ff6b41d0e29cbfe8e53a41dd8cd3a3f",
-    "share/libc/signal.h": "4602353a1a438f6aa028854b220c47eef9875c00eb15c4b44c89465189dbfcd9",
+    "share/libc/signal.h": "8ee3c870e5fdae4ecf67d2afa5630a7536cf4734c11b7d13e918b83c973ce113",
     "share/libc/stdatomic.c": "24f462c8d761a18f0cd738b2da1668f454fe14f6f6ca442995f18365f5e63cde",
     "share/libc/stdatomic.h": "04a507df76cdbb4e5fd1fd52f5ac064e6b9e13ab9d8efc7d91325baad2109d9d",
     "share/libc/stdio.c": "a0651658b49ca59bf33dd3d7cca7ed118d2f71e14a0b43d16510ff0e1c3bd513",
@@ -907,7 +907,7 @@
     "src/kernel/internals/typing/cabs2cil.ml": "3683ed6f697944134ba44a962b7e5d5e7fda7dd061675a6885efcc279e7350bc",
     "src/kernel/internals/typing/cfg.ml": "37e69c0d233f3abe20614af409f55c6b754fd8d0c7cff9bb96f9f1913d2306b9",
     "src/kernel/internals/typing/ghost_accesses.ml": "9046a7bca4aa5b8c3075037c921fe51a67e0f70ed04520d9da8cf77bf933a845",
-    "src/kernel/internals/typing/ghost_cfg.ml": "66cc1f9703a7210f48f0253119d25412f96564298af46f86e9207ae96a1283d4",
+    "src/kernel/internals/typing/ghost_cfg.ml": "8abcc7f768d38518879dac166aea1491b73a542b6b28b3f37671716d5703ff07",
     "src/kernel/internals/typing/substitute_const_globals.ml": "5ca05d7f0ceb0ab0020b1cca813d71f71af13a5cf49e425152732447d44a18ef",
     "src/kernel/internals/typing/translate_lightweight.ml": "5af285bcad80aed548332009145112e1b7b7ef791fdc4167e0c5b7693a02540b",
     "src/kernel/internals/typing/unfold_loops.ml": "1783ba1ab3016f1b71243e54c7e01396acfb859b140aef346891a08b40d4448c",
@@ -2434,7 +2434,7 @@
       "layer": "v4",
       "stage": "kernel-spec-verified",
       "core": "KernelSpec_core",
-      "sha256": "d47e966c5b1fdb0a6e591c99e081ee4ead0ba363ad338a7ac7f664dc4786a81b"
+      "sha256": "8b7de150c68a035367e246f267ba464faf0e1e572b393bd06a309119fff1ba6b"
     },
     {
       "path": "src/verified_v4_cores/kernel_spec_core_rocq.mli",
@@ -2443,7 +2443,7 @@
       "layer": "v4",
       "stage": "kernel-spec-verified",
       "core": "KernelSpec_core",
-      "sha256": "7c93d916ce2a451070b88d9abe18d8ba65935259b94427ed9cf007b9a3ca3530"
+      "sha256": "bc13ca125010b15a4d9a24e75da45d44fb7e330a4580f55226e38fa2edd4a1ad"
     },
     {
       "path": "src/verified_v4_cores/parser_core_rocq.ml",
@@ -2556,7 +2556,7 @@
       "layer": "v6",
       "stage": "kernel-stdlib-aux-verified",
       "core": "KernelStdlibAux_core",
-      "sha256": "e31f6d7860168f1482524ce6511b8e046447427675388c9ddb4e6b2bc94868e9"
+      "sha256": "83628c36888d767137d87367815f733265d8c9be3b184fca0117d9e341ddc3f5"
     },
     {
       "path": "src/verified_v6_cores/kernel_stdlib_aux_core_rocq.mli",
@@ -2565,7 +2565,7 @@
       "layer": "v6",
       "stage": "kernel-stdlib-aux-verified",
       "core": "KernelStdlibAux_core",
-      "sha256": "bc969844e59632ee4de74e606d79df23489fcf5de9a5109f14ec229b98e30a7e"
+      "sha256": "d916d5b250388634f16b6f8f8a60b17ae34300127f288c75f4eb5205257e9cf9"
     },
     {
       "path": "src/verified_v6_cores/zarith_shim.ml",

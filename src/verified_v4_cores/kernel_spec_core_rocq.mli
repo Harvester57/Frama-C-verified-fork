@@ -73,6 +73,8 @@ val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
 
 val concat : 'a1 list list -> 'a1 list
 
+val flat_map : ('a1 -> 'a2 list) -> 'a1 list -> 'a2 list
+
 val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1
 
 val fold_right : ('a2 -> 'a1 -> 'a1) -> 'a1 -> 'a2 list -> 'a1
@@ -211,10 +213,18 @@ type gstmt =
 | SSeq of gstmt * gstmt
 | SIf of gexpr * gstmt * gstmt
 | SWhile of gexpr * gstmt
+| SWhileVar of Zarith_shim.z * gexpr * gstmt
 
 type gfenv = (Zarith_shim.z * gstmt) list
 
 val gf_find : gfenv -> Zarith_shim.z -> gstmt option
+
+type gfun_term = { gft_id : Zarith_shim.z; gft_body : gstmt;
+                   gft_has_decreases : bool; gft_terminates_ok : bool }
+
+type gtfenv = gfun_term list
+
+val gtf_find : gtfenv -> Zarith_shim.z -> gfun_term option
 
 type cty =
 | CInt
@@ -370,6 +380,33 @@ val chk : ginfo -> gfenv -> bool -> gstmt -> bool
 val ghost_check : ginfo -> gfenv -> gstmt -> bool
 
 val ghost_check_upstream : ginfo -> gfenv -> gstmt -> bool
+
+val stmt_calls : gstmt -> Zarith_shim.z list
+
+val ghost_root_calls : gstmt -> Zarith_shim.z list
+
+val z_mem : Zarith_shim.z -> Zarith_shim.z list -> bool
+
+val direct_callees : gtfenv -> Zarith_shim.z -> Zarith_shim.z list
+
+val add_unique :
+  Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list
+
+val reach_iter : gtfenv -> int -> Zarith_shim.z list -> Zarith_shim.z list
+
+val closed_under_calls : gtfenv -> Zarith_shim.z list -> bool
+
+val reachable_funs : gtfenv -> Zarith_shim.z list -> Zarith_shim.z list
+
+val reach_pos : gtfenv -> Zarith_shim.z -> Zarith_shim.z list
+
+val chk_g_body : ginfo -> gtfenv -> gstmt -> bool
+
+val chk_mixed_term : ginfo -> gtfenv -> gstmt -> bool
+
+val gfun_ok : ginfo -> gtfenv -> Zarith_shim.z -> bool
+
+val ghost_check_term : ginfo -> gtfenv -> gstmt -> bool
 
 val aloc_eqb : aloc -> aloc -> bool
 
@@ -544,6 +581,8 @@ val api_proxy_upstream : callsite list -> cstatus
 val api_ghost_check : ginfo -> gfenv -> gstmt -> bool
 
 val api_ghost_check_upstream : ginfo -> gfenv -> gstmt -> bool
+
+val api_ghost_check_term : ginfo -> gtfenv -> gstmt -> bool
 
 val api_ghost_exec : gfenv -> int -> gstmt -> gmem -> gmem option
 

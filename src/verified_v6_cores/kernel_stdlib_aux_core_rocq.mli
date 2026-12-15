@@ -1718,8 +1718,6 @@ val ePERM : Zarith_shim.z
 
 val eAGAIN : Zarith_shim.z
 
-val eFAULT : Zarith_shim.z
-
 val eINVAL : Zarith_shim.z
 
 val eDEADLK : Zarith_shim.z

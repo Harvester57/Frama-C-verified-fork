@@ -323,6 +323,12 @@ let rec concat = function
 | [] -> []
 | x :: l0 -> app x (concat l0)
 
+(** val flat_map : ('a1 -> 'a2 list) -> 'a1 list -> 'a2 list **)
+
+let rec flat_map f = function
+| [] -> []
+| x :: l0 -> app (f x) (flat_map f l0)
+
 (** val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1 **)
 
 let rec fold_left f l a0 =
@@ -544,6 +550,7 @@ type gstmt =
 | SSeq of gstmt * gstmt
 | SIf of gexpr * gstmt * gstmt
 | SWhile of gexpr * gstmt
+| SWhileVar of Zarith_shim.z * gexpr * gstmt
 
 type gfenv = (Zarith_shim.z * gstmt) list
 
@@ -554,6 +561,18 @@ let rec gf_find fe f =
   | [] -> None
   | p :: r ->
     let (g, b) = p in if Zarith_shim.z_eqb g f then Some b else gf_find r f
+
+type gfun_term = { gft_id : Zarith_shim.z; gft_body : gstmt;
+                   gft_has_decreases : bool; gft_terminates_ok : bool }
+
+type gtfenv = gfun_term list
+
+(** val gtf_find : gtfenv -> Zarith_shim.z -> gfun_term option **)
+
+let rec gtf_find tfe f =
+  match tfe with
+  | [] -> None
+  | e :: r -> if Zarith_shim.z_eqb e.gft_id f then Some e else gtf_find r f
 
 type cty =
 | CInt
@@ -1133,6 +1152,12 @@ let rec gexec fe fuel s m =
       then Some m
       else (match gexec fe f b m with
             | Some m1 -> gexec fe f (SWhile (e, b)) m1
+            | None -> None)
+    | SWhileVar (vid, e, b) ->
+      if Zarith_shim.z_eqb (geval m e) Zarith_shim.z_zero
+      then Some m
+      else (match gexec fe f b m with
+            | Some m1 -> gexec fe f (SWhileVar (vid, e, b)) m1
             | None -> None))
     fuel
 
@@ -1143,6 +1168,7 @@ let rec erase s = match s with
 | SSeq (a, b) -> SSeq ((erase a), (erase b))
 | SIf (e, a, b) -> SIf (e, (erase a), (erase b))
 | SWhile (e, b) -> SWhile (e, (erase b))
+| SWhileVar (vid, e, b) -> SWhileVar (vid, e, (erase b))
 | _ -> s
 
 (** val reads_ghost : ginfo -> gexpr -> bool **)
@@ -1216,7 +1242,7 @@ let ghost_leaf gi =
   | SGhost a -> ghost_leaf0 a
   | SSeq (a, b) -> (&&) (ghost_leaf0 a) (ghost_leaf0 b)
   | SIf (_, a, b) -> (&&) (ghost_leaf0 a) (ghost_leaf0 b)
-  | SWhile (_, _) -> false
+  | _ -> false
   in ghost_leaf0
 
 (** val ghost_body_up : ginfo -> gstmt -> bool **)
@@ -1235,6 +1261,7 @@ let ghost_body_up gi =
   | SSeq (a, b) -> (&&) (ghost_body_up0 a) (ghost_body_up0 b)
   | SIf (_, a, b) -> (&&) (ghost_body_up0 a) (ghost_body_up0 b)
   | SWhile (_, b) -> ghost_body_up0 b
+  | SWhileVar (_, _, b) -> ghost_body_up0 b
   in ghost_body_up0
 
 (** val const_true : gexpr -> bool **)
@@ -1263,6 +1290,7 @@ let chk_g gi fe =
   | SSeq (a, b) -> (&&) (chk_g0 q0 a) (chk_g0 q0 b)
   | SIf (_, a, b) -> (&&) (chk_g0 q0 a) (chk_g0 q0 b)
   | SWhile (e, b) -> (&&) ((&&) q0 (negb (const_true e))) (chk_g0 q0 b)
+  | SWhileVar (_, e, b) -> (&&) ((&&) q0 (negb (const_true e))) (chk_g0 q0 b)
   in chk_g0
 
 (** val chk : ginfo -> gfenv -> bool -> gstmt -> bool **)
@@ -1275,6 +1303,7 @@ let rec chk gi fe q0 = function
 | SIf (e, a, b) ->
   (&&) ((&&) (negb (reads_ghost gi e)) (chk gi fe q0 a)) (chk gi fe q0 b)
 | SWhile (e, b) -> (&&) (negb (reads_ghost gi e)) (chk gi fe q0 b)
+| SWhileVar (_, e, b) -> (&&) (negb (reads_ghost gi e)) (chk gi fe q0 b)
 
 (** val ghost_check : ginfo -> gfenv -> gstmt -> bool **)
 
@@ -1285,6 +1314,129 @@ let ghost_check gi fe =
 
 let ghost_check_upstream gi fe =
   chk gi fe true
+
+(** val stmt_calls : gstmt -> Zarith_shim.z list **)
+
+let rec stmt_calls = function
+| SSkip -> []
+| SInstr i -> (match i with
+               | ICall g -> g :: []
+               | _ -> [])
+| SGhost a -> stmt_calls a
+| SSeq (a, b) -> app (stmt_calls a) (stmt_calls b)
+| SIf (_, a, b) -> app (stmt_calls a) (stmt_calls b)
+| SWhile (_, b) -> stmt_calls b
+| SWhileVar (_, _, b) -> stmt_calls b
+
+(** val ghost_root_calls : gstmt -> Zarith_shim.z list **)
+
+let rec ghost_root_calls = function
+| SGhost a -> stmt_calls a
+| SSeq (a, b) -> app (ghost_root_calls a) (ghost_root_calls b)
+| SIf (_, a, b) -> app (ghost_root_calls a) (ghost_root_calls b)
+| SWhile (_, b) -> ghost_root_calls b
+| SWhileVar (_, _, b) -> ghost_root_calls b
+| _ -> []
+
+(** val z_mem : Zarith_shim.z -> Zarith_shim.z list -> bool **)
+
+let rec z_mem x = function
+| [] -> false
+| y :: r -> (||) (Zarith_shim.z_eqb x y) (z_mem x r)
+
+(** val direct_callees : gtfenv -> Zarith_shim.z -> Zarith_shim.z list **)
+
+let direct_callees tfe g =
+  match gtf_find tfe g with
+  | Some fg -> stmt_calls fg.gft_body
+  | None -> []
+
+(** val add_unique :
+    Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list **)
+
+let rec add_unique acc = function
+| [] -> acc
+| x :: r -> add_unique (if z_mem x acc then acc else x :: acc) r
+
+(** val reach_iter :
+    gtfenv -> int -> Zarith_shim.z list -> Zarith_shim.z list **)
+
+let rec reach_iter tfe fuel vis =
+  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+    (fun _ -> vis)
+    (fun k ->
+    let next = add_unique vis (flat_map (direct_callees tfe) vis) in
+    if Nat.eqb (length next) (length vis) then vis else reach_iter tfe k next)
+    fuel
+
+(** val closed_under_calls : gtfenv -> Zarith_shim.z list -> bool **)
+
+let closed_under_calls tfe vis =
+  forallb (fun g -> forallb (fun h -> z_mem h vis) (direct_callees tfe g)) vis
+
+(** val reachable_funs :
+    gtfenv -> Zarith_shim.z list -> Zarith_shim.z list **)
+
+let reachable_funs tfe roots =
+  reach_iter tfe (Stdlib.succ (length tfe)) (add_unique [] roots)
+
+(** val reach_pos : gtfenv -> Zarith_shim.z -> Zarith_shim.z list **)
+
+let reach_pos tfe g =
+  reach_iter tfe (Stdlib.succ (length tfe))
+    (add_unique [] (direct_callees tfe g))
+
+(** val chk_g_body : ginfo -> gtfenv -> gstmt -> bool **)
+
+let rec chk_g_body gi tfe = function
+| SSkip -> true
+| SInstr i ->
+  (match i with
+   | ISet (lv, _) -> lv_ok_g gi lv
+   | IAddr (p, x) -> (&&) (addr_ok gi p x) (gi.gi_ghost p)
+   | IBuiltin (lv, _) -> lv_ok_g gi lv
+   | IAsm (lv, _) -> lv_ok_g gi lv
+   | ICall g ->
+     (match gtf_find tfe g with
+      | Some fg -> fg.gft_terminates_ok
+      | None -> false))
+| SGhost a -> chk_g_body gi tfe a
+| SSeq (a, b) -> (&&) (chk_g_body gi tfe a) (chk_g_body gi tfe b)
+| SIf (_, a, b) -> (&&) (chk_g_body gi tfe a) (chk_g_body gi tfe b)
+| SWhile (_, _) -> false
+| SWhileVar (_, _, b) -> chk_g_body gi tfe b
+
+(** val chk_mixed_term : ginfo -> gtfenv -> gstmt -> bool **)
+
+let rec chk_mixed_term gi tfe = function
+| SSkip -> true
+| SInstr i -> instr_ok_ng gi i
+| SGhost a -> chk_g_body gi tfe a
+| SSeq (a, b) -> (&&) (chk_mixed_term gi tfe a) (chk_mixed_term gi tfe b)
+| SIf (e, a, b) ->
+  (&&) ((&&) (negb (reads_ghost gi e)) (chk_mixed_term gi tfe a))
+    (chk_mixed_term gi tfe b)
+| SWhile (e, b) -> (&&) (negb (reads_ghost gi e)) (chk_mixed_term gi tfe b)
+| SWhileVar (_, e, b) ->
+  (&&) (negb (reads_ghost gi e)) (chk_mixed_term gi tfe b)
+
+(** val gfun_ok : ginfo -> gtfenv -> Zarith_shim.z -> bool **)
+
+let gfun_ok gi tfe g =
+  match gtf_find tfe g with
+  | Some fg ->
+    (&&)
+      ((&&) ((&&) fg.gft_terminates_ok (chk_g_body gi tfe fg.gft_body))
+        (closed_under_calls tfe (reach_pos tfe g)))
+      ((||) fg.gft_has_decreases (negb (z_mem g (reach_pos tfe g))))
+  | None -> false
+
+(** val ghost_check_term : ginfo -> gtfenv -> gstmt -> bool **)
+
+let ghost_check_term gi tfe s =
+  let vis = reachable_funs tfe (ghost_root_calls s) in
+  (&&) ((&&) (chk_mixed_term gi tfe s) (closed_under_calls tfe vis))
+    (forallb (gfun_ok gi tfe) vis)
 
 (** val aloc_eqb : aloc -> aloc -> bool **)
 
@@ -1964,6 +2116,11 @@ let api_ghost_check =
 
 let api_ghost_check_upstream =
   ghost_check_upstream
+
+(** val api_ghost_check_term : ginfo -> gtfenv -> gstmt -> bool **)
+
+let api_ghost_check_term =
+  ghost_check_term
 
 (** val api_ghost_exec : gfenv -> int -> gstmt -> gmem -> gmem option **)
 

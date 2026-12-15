@@ -154,74 +154,158 @@ let checkGhostCFG bhv withGhostStart noGhost =
   in
   ignore (do_check StmtSet.empty withGhostStart noGhost)
 
-let check_ghost_function_termination all_ghost_funs fd =
+let has_loop_variant s =
+  Annotations.code_annot ~filter:Logic_utils.is_variant s <> []
+
+let terminates_ok_of_vi vi =
+  match Globals.Functions.get vi with
+  | exception Not_found -> true
+  | kf ->
+    if Kernel_function.has_noreturn_attr kf then false
+    else
+      match Annotations.terminates kf with
+      | None -> true
+      | Some ip -> Logic_utils.is_trivially_true ip.ip_content.tp_statement
+
+let has_decreases_of_vi vi =
+  match Globals.Functions.get vi with
+  | exception Not_found -> false
+  | kf -> Option.is_some (Annotations.decreases kf)
+
+let rec collect_stmts_in_block acc b =
+  List.fold_left collect_stmts_in_stmt acc b.bstmts
+and collect_stmts_in_stmt acc s =
+  let acc = StmtSet.add s acc in
+  match s.skind with
+  | Loop (_, b, _, _, _) | Block b | Switch (_, b, _, _) ->
+    collect_stmts_in_block acc b
+  | If (_, b1, b2, _) | TryFinally (b1, b2, _) | TryExcept (b1, _, b2, _) ->
+    collect_stmts_in_block (collect_stmts_in_block acc b1) b2
+  | UnspecifiedSequence l ->
+    List.fold_left (fun a (st, _, _, _, _) -> collect_stmts_in_stmt a st) acc l
+  | TryCatch (b, catches, _) ->
+    let acc = collect_stmts_in_block acc b in
+    List.fold_left (fun a (_, cb) -> collect_stmts_in_block a cb) acc catches
+  | _ -> acc
+
+let collect_variant_loops fd =
+  let tbl = Stmt.Hashtbl.create 7 in
+  let rec visit_block b = List.iter visit_stmt b.bstmts
+  and visit_stmt s =
+    match s.skind with
+    | Loop (_, b, _, _, _) ->
+      if has_loop_variant s then begin
+        let bset = collect_stmts_in_block (StmtSet.singleton s) b in
+        Stmt.Hashtbl.replace tbl s bset
+      end;
+      visit_block b
+    | Block b | Switch (_, b, _, _) -> visit_block b
+    | If (_, b1, b2, _) | TryFinally (b1, b2, _) | TryExcept (b1, _, b2, _) ->
+      visit_block b1; visit_block b2
+    | UnspecifiedSequence l ->
+      List.iter (fun (st, _, _, _, _) -> visit_stmt st) l
+    | TryCatch (b, catches, _) ->
+      visit_block b; List.iter (fun (_, cb) -> visit_block cb) catches
+    | _ -> ()
+  in
+  visit_block fd.sbody;
+  tbl
+
+let has_unannotated_cfg_cycle fd first_stmt =
+  let variant_loops = collect_variant_loops fd in
+  let is_variant_backedge src dst =
+    match Stmt.Hashtbl.find_opt variant_loops dst with
+    | Some bset -> StmtSet.mem src bset
+    | None -> false
+  in
+  let done_set = ref StmtSet.empty in
+  let rec dfs visiting stmt =
+    if StmtSet.mem stmt visiting then true
+    else if StmtSet.mem stmt !done_set then false
+    else begin
+      let visiting' = StmtSet.add stmt visiting in
+      let cyc =
+        List.exists
+          (fun succ ->
+             not (is_variant_backedge stmt succ) && dfs visiting' succ)
+          stmt.succs
+      in
+      done_set := StmtSet.add stmt !done_set;
+      cyc
+    end
+  in
+  dfs StmtSet.empty first_stmt
+
+let build_ghost_gtfenv all_ghost_funs =
+  let rec block_to_gstmt b =
+    List.fold_left
+      (fun acc s -> KS.SSeq (acc, stmt_to_gstmt s))
+      KS.SSkip b.bstmts
+  and stmt_to_gstmt s =
+    match s.skind with
+    | Loop (_, b, _, _, _) ->
+      let body = block_to_gstmt b in
+      if has_loop_variant s then
+        KS.SWhileVar (Z.of_int s.sid, KS.GConst Z.one, body)
+      else
+        KS.SWhile (KS.GConst Z.one, body)
+    | If (_, b1, b2, _) ->
+      KS.SIf (KS.GConst Z.zero, block_to_gstmt b1, block_to_gstmt b2)
+    | Block b | Switch (_, b, _, _) -> block_to_gstmt b
+    | TryFinally (b1, b2, _) | TryExcept (b1, _, b2, _) ->
+      KS.SSeq (block_to_gstmt b1, block_to_gstmt b2)
+    | TryCatch (b, catches, _) ->
+      List.fold_left
+        (fun acc (_, cb) -> KS.SSeq (acc, block_to_gstmt cb))
+        (block_to_gstmt b) catches
+    | UnspecifiedSequence l ->
+      List.fold_left
+        (fun acc (st, _, _, _, _) -> KS.SSeq (acc, stmt_to_gstmt st))
+        KS.SSkip l
+    | Instr (Call (_, Var vi, _, _))
+    | Instr (Local_init (_, ConsInit (vi, _, _), _)) when vi.vghost ->
+      if Cil_datatype.Varinfo.Hashtbl.mem all_ghost_funs vi then
+        KS.SInstr (KS.ICall (Z.of_int vi.vid))
+      else if terminates_ok_of_vi vi then
+        KS.SSkip
+      else
+        KS.SWhile (KS.GConst Z.one, KS.SSkip)
+    | _ -> KS.SSkip
+  in
+  Cil_datatype.Varinfo.Hashtbl.fold
+    (fun vi fd acc ->
+       let body =
+         match fd.sbody.bstmts with
+         | [] -> KS.SSkip
+         | first_stmt :: _ ->
+           if has_unannotated_cfg_cycle fd first_stmt then
+             KS.SWhile (KS.GConst Z.one, KS.SSkip)
+           else
+             block_to_gstmt fd.sbody
+       in
+       {
+         KS.gft_id = Z.of_int vi.vid;
+         KS.gft_body = body;
+         KS.gft_has_decreases = has_decreases_of_vi vi;
+         KS.gft_terminates_ok = terminates_ok_of_vi vi;
+       } :: acc)
+    all_ghost_funs []
+
+let check_ghost_function_termination tfe fd =
   let gi = {
     KS.gi_ghost = (fun _ -> true);
     gi_ptr = (fun _ -> false);
     gi_pghost = (fun _ -> true);
   } in
-  let has_cfg_cycle start_stmt =
-    let done_set = ref StmtSet.empty in
-    let rec dfs visiting stmt =
-      if StmtSet.mem stmt visiting then true
-      else if StmtSet.mem stmt !done_set then false
-      else begin
-        let visiting' = StmtSet.add stmt visiting in
-        let cyc = List.exists (dfs visiting') stmt.succs in
-        done_set := StmtSet.add stmt !done_set;
-        cyc
-      end
-    in
-    dfs StmtSet.empty start_stmt
-  in
-  let rec block_to_gstmt call_stack b =
-    List.fold_left
-      (fun acc s -> KS.SSeq (acc, stmt_to_gstmt call_stack s))
-      KS.SSkip b.bstmts
-  and stmt_to_gstmt call_stack s =
-    match s.skind with
-    | Loop (_, b, _, _, _) ->
-      KS.SWhile (KS.GConst Z.one, block_to_gstmt call_stack b)
-    | If (_, b1, b2, _) ->
-      KS.SIf (KS.GConst Z.zero, block_to_gstmt call_stack b1, block_to_gstmt call_stack b2)
-    | Block b | Switch (_, b, _, _) -> block_to_gstmt call_stack b
-    | UnspecifiedSequence l ->
-      List.fold_left
-        (fun acc (st, _, _, _, _) -> KS.SSeq (acc, stmt_to_gstmt call_stack st))
-        KS.SSkip l
-    | Instr (Call (_, Var vi, _, _))
-    | Instr (Local_init (_, ConsInit (vi, _, _), _)) when vi.vghost ->
-      if List.exists (Cil_datatype.Varinfo.equal vi) call_stack then
-        KS.SInstr (KS.ICall (Z.of_int vi.vid))
-      else
-        (match Cil_datatype.Varinfo.Hashtbl.find_opt all_ghost_funs vi with
-         | Some callee_fd ->
-           (match callee_fd.sbody.bstmts with
-            | [] -> KS.SSkip
-            | callee_first :: _ ->
-              if has_cfg_cycle callee_first then
-                KS.SWhile (KS.GConst Z.one, KS.SSkip)
-              else
-                block_to_gstmt (vi :: call_stack) callee_fd.sbody)
-         | None -> KS.SSkip)
-    | _ -> KS.SSkip
-  in
   match fd.sbody.bstmts with
   | [] -> ()
   | first_stmt :: _ ->
-    let body =
-      if has_cfg_cycle first_stmt then
-        KS.SWhile (KS.GConst Z.one, KS.SSkip)
-      else
-        block_to_gstmt [ fd.svar ] fd.sbody
-    in
     let fid = Z.of_int fd.svar.vid in
-    let fe = [ (fid, body) ] in
-    if not (KS.api_ghost_check gi fe (KS.SGhost (KS.SInstr (KS.ICall fid)))) then
+    if not (KS.api_ghost_check_term gi tfe (KS.SGhost (KS.SInstr (KS.ICall fid)))) then
       alteredCFG first_stmt
 
-let checkGhostCFGInFun all_ghost_funs prj fd =
-  if fd.svar.vghost then check_ghost_function_termination all_ghost_funs fd
+let checkGhostCFGInFun tfe prj fd =
+  if fd.svar.vghost then check_ghost_function_termination tfe fd
   else begin
     let noGhostFD, bhv = noGhostFD prj fd in
     Cfg.clearCFGinfo ~clear_id:false noGhostFD ;
@@ -235,9 +319,10 @@ let checkGhostCFGInFile (f : file) =
       | GFun (fd, _) when fd.svar.vghost ->
         Cil_datatype.Varinfo.Hashtbl.replace all_ghost_funs fd.svar fd
       | _ -> ());
+  let tfe = build_ghost_gtfenv all_ghost_funs in
   let project = Project.create "NO_GHOST" in
   Cil.iterGlobals f (function
-      | GFun (fd, _) -> checkGhostCFGInFun all_ghost_funs project fd
+      | GFun (fd, _) -> checkGhostCFGInFun tfe project fd
       | _ -> ()) ;
   Project.remove ~project ()
 
