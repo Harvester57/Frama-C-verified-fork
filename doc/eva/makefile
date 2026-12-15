@@ -10,7 +10,7 @@ export OPENSOURCE
 
 main.pdf: ../../VERSION examples/**.c
 	$(MAKE) $(FRAMAC_MODERN)
-	latexmk -pdf main.tex
+	texfot latexmk -pdf main.tex
 ifeq ($(OPENSOURCE),no)
 	@echo "Generated CLOSED-SOURCE Eva manual (OPENSOURCE=$(OPENSOURCE))"
 else
@@ -20,7 +20,7 @@ endif
 mthread.pdf: ../../VERSION ../../VERSION_CODENAME examples/mthread/**.c
 	$(MAKE) -C examples/mthread pdf
 	$(MAKE) $(FRAMAC_MODERN)
-	latexmk -pdf mthread/mthread.tex
+	texfot latexmk -pdf mthread/mthread.tex
 	@echo "Generated Mthread manual"
 
 clean:

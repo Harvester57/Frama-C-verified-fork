@@ -117,7 +117,8 @@ extern double strtod(const char * restrict nptr,
     assumes nonnull_endptr: endptr != \null;
     requires valid_endptr: \valid(endptr);
     assigns \result \from indirect:nptr, indirect:nptr[0 .. strlen(nptr)];
-    assigns *endptr \from nptr, indirect:nptr[0 ..], indirect:endptr;
+    assigns *endptr
+      \from nptr, indirect:nptr[0 .. strlen(nptr)], indirect:endptr;
     ensures initialization: \initialized(endptr);
     ensures valid_endptr_content: \valid_read(*endptr);
     ensures endptr_same_base: \base_addr(*endptr) == \base_addr(nptr);
@@ -543,11 +544,11 @@ extern long int jrand48 (unsigned short xsubi[3]);
     assigns __fc_heap_status \from size, __fc_heap_status;
     assigns \result, errno \from indirect:size, indirect:__fc_heap_status;
     behavior allocation:
-      #if __STDC__VERSION == 201112L
+      #if __STDC_VERSION__ == 201112L
       assumes valid_alignment: is_valid_alignment(alignment);
       #endif
       assumes can_allocate: is_allocable(size);
-      #if __STDC__VERSION != 201112L
+      #if __STDC_VERSION__ != 201112L
       assumes valid_alignment: is_valid_alignment(alignment);
       #endif
       assigns __fc_heap_status \from size, __fc_heap_status;
@@ -557,14 +558,14 @@ extern long int jrand48 (unsigned short xsubi[3]);
       ensures errno_same: errno == \old(errno);
     behavior no_allocation:
       assumes cannot_allocate: !is_allocable(size);
-      #if __STDC_VERSION != 201112L
+      #if __STDC_VERSION__ != 201112L
       assumes valid_alignment: is_valid_alignment(alignment);
       #endif
       allocates \nothing;
       assigns \result \from \nothing;
       ensures null_result: \result==\null;
       ensures errno_set: errno == ENOMEM;
-    #if __STDC_VERSION != 201112L
+    #if __STDC_VERSION__ != 201112L
     behavior no_allocation_invalid_align:
       assumes cannot_allocate: !is_valid_alignment(alignment);
       allocates \nothing;
@@ -869,9 +870,10 @@ extern void *bsearch(const void *key, const void *base, size_t nmemb,
 // by ACSL. If [compar] is not purely functional, the result may be unsound.
 /*@
   requires valid_function_compar: \valid_function(compar);
-  assigns ((char*)base)[0 ..] \from indirect:base, ((char*)base)[0 ..],
-                                    indirect:nmemb, indirect:size,
-                                    indirect:compar, indirect:*compar;
+  assigns ((char*)base)[0 .. (nmemb * size) - 1]
+    \from indirect:base, ((char*)base)[0 .. (nmemb * size) - 1],
+          indirect:nmemb, indirect:size,
+          indirect:compar, indirect:*compar;
  */
 extern void qsort(void *base, size_t nmemb, size_t size,
              int (*compar)(const void *, const void *));
@@ -946,7 +948,7 @@ extern lldiv_t lldiv(long long int numer, long long int denom);
 //@ ghost __FC_EXTERN int __fc_mblen_state;
 
 /*@ assigns \result, __fc_mblen_state \from
-    indirect:s, indirect:s[0 ..], indirect:n, __fc_mblen_state; */
+    indirect:s, indirect:s[0 .. n-1], indirect:n, __fc_mblen_state; */
 extern int mblen(const char *s, size_t n);
 
 //@ ghost __FC_EXTERN int __fc_mbtowc_state;
@@ -968,7 +970,7 @@ extern int mbtowc(wchar_t * restrict pwc,
 /*@
   //requires room_string: \valid(s + (0 .. __fc_mb_cur_max - 1));
   assigns \result \from indirect:wc, __fc_wctomb_state;
-  assigns s[0 ..], __fc_wctomb_state \from wc, __fc_wctomb_state;
+  assigns s[0 .. MB_CUR_MAX-1], __fc_wctomb_state \from wc, __fc_wctomb_state;
 */
 extern int wctomb(char *s, wchar_t wc);
 
@@ -1031,24 +1033,50 @@ extern size_t wcstombs(char * restrict s,
 extern int posix_memalign(void **memptr, size_t alignment, size_t size);
 
 /*@
-  // missing: requires 'last 6 characters of template must be XXXXXX'
-  // missing: assigns \result, templat[0..] \from 'filesystem', 'RNG';
+  // missing: assigns errno, templat[....] \from 'filesystem', 'RNG';
   requires valid_template: valid_string(templat);
   requires template_len: strlen(templat) >= 6;
-  assigns templat[0..] \from \nothing;
+  requires template_ends_with_XXXXXX:
+    \forall ℤ i; 6 >= i > 0 ==> templat[strlen(templat) - i] == 'X';
+  assigns templat[strlen(templat) - 6 .. strlen(templat) - 1] \from \nothing;
+  assigns \result \from templat;
+  assigns errno \from
+    indirect:templat, indirect:templat[0 .. strlen(templat)];
+  ensures result_null_or_templat: \result == \null || \result == templat;
+  ensures errno_set_if_error:
+    errno == \old(errno) ||
+    errno \in {EACCES, EINVAL, ELOOP, EMLINK, ENAMETOOLONG, ENOENT, ENOSPC,
+               ENOTDIR, EROFS};
+*/
+extern char *mkdtemp(char *templat);
+
+/*@
+  // missing: assigns \result, templat[....] \from 'filesystem', 'RNG';
+  requires valid_template: valid_string(templat);
+  requires template_len: strlen(templat) >= 6;
+  requires template_ends_with_XXXXXX:
+    \forall ℤ i; 6 >= i > 0 ==> templat[strlen(templat) - i] == 'X';
+  assigns templat[strlen(templat) - 6 .. strlen(templat) - 1] \from \nothing;
   assigns \result \from \nothing;
+  assigns errno \from
+    indirect:templat, indirect:templat[0 .. strlen(templat)];
   ensures result_error_or_valid_fd: \result == -1 ||
                                     0 <= \result < __FC_FOPEN_MAX;
+  ensures errno_set_if_error:
+    errno == \old(errno) ||
+    errno \in {EACCES, EINVAL, ELOOP, EMLINK, ENAMETOOLONG, ENOENT, ENOSPC,
+               ENOTDIR, EROFS};
  */
 extern int mkstemp(char *templat);
 
 /*@
-  // missing: requires 'last 6 characters of template must be XXXXXX'
-  // missing: assigns \result, templat[0..] \from 'filesystem', 'RNG';
+  // missing: assigns \result, templat[....] \from 'filesystem', 'RNG';
   // missing: flags == O_APPEND || O_CLOEXEC || O_SYNC
   requires valid_template: valid_string(templat);
   requires template_len: strlen(templat) >= 6;
-  assigns templat[0..] \from \nothing;
+  requires template_ends_with_XXXXXX:
+    \forall ℤ i; 6 >= i > 0 ==> templat[strlen(templat) - i] == 'X';
+  assigns templat[strlen(templat) - 6 .. strlen(templat) - 1] \from \nothing;
   assigns \result \from \nothing;
   ensures result_error_or_valid_fd: \result == -1 ||
                                     0 <= \result < __FC_FOPEN_MAX;
@@ -1056,12 +1084,16 @@ extern int mkstemp(char *templat);
 extern int mkostemp(char *templat, int flags);
 
 /*@
-  // missing: requires 'last (6+suffixlen) characters of template must be X's'
-  // missing: assigns \result, templat[0..] \from 'filesystem', 'RNG';
+  // missing: assigns \result, templat[....] \from 'filesystem', 'RNG';
   requires valid_template: valid_string(templat);
   requires template_len: strlen(templat) >= 6 + suffixlen;
   requires non_negative_suffixlen: suffixlen >= 0;
-  assigns templat[0..] \from \nothing;
+  requires template_ends_with_XXXXXX_and_suffix:
+    \forall ℤ i; 6 + suffixlen >= i > suffixlen ==>
+      templat[strlen(templat) - i] == 'X';
+  assigns
+    templat[strlen(templat) - 6 - suffixlen .. strlen(templat) - suffixlen - 1]
+    \from \nothing;
   assigns \result \from \nothing;
   ensures result_error_or_valid_fd: \result == -1 ||
                                     0 <= \result < __FC_FOPEN_MAX;
@@ -1069,13 +1101,17 @@ extern int mkostemp(char *templat, int flags);
 extern int mkstemps(char *templat, int suffixlen);
 
 /*@
-  // missing: requires 'last (6+suffixlen) characters of template must be X's'
-  // missing: assigns \result, templat[0..] \from 'filesystem', 'RNG';
+  // missing: assigns \result, templat[....] \from 'filesystem', 'RNG';
   // missing: flags == O_APPEND || O_CLOEXEC || O_SYNC
   requires valid_template: valid_string(templat);
   requires template_len: strlen(templat) >= 6 + suffixlen;
   requires non_negative_suffixlen: suffixlen >= 0;
-  assigns templat[0..] \from \nothing;
+  requires template_ends_with_XXXXXX_and_suffix:
+    \forall ℤ i; 6 + suffixlen >= i > suffixlen ==>
+      templat[strlen(templat) - i] == 'X';
+  assigns
+    templat[strlen(templat) - 6 - suffixlen .. strlen(templat) - suffixlen - 1]
+    \from \nothing;
   assigns \result \from \nothing;
   ensures result_error_or_valid_fd: \result == -1 ||
                                     0 <= \result < __FC_FOPEN_MAX;
@@ -1092,9 +1128,13 @@ extern int mkostemps(char *templat, int suffixlen, int flags);
     resolved_name == \null || \valid(resolved_name+(0 .. PATH_MAX-1));
   assigns __fc_heap_status \from indirect:resolved_name, __fc_heap_status;
   assigns \result[0 .. PATH_MAX-1], resolved_name[0 .. PATH_MAX-1] \from
-    indirect:__fc_heap_status, indirect:resolved_name, indirect:file_name[0..];
+    indirect:__fc_heap_status,
+    indirect:resolved_name,
+    indirect:file_name[0 .. strlen(file_name)];
   assigns errno \from
-    indirect:file_name, indirect:file_name[0..], indirect:resolved_name,
+    indirect:file_name,
+    indirect:file_name[0 .. strlen(file_name)],
+    indirect:resolved_name,
     indirect:__fc_heap_status;
   behavior null_file_name:
     assumes null_file_name: file_name == \null;
@@ -1122,7 +1162,8 @@ extern int mkostemps(char *templat, int suffixlen, int flags);
       \valid(resolved_name+(0 .. PATH_MAX-1));
     allocates \nothing;
     assigns \result \from resolved_name;
-    assigns resolved_name[0 .. PATH_MAX-1] \from indirect:file_name[0..];
+    assigns resolved_name[0 .. PATH_MAX-1]
+      \from indirect:file_name[0 .. strlen(file_name)];
     ensures valid_string_resolved_name: valid_string(resolved_name)
                                         && strlen(resolved_name) < PATH_MAX;
     // missing: assigns \result,
@@ -1132,7 +1173,7 @@ extern int mkostemps(char *templat, int suffixlen, int flags);
     assumes valid_file_name: valid_read_string(file_name);
     allocates \nothing;
     assigns \result, errno
-      \from indirect:file_name[0..]; // missing: indirect:'filesystem';
+      \from indirect:file_name[0 .. strlen(file_name)]; // missing: indirect:'filesystem';
     ensures null_result: \result == \null;
     ensures errno_set:
       errno \in {EACCES, EIO, ELOOP, ENAMETOOLONG, ENOENT, ENOTDIR};

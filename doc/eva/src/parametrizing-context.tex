@@ -1,0 +1,494 @@
+\subsection{Specification of the entry point}
+\label{entry}
+
+The option \lstinline|-main f| specifies that \lstinline|f| should be
+used as the entry point for the analysis. If this option is
+not specified, the analyzer uses the function called \lstinline|main|
+as the entry point.
+
+\subsection{Analysis of a complete application}
+\label{complete}
+
+By default (when the option \lstinline|-lib-entry| is {\em not} set),
+the analysis starts from a state
+in which initialized global variables
+contain their initial values, and uninitialized ones contain zero.
+This only makes sense if the entry point (see section \ref{entry}) is
+the actual starting point of this analyzed application.
+In the initial state, each formal argument of the entry point contains
+a non-deterministic value that corresponds to its type. Representative
+locations are generated for arguments with a pointer type,
+and the value of the pointer argument is the union of the address
+of this location and of \lstinline|NULL|. For chain-linked structures,
+these locations are allocated only up to a fixed depth.
+
+Example: for an application written for the POSIX interface, the
+prototype of \lstinline|main| is:
+\cwithrange{1-1}{examples/parametrizing/simple-main.c}
+The types of arguments \lstinline|argc| and \lstinline|argv|
+translate into the following initial values:
+\logwithrange{8-14}{examples/parametrizing/simple-main.log}
+
+This is generally not what is wanted, but then again, embedded applications
+are generally not written against the POSIX interface. If the analyzed
+application expects command-line arguments, you should probably
+write an alternative entry point that creates the appropriate context
+before calling the actual entry point.
+That is, consider an example application whose source code looks like this:
+\begin{listing-nonumber}
+int main(int argc, char **argv)
+{
+  if (argc != 2) usage();
+  ...
+}
+
+void usage(void)
+{
+  printf("this application expects an argument between '0' and '9'\n");
+  exit(1);
+}
+\end{listing-nonumber}
+
+Based on the informal specification provided in \lstinline|usage|,
+you should make use of the non-deterministic primitives described in
+section \ref{nondeterminism} to write an alternative entry point
+for the analysis like this:
+\begin{listing-nonumber}
+int eva_main(void)
+{
+  char *argv[3];
+  char arg[2];
+  arg[0]=Frama_C_interval('0', '9');
+  arg[1]=0;
+  argv[0]="Analyzed application";
+  argv[1]=arg;
+  argv[2]=NULL;
+  return main(2, argv);
+}
+\end{listing-nonumber}
+
+For this particular example, the initial state that was
+automatically generated includes the desired one. This may however
+not always be the case. Even when it is the case, it is desirable
+to write an analysis entry point that positions the
+values of \lstinline|argc| and \lstinline|argv| to
+improve the relevance of the alarms emitted by \Eva{}.
+
+Although the above method is recommended for a complete
+application, it remains possible to let the analysis automatically
+produce values for the arguments of the entry point. In this
+case, the options described in section \ref{generation_initial} below
+can be used to tweak the generation of these values to some extent.
+
+\subsection{Analysis of an incomplete application}\label{libentry}
+
+%see examples/parametrizing/global-initial-value.c
+
+The option \lstinline|-lib-entry| specifies that the analyzer should not use
+the initial values for globals (except for those qualified
+with the keyword \lstinline|const|).
+With this option, the analysis starts with an initial state
+where the numerical components of
+global variables (without the \lstinline|const| qualifier) and arguments
+of the entry point are initialized with a non-deterministic value of their
+respective type.
+
+Global variables of pointer type contain the non-deterministic
+superposition of \lstinline|NULL| and of the addresses of
+locations allocated by the analyzer. The algorithm to generate
+those is the same as for formal arguments of the entry point (see previous
+section). The same options can be used to parameterize the generation of
+the pointed locations (see next section).
+
+\subsection{Tweaking the automatic generation of initial values}
+\label{generation_initial}
+
+This sections describes the options that influence
+the automatic generation of initial values
+of variables. The concerned
+variables are the arguments of the entry point and,
+in \lstinline|-lib-entry| mode, the non-const global variables.
+
+\subsubsection{Width of the generated tree}
+
+For a variable of a pointer type, there is no way for the analyzer
+to guess whether the pointer should be assumed to be pointing to a single
+element or to be pointing at the
+beginning of an array --- or indeed, in the middle of an array, which
+would mean that it is legal to take negative offsets of this pointer.
+
+By default, a pointer type is assumed to point at the beginning
+of an array of two elements. This number can be changed with option
+\lstinline|-eva-context-width|.
+
+Example: if the prototype for the entry point is \lstinline|void main(int *t)|,
+the analyzer assumes \lstinline|t| points to an array \lstinline|int S_t[2]|.
+
+For an array type, non-aliasing subtrees of values
+are generated for the first
+few cells of the array. All remaining cells are made to contain a
+non-deterministic superposition of the first ones. The number
+of initial cells for which non-aliasing subtrees are generated is
+also decided by the value of option \lstinline|-eva-context-width|.
+
+Example: with the default value \lstinline|2| for option
+\lstinline|-eva-context-width|, the declaration \lstinline|int *(t[5]);|
+causes the following array to be allocated:
+\logwithrange{8-13}{examples/parametrizing/context-width.log}
+
+Note that for both arrays of pointers and pointers to pointers,
+using option \lstinline|-eva-context-width 1| corresponds to a very strong
+assumption on the contents of the initial state with respect to aliasing.
+You should only use the argument \lstinline|1| for
+option \lstinline|-eva-context-width| in special cases, and use at least
+\lstinline|2| for generic, relatively representative calling contexts.
+
+\subsubsection{Depth of the generated tree}
+
+For variables of type pointer to pointers, the analyzer limits the depth up
+to which initial chained structures are generated.
+This is necessary for recursive types such as follows.
+\cwithrange{1-1}{examples/parametrizing/context-depth.c}
+This limit may also be observed for non-recursive types if they are deep enough.
+
+Option \lstinline|-eva-context-depth| allows to specify this limit.
+The default value is 2. This number is the depth at which
+additional variables named \lstinline|S_...| are allocated, so
+two is plenty for most programs.
+
+For instance, here is part of the initial state displayed by \Eva{}
+in \lstinline|-lib-entry| mode if a global variable \lstinline|s|
+has the type \lstinline|struct S| defined above:
+\logwithrange{4-15}{examples/parametrizing/context-depth.1.log}
+
+In this case, if variable \lstinline|s| is the only one which
+is automatically allocated, it makes sense to set the option
+\lstinline|-eva-context-width| to one.  The value of the
+option \lstinline|-eva-context-depth| represents the length of the
+linked list which is modeled with precision. After this depth,
+an imprecise value (called a well) captures all the possible continuations
+in a compact but imprecise form.
+
+Below are the initial contents for a variable \lstinline|s| of type \lstinline|struct S|
+with options \lstinline|-eva-context-width 1|
+\lstinline|-eva-context-depth 1|:
+
+\logwithrange{4-14}{examples/parametrizing/context-depth.2.log}
+
+\subsubsection{The possibility of invalid pointers}
+
+In all the examples above, \lstinline|NULL| was one of the
+possible values for all pointers, and the linked list that was
+modeled ended with a well that imprecisely captured all continuations
+for the list. Also, the \lstinline|context-width| parameter
+for the generated memory areas has to be understood as controlling the maximum
+width for which the analyzer assumes the pointed area may be valid.
+However, in order to assume as little as possible on the calling context
+for the function, the analyzer also
+considers the possibility that any part of the pointed area might \emph{not} be
+valid. Thus, by default, any attempt to access such an area results in an alarm
+signaling that the access may have been invalid.\footnote{For technical
+reasons, this also means that it is not possible to reduce the values
+of those areas through user-provided assertions
+(section~\ref{reduction_proprietes}).
+}
+
+The option \lstinline|-eva-context-valid-pointers| causes
+those pointers to be assumed to be valid (and
+\lstinline|NULL| therefore to be omitted from the possible values)
+at depths that are less than the context width.
+It also causes the list to end with a
+\lstinline|NULL| value instead of a well.
+
+When analyzed with options
+\lstinline|-eva-context-width 1| \lstinline|-eva-context-depth 1|
+\lstinline|-eva-context-valid-pointers|,
+a variable \lstinline|s| of
+type \lstinline|struct S| receives  the following initial contents,
+modeling a chained list of length exactly 3:
+
+\logwithrange{4-9}{examples/parametrizing/context-depth.3.log}
+
+\subsection{State of the IEEE 754 environment}
+
+The IEEE 754 standard specifies a number of functioning modes for
+the hardware that computes floating-point operations. These modes
+determine which arithmetic exceptions can be produced and rounding
+direction for operations that are not exact.
+
+By default, obtaining an
+infinite or NaN as result of a floating-point operation is treated
+as an unwanted error. Consequently, FPU modes related to arithmetic
+exceptions are irrelevant for the analysis.
+For non-default values of option \texttt{-warn-special-float}, the
+behavior of changing the floating-point environment is currently unspecified.
+
+% \Eva{} currently offers two models of the
+% floating-point hardware's rounding mode. Depending on the program analyzed
+% and the compiler used, one of the following situations may occur.
+
+The compilation of, and the set of floating-point operations used, define
+roughly three categories of programs:
+\begin{enumerate}
+
+\item The program uses only
+\lstinline|double| and \lstinline|float| floating-point types,
+does not change the default (nearest-even) floating-point rounding
+mode and is compiled with a compiler that neither generates
+\lstinline|fmadd| instructions nor generates extended precision computations
+(historical x87 instruction set).
+% It can be analyzed with the default
+% modeling of floating-point rounding.
+
+\item The compiler transforms floating-point computations
+as if floating-point addition or multiplication were associative,
+or transforms divisions into a multiplication by the inverse even when
+the inverse cannot be represented exactly as a floating-point number.
+% This case is not supported by \Eva{}.
+
+\item The program uses only
+\lstinline|double| and \lstinline|float| floating-point types,
+but either does not stay during the whole
+execution in the ``nearest'' floating-point rounding mode, or is
+compiled with a compiler that may silently insert \lstinline|fmadd|
+instructions when only multiplications and additions appear in the
+source code, or are compiled for the x87 FPU. % It can be analyzed
+% correctly by using the \lstinline|-all-rounding-modes| analysis option.
+\end{enumerate}
+%
+Currently, only programs of the first category can be soundly analyzed by
+\Eva{}.
+
+% The \lstinline|-all-rounding-modes| option forces the analyzer to take
+% into account more behaviors. The results obtained may therefore seem
+% less precise with this option. Still, the user must resist the temptation
+% to analyze eir program without this option when ey is not in the
+% conditions that allow it, because the analysis may then be incorrect
+% (the analysis may fail to predict some behaviors of the analyzed program, and
+% for instance fail to detect some possible run-time errors).
+
+\subsection{Setting compilation parameters} \label{compilation}
+
+\subsubsection{Using one of the pre-configured target platforms}
+
+The option \lstinline|-machdep |{\it platform}
+sets a number of parameters for the low-level description of the
+target platform, including the
+\emph{endianness} of the target and size of each C type.
+The option \lstinline|-machdep help| provides a list of currently supported
+platforms. The default is \lstinline|x86_64|, an AMD64-compatible processor with
+what are roughly the default compilation choices of gcc.
+
+\subsubsection{Targeting a different platform}
+
+If your target platform  is not listed,
+please contact the developers.
+An auto-detection program can be provided in order to check the hypotheses
+mentioned in section~\ref{norme_pratique}, as well as to detect the
+parameters of your platform.
+It comes under the form of a C program of a few lines, which should ideally be
+compiled with the same compiler as the one intended to compile the
+analyzed application. If this is not possible, the analysis can also be
+parameterized manually with the characteristics of the target
+architecture.
+The Frama-C Plugin Development Guide~\cite{plugin-dev-guide} contains a
+section about customizing the machine model.
+
+\subsection{Parameterizing the modeling of the C language}
+
+The following options are more accurately described as
+pertaining to Frama-C's modeling of the C language
+than as a description of the target platform, but of course
+the distinction is not always clear-cut. The important thing to remember
+is that these options, like the previous one, are dangerous options
+that should be used, or omitted, carefully.
+
+\subsubsection{Valid absolute addresses in memory}
+
+By default, \Eva{} assumes that the absolute addresses in
+memory are all invalid. This assumption can be too restrictive,
+as in some cases there exist a limited number of absolute
+addresses which are intended to be accessed by the analyzed program,
+for instance in order to communicate with hardware.
+
+The option \lstinline|-absolute-valid-range m-M| specifies that
+absolute addresses between \lstinline$m$ and \lstinline$M$, inclusive,
+are valid (for reading and writing). Other absolute addresses remain
+invalid by default.
+This option allows specifying several ranges of valid absolute addresses:
+\lstinline|-absolute-valid-range m1-M1,m2-M2,m3-M3|.
+All intervals must be positive and must not overlap.
+It is also possible to specify ranges of absolute addresses for read-only
+and/or volatile memory:
+\begin{itemize}
+\item \lstinline|-absolute-valid-range m1-M1:const|:
+  reads in this range of absolute addresses are allowed,
+  but writes lead to memory access alarms.
+\item \lstinline|-absolute-valid-range m1-M1:volatile|:
+  the analysis considers that any read from these absolute addresses
+  results in any possible values.
+\item \lstinline|-absolute-valid-range m1-M1:const volatile|:
+  the memory of this range is both volatile and read-only.
+\end{itemize}
+
+\subsubsection{Overflow in array accesses}
+\label{unsafe-arrays}
+
+\Eva{} assumes that when an array
+access occurs in the analyzed program, the intention is that the
+accessed address should be inside the array. If it can not determine that
+this is the case, it emits an \lstinline|out of bounds index|
+alarm. This leads to an alarm on the following example:
+\csource{examples/parametrizing/out-of-bound.c}
+\Eva{} assumes that writing \lstinline|t[0][...]|, the programmer
+intended the memory access to be inside \lstinline|t[0]|. Consequently,
+it emits an alarm:
+\logwithrange{5-6}{examples/parametrizing/out-of-bound.log}
+The option \lstinline|-unsafe-arrays| tells \Eva{} to warn
+only if the address as computed using its modeling of pointer arithmetics
+is invalid. With the option, \Eva{} does not warn about line 4
+and assumes that the programmer
+was referring to the cell \lstinline|t[1][2]|.
+
+The default behavior is stricter than necessary but often produces more
+readable and useful alarms. To reiterate, in this default behavior
+\Eva{} gets hints from the syntactic shape of the program.
+Even in the default mode, it does not warn for the following code.
+\begin{listing}{4}
+  int *p=&t[0][12];
+  return *p;
+}
+\end{listing}
+
+Option \lstinline|-safe-arrays| also has an effect on the evaluation
+of the ACSL construct ``\lstinline|..|''. When \lstinline|t| is a
+known array, \lstinline|t[..]| is strictly equivalent to
+\lstinline|t[0..s-1]|, where \lstinline|s| is the number of elements
+of \lstinline|t|. Conversely, when option \lstinline|-unsafe-arrays| is
+set, \lstinline|t[..]| means
+\lstinline|t[-|$\infty$\lstinline|..+|$\infty$\lstinline|]| -- meaning
+that the location overlaps with neighbouring zones when \lstinline|t| is
+inside an array or struct.
+
+\subsection{Dealing with library functions}
+
+When the \Eva{} plug-in encounters a call to a library
+function, it may need to make assumptions about the effects of this call.
+The behavior of library functions can be described precisely
+by writing a contract for the function (chapter \ref{annotations}),
+especially using an \lstinline|assigns| clause (section \ref{annot_assigns}).
+
+If no ACSL contract is provided for the function, the analysis uses the
+type of the function as its source of information for making
+informed assumptions. However, no guarantee is made that those assumptions
+over-approximate the real behavior of the function. The inferred
+contract should be verified carefully by the user.
+
+\subsection{Analyzing recursive functions}
+\label{recursion}
+
+By default, recursive calls are not analyzed; instead, \Eva{} uses the
+specification written by the user for the recursive function to interpret
+its recursive calls. The analysis of the function is then incomplete,
+as only its non-recursive calls are analyzed: values are inferred and
+alarms are emitted only for these calls.
+For the recursive calls, the analysis' soundness relies entirely on the
+specification provided by the user, which is not verified, and a warning
+is emitted.
+
+\begin{logsmath}
+[eva] file.c: Warning:
+  Using specification of function <name> for recursive calls.
+  Analysis of function <name> is thus incomplete and its soundness
+  relies on the written specification.
+\end{logsmath}
+
+If no ACSL contract is provided for the recursive function,
+a minimal specification is inferred by the \FramaC kernel
+from the function type, and an error is emitted.
+The specification is only generated to allow the analysis to continue
+past the recursive call, without any guarantees that it describes correctly
+the real behaviors of the function.
+In particular, only \lstinline|assigns| clauses are created, without any
+preconditions.
+It is the user's responsibility to replace this generated specification by
+a correct one.
+
+\subsubsection{Unrolling recursive calls}
+
+Option \lstinline|-eva-unroll-recursive-calls n| allows the precise analysis
+of recursive calls up to a depth of <n>. The function specification is only used
+when encountering a recursive call of depth greater than <n>.
+
+On the example below, analyzed with \lstinline|-eva-unroll-recursive-calls 10|:
+\begin{itemize}
+\item
+  the first call \lstinline|factorial(8)| is soundly and precisely analyzed
+  without any warnings;
+\item
+  the analysis of the second call \lstinline|factorial(20)| is incomplete and
+  produces a warning, as it resorts to the function specification for the tenth
+  recursive call.
+\end{itemize}
+
+\csource{examples/parametrizing/recursion-simple.c}
+
+With option \lstinline|-eva-unroll-recursive-calls|,
+the analysis of a recursive function can thus be complete and sound,
+when the number of recursive calls can be bounded by the analysis.
+In that case, no ACSL specification is required for the analysis of the
+recursive function.
+
+However, even when the number of recursive calls is bounded in practice,
+the \Eva{} analysis might be too imprecise to be complete.
+
+\csource{examples/parametrizing/recursion-imprecise.c}
+
+The above example presents a recursive function \lstinline|mod3|, which
+computes the congruence modulo 3 in up to three recursive calls.
+However, Eva is unable to perform a complete analysis of this function
+in the general case and will instead rely on the \lstinline|mod3| specification,
+as it cannot reduce the new argument value of the recursive calls, as shown
+by the successive values printed by the \lstinline|Frama_C_show_each| directive:
+
+\logwithrange{10-17}{examples/parametrizing/recursion-imprecise.log}
+
+Finally, note that the unrolling of a very large number of recursive calls can
+considerably slow down the analysis.
+
+
+\subsection{Using the specification of a function instead of its body}
+\label{val-use-spec}
+
+In some cases, one can estimate that the analysis of a given function \verb+f+
+takes too much time. This can be caused by a very complex
+function, or because \verb+f+ is called many times during the analysis.
+Another situation is when a function already has a functional specification,
+proved for instance with the \textsf{WP} plug-in, and we do not want/need
+to analyze it with \Eva{}.
+
+In the cases above, a somewhat radical
+approach consists in replacing the entire body of the function
+by an ACSL contract that describes its behavior. See for example
+section~\ref{annot_assigns} for how to specify which values the function
+reads and writes.
+
+Alternatively, one can leave the body of the function untouched, but
+still write a contract. Then it is possible to use the option
+\verb+-eva-use-spec f+. This instructs \Eva{} to use the
+specification of \verb+f+ instead of its body each time a call to
+\verb+f+ is encountered. This is equivalent\footnote{Except for a few
+  properties, as described in the next paragraph.} to deleting the body
+of \verb+f+ for \Eva{}, but not for the other plug-ins of \FramaC,
+that may study the body of \verb+f+ on their own.
+
+Notice that option \verb+-eva-use-spec f+ loses some guarantees. In particular,
+the body of \verb+f+ is not studied at all by \Eva{}. Neither
+are the functions that \verb+f+ calls, unless they are used by some other
+functions than \verb+f+. Moreover, \Eva{} does not attempt
+to check that \verb+f+ conforms to its specification. In particular,
+postconditions are marked as {\em unknown} with \verb+-eva-use-spec+,
+while they are {\em considered valid} for functions without body.
+It is the responsibility
+of the user to verify those facts, for example by studying \verb+f+
+on its own in a generic context.

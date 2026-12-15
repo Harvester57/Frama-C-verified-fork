@@ -1097,8 +1097,16 @@ module Make (F: Float_sig.S) = struct
            [itv] when converted into [dst] precision.
            We could probably compute more precise bounds here. *)
         let round = F.round_to_precision Near src in
-        let b = F.prev_float dst b |> round |> F.next_float src in
-        let e = F.next_float dst e |> round |> F.prev_float src in
+        let b =
+          if Cmp.is_neg_infinity b
+          then Cst.neg_infinity src
+          else F.prev_float dst b |> round |> F.next_float src
+        in
+        let e =
+          if Cmp.is_pos_infinity e
+          then Cst.pos_infinity src
+          else F.next_float dst e |> round |> F.prev_float src
+        in
         `Value (FRange.inject ~nan b e)
       else
         `Value itv

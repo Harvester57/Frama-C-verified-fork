@@ -1,0 +1,164 @@
+\vspace{2cm}
+
+{\em Frama-C can compute and display the inputs (memory locations read from),
+outputs (memory locations written to),
+and precise dependencies between outputs and inputs,
+for each function. These computations use \Eva{}
+for resolving array indices and pointers.}
+
+\vspace{2cm}
+
+%The options to use are \lstinline|-out| for the display of locations
+%written to by each function and \lstinline|-deps| for the functional
+%dependencies between outputs and inputs.
+
+\section{Dependencies}
+\label{sec:dependencies}
+An example of dependencies as obtained with the option \lstinline|-deps| is
+as follows:\\
+\lstinline|y FROM x; z (and SELF)|
+
+This clause means that in this example, the variable \lstinline|y| may have
+changed at the end of the function, and that the variables \lstinline|x| and
+\lstinline|z| are used in order to compute the new value of \lstinline|y|.
+The text ``\lstinline|(and SELF)|'' means that \lstinline|y| {\em might}
+have been modified, and that if it had, its new value would only depend
+on \lstinline|x| and \lstinline|z|,  whereas the absence of such a mention
+means that \lstinline|y| has necessarily been overwritten.
+
+The dependencies computed by \lstinline|-deps| hold if and when the function
+terminates. The list of variables given for an output \lstinline|y|
+contains all variables whose initial values can influence the final value
+of \lstinline|y|.
+
+Dependencies are illustrated in the following example:
+
+\begin{listing}{1}
+int b,c,d,e;
+
+void loop_branch(int a)
+{
+  if (a)
+    b = c;
+  else
+    while (1) d = e;
+}
+\end{listing}
+
+The dependencies of function \lstinline|loop_branch| are
+\lstinline|b FROM c|, which means that when the
+function terminates, the variable \lstinline|b| has been modified
+and its new value depends on \lstinline|c|. The variables \lstinline|d| and \lstinline|e|
+do not appear in the dependencies of \lstinline|loop_branch| because
+they are only used in branches that do not terminate. A function
+for which the analyzer is able to infer that it does not terminate
+has empty dependencies.
+
+The set of variables that appear on the right-hand side of the
+dependencies of a function are called the ``functional inputs''
+of this function. In the example below, the dependency of
+\lstinline|double_assign| is \lstinline|a FROM c|.
+The variable \lstinline|b| is not a functional input because the final value
+of \lstinline|a| depends only on \lstinline|c|.
+\csource{examples/double_assign.c}
+
+The dependencies of a function may also be listed as \lstinline|NO EFFECTS|.
+This means that the function has no effects when it terminates. There
+are various ways this can happen; in the example below, all three functions
+\lstinline|f|, \lstinline|g| and \lstinline|h| get categorized as having
+no effects. Function \lstinline|f| does it the intuitive way, by not having
+effects. Function \lstinline|g| and \lstinline|h| get categorized as
+not having effects in a more subtle way: the only executions of \lstinline|g|
+that terminate have no effects. Function \lstinline|h| never terminates at all,
+and neither \lstinline|*(char*)0| nor \lstinline|x| and \lstinline|y| need
+be counted as locations modified on termination.
+
+\begin{listing}{1}
+int x, y;
+
+void f(void)
+{
+  0;
+}
+
+void g(int c)
+{
+  if (c)
+  {
+    x = 1;
+    while (x);
+  }
+}
+
+void h(void)
+{
+  x = 1;
+  y = 2;
+  *(char*)0 = 3;
+}
+\end{listing}
+
+\section{Imperative inputs}
+
+The imperative inputs of a function are the locations that
+may be read during the execution of this function. The analyzer
+computes an over-approximation of the set of these locations
+with the option \verb|-input|. For the function \lstinline|double_assign|
+of the previous section, Frama-C offers \lstinline|b; c|
+as imperative inputs, which is the exact answer.
+
+A location is accounted for in the imperative inputs even if
+it is read only in a branch that does not terminate.
+When asked to compute the imperative inputs of the function
+\lstinline|loop_branch| of the previous section, Frama-C answers
+\lstinline|c; e| which is again the exact answer.
+
+Variant \verb|-input| omits function parameters from the displayed inputs.\\
+Variant \verb|-input-with-formals| leaves function parameters in the displayed inputs (if they indeed seem to be accessed in the function).
+
+\section{Imperative outputs}
+
+The imperative outputs of a function are the locations that may
+be written to during the execution of this function. The analyzer
+computes an over-approximation of this set with the option
+\lstinline|-out|. For the function \lstinline|loop_branch| from above,
+Frama-C provides the imperative outputs \lstinline|b; d| which is
+the exact answer.
+
+Variant \verb|-out| includes local variables, and variant \verb|-out-external| omits them.
+
+\section{Operational inputs}
+
+The name ``operational inputs of a function'' is given to the
+locations that are read without having been previously written to.
+These are provided in two flavors: a superset of locations that
+can be thus read in all terminating executions of the function,
+and a superset of the locations thus read including non-terminating
+executions.
+
+Operational inputs can for instance be used
+to decide which variables to initialize in order to
+be able to execute the function.
+Both flavors of operational inputs are displayed with
+the option \lstinline|-inout|, as well as a list of locations that
+are guaranteed to have been over-written when the function terminates;
+the latter is a by-product of the computation of operational
+inputs that someone may find useful someday.
+
+\csource{examples/op_inputs.c}
+
+This example, when analyzed with the options \lstinline|-inout -lib-entry -main op|,
+is found to have on termination the operational
+inputs \lstinline|b; c; p; S_p[0]| for function \lstinline|op|.
+Operational inputs for non-terminating executions add \lstinline|e|, which is
+read inside an infinite loop, to this list.
+
+Variable \lstinline|p| is among the operational
+inputs, although it is not a functional input, because it is read
+(in order to be dereferenced) without having been previously overwritten.
+The variable \lstinline|a| is not among the operational inputs because its value
+has been overwritten before being read. This means that an actual
+execution of the function \lstinline|op| requires to initialize \lstinline|p|
+(which influences the execution by causing, or not,
+an illicit memory access), whereas on the other hand, the analyzer
+guarantees that initializing \lstinline|a| is unnecessary.

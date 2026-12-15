@@ -642,7 +642,7 @@ let backward_mult_int_left ~right ~result =
     else
       `Value (Some (join
                       (backward_mult_pos_left Z.one max result)
-                      (backward_mult_neg_left min Z.one result)))
+                      (backward_mult_neg_left min Z.minus_one result)))
 
 let diff_if_one value rem =
   match value, rem with

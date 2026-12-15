@@ -82,21 +82,21 @@
   E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
 [e-acsl] FRAMAC_SHARE/libc/sys/wait.h:71: Warning: 
   E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:738: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:732: Warning: 
   E-ACSL construct `terminates clause' is not yet supported.
   Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:738: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:732: Warning: 
   E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:741: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:735: Warning: 
   E-ACSL construct `abnormal termination case in behavior'
   is not yet supported.
   Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:724: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:718: Warning: 
   E-ACSL construct `terminates clause' is not yet supported.
   Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:724: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:718: Warning: 
   E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:727: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:721: Warning: 
   E-ACSL construct `abnormal termination case in behavior'
   is not yet supported.
   Ignoring annotation.

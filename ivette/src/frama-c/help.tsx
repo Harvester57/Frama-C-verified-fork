@@ -119,7 +119,7 @@ const bugReports = 'https://git.frama-c.com/pub/frama-c/issues';
 const devRepo = 'https://git.frama-c.com/pub/frama-c/';
 
 const license =
-'Most sources are LGPLv2.1,\n with some isolated exceptions for \
+'Most sources are LGPL-2.1,\n with some isolated exceptions for \
 external libraries modified for Frama-C.\n\
 See the particular header of each source file for details.';
 const copyright =

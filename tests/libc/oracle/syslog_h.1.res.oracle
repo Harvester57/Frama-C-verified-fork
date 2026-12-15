@@ -1,0 +1,31 @@
+[kernel] Parsing syslog_h.c (with preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  nondet ∈ [--..--]
+[eva:progress] 
+  computing for function syslog <- main.
+  Called from syslog_h.c:11.
+[eva] using specification for function syslog
+[eva:progress] Done for function syslog
+[eva:progress] 
+  computing for function syslog <- main.
+  Called from syslog_h.c:14.
+[eva:progress] Done for function syslog
+[eva:alarm] syslog_h.c:15: Warning: 
+  assertion 'unreachable_with_generated_variadic_spec' got status invalid (stopping propagation).
+[eva:progress] 
+  computing for function syslog <- main.
+  Called from syslog_h.c:19.
+[eva:progress] Done for function syslog
+[eva:alarm] syslog_h.c:20: Warning: 
+  assertion 'unreachable_with_generated_variadic_spec_2' got status invalid (stopping propagation).
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function main:
+  ok[0] ∈ {97}
+    [1] ∈ {98}
+    [2] ∈ {0}
+  __retres ∈ {0}

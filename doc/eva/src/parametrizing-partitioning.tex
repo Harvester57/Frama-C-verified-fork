@@ -1,0 +1,235 @@
+Some formal proofs about programs require to use \emph{case-based reasoning}.
+\Eva{} can perform such reasonings through \emph{trace partitioning}
+\cite{trace-partitioning} techniques, which can be enabled globally or
+by specific annotations. It is important to note that, whatever the method used,
+a partitioning (and thus the case-based reasoning) currently stops at the end of
+a function, and can only be extended past the function return if there is enough
+\lstinline|slevel| in the calling function.
+
+\subsection{Partitioning on paths}
+\label{partitioning-conditional-structures}
+
+The most common form of case-based reasoning is reasoning based on the
+execution path taken to reach a given program point. By default, once the
+\lstinline|then| and \lstinline|else| branches of a conditional
+\lstinline|if-then-else| or \lstinline|switch| statement have been analyzed,
+their results are joined and approximated together to analyze the rest
+of the program. However, it can be beneficial to delay this join,
+particularly when subsequent code can benefit from knowing which branch was
+taken.
+
+As a simple example, consider a function that takes a pointer as an argument
+and uses an \lstinline|if-then-else| statement to initialize the pointed-to
+memory location if the pointer is not null.
+
+\cwithrange{1-11}{examples/parametrizing/partition-path.c}
+
+When this function is analyzed with an argument that may be
+\lstinline|0|, Eva emits an alarm about a possible read of an uninitialized
+memory location at the increment statement:
+
+\logwithrange{5-6}{examples/parametrizing/partition-path.1.log}
+
+To establish the correctness of the code, we can reason by cases on
+\lstinline|p|, or equivalently, on the execution paths:
+
+\begin{itemize}
+  \item If we enter the \lstinline|then| branch of the first
+  \lstinline|if-then-else| statement, \lstinline|p| is non-null and the
+  pointed-to location is initialized to zero. Since \lstinline|p| is not
+  modified afterwards, the subsequent increment operates on an initialized
+  location.
+  \item Otherwise, \lstinline|p| is null. Since it is not modified afterwards,
+  it remains null, and the second \lstinline|if-then-else| statement prevents
+  any access to the pointed-to location.
+\end{itemize}
+
+This form of path-based reasoning can be enabled automatically by a heuristic
+using the command-line option \lstinline|-eva-auto-partition-path <n>|.
+The parameter \lstinline|n| specifies the maximum distance over which
+case-based reasoning is maintained after a join is delayed. This distance is
+measured by the number of \emph{junction points} encountered along the path,
+i.e. control-flow merge points such as those following
+\lstinline|if-then-else| and \lstinline|switch| statements, \lstinline|goto|
+labels, or the heads of \lstinline|for|, \lstinline|while| and
+\lstinline|do-while| loops. A value of $1$ means that Eva can reason by cases
+based on the previous \lstinline|if-then-else| statement, until another
+junction point is reached.
+
+In the example above, \lstinline|-eva-auto-partition-path 1| is sufficient to
+eliminate the false alarm: the join is delayed at the end of the first
+\lstinline|if-then-else| statement, and the two cases are kept separate
+until the increment statement is analyzed.
+
+The heuristic determines whether delaying a join is worthwhile by examining
+the memory locations read and written by the program. However, this heuristic
+may not be suitable for every codebase, and two situations may arise.
+
+First, the heuristic may not trigger frequently enough. If this happens and
+the analysis is sufficiently fast, you can choose to delay all joins
+unconditionally using \lstinline|-eva-partition-path <n>| (note the absence
+of \lstinline|auto|). The computational cost is typically exponential in
+\lstinline|n|: in the worst case, the analysis time can double with
+each increment.
+
+The meaning of \lstinline|n| differs slightly between
+\lstinline|-eva-auto-partition-path| and
+\lstinline|-eva-partition-path|. With the former, it specifies a maximum
+distance: the heuristic may choose to end case-based reasoning earlier if
+it considers that further partitioning is no longer useful. With the latter,
+joins are systematically delayed until the specified number of junction
+points has been reached.
+
+Second, either automatic heuristic-based partitioning or unconditional
+partitioning may be too costly, or may fail to identify an opportunity for
+case-based reasoning. In such situations, you can explicitly request
+partitioning using an annotation:
+
+\lstinline|//@  split \cases;|
+
+This annotation separates the analysis of each branch of the next
+\lstinline|if-then-else| or \lstinline|switch| statement, and preserves
+the resulting partitions even after the corresponding branches have been
+joined in the control flow.
+By default, such case-based reasoning is maintained until the end of the
+current function, or indefinitely when using
+\lstinline|-eva-interprocedural-splits|. To avoid unnecessary analysis
+overhead, active \lstinline|split \cases| annotations can be cancelled
+using the symmetric annotation \lstinline|merge \cases|.
+
+\subsection{Value partitioning}
+\label{value-partitioning}
+
+\subsubsection{Principle}
+
+A case-based reasoning on the possible values of an expression can be forced
+inside a function by using \lstinline|split| annotations.  These annotations
+must be given an expression whose values correspond to the cases that need to be
+enumerated. The example below shows a use of this annotation.
+
+\csource{examples/parametrizing/split-array.c}
+
+The \lstinline|split| instructs \Eva{} to enumerate all the possible
+values of \lstinline|i| and to continue the analysis separately for
+each of these values. Thereafter, the value of \lstinline|i| is always
+evaluated by \Eva{} as a singleton in each case, which enables the use of a
+\lstinline|loop unroll| annotation on \lstinline|i|. This way, the result of
+the function can be exactly computed as the set of three possible values instead
+of an imprecise interval.
+
+\logwithrange{22-23}{examples/parametrizing/split-array.log}
+
+A \lstinline|split| annotation can be used on any expression that evaluates to a
+{\it small} number of integer values. In particular, the expression can be a C
+comparison like in the following example.
+
+\csource{examples/parametrizing/split-fabs.c}
+
+This example requires the equality domain (enabled with option
+\lstinline|-eva-domains equality|, see section \ref{sec:symbolic-equalities}) to
+be analyzed precisely, as we need the equality relations between the input and
+the output of the function \lstinline|fabs|, i.e. the relations
+\lstinline|x == \result| or \lstinline|x == -\result|.
+Then, the \lstinline|split| annotation before the call to \lstinline|fabs|
+allows \Eva{} to reason by case and to infer the relevant equality in each case.
+
+This example also illustrates the use of a \lstinline|merge| annotation, which
+ends the case-based reasoning started by a previous \lstinline|split| annotation
+with the exact same expression.
+The use of \lstinline|merge| annotations is not mandatory, but they allow the
+user to mitigate the cost of \lstinline|split| annotations.
+
+\subsubsection{Static and dynamic partitioning}
+
+Two kinds of value partitioning are available:
+\begin{description}
+\item[Static split] with annotation \lstinline|//@  split e;| \\
+  The partitioning is done once at the annotation point: Eva enumerates all
+  possible values of the given expression, and continues the analysis separately
+  for each of these values, until a merge annotation is encountered.
+\item[Dynamic split] with annotation \lstinline|//@  dynamic_split e;| \\
+  The partitioning is maintained at each program point according to the current
+  value of the given expression \lstinline|e|. At each assignment of a variable
+  on which \lstinline|e| depends, the partitioning is updated to ensure that the
+  expression always evaluates to a singleton in each analysis state, until a
+  merge annotation is encountered.
+\end{description}
+
+A static split allows reasoning according to the value of an expression at the
+annotation point, while a dynamic split enables reasoning according to the
+current value of the expression as long as the partitioning is active.
+
+In both following examples, the values of the array \lstinline|t| are sorted in
+increasing order, so the value of \lstinline|t[i+1] - t[i]| is always positive.
+However, without value partitioning, the analysis computes independently the
+possible values for \lstinline|t[i]| and \lstinline|t[i+1]|, which may have
+any value in the intervals $[0..55]$ and $[1..89]$ respectively,
+and \lstinline|r = t[i+1] - t[i]| may then be negative.
+
+To be precise on these examples, we need to separate the analysis for each value
+of \lstinline|i|, so that the accesses to the values of \lstinline|t| are exact.
+With such partitioning, the values of \lstinline|t[i]|, \lstinline|t[i+1]| and
+\lstinline|r| are computed separately for each possible value of \lstinline|i|.
+
+\csource{examples/parametrizing/static-split.c}
+
+To be precise on this first example, we need a static split on \lstinline|i|, as
+the value of \lstinline|i| is set to 0 before the computation of \lstinline|r|,
+but the values of \lstinline|x| and \lstinline|y| depend on the previous value
+of \lstinline|i|.
+
+\csource{examples/parametrizing/dynamic-split.c}
+
+In this second example, the value of \lstinline|r| is computed at each
+loop iteration and depends on the current value of \lstinline|i|, which
+also changes at each loop iteration.
+So we need a dynamic split to ensure that the analysis separates the new
+values of \lstinline|i| during the analysis of the loop.
+
+We could also use a static split in the loop body, to ensure that the
+partitioning is updated at each loop iteration. On more complex codes where
+the partitioned value is written or used many times, a single dynamic split
+is often more suitable than static splits.
+
+
+\subsubsection{Interprocedural value partitioning}
+
+By default, the value partitioning performed by \lstinline|split|
+and \lstinline|dynamic_split| annotations is only maintained in the current
+function: when returning to the caller, the value partitioning
+finishes and partitioned states are merged together.
+
+The option \lstinline|-eva-interprocedural-splits| can be used to change this
+behavior and keep value partitioning through return statements.
+
+Alternatively to annotations, it is also possible to use the command line to
+perform case-based reasoning throughout the whole analysis. The command-line parameter
+\lstinline|-eva-partition-value <v>| forces the analyzer to reason at all times
+on single values of the global variable \lstinline|v|, by performing a
+dynamic split on \lstinline|v| for the whole analysis.
+
+\subsubsection{Limitations}
+
+There are four limitations to the value partitioning:
+
+\begin{enumerate}
+\item Splits can only be performed on integer expressions. Pointers and
+  floating-point values are not supported yet.
+\item The expression on which the split is done must evaluate to a small set of
+  integer values, in order to limit the cost of the partitioning and ensure the
+  termination of the analysis. If the number of possible values inferred for the
+  expression exceeds a defined limit, \Eva{} cancels the split and emits a
+  warning. The limit is 100 by default and can be changed with option
+  \lstinline|-eva-split-limit <n>|.
+\item While the number of simultaneous splits (whether local with annotations
+  or global through command line) is not bounded, there can be only one split
+  per expression. If two \lstinline|split| annotations use the same expression,
+  only the latest one encountered on the path will be kept. Although it is a
+  limitation, it can be used to define strategies where a case-based reasoning
+  is controlled across the whole program.
+\item When the expression is complex, the ability of \Eva{} to reason
+  precisely by cases depends on the enabled abstract domains (see section
+  \ref{sec:eva}) and their capability to learn from the value of the expression.
+  If \Eva{} detects that the expression is too complex for the split to be useful,
+  it will cancel the split and warn the user.
+\end{enumerate}

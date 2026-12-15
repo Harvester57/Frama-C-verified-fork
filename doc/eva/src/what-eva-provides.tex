@@ -1,0 +1,1184 @@
+\vspace{2cm}
+
+{\em Here begins the reference section of this manual.\\
+This chapter categorizes and describes the outputs of \Eva{}.}
+
+\vspace{2cm}
+
+\section{Values}
+\label{sec:values}
+
+The \Eva{} plug-in accepts queries for the value of
+a variable \lstinline|x| at a given program point. It answers such a
+query with an over-approximation of the set of values possibly taken
+by \lstinline|x| at the designated point for all possible executions.
+
+
+\subsection{Variation domains for expressions}\label{valeurs}
+%%%%%%%%%%%%%%% A DECRIRE :
+
+% S3.i1[bits 0 to 7]# -> {4369} misaligned 0%16
+
+The variation domain of a variable or expression can take one of
+the shapes described below.
+
+\subsubsection{A set of integers}
+The analyzer may have determined the variation domain of a variable is
+a set of integers.  This usually happens for variables of an integer
+type, but may happen for other variables if the application contains
+unions or casts. A set of integers can be represented as:
+
+\begin{itemize}
+\item an enumeration, $\cbopen v_1;\ \ldots\ v_n\cbclose$,
+\item an interval, $\bropen l{\tt ..}u\brclose$, that represents all
+  the integers comprised between $l$ and $u$. If ``\lstinline|--|'' appears
+  as the lower bound $l$ (resp. the upper bound $u$), it means that the
+  lower bound (resp upper bound) is $-\infty$ (resp. $+\infty$),
+\item an interval with periodicity information,
+  $\bropen l..u\brclose\mbox{\tt\/,}r\mbox{\tt \%}m$,
+  that represents the set of values comprised between $l$ and $u$
+  whose remainder in the Euclidean division by $m$ is equal to $r$.
+  For instance, $\bropen 2..42\brclose\mbox{\tt\/,}2\mbox{\tt \%}10$,
+  represents the set that contains 2, 12, 22, 32, and 42.
+\end{itemize}
+
+\subsubsection{A floating-point value or interval}
+A location in memory (typically a floating-point variable)
+may also contain a floating-point number
+or an interval of floating-point numbers:
+  \begin{itemize}
+  \item $f$ for the non-zero floating-point number $f$ (the floating-point number \lstinline|+0.0| has the same representation as the integer \lstinline|0| and is identified with it),
+  \item $\bropen f_l\ ..\ f_u\brclose$ for the interval from $f_l$ to
+$f_u$ inclusive.
+  \end{itemize}
+\subsubsection{A set of addresses}
+A variation domain (for instance for a pointer variable)
+may be a set of addresses, denoted by
+       $\cbopen\cbopen a_1;\ \ldots\ a_n \cbclose\cbclose$.
+Each $a_i$ is of the form:
+  \begin{itemize}
+  \item $\&x + D$, where $\&x$ is the base address corresponding to the
+    variable $x$, and $D$ is in the domain of integer values and represents
+    the possible offsets {\bf expressed in bytes} with respect to the base
+    address $\&x$. When $x$ is an array or an aggregate, and $D$ corresponds
+    to the offset(s) of a field or an array cell, a concrete C-like syntax
+    may be used, i.e. \verb+&t{[1].i1, [2].i2}+.
+  \item $\mbox{\tt NULL} + D$, which denotes absolute addresses (seen
+as offsets with respect to the base address NULL).
+  \item $\mbox{\tt "foo"} + D$, which denotes offsets from a literal
+string with contents ``foo''.
+  \end{itemize}
+In all three cases, ``${}+D$'' is omitted if $D$ is $\{0\}$, that is,
+when there is no offset.
+
+\subsubsection{An imprecise mix of addresses}
+If the application involves, or seems to involve, unusual arithmetic
+operations over addresses, many of the variation domains provided by
+the analysis may be imprecise sets of the form
+ $\mbox{\tt garbled mix of }\&\cbopen x_1;\ \ldots\ x_n \cbclose$.
+This expression
+ denotes an unknown value built from applying arithmetic operations
+to the addresses of variables $x_1$,\ldots,$x_n$ and to integers.
+
+\subsubsection{Absolutely anything}
+You should not observe it in practice, but sometimes the analyzer is
+not able to deduce any information at all on the value of a variable,
+in which case it displays $\mbox{\tt ANYTHING}$ for the variation
+domain of this variable.
+
+\subsection{Memory contents}
+
+Memory locations can contain, in addition to the above sets of values,
+uninitialized data and dangling pointers. It is illegal to use these
+special values in computations, which is why they are not listed as
+possible values for an expression. Reading from a variable that
+appears to be uninitialized causes an alarm to be emitted, and
+then the set of values for the variable is made of those initialized
+values that were found at the memory location.
+
+\subsection{Interpreting the variation domains}
+
+Most modern C compilation platforms unify integer values
+and absolute addresses:
+there is no difference between the encoding of the integer 256
+and that of the address \lstinline|(char*)0x00000100|. Therefore, \Eva{}
+does not distinguish between these two values either. It is partly
+for this reason that offsets $D$ are expressed
+in bytes in domains of the form $\cbopen\cbopen \&x + D;\ \ldots\ \cbclose\cbclose$.
+
+\subsubsection{Examples of variation domains}
+
+\begin{itemize}
+
+\item \lstinline|{3, 8, 11}| represents exactly the integers 3, 8 and 11.
+
+\item \lstinline|[1..256]| represents the set of integers comprised between 1 and 256, each of which can also be interpreted as an absolute address between
+0x1 and 0x100.
+
+\item \lstinline|[0..256],0%2|
+      represents the set of even integers comprised between 0 and 256.
+This set is also the set of the addresses of the first 129 aligned 16-bit words
+in memory.
+
+\item \lstinline|[1..255],1%2|
+      represents the odd integers comprised between 1 and 255.
+
+\item \lstinline|[--..--]| represents the set of all (possibly negative)
+integers that fit within the type of the variable or expression that is
+being printed.
+
+\item \lstinline|{3.}| represents the floating-point number \lstinline|3.0|.
+
+\item \lstinline|[-3. .. 9.]| represents the interval of floating-point values
+comprised between \lstinline|-3.0| and \lstinline|9.0|.
+
+\item \lstinline|[-3. .. 9.] $\cup$ {NaN}| represents the same
+  interval as above, plus \lstinline|NaN|.
+
+\item \lstinline|[-inf .. 3.4]| represents the interval of
+  floating-point values comprised between $-\infty$ and \lstinline|3.4|.
+
+\item \lstinline|[-inf .. inf] $\cup$ {NaN}| represents
+  all possible floating-point values.
+
+\item \lstinline|{{ &x }}| represents the address of the variable \lstinline|x|.
+
+\item \lstinline|{{ &x + { 0; 1 } }}|
+  represents the address of one of the first two bytes of variable
+      \lstinline|x| -- assuming \lstinline|x| is of a type at least 2 bytes in size.
+ Otherwise, this notation represents a set containing the address of
+\lstinline|x| and an invalid address.
+
+\item \lstinline|{{ &x ; &y }}|
+      represents the addresses of \lstinline|x| and \lstinline|y|.
+
+\item \lstinline|{{ &t + [0..256],0%4 }}|, in an application where
+  \lstinline|t| is declared as an array of 32-bit integers, represents
+  the addresses of locations \lstinline|t[0]|, \lstinline|t[1]|, \ldots, \lstinline|t[64]|.
+
+\item \lstinline|{{ &t + [0..256] }}|
+represents the same values as the expression \lstinline|(char*)t+i|
+where the variable \lstinline|i| has an integer value comprised between 0 and 256.
+
+\item \lstinline|{{ &t + [--..--] }}|
+      represents all the addresses obtained by shifting \lstinline|t|, including
+some misaligned and invalid ones.
+
+\end{itemize}
+
+\subsection{Origins of approximations}
+
+Approximated values may  contain
+information about the origin of the approximations.  In this
+case the value is shown as ``\lstinline|$\mbox{\tt garbled mix of }\&\cbopen x_1;\ \ldots\ x_n \cbclose$ (origin: ...)|''.
+The text provided after ``\lstinline|origin:|'' indicates the
+location and the cause of
+some of these approximations.
+\goodbreak
+
+Most origins are of the form \lstinline|Cause L|, where \lstinline|L|
+is an (optional) line or the application indicating where the approximation
+took place. Origin causes are one of the following:
+
+\subsubsection{Arithmetic operation}
+The origin \lstinline$Arithmetic L$ denotes arithmetic operations over
+addresses, whose result cannot be precisely represented by the analyzer.
+\csource{examples/ari.c}
+In this example, the return value for \lstinline|f| is:
+
+\begin{logsmath}
+{{ garbled mix of &{x; y} (origin: Arithmetic {ari.c:4}) }}
+\end{logsmath}
+
+\subsubsection{Misaligned read}
+
+The origin \lstinline$Misaligned read L$ indicates that
+misaligned reads prevented the computation to be precise.
+A misaligned read is a memory read-access where the bits read were not
+previously written as a single write that modified the whole set of
+bits exactly.
+
+An example of a program leading to a misaligned read is the following:
+\csource{examples/misa.c}
+The value returned by the function \lstinline|main| is\\
+\lstinline|{{ garbled mix of &{x; y} (origin: Misaligned read {misa.c:6}) }}|.\\
+The analyzer is by default configured for a 64-bit architecture,
+and that consequently the read memory access is not an out-of-bound access.
+If it was, an alarm would be emitted, and the
+analysis would go in a different direction.
+
+With the default target platform, the read access remains
+within the bounds of array \lstinline|t|,
+but due to the offset of six bytes,
+the 32-bit word read is made of the last two bytes from \lstinline|t[0]|
+and the first two bytes from \lstinline|t[1]|.
+
+\subsubsection{Misaligned writes}
+
+The origin \lstinline$Misaligned write L$ indicates that the interpretation of
+a misaligned write to an imprecise location has created a garbled mix at this
+memory location.
+
+An example of a program where a misaligned write creates a garbled mix
+is the following:
+\csource{examples/misa_write.c}
+
+The interpretation of the last assignment by the analysis writes
+the imprecise value
+\lstinline|{{ garbled mix of &{x} (origin: Misaligned write {misa.c:6}) }}|
+into the array \lstinline|t|.
+
+\subsubsection{Call to an unknown function}
+The origin \lstinline$Library function L$ arises from the interpretation
+of a function specification, when an \lstinline|assigns| clause applies to
+pointer values.
+A function specification is only used for:
+\begin{itemize}
+\item
+  functions whose body is not provided, and for which no Eva builtins
+  exist. See section~\ref{builtins-list} for a list of available builtins.
+\item
+  recursive functions that cannot be completely analyzed;
+  see section~\ref{recursion} for more details.
+\item
+  functions given to the \verb+-eva-use-spec+ option;
+  see section~\ref{val-use-spec} for more details.
+\end{itemize}
+
+\subsubsection{Fusion of values with different alignments}
+The notation \lstinline$Merge L$ indicates that memory states with incompatible
+alignments are fused together. In the example below,
+the memory states from
+the then branch and from the else branch contain in the array
+\lstinline|t| some 32-bit addresses with incompatible alignments.
+\csource{examples/merge.c}
+The value returned by function \lstinline|main| is:
+
+\begin{logsmath}
+{{ garbled mix of &{ x; y } (origin: Merge { merge.c:10 }) }}
+\end{logsmath}
+
+\subsubsection{Well value}
+
+When generating an initial state to start the analysis from
+(see section \ref{libentry} for details), the analyzer
+has to generate a set of
+possible values for a variable with only its type for information.
+Some recursive or deeply chained types may force the generated
+contents for the variable to contain imprecise, absorbing values
+called well values.
+
+Computations that are imprecise because of a well value are marked
+as \lstinline|origin: Well|.
+
+\section{What is checked by \Eva{}}\label{obligations}
+
+\Eva{} warns about possible run-time errors in the analyzed
+program, through the means of \emph{proof obligations}: the errors that cannot
+be proved by the \Eva{} plug-in are left to be proved by other plug-ins.
+%% The correctness of the results provided by \Eva{}
+%% is guaranteed only if the user verifies all the
+%% proof obligations generated during the analysis.
+These proof obligations
+are displayed as messages that contain the word \lstinline|assert| in
+the textual log. Within Frama-C's AST, they are also available ACSL predicates.
+(Frama-C comes with a common specification language for all plug-ins,
+called ACSL, described at \url{http://frama-c.com/acsl.html}.)
+
+When using the GUI version of Frama-C, proof obligations are
+inserted in the normalized source code. With the batch version,
+option \lstinline|-print| produces a version of the analyzed source code
+annotated with the proofs obligations.  The companion option
+\lstinline|-ocode <file.c>| allows to specify a filename for the
+annotated source code to be written to.
+
+\subsubsection{Invalid memory accesses}
+Whenever \Eva{} is not able to establish that
+a dereferenced pointer is valid, it emits an alarm that expresses
+that the pointer needs to be valid at that point. Likewise, direct
+array accesses that may be invalid are flagged.
+
+\csource{examples/alarms/invalid.c}
+In the above example, the analysis is not able to guarantee that
+the memory accesses \lstinline|t[i]| and \lstinline|*p| are valid,
+so it emits a proof obligation for each:
+\begin{logsmath}
+invalid.c:5: ... accessing out of bounds index. assert i < 10;
+invalid.c:7: ... out of bounds write. assert \valid(p);
+\end{logsmath}
+(Notice that no alarm \lstinline|assert 0 <= i| is emitted, as the
+analysis is able to guarantee that this always holds.)
+
+
+The choice between these two kinds of alarms is influenced by
+option \lstinline|-unsafe-arrays|, as described
+page \pageref{unsafe-arrays}.
+
+Note that line 6 of this example could also be considered as
+problematic in the strictest interpretation of the standard.
+By default, \Eva{} does not emit alarm for this line,
+but the \lstinline|-warn-invalid-pointer| parameter enables
+alarms on such invalid pointer arithmetic.
+
+\subsubsection{Unaligned pointer}
+
+On each pointer of the analyzed program, \Eva{} checks that all the addresses
+it may point to are properly aligned according to the pointer type.
+The alignment of each C type depends on the target platform,
+defined through the \lstinline|-machdep| parameter. \lstinline|_Alignas|
+specifiers are properly taken into account.
+
+Whenever \Eva{} is unable to verify the alignment of a pointer, it emits an
+alarm.
+Such alarm uses the \acsl{} predicate \lstinline|\aligned(p, alignof(type))|
+to express that pointer \lstinline|p| must be aligned according to its
+\lstinline|type|, meaning that the address pointed to by \lstinline|p| must be
+a multiple of the alignment of \lstinline|type| in the target platform.
+The \lstinline|\aligned| predicate can also be used in standard \acsl{}
+assertions to verify more properties on pointer alignment.
+
+\csource{examples/alarms/pointer_alignment.c}
+
+In the above example, the analysis emits alignment alarms on the conversion of
+\lstinline|c| and \lstinline|c2| as a pointer to \lstinline|int|.
+On the other hand, the next two conversions are valid and no alarm is emitted.
+
+\begin{logsmath}
+[eva:alarm] pointer_alignment.c:5: Warning:
+  unaligned pointer creation. assert \aligned((char *)c,alignof(int));
+[eva:alarm] pointer_alignment.c:6: Warning:
+  unaligned pointer creation. assert \aligned((char *)c2,alignof(int));
+\end{logsmath}
+
+All alignment alarms can be disabled with the
+\lstinline|-no-warn-unaligned-pointer| parameter.
+
+
+\subsubsection{Invalid pointer arithmetic}
+
+By default, \Eva{} does \emph{not} emit alarms on invalid pointer arithmetic:
+alarms are only emitted when an invalid pointer is dereferenced or wrongly used
+in a comparison, not at the creation of such pointers.
+
+However, if the \lstinline|-warn-invalid-pointer| option is enabled,
+\Eva{} emits an alarm when an operation may create a pointer that does
+not point inside an object or one past an object,
+even if this pointer is not used afterward.
+
+This may happen on:
+\begin{itemize}
+\item addition (or subtraction) of an integer from a pointer, when the analysis
+  is unable to prove that the resulting pointer points inside, or one past,
+  the same object pointed to by the initial pointer.
+  In this case, the emitted alarm reports a possible undefined behavior.
+\item conversion of an integer into a pointer. Except for the constant~0,
+  such a conversion is always an implementation-defined behavior
+  according to the \isoc{} standard. However, a footnote also explains that
+  conversion between pointers and integers is ``\emph{intended to
+  be consistent with the addressing structure of the execution environment}''.
+  This is why Eva also authorizes conversion of integers:
+  \begin{itemize}
+  \item in the range of valid absolute addresses
+    (according to \texttt{-absolute-valid-range})
+  \item computed from the address of an object \lstinline|o| such that the
+    resulting pointer points inside or one past the object \lstinline|o|.
+  \end{itemize}
+  In all other cases, an alarm is emitted, which reports the possible
+  implementation-defined behavior mentioned above.
+\end{itemize}
+
+In the example below, the first increment of the pointer \lstinline|p| is valid,
+although the resulting pointer should not be dereferenced. The second increment
+leads to an invalid alarm when option \lstinline|-warn-invalid-pointer| is on.
+\csource{examples/alarms/pointer_arith.c}
+\begin{logsmath}
+  [eva:alarm] pointer_arith.c:4: Warning:
+    invalid pointer creation. assert \object_pointer(p + 1);
+\end{logsmath}
+
+In the same way, in the example below, the first conversion at line~5
+does not generate an alarm, but the second conversion leads to an invalid alarm
+with option \lstinline|-warn-invalid-pointer|.
+
+\csource{examples/alarms/pointer_conversion.c}
+\begin{logsmath}
+  [eva:alarm] pointer_arith.c:6: Warning:
+    invalid pointer creation. assert \object_pointer((char *)(a + 2));
+\end{logsmath}
+
+
+\subsubsection{Division by zero}
+When dividing by an expression that the analysis
+is not able to guarantee non-null, a proof
+obligation is emitted. This obligation expresses that the divisor
+is different from zero at this point of the code.
+
+In the particular case where zero is the only possible value
+for the divisor, the analysis stops the propagation of this
+execution path.
+If the divisor seems to be able to take non-null values,
+the analyzer
+is allowed to take into account the
+property that the divisor is different from zero when it continues
+the analysis after this point.
+The property expressed by an alarm may also not be taken into account
+when it is not easy to do so.
+\csource{examples/alarms/div.c}
+\begin{logsmath}
+div.c:4: ... division by zero. assert (int)(x*y) $\not\equiv$ 0;
+div.c:5: ... division by zero. assert x $\not\equiv$ 0;
+\end{logsmath}
+In the above example, there is no way for the analyzer
+to guarantee that \lstinline|x*y| is not null, so it emits
+an alarm at line 4. In theory, it could avoid emitting
+the alarm \lstinline|x $\not\equiv$ 0| at line 5
+because this property is a consequence of the property emitted
+as an alarm at line 4. Redundant alarms happen -- even in cases
+simpler than this one. Do not be surprised by them.
+
+\subsubsection{Undefined logical shift}
+Another arithmetic alarm is the alarm emitted for logical
+shift operations on integers where the second operand may be
+larger than the size in bits of the first operand's type.
+Such an operation is left undefined by the \isoc{} standard, and
+indeed, processors are often built in a way that such an
+operation does not produce the \lstinline|0| or \lstinline|-1|
+result that could have been expected. Here is an example
+of program with such an issue, and the resulting alarm:
+\csource{examples/alarms/shift.c}
+\begin{logsmath}
+shift.c:4: ... invalid RHS operand for shift. assert 0 $\le$ c < 32;
+\end{logsmath}
+
+\Eva{} also detects shifts on negative integers.
+Left-shifting a negative integer is an undefined behavior according to the
+\isoc{} standard, and leads to an alarm by default.
+These alarms can be disabled by using the option
+\lstinline|-no-warn-left-shift-negative|.
+Right-shifting a negative integer is an implementation-defined operation,
+and does not lead to an alarm by default.
+However, the option \lstinline|-warn-right-shift-negative| can be used to
+enable such alarms.
+
+\csource{examples/alarms/lshift.c}
+\begin{logsmath}
+[eva:alarm] lshift.c:4: Warning:
+  invalid LHS operand for left shift. assert 0 $\le$ x;
+\end{logsmath}
+
+\subsubsection{Overflow in integer arithmetic}
+
+By default, \Eva{} emits alarms for --- and reduces the
+sets of possible results of --- signed arithmetic computations where
+the possibility of an overflow exists. Indeed,
+such overflows have an undefined behavior according to
+paragraph 6.5.5 of the \isoc{} standard.
+%
+If useful, it is also possible to assume that signed integers overflow
+according to a 2's complement representation. The option
+\lstinline|-no-warn-signed-overflow| can be used to this end. A
+reminder warning is nevertheless emitted on operations that are detected
+as potentially overflowing. This warning can also be disabled by option
+\lstinline|-eva-warn-key signed-overflow=inactive|.
+
+By default, no alarm is emitted for arithmetic operations on unsigned integers
+for which an overflow may happen, since such operations have
+defined semantics according to the \isoc{} standard.
+If one wishes to signal and prevent such unsigned overflows,
+option \verb+-warn-unsigned-overflow+ can be used.
+
+By default, Eva emits alarms for downcasts of pointer values to (signed
+or unsigned) integer types. Such downcasts are indeed  undefined behavior
+according to section 6.3.2.3, §6 of the \isoc{} standard.
+However, option \lstinline|-no-warn-pointer-downcast| can be used to disable
+these alarms.
+
+Finally, by default, no alarm is emitted for downcasts to signed or unsigned
+integers. In the signed case, the least significant bits
+of the original value are used, and are interpreted according
+to 2's complement representation.
+Frama-C's options \lstinline|-warn-signed-downcast| and
+\lstinline|-warn-unsigned-downcast| can be used to emit alarms on signed
+or unsigned downcasts that may exceed the destination range.
+
+
+\subsubsection{Overflow in conversion from floating-point to integer}
+An alarm is emitted when a floating-point value appears to exceed the
+range of the integer type it is converted to.
+
+\csource{examples/alarms/ov_float_int.c}
+\begin{logsmath}
+...
+[eva:alarm] ov_float_int.c:6: Warning: overflow in conversion from floating-point
+ to integer. assert f < 2147483648;
+
+[eva] Values at end of function main:
+f $\in$ [2000000000. .. 3000000000.]
+__retres $\in$ [2000000000..2147483647]
+\end{logsmath}
+
+\subsubsection{Floating-point alarms}
+
+By default, \Eva{} emits an alarm whenever a floating-point operation can result
+in a \lstinline|NaN| or infinite value, and continues the analysis
+with a finite interval representing the result obtained
+if excluding these possibilities. This interval, like
+any other result, may be over-approximated. An example of this
+first kind of alarm can be seen in the following example.
+\csource{examples/alarms/double_op_res.c}
+\begin{frama-c-commands}
+frama-c -eva -main sum double_op_res.c
+\end{frama-c-commands}
+\begin{logsmath}
+[eva:alarm] double_op_res.c:3: Warning: non-finite double value.
+    assert \is_finite((double)(a+b));
+\end{logsmath}
+
+An alarm is also emitted when the program uses as argument to
+a floating-point operation a value from memory that does not
+ostensibly represent a floating-point number. This can
+happen with a union type with both \lstinline|int| and
+\lstinline|float| fields, or in the case of a conversion
+from \lstinline|int*| to \lstinline|float*|.  The emitted alarm
+excludes the possibility of the bit sequence used as a the
+argument representing \lstinline|NaN|, an infinite, or an address.
+See the example below.
+\csource{examples/alarms/double_op_arg.c}
+\begin{frama-c-commands}
+frama-c -eva double_op_arg.c
+\end{frama-c-commands}
+\begin{logsmath}
+[eva:alarm] double_op_arg.c:7: Warning: non-finite float value.
+    assert \is_finite(bits.f);
+\end{logsmath}
+
+These floating-point alarms can be disabled — thus allowing \lstinline|NaN| and infinite
+values for the analysis — by setting the \lstinline|-warn-special-float|
+option:
+\begin{itemize}
+\item \texttt{-warn-special-float non-finite}: \lstinline|NaN| and infinite
+  values are forbidden. This is the default mode of \Eva{}.
+\item \texttt{-warn-special-float nan}: only \lstinline|NaN| are forbidden;
+  infinite values are allowed, and do not raise alarms.
+\item \texttt{-warn-special-float none}: both \lstinline|NaN| and infinite
+  values are allowed: they are simply propagated during the analysis, without
+  leading to special alarms.
+\end{itemize}
+
+\subsubsection{Uninitialized variables and dangling pointers to local variables}
+An alarm may be emitted if the application appears to read the
+value of a local variable that has not been initialized, or
+if it appears to manipulate the address of a local variable outside
+of the scope of said variable. Both issues occur in the following
+example:
+\csource{examples/alarms/uninitialized.c}
+\Eva{} emits alarms for lines 5
+(variable \lstinline|r| may be uninitialized)
+and 13 (a dangling pointer to local variable \lstinline|t| is used).
+\begin{logsmath}
+uninitialized.c:5: ...
+  accessing uninitialized left-value. assert \initialized(&r);
+uninitialized.c:13: ...
+  accessing left-value that contains escaping addresses.
+  assert !\dangling(&p);
+\end{logsmath}
+
+By default, \Eva{} emits an alarm as soon as a value that may be uninitialized
+or a dangling address is read, even if this value is not used in any computation.
+
+However, it may be normal for some fields in a struct or union to contain
+such dangerous contents in some cases.
+Thus, \Eva{} \emph{never} emits an alarm for a copy from memory to memory
+of a struct or an union containing dangling addresses or uninitialized contents.
+This behavior is safe because \Eva{} warns later, as soon as an unsafe value is
+used in a computation --either directly or after having been copied from another
+location.
+
+This relaxed behavior on structs and unions can be extended to scalar variables
+with the option \lstinline|-eva-warn-copy-indeterminate|.
+Specifying \lstinline|-eva-warn-copy-indeterminate=-f| on the command-line
+will cause the analyzer to not emit alarms on copy operations occurring in
+function \lstinline|f|. The syntax \lstinline|-@all| can also be used to
+activate this behavior for all functions.
+In this mode, the copy operations for which alarms are not emitted are
+assignments from lvalues to lvalues (\lstinline|lv1 = lv2;|), passing lvalues
+as arguments to functions (\lstinline|f(lv1);|), and returning
+lvalues (\lstinline|return lv1;|). An exception is made
+for lvalues passed as arguments to library functions: in this case,
+because the function's code is missing, there is no chance to catch
+the undefined access later; the analyzer emits an alarm at the point
+of the call.
+
+\subsubsection{Trap representations of \_Bool values}
+
+By default, \Eva{} emits an alarm whenever a trap representation might be read
+from an lvalue of type \texttt{\_Bool}.
+According to the \isoc{} standard, the \texttt{\_Bool} type contains
+the values 0 and 1, but any other value might be a trap representation, that is,
+an object representation that does not represent a valid value of the type.
+Trap representations can be created through unions or pointer casts.
+
+\csource{examples/alarms/invalid_bool.c}
+\begin{frama-c-commands}
+frama-c -eva invalid_bool.c
+\end{frama-c-commands}
+\begin{logsmath}
+  [eva:alarm] invalid_bool.c:4: Warning:
+    trap representation of a _Bool lvalue. assert ub.b $\equiv$ 0 $\vee$ ub.b $\equiv$ 1;
+\end{logsmath}
+
+The option \lstinline|-no-warn-invalid-bool| can be used to disable alarms
+on \texttt{\_Bool} trap representations, in which case they are handled as
+correct \texttt{\_Bool} values.
+
+\subsubsection{Undefined pointer comparison alarms}
+Proof obligations can also be emitted
+for pointer comparisons whose results may vary
+from one compilation to another, such as \lstinline|&a < &b|
+or \lstinline|&x+2 != NULL|.
+These alarms do not necessarily
+correspond to run-time errors, but relying on an undefined
+behavior of the compiler is in general undesirable (although
+this one is rather benign for current compilation platforms).
+
+Although these alarms may seem unimportant, they should still be
+checked, because \Eva{} may reduce the propagated states
+accordingly to the emitted alarm. For instance, for the
+\lstinline|&x+2 != NULL| comparison, after emitting the alarm that the
+quantity \lstinline|&x+2| must be reliably comparable to 0, the
+analysis assumes that the result of the comparison is 1. The
+consequences are visible when analyzing the following example:
+\csource{examples/alarms/pointer_comparison.c}
+\Eva{} finds that this program does not terminate.
+This seems incorrect because an actual execution will terminate
+on most architectures.
+However, \Eva{}'s conclusion is conditioned by
+an alarm emitted for the pointer comparison.
+
+\Eva{} only allows pointer comparisons that give
+reproducible results --- that is, the possibility of obtaining an
+unspecified result for a pointer comparison is considered as an
+unwanted error, and is excluded by the emission of an alarm.
+
+The analyzer can be instructed to propagate past these undefined
+pointer comparisons with
+option \lstinline|-eva-undefined-pointer-comparison-propagate-all|.
+With this option, in the example program above,
+the values \lstinline|0| and \lstinline|1| are considered as results
+for the condition as soon as \lstinline|p| becomes an invalid address.
+Therefore, \Eva{} does not predict that the program
+does not terminate.
+
+Conversely, verifications for undefined pointer comparisons can be
+deactivated using option \lstinline|-eva-warn-undefined-pointer-comparison|.
+The possible settings are:
+\begin{itemize}
+\item \lstinline|none|: never emit a pointer comparison alarm;
+\item \lstinline|pointer|: emit an alarm only when the arguments of the
+comparison have pointer type;
+\item \lstinline|all|: emit an alarm in all cases, including when comparing
+scalars that the analysis has inferred as possibly containing pointers.
+\end{itemize}
+
+
+\subsubsection{Undefined side-effects in expressions}
+The C language allows compact notations for modifying a variable that
+is being accessed (for instance, \lstinline|y = x++;|).  The effect of
+these pre- or post-increment (or decrement) operators is undefined
+when the variable is accessed elsewhere in the same statement. For
+instance, \lstinline|y = x + x++;| is undefined: the code generated by
+the compiler may have any effect, and especially not the effect
+expected by the programmer.
+
+Sometimes, it is not obvious whether the increment operation is defined. In
+the example \lstinline|y = *p + x++;|, the post-increment is defined
+as long as \lstinline|*p| does not have any bits in common with
+\lstinline|x|.
+
+\csource{examples/alarms/se.c}
+\begin{frama-c-commands}
+frama-c -eva se.c -unspecified-access
+\end{frama-c-commands}
+With option \verb|-unspecified-access|, three warnings are emitted during
+parsing. Each of these only mean that an expression with side-effects
+will require checking after the Abstract Syntax Tree has been elaborated.
+For instance, the first of these warnings is:
+\begin{logsmath}
+[kernel] se.c:5: Warning:
+  Unspecified sequence with side effect:
+  /*  <-  */
+  tmp = x;
+  /* x <-  */
+  x ++;
+  /* y <- x tmp */
+  y = x + tmp;
+\end{logsmath}
+
+Then \Eva{} is run on the program.
+In the example at hand, the analysis finds problems at lines 5 and 7.
+\begin{logsmath}
+[eva:alarm] se.c:5: Warning: undefined multiple accesses in expression.
+  assert \separated(&x, &x);
+[eva:alarm] se.c:7: Warning: undefined multiple accesses in expression.
+  assert \separated(&x, p);
+\end{logsmath}
+At line 5, it can guarantee that an undefined behavior exists, and the analysis
+is halted.
+For line 7, it is not able to guarantee that \lstinline|p| does not point to
+\lstinline|x|, so it emits a proof obligation. Since it cannot guarantee
+that \lstinline|p| always points to \lstinline|x| either, the analysis
+continues. Finally, it does not warn
+for line 9, because it is able to determine that
+\lstinline|*q| is \lstinline|z| or \lstinline|t|,
+and that the expression \lstinline|*q + x++| is well defined.
+
+Another example of statement which deserves an alarm
+is \lstinline|y = f() + g();|. For this statement, it is
+unspecified which function will be called first.  If one of them
+modifies global variables that are read by the other, different
+results can be obtained depending on factors outside the programmer's
+control. At this time, \Eva{} does not check if these
+circumstances occur, and silently chooses an order for calling
+\lstinline|f| and \lstinline|g|. The statement
+\lstinline|y = f() + x++;|
+does not emit any warning either, although it would be desirable
+to do so if \lstinline|f| reads or writes into variable \lstinline|x|.
+These limitations will be addressed in a future version.
+
+\subsubsection{Partially overlapping lvalue assignment}
+
+Vaguely related to, but different from, undefined side-effects in expressions,
+\Eva{} warns about the following program:
+
+\csource{examples/alarms/overlap.c}
+
+The programmer thought implementation-defined behavior was invoked
+in the above program, using an union to type-pun between structs S and T.
+Unfortunately, this program returns 1 when compiled
+with \lstinline|clang -m32|; it returns 2 when compiled
+with \lstinline|clang -m32 -O2|,
+and it returns 0 when compiled with \lstinline|gcc -m32|.
+
+For a
+program as simple as the above, all these compilers are
+supposed to implement the same implementation-defined choices. Which
+compiler, if we may ask such a rhetorical
+question, is right? They all are, because the program is undefined.
+When function \lstinline|copy()| is called from \lstinline|main()|,
+the assignment \lstinline|*p = *q;| breaks
+\isoc{}'s 6.5.16.1:3 rule. This rule states that
+in an assignment from lvalue to lvalue,
+the left and right lvalues must overlap either exactly or not at all.
+
+The program breaking this rule means compilers neither have to emit
+warnings (none of the above did) nor produce code that does what the
+programmer intended, whatever that was.
+Launched on the above program, \Eva{} says:
+\begin{logsmath}
+partially overlapping lvalue assignment. assert p == q || \separated(p, q);
+\end{logsmath}
+
+By choice, \Eva{} does not emit alarms for overlapping
+assignments of size less than \lstinline|int|, for which reading and
+writing are deemed atomic operations. Finding the exact cut-off point
+for these warnings would require choosing a specific compiler and
+looking at the assembly it generates for a large number of C
+constructs.  Contact us if you need such fine-tuning of the analyzer
+for a specific target platform and compiler.
+
+\subsubsection{Invalid function pointer access}
+
+When \Eva{} encounters a statement of the form \lstinline|(*e)(x);|
+and is unable to guarantee that expression \lstinline|e|
+evaluates to a valid function address, an alarm is emitted. This includes
+invalid pointers (such as \lstinline|NULL|), or pointers to a function
+with an incompatible type. In the latter case, an alarm is emitted,
+but \Eva{} may nevertheless proceed with the analysis
+if it can give some meaning to the call. This is meant to account
+for frequent misconceptions on type compatibility (e.g. \lstinline|void *|
+and \lstinline|int *| are \emph{not} compatible).
+
+\csource{examples/alarms/valid_function.c}
+
+\begin{logsmath}
+[eva:alarm] valid_function.c:9: Warning:
+  pointer to function with incompatible type. assert \valid_function(p);
+[kernel:annot:missing-spec] valid_function.c:9: Warning:
+  Neither code nor specification for function f1, generating default assigns
+  from the prototype
+[eva] using specification for function f1
+[eva:alarm] valid_function.c:12: Warning:
+  pointer to function with incompatible type. assert \valid_function(p);
+[eva] valid_function.c:12:
+  assertion 'Eva,function_pointer' got final status invalid.
+\end{logsmath}
+
+%TODO: alarm for pointer subtraction
+
+
+\section{Log messages emitted by \Eva{}}
+
+This section categorizes the non-alarms related messages displayed by \Eva{}
+in \lstinline|frama-c|, the batch version of the analyzer.
+When using \lstinline|frama-c-gui| (the graphical interface), all
+messages are shown in the dedicated \emph{Messages} component.
+Section \ref{verbosity} explains how to configure \Eva{} verbosity to hide or
+show such messages.
+
+\subsection{Results}
+
+With the batch version of Frama-C, all computation results,
+messages and warnings are displayed on the standard output.
+However, a compromise regarding verbosity had to
+be reached. Although variation domains for variables
+are available for any point in the execution of the analyzed application,
+the batch version only displays, for each function, the values that
+hold whenever the end of this function is reached.
+
+
+
+\subsection{Informational messages regarding propagation}
+
+% snowball
+Some messages warn that the analysis is making an operation likely
+to cause loss of precision. Other messages warn the user that
+unusual circumstances have been encountered by \Eva{}.
+
+In both these cases, the messages are not proof
+obligations and it is not mandatory for the user to act on them.
+They can be distinguished from proof obligations by the fact that
+they do {\bf not} use the word ``assert''.
+These messages
+are intended to help the user trace the results of the analysis, and
+give as much information as possible in order to help
+them find when and why the analysis becomes imprecise.
+These messages are only useful when it is important to analyze the application
+with precision. \Eva{} remains correct even when it
+is imprecise.
+\smallskip
+
+Examples of messages that result from the apparition of imprecision in the
+analysis are:
+\begin{logsmath}
+[eva] origin.c:14:
+  Assigning imprecise value to pa1.
+  The imprecision originates from Arithmetic {origin.c:14}
+
+[eva] origin.c:15:
+  writing somewhere in {ta1} because of Arithmetic {origin.c:14}.
+\end{logsmath}
+
+Examples of messages that correspond to unusual circumstances are:
+\begin{logsmath}
+[kernel] alloc.c:20: Warning:
+  all target addresses were invalid. This path is assumed to be dead.
+
+[eva:locals-escaping] origin.i:86: Warning:
+  locals {x} escaping the scope of local_escape_1 through esc2
+\end{logsmath}
+
+Note that a few messages are prefixed with \verb|[kernel]| instead of
+\verb|[eva]|, for technical reasons, but it is the analysis by \Eva{}
+which causes them to be emitted.
+
+\subsection{Analysis summary}
+
+At the end of the analysis, \Eva{} produces a summary such as the
+following:
+
+\begin{logsmath}
+[eva:summary] ====== ANALYSIS SUMMARY ======
+  ----------------------------------------------------------------------------
+  6 functions analyzed (out of 44): 13% coverage.
+  In these functions, 588 statements reached (out of 626): 93% coverage.
+  ----------------------------------------------------------------------------
+  No errors or warnings raised during the analysis.
+  ----------------------------------------------------------------------------
+  143 alarms generated by the analysis:
+      71 integer overflows
+      64 accesses to uninitialized left-values
+       8 illegal conversions from floating-point to integer
+  ----------------------------------------------------------------------------
+  Evaluation of the logical properties reached by the analysis:
+    Assertions        0 valid     0 unknown     0 invalid      0 total
+    Preconditions    11 valid     0 unknown     0 invalid     11 total
+  100% of the logical properties reached have been proven.
+  ----------------------------------------------------------------------------
+\end{logsmath}
+
+It contains:
+
+\begin{itemize}
+\item semantic coverage metrics, with the number of functions and
+  statements analyzed (see section \ref{coverage} for more details);
+\item total number of errors and warnings, pointing out potential issues that
+  could jeopardize the correction of the analysis;
+\item total number of alarms emitted by the analysis, grouped by kind;
+\item total number of logical properties (assertions and preconditions at each call-site)
+  proven by the analysis.
+  Note that this only indicates the logical statuses evaluated by \Eva{};
+  some logical properties may have been proven by other plugins.
+\end{itemize}
+
+The summary provides a quick glance at the analysis, being especially useful
+for side-by-side comparisons of different parametrizations. It also allows
+one to quickly determine whether there remain issues to be resolved.
+More detailed information is provided through the graphical interface and
+by the Report plugin.
+
+The summary display can be disabled by using option
+\lstinline|-eva-msg-key=-summary|.
+
+\subsection{Analysis coverage} \label{coverage}
+
+In the \Eva{} summary, the coverage indicates the number of functions whose
+body has been \emph{analyzed} by \Eva{}, out of the total number of
+\emph{defined} functions in the files given to \FramaC.
+Declared functions with no definition are ignored, as well as functions from the
+C standard library.
+
+This differs from the semantics coverage computed by the \textsf{Metrics} plugin
+with the option \lstinline|-metrics-eva-cover| : \textsf{Metrics} counts all
+functions \emph{reached} by the \Eva{} analysis, out of the total number
+of functions (defined or not) syntactically reachable from the starting point
+of the analysis.
+Functions from the C standard library are also ignored, unless option
+\lstinline|-metrics-libc| is used.
+
+When the \Eva{} analysis reaches a function \lstinline|f|,
+its body is analyzed, unless:
+\begin{itemize}
+  \item the function specification is used instead, because:
+  \begin{itemize}
+    \item the function has no definition;
+    \item the option \lstinline|-eva-use-spec f| has been set.
+  \end{itemize}
+  \item a builtin is used: \Eva{} uses internal builtins to interpret calls to
+  some standard C library functions without analyzing their body.
+  The command \lstinline|frama-c -eva-builtins-list| prints the list of
+  available \Eva{} builtins.
+  See chapter \ref{primitives} for more details.
+\end{itemize}
+
+In these three cases, the function \lstinline|f| is reached by the analysis
+(and thus counted in the \textsf{Metrics} coverage), but not analyzed
+(and thus not counted in the \Eva{} coverage).
+
+\subsection{Profiling via {\em Flame graphs}}
+
+When running long analyses with \Eva{}, you can use option
+\texttt{-eva-flamegraph <file>} to obtain profiling information about which
+C functions are taking time to analyze.
+This option outputs textual data to the specified \texttt{<file>},
+which can then be read by the \texttt{flamegraph.pl} script developed by
+Brendan Egg\footnote{\url{https://www.brendangregg.com/flamegraphs.html}}.
+This script is available as a package in some Linux distributions; it is
+also included in Frama-C and can be run with the following command:
+
+\begin{frama-c-commands}
+frama-c-script flamegraph <file> [<dir>]
+\end{frama-c-commands}
+
+This command generates the flame graph from \texttt{<file>},
+which must be the same given to option \texttt{-eva-flamegraph},
+and opens it in the default web browser.
+The \texttt{<dir>} argument is optional, but when specified, it stores the
+produced flame graph (in SVG and HTML versions) in that directory.
+
+Figure~\ref{fig:flamegraph} presents an example of a flame graph.
+
+\begin{figure}[hbt]
+\centering
+\includegraphics[width=0.95\textwidth]{flamegraph.png}
+\caption{Flame graph for an analysis with Eva}
+\label{fig:flamegraph}
+\end{figure}
+
+These flame graphs are interactive SVGs wrapped in an HTML page.
+It is possible to zoom and filter functions by name. The length of a bar is
+proportional to the time spent analyzing this function (and all other functions
+called from this function). Note that if a function \texttt{f}
+contains several callsites for \texttt{g}, only the total aggregated time is
+displayed as a single bar \texttt{g} below \texttt{f}.
+Finally, note that \texttt{-eva-flamegraph} has a negligible cost in terms of
+execution time for the analysis.
+
+\subsection{Audit messages ({\em experimental})}
+
+Using options \lstinline|-audit-prepare| and \lstinline|-audit-check|, the
+user can produce and check some information relevant for auditing purposes.
+
+\lstinline|-audit-prepare <file>| outputs the following information:
+
+\begin{itemize}
+\item the list of all source files used during parsing: not only those
+  given in the command line, but also those in \lstinline|#include|
+  directives, recursively. This usually includes Frama-C's standard library.
+  For each file, its MD5 checksum is also printed;
+\item the list of {\em enabled} and {\em disabled} warning categories,
+  for the kernel as well as for \Eva{}. Warning categories are considered
+  disabled when set to one of the following actions: {\em inactive},
+  {\em feedback}, and {\em feedback-once}. All other actions are considered
+  as enabled;
+\item the list of Eva's {\em correctness parameters}, along with their values
+  at the moment when Eva is run.
+\end{itemize}
+
+The information is written to \lstinline|<file>|, in JSON format, unless it
+is the special value \lstinline|-| (given as \lstinline|-audit-prepare=-|),
+in which case the information is printed to the standard output in text format.
+
+The complementary option \lstinline|-audit-check file| takes a JSON file
+produced by \lstinline|-audit-prepare| and checks if all checksums, warning
+category statuses and correctness parameters match. Any discrepancies are
+reported and result in an error by default.
+
+The main intent of these options is to help users perform audit-related
+tasks concerning an analysis performed with Eva. It also helps fine-tuning
+analyses without affecting its correctness; for instance, since it omits
+information related to parameters which do not affect correctness, the user
+is free to adjust them to improve the speed and precision of the analysis.
+
+Note that these options are still in experimental stage, and should not be
+blindly relied upon for strict auditing purposes. For instance, they do
+not record information related to syntactic transformations performed by
+plugins such as \textsf{Variadic}, which can have an indirect impact on
+its correctness.
+
+Please contact the Frama-C development team if you intend to use these
+options in a production setting.
+
+\section{About these alarms the user is supposed to check\ldots}
+
+When writing a Frama-C plug-in to assist in
+reverse-engineering source code, it does not really make sense to expect
+the user to check the alarms that are emitted by \Eva{}.
+Consider for instance Frama-C's slicing plug-in. This plug-in produces
+a simplified version of a program. It is often applied to large unfamiliar
+codebases; if the user is at the point where they need a slicer to make
+sense of the codebase, it's probably a bad time to require
+them to check alarms on the original unsliced version.
+
+The slicer and other code comprehension plug-ins work around this problem
+by defining the results they provide as ``valid for well-defined executions''.
+In the case of the slicer, this is really the only definition that makes
+sense. Consider the following code snippet:
+
+\begin{listing}{1}
+x = a;
+y = *p;
+x = x+1;
+// slice for the value of x here.
+\end{listing}
+
+This piece of program is begging for its second line to be removed, but
+if \lstinline|p| can be the \lstinline|NULL| pointer, the sliced
+program behaves differently from the original: the original program
+exits abruptly on most architectures, whereas the sliced version
+computes the value of \lstinline|x|.
+
+It is fine to ignore alarms in this context,
+but the user of a code comprehension plug-in based on \Eva{}
+should study the categorization of alarms in section \ref{obligations}
+with particular care.
+Because \Eva{} is more aggressive
+in trying to extract precise information from the program than other
+analyzers, the user is more likely to observe incorrect results if there
+is a misunderstanding between him and the tool about what assumptions
+should be made.
+
+Everybody agrees that accessing an invalid pointer is an unwanted behavior,
+but what about comparing two pointers with \lstinline|<=| in an undefined manner or
+assuming that a signed overflow wraps around in 2's complement
+representation? Function \lstinline|memmove|, for instance, typically does the
+former when applied to two addresses with different bases.
+%
+Yet, currently, if there appears to be an undefined pointer comparison, \Eva{}
+propagates a state that may contain only ``optimistic''
+(assuming the undefined circumstances do not occur) results
+for the comparison result and for the pointers.\footnote{As explained earlier, in this particular case, it is
+possible to get all possible behaviors using option
+\lstinline|-eva-undefined-pointer-comparison-propagate-all|.}
+
+It is possible to take advantage of \Eva{}
+for program comprehension, and all existing program comprehension
+tools need to make assumptions about undefined behaviors. Most tools
+do not tell whether they had to make assumptions or not.
+\Eva{} does: each alarm, in general,
+is also an assumption. Still, as implementation progresses
+and \Eva{}
+becomes able to extract more information from the alarms it emits,
+one or several options
+to configure it either not to emit some alarms, or not
+to make the corresponding
+assumptions, will certainly become necessary. This is a consequence
+of the nature of the C language, very partially defined by a standard
+that also tries to act as lowest common denominator of existing
+implementations, and at the same time used for low-level programming
+where strong hypotheses on the underlying architecture are needed.
+
+
+\section{API}
+
+After an analysis, most results inferred by \Eva{} can be examined in the
+\FramaC graphical interface (see chapter \ref{gui}), or programmatically
+accessed by another \FramaC plugin through the public \Eva{} API.
+
+For instance, both an user (through the GUI) or a developer (through the API)
+can request the evaluation of an arbitrary lvalue or expression at a given
+statement.
+The obtained result represents all the possible values that this lvalue or
+expression may have anytime an actual execution reaches the selected statement.
+
+\subsection{API overview}
+
+The \Eva{} public API is available in the file \texttt{plugins/eva/src/Eva.ml}.
+
+The function \lstinline|Analysis.compute| starts an analysis, and other
+functions of the \lstinline|Analysis| module inform about the status of the
+current analysis.
+
+The \lstinline|Results| module provides access to the analysis results.
+In particular, it allows the evaluation of the possible values of
+arbitrary lvalues or expressions at any program point.
+Such evaluation is decomposed in several steps:
+\begin{enumerate}
+\item first, a \lstinline|request| is built by stating where it should be
+  evaluated: before or after a statement, at the start of a function, etc.
+\item optionally, a request may by restricted to a given callstack;
+\item then, functions \lstinline|eval_*| evaluate a variable, an lvalue or an
+  expression;
+\item finally, functions \lstinline|as_*| convert the evaluation result to a
+  usable destination type.
+\end{enumerate}
+
+For instance, the code below evaluates the expression \lstinline|expr|
+before statement \lstinline|stmt| in callstack \lstinline|cs|. The possible
+values of \lstinline|expr| are expressed as an \emph{fval}, a representation
+of a floating-point interval. If the evaluation fails, or if the possible values
+of \lstinline|expr| cannot be represented by a floating-point interval,
+\lstinline|Fval.top| is used instead.
+\begin{ocamlcode}
+before stmt |> in_callstack cs |>
+eval_exp expr |> as_fval |> default Fval.top
+\end{ocamlcode}
+
+Other useful functions exported in the \lstinline|Results| module include:
+\begin{itemize}
+  \item \lstinline|callee|, which returns the list of functions that can be
+    called at a given call statement, which is very useful for calls through
+    function pointers.
+  \item \lstinline|callers|, which returns the list of functions from which the
+    given function can be called.
+  \item \lstinline |is_reachable|, which returns whether a given statement has
+    been reached by the analysis.
+  \item \lstinline|expr_deps|, which computes an over-approximation of the
+    memory zones that must be read to evaluate the given expression.
+\end{itemize}
+
+Other modules of the \Eva{} API allows to change some parameters of the
+analysis, to add local annotations guiding the analysis, or to register
+ocaml builtins to be used by the analysis to interpret some function calls.
+
+The Frama-C Plug-in Development Guide contains more information about
+developing a custom plug-in.

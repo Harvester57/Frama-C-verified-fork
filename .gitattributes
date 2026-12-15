@@ -236,7 +236,7 @@ ptests_config header_spec=.ignore
 /headers/* header_spec=.ignore
 /headers/dune header_spec=CEA_LGPL
 
-/licenses/* header_spec=.ignore
+/LICENSES/* header_spec=.ignore
 
 /man/frama-c.1 header_spec=.ignore
 

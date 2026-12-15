@@ -15,4 +15,4 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU Lesser General Public License for more details.
 
 See the GNU Lesser General Public License version 2.1
-for more details (enclosed in the file licenses/LGPLv2.1).
+for more details (enclosed in the file LICENSES/LGPL-2.1.txt).

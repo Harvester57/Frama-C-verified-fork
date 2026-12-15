@@ -43,11 +43,11 @@
 [eva:progress] 
   computing for function malloc <- main.
   Called from linked_list.c:41.
-[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:613: Warning: 
+[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:607: Warning: 
   function malloc, behavior allocation: postcondition 'allocation' got status unknown.
-[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:614: Warning: 
+[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:608: Warning: 
   function malloc, behavior allocation: postcondition 'alignment' got status unknown.
-[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:615: Warning: 
+[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:609: Warning: 
   function malloc, behavior allocation: postcondition 'errno_same' got status unknown.
 [eva:progress] Recording results for malloc
 [eva:progress] Done for function malloc

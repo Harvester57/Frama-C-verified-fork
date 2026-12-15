@@ -1,0 +1,247 @@
+\vspace{2cm}
+
+{\em \Eva{} is automatic but gives you a little bit of control.
+Just in case.}
+
+\vspace{2cm}
+
+Parameterization of \Eva{} involves two main kinds of options:
+{\em correctness options} and {\em performance tuning options}.
+The former require understanding of their meaning and of the extra hypotheses
+they entail; used incorrectly, they can lead to a wrong analysis.
+The latter control the tradeoff between the quality of the results and the
+resources taken by the analyzer to provide them (CPU time and memory usage).
+These options cannot be used wrongly, in the sense that they do not affect the
+correctness of the results. However, using them efficiently is essential for
+scalability of the analysis.
+
+Section \ref{three-step} presents the overall methodology recommended when
+using \Eva{}, especially for realistic code bases.
+Section \ref{command-line} presents the general usage options of \Eva{} in the
+command-line.
+The options described in section \ref{context} are correctness options,
+while the remaining sections (\ref{boucles-traitement},
+\ref{trace-partitioning},
+\ref{controlling-approximations} and \ref{sec:eva}) deal with performance
+tuning options. Section \ref{nonterm} presents a derived analysis to
+obtain information about non-termination.
+
+
+\section{Three-step approach}
+\label{three-step}
+
+For realistic code bases, an analysis with \Eva{} requires several steps which
+are better performed separately, for several reasons:
+
+\begin{itemize}
+\item errors are confined to each of the separate steps, instead of being
+  mingled together;
+\item partial results can be saved and reused, avoiding unnecessary
+  recomputations;
+\item it is clearer which options and changes affect which stages, leading to
+  better understanding of the process.
+\end{itemize}
+
+The recommended approach can be summarized as follows:
+
+\begin{itemize}
+\item parsing sources: \verb|frama-c <sources> -save parsed.sav|;
+\item running \Eva{}:  \verb|frama-c -load parsed.sav -eva -save eva.sav|;
+\item viewing its results on the GUI: \verb|frama-c-gui -load eva.sav|.
+\end{itemize}
+
+The commands and options are detailed in the next section.
+
+\section{Command line}
+\label{command-line}
+
+The parameters that determine Frama-C's behavior can be
+set through the command line. There are two main variants of Frama-C,
+one based on the command line (\lstinline|frama-c|), and one which launches
+a graphical interface (\lstinline|frama-c-gui|).
+The options understood by the \Eva{} plug-in are described in
+this chapter.
+All options of \Eva{} work identically for both the graphical interface
+and for the command line.
+
+\bigskip
+
+The options documented in this manual can be listed,
+with short descriptions, from the command line.
+Option \lstinline|-kernel-help|
+lists options that affect all plug-ins. Option
+\lstinline|-eva-help| lists options specific to the
+\Eva{} plug-in. The options \lstinline|-kernel-help| and
+\lstinline|-eva-help| also list advanced options that are
+not documented in this manual.
+
+Example:
+\begin{frama-c-commands}
+frama-c -eva-help
+\end{frama-c-commands}
+\begin{logsmath}
+...
+-eva-slevel <n>     superpose up to <n> states when unrolling control flow.
+                    The larger n, the more precise and expensive the analysis
+                    (defaults to 0)
+...
+\end{logsmath}
+
+\begin{important}
+  Historically, \Eva{} was called Value, and most of its options
+  were prefixed with \lstinline|-val|. All \lstinline|-val-*| options
+  are aliased to equivalent \lstinline|-eva-*| functions; negative options of
+  the form \lstinline|-no-val-*| are aliased to \lstinline|-eva-no-*|.
+\end{important}
+
+\subsection{Analyzed files and preprocessing}\label{sec:analyz-files-prepr}
+
+The analyzed files should be syntactically correct C. The files
+that do not use the {\tt .i} extension are automatically
+preprocessed. The preprocessing command used by default is
+\lstinline|gcc -C -E -I.|, but another preprocessor may be employed.
+
+It is possible that files without a {\tt .c} extension
+fail to pass this stage. It is notably the case with \lstinline|gcc|,
+to which the option \lstinline|-x c| should be passed in order to preprocess
+C files that do not have a \lstinline|.c| extension.
+\goodbreak
+
+Option \lstinline|-cpp-extra-args <options>| allows giving additional options
+to the preprocessor, usually \verb|-D| for defining macros and \verb|-I| for
+including header directories.
+
+In rare cases, you may need to use a different preprocessing command, via
+option \lstinline|-cpp-command <cmd>|.
+If the patterns \lstinline|%1| and \lstinline|%2| do not appear
+in the text of the
+command, Frama-C invokes the preprocessor in the following way:
+\begin{frama-c-commands}
+<cmd> -o <outputfile> <inputfile>
+\end{frama-c-commands}
+
+In the cases where it is not possible to invoke the preprocessor with
+this syntax, it is possible to use the
+patterns \lstinline|%1| and \lstinline|%2|
+in the command's text as place-holders for the input file (respectively,
+the output file). Here are some examples of use of this option:
+\begin{frama-c-commands}
+frama-c-gui -eva -cpp-command 'gcc -C -E -I. -x c' file1.src file2.i
+frama-c-gui -eva -cpp-command 'gcc -C -E -I. -o %2 %1' file1.c file2.i
+frama-c-gui -eva -cpp-command 'copy %1 %2'  file1.c file2.i
+frama-c-gui -eva -cpp-command 'cat %1 > %2' file1.c file2.i
+frama-c-gui -eva -cpp-command 'CL.exe /C /E %1 > %2' file1.c file2.i
+\end{frama-c-commands}
+
+\subsection{Activating \Eva{}}
+
+Option \lstinline|-eva| activates \Eva{}. Sets of
+values for the program's variables at the end of each analyzed function
+are displayed on standard output.
+
+Many functionalities provided by Frama-C rely on \Eva{}'s
+results. Activating one of these automatically activates \Eva{},
+without it being necessary to provide the \lstinline|-eva|
+option on the command-line.  In this case, it should be kept in mind
+that all other options of \Eva{} remain available for
+parameterization.
+
+\subsection{Saving the result of an analysis}
+\label{saving-result}
+
+The option \lstinline|-save s|
+saves the state of the analyzer, after the requested
+computations have completed,
+in a file named \lstinline|s|.
+The option \lstinline|-load s| loads the state saved in file \lstinline|s|
+back into memory for visualization or further computations.
+\medskip
+
+Example :
+\begin{frama-c-commands}
+frama-c -eva -deps -out -save result.sav file1.c file2.c
+frama-c-gui -load result.sav
+\end{frama-c-commands}
+
+\begin{important}
+  There is no specific extension for Frama-C saved files; the usual
+  convention is to use \verb|.sav|.
+\end{important}
+
+\begin{important}
+  Most options are saved when \verb|-save| is used and do not need to
+  be passed again when loading it. It is therefore useful to separate
+  parsing options from analysis options, the former to be saved after
+  parsing, the latter to be given after loading it.
+\end{important}
+
+\subsection{Controlling the verbosity}
+\label{verbosity}
+
+The \texttt{-eva-verbose} parameter controls the verbosity of the analysis,
+from 0 (no message is printed) to 11 (all possible messages are printed).
+The default verbosity is 5, which is best suited for understanding the analysis
+results on small examples, but is usually too verbose on larger case studies.
+
+Most \Eva{} messages are associated with a message category (or message key),
+which appears as prefix of the message. For instance, the analysis summary
+starts with \texttt{[eva:summary]}, as it is emitted by \Eva{} with the
+\texttt{summary} category.
+\texttt{-eva-verbose N} automatically sets up message categories according to
+the specified level \texttt{N}. The \texttt{-eva-msg-key} parameter can also be
+used to enable or disable some message categories, and takes precedence over
+\texttt{-eva-verbose}, allowing for a finer verbosity configuration.
+See \texttt{-eva-msg-key help} for details on \Eva{} message categories,
+and the Frama-C User Manual for explanations on message categories in general.
+
+Finally, \texttt{-eva-verbose} only affects result and feedback messages, but
+not warnings or errors.
+
+In particular, \Eva{} emits all the alarms it finds (see section
+\ref{obligations}) as both ACSL assertions and textual warnings in the
+log. Since ACSL assertions are stored by the Frama-C kernel, and can be
+reviewed in the graphical interface or output by plugins such as Report,
+the textual warnings are partly redundant.
+Warning category\footnote{See Frama-C User Manual~\cite{FCUserMan}.}
+\texttt{alarm} allows to manage how these alarms are reported on the
+textual output. In particular, \texttt{-eva-warn-key alarm=inactive} will
+completely disable their output, and \texttt{-eva-warn-key alarm=feedback}
+will convert them into normal messages instead of warnings.
+
+\section{Describing the analysis context}
+\label{context}
+\subimport{}{parametrizing-context}
+
+%\section{Controlling approximations}
+%
+%Unlike options of section \ref{context}, which used wrongly may cause
+%\Eva{} to produce incorrect results, all the options
+%in this section give the user control over the tradeoff between the
+%quality of the results and the resources taken by the analyzer to
+%provide them. The options described in this section can, so to speak,
+%not be used wrongly. They may cause Frama-C to exhaust the available
+%memory, to take a nearly infinite time, or, in the other direction,
+%to produce results so imprecise that they are useless, but {\bf never}
+%to produce incorrect results.
+
+\section{Improving precision in loops}
+\label{boucles-traitement}
+\subimport{}{parametrizing-loops}
+
+\section{Improving precision with case-based reasoning}
+\label{trace-partitioning}
+\subimport{}{parametrizing-partitioning}
+
+\section{Controlling approximations}
+\label{controlling-approximations}
+\subimport{}{parametrizing-approximations}
+
+\section{Analysis domains}
+\label{sec:eva}
+\subimport{}{parametrizing-domains}
+
+\section{Non-termination}
+\label{nonterm}
+\subimport{}{parametrizing-nonterm}
+
+% TODO: plevel, wlevel?

@@ -18,6 +18,8 @@
 Open Source Release <next-release>
 ###############################################################################
 
+-  Libc       [2026-12-14] Improve stdlib.h to remove unbounded ranges ([0..])
+              from ACSL specifications.
 o  Kernel     [2026-11-30] -check verifies that term_type and term_node fields
               of an ACSL term are coherent
 

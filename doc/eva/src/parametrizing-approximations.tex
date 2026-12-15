@@ -1,0 +1,88 @@
+\subsection{Cutoff between integer sets and integer intervals}
+
+Option \verb|-eva-ilevel <n>| is used to indicate the number of elements
+below which sets of integers should be precisely represented as sets.
+Above the user-set limit, the sets are represented as intervals
+with periodicity information, which can cause approximations.
+
+Example:
+\csource{examples/parametrizing/ilevel.c}
+
+With the default limit of 8 elements for sets of integers, the
+analysis of the program shows a correct but approximated result:
+
+\logwithrange{20-20}{examples/parametrizing/ilevel.1.log}
+
+Studying the program, the user may decide to improve the precision of
+the result by adding \verb|-eva-ilevel 16| to the command line. The
+analysis result then becomes:
+
+\logwithrange{20-20}{examples/parametrizing/ilevel.2.log}
+
+\subsection{Maximum number of precise items in arrays}
+
+Option \verb|-eva-plevel <n>| is used to limit the number of elements
+in an array that can be considered precisely during assignments.
+When assigning a value to an array element, if the index is imprecise,
+it may be very costly to update each array element individually.
+Instead, if the range of indices to be accessed is larger than {\em plevel},
+some approximations are made and a message is emitted:
+
+\begin{listing-log}
+[kernel:approximation] arrays.c:32:
+  more than 200(300) locations to update in array. Approximating.
+\end{listing-log}
+
+This message means that the array to be updated had 300 elements, and
+\verb|-eva-plevel| was set to 200 (the default value). In this case, it
+might be reasonable to increase the plevel to 300, especially if some alarms
+could be caused by the imprecision. In other cases, however, there is little
+hope of obtaining a reasonable bound:
+
+\begin{listing-log}
+more than 200(0x20000000) locations to update in array. Approximating.
+\end{listing-log}
+
+In some cases, lowering the plevel can improve performance, but it is rarely
+a significant factor. Most of the time, this option has little impact in the
+analysis, both in terms of precision and performance. However, when dealing
+with large arrays and matrices, it is worth considering its usage.
+
+
+\subsection{Subdividing the evaluation of non-linear expressions}
+\label{subdividing-evaluation}
+
+Option \verb|-eva-subdivide-non-linear| improves the analysis precision on
+non-linear expressions, such as \lstinline|x * x|,
+or on any expression with multiple occurrences of the same lvalue.
+
+The interval semantics is inherently imprecise on non-linear expressions.
+When $x \in [-10..10]$, the interval semantics computes $x*x \in [-100..100]$.
+Subdivisions can mitigate this imprecision by splitting the evaluation of
+\lstinline|x*x| according to the possible values of \lstinline|x|,
+and then joining the results.
+When \verb|-eva-subdivide-non-linear| is enabled, \Eva{} evaluates the
+expression \lstinline|x*x| separately for $x \in [-10..0]$ and $x \in [0..10]$,
+and computes the precise interval $x*x \in [0..100]$ for both cases.
+On this example, splitting the values of x further would not improve the result.
+
+The argument of \verb|-eva-subdivide-non-linear| is the maximal number of
+subdivisions that can be performed for each non-linear expression.
+This limit is not always reached, as heuristics may detect when more
+subdivisions cannot lead to a better result.
+This option slightly slows down the analysis, as more computations are performed;
+in practice, the limit can usually be set up to several hundreds even on
+large programs.
+
+The option is global, and subdivisions are applied to any non-linear expression
+of integer or floating-point type.
+Subdivisions can also be controlled locally by writing annotations
+in the analyzed code:
+a \lstinline|//@  subdivide N;| annotation instructs \Eva{}
+to apply up to $N$ subdivisions when evaluating the following statement,
+regardless of option \verb|-eva-subdivide-non-linear|.
+
+Finally, \Eva is also able to subdivide the evaluation of an expression
+according to the values of an arbitrary number of lvalues;
+thus, this subdivision mechanism can also improve the precision on expressions
+that are non-linear on several lvalues, such as \lstinline|x*x - 2*x*y + y*y|.

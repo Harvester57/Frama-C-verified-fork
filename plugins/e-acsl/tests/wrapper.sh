@@ -44,8 +44,14 @@ exec_out_log=$result_dir/$test_name.exec_out.log
 exec_err_log=$result_dir/$test_name.exec_err.log
 output_log=$result_dir/$output_name
 
+# FIXME: dune v3.25.0 fails to copy E-ACSL's share to its sandbox so the test
+# cannot find the runtime library. Explicitly gives to e-acsl-gcc the path to
+# E-ACSL's share outside of the sandbox
+e_acsl_share="$BASEDIR/../share/e-acsl"
+
 # Compile the test file
 e-acsl-gcc -I $framac_exe \
+  --e-acsl-share="$e_acsl_share" \
   $opts \
   --frama-c-extra="$fc_opts" \
   -o $result_dir/$test_name.gcc.c \

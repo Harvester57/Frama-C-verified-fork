@@ -31,7 +31,9 @@ class overflow =
         let in_range = not (lower ||: upper) in
 
         let length = (max - min) + e_one in
-        let overflow = min + ((v - min) mod length) in
+        let r = (v - min) mod length in
+        let lower_value = min + ((r + length) mod length) in
+        let upper_value = min + r in
 
         let replace_with v = fun u -> if u == e then v else raise Not_found in
 
@@ -39,9 +41,9 @@ class overflow =
               "In-Range",
               Conditions.subst (replace_with v) (hs , in_range ==> g) ;
               "Lower",
-              Conditions.subst (replace_with overflow) (hs , lower ==> g) ;
+              Conditions.subst (replace_with lower_value) (hs , lower ==> g) ;
               "Upper",
-              Conditions.subst (replace_with overflow) (hs , upper ==> g)
+              Conditions.subst (replace_with upper_value) (hs , upper ==> g)
             ])
       | _ -> Not_applicable
 

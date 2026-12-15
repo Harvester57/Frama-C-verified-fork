@@ -1,18 +1,18 @@
 [e-acsl] beginning translation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:756: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:750: Warning: 
   no assigns clause generated for function valid_read_string because pointers as arguments is not yet supported
 [e-acsl] FRAMAC_SHARE/libc/__fc_string_axiomatic.h:282: Warning: 
   E-ACSL construct `logic functions or predicates performing read accesses'
   is not yet supported.
   Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:755: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:749: Warning: 
   E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
 [e-acsl] FRAMAC_SHARE/libc/__fc_string_axiomatic.h:282: Warning: 
   E-ACSL construct `logic functions or predicates performing read accesses'
   is not yet supported.
   Ignoring annotation.
 [e-acsl] translation done in project "e-acsl".
-[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:760: Warning: 
+[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:754: Warning: 
   function __gen_e_acsl_getenv: postcondition 'null_or_valid_result' got status unknown.
 [eva:alarm] t_getenv.c:13: Warning: 
   function __e_acsl_assert, behavior blocking: precondition got status unknown.

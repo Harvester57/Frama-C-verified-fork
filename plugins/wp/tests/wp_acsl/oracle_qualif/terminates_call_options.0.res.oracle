@@ -1,7 +1,7 @@
 # frama-c -wp [...]
 [kernel] Parsing terminates_call_options.c (with preprocessing)
 [wp] Running WP plugin...
-[kernel:annot:missing-spec] FRAMAC_SHARE/libc/stdlib.h:928: Warning: 
+[kernel:annot:missing-spec] FRAMAC_SHARE/libc/stdlib.h:923: Warning: 
   Neither code nor explicit exits and terminates for function div, generating
   default clauses. See -generated-spec-* options for more info.
 [wp] Warning: Missing RTE guards
