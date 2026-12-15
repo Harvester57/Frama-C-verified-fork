@@ -1,12 +1,21 @@
 # frama-c -wp -wp-timeout 1 [...]
 [kernel] Parsing overflow.i (no preprocessing)
 [wp] Running WP plugin...
-[wp] 2 goals scheduled
-[wp] [Valid] typed_lemma_j_incr_char (Tactic) (Qed 1/3) (Alt-Ergo 2/3) (Cached)
-[wp] [Valid] typed_lemma_j_incr_short (Tactic) (Qed 1/3) (Alt-Ergo 2/3) (Cached)
-[wp] Proved goals:    2 / 2
-  Script:          2 (Tactics 2) (Qed 2/6) (Alt-Ergo 4/6) (Cached)
+[wp] 9 goals scheduled
+[wp] [Valid] typed_lemma_j_incr_char (Alt-Ergo) (Cached)
+[wp] [Valid] typed_lemma_j_incr_short (Alt-Ergo) (Cached)
+[wp] [Valid] typed_check_lemma_multiple_s8 (Tactic) (Qed 3/3)
+[wp] [Valid] typed_check_lemma_multiple_u8 (Tactic) (Qed 3/3)
+[wp] [Valid] typed_check_lemma_upper_u8 (Alt-Ergo) (Cached)
+[wp] [Valid] typed_check_lemma_wrap_s8 (Alt-Ergo) (Cached)
+[wp] [Valid] typed_check_lemma_wrap_u64 (Alt-Ergo) (Cached)
+[wp] [Unsuccess] typed_check_lemma_false_s8 (Tactic) (Qed 2/3) (Alt-Ergo) (Cached)
+[wp] [Unsuccess] typed_check_lemma_false_u64 (Tactic) (Qed 2/3) (Alt-Ergo) (Cached)
+[wp] Proved goals:    7 / 9
+  Alt-Ergo:        5
+  Script:          2 (Tactics 4) (Qed 10/12) (Alt-Ergo) (Cached)
+  Unsuccess:       2
 ------------------------------------------------------------
  Axiomatics                WP     Alt-Ergo  Total   Success
-  Lemma                     -        -        2       100%
+  Lemma                     -        5        9      77.8%
 ------------------------------------------------------------

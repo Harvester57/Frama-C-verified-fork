@@ -693,7 +693,7 @@ let backward_mult_int_left ~right ~result =
     else
       `Value (Some (join
                       (backward_mult_pos_left Z.one max result)
-                      (backward_mult_neg_left min Z.one result)))
+                      (backward_mult_neg_left min Z.minus_one result)))
 
 (* Verified drop-in (Frama-C-Verification, dropin-integration/kernel_patch):
    the reduction is computed by Ival_core.backward_mult_int_left (extracted

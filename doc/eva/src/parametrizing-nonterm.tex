@@ -1,0 +1,38 @@
+The parameterization of \Eva{} can lead to situations where the
+analysis stops abruptly due to the absence of valid states. For instance,
+some primitives (section \ref{primitives}) may detect an invalid
+precondition and stop propagating the current callstack, or a loop may
+become infinite if the exit condition depends on invalid accesses.
+
+The alarms generated in these situations may become {\em Unknown} if
+there are other callstacks for which the analysis succeeded. Therefore,
+during the initial part of an analysis, they may blend in with the sets
+of possibly false alarms. However, priority should be given to these
+alarms, since they are likely to indicate an incorrect parameterization.
+
+To help identify these situations, the \textsf{Nonterm} plug-in has been
+developed. It runs after \Eva{}, by adding \verb|-then -nonterm|
+at the end of the command-line.
+
+\textsf{Nonterm} emits warnings about non-terminating instructions in functions
+analyzed by \Eva{}. It operates on a per-callstack basis, and therefore
+displays more precise results than a visual inspection on the GUI;
+in particular, if there are both terminating and non-terminating callstacks for
+a given statement, the GUI will not color their successors red
+(because of the terminating callstacks), but \textsf{Nonterm} will emit warnings
+for the non-terminating ones.
+
+\textsf{Nonterm} only reports situations where \Eva{} is able to
+guarantee non-termination. Because its purpose is to prioritize warnings
+that are likely to indicate parameterization errors,
+it does not consider callstacks where termination seems possible.
+
+To avoid too much noise, you can use \verb|-nonterm-ignore f1,f2,f3,...|
+to indicate functions that should not be reported by the plug-in. By default,
+\verb|abort| and \verb|exit| are always ignored (you can override this via
+\verb|-nonterm-ignore=-abort,-exit|).
+
+Also, option \verb|-nonterm-dead-code| enables the emission of warnings related
+to syntactically unreachable code, e.g. instructions that are unreachable due to
+\verb|goto|s or unconditional breaks. This can however generate a substantial
+amount of warnings and is rarely needed in practice.

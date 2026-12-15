@@ -6,6 +6,7 @@
 // double" when testing strtold. In MSVC, "long double" is mapped to "double".
 #include <stdlib.h>
 #include <errno.h>
+#include <fcntl.h>
 //@ assigns \result \from *(int*)a, *(int*)b;
 int compare_int(const void *a, const void *b) {
   return (*(int*)a < *(int*)b) ? -1 : (*(int*)a > *(int*)b);
@@ -107,8 +108,30 @@ int main() {
     if (v[8] != 'n') return 1; // possible only if imprecise
   }*/
 
-  char tempFilename[] = "blaXXXXXX";
-  int r = mkstemp(tempFilename);
+  char temp_file[] = "blaXXXXXX";
+  int r = mkstemp(temp_file);
+  char temp_dir[] = "dirXXXXXX";
+  char *rs = mkdtemp(temp_dir);
+
+  // Non-POSIX
+  char temp_file2[] = "bazXXXXXX";
+  r = mkostemp(temp_file2, O_APPEND | O_CLOEXEC | O_SYNC);
+  char temp_file_with_suffix[] = "fooXXXXXXbar";
+  r = mkstemps(temp_file_with_suffix, 3);
+  char temp_file_with_suffix2[] = "fooXXXXXXbaz";
+  r = mkostemps(temp_file_with_suffix2, 3, O_APPEND | O_CLOEXEC | O_SYNC);
+
+  if (nondet) {
+    // should fail: lacking 'XXXXXXX'
+    char invalid_temp[] = "foXXXXX";
+    r = mkstemp(invalid_temp);
+  }
+
+  if (nondet) {
+    // should fail: lacking 'XXXXXXX + suffix'
+    char invalid_temp_with_suffix[] = "fooXXXXXXoops";
+    r = mkostemps(invalid_temp_with_suffix, 3, O_APPEND | O_CLOEXEC | O_SYNC);
+  }
 
   if (nondet) {
     // should fail: seed not initialized

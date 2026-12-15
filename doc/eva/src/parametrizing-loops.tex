@@ -1,0 +1,349 @@
+The default treatment of loops by the analyzer often produces
+results that are too approximate.
+Fine-tuning loops is one of the main ways to improve precision in the analysis.
+
+When encountering a loop, the analyzer tries to compute a state
+that contains all the possible concrete states at run-time,
+including the initial concrete state just before entering the loop.
+This enclosing state, by construction, is often imprecise:
+typically, if the analyzed loop is initializing an array,
+the user does not expect to see the initial values of
+the array appear in the state computed by the analyzer.
+The solution in this case is to either unroll loops, using one of several
+available methods, or to add annotations (widening hints or loop invariants)
+that enable the analyzer to maintain precision while ensuring the analysis
+time remains bounded.
+
+\subsection{Loop unrolling}
+\label{loop-unroll}
+
+Whenever a loop has a fixed number of iterations (or a known upper bound),
+Eva can precisely analyze it by semantically unrolling each iteration,
+avoiding merging states from different iterations.
+This leads to increased cost in terms of analysis, but usually the cost
+increase is worth the improvement in precision.
+
+Loop unrolling is often easy to apply, since it does not require much
+knowledge about the loop, other than an estimate of the number of iterations.
+If the estimate is too low, precision won't improve; if it is too high,
+it may lead to unnecessary work; but under no circumstances will it affect the
+correctness of the analysis.
+
+\subsubsection{Automatic loop unrolling}
+
+\Eva{} includes a syntactic heuristic to automatically unroll simple loops
+whose number of iterations can be easily bounded.
+It is enabled via option \lstinline|-eva-auto-loop-unroll <n>|, where
+\lstinline|<n>| is the maximum number of iterations to unroll: loops with
+less than \lstinline|<n>| iterations will be completely unrolled.
+If the analysis cannot infer that a loop terminates within less than
+\lstinline|<n>| iterations, then no unrolling is performed.
+
+\lstinline|-eva-auto-loop-unroll| is recommended as the first approach towards
+loop unrolling, due to its low cost and ease of setup. An unrolling limit
+up to a few hundred seems suitable in most cases.
+
+If \emph{all} loops in a program need to be unrolled, one way to do it quickly
+consists in using option \lstinline|-eva-min-loop-unroll <n>|,
+where \lstinline|<n>| is the number of iterations to unroll in each loop.
+This option is very expensive, and its use should be limited.
+
+For a more fine-grained analysis and for non-trivial loops,
+annotations are available to configure the loop unrolling on a case by case
+basis.
+These annotations take precedence over the automatic loop unrolling mechanism
+and can be combined with them, e.g. to automatically unroll {\em all but} a few
+loops.
+
+With options \lstinline|-eva-auto-loop-unroll AUTO -eva-min-loop-unroll MIN|:
+\begin{itemize}
+\item if a loop has a loop unroll annotation, it is unrolled accordingly;
+\item otherwise, if a loop has evidently less than \lstinline|AUTO| iterations,
+  it is completely unrolled;
+\item otherwise, the \lstinline|MIN| first iterations of the loop are unrolled.
+\end{itemize}
+
+\subsubsection{Loop unroll annotations}
+
+Individual loops can be unrolled by preceding them with a
+\lstinline|loop unroll <n>| annotation, where \lstinline|<n>| is the number
+of iterations to unroll.
+Such annotations must be placed just before the loop (i.e. before the
+\lstinline|while|, \lstinline|for| or \lstinline|do| introducing the loop),
+and one annotation is required per loop, including nested ones. For instance:
+
+\csource{examples/parametrizing/loop-unroll-const.c}
+
+The annotations above will ensure
+that \Eva{} will unroll the loops and keep the analysis precise; otherwise,
+the array access \lstinline|a[i][j]| might generate alarms due to imprecisions.
+
+The \lstinline|loop unroll| parameter can be any C expression evaluated to a
+single integer value by \Eva{} each time the analysis reaches the loop.
+Otherwise, the annotation is ignored and a warning is issued.
+Constants obtained via \lstinline|#define| macros, variables which always have
+a unique value and arithmetic operators are suitable.
+For expressions that have several possible values,
+the acceptability of the annotation depends on the precision of the analyzer.
+Note that there are interesting cases of non-constant expressions for
+unrolling annotations. The example below shows a function with two nested loops.
+
+\csource{examples/parametrizing/loop-unroll-nested.c}
+
+The number of iterations of the outer loop is constant while the number of
+iterations of the inner loop depends on the current iteration of the outer
+one. As we have instructed \Eva{} to unroll the outer loop, it evaluates the
+parameter \lstinline|sizes[i]| to a single possible integer for each iteration
+of the outer loop, and thus the inner loop annotation is accepted. In this
+example, it is also possible to use an upper bound like $4$.
+
+The unrolling mechanism is independent of \lstinline|-eva-slevel|
+(see next subsection): annotated loops are always unrolled at least the specified
+number of times. If the loop has not been entirely unrolled, however,
+remaining \lstinline|-eva-slevel| may be used to unroll more iterations.
+
+While it is sometimes useful to unroll only the first iterations, the usual
+objective is full unrolling; for this reason, the user is informed whenever
+the specified unrolling value is insufficient to unroll the loop entirely:
+
+\csource{examples/parametrizing/loop-unroll-insuf.c}
+
+\logwithrange{5-5}
+  {examples/parametrizing/loop-unroll-insuf.log}
+
+The message can be disabled via \lstinline|-eva-warn-key loop-unroll=inactive|.
+
+Note that using an unrolling parameter which is higher than the actual number
+of iterations of a loop doesn't generally have an effect on the analysis.
+The analyzer will usually detect that further iterations are not useful.
+
+Loop annotations can also be used to prevent the automatic loop unrolling
+for some specific loops: adding \lstinline|loop unroll 0| before a loop
+ensures that no iteration of the loop will be unrolled.
+
+\subsubsection{Unrolling via option {\em -eva-slevel}}
+\label{slevel}
+
+The option \lstinline|-eva-slevel n| indicates that the analyzer is allowed
+to separate, in each point of the analyzed code,
+up to \lstinline|n| states from different execution paths before starting
+to compute the unions of said states. An effect of this option
+is that the states corresponding to the first, second,\ldots
+iterations in a loop remain separated, as if the loop had been unrolled.
+
+Unlike with \lstinline|loop unroll| annotations, the number \lstinline|n|
+to use with \lstinline|-eva-slevel| depends on the nature of the control flow
+graph of the function to analyze.
+If the only control structure is a loop of \lstinline|m| iterations,
+then \texttt{-eva-slevel \textsf{m+1}} allows to unroll the loop completely.
+The presence of other loops or of \lstinline|if-then-else| constructs
+multiplies the number of paths a state may correspond to,
+and thus the number of states it is necessary to keep separated
+in order to unroll a loop completely.
+For instance, the
+nested simple loops in the following example require the
+option \lstinline|-eva-slevel 55| in order to be completely unrolled:
+\csource{examples/parametrizing/slevel.c}
+
+When the loops are sufficiently unrolled, the result obtained for the
+contents of array \lstinline|t| are the optimally precise:
+\logwithrange{11-11}{examples/parametrizing/slevel.1.log}
+
+The number to pass the option \lstinline|-eva-slevel|  is of the magnitude of
+the number of values for \lstinline|i| (the 6 integers between 0 and 5)
+times the number of possible values for \lstinline|j| (the 11
+integers comprised between 0 and 10). If a value much lower than
+this is passed, the result of the initialization of array \lstinline|t|
+will only be precise for the first cells. The option \lstinline|-eva-slevel 28|
+gives for instance the following result for array \lstinline|t|:
+\logwithrange{12-13}{examples/parametrizing/slevel.2.log}
+
+In this result, the effects of the first iterations of the loops
+(for the whole of \lstinline|t[0]|, the whole of \lstinline|t[1]| and the first
+half of \lstinline|t[2]|) have been computed precisely. The
+effects on the rest of \lstinline|t| were computed with
+approximations. Because of these approximations, the analyzer can not
+tell whether each of those cells contains 1 or its original value 0.
+The value proposed for the cells \lstinline|t[2][5]| and following
+is imprecise but correct. The set \lstinline|{0; 1}| does
+contain the actual value \lstinline|1| of the cells.
+
+The option \lstinline|-eva-slevel-function f:n| tells the analyzer to apply
+semantic unrolling level \lstinline|n| to function \lstinline|f|.
+This fine-tuning option allows to
+force the analyzer to invest time precisely analyzing functions that matter,
+for instance \lstinline|-eva-slevel-function crucial_initialization:2000|.
+Oppositely, options \lstinline|-eva-slevel 100 -eva-slevel-function trifle:0|
+can be used together to avoid squandering resources over irrelevant parts of
+the analyzed application. The \lstinline|-eva-slevel-function| option can be used
+several times to set the semantic unrolling level of several functions.
+
+Overall, \lstinline|-eva-slevel| has the advantage of being quick to setup.
+However, it is in many cases superseded by \lstinline|-eva-precision|, which
+controls other parameters related to analysis precision and speed.
+Also, \lstinline|-eva-slevel| does not allow fine grained control as
+loop unrolling annotations,
+it is context-dependent (e.g. for nested loops), unstable (minor changes in
+control flow may affect the usage of slevel) and hard to estimate in presence
+of complex control flows.
+
+\subsubsection{Syntactic unrolling}
+
+Syntactic unrolling (option \lstinline|-ulevel n|, provided by the \FramaC
+kernel), while not recommended when using \Eva{}, is another way to unroll
+loops for a more precise analysis. The only advantage of syntactic unrolling
+is that the GUI will show separate statements, allowing
+the user to see the values of variables at each iteration.
+However, this method is slower and leads to code which may become less
+readable, due to the introduction of extra variables, labels and statements.
+
+The value \lstinline$n$ is the number of times to unroll the loop before starting
+any analysis (if larger than the number of loop iterations, the extra code will
+still be generated, but it may end up being considered unreachable by \Eva{}).
+In any case, a large value for \lstinline|n| makes the analyzed code larger,
+especially for nested loops. This may cause the analyzer to use more time and
+memory.
+
+It is possible to control syntactic unrolling for each loop in the analyzed code
+with the annotation \lstinline|//@ loop unfold n;|, placed before the loop.
+You may also specify \lstinline|//@ loop unfold "completely", n;| for a loop
+that shall be completely unrolled after $n$ steps. Although, consider that
+a loop that executes $n$ times before exiting will need $n+1$ unrolling steps,
+since the $n+1$ iteration need to be executed for terminating the loop.
+
+\subsection{Widening hints and loop invariants}
+
+Besides loop unrolling, another technique to improve precision in loops
+consists in using the standard computation by accumulation mechanism present in
+tools based on abstract interpretation. This mechanism requires a more involved
+setup, but can lead to more efficient analyses.
+
+As compared to loop unrolling, the advantage of the computation
+by accumulation is that it generally requires less iterations
+than the number of iterations of the analyzed loop. The number of
+iterations does not need to be known (for instance, it allows to
+analyze a \lstinline|while| loop with a complicated condition).
+In fact, this method can be used even if the termination of
+the loop is unclear. These advantages are obtained thanks to
+a technique of successive approximations. The approximations
+are applied individually to each memory location in the state.
+This technique is called ``widening''.
+Although the analyzer uses heuristics to figure out the best
+parameters in the widening process, it may (rarely) be appropriate
+to help it by providing it with the bounds that are likely to
+be reached, for a given variable modified inside a loop.
+
+\subsubsection{Widening hints}
+\label{subsub:widen-hints}
+
+The user may place an annotation \lstinline|//@  widen_hints $v$, $e_1,\ldots,e_m$ ;|
+to indicate the analyzer should use preferably the values $e_1,\ldots,e_m$
+when widening the sets of values attached to variable $v$.
+
+Example:
+\csource{examples/parametrizing/widen-hints.c}
+
+$e_1,\ldots,e_m$ (the hint \emph{thresholds}) must evaluate to compilation-time
+constants. They may contain numeric expressions and reference preprocessor
+macros and \lstinline|const int| variables.
+Note that several hints can be added to a single statement, as follows:
+
+\begin{listing-nonumber}
+  /*@ widen_hints x, 10, 20, 30;
+      widen_hints y, 5, 25; */
+\end{listing-nonumber}
+
+The user may also annotate a loop with
+\lstinline|//@  loop widen_hints $v$, $e_1,\ldots,e_m$ ;|,
+in which case $v$ may reference loop iteration variables.
+
+Adding a \lstinline|global| label before the variable name, as in
+\lstinline|//@  loop widen_hints global:n, $e_1,\ldots,e_m$ ;|,
+makes the annotation affect all loops in all functions, including
+those from other compilation units. It is useful for referencing variables
+in inner loops whose outer loop is defined in another file.
+
+Finally, the user may replace the variable name with \lstinline|"all"|
+(including the double quotes) to apply the widening hints to {\em all} variables.
+
+Note that these annotations affect {\em all} statements in the function,
+including statements {\em preceding} the one where the annotation is inserted.
+
+\subsubsection*{Dynamic widening hints}
+
+\lstinline|widen_hints| annotations accept not only variables, but more
+generally \emph{lvalues}, such as \lstinline|*p| and \lstinline|a[i]->p|.
+If the lvalue contains a dereference operator, then the widening hint is
+considered \emph{dynamic}: it is applied to every base pointed to by the lvalue
+at the statement where the hint is applied. In other words, if the hint
+\lstinline|*p, 42| is inside a loop, and at each loop iteration \lstinline|*p|
+may point to a new base, then each new base has 42 added to its widening
+thresholds.
+
+Dynamic hints are automatically global; the \lstinline|global| prefix must not
+be applied to them.
+
+\subsubsection{Loop invariants}
+
+A last technique consists in using the loop invariant construct of ACSL.
+Loop invariants describe some
+properties that hold at the beginning of each execution of a loop,
+as explained in the ACSL specification, \S2.4.2.
+%\url{http://frama-c.com/download/acsl.pdf}
+%
+They can be used to gain precision when analyzing loops in
+the following way: when the analysis is about to widen the value of a
+variable, it intersects the widened domain with the one inferred through
+the loop invariant. Thus, the invariant can be used to limit the
+(possibly overly strong) approximation induced by the widening step.
+
+\begin{listing}{1}
+#define N 10
+
+void main (int c)
+{
+  int t[N+5];
+  if (c >= 1 && c < N)
+  {
+    int *p=t;
+    /*@ loop invariant p < &t[N-1]; */
+    while(1)
+    {
+      *(++p) = 1;
+      if(p >= t+c)
+        break;
+    }
+  }
+}
+\end{listing}
+In the example above, without a loop invariant, the pointer \lstinline+p+
+is determined to be in the range \lstinline|&t + [4..60],0%4|. In C terms, this
+% <<do not fix the above even if it is wrongly colorized by Emacs. It is right>>
+means that \lstinline+p+ points between \lstinline+&t[0]+
+and \lstinline+&t[15]+, inclusive. In particular, the analysis is not able
+to prove that the access on line~9 is always valid.
+
+Thanks to the loop invariant \lstinline|p < &t[N-1]|, the variable
+\lstinline+p+ is
+instead widened to the range \lstinline+&t[0]..&t[N-2]+.
+This means that the access to \lstinline+t+
+through \lstinline+p+ at line 7 occurs
+within bounds\footnote{And more precisely between \lstinline+t[1]+ and
+\lstinline+t[9]+, since \lstinline+p+
+is incremented before the affectation to \lstinline+*p+.}.
+Thus, this technique is complementary to the use of
+\lstinline+widen_hints+, which only accepts integers --- hence not
+\lstinline+&t[N-1]+. Compared to the use
+of \lstinline+-eva-slevel+ or \lstinline+-ulevel+,
+the technique above does not unroll the loop; thus the overall results
+are less precise, but the analysis can be faster.
+
+Notice that, in the function above, a more precise loop invariant would be
+\begin{listing-nonumber}
+/*@ loop invariant p < &t[c-1]; */
+\end{listing-nonumber}
+However, this annotation cannot be effectively used by \Eva{}
+if the value for \lstinline+c+ is imprecise, which is the case in our
+example. As a consequence, the analysis cannot prove this improved invariant.
+We have effectively replaced an alarm, the possible out-of-bounds access at
+line~7, by an invariant, that remains to be proven.

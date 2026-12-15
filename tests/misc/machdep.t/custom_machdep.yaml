@@ -84,6 +84,8 @@ errno:
   emfile: "46"
   enomem: "47"
   enotsup: "48"
+  emlink: "49"
+  erofs: "50"
 machdep_name: custom_machdep
 custom_defs:
   CUSTOM_MACHDEP: '1'

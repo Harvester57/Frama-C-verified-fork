@@ -22,12 +22,12 @@
   cannot create the pointer alignment guard of arg because void is an incomplete type
 [e-acsl] FRAMAC_SHARE/libc/unistd.h:1295: Warning: 
   E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:738: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:732: Warning: 
   E-ACSL construct `terminates clause' is not yet supported.
   Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:738: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:732: Warning: 
   E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:741: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:735: Warning: 
   E-ACSL construct `abnormal termination case in behavior'
   is not yet supported.
   Ignoring annotation.

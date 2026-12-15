@@ -1,0 +1,748 @@
+
+This section presents the analysis \emph{domains}
+available to improve the precision on specific code constructs.
+They can (and probably should) be enabled at the beginning of the analysis.
+Their only downside is that they increase the analysis time.
+
+Figure~\ref{fig:eva-domains} presents the list of currently available analysis
+domains, with a short description of each one.
+Most domains are also presented in more details in the following subsections.
+
+\begin{figure}
+  \begin{tabular}{lll>{\raggedright}m{7.5cm}}
+    Name & Log & Ref & Description\tabularnewline
+    \midrule
+    \midrule
+    cvalue & d-cvalue &  &
+    Main analysis domain, enabled by default. Should not be disabled.
+    \tabularnewline
+    \midrule
+    equality & d-equality & \ref{sec:symbolic-equalities} &
+    Infers equalities between C expressions. \\
+    Useful on most analyses and very efficient.
+    \tabularnewline
+    \midrule
+    symbolic-locations & d-symbolic-locations & \ref{sec:reuse} &
+    Infers values at symbolic locations. \\
+    Useful on most analyses and very efficient.
+    \tabularnewline
+    \midrule
+    gauges & d-gauges & \ref{sec:gauges} &
+    Infers linear inequalities between variables modified within a loop. Efficient.
+    \tabularnewline
+    \midrule
+    octagon & d-octagon & \ref{sec:octagons} &
+    Infers relations of the form $l \leq \pm X \pm Y \leq u$ between integer or
+    pointer lvalues. Efficient.
+    \tabularnewline
+    \midrule
+    multidim & d-multidim & \ref{sec:multidim} &
+    More precise representation of arrays of structures,
+    multidimensional arrays and arrays invariants.
+    Experimental.
+    \tabularnewline
+    \midrule
+    bitwise & d-bitwise & \ref{sec:bitwise} &
+    Interprets more precisely some bitwise operations. Rarely useful.
+    \tabularnewline
+    \midrule
+    sign & d-sign &  &
+    Infers the sign of variables. Rarely useful.
+    \tabularnewline
+    \midrule
+    apron-box & d-apron-box & \multirow{5}{*}{\ref{sec:apron}} &
+    \multirow{5}{7.5cm}{Experimental and often costly. \\
+      Binding to the Apron library domains.}\tabularnewline
+    apron-octagon & d-apron-octagon &  & \tabularnewline
+    apron-polka-equality & d-apron-polka-equality &  & \tabularnewline
+    apron-polka-loose & d-apron-polka-loose &  & \tabularnewline
+    apron-polka-strict & d-apron-polka-strict &  & \tabularnewline
+    \midrule
+    taint & d-taint & \ref{sec:taint} &
+    Experimental. Performs a taint analysis.
+    \tabularnewline
+    \midrule
+    numerors & d-numerors & \ref{sec:numerors} &
+    Experimental. Infers ranges for absolute and relative errors
+    in floating-point computations.
+    \tabularnewline
+    \midrule
+    inout & d-inout &  &
+    Experimental. Computes the input and output of each function.
+    \tabularnewline
+    \midrule
+    traces & d-traces &  &
+    Experimental. Builds an over-approximation of all traces leading to
+    a statement.
+    \tabularnewline
+    \midrule
+    printer & d-printer &  & Only useful for developers.
+    \tabularnewline
+    \bottomrule
+  \end{tabular}
+
+  \caption{Analysis domains \label{fig:eva-domains}}
+\end{figure}
+
+These analysis domains are enabled by the option \texttt{-eva-domains}, followed
+by a list of domain names. A list of the available domains, and a short
+description of each one, can be displayed with \texttt{-eva-domains help}.
+
+Domains can also be enabled for specific functions through option
+\texttt{-eva-domains-function}:
+\begin{itemize}
+\item \texttt{-eva-domains-function d1:f,d1:g,d2:h} enables the domain
+  \texttt{d1} on functions \lstinline+f+ and \lstinline+g+, and the domain
+  \texttt{d2} on function \lstinline+h+.
+\item \texttt{-eva-domains-function d:f+} enables the domain
+  \texttt{d} on function \lstinline+f+ and on any function called
+  from \lstinline+f+.
+\item \texttt{-eva-domains-function d:f-} disables the domain
+  \texttt{d} on function \lstinline+f+ and on any function called
+  from \lstinline+f+.
+\end{itemize}
+
+These analysis domains currently have some restrictions:
+\begin{itemize}
+\item adding a new domain may interact with the \lstinline+slevel+ partitioning
+  in unpredictable ways, and new alarms may sometimes appear;
+\item the properties inferred by these domains cannot be easily viewed in the
+  GUI; only a few domains have their values printed in the \emph{Values} tab.
+\end{itemize}
+
+However, the properties inferred by a specific domain at a program point may be
+inspected by using the directive \lstinline+Frama_C_dump_each+ or
+\lstinline+Frama_C_domain_show_each+ in the analyzed source code, and by
+enabling the log category of the given domain. These directives are described
+in Section~\ref{builtins_observation}, and the log category of each domain
+is given by Figure~\ref{fig:eva-domains}.
+
+\subsection{Symbolic equalities}
+\label{sec:symbolic-equalities}
+
+Activating option \texttt{-eva-domains equality} instructs
+\Eva{} to perform a special analysis that stores information
+about equalities found in the code. Those equalities may stem either
+from conditions (e.g. \texttt{if (x == y+1)}), or assignments
+\texttt{y = x+2;}. Once an equality has been inferred, it will
+be used when one of the expressions involved occurs later in the program.
+
+
+\begin{listing-nonumber}
+  int y = x+1;
+  // the equality y == x + 1 is inferred
+  if (y <= 2) {
+    // Thanks to the equality, x <= 1 is deduced
+  }
+}
+\end{listing-nonumber}
+
+This domain should be activated by default. Indeed, the normalisation
+done by \FramaC for expressions with side-effects introduces temporary
+variables, for which the equality domain is useful to regain
+precision.
+
+By default, the analysis is partially inter-procedural.
+At the end of a call, equalities inferred in the called function are always
+propagated back to the caller.
+At the beginning of a call, the option \verb+-eva-equality-through-calls+
+controls which equalities from the caller are propagated to the called function.
+Three global modes are available:
+\begin{description}
+\item[none] No equality is propagated to called functions. Faster but less
+  precise mode.
+\item[formals] Default mode: only the equalities between the formal parameters
+  and the actual arguments of the call are used at the beginning
+  of a function.
+\item[all] All equalities from the call site are used when analyzing a called
+  function.  This slows down the analysis, and should only be set for specific
+  functions through the option \verb+-eva-equality-through-calls-function+.
+\end{description}
+
+
+\subsection{Reused left-values}
+\label{sec:reuse}
+
+Activating option \texttt{-eva-domains symbolic-locations} instructs
+\Eva{} to perform a special analysis for \emph{reused left-values}.
+
+\begin{listing-nonumber}
+int t[10];
+
+extern unsigned int u[10];
+
+//@ requires i < 10;
+void main(unsigned int i) {
+  if (u[i] < 8) {
+    t[u[i]] = 2;
+  }
+}
+\end{listing-nonumber}
+On this code, \Eva{} cannot represent precisely \lstinline+u[i]+, and
+``learns'' nothing from the condition \lstinline+u[i] < 8+. Hence, \Eva{}
+emits an alarm on the line \lstinline|t[u[i]] = 2|, as it cannot prove
+that \lstinline+u[i]+ is less than 10.
+
+To allow learning information from such conditionals,
+the new analysis stores information especially for \texttt{u[i]} itself.
+This analysis is of course correct in presence of pointers, in particular
+when the left-value is written through an alias between two read accesses.
+All ``compound'' left-values such as \texttt{u[i]}, \texttt{*p} or
+\texttt{q->t[i].v} are handled.
+
+Currently, the analysis is intra-procedural. The information known
+in the caller is not propagated in the callee.
+
+\subsection{Gauges}
+\label{sec:gauges}
+
+Activating option \texttt{-eva-domains gauges} instructs \Eva{} to
+store relations between integer (or pointer) variables modified by a
+loop, and the number of elapsed loop iterations. It is based on the
+paper \emph{``The Gauge Domain: Scalable Analysis of Linear
+Inequality Invariants''}
+\cite{DBLP:conf/cav/Venet12}.
+
+
+\begin{listing-nonumber}
+int y = 3;
+int t[100];
+int *p = &t[0];
+
+for (int i=0; i<100; i++) {
+  y += 2; // y == 2*i + 5 holds. In particular, y <= 203
+  *p++ = i; // all accesses are in bound
+}
+\end{listing-nonumber}
+
+This domain should be activated for programs in which finite loops
+increase multiple variables simultaneously, in an affine way. It
+is \emph{not} useful if the loop is fully unrolled by syntactic or
+semantic means, or if the relation between
+variables is not affine (e.g. computing a square).
+
+\begin{listing-nonumber}
+  if (x++ <= 10) { ... }
+
+// Transformed into
+
+  int tmp = x;
+  x++;
+  if (tmp <= 10) { // Nothing is learnt on x without the
+                   // domain of equalities }
+\end{listing-nonumber}
+
+Currently, the analysis is intra-procedural only: no information
+flows from the caller to the callee, or in the reverse direction.
+The relations inferred can only involve variables that are:
+\begin{itemize}
+\item local to a function (e.g. not a global), and not \texttt{static};
+\item scalar (not a field of a struct, or a cell in an array).
+\end{itemize}
+
+Beware that the analysis works better when arithmetic overflows
+are reported as an alarm. With the default options of \FramaC,
+this means that gauges can be inferred easily for \emph{signed}
+variables, but less so for \emph{unsigned} ones. Indeed, the affine
+relations inferred by the domain are no longer true once the
+variable exceeds e.g. \texttt{INT\_MAX} and wraps. Code such as
+\begin{listing-nonumber}
+unsigned int x = ...;
+int y = ...;
+
+while (--x > 0) {
+  y++;
+  [...]
+}
+\end{listing-nonumber}
+ cannot be analyzed precisely, because the relation between \texttt{x}
+and \texttt{y} is not affine.
+
+
+\subsection{Octagons}
+\label{sec:octagons}
+
+Activating option \texttt{-eva-domains octagon} instructs Eva to infer relations
+between variables as numerical constraints of the form $l \leq \pm X \pm Y \leq
+u$, where $X$ and $Y$ are program variables or lvalues,
+and $l$ and $u$ are constants.
+
+These relations are then used to evaluate more precisely the possible values
+of an expression involving $X$ and $Y$, or to deduce a reduction of
+the possible values of $X$ from a reduction of the possible values of $Y$.
+
+The following code is a minimal working example that illustrates
+the precision improvement provided by the octagon domain.
+\begin{listing-nonumber}
+void main (int y) {
+  int k = Frama_C_interval(0, 10);
+  int x = y - k;               // y - x $\in$ [0..10]
+  int r = x + 3 - y;           // r $\in$ [-7..3]
+  int t;
+  if (y > 15)
+    t = x;                     // t $\in$ [6..$\infty$]
+}
+\end{listing-nonumber}
+
+
+Currently, the octagon domain is fast but has some limitations:
+\begin{itemize}
+\item
+  The domain only infers relations between lvalues of integer or
+  pointer types.
+  It does not support relations between floating-point values.
+\item
+  The domain only infers relations between pairs of variables occurring in the
+  same instruction, as \lstinline|x = y + k;| or \lstinline|if (x < y + k)|.
+  If an instruction involves 3 variables or more, relations are inferred for
+  each pair of variables.
+\item
+  The domain has no involved memory model and can only infer and use relations
+  about the syntactic lvalues as they appear in the program.
+  For instance, if two pointers \lstinline|p| and \lstinline|q| point to the
+  same location, and a relation is inferred on \lstinline|*p|, the domain cannot
+  use it to improve the value of \lstinline|*q|.
+\end{itemize}
+
+The domain is intraprocedural by default: the inferred relations are local to
+the current function and are lost when entering a function call or returning
+to its caller.
+
+The option \verb+-eva-octagon-through-calls+ makes the octagon domain
+interprocedural, which is a more precise but slower mode where
+the inferred relations are propagated through function calls.
+The analysis of a function can then use the relations previously inferred in the
+callers, and at the end, the inferred relations are propagated back to the
+caller.
+
+
+\subsection{Multidim}
+\label{sec:multidim}
+
+\emph{This domain is experimental.}
+
+The multidim domain implements a typed memory model designed to abstract
+multidimensional arrays, arrays of structures, or any composition of any depth
+of these. It can also infer simple array invariants on simple program loops.
+
+The domain is less precise than the cvalue domain when array properties need
+to be inferred cell by cell.
+However, it may often be more precise on large arrays of structures, especially
+when the indexes at which these arrays are written cannot be
+reduced to singleton values with usual techniques such as loop unrolling.
+
+The domain abstracts arrays by summarizing them with a {\it segmentation}, i.e. a
+partition of {\it segments}. A segment is a set of array cells with consecutive
+indexes. A classical segmentation would be the division of an array into three
+segments around a program variable {\tt i}: the set of cells whose index is
+lower than {\tt i}, the singleton cell of index {\tt i} and the set of cells
+whose index is greater than {\tt i}.
+
+
+The segments are then abstracted separately, allowing the analyzer to infer
+distinct properties for each segment. Inside a segment, the inferred
+properties are valid for all cells of the segment.
+
+Furthermore, arrays of structures are approximated field by field, allowing the
+inference of precise invariants about each field of all structures included in
+the array. More generally, a (multidimensional) array of structures is
+abstracted by a tree where:
+\begin{itemize}
+  \item each node is a set of offsets,
+  \item each depth of the tree corresponds to an array or structure type,
+  \item {\it array nodes} have an associated segmentation and a child for
+        each segment,
+  \item {\it structures nodes} have a child for each field of the structure.
+\end{itemize}
+
+This model keeps track of the types used to write to the memory, and thus
+can display the contents of the memory with its structure (via
+\lstinline|Frama_C_domain_show_each| directives), even when the underlying
+location type does not always match the types used to write into it.
+
+The domain tries to infer a suitable partition in a best-effort strategy. It
+will work on most simple loops, but may fail outside the most common patterns.
+
+Two command-line options and one annotation can be used to configure the
+domain.
+\begin{itemize}
+  \item {\tt -eva-multidim-disjunctive-invariants} can be used to infer
+        disjunction invariants on C structures when a field of a structure is
+        assigned a constant value and the invariant of the structure depends on
+        this value.
+  \item {\tt -eva-multidim-segment-limit} can be used to increase the limit on
+        the number of segments allowed in the array partitions, when the default
+        limit of 8 is too low.
+  \item The annotation {\tt array\_partition} can be used to help the domain
+        to find a suitable segmentation for the analysis. For instance, in
+        the following example, the annotation instructs the analyzer to use
+        3 segments for the analysis of the loop.
+\begin{listing-nonumber}
+int t[20];
+int i = 0;
+//@ array_partition t, 0, i, i+1, 20;
+for (; i < 20; i++) {
+  ...
+}
+\end{listing-nonumber}
+        When the annotation is encountered, the current array partition is
+        replaced by the given one, and the introduced segment bounds are kept
+        as long as possible. When a subsequent array access uses an index than
+        cannot be proven to be always below or above such a bound, this
+        bound is removed.
+\end{itemize}
+
+
+\subsection{Bitwise values}
+\label{sec:bitwise}
+
+\emph{This analysis is experimental.}
+
+Activating option \texttt{-eva-domains bitwise} instructs \Eva{} to store
+bitwise information in complement to the usual, interval-based, information.
+This is mostly useful for programs that use bitwise operators: \verb+&+,
+\verb+|+, \verb+^+ and \verb+~+, especially with bit-masks constants.
+The following program is analyzed more precisely thanks to the bitwise
+domain (with \lstinline+-eva-slevel 2+).
+\begin{listing-nonumber}
+int isTopBit(unsigned something)
+{
+  //@ assert something >= 0x80000000 || something < 0x80000000;
+  unsigned topBitOnly = something & 0x80000000;
+  something ^= topBitOnly;
+  if (something & 0x80000000) // More precision on this conditional { ... }
+}
+\end{listing-nonumber}
+
+The current analysis is fully inter-procedural. All variables (including
+aggregates and arrays) are handled. However, for conciseness, the domain tries
+not to track information which is redundant with the intervals-based domain. In
+some cases, the domain is able to infer precise information on the bits of a
+pointer address.
+
+\subsection{Binding to APRON}
+\label{sec:apron}
+
+\emph{These bindings are proofs-of-concept.\\
+  They require the \texttt{apron} library, provided by opam.}
+
+\Eva{} features a very experimental binding to the numerical domains of
+the APRON library \cite{DBLP:conf/cav/JeannetM09}. Assuming Frama-C has been
+compiled with support for Apron, the corresponding options are:
+
+\begin{description}
+\item[-eva-domains apron-box]: boxes/intervals
+\item[-eva-domains apron-octagon]:  octagons
+\item[-eva-domains apron-polka-equality]:  linear equalities
+\item[-eva-domains apron-polka-loose]: loose polyhedra
+\item[-eva-domains apron-polka-strict]: strict polyhedra
+\end{description}
+
+The analysis is fully interprocedural. However, the binding is
+currently intended as a proof-of-concept, and should probably be used
+on small examples--not on full-scale programs. In particular, the
+following restrictions apply to the current implementation:
+\begin{itemize}
+\item only integer variables are tracked (pointers, floating-point values,
+  and array cells or aggregate fields are ignored);
+
+\item variables are \emph{not} packed, which may result in a very large
+number of tracked variables. Since relational domains are usually costly
+(cubic complexity for octagons, exponential for polyhedra), this may result
+in very long analyses and/or massive memory usage.
+
+\end{itemize}
+
+\subsection{Taint}
+\label{sec:taint}
+
+\emph{This domain is experimental.}
+
+Option \texttt{-eva-domains taint} performs a taint analysis, a form of
+information-flow analysis, that tracks how data originating from untrusted or
+sensitive sources---such as external inputs or secrets---propagate through the
+program and potentially influence its execution.
+
+The initial taint must be specified by the user with \acsl{} annotations
+\lstinline|//@  taint <lvalues>;| on a statement, or a clause
+\lstinline|taints <lvalues>;| in a function contract.
+These directives are hypotheses of the taint analysis, and thus have no logical
+status.
+
+\begin{listing-nonumber}
+  int r = write(buf, n);
+  //@ taint r, buf[0..n];
+\end{listing-nonumber}
+
+\begin{listing-nonumber}
+  /*@ requires \valid(buf + (0..n));
+      assigns \result, *p, buf[0..n];
+      ensures 0 <= \result < n;
+      taints \result, buf[0..n]; */
+      int write(char *buf, int n);
+\end{listing-nonumber}
+
+The specified set of lvalues becomes tainted just after the code annotation, or
+at the return of the function with the \texttt{taints} clause. The taint is then
+propagated during the \Eva{} analysis, which computes an over-approximation of
+the set of tainted locations at each program point.
+
+The \acsl{} predicate \lstinline|\tainted| can be used to verify that some
+values are \emph{not} tainted.
+Indeed, the domain only infers over-approximations of the tainted locations:
+while locations in the over-approximations \emph{may be} tainted,
+all other locations are proven to be safe.
+
+\begin{listing-nonumber}
+  void fun(int a, int b, int t) {
+    //@ taint t;
+    int x = a + t;
+    int y = a - b;
+    //@ assert \tainted(x);   // UNKNOWN
+    //@ assert !\tainted(y);  // TRUE
+  }
+\end{listing-nonumber}
+
+The \lstinline|\tainted| predicate can also be used to reduce the
+over-approximation of the tainted locations, by asserting that some values are
+not tainted anymore.
+
+\begin{listing-nonumber}
+  /*@ ensures !\tainted(*p); */
+  void sanitize(int *p);
+\end{listing-nonumber}
+
+\subsubsection{Direct and indirect taints}
+Taint analysis distinguishes between direct and indirect taints. Accordingly, a
+memory location may be \emph{directly}, \emph{indirectly}, or both directly and
+indirectly tainted.
+
+Direct taints account for \emph{data dependencies} among memory locations: a
+first location is said to be \emph{data-dependent} on a second location if the
+value of the former is computed from the value of the latter.
+In practice, direct taints are introduced by means of \acsl{} annotations
+\lstinline|//@taint <lvalues>;| or clauses \lstinline|taints <lvalues>;|, and
+they are propagated through assignments \lstinline|lvalue = expr|: the location
+\lstinline|lvalue| becomes directly tainted whenever a location read in
+\lstinline|expr| is directly tainted.
+
+Indirect taints account for \emph{control dependencies} among memory locations:
+a first location is said to be \emph{control-dependent} on a second location if
+the value of the former may depend on a control-flow decision or an address
+computation based on the value of the latter. In practice, they are introduced
+and propagated through assignments of the form \lstinline|lvalue = expr|: the
+location \lstinline|lvalue| becomes indirectly tainted whenever one of the
+following applies:
+\begin{enumerate}
+  \item \lstinline|lvalue = expr| occurs in the scope of a conditional
+  statement (possibly through function calls) whose controlling expression is
+  tainted;
+  \item a location read in \lstinline|expr| is indirectly tainted;
+  \item the address computation of \lstinline|lvalue| depends on the value of
+  a tainted location;
+  \item the address computation of a location read to compute the value of
+  \lstinline|expr| depends on the value of a tainted location.
+\end{enumerate}
+
+To illustrate this distinction, let us consider the following example:
+\begin{listing-nonumber}
+void fun(int t) {
+  //@ taint t;                // 't' becomes directly tainted.
+
+  int x, y, z, w = 0;
+
+  x = t + 1;                  // 'x' becomes directly tainted via 't'.
+
+  // CASE 1.: 'z' and 'w' become indirectly tainted as their value depend on the
+  // value of the controlling expression 'x', which is tainted.
+  // Moreover, 'z' becomes also directly tainted as it may take the value of
+  // 't' in the else-branch.
+  if (x) {
+    z = 1;
+    w = 0;
+  }
+  else {
+    z = t;                    // 'z' becomes directly tainted via 't'.
+    w = 1;
+  }
+
+  // CASE 2.: 'y' becomes indirectly tainted via 'w'.
+  y = w;
+
+  int buf[2] = {0};
+
+  // CASE 3.: 'buf[w]' becomes indirectly tainted as its address depends on
+  // the value of the tainted location 'w'.
+  buf[w] = buf[1] + 1;
+
+  // CASE 4.: 'buf[0]' becomes indirectly tainted as the address of 'buf[w]'
+  // depends on the value of the tainted location 'w'.
+  buf[0] = buf[w] - 1;
+}
+\end{listing-nonumber}
+
+To reflect this distinction, the predicates \lstinline|\tainted_directly| and
+\lstinline|\tainted_indirectly| refine the general \lstinline|\tainted|
+predicate: \lstinline|\tainted_directly| (resp. \lstinline|\tainted_indirectly|)
+can be used to verify that a value is \emph{not} directly (resp. indirectly)
+tainted.
+
+\begin{listing-nonumber}
+  void fun(int a, int b, int t) {
+    //@ taint t;
+    int x = a + t;
+    //@ check !\tainted_indirectly(x);  // TRUE
+    //@ check \tainted_directly(x);     // UNKNOWN
+    //@ check \tainted(x);              // UNKNOWN
+
+    int y = 0;
+    if (t)
+      y = a - b;
+    //@ check !\tainted_directly(y);    // TRUE
+    //@ check \tainted_indirectly(y);   // UNKNOWN
+    //@ check \tainted(y);              // UNKNOWN
+  }
+\end{listing-nonumber}
+
+As with \lstinline|\tainted|, the predicates \lstinline|\tainted_directly| and
+\lstinline|\tainted_indirectly| can be used in \acsl{} assertions to refine the
+over-approximation of tainted locations, with respect to direct and indirect
+taints respectively.
+
+\subsubsection{Secure-flow analysis}
+The option \texttt{-eva-secure-flow} enables a secure-flow analysis based on the
+taint domain (this option automatically activates the taint domain).
+
+This analysis aims at verifying non-interference properties---that is, the
+absence of unauthorized information flows between security levels---and detects
+when they are violated. Non-interference requires that changes to high-security
+\texttt{private} data do not influence low-security \texttt{public} data,
+whether through explicit data dependencies or implicit control dependencies. In
+other words, a program satisfies non-interference if an observer with access
+only to public information cannot deduce anything about private information from
+its behavior.
+
+To instruct the analysis, data may be assigned a security level---either
+\lstinline|private| or \lstinline|public|---by using \lstinline|__attribute__|
+type annotation. A current limitation restricts these annotations to aggregate
+types as a whole; they cannot be specified for individual members or elements
+within an aggregate.
+
+\begin{listing-nonumber}
+  int __attribute__((private)) secret;
+  int __attribute__((public))  nonsecret;
+\end{listing-nonumber}
+
+Non-interference violations are then reported as warnings during the \Eva{}
+analysis. A violation occurs whenever the over-approximation of the set of
+private locations intersects that of public locations---either directly or
+indirectly---or when it influences the program's control flow.
+
+A custom \acsl{} annotation can be used to verify the security status of some
+location.
+
+\begin{listing-nonumber}
+  //@ assert security_status(secret) == private;    // UNKNOWN
+  //@ assert security_status(nonsecret) == public;  // TRUE
+\end{listing-nonumber}
+
+Since secure-flow analysis makes use of the taint domain, it only infers
+over-approximations of the private locations: while locations in the
+over-approximation \emph{may be} private, all other locations are proven to be
+public.
+
+Let us consider the following example:
+\begin{listing-nonumber}
+extern int user_input;
+extern int __attribute__((private)) secret;
+int __attribute__((public)) x, y, z;
+
+int main(void) {
+  int* p;
+
+  if (user_input == secret) {
+    y = 1;
+    p = &y;
+  } else {
+    z = 1;
+    p = &z;
+  }
+  x = 1;
+  /*@ assert security_status(x) == public; */
+  /*@ assert security_status(y) == private; */
+  /*@ assert security_status(z) == private; */
+
+  y = z = 0;
+  /*@ assert security_status(y) == public; */
+  /*@ assert security_status(z) == public; */
+  *p = 1;
+  /*@ assert security_status(p) == private; */
+  /*@ assert security_status(*p) == private; */
+
+  return 0;
+}
+\end{listing-nonumber}
+
+\begin{frama-c-commands}
+frama-c -eva -eva-secure-flow sf.c
+\end{frama-c-commands}
+
+\Eva{} emits the following warnings:
+\begin{logsmath}
+[eva:secure-flow:condition] sf.c:8: Warning:
+  non-interference violation on condition involving {user_input; secret}
+[eva:secure-flow:indirect] sf.c:9: Warning:
+  indirect non-interference violation on {y}
+[eva:secure-flow:indirect] sf.c:12: Warning:
+  indirect non-interference violation on {z}
+[eva:alarm] sf.c:17: Warning: assertion got status unknown.
+[eva:alarm] sf.c:18: Warning: assertion got status unknown.
+[eva:secure-flow:indirect] sf.c:23: Warning:
+  indirect non-interference violation on {y; z}
+[eva:alarm] sf.c:24: Warning: assertion got status unknown.
+[eva:alarm] sf.c:25: Warning: assertion got status unknown.
+\end{logsmath}
+
+Warnings classified as \lstinline|eva:secure-flow| are non-interference
+violations. The first warning indicates a control-flow dependency on private
+data, as the branch taken depends on the value of \lstinline|secret|. The
+subsequent two warnings report indirect violations since variables \lstinline|y|
+and \lstinline|z|, which are declared public, are assigned within branches
+controlled by private information. Similarly, the last warning occurs because
+the assignment \lstinline|*p = 1| may write to either \lstinline|y| or
+\lstinline|z| through the pointer \lstinline|p|, which has become private via
+private-dependent control flow.
+
+The assertion warnings reflect the over-approximation inherent in the analysis.
+The assertion on the security status of \lstinline|x| is proven valid because
+\lstinline|x| is assigned independently of any private data. In contrast, since
+\lstinline|y| and \lstinline|z| are in the \emph{over-approximation} of private
+locations, the analysis cannot definitively prove they are private---they may or
+may not be private due to the lack of precision in the analysis.
+
+\subsection{Numerors}
+\label{sec:numerors}
+
+\emph{This domain is experimental and should only be used on toy examples.}
+
+\Eva{} provides a domain inferring ranges for the absolute and relative errors
+stemming from floating-point computations. This domain can be enabled by the
+option \texttt{-eva-domains numerors}. The theory and core principles underlying
+this domain are described in \cite{DBLP:conf/sas/JacqueminPV18}.
+
+The errors inferred by the domain can be seen in the GUI, alongside the other
+values inferred by \Eva{}.
+For each selected floating-point variable or expression, the numerors domain
+shows over-approximations of:
+\begin{itemize}
+\item its real value, computed by over-approximation of the mathematical
+  semantics;
+\item its absolute error, i.e. the possible difference between the real value
+  and the floating-point value;
+\item its relative error, i.e. the absolute error divided by the real value.
+\end{itemize}
+
+\paragraph{Current limitations}
+
+The numerors domain only infers error values for scalar variables. Structure
+and union fields, as well as arrays, are ignored.

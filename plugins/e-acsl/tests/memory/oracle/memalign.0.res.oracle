@@ -5,80 +5,74 @@
 [e-acsl] Warning: annotating undefined function `posix_memalign':
   the generated program may miss memory instrumentation
   if there are memory-related annotations.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1006: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1001: Warning: 
   cannot create the pointer alignment guard of *\old(memptr) because void is an incomplete type
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1020: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1015: Warning: 
   cannot create the pointer alignment guard of *\old(memptr) because void is an incomplete type
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:544: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:545: Warning: 
   cannot create the pointer alignment guard of \result because void is an incomplete type
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:542: Warning: 
-  cannot create the pointer alignment guard of \result because void is an incomplete type
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:554: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:543: Warning: 
   cannot create the pointer alignment guard of \result because void is an incomplete type
 [e-acsl] FRAMAC_SHARE/libc/stdlib.h:555: Warning: 
   cannot create the pointer alignment guard of \result because void is an incomplete type
 [e-acsl] FRAMAC_SHARE/libc/stdlib.h:556: Warning: 
   cannot create the pointer alignment guard of \result because void is an incomplete type
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:564: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:557: Warning: 
   cannot create the pointer alignment guard of \result because void is an incomplete type
 [e-acsl] FRAMAC_SHARE/libc/stdlib.h:565: Warning: 
   cannot create the pointer alignment guard of \result because void is an incomplete type
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:571: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:566: Warning: 
   cannot create the pointer alignment guard of \result because void is an incomplete type
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:572: Warning: 
-  cannot create the pointer alignment guard of \result because void is an incomplete type
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:537: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:538: Warning: 
   E-ACSL construct `\fresh' is not yet supported. Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1004: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:999: Warning: 
   E-ACSL construct `\fresh' is not yet supported. Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1016: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1011: Warning: 
   E-ACSL construct `logic functions or predicates performing read accesses'
   is not yet supported.
   Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1024: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1019: Warning: 
   E-ACSL construct `logic functions or predicates performing read accesses'
   is not yet supported.
   Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1004: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:999: Warning: 
   Some assumes clauses could not be translated.
   Ignoring complete and disjoint behaviors annotations.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1004: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:999: Warning: 
   E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1004: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:999: Warning: 
   E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1020: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1015: Warning: 
   E-ACSL construct `\fresh' is not yet supported. Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:1004: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:999: Warning: 
   E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:549: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:550: Warning: 
   E-ACSL construct `logic functions or predicates performing read accesses'
   is not yet supported.
   Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:559: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:560: Warning: 
   E-ACSL construct `logic functions or predicates performing read accesses'
   is not yet supported.
   Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:537: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:538: Warning: 
   Some assumes clauses could not be translated.
   Ignoring complete and disjoint behaviors annotations.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:537: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:538: Warning: 
   E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:555: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:556: Warning: 
   E-ACSL construct `\fresh' is not yet supported. Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:537: Warning: 
-  E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
-[e-acsl] FRAMAC_SHARE/libc/stdlib.h:537: Warning: 
+[e-acsl] FRAMAC_SHARE/libc/stdlib.h:538: Warning: 
   E-ACSL construct `assigns clause' is not yet supported. Ignoring annotation.
 [e-acsl] translation done in project "e-acsl".
-[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:1005: Warning: 
+[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:1000: Warning: 
   function __e_acsl_assert, behavior blocking: precondition got status unknown.
-[eva] FRAMAC_SHARE/libc/stdlib.h:1004: Warning: 
+[eva] FRAMAC_SHARE/libc/stdlib.h:999: Warning: 
   ignoring unsupported allocates clause
-[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:1013: Warning: 
+[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:1008: Warning: 
   function __e_acsl_assert, behavior blocking: precondition got status invalid.
-[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:1027: Warning: 
+[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:1022: Warning: 
   function __e_acsl_assert, behavior blocking: precondition got status invalid.
-[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:1020: Warning: 
+[eva:alarm] FRAMAC_SHARE/libc/stdlib.h:1015: Warning: 
   function __gen_e_acsl_posix_memalign, behavior allocation: postcondition 'allocation' got status unknown.
 [eva:alarm] memalign.c:17: Warning: 
   accessing uninitialized left-value. assert \initialized(memptr);

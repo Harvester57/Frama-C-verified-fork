@@ -1,0 +1,549 @@
+\vspace{2cm}
+
+{\em Nobody is perfect.}
+
+\vspace{2cm}
+
+This chapter describes how the difficult constructs in the C language
+are handled in \Eva{}. The constructs listed
+here are difficult for all static analyzers in general.
+Different static analysis techniques can often be positioned
+with respect to each other by looking only at how they handle loops,
+function calls and partial codebases.
+
+\Eva{} works best on embedded code
+or embedded-like code without multithreading,
+although it is usable (with modeling work from the user) on
+applications that include it. Dynamic allocation is supported in
+limited form, but imprecisions may accumulate quickly
+(e.g. linked lists often lead to suboptimal results).
+
+\section{Prospective features}
+
+\Eva{} does not check all the properties that could be
+expected of it\footnote{There are 245 unspecified or undefined
+  behaviors in Annex J of the \isoc{} standard.}. Support for each of
+these missing features could arrive if the need was expressed. Below
+are some of the existing limitations.
+
+\subsection{Strict aliasing rules}
+
+\Eva{} does not check that the analyzed program uses
+pointer casts in a way that is compatible with strict aliasing
+rules. This is one of the major current issues of the C world because
+compilers only recently began to take advantage of these rules for
+optimization purposes. However, the issue has passed unnoticed for
+critical embedded code, because for various reasons including
+traceability, this code is compiled with most optimizations disabled.
+
+\subsection{Const attribute inside aggregate types}
+
+Some memory locations can be read from but not written to.  An example
+of such a memory location is a constant string literal
+(\lstinline|"foo"|). The ACSL specification language sports a
+predicate \lstinline|\valid_read| to express that a memory location is
+valid for reading but does not have to be valid for writing.
+Accordingly, \Eva{} emits alarms using
+\lstinline|\valid_read(lv)| when an lvalue \lstinline|lv| is read from, and
+\lstinline|\valid(lv)| when \lstinline|lv| is written to.
+
+Variables with a const-qualified type are among the memory locations
+that \Eva{} knows to be good to read from but forbidden to
+write to. However, the \lstinline|const| type qualifier is currently only
+handled when placed at the top-level of the type of a global variable
+or formal argument. Other \lstinline|const| locations are considered
+writable.
+
+\section{Loops}
+\label{boucles}
+
+The analysis of a source program always takes a finite time.
+The fact that the source code contains loops, and that some of these
+loops do not terminate, can never induce the analyzer itself to loop forever.
+% \footnote{An exception to this rule is when one uses the most
+% precise modeling of {\tt malloc}  (details in section
+% \ref{malloc}).}
+In order to guarantee this property, the analyzer may need to
+introduce approximations when analyzing a loop.
+\medskip
+
+Let us assume, in the following lines, that the function \lstinline|c|
+is unknown:
+\csource{examples/boucles.c}
+
+The \Eva{} plug-in could provide the best possible sets of values
+if the user explicitly instructed it to study step by step each
+of the hundred loop iterations. Without any such instruction,
+it analyses the body of the loop much less than
+one hundred times. It is able to provide the approximated, but correct,
+information that after the loop, \lstinline|y| contains an even number
+between 0 and 256. This is an over-approximation of the most precise
+correct result,
+which is ``an even number between 0 and 200''.
+Section \ref{boucles-traitement} introduces different ways for
+the user to influence the analyzer's strategy with respect to
+loops.
+
+\section{Functions}\label{functions}
+
+Without special instructions from the user, function calls are
+handled as if the body of the function had been expanded at the
+call site. In the following example, the body of \lstinline|f| is analyzed again
+at each analysis of the body of the loop. The result of the analysis
+is as precise as the result obtained for the example in section \ref{boucles}.
+
+\csource{examples/functions.c}
+
+Calls to variadic functions are handled by the \textsf{Variadic} plug-in, which
+translates calls to variadic functions into semantically-equivalent calls,
+either using arrays as arguments or via calls to specialized variants of the
+function. Such translations are enabled by default whenever the corresponding
+prototypes (e.g. \lstinline|stdio.h| for \lstinline|printf|) are included.
+Calls to variadic functions in the C standard library also include
+ACSL specifications, which \Eva{} uses to interpret their behavior.
+
+Recursive functions are partially supported by \Eva{}: only a bounded
+number of recursive calls can be analyzed, and a user-written specification
+is required to interpret other calls.
+See section \ref{recursion} for more details.
+
+\section{Analyzing a partial or a complete application}
+
+The default behavior of the \Eva{} plug-in allows to
+analyze complete applications,
+that is, applications for which the source code is entirely
+available. In practice, it is sometimes desirable to limit the analysis
+to critical subparts of the application, by using other entry points
+than the actual one (the \lstinline|main| function).
+Besides, the source code of some of the functions used by
+the application may not be available (library functions for instance).
+The plug-in can be used, usually with more work, in all these circumstances.
+The options for specifying the entry point of the analysis are detailed
+in this manual, section \ref{val-use-spec}.
+
+\subsection{Entry point of a complete application}
+
+When the source code for the analyzed application is entirely
+available, the only additional information expected by the plug-in is
+the name of the function that the analysis should start from. Specifying the
+wrong entry point can lead to incorrect results. For instance, let us
+assume that the actual entry point for the example of section
+\ref{functions} is not the function \lstinline|main_1| but the following
+\lstinline|main_main| function:
+
+\listinginput{17}{examples/main.c}
+
+If the user specifies the wrong
+entry point \lstinline|main_1|, the plug-in will provide the
+same answer for variable \lstinline|y| at the end of function \lstinline|f| as
+in sections \ref{boucles} and \ref{functions}: the set of even numbers
+between 0 and 256. This set is not the expected answer if the actual
+entry point is the function \lstinline|main_main|, because it does not
+contain the value 15.
+
+The entry point of the analyzed application can be specified
+on the command line using the option \lstinline|-main| (section \ref{entry}).
+In the GUI,
+it is also possible to specify the name of the entry point at
+the time of launching \Eva{}.
+
+\subsection{Entry point of an incomplete application}
+
+It is possible to analyze an application without starting from its
+actual entry point. This can be made necessary because the actual
+entry point is not available, for instance if the analysis is
+concerned with a library. It can also be a deliberate choice as part
+of a modular verification strategy.  In this case, the option
+\lstinline|-lib-entry|, described at section \ref{libentry}, should be used
+together with the option \lstinline|-main| that sets the entry point of the
+analysis.  In this mode, the plug-in does not assume that the global
+variables have kept their initial values (except for the variables
+with the \lstinline|const| attribute).
+
+\subsection{Library functions}
+
+Another category of functions whose code may be missing is composed
+of the operating system primitives and functions from external libraries.
+These functions are called ``library functions''.
+The behavior of each library function can be specified through
+annotations (see chapter \ref{annotations}).
+The specification of a library function can in particular be
+provided in terms of modified variables, and of data dependencies
+between these variables and the inputs of the function
+(section \ref{annot_assigns}). An alternative way to specify
+a library function is to write C code that models its behavior,
+so that its code is no longer missing from the point of view of the
+analyzer.
+
+Frama-C provides a set of specifications for the most common functions in the C
+standard library and for some POSIX functions, plus a few extensions
+(BSD, GNU, etc.). These specifications allow the analysis of applications which
+use these libraries, but they become part of the {\em trusted computing base}:
+it is the responsibility of the user to verify that these specifications are
+correct with respect to the actual standard library implementation from the
+actual execution environment.
+
+\subsection{Choosing between complete and partial application mode}
+
+This section uses a small example to illustrate the pitfalls that should
+be considered when using \Eva{} with an incomplete
+part of an application.
+This example is simplified but quite typical. This is the pattern followed
+by the complete application:
+\begin{listing}{1}
+int ok1;
+
+void init1(void) {
+  ...
+  if (error condition)
+    error_handling1();
+  else
+    ok1 = 1;
+}
+
+void init2(void) {
+  if (ok1) { ... }
+}
+
+void main(void) {
+  init1();
+  init2();
+  ...
+}
+\end{listing}
+
+If \lstinline|init2| is analyzed as the entry point of a complete application,
+or if the function \lstinline|init1| is accidentally omitted, then
+at the time of analyzing \lstinline|init2|, \Eva{} will have no reason
+to believe that the global variable \lstinline|ok1| has not kept its initial value 0.
+The analysis of \lstinline|init2| consists of determining
+that the value of the \lstinline|if| condition is always false, and to ignore
+all the code that follows. Any possible run-time error in this function
+will therefore be missed by the analyzer.
+However, as long as the user is aware of these pitfalls, the analysis of
+incomplete sources can provide useful results. In this example, one way
+to analyze the function \lstinline|init2| is to use the
+option \lstinline|-lib-entry| described in section \ref{libentry}.
+
+It is also possible to use annotations to describe the state in which
+the analysis should be started as a precondition for the entry point
+function. The syntax and usage of preconditions is described in
+section \ref{prepostasserts}. The user should pay attention to the
+intrinsic limitations in the way \Eva{} interprets these
+properties (section \ref{reduction_proprietes}). A simpler alternative
+for specifying an initial state is to build it
+using the non-deterministic
+primitives described in section \ref{nondeterminism}.
+
+Despite these limitations, when the specifications the user wishes to
+provide are simple enough to be interpreted by the plug-in, it becomes
+possible and useful to divide the application into several parts, and
+to study each part separately (by taking each part as an entry point,
+with the appropriate initial state). The division of the application
+into parts may follow the phases in the application's behavior
+(initialization followed by the permanent phase)
+or break it down into elementary sub-pieces, the same way unit tests do.
+
+\subsection{Applications relying on software interrupts}
+
+The current version of the \Eva{} plug-in is not able to
+take into account
+interrupts (auxiliary function that can be executed at any time
+during the main computation). As things stand, the plug-in may give
+answers that do not reflect reality if interrupts play a role
+in the behavior of the analyzed application.
+There is preliminary support for using \Eva{} in this
+context in the form of support for \lstinline|volatile| variables.
+
+Unlike normal variables, the analyzer does not assume that
+the value read from a \lstinline|volatile|
+variable is identical to the last value written there. Instead,
+a volatile variable in which only scalar values have been written
+is assumed to contain \lstinline|[--..--]| when it is read from,
+regardless of the precise value of the contents
+that were previously written.
+%
+The values of volatile pointers ({\it i.e} variables containing pointers and
+with volatile specifier)
+are an imprecise form of the address that has previously been assigned to
+the pointer. Finally, the handling of (non-volatile) pointers to volatile
+locations is not finalized yet: it is not clear how the various complicated
+situations that can arise in this case should be handled. For instance,
+pointers to volatile locations may be pointing to locations that
+also have non-volatile access paths to them.
+
+\section{Conventions not specified by the ISO standard}
+
+\Eva{} can provide useful information even for low-level
+programs that rely on non-portable C construct and that depend
+on the size of the word and the endianness of the target architecture.
+
+\subsection{The C standard and its practice}
+\label{norme_pratique}
+
+There exists constructs of the C language which the ISO standard does
+not specify, but which are compiled in the same way by almost every compiler
+for almost every architecture. For some of these constructs, the \Eva{}
+plug-in assumes a reasonable compiler and
+target architecture. This design choice makes it possible to obtain more
+information about the behavior of the program than would be possible
+using only what is strictly guaranteed by the standard.
+\medskip
+
+This stance is paradoxical for an analysis tool whose purpose is
+to compute only correct approximations of program behaviors.
+Then notion of ``correctness'' is necessarily relative to a definition
+of the semantics of the analyzed language. And, for the C language,
+the ISO standard is the only available definition.
+
+However, an experienced C programmer has a certain mental model of the
+working habits of the compiler. This model has been acquired by
+experience, common sense, knowledge of the underlying architectural
+constraints, and sometimes perusal of the generated assembly code.
+Finally, the Application Binary Interface may constrain the compiler
+into using representations that are not mandated by the C standard
+(and which the programmer should not, {\it a priori},
+have counted on). Since most compilers make equivalent choices,
+this model does not vary much from one programmer to the other.
+The set of practices admitted by the majority of C programmers
+composes a kind of informal, and unwritten, standard.
+For each C language construct that is not completely specified by the
+standard, there may exist an alternative, ``portable''
+version. The portable version could be considered safer if the
+programmer did not know exactly how the non-portable version will be
+translated by their compiler. But the portable version may
+produce a code which is significantly slower and/or bigger. In practice,
+the constraints imposed on embedded software often lead to choosing
+the non-portable version. This is why, as often as possible, \Eva{}
+uses the same standard as the one used by programmers,
+the unwritten one.
+It is the experience gained on actual industrial software, during
+the development of early versions of Frama-C as well as during
+the development of other tools, that led to this choice.
+\medskip
+
+The hypotheses discussed here have to do with the conversions
+between integers and pointers, pointer arithmetic, the representation
+of \lstinline|enum| types and the relations between the addresses of the
+fields of a same \lstinline|struct|. As a concrete example, \Eva{}
+plug-in assumes two-complement representation,
+which the standard does not guarantee,
+and whose consequences can be seen when converting between
+signed and unsigned types or with signed arithmetic overflows.
+These parameters are all fixed with the \lstinline|-machdep| option
+as described in section \ref{compilation}.
+
+Often, the ISO standard does not provide enough guarantees to
+ensure that the behaviors of the compiler during the compilation
+of the auto-detection program and during the compilation of the application
+are the same. It is the additional constraint that the compiler should conform
+to a fixed ABI that ensures the reproducibility of compilation choices.
+
+\section{Memory model -- Bases separation}\label{bases}
+
+This section introduces the abstract representation of the memory
+\Eva{} relies on. It is necessary to have
+at least a superficial idea of this representation in order to
+interact with the plug-in.
+
+\subsection{Base address}
+The memory model used by \Eva{} relies on the classical notion
+of ``base address''. Each variable, be it local or global, defines one
+and only one base address.
+\goodbreak
+
+For instance, the definitions
+\begin{listing}{1}
+int x;
+int t[12][12][12];
+int *y;
+\end{listing}
+define three base addresses, for \lstinline|x|,
+\lstinline|t|, and \lstinline|y| respectively.
+The sub-arrays composing \lstinline|t| share the same base address.
+The variable \lstinline|y| defines a base address that corresponds to
+a memory location expected to contain an address.
+On the other hand, there is no base address for \lstinline|*y|, even
+though dynamically, at a given time of the execution, it is
+possible to refer to the base address corresponding to the memory
+location pointed to by \lstinline|y|.
+
+\subsection{Address}
+
+An address is represented as an offset (which is an integer) with
+respect to a base address. For instance, the addresses of the sub-arrays
+of the array \lstinline|t| defined above are expressed as various offsets with
+respect to the same base address.
+
+\subsection{Bases separation}
+
+The strongest hypothesis that the plug-in relies on is about the representation
+of memory and can be expressed in this way:
+{\bf it is possible to pass from one address to another through the addition
+of an offset, if and only if the two addresses share the same base address}.
+\medskip
+
+This hypothesis is not true in the C language itself: addresses
+are represented with a finite number of bits, 32 for instance,
+and it is always possible to compute an offset to go from an address
+to a second one by considering them as integers and subtracting the
+first one from the second one.
+The plug-in generates all the alarms that ensure, if they are checked,
+that the analyzed code fits in this hypothesis. On the following example,
+it generates a proof obligation meaning that ``the comparison
+on line 8 is safe only if \lstinline|p| is a valid address or if the base address
+of \lstinline|p| is the same as that of \lstinline|&x|''.
+\csource{examples/bases.c}
+
+It is mandatory to check this proof obligation.  When analyzing this
+example, the analysis infers that the loop never terminates (because
+\lstinline|p| remains an offset version of the address of \lstinline|y| and can
+never be equal to the address of \lstinline|x|).  It concludes that the
+only possible value for \lstinline|x| at the end of function \lstinline|main| is
+2, but this answer is provided {\em proviso quod} the proof obligation
+is verified through other means. Some actual executions of this
+example could lead to a state where \lstinline|x| contains 3 at the end of
+\lstinline|main|: only the proof obligation generated by the plug-in and
+verified by the user allows to exclude these executions.
+\medskip
+
+In practice, the hypothesis of base separation is unavoidable
+in order to analyze efficiently actual programs. For the programs that
+respect this hypothesis, the user should simply verify the generated
+proof obligations to ensure the correctness of the analysis.
+For the programs that voluntarily break this hypothesis,
+the plug-in produces proofs obligations that are impossible to lift:
+this kind of program cannot be analyzed with the \Eva{} plug-in.
+
+Here is an example of code that voluntarily breaks the base separation
+hypothesis. Below is the same function written in the way it should
+have been in order to be analyzable with Frama-C.
+\begin{listing}{1}
+int x,y,z,t,u;
+
+void init_non_analyzable(void)
+{
+  int *p;
+  // initialize variables with 52
+  for (p = &x; p <= &u; p++)
+    *p = 52;
+}
+
+void init_analyzable(void)
+{
+  x = y = z = t = u = 52;
+}
+\end{listing}
+
+\subsection{Dynamic allocation}
+\label{dyn-alloc}
+
+Dynamic allocation is modeled by creating new bases.
+Each call to \lstinline|malloc|/\lstinline|realloc|/\lstinline|calloc|
+potentially creates a
+new base, depending on the \emph{builtins} (described in section~\ref{libc})
+used -- possibly resulting in an unbounded number of such bases.
+Dynamically allocated bases behave mostly like statically allocated ones,
+except that they come in two flavors:
+%
+\begin{itemize}
+\item \emph{strong} bases, allocated once per call to the allocation function,
+  which are precise but may cause the analysis to diverge if they are called
+  inside a loop. \textbf{It is the responsibility of the user to ensure that
+  strong bases are not allocated inside loops.}
+\item \emph{weak} bases, allocated once per callstack, which may confound
+  information from multiple calls to the allocation function, overapproximating
+  their contents. This results in a less precise analysis,
+  but maintains soundness and ensures termination.
+  This is the safe default approach for allocations which may be nested inside
+  loops.
+\end{itemize}
+
+Details about how to create and use these bases are provided in
+section~\ref{malloc}.
+
+\section{What \Eva{} does not provide}
+
+\subsubsection{Values that are valid even if something bad happens}
+\Eva{} provides sets of possible values under the
+assumption that the alarms emitted during the analysis have been
+verified by the user (if necessary, using other techniques).
+If during an actual execution of the application,
+one of the assertions emitted by \Eva{} is violated,
+values other than those predicted by \Eva{} may happen.
+See also questions 2 and 3 in chapter \ref{faq}.
+
+\subsubsection{Termination or reachability properties}
+Although \Eva{} sometimes detects that
+a function does not terminate, it cannot be used to prove that a
+function terminates. Generally speaking, the fact that \Eva{}
+provides non-empty sets of values for a specific statement in
+the application does not imply that this statement is reachable in a
+real execution. Currently, \Eva{} is not designed to prove
+the termination of loops or similar liveness properties.
+For instance,
+the following program does not terminate:
+\csource{examples/termination.c}
+If this program is analyzed
+with the default options of \Eva{}, the analysis finds
+that every time execution reaches the end of \lstinline|main|, the value
+of \lstinline|x| is $\geq 100$. This does
+not mean that the function always terminates or even that it may
+sometimes terminate (it does neither). When \Eva{}
+proposes an interval for \lstinline|x| at a point P,
+it should always be interpreted as meaning
+that {\em if P is reached, then at that time \lstinline|x| is in
+the proposed interval}, and
+not as implying that P is reached.
+
+\subsubsection{Propagation of the displayed states}
+The values available through the graphical and programmatic interfaces
+do not come from a single propagated state but from the union of
+several states that the analyzer may have propagated separately.
+As a consequence, it should not be assumed that the ``state''
+displayed at a particular program point has been propagated.
+In the following example, \Eva{} did not emit any alarm
+for the division at line 8. This means that the divisor was found never
+to be null during an actual execution starting from the entry point.
+The values displayed at the level of the comment should not be
+assumed to imply that \lstinline|(x - y)| is never null
+for arbitrary values \lstinline|x|$\in\{0;1\}$
+and \lstinline|y|$\in\{0;1\}$.
+\begin{listing}{1}
+int x, y, z;
+main(int c){
+  ...
+  ...
+/* At this point Eva guarantees:
+   x IN {0; 1}
+   y IN {0; 1}; */
+  z = 10 / (x - y);
+}
+\end{listing}
+\goodbreak
+
+With the option \lstinline|-eva-slevel| described in section \ref{slevel},
+the lines leading up to this situation may for instance have been:
+\begin{listing}{3}
+  x = c ? 0 : 1;
+  y = x ? 0 : 1;
+\end{listing}
+
+Identically, the final states displayed by the batch version of
+Frama-C for each function are an union of all
+the states that reached the end of the function when it was called
+during the analysis.  It should not be assumed that the state
+displayed for the end of a function \verb|f| is the state that was
+propagated back to a particular call point. The only guarantee is
+that the state that was propagated back to the call point is included
+in the one displayed for the end of the function.
+
+The only way to be certain that \Eva{} has propagated
+a specific state, and therefore guarantee the absence of run-time
+errors under the assumptions encoded in that state, is to build
+the intended state oneself, for instance with non-deterministic
+primitives (section \ref{nondeterminism}).
+However, the intermediate results displayed in
+the GUI can and should be used for
+cross-checking that the state actually built
+looks like intended.

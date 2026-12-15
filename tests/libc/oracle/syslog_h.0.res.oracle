@@ -1,0 +1,41 @@
+[kernel] Parsing syslog_h.c (with preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  nondet ∈ [--..--]
+[eva:progress] 
+  computing for function syslog_va_1 <- main.
+  Called from syslog_h.c:11.
+[eva] using specification for function syslog
+[eva:progress] syslog_h.c:11: 
+  function syslog_va_1: precondition valid_read_string(param2) got status valid.
+[eva:progress] syslog_h.c:11: 
+  function syslog_va_1: precondition valid_read_nstring(param3, 2) got status valid.
+[eva:progress] syslog_h.c:11: 
+  function syslog_va_1: precondition valid_read_string(param1) got status valid.
+[eva:progress] Done for function syslog_va_1
+[eva:progress] 
+  computing for function syslog_va_2 <- main.
+  Called from syslog_h.c:14.
+[eva:alarm] syslog_h.c:14: Warning: 
+  function syslog_va_2: precondition valid_read_string(param2) got status invalid.
+[eva:progress] syslog_h.c:14: 
+  function syslog_va_2: no state left, precondition valid_read_string(param1) got status valid.
+[eva:progress] Done for function syslog_va_2
+[eva:progress] 
+  computing for function syslog_va_3 <- main.
+  Called from syslog_h.c:19.
+[eva:alarm] syslog_h.c:19: Warning: 
+  function syslog_va_3: precondition valid_read_nstring(param2, 5) got status invalid.
+[eva:progress] syslog_h.c:19: 
+  function syslog_va_3: no state left, precondition valid_read_string(param1) got status valid.
+[eva:progress] Done for function syslog_va_3
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function main:
+  ok[0] ∈ {97}
+    [1] ∈ {98}
+    [2] ∈ {0}
+  __retres ∈ {0}

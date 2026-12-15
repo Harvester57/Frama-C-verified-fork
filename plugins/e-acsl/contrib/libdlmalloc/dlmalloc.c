@@ -1,12 +1,11 @@
-/***************************************************************************/
-/*                                                                         */
-/*  SPDX-License-Identifier CC0-1.0                                        */
-/*  Copyright (C)                                                          */
-/*  Doug Lea                                                               */
-/*  Modified by                                                            */
-/*  CEA (Commissariat à l'énergie atomique et aux énergies alternatives).  */
-/*                                                                         */
-/***************************************************************************/
+/**************************************************************************/
+/*                                                                        */
+/*  SPDX-License-Identifier: CC0-1.0                                      */
+/*  SPDX-FileCopyrightText: Doug Lea                                      */
+/*  SPDX-FileCopyrightText:                                               */
+/*  CEA (Commissariat à l'énergie atomique et aux énergies alternatives)  */
+/*                                                                        */
+/**************************************************************************/
 
 /* This is a version (aka dlmalloc) of malloc/free/realloc written by
    Doug Lea and released to the public domain, as explained at

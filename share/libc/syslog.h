@@ -11,6 +11,7 @@
 #include "features.h"
 __PUSH_FC_STDLIB
 #include "__fc_define_null.h"
+#include "__fc_string_axiomatic.h"
 #include <stdarg.h>
 
 __BEGIN_DECLS

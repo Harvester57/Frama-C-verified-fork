@@ -1,0 +1,105 @@
+\vspace{2cm}
+{\em Frama-C is a modular static analysis framework for the C language.\\
+This manual documents the \Eva{} (for \emph{Evolved Value Analysis}) plug-in of Frama-C.}
+\vspace{2cm}
+
+The \Eva{} plug-in automatically computes sets of possible
+values for the variables of an analyzed program. \Eva{}
+warns about possible run-time errors in the analyzed program.
+Lastly, synthetic information
+about each analyzed function can be computed automatically from the
+values provided by \Eva{}: these functionalities (input
+variables, output variables, and information flow) are also documented
+here.  \bigskip
+
+The framework, the \Eva{} plug-in and the other plug-ins
+documented here are all Open Source software. They can be
+downloaded from \url{http://frama-c.com/}.
+\bigskip
+
+In technical terms, \Eva{} is context-sensitive and
+path-sensitive. In non-technical terms, this means that it tries to
+offer precise results for a large set of C programs. Heterogeneous
+pointer casts, function pointers, and floating-point computations are
+handled.
+
+\section{First contact}
+Frama-C comes with two interfaces: batch and interactive.
+The interactive graphical interface of Frama-C displays
+a normalized version of the analyzed source code.
+In this interface, the \Eva{} plug-in allows the user
+to select an expression in the
+code and observe an over-approximation of the set of
+values this expression can take at run-time.
+
+Here is a simple C example:
+\listinginputcaption{1}{\texttt{introduction.c}}{examples/introduction.c}
+
+If either interface of Frama-C is launched with options
+\lstinline|-eva introduction.c|,
+the \Eva{} plug-in is able to guarantee that at each passage through
+the \lstinline|return| statement of
+function \lstinline|f|, the global variables \lstinline+y+ and
+\lstinline+z+ each contain either 1 or 3.
+At the end of function  \lstinline|main|,
+it indicates that  \lstinline|y|
+necessarily contains  4, and the value of  \lstinline|z| is again 1 or 3.
+
+When the plug-in indicates the value of \lstinline|y| is 1 or 3
+at the end of function \lstinline|f|, it implicitly computes the union
+of all the values in \lstinline|y|
+at each passage through this program point throughout any execution.
+In an actual execution of this deterministic program,
+there is only one passage though the end
+of function  \lstinline|main|, and therefore only one value for \lstinline|z|
+at this point.
+The answer given by \Eva{} is approximated but correct (the actual
+value, 3, is among the proposed values).
+
+The theoretical framework on which \Eva{} is founded is called
+Abstract Interpretation and has been the subject of extensive research
+during the last forty years.
+
+\section{Run-time errors and the absence thereof}
+
+An analyzed application may contain run-time errors: divisions by zero,
+invalid pointer accesses,\ldots
+
+\listinginputcaption{1}{\texttt{rte.c}}{examples/rte.c}
+
+When launched with \lstinline|frama-c -eva rte.c|,
+\Eva{} emits a warning about an out-of-bound access at line 5:
+\begin{logsmath}
+[eva:alarm] rte.c:5: Warning: accessing out of bounds index. assert i < 10;
+\end{logsmath}
+There is in fact an out-of-bounds access at this line in the program.
+It can also happen that, because of approximations during its computations,
+Frama-C emits warnings for constructs
+that do not cause any run-time errors. These are called ``false alarms''.
+On the other hand, the fact that \Eva{}
+computes correct, over-approximated sets of possible values prevents it
+from remaining silent on a program that contains a run-time error. For
+instance, a particular division in the analyzed program
+is the object of a warning
+as soon as the set of possible values for the divisor
+contains zero. Only
+if the set of possible values computed by \Eva{}
+does not contain zero is the warning omitted, and
+that means that the divisor really cannot be null at run-time.
+
+\section{From Value Analysis to \Eva{}}
+
+The \Eva{} plug-in was previously called the \emph{Value Analysis plug-in}.
+Following major changes in its expressivity and overall precision,
+the plugin was subsequently renamed to \emph{Evolved Value Analysis}, or
+\Eva{} for short. Those changes were first made available with the
+Aluminium version of Frama-C. They are presented in section~\ref{sec:eva}.
+
+\section{Other analyses based on \Eva{}}
+
+Frama-C also provides
+synthetic information on the behavior of analyzed functions:
+inputs, outputs, and dependencies. This information is computed
+from the results of the \Eva{} plug-in,
+and therefore some familiarity with \Eva{}
+is necessary to get the most of these computations.

@@ -24,224 +24,214 @@
   nondet ∈ [--..--]
 [eva:progress] 
   computing for function strtol <- main.
-  Called from stdlib_h.c:23.
+  Called from stdlib_h.c:24.
 [eva] using specification for function strtol
-[eva:progress] stdlib_h.c:23: 
+[eva:progress] stdlib_h.c:24: 
   function strtol: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:23: 
+[eva:progress] stdlib_h.c:24: 
   function strtol: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:23: 
+[eva:progress] stdlib_h.c:24: 
   function strtol: precondition 'base_range' got status valid.
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:167: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:168: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:175: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:176: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:186: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:187: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:200: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:201: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:205: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:206: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:progress] stdlib_h.c:23: 
+[eva:progress] stdlib_h.c:24: 
   function strtol, behavior in_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
-[eva:progress] stdlib_h.c:23: 
+[eva:progress] stdlib_h.c:24: 
   function strtol, behavior out_of_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
 [eva:progress] Done for function strtol
 [eva:progress] 
   computing for function strtol <- main.
-  Called from stdlib_h.c:26.
-[eva:progress] stdlib_h.c:26: 
+  Called from stdlib_h.c:27.
+[eva:progress] stdlib_h.c:27: 
   function strtol: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:26: 
+[eva:progress] stdlib_h.c:27: 
   function strtol: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:26: 
+[eva:progress] stdlib_h.c:27: 
   function strtol: precondition 'base_range' got status valid.
-[eva:progress] stdlib_h.c:26: 
+[eva:progress] stdlib_h.c:27: 
   function strtol, behavior in_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
-[eva:progress] stdlib_h.c:26: 
+[eva:progress] stdlib_h.c:27: 
   function strtol, behavior out_of_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
 [eva:progress] Done for function strtol
 [eva:progress] 
   computing for function strtol <- main.
-  Called from stdlib_h.c:29.
-[eva:progress] stdlib_h.c:29: 
+  Called from stdlib_h.c:30.
+[eva:progress] stdlib_h.c:30: 
   function strtol: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:29: 
+[eva:progress] stdlib_h.c:30: 
   function strtol: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:29: 
+[eva:progress] stdlib_h.c:30: 
   function strtol: precondition 'base_range' got status valid.
 [eva:progress] Done for function strtol
 [eva:progress] 
   computing for function strtol <- main.
-  Called from stdlib_h.c:32.
-[eva:progress] stdlib_h.c:32: 
+  Called from stdlib_h.c:33.
+[eva:progress] stdlib_h.c:33: 
   function strtol: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:32: 
+[eva:progress] stdlib_h.c:33: 
   function strtol: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:32: 
+[eva:progress] stdlib_h.c:33: 
   function strtol: precondition 'base_range' got status valid.
 [eva:progress] Done for function strtol
 [eva:progress] 
   computing for function strtoll <- main.
-  Called from stdlib_h.c:38.
+  Called from stdlib_h.c:39.
 [eva] using specification for function strtoll
-[eva:progress] stdlib_h.c:38: 
+[eva:progress] stdlib_h.c:39: 
   function strtoll: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:38: 
+[eva:progress] stdlib_h.c:39: 
   function strtoll: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:38: 
+[eva:progress] stdlib_h.c:39: 
   function strtoll: precondition 'base_range' got status valid.
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:234: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:235: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:242: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:243: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:253: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:254: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:267: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:268: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:272: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:273: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:progress] stdlib_h.c:38: 
+[eva:progress] stdlib_h.c:39: 
   function strtoll, behavior in_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
-[eva:progress] stdlib_h.c:38: 
+[eva:progress] stdlib_h.c:39: 
   function strtoll, behavior out_of_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
 [eva:progress] Done for function strtoll
 [eva:progress] 
   computing for function strtoll <- main.
-  Called from stdlib_h.c:41.
-[eva:progress] stdlib_h.c:41: 
+  Called from stdlib_h.c:42.
+[eva:progress] stdlib_h.c:42: 
   function strtoll: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:41: 
+[eva:progress] stdlib_h.c:42: 
   function strtoll: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:41: 
+[eva:progress] stdlib_h.c:42: 
   function strtoll: precondition 'base_range' got status valid.
-[eva:progress] stdlib_h.c:41: 
+[eva:progress] stdlib_h.c:42: 
   function strtoll, behavior in_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
-[eva:progress] stdlib_h.c:41: 
+[eva:progress] stdlib_h.c:42: 
   function strtoll, behavior out_of_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
 [eva:progress] Done for function strtoll
 [eva:progress] 
   computing for function strtoll <- main.
-  Called from stdlib_h.c:44.
-[eva:progress] stdlib_h.c:44: 
+  Called from stdlib_h.c:45.
+[eva:progress] stdlib_h.c:45: 
   function strtoll: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:44: 
+[eva:progress] stdlib_h.c:45: 
   function strtoll: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:44: 
+[eva:progress] stdlib_h.c:45: 
   function strtoll: precondition 'base_range' got status valid.
 [eva:progress] Done for function strtoll
 [eva:progress] 
   computing for function strtoul <- main.
-  Called from stdlib_h.c:50.
+  Called from stdlib_h.c:51.
 [eva] using specification for function strtoul
-[eva:progress] stdlib_h.c:50: 
+[eva:progress] stdlib_h.c:51: 
   function strtoul: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:50: 
+[eva:progress] stdlib_h.c:51: 
   function strtoul: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:50: 
+[eva:progress] stdlib_h.c:51: 
   function strtoul: precondition 'base_range' got status valid.
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:301: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:302: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:309: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:310: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:320: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:321: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:334: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:335: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:339: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:340: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:progress] stdlib_h.c:50: 
+[eva:progress] stdlib_h.c:51: 
   function strtoul, behavior in_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
-[eva:progress] stdlib_h.c:50: 
+[eva:progress] stdlib_h.c:51: 
   function strtoul, behavior out_of_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
 [eva:progress] Done for function strtoul
 [eva:progress] 
   computing for function strtoul <- main.
-  Called from stdlib_h.c:53.
-[eva:progress] stdlib_h.c:53: 
+  Called from stdlib_h.c:54.
+[eva:progress] stdlib_h.c:54: 
   function strtoul: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:53: 
+[eva:progress] stdlib_h.c:54: 
   function strtoul: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:53: 
+[eva:progress] stdlib_h.c:54: 
   function strtoul: precondition 'base_range' got status valid.
-[eva:progress] stdlib_h.c:53: 
+[eva:progress] stdlib_h.c:54: 
   function strtoul, behavior in_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
-[eva:progress] stdlib_h.c:53: 
+[eva:progress] stdlib_h.c:54: 
   function strtoul, behavior out_of_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
 [eva:progress] Done for function strtoul
 [eva:progress] 
   computing for function strtoul <- main.
-  Called from stdlib_h.c:56.
-[eva:progress] stdlib_h.c:56: 
+  Called from stdlib_h.c:57.
+[eva:progress] stdlib_h.c:57: 
   function strtoul: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:56: 
+[eva:progress] stdlib_h.c:57: 
   function strtoul: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:56: 
+[eva:progress] stdlib_h.c:57: 
   function strtoul: precondition 'base_range' got status valid.
 [eva:progress] Done for function strtoul
 [eva:progress] 
   computing for function strtoull <- main.
-  Called from stdlib_h.c:62.
+  Called from stdlib_h.c:63.
 [eva] using specification for function strtoull
-[eva:progress] stdlib_h.c:62: 
+[eva:progress] stdlib_h.c:63: 
   function strtoull: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:62: 
+[eva:progress] stdlib_h.c:63: 
   function strtoull: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:62: 
+[eva:progress] stdlib_h.c:63: 
   function strtoull: precondition 'base_range' got status valid.
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:368: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:369: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:376: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:377: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:387: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:388: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:401: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:402: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:406: 
+[eva:acsl:unsupported] FRAMAC_SHARE/libc/stdlib.h:407: 
   cannot evaluate ACSL term, unsupported ACSL construct: logic function str_to_integer
-[eva:progress] stdlib_h.c:62: 
+[eva:progress] stdlib_h.c:63: 
   function strtoull, behavior in_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
-[eva:progress] stdlib_h.c:62: 
+[eva:progress] stdlib_h.c:63: 
   function strtoull, behavior out_of_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
 [eva:progress] Done for function strtoull
 [eva:progress] 
   computing for function strtoull <- main.
-  Called from stdlib_h.c:65.
-[eva:progress] stdlib_h.c:65: 
+  Called from stdlib_h.c:66.
+[eva:progress] stdlib_h.c:66: 
   function strtoull: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:65: 
+[eva:progress] stdlib_h.c:66: 
   function strtoull: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:65: 
+[eva:progress] stdlib_h.c:66: 
   function strtoull: precondition 'base_range' got status valid.
-[eva:progress] stdlib_h.c:65: 
+[eva:progress] stdlib_h.c:66: 
   function strtoull, behavior in_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
-[eva:progress] stdlib_h.c:65: 
+[eva:progress] stdlib_h.c:66: 
   function strtoull, behavior out_of_range_nonnull_endptr: precondition 'valid_endptr' got status valid.
 [eva:progress] Done for function strtoull
 [eva:progress] 
   computing for function strtoull <- main.
-  Called from stdlib_h.c:68.
-[eva:progress] stdlib_h.c:68: 
+  Called from stdlib_h.c:69.
+[eva:progress] stdlib_h.c:69: 
   function strtoull: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:68: 
+[eva:progress] stdlib_h.c:69: 
   function strtoull: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:68: 
+[eva:progress] stdlib_h.c:69: 
   function strtoull: precondition 'base_range' got status valid.
 [eva:progress] Done for function strtoull
-[eva:progress] 
-  computing for function strtod <- main.
-  Called from stdlib_h.c:75.
-[eva] using specification for function strtod
-[eva:progress] stdlib_h.c:75: 
-  function strtod: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:75: 
-  function strtod: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:75: 
-  function strtod, behavior store_position: precondition 'valid_endptr' got status valid.
-[eva:progress] Done for function strtod
 [eva:progress] 
   computing for function strtod <- main.
   Called from stdlib_h.c:76.
+[eva] using specification for function strtod
 [eva:progress] stdlib_h.c:76: 
   function strtod: precondition 'valid_string_nptr' got status valid.
 [eva:progress] stdlib_h.c:76: 
@@ -256,21 +246,21 @@
   function strtod: precondition 'valid_string_nptr' got status valid.
 [eva:progress] stdlib_h.c:77: 
   function strtod: precondition 'separation' got status valid.
+[eva:progress] stdlib_h.c:77: 
+  function strtod, behavior store_position: precondition 'valid_endptr' got status valid.
+[eva:progress] Done for function strtod
+[eva:progress] 
+  computing for function strtod <- main.
+  Called from stdlib_h.c:78.
+[eva:progress] stdlib_h.c:78: 
+  function strtod: precondition 'valid_string_nptr' got status valid.
+[eva:progress] stdlib_h.c:78: 
+  function strtod: precondition 'separation' got status valid.
 [eva:progress] Done for function strtod
 [eva:progress] 
   computing for function strtold <- main.
-  Called from stdlib_h.c:81.
-[eva] using specification for function strtold
-[eva:progress] stdlib_h.c:81: 
-  function strtold: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:81: 
-  function strtold: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:81: 
-  function strtold, behavior store_position: precondition 'valid_endptr' got status valid.
-[eva:progress] Done for function strtold
-[eva:progress] 
-  computing for function strtold <- main.
   Called from stdlib_h.c:82.
+[eva] using specification for function strtold
 [eva:progress] stdlib_h.c:82: 
   function strtold: precondition 'valid_string_nptr' got status valid.
 [eva:progress] stdlib_h.c:82: 
@@ -285,21 +275,21 @@
   function strtold: precondition 'valid_string_nptr' got status valid.
 [eva:progress] stdlib_h.c:83: 
   function strtold: precondition 'separation' got status valid.
+[eva:progress] stdlib_h.c:83: 
+  function strtold, behavior store_position: precondition 'valid_endptr' got status valid.
+[eva:progress] Done for function strtold
+[eva:progress] 
+  computing for function strtold <- main.
+  Called from stdlib_h.c:84.
+[eva:progress] stdlib_h.c:84: 
+  function strtold: precondition 'valid_string_nptr' got status valid.
+[eva:progress] stdlib_h.c:84: 
+  function strtold: precondition 'separation' got status valid.
 [eva:progress] Done for function strtold
 [eva:progress] 
   computing for function strtof <- main.
-  Called from stdlib_h.c:87.
-[eva] using specification for function strtof
-[eva:progress] stdlib_h.c:87: 
-  function strtof: precondition 'valid_string_nptr' got status valid.
-[eva:progress] stdlib_h.c:87: 
-  function strtof: precondition 'separation' got status valid.
-[eva:progress] stdlib_h.c:87: 
-  function strtof, behavior store_position: precondition 'valid_endptr' got status valid.
-[eva:progress] Done for function strtof
-[eva:progress] 
-  computing for function strtof <- main.
   Called from stdlib_h.c:88.
+[eva] using specification for function strtof
 [eva:progress] stdlib_h.c:88: 
   function strtof: precondition 'valid_string_nptr' got status valid.
 [eva:progress] stdlib_h.c:88: 
@@ -314,213 +304,295 @@
   function strtof: precondition 'valid_string_nptr' got status valid.
 [eva:progress] stdlib_h.c:89: 
   function strtof: precondition 'separation' got status valid.
+[eva:progress] stdlib_h.c:89: 
+  function strtof, behavior store_position: precondition 'valid_endptr' got status valid.
+[eva:progress] Done for function strtof
+[eva:progress] 
+  computing for function strtof <- main.
+  Called from stdlib_h.c:90.
+[eva:progress] stdlib_h.c:90: 
+  function strtof: precondition 'valid_string_nptr' got status valid.
+[eva:progress] stdlib_h.c:90: 
+  function strtof: precondition 'separation' got status valid.
 [eva:progress] Done for function strtof
 [eva:progress] 
   computing for function bsearch <- main.
-  Called from stdlib_h.c:93.
+  Called from stdlib_h.c:94.
 [eva] using specification for function bsearch
-[eva:progress] stdlib_h.c:93: 
+[eva:progress] stdlib_h.c:94: 
   function bsearch: precondition 'valid_function_compar' got status valid.
 [eva:progress] Done for function bsearch
-[eva:alarm] stdlib_h.c:94: Warning: assertion got status unknown.
+[eva:alarm] stdlib_h.c:95: Warning: assertion got status unknown.
 [eva:progress] 
   computing for function bsearch <- main.
-  Called from stdlib_h.c:96.
-[eva:progress] stdlib_h.c:96: 
+  Called from stdlib_h.c:97.
+[eva:progress] stdlib_h.c:97: 
   function bsearch: precondition 'valid_function_compar' got status valid.
 [eva:progress] Done for function bsearch
-[eva:alarm] stdlib_h.c:97: Warning: assertion got status unknown.
+[eva:alarm] stdlib_h.c:98: Warning: assertion got status unknown.
 [eva:progress] 
   computing for function mkstemp <- main.
-  Called from stdlib_h.c:111.
+  Called from stdlib_h.c:112.
 [eva] using specification for function mkstemp
-[eva:progress] stdlib_h.c:111: 
+[eva:progress] stdlib_h.c:112: 
   function mkstemp: precondition 'valid_template' got status valid.
-[eva:progress] stdlib_h.c:111: 
+[eva:progress] stdlib_h.c:112: 
   function mkstemp: precondition 'template_len' got status valid.
+[eva:progress] stdlib_h.c:112: 
+  function mkstemp: precondition 'template_ends_with_XXXXXX' got status valid.
 [eva:progress] Done for function mkstemp
 [eva:progress] 
+  computing for function mkdtemp <- main.
+  Called from stdlib_h.c:114.
+[eva] using specification for function mkdtemp
+[eva:progress] stdlib_h.c:114: 
+  function mkdtemp: precondition 'valid_template' got status valid.
+[eva:progress] stdlib_h.c:114: 
+  function mkdtemp: precondition 'template_len' got status valid.
+[eva:progress] stdlib_h.c:114: 
+  function mkdtemp: precondition 'template_ends_with_XXXXXX' got status valid.
+[eva:progress] Done for function mkdtemp
+[eva:progress] 
+  computing for function mkostemp <- main.
+  Called from stdlib_h.c:118.
+[eva] using specification for function mkostemp
+[eva:progress] stdlib_h.c:118: 
+  function mkostemp: precondition 'valid_template' got status valid.
+[eva:progress] stdlib_h.c:118: 
+  function mkostemp: precondition 'template_len' got status valid.
+[eva:progress] stdlib_h.c:118: 
+  function mkostemp: precondition 'template_ends_with_XXXXXX' got status valid.
+[eva:progress] Done for function mkostemp
+[eva:progress] 
+  computing for function mkstemps <- main.
+  Called from stdlib_h.c:120.
+[eva] using specification for function mkstemps
+[eva:progress] stdlib_h.c:120: 
+  function mkstemps: precondition 'valid_template' got status valid.
+[eva:progress] stdlib_h.c:120: 
+  function mkstemps: precondition 'template_len' got status valid.
+[eva:progress] stdlib_h.c:120: 
+  function mkstemps: precondition 'non_negative_suffixlen' got status valid.
+[eva:progress] stdlib_h.c:120: 
+  function mkstemps: precondition 'template_ends_with_XXXXXX_and_suffix' got status valid.
+[eva:progress] Done for function mkstemps
+[eva:progress] 
+  computing for function mkostemps <- main.
+  Called from stdlib_h.c:122.
+[eva] using specification for function mkostemps
+[eva:progress] stdlib_h.c:122: 
+  function mkostemps: precondition 'valid_template' got status valid.
+[eva:progress] stdlib_h.c:122: 
+  function mkostemps: precondition 'template_len' got status valid.
+[eva:progress] stdlib_h.c:122: 
+  function mkostemps: precondition 'non_negative_suffixlen' got status valid.
+[eva:progress] stdlib_h.c:122: 
+  function mkostemps: precondition 'template_ends_with_XXXXXX_and_suffix' got status valid.
+[eva:progress] Done for function mkostemps
+[eva:progress] 
+  computing for function mkstemp <- main.
+  Called from stdlib_h.c:127.
+[eva:progress] stdlib_h.c:127: 
+  function mkstemp: precondition 'valid_template' got status valid.
+[eva:progress] stdlib_h.c:127: 
+  function mkstemp: precondition 'template_len' got status valid.
+[eva:alarm] stdlib_h.c:127: Warning: 
+  function mkstemp: precondition 'template_ends_with_XXXXXX' got status invalid.
+[eva:progress] Done for function mkstemp
+[eva:progress] 
+  computing for function mkostemps <- main.
+  Called from stdlib_h.c:133.
+[eva:progress] stdlib_h.c:133: 
+  function mkostemps: precondition 'valid_template' got status valid.
+[eva:progress] stdlib_h.c:133: 
+  function mkostemps: precondition 'template_len' got status valid.
+[eva:progress] stdlib_h.c:133: 
+  function mkostemps: precondition 'non_negative_suffixlen' got status valid.
+[eva:alarm] stdlib_h.c:133: Warning: 
+  function mkostemps: precondition 'template_ends_with_XXXXXX_and_suffix' got status invalid.
+[eva:progress] Done for function mkostemps
+[eva:progress] 
   computing for function drand48 <- main.
-  Called from stdlib_h.c:115.
+  Called from stdlib_h.c:138.
 [eva] using specification for function drand48
-[eva:alarm] stdlib_h.c:115: Warning: 
+[eva:alarm] stdlib_h.c:138: Warning: 
   function drand48: precondition 'random48_initialized' got status invalid.
 [eva:progress] Done for function drand48
 [eva:progress] 
   computing for function lrand48 <- main.
-  Called from stdlib_h.c:119.
+  Called from stdlib_h.c:142.
 [eva] using specification for function lrand48
-[eva:alarm] stdlib_h.c:119: Warning: 
+[eva:alarm] stdlib_h.c:142: Warning: 
   function lrand48: precondition 'random48_initialized' got status invalid.
 [eva:progress] Done for function lrand48
 [eva:progress] 
   computing for function mrand48 <- main.
-  Called from stdlib_h.c:123.
+  Called from stdlib_h.c:146.
 [eva] using specification for function mrand48
-[eva:alarm] stdlib_h.c:123: Warning: 
+[eva:alarm] stdlib_h.c:146: Warning: 
   function mrand48: precondition 'random48_initialized' got status invalid.
 [eva:progress] Done for function mrand48
 [eva:progress] 
   computing for function erand48 <- main.
-  Called from stdlib_h.c:128.
+  Called from stdlib_h.c:151.
 [eva] using specification for function erand48
-[eva:progress] stdlib_h.c:128: 
+[eva:progress] stdlib_h.c:151: 
   function erand48: precondition 'valid_xsubi' got status valid.
-[eva:alarm] stdlib_h.c:128: Warning: 
+[eva:alarm] stdlib_h.c:151: Warning: 
   function erand48: precondition 'initialization,initialized_xsubi' got status invalid.
 [eva:progress] Done for function erand48
 [eva:progress] 
   computing for function erand48 <- main.
-  Called from stdlib_h.c:133.
-[eva:progress] stdlib_h.c:133: 
+  Called from stdlib_h.c:156.
+[eva:progress] stdlib_h.c:156: 
   function erand48: precondition 'valid_xsubi' got status valid.
-[eva:progress] stdlib_h.c:133: 
+[eva:progress] stdlib_h.c:156: 
   function erand48: precondition 'initialization,initialized_xsubi' got status valid.
 [eva:progress] Done for function erand48
-[eva:progress] stdlib_h.c:134: assertion got status valid.
+[eva:progress] stdlib_h.c:157: assertion got status valid.
 [eva:progress] 
   computing for function jrand48 <- main.
-  Called from stdlib_h.c:135.
+  Called from stdlib_h.c:158.
 [eva] using specification for function jrand48
-[eva:progress] stdlib_h.c:135: 
+[eva:progress] stdlib_h.c:158: 
   function jrand48: precondition 'valid_xsubi' got status valid.
-[eva:progress] stdlib_h.c:135: 
+[eva:progress] stdlib_h.c:158: 
   function jrand48: precondition 'initialization,initialized_xsubi' got status valid.
 [eva:progress] Done for function jrand48
-[eva:progress] stdlib_h.c:136: assertion got status valid.
+[eva:progress] stdlib_h.c:159: assertion got status valid.
 [eva:progress] 
   computing for function nrand48 <- main.
-  Called from stdlib_h.c:137.
+  Called from stdlib_h.c:160.
 [eva] using specification for function nrand48
-[eva:progress] stdlib_h.c:137: 
+[eva:progress] stdlib_h.c:160: 
   function nrand48: precondition 'valid_xsubi' got status valid.
-[eva:progress] stdlib_h.c:137: 
+[eva:progress] stdlib_h.c:160: 
   function nrand48: precondition 'initialization,initialized_xsubi' got status valid.
 [eva:progress] Done for function nrand48
-[eva:progress] stdlib_h.c:138: assertion got status valid.
+[eva:progress] stdlib_h.c:161: assertion got status valid.
 [eva:progress] 
   computing for function srand48 <- main.
-  Called from stdlib_h.c:140.
+  Called from stdlib_h.c:163.
 [eva] using specification for function srand48
 [eva:progress] Done for function srand48
 [eva:progress] 
   computing for function seed48 <- main.
-  Called from stdlib_h.c:142.
+  Called from stdlib_h.c:165.
 [eva] using specification for function seed48
-[eva:progress] stdlib_h.c:142: 
+[eva:progress] stdlib_h.c:165: 
   function seed48: precondition 'valid_seed16v' got status valid.
-[eva:progress] stdlib_h.c:142: 
+[eva:progress] stdlib_h.c:165: 
   function seed48: precondition 'initialization,initialized_seed16v' got status valid.
 [eva:progress] Done for function seed48
 [eva:progress] 
   computing for function lcong48 <- main.
-  Called from stdlib_h.c:144.
+  Called from stdlib_h.c:167.
 [eva] using specification for function lcong48
-[eva:progress] stdlib_h.c:144: 
+[eva:progress] stdlib_h.c:167: 
   function lcong48: precondition 'valid_param' got status valid.
-[eva:progress] stdlib_h.c:144: 
+[eva:progress] stdlib_h.c:167: 
   function lcong48: precondition 'initialization,initialized_param' got status valid.
 [eva:progress] Done for function lcong48
 [eva:progress] 
   computing for function drand48 <- main.
-  Called from stdlib_h.c:146.
-[eva:progress] stdlib_h.c:146: 
+  Called from stdlib_h.c:169.
+[eva:progress] stdlib_h.c:169: 
   function drand48: precondition 'random48_initialized' got status valid.
 [eva:progress] Done for function drand48
-[eva:progress] stdlib_h.c:147: assertion got status valid.
+[eva:progress] stdlib_h.c:170: assertion got status valid.
 [eva:progress] 
   computing for function mrand48 <- main.
-  Called from stdlib_h.c:148.
-[eva:progress] stdlib_h.c:148: 
+  Called from stdlib_h.c:171.
+[eva:progress] stdlib_h.c:171: 
   function mrand48: precondition 'random48_initialized' got status valid.
 [eva:progress] Done for function mrand48
-[eva:progress] stdlib_h.c:149: assertion got status valid.
+[eva:progress] stdlib_h.c:172: assertion got status valid.
 [eva:progress] 
   computing for function lrand48 <- main.
-  Called from stdlib_h.c:150.
-[eva:progress] stdlib_h.c:150: 
+  Called from stdlib_h.c:173.
+[eva:progress] stdlib_h.c:173: 
   function lrand48: precondition 'random48_initialized' got status valid.
 [eva:progress] Done for function lrand48
-[eva:progress] stdlib_h.c:151: assertion got status valid.
+[eva:progress] stdlib_h.c:174: assertion got status valid.
 [eva:progress] 
   computing for function getenv <- main.
-  Called from stdlib_h.c:153.
+  Called from stdlib_h.c:176.
 [eva] using specification for function getenv
-[eva:libc:unsupported-spec] stdlib_h.c:153: Warning: 
+[eva:libc:unsupported-spec] stdlib_h.c:176: Warning: 
   The specification of function 'getenv' is currently not supported by Eva.
   Consider adding 'FRAMAC_SHARE/libc/stdlib.c' to the analyzed source files.
-[eva:progress] stdlib_h.c:153: 
+[eva:progress] stdlib_h.c:176: 
   function getenv: precondition 'valid_name' got status valid.
 [eva:progress] Done for function getenv
-[eva:alarm] stdlib_h.c:155: Warning: check 'imprecise' got status unknown.
+[eva:alarm] stdlib_h.c:178: Warning: check 'imprecise' got status unknown.
 [eva:progress] 
   computing for function setenv <- main.
-  Called from stdlib_h.c:157.
+  Called from stdlib_h.c:180.
 [eva] using specification for function setenv
-[eva:libc:unsupported-spec] stdlib_h.c:157: Warning: 
+[eva:libc:unsupported-spec] stdlib_h.c:180: Warning: 
   The specification of function 'setenv' is currently not supported by Eva.
   Consider adding 'FRAMAC_SHARE/libc/stdlib.c' to the analyzed source files.
-[eva] stdlib_h.c:157: Warning: ignoring unsupported allocates clause
-[eva:progress] stdlib_h.c:157: 
+[eva] stdlib_h.c:180: Warning: ignoring unsupported allocates clause
+[eva:progress] stdlib_h.c:180: 
   function setenv: precondition 'valid_name' got status valid.
-[eva:progress] stdlib_h.c:157: 
+[eva:progress] stdlib_h.c:180: 
   function setenv: precondition 'valid_value' got status valid.
-[eva:garbled-mix:assigns] stdlib_h.c:157: 
+[eva:garbled-mix:assigns] stdlib_h.c:180: 
   The specification of function setenv has generated a garbled mix of addresses
   for assigns clause __fc_env[0 ..].
 [eva:progress] Done for function setenv
-[eva:progress] stdlib_h.c:158: check got status valid.
+[eva:progress] stdlib_h.c:181: check got status valid.
 [eva:progress] 
   computing for function putenv <- main.
-  Called from stdlib_h.c:159.
+  Called from stdlib_h.c:182.
 [eva] using specification for function putenv
-[eva:libc:unsupported-spec] stdlib_h.c:159: Warning: 
+[eva:libc:unsupported-spec] stdlib_h.c:182: Warning: 
   The specification of function 'putenv' is currently not supported by Eva.
   Consider adding 'FRAMAC_SHARE/libc/stdlib.c' to the analyzed source files.
-[eva:progress] stdlib_h.c:159: 
+[eva:progress] stdlib_h.c:182: 
   function putenv: precondition 'valid_string' got status valid.
 [eva:progress] Done for function putenv
 [eva:progress] 
   computing for function div <- main.
-  Called from stdlib_h.c:163.
+  Called from stdlib_h.c:186.
 [eva] using specification for function div
-[eva:alarm] stdlib_h.c:163: Warning: 
+[eva:alarm] stdlib_h.c:186: Warning: 
   function div: precondition 'denom_nonzero' got status invalid.
-[eva:progress] stdlib_h.c:163: 
+[eva:progress] stdlib_h.c:186: 
   function div: no state left, precondition 'no_overflow' got status valid.
 [eva:progress] Done for function div
 [eva:progress] 
   computing for function div <- main.
-  Called from stdlib_h.c:167.
-[eva:progress] stdlib_h.c:167: 
+  Called from stdlib_h.c:190.
+[eva:progress] stdlib_h.c:190: 
   function div: precondition 'denom_nonzero' got status valid.
-[eva:alarm] stdlib_h.c:167: Warning: 
+[eva:alarm] stdlib_h.c:190: Warning: 
   function div: precondition 'no_overflow' got status invalid.
 [eva:progress] Done for function div
 [eva:progress] 
   computing for function div <- main.
-  Called from stdlib_h.c:170.
-[eva:progress] stdlib_h.c:170: 
+  Called from stdlib_h.c:193.
+[eva:progress] stdlib_h.c:193: 
   function div: precondition 'denom_nonzero' got status valid.
-[eva:progress] stdlib_h.c:170: 
+[eva:progress] stdlib_h.c:193: 
   function div: precondition 'no_overflow' got status valid.
 [eva:progress] Done for function div
 [eva:progress] 
   computing for function ldiv <- main.
-  Called from stdlib_h.c:172.
+  Called from stdlib_h.c:195.
 [eva] using specification for function ldiv
-[eva:progress] stdlib_h.c:172: 
+[eva:progress] stdlib_h.c:195: 
   function ldiv: precondition 'denom_nonzero' got status valid.
-[eva:progress] stdlib_h.c:172: 
+[eva:progress] stdlib_h.c:195: 
   function ldiv: precondition 'no_overflow' got status valid.
 [eva:progress] Done for function ldiv
 [eva:progress] 
   computing for function lldiv <- main.
-  Called from stdlib_h.c:173.
+  Called from stdlib_h.c:196.
 [eva] using specification for function lldiv
-[eva:progress] stdlib_h.c:173: 
+[eva:progress] stdlib_h.c:196: 
   function lldiv: precondition 'denom_nonzero' got status valid.
-[eva:progress] stdlib_h.c:173: 
+[eva:progress] stdlib_h.c:196: 
   function lldiv: precondition 'no_overflow' got status valid.
 [eva:progress] Done for function lldiv
 [eva:progress] Recording results for main
@@ -529,12 +601,12 @@
 [eva:final-states] Values at end of function main:
   errno ∈
        {{ garbled mix of &{S_0___fc_env; S_1___fc_env}
-        (origin: Library function {stdlib_h.c:157}) }}
+        (origin: Library function {stdlib_h.c:180}) }}
   __fc_random48_init ∈ {0; 1}
   __fc_random48_counter[0..2] ∈ [--..--]
   __fc_env[0..4095] ∈
           {{ garbled mix of &{putenv_buf; S_0___fc_env; S_1___fc_env}
-           (origin: Library function {stdlib_h.c:157}) }}
+           (origin: Library function {stdlib_h.c:180}) }}
   base ∈ {0; 2; 36}
   sl ∈ {{ "12 34 -56" }}
   s ∈ {{ "12 34 -56" ; " 3.14 0x1.2p2" }}
@@ -560,8 +632,37 @@
     [3] ∈ {20} or UNINITIALIZED
   key ∈ {-1} or UNINITIALIZED
   p ∈ {{ &ai[1] }} or UNINITIALIZED
-  tempFilename[0..9] ∈ [--..--] or UNINITIALIZED
+  temp_file[0] ∈ {98} or UNINITIALIZED
+           [1] ∈ {108} or UNINITIALIZED
+           [2] ∈ {97} or UNINITIALIZED
+           [3..8] ∈ [--..--] or UNINITIALIZED
+           [9] ∈ {0} or UNINITIALIZED
   r ∈ [-1..19] or UNINITIALIZED
+  temp_dir[0] ∈ {100} or UNINITIALIZED
+          [1] ∈ {105} or UNINITIALIZED
+          [2] ∈ {114} or UNINITIALIZED
+          [3..8] ∈ [--..--] or UNINITIALIZED
+          [9] ∈ {0} or UNINITIALIZED
+  rs ∈ {{ NULL ; &temp_dir[0] }} or UNINITIALIZED
+  temp_file2[0] ∈ {98} or UNINITIALIZED
+            [1] ∈ {97} or UNINITIALIZED
+            [2] ∈ {122} or UNINITIALIZED
+            [3..8] ∈ [--..--] or UNINITIALIZED
+            [9] ∈ {0} or UNINITIALIZED
+  temp_file_with_suffix[0] ∈ {102} or UNINITIALIZED
+                       [1..2] ∈ {111} or UNINITIALIZED
+                       [3..8] ∈ [--..--] or UNINITIALIZED
+                       [9] ∈ {98} or UNINITIALIZED
+                       [10] ∈ {97} or UNINITIALIZED
+                       [11] ∈ {114} or UNINITIALIZED
+                       [12] ∈ {0} or UNINITIALIZED
+  temp_file_with_suffix2[0] ∈ {102} or UNINITIALIZED
+                        [1..2] ∈ {111} or UNINITIALIZED
+                        [3..8] ∈ [--..--] or UNINITIALIZED
+                        [9] ∈ {98} or UNINITIALIZED
+                        [10] ∈ {97} or UNINITIALIZED
+                        [11] ∈ {122} or UNINITIALIZED
+                        [12] ∈ {0} or UNINITIALIZED
   xsubi[0..2] ∈ {42} or UNINITIALIZED
   seed48v[0] ∈ {0} or UNINITIALIZED
          [1] ∈ {4} or UNINITIALIZED

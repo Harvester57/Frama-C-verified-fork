@@ -1,0 +1,44 @@
+[kernel] Parsing backward_cast_infinity.i (no preprocessing)
+[eva] Analyzing a complete application starting at main
+[eva:progress] Computing initial state
+[eva:progress] Initial state computed
+[eva:initial-state] Values of globals at initialization
+  any_double ∈ [--..--]
+  any_long_double ∈ [--..--]
+  INFINITY ∈ {inf}
+[eva:progress] 
+  computing for function test_backward_cast_double_to_float <- main.
+  Called from backward_cast_infinity.i:55:3-39.
+[eva:alarm] backward_cast_infinity.i:15: Warning: 
+  NaN double value. assert ¬\is_NaN(any_double);
+[eva:show] backward_cast_infinity.i:18: 
+  Frama_C_show_each_le_minus_one: [-inf .. -0.999999940395]
+[eva:show] backward_cast_infinity.i:22: 
+  Frama_C_show_each_ge_one: [0.999999940395 .. inf]
+[eva:show] backward_cast_infinity.i:27: 
+  Frama_C_show_each_eq_neg_inf: [-inf .. -3.40282346639e+38]
+[eva:show] backward_cast_infinity.i:31: 
+  Frama_C_show_each_eq_pos_inf: [3.40282346639e+38 .. inf]
+[eva:show] backward_cast_infinity.i:36: Frama_C_show_each_neg_infinity: {-inf}
+[eva:show] backward_cast_infinity.i:40: Frama_C_show_each_pos_infinity: {inf}
+[eva:progress] Recording results for test_backward_cast_double_to_float
+[eva:progress] Done for function test_backward_cast_double_to_float
+[eva:progress] 
+  computing for function test_long_double_cast <- main.
+  Called from backward_cast_infinity.i:56:3-26.
+[eva:alarm] backward_cast_infinity.i:45: Warning: 
+  NaN long double value. assert ¬\is_NaN(any_long_double);
+[eva:show] backward_cast_infinity.i:47: 
+  Frama_C_show_each_le_minus_one: [-inf .. -0.999999940395]
+[eva:show] backward_cast_infinity.i:50: Frama_C_show_each_ge_one: [1. .. inf]
+[eva:progress] Recording results for test_long_double_cast
+[eva:progress] Done for function test_long_double_cast
+[eva:progress] Recording results for main
+[eva:progress] Done for function main
+[eva] ====== VALUES COMPUTED ======
+[eva:final-states] Values at end of function test_backward_cast_double_to_float:
+  d ∈ {inf}
+[eva:final-states] Values at end of function test_long_double_cast:
+  ld ∈ [-inf .. inf]
+[eva:final-states] Values at end of function main:
+  

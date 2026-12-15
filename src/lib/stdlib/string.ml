@@ -124,7 +124,7 @@ let%test "utf8_length" =
 (*  GNU Lesser General Public License version 2.1, with the special           *)
 (*  exception on linking described below. See the GNU Library General Public  *)
 (*  License version 2 for more details (enclosed in the file                  *)
-(*  licenses/LGPLv2).                                                         *)
+(*  LICENSES/LGPL-2.1.txt).                                                   *)
 (*  As a special exception to the GNU Library General Public License, you     *)
 (*  may link, statically or dynamically, a "work that uses the Library" with  *)
 (*  a publicly distributed version of the Library to produce an executable    *)

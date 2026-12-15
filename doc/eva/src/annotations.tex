@@ -1,0 +1,584 @@
+\vspace{2cm}
+
+{\em Frama-C's language for annotations is ACSL. Only a subset
+of the properties that can be expressed in ACSL can effectively
+be of service to or be checked by the \Eva{} plug-in.}
+
+\vspace{2cm}
+
+If you are not familiar with ACSL, consider reading the
+{\em ACSL Quick Guide for Eva}, in Appendix~\ref{sec:acsl-quick-guide}.
+It contains a brief introduction to ACSL, targeted towards Eva users.
+Even if you already know some ACSL, it contains a few Eva-related remarks
+and tips related to specific warnings, which might be useful.
+
+\section{Preconditions, postconditions and assertions}
+\label{prepostasserts}
+
+\subsection{Truth value of a property}
+
+Each time it encounters a precondition, postcondition or user assertion,
+the analyzer evaluates the truth value of the property
+in the state it is propagating. The result of this evaluation can be:
+\begin{itemize}
+\item \lstinline|valid|, indicating that the property is verified for the
+  current state;
+\item \lstinline|invalid|, indicating that the property is certainly false
+  for the current state;
+\item \lstinline|unknown|, indicating that the imprecision of the current state
+and/or the complexity of the property do not allow to conclude in one way or the
+other.
+\end{itemize}
+
+If a property obtains the evaluation \lstinline|valid| every time the
+analyzer goes through it, this means that the property is valid under
+the hypotheses made by the analyzer.
+
+When a property evaluates to \lstinline|invalid| for some passages of
+the analysis, it does not necessarily indicate a problem: the property
+is false only for the execution paths that the analyzer was
+considering these times. It is possible that these paths do not
+occur for any real execution. The fact that the analyzer is
+considering these paths may be a consequence of a previous
+approximation. However, if the property evaluates to
+\lstinline|invalid| for {\em all} passages of the analysis, then the
+code at that point is either dead or always reached in a state that
+does not satisfy the property, and the program should be examined more
+closely.
+
+The analysis log contains property statuses relative to the state
+currently propagated (this is to help the user understand the
+conditions in which the property fails to verify). The same property
+can appear several times in the log, for instance if its truth value is
+\lstinline|valid| for some passages of \Eva{} and
+\lstinline|invalid| for others.\footnote{Conversely, as Frama-C's
+logging mechanism suppresses the printing of identical message,
+the property is printed only once with each status.}
+
+
+The graphical interface also displays a summary status for each
+property that encompasses the truth values that have been obtained
+during all of the analysis.
+
+
+
+\subsection{Reduction of the state by a property}
+\label{reduction_proprietes}
+
+After displaying its estimation of the truth value of a property $P$,
+the analyzer uses $P$ to refine the propagated state.
+In other words, the analyzer relies on the fact that the user will establish
+the validity of $P$ through other means, even if it itself is not able to
+ensure that the property $P$ holds.
+
+Let us consider for instance the following function.
+
+\csource{examples/reduction.c}
+
+\begin{frama-c-commands}
+frama-c -eva -eva-slevel 12 -lib-entry -main f reduction.c
+\end{frama-c-commands}
+
+\Eva{} emits the following two warnings:
+\begin{logsmath}
+reduction.c:8: warning: Assertion got status unknown.
+reduction.c:8: warning: Assertion got status valid.
+\end{logsmath}
+The first warning is emitted at the first iteration through the loop,
+with a state where it is not certain that \lstinline|x| is in the interval
+\lstinline|[0..9]|. The second warning is for the following iterations.
+For these iterations, the value of \lstinline|x|
+is in the considered interval, because the property has been taken into account
+at the first iteration and the variable \lstinline|x| has not been modified since.
+Similarly, there are no warnings for the memory access \lstinline|u[x]| at
+line 9, because under the hypothesis of the assertion at line 8,
+this access may not cause a run-time error. The only property left
+to prove is therefore the assertion at line 8.
+
+\subsubsection{Case analysis}
+
+When using {\em slevel-based unrolling} (section \ref{slevel}), if an
+assertion is a disjunction, then the reduction of the state by the
+assertion may be computed independently for each disjunct.  This
+multiplies the number of states to propagate in the same way that
+analyzing an \lstinline|if-then-else| construct does.  Again, the
+analyzer keeps the states separate only if the limit (the numerical
+value passed to option \lstinline|-eva-slevel|) has not been reached yet
+in that point of the program.
+
+This treatment often improves the precision of the analysis. It can be used with tautological assertions
+to provide hints to the analyzer, as shown in the following example.
+
+\csource{examples/sq.c}
+
+\begin{frama-c-commands}
+frama-c -eva -eva-slevel 2 sq.c
+\end{frama-c-commands}
+
+The analysis finds the result
+of this computation to be in \lstinline|[0..100]|. Without the
+option \lstinline|-eva-slevel 2|, or without the annotation on line 4,
+the result found
+is \lstinline|[-100..100]|. Both are correct. The former is
+optimal considering the available information and the representation
+of large sets as intervals, whereas the latter is approximated.
+
+\subsubsection{Limitations}
+
+Attention should be paid to the following two limitations:
+\begin{itemize}
+\item a precondition or assertion only adds constraints to the state, i.e. always
+makes it smaller, not larger. In particular in the case of a precondition for
+a function analyzed with option \lstinline|-lib-entry|, the precondition
+can only
+reduce the generic state that the analyzer would have used had there
+not been an annotation. It cannot make the state more general. For instance,
+it is not possible to use a precondition to add more aliasing in
+an initial state generated by option \lstinline|-lib-entry|,
+because it would be a generalization, as opposed to a restriction;
+\item the interpretation of an ACSL formula by \Eva{} may be
+approximated. The state effectively used after taking the annotation
+into account is a superset of
+the state described by the user. In the worst case (for instance if
+the formula is too complicated for the analyzer to exploit), this superset
+is the same as the original state. In this case,
+it appears as if the annotation is
+not taken into account at all.
+\end{itemize}
+\smallskip
+
+The two functions below illustrate both of these limitations:
+\csource{examples/annotations_2.c}
+
+If the analyzer is launched with
+options \lstinline|-lib-entry -main generalization|,
+the initial state generated for the analysis of function
+\lstinline|generalization| contains a pointer for the variable \lstinline|a| in a separated memory region.\\
+The precondition
+\lstinline$a == &b || a == &c$ will probably not have the effect
+expected by the user: the intention appears to be to generalize
+the initial state, which is not possible.
+
+If the analyzer is launched with
+options \lstinline|-main not_reduced|,
+the result for variable \lstinline|d| is the same as if there was no
+precondition. The interval computed for the returned
+value, \lstinline|[--..--]|,
+seems not to take the precondition into account because the analyzer
+cannot represent the set of non-zero integers.
+The set of values computed by the analyzer remains correct, because
+it is a superset of the set of the value that can effectively
+happen at run-time with the precondition. When an annotation appears to
+be ignored for the reduction of the analyzer's state, it is not in
+a way that could lead to incorrect results.
+
+
+\subsection{An example: evaluating postconditions}
+\label{sec:evaluating-postconditions}
+
+To treat the postconditions of a function, the analysis proceeds as
+follows.  Let us call $B$ the memory state that precedes a call to a
+function $f$, and $A$ the state before the
+post-conditions\footnote{$B$ and $A$ stand respectively for
+  \emph{before} and \emph{after}.}, {\it i.e} the union of the states
+on all \lstinline|return| statements. Postconditions are evaluated in
+succession. Given a postcondition $P$, the analyzer computes
+the truth value $\mathcal{V}$ of $P$ in the state $A$. % , and
+% notifies it to Frama-C's kernel, so that it may be recorded for
+% consolidation.
+Then:
+\begin{itemize}
+\item If $\mathcal{V}$ is \lstinline|valid|, the analysis continues on
+  the next postcondition, using state $A$.
+
+\item If $\mathcal{V}$ is \lstinline|unknown|, the postcondition may
+  be invalid for some states $A_I \subset A$.  The analyzer attempts to reduce
+  $A$ according to $P$, as explained in section~\ref{reduction_proprietes}.
+  The resulting state $A_V$ is used to evaluate the subsequent postconditions.
+  Notice that $P$ does \emph{not} necessarily hold in $A_V$, as reduction is not
+  guaranteed to be complete.
+
+\item if $\mathcal{V}$ is \lstinline|invalid|, the postcondition is
+  invalid for all the real executions that are captured by
+  $B$, and reducing by $P$ leads to an empty set of values. Thus,
+  further postconditions are skipped, and the analyzer assumes
+  that the call did not terminate.
+
+Notice that an \lstinline|invalid| status can have three origins:
+\begin{itemize}
+\item The postcondition is not correct, {\it i.e} it does not accurately
+  reflect what the body of the function does. Either
+  the postcondition or the body (or both!) can actually be incorrect
+  with respect to what the code is intended to do.
+
+\item The call to $f$ never terminates, but the analyzer has not been
+  able to deduce this fact, due to approximations. Thus, the
+  postcondition is evaluated on states $A$ that do not match any real
+  execution.
+
+\item The entire call actually never takes place on a real
+  execution (at least for the states described by $B$). This is
+  caused by an approximation in the statements that preceded the
+  call to $f$.
+\end{itemize}
+
+In all three cases, $\mathcal{V}$ is recorded by Frama-C's kernel, for
+further consolidation.
+
+\end{itemize}
+
+
+
+
+\section{Assigns clauses}
+\label{annot_assigns}
+
+An \lstinline|assigns| clause in the contract of a function indicate which
+variables may be modified
+by the function, and optionally the dependencies of the new values
+of these variables.
+
+In the following example, the \lstinline|assigns| clause indicates that the
+\lstinline|withdraw| function does not modify any memory cell other than
+\lstinline|p->balance|. Furthermore, the final value of \lstinline|p->balance|
+has been computed only through its initial value and the value of the
+parameter \lstinline|s|. The computation of \lstinline|p->balance|
+\emph{indirectly} requires reading \lstinline|p|, as explained below.
+\begin{listing}{1}
+typedef struct { int balance; } purse;
+
+/*@ assigns p->balance \from p->balance, s, (indirect:p); */
+void withdraw(purse *p,int s) {
+  p->balance = p->balance - s;
+}
+\end{listing}
+
+\paragraph{Direct and indirect from clauses}
+
+\Eva{} makes use of specifications that are more precise than the ACSL
+language specifies in that it establishes a distinction between
+\emph{direct} and \emph{indirect} dependencies. A dependency is direct
+if the value contained in the dependency impacts the value of the
+lvalue referred to in the assign clause; a dependency is indirect if
+the value is used only in a conditional or to compute an address. Indirect
+dependencies are distinguished by an ``indirect'' label; other
+dependencies are direct. See for instance the valid ACSL contract
+below.
+
+\begin{listing}{1}
+/*@ assigns *b \from a, (indirect:c), (indirect:b); */
+void f_valid(int a, int *b, int c){
+  if(c) {
+    *b = a;
+  }
+  else
+    *b = 0;
+}
+\end{listing}
+
+
+An \lstinline|assigns| clause can describe the behavior of
+functions whose source code is not part of the analysis
+project. This happens when the function is really not available
+(we call these ``library functions'') or if it was removed on purpose
+because it did something that was complicated and unimportant
+for the analysis at hand.
+
+\Eva{} uses the \lstinline|assigns| clauses provided for
+library functions. It does not take advantage of the
+\lstinline|assigns| clauses of functions whose implementation is also
+available, except when option \lstinline|-eva-use-spec| is used
+(section~\ref{val-use-spec}). The option
+\lstinline|-from-verify-assigns| can be used to check the assigns
+clauses, when dependencies computation is also activated
+(section~\ref{sec:dependencies}).
+
+
+
+The effect of an assigns clause
+\lstinline|assigns loc \from locD, (indirect:locI)| on a memory state $S$
+are modelled by the analyzer as follows:
+\begin{enumerate}
+\item the contents of \lstinline|locD| in $S$ are evaluated into a value~$v$;
+
+\item $v$ is \emph{generalized} into a value $v'$. Roughly speaking, scalar
+  values (integer or floating-point) are transformed into the set of all
+  possible scalar values. Pointer values are transformed into pointers on
+  the same memory base, but with a completely imprecise offset.
+
+\item \lstinline|loc| is evaluated into a set of locations $L$;
+
+\item each location $l \in L$ of $S$ is updated so that it contains
+  the values present at $l$ in $S$, but also $v'$. This reflects the
+  fact that $l$ \emph{may} have been overwritten.
+
+\item furthermore, if \lstinline|loc| and \lstinline|locD| are
+  distinct locations in $S$, the locations in $L$ are updated to
+  contain \emph{exactly} $v'$. Indeed, in this case, \lstinline|loc| is
+  necessarily overwritten.\footnote{A correct assigns clause for a function
+    that either writes \lstinline|y| into \lstinline|x|, or leaves
+    \lstinline|x| unchanged, is \lstinline|assigns x \\from y, x;|.}
+
+\end{enumerate}
+Notice that the values written in \lstinline|loc1| are \emph{entirely}
+determined by \lstinline|locD| and $S$. \Eva{} does not attempt
+to ``invent'' generic values, and it is very important to write
+\lstinline|\from| clauses that are sufficiently broad to encompass all
+the real behaviors of the function.
+
+
+\paragraph{Assigns clauses and derived analyses}
+
+For the purposes of options \lstinline|-deps|, \lstinline|-input|,
+\lstinline|-out|, and \lstinline|-inout|, the \lstinline|assigns|
+clauses provided for
+library functions are assumed to be accurate descriptions of what the
+function does. For the latter three options, there is a
+leap of faith in the reasoning: an \lstinline|assigns| clause only
+specifies {\em functional} outputs and inputs. As an example, the contract
+\lstinline|assigns \nothing;| can be verified for a function that reads
+global \lstinline|x| to compute a new value for global \lstinline|y|,
+before restoring \lstinline|y| to its initial value. Looking only at the
+prototype and contract of such a function, one of the \lstinline|-input|,
+\lstinline|-out|, or \lstinline|-inout| computation would mistakenly
+assume that it has empty inputs and outputs.
+%
+If this is a problem for your intended use of these analyses,
+please contact the developers.
+
+
+
+\paragraph{Postconditions of library functions}
+
+When evaluating a function contract, \Eva{} handles the
+evaluation of a postcondition in two different ways, depending on
+whether the function $f$ being evaluated has a source body or just a
+specification.
+
+\begin{description}
+\item [Functions with a body]
+
+  First, the body of $f$ is evaluated, in the memory state that
+  precedes the call. Then the analyzer evaluates the postconditions
+  and computes their truth values, following the approach outlined in
+  section~\ref{sec:evaluating-postconditions}. The memory state
+  obtained after the evaluation of the body may also be reduced by the
+  postconditions. After the evaluation of each property, its truth
+  value for this call is printed on the analysis log.
+
+\item [Functions with only a specification] The analyzer evaluates the
+  \lstinline|assigns ... \from ...| clauses of $f$, as explained at
+  the beginning of this section. This results in a memory state $S$ that
+  corresponds to the one after the analysis of the hypothetical body
+  of~$f$.
+%
+  Then, since postconditions cannot be proven correct without a
+  body, they are \emph{assumed} correct, and \Eva{} does not
+  compute their truth values.  Accordingly, no truth value is output on the
+  analysis log, except when we suspect the postcondition of being
+  incorrect.
+
+  Although the analyzer does \emph{not} use the postconditions to
+  create the final memory state, it interprets them in order to
+  \emph{reduce}.  Hence, it becomes possible to constrain a posteriori
+  the very broad state~$S$.  A typical contract for a function
+  successor\footnote{Ignoring problems related to integer overflow.} would be
+\begin{listing}{1}
+/*@ assigns \result \from x;
+    ensures \result == x + 1; */
+int succ(int x);
+\end{listing}
+
+  Note that postconditions are used solely to \emph{reduce} $S$, but
+  cannot be used to express the changes of a variable; thus it is very
+  important to write \lstinline|assigns ... \from ...|
+  clauses that are correct (broad enough).
+  Without them, the postcondition would apply on the initial values of the
+  variable when the function is called, not on values produced by the function.
+  For instance, forgetting to
+  write the assign clause for \lstinline|p| in function \lstinline|f|
+  would stop the evaluation (the postcondition of \lstinline|f| is
+  false if \lstinline|p| is not assigned).
+
+\begin{listing}{1}
+int y; int *p;
+/*@ ensures p == &y; */
+void f(void);
+void main(void){ f(); }
+\end{listing}
+
+  Similarly, forgetting the \lstinline|\from| clause in the contract
+  for \lstinline|g| would stop the evaluation (without knowing where
+  the value of \lstinline|p| comes from, \Eva{} assumes that
+  it points to a constant address).
+
+\begin{listing}{1}
+int y; int *p;
+/*@  assigns p \from q;
+     ensures p == &y; */
+void g(int *q);
+void main(void){ g(&y); }
+\end{listing}
+
+  A tricky example
+  is the specification of a function that needs to return the address of
+  a global variable.
+\begin{listing}{1}
+int x;
+
+void *addr_x(); // Returns (void*)&x;
+\end{listing}
+
+The specification \lstinline|assigns \result \from &x;| is unfortunately
+incorrect, as \lstinline|\from| clauses can only contain lvalues. Instead,
+the following workaround can be used:
+
+\begin{listing}{1}
+int x;
+int * const __p_x = &x;
+
+/*@ assigns \result \from __p_x;
+    ensures \result == &x; */
+void *addr_x();
+\end{listing}
+
+\end{description}
+
+\section{Specifications for functions of the standard library}
+
+Basic implementations are provided for some functions of the C standard
+library, within the files \texttt{\$SHARE/frama-c/libc/*.c}.
+Specifications are also available for those functions in the files
+\texttt{\$SHARE/frama-c/libc/**.h}. When analyzing a program where
+both the specification and the implementation are available, the
+implementation ``takes precedence''. That is, specifications are completely
+ignored by \Eva{}. Indeed, the analysis of the body is usually more precise.
+Also, in some cases, the specifications use involved ACSL constructs
+that are currently not understood by \Eva{}.
+
+It is possible to change this behavior, and to analyze both the
+implementation and the specification, using option
+\lstinline|-eva-no-skip-stdlib-specs|. Beware that when this option is
+not set, even user-written specifications are skipped (for functions
+of the standard library).
+
+\section{Directives guiding the analysis}
+
+The precision of the \Eva{} analysis can often be locally improved on some code
+patterns by writing directives as special ACSL annotations in the analyzed code.
+These directives allow the user to fine-tune the behavior of the analysis by
+locally enabling some features that would be too costly to apply on the whole
+program.
+This section lists such directives supported by \Eva{}, with a short description
+of their behavior and a reference to the relevant section of this manual that
+explains in more details their effect on the analysis.
+
+% Each of these directives also has an alternative syntax where the keyword is
+% prefixed by \texttt{\textbackslash eva::}. Thus, one can write
+% \texttt{//@ \textbackslash eva::split x; //@ loop \textbackslash eva::unroll 100;}
+% instead of \texttt{//@ split x; //@ loop unroll 100;}.
+% This syntax makes explicit that the directive is specific to the \Eva{} plug-in,
+% and avoids parsing failure if \Eva{} is not loaded (for instance when using
+% the \verb|-no-autoload-plugins| parameter).
+
+\subsection{Directives guiding trace partitioning}
+
+\begin{center}
+  \begin{tabular*}{1\textwidth}{@{\extracolsep{\fill}}>{\raggedright}m{5cm}>{\raggedright}m{9cm}c}
+    Syntax & Description & Ref
+  \tabularnewline
+  \midrule
+  \midrule
+    \lstinline|//@  loop unroll <N>;|
+  & Loop unrolling: analyze separately each of the \texttt{<N>} first
+    iterations of the given loop.
+  & \ref{loop-unroll}
+  \tabularnewline
+  \midrule
+    \lstinline|//@  split <e>;|~\\
+    \lstinline|//@  dynamic_split <e>;|
+  & Case-based reasoning: separate the analysis for each possible value of expression \texttt{<e>}.
+  & \multirow{2}{*}{\ref{value-partitioning}}
+  \tabularnewline
+  \cmidrule{1-2} \cmidrule{2-2}
+    \lstinline|//@  merge <e>;|
+  & Cancel previous splits on expression \texttt{<e>}.
+  & \tabularnewline
+  \midrule
+    \lstinline|//@  split \cases;|
+  & Case-based reasoning: separate the analysis for each branch of the next
+    \lstinline|if-then-else| or \lstinline|switch| statement.
+  & \multirow{2}{*}{\ref{partitioning-conditional-structures}}
+  \tabularnewline
+  \cmidrule{1-2} \cmidrule{2-2}
+    \lstinline|//@  merge \cases;|
+  & Cancel any active \lstinline|split \cases|.
+  & \tabularnewline
+  \midrule
+    \lstinline|//@  slevel <N>;|
+  & Locally set the value of \texttt{-eva-slevel} to \texttt{<N>}.
+  & \multirow{4}{*}{\ref{slevel}}
+  \tabularnewline
+  \cmidrule{1-2} \cmidrule{2-2}
+    \lstinline|//@  slevel full;|
+  & Locally remove the limit of \texttt{-eva-slevel}.
+  & \tabularnewline
+  \cmidrule{1-2} \cmidrule{2-2}
+    \lstinline|//@  slevel default;|
+  & Reset \texttt{-eva-slevel} to its default value.
+  & \tabularnewline
+  \cmidrule{1-2} \cmidrule{2-2}
+    \lstinline|//@  slevel merge;|
+  & Merge all states kept separate by \texttt{-eva-slevel}.
+  & \tabularnewline
+  \bottomrule
+  \end{tabular*}
+  \par
+\end{center}
+
+\subsection{Other directives improving precision}
+
+\begin{center}
+  \begin{tabular*}{1\textwidth}{@{\extracolsep{\fill}}>{\raggedright}p{6cm}>{\raggedright}p{8cm}c}
+  Syntax & Description & Ref\tabularnewline
+  \midrule
+  \midrule
+  \texttt{//@ widen\_hints <v>, <N>;} & Use constant \texttt{<N>} as a possible threshold for the widening
+  of variable \texttt{<v>}. & \ref{subsub:widen-hints}\tabularnewline
+  \midrule
+  \texttt{//@ subdivide <N>;} & Subdivide up to \texttt{<N>} times the evaluation of non-linear expressions
+  in the next statement. & \ref{subdividing-evaluation}\tabularnewline
+  \midrule
+  \texttt{//@ eva\_allocate <s>;} & Select a strategy to model dynamic allocation at the next statement. & \ref{malloc}\tabularnewline
+  \midrule
+  \texttt{//@ array\_partition <t>\dots ;} & Propose a segmentation to represent array \texttt{<t>} in the \texttt{multidim}
+  domain. & \ref{sec:multidim}\tabularnewline
+  \bottomrule
+  \end{tabular*}
+  \par\end{center}
+
+\section{Generating annotations}
+
+\Eva{} is able to express some properties inferred by its analysis as ACSL
+annotations. More precisely, \Eva{} can generate annotations to define the set
+of possible values of each program variable read by a statement.
+
+Option {\tt -eva-annot f,g} instructs \Eva{} to generate such annotations on
+each statement of functions \lstinline|f| and \lstinline|g|.
+These annotations can then be seen in the graphical interface,
+or by printing the Frama-C AST with option {\tt -print}.
+The generated annotations are prefixed with {\tt Eva\_export}, as in the
+example below.
+
+\begin{listing-nonumber}
+  /*@ assert Eva_export: 0 <= i <= 255; */
+  /*@ assert Eva_export: 0 <= a[i] <= 999; */
+  /*@ assert Eva_export: k == 10; */
+  x = a[i] + k;
+\end{listing-nonumber}
+
+These generated annotations can be numerous and verbose; they are intended to
+be used programmatically by other Frama-C plug-ins, instead of being read by
+the end user.
+
+

@@ -1,0 +1,555 @@
+\vspace{2cm}
+
+{\em It is possible to interact with the analyzer
+through insertion in the analyzed code of calls to
+pre-defined functions.}
+
+\vspace{2cm}
+
+There are three reasons to use primitive functions:
+emulating standard C library functions, transmitting
+analysis parameters to the plug-in,
+and observing results of the analysis that wouldn't otherwise
+be displayed.
+
+\section{Standard C library}
+\label{libc}
+
+The application under analysis may call functions such as
+\lstinline|malloc|, \lstinline|strncpy|, \lstinline|atan|,\ldots\
+The source code for these functions is not necessarily available, as
+they are part of the system rather than of the application itself. In
+theory, it would be possible for the user to give a C implementation
+of these functions, but those implementations might prove difficult to
+analyze for the \Eva{} plug-in. A more pragmatic solution is to use a
+primitive function of the analyzer for each standard library call that
+would model as precisely as possible the effects of the call.
+
+Currently, the primitive functions available this way are all inspired
+from the \mbox{POSIX} interface. It would however be possible to model
+other system interfaces. Existing primitives are described in the rest
+of this section.
+
+Builtins are enabled by default. The currently available builtins include
+some string functions (e.g. \lstinline|strlen| and \lstinline|strnlen|),
+some floating-point mathematical functions (e.g. \lstinline|sin| and
+\lstinline|pow|), and functions for dynamic memory allocation
+(\lstinline|malloc|, \lstinline|calloc|, \lstinline|realloc| and
+\lstinline|free|).
+%
+The complete list of builtins for \Eva{} (including builtins
+unrelated to the standard C library) is presented in
+section~\ref{builtins-list}.
+%
+You can also use option \lstinline|-eva-builtins-list| to obtain the list of
+function names mapped to builtins, as well as the list of all builtins.
+
+You can also manually specify each builtin to be used with option
+\lstinline|-eva-builtin|, which takes pairs of functions:
+the function to be replaced, and the name of the builtin that replaces it.
+For instance, option
+\lstinline|-eva-builtin sin:Frama_C_sin,strlen:Frama_C_strlen| enables
+builtins for the \lstinline|sin| and \lstinline|strlen| functions of the
+standard library. Note that even if a builtin is specified this way,
+the function still needs to be declared to be used.
+%
+Also, note that existing implementations are ignored
+for functions replaced with builtins. If you want \Eva{} to use your own definition
+of a function such as \lstinline|strlen|, for instance, you need to use option
+\lstinline|-eva-no-builtins-auto|. You can then manually enable
+\lstinline|-eva-builtin| for each builtin that you do wish to activate.
+
+\paragraph{Specifications for replaced functions.}
+
+For the verification to be complete, functions replaced by builtins
+\emph{must} come with the preconditions and \lstinline+assigns/from+
+clauses\footnote{All other kind of clauses, including post-conditions,
+  are ignored.}  that accompany them in the standard library of
+Frama-C. \Eva{} will then evaluate them, and set validity statuses on
+them (Section~\ref{annotations}).
+%
+When standard headers are used, this is done automatically. If you use
+option \lstinline|-no-frama-c-stdlib|, and/or write yourself the
+prototypes of the C functions, you \emph{must} duplicate the relevant
+part of the specification. For most functions, this is
+immediate. However, for a few functions --such as string-related
+ones-- you must also duplicate the definitions of the logic predicates
+used to write the preconditions, as shown below:
+%
+\begin{listing-nonumber}
+#define __PUSH_FC_STDLIB #pragma fc_stdlib(push,__FILE__)
+#define __POP_FC_STDLIB #pragma fc_stdlib(pop)
+
+__PUSH_FC_STDLIB
+
+/*@ axiomatic StrLen {
+  @ logic real strlen{L}(char *s) reads s[0..];
+  @ }
+*/
+
+/*@ predicate valid_read_string{L}(char *s) =
+  @   0 <= strlen(s) && \valid_read(s+(0..strlen(s)));
+*/
+
+__POP_FC_STDLIB
+
+/*@ requires valid_read_string(str);
+    assigns \result \from str[0..]; */
+size_t strlen(const char * str);
+\end{listing-nonumber}
+
+
+\subsection{{\tt malloc}, {\tt calloc}, {\tt realloc} and {\tt free} functions}
+\label{malloc}
+
+Several builtins for modeling dynamic allocation are available in \FramaC.
+Different variants are provided to allow precise results when possible,
+and convergence (termination) when needed. Some differences between the
+\emph{strong} and \emph{weak} bases allocated by these builtins are
+explained in section~\ref{dyn-alloc}.
+
+Option \lstinline|-eva-alloc-builtin| selects the behavior for allocation
+builtins, among the following:
+
+\begin{description}
+\item[\texttt{by\_stack}]: create a few bases per callstack (the exact number
+  is given by option \lstinline|-eva-mlevel|, detailed later).
+  Always converges. This is the default value.
+\item[\texttt{fresh}]: create a new strong base for each call. The most
+  precise builtin, but may not converge (e.g. when called inside a loop).
+\item[\texttt{fresh\_weak}]: like the previous one, but using weak bases.
+\item[\texttt{imprecise}]: use a single, imprecise base, for {\em all}
+  allocations. Always converges.
+\end{description}
+
+The behavior of \lstinline|-eva-alloc-builtin| is global, unless overridden by
+{\em allocation annotations}, described below.
+
+Generally speaking, the safest approach is to start with the default builtin
+(\texttt{by\_stack}), to ensure that the analysis will terminate.
+If the results are imprecise, and the allocation function is not called inside
+a loop, then the \texttt{fresh} variant may be tried. If you are mistaken, and the
+analysis starts diverging, it will print (by default) several messages of this
+form:
+
+\begin{listing-nonumber}
+[eva] allocating variable __malloc_main_l42_2981
+[eva] allocating variable __malloc_main_l42_2982
+\end{listing-nonumber}
+
+This indicates that new bases are being created.
+You must then manually interrupt the analysis and either unroll the loop
+entirely (see Section~\ref{loop-unroll}) or use a weak variant.
+
+\paragraph{Dynamic allocation annotations}
+
+The behavior of option \lstinline|-eva-alloc-builtin| can be locally overridden
+via \lstinline|eva_allocate| annotations preceding calls to dynamic allocation
+functions.
+For instance, the following annotation ensures that the call to
+\lstinline|calloc| below will use the \lstinline|fresh| builtin,
+regardless of the value of option \lstinline|-eva-alloc-builtin|:
+
+\begin{listing-nonumber}
+  /*@ eva_allocate fresh; */
+  part = (char*)calloc(plen + 1, sizeof(*part));
+\end{listing-nonumber}
+
+Other calls to \lstinline|calloc| will be unaffected by this annotation.
+
+\paragraph{Multiple locations per callstack}
+
+Option \lstinline|-eva-mlevel| (default 0) sets the maximum number of calls to
+\lstinline|malloc| (and similar functions) per call stack for which the
+weak version of the builtins will return a precise fresh location.
+Afterwards, the locations will be reused to ensure termination of the analysis --
+but leading to spurious aliasing and possible imprecision.
+In other words, setting \lstinline|-eva-mlevel N| means that up to $N+1$
+different locations will be created for each call stack. This allows,
+for instance, loops with known bounds $\leq N$ to remain precise, while ensuring
+termination for other loops.
+
+\paragraph{Memory allocation failure}
+
+By default, stdlib-related memory allocation builtins in \Eva{}
+(that is, \lstinline|malloc|, \lstinline|calloc| and \lstinline|realloc|)
+consider that
+the allocation may fail, thus \lstinline|NULL| is always returned as a possible
+value. To change this behavior (supposing that these functions never fail),
+use option \lstinline|-eva-no-alloc-returns-null|.
+
+Note that other allocation builtins, such as \lstinline|__fc_vla_alloc|
+(for variable-length arrays) and \lstinline|alloca|, {\em never} assume
+allocation fails.
+
+\section{Parameterizing the analysis}
+
+\subsection{Adding non-determinism}
+\label{nondeterminism}
+
+The following functions, declared in \lstinline|share/libc/__fc_builtin.h|, allow to
+introduce some non-determinism in the analysis.
+These functions are not specific to \Eva{}; their ACSL specifications
+(omitted here for brevity) can be understood by other \FramaC plug-ins.
+
+The results given by
+\Eva{} are
+valid \textbf{for all values proposed by the user}, as opposed
+to what a test-generation tool would typically do. A tool based
+on testing techniques
+would indeed necessarily pick only a subset of the billions
+ of possible entries
+to execute the application.
+
+\begin{listing-nonumber}
+int Frama_C_nondet(int a, int b);
+    /* returns either a or b */
+
+void *Frama_C_nondet_ptr(void *a, void *b);
+    /* returns either a or b */
+
+void Frama_C_make_unknown(char *p, size_t l);
+    /* assigns an arbitrary value to each byte between *p and *(p+l-1) */
+
+int Frama_C_interval(int min, int max);
+    /* returns any int value in the interval from min to max inclusive */
+
+float Frama_C_float_interval(float min, float max);
+    /* returns any float value in the interval from min to max inclusive */
+
+double Frama_C_double_interval(double min, double max);
+    /* returns any double value in the interval from min to max inclusive */
+\end{listing-nonumber}
+
+A series of functions equivalent to \lstinline|Frama_C_interval|
+is defined for other integer and floating-point types:
+they generate ranges containing all values between their two arguments
+(\texttt{min} and \texttt{max}, inclusive) for the given type.
+Here is a complete list of these functions:
+
+\begin{table}[!ht]
+  \centering
+  \begin{tabular}{ll}
+    \lstinline|Frama_C_unsigned_char_interval| &
+    \lstinline|Frama_C_char_interval| \\
+    \lstinline|Frama_C_unsigned_short_interval| &
+    \lstinline|Frama_C_short_interval| \\
+    \lstinline|Frama_C_unsigned_int_interval| &
+    \lstinline|Frama_C_int_interval| \\
+    \lstinline|Frama_C_unsigned_long_interval| &
+    \lstinline|Frama_C_long_interval| \\
+    \lstinline|Frama_C_unsigned_long_long_interval| &
+    \lstinline|Frama_C_long_long_interval| \\
+    \lstinline|Frama_C_interval| (synonym of \lstinline|Frama_C_int_interval|) &
+    \lstinline|Frama_C_size_t_interval| \\
+    \lstinline|Frama_C_float_interval| &
+    \lstinline|Frama_C_double_interval| \\
+    \lstinline|Frama_C_real_interval_as_double|
+  \end{tabular}
+\end{table}
+
+Example of use of the functions introducing non-determinism:
+\csource{examples/nondet.c}
+
+With the command below, the obtained result for
+variable \lstinline|X| is \lstinline|[-45..150],0%3|, and for the
+array \lstinline|arr|, \lstinline|[0..19] ∈ [--..--]|.
+\begin{frama-c-commands}
+frama-c -eva ex_nondet.c
+\end{frama-c-commands}
+
+Note that reads of volatile variables also return a non-deterministic
+value.
+
+\section{Observing intermediate results}
+\label{builtins_observation}
+
+In addition to using the graphical user interface, it is also possible
+to obtain information about the value of variables at a particular
+point of the program in log files. This is done by inserting at the
+relevant points in the source code calls to the functions described below.
+These functions have no effect on the results of the analysis; in particular,
+no alarm is ever emitted on their calls, even when the evaluation of an
+argument could fail.
+
+Currently, these functions all have an immediate effect, {\it i.e} they display
+the state that the analyzer is propagating at the time it reaches the
+call. Thus, these functions might expose some undocumented aspects of the
+behavior of the analyzer. This is especially visible when they are used together
+with semantic unrolling (see section~\ref{slevel}). Displayed results may be
+counter-intuitive to the user. It is recommended to attach a greater importance
+to the union of the values displayed during the whole analysis than to the
+particular order in which the subsets composing these unions are propagated
+by the analyzer.
+
+\subsection{Displaying the value of an expression}
+
+The values of some expressions \lstinline|expr1|, \lstinline|expr2|… during the
+analysis can be displayed with a call to the function
+\lstinline|Frama_C_show_each_name(expr1, expr2...)|. They are displayed each
+time the analyzer reaches the call.
+
+The place-holder ``\lstinline|_name|'' can be removed or replaced by an arbitrary
+identifier.  This identifier will appear in the output of the analyzer along
+with the value of the argument. Different identifiers can be used to
+differentiate each call of these functions, as shown in the following example:
+
+\begin{listing-nonumber}
+void f(int x)
+{
+  int y;
+  y = x;
+  Frama_C_show_each(x);
+  Frama_C_show_each_y(y);
+  Frama_C_show_each_delta(y-x);
+  ...
+}
+\end{listing-nonumber}
+
+Potential alarms on the arguments of these functions (e.g. an overflow
+in the computation of \lstinline|y-x|) are \emph{not} emitted. This is
+by design.
+
+\subsection{Displaying the entire memory state}
+
+The memory states inferred at a program point can be displayed with a call to
+the function \lstinline|Frama_C_dump_each()|. The current state is displayed
+each time the analyzer reaches the call.
+
+The internal states of each additional domain described in Section~\ref{sec:eva}
+are also displayed if the domain's log category has been enabled through the
+option \verb+-eva-msg-key category+, where \verb+category+ is the log category
+of the domain, shown in Figure~\ref{fig:eva-domains}.
+
+\subsection{Displaying internal properties about expressions}
+
+The internal properties inferred by each domain about some expressions
+\lstinline|expr1|, \lstinline|expr2|… can be displayed with a call to
+\lstinline|Frama_C_domain_show_each(expr1, expr2...)|. They are displayed each
+time the analyzer reaches the call.
+
+By default, only the internal representation of variables by the main domain
+(see Section~\ref{sec:values}) are shown. The properties inferred by each
+additional domain are also printed if the domain's log category has been enabled
+through the option \verb+-eva-msg-key category+, where \verb+category+ is the
+log category of the domain, shown in Figure~\ref{fig:eva-domains}. The
+information printed by the additional domains is currently very limited.
+
+
+\section{Table of builtins}
+\label{builtins-list}
+
+This table briefly summarizes all builtins present in \Eva{}, with
+a short description of their behavior.
+
+\subsection{Floating-point operations}
+
+Generally speaking, all functions mentioned below are the counterpart of the
+standard library function of the same name, minus the
+\lstinline|Frama_C_| prefix.
+
+\begin{table}[!ht]
+  \centering
+  \begin{tabular}{llll}
+    \multicolumn{4}{c}{Floating-point builtins} \\
+    \hline
+    \lstinline|Frama_C_sqrt| &
+    \lstinline|Frama_C_pow| &
+    \lstinline|Frama_C_exp| &
+    \lstinline|Frama_C_log| \\
+    \lstinline|Frama_C_log10| &
+    \lstinline|Frama_C_fmod| &
+    \lstinline|Frama_C_cos| &
+    \lstinline|Frama_C_sin| \\
+    \lstinline|Frama_C_acos| &
+    \lstinline|Frama_C_asin| &
+    \lstinline|Frama_C_atan| &
+    \lstinline|Frama_C_atan2| \\
+    \lstinline|Frama_C_ceil| &
+    \lstinline|Frama_C_floor| &
+    \lstinline|Frama_C_round| &
+    \lstinline|Frama_C_trunc|
+  \end{tabular}
+\end{table}
+Equivalent builtins exist for 32-bit float computations, with a name suffixed
+by \lstinline|f|.
+
+\subsection{String operations}
+
+Builtins for functions of the \lstinline|string.h| standard header.
+
+\begin{table}[!ht]
+  \centering
+  \begin{tabular}{ccc}
+    \multicolumn{3}{c}{String manipulation builtins} \\
+    \hline
+    \lstinline|Frama_C_memchr| &
+    \lstinline|Frama_C_rawmemchr| &
+    \lstinline|Frama_C_strchr| \\
+    \lstinline|Frama_C_strlen| &
+    \lstinline|Frama_C_strnlen|
+  \end{tabular}
+\end{table}
+
+\begin{table}[!ht]
+  \centering
+  \begin{tabular}{ccc}
+    \multicolumn{3}{c}{Wide-character string manipulation builtins} \\
+    \hline
+    \lstinline|Frama_C_wmemchr| &
+    \lstinline|Frama_C_wcschr| &
+    \lstinline|Frama_C_wcslen|
+  \end{tabular}
+\end{table}
+
+\begin{important}
+  \lstinline|rawmemchr| is a GNU extension to standard C.
+\end{important}
+
+\subsection{Memory manipulation}
+These builtins perform operations on the abstract memory.
+They correspond to the standard C library function of the same name.
+
+\begin{table}[!ht]
+  \centering
+  \begin{tabular}{ccc}
+    \multicolumn{3}{c}{Memory manipulation builtins} \\
+    \hline
+    \lstinline|Frama_C_memcpy| &
+    \lstinline|Frama_C_memset| &
+    \lstinline|Frama_C_memmove|
+  \end{tabular}
+\end{table}
+
+\subsection{Dynamic allocation}
+
+These builtins are already described in section~\ref{dyn-alloc}.
+They are listed here for completeness.
+
+\begin{table}[!ht]
+  \centering
+  \begin{tabular}{llll}
+    \multicolumn{3}{c}{Dynamic memory allocation builtins} \\
+    \hline
+    \lstinline|Frama_C_malloc| &
+    \lstinline|Frama_C_alloca| &
+    \lstinline|Frama_C_vla_alloc| \\
+    \lstinline|Frama_C_calloc| &
+    \lstinline|Frama_C_free| &
+    \lstinline|Frama_C_vla_free| \\
+    \lstinline|Frama_C_realloc|
+  \end{tabular}
+\end{table}
+
+%% Undocumented builtins
+\begin{comment}
+
+  \subsection{Operations on the abstract state}
+
+  These builtins perform low-level operations on the abstract representation
+  manipulated internally by \Eva{}. Usually not for the casual user.
+
+  \begin{itemize}
+  \item \lstinline|Frama_C_interval_split(low,high)|, where \lstinline|low|
+    and \lstinline|high| must be precise, will return a value between low and high,
+    using high-low distinct states, each one containing a single integer for the result.
+  \item \lstinline|Frama_C_ungarble| transforms a garbled mix into \lstinline|Top_int|.
+  \item \lstinline|Frama_C_watch_value(loc,s,target,n)| allows to check whether
+    the abstract value of the location \lstinline|((char *)loc)[0..s-1]| can be
+    equal to \lstinline|target|. \lstinline|n| is simply a way to identify the
+    watchpoint. \lstinline|s| and \lstinline|n| must be precise.
+    If this is the case, a message will be output.
+  \item \lstinline|Frama_C_watch_cardinal(loc,s,target,n)| is the same as above,
+    but the target is the number of elements that are contained in the abstract
+    state for loc (a message is output if this number is higher than target).
+  \end{itemize}
+
+  \subsection{Deterministic builtins}
+
+  These builtins can only be used in interpreter mode: they will abort execution
+  if the arguments they are given are not precise (i.e. do not correspond to a
+  single concrete value).
+  They correspond to the standard C library function of the same name.
+
+  \begin{table}[!ht]
+    \centering
+    \begin{tabular}{cccc}
+      \multicolumn{4}{c}{Deterministic builtins} \\
+      \hline
+      \lstinline|Frama_C_printf| &
+      \lstinline|Frama_C_snprintf| &
+      \lstinline|Frama_C_sprintf| &
+      \lstinline|Frama_C_wprintf|
+    \end{tabular}
+  \end{table}
+
+\end{comment}
+
+\subsection{State-splitting builtins}
+
+The builtins below can be used to ``split'' abstract values in
+multiple separate intervals, as if a disjunction had been written
+(section~\ref{reduction_proprietes}). They take as
+first argument the expression on which to split, and as second
+argument the maximum admissible cardinality of the result, i.e. the
+maximum number of distinct abstract states that will be created.
+(See below.)
+\begin{table}[!ht]
+  \centering
+  \begin{tabular}{ccc}
+    \multicolumn{3}{c}{Splitting builtins} \\
+    \hline
+    \lstinline|Frama_C_builtin_split| &
+    \lstinline|Frama_C_builtin_split_pointer| &
+    \lstinline|Frama_C_builtin_split_all| \\
+  \end{tabular}
+\end{table}
+
+The builtins can only split on lvalues with pointer or integer type.
+The first argument of the three builtins must be an lvalue
+\lstinline+l+, or a cast on a lvalue.
+\begin{itemize}
+\item  \lstinline+Frama_C_builtin_split+ will split on the contents of
+\lstinline+l+ itself;
+
+\item  \lstinline+Frama_C_builtin_split_pointer+ will split on the contents of
+\lstinline+p+ if \lstinline+l+ is of the form \lstinline+*p+, \lstinline+p->o+
+or \lstinline+(*p)[i]+;
+
+\item \lstinline+Frama_C_builtin_split_all+ will split on all the
+  lvalues present in \lstinline+l+, including \lstinline+l+ itself,
+  e.g.  \lstinline+i+, \lstinline+q+, \lstinline+*q+, \lstinline+p+
+  and \lstinline+p->f[i][*q]+ when called on
+  \lstinline+p->f[i][*q]+. Of course, this may create many states.
+
+\end{itemize}
+
+
+If the value(s) to split on has/have a greater cardinality than the
+second argument of the builtins, the split will not be performed. Note
+that sufficient \texttt{-slevel} (Section~\ref{slevel}) must be
+available to propagate those states. The builtin will \emph{not} be
+able to warn that all slevel has been consumed, and that the split
+will be inoperative.
+%
+The second family of builtins can be used to compute the cardinality.
+
+\begin{table}[!ht]
+  \centering
+  \begin{tabular}{ccc}
+    \multicolumn{3}{c}{Cardinality builtins} \\
+    \hline
+    \lstinline|Frama_C_abstract_cardinal| &
+    \lstinline|Frama_C_abstract_min| &
+    \lstinline|Frama_C_abstract_max| \\
+
+  \end{tabular}
+\end{table}
+
+For example:
+\lstinline|Frama_C_abstract_cardinal| returns \lstinline|12| on
+\lstinline+[6..36],0%3+, %
+while  \lstinline|Frama_C_abstract_min| and \lstinline|Frama_C_abstract_max|
+return \lstinline|6| and \lstinline|36| respectively.
+
+Prototypes for those builtins can be found in \lstinline+__fc_builtin.h+.

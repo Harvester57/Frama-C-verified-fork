@@ -14,35 +14,31 @@ exception Unbound of string
 
 let find_var kf kinstr ?label var =
   let vi =
-    try
-      let scope =
-        match kinstr with
-        | Kglobal -> Whole_function kf
-        | Kstmt stmt ->
-          (match label with
-           | None | Some "Here" | Some "Post" | Some "Old" -> Block_scope stmt
-           | Some "Pre" -> raise Not_found (* no local variable in scope. *)
-           | Some "Init" -> raise Not_found (* no local variable in scope. *)
-           | Some "LoopEntry" | Some "LoopCurrent" ->
-             if not (Kernel_function.stmt_in_loop kf stmt) then
-               Kernel.fatal
-                 "Use of LoopEntry or LoopCurrent outside of a loop";
-             Block_scope (Kernel_function.find_enclosing_loop kf stmt)
-           | Some l ->
-             (try let s = Kernel_function.find_label kf l in Block_scope !s
-              with Not_found ->
-                Kernel.fatal
-                  "Use of label %s that does not exist in function %a"
-                  l Kernel_function.pretty kf))
-      in
-      Globals.Vars.find_from_astinfo var scope
-    with Not_found ->
-    try
-      Globals.Vars.find_from_astinfo var (Formal kf)
-    with Not_found ->
-      Globals.Vars.find_from_astinfo var Global
+    let scope =
+      match kinstr with
+      | Kglobal -> Whole_function kf
+      | Kstmt stmt ->
+        (match label with
+         | None | Some "Here" | Some "Post" | Some "Old" -> Block_scope stmt
+         | Some "Pre" -> raise Not_found (* no local variable in scope. *)
+         | Some "Init" -> raise Not_found (* no local variable in scope. *)
+         | Some "LoopEntry" | Some "LoopCurrent" ->
+           if not (Kernel_function.stmt_in_loop kf stmt) then
+             Kernel.fatal
+               "Use of LoopEntry or LoopCurrent outside of a loop";
+           Block_scope (Kernel_function.find_enclosing_loop kf stmt)
+         | Some l ->
+           (try let s = Kernel_function.find_label kf l in Block_scope !s
+            with Not_found ->
+              Kernel.fatal
+                "Use of label %s that does not exist in function %a"
+                l Kernel_function.pretty kf))
+    in
+    Globals.Syntactic_search.find_in_scope var scope
   in
-  Cil.cvar_to_lvar vi
+  match vi with
+  | Some vi -> Cil.cvar_to_lvar vi
+  | None -> raise Not_found
 
 (** Create a logic typer, the interpretation being done for the given
     kernel_function and stmt (the stmt is used check that loop invariants

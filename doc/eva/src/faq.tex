@@ -1,0 +1,144 @@
+\vspace{2cm}
+
+{\em Well, for some value of ``frequently''\ldots}
+
+\vspace{2cm}
+
+\newcounter{question}
+\setcounter{question}{0}
+\newcommand{\question}[1]{\stepcounter{question}{\vspace{5mm}\noindent \bf {\large Q.\arabic{question}}~~~{#1}\medskip}}
+
+\question{Which option should I use to improve the handling of loops
+  in my program?}
+
+Start with \lstinline|-eva-auto-loop-unroll|. If automatic unrolling is not
+sufficient, the recommended way is to use \lstinline|loop unroll| annotations
+on a case by case basis. This is the most precise and stable mechanism
+currently in \Eva{}. It does have the drawback of requiring changes to the
+source code, however.
+
+If none of the above techniques is suitable, using \lstinline|-eva-slevel|
+is the next best approach. Compared to the previous ones, this option is more
+costly, often hard to predict, and can only be specified globally or at the
+function level (via \lstinline|-eva-slevel-function|), however it works with
+loops that are built using \lstinline|goto|s instead of \lstinline|for| or
+\lstinline|while|. It also improves precision when evaluating \lstinline|if| or
+\lstinline|switch| conditionals (but it is consumed by them, which can be
+confusing for the user).
+
+Finally, there is an option from the Frama-C kernel, \lstinline|-ulevel|,
+which performs a syntactic modification of the analyzed source code.
+Its advantage is that, by explicitly separating iteration steps,
+it allows using the graphical user interface to observe values or express
+properties for a specific iteration step of the loop.
+However, the duplication of loop statements and variables can clutter the code.
+Also, the transformation increases the size of the code in the Frama-C AST and,
+for large functions, this has a significant impact in the analysis time.
+For these reasons, \lstinline|-ulevel| is seldom used nowadays.
+
+
+\question{Alarms that occur after a true alarm in the analyzed code
+  are not detected. Is that normal? May I give some information to the
+  tool so that it detects those alarms?
+}
+
+The answers to these questions are ``yes'' and ``yes''.
+Consider the following example:
+
+\csource{examples/vraie_al.c}
+
+When analyzing this example, \Eva{} does not emit an
+alarm on line 6. This is perfectly correct, since no error occurs at
+run time on line 6. In fact, line 6 is not reached at all, since
+execution stops at line 5 when attempting to dereference
+the \lstinline|NULL| pointer. It is unreasonable to expect Frama-C to
+perform a choice over what may happen after dereferencing
+\lstinline|NULL|. It is possible to give some new information to the tool
+so that analysis can continue after a true alarm. This technique is called
+debugging. Once the issue has been corrected in the source code under
+analysis ---~more precisely, once the user has convinced themselves
+that there is no problem at this point in the source code~--- it
+becomes possible to trust the alarms that occur after the given point,
+or the absence thereof (see next question).
+
+\question{Can I trust the alarms (or the absence of alarms) that occur
+  after a false alarm in the analyzed code? May I give some
+  information to the tool so that it detects these alarms?}
+
+The answers to these questions are respectively ``yes'' and
+``there is nothing special to do''. If an alarm might be spurious, \Eva{}
+automatically goes on. If the alarm is really a
+false alarm, the result given in the rest of the analysis can be
+considered with the same level of trust than if Frama-C had not
+displayed the false alarm. One should however keep in mind
+that this applies only in
+the case of a false alarm. Deciding whether the first alarm is a true
+or a false one is the responsibility of the user.
+This situation
+happens in the following example:
+\csource{examples/false_al.c}
+
+Analyzing this example with the default options produces:
+\begin{logsmath}
+[eva:alarm] false_al.c:7: Warning: accessing out of bounds index. assert 0 <= i;
+[eva:alarm] false_al.c:9: Warning: division by zero. assert y != 0;
+\end{logsmath}
+
+On line 7, the tool is only capable of detecting that \lstinline|i| lies in
+the interval \lstinline|-100..100|, which is approximated but correct.
+The alarm on line 7 is false, because the values that \lstinline|i| can
+take at run-time lie in fact in the interval \lstinline|0..100|. As it
+proceeds with the analysis, the plug-in detects that line 8 is safe, and
+that there is an alarm on line 9. These results must be interpreted
+thus: assuming that the array access on line 7 was legitimate, then
+line 8 is safe, and there is a threat on line 9. As a consequence, if
+the user can convince themselves that the threat on line 7 is false,
+they can trust these results ({\it i.e.} there is nothing to worry
+about on line 8, but line 9 needs further investigation).
+%\bigskip
+%\bigskip
+
+%% \question{In my annotations, macros are not pre-processed. What should
+%%   I do?}
+
+%% The annotations being contained inside C comments, they
+%% {\it a priori} aren't affected by the preprocessing. It is possible
+%% to instruct Frama-C to launch the preprocessing on annotations
+%% with the option \lstinline|-pp-annot| (activated by default). Note that this option requires the
+%% preprocessor to be GNU \lstinline|cpp|, the GCC preprocessor\footnote{More
+%%   precisely, the preprocessor must understand the {\tt -dD} and the
+%%   {\tt -P} options that outputs macros definitions along with the
+%%   pre-processed code and inhibits the generation of {\tt \#line}
+%%   directives respectively.}.
+
+%% A typical example is as follows.
+%% \listinginputcaption{1}{\texttt{array.c}}{array.c}
+%% It is useful to use the pre-processor constant \lstinline|N|
+%% in the post-condition of function \lstinline|get_index()|.
+%% Use the command-line:
+%% \begin{shell}
+%% frama-c -eva array.c -pp-annot
+%% \end{shell}
+%% \medskip
+
+%% Note that when using this option, the preprocessing is
+%% made in two passes (the first
+%% pass operating on the code only, and the second operating on the
+%% annotations only). For this reason, the options passed to
+%% \lstinline|-cpp-command| in this case should only be commands that can
+%% be applied several times without ill side-effects. For instance,
+%% the \lstinline+-include+ option to \lstinline|cpp| is a command-line equivalent
+%% of the \lstinline+#include+ directive. If it was passed to \lstinline+cpp-command+
+%% while the preprocessing of annotations is being used, the
+%% corresponding header file would be included twice. The Frama-C
+%% option \lstinline+-cpp-extra-args <args>+ allows to pass \lstinline+<args>+
+%% at the end of the command for the first pass of the preprocessing.
+
+%% Example: In order to force \lstinline+gcc+ to include the header \lstinline+mylib.h+
+%% and to pre-process the annotations, the following command-line should be
+%% used:
+%% \begin{shell}
+%% frama-c-gui -eva -cpp-command 'gcc -C -E -I.'   \
+%%        -cpp-extra-args '-include mylib.h'       \
+%%        -pp-annot file1.c
+%% \end{shell}

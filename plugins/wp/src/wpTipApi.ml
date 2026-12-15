@@ -529,7 +529,7 @@ let runProvers ?mode ?timeout ?provers node =
   let wpo = ProofEngine.goal node in
   let provers = match provers with
     | Some ps -> ps
-    | None -> WpApi.getProvers () in
+    | None -> WpApi.WP_Prover.(provers ~filter:enabled ()) in
   let timeout = match timeout with
     | Some t -> t
     | None -> Wp_parameters.Timeout.get () in
@@ -686,7 +686,7 @@ let () =
       let tree = ProofEngine.proof ~main:goal in
       ProofEngine.clear_tree tree ;
       ProverScript.spawn
-        ~provers:(WpApi.getProvers())
+        ~provers:WpApi.WP_Prover.(provers ~filter:enabled ())
         ~success:(fun _ _ -> ProofEngine.forward tree)
         goal ;
       let server = ProverTask.server () in
