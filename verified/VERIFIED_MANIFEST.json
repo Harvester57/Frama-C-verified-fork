@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v11",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "db21a8b200f546dbf93aa11f6bb76a2001677ebbec688f57a0253a1d46abc2dc",
+  "source_commit": "e91685f13497e5194f8e5cf42cb4c439226493fbec8b19dc12ca4ee14d91c990",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 48,
@@ -1622,7 +1622,7 @@
       "layer": "eva_domains",
       "stage": "symbolic-locs-verified",
       "core": "SymbolicLocs_core",
-      "sha256": "b89e24a47b61686b0ff7fbed2d07382a1ebd13d9c3d8d1e5874f2e1d6ebc20ce"
+      "sha256": "a913d9f250a85d0e54985f540c74f468b7f28e429875fffc12a4ae8ed773dfff"
     },
     {
       "path": "plugins/verified_eva_domains/cores/symbolic_locs_core_rocq.mli",
@@ -1631,7 +1631,7 @@
       "layer": "eva_domains",
       "stage": "symbolic-locs-verified",
       "core": "SymbolicLocs_core",
-      "sha256": "a3a33c23cb5019dd1e283a902dcedafa512ffc085e5815be4761c21fefb2e279"
+      "sha256": "166df1937de7b9585c0533f318f4708c3a24c45f84d62de01b8c7197da8ba2d2"
     },
     {
       "path": "plugins/verified_eva_domains/src/dropin_bridge.ml",
