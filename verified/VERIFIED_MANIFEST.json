@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v11",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "331943c716323f2a3875a02ed28da24b5c05bd67f5029c083a0bd5c98335a11b",
+  "source_commit": "5845ec242edf8dc02db681ba2aec1d308a5db61a6f6e8ff5dea97d6deea08d42",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -1769,7 +1769,7 @@
       "source": "dropin-integration/eva_plugins/verified_termination/verified_termination.ml",
       "kind": "adapter",
       "layer": "eva_domains",
-      "sha256": "f0989fb3a5016fc4e84a664d8eec3e80741790ce2a3bf2ea0a3532388ce63a25"
+      "sha256": "38b11e5548cc31744578a10b6577f50225e792d816801b7f399f462f23be8a42"
     },
     {
       "path": "src/lib/utils/verified_hptmap_kernel/hptmap_core_rocq.ml",

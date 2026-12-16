@@ -1123,17 +1123,17 @@ let run_termination_pass () =
     | None ->
       let lvs = StdOpt.value ~default:[] (Hashtbl.find_opt func_loop_verdicts kf) in
       let st_str = StdOpt.value ~default:"Unreachable" (Hashtbl.find_opt func_status_str kf) in
-      let v =
+      let is_rec_flag, eff_lvs, callee_vs =
         if KfSet.mem kf visiting || KfSet.mem kf cg_info.cgi_reaches_rec_or_partial then
-          T.api_term_eval_function true lvs []
+          (true, lvs, [])
         else if st_str = "Builtin" || st_str = "SpecUsed" then
-          T.api_term_eval_function false [] []
+          (false, [], [])
         else if st_str <> "Complete" then
-          T.api_term_eval_function true lvs []
+          (true, lvs, [])
         else
           let visiting' = KfSet.add kf visiting in
           let callees = cg_info.cgi_callees_of kf in
-          let callee_vs =
+          let cvs =
             KfSet.fold (fun ckf acc ->
               if Kernel_function.equal ckf kf then
                 T.TV_Unknown T.UR_Recursive :: acc
@@ -1141,8 +1141,9 @@ let run_termination_pass () =
                 eval_func_verdict visiting' ckf :: acc
             ) callees []
           in
-          T.api_term_eval_function false lvs callee_vs
+          (false, lvs, cvs)
       in
+      let v = T.api_term_eval_function is_rec_flag eff_lvs callee_vs in
       Hashtbl.replace func_verdict_memo kf v;
       v
   in
