@@ -49,6 +49,13 @@ S1_S2_CORE_PREFIXES = (
 )
 
 
+def _in_opam(*cmd: str) -> list[str]:
+    """Run `cmd` inside the active opam environment without failing on local `_opam` switches."""
+    if os.environ.get("OPAM_SWITCH_PREFIX"):
+        return list(cmd)
+    return ["opam", "exec", "--", *cmd]
+
+
 def _run(
     cmd: list[str],
     cwd: Path | None = None,
@@ -146,10 +153,7 @@ def cmd_wiring(args: argparse.Namespace) -> int:
         cmts_txt = tmp_path / "cmts.txt"
 
         compiled = _run(
-            [
-                "opam",
-                "exec",
-                "--",
+            _in_opam(
                 "ocamlfind",
                 "ocamlopt",
                 "-package",
@@ -158,8 +162,8 @@ def cmd_wiring(args: argparse.Namespace) -> int:
                 str(audit_ml),
                 "-o",
                 str(audit_bin),
-            ],
-            cwd=tmp_path,
+            ),
+            cwd=FORK_ROOT,
             check=False,
         )
         if compiled.returncode != 0:
@@ -246,29 +250,29 @@ def cmd_coverage(args: argparse.Namespace) -> int:
     digest = _manifest_digest(FORK_ROOT)
     print(f"[live-coverage] manifest digest={digest[:12]}", flush=True)
 
-    apply_res = _run(["opam", "exec", "--", "python3", str(instrument_py), "apply", "--root", str(FORK_ROOT)], check=False)
+    apply_res = _run(_in_opam("python3", str(instrument_py), "apply", "--root", str(FORK_ROOT)), cwd=FORK_ROOT, check=False)
     print(apply_res.stdout.strip(), flush=True)
     if apply_res.returncode != 0:
         print(apply_res.stderr[-2000:], file=sys.stderr)
         return 1
 
     print("[live-coverage] rebuilding instrumented Frama-C...", flush=True)
-    built = _run(["opam", "exec", "--", "dune", "build", "@install"], cwd=FORK_ROOT, check=False)
+    built = _run(_in_opam("dune", "build", "@install"), cwd=FORK_ROOT, check=False)
     if built.returncode != 0:
         print(built.stdout[-2000:])
         print(built.stderr[-2000:], file=sys.stderr)
         return 1
 
-    prefix = _run(["opam", "var", "prefix"]).stdout.strip()
+    prefix = os.environ.get("OPAM_SWITCH_PREFIX") or _run(["opam", "var", "prefix"], cwd=FORK_ROOT).stdout.strip()
     installed = _run(
-        ["opam", "exec", "--", "dune", "install", "--release", "--prefix", prefix], cwd=FORK_ROOT, check=False
+        _in_opam("dune", "install", "--release", "--prefix", prefix), cwd=FORK_ROOT, check=False
     )
     if installed.returncode != 0:
         print(installed.stdout[-2000:])
         print(installed.stderr[-2000:], file=sys.stderr)
         return 1
 
-    frama_c_ver = _run(["opam", "exec", "--", "frama-c", "-version"]).stdout.strip().splitlines()[-1]
+    frama_c_ver = _run(_in_opam("frama-c", "-version"), cwd=FORK_ROOT).stdout.strip().splitlines()[-1]
 
     with tempfile.TemporaryDirectory(prefix="live-cov-ci-") as tmp:
         tmp_path = Path(tmp)
@@ -287,7 +291,7 @@ def cmd_coverage(args: argparse.Namespace) -> int:
             newline="\n",
         )
         env_smoke = {**os.environ, "FC_VERIFIED_COVERAGE_DIR": str(smoke_dir)}
-        _run(["opam", "exec", "--", "frama-c", "-eva", str(smoke_c)], env=env_smoke, check=False)
+        _run(_in_opam("frama-c", "-eva", str(smoke_c)), cwd=FORK_ROOT, env=env_smoke, check=False)
         smoke_files = list(smoke_dir.iterdir())
         print(f"[live-coverage] smoke count files={len(smoke_files)}", flush=True)
         if not smoke_files:
@@ -299,10 +303,7 @@ def cmd_coverage(args: argparse.Namespace) -> int:
         env_harness = {**os.environ, "FC_VERIFIED_COVERAGE_DIR": str(harness_dir)}
         # On the instrumented tree, manifest_audit is expected to fail by design, so check=False.
         _run(
-            [
-                "opam",
-                "exec",
-                "--",
+            _in_opam(
                 "python3",
                 "verified/scripts/run_fork_assessment.py",
                 "--jobs",
@@ -311,7 +312,7 @@ def cmd_coverage(args: argparse.Namespace) -> int:
                 str(harness_json),
                 "--md-out",
                 str(harness_md),
-            ],
+            ),
             cwd=FORK_ROOT,
             env=env_harness,
             check=False,
@@ -329,7 +330,7 @@ def cmd_coverage(args: argparse.Namespace) -> int:
             f"res = a.check_ptests({args.jobs}); "
             f"open({str(ptests_json)!r}, 'w', encoding='utf-8').write(json.dumps(res, indent=1))"
         )
-        _run(["opam", "exec", "--", "python3", "-c", ptests_code], cwd=FORK_ROOT, env=env_ptests, check=True)
+        _run(_in_opam("python3", "-c", ptests_code), cwd=FORK_ROOT, env=env_ptests, check=True)
         ptests_data = json.loads(ptests_json.read_text(encoding="utf-8"))
 
         comparison = _compare_reports(baseline, harness_data, ptests_data)
@@ -338,10 +339,7 @@ def cmd_coverage(args: argparse.Namespace) -> int:
         )
 
         collect_res = _run(
-            [
-                "opam",
-                "exec",
-                "--",
+            _in_opam(
                 "python3",
                 str(instrument_py),
                 "collect",
@@ -363,7 +361,7 @@ def cmd_coverage(args: argparse.Namespace) -> int:
                 f"taken_on={datetime.datetime.now(datetime.UTC).date().isoformat()}",
                 "--meta",
                 f"upstream_base_commit={manifest['upstream_base_commit']}",
-            ],
+            ),
             cwd=FORK_ROOT,
             check=False,
         )
