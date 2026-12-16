@@ -15,55 +15,53 @@ let debug = Sys.getenv_opt "SYMLOCS_DBG" = Some "1"
 let ( let* ) = Stdlib.Option.bind
 let sc () = Z.of_int (Int_set.get_small_cardinal ())
 
-(* ------------------------------------------------------------------------ *)
-(* Weak hash-consing over SymbolicLocs_core's HptmapVerified Patricia trees *)
-(* ------------------------------------------------------------------------ *)
+(* Zero-allocation weak hash-consing over SymbolicLocs_core Patricia trees *)
+let bkt_val_eq (a : (C.sym_expr * C.cval) list) b = a == b || C.bkt_eqb C.aval_eqb a b
+let bkt_zone_eq (a : (C.sym_expr * C.zone) list) b = a == b || C.bkt_eqb C.zone_eqb a b
+let bkt_bmap_eq (a : C.sym_expr list) b = a == b || C.klist_eqb a b
+let hash_fval = function C.FNaN -> 7 | C.FItv (lo, hi, n) -> B.mix3 (Int64.hash (Int64.bits_of_float lo)) (Int64.hash (Int64.bits_of_float hi)) (B.hash_bool n)
+let hash_ival = function C.ISet l -> B.hash_list Z.hash 11 l | C.IFloat32 f -> B.mix 12 (hash_fval f) | C.IFloat64 f -> B.mix 13 (hash_fval f) | C.ITop i -> B.hash_bounds (i.C.min, i.C.max, i.C.rem, i.C.modu)
+let hash_bset = function C.BSTop -> 1 | C.BSFin l -> B.hash_list Z.hash 3 l
+let hash_cval = function C.CVTop (bs, o) -> B.mix3 17 (hash_bset bs) (Z.hash o) | C.CVMap m -> B.hash_list (fun (b, iv) -> B.mix (Z.hash b) (hash_ival iv)) 19 m
+let hash_itvs = function C.IItvBot -> 1 | C.IItvTop -> 2 | C.IItvList l -> B.hash_list (fun (a, b) -> B.mix (Z.hash a) (Z.hash b)) 3 l
+let hash_zone = function C.ZTop (bs, o) -> B.mix3 23 (hash_bset bs) (Z.hash o) | C.ZMap m -> B.hash_list (fun (b, ivs) -> B.mix (Z.hash b) (hash_itvs ivs)) 29 m
+let hash_val_bkt l = B.hash_list (fun (k, v) -> B.mix_pt (Z.to_int (C.sym_expr_hash k)) (hash_cval v)) 17 l
+let hash_zone_bkt l = B.hash_list (fun (k, z) -> B.mix_pt (Z.to_int (C.sym_expr_hash k)) (hash_zone z)) 19 l
+let hash_bkt l = B.hash_list (fun k -> Z.to_int (C.sym_expr_hash k)) 23 l
 
-let pt_destr = function
-  | C.Empty -> `Empty | C.Leaf (k, v) -> `Leaf (k, v) | C.Branch (p, b, l, r) -> `Branch (p, b, l, r)
-let pt_leaf k v = C.Leaf (k, v)
-let pt_branch p b l r = C.Branch (p, b, l, r)
+let rec pt_sample_hash hv b acc = function
+  | C.Empty -> acc | C.Leaf (k, v) -> B.mix_pt (B.mix_pt acc (Z.hash k)) (hv v)
+  | C.Branch (p, m, l, r) -> if b <= 1 then B.mix_pt (B.mix_pt acc (Z.hash p)) (Z.hash m) else let h = b lsr 1 in pt_sample_hash hv (b - h) (pt_sample_hash hv h acc l) r
+let pt_node_hash hv = function
+  | C.Empty -> 0x13579bdf | C.Leaf (k, v) -> B.mix_pt (B.mix_pt 1 (Z.hash k)) (hv v)
+  | C.Branch (p, b, l, r) -> B.mix_pt (B.mix_pt (B.mix_pt 2 (Z.hash p)) (Z.hash b)) (pt_sample_hash hv 4 (pt_sample_hash hv 4 17 l) r)
+let pt_node_equal a b = a == b || match a, b with
+  | C.Empty, C.Empty -> true | C.Leaf (k1, v1), C.Leaf (k2, v2) -> v1 == v2 && Z.equal k1 k2
+  | C.Branch (p1, b1, l1, r1), C.Branch (p2, b2, l2, r2) -> l1 == l2 && r1 == r2 && Z.equal b1 b2 && Z.equal p1 p2 | _ -> false
+let rec pt_intern_rec rv merge = function
+  | C.Empty -> C.Empty | C.Leaf (k, v) as n -> let v' = rv v in merge (if v' == v then n else C.Leaf (k, v'))
+  | C.Branch (p, b, l, r) as n -> let l' = pt_intern_rec rv merge l and r' = pt_intern_rec rv merge r in merge (if l' == l && r' == r then n else C.Branch (p, b, l', r'))
 
-let bkt_val_eq (a : (C.sym_expr * C.cval) list) (b : (C.sym_expr * C.cval) list) =
-  a == b || C.bkt_eqb C.aval_eqb a b
-let bkt_zone_eq (a : (C.sym_expr * C.zone) list) (b : (C.sym_expr * C.zone) list) =
-  a == b || C.bkt_eqb C.zone_eqb a b
-let bkt_bmap_eq (a : C.sym_expr list) (b : C.sym_expr list) =
-  a == b || C.klist_eqb a b
-
-let hash_klist l = B.hash_list (fun (k, _) -> Z.to_int (C.sym_expr_hash k)) 17 l
-let hash_bkt l = B.hash_list (fun k -> Z.to_int (C.sym_expr_hash k)) 19 l
-
-module Val_bkt_hc = B.Make_weak_val (struct
-  type t = (C.sym_expr * C.cval) list
-  let equal = bkt_val_eq let hash = hash_klist let initial_size = 4096
-end)
-module Zone_bkt_hc = B.Make_weak_val (struct
-  type t = (C.sym_expr * C.zone) list
-  let equal = bkt_zone_eq let hash = hash_klist let initial_size = 4096
-end)
-module Bmap_bkt_hc = B.Make_weak_val (struct
-  type t = C.sym_expr list
-  let equal = bkt_bmap_eq let hash = hash_bkt let initial_size = 4096
-end)
-
-module Val_hc = B.Make_ptree_hc (struct
+module Val_bkt_hc = B.Make_weak_val (struct type t = (C.sym_expr * C.cval) list let equal = bkt_val_eq let hash = hash_val_bkt let initial_size = 4096 end)
+module Zone_bkt_hc = B.Make_weak_val (struct type t = (C.sym_expr * C.zone) list let equal = bkt_zone_eq let hash = hash_zone_bkt let initial_size = 4096 end)
+module Bmap_bkt_hc = B.Make_weak_val (struct type t = C.sym_expr list let equal = bkt_bmap_eq let hash = hash_bkt let initial_size = 4096 end)
+module Val_hc = B.Make_ptree_hc_fast (struct
   type node = C.cval C.kmap type value = (C.sym_expr * C.cval) list
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
-  let intern_val = Val_bkt_hc.intern let hash_val = hash_klist let val_phys_eq a b = a == b
-  let initial_size = 8192
+  let empty = C.Empty let is_empty = function C.Empty -> true | _ -> false
+  let equal_node = pt_node_equal let hash_node = pt_node_hash hash_val_bkt let intern_rec_with = pt_intern_rec let initial_size = 8192
+  let intern_leaf_val = function C.Leaf (k, v) as n -> let v' = Val_bkt_hc.intern v in if v' == v then n else C.Leaf (k, v') | n -> n
 end)
-module Zone_hc = B.Make_ptree_hc (struct
+module Zone_hc = B.Make_ptree_hc_fast (struct
   type node = C.zone C.kmap type value = (C.sym_expr * C.zone) list
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
-  let intern_val = Zone_bkt_hc.intern let hash_val = hash_klist let val_phys_eq a b = a == b
-  let initial_size = 8192
+  let empty = C.Empty let is_empty = function C.Empty -> true | _ -> false
+  let equal_node = pt_node_equal let hash_node = pt_node_hash hash_zone_bkt let intern_rec_with = pt_intern_rec let initial_size = 8192
+  let intern_leaf_val = function C.Leaf (k, v) as n -> let v' = Zone_bkt_hc.intern v in if v' == v then n else C.Leaf (k, v') | n -> n
 end)
-module Bmap_hc = B.Make_ptree_hc (struct
+module Bmap_hc = B.Make_ptree_hc_fast (struct
   type node = C.bmap type value = C.sym_expr list
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
-  let intern_val = Bmap_bkt_hc.intern let hash_val = hash_bkt let val_phys_eq a b = a == b
-  let initial_size = 8192
+  let empty = C.Empty let is_empty = function C.Empty -> true | _ -> false
+  let equal_node = pt_node_equal let hash_node = pt_node_hash hash_bkt let intern_rec_with = pt_intern_rec let initial_size = 8192
+  let intern_leaf_val = function C.Leaf (k, v) as n -> let v' = Bmap_bkt_hc.intern v in if v' == v then n else C.Leaf (k, v') | n -> n
 end)
 
 let hc : C.sl_hc_hooks = {
@@ -217,16 +215,17 @@ let cval_of_v (fk : bool option) (v : V.t) : C.cval option =
   | C.CVTop _ -> Some cv
   | C.CVMap _ -> match v_back cv with Some v' when V.equal v v' -> Some cv | _ -> None
 
-let zone_of_mz (z : Memory_zone.t) : C.zone =
-  match z with
+module ZoneMemo = B.Make_project_ephemeron_cache (struct
+  type key = Memory_zone.t type value = C.zone
+  let name = "Verified_symbolic_locs.ZoneMemo" let equal = Memory_zone.equal let hash = Memory_zone.hash let initial_size = 2048
+end)
+let zone_of_mz_uncached = function
   | Memory_zone.Top (Base.SetLattice.Top, _) -> C.api_zone_top
-  | Memory_zone.Top (Base.SetLattice.Set s, _) ->
-    C.api_zone_of_bit_entries (List.map (fun b -> (b, None)) (B.bijective_bids_of_hptset s))
-  | Memory_zone.Map _ ->
-    let entries = Memory_zone.fold_i (fun b itvs acc ->
-      let o = if Int_Intervals.is_top itvs then None else Some (Int_Intervals.project_set itvs) in
-      (B.bijective_bid b, o) :: acc) z [] in
-    C.api_zone_of_bit_entries entries
+  | Memory_zone.Top (Base.SetLattice.Set s, _) -> C.api_zone_of_bit_entries (List.map (fun b -> (b, None)) (B.bijective_bids_of_hptset s))
+  | Memory_zone.Map _ as z ->
+    C.api_zone_of_bit_entries (Memory_zone.fold_i (fun b itvs acc ->
+      (B.bijective_bid b, if Int_Intervals.is_top itvs then None else Some (Int_Intervals.project_set itvs)) :: acc) z [])
+let zone_of_mz = ZoneMemo.memo zone_of_mz_uncached
 
 (* ------------------------------------------------------------------------ *)
 (* O(1) hash-consed Datatype & pretty-printing                              *)
@@ -252,8 +251,10 @@ let compare_state (a : C.sl_state) (b : C.sl_state) =
 
 let hash_state (s : C.sl_state) = B.mix_pt (Val_hc.tag_of s.C.sl_values) (Zone_hc.tag_of s.C.sl_zones)
 let rehash_state (s : C.sl_state) : C.sl_state =
-  { C.sl_values = Val_hc.intern_rec s.C.sl_values; sl_zones = Zone_hc.intern_rec s.C.sl_zones;
-    sl_deps = Bmap_hc.intern_rec s.C.sl_deps; sl_syn = Bmap_hc.intern_rec s.C.sl_syn }
+  { C.sl_values = Val_hc.intern_rec ~rehash_val:Val_bkt_hc.intern s.C.sl_values;
+    sl_zones = Zone_hc.intern_rec ~rehash_val:Zone_bkt_hc.intern s.C.sl_zones;
+    sl_deps = Bmap_hc.intern_rec ~rehash_val:Bmap_bkt_hc.intern s.C.sl_deps;
+    sl_syn = Bmap_hc.intern_rec ~rehash_val:Bmap_bkt_hc.intern s.C.sl_syn }
 
 module State = struct
   include Datatype.Make_with_collections (struct
@@ -320,35 +321,31 @@ let top_query = `Value (V.top, None), Alarmset.all
 let query_result (o : V.t option) =
   match o with Some v -> `Value (v, None), Alarmset.none | None -> top_query
 
+module Caches = B.Make_domain_caches (struct
+  type t = C.sl_state let name = "Verified_symbolic_locs" let equal = equal_state let hash = hash_state
+end)
+let cached_sc = ref (-1)
+let ensure_sc_caches () =
+  let cur = Int_set.get_small_cardinal () in if cur <> !cached_sc then (cached_sc := cur; Caches.clear_join_widen ())
+
 module Domain = struct
   include State
   include Domain_builder.Complete (State)
-  type nonrec state = State.t
-  type value = V.t
-  type location = Precise_locs.precise_location
-  type origin
-
-  let value_dependencies = Main_values.cval
-  let location_dependencies = Main_locations.ploc
-  let top = C.api_top
-  let empty () = C.api_empty
-  let is_included a b = equal_state a b || C.api_is_included_hc hc a b
-  (* The equal-state shortcut is the core's: [api_join_hc_fast] returns its first
-     argument when [equal_state] (same value and zone maps) holds. *)
-  let join a b = C.api_join_hc_fast hc equal_state (sc ()) a b
-  let widen _kf _stmt a b = C.api_widen_hc_fast hc equal_state (sc ()) [] a b
+  type nonrec state = State.t and value = V.t and location = Precise_locs.precise_location and origin
+  let value_dependencies = Main_values.cval and location_dependencies = Main_locations.ploc
+  let top = C.api_top and empty () = C.api_empty
+  let is_included a b = Caches.Inc.merge_reflexive true (C.api_is_included_hc hc) a b
+  let join a b = ensure_sc_caches (); Caches.Join.merge_idempotent_with Fun.id (C.api_join_hc_fast hc equal_state (sc ())) a b
+  let widen _kf _stmt a b = ensure_sc_caches (); Caches.Widen.merge_idempotent_with Fun.id (C.api_widen_hc_fast hc equal_state (sc ()) []) a b
   let narrow a b = B.to_value (C.api_narrow a b)
   let initialize_variable _ _ ~initialized:_ _ state = state
   let initialize_variable_using_type _ _ state = state
-  let relate _ _ = Base.SetLattice.empty
-  let project _ _ = C.api_top
-
-  (* [api_extract_opt] answers [None] when there is no key; [v_back] answers [None]
-     when the extracted value has no exact [Cvalue.V.t] counterpart. *)
+  let relate _ _ = Base.SetLattice.empty and project _ _ = C.api_top
   let query_key k_opt state = query_result (Stdlib.Option.bind (C.api_extract_opt k_opt state) v_back)
-
-  let extract_expr ~oracle:_ _ state expr = query_key (C.api_lower_cexp (raw_of_exp no_tag expr)) state
-  let extract_lval ~oracle:_ _ state lv _ = query_key (C.api_lower_clval (raw_of_lval no_tag lv)) state
+  let extract_expr ~oracle:_ _ state expr =
+    query_key (if state.C.sl_values == C.Empty then None else C.api_lower_cexp (raw_of_exp no_tag expr)) state
+  let extract_lval ~oracle:_ _ state lv _ =
+    query_key (if state.C.sl_values == C.Empty then None else C.api_lower_clval (raw_of_lval no_tag lv)) state
   let update valuation state = B.to_value (C.api_update_hc hc (entries valuation) state)
   let assume ~pos:_ _ _ valuation state = B.to_value (C.api_assume_hc hc (entries valuation) state)
 

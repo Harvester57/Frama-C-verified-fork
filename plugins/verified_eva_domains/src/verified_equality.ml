@@ -39,7 +39,7 @@ struct
   module Tags = Ephemeron.K1.Make (struct
       type t = K.t
       let equal = ( == )
-      let hash = Hashtbl.hash
+      let hash = K.hash
     end)
   let tags : int Tags.t = Tags.create 4096
   let next_id = ref 1
@@ -48,10 +48,7 @@ struct
     incr next_id; Tags.replace tags x id; id
   module Tbl = Weak.Make (K)
   let tbl = Tbl.create 4096
-  let intern x =
-    let x' = Tbl.merge tbl x in
-    if x' == x && not (Tags.mem tags x') then ignore (assign x');
-    x'
+  let intern x = Tbl.merge tbl x
   let tag_of x =
     match Tags.find_opt tags x with
     | Some id -> id
@@ -109,77 +106,43 @@ module Zone_hc = Make_hc (struct
 let z_bottom_hc = Zone_hc.intern C.z_bottom
 let z_top_hc = Zone_hc.intern C.z_top
 
-(* Weak hash-consing for HptmapVerified Patricia tree nodes: Empty has tag 0,
-   Branch hashing is O(1) via child tags, Branch equality is O(1) via ( == ). *)
-module Make_ptree_hc (V : sig
-    type t
-    val equal : t -> t -> bool
-    val hash : t -> int
-  end) =
-struct
-  module Tags = Ephemeron.K1.Make (struct
-      type t = V.t C.ptree
-      let equal = ( == )
-      let hash = Hashtbl.hash
-    end)
-  let tags : int Tags.t = Tags.create 4096
-  let next_id = ref 1
-  let assign t =
-    let id = !next_id in
-    incr next_id; Tags.replace tags t id; id
-  let tag_imm = function
-    | C.Empty -> 0
-    | t -> match Tags.find_opt tags t with Some id -> id | None -> assign t
+module Make_ptree_hc (V : sig type t val equal : t -> t -> bool val hash : t -> int end) = struct
+  let rec sample_hash b acc = function
+    | C.Empty -> acc | C.Leaf (k, v) -> B.mix_pt (B.mix_pt acc (Z.hash k)) (V.hash v)
+    | C.Branch (p, m, l, r) -> if b <= 1 then B.mix_pt (B.mix_pt acc (Z.hash p)) (Z.hash m) else let h = b lsr 1 in sample_hash (b - h) (sample_hash h acc l) r
   let node_hash = function
-    | C.Empty -> 0
-    | C.Leaf (k, v) -> B.mix3 1 (Z.hash k) (V.hash v)
-    | C.Branch (p, m, l, r) ->
-      B.mix (B.mix4 2 (Z.hash p) (Z.hash m) (tag_imm l)) (tag_imm r)
-  let node_equal a b =
-    a == b
-    || match a, b with
-    | C.Empty, C.Empty -> true
-    | C.Leaf (k1, v1), C.Leaf (k2, v2) -> Z.equal k1 k2 && (v1 == v2 || V.equal v1 v2)
-    | C.Branch (p1, m1, l1, r1), C.Branch (p2, m2, l2, r2) ->
-      l1 == l2 && r1 == r2 && Z.equal m1 m2 && Z.equal p1 p2
-    | _ -> false
+    | C.Empty -> 0x13579bdf | C.Leaf (k, v) -> B.mix_pt (B.mix_pt 1 (Z.hash k)) (V.hash v)
+    | C.Branch (p, m, l, r) -> B.mix_pt (B.mix_pt (B.mix_pt 2 (Z.hash p)) (Z.hash m)) (sample_hash 4 (sample_hash 4 17 l) r)
+  let node_equal a b = a == b || match a, b with
+    | C.Empty, C.Empty -> true | C.Leaf (k1, v1), C.Leaf (k2, v2) -> Z.equal k1 k2 && (v1 == v2 || V.equal v1 v2)
+    | C.Branch (p1, m1, l1, r1), C.Branch (p2, m2, l2, r2) -> l1 == l2 && r1 == r2 && Z.equal m1 m2 && Z.equal p1 p2 | _ -> false
   module Tbl = Weak.Make (struct type t = V.t C.ptree let equal = node_equal let hash = node_hash end)
-  let tbl = Tbl.create 4096
-  let intern = function
-    | C.Empty -> C.Empty
-    | t ->
-      let t' = Tbl.merge tbl t in
-      if t' == t && not (Tags.mem tags t') then ignore (assign t');
-      t'
+  module Tags = Ephemeron.K1.Make (struct type t = V.t C.ptree let equal = ( == ) let hash = node_hash end)
+  let tbl = Tbl.create 8192 and tags : int Tags.t = Tags.create 8192 and next_id = ref 1
+  let assign t = let id = !next_id in incr next_id; Tags.replace tags t id; id
+  let intern = function C.Empty -> C.Empty | t -> Tbl.merge tbl t
   let rec intern_rec ?(rehash_val = fun v -> v) = function
     | C.Empty -> C.Empty
     | C.Leaf (k, v) as t -> let v' = rehash_val v in intern (if v' == v then t else C.Leaf (k, v'))
-    | C.Branch (p, m, l, r) as t ->
-      let l' = intern_rec ~rehash_val l and r' = intern_rec ~rehash_val r in
-      intern (if l' == l && r' == r then t else C.Branch (p, m, l', r'))
+    | C.Branch (p, m, l, r) as t -> let l' = intern_rec ~rehash_val l and r' = intern_rec ~rehash_val r in intern (if l' == l && r' == r then t else C.Branch (p, m, l', r'))
   let tag_of = function
     | C.Empty -> 0
-    | t ->
-      match Tags.find_opt tags t with
-      | Some id -> id
-      | None ->
-        let t' = intern t in
-        match Tags.find_opt tags t' with Some id -> id | None -> assign t'
+    | t -> match Tags.find_opt tags t with Some id -> id | None -> let t' = intern t in match Tags.find_opt tags t' with Some id -> id | None -> assign t'
 end
 
 let eq_class_equal c1 c2 = list_equal sym_fast_eq c1 c2
-let eq_class_hash c = B.hash_list Sym_hc.tag_of 7 c
+let eq_class_hash c = B.hash_list hash_sym 7 c
 
 module Eqs_hc = Make_ptree_hc (struct
     type t = C.eq_bucket
     let equal = list_equal (fun (e1, c1) (e2, c2) -> sym_fast_eq e1 e2 && eq_class_equal c1 c2)
-    let hash = B.hash_list (fun (e, c) -> B.mix (Sym_hc.tag_of e) (eq_class_hash c)) 11
+    let hash = B.hash_list (fun (e, c) -> B.mix (hash_sym e) (eq_class_hash c)) 11
   end)
 
 module Dep_hc = Make_ptree_hc (struct
     type t = C.dep_bucket
     let equal = list_equal (fun (e1, z1) (e2, z2) -> sym_fast_eq e1 e2 && (z1 == z2 || C.api_zone_eqb z1 z2))
-    let hash = B.hash_list (fun (e, z) -> B.mix (Sym_hc.tag_of e) (Zone_hc.tag_of z)) 13
+    let hash = B.hash_list (fun (e, z) -> B.mix (hash_sym e) (hash_zone z)) 13
   end)
 
 module Rev_hc = Make_ptree_hc (struct
@@ -270,18 +233,22 @@ module ZoneMemo = B.Make_project_ephemeron_cache (struct
   let name = "Verified_equality.ZoneMemo" let equal = Memory_zone.equal let hash = Memory_zone.hash let initial_size = 2048
 end)
 
+let coalesce_sorted_itvs = function
+  | [] -> []
+  | (lo, hi) :: tl ->
+    let rec loop acc lo hi = function
+      | [] -> List.rev ((lo, hi) :: acc)
+      | (a, b) :: rest -> if Z.leq a (Z.succ hi) then loop acc lo (Z.max hi b) rest else loop ((lo, hi) :: acc) a b rest
+    in loop [] lo hi tl
+
 let zone_of_uncached (z : Memory_zone.t) : C.zone =
   match B.zone_to_core z with
-  | B.CZTop B.CBSTop -> z_top_hc
-  | B.CZTop (B.CBSFin ids) -> Zone_hc.intern (C.ZTop (C.BSFin ids, Z.zero))
-  | B.CZMap [] -> z_bottom_hc
+  | B.CZTop B.CBSTop -> z_top_hc | B.CZTop (B.CBSFin ids) -> Zone_hc.intern (C.ZTop (C.BSFin ids, Z.zero)) | B.CZMap [] -> z_bottom_hc
   | B.CZMap entries ->
-    Zone_hc.intern (List.fold_left (fun acc (bid, br) ->
-        let itvs = match br with
-          | B.CBRTop -> C.IItvTop
-          | B.CBRList rs -> C.itv_of_list (List.fold_left (fun l (lo, hi) -> C.insert_itv lo hi l) [] rs)
-        in
-        C.z_join acc (C.ZMap [ (bid, itvs) ])) C.z_bottom entries)
+    match List.filter_map (fun (bid, br) -> match br with
+      | B.CBRTop -> Some (bid, C.IItvTop) | B.CBRList [] -> None
+      | B.CBRList rs -> match coalesce_sorted_itvs rs with [] -> None | m -> Some (bid, C.IItvList m)) entries with
+    | [] -> z_bottom_hc | mapped -> Zone_hc.intern (C.ZMap mapped)
 
 let zone_of = ZoneMemo.memo zone_of_uncached
 
@@ -381,6 +348,10 @@ let call_init_state kf =
   let s = try Parameters.EqualityCallFunction.find kf with Not_found -> Parameters.EqualityCall.get () in
   match s with "all" -> C.CallISCaller | "none" -> C.CallISEmpty | _ -> C.CallISFormals
 
+module Caches = B.Make_domain_caches (struct
+  type t = C.eq_domain_state let name = "Verified_equality" let equal = equal_state let hash = hash_state
+end)
+
 module Internal = struct
   include Datatype.Make_with_collections (struct
       include Datatype.Serializable_undefined
@@ -391,11 +362,11 @@ module Internal = struct
     end)
   type state = t
   let name = "verified-equality" and top = top_state
-  let is_included a b = a == b || C.api_eqd_is_included_hc hooks a b
+  let is_included a b = Caches.Inc.merge_reflexive true (C.api_eqd_is_included_hc hooks) a b
   (* The equal-state shortcut is the core's ([api_eqd_*_fast_hc]). *)
-  let join a b = C.api_eqd_join_fast_hc hooks ( == ) a b
-  let widen _kf _stmt a b = C.api_eqd_widen_fast_hc hooks ( == ) a b
-  let narrow a b = B.to_value (C.api_eqd_narrow_fast_hc hooks ( == ) a b)
+  let join a b = Caches.Join.merge_idempotent_with Fun.id (C.api_eqd_join_fast_hc hooks ( == )) a b
+  let widen _kf _stmt a b = Caches.Widen.merge_idempotent_with Fun.id (C.api_eqd_widen_fast_hc hooks ( == )) a b
+  let narrow a b = B.to_value (Caches.Narrow.merge_idempotent_with Fun.id (C.api_eqd_narrow_fast_hc hooks ( == )) a b)
 end
 module Store = Domain_builder.Complete (Internal)
 

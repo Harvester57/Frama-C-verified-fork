@@ -82,23 +82,15 @@ let ival_of_oct_val = function
    Ephemeron.K1 tags allocated only when State.compare/hash asks for a tag. *)
 module Make_ptree_hc (V : sig type t val equal : t -> t -> bool val hash : t -> int end) = struct
   let rec sample_hash budget acc = function
-    | C.Empty -> acc
-    | C.Leaf (k, v) -> B.mix3 acc (Z.hash k) (V.hash v)
-    | C.Branch (p, m, l, r) ->
-      if budget <= 1 then B.mix3 acc (Z.hash p) (Z.hash m)
-      else let h = budget lsr 1 in sample_hash (budget - h) (sample_hash h acc l) r
+    | C.Empty -> acc | C.Leaf (k, v) -> B.mix3 acc (Z.hash k) (V.hash v)
+    | C.Branch (p, m, l, r) -> if budget <= 1 then B.mix3 acc (Z.hash p) (Z.hash m) else let h = budget lsr 1 in sample_hash (budget - h) (sample_hash h acc l) r
   let mk_hash b = function
-    | C.Empty -> 0x13579bdf
-    | C.Leaf (k, v) -> B.mix3 1 (Z.hash k) (V.hash v)
+    | C.Empty -> 0x13579bdf | C.Leaf (k, v) -> B.mix3 1 (Z.hash k) (V.hash v)
     | C.Branch (p, m, l, r) -> B.mix (B.mix3 2 (Z.hash p) (Z.hash m)) (sample_hash b (sample_hash b 17 l) r)
-  let shallow_hash = mk_hash 1
-  let node_hash = mk_hash 2
-  let node_equal a b =
-    a == b || match a, b with
-    | C.Empty, C.Empty -> true
-    | C.Leaf (k1, v1), C.Leaf (k2, v2) -> Z.equal k1 k2 && (v1 == v2 || V.equal v1 v2)
-    | C.Branch (p1, m1, l1, r1), C.Branch (p2, m2, l2, r2) -> l1 == l2 && r1 == r2 && Z.equal m1 m2 && Z.equal p1 p2
-    | _ -> false
+  let shallow_hash = mk_hash 1 and node_hash = mk_hash 2
+  let node_equal a b = a == b || match a, b with
+    | C.Empty, C.Empty -> true | C.Leaf (k1, v1), C.Leaf (k2, v2) -> Z.equal k1 k2 && (v1 == v2 || V.equal v1 v2)
+    | C.Branch (p1, m1, l1, r1), C.Branch (p2, m2, l2, r2) -> l1 == l2 && r1 == r2 && Z.equal m1 m2 && Z.equal p1 p2 | _ -> false
   module Tbl = Weak.Make (struct type t = V.t C.ptree let equal = node_equal let hash = node_hash end)
   module Tags = Ephemeron.K1.Make (struct type t = V.t C.ptree let equal = ( == ) let hash = node_hash end)
   let tbl = Tbl.create 8192 and tags : int Tags.t = Tags.create 8192 and next_id = ref 1
@@ -106,9 +98,7 @@ module Make_ptree_hc (V : sig type t val equal : t -> t -> bool val hash : t -> 
   let rec intern_rec ?(rehash_val = fun v -> v) = function
     | C.Empty -> C.Empty
     | C.Leaf (k, v) as t -> let v' = rehash_val v in Tbl.merge tbl (if v' == v then t else C.Leaf (k, v'))
-    | C.Branch (p, m, l, r) as t ->
-      let l' = intern_rec ~rehash_val l and r' = intern_rec ~rehash_val r in
-      Tbl.merge tbl (if l' == l && r' == r then t else C.Branch (p, m, l', r'))
+    | C.Branch (p, m, l, r) as t -> let l' = intern_rec ~rehash_val l and r' = intern_rec ~rehash_val r in Tbl.merge tbl (if l' == l && r' == r then t else C.Branch (p, m, l', r'))
   let tag_of = function
     | C.Empty -> 0
     | t -> match Tags.find_opt tags t with Some id -> id | None ->
@@ -279,6 +269,15 @@ let rehash_state (s : C.oct_ext_state) : C.oct_ext_state =
                                             os_itvs = Itv_hc.intern_rec s.C.oes_core.C.os_itvs };
     oes_modified = rehash_mzone s.C.oes_modified; oes_vdeps = Vdep_hc.intern_rec ~rehash_val:rehash_vd s.C.oes_vdeps }
 
+module Caches = B.Make_domain_caches (struct
+  type t = C.oct_ext_state let name = "Verified_octagon" let equal = eq_state let hash = hash_state
+end)
+module Narrow_cache = B.Make_binary_cache (struct
+  type key = C.oct_ext_state type res = C.oct_ext_state C.oct_result
+  let name = "Verified_octagon.Narrow_oct" let equal = eq_state let hash = hash_state let symmetric = true let size = 2048
+end)
+let oct_val_of x = C.OVal x
+
 module State = struct
   include Datatype.Make_with_collections (struct
       include Datatype.Serializable_undefined
@@ -290,11 +289,11 @@ module State = struct
   let name = "verified-octagon"
   let top = C.api_oct_ext_top
   let empty () = C.api_oct_ext_empty
-  let is_included a b = eq_state a b || C.api_oct_ext_is_included_hc hooks a b
+  let is_included a b = Caches.Inc.merge_reflexive true (C.api_oct_ext_is_included_hc hooks) a b
   (* The equal-state shortcut is the core's ([api_oct_ext_*_fast_hc]). *)
-  let join a b = C.api_oct_ext_join_fast_hc hooks eq_state infer_intervals a b
-  let widen _kf _stmt a b = C.api_oct_ext_widen_fast_hc hooks eq_state infer_intervals [] a b
-  let narrow a b = oct_or_bottom (C.api_oct_ext_narrow_fast_hc hooks eq_state a b)
+  let join a b = Caches.Join.merge_idempotent_with Fun.id (C.api_oct_ext_join_fast_hc hooks eq_state infer_intervals) a b
+  let widen _kf _stmt a b = Caches.Widen.merge_idempotent_with Fun.id (C.api_oct_ext_widen_fast_hc hooks eq_state infer_intervals []) a b
+  let narrow a b = oct_or_bottom (Narrow_cache.merge_idempotent_with oct_val_of (C.api_oct_ext_narrow_fast_hc hooks eq_state) a b)
 end
 
 module Domain = struct

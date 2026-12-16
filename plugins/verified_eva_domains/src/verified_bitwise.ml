@@ -179,13 +179,24 @@ end)
 let intern_offsm = function [] -> [] | o -> Offsm_hc.intern o
 let intern_offsm_or_top = function C.Top -> C.Top | C.O o -> C.O (intern_offsm o)
 
-module Tree_hc = B.Make_ptree_hc (struct
+let rec pt_sample_hash b acc = function
+  | C.Empty -> acc | C.Leaf (k, v) -> B.mix_pt (B.mix_pt acc (Z.hash k)) (hash_offsm v)
+  | C.Branch (p, m, l, r) -> if b <= 1 then B.mix_pt (B.mix_pt acc (Z.hash p)) (Z.hash m) else let h = b lsr 1 in pt_sample_hash (b - h) (pt_sample_hash h acc l) r
+let pt_node_hash = function
+  | C.Empty -> 0x13579bdf | C.Leaf (k, v) -> B.mix_pt (B.mix_pt 1 (Z.hash k)) (hash_offsm v)
+  | C.Branch (p, b, l, r) -> B.mix_pt (B.mix_pt (B.mix_pt 2 (Z.hash p)) (Z.hash b)) (pt_sample_hash 4 (pt_sample_hash 4 17 l) r)
+let pt_node_equal a b = a == b || match a, b with
+  | C.Empty, C.Empty -> true | C.Leaf (k1, v1), C.Leaf (k2, v2) -> v1 == v2 && Z.equal k1 k2
+  | C.Branch (p1, b1, l1, r1), C.Branch (p2, b2, l2, r2) -> l1 == l2 && r1 == r2 && Z.equal b1 b2 && Z.equal p1 p2 | _ -> false
+let rec pt_intern_rec rv merge = function
+  | C.Empty -> C.Empty | C.Leaf (k, v) as n -> let v' = rv v in merge (if v' == v then n else C.Leaf (k, v'))
+  | C.Branch (p, b, l, r) as n -> let l' = pt_intern_rec rv merge l and r' = pt_intern_rec rv merge r in merge (if l' == l && r' == r then n else C.Branch (p, b, l', r'))
+
+module Tree_hc = B.Make_ptree_hc_fast (struct
   type node = C.offsetmap C.ptree type value = C.offsetmap
-  let empty = C.Empty
-  let destr = function C.Empty -> `Empty | C.Leaf (k, v) -> `Leaf (k, v) | C.Branch (p, b, l, r) -> `Branch (p, b, l, r)
-  let mk_leaf k v = C.Leaf (k, v)
-  let mk_branch p b l r = C.Branch (p, b, l, r)
-  let intern_val = intern_offsm let hash_val = hash_offsm let val_phys_eq a b = a == b let initial_size = 8192
+  let empty = C.Empty let is_empty = function C.Empty -> true | _ -> false
+  let equal_node = pt_node_equal let hash_node = pt_node_hash let intern_rec_with = pt_intern_rec let initial_size = 8192
+  let intern_leaf_val = function C.Leaf (k, v) as n -> let v' = intern_offsm v in if v' == v then n else C.Leaf (k, v') | n -> n
 end)
 module Pset_hc = B.Make_pset_cache (struct
   type pset = C.pset let name = "Verified_bitwise.Pset_hc" let empty = C.ps_empty let add = C.ps_add let base_id = B.bijective_bid let initial_size = 1024
@@ -364,27 +375,26 @@ let () =
 (* Verified bitwise memory domain (Abstract_domain.Leaf)                    *)
 (* ------------------------------------------------------------------------ *)
 
+module Caches = B.Make_domain_caches (struct
+  type t = C.bw_state let name = "Verified_bitwise" let equal = equal_state let hash = hash_state
+end)
+
 module Memory = struct
   include Datatype.Make_with_collections (struct
     type t = C.bw_state
     let name = "Verified_bitwise.state"
-    let rehash = function C.BWMap m -> C.BWMap (Tree_hc.intern_rec m) | s -> s
+    let rehash = function C.BWMap m -> C.BWMap (Tree_hc.intern_rec ~rehash_val:intern_offsm m) | s -> s
     let structural_descr = Structural_descr.t_abstract
     let reprs = [ C.api_bw_empty; C.api_bw_top; C.api_bw_bottom ]
-    let compare = compare_state
-    let equal = equal_state
-    let hash = hash_state
-    let copy = Datatype.identity
-    let pretty = pretty_state
-    let mem_project = Datatype.never_any_project
+    let compare = compare_state and equal = equal_state and hash = hash_state
+    let copy = Datatype.identity and pretty = pretty_state and mem_project = Datatype.never_any_project
   end)
-  let name = "verified-bitwise"
-  let top = C.api_bw_top
-  let is_included a b = a == b || C.bw_is_included_hc Tree_hc.phys_eq ( == ) model_env a b
+  let name = "verified-bitwise" and top = C.api_bw_top
+  let is_included a b = Caches.Inc.merge_reflexive true (C.bw_is_included_hc Tree_hc.phys_eq ( == ) model_env) a b
   (* No equal-state shortcut: [bw_combine_hc] answers the first map when [fast_eq]
      holds, and [BWBottom] / [BWTop] are decided by [bw_join_hc] / [bw_widen_hc]. *)
-  let join a b = C.bw_join_hc Tree_hc.intern Tree_hc.phys_eq ( == ) model_env a b
-  let widen _kf _stmt a b = C.bw_widen_hc Tree_hc.intern Tree_hc.phys_eq ( == ) model_env a b
+  let join a b = Caches.Join.merge_idempotent_with Fun.id (C.bw_join_hc Tree_hc.intern Tree_hc.phys_eq ( == ) model_env) a b
+  let widen _kf _stmt a b = Caches.Widen.merge_idempotent_with Fun.id (C.bw_widen_hc Tree_hc.intern Tree_hc.phys_eq ( == ) model_env) a b
   let narrow a _b = `Value a
 end
 

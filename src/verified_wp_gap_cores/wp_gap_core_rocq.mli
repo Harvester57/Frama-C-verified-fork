@@ -13,11 +13,7 @@ val app : 'a1 list -> 'a1 list -> 'a1 list
 
 module Nat :
  sig
-  val eqb : int -> int -> bool
-
   val leb : int -> int -> bool
-
-  val ltb : int -> int -> bool
 
   val min : int -> int -> int
  end

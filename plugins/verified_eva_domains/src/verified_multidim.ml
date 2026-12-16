@@ -12,35 +12,57 @@ module Parameters = Eva__Parameters
 module Abstractions = Eva__Abstractions
 module Evaluation = Eva__Evaluation
 
-(* Weak hash-consing over Multidim_glue_rocq ptree / pset / mem *)
-let pt_destr = function
-  | C.Empty -> `Empty | C.Leaf (k, v) -> `Leaf (k, v) | C.Branch (p, b, l, r) -> `Branch (p, b, l, r)
-let pt_leaf k v = C.Leaf (k, v)
-let pt_branch p b l r = C.Branch (p, b, l, r)
+(* Zero-allocation weak hash-consing over Multidim_glue_rocq ptree / pset / mem *)
+let rec pt_sample_hash hv b acc = function
+  | C.Empty -> acc | C.Leaf (k, v) -> B.mix_pt (B.mix_pt acc (Z.hash k)) (hv v)
+  | C.Branch (p, m, l, r) -> if b <= 1 then B.mix_pt (B.mix_pt acc (Z.hash p)) (Z.hash m) else let h = b lsr 1 in pt_sample_hash hv (b - h) (pt_sample_hash hv h acc l) r
+let pt_node_hash hv = function
+  | C.Empty -> 0x13579bdf | C.Leaf (k, v) -> B.mix_pt (B.mix_pt 1 (Z.hash k)) (hv v)
+  | C.Branch (p, b, l, r) -> B.mix_pt (B.mix_pt (B.mix_pt 2 (Z.hash p)) (Z.hash b)) (pt_sample_hash hv 4 (pt_sample_hash hv 4 17 l) r)
+let pt_node_equal veq a b = a == b || match a, b with
+  | C.Empty, C.Empty -> true | C.Leaf (k1, v1), C.Leaf (k2, v2) -> veq v1 v2 && Z.equal k1 k2
+  | C.Branch (p1, b1, l1, r1), C.Branch (p2, b2, l2, r2) -> l1 == l2 && r1 == r2 && Z.equal b1 b2 && Z.equal p1 p2 | _ -> false
+let rec pt_intern_rec rv merge = function
+  | C.Empty -> C.Empty | C.Leaf (k, v) as n -> let v' = rv v in merge (if v' == v then n else C.Leaf (k, v'))
+  | C.Branch (p, b, l, r) as n -> let l' = pt_intern_rec rv merge l and r' = pt_intern_rec rv merge r in merge (if l' == l && r' == r then n else C.Branch (p, b, l', r'))
 
-module Ps_hc = B.Make_ptree_hc (struct
+module Ps_hc = B.Make_ptree_hc_fast (struct
   type node = C.pset type value = unit
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
-  let intern_val () = () let hash_val () = 1 let val_phys_eq () () = true let initial_size = 1024
+  let empty = C.Empty let is_empty = function C.Empty -> true | _ -> false
+  let equal_node = pt_node_equal (fun () () -> true) let hash_node = pt_node_hash (fun () -> 1)
+  let intern_leaf_val n = n let intern_rec_with = pt_intern_rec let initial_size = 1024
 end)
 
-module Mem_hc = B.Make_weak_val (struct
-  type t = C.mem let equal a b = a == b || a = b let hash = Hashtbl.hash let initial_size = 2048
-end)
-
-let entry_hash ((m, r) : C.cm_entry) = B.mix_pt (Hashtbl.hash m) (Ps_hc.node_hash r)
+let hash_init = function C.SurelyInit -> 1 | C.MaybeUninit -> 2
+let hash_bases = function C.BasesTop -> 3 | C.BasesSet l -> B.hash_list Z.hash 5 l
+let hash_bit = function C.BUninit -> 11 | C.BZero i -> B.mix_pt 12 (hash_init i) | C.BAny (bs, i) -> B.mix_pt (B.mix_pt 13 (hash_bases bs)) (hash_init i)
+let hash_sval = function C.SBot -> 21 | C.SInt i -> B.hash_bounds (i.C.min, i.C.max0, i.C.rem, i.C.modu) | C.SAny bs -> B.mix_pt 23 (hash_bases bs)
+let rec hash_mem_k f k acc = function [] -> acc | _ when k <= 0 -> acc | x :: tl -> hash_mem_k f (k - 1) (f acc x) tl
+let rec hash_mem_b d = function
+  | C.MRaw b -> B.mix_pt 31 (hash_bit b)
+  | C.MScalar (mv, _) -> B.mix_pt 32 (B.mix_pt (hash_sval mv.C.mv_v) (hash_init mv.C.mv_init))
+  | C.MStruct (cid, b, fs) ->
+    let h = B.mix_pt (B.mix_pt 33 (Z.hash cid)) (hash_bit b) in
+    if d <= 0 then h else hash_mem_k (fun a (fid, m) -> B.mix_pt (B.mix_pt a (Z.hash fid)) (hash_mem_b (d - 1) m)) 4 h fs
+  | C.MDisj (cid, ds) ->
+    let h = B.mix_pt 34 (Z.hash cid) in
+    if d <= 0 then h else hash_mem_k (fun a (_, m) -> B.mix_pt a (hash_mem_b (d - 1) m)) 3 h ds
+  | C.MUnion (fid, b, m) ->
+    let h = B.mix_pt (B.mix_pt 35 (Z.hash fid)) (hash_bit b) in if d <= 0 then h else B.mix_pt h (hash_mem_b (d - 1) m)
+  | C.MArray (_, (_, o0), segs, b) ->
+    let h = B.mix_pt (B.mix_pt 36 (Z.hash o0)) (hash_bit b) in
+    if d <= 0 then h else hash_mem_k (fun a (m, (_, o)) -> B.mix_pt (B.mix_pt a (Z.hash o)) (hash_mem_b (d - 1) m)) 4 h segs
+let hash_mem (m : C.mem) = hash_mem_b 2 m
+module Mem_hc = B.Make_weak_val (struct type t = C.mem let equal a b = a == b || a = b let hash = hash_mem let initial_size = 2048 end)
+let entry_hash ((m, r) : C.cm_entry) = B.mix_pt (hash_mem m) (Ps_hc.node_hash r)
 module Entry_hc = B.Make_weak_val (struct
-  type t = C.cm_entry
-  let equal a b = a == b || (fst a == fst b && snd a == snd b)
-  let hash = entry_hash
-  let initial_size = 2048
+  type t = C.cm_entry let equal a b = a == b || (fst a == fst b && snd a == snd b) let hash = entry_hash let initial_size = 2048
 end)
-
-module Map_hc = B.Make_ptree_hc (struct
+module Map_hc = B.Make_ptree_hc_fast (struct
   type node = C.cm_entry C.ptree type value = C.cm_entry
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
-  let intern_val = Entry_hc.intern let hash_val = entry_hash let val_phys_eq a b = a == b
-  let initial_size = 2048
+  let empty = C.Empty let is_empty = function C.Empty -> true | _ -> false
+  let equal_node = pt_node_equal ( == ) let hash_node = pt_node_hash entry_hash let intern_rec_with = pt_intern_rec let initial_size = 2048
+  let intern_leaf_val = function C.Leaf (k, v) as n -> let v' = Entry_hc.intern v in if v' == v then n else C.Leaf (k, v') | n -> n
 end)
 
 module Pset_cache = B.Make_pset_cache (struct
@@ -292,18 +314,20 @@ let rehash_state (s : C.cm_state) : C.cm_state =
   { C.cm_map = Map_hc.intern_rec ~rehash_val:rehash_entry s.C.cm_map;
     cm_tracked = Option.map (fun ps -> Ps_hc.intern_rec ps) s.C.cm_tracked }
 
+module Caches = B.Make_domain_caches (struct
+  type t = C.cm_state let name = "Verified_multidim" let equal = equal_state let hash = hash_state
+end)
+
 module Lattice = struct
   include Datatype.Make_with_collections (struct
     type t = C.cm_state
     let name = "Verified_multidim.state"
-    let rehash = rehash_state let structural_descr = Structural_descr.t_abstract
-    let reprs = [ C.api_glue_cm_top ]
-    let compare = compare_state let equal = equal_state let hash = hash_state
-    let copy = Datatype.identity let pretty = pretty_state let mem_project = Datatype.never_any_project
+    let rehash = rehash_state and structural_descr = Structural_descr.t_abstract and reprs = [ C.api_glue_cm_top ]
+    let compare = compare_state and equal = equal_state and hash = hash_state
+    let copy = Datatype.identity and pretty = pretty_state and mem_project = Datatype.never_any_project
   end)
-  let name = "verified-multidim"
-  let top = C.api_glue_cm_top
-  let is_included a b = equal_state a b || C.api_glue_cm_is_included_hc hc a b
+  let name = "verified-multidim" and top = C.api_glue_cm_top
+  let is_included a b = Caches.Inc.merge_reflexive true (C.api_glue_cm_is_included_hc hc) a b
   (* The equal-state shortcut is the core's: the [_fast_hc] operations return their
      first argument when [equal_state] holds. *)
   let join a b = C.api_glue_cm_join_fast_hc hc equal_state (current_cfg ()) (mk_bioracle a b) a b
@@ -311,7 +335,7 @@ module Lattice = struct
     let _, hint = Eva__Widen.getWidenHints kf stmt in
     let hints_fn z = match B.base_of_bijective_bid z with Some b_fc -> Z.Set.elements (fst (hint b_fc)) | None -> [] in
     C.api_glue_cm_widen_fast_hc hc equal_state (current_cfg ()) (mk_bioracle a b) hints_fn a b
-  let narrow a b = B.to_value (C.api_glue_cm_narrow_fast_hc hc equal_state a b)
+  let narrow a b = B.to_value (Caches.Narrow.merge_idempotent_with Fun.id (C.api_glue_cm_narrow_fast_hc hc equal_state) a b)
 end
 
 module Domain :
@@ -348,9 +372,13 @@ module Domain :
 
   let extract_lval ~oracle _context state lv _loc =
     let is_sc = Ast_types.C.is_scalar lv.Eva_ast.typ and is_vol = Ast_types.C.is_volatile lv.Eva_ast.typ in
-    let eval_exp exp = match oracle exp with `Value v, a when Alarmset.is_empty a -> v | _ -> Cvalue.V.top in
-    let o = mk_exp_oracle eval_exp state in
-    let cl_opt = if not is_sc || is_vol then None else cloc_of_eva_lval eval_exp o lv in
+    let o, cl_opt =
+      if state.C.cm_map == C.Empty || not is_sc || is_vol then (fun _ -> C.top), None
+      else
+        let eval_exp exp = match oracle exp with `Value v, a when Alarmset.is_empty a -> v | _ -> Cvalue.V.top in
+        let o = mk_exp_oracle eval_exp state in
+        o, cloc_of_eva_lval eval_exp o lv
+    in
     extract_result lv (C.api_glue_cexp_extract_lval is_sc is_vol o state cl_opt)
 
   (* One step per entry of the valuation, in the order its fold visits them; each reads the
@@ -462,19 +490,23 @@ let () =
     let module Dom = struct
       include Abstract.Dom
       let join a b =
-        let r = join (set Domain.key C.api_glue_cm_top a) (set Domain.key C.api_glue_cm_top b) in
-        let sa = get_state a and sb = get_state b in
-        (* Building the oracles evaluates nothing: [eval_side] evaluates only when called, and
-           the core returns [sa] without calling them when [equal_state sa sb]. *)
-        let eval_side side_state =
-          let vref = ref Eval_mod.Valuation.empty in
-          fun exp ->
-            match fst (Eval_mod.evaluate ~valuation:!vref side_state exp) with
-            | `Bottom -> Cvalue.V.top
-            | `Value (valuation, vl) -> vref := valuation; get_cval vl
-        in
-        let oa = mk_exp_oracle (eval_side a) sa and ob = mk_exp_oracle (eval_side b) sb in
-        set Domain.key
-          (C.api_glue_cm_join_fast_hc hc equal_state (current_cfg ()) (function C.SLeft -> oa | C.SRight -> ob) sa sb) r
+        if a == b then a
+        else
+          let sa = get_state a and sb = get_state b in
+          if equal_state sa sb then join a b
+          else begin
+            let r = join (set Domain.key C.api_glue_cm_top a) (set Domain.key C.api_glue_cm_top b) in
+            (* Building the oracles evaluates nothing: [eval_side] evaluates only when called. *)
+            let eval_side side_state =
+              let vref = ref Eval_mod.Valuation.empty in
+              fun exp ->
+                match fst (Eval_mod.evaluate ~valuation:!vref side_state exp) with
+                | `Bottom -> Cvalue.V.top
+                | `Value (valuation, vl) -> vref := valuation; get_cval vl
+            in
+            let oa = mk_exp_oracle (eval_side a) sa and ob = mk_exp_oracle (eval_side b) sb in
+            set Domain.key
+              (C.api_glue_cm_join_fast_hc hc equal_state (current_cfg ()) (function C.SLeft -> oa | C.SRight -> ob) sa sb) r
+          end
     end in
     (module struct module Ctx = Abstract.Ctx module Val = Abstract.Val module Loc = Abstract.Loc module Dom = Dom end)

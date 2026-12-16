@@ -32,22 +32,6 @@ let rec app l m =
 
 module Nat =
  struct
-  (** val eqb : int -> int -> bool **)
-
-  let rec eqb n0 m =
-    (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-      (fun _ ->
-      (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-        (fun _ -> true)
-        (fun _ -> false)
-        m)
-      (fun n' ->
-      (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-        (fun _ -> false)
-        (fun m' -> eqb n' m')
-        m)
-      n0
-
   (** val leb : int -> int -> bool **)
 
   let rec leb n0 m =
@@ -59,11 +43,6 @@ module Nat =
         (fun m' -> leb n' m')
         m)
       n0
-
-  (** val ltb : int -> int -> bool **)
-
-  let ltb n0 m =
-    leb (Stdlib.succ n0) m
 
   (** val min : int -> int -> int **)
 
@@ -585,7 +564,7 @@ let rec decode_le_raw = function
 (** val decode_uint_bytes : int -> Zarith_shim.z list -> Zarith_shim.z **)
 
 let decode_uint_bytes n0 s =
-  if Nat.eqb (length s) n0 then decode_le_raw s else Zarith_shim.z_zero
+  if (=) (length s) n0 then decode_le_raw s else Zarith_shim.z_zero
 
 (** val decode_sint_bytes : int -> Zarith_shim.z list -> Zarith_shim.z **)
 
@@ -631,12 +610,12 @@ let ra_rank = function
 (** val ra_cup : ref_access -> ref_access -> ref_access **)
 
 let ra_cup a b =
-  if Nat.ltb (ra_rank a) (ra_rank b) then b else a
+  if (<) (ra_rank a) (ra_rank b) then b else a
 
 (** val ra_eqb : ref_access -> ref_access -> bool **)
 
 let ra_eqb a b =
-  Nat.eqb (ra_rank a) (ra_rank b)
+  (=) (ra_rank a) (ra_rank b)
 
 type fn_usage_info = { fn_id : int; fn_code_usage : (int * ref_access) list;
                        fn_spec_globals : (int * ref_access) list;
@@ -648,13 +627,13 @@ let rec lookup_ra x = function
 | [] -> RANone
 | p :: tl ->
   let (y, a) = p in
-  if Nat.eqb x y then ra_cup a (lookup_ra x tl) else lookup_ra x tl
+  if (=) x y then ra_cup a (lookup_ra x tl) else lookup_ra x tl
 
 (** val find_fn : int -> fn_usage_info list -> fn_usage_info option **)
 
 let rec find_fn f = function
 | [] -> None
-| info :: tl -> if Nat.eqb info.fn_id f then Some info else find_fn f tl
+| info :: tl -> if (=) info.fn_id f then Some info else find_fn f tl
 
 type usage_map = int -> int -> ref_access
 
@@ -1016,7 +995,7 @@ let rec driver_lookup tbl name ks =
   | p :: tl ->
     let (p0, link) = p in
     let (n0, sig_ks) = p0 in
-    if (&&) (Nat.eqb name n0) (lb_kinds_eqb ks sig_ks)
+    if (&&) ((=) name n0) (lb_kinds_eqb ks sig_ks)
     then Some link
     else driver_lookup tl name ks
 
@@ -1031,7 +1010,7 @@ let driver_register kind_fn tbl name args link =
     int -> int -> int list -> int list -> int list **)
 
 let rec rec_ddata_entries_upstream fuel ts ctor_arg_ts seen =
-  if existsb (Nat.eqb ts) seen
+  if existsb ((=) ts) seen
   then seen
   else ((fun fO fS n -> if n = 0 then fO () else fS (n - 1))
           (fun _ -> ts :: seen)
@@ -1046,17 +1025,17 @@ let rec rec_ddata_entries_upstream fuel ts ctor_arg_ts seen =
 (** val rec_ddata_entries_fixed : int -> int list -> int list -> int list **)
 
 let rec_ddata_entries_fixed ts ctor_arg_ts seen =
-  if existsb (Nat.eqb ts) seen
+  if existsb ((=) ts) seen
   then seen
   else let seen0 = ts :: seen in
-       fold_left (fun acc t ->
-         if existsb (Nat.eqb t) acc then acc else t :: acc) ctor_arg_ts seen0
+       fold_left (fun acc t -> if existsb ((=) t) acc then acc else t :: acc)
+         ctor_arg_ts seen0
 
 (** val count_nat : int -> int list -> int **)
 
 let rec count_nat x = function
 | [] -> 0
-| y :: tl -> (+) (if Nat.eqb x y then Stdlib.succ 0 else 0) (count_nat x tl)
+| y :: tl -> (+) (if (=) x y then Stdlib.succ 0 else 0) (count_nat x tl)
 
 (** val ocaml63_lsl1 : int -> Zarith_shim.z **)
 
@@ -1456,7 +1435,7 @@ let rec ctors_may_write = function
 let retained_inits_after_ctors all_globs is_const cs =
   let (unk, written) = ctors_may_write cs in
   filter (fun g ->
-    (||) (is_const g) ((&&) (negb unk) (negb (existsb (Nat.eqb g) written))))
+    (||) (is_const g) ((&&) (negb unk) (negb (existsb ((=) g) written))))
     all_globs
 
 (** val api_cabs : Zarith_shim.z -> Zarith_shim.z **)

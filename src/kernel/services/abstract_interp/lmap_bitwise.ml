@@ -336,21 +336,29 @@ struct
       match Base.valid_range validity with
       | Base.Invalid_range | Base.Valid_range None -> acc
       | Base.Valid_range (Some (vlo, vhi)) ->
-        let exact_eff = exact && not (Base.is_weak_validity validity) in
-        let restricted =
-          Int_Intervals.narrow itvs (Int_Intervals.inject_bounds vlo vhi)
-        in
-        let cur_bo =
+        if LBase.mem base acc then
           match LBase.find base acc with
-          | `Bottom -> None
-          | `Value om -> Some (to_bo base om)
-        in
-        match
-          MC.api_lmb_add_binding_base_step lmb_lat_ops exact_eff
-            (itvs_to_mc restricted) v cur_bo
-        with
-        | None -> LBase.remove base acc
-        | Some bo' -> LBase.add base (of_bo base bo') acc
+          | `Bottom -> acc
+          | `Value om ->
+            match LOffset.add_binding_intervals ~validity ~exact itvs v om with
+            | `Bottom -> LBase.remove base acc
+            | `Value om' -> LBase.add base om' acc
+        else
+          let exact_eff = exact && not (Base.is_weak_validity validity) in
+          let restricted =
+            Int_Intervals.narrow itvs (Int_Intervals.inject_bounds vlo vhi)
+          in
+          let cur_bo =
+            match LOffset.size_from_validity validity with
+            | `Bottom -> None
+            | `Value sz -> Some (MC.api_bo_create sz V.default)
+          in
+          match
+            MC.api_lmb_add_binding_base_step lmb_lat_ops exact_eff
+              (itvs_to_mc restricted) v cur_bo
+          with
+          | None -> LBase.remove base acc
+          | Some bo' -> LBase.add base (of_bo base bo') acc
     in
     match loc, m with
     | Memory_zone.Top (Base.SetLattice.Top, _), _ | _, Top -> Top
@@ -461,13 +469,19 @@ struct
     let cache = Hptmap_sig.PersistentCache "lmap_bitwise.join" in
     let symmetric = true and idempotent = true in
     let decide_both b v1 v2 =
-      let def = if V.default_is_bottom then [] else default_bo b in
-      match
-        MC.api_lmb_join_base_step lmb_lat_ops def
-          (Some (to_bo b v1)) (Some (to_bo b v2))
-      with
-      | None -> None
-      | Some bo -> Some (of_bo b bo)
+      if LOffset.is_single_interval v1 && LOffset.is_single_interval v2 then
+        let def = if V.default_is_bottom then [] else default_bo b in
+        match
+          MC.api_lmb_join_base_step lmb_lat_ops def
+            (Some (to_bo b v1)) (Some (to_bo b v2))
+        with
+        | None -> None
+        | Some bo -> Some (of_bo b bo)
+      else
+        let om = LOffset.join v1 v2 in
+        if (not V.default_is_bottom) && LOffset.is_same_value om V.default
+        then None
+        else Some om
     in
     if V.default_is_bottom then
       LBase.merge ~cache ~symmetric ~idempotent

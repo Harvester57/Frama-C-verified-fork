@@ -33,57 +33,55 @@ let string_of_ns z =
   else if Z.fits_int z then Option.value ~default:(Z.to_string z) (Ns_names.find_opt (Z.to_int z))
   else Z.to_string z
 
-(* Weak hash-consing over Taint_core's HptmapVerified Patricia trees *)
-let pt_destr = function
-  | C.Empty -> `Empty | C.Leaf (k, v) -> `Leaf (k, v) | C.Branch (p, b, l, r) -> `Branch (p, b, l, r)
-let pt_leaf k v = C.Leaf (k, v)
-let pt_branch p b l r = C.Branch (p, b, l, r)
+(* Zero-allocation weak hash-consing over Taint_core's HptmapVerified Patricia trees *)
+let rec pt_sample_hash hv b acc = function
+  | C.Empty -> acc | C.Leaf (k, v) -> B.mix_pt (B.mix_pt acc (Z.hash k)) (hv v)
+  | C.Branch (p, m, l, r) -> if b <= 1 then B.mix_pt (B.mix_pt acc (Z.hash p)) (Z.hash m) else let h = b lsr 1 in pt_sample_hash hv (b - h) (pt_sample_hash hv h acc l) r
+let pt_node_hash hv = function
+  | C.Empty -> 0x13579bdf | C.Leaf (k, v) -> B.mix_pt (B.mix_pt 1 (Z.hash k)) (hv v)
+  | C.Branch (p, b, l, r) -> B.mix_pt (B.mix_pt (B.mix_pt 2 (Z.hash p)) (Z.hash b)) (pt_sample_hash hv 4 (pt_sample_hash hv 4 17 l) r)
+let pt_node_equal veq a b = a == b || match a, b with
+  | C.Empty, C.Empty -> true | C.Leaf (k1, v1), C.Leaf (k2, v2) -> veq v1 v2 && Z.equal k1 k2
+  | C.Branch (p1, b1, l1, r1), C.Branch (p2, b2, l2, r2) -> l1 == l2 && r1 == r2 && Z.equal b1 b2 && Z.equal p1 p2 | _ -> false
+let rec pt_intern_rec rv merge = function
+  | C.Empty -> C.Empty | C.Leaf (k, v) as n -> let v' = rv v in merge (if v' == v then n else C.Leaf (k, v'))
+  | C.Branch (p, b, l, r) as n -> let l' = pt_intern_rec rv merge l and r' = pt_intern_rec rv merge r in merge (if l' == l && r' == r then n else C.Branch (p, b, l', r'))
 
-let equal_itvs a b =
-  a == b || match a, b with
+let equal_itvs a b = a == b || match a, b with
   | C.IItvBot, C.IItvBot | C.IItvTop, C.IItvTop -> true
-  | C.IItvList l1, C.IItvList l2 -> List.equal (fun (a1, b1) (a2, b2) -> Z.equal a1 a2 && Z.equal b1 b2) l1 l2
-  | _ -> false
-let hash_itvs = function
-  | C.IItvBot -> 1 | C.IItvTop -> 2
-  | C.IItvList l -> B.hash_list (fun (a, b) -> B.mix2 (Z.hash a) (Z.hash b)) 7 l
-module Itv_hc = B.Make_weak_val (struct
-  type t = C.int_intervals let equal = equal_itvs let hash = hash_itvs let initial_size = 2048
-end)
-module Tz_hc = B.Make_ptree_hc (struct
+  | C.IItvList l1, C.IItvList l2 -> List.equal (fun (a1, b1) (a2, b2) -> Z.equal a1 a2 && Z.equal b1 b2) l1 l2 | _ -> false
+let hash_itvs = function C.IItvBot -> 1 | C.IItvTop -> 2 | C.IItvList l -> B.hash_list (fun (a, b) -> B.mix2 (Z.hash a) (Z.hash b)) 7 l
+module Itv_hc = B.Make_weak_val (struct type t = C.int_intervals let equal = equal_itvs let hash = hash_itvs let initial_size = 2048 end)
+module Tz_hc = B.Make_ptree_hc_fast (struct
   type node = C.int_intervals C.ptree type value = C.int_intervals
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
-  let intern_val = Itv_hc.intern let hash_val = hash_itvs let val_phys_eq a b = a == b let initial_size = 8192
+  let empty = C.Empty let is_empty = function C.Empty -> true | _ -> false
+  let equal_node = pt_node_equal ( == ) let hash_node = pt_node_hash hash_itvs let intern_rec_with = pt_intern_rec let initial_size = 8192
+  let intern_leaf_val = function C.Leaf (k, v) as n -> let v' = Itv_hc.intern v in if v' == v then n else C.Leaf (k, v') | n -> n
 end)
-module Ss_hc = B.Make_ptree_hc (struct
+module Ss_hc = B.Make_ptree_hc_fast (struct
   type node = C.stmt_set type value = unit
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
-  let intern_val () = () let hash_val () = 1 let val_phys_eq () () = true let initial_size = 1024
+  let empty = C.Empty let is_empty = function C.Empty -> true | _ -> false
+  let equal_node = pt_node_equal (fun () () -> true) let hash_node = pt_node_hash (fun () -> 1)
+  let intern_leaf_val n = n let intern_rec_with = pt_intern_rec let initial_size = 1024
 end)
 
-let equal_tzone a b =
-  a == b || match a, b with
-  | C.TZMap m1, C.TZMap m2 -> m1 == m2
-  | C.TZTop (C.BSTop, o1), C.TZTop (C.BSTop, o2) -> Z.equal o1 o2
-  | C.TZTop (C.BSFin l1, o1), C.TZTop (C.BSFin l2, o2) -> Z.equal o1 o2 && List.equal Z.equal l1 l2
-  | _ -> false
+let equal_tzone a b = a == b || match a, b with
+  | C.TZMap m1, C.TZMap m2 -> m1 == m2 | C.TZTop (C.BSTop, o1), C.TZTop (C.BSTop, o2) -> Z.equal o1 o2
+  | C.TZTop (C.BSFin l1, o1), C.TZTop (C.BSFin l2, o2) -> Z.equal o1 o2 && List.equal Z.equal l1 l2 | _ -> false
 let hash_tzone = function
-  | C.TZMap m -> B.mix2 13 (Tz_hc.tag_of m)
-  | C.TZTop (C.BSTop, o) -> B.mix2 3 (Z.hash o)
+  | C.TZMap m -> B.mix2 13 (Tz_hc.node_hash m) | C.TZTop (C.BSTop, o) -> B.mix2 3 (Z.hash o)
   | C.TZTop (C.BSFin l, o) -> B.mix2 (B.hash_list Z.hash 5 l) (Z.hash o)
 let equal_single (a : C.single_taint_state) (b : C.single_taint_state) =
   a == b || (a.C.ts_tainted_call = b.C.ts_tainted_call && a.C.ts_assumes == b.C.ts_assumes
              && equal_tzone a.C.ts_data b.C.ts_data && equal_tzone a.C.ts_control b.C.ts_control)
 let hash_single (t : C.single_taint_state) =
-  B.mix4 (hash_tzone t.C.ts_data) (hash_tzone t.C.ts_control)
-    (Ss_hc.tag_of t.C.ts_assumes) (B.hash_bool t.C.ts_tainted_call)
-module Single_hc = B.Make_weak_val (struct
-  type t = C.single_taint_state let equal = equal_single let hash = hash_single let initial_size = 4096
-end)
-module Mt_hc = B.Make_ptree_hc (struct
+  B.mix4 (hash_tzone t.C.ts_data) (hash_tzone t.C.ts_control) (Ss_hc.node_hash t.C.ts_assumes) (B.hash_bool t.C.ts_tainted_call)
+module Single_hc = B.Make_weak_val (struct type t = C.single_taint_state let equal = equal_single let hash = hash_single let initial_size = 4096 end)
+module Mt_hc = B.Make_ptree_hc_fast (struct
   type node = C.single_taint_state C.ptree type value = C.single_taint_state
-  let empty = C.Empty let destr = pt_destr let mk_leaf = pt_leaf let mk_branch = pt_branch
-  let intern_val = Single_hc.intern let hash_val = hash_single let val_phys_eq a b = a == b let initial_size = 4096
+  let empty = C.Empty let is_empty = function C.Empty -> true | _ -> false
+  let equal_node = pt_node_equal ( == ) let hash_node = pt_node_hash hash_single let intern_rec_with = pt_intern_rec let initial_size = 4096
+  let intern_leaf_val = function C.Leaf (k, v) as n -> let v' = Single_hc.intern v in if v' == v then n else C.Leaf (k, v') | n -> n
 end)
 let hc : C.taint_hc_hooks = {
   C.thc_intern_tz = Tz_hc.intern; thc_fast_eq_tz = Tz_hc.phys_eq; thc_val_eq_itv = equal_itvs;
@@ -99,17 +97,19 @@ let itvs_of (i : Int_Intervals.t) : C.int_intervals =
     | [] -> C.IItvBot
     | l -> C.IItvList (List.fold_left (fun acc (lo, hi) -> C.insert_itv lo hi acc) [] l)
 
-let zone_of_mz (z : Memory_zone.t) : C.tzone option =
-  match z with
+module ZoneMemo = B.Make_project_ephemeron_cache (struct
+  type key = Memory_zone.t type value = C.tzone option
+  let name = "Verified_taint.ZoneMemo" let equal = Memory_zone.equal let hash = Memory_zone.hash let initial_size = 2048
+end)
+
+let zone_of_mz = ZoneMemo.memo (function
   | Memory_zone.Top (Base.SetLattice.Top, _) -> Some C.api_z_top
   | Memory_zone.Top (Base.SetLattice.Set _, _) -> None
-  | Memory_zone.Map _ ->
-    try
-      Some (Memory_zone.fold_i (fun b itvs acc ->
-        let id = G.zid b in
-        if Z.lt id Z.zero then raise Exit
-        else match itvs_of itvs with C.IItvBot -> acc | s -> C.api_tz_add_hc hc id s acc) z C.api_z_bottom)
-    with Exit | Abstract_interp.Error_Top -> None
+  | Memory_zone.Map _ as z ->
+    try Some (Memory_zone.fold_i (fun b itvs acc ->
+      let id = G.zid b in
+      if Z.lt id Z.zero then raise Exit else match itvs_of itvs with C.IItvBot -> acc | s -> C.api_tz_add_hc hc id s acc) z C.api_z_bottom)
+    with Exit | Abstract_interp.Error_Top -> None)
 
 let over z = Option.value ~default:C.api_z_top (zone_of_mz z)
 let under z = Option.value ~default:C.api_z_bottom (zone_of_mz z)
@@ -173,7 +173,7 @@ let pretty_state fmt (s : state) =
   | Some m -> Format.fprintf fmt "@[<v>%a@]"
       (Format.pp_print_list (fun f (ns, t) -> Format.fprintf f "%s:@;<1 2>%a" (string_of_ns ns) pretty_single t)) m
 
-let rehash_tzone = function C.TZMap m -> C.TZMap (Tz_hc.intern_rec m) | z -> z
+let rehash_tzone = function C.TZMap m -> C.TZMap (Tz_hc.intern_rec ~rehash_val:Itv_hc.intern m) | z -> z
 let rehash_single (t : C.single_taint_state) =
   Single_hc.intern { t with C.ts_data = rehash_tzone t.C.ts_data; ts_control = rehash_tzone t.C.ts_control; ts_assumes = Ss_hc.intern_rec t.C.ts_assumes }
 let rehash_state = function C.MTTop -> C.MTTop | C.MTMap m -> C.MTMap (Mt_hc.intern_rec ~rehash_val:rehash_single m)
@@ -282,24 +282,22 @@ let pending_lhs_indirect : C.tzone option ref = ref None
 
 (* The domain *)
 
+module Caches = B.Make_domain_caches (struct
+  type t = state let name = "Verified_taint" let equal = equal_state let hash = hash_state
+end)
+
 module Domain = struct
   include State
   include Domain_builder.Complete (State)
-  type nonrec state = state
-  type value = Cvalue.V.t
-  type location = Precise_locs.precise_location
-  type origin
-
-  let value_dependencies = Main_values.cval
-  let location_dependencies = Main_locations.ploc
-  let top = C.api_mt_top
-  let is_included a b = a == b || C.api_mt_is_included_hc hc a b
+  type nonrec state = state and value = Cvalue.V.t and location = Precise_locs.precise_location and origin
+  let value_dependencies = Main_values.cval and location_dependencies = Main_locations.ploc and top = C.api_mt_top
+  let is_included a b = Caches.Inc.merge_reflexive true (C.api_mt_is_included_hc hc) a b
   (* No equal-state shortcut: on two equal maps [mt_join_map_hc] and
      [mt_narrow_map_hc] answer the first through [thc_fast_eq_mt], and [MTTop]
      absorbs; [mt_widen_hc] is [mt_join_hc]. *)
-  let join a b = C.api_mt_join_hc hc a b
-  let widen _kf _stmt a b = C.api_mt_widen_hc hc a b
-  let narrow a b = B.to_value (C.api_mt_narrow_hc hc a b)
+  let join a b = Caches.Join.merge_idempotent_with Fun.id (C.api_mt_join_hc hc) a b
+  let widen _kf _stmt a b = Caches.Widen.merge_idempotent_with Fun.id (C.api_mt_widen_hc hc) a b
+  let narrow a b = B.to_value (Caches.Narrow.merge_idempotent_with Fun.id (C.api_mt_narrow_hc hc) a b)
   let top_query = `Value (Cvalue.V.top, None), Alarmset.all
   let extract_expr ~oracle:_ _ _ _ = top_query
   let extract_lval ~oracle:_ _ _ _ _ = top_query

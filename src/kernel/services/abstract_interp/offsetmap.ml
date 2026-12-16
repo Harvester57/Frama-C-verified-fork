@@ -2594,17 +2594,30 @@ module Make_bitwise(V: sig
         (fold_offset (fun itv (v, _, _) acc -> (itv, v) :: acc)
            ~offset:Z.zero m [])
 
-  let of_bo (bo : V.t MC_core.bit_offsetmap) : t =
+  let coalesce_bo (bo : V.t MC_core.bit_offsetmap) : V.t MC_core.bit_offsetmap =
+    let rec loop acc lo hi v = function
+      | [] -> List.rev (((lo, hi), v) :: acc)
+      | ((lo2, hi2), v2) :: tl ->
+        if Z.equal (Z.succ hi) lo2 && V.equal v v2 then
+          loop acc lo hi2 v tl
+        else
+          loop (((lo, hi), v) :: acc) lo2 hi2 v2 tl
+    in
     match bo with
+    | [] | [ _ ] -> bo
+    | ((lo, hi), v) :: tl -> loop [] lo hi v tl
+
+  let of_bo (bo : V.t MC_core.bit_offsetmap) : t =
+    match coalesce_bo bo with
     | [] -> Empty
     | [ ((lo, hi), v) ] when lo =~ Z.zero ->
       interval_aux hi Rel.zero Z.one v
-    | _ ->
+    | bo' ->
       let _, tree =
         List.fold_left
           (fun (co, acc) ((lo, hi), v) ->
              add_node ~min:lo ~max:hi Rel.zero Z.one v co acc)
-          (Z.zero, Empty) bo
+          (Z.zero, Empty) bo'
       in
       tree
 

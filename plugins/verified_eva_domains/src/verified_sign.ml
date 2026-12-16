@@ -104,19 +104,56 @@ module Value = struct
   let key = Eva__Structure.Key_Value.create_key "verified_sign_values"
 end
 
-(* Weak hash-consing via Dropin_bridge.Make_ptree_hc & Make_pset_cache *)
+(* Zero-allocation weak hash-consing via Dropin_bridge.Make_ptree_hc_fast & Make_pset_cache *)
 type state = C.sign C.state
 
-module Tree_hc = B.Make_ptree_hc (struct
+let rec pt_sample_hash budget acc = function
+  | C.Empty -> acc
+  | C.Leaf (k, v) -> B.mix_pt (B.mix_pt acc (Z.hash k)) (sign_hash v)
+  | C.Branch (p, b, l, r) ->
+    if budget <= 1 then B.mix_pt (B.mix_pt acc (Z.hash p)) (Z.hash b)
+    else
+      let h = budget lsr 1 in
+      pt_sample_hash (budget - h) (pt_sample_hash h acc l) r
+
+let pt_node_hash = function
+  | C.Empty -> 0x13579bdf
+  | C.Leaf (k, v) -> B.mix_pt (B.mix_pt 1 (Z.hash k)) (sign_hash v)
+  | C.Branch (p, b, l, r) ->
+    B.mix_pt (B.mix_pt (B.mix_pt 2 (Z.hash p)) (Z.hash b))
+      (pt_sample_hash 4 (pt_sample_hash 4 17 l) r)
+
+let pt_node_equal a b =
+  a == b
+  || match a, b with
+  | C.Empty, C.Empty -> true
+  | C.Leaf (k1, v1), C.Leaf (k2, v2) -> v1 == v2 && Z.equal k1 k2
+  | C.Branch (p1, b1, l1, r1), C.Branch (p2, b2, l2, r2) ->
+    l1 == l2 && r1 == r2 && Z.equal b1 b2 && Z.equal p1 p2
+  | _ -> false
+
+let rec pt_intern_rec rehash_val merge = function
+  | C.Empty -> C.Empty
+  | C.Leaf (k, v) as n ->
+    let v' = rehash_val v in
+    merge (if v' == v then n else C.Leaf (k, v'))
+  | C.Branch (p, b, l, r) as n ->
+    let l' = pt_intern_rec rehash_val merge l in
+    let r' = pt_intern_rec rehash_val merge r in
+    merge (if l' == l && r' == r then n else C.Branch (p, b, l', r'))
+
+module Tree_hc = B.Make_ptree_hc_fast (struct
   type node = C.sign C.ptree type value = C.sign
   let empty = C.Empty
-  let destr = function
-    | C.Empty -> `Empty | C.Leaf (k, v) -> `Leaf (k, v) | C.Branch (p, b, l, r) -> `Branch (p, b, l, r)
-  let mk_leaf k v = C.Leaf (k, v)
-  let mk_branch p b l r = C.Branch (p, b, l, r)
-  let intern_val = intern_sign
-  let hash_val = sign_hash
-  let val_phys_eq a b = a == b
+  let is_empty = function C.Empty -> true | _ -> false
+  let equal_node = pt_node_equal
+  let hash_node = pt_node_hash
+  let intern_leaf_val = function
+    | C.Leaf (k, v) as n ->
+      let v' = intern_sign v in
+      if v' == v then n else C.Leaf (k, v')
+    | n -> n
+  let intern_rec_with = pt_intern_rec
   let initial_size = 8192
 end)
 
@@ -139,7 +176,7 @@ module State = struct
     let compare a b = if a == b then 0 else Int.compare (Tree_hc.tag_of a) (Tree_hc.tag_of b)
     let hash s = Tree_hc.tag_of s
     let copy = Datatype.identity
-    let rehash s = Tree_hc.intern_rec s
+    let rehash s = Tree_hc.intern_rec ~rehash_val:intern_sign s
     let pretty fmt s =
       Format.fprintf fmt "@[<v>%a@]"
         (Format.pp_print_list (fun f (k, v) -> Format.fprintf f "%a -> %a" G.pretty_zid k sign_pretty v))
@@ -187,6 +224,32 @@ let subst_of (r : Eval.recursion) =
 let warn_collision what =
   Eva__Self.warning ~once:true "verified-sign: %s: base substitution collision, state dropped to top" what
 
+module Is_included_cache = B.Make_binary_cache (struct
+  type key = state type res = bool
+  let name = "Verified_sign.Is_included_cache"
+  let equal a b = a == b let hash = Tree_hc.tag_of let symmetric = false let size = 4096
+end)
+
+module Join_cache = B.Make_binary_cache (struct
+  type key = state type res = state
+  let name = "Verified_sign.Join_cache"
+  let equal a b = a == b let hash = Tree_hc.tag_of let symmetric = true let size = 4096
+end)
+
+module Widen_cache = B.Make_binary_cache (struct
+  type key = state type res = state
+  let name = "Verified_sign.Widen_cache"
+  let equal a b = a == b let hash = Tree_hc.tag_of let symmetric = false let size = 2048
+end)
+
+module Narrow_cache = B.Make_binary_cache (struct
+  type key = state type res = state option
+  let name = "Verified_sign.Narrow_cache"
+  let equal a b = a == b let hash = Tree_hc.tag_of let symmetric = true let size = 2048
+end)
+
+let is_top_right _ b = b == C.Empty
+
 module Domain = struct
   include State
   include Domain_builder.Complete (State)
@@ -198,10 +261,14 @@ module Domain = struct
   let value_dependencies = Abstract_value.Leaf (module Value)
   let location_dependencies = Main_locations.ploc
   let top = C.api_sm_top
-  let is_included a b = a == b || b == C.Empty || C.api_sm_is_included_hc Tree_hc.phys_eq ( == ) a b
-  let join a b = C.api_sm_join_hc Tree_hc.intern Tree_hc.phys_eq ( == ) a b
-  let widen _kf _stmt a b = C.api_sm_widen_hc Tree_hc.intern Tree_hc.phys_eq ( == ) a b
-  let narrow a b = B.opt_to_bottom (C.api_sm_narrow_hc Tree_hc.intern Tree_hc.phys_eq ( == ) a b)
+  let is_included a b =
+    Is_included_cache.merge_reflexive_or is_top_right true (C.api_sm_is_included_hc Tree_hc.phys_eq ( == )) a b
+  let join a b =
+    Join_cache.merge_idempotent_with Fun.id (C.api_sm_join_hc Tree_hc.intern Tree_hc.phys_eq ( == )) a b
+  let widen _kf _stmt a b =
+    Widen_cache.merge_idempotent_with Fun.id (C.api_sm_widen_hc Tree_hc.intern Tree_hc.phys_eq ( == )) a b
+  let narrow a b =
+    B.opt_to_bottom (Narrow_cache.merge_idempotent_with Option.some (C.api_sm_narrow_hc Tree_hc.intern Tree_hc.phys_eq ( == )) a b)
   let extract_lval ~oracle:_ _ state lv loc = `Value (mem_find loc lv.Eva_ast.typ state, None), Alarmset.all
   let extract_expr ~oracle:_ _ _ _ = `Value (Value.top, None), Alarmset.all
   let backward_location state lval loc _ = `Value (loc, mem_find loc lval.Eva_ast.typ state)

@@ -851,12 +851,14 @@ struct
   type frame = {
     root1 : t;
     root2 : t;
+    mutable last_fresh : t;
     mutable fresh : t list;
     mutable trail1 : t list;
     mutable trail2 : t list;
   }
 
-  let new_frame root1 root2 = { root1; root2; fresh = []; trail1 = []; trail2 = [] }
+  let new_frame root1 root2 =
+    { root1; root2; last_fresh = empty; fresh = []; trail1 = []; trail2 = [] }
 
   let current : frame ref = ref (new_frame empty empty)
 
@@ -865,12 +867,18 @@ struct
     | tr :: rest -> if core_of tr == c then rest else tr :: remove_fresh c rest
 
   let take_fresh (fr : frame) (c : raw_t) : t option =
-    match fr.fresh with
-    | tr :: rest when core_of tr == c -> fr.fresh <- rest; Some tr
-    | entries ->
-      match List.find_opt (fun tr -> core_of tr == c) entries with
-      | Some tr -> fr.fresh <- remove_fresh c entries; Some tr
-      | None -> None
+    let lf = fr.last_fresh in
+    if lf != empty && core_of lf == c then begin
+      fr.last_fresh <- empty;
+      Some lf
+    end else
+      match fr.fresh with
+      | [] -> None
+      | tr :: rest when core_of tr == c -> fr.fresh <- rest; Some tr
+      | entries ->
+        match List.find_opt (fun tr -> core_of tr == c) entries with
+        | Some tr -> fr.fresh <- remove_fresh c entries; Some tr
+        | None -> None
 
   (* Whether the subtree [tr] covers the position [q] of the raw node [c],
      with room below it for [c]. *)
@@ -910,13 +918,24 @@ struct
       match take_fresh fr c with
       | Some tr -> tr
       | None ->
-        let q = raw_pos c in
-        match find_in fr.root1 fr.trail1 c q with
-        | Some (tr, up) -> fr.trail1 <- tr :: up; tr
-        | None ->
-          match find_in fr.root2 fr.trail2 c q with
-          | Some (tr, up) -> fr.trail2 <- tr :: up; tr
-          | None -> rebuild fr c
+        if core_of fr.root1 == c then fr.root1
+        else if core_of fr.root2 == c then fr.root2
+        else
+          let q = raw_pos c in
+          let r1 =
+            if fr.root1 == empty then None
+            else find_in fr.root1 fr.trail1 c q
+          in
+          match r1 with
+          | Some (tr, up) -> fr.trail1 <- tr :: up; tr
+          | None ->
+            let r2 =
+              if fr.root2 == empty then None
+              else find_in fr.root2 fr.trail2 c q
+            in
+            match r2 with
+            | Some (tr, up) -> fr.trail2 <- tr :: up; tr
+            | None -> rebuild fr c
 
   and rebuild (fr : frame) (c : raw_t) : t =
     match c with
@@ -938,7 +957,11 @@ struct
     | H.Leaf _ | H.Branch _ ->
       let fr = !current in
       let tr = rebuild fr node in
-      fr.fresh <- tr :: fr.fresh;
+      if fr.last_fresh == empty then fr.last_fresh <- tr
+      else begin
+        fr.fresh <- fr.last_fresh :: fr.fresh;
+        fr.last_fresh <- tr
+      end;
       core_of tr
 
   (* [run fr f x] applies the extracted function [f] to [x] in frame [fr] and

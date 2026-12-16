@@ -150,19 +150,19 @@ let ival_to_bounds (i : Ival.t) : int_bounds option =
   else
     try
       let mn, mx, r, m = Ival.min_max_r_mod i in
-      let singleton =
-        match mn, mx with
-        | Some a, Some b -> Z.equal a b
-        | _ -> false
-      in
-      let b =
-        if singleton || Z.sign m <= 0 || Z.sign r < 0 || Z.compare r m >= 0 then
-          { ib_min = mn; ib_max = mx; ib_rem = Z.zero; ib_modu = Z.one }
-        else
-          { ib_min = mn; ib_max = mx; ib_rem = r; ib_modu = m }
-      in
-      if Ival.is_included i (bounds_to_ival b) then Some b
-      else Some top_int_bounds
+      match mn, mx with
+      | Some a, Some b when Z.equal a b ->
+        Some { ib_min = mn; ib_max = mx; ib_rem = Z.zero; ib_modu = Z.one }
+      | _ ->
+        let b =
+          if Z.sign m <= 0 || Z.sign r < 0 || Z.compare r m >= 0 then
+            { ib_min = mn; ib_max = mx; ib_rem = Z.zero; ib_modu = Z.one }
+          else
+            { ib_min = mn; ib_max = mx; ib_rem = r; ib_modu = m }
+        in
+        if Z.equal b.ib_modu Z.one && Z.is_zero b.ib_rem then Some b
+        else if Ival.is_included i (bounds_to_ival b) then Some b
+        else Some top_int_bounds
     with _ -> Some top_int_bounds
 
 (* ------------------------------------------------------------------------ *)
@@ -263,7 +263,7 @@ let zone_of_core ?(base_of_id = Dropin_glue.base_of_zid) (cz : core_zone)
              Memory_zone.join acc (Memory_zone.inject b itvs))
       Memory_zone.bottom entries
 
-let zone_to_core
+let zone_to_core_uncached
     ?(base_id = Dropin_glue.zid)
     ?(base_of_id = Dropin_glue.base_of_zid)
     (z : Memory_zone.t) : core_zone =
@@ -301,10 +301,26 @@ let zone_to_core
         CZMap (List.sort (fun (k1, _) (k2, _) -> Z.compare k1 k2) entries)
     with _ -> CZTop CBSTop
   in
-  try
-    if Memory_zone.is_included z (zone_of_core ~base_of_id res) then res
-    else CZTop CBSTop
-  with _ -> CZTop CBSTop
+  match res with
+  | CZTop CBSTop -> res
+  | CZMap [] when Memory_zone.equal z Memory_zone.bottom -> res
+  | _ ->
+    try
+      if Memory_zone.is_included z (zone_of_core ~base_of_id res) then res
+      else CZTop CBSTop
+    with _ -> CZTop CBSTop
+
+let zone_to_core_default_ref : (Memory_zone.t -> core_zone) ref =
+  ref (fun z -> zone_to_core_uncached z)
+
+let zone_to_core
+    ?(base_id = Dropin_glue.zid)
+    ?(base_of_id = Dropin_glue.base_of_zid)
+    (z : Memory_zone.t) : core_zone =
+  if base_id == Dropin_glue.zid && base_of_id == Dropin_glue.base_of_zid then
+    !zone_to_core_default_ref z
+  else
+    zone_to_core_uncached ~base_id ~base_of_id z
 
 (* ------------------------------------------------------------------------ *)
 (* Cvalue.V <-> canonical core_cval with defensive containment guard        *)
@@ -652,6 +668,131 @@ end) = struct
     match find_opt k with Some v -> v | None -> let v = f k in replace k v; v
 end
 
+module Zone_to_core_cache = Make_project_ephemeron_cache (struct
+  type key = Memory_zone.t
+  type value = core_zone
+  let name = "Dropin_bridge.Zone_to_core_cache"
+  let equal = Memory_zone.equal
+  let hash = Memory_zone.hash
+  let initial_size = 2048
+end)
+
+let () =
+  zone_to_core_default_ref :=
+    Zone_to_core_cache.memo (fun z -> zone_to_core_uncached z)
+
+(* Project-scoped bounded direct-mapped binary-operation cache keyed by
+   (hash, equal) on canonical states. Cache misses always execute [f a b]. *)
+module Make_binary_cache (C : sig
+  type key
+  type res
+  val name : string
+  val equal : key -> key -> bool
+  val hash : key -> int
+  val symmetric : bool
+  val size : int
+end) = struct
+  type slot = Empty | Entry of C.key * C.key * C.res
+
+  let mask = C.size - 1
+  let make_arr () = Array.make C.size Empty
+  let tbl : slot array ref = ref (make_arr ())
+
+  module D = Datatype.Make (struct
+    include Datatype.Undefined
+    type t = slot array
+    let name = C.name ^ ".Arr"
+    let reprs = [ Array.make 1 Empty ]
+    let copy _ = make_arr ()
+    let pretty fmt _ = Format.pp_print_string fmt "<binary_cache>"
+    let mem_project = Datatype.never_any_project
+  end)
+
+  module State = State_builder.Register (D) (struct
+    type t = slot array
+    let create = make_arr
+    let clear a = Array.fill a 0 (Array.length a) Empty
+    let get () = !tbl
+    let set x = tbl := x
+    let clear_some_projects _ _ = false
+  end) (struct
+    let name = C.name
+    let unique_name = C.name
+    let dependencies = [ Ast.self ]
+  end)
+
+  let () = Ast.add_monotonic_state State.self
+
+  let slot_idx ha hb =
+    let h =
+      if C.symmetric then
+        let lo, hi = if ha <= hb then ha, hb else hb, ha in
+        (lo * 65599) lxor (hi * 17) lxor (hi lsr 12)
+      else
+        (ha * 65599) lxor (hb * 17) lxor (hb lsr 12)
+    in
+    h land mask
+
+  let merge (f : C.key -> C.key -> C.res) (a : C.key) (b : C.key) : C.res =
+    let arr = !tbl in
+    let idx = slot_idx (C.hash a) (C.hash b) in
+    match Array.unsafe_get arr idx with
+    | Entry (a', b', r)
+      when (C.equal a a' && C.equal b b')
+        || (C.symmetric && C.equal a b' && C.equal b a') -> r
+    | _ ->
+      let r = f a b in
+      Array.unsafe_set arr idx (Entry (a, b, r));
+      r
+
+  let merge_idempotent_with (on_eq : C.key -> C.res) (f : C.key -> C.key -> C.res)
+      (a : C.key) (b : C.key) : C.res =
+    if C.equal a b then on_eq a else merge f a b
+
+  let merge_reflexive (on_true : C.res) (f : C.key -> C.key -> C.res)
+      (a : C.key) (b : C.key) : C.res =
+    if C.equal a b then on_true else merge f a b
+
+  let merge_reflexive_or (pred : C.key -> C.key -> bool) (on_true : C.res)
+      (f : C.key -> C.key -> C.res) (a : C.key) (b : C.key) : C.res =
+    if C.equal a b || pred a b then on_true else merge f a b
+
+  let clear () : unit =
+    let arr = !tbl in
+    Array.fill arr 0 (Array.length arr) Empty
+end
+
+(* Convenience bundle of project-scoped bounded direct-mapped caches for a
+   verified Eva domain's [is_included], [join], [widen], and [narrow]. *)
+module Make_domain_caches (S : sig
+  type t
+  val name : string
+  val equal : t -> t -> bool
+  val hash : t -> int
+end) = struct
+  module Inc = Make_binary_cache (struct
+    type key = S.t type res = bool
+    let name = S.name ^ ".Inc" let equal = S.equal let hash = S.hash
+    let symmetric = false let size = 4096
+  end)
+  module Join = Make_binary_cache (struct
+    type key = S.t type res = S.t
+    let name = S.name ^ ".Join" let equal = S.equal let hash = S.hash
+    let symmetric = true let size = 4096
+  end)
+  module Widen = Make_binary_cache (struct
+    type key = S.t type res = S.t
+    let name = S.name ^ ".Widen" let equal = S.equal let hash = S.hash
+    let symmetric = false let size = 2048
+  end)
+  module Narrow = Make_binary_cache (struct
+    type key = S.t type res = S.t
+    let name = S.name ^ ".Narrow" let equal = S.equal let hash = S.hash
+    let symmetric = true let size = 2048
+  end)
+  let clear_join_widen () = Join.clear (); Widen.clear ()
+end
+
 (* Pure value-structural weak hash-consing over Zarith-only Rocq terms.
    These caches hold no Frama-C AST/Base/project values and reclaim entries
    via OCaml GC weak pointers; [intern_rec] supports Datatype.rehash on
@@ -683,18 +824,25 @@ module Make_ptree_hc (P : sig
   val val_phys_eq : value -> value -> bool
   val initial_size : int
 end) = struct
-  let root_hash n =
+  let rec sample_hash budget acc n =
     match P.destr n with
-    | `Empty -> 0x13579bdf
-    | `Leaf (k, v) -> mix_pt (mix_pt 1 (Z.hash k)) (P.hash_val v)
-    | `Branch (p, b, _, _) -> mix_pt (mix_pt 2 (Z.hash p)) (Z.hash b)
+    | `Empty -> acc
+    | `Leaf (k, v) -> mix_pt (mix_pt acc (Z.hash k)) (P.hash_val v)
+    | `Branch (p, b, l, r) ->
+      if budget <= 1 then mix_pt (mix_pt acc (Z.hash p)) (Z.hash b)
+      else
+        let h = budget lsr 1 in
+        sample_hash (budget - h) (sample_hash h acc l) r
 
   let node_hash n =
     match P.destr n with
     | `Empty -> 0x13579bdf
     | `Leaf (k, v) -> mix_pt (mix_pt 1 (Z.hash k)) (P.hash_val v)
     | `Branch (p, b, l, r) ->
-      mix_pt (mix_pt (mix_pt (mix_pt 2 (Z.hash p)) (Z.hash b)) (root_hash l)) (root_hash r)
+      mix_pt (mix_pt (mix_pt 2 (Z.hash p)) (Z.hash b))
+        (sample_hash 4 (sample_hash 4 17 l) r)
+
+  let root_hash = node_hash
 
   module Weak_node = Weak.Make (struct
     type t = P.node
@@ -746,6 +894,63 @@ end) = struct
     match P.destr node with
     | `Empty -> 0
     | _ ->
+      match Tag_map.find_opt tags node with
+      | Some id -> id
+      | None ->
+        let c = intern node in
+        match Tag_map.find_opt tags c with
+        | Some id -> id
+        | None ->
+          let id = !next_tag in
+          incr next_tag;
+          Tag_map.replace tags c id;
+          id
+
+  let phys_eq (a : P.node) (b : P.node) : bool = a == b
+end
+
+(* Zero-allocation weak hash-consing for HptmapVerified Patricia trees:
+   callers pass direct constructor matchers (no `Empty/`Leaf/`Branch variant
+   allocation) and O(1) bounded leaf-sampling [hash_node]. *)
+module Make_ptree_hc_fast (P : sig
+  type node
+  type value
+  val empty : node
+  val is_empty : node -> bool
+  val equal_node : node -> node -> bool
+  val hash_node : node -> int
+  val intern_leaf_val : node -> node
+  val intern_rec_with : (value -> value) -> (node -> node) -> node -> node
+  val initial_size : int
+end) = struct
+  let node_hash = P.hash_node
+
+  module Weak_node = Weak.Make (struct
+    type t = P.node
+    let equal = P.equal_node
+    let hash = P.hash_node
+  end)
+
+  module Tag_map = Ephemeron.K1.Make (struct
+    type t = P.node
+    let equal a b = a == b
+    let hash = P.hash_node
+  end)
+
+  let table = Weak_node.create P.initial_size
+  let tags : int Tag_map.t = Tag_map.create P.initial_size
+  let next_tag = ref 1
+
+  let intern (node : P.node) : P.node =
+    if P.is_empty node then P.empty
+    else Weak_node.merge table (P.intern_leaf_val node)
+
+  let intern_rec ?(rehash_val = fun v -> v) (node : P.node) : P.node =
+    P.intern_rec_with rehash_val (fun n -> Weak_node.merge table n) node
+
+  let tag_of (node : P.node) : int =
+    if P.is_empty node then 0
+    else
       match Tag_map.find_opt tags node with
       | Some id -> id
       | None ->

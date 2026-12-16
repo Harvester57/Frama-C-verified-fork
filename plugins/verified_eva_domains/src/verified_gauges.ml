@@ -293,26 +293,26 @@ module State = struct
   let top = C.api_gauges_ext_top
 end
 
+module Caches = B.Make_domain_caches (struct
+  type t = C.gstate_ext let name = "Verified_gauges" let equal = equal_state let hash = hash_state
+end)
+
 module Domain = struct
   include State
   include Domain_builder.Complete (State)
 
-  type state = t
-  type value = Cvalue.V.t
-  type location = Precise_locs.precise_location
-  type origin
-
+  type state = t and value = Cvalue.V.t and location = Precise_locs.precise_location and origin
   let value_dependencies = Main_values.cval
   let location_dependencies = Main_locations.ploc
 
   let empty () = C.api_gauges_ext_empty
-  let is_included a b = a == b || C.api_gauges_is_included_checked_hc hooks a b
+  let is_included a b = Caches.Inc.merge_reflexive true (C.api_gauges_is_included_checked_hc hooks) a b
   (* The equal-state shortcut is the core's: [api_gauges_join_checked_hc_fast] returns its
      first argument when the caller's equality test holds. *)
-  let join a b = C.api_gauges_join_checked_hc_fast hooks ( == ) a b
+  let join a b = Caches.Join.merge_idempotent_with Fun.id (C.api_gauges_join_checked_hc_fast hooks ( == )) a b
   let widen _kf (stmt : Cil_types.stmt) a b =
     C.api_gauges_widen_checked_hc_fast hooks ( == ) (Z.of_int stmt.Cil_types.sid) a b
-  let narrow a b = B.to_value (C.api_gauges_narrow_checked a b)
+  let narrow a b = B.to_value (Caches.Narrow.merge_idempotent_with Fun.id C.api_gauges_narrow_checked a b)
 
   let enter_loop (stmt : Cil_types.stmt) state =
     let s', dup = C.api_gauges_enter_loop_checked (Z.of_int stmt.Cil_types.sid) state in
