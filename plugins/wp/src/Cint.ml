@@ -443,13 +443,35 @@ let smp2 f zf = (* f(c1,c2) ~> zf(c1,c2),  f(c1,c2,...) ~> f(zf(c1,c2),...) *)
     end
   | _ -> raise Not_found
 
+(* Verified drop-in (WpQed_core, issues #159 & #161): pure top-level helpers
+   routing bit_test and constant shift rewrites directly through Wp_qed_core_rocq. *)
+let bitk_lsr_const zk zn =
+  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_smp_bitk_lsr zk zn
+
+let bitk_lsl_const zk zn =
+  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_smp_bitk_lsl zk zn
+
+let bitk_power2_const zp zk =
+  match Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_smp_bitk_power2 zp zk with
+  | Some b -> F.e_bool b
+  | None -> raise Not_found
+
+let eval_shift_lsl c1 c2 =
+  match Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_smp_shift_lsl c1 c2 with
+  | Some r -> r
+  | None -> raise Not_found
+
+let eval_shift_lsr c1 c2 =
+  match Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_smp_shift_lsr c1 c2 with
+  | Some r -> r
+  | None -> raise Not_found
+
 let smp_bitk_positive = function
   | [ a ; k ] -> (* Verified drop-in (WpQed_core, issue #159): enforce k >= 0
                     on all bit_test rewrites via api_smp_bitk_*. *)
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
     let k_nonneg =
       match F.repr k with
-      | Logic.Kint zk -> Option.is_some (W.api_smp_bitk_lsr zk Z.zero)
+      | Logic.Kint zk -> Option.is_some (bitk_lsr_const zk Z.zero)
       | _ -> is_positive ~strict:false k
     in
     if not k_nonneg then raise Not_found ;
@@ -457,24 +479,20 @@ let smp_bitk_positive = function
       try
         let p = match_power2 a in
         match F.repr p, F.repr k with
-        | Logic.Kint zp, Logic.Kint zk ->
-          begin match W.api_smp_bitk_power2 zp zk with
-          | Some b -> F.e_bool b
-          | None -> raise Not_found
-          end
+        | Logic.Kint zp, Logic.Kint zk -> bitk_power2_const zp zk
         | _ -> e_eq p k
       with Not_found ->
       match F.repr a with
       | Logic.Kint za ->
         let zk = match_positive_or_null_integer k (* simplifies constants *) in
-        if Z.gt zk W.shift_cap then raise Not_found ;
-        if Z.(is_zero (za land (shift_left_z one zk)))
+        let mask = eval_shift_lsl Z.one zk in
+        if Z.(is_zero (za land mask))
         then e_false else e_true
       | Logic.Fun( f , [e;n] )
         when f_lsr @= f && is_positive ~strict:false n ->
         begin match F.repr n, F.repr k with
         | Logic.Kint zn, Logic.Kint zk ->
-          begin match W.api_smp_bitk_lsr zk zn with
+          begin match bitk_lsr_const zk zn with
           | Some k' -> bitk (e_zint k') e
           | None -> raise Not_found
           end
@@ -484,7 +502,7 @@ let smp_bitk_positive = function
         when f_lsl @= f && is_positive ~strict:false n ->
         begin match F.repr n, F.repr k with
         | Logic.Kint zn, Logic.Kint zk ->
-          begin match W.api_smp_bitk_lsl zk zn with
+          begin match bitk_lsl_const zk zn with
           | Some None -> e_false
           | Some (Some k') -> bitk (e_zint k') e
           | None -> raise Not_found
@@ -566,10 +584,7 @@ let smp_shift safe_shift =
       | _, Logic.Kint c2 when Z.is_zero c2 -> e1
       | Logic.Kint c1, Logic.Kint c2 when Z.leq Z.zero c2 ->
         (* undefined when c2 is negative *)
-        begin match safe_shift c1 c2 with
-        | Some r -> e_zint r
-        | None -> raise Not_found
-        end
+        e_zint (safe_shift c1 c2)
       | Logic.Kint c1, _ when Z.is_zero c1 && is_positive ~strict:false e2 ->
         (* undefined when c2 is negative *)
         e1
@@ -708,6 +723,30 @@ let two_power_k_minus1 k =
   try Z.pred (Z.two_power k)
   with Z.Overflow -> raise Not_found
 
+(* Verified drop-in (WpQed_core, issues #158 & #160): pure top-level helpers
+   routing sign-guarded lsl equality and comparison checks through Wp_qed_core_rocq. *)
+let sign_val_of_term e =
+  let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+  let se = Sign.get e in
+  { W.sv_neg = se.Sign_val.neg;
+    W.sv_zero = se.Sign_val.zero;
+    W.sv_pos = se.Sign_val.pos }
+
+let smp_eq_with_lsl_cst_sign e a1 b1 =
+  match Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_smp_eq_with_lsl_cst
+          (sign_val_of_term e) a1 b1 with
+  | Some res -> F.e_bool res
+  | None -> raise Not_found
+
+let smp_cmp_with_lsl_const sv zp zq =
+  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_smp_cmp_with_lsl sv zp zq
+
+let is_sign_gt_zero sv =
+  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.sign_gt_zero sv
+
+let is_sign_lt_zero sv =
+  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.sign_lt_zero sv
+
 let smp_eq_with_lsl_cst a0 b0 =
   let b1 = match_integer b0 in
   let es = match_fun !@f_lsl a0 in
@@ -722,16 +761,7 @@ let smp_eq_with_lsl_cst a0 b0 =
       e_eq e (e_zint (Z.shift_right_z b1 a2))
   with Not_found -> (* looks at the fistt arg of a0 *)
     let a1,e= match_integer_arg1 es in
-    (* Verified drop-in (WpQed_core, issue #160): require e >= 0 (not just
-       not (e < 0)) via api_smp_eq_with_lsl_cst. *)
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
-    let se = Sign.get e in
-    let sv : W.sign_val =
-      { sv_neg = se.Sign_val.neg; sv_zero = se.Sign_val.zero; sv_pos = se.Sign_val.pos }
-    in
-    match W.api_smp_eq_with_lsl_cst sv a1 b1 with
-    | Some res -> F.e_bool res
-    | None -> raise Not_found
+    smp_eq_with_lsl_cst_sign e a1 b1
 
 let smp_cmp_with_lsl cmp a0 b0 =
   if a0 == e_zero then
@@ -744,10 +774,7 @@ let smp_cmp_with_lsl cmp a0 b0 =
     let a,p = match_fun !@f_lsl a0 |> match_positive_or_null_arg2 in
     let sign_a = Sign.get a in
     let b,q = match_fun !@f_lsl b0 |> match_positive_or_null_arg2 in
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
-    let sv : W.sign_val =
-      { sv_neg = sign_a.Sign_val.neg; sv_zero = sign_a.Sign_val.zero; sv_pos = sign_a.Sign_val.pos }
-    in
+    let sv = sign_val_of_term a in
     let try_shift_cancel () =
       let p = match_integer p in
       let q = match_integer q in
@@ -768,19 +795,15 @@ let smp_cmp_with_lsl cmp a0 b0 =
       (* p>=0 && q>=0 && a==b && a != 0 ==> ( ((a<<p)== (b<<q))<==>(p ==  q) ) *)
       cmp p q
     else if a == b then
-      (* Verified drop-in (WpQed_core, issue #158): require strict sign via
-         api_smp_cmp_with_lsl / sign_gt_zero / sign_lt_zero (do not treat
-         Sign_val.non_zero as strictly positive); fall back to shift
-         cancellation when sign is undetermined. *)
       begin match F.repr p, F.repr q with
       | Logic.Kint zp, Logic.Kint zq when cmp == e_leq ->
-        begin match W.api_smp_cmp_with_lsl sv zp zq with
+        begin match smp_cmp_with_lsl_const sv zp zq with
         | Some res -> F.e_bool res
         | None -> try_shift_cancel ()
         end
       | _ ->
-        if W.sign_gt_zero sv then cmp p q
-        else if W.sign_lt_zero sv then cmp q p
+        if is_sign_gt_zero sv then cmp p q
+        else if is_sign_lt_zero sv then cmp q p
         else try_shift_cancel ()
       end
     else
@@ -874,9 +897,9 @@ let () =
         let bi_land = mk_builtin "f_land" !@f_land ~eq:smp_eq_with_land ~leq:smp_leq_with_land
             smp_land in
         let bi_lsl  = mk_builtin "f_lsl" !@f_lsl ~eq:smp_eq_with_lsl ~leq:smp_leq_with_lsl
-            (smp_shift Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_smp_shift_lsl) in
+            (smp_shift eval_shift_lsl) in
         let bi_lsr  = mk_builtin "f_lsr" !@f_lsr ~eq:smp_eq_with_lsr ~leq:smp_leq_with_lsr
-            (smp_shift Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_smp_shift_lsr) in
+            (smp_shift eval_shift_lsr) in
 
         List.iter
           begin fun (_name, { f; eq; leq; smp }) ->

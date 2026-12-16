@@ -484,6 +484,7 @@ module Make (Abstract: Engine_abstractions_sig.S) = struct
       (* If [lval] is only assigned to the value of another lvalue, uses it
          instead. This is especially useful to deal with temporary variables
          introduced by the Frama-C normalization. *)
+      let orig_lval = lval in
       let lval = cross_equality loop lval in
       (* Evaluates the initial value [v_init] of [lval] in the loop entry state. *)
       evaluate_lvalue state lval >>: fun v_init ->
@@ -491,6 +492,79 @@ module Make (Abstract: Engine_abstractions_sig.S) = struct
          in one iteration of the loop. *)
       compute_delta context lval loop >>: fun v_incr ->
       let typ = lval.typ in
+      let affine_spec =
+        match v_incr.value, v_incr.delta, Val.get Main_values.CVal.key,
+              Eval_typ.classify_as_scalar typ with
+        | `Bottom, `Value v_delta, Some get_cvalue, Some (Eval_typ.TSInt ik) ->
+          begin match lval.Eva_ast.node with
+            | Var vi, NoOffset ->
+              begin try
+                let iv_init = Cvalue.V.project_ival (get_cvalue v_init) in
+                let iv_delta = Cvalue.V.project_ival (get_cvalue v_delta) in
+                let iv_exit = Cvalue.V.project_ival (get_cvalue v_exit) in
+                let init = Ival.project_int iv_init in
+                let step = Ival.project_int iv_delta in
+                if Z.equal step Z.zero then None
+                else
+                  let bits = ik.Eval_typ.i_bits in
+                  let signed = ik.Eval_typ.i_signed in
+                  let ty_min =
+                    if signed then Z.neg (Z.shift_left Z.one (bits - 1))
+                    else Z.zero
+                  in
+                  let ty_max =
+                    if signed then Z.pred (Z.shift_left Z.one (bits - 1))
+                    else Z.pred (Z.shift_left Z.one bits)
+                  in
+                  let cmp_bound =
+                    match Ival.min_and_max iv_exit with
+                    | Some lo, Some hi when Z.equal lo hi -> Some (`Ne, lo)
+                    | Some lo, Some hi
+                      when Z.gt step Z.zero && Z.equal hi ty_max && Z.gt lo ty_min
+                           && Ival.is_included (Ival.inject_range (Some lo) (Some hi)) iv_exit ->
+                      Some (`Lt, lo)
+                    | Some lo, Some hi
+                      when Z.lt step Z.zero && Z.equal lo ty_min && Z.lt hi ty_max
+                           && Ival.is_included (Ival.inject_range (Some lo) (Some hi)) iv_exit ->
+                      Some (`Gt, hi)
+                    | _ -> None
+                  in
+                  match cmp_bound with
+                  | None -> None
+                  | Some (cmp, bound) ->
+                    let dist = Z.abs (Z.sub bound init) in
+                    let abs_step = Z.abs step in
+                    let est = Z.div (Z.add dist abs_step) abs_step in
+                    if Z.geq est (Z.of_int (1 lsl 30)) then None
+                    else
+                      let spec =
+                        Eva_ext_partitioning.mk_loop_bound_spec
+                          ~counter_id:vi.Cil_types.vid
+                          ~is_temp:(not (Eva_ast.Lval.equal orig_lval lval))
+                          ~init ~bound ~step ~cmp ~bits ~signed
+                          ~is_volatile:(Ast_types.C.is_volatile typ)
+                          ~may_alias:vi.Cil_types.vaddrof
+                          ~inner_modified:loop_effect.assembly
+                      in
+                      Some (spec, bits, signed, init, step)
+              with
+              | Cvalue.V.Not_based_on_null
+              | Ival.Not_Singleton_Int
+              | Abstract_interp.Error_Bottom -> None
+              end
+            | _ -> None
+          end
+        | _ -> None
+      in
+      match affine_spec with
+      | Some (spec, bits, signed, init, step) ->
+        begin match Eva_ext_partitioning.compute_trip_count ~spec with
+          | Some steps
+            when Eva_ext_partitioning.no_wraparound ~bits ~signed ~init ~step ~steps ->
+            Option.is_some (Eva_ext_partitioning.auto_loop_unroll ~spec ~limit)
+          | _ -> false
+        end
+      | None ->
       let forward_binop op v1 v2 = Val.forward_binop context typ op v1 v2 in
       let binop op v1 v2 = Bottom.non_bottom (forward_binop op v1 v2) in
       (* Computes the possible values of [lval] after n loop iterations. *)

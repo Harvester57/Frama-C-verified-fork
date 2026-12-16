@@ -962,11 +962,13 @@ struct
     if n <= 0 then []
     else match xs with [] -> [] | x :: tl -> x :: take_n (n - 1) tl
 
+  (* Verified drop-in (WpQed_core, issue #177): enforce byte offsets, tail
+     padding, and pointer-to-pointer pointee compatibility via
+     Wp_qed_core_rocq.api_layout_fits_typed. *)
+  let layout_fits_typed_check dsz ssz dfs sfs =
+    Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_layout_fits_typed dsz ssz dfs sfs
+
   let rec fits ~dst ~src =
-    (* Verified drop-in (WpQed_core, issue #177): enforce byte offsets, tail
-       padding, and pointer-to-pointer pointee compatibility via
-       Wp_qed_core_rocq.api_layout_fits_typed. *)
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
     match dst , src with
     | C_int i1 , C_int i2 -> i1 = i2
     | C_float f1 , C_float f2 -> f1 = f2
@@ -975,7 +977,7 @@ struct
       let check_ptee =
         match typed_fields_of_obj dst, typed_fields_of_obj src with
         | Some (dsz, dfs), Some (ssz, sfs) ->
-          W.api_layout_fits_typed dsz ssz dfs sfs
+          layout_fits_typed_check dsz ssz dfs sfs
         | _ -> false
       in
       if not check_ptee then false
@@ -998,13 +1000,13 @@ struct
         match typed_fields_of_obj dst, typed_fields_of_obj src with
         | Some (dsz, dfs), Some (ssz, sfs) ->
           let ld = List.length dfs and ls = List.length sfs in
-          if ld = ls then W.api_layout_fits_typed dsz ssz dfs sfs
+          if ld = ls then layout_fits_typed_check dsz ssz dfs sfs
           else if ld < ls then
-            Z.leq dsz ssz && W.api_layout_fits_typed dsz dsz dfs (take_n ld sfs)
+            Z.leq dsz ssz && layout_fits_typed_check dsz dsz dfs (take_n ld sfs)
           else if ls > 0 && Z.gt ssz Z.zero && Z.equal (Z.rem dsz ssz) Z.zero then
-            W.api_layout_fits_typed ssz ssz (take_n ls dfs) sfs
+            layout_fits_typed_check ssz ssz (take_n ls dfs) sfs
           else
-            W.api_layout_fits_typed dsz ssz dfs sfs
+            layout_fits_typed_check dsz ssz dfs sfs
         | _ -> raw_ok
       end
 
@@ -1029,6 +1031,14 @@ let pp_mismatch fmt s =
        @ (source: %a*)@ (target: %a*)@]"
       Ctypes.pretty s.pre Ctypes.pretty s.post
 
+(* Verified drop-in (WpQed_core, issue #178): reject cross-chunk casts
+   under Typed+cast when Wp_qed_core_rocq.api_typed_cast_sound returns
+   false, preventing unsound split-heap type punning. *)
+let typed_cast_chunks_sound c1 c2 =
+  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_typed_cast_sound
+    (Chunk.to_rocq_chunk c1)
+    (Chunk.to_rocq_chunk c2)
+
 let cast s l =
   if l == !@null then l else
     begin
@@ -1038,28 +1048,16 @@ let cast s l =
         if Layout.fits ~dst:s.post ~src:s.pre then l else
           Warning.error ~source:"Typed Model" "%a" pp_mismatch s
       | Unsafe ->
-        (* Verified drop-in (WpQed_core, issue #178): reject cross-chunk casts
-           under Typed+cast when Wp_qed_core_rocq.api_typed_cast_sound returns
-           false, preventing unsound split-heap type punning. *)
-        let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
         let chunk_sound =
           match s.pre, s.post with
           | C_int i1, C_int i2 ->
-            W.api_typed_cast_sound
-              (Chunk.to_rocq_chunk (M_int i1))
-              (Chunk.to_rocq_chunk (M_int i2))
+            typed_cast_chunks_sound (M_int i1) (M_int i2)
           | C_float f1, C_float f2 ->
-            W.api_typed_cast_sound
-              (Chunk.to_rocq_chunk (m_float f1))
-              (Chunk.to_rocq_chunk (m_float f2))
+            typed_cast_chunks_sound (m_float f1) (m_float f2)
           | C_int i1, C_float f2 ->
-            W.api_typed_cast_sound
-              (Chunk.to_rocq_chunk (M_int i1))
-              (Chunk.to_rocq_chunk (m_float f2))
+            typed_cast_chunks_sound (M_int i1) (m_float f2)
           | C_float f1, C_int i2 ->
-            W.api_typed_cast_sound
-              (Chunk.to_rocq_chunk (m_float f1))
-              (Chunk.to_rocq_chunk (M_int i2))
+            typed_cast_chunks_sound (m_float f1) (M_int i2)
           | _ -> Layout.fits ~dst:s.post ~src:s.pre
         in
         if chunk_sound && Layout.fits ~dst:s.post ~src:s.pre then l
@@ -1210,13 +1208,14 @@ let segment phi = function
       "Invalid infinite range @[<hov 2>%a+@,(%a@,..%a)@]"
       F.pp_term l Vset.pp_bound a Vset.pp_bound b
 
+(* Verified drop-in (WpQed_core, issue #175): check empty ranges for
+   \object_pointer(l + (a..b)) via Wp_qed_core_rocq.api_valid_obj. *)
+let valid_obj_empty_range zn =
+  let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+  W.api_valid_obj Z.zero { W.a_base = Z.one; W.a_offset = Z.zero } zn
+
 let valid sigma acs = function
   | Rrange(l,obj,Some a,Some b) when acs = OBJ ->
-    (* Verified drop-in (WpQed_core, issue #175): do not drop range length n
-       for \object_pointer(l + (a..b)); check empty ranges via
-       Wp_qed_core_rocq.api_valid_obj and require both endpoints to be valid
-       object pointers. *)
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
     let alloc = State.value sigma T_alloc in
     let n_opt =
       match F.repr a, F.repr b, F.repr (length_of_object obj) with
@@ -1226,7 +1225,7 @@ let valid sigma acs = function
     in
     begin match n_opt with
     | Some zn when Z.leq zn Z.zero ->
-      if W.api_valid_obj Z.zero { W.a_base = Z.one; W.a_offset = Z.zero } zn
+      if valid_obj_empty_range zn
       then F.p_true else F.p_false
     | _ ->
       F.p_imply (F.p_leq a b)

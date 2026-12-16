@@ -152,16 +152,18 @@ struct
      IEEE-754 float inequality (and Wp_qed_core_rocq.api_f32_to_bool on
      constant float literals), avoiding Why3 f32-vs-real TypeMismatch and
      -0.0f structural inequality unsoundness. *)
+  let f32_const_to_bool r =
+    let fv = Floating_point.round_to_single_precision (Q.to_float r) in
+    let z = Z.of_int32 (Int32.bits_of_float fv) in
+    let bits = if Z.sign z < 0 then Z.add z (Z.shift_left Z.one 32) else z in
+    Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_f32_to_bool bits
+
   let float_cond_nonzero f v =
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
     match f, F.repr v with
     | Ctypes.Float32, Qed.Logic.Fun (lf, [q]) ->
       begin match (try Some (Cfloat.find lf) with Not_found -> None), F.repr q with
       | Some (Cfloat.EXACT, Ctypes.Float32), Qed.Logic.Kreal r ->
-        let fv = Floating_point.round_to_single_precision (Q.to_float r) in
-        let z = Z.of_int32 (Int32.bits_of_float fv) in
-        let bits = if Z.sign z < 0 then Z.add z (Z.shift_left Z.one 32) else z in
-        if W.api_f32_to_bool bits then F.p_true else F.p_false
+        if f32_const_to_bool r then F.p_true else F.p_false
       | _ -> Cfloat.fneq f v (Cfloat.float_of_real f F.e_zero_real)
       end
     | _ -> Cfloat.fneq f v (Cfloat.float_of_real f F.e_zero_real)

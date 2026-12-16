@@ -20,6 +20,7 @@
   frama-c-eva.core
   frama-c-verified-eva.cores
   frama-c.verified_engine_cores
+  unix
   zarith))
 
 (plugin

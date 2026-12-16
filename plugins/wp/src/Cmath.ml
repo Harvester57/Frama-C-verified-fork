@@ -254,11 +254,14 @@ let builtin_log e =
     F.e_mul n (F.e_fun !@f_log [x])
   | _ -> raise Not_found
 
+(* Verified drop-in (WpQed_core, issue #157): guard pow(a,0)/pow(a,1)
+   simplification by strict positivity a > 0 via api_cmath_pow_simp. *)
+let cmath_pow_simp_opt a_pos a_z ez =
+  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_cmath_pow_simp a_pos a_z ez
+
 (* a^n = e^(n.log a) *)
 let builtin_pow a n =
   let open Qed.Logic in
-  (* Verified drop-in (WpQed_core, issue #157): guard pow(a,0)/pow(a,1)
-     simplification by strict positivity a > 0 via api_cmath_pow_simp. *)
   let a_pos = domain_log a in
   let a_z = match F.repr a with
     | Kreal ra -> ra.Q.num
@@ -272,8 +275,7 @@ let builtin_pow a n =
   in
   match exp_opt with
   | Some ez ->
-    begin match Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_cmath_pow_simp
-                  a_pos a_z ez with
+    begin match cmath_pow_simp_opt a_pos a_z ez with
     | Some _ when Z.equal ez Z.zero -> F.e_one_real (* 0<a ==> a^0 == 1 *)
     | Some _ -> a                                   (* 0<a ==> a^1 == a *)
     | None -> raise Not_found

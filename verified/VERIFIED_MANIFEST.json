@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v11",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "68b597a660bce8e86d5e4e921e5ba956f20cde16b6d058cfd804dd57d7e9d91a",
+  "source_commit": "2a21660f8c6a8ba427ebf0749981ead8496932b1a87360b57ba31595dbfb2cba",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 48,
@@ -311,6 +311,7 @@
     ],
     "eva_ext_partitioning": [
       "plugins/eva/src/engine/iterator.ml",
+      "plugins/eva/src/partitioning/auto_loop_unroll.ml",
       "plugins/eva/src/partitioning/partitioning_parameters.ml",
       "plugins/eva/src/partitioning/trace_partitioning.ml",
       "plugins/eva/src/utils/eva_ext_partitioning.ml",
@@ -508,6 +509,7 @@
       "plugins/eva/src/domains/cvalue/builtins_malloc.ml",
       "plugins/eva/src/domains/cvalue/builtins_memory.ml",
       "plugins/eva/src/engine/iterator.ml",
+      "plugins/eva/src/partitioning/partition.ml",
       "plugins/eva/src/partitioning/partitioning_parameters.ml",
       "plugins/eva/src/partitioning/trace_partitioning.ml",
       "plugins/eva/src/utils/widen_hints_ext.ml"
@@ -587,7 +589,7 @@
       "src/kernel/services/abstract_interp/locations.ml"
     ]
   },
-  "patched_upstream_file_count": 363,
+  "patched_upstream_file_count": 364,
   "patched_upstream_sha256": {
     "plugins/acsl-importer/src/dune": "3d129c4947851fa28e0798f1f7168dccad6eef539f987442140151ec4464c13a",
     "plugins/acsl-importer/src/import.ml": "21d84f7038ca1d0026552ac2351d93fc53db3113ef77b207c1d27c4bdfd51e67",
@@ -649,7 +651,7 @@
     "plugins/e-acsl/src/libraries/analyses_datatype.ml": "a1cd6448b3b70721cffec660fcce9490da2454015e987d55638271d1f4ff92a7",
     "plugins/eva/share/eva/mthread.h": "08f919ddd8b935f9d10b16d16ceab2b8372e14df1f24b49ae450aded573b70aa",
     "plugins/eva/share/eva/mthread_pthread.c": "96eddcd8de9258557281a4c8a82a2bd80e9856178aee8ffefc17d1106975c662",
-    "plugins/eva/src/alarmset.ml": "c9c6645bbaf7510413b66bce83ccc5eef882c2b4a15a15206bf606be3d0297e1",
+    "plugins/eva/src/alarmset.ml": "28b99910f89c657aced5be9978a5d8c967fb5ae5a9e34b5d9ceda0f072233fa8",
     "plugins/eva/src/ast/eva_ast_builder.ml": "ad640cf466b70f7e6a78a0bc3ca89741ea2624c02c2ea5a707b07aa7233de3a4",
     "plugins/eva/src/ast/eva_ast_utils.ml": "f5d2833fa7dcd5597f39c1576b77a459e83ddf4e0d2e42571468fc6dff8ef57f",
     "plugins/eva/src/domains/apron/apron_domain.ml": "29f9a9542b471418d4b1f637ed5329c4d3dddfcae0348c4ba62bc570692570b7",
@@ -707,7 +709,8 @@
     "plugins/eva/src/mthread/mt_mutexes.ml": "dc1471601cccd371bcdd5b368fccc78e2f362b798050b95281b314d339bd4de5",
     "plugins/eva/src/mthread/mt_shared_vars.ml": "e97b039981f07b53530fd514f1d08942ecd1485d6552599f0fa5937ada5ab153",
     "plugins/eva/src/parameters.ml": "79bf21486598d497c79500605dcaa9cf9ff108fbef95b650bbba79b6c15e5549",
-    "plugins/eva/src/partitioning/partition.ml": "0478f761ab4fc247de7a57e052c832ab04dcc49f82d1db48620960c6732a8018",
+    "plugins/eva/src/partitioning/auto_loop_unroll.ml": "5bfed4ed2d500a713af8d67244ea2d4f21288415f680586ab6f69a39f90cee0a",
+    "plugins/eva/src/partitioning/partition.ml": "708d779bdb108df2cccdaf24cafc3479b80f043c6663ef7bf9fd9e2c672f2989",
     "plugins/eva/src/partitioning/partition.mli": "b968bb66b03c4a0050389cbe1ea3caea27a2d14c43a3b0c7e41beda375a9feb5",
     "plugins/eva/src/partitioning/partitioning_parameters.ml": "a171f37c128b0eacfa26336013a9dc9c90e030b18a4cd1895c8ec618afeb21f4",
     "plugins/eva/src/partitioning/trace_partitioning.ml": "fd3460d031a7f958c421d21d483c003a1757005b9e3206f1c65e591c561b21b8",
@@ -723,8 +726,8 @@
     "plugins/eva/src/utils/eva_ext_mthread.mli": "cef2c62ca5971ae5c4c901cd8c98381a13dd7b4cd8914c17a927db318231eb86",
     "plugins/eva/src/utils/eva_ext_numerors.ml": "5cf1133afd6a11eab56ffe69f5b0db027968e37b42311f973feb0719502a7412",
     "plugins/eva/src/utils/eva_ext_numerors.mli": "672de666e00a0ecb093980f10923e4c1fb18443b844f93df36bae8052307d48a",
-    "plugins/eva/src/utils/eva_ext_partitioning.ml": "b77e5745fb418b6ba46bc2c72f134977565c4b03706f003dee4a76bc10ab4a0f",
-    "plugins/eva/src/utils/eva_ext_partitioning.mli": "7baa0fc3c82388db04b560f4cab3431653f3b7a9897169139fbd9036429def01",
+    "plugins/eva/src/utils/eva_ext_partitioning.ml": "ce22a6360da22916c1900d20abadd22c51345f0063c295b306156205bd4b7599",
+    "plugins/eva/src/utils/eva_ext_partitioning.mli": "799115f45d260a909a0e1f0ed9b43fbf6ad8298e870f1d0ea0a51644861bf0e4",
     "plugins/eva/src/utils/eva_ext_traces.ml": "a33cbd103de1e62c64f5ce584aa3c10c1693b86eee0333b43b0352ba9b3d7f08",
     "plugins/eva/src/utils/eva_ext_traces.mli": "f47020b477bd1f4349f2cfb8fc20e4df848cb98673fb15e465841c9218a664c5",
     "plugins/eva/src/utils/eva_results.ml": "afa0d1e502047ee471cb5a7bc452c67568256602ba59907acc1f3244712c4b31",
@@ -732,8 +735,8 @@
     "plugins/eva/src/utils/eva_v7_domain_product.mli": "d884b2578f14298a3b9f36615ae8322cc84f1c0223a685698c25e83822c8a3a8",
     "plugins/eva/src/utils/eva_v7_eval_subdiv_memexec.ml": "059cde77ca2eeab7ee7dd2315a68b4befae40b833f32891e53dacf311707af33",
     "plugins/eva/src/utils/eva_v7_eval_subdiv_memexec.mli": "0dd94b512a16162178937744125476344286bbd6241338dcd8b50ab3d50e46ba",
-    "plugins/eva/src/utils/eva_v7_glue_engine.ml": "5b799b3dead4a699fd64e4a310734548fa7831085c12a7ad4672d614fe063d8e",
-    "plugins/eva/src/utils/eva_v7_glue_engine.mli": "a6c55f257d101eddafd9974d7e79a32430ac0fe917f0aac6f27d60b34b8a01ad",
+    "plugins/eva/src/utils/eva_v7_glue_engine.ml": "4b29c4bbb22fad600042f4d7e8105931af6ef36ad75547ce91bdd2eac1b33f76",
+    "plugins/eva/src/utils/eva_v7_glue_engine.mli": "a3c73977fe899f8aed8f47059c7d8070d4b17856e9dd2fb6bd6a38bd9a4f3fba",
     "plugins/eva/src/utils/eva_v7_infra.ml": "ee66146b27d6a6eda58f93762d55238c514ed8e4fd428d94f8daacb0b932097e",
     "plugins/eva/src/utils/eva_v7_infra.mli": "66d3c4b4496279935a20dd03549264999d8faedb7580e4b0890e08eb6ac112ae",
     "plugins/eva/src/utils/eval_typ.ml": "150e2d47f37993b09edc7f870f77658bbe53640dc3ef2b31302fff3f7706b2e2",
@@ -810,10 +813,10 @@
     "plugins/volatile/src/register.ml": "03b2efcd1900ad7d4b3513786a0dc78ba0d37148799073f27c72791c62d56f0f",
     "plugins/wp/share/why3/frama_c_wp/cfloat.mlw": "46540d6bbd44bd511f25264789a9d8b917d6701faf51d7a179a392cb731b42df",
     "plugins/wp/share/why3/frama_c_wp/membytesgen.ml": "a12fcc848cda3f84bd4882c0fca50270ec85be434a752147759ddfd75f582146",
-    "plugins/wp/src/Cfloat.ml": "3ec5dac28bfc4f9c8a4c70c78fdbb204a4e070e347621af2e4bf775c7ade21dd",
-    "plugins/wp/src/Cint.ml": "1b10c219168bdf5715e2e0f577a7640b64ffab8e8b3c56d070e7ff5669a4d7de",
-    "plugins/wp/src/Cmath.ml": "c5020aa939d34831fef32ca16d229e9b1ff32c035861aa50ebdad9cd93e61475",
-    "plugins/wp/src/CodeSemantics.ml": "9f194d9a3f640bde820084def29c90b945fef93d7fdbfbbdb2c2a7a3f1f198d8",
+    "plugins/wp/src/Cfloat.ml": "907fc3dbd97a1ae6e4307b7330e769b43a7dca5932785347f7f6eacc1d96f243",
+    "plugins/wp/src/Cint.ml": "b5fe9377cb923bd4edd64e960017b8255b8c335197dfec84410516735d8b466b",
+    "plugins/wp/src/Cmath.ml": "164ed4823bdf6b9b4f03788ea55253a605b792b6c305d6e9fbaee9f47e1084a8",
+    "plugins/wp/src/CodeSemantics.ml": "47501e4e4b646bd5bd8be8810dcec1ec69a3294d9192436d24ace438a2ccd81d",
     "plugins/wp/src/Conditions.ml": "12207ffe8940bb88bbc2ba0810fbda9b3f1b4c4526d1d0fcf86ab1c7736d93bd",
     "plugins/wp/src/Conditions.mli": "252452d9cadb796d9c60db7faff4078359a44994bc3faecc2d4f69743fd705ab",
     "plugins/wp/src/Cvalues.ml": "f24c00996bdea82a25a073134ed7fb02cba783f01490af96e2b6c12019484a15",
@@ -823,14 +826,14 @@
     "plugins/wp/src/LogicCompiler.ml": "7dcb12f8b6e67a074e3c10114681b47a6fe1ac43d6e068d2d7b4f518bfa80363",
     "plugins/wp/src/LogicSemantics.ml": "3de89e49d7e4ea8ab690aedcc39bc3a5c90584f527ca83cf4f82ba8d4c764f6b",
     "plugins/wp/src/LogicUsage.ml": "cee7e88e4029e65682c9ee93aabe3c7a6dd20b379284618de1f5756527f74976",
-    "plugins/wp/src/MemAddr.ml": "26ccf00b7c8d37c9f7de41c6da88580a1d5521cbaf346d9b5bb8d1b2c69d2246",
+    "plugins/wp/src/MemAddr.ml": "e5d7c2492d0a3cae4a07700fec4bd1975d69a090b520c8987b98573a5155419f",
     "plugins/wp/src/MemBytes.ml": "534ceb9fc78b47bbb6ac277c198b29243f329ebc45e94dfee94796df9e95c67e",
     "plugins/wp/src/MemLoader.ml": "bdbbdef615f9da29e091d41878e920ffc8d8b1650cbdb2366e897a3b857f6982",
     "plugins/wp/src/MemRegion.ml": "14f0ae9c8d2e77743044cf1a78fb1b6d1d4596aed4d0d25e935b2004a85aa036",
     "plugins/wp/src/MemRegion.mli": "e3407b3993d4e93be9859f2ee334fc9d3e1bbae8cdbb259d570f1613f97a701d",
-    "plugins/wp/src/MemTyped.ml": "2afc3b1f8408d7b27cbab2aad9f89b663d3d960f8a20212f1499b35ae1dbf5f4",
+    "plugins/wp/src/MemTyped.ml": "b06644fed9a447e4e1aba3788e3dbd11e429da746504fcbc13c54bfe9f856347",
     "plugins/wp/src/MemVal.ml": "9020259ab38c960af3b9f344a21adda89a0b7e178a21f54d38ed3055a0d97074",
-    "plugins/wp/src/MemVar.ml": "5c7ad596c3df89970df73e886a033e7a52a99e0fc9fc197678e222470cf63945",
+    "plugins/wp/src/MemVar.ml": "447ff3db7fceea042fadcde29efb4e51ace1089a11a2748cf943c0e225acf1c9",
     "plugins/wp/src/MemZeroAlias.ml": "04dbcab1c39ea819835e6de1b9ad2a3283bfec677c0b10905ffa2596c1381c5e",
     "plugins/wp/src/MemoryContext.ml": "b242011372002b4daf9f930b039fbe83b30e5528519873fa2e3aa02644c73b05",
     "plugins/wp/src/ProofSession.ml": "f7f20871658ce6b86fcf827af8992eaa36fecf3d10c49760f0cb22f49f5efb99",
@@ -949,7 +952,7 @@
     "src/lib/floating_point/typed_float.ml": "35e024cb99e55b922613e91bc5abe2e58824cafb7f7f4cba6129ea4f273c5e8b",
     "src/lib/qed/dune": "1aad4aa8c3f3e4e5abb897627ed2fc6d447eaa6e6a5224709941543f6322d9cd",
     "src/lib/qed/symbol.ml": "9da551001cc54c1d4a2312ee6c43aa69bde4b3d2a41378a18e6e8d10421b4c0b",
-    "src/lib/qed/term.ml": "95b0a9863484b9af3256ffc89c35fbd2e5be9547c9bd409cfa7a33edecf1610c",
+    "src/lib/qed/term.ml": "c10adab033118b43624cf04df722a398fcf6b33f15fc6ea16fcfc3a3d02fbcc3",
     "src/lib/utils/hptmap.ml": "3c98cbacba2b4967eb3ae00713c737dfe810493126d6ab03a0247d7423c6c1f3",
     "src/lib/utils/hptset.ml": "dd5057c1e8f02b2d5c9fb6128758c6d4b4119befd1989edd236f646e78b11a6d"
   },
@@ -1634,6 +1637,13 @@
       "sha256": "166df1937de7b9585c0533f318f4708c3a24c45f84d62de01b8c7197da8ba2d2"
     },
     {
+      "path": "plugins/verified_eva_domains/src/cil_features.ml",
+      "source": "dropin-integration/eva_plugins/verified_heuristics/cil_features.ml",
+      "kind": "adapter",
+      "layer": "eva_domains",
+      "sha256": "8161bdfca371649c70ba87b56e621fc446774034e7d9c13614888e9d121d1ae3"
+    },
+    {
       "path": "plugins/verified_eva_domains/src/dropin_bridge.ml",
       "source": "dropin-integration/eva_plugins/common/dropin_bridge.ml",
       "kind": "adapter",
@@ -1646,6 +1656,13 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "sha256": "943ee4fb74cdac89eef5bf31fa6ddf3fc0817cef534615e51709495af36ff234"
+    },
+    {
+      "path": "plugins/verified_eva_domains/src/heuristic_model.ml",
+      "source": "dropin-integration/eva_plugins/verified_heuristics/heuristic_model.ml",
+      "kind": "adapter",
+      "layer": "eva_domains",
+      "sha256": "dcfa4efaec23d542bdf671e88505b164ca3711e6348ac4b6381f1198501eb627"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_bitwise.ml",
@@ -1670,6 +1687,13 @@
       "layer": "eva_domains",
       "overlay_applied": false,
       "sha256": "9df6d7e97d9a707cf32566046b5819fe421a8ec70d13efc2bc6d907a2fad69e4"
+    },
+    {
+      "path": "plugins/verified_eva_domains/src/verified_heuristics.ml",
+      "source": "dropin-integration/eva_plugins/verified_heuristics/verified_heuristics.ml",
+      "kind": "adapter",
+      "layer": "eva_domains",
+      "sha256": "b36df87ba381fce1f5a66f74eb501850226d31e9b56f5102b6e7c0df46d2732d"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_multidim.ml",
@@ -2012,7 +2036,7 @@
       "layer": "eva_ext",
       "stage": "partitioning-verified",
       "core": "Partitioning_core",
-      "sha256": "6d0048ba8a0610108cbf61ad3f2e2bfc407123878587f1efbba5d194a6142d30"
+      "sha256": "5f6647a3ea04b18a73f784c073300c04d9af85e605da9d7e3a199f9fb261d0c6"
     },
     {
       "path": "src/verified_eva_ext_cores/partitioning_core_rocq.mli",
@@ -2021,7 +2045,7 @@
       "layer": "eva_ext",
       "stage": "partitioning-verified",
       "core": "Partitioning_core",
-      "sha256": "b1500f237fca6f89a6b9cff1b9de2760ee047859b293df52427fc95a3ae96183"
+      "sha256": "9cef48a6f9c898302997d67bb494adc207a1fd7b1d99b87c5af0bb2278d4e587"
     },
     {
       "path": "src/verified_eva_ext_cores/traces_core_rocq.ml",
@@ -2159,7 +2183,7 @@
       "layer": "eva_v7",
       "stage": "engine-verified",
       "core": "Engine_core",
-      "sha256": "26048b73ec63924ad9ebe586519532814bcabcec7de6422ef0f23883f40f6fa5"
+      "sha256": "484787f2120cf3bed9c7ae4ce244f8fa973d7d75c231ad198c7d1920aad0e5c7"
     },
     {
       "path": "src/verified_eva_v7_cores/engine_core_rocq.mli",
@@ -2168,7 +2192,7 @@
       "layer": "eva_v7",
       "stage": "engine-verified",
       "core": "Engine_core",
-      "sha256": "1f9a9882771d24447f6884007b6d4fcaabe3a6c8090bd79c98c11d106582847f"
+      "sha256": "392451f643cc5ade94fa34f2588b3d71d78e9cc04adf5d21476b301d3e350995"
     },
     {
       "path": "src/verified_eva_v7_cores/eva_glue_core_rocq.ml",
@@ -2353,7 +2377,7 @@
       "layer": "non_eva",
       "stage": "wp-qed-verified",
       "core": "WpQed_core",
-      "sha256": "dd4f213e751caaf46f792cf7b35e3436a006bda208e3d75b03ed428739dd6ad6"
+      "sha256": "4f87727a064fe4868e78b3e725908de81974a26ebf8994ba70984e2dd429c7f9"
     },
     {
       "path": "src/verified_non_eva_cores/wp_qed_core_rocq.mli",
@@ -2362,7 +2386,7 @@
       "layer": "non_eva",
       "stage": "wp-qed-verified",
       "core": "WpQed_core",
-      "sha256": "1a293e145e8944a4eeff6eea249b95e78d3d5fcf27638c34720006b056ec1e38"
+      "sha256": "98aadaf888d1a4a8d8aab31f330acbf8849728647c0d8359436504a1c0e55477"
     },
     {
       "path": "src/verified_non_eva_cores/wp_region_why3_core_rocq.ml",
@@ -2662,7 +2686,7 @@
       "source": "cil-clight-bridge/rocq/rocq_report.json",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "1d73bd96f7ecaa69d7a8cd236961bc11c44bfcb135c18f8c2d9c6b68df131f88"
+      "sha256": "c0f3323c0e860ef1837bb5b3238afaa8660ae63add155bd38e426a0572d15f13"
     },
     {
       "path": "verified/fc_certc/zarith_shim.ml",

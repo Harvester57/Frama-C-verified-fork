@@ -131,7 +131,12 @@ struct
       current : int;
       limit : int;
     }
-    [@@deriving eq,ord]
+    [@@deriving eq]
+
+    let compare a b =
+      Eva_ext_partitioning.compare_loop_unrolling
+        ~loop1:a.loop.Cil_types.sid ~cur1:a.current ~lim1:a.limit
+        ~loop2:b.loop.Cil_types.sid ~cur2:b.current ~lim2:b.limit
 
     let name = "Partition.LoopUnrolling"
 
@@ -304,7 +309,7 @@ struct
     | None -> { k with branches = b :: k.branches }
     | Some history_size ->
       if history_size > 0 then
-        let trunc = List.take (history_size - 1) k.branches in
+        let trunc = Eva_ext_partitioning.take_n (history_size - 1) k.branches in
         { k with branches = b :: trunc }
       else if k.branches <> [] then
         { k with branches = [] }
@@ -381,7 +386,7 @@ struct
     {
       ration_stamp = None;
       branches =
-        List.take policy.history_size (
+        Eva_ext_partitioning.take_n policy.history_size (
           (if policy.callee_history then callee_branches () else []) @
           (if policy.caller_history then caller.branches else [])
         );

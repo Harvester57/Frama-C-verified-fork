@@ -668,6 +668,7 @@ VERIFIED_EVA_SRC_DUNE = """\
   frama-c-eva.core
   frama-c-verified-eva.cores
   frama-c.verified_engine_cores
+  unix
   zarith))
 
 (plugin
@@ -689,7 +690,8 @@ let () =
   ignore Verified_octagon.registered;
   ignore Verified_gauges.registered;
   ignore Verified_bitwise.registered;
-  ignore Verified_multidim.registered
+  ignore Verified_multidim.registered;
+  ignore Verified_heuristics.registered
 """
 
 
@@ -1592,6 +1594,24 @@ def main() -> int:
                 "layer": "eva_domains",
                 "overlay_applied": adapter_dir == "verified_taint",
                 "sha256": sha256_file(dst),
+            }
+        )
+
+    for heuristics_name in (
+        "cil_features.ml",
+        "heuristic_model.ml",
+        "verified_heuristics.ml",
+    ):
+        h_src = di / "eva_plugins" / "verified_heuristics" / heuristics_name
+        h_dst = p_src / heuristics_name
+        copy_lf(h_src, h_dst)
+        manifest_files.append(
+            {
+                "path": rel_posix(h_dst),
+                "source": f"dropin-integration/eva_plugins/verified_heuristics/{heuristics_name}",
+                "kind": "adapter",
+                "layer": "eva_domains",
+                "sha256": sha256_file(h_dst),
             }
         )
 

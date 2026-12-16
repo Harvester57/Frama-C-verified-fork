@@ -548,13 +548,16 @@ struct
         (fun l -> Loc l)
         (M.load sigma obj (mloc_of_path m x ofs))
 
-  (* fix informed by a verified model (WpQed_core, #174): CREF denotes the
-     pointee *x, which is NOT guaranteed initialized by formal pointer x. *)
+  (* Verified drop-in (WpQed_core, issue #174): CREF denotes the pointee *x,
+     which is NOT guaranteed initialized by formal pointer x; route every
+     branch through Wp_qed_core_rocq.api_memvar_cref_init. *)
   let is_always_init_mem m x =
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
-    match m with
-    | CREF -> false
-    | _ -> W.api_memvar_cref_init (Cvalues.always_initialized x)
+    let always_init =
+      match m with
+      | CREF -> false
+      | _ -> Cvalues.always_initialized x
+    in
+    Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_memvar_cref_init always_init
 
   let load_init sigma obj = function
     | Ref _ ->
@@ -651,6 +654,11 @@ struct
       Warning.error ~source:"Reference Variable Model"
         "Uncomparable locations %a and %a" pretty a pretty b
 
+  (* Verified drop-in (WpQed_core, issue #173): check same-variable constant
+     offset ordering via Wp_qed_core_rocq.api_memvar_loc_lt. *)
+  let memvar_loc_lt_const same_var zp zq =
+    Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_memvar_loc_lt same_var zp zq
+
   let loc_compare ~ordered lcmp icmp same a b =
     let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
     let distinct () =
@@ -671,7 +679,7 @@ struct
         if ordered && icmp == F.p_lt then
           match F.repr op, F.repr oq with
           | Qed.Logic.Kint zp, Qed.Logic.Kint zq ->
-            begin match W.api_memvar_loc_lt true zp zq with
+            begin match memvar_loc_lt_const true zp zq with
             | W.CmpTrue -> p_true
             | W.CmpFalse -> p_false
             | W.CmpUnknown -> icmp op oq
@@ -737,6 +745,12 @@ struct
       let cond = array_check fits_inside cond te k obj in
       offset_fits cond te ofs
 
+  (* Verified drop-in (WpQed_core, issue #172): validate concrete 2D array
+     ranges via Wp_qed_core_rocq.api_memvar_range_check_2d. *)
+  let check_range_2d n m zk za zb =
+    Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_memvar_range_check_2d
+      (Z.of_int n) (Z.of_int m) zk za zb
+
   (* Append conditions to [cond] for [range=(elt,a,b)], starting at [offset],
      consisting of [a..b] elements with type [elt] to fits inside the block,
      of stay outside valid paths, provided [a<=b]. *)
@@ -751,17 +765,12 @@ struct
       else
         match Ctypes.get_array (fst alloc) with
         | Some( e , Some n ) when Ctypes.equal e te ->
-          (* Verified drop-in (WpQed_core, issue #172): pass inner dimension
-             count 1 (not outer n) and validate concrete 2D ranges via
-             Wp_qed_core_rocq.api_memvar_range_check_2d. *)
-          let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
           let checked_2d =
             if fitting == fits_inside && ofs = [] then
               match Ctypes.get_array e, F.repr k, F.repr a, F.repr b with
               | Some (e_in, Some m), Qed.Logic.Kint zk, Qed.Logic.Kint za, Qed.Logic.Kint zb
                 when Ctypes.equal e_in elt ->
-                Some (W.api_memvar_range_check_2d
-                        (Z.of_int n) (Z.of_int m) zk za zb)
+                Some (check_range_2d n m zk za zb)
               | _ -> None
             else None
           in
@@ -810,18 +819,21 @@ struct
 
   (* varinfo *)
 
-  let valid_base sigma acs mem x =
-    (* Verified drop-in (WpQed_core, issue #176): enforce const write
-       prohibition on local variables as well as globals via
-       Wp_qed_core_rocq.api_memvar_valid_base. *)
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+  (* Verified drop-in (WpQed_core, issue #176): enforce const write
+     prohibition on local variables as well as globals via
+     Wp_qed_core_rocq.api_memvar_valid_base. *)
+  let valid_base_const_allowed acs mem x =
     let obj_typ = match mem with
       | CREF -> Ast_types.C.direct_pointed x.vtype
       | _ -> x.vtype
     in
     let is_const = Ast_types.C.has_qualifier "const" obj_typ in
     let for_write = (acs = RW) in
-    if not (W.api_memvar_valid_base is_const for_write true) then p_false
+    Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_memvar_valid_base
+      is_const for_write true
+
+  let valid_base sigma acs mem x =
+    if not (valid_base_const_allowed acs mem x) then p_false
     else if x.vglob then p_true
     else
       match mem with

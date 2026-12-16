@@ -9,4 +9,5 @@ let () =
   ignore Verified_octagon.registered;
   ignore Verified_gauges.registered;
   ignore Verified_bitwise.registered;
-  ignore Verified_multidim.registered
+  ignore Verified_multidim.registered;
+  ignore Verified_heuristics.registered

@@ -267,6 +267,7 @@ def main() -> int:
         "src/kernel/services/abstract_interp/base.ml",
     }
     engine_v9b_allowed = {
+        "plugins/eva/src/partitioning/partition.ml",
         "plugins/eva/src/partitioning/trace_partitioning.ml",
     }
     engine_v10_allowed = {

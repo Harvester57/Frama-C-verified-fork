@@ -284,21 +284,24 @@ let f32_bits_of_float f =
   let z = Z.of_int32 (Int32.bits_of_float f) in
   if Z.sign z < 0 then Z.add z (Z.shift_left Z.one 32) else z
 
+(* Verified drop-in (WpQed_core, issue #163): validate concrete float32
+   round-of-real values via Wp_qed_core_rocq.api_f32_round_of_real. *)
+let round_f32_of_real_bits fb =
+  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_f32_round_of_real
+    (f32_bits_of_float (rfloat fb))
+
 let round ulp e =
   match F.repr e with
   | Qed.Logic.Fun( f , [ b ] ) ->
     begin
       match find f with
       | REAL , ulp2 when ulp2 = ulp ->
-        (* Verified drop-in (WpQed_core, issue #163): do not rewrite
-           to_f32(of_f32 b) -> b unconditionally (unsound on NaN, +/-inf, -0.0);
-           validate concrete values via Wp_qed_core_rocq.api_f32_round_of_real. *)
         let qb = exact b in
         let fb = Q.to_float qb in
         begin match ulp with
         | Float32 ->
           let bits = f32_bits_of_float (rfloat fb) in
-          begin match Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_f32_round_of_real bits with
+          begin match round_f32_of_real_bits fb with
           | Some rbits when Z.equal rbits bits -> b
           | Some _ -> qmake ulp qb
           | None -> raise Not_found
@@ -311,25 +314,20 @@ let round ulp e =
     end
   | _ -> qmake ulp (exact e)
 
+(* Verified drop-in (WpQed_core, issue #162): do not collapse -0.0 to +0.0
+   through Q.zero in the IEEE-754 Float model (checked via api_f32_is_neg_zero). *)
+let is_f32_neg_zero f =
+  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_f32_is_neg_zero
+    (f32_bits_of_float f)
+
 let compute_float op ulp xs =
-  (* Verified drop-in (WpQed_core, issue #162): do not collapse -0.0 to +0.0
-     through Q.zero in the IEEE-754 Float model (checked via api_f32_is_neg_zero). *)
-  let f32_bits f =
-    let z = Z.of_int32 (Int32.bits_of_float f) in
-    if Z.sign z < 0 then Z.add z (Z.shift_left Z.one 32) else z
-  in
-  let guard_zero f =
-    if Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_f32_is_neg_zero (f32_bits f)
-    then raise Not_found
-    else f
-  in
   let qmake_safe q =
     if Q.equal q Q.zero then raise Not_found else qmake ulp q
   in
   match op , xs with
   | NEG , [ x ] ->
     let qx = exact x in
-    let _ = guard_zero (-. (Q.to_float qx)) in
+    if is_f32_neg_zero (-. (Q.to_float qx)) then raise Not_found ;
     qmake_safe (Q.neg qx)
   | ADD , [ x ; y ] -> qmake_safe (Q.add (exact x) (exact y))
   | SUB , [ x ; y ] -> qmake_safe (Q.sub (exact x) (exact y))

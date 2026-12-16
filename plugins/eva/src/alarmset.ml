@@ -25,6 +25,22 @@ let string_of_predicate_status = function
 let pretty_status fmt v =
   Format.fprintf fmt "%s" (string_of_predicate_status v)
 
+module EC = Frama_c_verified_eva_v7_cores.Engine_core_rocq
+
+let ec_status_of = function
+  | True -> EC.STTrue
+  | False -> EC.STFalse
+  | Unknown -> EC.STUnknown
+
+let status_of_ec = function
+  | EC.STTrue -> True
+  | EC.STFalse -> False
+  | EC.STUnknown -> Unknown
+
+let if_consistent_status_of_ec = function
+  | Some s -> `Value (status_of_ec s)
+  | None -> `Inconsistent
+
 module Status = struct
   include Datatype.Make_with_collections
       (struct
@@ -45,13 +61,106 @@ module Status = struct
     | True, False | False, True
     | Unknown, _ | _, Unknown -> Unknown
 
-  let inter x y = match x, y with
-    | Unknown, _ -> `Value y
-    | _, Unknown -> `Value x
-    | True, True -> `Value True
-    | False, False -> `Value False
-    | True, False | False, True -> `Inconsistent
+  let inter x y =
+    if_consistent_status_of_ec
+      (EC.api_as_status_narrow (ec_status_of x) (ec_status_of y))
 end
+
+let bindings_of = function Just m | AllBut m -> M.bindings m
+
+let encode_one t =
+  let rec go i acc_k acc_e = function
+    | [] -> Array.of_list (List.rev acc_k), List.rev acc_e
+    | (a, s) :: tl ->
+      go (i + 1) (a :: acc_k) ((Z.of_int i, ec_status_of s) :: acc_e) tl
+  in
+  let keys, entries = go 0 [] [] (bindings_of t) in
+  let core =
+    match t with
+    | Just _ -> EC.ASJust entries
+    | AllBut _ -> EC.ASAllBut entries
+  in
+  keys, core
+
+let decode_with_keys (keys : alarm array) = function
+  | EC.ASJust entries ->
+    let m =
+      List.fold_left
+        (fun acc (idx, st) -> M.add keys.(Z.to_int idx) (status_of_ec st) acc)
+        M.empty entries
+    in
+    Just m
+  | EC.ASAllBut entries ->
+    let m =
+      List.fold_left
+        (fun acc (idx, st) -> M.add keys.(Z.to_int idx) (status_of_ec st) acc)
+        M.empty entries
+    in
+    AllBut m
+
+let decode_opt_with_keys keys = function
+  | Some as_res -> `Value (decode_with_keys keys as_res)
+  | None -> `Inconsistent
+
+let encode_with_alarm a t =
+  let rec go i a_idx acc_k acc_e = function
+    | [] ->
+      begin match a_idx with
+        | Some idx -> idx, Array.of_list (List.rev acc_k), List.rev acc_e
+        | None ->
+          Z.of_int i, Array.of_list (List.rev (a :: acc_k)), List.rev acc_e
+      end
+    | ((k, s) :: tl) as rest ->
+      begin match a_idx with
+        | Some _ ->
+          go (i + 1) a_idx (k :: acc_k)
+            ((Z.of_int i, ec_status_of s) :: acc_e) tl
+        | None ->
+          let c = Alarms.compare a k in
+          if c < 0 then
+            go (i + 1) (Some (Z.of_int i)) (a :: acc_k) acc_e rest
+          else if c = 0 then
+            go (i + 1) (Some (Z.of_int i)) (k :: acc_k)
+              ((Z.of_int i, ec_status_of s) :: acc_e) tl
+          else
+            go (i + 1) None (k :: acc_k)
+              ((Z.of_int i, ec_status_of s) :: acc_e) tl
+      end
+  in
+  let idx, keys, entries = go 0 None [] [] (bindings_of t) in
+  let core =
+    match t with
+    | Just _ -> EC.ASJust entries
+    | AllBut _ -> EC.ASAllBut entries
+  in
+  idx, keys, core
+
+let encode_pair s1 s2 =
+  let rec go i acc_k acc1 acc2 l1 l2 =
+    match l1, l2 with
+    | [], [] ->
+      Array.of_list (List.rev acc_k), List.rev acc1, List.rev acc2
+    | (k1, v1) :: t1, [] ->
+      go (i + 1) (k1 :: acc_k) ((Z.of_int i, ec_status_of v1) :: acc1) acc2 t1 []
+    | [], (k2, v2) :: t2 ->
+      go (i + 1) (k2 :: acc_k) acc1 ((Z.of_int i, ec_status_of v2) :: acc2) [] t2
+    | (k1, v1) :: t1, (k2, v2) :: t2 ->
+      let c = Alarms.compare k1 k2 in
+      if c < 0 then
+        go (i + 1) (k1 :: acc_k) ((Z.of_int i, ec_status_of v1) :: acc1) acc2 t1 l2
+      else if c > 0 then
+        go (i + 1) (k2 :: acc_k) acc1 ((Z.of_int i, ec_status_of v2) :: acc2) l1 t2
+      else
+        let z = Z.of_int i in
+        go (i + 1) (k1 :: acc_k)
+          ((z, ec_status_of v1) :: acc1)
+          ((z, ec_status_of v2) :: acc2)
+          t1 t2
+  in
+  let keys, e1, e2 = go 0 [] [] [] (bindings_of s1) (bindings_of s2) in
+  let c1 = match s1 with Just _ -> EC.ASJust e1 | AllBut _ -> EC.ASAllBut e1 in
+  let c2 = match s2 with Just _ -> EC.ASJust e2 | AllBut _ -> EC.ASAllBut e2 in
+  keys, c1, c2
 
 module D = Alarms.Map.Make (Status)
 
@@ -59,112 +168,44 @@ let pretty fmt = function
   | Just m   -> Format.fprintf fmt "Just %a" D.pretty m
   | AllBut m -> Format.fprintf fmt "AllBut %a" D.pretty m
 
-let none = Just M.empty
-let all = AllBut M.empty
+let none = decode_with_keys [||] EC.api_as_none
+let all = decode_with_keys [||] EC.api_as_all
 
 let equal a b = match a, b with
   | Just m, Just n
   | AllBut m, AllBut n -> M.equal Status.equal m n
   | _, _ -> false
 
-let get = function Just m | AllBut m -> m
+let is_empty t =
+  let _, core = encode_one t in
+  EC.api_as_is_empty core
 
-let is_empty = function
-  | AllBut _ -> false
-  | Just m -> M.is_empty m
+let only_true t =
+  let _, core = encode_one t in
+  EC.api_as_only_true core
 
 let singleton ?(status=Unknown) a =
-  if status = True then Just M.empty else Just (M.singleton a status)
+  decode_with_keys [| a |] (EC.api_as_singleton (ec_status_of status) Z.zero)
 
-let set alarm status = function
-  | Just m   ->
-    if status = True
-    then Just (M.remove alarm m)
-    else Just (M.add alarm status m)
-  | AllBut m ->
-    if status = Unknown
-    then AllBut (M.remove alarm m)
-    else AllBut (M.add alarm status m)
+let set alarm status t =
+  let idx, keys, core = encode_with_alarm alarm t in
+  decode_with_keys keys (EC.api_as_set idx (ec_status_of status) core)
 
-let default = function
-  | Just _ -> True
-  | AllBut _ -> Unknown
+let find alarm t =
+  let idx, _, core = encode_with_alarm alarm t in
+  status_of_ec (EC.api_as_find idx core)
 
-let find alarm set =
-  try match set with
-    | Just m
-    | AllBut m -> M.find alarm m
-  with Not_found -> default set
-
-(* Merges two alarm maps [s1] and [s2], using [merge_status] to merge merge the
-   statuses bound to a same alarm.
-
-   If [combine] is true, both alarm maps [s1] and [s2] have been produced in
-   the same state but for different expressions [e1] and [e2]: they may contain
-   different alarms, but should always have the same status bound to a same
-   alarm. Do not use the default status for alarms in [s1] missing in [s2] (and
-   vice versa): such alarms may have no meaning for [e2], and should have the
-   same status in [s2] than in [s1] anyway.
-
-   If [combine] is false, both maps come from the evaluation of the same
-   expression in different states. In this case, use the default status for any
-   alarm missing in one side. *)
-let merge ~combine merge_status s1 s2 =
-  let d1 = default s1 and d2 = default s2 in
-  let m1 = get s1 and m2 = get s2 in
-  let closed_set = match merge_status d1 d2 with
-    | True -> true
-    | Unknown -> false
-    | False -> assert false
-  in
-  let return = if closed_set
-    then function True -> None | p -> Some p
-    else function Unknown -> None | p -> Some p
-  in
-  let canonical_combine_entry p =
-    let enc = match p with
-      | True -> `True
-      | False -> `False
-      | Unknown -> `Unknown
-    in
-    match Eva_v7_glue_engine.combine_canonical_keep ~closed_set enc with
-    | None -> None
-    | Some `True -> Some True
-    | Some `False -> Some False
-    | Some `Unknown -> Some Unknown
-  in
-  let merge _ p1 p2 = match p1, p2 with
-    | None, None -> assert false
-    | Some p, None ->
-      if combine then canonical_combine_entry p else return (merge_status p d2)
-    | None, Some p ->
-      if combine then canonical_combine_entry p else return (merge_status d1 p)
-    | Some p1, Some p2 -> return (merge_status p1 p2)
-  in
-  if closed_set
-  then Just (M.merge merge m1 m2)
-  else AllBut (M.merge merge m1 m2)
-
-let union = merge ~combine:false Status.join
-
-exception Inconsistent
-let intersect status1 status2 = match Status.inter status1 status2 with
-  | `Value status -> status
-  | `Inconsistent -> raise Inconsistent
+let union s1 s2 =
+  let keys, c1, c2 = encode_pair s1 s2 in
+  decode_with_keys keys (EC.api_as_union c1 c2)
 
 let inter s1 s2 =
-  try `Value (merge ~combine:false intersect s1 s2)
-  with Inconsistent -> `Inconsistent
+  let keys, c1, c2 = encode_pair s1 s2 in
+  decode_opt_with_keys keys (EC.api_as_inter c1 c2)
 
 let combine s1 s2 =
-  (* [intersect] is only applied if both maps explicitly contain the same
-     alarm. As both maps have been produced in the same state, the statuses for
-     this alarm should be consistent. *)
-  try merge ~combine:true intersect s1 s2
-  with Inconsistent ->
-    Self.fatal ~current:true
-      "Inconsistent combination of two alarm maps %a and %a."
-      pretty s1 pretty s2
+  let keys, c1, c2 = encode_pair s1 s2 in
+  decode_with_keys keys (EC.api_as_combine c1 c2)
 
 let iter f = function
   | Just m -> M.iter f m
@@ -411,10 +452,12 @@ let emit_alarms ~pos map =
   if Alarm_cache.length () >= Parameters.StopAtNthAlarm.get ()
   then Self.abort "Stopping at nth alarm"
 
-let emit ~pos = function
-  | Just map -> if not (M.is_empty map) then emit_alarms ~pos map
-  (* TODO: use GADT to avoid this assert false ? *)
-  | AllBut  _ ->
-    Self.abort ~current:true ~once:true
-      "All alarms may arise: \
-       abstract state too imprecise to continue the analysis."
+let emit ~pos t =
+  if not (only_true t) then
+    match t with
+    | Just map -> emit_alarms ~pos map
+    (* TODO: use GADT to avoid this assert false ? *)
+    | AllBut _ ->
+      Self.abort ~current:true ~once:true
+        "All alarms may arise: \
+         abstract state too imprecise to continue the analysis."

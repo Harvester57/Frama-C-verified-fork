@@ -290,20 +290,25 @@ let is_included args = is_true (r_included args)
 (* --- Simplifier for int/addr conversion                                 --- *)
 (* -------------------------------------------------------------------------- *)
 
+(* Verified drop-in (WpQed_core, issue #179): truncate int_of_addr(addr_of_int a)
+   to pointer width via Wp_qed_core_rocq.api_{addr_of_int,int_of_addr}_trunc. *)
+let trunc_int_of_addr_const ptr_bits za =
+  let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+  let addr = W.api_addr_of_int_trunc ptr_bits za in
+  e_zint (W.api_int_of_addr_trunc ptr_bits addr)
+
+let ptr_width_modulus ptr_bits =
+  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.ptr_modulus ptr_bits
+
 let phi_int_of_addr ext p =
   match repr p with
   | Fun(f,[]) when f == ext.f_null -> e_zero
   | Fun(f,[a]) when f == ext.f_addr_of_int ->
-    (* Verified drop-in (WpQed_core, issue #179): truncate int_of_addr(addr_of_int a)
-       to pointer width via Wp_qed_core_rocq.api_{addr_of_int,int_of_addr}_trunc. *)
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
     let ptr_bits = Z.of_int (try Ctypes.i_bits (Ctypes.c_ptr ()) with _ -> 32) in
     begin match repr a with
-    | Kint za ->
-      let addr = W.api_addr_of_int_trunc ptr_bits za in
-      e_zint (W.api_int_of_addr_trunc ptr_bits addr)
+    | Kint za -> trunc_int_of_addr_const ptr_bits za
     | _ ->
-      let modulus = W.ptr_modulus ptr_bits in
+      let modulus = ptr_width_modulus ptr_bits in
       if eval_leq e_zero a && eval_lt a (e_zint modulus) then a
       else raise Not_found
     end

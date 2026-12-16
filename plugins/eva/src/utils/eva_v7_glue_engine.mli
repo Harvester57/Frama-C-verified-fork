@@ -7,8 +7,7 @@
 (**************************************************************************)
 
 (** Live-data bridge to [Eva_glue_core_rocq] (#198, #216..#218) and
-    [Eval_transfer_core_rocq] (#111 bitfield truncation guard), plus
-    [Alarmset.combine] canonicality informed by [Engine_core]. *)
+    [Eval_transfer_core_rocq] (#111 bitfield truncation guard). *)
 
 val eq_coop_returns_all : int -> bool
 
@@ -22,8 +21,3 @@ val equality_call_help_option : string -> string
 
 val lhs_shift_alarm_message :
   Position.t -> Cil_types.exp -> string
-
-val combine_canonical_keep :
-  closed_set:bool ->
-  [ `True | `False | `Unknown ] ->
-  [ `True | `False | `Unknown ] option

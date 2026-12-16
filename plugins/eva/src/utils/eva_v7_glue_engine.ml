@@ -170,11 +170,3 @@ let lhs_shift_alarm_message (pos : Position.t) (lhs_exp : Cil_types.exp) : strin
   | Some G.ShRight -> "invalid LHS operand for right shift"
   | Some G.ShLeft -> "invalid LHS operand for left shift"
   | None -> "invalid LHS operand for shift"
-
-(* fix informed by a verified model (Engine_core): drop entries matching the
-   closed/open default status so Alarmset.combine returns canonical sets. *)
-let combine_canonical_keep ~closed_set status =
-  if closed_set then
-    match status with `True -> None | (`False | `Unknown) as p -> Some p
-  else
-    match status with `Unknown -> None | (`True | `False) as p -> Some p
