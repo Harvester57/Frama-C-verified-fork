@@ -351,7 +351,7 @@ struct
           let cur_bo =
             match LOffset.size_from_validity validity with
             | `Bottom -> None
-            | `Value sz -> Some (MC.api_bo_create sz V.default)
+            | `Value _ -> Some (default_bo base)
           in
           match
             MC.api_lmb_add_binding_base_step lmb_lat_ops exact_eff

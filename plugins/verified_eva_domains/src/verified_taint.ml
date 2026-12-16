@@ -296,7 +296,7 @@ module Domain = struct
      [mt_narrow_map_hc] answer the first through [thc_fast_eq_mt], and [MTTop]
      absorbs; [mt_widen_hc] is [mt_join_hc]. *)
   let join a b = Caches.Join.merge_idempotent_with Fun.id (C.api_mt_join_hc hc) a b
-  let widen _kf _stmt a b = Caches.Widen.merge_idempotent_with Fun.id (C.api_mt_widen_hc hc) a b
+  let widen _kf _stmt a b = Caches.Widen.merge (C.api_mt_widen_hc hc) a b
   let narrow a b = B.to_value (Caches.Narrow.merge_idempotent_with Fun.id (C.api_mt_narrow_hc hc) a b)
   let top_query = `Value (Cvalue.V.top, None), Alarmset.all
   let extract_expr ~oracle:_ _ _ _ = top_query

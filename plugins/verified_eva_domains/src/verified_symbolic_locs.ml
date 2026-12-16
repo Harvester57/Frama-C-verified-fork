@@ -336,7 +336,7 @@ module Domain = struct
   let top = C.api_top and empty () = C.api_empty
   let is_included a b = Caches.Inc.merge_reflexive true (C.api_is_included_hc hc) a b
   let join a b = ensure_sc_caches (); Caches.Join.merge_idempotent_with Fun.id (C.api_join_hc_fast hc equal_state (sc ())) a b
-  let widen _kf _stmt a b = ensure_sc_caches (); Caches.Widen.merge_idempotent_with Fun.id (C.api_widen_hc_fast hc equal_state (sc ()) []) a b
+  let widen _kf _stmt a b = ensure_sc_caches (); Caches.Widen.merge (C.api_widen_hc_fast hc equal_state (sc ()) []) a b
   let narrow a b = B.to_value (C.api_narrow a b)
   let initialize_variable _ _ ~initialized:_ _ state = state
   let initialize_variable_using_type _ _ state = state

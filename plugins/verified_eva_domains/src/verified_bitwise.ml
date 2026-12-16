@@ -390,11 +390,11 @@ module Memory = struct
     let copy = Datatype.identity and pretty = pretty_state and mem_project = Datatype.never_any_project
   end)
   let name = "verified-bitwise" and top = C.api_bw_top
-  let is_included a b = Caches.Inc.merge_reflexive true (C.bw_is_included_hc Tree_hc.phys_eq ( == ) model_env) a b
+  let is_included a b = Caches.Inc.merge (C.bw_is_included_hc Tree_hc.phys_eq ( == ) model_env) a b
   (* No equal-state shortcut: [bw_combine_hc] answers the first map when [fast_eq]
      holds, and [BWBottom] / [BWTop] are decided by [bw_join_hc] / [bw_widen_hc]. *)
-  let join a b = Caches.Join.merge_idempotent_with Fun.id (C.bw_join_hc Tree_hc.intern Tree_hc.phys_eq ( == ) model_env) a b
-  let widen _kf _stmt a b = Caches.Widen.merge_idempotent_with Fun.id (C.bw_widen_hc Tree_hc.intern Tree_hc.phys_eq ( == ) model_env) a b
+  let join a b = Caches.Join.merge (C.bw_join_hc Tree_hc.intern Tree_hc.phys_eq ( == ) model_env) a b
+  let widen _kf _stmt a b = Caches.Widen.merge (C.bw_widen_hc Tree_hc.intern Tree_hc.phys_eq ( == ) model_env) a b
   let narrow a _b = `Value a
 end
 

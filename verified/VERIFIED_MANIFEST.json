@@ -923,7 +923,7 @@
     "src/kernel/services/abstract_interp/int_val.ml": "acef01b7c3e4c702bfad74cb1605cb51e7eccac1b768ac203538ba3e0a93a579",
     "src/kernel/services/abstract_interp/ival.ml": "e0ae26ab5980df985cf006d3c8d8a761005c475e026a7bf7c5f1457c82f94935",
     "src/kernel/services/abstract_interp/lmap.ml": "b8756f583b21fe0989d29aedea06ba930f65bac3540fb16c33ea626958d1e4a9",
-    "src/kernel/services/abstract_interp/lmap_bitwise.ml": "e0793e94f7a49e5d16b0251876204e9cb9a6629ac509bd00ba8806b9444e195c",
+    "src/kernel/services/abstract_interp/lmap_bitwise.ml": "6f7380562d789550c983f39057f5722e706a245bd167c2c7a0ea0dc1b0053bec",
     "src/kernel/services/abstract_interp/locations.ml": "5757a5a2620da9c0355be89985d9aa4eebe0f33a409b08b0f438f8176a9e462b",
     "src/kernel/services/abstract_interp/offsetmap.ml": "1d8243c8f46961853615e2c7e3bf15bcae009a0208899f1fa4e03a9b73604328",
     "src/kernel/services/analysis/bit_utils.ml": "f07c0f791bd2018f41ec1b9c9668911bb6c7321c3ac432edbd2590f564c18e67",
@@ -1670,7 +1670,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "13fd2298d1c3427fa7344036abc43dce1c16ead2b0ce8448763de192eb5ce45b"
+      "sha256": "b3a6077236000129c6d18585150fbfac6c17f8e0023188f91eb6ab3b30248410"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_equality.ml",
@@ -1717,7 +1717,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "669a736944349ad329bf12665afaeb132e8d9c57c8e3e569c812498ca4d8ba54"
+      "sha256": "d3bd6c7b7f669c576cebaa98b209af922a48ca925756142785d4ee828a4a0080"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_symbolic_locs.ml",
@@ -1725,7 +1725,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "7eb1877aff3c2b769549e1cbadc7d887efac654ed140954374731cb14955d935"
+      "sha256": "834755bc0ba0373a4dd72d4bea94b9fbeedfc6a53bd2f932b072b137f4cdd67b"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_taint.ml",
@@ -1733,7 +1733,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": true,
-      "sha256": "d7a09cdd31326446ad977655185805d35b92e29d3be1bc2003bfb0aa86ac96b4"
+      "sha256": "97041cacc2582ac3b5081a08982441a98fd97d4f3cc6476703a5f878c8107f3a"
     },
     {
       "path": "src/lib/utils/verified_hptmap_kernel/hptmap_core_rocq.ml",

@@ -266,7 +266,7 @@ module Domain = struct
   let join a b =
     Join_cache.merge_idempotent_with Fun.id (C.api_sm_join_hc Tree_hc.intern Tree_hc.phys_eq ( == )) a b
   let widen _kf _stmt a b =
-    Widen_cache.merge_idempotent_with Fun.id (C.api_sm_widen_hc Tree_hc.intern Tree_hc.phys_eq ( == )) a b
+    Widen_cache.merge (C.api_sm_widen_hc Tree_hc.intern Tree_hc.phys_eq ( == )) a b
   let narrow a b =
     B.opt_to_bottom (Narrow_cache.merge_idempotent_with Option.some (C.api_sm_narrow_hc Tree_hc.intern Tree_hc.phys_eq ( == )) a b)
   let extract_lval ~oracle:_ _ state lv loc = `Value (mem_find loc lv.Eva_ast.typ state, None), Alarmset.all
