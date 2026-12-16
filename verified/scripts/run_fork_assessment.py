@@ -536,12 +536,108 @@ def check_eva_domains_and_engine(jobs: int) -> dict[str, Any]:
 
     t1_ok = sum(1 for r in track1_rows if r["passed"])
     eng_ok = sum(1 for r in engine_rows if r["passed"])
+
+    # Built-in verified_termination (GaugesTerm_core) smoke checks:
+    # (a) terminating loops + ACSL loop variant emission, (b) non-term & mutual recursion controls
+    term_failures: list[str] = []
+    term_smoke_c = TESTS_ROOT / "verified_termination" / "wp_variant_smoke.c"
+    if not term_smoke_c.is_file():
+        term_failures.append(f"missing {term_smoke_c}")
+    else:
+        with tempfile.TemporaryDirectory() as tmp_s:
+            tmp_p = Path(tmp_s)
+            out_ok = tmp_p / "term_ok.json"
+            code, out, timed_out = run_cmd(
+                [
+                    "frama-c",
+                    "-no-unicode",
+                    str(term_smoke_c),
+                    "-eva",
+                    "-eva-domains",
+                    "verified-gauges",
+                    "-eva-verified-termination",
+                    "-eva-termination-emit-variants",
+                    "-eva-verified-termination-out",
+                    str(out_ok),
+                ],
+                cwd=term_smoke_c.parent,
+                timeout=120,
+            )
+            if code != 0 or timed_out or has_crash(code, out) or not out_ok.is_file():
+                term_failures.append(f"wp_variant_smoke failed (exit={code}, timeout={timed_out})")
+            else:
+                j_ok = json.loads(out_ok.read_text(encoding="utf-8"))
+                summary_ok = j_ok.get("summary", {})
+                vc_ok = summary_ok.get("verdict_counts", {})
+                if not summary_ok.get("callgraph_acyclic", False):
+                    term_failures.append("wp_variant_smoke callgraph_acyclic != true")
+                if vc_ok.get("Terminates", 0) < 4:
+                    term_failures.append(
+                        f"wp_variant_smoke Terminates={vc_ok.get('Terminates')} < 4"
+                    )
+                if summary_ok.get("acsl_variants_emitted", 0) < 4:
+                    term_failures.append(
+                        f"wp_variant_smoke acsl_variants_emitted={summary_ok.get('acsl_variants_emitted')} < 4"
+                    )
+
+            nt_c = tmp_p / "term_nonterm_rec.c"
+            nt_c.write_text(
+                "void r2(int n);\n"
+                "void r1(int n) { if (n > 0) r2(n + 1); }\n"
+                "void r2(int n) { r1(n + 1); }\n"
+                "void inf_loop(void) { int i = 0; while (1) { i = i; } }\n"
+                "int main(int c) {\n"
+                "  int s = 0;\n"
+                "  for (int i = 0; i < 5; i++) s += i;\n"
+                "  if (c == 1) r1(1);\n"
+                "  if (c == 2) inf_loop();\n"
+                "  return s;\n"
+                "}\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            out_nt = tmp_p / "term_nt.json"
+            code2, out2, timed_out2 = run_cmd(
+                [
+                    "frama-c",
+                    "-no-unicode",
+                    str(nt_c),
+                    "-eva",
+                    "-eva-domains",
+                    "verified-gauges",
+                    "-eva-verified-termination",
+                    "-eva-warn-key",
+                    "assigns:missing=warning",
+                    "-eva-verified-termination-out",
+                    str(out_nt),
+                ],
+                cwd=tmp_p,
+                timeout=120,
+            )
+            if code2 != 0 or timed_out2 or has_crash(code2, out2) or not out_nt.is_file():
+                term_failures.append(f"term_nonterm_rec failed (exit={code2}, timeout={timed_out2})")
+            else:
+                j_nt = json.loads(out_nt.read_text(encoding="utf-8"))
+                summary_nt = j_nt.get("summary", {})
+                vc_nt = summary_nt.get("verdict_counts", {})
+                if summary_nt.get("callgraph_acyclic", True):
+                    term_failures.append("term_nonterm_rec callgraph_acyclic should be false")
+                if vc_nt.get("NonTerminating", 0) < 1:
+                    term_failures.append("term_nonterm_rec missing NonTerminating verdict")
+                for fn in j_nt.get("functions", []):
+                    if fn.get("function") in ("r1", "r2", "inf_loop", "main") and fn.get("verdict") == "Terminates":
+                        term_failures.append(f"false Terminates on {fn.get('function')}")
+
     return {
-        "passed": (t1_ok == len(track1_rows)) and (eng_ok == len(engine_rows)),
+        "passed": (t1_ok == len(track1_rows))
+        and (eng_ok == len(engine_rows))
+        and (len(term_failures) == 0),
         "track1_passed": t1_ok,
         "track1_total": len(track1_rows),
         "engine_passed": eng_ok,
         "engine_total": len(engine_rows),
+        "verified_termination_passed": len(term_failures) == 0,
+        "verified_termination_failures": term_failures,
         "track1_failures": [r for r in track1_rows if not r["passed"]],
         "engine_failures": [r for r in engine_rows if not r["passed"]],
     }

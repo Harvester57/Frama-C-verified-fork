@@ -254,6 +254,7 @@ EVA_DOMAIN_CORES = [
     ("symbolic-locs-verified", "symbolic_locs_core_rocq", "SymbolicLocs_core"),
     ("octagons-verified", "octagons_core_rocq", "Octagons_core"),
     ("gauges-verified", "gauges_core_rocq", "Gauges_core"),
+    ("gauges-term-verified", "gauges_term_core_rocq", "GaugesTerm_core"),
     ("bitwise-offsm-verified", "bitwise_offsm_rocq", "BitwiseOffsm_core"),
     ("multidim-glue-verified", "multidim_glue_rocq", "MultidimGlue_core"),
 ]
@@ -666,6 +667,7 @@ VERIFIED_EVA_SRC_DUNE = """\
  (libraries
   frama-c.kernel
   frama-c-eva.core
+  frama-c-callgraph.core
   frama-c-verified-eva.cores
   frama-c.verified_engine_cores
   unix
@@ -691,7 +693,8 @@ let () =
   ignore Verified_gauges.registered;
   ignore Verified_bitwise.registered;
   ignore Verified_multidim.registered;
-  ignore Verified_heuristics.registered
+  ignore Verified_heuristics.registered;
+  ignore Verified_termination.registered
 """
 
 
@@ -1615,6 +1618,19 @@ def main() -> int:
             }
         )
 
+    term_src = di / "eva_plugins" / "verified_termination" / "verified_termination.ml"
+    term_dst = p_src / "verified_termination.ml"
+    copy_lf(term_src, term_dst)
+    manifest_files.append(
+        {
+            "path": rel_posix(term_dst),
+            "source": "dropin-integration/eva_plugins/verified_termination/verified_termination.ml",
+            "kind": "adapter",
+            "layer": "eva_domains",
+            "sha256": sha256_file(term_dst),
+        }
+    )
+
     init_dst = p_src / "verified_eva_domains_init.ml"
     write_lf(init_dst, VERIFIED_EVA_INIT_ML)
     write_lf(p_src / "dune", VERIFIED_EVA_SRC_DUNE)
@@ -1623,6 +1639,10 @@ def main() -> int:
     tests_dst = FORK_ROOT / "verified" / "tests"
     copy_tree_lf(di / "kernel_patch" / "reproducers", tests_dst / "kernel")
     copy_tree_lf(di / "reproducers", tests_dst / "eva_domains")
+    copy_lf(
+        di / "eva_plugins" / "verified_termination" / "wp_variant_smoke.c",
+        tests_dst / "verified_termination" / "wp_variant_smoke.c",
+    )
     copy_tree_lf(di / "engine_patch" / "reproducers", tests_dst / "engine")
     copy_tree_lf(di / "non_eva_patch" / "reproducers", tests_dst / "non_eva")
     copy_tree_lf(di / "v4_patch" / "reproducers", tests_dst / "v4")

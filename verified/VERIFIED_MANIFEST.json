@@ -2,10 +2,10 @@
   "schema_version": 1,
   "dropin_version": "v11",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "b8b02a66cb21483b3e67ddd61f1902ea964d1495449d2309ed8ec5032922b2c7",
+  "source_commit": "331943c716323f2a3875a02ed28da24b5c05bd67f5029c083a0bd5c98335a11b",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
-  "core_count": 48,
+  "core_count": 49,
   "builtin_eva_domains": [
     "verified-sign",
     "verified-equality",
@@ -1487,6 +1487,17 @@
       ]
     },
     {
+      "core": "GaugesTerm_core",
+      "stage": "gauges-term-verified",
+      "module": "gauges_term_core_rocq",
+      "layer": "eva_domains",
+      "library": "frama-c-verified-eva.cores",
+      "files": [
+        "plugins/verified_eva_domains/cores/gauges_term_core_rocq.ml",
+        "plugins/verified_eva_domains/cores/gauges_term_core_rocq.mli"
+      ]
+    },
+    {
       "core": "BitwiseOffsm_core",
       "stage": "bitwise-offsm-verified",
       "module": "bitwise_offsm_rocq",
@@ -1563,6 +1574,24 @@
       "stage": "gauges-verified",
       "core": "Gauges_core",
       "sha256": "6bbebf29cb9224a4e1dc9fcd9b141540049efd6214e0d82fed1a59c5468720a5"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/gauges_term_core_rocq.ml",
+      "source": "gauges-term-verified/rocq/extracted/gauges_term_core_rocq.ml",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "gauges-term-verified",
+      "core": "GaugesTerm_core",
+      "sha256": "cd02db41de4d3f9bfc23106037692b795168100615e147548e0233d2db3cf0cb"
+    },
+    {
+      "path": "plugins/verified_eva_domains/cores/gauges_term_core_rocq.mli",
+      "source": "gauges-term-verified/rocq/extracted/gauges_term_core_rocq.mli",
+      "kind": "extracted_core",
+      "layer": "eva_domains",
+      "stage": "gauges-term-verified",
+      "core": "GaugesTerm_core",
+      "sha256": "39602f24152e571342e5f859daccb2320846aaa91942f91dd309510f307f185f"
     },
     {
       "path": "plugins/verified_eva_domains/cores/inout_sign_core_rocq.ml",
@@ -1734,6 +1763,13 @@
       "layer": "eva_domains",
       "overlay_applied": true,
       "sha256": "97041cacc2582ac3b5081a08982441a98fd97d4f3cc6476703a5f878c8107f3a"
+    },
+    {
+      "path": "plugins/verified_eva_domains/src/verified_termination.ml",
+      "source": "dropin-integration/eva_plugins/verified_termination/verified_termination.ml",
+      "kind": "adapter",
+      "layer": "eva_domains",
+      "sha256": "f0989fb3a5016fc4e84a664d8eec3e80741790ce2a3bf2ea0a3532388ce63a25"
     },
     {
       "path": "src/lib/utils/verified_hptmap_kernel/hptmap_core_rocq.ml",
