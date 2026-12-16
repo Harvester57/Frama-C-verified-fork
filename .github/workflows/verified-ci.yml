@@ -115,12 +115,184 @@ jobs:
             verified_ci_report.json
             verified_ci_summary.md
 
+  wiring-audit:
+    name: Wiring Audit (Typedtree .cmt)
+    needs: manifest-and-hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout fork with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf \
+            automake \
+            build-essential \
+            clang \
+            graphviz \
+            libgmp-dev \
+            libmpfr-dev \
+            pkg-config \
+            zlib1g-dev
+
+      - name: Set up OCaml 5.5 and opam cache
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: 5.5.x
+          opam-pin: false
+
+      - name: Install Frama-C opam dependencies
+        run: |
+          opam install -y ocamlgraph ppx_sexp_conv alt-ergo.2.6.4 why3.1.8.2
+          opam install -y --deps-only --with-test .
+
+      - name: Build verified Frama-C (.cmt typed trees)
+        run: opam exec -- dune build @install
+
+      - name: Fetch pinned wiring audit tools from Frama-C-Verification
+        run: |
+          set -euo pipefail
+          read -r SOURCE_REPO SOURCE_COMMIT < <(python3 -c 'import json; m = json.load(open("verified/VERIFIED_MANIFEST.json")); print(m["source_repo"], m["source_commit"])')
+          VERIFICATION_DIR="${RUNNER_TEMP}/frama-c-verification"
+          OBJECT_FORMAT="sha1"
+          if [ "${#SOURCE_COMMIT}" -eq 64 ]; then
+            OBJECT_FORMAT="sha256"
+          fi
+          git init -q --object-format="${OBJECT_FORMAT}" "${VERIFICATION_DIR}"
+          git -C "${VERIFICATION_DIR}" fetch --quiet --depth=1 "${SOURCE_REPO}" "${SOURCE_COMMIT}"
+          git -C "${VERIFICATION_DIR}" checkout -q FETCH_HEAD
+          echo "[wiring-audit] tools from ${SOURCE_REPO} at ${SOURCE_COMMIT:0:12}"
+
+      - name: Run Typedtree wiring audit gate (zero flagged sites)
+        run: |
+          opam exec -- python3 verified/scripts/ci_verify_liveness.py wiring \
+            --verification-repo "${RUNNER_TEMP}/frama-c-verification" \
+            --out wiring_audit_ci.json \
+            --md-out wiring_audit_ci.md
+
+      - name: Publish wiring audit summary
+        if: always()
+        run: |
+          if [ -f wiring_audit_ci.md ]; then
+            cat wiring_audit_ci.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload wiring audit artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wiring-audit-ci-report
+          if-no-files-found: ignore
+          path: |
+            wiring_audit_ci.json
+            wiring_audit_ci.md
+
+  live-coverage:
+    name: Instrumented Live Coverage
+    needs:
+      - manifest-and-hygiene
+      - build-and-assess
+    if: github.event_name != 'workflow_dispatch' || inputs.run_ptests
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Checkout fork with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download baseline assessment report
+        uses: actions/download-artifact@v4
+        with:
+          name: verified-ci-report
+          path: baseline-report
+
+      - name: Install system dependencies and SMT solvers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf \
+            automake \
+            build-essential \
+            clang \
+            cvc5 \
+            graphviz \
+            libgmp-dev \
+            libmpfr-dev \
+            pkg-config \
+            time \
+            z3 \
+            zlib1g-dev
+
+      - name: Set up OCaml 5.5 and opam cache
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: 5.5.x
+          opam-pin: false
+
+      - name: Install Frama-C opam dependencies
+        run: |
+          opam install -y ocamlgraph ppx_sexp_conv alt-ergo.2.6.4 why3.1.8.2
+          opam install -y --deps-only --with-test .
+          opam exec -- why3 config detect
+
+      - name: Fetch pinned coverage tools from Frama-C-Verification
+        run: |
+          set -euo pipefail
+          read -r SOURCE_REPO SOURCE_COMMIT < <(python3 -c 'import json; m = json.load(open("verified/VERIFIED_MANIFEST.json")); print(m["source_repo"], m["source_commit"])')
+          VERIFICATION_DIR="${RUNNER_TEMP}/frama-c-verification"
+          OBJECT_FORMAT="sha1"
+          if [ "${#SOURCE_COMMIT}" -eq 64 ]; then
+            OBJECT_FORMAT="sha256"
+          fi
+          git init -q --object-format="${OBJECT_FORMAT}" "${VERIFICATION_DIR}"
+          git -C "${VERIFICATION_DIR}" fetch --quiet --depth=1 "${SOURCE_REPO}" "${SOURCE_COMMIT}"
+          git -C "${VERIFICATION_DIR}" checkout -q FETCH_HEAD
+          echo "[live-coverage] tools from ${SOURCE_REPO} at ${SOURCE_COMMIT:0:12}"
+
+      - name: Run instrumented live coverage and baseline equivalence gate
+        run: |
+          opam exec -- python3 verified/scripts/ci_verify_liveness.py coverage \
+            --verification-repo "${RUNNER_TEMP}/frama-c-verification" \
+            --baseline baseline-report/verified_ci_report.json \
+            --jobs "$(nproc)" \
+            --out live_coverage_ci.json \
+            --comparison-out coverage_comparison_ci.json \
+            --md-out live_coverage_ci.md
+
+      - name: Publish live coverage summary
+        if: always()
+        run: |
+          if [ -f live_coverage_ci.md ]; then
+            cat live_coverage_ci.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload live coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-coverage-ci-report
+          if-no-files-found: ignore
+          path: |
+            live_coverage_ci.json
+            coverage_comparison_ci.json
+            live_coverage_ci.md
+
   build-docker-images:
     name: Build Official & Verified Docker Images
     needs:
       - manifest-and-hygiene
       - build-and-assess
-    if: github.event_name != 'workflow_dispatch' || inputs.build_docker
+      - wiring-audit
+      - live-coverage
+    if: >-
+      !failure() && !cancelled() &&
+      (github.event_name != 'workflow_dispatch' || inputs.build_docker)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

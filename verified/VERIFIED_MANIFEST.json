@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v11",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "e91685f13497e5194f8e5cf42cb4c439226493fbec8b19dc12ca4ee14d91c990",
+  "source_commit": "68b597a660bce8e86d5e4e921e5ba956f20cde16b6d058cfd804dd57d7e9d91a",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 48,
@@ -1922,7 +1922,7 @@
       "layer": "eva_ext",
       "stage": "init-scoping-verified",
       "core": "InitScoping_core",
-      "sha256": "a6da9eb293a18d517dee6b8e6ebf61d9a93f56222a18954be01a44ef8cd3d9ec"
+      "sha256": "2a512f6c7136e4cf208d117d555624ee75412ac4ab772f45642df3f7134a5e31"
     },
     {
       "path": "src/verified_eva_ext_cores/init_scoping_core_rocq.mli",
@@ -1931,7 +1931,7 @@
       "layer": "eva_ext",
       "stage": "init-scoping-verified",
       "core": "InitScoping_core",
-      "sha256": "c3a32dc867c73bc1125e56fc3be0437049e19de49d542171e3894862d22686a8"
+      "sha256": "f6ad522435cadf5263ed939f33f33f73eb1571cff0808f2c8d5af57926aa47e5"
     },
     {
       "path": "src/verified_eva_ext_cores/logic_eval_core_rocq.ml",
@@ -2012,7 +2012,7 @@
       "layer": "eva_ext",
       "stage": "partitioning-verified",
       "core": "Partitioning_core",
-      "sha256": "dcf39b270252cae1bd585f5af53be1fc4d37329006b2cb82fbae2a2e602f3002"
+      "sha256": "6d0048ba8a0610108cbf61ad3f2e2bfc407123878587f1efbba5d194a6142d30"
     },
     {
       "path": "src/verified_eva_ext_cores/partitioning_core_rocq.mli",
@@ -2021,7 +2021,7 @@
       "layer": "eva_ext",
       "stage": "partitioning-verified",
       "core": "Partitioning_core",
-      "sha256": "c5203156e0a5f1f15000cae53c5cf66bd18005a5cfa413aace196d081c86c0fc"
+      "sha256": "b1500f237fca6f89a6b9cff1b9de2760ee047859b293df52427fc95a3ae96183"
     },
     {
       "path": "src/verified_eva_ext_cores/traces_core_rocq.ml",
@@ -2055,7 +2055,7 @@
       "layer": "eva_gap_v9",
       "stage": "eva-gap-verified",
       "core": "EvaGap_core",
-      "sha256": "9afba3d5a70b667b2358f28184a56ec3e1e7d23f5eb845da186915e1ae9e0cf5"
+      "sha256": "80cb834b96a17ddc4e02cb617009284f9ce33dac0d35865e0d1b5611cb236c63"
     },
     {
       "path": "src/verified_eva_gap_cores/eva_gap_core_rocq.mli",
@@ -2064,7 +2064,7 @@
       "layer": "eva_gap_v9",
       "stage": "eva-gap-verified",
       "core": "EvaGap_core",
-      "sha256": "d2f9d334506cd6f527d10cf5e7b28aa6ba7acd677538b14e3547050f52a81f5b"
+      "sha256": "555ad6bada6c0ce41e225826214c95915742772fa081c126c5aa2a7b97430efc"
     },
     {
       "path": "src/verified_eva_gap_cores/zarith_shim.ml",
@@ -2159,7 +2159,7 @@
       "layer": "eva_v7",
       "stage": "engine-verified",
       "core": "Engine_core",
-      "sha256": "0d1c410dfe04c2580c3e655a8af4475b61264e0ac47bad34b7392c07bf687bca"
+      "sha256": "26048b73ec63924ad9ebe586519532814bcabcec7de6422ef0f23883f40f6fa5"
     },
     {
       "path": "src/verified_eva_v7_cores/engine_core_rocq.mli",
@@ -2168,7 +2168,7 @@
       "layer": "eva_v7",
       "stage": "engine-verified",
       "core": "Engine_core",
-      "sha256": "564aba052fb8b66ded6f9d59db7fc82a98b822936d604352e08fe630b24bd2c3"
+      "sha256": "1f9a9882771d24447f6884007b6d4fcaabe3a6c8090bd79c98c11d106582847f"
     },
     {
       "path": "src/verified_eva_v7_cores/eva_glue_core_rocq.ml",
@@ -2256,7 +2256,7 @@
       "layer": "eva_v7",
       "stage": "subdivided-eval-verified",
       "core": "SubdividedEval_core",
-      "sha256": "d6004492b6f8f027ffc2cfb665b5e84620500dc639c67ab7bce962ab01578e73"
+      "sha256": "6444dbf26f474cc5ed5205b01bd2ea02e6adbcf73e9df7d2f5996bda32f3289d"
     },
     {
       "path": "src/verified_eva_v7_cores/subdivided_eval_rocq.mli",
@@ -2265,7 +2265,7 @@
       "layer": "eva_v7",
       "stage": "subdivided-eval-verified",
       "core": "SubdividedEval_core",
-      "sha256": "0579a83a2b754dc5a17b36dc9e48cd6004dc6cfb359526cc50c402309c2a40b5"
+      "sha256": "0ef2871be65a2e416cfd9b53381c2b73ac6a80140c1ed0c5edbdc5b08ededc80"
     },
     {
       "path": "src/verified_eva_v7_cores/zarith_shim.ml",
