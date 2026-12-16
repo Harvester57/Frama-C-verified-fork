@@ -372,8 +372,15 @@ def cmd_coverage(args: argparse.Namespace) -> int:
 
     cov_data = json.loads(Path(args.out).read_text(encoding="utf-8"))
     rows = cov_data.get("functions", [])
-    uninstrumented = [r for r in rows if r.get("kind") == "function" and not r.get("instrumented")]
-    called = [r for r in rows if sum(r.get("calls", {}).values()) > 0]
+    totals = cov_data.get("totals", {})
+    # `verified/fc_certc` is built standalone outside dune (via coverage_certc.py).
+    uninstrumented = [
+        r
+        for r in rows
+        if r.get("kind") == "function" and not r.get("instrumented") and r.get("directory") != "verified/fc_certc"
+    ]
+    called_any = [r for r in rows if r.get("calls")]
+    called_analyses = int(totals.get("functions_called_in_an_analysis", 0))
     clean = (
         not comparison["unexpected_differences"]
         and bool(comparison["upstream_suites_identical"])
@@ -386,9 +393,10 @@ def cmd_coverage(args: argparse.Namespace) -> int:
         "| Metric | Value |",
         "| :--- | ---: |",
         f"| Manifest digest | `{digest[:12]}` |",
-        f"| Functions tracked | {len(rows)} |",
-        f"| Uninstrumented functions | {len(uninstrumented)} |",
-        f"| Functions called (harness + ptests) | {len(called)} |",
+        f"| Functions tracked (dune + tools) | {int(totals.get('functions', len(rows)))} |",
+        f"| Uninstrumented dune functions | {len(uninstrumented)} |",
+        f"| Functions called (any process) | {len(called_any)} |",
+        f"| Functions called in analyses | {called_analyses} |",
         f"| Harness sections identical | {len(comparison['sections_identical'])} |",
         f"| Unexpected harness diffs | {len(comparison['unexpected_differences'])} |",
         f"| Upstream ptests identical under instrumentation | {comparison['upstream_suites_identical']} |",
@@ -397,8 +405,9 @@ def cmd_coverage(args: argparse.Namespace) -> int:
         Path(args.md_out).write_text("\n".join(md_lines) + "\n", encoding="utf-8", newline="\n")
 
     print(
-        f"[live-coverage] digest={digest[:12]} tracked={len(rows)} uninstrumented={len(uninstrumented)} "
-        f"called={len(called)} unexpected_diffs={comparison['unexpected_differences']} "
+        f"[live-coverage] digest={digest[:12]} tracked={int(totals.get('functions', len(rows)))} "
+        f"uninstrumented_dune={len(uninstrumented)} called_any={len(called_any)} "
+        f"called_analyses={called_analyses} unexpected_diffs={comparison['unexpected_differences']} "
         f"ptests_identical={comparison['upstream_suites_identical']}"
     )
     return 0 if clean else 1
