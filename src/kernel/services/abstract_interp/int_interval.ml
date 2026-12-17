@@ -110,17 +110,22 @@ let fail min max r modu =
   Kernel.fatal "Ival: broken interval, min=%a max=%a r=%a modu=%a"
     bound min bound max Z.pretty r Z.pretty modu
 
+let is_well_formed ~min ~max ~rem ~modu =
+  Verified.wf_bool { Verified.min; max; rem; modu }
+
 (* Sanity check via verified well-formedness reflection (wf_bool). *)
 let check ~min ~max ~rem ~modu =
-  if not (Verified.wf_bool { Verified.min; max; rem; modu })
+  if not (is_well_formed ~min ~max ~rem ~modu)
   then fail min max rem modu
+
+let unwrap_or_fail min max rem modu = function
+  | Verified.Value v -> of_v v
+  | Verified.Bottom -> fail min max rem modu
 
 (* Fast verified constructor: callers check congruence via [check] when needed;
    [Verified.make_or_bottom] enforces [min <= max] in O(1). *)
 let make ~min ~max ~rem ~modu =
-  match Verified.make_or_bottom min max rem modu with
-  | Verified.Value v -> of_v v
-  | Verified.Bottom -> fail min max rem modu
+  unwrap_or_fail min max rem modu (Verified.make_or_bottom min max rem modu)
 
 let inject_singleton e = of_v (Verified.inject_singleton e)
 

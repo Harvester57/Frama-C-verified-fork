@@ -254,6 +254,7 @@ def main() -> int:
     v10b_seen: dict[str, str] = {}
     v11_seen: dict[str, str] = {}
     v12_seen: dict[str, str] = {}
+    v13_seen: dict[str, str] = {}
     strict_seen: dict[str, str] = {}
     engine_eva_ext_allowed = {
         "plugins/eva/src/dune",
@@ -288,6 +289,22 @@ def main() -> int:
         "src/kernel/services/abstract_interp/locations.ml",
         "src/kernel/services/abstract_interp/lmap.ml",
         "src/kernel/services/abstract_interp/lmap_bitwise.ml",
+    }
+    kernel_v13_allowed = {
+        "src/kernel/services/abstract_interp/int_interval.ml",
+        "src/kernel/services/abstract_interp/int_val.ml",
+        "src/kernel/services/abstract_interp/ival.ml",
+        "src/kernel/services/abstract_interp/float_interval.ml",
+        "src/kernel/services/abstract_interp/fval.ml",
+        "src/kernel/services/abstract_interp/offsetmap.ml",
+        "src/kernel/services/abstract_interp/cvalue.ml",
+        "src/kernel/services/abstract_interp/lmap.ml",
+        "src/kernel/services/abstract_interp/lmap_bitwise.ml",
+    }
+    engine_v13_allowed = {
+        "plugins/eva/src/values/cvalue_forward.ml",
+        "plugins/eva/src/values/cvalue_backward.ml",
+        "plugins/eva/src/domains/cvalue/builtins_watchpoint.ml",
     }
     for layer, plist in patched.items():
         for rel in plist:
@@ -366,6 +383,12 @@ def main() -> int:
                         f"Overlapping v12 sub-patch file across {v12_seen[rel]} and {layer}: {rel}"
                     )
                 v12_seen[rel] = layer
+            elif layer.startswith("v13_"):
+                if rel in v13_seen:
+                    errors.append(
+                        f"Overlapping v13 sub-patch file across {v13_seen[rel]} and {layer}: {rel}"
+                    )
+                v13_seen[rel] = layer
     for layer, plist in patched.items():
         if layer not in ("kernel", "engine"):
             for rel in plist:
@@ -410,6 +433,18 @@ def main() -> int:
                         strict_seen[rel] == "kernel"
                         and layer.startswith("v11_")
                         and rel in kernel_v11_allowed
+                    ):
+                        continue
+                    if (
+                        strict_seen[rel] == "kernel"
+                        and layer.startswith("v13_")
+                        and rel in kernel_v13_allowed
+                    ):
+                        continue
+                    if (
+                        strict_seen[rel] == "engine"
+                        and layer.startswith("v13_")
+                        and rel in engine_v13_allowed
                     ):
                         continue
                     errors.append(

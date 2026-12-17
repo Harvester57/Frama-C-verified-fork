@@ -57,10 +57,14 @@ module Coq_Z :
 type fprec =
 | Single
 | Double
+| Long_Double
+| Real
 
 val prec_of : fprec -> Zarith_shim.z
 
 val emax_of : fprec -> Zarith_shim.z
+
+val is_exact_prec : fprec -> bool
 
 type flt = float
 
@@ -156,6 +160,22 @@ val mul_pp :
 val div_pp :
   Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> flt -> fval
 
+val sqrt_outward : Zarith_shim.z -> Zarith_shim.z -> fval -> fval
+
+val add_outward : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval
+
+val sub_outward : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval
+
+val mul_pp_outward :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> flt -> fval
+
+val mul_outward : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval
+
+val div_pp_outward :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> flt -> fval
+
+val div_outward : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval
+
 val flt_ieee_ltb : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool
 
 val flt_ieee_leb : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool
@@ -218,6 +238,39 @@ val contains_infinity : Zarith_shim.z -> Zarith_shim.z -> fval -> bool
 val backward_add_one :
   Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval or_bottom
 
+val backward_lt_inexact :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> fval or_bottom
+
+val backward_gt_inexact :
+  Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> fval or_bottom
+
+val backward_comp_left_true_finite_inexact :
+  Zarith_shim.z -> Zarith_shim.z -> relation -> flt -> flt -> flt -> flt ->
+  fval or_bottom
+
+val backward_comp_left_true_inexact :
+  Zarith_shim.z -> Zarith_shim.z -> relation -> fval -> fval -> fval or_bottom
+
+val backward_comp_left_false_inexact :
+  Zarith_shim.z -> Zarith_shim.z -> relation -> fval -> fval -> fval or_bottom
+
+val backward_is_finite_inexact :
+  Zarith_shim.z -> Zarith_shim.z -> bool -> fval -> fval or_bottom
+
+val backward_is_infinite_inexact :
+  Zarith_shim.z -> Zarith_shim.z -> bool -> fval -> fval or_bottom
+
+val backward_add_one_inexact :
+  Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval or_bottom
+
+val backward_add_inexact :
+  Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval -> (fval * fval)
+  or_bottom
+
+val backward_sub_inexact :
+  Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval -> (fval * fval)
+  or_bottom
+
 val forward_cast_gen :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> fval ->
   fval
@@ -240,6 +293,14 @@ val backward_cast_d2s : fval -> fval or_bottom
 
 val backward_cast_id :
   Zarith_shim.z -> Zarith_shim.z -> fval -> fval or_bottom
+
+val backward_cast_inexact_s : fval -> fval or_bottom
+
+val backward_cast_inexact_d : fval -> fval or_bottom
+
+val cast_int_to_float_outward :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option -> Zarith_shim.z
+  option -> fval
 
 val widen_down_bound_d2s : flt list -> flt -> flt
 

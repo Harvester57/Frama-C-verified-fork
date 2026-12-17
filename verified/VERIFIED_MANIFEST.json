@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "dropin_version": "v12",
+  "dropin_version": "v13",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "3394bae94d03422d12d193cf718a58a9ecb15f160f9741c05f013015835250aa",
+  "source_commit": "f4ba75a49953a1bdba4b8584260bc1006e4253a0667106f18081a48c3d3e4ec3",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -620,6 +620,29 @@
     "v12_wp_gap_v12": [
       "plugins/wp/src/LogicSemantics.ml",
       "plugins/wp/src/TacBitrange.ml"
+    ],
+    "v13_fval_v13": [
+      "plugins/eva/src/domains/cvalue/builtins_watchpoint.ml",
+      "src/kernel/services/abstract_interp/float_interval.ml",
+      "src/kernel/services/abstract_interp/fval.ml"
+    ],
+    "v13_ival_cvalue_v13": [
+      "plugins/eva/src/values/cvalue_backward.ml",
+      "plugins/eva/src/values/cvalue_forward.ml",
+      "src/kernel/services/abstract_interp/cvalue.ml",
+      "src/kernel/services/abstract_interp/int_interval.ml",
+      "src/kernel/services/abstract_interp/int_val.ml",
+      "src/kernel/services/abstract_interp/ival.ml"
+    ],
+    "v13_offsetmap_v13": [
+      "src/kernel/services/abstract_interp/offsetmap.ml"
+    ],
+    "v13_model_lmap_v13": [
+      "src/kernel/services/abstract_interp/lmap.ml",
+      "src/kernel/services/abstract_interp/lmap_bitwise.ml"
+    ],
+    "v13_hptmap_v13": [
+      "src/lib/utils/hptmap.ml"
     ]
   },
   "patched_upstream_file_count": 364,
@@ -696,7 +719,7 @@
     "plugins/eva/src/domains/cvalue/builtins_misc.ml": "7e60e928803afbfa5340f8cc248f7022fb27d46c726375118292e035ad64d87d",
     "plugins/eva/src/domains/cvalue/builtins_split.ml": "df8563626baec9d8e6ed68dea1097821c2e7032b3e98098742d2afc612733b96",
     "plugins/eva/src/domains/cvalue/builtins_string.ml": "19e52fd83515c6363de48947b83f12bbb82fe506f5dc3ef29dfd9fcb494b38cb",
-    "plugins/eva/src/domains/cvalue/builtins_watchpoint.ml": "72d6e34cf781077901d3fcaf79073af2882cb56d2cc30233dfe21b4179ae5d6d",
+    "plugins/eva/src/domains/cvalue/builtins_watchpoint.ml": "6b86b5080be283f41e82e956c4f248d56b9c46db5908e0dad2c6723a576e88bd",
     "plugins/eva/src/domains/cvalue/cvalue_domain.ml": "bb66c75a49599c8c5343460df06cea5bc3e21256cc9034ca2b05f84e5c90ad0c",
     "plugins/eva/src/domains/cvalue/cvalue_init.ml": "dfcc5c40b9d130e185fdea8248cb51040ca8dadf7bbdd1b9305b43d3aac3099e",
     "plugins/eva/src/domains/cvalue/cvalue_queries.ml": "d3df8382422e1eb4afc5a3f9c7c8b3c7b92060990f9eebc8e751e9fd3069c9f9",
@@ -777,8 +800,8 @@
     "plugins/eva/src/utils/results.ml": "3e35c7b598dcd1870f7b411fb87e8b8874dac6d8e2f9497d6c50ce33fa54dc30",
     "plugins/eva/src/utils/widen.ml": "0a5778ef258accb72af9885d3490441d55606ef76356fbe76951f5547d224353",
     "plugins/eva/src/utils/widen_hints_ext.ml": "07dc07da5e4d15823181d6cc7013e5c693479ffed006cbfcc37a6ff266bd7bcf",
-    "plugins/eva/src/values/cvalue_backward.ml": "ce2410b8a078f5f00cb0c8e46b168e6f2168fa9a549c04cb455dcd9d6629960c",
-    "plugins/eva/src/values/cvalue_forward.ml": "9b7723634918cad42a62ef39ba47e03c0080965d276126e2aa5cdd98619fbc12",
+    "plugins/eva/src/values/cvalue_backward.ml": "7cfe3cff9a404b07a41abd4e528872b21b5fea42742744d5d9b17fc9e18b3c56",
+    "plugins/eva/src/values/cvalue_forward.ml": "619a9902f3fca693f0813c9438f72c29a008b56a987b99146af53b8b141a16c8",
     "plugins/eva/src/values/non_integer_arithmetic/IEEE754.ml": "bdd7b9c464c44688f9d6db1950cf6a264393a6a4d4bf5325144fa802bfdf424f",
     "plugins/eva/src/values/non_integer_arithmetic/IEEE754_sig.ml": "f4541bb07e608b440bdff9ee1921f3d187063267aba761584f917bf8ecb957b2",
     "plugins/eva/src/values/offsm_value.ml": "400570f977849542c5b17fe38d7d4e8c2142c2e18ee8d5940daf49c480c3f214",
@@ -947,18 +970,18 @@
     "src/kernel/internals/typing/unfold_loops.ml": "1783ba1ab3016f1b71243e54c7e01396acfb859b140aef346891a08b40d4448c",
     "src/kernel/services/abstract_interp/addresses.ml": "db4c1342a3261ce8c1271e0e57ceb1da9e168a164b27349b59ed5352ec394b09",
     "src/kernel/services/abstract_interp/base.ml": "be61aad2f48fdfa6edbc9ddc91e7b71664db4bfcc62b8dab86d490bca3509a3b",
-    "src/kernel/services/abstract_interp/cvalue.ml": "dcea4867f786e33c5f5ab21ab4b7be951e8cedc9968ba401b15ce606881204da",
-    "src/kernel/services/abstract_interp/float_interval.ml": "96f2ccc7694742ad93f19333af0c3c7cf540005f51232a523a77e6d5aaba4b86",
+    "src/kernel/services/abstract_interp/cvalue.ml": "85f68b179d3086460e6f3fbf32da2660b258f4ee5cd7a6f76a5d657e5bcf2a94",
+    "src/kernel/services/abstract_interp/float_interval.ml": "93aefa637b23079a72da1e58ed806ce6a871d4509947afc708c16cda11c3e6c3",
     "src/kernel/services/abstract_interp/float_interval.mli": "09358241b452cf6ae373a167a420362e3be3a75d67d92092bc2e3a9c1f72069a",
-    "src/kernel/services/abstract_interp/fval.ml": "335aa5dcb7c30073584315ae96aa4881c8f77c50c70ff41ec015f7f10f28dd8d",
-    "src/kernel/services/abstract_interp/int_interval.ml": "d4d209f01d26caa19857921793518b2fb04505ad1102ae1caccf2c247e7f6b25",
+    "src/kernel/services/abstract_interp/fval.ml": "d55ce6a819d7648a00589ad25475bb3f7745560881366ac6e501cfd29b02cd67",
+    "src/kernel/services/abstract_interp/int_interval.ml": "0fa4357a0933dec84355fdde06cf9178830a373cbd7ed87728e15d3f7508bf83",
     "src/kernel/services/abstract_interp/int_set.ml": "c037121cde006f39c35ea2816ea49294d4b8518db2798cabc843d54793f532aa",
-    "src/kernel/services/abstract_interp/int_val.ml": "acef01b7c3e4c702bfad74cb1605cb51e7eccac1b768ac203538ba3e0a93a579",
-    "src/kernel/services/abstract_interp/ival.ml": "e0ae26ab5980df985cf006d3c8d8a761005c475e026a7bf7c5f1457c82f94935",
-    "src/kernel/services/abstract_interp/lmap.ml": "b8756f583b21fe0989d29aedea06ba930f65bac3540fb16c33ea626958d1e4a9",
-    "src/kernel/services/abstract_interp/lmap_bitwise.ml": "6f7380562d789550c983f39057f5722e706a245bd167c2c7a0ea0dc1b0053bec",
+    "src/kernel/services/abstract_interp/int_val.ml": "a3a9189cbca16baa5a2dcf314235c60edd9ce21a22287e8cbd8de93808acdcba",
+    "src/kernel/services/abstract_interp/ival.ml": "238c26d418de344693062f4c79cc292a5fe7caea682d310841defdc29a17df93",
+    "src/kernel/services/abstract_interp/lmap.ml": "ce5139497661aa5439cdb2f35c9ef156b0ba728dcfb4e0e21d30445cf3b22685",
+    "src/kernel/services/abstract_interp/lmap_bitwise.ml": "996b15e93f55cc406705f7b9635345e6269f55fe5487d997840e3ad4ccc99a94",
     "src/kernel/services/abstract_interp/locations.ml": "5757a5a2620da9c0355be89985d9aa4eebe0f33a409b08b0f438f8176a9e462b",
-    "src/kernel/services/abstract_interp/offsetmap.ml": "1d8243c8f46961853615e2c7e3bf15bcae009a0208899f1fa4e03a9b73604328",
+    "src/kernel/services/abstract_interp/offsetmap.ml": "3f1c25e74850015a5a9d827a0d13d81d30bf1b415eeafb154255b7a45d87bb69",
     "src/kernel/services/analysis/bit_utils.ml": "f07c0f791bd2018f41ec1b9c9668911bb6c7321c3ac432edbd2590f564c18e67",
     "src/kernel/services/analysis/destructors.ml": "974318988c29403de3c467de2d59e65cb03fc92e4f20909e00cf12195a21ffda",
     "src/kernel/services/analysis/exn_flow.ml": "7ca976299f996933095899568f81bdd7320d9fbfe185b0e2e088ecf4f8e45615",
@@ -986,7 +1009,7 @@
     "src/lib/qed/dune": "1aad4aa8c3f3e4e5abb897627ed2fc6d447eaa6e6a5224709941543f6322d9cd",
     "src/lib/qed/symbol.ml": "9da551001cc54c1d4a2312ee6c43aa69bde4b3d2a41378a18e6e8d10421b4c0b",
     "src/lib/qed/term.ml": "c10adab033118b43624cf04df722a398fcf6b33f15fc6ea16fcfc3a3d02fbcc3",
-    "src/lib/utils/hptmap.ml": "5311abe9a0ae151c5c4d8362ebad3c37ac853d7ff2f5f97b288a1570ff11fa18",
+    "src/lib/utils/hptmap.ml": "86448fb81513882792dffc3c41b96adcf10632e1ef7e439b05e945c27bbe39d9",
     "src/lib/utils/hptset.ml": "dd5057c1e8f02b2d5c9fb6128758c6d4b4119befd1989edd236f646e78b11a6d"
   },
   "patched_upstream_not_applied": {},
@@ -1836,7 +1859,7 @@
       "layer": "kernel",
       "stage": "builtins-float-verified",
       "core": "BuiltinsFloat_core",
-      "sha256": "c1f96e0d94d8bd81ce8e2d9bf746eb21bb664fc5c653f3eb6661ac5976842134"
+      "sha256": "af067e71fe8417e0084511a1cfec8ebf4f7ee19702e140cab57096038c7c806b"
     },
     {
       "path": "src/verified_cores/builtins_float_core_rocq.mli",
@@ -1845,7 +1868,7 @@
       "layer": "kernel",
       "stage": "builtins-float-verified",
       "core": "BuiltinsFloat_core",
-      "sha256": "4eca5d4c63bd508b405509166838a55f2b7ef7f494726b855d6e8f0fb14eb330"
+      "sha256": "93bf963ec8b0a99371f89acad00407beef1176fd7c0081f9577588bf24157590"
     },
     {
       "path": "src/verified_cores/cvalue_core_rocq.ml",
@@ -1854,7 +1877,7 @@
       "layer": "kernel",
       "stage": "cvalue-verified",
       "core": "Cvalue_core",
-      "sha256": "99f21e5c7fc3984eda2e2544953126fe713e57fd8a919cd0c23c4818674439b5"
+      "sha256": "467eaa2d02b2aba45f3b99b16c935dc9cd86c5ed53aefedc199b3850e3efa128"
     },
     {
       "path": "src/verified_cores/cvalue_core_rocq.mli",
@@ -1863,7 +1886,7 @@
       "layer": "kernel",
       "stage": "cvalue-verified",
       "core": "Cvalue_core",
-      "sha256": "23d5dac36ed89417ac485d874813400cb7f71f086f70d042ea3d3bbf7bfac20d"
+      "sha256": "69bc7a74a9eb77594957282c431788434cecb7e92bc3b32bb656aed3f15bc610"
     },
     {
       "path": "src/verified_cores/float_shim.ml",
@@ -1886,7 +1909,7 @@
       "layer": "kernel",
       "stage": "fval-verified",
       "core": "Fval_core",
-      "sha256": "3d206e60e70ba05cf41c953927464fa6f91b62f6a86096456172d7a664fa3949"
+      "sha256": "ff85091e5e63a569d5ff753ebd7e0e293358cf14ca858d43a063d59bc20b382b"
     },
     {
       "path": "src/verified_cores/fval_core_rocq.mli",
@@ -1895,7 +1918,7 @@
       "layer": "kernel",
       "stage": "fval-verified",
       "core": "Fval_core",
-      "sha256": "3cb6c7ff3543f4243e4ccf6b84a79f725a254a7b0433766cc92edbe10b31b9c2"
+      "sha256": "6d7a661c9f2d6b1ae39a3e8ab17331982812decf8e0ab7cf1e4f263fd7d85df1"
     },
     {
       "path": "src/verified_cores/ival_core_rocq.ml",
@@ -1922,7 +1945,7 @@
       "layer": "kernel",
       "stage": "model-verified",
       "core": "Model_core",
-      "sha256": "b0bf403aa6708d0d3d5cfba785079b8ebdc9c57030b9e08e8b2d3046a1b5ba96"
+      "sha256": "3cff254b0b4a8e091b5938325e0cf4354683ff28cb7415b970719af8ca2f467a"
     },
     {
       "path": "src/verified_cores/model_core_rocq.mli",
@@ -1931,7 +1954,7 @@
       "layer": "kernel",
       "stage": "model-verified",
       "core": "Model_core",
-      "sha256": "55efafb52cbaa9222eaa9c88a598d58bfa926a957b4c78e6e983dd0f420bd8ed"
+      "sha256": "224fdcdba1586b8bfee17d531ea582048d18bd1e8d1a4d53148892fdfdc4e6f5"
     },
     {
       "path": "src/verified_cores/offsetmap_core_rocq.ml",
@@ -1940,7 +1963,7 @@
       "layer": "kernel",
       "stage": "offsetmap-verified",
       "core": "Offsetmap_core",
-      "sha256": "7f17fd5e6dc7f1877d28a5aa860db105bf06db1d29e1a6072977f667acf05e82"
+      "sha256": "a5956f436e8275df94b50c3360228bfa6998c7106a479ca460d87400e382c87f"
     },
     {
       "path": "src/verified_cores/offsetmap_core_rocq.mli",

@@ -313,6 +313,8 @@ let rec map f = function
 type fprec =
 | Single
 | Double
+| Long_Double
+| Real
 
 (** val prec_of : fprec -> Zarith_shim.z **)
 
@@ -320,7 +322,7 @@ let prec_of = function
 | Single ->
   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
     Zarith_shim.z_one))))
-| Double ->
+| _ ->
   (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
     (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
 
@@ -331,10 +333,17 @@ let emax_of = function
   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
     Zarith_shim.z_one)))))))
-| Double ->
+| _ ->
   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
     (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
+
+(** val is_exact_prec : fprec -> bool **)
+
+let is_exact_prec = function
+| Single -> true
+| Double -> true
+| _ -> false
 
 type flt = float
 
@@ -417,6 +426,18 @@ let neg prec emax = function
 | FItv (lo, hi, hn) ->
   FItv (((fun _ _ -> Float_shim.f_neg) prec emax hi),
     ((fun _ _ -> Float_shim.f_neg) prec emax lo), hn)
+
+(** val sqrt_outward : Zarith_shim.z -> Zarith_shim.z -> fval -> fval **)
+
+let sqrt_outward prec emax = function
+| FNaN -> FNaN
+| FItv (lo, hi, hn) ->
+  if flt_ltb prec emax hi (flt_neg_zero prec emax)
+  then FNaN
+  else let hn' = (||) hn (flt_ltb prec emax lo (flt_neg_zero prec emax)) in
+       let lo' = flt_max prec emax lo (flt_neg_zero prec emax) in
+       FItv ((Float_shim.f_sqrt prec emax Float_shim.DN lo'),
+       (Float_shim.f_sqrt prec emax Float_shim.UP hi), hn')
 
 type un_fn = flt -> flt
 
@@ -978,32 +999,33 @@ let fmod_continuous prec emax b1 e1 b2 e2 =
       (flt_eqb prec emax f1 f2))
     (flt_leb prec emax f1 (fmod_max_i prec emax))
 
-(** val positive_fmod :
-    Zarith_shim.z -> Zarith_shim.z -> bin_fn -> flt -> flt -> flt -> flt ->
-    flt * flt **)
+(** val positive_fmod_gen :
+    Zarith_shim.z -> Zarith_shim.z -> bool -> bin_fn -> flt -> flt -> flt ->
+    flt -> flt * flt **)
 
-let positive_fmod prec emax fm b1 e1 b2 e2 =
+let positive_fmod_gen prec emax exact fm b1 e1 b2 e2 =
   if (&&) (flt_eqb prec emax b1 e1) (flt_eqb prec emax b2 e2)
   then ((fm b1 b2), (fm b1 b2))
   else if flt_lt_ieee prec emax e1 b2
        then (b1, e1)
-       else if fmod_continuous prec emax b1 e1 b2 e2
+       else if (&&) exact (fmod_continuous prec emax b1 e1 b2 e2)
             then ((fm b1 e2), (fm e1 b2))
             else ((flt_pos_zero prec emax),
-                   (flt_min prec emax e1 (Float_shim.f_prev prec emax e2)))
+                   (flt_min prec emax e1
+                     (if exact then Float_shim.f_prev prec emax e2 else e2)))
 
-(** val fmod_part :
-    Zarith_shim.z -> Zarith_shim.z -> bin_fn -> bool -> flt -> flt -> flt ->
-    flt -> fval **)
+(** val fmod_part_gen :
+    Zarith_shim.z -> Zarith_shim.z -> bool -> bin_fn -> bool -> flt -> flt ->
+    flt -> flt -> fval **)
 
-let fmod_part prec emax fm n b e b2 e2 =
-  let (lo, hi) = positive_fmod prec emax fm b e b2 e2 in
+let fmod_part_gen prec emax exact fm n b e b2 e2 =
+  let (lo, hi) = positive_fmod_gen prec emax exact fm b e b2 e2 in
   mk_itv prec emax n lo hi
 
-(** val fmod :
-    Zarith_shim.z -> Zarith_shim.z -> bin_fn -> fval -> fval -> fval **)
+(** val fmod_gen :
+    Zarith_shim.z -> Zarith_shim.z -> bool -> bin_fn -> fval -> fval -> fval **)
 
-let fmod prec emax fm x y =
+let fmod_gen prec emax exact fm x y =
   match x with
   | FNaN -> FNaN
   | FItv (b1, e1, n1) ->
@@ -1033,7 +1055,7 @@ let fmod prec emax fm x y =
                      let (b, e) = p in
                      Some
                      (neg prec emax
-                       (fmod_part prec emax fm n
+                       (fmod_part_gen prec emax exact fm n
                          ((fun _ _ -> Float_shim.f_neg) prec emax e)
                          ((fun _ _ -> Float_shim.f_neg) prec emax b) b2 e2))
                    | None -> None
@@ -1042,7 +1064,7 @@ let fmod prec emax fm x y =
                    match pos with
                    | Some p ->
                      let (b, e) = p in
-                     Some (fmod_part prec emax fm n b e b2 e2)
+                     Some (fmod_part_gen prec emax exact fm n b e b2 e2)
                    | None -> None
                  in
                  (match join_opt prec emax neg_r pos_r with
@@ -1074,7 +1096,7 @@ let fmod prec emax fm x y =
                           let (b, e) = p in
                           Some
                           (neg prec emax
-                            (fmod_part prec emax fm n
+                            (fmod_part_gen prec emax exact fm n
                               ((fun _ _ -> Float_shim.f_neg) prec emax e)
                               ((fun _ _ -> Float_shim.f_neg) prec emax b) lo
                               hi))
@@ -1084,7 +1106,7 @@ let fmod prec emax fm x y =
                         match pos with
                         | Some p ->
                           let (b, e) = p in
-                          Some (fmod_part prec emax fm n b e lo hi)
+                          Some (fmod_part_gen prec emax exact fm n b e lo hi)
                         | None -> None
                       in
                       (match join_opt prec emax neg_r pos_r with
@@ -1121,7 +1143,7 @@ let fmod prec emax fm x y =
                           let (b, e) = p in
                           Some
                           (neg prec emax
-                            (fmod_part prec emax fm n
+                            (fmod_part_gen prec emax exact fm n
                               ((fun _ _ -> Float_shim.f_neg) prec emax e)
                               ((fun _ _ -> Float_shim.f_neg) prec emax b) b2
                               e2))
@@ -1131,7 +1153,7 @@ let fmod prec emax fm x y =
                         match pos with
                         | Some p ->
                           let (b, e) = p in
-                          Some (fmod_part prec emax fm n b e b2 e2)
+                          Some (fmod_part_gen prec emax exact fm n b e b2 e2)
                         | None -> None
                       in
                       (match join_opt prec emax neg_r pos_r with
@@ -1612,7 +1634,7 @@ let cos_sin_sec p =
 
 let atan2_precise = function
 | Single -> false
-| Double -> true
+| _ -> true
 
 (** val api_exp : fprec -> (fl -> fl) -> fv -> fv **)
 
@@ -1667,7 +1689,7 @@ let api_pow_upstream p f x y =
 (** val api_fmod : fprec -> (fl -> fl -> fl) -> fv -> fv -> fv **)
 
 let api_fmod p f x y =
-  fmod (prec_of p) (emax_of p) f x y
+  fmod_gen (prec_of p) (emax_of p) (is_exact_prec p) f x y
 
 (** val api_atan2 : fprec -> (fl -> fl -> fl) -> fv -> fv -> fv **)
 
@@ -1677,17 +1699,21 @@ let api_atan2 p f x y =
 (** val api_sqrt : fprec -> fv -> fv **)
 
 let api_sqrt p v =
-  let prec = prec_of p in
-  let emax = emax_of p in
-  (match v with
-   | FNaN -> FNaN
-   | FItv (lo, hi, hn) ->
-     if flt_ltb prec emax hi (flt_neg_zero prec emax)
-     then FNaN
-     else let hn' = (||) hn (flt_ltb prec emax lo (flt_neg_zero prec emax)) in
-          let lo' = flt_max prec emax lo (flt_neg_zero prec emax) in
-          FItv ((Float_shim.f_sqrt prec emax Float_shim.NE lo'),
-          (Float_shim.f_sqrt prec emax Float_shim.NE hi), hn'))
+  if is_exact_prec p
+  then let prec = prec_of p in
+       let emax = emax_of p in
+       (match v with
+        | FNaN -> FNaN
+        | FItv (lo, hi, hn) ->
+          if flt_ltb prec emax hi (flt_neg_zero prec emax)
+          then FNaN
+          else let hn' =
+                 (||) hn (flt_ltb prec emax lo (flt_neg_zero prec emax))
+               in
+               let lo' = flt_max prec emax lo (flt_neg_zero prec emax) in
+               FItv ((Float_shim.f_sqrt prec emax Float_shim.NE lo'),
+               (Float_shim.f_sqrt prec emax Float_shim.NE hi), hn'))
+  else sqrt_outward (prec_of p) (emax_of p) v
 
 (** val api_fabs : fprec -> fv -> fv **)
 

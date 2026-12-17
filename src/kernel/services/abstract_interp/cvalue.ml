@@ -518,16 +518,13 @@ module V = struct
     with Not_based_on_null -> `Value None
 
   let backward_comp_int_left op l r =
-    match op with
-    | Cil_types.Rneq when not (cardinal_zero_or_one r) -> l
-    | Cil_types.(Rlt | Rle | Rgt | Rge) when has_weak_base l || has_weak_base r -> l
-    | _ ->
-      let bases = ref [] in
-      let cl, orig1 = CV_v.to_cv_track bases Z.one l in
-      let cr, orig2 = CV_v.to_cv_track bases (Z.of_int 2) r in
-      CV_v.of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2
-        (CV_v.CV.api_cv_backward_comp_int_left_v2
-           (CV_v.sc ()) (CV_v.crel_of op) cl cr)
+    let bases = ref [] in
+    let cl, orig1 = CV_v.to_cv_track bases Z.one l in
+    let cr, orig2 = CV_v.to_cv_track bases (Z.of_int 2) r in
+    CV_v.of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2
+      (CV_v.CV.api_cv_backward_comp_int_left_v2
+         (CV_v.sc ()) (has_weak_base l) (has_weak_base r)
+         (CV_v.crel_of op) cl cr)
 
   let backward_comp_float_left_true op fkind l r =
     try
@@ -547,15 +544,10 @@ module V = struct
     CV_v.of_cv_arith (CV_v.CV.cv_of_ctruth (CV_v.sc ()) (CV_v.ctruth_to_cv t))
 
   let forward_comp_int ~signed op v1 v2 =
-    match op with
-    | Cil_types.(Req | Rneq) when equal v1 v2 && not (cardinal_zero_or_one v1) ->
-      Unknown
-    | Cil_types.(Rlt | Rle | Rgt | Rge) when has_weak_base v1 || has_weak_base v2 ->
-      Unknown
-    | _ ->
-      CV_v.ctruth_of_cv
-        (CV_v.CV.api_cv_forward_comp_int_v2
-           signed (CV_v.crel_of op) (CV_v.to_cv_ro v1) (CV_v.to_cv_ro v2))
+    CV_v.ctruth_of_cv
+      (CV_v.CV.api_cv_forward_comp_int_v2
+         signed (has_weak_base v1) (has_weak_base v2)
+         (CV_v.crel_of op) (CV_v.to_cv_ro v1) (CV_v.to_cv_ro v2))
 
 
   (** Casts and reinterpretation *)
@@ -1014,15 +1006,16 @@ module V_Or_Uninitialized = struct
   let singleton_zero = C_init_noesc (V.singleton_zero)
   let merge_neutral_element = singleton_zero
 
-  let unspecify_escaping_locals ~exact is_local t =
-    let v = get_v t in
-    let removed, v' = V.remove_escaping_locals is_local v in
-    let fl', use_filtered =
-      OM_vou.vou_flags_unspecify_escaping_locals exact removed (flags_to_om t)
-    in
+  let apply_unspecify_flags removed t v v' (fl', use_filtered) =
     if removed then
       true, of_om_flags fl' (if use_filtered then v' else v)
     else false, t
+
+  let unspecify_escaping_locals ~exact is_local t =
+    let v = get_v t in
+    let removed, v' = V.remove_escaping_locals is_local v in
+    apply_unspecify_flags removed t v v'
+      (OM_vou.vou_flags_unspecify_escaping_locals exact removed (flags_to_om t))
 
   let replace_base substitution t =
     let modified, v = V.replace_base substitution (get_v t) in

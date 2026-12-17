@@ -269,7 +269,7 @@ let ival_to_cv_bwd ~fprec (iv : Ival.t) =
     in
     match fprec with
     | CV.Single -> CV.IFloat32 fv
-    | CV.Double -> CV.IFloat64 fv
+    | CV.Double | CV.Long_Double | CV.Real -> CV.IFloat64 fv
 
 let ival_of_cv_bwd iv =
   let module CV = Frama_c_verified_cores.Cvalue_core_rocq in

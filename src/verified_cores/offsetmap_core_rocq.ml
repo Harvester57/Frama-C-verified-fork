@@ -767,24 +767,32 @@ type tr_offset_plan =
     Zarith_shim.z -> ival_in_ext -> Zarith_shim.z -> base_validity ->
     tr_offset_plan **)
 
-let om_trim_by_validity_ext plevel iv size val0 =
-  match trim_by_validity_ext iv size val0 with
-  | TrInvalid -> TrPlanInvalid
-  | TrSet l -> TrPlanExactSet l
-  | TrInterval (lo, hi, modu) ->
-    let number =
-      Zarith_shim.z_add (Zarith_shim.z_fdiv (Zarith_shim.z_sub hi lo) modu)
-        Zarith_shim.z_one
-    in
-    if (||) (Zarith_shim.z_leb number plevel) (Zarith_shim.z_eqb modu size)
-    then TrPlanExactInterval (lo, hi, modu)
-    else TrPlanImpreciseInterval (lo,
-           (Zarith_shim.z_sub (Zarith_shim.z_add hi size) Zarith_shim.z_one),
-           size, modu,
-           (negb
-             (Zarith_shim.z_eqb (Zarith_shim.z_fmod modu size)
-               Zarith_shim.z_zero)))
-  | TrOverlap (lo, hi) -> TrPlanOverlap (lo, hi)
+let om_trim_by_validity_ext plevel iv size val0 = match val0 with
+| VInvalid -> TrPlanInvalid
+| VEmpty -> TrPlanExactSet []
+| _ ->
+  if Zarith_shim.z_eqb size Zarith_shim.z_zero
+  then TrPlanExactSet []
+  else (match trim_by_validity_ext iv size val0 with
+        | TrInvalid -> TrPlanInvalid
+        | TrSet l -> TrPlanExactSet l
+        | TrInterval (lo, hi, modu) ->
+          let number =
+            Zarith_shim.z_add
+              (Zarith_shim.z_fdiv (Zarith_shim.z_sub hi lo) modu)
+              Zarith_shim.z_one
+          in
+          if (||) (Zarith_shim.z_leb number plevel)
+               (Zarith_shim.z_eqb modu size)
+          then TrPlanExactInterval (lo, hi, modu)
+          else TrPlanImpreciseInterval (lo,
+                 (Zarith_shim.z_sub (Zarith_shim.z_add hi size)
+                   Zarith_shim.z_one),
+                 size, modu,
+                 (negb
+                   (Zarith_shim.z_eqb (Zarith_shim.z_fmod modu size)
+                     Zarith_shim.z_zero)))
+        | TrOverlap (lo, hi) -> TrPlanOverlap (lo, hi))
 
 type 'v v_ops = { vop_equal : ('v -> 'v -> bool);
                   vop_is_isotropic : ('v -> bool);

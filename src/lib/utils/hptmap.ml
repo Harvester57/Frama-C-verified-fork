@@ -1259,6 +1259,9 @@ struct
 
   (* Prefix printing and prefix comparison routed through H.pt_prefix_match
      and H.pt_comp_prefixes (fixes HPT-04 / #419). *)
+  let leaf_matches_prefix kz (pr : prefix) =
+    H.pt_prefix_match kz pr.pref
+
   let pretty_prefix (pr : prefix) fmt tree =
     let prettykv fmt (k, v) =
       Format.fprintf fmt "[@[%a@] -> @[%a@]@]@ " Key.pretty k V.pretty v
@@ -1267,7 +1270,7 @@ struct
       match t with
       | H.Empty -> ()
       | H.Leaf (kz, ld) ->
-        if H.pt_prefix_match kz pr.pref then prettykv fmt (ld.lk, ld.lv)
+        if leaf_matches_prefix kz pr then prettykv fmt (ld.lk, ld.lv)
       | H.Branch (p1, b1, l, r) ->
         (match pr.pref with
          | H.Prefix_Empty -> ()

@@ -330,6 +330,11 @@ struct
       LBase.add base new_offsm m
     in Bottom.value ~bottom:m result
 
+  let lmb_add_binding_base_step base exact_eff restricted v cur_bo =
+    Option.map (of_bo base)
+      (MC.api_lmb_add_binding_base_step lmb_lat_ops exact_eff
+         (itvs_to_mc restricted) v cur_bo)
+
   let add_binding ~exact m (loc:Memory_zone.t) v  =
     let aux_base base itvs acc =
       let validity = Base.validity base in
@@ -354,70 +359,67 @@ struct
             | `Value _ -> Some (default_bo base)
           in
           match
-            MC.api_lmb_add_binding_base_step lmb_lat_ops exact_eff
-              (itvs_to_mc restricted) v cur_bo
+            lmb_add_binding_base_step base exact_eff restricted v cur_bo
           with
           | None -> LBase.remove base acc
-          | Some bo' -> LBase.add base (of_bo base bo') acc
+          | Some om' -> LBase.add base om' acc
     in
     match loc, m with
     | Memory_zone.Top (Base.SetLattice.Top, _), _ | _, Top -> Top
     | _, Bottom -> Bottom
     | _, Map m -> Map (Memory_zone.fold_topset_ok aux_base loc m)
 
+  let lmb_loc_exact_for_loc (loc: Locations.t) : bool =
+    let ival_to_mc iv =
+      if Ival.is_bottom iv then MC.IBot
+      else
+        try
+          let mn, mx, r, m = Ival.min_max_r_mod iv in
+          if Z.sign m <= 0 then MC.IRange (mn, mx, Z.zero, Z.one)
+          else MC.IRange (mn, mx, r, m)
+        with Abstract_interp.Error_Bottom -> MC.IBot
+    in
+    let bid_map = Hashtbl.create 7 in
+    let addr_mc =
+      match loc.addr with
+      | Addresses.Bits.Top (Base.SetLattice.Top, _) -> MC.ABTop (MC.BSTop, Z.zero)
+      | Addresses.Bits.Top (Base.SetLattice.Set bs, _) ->
+        let ids = Base.Hptset.fold (fun b acc ->
+          let id = Z.of_int (Base.id b) in
+          Hashtbl.replace bid_map id b; id :: acc) bs []
+        in
+        MC.ABTop (MC.BSFin (List.sort_uniq Z.compare ids), Z.zero)
+      | Addresses.Bits.Map _ ->
+        let entries =
+          Addresses.Bits.fold_topset_ok (fun b iv acc ->
+            let id = Z.of_int (Base.id b) in
+            Hashtbl.replace bid_map id b;
+            (id, ival_to_mc iv) :: acc) loc.addr []
+        in
+        MC.ABMap (List.sort (fun (a, _) (b, _) -> Z.compare a b) entries)
+    in
+    let size_mc = match loc.size with `Top -> MC.STop | `Value z -> MC.SValue z in
+    let val_to_mc = function
+      | Base.Invalid -> MC.VInvalid
+      | Base.Empty -> MC.VEmpty
+      | Base.Known (a, b) -> MC.VKnown (a, b)
+      | Base.Unknown (a, k, b) ->
+        MC.VUnknown (a, (match k with None -> Z.minus_one | Some m -> m), b)
+      | Base.Variable vv -> MC.VVariable (vv.Base.weak, vv.Base.min_alloc, vv.Base.max_alloc)
+    in
+    let env id =
+      match Hashtbl.find_opt bid_map id with
+      | None -> { MC.bi_kind = MC.BKGlobal; bi_validity = MC.VInvalid; bi_read_only = false }
+      | Some b -> { MC.bi_kind = MC.BKGlobal; bi_validity = val_to_mc (Base.validity b);
+                    bi_read_only = Base.is_read_only b }
+    in
+    MC.api_lmb_loc_exact env { MC.loc_addr = addr_mc; loc_size = size_mc }
+
   let add_binding_loc ~exact m (loc: Locations.t) v =
     (* Verified drop-in (Model_core, issue #15): compute exactness via
        Model_core_rocq.api_lmb_loc_exact so multi-base or imprecise locations
        perform weak updates. *)
-    let module MC = Frama_c_verified_cores.Model_core_rocq in
-    let exact =
-      if not exact then false
-      else
-        let ival_to_mc iv =
-          if Ival.is_bottom iv then MC.IBot
-          else
-            try
-              let mn, mx, r, m = Ival.min_max_r_mod iv in
-              if Z.sign m <= 0 then MC.IRange (mn, mx, Z.zero, Z.one)
-              else MC.IRange (mn, mx, r, m)
-            with Abstract_interp.Error_Bottom -> MC.IBot
-        in
-        let bid_map = Hashtbl.create 7 in
-        let addr_mc =
-          match loc.addr with
-          | Addresses.Bits.Top (Base.SetLattice.Top, _) -> MC.ABTop (MC.BSTop, Z.zero)
-          | Addresses.Bits.Top (Base.SetLattice.Set bs, _) ->
-            let ids = Base.Hptset.fold (fun b acc ->
-              let id = Z.of_int (Base.id b) in
-              Hashtbl.replace bid_map id b; id :: acc) bs []
-            in
-            MC.ABTop (MC.BSFin (List.sort_uniq Z.compare ids), Z.zero)
-          | Addresses.Bits.Map _ ->
-            let entries =
-              Addresses.Bits.fold_topset_ok (fun b iv acc ->
-                let id = Z.of_int (Base.id b) in
-                Hashtbl.replace bid_map id b;
-                (id, ival_to_mc iv) :: acc) loc.addr []
-            in
-            MC.ABMap (List.sort (fun (a, _) (b, _) -> Z.compare a b) entries)
-        in
-        let size_mc = match loc.size with `Top -> MC.STop | `Value z -> MC.SValue z in
-        let val_to_mc = function
-          | Base.Invalid -> MC.VInvalid
-          | Base.Empty -> MC.VEmpty
-          | Base.Known (a, b) -> MC.VKnown (a, b)
-          | Base.Unknown (a, k, b) ->
-            MC.VUnknown (a, (match k with None -> Z.minus_one | Some m -> m), b)
-          | Base.Variable vv -> MC.VVariable (vv.Base.weak, vv.Base.min_alloc, vv.Base.max_alloc)
-        in
-        let env id =
-          match Hashtbl.find_opt bid_map id with
-          | None -> { MC.bi_kind = MC.BKGlobal; bi_validity = MC.VInvalid; bi_read_only = false }
-          | Some b -> { MC.bi_kind = MC.BKGlobal; bi_validity = val_to_mc (Base.validity b);
-                        bi_read_only = Base.is_read_only b }
-        in
-        MC.api_lmb_loc_exact env { MC.loc_addr = addr_mc; loc_size = size_mc }
-    in
+    let exact = exact && lmb_loc_exact_for_loc loc in
     let size = loc.size in
     let add ~validity = LOffset.add_binding_ival ~validity ~exact ~size in
     let aux_base_offset = add_base_offset add v in
@@ -432,6 +434,9 @@ struct
 
   let remove_base b m =
     of_lm (MC.api_lmb_top_bot_remove_base (LBase.remove b) (to_lm m))
+
+  let lmb_find_base_step itvs_mc cur_bo acc =
+    MC.api_lmb_find_base_step lmb_lat_ops itvs_mc cur_bo acc
 
   let find m loc =
     match loc, m with
@@ -454,7 +459,7 @@ struct
               | Base.Valid_range (Some (lo, hi)) -> MC.IItvList [ (lo, hi) ]
             else itvs_to_mc itvs
           in
-          MC.api_lmb_find_base_step lmb_lat_ops itvs_mc cur_bo acc
+          lmb_find_base_step itvs_mc cur_bo acc
       in
       match Memory_zone.fold_i treat_offset loc None with
       | None -> `Bottom
@@ -462,6 +467,10 @@ struct
 
 
   let top = Top
+
+  let lmb_join_base_step b def o1 o2 =
+    Option.map (of_bo b)
+      (MC.api_lmb_join_base_step lmb_lat_ops def o1 o2)
 
   (* Verified per-base join preserving Trap #15 canonicality (bo_canon drops
      bases that revert to V.default when not V.default_is_bottom). *)
@@ -471,12 +480,7 @@ struct
     let decide_both b v1 v2 =
       if LOffset.is_single_interval v1 && LOffset.is_single_interval v2 then
         let def = if V.default_is_bottom then [] else default_bo b in
-        match
-          MC.api_lmb_join_base_step lmb_lat_ops def
-            (Some (to_bo b v1)) (Some (to_bo b v2))
-        with
-        | None -> None
-        | Some bo -> Some (of_bo b bo)
+        lmb_join_base_step b def (Some (to_bo b v1)) (Some (to_bo b v2))
       else
         let om = LOffset.join v1 v2 in
         if (not V.default_is_bottom) && LOffset.is_same_value om V.default
@@ -490,12 +494,7 @@ struct
         ~decide_right:LBase.Neutral
     else
       let decide_one b v =
-        match
-          MC.api_lmb_join_base_step lmb_lat_ops (default_bo b)
-            (Some (to_bo b v)) None
-        with
-        | None -> None
-        | Some bo -> Some (of_bo b bo)
+        lmb_join_base_step b (default_bo b) (Some (to_bo b v)) None
       in
       LBase.merge ~cache ~symmetric ~idempotent
         ~decide_both
@@ -505,19 +504,19 @@ struct
   let join m1 m2 =
     of_lm (MC.api_lmb_top_bot_join join_on_map (to_lm m1) (to_lm m2))
 
+  let lmb_is_included_base_step def o1 o2 =
+    MC.api_lmb_is_included_base_step lmb_lat_ops def o1 o2
+
   let is_included_map =
     let name = Format.asprintf "Lmap_bitwise(%s).is_included" V.datatype_name in
     let decide_fst b offs1 =
-      MC.api_lmb_is_included_base_step lmb_lat_ops (default_bo b)
-        (Some (to_bo b offs1)) None
+      lmb_is_included_base_step (default_bo b) (Some (to_bo b offs1)) None
     in
     let decide_snd b offs2 =
-      MC.api_lmb_is_included_base_step lmb_lat_ops (default_bo b)
-        None (Some (to_bo b offs2))
+      lmb_is_included_base_step (default_bo b) None (Some (to_bo b offs2))
     in
     let decide_both b offs1 offs2 =
-      MC.api_lmb_is_included_base_step lmb_lat_ops []
-        (Some (to_bo b offs1)) (Some (to_bo b offs2))
+      lmb_is_included_base_step [] (Some (to_bo b offs1)) (Some (to_bo b offs2))
     in
     (* Verified drop-in (Model_core, issue #13): decide_fast_inclusion assumes
        unbound left bases are bottom; when not V.default_is_bottom, empty left

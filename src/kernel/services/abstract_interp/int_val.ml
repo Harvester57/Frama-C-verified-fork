@@ -230,14 +230,18 @@ let of_cv_opt_top = function
 let share_if_equal orig res =
   if equal res orig then orig else res
 
+let share_if_equal_ob orig = function
+  | `Value res when equal res orig -> `Value orig
+  | other -> other
+
 (* Full congruence-preserving join across all Set/Itv combinations (Trap #6). *)
 let join t1 t2 =
-  if t1 == t2 then t1
-  else of_cv_opt_top (CV.api_iv_join_v2 (cv_sc ()) (to_cv t1) (to_cv t2))
+  share_if_equal t1
+    (of_cv_opt_top (CV.api_iv_join_v2 (cv_sc ()) (to_cv t1) (to_cv t2)))
 
 let narrow t1 t2 =
-  if t1 == t2 then `Value t1
-  else of_cv_or_bottom (CV.iv_narrow (cv_sc ()) (to_cv t1) (to_cv t2))
+  share_if_equal_ob t1
+    (of_cv_or_bottom (CV.iv_narrow (cv_sc ()) (to_cv t1) (to_cv t2)))
 let meet = narrow
 
 let intersects t1 t2 = CV.api_iv_intersects (to_cv t1) (to_cv t2)
@@ -250,10 +254,9 @@ let diff value rem =
   of_cv_or_bottom (CV.api_iv_diff (cv_sc ()) (to_cv value) (to_cv rem))
 
 let widen ?size ?hint t1 t2 =
-  if equal t1 t2 then t2
-  else
-    let hints = match hint with None -> [] | Some s -> Z.Set.elements s in
-    of_cv_opt_top (CV.api_iv_widen_full (cv_sc ()) size hints (to_cv t1) (to_cv t2))
+  let hints = match hint with None -> [] | Some s -> Z.Set.elements s in
+  share_if_equal t2
+    (of_cv_opt_top (CV.api_iv_widen_full (cv_sc ()) size hints (to_cv t1) (to_cv t2)))
 
 let link v1 v2 =
   of_cv_val (CV.api_iv_link (cv_sc ()) (to_cv v1) (to_cv v2))

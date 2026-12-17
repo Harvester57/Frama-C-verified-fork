@@ -86,25 +86,19 @@ module F = struct
   let of_float = ensure_not_nan_unary id
   let to_float = id
 
+  let prec_c = function
+    | Single -> Frama_c_verified_cores.Fval_core_rocq.Single
+    | Double -> Frama_c_verified_cores.Fval_core_rocq.Double
+    | Long_Double -> Frama_c_verified_cores.Fval_core_rocq.Long_Double
+    | Real -> Frama_c_verified_cores.Fval_core_rocq.Real
+
   let next_float fkind f' =
-    match classify_float f' with
-    | FP_nan -> raise Invalid_NaN
-    | _ ->
-      let module C = Frama_c_verified_cores.Fval_core_rocq in
-      match fkind with
-      | Real | Long_Double -> f'
-      | Double -> C.next_float_frama C.Double f'
-      | Single -> C.next_float_frama C.Single f'
+    let f' = ensure_not_nan f' in
+    Frama_c_verified_cores.Fval_core_rocq.next_float_frama (prec_c fkind) f'
 
   let prev_float fkind f' =
-    match classify_float f' with
-    | FP_nan -> raise Invalid_NaN
-    | _ ->
-      let module C = Frama_c_verified_cores.Fval_core_rocq in
-      match fkind with
-      | Real | Long_Double -> f'
-      | Double -> C.prev_float_frama C.Double f'
-      | Single -> C.prev_float_frama C.Single f'
+    let f' = ensure_not_nan f' in
+    Frama_c_verified_cores.Fval_core_rocq.prev_float_frama (prec_c fkind) f'
 end
 
 include Float_interval.Fc_verified

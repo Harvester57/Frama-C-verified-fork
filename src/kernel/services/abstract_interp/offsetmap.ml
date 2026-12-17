@@ -179,11 +179,13 @@ module Make
     | Node (_, _, _, _, _, _, _, _, h1), Node (_, _, _, _, _, _, _, _, h2) ->
       Datatype.Int.compare h1 h2
 
-  (* Does not depend on keys. Exported here for convenience for the users *)
-  let size_from_validity v =
-    match OM_core.size_from_validity (validity_to_om_size v) with
+  let of_om_bottom = function
     | OM_core.Bottom -> `Bottom
     | OM_core.Value z -> `Value z
+
+  (* Does not depend on keys. Exported here for convenience for the users *)
+  let size_from_validity v =
+    of_om_bottom (OM_core.size_from_validity (validity_to_om_size v))
 
   (** Pretty printing *)
 
@@ -1193,16 +1195,17 @@ module Make
 
   end
 
+  let widen_node_step v_widen abs_min abs_max rem1 modu1 v1 rem2 modu2 v2 =
+    let (rem, modu), v =
+      OM_core.om_widen_node_step vops_merge (Machine.little_endian ())
+        v_widen abs_min abs_max
+        (rel_to_z rem1) modu1 v1 (rel_to_z rem2) modu2 v2
+    in
+    z_to_rel rem, modu, v
+
   let widen ?hint t1 t2 =
     let v_widen size a b = V.widen ~size ?hint a b in
-    let f_widen abs_min abs_max rem1 modu1 v1 rem2 modu2 v2 =
-      let (rem, modu), v =
-        OM_core.om_widen_node_step vops_merge (Machine.little_endian ())
-          v_widen abs_min abs_max
-          (rel_to_z rem1) modu1 v1 (rel_to_z rem2) modu2 v2
-      in
-      z_to_rel rem, modu, v
-    in
+    let f_widen = widen_node_step v_widen in
     let rec aux t1 t2 =
       if Cacheable.equal t1 t2 then t1
       else merge aux f_widen t1 t2
@@ -1504,8 +1507,7 @@ module Make
       `Value (read_value v size)
     | OM_core.TrInvalid -> `Bottom
 
-  let copy_slice ~validity ~offsets ~size tree =
-    match OM_core.om_copy_slice_plan (validity_to_om validity) (ival_to_om_ext offsets) size with
+  let exec_copy_slice_plan ~size tree = function
     | OM_core.CopyBottom -> `Bottom
     | OM_core.CopyEmpty -> `Value Empty
     | OM_core.CopyOffsets tr ->
@@ -1514,6 +1516,11 @@ module Make
       let read_nodes = read_successive_nodes ~read_one_node neutral in
       let read_value v size = interval_aux (Z.pred size) Rel.zero size v in
       read_om ~offsets:tr ~size tree ~read_value ~read_nodes ~join
+
+  let copy_slice ~validity ~offsets ~size tree =
+    exec_copy_slice_plan ~size tree
+      (OM_core.om_copy_slice_plan
+         (validity_to_om validity) (ival_to_om_ext offsets) size)
 
   (* Keep the part of the tree strictly under (i.e. strictly on the left) of a
      given offset. *)
@@ -1578,6 +1585,15 @@ module Make
      of the value [v] of size [size], repeated to fill the interval.
      Otherwise, interprets independent writes of the value [v] of size [size]
      at possible offsets, starting from [offset] until [abs_max].  *)
+  let weak_update_node_step ~once ~offset ~abs_max ~rem_z ~size v
+      node_off max r_node m_node v_node =
+    let (((new_offset, write_max), new_r), new_m), new_v =
+      OM_core.om_weak_update_node_step vops_merge once
+        offset abs_max rem_z size v
+        node_off max (rel_to_z r_node) m_node v_node
+    in
+    new_offset, write_max, z_to_rel new_r, new_m, new_v
+
   let update_itv_with_rem ~exact ~once ~offset ~abs_max ~size ~rem v curr_off tree =
     if Z.is_zero size then curr_off, tree else
       let off1, t1 = keep_above ~offset:abs_max curr_off tree in
@@ -1600,16 +1616,15 @@ module Make
             (* Verified drop-in (Offsetmap_core, om_weak_update_node_step):
                fixes both issue #7 off-by-one and residual boundary-straddling
                weak isotropic shortcut. *)
-            let (((new_offset, write_max), new_r), new_m), new_v =
-              OM_core.om_weak_update_node_step vops_merge once
-                offset abs_max rem_z size v
-                impz.offset max (rel_to_z r_node) m_node v_node
+            let new_offset, write_max, new_r, new_m, new_v =
+              weak_update_node_step ~once ~offset ~abs_max ~rem_z ~size v
+                impz.offset max r_node m_node v_node
             in
             let end_reached = impz.offset +~ max >=~ abs_max in
             let new_left_offset, new_left_tree =
               add_node
                 ~min:new_offset ~max:write_max
-                (z_to_rel new_r) new_m new_v !left_offset !left_tree
+                new_r new_m new_v !left_offset !left_tree
             in
             left_tree := new_left_tree;
             left_offset := new_left_offset;
@@ -1753,13 +1768,8 @@ module Make
     OM_core.om_tr_offset_approximates (Z.of_int !plevel) tr_om size
 
   let trim_plan ~validity ~offsets ~size =
-    match validity with
-    | Base.Empty -> OM_core.TrPlanExactSet []
-    | Base.Invalid -> OM_core.TrPlanInvalid
-    | _ when Z.is_zero size -> OM_core.TrPlanExactSet []
-    | _ ->
-      OM_core.om_trim_by_validity_ext
-        (Z.of_int !plevel) (ival_to_om_ext offsets) size (validity_to_om validity)
+    OM_core.om_trim_by_validity_ext
+      (Z.of_int !plevel) (ival_to_om_ext offsets) size (validity_to_om validity)
 
   (* High-level update function (roughly of type [Ival.t -> v -> offsetmap ->
      offsetmap]. This function does not suppose that offsetmaps are zero-rooted.
@@ -1865,20 +1875,8 @@ module Make
     fold_between ~entire:false (Z.zero, stop) treat_interval from to_
   ;;
 
-  (** pastes [from] (of size [size]) at all [offsets] in [dst] using the
-      verified plan from Offsetmap_core_rocq.om_paste_slice_plan. *)
-  let paste_slice ~validity ~exact ~from:src ~size ~offsets dst =
-    let single_aligned_v =
-      match src with
-      | Node (_, _, Empty, _, Empty, vrem, vsize, v, _)
-        when Rel.is_zero vrem && (size =~ vsize || V.is_isotropic v) -> Some v
-      | _ -> None
-    in
-    match
-      OM_core.om_paste_slice_plan (Z.of_int !plevel)
-        (validity_to_om validity) exact (single_aligned_v <> None)
-        size (ival_to_om_ext offsets)
-    with
+  let exec_paste_slice_plan ~validity ~exact ~from:src ~size ~offsets
+      ~single_aligned_v dst = function
     | OM_core.PasteBottom -> `Bottom
     | OM_core.PasteNoop -> `Value dst
     | OM_core.PasteFastSingleUpdate ->
@@ -1921,6 +1919,21 @@ module Make
         Abstract_interp.feedback_approximation
           "too many locations to update in array. Approximating.";
       update ~validity ~exact ~offsets ~size v dst
+
+  (** pastes [from] (of size [size]) at all [offsets] in [dst] using the
+      verified plan from Offsetmap_core_rocq.om_paste_slice_plan. *)
+  let paste_slice ~validity ~exact ~from:src ~size ~offsets dst =
+    let single_aligned_v =
+      match src with
+      | Node (_, _, Empty, _, Empty, vrem, vsize, v, _)
+        when Rel.is_zero vrem && (size =~ vsize || V.is_isotropic v) -> Some v
+      | _ -> None
+    in
+    exec_paste_slice_plan ~validity ~exact ~from:src ~size ~offsets
+      ~single_aligned_v dst
+      (OM_core.om_paste_slice_plan (Z.of_int !plevel)
+         (validity_to_om validity) exact (single_aligned_v <> None)
+         size (ival_to_om_ext offsets))
 
   let default_skip _v = false
 
@@ -2425,21 +2438,23 @@ module Int_Intervals = struct
   let is_included i1 i2 =
     i1 == i2 || OM_core.itv_is_included (to_om_itvs i1) (to_om_itvs i2)
 
+  let share_if_equal prev res = if equal prev res then prev else res
+
   let join m1 m2 =
-    if m1 == m2 then m1
-    else of_om_itvs (OM_core.itv_join (to_om_itvs m1) (to_om_itvs m2))
+    share_if_equal m1
+      (of_om_itvs (OM_core.itv_join (to_om_itvs m1) (to_om_itvs m2)))
 
   let link m1 m2 =
-    if m1 == m2 then m1
-    else of_om_itvs (OM_core.itv_link (to_om_itvs m1) (to_om_itvs m2))
+    share_if_equal m1
+      (of_om_itvs (OM_core.itv_link (to_om_itvs m1) (to_om_itvs m2)))
 
   let narrow m1 m2 =
-    if m1 == m2 then m1
-    else of_om_itvs (OM_core.itv_narrow (to_om_itvs m1) (to_om_itvs m2))
+    share_if_equal m1
+      (of_om_itvs (OM_core.itv_narrow (to_om_itvs m1) (to_om_itvs m2)))
 
   let meet m1 m2 =
-    if m1 == m2 then m1
-    else of_om_itvs (OM_core.itv_meet (to_om_itvs m1) (to_om_itvs m2))
+    share_if_equal m1
+      (of_om_itvs (OM_core.itv_meet (to_om_itvs m1) (to_om_itvs m2)))
 
   let intersects i1 i2 =
     OM_core.itv_intersects (to_om_itvs i1) (to_om_itvs i2)
@@ -2637,9 +2652,11 @@ module Make_bitwise(V: sig
 
   let is_same_value m v = MC_core.api_bo_is_same_value bo_lat_ops (to_bo m) v
 
+  let share_if_equal prev res = if equal prev res then prev else res
+
   let join m1 m2 =
-    if equal m1 m2 then m1
-    else of_bo (MC_core.api_bo_join bo_lat_ops (to_bo m1) (to_bo m2))
+    share_if_equal m1
+      (of_bo (MC_core.api_bo_join bo_lat_ops (to_bo m1) (to_bo m2)))
 
   let is_included m1 m2 =
     equal m1 m2 || MC_core.api_bo_is_included bo_lat_ops (to_bo m1) (to_bo m2)
@@ -2653,18 +2670,10 @@ module Make_bitwise(V: sig
     | MC_core.Value bo' -> `Value (of_bo bo')
 
   let add_binding_intervals ~validity ~exact itvs v m =
-    match Base.valid_range validity with
-    | Base.Invalid_range -> `Bottom
-    | Base.Valid_range None -> `Value m
-    | Base.Valid_range (Some (vlo, vhi)) ->
-      let exact = exact && not (Base.is_weak_validity validity) in
-      let restricted =
-        Int_Intervals.narrow itvs (Int_Intervals.inject_bounds vlo vhi)
-      in
-      let bo' =
-        MC_core.api_bo_add_iset bo_lat_ops exact (to_mc_itvs restricted) v (to_bo m)
-      in
-      `Value (of_bo bo')
+    let exact = exact && not (Base.is_weak_validity validity) in
+    of_mc_ob
+      (MC_core.api_bo_add_iset bo_lat_ops exact (validity_to_mc validity)
+         (to_mc_itvs itvs) v (to_bo m))
 
   let add_binding_ival ~validity ~exact offsets ~size v m =
     let exact = exact && not (Base.is_weak_validity validity) in

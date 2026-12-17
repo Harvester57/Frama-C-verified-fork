@@ -1238,44 +1238,122 @@ end
 
 (* ------------------------------------------------------------------------ *)
 (* Verified drop-in (Frama-C-Verification, dropin-integration/              *)
-(* kernel_v11_patch). Instance of [Make] on OCaml floats (used by [Fval])   *)
-(* whose operations are computed, for binary32 and binary64 precisions, by  *)
-(* Fval_core_rocq (fval-verified/) and, for transcendental/fmod/atan2 in    *)
-(* binary64, by Builtins_float_core_rocq (builtins-float-verified/), both   *)
-(* extracted from Rocq + Flocq.                                             *)
-(* Scope boundary: Long_Double and Real precisions (not representable in    *)
-(* IEEE-754 binary32/binary64) and binary32 libm transcendentals retain     *)
-(* Fc_native.                                                               *)
+(* s1_abstract_interp_v13_patch). Instance of [Float_interval_sig.S] on     *)
+(* OCaml floats (used by [Fval]) whose operations are computed across all   *)
+(* four Frama-C precisions (Single, Double, Long_Double, Real) by           *)
+(* Fval_core_rocq (fval-verified/) and Builtins_float_core_rocq             *)
+(* (builtins-float-verified/), both extracted from Rocq + Flocq.            *)
 (* ------------------------------------------------------------------------ *)
 
-module Fc_native = Make (Fc_float)
-
 module Fc_verified = struct
-  include Fc_native
-
   module C = Frama_c_verified_cores.Fval_core_rocq
   module B = Frama_c_verified_cores.Builtins_float_core_rocq
 
-  let to_c : Fc_native.t -> C.fval = function
-    | Fc_native.FRange.Itv (b, e, n) -> C.FItv (b, e, n)
-    | Fc_native.FRange.NaN -> C.FNaN
-  let of_c : C.fval -> Fc_native.t = function
-    | C.FItv (b, e, n) -> Fc_native.FRange.Itv (b, e, n)
-    | C.FNaN -> Fc_native.FRange.NaN
+  (* Invariants for intervals Itv (b, e, nan):
+     - b and e are not NaN;
+     - b <= e.
+     Constructor order matches [Make(Fc_float).FRange.t] for Marshal/Project
+     compatibility. *)
+  type t =
+    | Itv of Fc_float.t * Fc_float.t * bool
+    | NaN
+
+  type widen_hint = Datatype.Float.Set.t
+
+  let structural_descr =
+    Structural_descr.t_sum [|
+      [| Fc_float.packed_descr; Fc_float.packed_descr; Structural_descr.p_bool |];
+      [| |]
+    |]
+  let packed_descr = Structural_descr.pack structural_descr
+
+  let compare x y =
+    match x, y with
+    | Itv (b1, e1, n1), Itv (b2, e2, n2) ->
+      let c = Stdlib.compare n1 n2 in
+      if c <> 0 then c else
+        let r = Fc_float.compare b1 b2 in
+        if r <> 0 then r else Fc_float.compare e1 e2
+    | Itv _, NaN -> -1
+    | NaN, Itv _ -> 1
+    | NaN, NaN -> 0
+
+  let equal x y =
+    match x, y with
+    | Itv (b1, e1, n1), Itv (b2, e2, n2) ->
+      Fc_float.compare b1 b2 = 0 && Fc_float.compare e1 e2 = 0 && n1 = n2
+    | NaN, NaN -> true
+    | _ -> false
+
+  let pretty_or_zero fmt f =
+    if Fc_float.compare f 0. = 0 then Format.fprintf fmt "0"
+    else Fc_float.pretty fmt f
+
+  let pretty fmt = function
+    | Itv (b, e, nan) ->
+      if Fc_float.compare b e = 0 then
+        Format.fprintf fmt "{%a%t}" pretty_or_zero b
+          (fun fmt -> if nan then Format.pp_print_string fmt ";NaN")
+      else
+        let print_nan fmt nan =
+          if nan then Format.fprintf fmt " %t {NaN}" Unicode.pp_union
+        in
+        Format.fprintf fmt "[%a .. %a]%a"
+          Fc_float.pretty b Fc_float.pretty e print_nan nan
+    | NaN -> Format.fprintf fmt "NaN"
+
+  let hash = function
+    | Itv (b, e, n) ->
+      (2 * Fc_float.hash b) + (5 * Fc_float.hash e) + (7 * Hashtbl.hash n)
+    | NaN -> 3
+
+  let min_and_max = function
+    | Itv (b, e, nan) -> Some (b, e), nan
+    | NaN -> None, true
+
+  let to_c : t -> C.fval = function
+    | Itv (b, e, n) -> C.FItv (b, e, n)
+    | NaN -> C.FNaN
+  let of_c : C.fval -> t = function
+    | C.FItv (b, e, n) -> Itv (b, e, n)
+    | C.FNaN -> NaN
   let of_c_bottom = function
     | C.Bottom -> `Bottom
     | C.Value v -> `Value (of_c v)
-  let to_b : Fc_native.t -> B.fval = function
-    | Fc_native.FRange.Itv (b, e, n) -> B.FItv (b, e, n)
-    | Fc_native.FRange.NaN -> B.FNaN
-  let of_b : B.fval -> Fc_native.t = function
-    | B.FItv (b, e, n) -> Fc_native.FRange.Itv (b, e, n)
-    | B.FNaN -> Fc_native.FRange.NaN
+  let of_c_pair_bottom = function
+    | C.Bottom -> `Bottom
+    | C.Value (l, r) -> `Value (of_c l, of_c r)
+  let of_c_subdiv = function
+    | None -> raise Abstract_interp.Can_not_subdiv
+    | Some (i1, i2) -> of_c i1, of_c i2
+  let unwrap_fval_or_fatal b e = function
+    | C.Value v -> of_c v
+    | C.Bottom ->
+      Kernel.fatal "Invalid bounds for float interval:@ %a .. %a@."
+        Fc_float.pretty b Fc_float.pretty e
+  let unwrap_singleton_or_fatal x = function
+    | C.FItv (b, e, n) -> Itv (b, e, n)
+    | C.FNaN ->
+      Kernel.fatal "Invalid bounds for float interval:@ %a .. %a@."
+        Fc_float.pretty x Fc_float.pretty x
+  let to_b : t -> B.fval = function
+    | Itv (b, e, n) -> B.FItv (b, e, n)
+    | NaN -> B.FNaN
+  let of_b : B.fval -> t = function
+    | B.FItv (b, e, n) -> Itv (b, e, n)
+    | B.FNaN -> NaN
 
-  let prec_c : Float_sig.prec -> C.fprec option = function
-    | Float_sig.Single -> Some C.Single
-    | Float_sig.Double -> Some C.Double
-    | Float_sig.Long_Double | Float_sig.Real -> None
+  let prec_c : Float_sig.prec -> C.fprec = function
+    | Float_sig.Single -> C.Single
+    | Float_sig.Double -> C.Double
+    | Float_sig.Long_Double -> C.Long_Double
+    | Float_sig.Real -> C.Real
+
+  let prec_b : Float_sig.prec -> B.fprec = function
+    | Float_sig.Single -> B.Single
+    | Float_sig.Double -> B.Double
+    | Float_sig.Long_Double -> B.Long_Double
+    | Float_sig.Real -> B.Real
 
   let truth_of = function
     | C.True -> Abstract_interp.True
@@ -1290,59 +1368,31 @@ module Fc_verified = struct
     | Cil_types.Req -> C.Eq
     | Cil_types.Rneq -> C.Ne
 
-  (* Precision-dependent helper: verified for binary32/binary64. *)
-  let with_prec prec ~native f =
-    match prec_c prec with Some p -> f p | None -> native ()
+  let hints_of_opt hint =
+    let base_hints = match hint with
+      | None -> []
+      | Some s -> Datatype.Float.Set.elements s
+    in
+    (* Match Fc_float.widen_{up,down}: finite double bounds stay at
+       +-max_float (rather than jumping to +-inf on == max_float). *)
+    Float.max_float :: (-. Float.max_float) :: base_hints
 
   (* Constants, constructors, and injections. *)
   let nan = of_c C.nan
+  let pos_infinity prec = of_c (C.pos_infinity (prec_c prec))
+  let neg_infinity prec = of_c (C.neg_infinity (prec_c prec))
+  let inject ?(nan=false) b e = unwrap_fval_or_fatal b e (C.inject C.Double nan b e)
+  let singleton x = unwrap_singleton_or_fatal x (C.singleton C.Double x)
+  let top prec = of_c (C.top (prec_c prec))
+  let top_finite prec = of_c (C.top_finite (prec_c prec))
 
-  let pos_infinity prec =
-    with_prec prec ~native:(fun () -> Fc_native.pos_infinity prec)
-      (fun p -> of_c (C.pos_infinity p))
-
-  let neg_infinity prec =
-    with_prec prec ~native:(fun () -> Fc_native.neg_infinity prec)
-      (fun p -> of_c (C.neg_infinity p))
-
-  let inject ?(nan=false) b e =
-    match C.inject C.Double nan b e with
-    | C.Value v -> of_c v
-    | C.Bottom ->
-      Kernel.fatal "Invalid bounds for float interval:@ %a .. %a@."
-        Fc_float.pretty b Fc_float.pretty e
-
-  let singleton x =
-    if Fc_float.is_nan x then
-      Kernel.fatal "Invalid bounds for float interval:@ %a .. %a@."
-        Fc_float.pretty x Fc_float.pretty x
-    else
-      of_c (C.singleton C.Double x)
-
-  let top prec =
-    with_prec prec ~native:(fun () -> Fc_native.top prec)
-      (fun p -> of_c (C.top p))
-
-  let top_finite prec =
-    with_prec prec ~native:(fun () -> Fc_native.top_finite prec)
-      (fun p -> of_c (C.top_finite p))
-
-  (* Lattice and predicates: precision independent. *)
+  (* Lattice and predicates. *)
   let is_included a b = C.is_included (to_c a) (to_c b)
   let join a b = of_c (C.join (to_c a) (to_c b))
   let narrow a b = of_c_bottom (C.narrow (to_c a) (to_c b))
   let widen ?hint prec f1 f2 =
     assert (is_included f1 f2);
-    with_prec prec ~native:(fun () -> Fc_native.widen ?hint prec f1 f2)
-      (fun p ->
-         let base_hints = match hint with
-           | None -> []
-           | Some s -> Datatype.Float.Set.elements s
-         in
-         (* Match Fc_float.widen_{up,down}: finite double bounds stay at
-            ±max_float (rather than jumping to ±inf on == max_float). *)
-         let hints = Float.max_float :: (-. Float.max_float) :: base_hints in
-         of_c (C.widen_hints p hints (to_c f1) (to_c f2)))
+    of_c (C.widen_hints (prec_c prec) (hints_of_opt hint) (to_c f1) (to_c f2))
   let contains_a_zero a = C.contains_a_zero (to_c a)
   let contains_pos_zero a = C.contains_pos_zero (to_c a)
   let contains_neg_zero a = C.contains_neg_zero (to_c a)
@@ -1366,100 +1416,72 @@ module Fc_verified = struct
   let trunc a = of_c (C.trunc C.Double (to_c a))
   let round a = of_c (C.round C.Double (to_c a))
 
-  let abs prec a =
-    with_prec prec ~native:(fun () -> Fc_native.abs prec a)
-      (fun p -> of_c (C.abs p (to_c a)))
-  let binop native core prec a b =
-    with_prec prec ~native:(fun () -> native prec a b)
-      (fun p -> of_c (core p (to_c a) (to_c b)))
-  let add = binop Fc_native.add C.add
-  let sub = binop Fc_native.sub C.sub
-  let mul = binop Fc_native.mul C.mul
-  let div = binop Fc_native.div C.div
-  let sqrt prec a =
-    with_prec prec ~native:(fun () -> Fc_native.sqrt prec a)
-      (fun p -> of_c (C.sqrt p (to_c a)))
+  (* Forward arithmetic across all 4 precisions (eta-expanded). *)
+  let abs prec a = of_c (C.abs (prec_c prec) (to_c a))
+  let add prec a b = of_c (C.add (prec_c prec) (to_c a) (to_c b))
+  let sub prec a b = of_c (C.sub (prec_c prec) (to_c a) (to_c b))
+  let mul prec a b = of_c (C.mul (prec_c prec) (to_c a) (to_c b))
+  let div prec a b = of_c (C.div (prec_c prec) (to_c a) (to_c b))
+  let sqrt prec a = of_c (C.sqrt (prec_c prec) (to_c a))
 
+  (* Backward comparisons and arithmetic across all 4 precisions. *)
   let backward_comp_left_true op prec a b =
-    with_prec prec ~native:(fun () -> Fc_native.backward_comp_left_true op prec a b)
-      (fun p -> of_c_bottom (C.backward_comp_left_true (rel_of op) p (to_c a) (to_c b)))
+    of_c_bottom (C.backward_comp_left_true (rel_of op) (prec_c prec) (to_c a) (to_c b))
   let backward_comp_left_false op prec a b =
-    with_prec prec ~native:(fun () -> Fc_native.backward_comp_left_false op prec a b)
-      (fun p -> of_c_bottom (C.backward_comp_left_false (rel_of op) p (to_c a) (to_c b)))
+    of_c_bottom (C.backward_comp_left_false (rel_of op) (prec_c prec) (to_c a) (to_c b))
   let backward_is_finite ~positive prec a =
-    with_prec prec ~native:(fun () -> Fc_native.backward_is_finite ~positive prec a)
-      (fun p -> of_c_bottom (C.backward_is_finite p positive (to_c a)))
+    of_c_bottom (C.backward_is_finite (prec_c prec) positive (to_c a))
   let backward_is_infinite ~positive prec a =
-    with_prec prec ~native:(fun () -> Fc_native.backward_is_infinite ~positive prec a)
-      (fun p -> of_c_bottom (C.backward_is_infinite p positive (to_c a)))
+    of_c_bottom (C.backward_is_infinite (prec_c prec) positive (to_c a))
   let backward_is_nan ~positive a = of_c_bottom (C.backward_is_nan positive (to_c a))
 
   let backward_add prec ~left ~right ~result =
-    with_prec prec ~native:(fun () -> Fc_native.backward_add prec ~left ~right ~result)
-      (fun p ->
-         match C.backward_add p (to_c left) (to_c right) (to_c result) with
-         | C.Bottom -> `Bottom
-         | C.Value (l, r) -> `Value (of_c l, of_c r))
+    of_c_pair_bottom (C.backward_add (prec_c prec) (to_c left) (to_c right) (to_c result))
   let backward_sub prec ~left ~right ~result =
-    with_prec prec ~native:(fun () -> Fc_native.backward_sub prec ~left ~right ~result)
-      (fun p ->
-         match C.backward_sub p (to_c left) (to_c right) (to_c result) with
-         | C.Bottom -> `Bottom
-         | C.Value (l, r) -> `Value (of_c l, of_c r))
+    of_c_pair_bottom (C.backward_sub (prec_c prec) (to_c left) (to_c right) (to_c result))
 
-  (* Forward cast: OCaml floats are binary64, so casting to Single uses
-     forward_cast_d2s and casting to Double uses forward_cast_id.
-     Long_Double and Real fall outside IEEE-754 binary32/binary64 scope. *)
+  (* Casts across all 4 precisions. *)
   let forward_cast ~dst a =
     match dst with
     | Float_sig.Single -> of_c (C.forward_cast_d2s (to_c a))
-    | Float_sig.Double ->
+    | Float_sig.Double | Float_sig.Long_Double | Float_sig.Real ->
       of_c (C.forward_cast_id C.default_prec C.default_emax (to_c a))
-    | Float_sig.Long_Double | Float_sig.Real ->
-      Fc_native.forward_cast ~dst a
 
   let backward_cast ~src ~dst a =
-    match prec_c src, prec_c dst with
-    | Some s, Some d -> of_c_bottom (C.backward_cast s d (to_c a))
-    | _ -> Fc_native.backward_cast ~src ~dst a
+    of_c_bottom (C.backward_cast (prec_c src) (prec_c dst) (to_c a))
 
   (* Exact single-rounding integer-to-float conversion (fixes #440 double
-     rounding on Single precision). *)
+     rounding on Single precision; outward-rounded on Long_Double/Real). *)
   let cast_int_to_float prec min max =
-    with_prec prec ~native:(fun () -> Fc_native.cast_int_to_float prec min max)
-      (fun p -> of_c (C.cast_int_to_float p min max))
+    of_c (C.cast_int_to_float (prec_c prec) min max)
 
   let bits_of_float32_list a = C.bits_of_float32_list (to_c a)
   let bits_of_float64_list a = C.bits_of_float64_list (to_c a)
 
-  (* Subdivision is defined on binary32/binary64 only, as in Fc_native
-     (see Value/Value#105): there is no native fallback to reach. *)
-  let subdivide prec a =
-    let p = match prec_c prec with Some p -> p | None -> assert false in
-    match C.subdivide p (to_c a) with
-    | None -> raise Abstract_interp.Can_not_subdiv
-    | Some (i1, i2) -> of_c i1, of_c i2
+  let subdivide prec a = of_c_subdiv (C.subdivide (prec_c prec) (to_c a))
 
-  (* BuiltinsFloat_core: binary64 only. The C library function is an
-     argument of the verified transformer; the host libm (OCaml's Float
-     functions are the C ones) is passed, as in builtins-float-verified. *)
-  let double1 native core lib prec a =
-    match prec with
-    | Float_sig.Double -> of_b (core B.Double lib (to_b a))
-    | _ -> native prec a
-  let double2 native core lib prec a b =
-    match prec with
-    | Float_sig.Double -> of_b (core B.Double lib (to_b a) (to_b b))
-    | _ -> native prec a b
-  let exp = double1 Fc_native.exp B.api_exp Float.exp
-  let log = double1 Fc_native.log B.api_log Float.log
-  let log10 = double1 Fc_native.log10 B.api_log10 Float.log10
-  let cos = double1 Fc_native.cos B.api_cos Float.cos
-  let sin = double1 Fc_native.sin B.api_sin Float.sin
-  let acos = double1 Fc_native.acos B.api_acos Float.acos
-  let asin = double1 Fc_native.asin B.api_asin Float.asin
-  let atan = double1 Fc_native.atan B.api_atan Float.atan
-  let pow = double2 Fc_native.pow B.api_pow Float.pow
-  let fmod = double2 Fc_native.fmod B.api_fmod Float.rem
-  let atan2 = double2 Fc_native.atan2 B.api_atan2 Float.atan2
+  (* BuiltinsFloat_core across all 4 precisions (eta-expanded). The host
+     libm function of the matching precision is passed via Fc_float. *)
+  let exp prec a =
+    of_b (B.api_exp (prec_b prec) (Fc_float.exp Float_sig.Near prec) (to_b a))
+  let log prec a =
+    of_b (B.api_log (prec_b prec) (Fc_float.log Float_sig.Near prec) (to_b a))
+  let log10 prec a =
+    of_b (B.api_log10 (prec_b prec) (Fc_float.log10 Float_sig.Near prec) (to_b a))
+  let cos prec a =
+    of_b (B.api_cos (prec_b prec) (Fc_float.cos Float_sig.Near prec) (to_b a))
+  let sin prec a =
+    of_b (B.api_sin (prec_b prec) (Fc_float.sin Float_sig.Near prec) (to_b a))
+  let acos prec a =
+    of_b (B.api_acos (prec_b prec) (Fc_float.acos Float_sig.Near prec) (to_b a))
+  let asin prec a =
+    of_b (B.api_asin (prec_b prec) (Fc_float.asin Float_sig.Near prec) (to_b a))
+  let atan prec a =
+    of_b (B.api_atan (prec_b prec) (Fc_float.atan Float_sig.Near prec) (to_b a))
+  let pow prec a b =
+    of_b (B.api_pow (prec_b prec) (Fc_float.pow Float_sig.Near prec) (to_b a) (to_b b))
+  let fmod prec a b =
+    of_b (B.api_fmod (prec_b prec) (Fc_float.fmod Float_sig.Near prec) (to_b a) (to_b b))
+  let atan2 prec a b =
+    of_b (B.api_atan2 (prec_b prec) (Fc_float.atan2 Float_sig.Near prec) (to_b a) (to_b b))
 end

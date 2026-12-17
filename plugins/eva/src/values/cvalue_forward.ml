@@ -279,15 +279,17 @@ let ival_of_cv_fwd iv =
     in
     Ival.inject_float fval
 
+let lookup_null_ival m =
+  let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
+  Option.fold ~none:Ival.bottom ~some:ival_of_cv_fwd
+    (CV.map_lookup CV.base_null m)
+
 let decode_assume_pointer_null ival =
   let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
   function
   | CV.TTrue -> ival, true
   | CV.TFalse -> Ival.bottom, false
-  | CV.TUnknown (CV.CVMap m) ->
-    (match CV.map_lookup CV.base_null m with
-     | Some iv' -> ival_of_cv_fwd iv', false
-     | None -> Ival.bottom, false)
+  | CV.TUnknown (CV.CVMap m) -> lookup_null_ival m, false
   | CV.TUnknown (CV.CVTop _) -> ival, false
 
 let assume_pointer_null_via_core ival =

@@ -190,6 +190,8 @@ val is_included : itv -> itv -> bool
 type fprec =
 | Single
 | Double
+| Long_Double
+| Real
 
 val prec_of : fprec -> Zarith_shim.z
 
@@ -391,6 +393,12 @@ type ctype =
 | CTInt of ikind
 | CTFloat of fprec
 | CTPtr of Zarith_shim.z
+
+type fkind_ext =
+| FKSingle
+| FKDouble
+| FKLongDouble
+| FKReal
 
 val is_singleton : Zarith_shim.z -> int_set
 
@@ -646,6 +654,8 @@ val iv_is_bottom : ival -> bool
 
 val iv_is_zero : ival -> bool
 
+val iv_is_top : ival -> bool
+
 val iv_is_int : ival -> bool
 
 val iv_contains_zero : ival -> bool
@@ -698,12 +708,19 @@ val join_fval_list :
   Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z -> flt) -> Zarith_shim.z
   list -> fval option
 
-val iv_reinterpret_as_float : fprec -> ival -> ival
+val reinterpret_itv_f32 : itv -> fval
+
+val reinterpret_itv_f64 : itv -> fval
+
+val iv_reinterpret_as_float : fkind_ext -> ival -> ival
 
 val iv_cast_float_to_int :
   Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival
 
-val iv_cast_int_to_float : fprec -> ival -> ival
+val cast_int_to_float_inexact_f64 :
+  Zarith_shim.z option -> Zarith_shim.z option -> fval
+
+val iv_cast_int_to_float : fkind_ext -> ival -> ival
 
 val trunc_preimage_lo :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option -> flt
@@ -1225,7 +1242,7 @@ val iv_bitwise_or_precise : Zarith_shim.z -> ival -> ival -> ival
 
 val iv_bitwise_xor_precise : Zarith_shim.z -> ival -> ival -> ival
 
-val iv_is_top : ival -> bool
+val iv_is_top0 : ival -> bool
 
 val ival_narrow_full : Zarith_shim.z -> ival -> ival -> ival
 
@@ -1264,11 +1281,12 @@ val cv_intersects_v2 : cval -> cval -> bool
 
 val ctruth_neg : ctruth -> ctruth
 
-val cv_forward_eq_int_v2 : cval -> cval -> ctruth
+val cv_forward_eq_int_v2 : bool -> cval -> cval -> ctruth
 
 val cv_forward_rel_int_v2 : bool -> crel -> cval -> cval -> ctruth
 
-val cv_forward_comp_int_v2 : bool -> crel -> cval -> cval -> ctruth
+val cv_forward_comp_int_v2 :
+  bool -> bool -> bool -> crel -> cval -> cval -> ctruth
 
 val cv_map_set_or_remove :
   base_id -> ival -> (base_id * ival) list -> (base_id * ival) list
@@ -1276,7 +1294,7 @@ val cv_map_set_or_remove :
 val cv_diff_if_one : Zarith_shim.z -> cval -> cval -> cval
 
 val cv_backward_comp_int_left_v2 :
-  Zarith_shim.z -> crel -> cval -> cval -> cval
+  Zarith_shim.z -> bool -> bool -> crel -> cval -> cval -> cval
 
 val cv_to_int_v2 :
   Zarith_shim.z -> (Zarith_shim.z -> bool -> ival -> ival) -> origin ->
@@ -1430,12 +1448,13 @@ val api_cv_cardinal_zero_or_one_v2 : cval -> bool
 
 val api_cv_intersects_v2 : cval -> cval -> bool
 
-val api_cv_forward_comp_int_v2 : bool -> crel -> cval -> cval -> ctruth
+val api_cv_forward_comp_int_v2 :
+  bool -> bool -> bool -> crel -> cval -> cval -> ctruth
 
 val api_cv_diff_if_one : Zarith_shim.z -> cval -> cval -> cval
 
 val api_cv_backward_comp_int_left_v2 :
-  Zarith_shim.z -> crel -> cval -> cval -> cval
+  Zarith_shim.z -> bool -> bool -> crel -> cval -> cval -> cval
 
 val api_cv_cast_int_to_int_v2 :
   Zarith_shim.z -> origin -> Zarith_shim.z -> Zarith_shim.z -> bool -> cval ->

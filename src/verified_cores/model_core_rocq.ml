@@ -244,6 +244,54 @@ let itv_of_list l = match l with
 let itv_inject_list l =
   itv_of_list (inject_list_aux l [])
 
+(** val itv_list_union :
+    (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z)
+    list -> (Zarith_shim.z * Zarith_shim.z) list **)
+
+let rec itv_list_union l1 l2 =
+  match l1 with
+  | [] -> l2
+  | p :: tl -> let (lo, hi) = p in itv_list_union tl (insert_itv lo hi l2)
+
+(** val intersect_one :
+    Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
+    (Zarith_shim.z * Zarith_shim.z) list **)
+
+let rec intersect_one lo hi = function
+| [] -> []
+| p :: tl ->
+  let (a, b) = p in
+  let l' = Zarith_shim.z_max lo a in
+  let r' = Zarith_shim.z_min hi b in
+  if Zarith_shim.z_leb l' r'
+  then insert_itv l' r' (intersect_one lo hi tl)
+  else intersect_one lo hi tl
+
+(** val itv_list_inter :
+    (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z)
+    list -> (Zarith_shim.z * Zarith_shim.z) list **)
+
+let rec itv_list_inter l1 l2 =
+  match l1 with
+  | [] -> []
+  | p :: tl ->
+    let (lo, hi) = p in
+    itv_list_union (intersect_one lo hi l2) (itv_list_inter tl l2)
+
+(** val itv_narrow : int_intervals -> int_intervals -> int_intervals **)
+
+let itv_narrow s1 s2 =
+  match s1 with
+  | IItvBot -> IItvBot
+  | IItvTop -> (match s2 with
+                | IItvBot -> IItvBot
+                | _ -> s2)
+  | IItvList l1 ->
+    (match s2 with
+     | IItvBot -> IItvBot
+     | IItvTop -> s1
+     | IItvList l2 -> itv_of_list (itv_list_inter l1 l2))
+
 (** val enum_strided :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> int ->
     (Zarith_shim.z * Zarith_shim.z) list **)
@@ -1474,6 +1522,37 @@ let bo_add_iset ops exact s v bo =
   | IItvTop -> bo_map (fun w -> ops.lo_join w v) bo
   | IItvList l -> bo_add_list ops exact l v bo
 
+(** val bo_add_iset_valid :
+    'a1 lat_ops -> bool -> base_validity -> int_intervals -> 'a1 -> 'a1
+    bit_offsetmap -> 'a1 bit_offsetmap or_bottom **)
+
+let bo_add_iset_valid ops exact val0 s v bo =
+  match val0 with
+  | VInvalid -> Bottom
+  | VEmpty -> Value bo
+  | VKnown (vlo, vhi) ->
+    let restricted =
+      if Zarith_shim.z_leb vlo vhi
+      then itv_narrow s (IItvList ((vlo, vhi) :: []))
+      else IItvBot
+    in
+    Value (bo_add_iset ops exact restricted v bo)
+  | VUnknown (vlo, _, vhi) ->
+    let restricted =
+      if Zarith_shim.z_leb vlo vhi
+      then itv_narrow s (IItvList ((vlo, vhi) :: []))
+      else IItvBot
+    in
+    Value (bo_add_iset ops exact restricted v bo)
+  | VVariable (weak, _, vhi) ->
+    let exact' = (&&) exact (negb weak) in
+    let restricted =
+      if Zarith_shim.z_leb Zarith_shim.z_zero vhi
+      then itv_narrow s (IItvList ((Zarith_shim.z_zero, vhi) :: []))
+      else IItvBot
+    in
+    Value (bo_add_iset ops exact' restricted v bo)
+
 (** val bo_join_aux :
     'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap **)
 
@@ -2127,11 +2206,11 @@ let api_bo_find_iset =
   bo_find_iset
 
 (** val api_bo_add_iset :
-    'a1 lat_ops -> bool -> int_intervals -> 'a1 -> 'a1 bit_offsetmap -> 'a1
-    bit_offsetmap **)
+    'a1 lat_ops -> bool -> base_validity -> int_intervals -> 'a1 -> 'a1
+    bit_offsetmap -> 'a1 bit_offsetmap or_bottom **)
 
 let api_bo_add_iset =
-  bo_add_iset
+  bo_add_iset_valid
 
 (** val api_bo_join :
     'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap **)

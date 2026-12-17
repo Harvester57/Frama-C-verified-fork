@@ -79,6 +79,20 @@ val itv_of_list : (Zarith_shim.z * Zarith_shim.z) list -> int_intervals
 
 val itv_inject_list : (Zarith_shim.z * Zarith_shim.z) list -> int_intervals
 
+val itv_list_union :
+  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
+  -> (Zarith_shim.z * Zarith_shim.z) list
+
+val intersect_one :
+  Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
+  (Zarith_shim.z * Zarith_shim.z) list
+
+val itv_list_inter :
+  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
+  -> (Zarith_shim.z * Zarith_shim.z) list
+
+val itv_narrow : int_intervals -> int_intervals -> int_intervals
+
 val enum_strided :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> int ->
   (Zarith_shim.z * Zarith_shim.z) list
@@ -409,6 +423,10 @@ val bo_add_iset :
   'a1 lat_ops -> bool -> int_intervals -> 'a1 -> 'a1 bit_offsetmap -> 'a1
   bit_offsetmap
 
+val bo_add_iset_valid :
+  'a1 lat_ops -> bool -> base_validity -> int_intervals -> 'a1 -> 'a1
+  bit_offsetmap -> 'a1 bit_offsetmap or_bottom
+
 val bo_join_aux :
   'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap
 
@@ -594,8 +612,8 @@ val api_bo_find_iset :
   'a1 lat_ops -> int_intervals -> 'a1 bit_offsetmap -> 'a1 option
 
 val api_bo_add_iset :
-  'a1 lat_ops -> bool -> int_intervals -> 'a1 -> 'a1 bit_offsetmap -> 'a1
-  bit_offsetmap
+  'a1 lat_ops -> bool -> base_validity -> int_intervals -> 'a1 -> 'a1
+  bit_offsetmap -> 'a1 bit_offsetmap or_bottom
 
 val api_bo_join :
   'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap

@@ -65,10 +65,14 @@ val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
 type fprec =
 | Single
 | Double
+| Long_Double
+| Real
 
 val prec_of : fprec -> Zarith_shim.z
 
 val emax_of : fprec -> Zarith_shim.z
+
+val is_exact_prec : fprec -> bool
 
 type flt = float
 
@@ -103,6 +107,8 @@ type 'a or_bottom =
 | Value of 'a
 
 val neg : Zarith_shim.z -> Zarith_shim.z -> fval -> fval
+
+val sqrt_outward : Zarith_shim.z -> Zarith_shim.z -> fval -> fval
 
 type un_fn = flt -> flt
 
@@ -211,15 +217,16 @@ val fmod_max_i : Zarith_shim.z -> Zarith_shim.z -> flt
 val fmod_continuous :
   Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt -> flt -> bool
 
-val positive_fmod :
-  Zarith_shim.z -> Zarith_shim.z -> bin_fn -> flt -> flt -> flt -> flt ->
-  flt * flt
+val positive_fmod_gen :
+  Zarith_shim.z -> Zarith_shim.z -> bool -> bin_fn -> flt -> flt -> flt -> flt
+  -> flt * flt
 
-val fmod_part :
-  Zarith_shim.z -> Zarith_shim.z -> bin_fn -> bool -> flt -> flt -> flt -> flt
-  -> fval
+val fmod_part_gen :
+  Zarith_shim.z -> Zarith_shim.z -> bool -> bin_fn -> bool -> flt -> flt ->
+  flt -> flt -> fval
 
-val fmod : Zarith_shim.z -> Zarith_shim.z -> bin_fn -> fval -> fval -> fval
+val fmod_gen :
+  Zarith_shim.z -> Zarith_shim.z -> bool -> bin_fn -> fval -> fval -> fval
 
 type itv = { min : Zarith_shim.z option; max : Zarith_shim.z option;
              rem : Zarith_shim.z; modu : Zarith_shim.z }

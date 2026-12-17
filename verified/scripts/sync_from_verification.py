@@ -227,6 +227,14 @@ WP_RTE_KS_V12_SUBPATCHES = (
     "wp_gap_v12",
 )
 
+S1_ABSTRACT_INTERP_V13_SUBPATCHES = (
+    "fval_v13",
+    "ival_cvalue_v13",
+    "offsetmap_v13",
+    "model_lmap_v13",
+    "hptmap_v13",
+)
+
 FC_CERTC_FILES = [
     ("cil-clight-bridge/rocq/zarith_shim.ml", "zarith_shim.ml", "audited_shim"),
     (
@@ -1018,6 +1026,17 @@ def apply_v12_patches(
     )
 
 
+def apply_v13_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
+    di = ver_root / "dropin-integration" / "s1_abstract_interp_v13_patch" / "patches"
+    apply_patch_list(
+        [di / f"{sub}.patch" for sub in S1_ABSTRACT_INTERP_V13_SUBPATCHES],
+        root,
+        failures,
+    )
+
+
 def apply_upstream_patches(
     ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
 ) -> None:
@@ -1045,6 +1064,7 @@ def apply_upstream_patches(
     apply_v10b_patches(ver_root, root, failures)
     apply_v11_patches(ver_root, root, failures)
     apply_v12_patches(ver_root, root, failures)
+    apply_v13_patches(ver_root, root, failures)
 
 
 def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
@@ -1113,6 +1133,10 @@ def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
     for sub in WP_RTE_KS_V12_SUBPATCHES:
         patched_by_layer[f"v12_{sub}"] = extract_patch_files(
             di / "wp_rte_ks_v12_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in S1_ABSTRACT_INTERP_V13_SUBPATCHES:
+        patched_by_layer[f"v13_{sub}"] = extract_patch_files(
+            di / "s1_abstract_interp_v13_patch" / "patches" / f"{sub}.patch"
         )
     return patched_by_layer
 
@@ -1355,6 +1379,11 @@ def main() -> int:
         help="Apply the 5 Drop-In v12 (wp_rte_ks_v12_patch) Layer 17 sub-patches onto an already v11-patched fork.",
     )
     parser.add_argument(
+        "--apply-v13-patches",
+        action="store_true",
+        help="Apply the 5 Drop-In v13 (s1_abstract_interp_v13_patch) Layer 18 sub-patches onto an already v12-patched fork.",
+    )
+    parser.add_argument(
         "--check-patched-files",
         action="store_true",
         help=(
@@ -1405,6 +1434,8 @@ def main() -> int:
         apply_v11_patches(ver_root)
     elif args.apply_v12_patches:
         apply_v12_patches(ver_root)
+    elif args.apply_v13_patches:
+        apply_v13_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -1823,7 +1854,7 @@ def main() -> int:
 
     manifest: dict[str, Any] = {
         "schema_version": 1,
-        "dropin_version": "v12",
+        "dropin_version": "v13",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",

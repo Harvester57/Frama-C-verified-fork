@@ -33,6 +33,44 @@ let new_watchpoint name_lv loc v n =
     remaining_count = n;
     stmts = Cil_datatype.Stmt.Set.empty }
 
+let exec_watch_outcome state dst_e dst size_v number_v size_opt number_opt target_w_opt =
+  let module BF = Frama_c_verified_cores.Builtins_float_core_rocq in
+  function
+  | BF.WatchStates (_ :: _) ->
+    (match size_opt, number_opt, target_w_opt with
+     | Some size, Some number, Some target_w ->
+       let addr_bits = Addresses.Bits.of_bytes dst in
+       let loc = Locations.make addr_bits (`Value size) in
+       let current = !watch_table in
+       if
+         List.for_all
+           (fun {loc=l; v=w} ->
+              not (Locations.equal l loc && equal_watch w target_w))
+           current
+       then
+         watch_table :=
+           (new_watchpoint dst_e loc target_w number) :: current;
+       Builtins.States [state]
+     | _ ->
+       Self.warning ~current:true ~once:true
+         "Cannot register watchpoint on %a with non-constant parameters \
+          (size=%a, count=%a). Ignoring."
+         Eva_ast.pp_exp dst_e V.pretty size_v V.pretty number_v;
+       Builtins.States [state])
+  | BF.WatchStates [] ->
+    Self.warning ~current:true ~once:true
+      "Cannot register watchpoint on %a with non-constant parameters \
+       (size=%a, count=%a). Ignoring."
+      Eva_ast.pp_exp dst_e V.pretty size_v V.pretty number_v;
+    Builtins.States []
+  | BF.WatchFatal ->
+    raise Builtins.Outside_builtin_possibilities
+
+let dispatch_add_watch state dst_e dst size_v number_v size_opt number_opt target_w_opt watch_sv =
+  let module BF = Frama_c_verified_cores.Builtins_float_core_rocq in
+  exec_watch_outcome state dst_e dst size_v number_v size_opt number_opt target_w_opt
+    (BF.api_add_watch size_opt number_opt watch_sv)
+
 let add_watch make_watch state actuals =
   match actuals with
   | [(dst_e, dst); (_, size_v); (_, target_value); (_, number_v)] ->
@@ -66,29 +104,7 @@ let add_watch make_watch state actuals =
     (* BuiltinsFloat_core (#110): route watchpoint registration through
        verified api_add_watch so non-constant size, count, or cardinal
        warns cleanly and preserves state instead of aborting fatally. *)
-    let outcome = BF.api_add_watch size_opt number_opt watch_sv in
-    (match size_opt, number_opt, target_w_opt, outcome with
-     | Some size, Some number, Some target_w, BF.WatchStates (_ :: _) ->
-       let addr_bits = Addresses.Bits.of_bytes dst in
-       let loc = Locations.make addr_bits (`Value size) in
-       let current = !watch_table in
-       if
-         List.for_all
-           (fun {loc=l; v=w} ->
-              not (Locations.equal l loc && equal_watch w target_w))
-           current
-       then
-         watch_table :=
-           (new_watchpoint dst_e loc target_w number) :: current;
-       Builtins.States [state]
-     | _, _, _, BF.WatchStates states ->
-       Self.warning ~current:true ~once:true
-         "Cannot register watchpoint on %a with non-constant parameters \
-          (size=%a, count=%a). Ignoring."
-         Eva_ast.pp_exp dst_e V.pretty size_v V.pretty number_v;
-       Builtins.States (if states = [] then [] else [state])
-     | _, _, _, BF.WatchFatal ->
-       raise Builtins.Outside_builtin_possibilities)
+    dispatch_add_watch state dst_e dst size_v number_v size_opt number_opt target_w_opt watch_sv
   | _ -> raise (Builtins.Invalid_nb_of_args 4)
 
 let make_watch_value target_value = Value target_value
