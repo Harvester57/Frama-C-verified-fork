@@ -174,25 +174,26 @@ let rocq_lval_of_cil ((lh, off) : Cil_types.lval) :
   in
   RT.LV (rlh, rocq_offset_of_cil off)
 
-(* returns the assertion associated with an lvalue:
-   returns non empty assertions only on pointer dereferencing and array access.
-   The validity assertions are emitted using [valid] if
-   [~read_only] is false, or with [valid_read] otherwise *)
-let lval_assertion ~read_only ~remove_trivial ~on_alarm lv =
-  (* Verified drop-in (Rte_core, issue #195): delegate mem_access validity
-     fallback (including zero-length arrays, flexible arrays, and -unsafe-arrays)
-     directly to Rte_core_rocq.api_lval_assertion. *)
+(* Verified drop-in (Rte_core, issue #195): delegate mem_access validity
+   fallback (including zero-length arrays, flexible arrays, and -unsafe-arrays)
+   directly to Rte_core_rocq.api_lval_assertion. *)
+let lval_needs_mem_access ~remove_trivial lv =
   let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
   let rfl =
     { RT.api_flags_default with
       RT.f_remove_trivial = remove_trivial;
       RT.f_safe_arrays = Kernel.SafeArrays.get () }
   in
-  let need_mem_access =
-    List.exists
-      (function (RT.AMemAccess _, _) -> true | _ -> false)
-      (RT.api_lval_assertion rfl (rocq_lval_of_cil lv))
-  in
+  List.exists
+    (function (RT.AMemAccess _, _) -> true | _ -> false)
+    (RT.api_lval_assertion rfl (rocq_lval_of_cil lv))
+
+(* returns the assertion associated with an lvalue:
+   returns non empty assertions only on pointer dereferencing and array access.
+   The validity assertions are emitted using [valid] if
+   [~read_only] is false, or with [valid_read] otherwise *)
+let lval_assertion ~read_only ~remove_trivial ~on_alarm lv =
+  let need_mem_access = lval_needs_mem_access ~remove_trivial lv in
   (* For accesses to known arrays we generate an assertion that constrains
      the index. This is simpler than the [\valid] assertion *)
   let rec check_array_access off typ in_struct =
@@ -409,6 +410,13 @@ let shift_width_assertion ~remove_trivial ~on_alarm (exp, typ) =
 let shift_negative_assertion ~remove_trivial ~on_alarm exp =
   shift_assertion ~remove_trivial ~on_alarm (exp, None)
 
+(* Verified drop-in (Rte_core, issues #196 & #197): decide constant shift
+   overflow via Rte_core_rocq.api_shl_exceeds (strict > and no Z.shift_left_z
+   Z.Overflow crash; returns false for negative shift counts). *)
+let const_shl_overflows lval64 rval64 max_val =
+  Frama_c_verified_non_eva_cores.Rte_core_rocq.api_shl_exceeds
+    lval64 rval64 max_val
+
 (* Assertion for left and right shift overflow: the result should be
    representable in the result type.  *)
 let shift_overflow_assertion ~signed ~remove_trivial ~on_alarm (exp, op, lexp, rexp) =
@@ -435,13 +443,7 @@ let shift_overflow_assertion ~signed ~remove_trivial ~on_alarm (exp, op, lexp, r
       | None,_ | _, None ->
         overflow_alarm ()
       | Some lval64, Some rval64 ->
-        (* Verified drop-in (Rte_core, issues #196 & #197): decide constant
-           shift overflow via Rte_core_rocq.api_shl_exceeds (strict > and
-           no Z.shift_left_z Z.Overflow crash). *)
-        if Z.(rval64 >= zero) &&
-           Frama_c_verified_non_eva_cores.Rte_core_rocq.api_shl_exceeds
-             lval64 rval64 maxValResult
-        then
+        if const_shl_overflows lval64 rval64 maxValResult then
           overflow_alarm ~invalid:true ()
     end
     else overflow_alarm ()
@@ -484,29 +486,34 @@ let downcast_assertion ~remove_trivial ~on_alarm (dst_type, exp) =
       else if Z.gt a64 dst_max then alarm ~invalid dst_max Upper_bound
     | _ -> alarms ()
 
+(* Verified drop-in (Rte_core, issues #192 & #193): delegate destination
+   typedef unrolling, TEnum handling, bitfield width bounds, and IEEE-754
+   literal triviality filtering directly to Rte_core_rocq.api_f2i. *)
+let compute_float_to_int_alarms ~remove_trivial ty exp =
+  let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
+  let rfl = { RT.api_flags_default with RT.f_remove_trivial = remove_trivial } in
+  let rty = rocq_typ_of_cil ty in
+  let re = rocq_exp_of_cil exp in
+  List.filter_map
+    (function
+      | RT.AFloatToInt (_, bound_z, bkind), invalid ->
+        let bk =
+          match bkind with
+          | RT.Lower -> Lower_bound
+          | RT.Upper -> Upper_bound
+        in
+        Some (invalid, Alarms.Float_to_int (exp, bound_z, bk))
+      | _ -> None)
+    (RT.api_f2i rfl rty re)
+
 (* assertion for casting a floating-point value to an integer *)
 let float_to_int_assertion ~remove_trivial ~on_alarm (ty, exp) =
-  (* Verified drop-in (Rte_core, issues #192 & #193): delegate destination
-     typedef unrolling, TEnum handling, bitfield width bounds, and IEEE-754
-     literal triviality filtering directly to Rte_core_rocq.api_f2i. *)
   let e_typ = Ast_types.C.unroll (Cil.typeOf exp) in
   match e_typ.tnode with
   | TFloat _ ->
-    let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
-    let rfl = { RT.api_flags_default with RT.f_remove_trivial = remove_trivial } in
-    let rty = rocq_typ_of_cil ty in
-    let re = rocq_exp_of_cil exp in
     List.iter
-      (function
-        | RT.AFloatToInt (_, bound_z, bkind), invalid ->
-          let bk =
-            match bkind with
-            | RT.Lower -> Lower_bound
-            | RT.Upper -> Upper_bound
-          in
-          on_alarm ~invalid (Alarms.Float_to_int (exp, bound_z, bk))
-        | _ -> ())
-      (RT.api_f2i rfl rty re)
+      (fun (invalid, alarm) -> on_alarm ~invalid alarm)
+      (compute_float_to_int_alarms ~remove_trivial ty exp)
   | _ -> ()
 
 (* assertion for checking only finite float are used *)

@@ -849,8 +849,7 @@ module Consolidation = struct
     in
     singleton_map (singleton_map (Property.Set.singleton ppt))
 
-  let reduce_hypothesis_status ppt s =
-    match KS.api_reduce (ks_cstatus_of_consolidated s) with
+  let decode_hstat ppt s = function
     | KS.HValid -> Valid Emitter.Usable_emitter.Set.empty
     | KS.HInvalid -> s
     | KS.HDead ->
@@ -862,6 +861,9 @@ module Consolidation = struct
       (match s with
        | Invalid_under_hyp m | Valid_under_hyp m | Unknown m -> Unknown m
        | _ -> Unknown (singleton_pending ppt))
+
+  let reduce_hypothesis_status ppt s =
+    decode_hstat ppt s (KS.api_reduce (ks_cstatus_of_consolidated s))
 
   (* s1 = consolidated status of previous hypotheses;
      s2 = consolidated status of hypothesis h;
@@ -988,6 +990,57 @@ module Consolidation = struct
       Usable_emitter.Map.empty
       emitters
 
+  let ks_emitted_of_status = function
+    | Emitted.True -> KS.ETrue
+    | Emitted.Dont_know -> KS.EDontKnow
+    | Emitted.False_if_reachable -> KS.EFalseIfReach
+    | Emitted.False_and_reachable -> KS.EFalseAndReach
+
+  let ks_merge_status hyps_status local_status =
+    let ks_em_of status idx =
+      { KS.em_emitter = Z.of_int idx; em_status = status; em_hyps = [] }
+    in
+    let ks_l, res =
+      match hyps_status, local_status with
+      | Valid set, Local.Inconsistent i ->
+        let mk_ks_em status idx ep =
+          let em = ks_em_of status idx in
+          let hs =
+            if Usable_emitter.Set.mem ep.emitter set then KS.HValid else KS.HUnknown
+          in
+          (em, hs)
+        in
+        let v_pairs = List.mapi (fun idx ep -> mk_ks_em KS.ETrue (idx + 1) ep) i.valid in
+        let offset = List.length i.valid + 1 in
+        let i_pairs =
+          List.mapi (fun idx ep -> mk_ks_em KS.EFalseAndReach (offset + idx) ep) i.invalid
+        in
+        KS.LInconsistent (List.map fst v_pairs, List.map fst i_pairs),
+        v_pairs @ i_pairs
+      | _ ->
+        let ks_l =
+          match local_status with
+          | Local.Never_tried -> KS.LNeverTried
+          | Best (st, _) ->
+            let kst = ks_emitted_of_status st in
+            KS.LBest (kst, [ ks_em_of kst 1 ])
+          | Local.Inconsistent _ ->
+            KS.LInconsistent ([ ks_em_of KS.ETrue 1 ], [ ks_em_of KS.EFalseAndReach 2 ])
+        in
+        let base_em = ks_em_of KS.EDontKnow 1 in
+        let alt_em = ks_em_of KS.EDontKnow 2 in
+        let res =
+          match hyps_status with
+          | Valid _ -> [ (base_em, KS.HValid) ]
+          | Invalid_but_dead _ -> [ (base_em, KS.HInvalid) ]
+          | Unknown _ -> [ (base_em, KS.HUnknown) ]
+          | Inconsistent _ -> [ (base_em, KS.HValid); (alt_em, KS.HInvalid) ]
+          | _ -> [ (base_em, KS.HUnknown) ]
+        in
+        ks_l, res
+    in
+    KS.api_merge res ks_l
+
   let merge_hypotheses_and_local_status ppt hyps_status local_status =
     match hyps_status, local_status with
 
@@ -1005,93 +1058,67 @@ module Consolidation = struct
         pretty hyps_status
         L.pretty local_status
 
-    (* status of hypotheses = valid;
-       filter emitters by the one for which hypotheses are valid *)
-    | Valid set, Best(Emitted.Dont_know, _) ->
-      let mk e = mk_issue e ppt in
-      let map =
-        Usable_emitter.Set.fold
-          (fun e -> Usable_emitter.Map.add e (mk e))
-          set
-          Usable_emitter.Map.empty
-      in
-      Unknown map
-    | Valid _, Best(Emitted.True, _) ->
-      hyps_status
-    | Valid set,
-      Best((Emitted.False_and_reachable | Emitted.False_if_reachable), _) ->
-      Invalid set
-    | Valid set, (Local.Inconsistent i as s) ->
-      let mk =
-        let internal_map =
-          Usable_emitter.Map.singleton
-            usable_kernel_emitter
-            (Property.Set.singleton ppt)
-        in
-        List.fold_left
-          (fun acc ep ->
-             let e = ep.emitter in
-             if Usable_emitter.Set.mem e set then
-               Usable_emitter.Map.add e internal_map acc
-             else
-               acc)
-          Usable_emitter.Map.empty
-      in
-      let valid_map = mk i.valid in
-      let invalid_map = mk i.invalid in
-      let mk_ks_em status idx ep =
-        let em = { KS.em_emitter = Z.of_int idx; em_status = status; em_hyps = [] } in
-        let hs =
-          if Usable_emitter.Set.mem ep.emitter set then KS.HValid else KS.HUnknown
-        in
-        (em, hs)
-      in
-      let v_pairs = List.mapi (fun idx ep -> mk_ks_em KS.ETrue (idx + 1) ep) i.valid in
-      let offset = List.length i.valid + 1 in
-      let i_pairs =
-        List.mapi (fun idx ep -> mk_ks_em KS.EFalseAndReach (offset + idx) ep) i.invalid
-      in
-      let v_ems = List.map fst v_pairs in
-      let i_ems = List.map fst i_pairs in
-      (match KS.api_merge (v_pairs @ i_pairs) (KS.LInconsistent (v_ems, i_ems)) with
-       | KS.CInvalid ->
-         let emitters =
-           Usable_emitter.Map.fold
-             (fun e _ acc -> Usable_emitter.Set.add e acc)
-             invalid_map Usable_emitter.Set.empty
-         in
-         Invalid emitters
-       | KS.CValid ->
-         let emitters =
-           Usable_emitter.Map.fold
-             (fun e _ acc -> Usable_emitter.Set.add e acc)
-             valid_map Usable_emitter.Set.empty
-         in
-         Valid emitters
-       | _ -> Inconsistent (Format.asprintf "%a" L.pretty s))
-
-    (* status of hypotheses = invalid (encoded by invalid_but_dead) *)
-    | Invalid_but_dead m,
-      Best((Emitted.False_and_reachable | Emitted.False_if_reachable), _) ->
-      Invalid_but_dead m
-    | Invalid_but_dead m, Best(Emitted.True, _) ->
-      Valid_but_dead m
-    | Invalid_but_dead m, (Best(Emitted.Dont_know, _) | Local.Inconsistent _) ->
-      Unknown_but_dead m
-
-    (* status of hypotheses = dont_know *)
-    | Unknown m, Best(Emitted.True, _) ->
-      Valid_under_hyp m
-    | Unknown m, Best((Emitted.False_if_reachable
-                      | Emitted.False_and_reachable), _) ->
-      Invalid_under_hyp m
-    | Unknown m, Best(Emitted.Dont_know, emitters) ->
-      Unknown (local_hyp_issues emitters ppt m)
-    | Unknown m, Local.Inconsistent _ ->
-      Unknown m
-
-    (* status of hypotheses = inconsistent *)
-    | Inconsistent _, _ ->  hyps_status
+    | _ ->
+      match ks_merge_status hyps_status local_status with
+      | KS.CValid ->
+        (match hyps_status, local_status with
+         | Valid set, Local.Inconsistent i ->
+           let emitters =
+             List.fold_left
+               (fun acc ep ->
+                  if Usable_emitter.Set.mem ep.emitter set then
+                    Usable_emitter.Set.add ep.emitter acc
+                  else acc)
+               Usable_emitter.Set.empty i.valid
+           in
+           Valid emitters
+         | _ -> hyps_status)
+      | KS.CInvalid ->
+        (match hyps_status, local_status with
+         | Valid set, Local.Inconsistent i ->
+           let emitters =
+             List.fold_left
+               (fun acc ep ->
+                  if Usable_emitter.Set.mem ep.emitter set then
+                    Usable_emitter.Set.add ep.emitter acc
+                  else acc)
+               Usable_emitter.Set.empty i.invalid
+           in
+           Invalid emitters
+         | Valid set, _ -> Invalid set
+         | _ -> assert false)
+      | KS.CValidButDead ->
+        (match hyps_status with Invalid_but_dead m -> Valid_but_dead m | _ -> assert false)
+      | KS.CInvalidButDead ->
+        (match hyps_status with Invalid_but_dead m -> Invalid_but_dead m | _ -> assert false)
+      | KS.CUnknownButDead ->
+        (match hyps_status with Invalid_but_dead m -> Unknown_but_dead m | _ -> assert false)
+      | KS.CValidUnderHyp ->
+        (match hyps_status with Unknown m -> Valid_under_hyp m | _ -> assert false)
+      | KS.CInvalidUnderHyp ->
+        (match hyps_status with Unknown m -> Invalid_under_hyp m | _ -> assert false)
+      | KS.CUnknown ->
+        (match hyps_status, local_status with
+         | Valid set, Best (Emitted.Dont_know, _) ->
+           let mk e = mk_issue e ppt in
+           let map =
+             Usable_emitter.Set.fold
+               (fun e -> Usable_emitter.Map.add e (mk e))
+               set
+               Usable_emitter.Map.empty
+           in
+           Unknown map
+         | Valid _, Local.Inconsistent _ ->
+           Inconsistent (Format.asprintf "%a" L.pretty local_status)
+         | Unknown m, Best (Emitted.Dont_know, emitters) ->
+           Unknown (local_hyp_issues emitters ppt m)
+         | Unknown m, _ -> Unknown m
+         | _ -> assert false)
+      | KS.CInconsistent ->
+        (match hyps_status with
+         | Inconsistent _ -> hyps_status
+         | _ -> Inconsistent (Format.asprintf "%a" L.pretty local_status))
+      | KS.CNeverTried | KS.CConsideredValid -> assert false
 
   let consolidate_reachable ppt =
     match ppt with
@@ -1123,12 +1150,6 @@ module Consolidation = struct
       | Local.Best(False_if_reachable, _) ->
         assert false
 
-  let ks_emitted_of_status = function
-    | Emitted.True -> KS.ETrue
-    | Emitted.Dont_know -> KS.EDontKnow
-    | Emitted.False_if_reachable -> KS.EFalseIfReach
-    | Emitted.False_and_reachable -> KS.EFalseAndReach
-
   let ks_kind_of_property ppt =
     match property_kind ppt with
     | Admitted -> KS.KAdmitted
@@ -1136,9 +1157,6 @@ module Consolidation = struct
     | Verifiable | Consequence _ | Tautology | Ignored -> KS.KNormal
 
   let ks_consolidate_small ppt =
-    let max_nodes_unbounded_branch = 64 in
-    let max_nodes = 1024 in
-    let max_branch_excess = 14 in
     let ids = Property.Hashtbl.create 17 in
     let next_id = ref 1 in
     let id_of p =
@@ -1160,58 +1178,40 @@ module Consolidation = struct
     in
     let seen = Property.Hashtbl.create 17 in
     let entries = ref [] in
-    let branch_excess = ref 0 in
-    let overflow = ref false in
     let rec visit p =
-      if not !overflow && not (Property.Hashtbl.mem seen p) then begin
-        let n = Property.Hashtbl.length seen in
-        if n >= max_nodes
-           || (n >= max_nodes_unbounded_branch && !branch_excess > max_branch_excess)
-        then overflow := true
-        else begin
-          Property.Hashtbl.add seen p ();
-          consolidate_reachable p;
-          let pid = Z.of_int (id_of p) in
-          let pkind = ks_kind_of_property p in
-          let local_s = get p in
-          let mk_em status idx ep =
-            let hyps = dedup_props ep.properties in
-            let nh = List.length hyps in
-            if nh > 1 then branch_excess := !branch_excess + (nh - 1);
-            { KS.em_emitter = Z.of_int (idx + 1);
-              em_status = status;
-              em_hyps = List.map (fun h -> Z.of_int (id_of h)) hyps }
-          in
-          let ems, children =
-            match local_s with
-            | Local.Never_tried -> [], []
-            | Best (st, l) ->
-              let kst = ks_emitted_of_status st in
-              List.mapi (mk_em kst) l, List.concat_map (fun ep -> dedup_props ep.properties) l
-            | Local.Inconsistent { valid; invalid } ->
-              let v_ems = List.mapi (mk_em KS.ETrue) valid in
-              let off = List.length valid in
-              let i_ems =
-                List.mapi (fun idx ep -> mk_em KS.EFalseAndReach (off + idx) ep) invalid
-              in
-              v_ems @ i_ems,
-              List.concat_map (fun ep -> dedup_props ep.properties) (valid @ invalid)
-          in
-          let ne = List.length ems in
-          if ne > 1 then branch_excess := !branch_excess + (ne - 1);
-          if Property.Hashtbl.length seen > max_nodes_unbounded_branch
-             && !branch_excess > max_branch_excess
-          then overflow := true
-          else begin
-            entries := { KS.pe_id = pid; pe_kind = pkind; pe_ems = ems } :: !entries;
-            List.iter visit children
-          end
-        end
+      if not (Property.Hashtbl.mem seen p) then begin
+        Property.Hashtbl.add seen p ();
+        consolidate_reachable p;
+        let pid = Z.of_int (id_of p) in
+        let pkind = ks_kind_of_property p in
+        let local_s = get p in
+        let mk_em status idx ep =
+          let hyps = dedup_props ep.properties in
+          { KS.em_emitter = Z.of_int (idx + 1);
+            em_status = status;
+            em_hyps = List.map (fun h -> Z.of_int (id_of h)) hyps }
+        in
+        let ems, children =
+          match local_s with
+          | Local.Never_tried -> [], []
+          | Best (st, l) ->
+            let kst = ks_emitted_of_status st in
+            List.mapi (mk_em kst) l, List.concat_map (fun ep -> dedup_props ep.properties) l
+          | Local.Inconsistent { valid; invalid } ->
+            let v_ems = List.mapi (mk_em KS.ETrue) valid in
+            let off = List.length valid in
+            let i_ems =
+              List.mapi (fun idx ep -> mk_em KS.EFalseAndReach (off + idx) ep) invalid
+            in
+            v_ems @ i_ems,
+            List.concat_map (fun ep -> dedup_props ep.properties) (valid @ invalid)
+        in
+        entries := { KS.pe_id = pid; pe_kind = pkind; pe_ems = ems } :: !entries;
+        List.iter visit children
       end
     in
     visit ppt;
-    if !overflow then None
-    else Some (KS.api_consolidate (List.rev !entries) (Z.of_int (id_of ppt)))
+    KS.api_consolidate (List.rev !entries) (Z.of_int (id_of ppt))
 
   let consolidate ppt compute_deps_status =
     let dkey = Kernel.dkey_prop_status_merge in
@@ -1336,15 +1336,15 @@ module Consolidation = struct
     if not cyc then s
     else
       match ks_consolidate_small ppt with
-      | Some KS.CValidUnderHyp ->
+      | KS.CValidUnderHyp ->
         (match s with
          | Valid_under_hyp _ -> s
          | _ -> Valid_under_hyp (singleton_pending ppt))
-      | Some KS.CUnknown ->
+      | KS.CUnknown ->
         (match s with
          | Unknown _ -> s
          | _ -> Unknown (singleton_pending ppt))
-      | Some KS.CInvalidUnderHyp ->
+      | KS.CInvalidUnderHyp ->
         (match s with
          | Invalid_under_hyp _ -> s
          | _ -> Invalid_under_hyp (singleton_pending ppt))

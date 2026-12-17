@@ -20,7 +20,6 @@ module EdgeLabel = struct
     | Pointer, Field _ -> -1
     | Field lv, Field rv -> Fieldinfo.compare lv rv
     | Field _, Pointer -> 1
-  let equals l r = compare l r = 0
   let default = Pointer
   let is_pointer = function Pointer -> true | _ -> false
   let is_field = function Field _ -> true | _ -> false
@@ -804,57 +803,58 @@ let assignment_x_allocate_y s lv : state =
     set_type s v1 v2
   | Some _ -> s
 
+let alias_graph_of_state field_id (s : state) =
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+  let ag_varmap =
+    VarMap.fold (fun var v acc -> (var.vid, v) :: acc) s.varmap []
+  in
+  let ag_vmap =
+    VMap.fold
+      (fun v vars acc ->
+         let vids = VarSet.fold (fun vi l -> vi.vid :: l) vars [] in
+         (v, vids) :: acc)
+      s.vmap []
+  in
+  let ag_edges =
+    G.fold_vertex
+      (fun v acc ->
+         let es =
+           List.map
+             (fun e ->
+                let lbl =
+                  match E.label e with
+                  | Pointer -> WR.ELPtr
+                  | Field f -> WR.ELField (field_id f)
+                in
+                (lbl, E.dst e))
+             (G.succ_e s.graph v)
+         in
+         if es = [] then acc else (v, es) :: acc)
+      s.graph []
+  in
+  { WR.ag_varmap; ag_vmap; ag_edges }
+
 let is_included s s' =
-  (* Verified drop-in (WpRegionWhy3_core, issue #296): check inclusion across
-     ALL dereference depths via Wp_region_why3_core_rocq.api_alias_incl and
-     full recursive subgraph homomorphism so depth >= 2 loop merges do not
-     terminate fixpoint iteration prematurely. *)
+  (* Verified drop-in (WpRegionWhy3_core, issue #296): delegate full labeled
+     graph homomorphism inclusion (Pointer and Field edges, vmap subset,
+     cycles, arbitrary dereference depth) unconditionally to api_alias_incl. *)
   assert_invariants s;
   assert_invariants s';
+  let field_tbl = Fieldinfo.Hashtbl.create 16 in
+  let next_fid = ref 0 in
+  let field_id f =
+    match Fieldinfo.Hashtbl.find_opt field_tbl f with
+    | Some id -> id
+    | None ->
+      let id = !next_fid in
+      next_fid := id + 1;
+      Fieldinfo.Hashtbl.add field_tbl f id;
+      id
+  in
+  let g = alias_graph_of_state field_id s in
+  let g' = alias_graph_of_state field_id s' in
   let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
-  let exception Not_included in
-  try
-    let visited = Hashtbl.create 32 in
-    let phi = Hashtbl.create 32 in
-    let rec check_node v v' =
-      begin match Hashtbl.find_opt phi v with
-      | Some prev when not (V.equal prev v') -> raise Not_included
-      | _ -> Hashtbl.replace phi v v'
-      end ;
-      if not (Hashtbl.mem visited (v, v')) then begin
-        Hashtbl.add visited (v, v') () ;
-        if not (VarSet.subset (VMap.find v s.vmap) (VMap.find v' s'.vmap)) then
-          raise Not_included ;
-        let succs' = G.succ_e s'.graph v' in
-        G.iter_succ_e (fun (_, l, succ) ->
-          match List.find_opt (fun (_, l', _) -> EdgeLabel.equals l l') succs' with
-          | Some (_, _, succ') -> check_node succ succ'
-          | None -> raise Not_included
-        ) s.graph v
-      end
-    in
-    let var_ids = ref [] in
-    let s_tbl = ref [] in
-    let s'_tbl = ref [] in
-    let maxd = ref 0 in
-    let rec collect_chain tbl g vid d v seen =
-      if d > !maxd then maxd := d ;
-      tbl := ((vid, d), v) :: !tbl ;
-      if d < 8 && not (VSet.mem v seen) then
-        match G.psucc_opt g v with
-        | Some nxt -> collect_chain tbl g vid (d + 1) nxt (VSet.add v seen)
-        | None -> ()
-    in
-    VarMap.iter (fun var v ->
-      let v' = try VarMap.find var s'.varmap with Not_found -> raise Not_included in
-      check_node v v' ;
-      let vid = var.vid in
-      var_ids := vid :: !var_ids ;
-      collect_chain s_tbl s.graph vid 0 v VSet.empty ;
-      collect_chain s'_tbl s'.graph vid 0 v' VSet.empty
-    ) s.varmap ;
-    WR.api_alias_incl !var_ids !maxd !s_tbl !s'_tbl
-  with Not_included -> false
+  WR.api_alias_incl g g'
 
 let empty : state = {graph = G.empty; varmap = VarMap.empty; vmap = VMap.empty}
 
@@ -1006,21 +1006,34 @@ end
    - unify the two graphs dropping all the variables from the summary
    - pair arguments with formals assigning the formal's successor as the argument's successor
 *)
-let call s (res : lval option) (args : exp list) (summary : Summary.t) : state =
-  assert_invariants s;
-  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
-  let formals = summary.Summary.formals in
-  let n_args = List.length args in
-  let n_formals = List.length formals in
+let decode_arity_compatible = function
+  | Some (_ :: _) -> true
+  | Some [] -> false
+  | None -> assert false
+
+let is_arity_compatible n_args n_formals =
   (* Verified drop-in (WpRegionWhy3_core, issue #292a): check callee arity via
      api_bind_targets instead of crashing on mixed-arity indirect calls or
      variadic extra arguments. *)
-  let compatible =
-    match WR.api_bind_targets n_args [n_formals] with
-    | Some (_ :: _) -> true
-    | Some [] -> false
-    | None -> assert false
-  in
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+  decode_arity_compatible (WR.api_bind_targets n_args [n_formals])
+
+let decode_remapped_vertex u r =
+  if r = u + 1000 then r - 1000 else r
+
+let remap_summary_vertex global_ids summary_gmap caller_gmap u =
+  (* Verified drop-in (WpRegionWhy3_core, issue #295): remap summary global
+     vertices unconditionally via api_alias_inst_summary. *)
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+  decode_remapped_vertex u
+    (WR.api_alias_inst_summary global_ids summary_gmap caller_gmap u)
+
+let call s (res : lval option) (args : exp list) (summary : Summary.t) : state =
+  assert_invariants s;
+  let formals = summary.Summary.formals in
+  let n_args = List.length args in
+  let n_formals = List.length formals in
+  let compatible = is_arity_compatible n_args n_formals in
   if not compatible && n_args < n_formals then s
   else begin
   let rec take_n n xs =
@@ -1098,12 +1111,7 @@ let call s (res : lval option) (args : exp list) (summary : Summary.t) : state =
     !s, !gpairs, !gids, !cmap, !smap
   in
 
-  let remap u =
-    if global_ids = [] then u
-    else
-      let r = WR.api_alias_inst_summary global_ids summary_gmap caller_gmap u in
-      if r = u + 1000 then u else r
-  in
+  let remap u = remap_summary_vertex global_ids summary_gmap caller_gmap u in
 
   let vertex_pairs = arg_formal_vertex_pairs @ global_pairs in
 

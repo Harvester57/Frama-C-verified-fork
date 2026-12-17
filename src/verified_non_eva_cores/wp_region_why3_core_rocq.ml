@@ -40,22 +40,6 @@ let rec mul n0 m =
 
 module Nat =
  struct
-  (** val eqb : int -> int -> bool **)
-
-  let rec eqb n0 m =
-    (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-      (fun _ ->
-      (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-        (fun _ -> true)
-        (fun _ -> false)
-        m)
-      (fun n' ->
-      (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-        (fun _ -> false)
-        (fun m' -> eqb n' m')
-        m)
-      n0
-
   (** val leb : int -> int -> bool **)
 
   let rec leb n0 m =
@@ -331,14 +315,6 @@ module Z =
 let rec map f = function
 | [] -> []
 | a :: l0 -> (f a) :: (map f l0)
-
-(** val seq : int -> int -> int list **)
-
-let rec seq start len =
-  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-    (fun _ -> [])
-    (fun len0 -> start :: (seq (Stdlib.succ start) len0))
-    len
 
 (** val nth : int -> 'a1 list -> 'a1 -> 'a1 **)
 
@@ -645,7 +621,7 @@ type state = cell -> value
 (** val upd : state -> cell -> value -> state **)
 
 let upd st c v d =
-  if Nat.eqb d c then v else st d
+  if (=) d c then v else st d
 
 (** val eval : state -> pexp -> value **)
 
@@ -701,7 +677,7 @@ let rec enode s = function
 (** val oeqb : node -> node option -> bool **)
 
 let oeqb a = function
-| Some n0 -> Nat.eqb a n0
+| Some n0 -> (=) a n0
 | None -> true
 
 (** val sat_copyb : sol -> cell list -> cell list -> bool **)
@@ -713,7 +689,7 @@ let rec sat_copyb s dst src =
     (match src with
      | [] -> true
      | c :: cl ->
-       (&&) (Nat.eqb (s.pt (s.rg d)) (s.pt (s.rg c))) (sat_copyb s dl cl))
+       (&&) ((=) (s.pt (s.rg d)) (s.pt (s.rg c))) (sat_copyb s dl cl))
 
 (** val sat_stmtb : sol -> stmt -> bool **)
 
@@ -721,7 +697,7 @@ let sat_stmtb s = function
 | SAssign (c, e) -> oeqb (s.pt (s.rg c)) (enode s e)
 | SStore (c, e) -> oeqb (s.pt (s.pt (s.rg c))) (enode s e)
 | SCopy (dst, src) -> sat_copyb s dst src
-| SByteCopy (dst, src) -> Nat.eqb (s.pt (s.rg dst)) (s.pt (s.rg src))
+| SByteCopy (dst, src) -> (=) (s.pt (s.rg dst)) (s.pt (s.rg src))
 
 (** val checkb : sol -> stmt list -> bool **)
 
@@ -760,9 +736,9 @@ type ufs = { uf_rep : (node -> node); uf_pt : (node -> node option);
 let uf_merge u a b =
   let ra = u.uf_rep a in
   let rb = u.uf_rep b in
-  { uf_rep = (fun x -> let r = u.uf_rep x in if Nat.eqb r ra then rb else r);
+  { uf_rep = (fun x -> let r = u.uf_rep x in if (=) r ra then rb else r);
   uf_pt = (fun x ->
-  if Nat.eqb x rb
+  if (=) x rb
   then (match u.uf_pt rb with
         | Some p -> Some p
         | None -> u.uf_pt ra)
@@ -776,7 +752,7 @@ let rec uf_union fuel u a b =
     (fun f ->
     let ra = u.uf_rep a in
     let rb = u.uf_rep b in
-    if Nat.eqb ra rb
+    if (=) ra rb
     then u
     else let pa = u.uf_pt ra in
          let pb = u.uf_pt rb in
@@ -797,8 +773,8 @@ let uf_pointee u a =
    | None ->
      let n0 = u.uf_next in
      ({ uf_rep = u.uf_rep; uf_pt = (fun x ->
-     if Nat.eqb x ra then Some n0 else u.uf_pt x); uf_next = (Stdlib.succ
-     n0) }, n0))
+     if (=) x ra then Some n0 else u.uf_pt x); uf_next = (Stdlib.succ n0) },
+     n0))
 
 (** val uf_enode : ufs -> pexp -> ufs * node option **)
 
@@ -883,7 +859,7 @@ let rec incl_search prune g fuel t n0 =
   (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
     (fun _ -> false)
     (fun f ->
-    if Nat.eqb n0 t
+    if (=) n0 t
     then true
     else if prune (g.depth n0) (g.depth t)
          then existsb (incl_search prune g f t) (g.parents n0)
@@ -1108,7 +1084,7 @@ let rec obj_of_path_fixed o = function
 (** val may_alias : sol -> cell -> cell -> bool **)
 
 let may_alias s p q =
-  Nat.eqb (s.pt (s.rg p)) (s.pt (s.rg q))
+  (=) (s.pt (s.rg p)) (s.pt (s.rg q))
 
 (** val st_zero : state **)
 
@@ -1131,15 +1107,14 @@ let rec find_struct_field f = function
 | p :: tl ->
   let (p0, ft) = p in
   let (fid, ofs) = p0 in
-  if Nat.eqb fid f then Some (ofs, ft) else find_struct_field f tl
+  if (=) fid f then Some (ofs, ft) else find_struct_field f tl
 
 (** val find_union_field : int -> (int * ctype) list -> ctype option **)
 
 let rec find_union_field f = function
 | [] -> None
 | p :: tl ->
-  let (fid, ft) = p in
-  if Nat.eqb fid f then Some ft else find_union_field f tl
+  let (fid, ft) = p in if (=) fid f then Some ft else find_union_field f tl
 
 (** val eval_fields : ctype -> int list -> Zarith_shim.z option **)
 
@@ -1400,7 +1375,7 @@ let inst_upstream _ _ v =
     int list -> (int -> int) -> (int -> int) -> int -> int **)
 
 let inst_fixed_on globals sv cv v =
-  match find (fun g -> Nat.eqb (sv g) v) globals with
+  match find (fun g -> (=) (sv g) v) globals with
   | Some g -> cv g
   | None ->
     (+) (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ
@@ -1613,8 +1588,7 @@ type astate = int -> int -> int
 let depth_ok vars s s' d =
   forallb (fun v1 ->
     forallb (fun v2 ->
-      (||) (negb (Nat.eqb (s v1 d) (s v2 d))) (Nat.eqb (s' v1 d) (s' v2 d)))
-      vars)
+      (||) (negb ((=) (s v1 d) (s v2 d))) ((=) (s' v1 d) (s' v2 d))) vars)
     vars
 
 (** val incl_upstream : int list -> int -> astate -> astate -> bool **)
@@ -1622,28 +1596,22 @@ let depth_ok vars s s' d =
 let incl_upstream vars _ s s' =
   (&&) (depth_ok vars s s' 0) (depth_ok vars s s' (Stdlib.succ 0))
 
-(** val incl_fixed : int list -> int -> astate -> astate -> bool **)
-
-let incl_fixed vars maxd s s' =
-  forallb (depth_ok vars s s') (seq 0 (Stdlib.succ maxd))
-
 (** val astate_of_list : ((int * int) * int) list -> astate **)
 
 let astate_of_list tbl v d =
-  match find (fun e ->
-          (&&) (Nat.eqb (fst (fst e)) v) (Nat.eqb (snd (fst e)) d)) tbl with
+  match find (fun e -> (&&) ((=) (fst (fst e)) v) ((=) (snd (fst e)) d)) tbl with
   | Some e -> snd e
   | None -> v
 
 (** val bind_targets_upstream : int -> int list -> int list option **)
 
 let bind_targets_upstream nargs arities =
-  if forallb (Nat.eqb nargs) arities then Some arities else None
+  if forallb ((=) nargs) arities then Some arities else None
 
 (** val bind_targets_fixed : int -> int list -> int list option **)
 
 let bind_targets_fixed nargs arities =
-  Some (filter (Nat.eqb nargs) arities)
+  Some (filter ((=) nargs) arities)
 
 type edge_label =
 | ELPtr
@@ -1662,7 +1630,7 @@ let find_field_dst f edges =
   match find (fun e ->
           match fst e with
           | ELPtr -> false
-          | ELField f' -> Nat.eqb f f') edges with
+          | ELField f' -> (=) f f') edges with
   | Some p -> let (_, dst) = p in Some dst
   | None -> None
 
@@ -1696,6 +1664,131 @@ let lhost_mem_fixed fallback = function
 | MLval v -> Some v
 | MRef v -> Some v
 | MConstAddr _ -> Some fallback
+
+(** val edge_label_eqb : edge_label -> edge_label -> bool **)
+
+let edge_label_eqb l1 l2 =
+  match l1 with
+  | ELPtr -> (match l2 with
+              | ELPtr -> true
+              | ELField _ -> false)
+  | ELField f1 -> (match l2 with
+                   | ELPtr -> false
+                   | ELField f2 -> (=) f1 f2)
+
+type alias_graph = { ag_varmap : (int * int) list;
+                     ag_vmap : (int * int list) list;
+                     ag_edges : (int * (edge_label * int) list) list }
+
+(** val assoc_nat : int -> (int * 'a1) list -> 'a1 option **)
+
+let rec assoc_nat k = function
+| [] -> None
+| p :: tl -> let (k', v) = p in if (=) k' k then Some v else assoc_nat k tl
+
+(** val assoc_edge : edge_label -> (edge_label * int) list -> int option **)
+
+let rec assoc_edge lbl = function
+| [] -> None
+| p :: tl ->
+  let (lbl', dst) = p in
+  if edge_label_eqb lbl' lbl then Some dst else assoc_edge lbl tl
+
+(** val ag_vmap_of : alias_graph -> int -> int list **)
+
+let ag_vmap_of g v =
+  match assoc_nat v g.ag_vmap with
+  | Some vs -> vs
+  | None -> []
+
+(** val ag_succs_of : alias_graph -> int -> (edge_label * int) list **)
+
+let ag_succs_of g v =
+  match assoc_nat v g.ag_edges with
+  | Some es -> es
+  | None -> []
+
+(** val nat_mem : int -> int list -> bool **)
+
+let nat_mem x l =
+  existsb ((=) x) l
+
+(** val nat_subset : int list -> int list -> bool **)
+
+let nat_subset xs ys =
+  forallb (fun x -> nat_mem x ys) xs
+
+(** val build_roots :
+    (int * int) list -> (int * int) list -> (int * int) list option **)
+
+let rec build_roots vm vm' =
+  match vm with
+  | [] -> Some []
+  | p :: tl ->
+    let (var, v) = p in
+    (match assoc_nat var vm' with
+     | Some v' ->
+       (match build_roots tl vm' with
+        | Some rest -> Some ((v, v') :: rest)
+        | None -> None)
+     | None -> None)
+
+(** val match_edges :
+    (edge_label * int) list -> (edge_label * int) list -> (int * int) list ->
+    (int * int) list option **)
+
+let rec match_edges es es' acc =
+  match es with
+  | [] -> Some acc
+  | p :: tl ->
+    let (lbl, succ) = p in
+    (match assoc_edge lbl es' with
+     | Some succ' -> match_edges tl es' ((succ, succ') :: acc)
+     | None -> None)
+
+(** val graph_incl_wl :
+    int -> alias_graph -> alias_graph -> (int * int) list -> (int * int) list
+    -> (int * int) list option **)
+
+let rec graph_incl_wl fuel s s' phi = function
+| [] -> Some phi
+| p :: ws ->
+  let (v, v') = p in
+  ((fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+     (fun _ -> None)
+     (fun fuel' ->
+     match assoc_nat v phi with
+     | Some prev ->
+       if (=) prev v' then graph_incl_wl fuel' s s' phi ws else None
+     | None ->
+       if nat_subset (ag_vmap_of s v) (ag_vmap_of s' v')
+       then (match match_edges (ag_succs_of s v) (ag_succs_of s' v') ws with
+             | Some ws' -> graph_incl_wl fuel' s s' ((v, v') :: phi) ws'
+             | None -> None)
+       else None)
+     fuel)
+
+(** val total_edges : (int * (edge_label * int) list) list -> int **)
+
+let rec total_edges = function
+| [] -> 0
+| p :: tl -> let (_, es) = p in (+) (length es) (total_edges tl)
+
+(** val graph_incl_phi :
+    alias_graph -> alias_graph -> (int * int) list option **)
+
+let graph_incl_phi s s' =
+  match build_roots s.ag_varmap s'.ag_varmap with
+  | Some roots ->
+    graph_incl_wl ((+) (length roots) (total_edges s.ag_edges)) s s' [] roots
+  | None -> None
+
+(** val graph_incl : alias_graph -> alias_graph -> bool **)
+
+let graph_incl s s' =
+  match graph_incl_phi s s' with
+  | Some _ -> true
+  | None -> false
 
 (** val api_to_uint : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
 
@@ -1879,10 +1972,10 @@ let api_vnth l n0 =
 
 let graph_of_list l =
   { parents = (fun n0 ->
-    match find (fun e -> Nat.eqb (fst e) n0) l with
+    match find (fun e -> (=) (fst e) n0) l with
     | Some e -> fst (snd e)
     | None -> []); depth = (fun n0 ->
-    match find (fun e -> Nat.eqb (fst e) n0) l with
+    match find (fun e -> (=) (fst e) n0) l with
     | Some e -> snd (snd e)
     | None -> 0) }
 
@@ -1990,7 +2083,7 @@ let api_check ncells p =
 (** val env_of_list : (int * ctype) list -> int -> ctype **)
 
 let env_of_list tys b =
-  match find (fun e -> Nat.eqb (fst e) b) tys with
+  match find (fun e -> (=) (fst e) b) tys with
   | Some e -> snd e
   | None ->
     TPrim (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
@@ -2011,7 +2104,7 @@ let api_alias_lval_vertex_upstream tys lv =
 (** val map_of_list : (int * int) list -> int -> int **)
 
 let map_of_list m x =
-  match find (fun e -> Nat.eqb (fst e) x) m with
+  match find (fun e -> (=) (fst e) x) m with
   | Some e -> snd e
   | None -> x
 
@@ -2027,12 +2120,10 @@ let api_alias_inst_summary globals sv cv v =
 let api_alias_inst_summary_upstream _ sv cv v =
   inst_upstream (map_of_list sv) (map_of_list cv) v
 
-(** val api_alias_incl :
-    int list -> int -> ((int * int) * int) list -> ((int * int) * int) list ->
-    bool **)
+(** val api_alias_incl : alias_graph -> alias_graph -> bool **)
 
-let api_alias_incl vars maxd s s' =
-  incl_fixed vars maxd (astate_of_list s) (astate_of_list s')
+let api_alias_incl =
+  graph_incl
 
 (** val api_alias_incl_upstream :
     int list -> int -> ((int * int) * int) list -> ((int * int) * int) list ->

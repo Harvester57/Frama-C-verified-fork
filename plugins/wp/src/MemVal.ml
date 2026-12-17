@@ -716,14 +716,13 @@ struct
       end)
 
   let initialized _sigma seg =
-    let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+    (* fix informed by a verified model (WpRegionWhy3_core, #289c):
+       return an uninterpreted predicate rather than hardcoded F.p_true so
+       uninitialized locations cannot be unsoundly proved \initialized. *)
     let l = match seg with Rloc (_, l) | Rrange (l, _, _, _) -> l in
     let b = MemAddr.base l.loc_t in
     let o = MemAddr.offset l.loc_t in
-    let zb = match F.repr b with Logic.Kint z -> z | _ -> Z.of_int (F.QED.id b) in
-    let zo = match F.repr o with Logic.Kint z -> z | _ -> Z.of_int (F.QED.id o) in
-    if WR.api_memval_init [] zb zo then F.p_true
-    else F.p_call (MEMVAL_INIT.get ()) [b; o]
+    F.p_call (MEMVAL_INIT.get ()) [b; o]
   let is_well_formed _ = F.p_true (* todo *)
   let base_offset _loc = assert false (* TODO *)
   let no_binder = { bind = fun _ f v -> f v }

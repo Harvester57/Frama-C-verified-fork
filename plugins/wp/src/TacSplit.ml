@@ -149,6 +149,52 @@ open Tactical
 (* -------------------------------------------------------------------------- *)
 let bind qq ~vars p = F.Vars.fold (F.e_bind qq) vars p
 
+(* Verified drop-in (WpVc_core, issue #232): delegate XOR goal split
+   subgoal construction and order directly to Wp_vc_core_rocq.api_tac_split. *)
+let decode_xor_split_cases id_x x y ax =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let rec decode_form = function
+    | WV.FTrue -> F.e_true
+    | WV.FFalse -> F.e_false
+    | WV.FCmp (WV.RNe, WV.LVar idx, _) -> if idx = id_x then x else y
+    | WV.FNot a -> F.e_not (decode_form a)
+    | WV.FOr (a, b) -> F.e_or [decode_form a; decode_form b]
+    | WV.FAnd (a, b) -> F.e_and [decode_form a; decode_form b]
+    | WV.FImp (a, b) -> F.e_imply [decode_form a] (decode_form b)
+    | WV.FXor (a, b) -> F.e_neq (decode_form a) (decode_form b)
+    | _ -> F.e_false
+  in
+  function
+  | Some subs ->
+    Some (
+      List.map
+        (fun sub ->
+           let label =
+             match sub.WV.goal with
+             | WV.FOr _ -> "Or"
+             | WV.FImp (lhs, _) ->
+               if Stdlib.(=) lhs ax then "Necessity" else "Sufficiency"
+             | _ -> "Case"
+           in
+           label, F.p_bool (decode_form sub.WV.goal))
+        subs)
+  | None -> None
+
+let split_xor_via_core x y =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let id_x = F.hash x land 3 in
+  let id_y = id_x + 1 in
+  let encode_prop idx t =
+    match Lang.F.repr t with
+    | Qed.Logic.True -> WV.FTrue
+    | Qed.Logic.False -> WV.FFalse
+    | _ -> WV.FCmp (WV.RNe, WV.LVar idx, WV.LCst Z.zero)
+  in
+  let ax = encode_prop id_x x in
+  let ay = encode_prop id_y y in
+  let sq = { WV.hyps = WV.SNil; WV.goal = WV.FXor (ax, ay) } in
+  decode_xor_split_cases id_x x y ax (WV.api_tac_split sq)
+
 class split =
   object
     inherit Tactical.make
@@ -272,48 +318,10 @@ class split =
             let cases = [ "Necessity" , p ; "Sufficiency" , q ] in
             Applicable (Tactical.split cases)
           | Neq(x,y) when (F.is_prop x) && (F.is_prop y) ->
-            (* Verified drop-in (WpVc_core, issue #232): delegate XOR goal split
-               subgoal construction and order directly to Wp_vc_core_rocq.api_tac_split. *)
-            let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-            let id_x = F.hash x land 3 in
-            let id_y = id_x + 1 in
-            let encode_prop idx t =
-              match Lang.F.repr t with
-              | True -> WV.FTrue
-              | False -> WV.FFalse
-              | _ -> WV.FCmp (WV.RNe, WV.LVar idx, WV.LCst Z.zero)
-            in
-            let ax = encode_prop id_x x in
-            let ay = encode_prop id_y y in
-            let rec decode_form = function
-              | WV.FTrue -> F.e_true
-              | WV.FFalse -> F.e_false
-              | WV.FCmp (WV.RNe, WV.LVar idx, _) -> if idx = id_x then x else y
-              | WV.FNot a -> F.e_not (decode_form a)
-              | WV.FOr (a, b) -> F.e_or [decode_form a; decode_form b]
-              | WV.FAnd (a, b) -> F.e_and [decode_form a; decode_form b]
-              | WV.FImp (a, b) -> F.e_imply [decode_form a] (decode_form b)
-              | WV.FXor (a, b) -> F.e_neq (decode_form a) (decode_form b)
-              | _ -> F.e_false
-            in
-            let sq = { WV.hyps = WV.SNil; WV.goal = WV.FXor (ax, ay) } in
-            (match WV.api_tac_split sq with
-             | Some subs ->
+            (match split_xor_via_core x y with
+             | Some cases ->
                feedback#set_title "Split (xor)" ;
                feedback#set_descr "Turn dis-equivalence into implications" ;
-               let cases =
-                 List.map
-                   (fun sub ->
-                      let label =
-                        match sub.WV.goal with
-                        | WV.FOr _ -> "Or"
-                        | WV.FImp (lhs, _) ->
-                          if Stdlib.(=) lhs ax then "Necessity" else "Sufficiency"
-                        | _ -> "Case"
-                      in
-                      label, F.p_bool (decode_form sub.WV.goal))
-                   subs
-               in
                Applicable (Tactical.split cases)
              | None -> Not_applicable)
           | If(c,p,q) -> (* Split + intro *)

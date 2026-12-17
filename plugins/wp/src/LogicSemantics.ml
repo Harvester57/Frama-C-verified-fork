@@ -833,6 +833,60 @@ struct
       | HACK phi -> empty ls ; F.p_bool (phi es)
       | LFUN p -> empty ls ; E.(p_call !@p es)
 
+  let rec decode_ptr_comparable null_a valid_a null_b valid_b same_base form =
+    let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+    match form with
+    | W.PCTrue -> p_true
+    | W.PCFalse -> p_false
+    | W.PCAtom W.PCNullA -> null_a
+    | W.PCAtom W.PCValidA -> valid_a
+    | W.PCAtom W.PCNullB -> null_b
+    | W.PCAtom W.PCValidB -> valid_b
+    | W.PCAtom W.PCSameBase -> same_base
+    | W.PCNot f ->
+      p_not (decode_ptr_comparable null_a valid_a null_b valid_b same_base f)
+    | W.PCAnd (f1, f2) ->
+      p_and
+        (decode_ptr_comparable null_a valid_a null_b valid_b same_base f1)
+        (decode_ptr_comparable null_a valid_a null_b valid_b same_base f2)
+    | W.PCOr (f1, f2) ->
+      p_or
+        (decode_ptr_comparable null_a valid_a null_b valid_b same_base f1)
+        (decode_ptr_comparable null_a valid_a null_b valid_b same_base f2)
+
+  let pointer_comparable_pred env label a b =
+    (* Verified drop-in (WpGap_core, issue #424): delegate both concrete and
+       symbolic C99/ACSL pointer comparability formula construction to
+       Wp_gap_core_rocq.api_ptr_comparable. *)
+    let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+    let rec strip t =
+      match t.term_node with (* we want to keep a pointer type in the end *)
+      | TCast(_, _, t) when Ast_types.Acsl.is_ptr t.term_type -> strip t
+      | _ -> t
+    in
+    let a' = strip a in
+    let b' = strip b in
+    let sigma = C.mem_at env (Clabels.of_logic label) in
+    let la = loc_of_term env a' in
+    let lb = loc_of_term env b' in
+    let null_a = M.is_null la in
+    let null_b = M.is_null lb in
+    let same_base = M.loc_eq (M.base_addr la) (M.base_addr lb) in
+    let obj_a = Ctypes.object_of_logic_pointed a'.term_type in
+    let obj_b = Ctypes.object_of_logic_pointed b'.term_type in
+    let valid_a = M.valid sigma OBJ (Rloc (obj_a, la)) in
+    let valid_b = M.valid sigma OBJ (Rloc (obj_b, lb)) in
+    let bool_of_pred p =
+      if p == F.p_true then Some true
+      else if p == F.p_false then Some false
+      else None
+    in
+    decode_ptr_comparable null_a valid_a null_b valid_b same_base
+      (W.api_ptr_comparable
+         (bool_of_pred null_a) (bool_of_pred valid_a)
+         (bool_of_pred null_b) (bool_of_pred valid_b)
+         (bool_of_pred same_base))
+
   let predicate polarity env p =
     match p.pred_content with
     | Pfalse -> p_false
@@ -891,63 +945,7 @@ struct
     | Pvalid_read(label,t) -> valid env RD label t
     | Pobject_pointer(label,t) -> valid env OBJ label t
 
-    | Ppointer_comparable (label, a, b) ->
-      (* Verified drop-in (WpGap_core, issue #424): enforce C99/ACSL pointer
-         comparability (both pointers valid object pointers or NULL, and either
-         one is NULL or same base), delegating concrete decisions directly to
-         Wp_gap_core_rocq.api_ptr_comparable. *)
-      let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
-      let rec strip t =
-        match t.term_node with (* we want to keep a pointer type in the end *)
-        | TCast(_, _, t) when Ast_types.Acsl.is_ptr t.term_type -> strip t
-        | _ -> t
-      in
-      let a' = strip a in
-      let b' = strip b in
-      let sigma = C.mem_at env (Clabels.of_logic label) in
-      let la = loc_of_term env a' in
-      let lb = loc_of_term env b' in
-      let null_a = M.is_null la in
-      let null_b = M.is_null lb in
-      let same_base = M.loc_eq (M.base_addr la) (M.base_addr lb) in
-      let obj_a = Ctypes.object_of_logic_pointed a'.term_type in
-      let obj_b = Ctypes.object_of_logic_pointed b'.term_type in
-      let valid_a = M.valid sigma OBJ (Rloc (obj_a, la)) in
-      let valid_b = M.valid sigma OBJ (Rloc (obj_b, lb)) in
-      let bool_of_pred p =
-        if p == F.p_true then Some true
-        else if p == F.p_false then Some false
-        else None
-      in
-      begin match
-        bool_of_pred null_a, bool_of_pred valid_a,
-        bool_of_pred null_b, bool_of_pred valid_b,
-        bool_of_pred same_base
-      with
-      | Some na, Some va, Some nb, Some vb, Some sb ->
-        let ba = if na then Z.zero else Z.one in
-        let bb =
-          if nb then Z.zero
-          else if sb && not na then Z.one
-          else Z.of_int 2
-        in
-        let oa = if na || va then Z.zero else Z.of_int 2 in
-        let ob = if nb || vb then Z.zero else Z.of_int 2 in
-        let alloc =
-          (if na then [] else [(ba, Z.one)]) @
-          (if nb || Z.equal bb ba then [] else [(bb, Z.one)])
-        in
-        if W.api_ptr_comparable alloc ba oa bb ob then F.p_true else F.p_false
-      | Some false, _, Some false, _, Some false ->
-        (* fix informed by a verified model (WpGap_core, #424) *)
-        F.p_false
-      | _ ->
-        p_conj [
-          p_or null_a valid_a ;
-          p_or null_b valid_b ;
-          p_disj [ null_a ; null_b ; same_base ] ;
-        ]
-      end
+    | Ppointer_comparable (label, a, b) -> pointer_comparable_pred env label a b
 
     | Pinitialized(label, t) -> initialized env label t
     | Pdangling (label, t) -> dangling env label t

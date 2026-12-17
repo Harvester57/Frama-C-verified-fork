@@ -134,6 +134,13 @@ let pp_logic fmt l = Printer.pp_logic_var fmt l.l_var_info
 
 let basename x = trim x.vorig_name
 
+(* Verified drop-in (WpBackend_core, issue #301): format logic symbol names
+   via Wp_backend_core_rocq.api_why3_name (base for unique symbols, base'k
+   for overloaded symbols) so they cannot collide with user ACSL identifiers
+   such as base_1_. *)
+let compute_uncached_logicname db base uid =
+  Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_why3_name db base uid
+
 let compute_logicname l =
   let d = Database.get () in
   try LMap.find l d.names
@@ -143,24 +150,18 @@ let compute_logicname l =
       try SMap.find base d.clash
       with Not_found -> LSet.empty (*TODO: Undetected usage -> overloading issue *)
     in
-    match LSet.elements over with
-    | [] | [_] -> d.names <- LMap.add l base d.names ; base
-    | symbols ->
-      (* Verified drop-in (WpBackend_core, issue #301): format overloaded logic
-         names via Wp_backend_core_rocq.api_why3_name (base'k) so they cannot
-         collide with user ACSL identifiers such as base_1_. *)
-      let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
-      let db = List.map (fun s -> (base, s.l_var_info.lv_id)) symbols in
-      List.iter (fun s ->
-        let name = WB.api_why3_name db base s.l_var_info.lv_id in
-        d.names <- LMap.add s name d.names
-      ) symbols ;
-      match LMap.find_opt l d.names with
-      | Some name -> name
-      | None ->
-        let name = WB.api_why3_name db base l.l_var_info.lv_id in
-        d.names <- LMap.add l name d.names ;
-        name
+    let symbols = LSet.elements over in
+    let db = List.map (fun s -> (base, s.l_var_info.lv_id)) symbols in
+    List.iter (fun s ->
+      let name = compute_uncached_logicname db base s.l_var_info.lv_id in
+      d.names <- LMap.add s name d.names
+    ) symbols ;
+    match LMap.find_opt l d.names with
+    | Some name -> name
+    | None ->
+      let name = compute_uncached_logicname db base l.l_var_info.lv_id in
+      d.names <- LMap.add l name d.names ;
+      name
 
 let is_overloaded l =
   let d = Database.get () in

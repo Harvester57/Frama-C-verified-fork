@@ -68,6 +68,19 @@ module PreCondAt =
       let name = "Statuses_by_call.PreCondAt"
     end)
 
+let ks_proxy_status ~unresolved call_preconditions =
+  let tracked_sites =
+    List.map
+      (fun _ -> { KS.cs_direct = true; cs_status = KS.CValid })
+      call_preconditions
+  in
+  let sites =
+    if unresolved then
+      tracked_sites @ [ { KS.cs_direct = false; cs_status = KS.CUnknown } ]
+    else tracked_sites
+  in
+  KS.api_proxy sites
+
 (* Transposes the precondition property [pid] of the called function [kf]
    at call site [stmt], with arguments [args], result assigned in [result],
    and function [func]. *)
@@ -165,17 +178,8 @@ and has_unresolved_indirect_call called_kf precondition =
     !unresolved
 
 and emit_proxy called_kf precondition call_preconditions =
-  let tracked_sites =
-    List.map
-      (fun _ -> { KS.cs_direct = true; cs_status = KS.CValid })
-      call_preconditions
-  in
-  let sites =
-    if has_unresolved_indirect_call called_kf precondition then
-      tracked_sites @ [ { KS.cs_direct = false; cs_status = KS.CUnknown } ]
-    else tracked_sites
-  in
-  match KS.api_proxy sites with
+  let unresolved = has_unresolved_indirect_call called_kf precondition in
+  match ks_proxy_status ~unresolved call_preconditions with
   | KS.CValid ->
     Property_status.logical_consequence
       preconditions_emitter precondition call_preconditions

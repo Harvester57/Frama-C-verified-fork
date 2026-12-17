@@ -66,6 +66,37 @@ let rec rocq_typ_of_cil ?bf_width (t : Cil_types.typ) :
     RT.TNamed (tn, rocq_typ_of_cil ?bf_width ti.ttype)
   | TBuiltin_va_list -> RT.TVoid
 
+(* Verified drop-in (Rte_core, issues #192 & #193): delegate float-to-int/enum
+   and typedef-wrapped destination dispatch to Rte_core_rocq.api_cast_node. *)
+let cast_float_to_int_required ty from_fkind eid =
+  let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
+  let rfl =
+    { RT.api_flags_default with
+      RT.f_remove_trivial = false;
+      RT.f_float_to_int = true }
+  in
+  let rfk =
+    match from_fkind with
+    | FFloat | FFloat32 -> RT.FFloat
+    | _ -> RT.FDouble
+  in
+  let rsrc =
+    RT.ELval
+      (RT.LV
+         (RT.LVar
+            { RT.vid = Z.of_int eid;
+              RT.vtype = RT.TFloat rfk;
+              RT.vglob = false;
+              RT.vformal = false;
+              RT.vtemp = false;
+              RT.vaddrof = false },
+          RT.ONo))
+  in
+  let rty = rocq_typ_of_cil ty in
+  List.exists
+    (function (RT.AFloatToInt _, _) -> true | _ -> false)
+    (RT.api_cast_node rfl rty rsrc)
+
 (* AST inplace visitor for runtime annotation generation *)
 
 (** [kf]: function to annotate
@@ -393,45 +424,16 @@ class annot_visitor kf flags on_alarm = object (self)
              if signed && self#do_signed_downcast ()
              then self#mark_to_skip e;
 
-           (* Verified drop-in (Rte_core, issues #192 & #193): delegate float-to-int/enum
-              and typedef-wrapped destination dispatch to Rte_core_rocq.api_cast_node. *)
            | _, TFloat from_fkind ->
              (match Ast_types.C.unroll_node ty with
               | TFloat to_fkind ->
                 if self#do_finite_float () && Cil.frank to_fkind < Cil.frank from_fkind then
                   self#generate_assertion Rte.finite_float_assertion (to_fkind, exp)
               | _ ->
-                if self#do_float_to_int () then begin
-                  let module RT = Frama_c_verified_non_eva_cores.Rte_core_rocq in
-                  let rfl =
-                    { RT.api_flags_default with
-                      RT.f_remove_trivial = false;
-                      RT.f_float_to_int = true }
-                  in
-                  let rfk =
-                    match from_fkind with
-                    | FFloat | FFloat32 -> RT.FFloat
-                    | _ -> RT.FDouble
-                  in
-                  let rsrc =
-                    RT.ELval
-                      (RT.LV
-                         (RT.LVar
-                            { RT.vid = Z.of_int e.eid;
-                              RT.vtype = RT.TFloat rfk;
-                              RT.vglob = false;
-                              RT.vformal = false;
-                              RT.vtemp = false;
-                              RT.vaddrof = false },
-                          RT.ONo))
-                  in
-                  let rty = rocq_typ_of_cil ty in
-                  if List.exists
-                       (function (RT.AFloatToInt _, _) -> true | _ -> false)
-                       (RT.api_cast_node rfl rty rsrc)
-                  then
-                    self#generate_assertion Rte.float_to_int_assertion (ty, e)
-                end)
+                if self#do_float_to_int ()
+                && cast_float_to_int_required ty from_fkind e.eid
+                then
+                  self#generate_assertion Rte.float_to_int_assertion (ty, e))
            | _ -> ());
         | Const (CReal(f,fkind,_)) when self#do_finite_float () ->
           begin match classify_float f with

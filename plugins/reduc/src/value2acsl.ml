@@ -130,68 +130,50 @@ let rec apred_to_predicate_opt ~loc ~mn ~mx te (ap : KS.apred) =
      | Some pa, Some pb -> Some (Logic_const.por ~loc (pa, pb))
      | None, _ | _, None -> None)
 
-(* [interval_to_predicate_opt ~loc te min max] may create an interval
-   predicate where [min] <= [te] <= [max]. *)
-let interval_to_predicate_opt ~loc te min max =
-  let min_predicate =
-    int_to_predicate ~loc ~lop:Rge te
-  and max_predicate =
-    int_to_predicate ~loc ~lop:Rle te
-  in
-  Option.merge
-    (fun pmin pmax -> Logic_const.pand ~loc (pmin, pmax))
-    (Option.map min_predicate min)
-    (Option.map max_predicate max)
+let ks_ext_of_float (f : float) =
+  KS.api_ext_bits (bits_of_float f)
 
-(* [congruence_to_predicate_opt ~loc te rem modulo] delegates floor-congruence
-   encoding to Kernel_spec_core_rocq.api_value2acsl. *)
-let congruence_to_predicate_opt ~loc te rem modulo =
-  if Z.(equal modulo one) then None
-  else
-    match KS.api_value2acsl (KS.IItv (Z.zero, Z.zero, rem, modulo)) with
-    | KS.PAnd (_, KS.PAnd (_, cpred)) ->
-      apred_to_predicate_opt ~loc ~mn:0. ~mx:0. te cpred
-    | ap -> apred_to_predicate_opt ~loc ~mn:0. ~mx:0. te ap
-
-let fval_to_predicate_opt ~loc t f =
-  match Ival.min_and_max_float f with
-  | None, false -> None
-  | None, true ->
-    (match KS.api_ext_bits (bits_of_float Float.nan) with
-     | KS.XNaN -> Some (mk_is_nan_predicate ~loc t)
-     | _ -> None)
+let ks_fval_of_bounds = function
+  | None, is_nan ->
+    let b = if is_nan then Float.nan else 0. in
+    (match ks_ext_of_float b with
+     | KS.XNaN -> (KS.IFloatEmpty true, 0., 0.)
+     | _ -> (KS.IFloatEmpty false, 0., 0.))
   | Some (fmn, fmx), is_nan ->
     let mn = Fval.F.to_float fmn in
     let mx = Fval.F.to_float fmx in
-    let ap =
-      KS.api_value2acsl (KS.IFloat (bits_of_float mn, bits_of_float mx, is_nan))
+    let bmn = bits_of_float mn in
+    let bmx = bits_of_float mx in
+    let iv =
+      match ks_ext_of_float mn, ks_ext_of_float mx with
+      | KS.XNaN, _ | _, KS.XNaN -> KS.IFloatEmpty is_nan
+      | _ -> KS.IFloat (bmn, bmx, is_nan)
     in
-    apred_to_predicate_opt ~loc ~mn ~mx t ap
+    (iv, mn, mx)
+
+let fval_to_predicate_opt ~loc t f =
+  let iv, mn, mx = ks_fval_of_bounds (Ival.min_and_max_float f) in
+  apred_to_predicate_opt ~loc ~mn ~mx t (KS.api_value2acsl iv)
+
+let ks_ival_of_int_ival ival =
+  match Ival.project_small_set ival with
+  | Some [] -> KS.IEmpty
+  | Some is -> KS.ISmall is
+  | None ->
+    match Ival.min_max_r_mod ival with
+    | (Some lo, Some hi, rem, modulo) -> KS.IItv (lo, hi, rem, modulo)
+    | (min, max, rem, modulo) -> KS.IItvOpt (min, max, rem, modulo)
+
+let int_ival_to_predicate_opt ~loc t ival =
+  apred_to_predicate_opt ~loc ~mn:0. ~mx:0. t
+    (KS.api_value2acsl (ks_ival_of_int_ival ival))
 
 (* [ival_to_predicate_opt ~loc t ival] may create a predicate from different
    domains contained in [ival]. *)
 let ival_to_predicate_opt ~loc t ival =
   if Ival.is_float ival
   then fval_to_predicate_opt ~loc t ival
-  else
-    match Ival.project_small_set ival with
-    | Some [] -> None
-    | Some is ->
-      let ap = KS.api_value2acsl (KS.ISmall is) in
-      apred_to_predicate_opt ~loc ~mn:0. ~mx:0. t ap
-    | None ->
-      match Ival.min_max_r_mod ival with
-      | (None, None, _, modulo) when Z.is_one modulo ->(*Top*) None
-      | (Some lo, Some hi, rem, modulo) ->
-        let ap = KS.api_value2acsl (KS.IItv (lo, hi, rem, modulo)) in
-        apred_to_predicate_opt ~loc ~mn:0. ~mx:0. t ap
-      | (min, max, rem, modulo) ->
-        let pint = interval_to_predicate_opt ~loc t min max in
-        let pcon = congruence_to_predicate_opt ~loc t rem modulo in
-        Option.merge
-          (fun pint pcon -> Logic_const.pand ~loc (pint, pcon))
-          pint
-          pcon
+  else int_ival_to_predicate_opt ~loc t ival
 
 
 (* [valid_to_predicate_opt ~loc t valid] may create validity predicate *only*

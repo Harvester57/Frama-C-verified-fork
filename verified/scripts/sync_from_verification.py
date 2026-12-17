@@ -219,6 +219,14 @@ KERNEL_V11_SUBPATCHES = (
     "model_lmap_v11",
 )
 
+WP_RTE_KS_V12_SUBPATCHES = (
+    "kernelspec_v12",
+    "rte_v12",
+    "wp_backend_vc_v12",
+    "wp_region_alias_v12",
+    "wp_gap_v12",
+)
+
 FC_CERTC_FILES = [
     ("cil-clight-bridge/rocq/zarith_shim.ml", "zarith_shim.ml", "audited_shim"),
     (
@@ -1001,6 +1009,15 @@ def apply_v11_patches(
     )
 
 
+def apply_v12_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
+    di = ver_root / "dropin-integration" / "wp_rte_ks_v12_patch" / "patches"
+    apply_patch_list(
+        [di / f"{sub}.patch" for sub in WP_RTE_KS_V12_SUBPATCHES], root, failures
+    )
+
+
 def apply_upstream_patches(
     ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
 ) -> None:
@@ -1027,6 +1044,7 @@ def apply_upstream_patches(
     apply_v10_patches(ver_root, root, failures)
     apply_v10b_patches(ver_root, root, failures)
     apply_v11_patches(ver_root, root, failures)
+    apply_v12_patches(ver_root, root, failures)
 
 
 def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
@@ -1091,6 +1109,10 @@ def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
     for sub in KERNEL_V11_SUBPATCHES:
         patched_by_layer[f"v11_{sub}"] = extract_patch_files(
             di / "kernel_v11_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in WP_RTE_KS_V12_SUBPATCHES:
+        patched_by_layer[f"v12_{sub}"] = extract_patch_files(
+            di / "wp_rte_ks_v12_patch" / "patches" / f"{sub}.patch"
         )
     return patched_by_layer
 
@@ -1328,6 +1350,11 @@ def main() -> int:
         help="Apply the 5 Drop-In v11 (kernel_v11_patch) Track 2 sub-patches onto an already v10b-patched fork.",
     )
     parser.add_argument(
+        "--apply-v12-patches",
+        action="store_true",
+        help="Apply the 5 Drop-In v12 (wp_rte_ks_v12_patch) Layer 17 sub-patches onto an already v11-patched fork.",
+    )
+    parser.add_argument(
         "--check-patched-files",
         action="store_true",
         help=(
@@ -1376,6 +1403,8 @@ def main() -> int:
         apply_v10b_patches(ver_root)
     elif args.apply_v11_patches:
         apply_v11_patches(ver_root)
+    elif args.apply_v12_patches:
+        apply_v12_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -1794,7 +1823,7 @@ def main() -> int:
 
     manifest: dict[str, Any] = {
         "schema_version": 1,
-        "dropin_version": "v11",
+        "dropin_version": "v12",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",

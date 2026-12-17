@@ -48,39 +48,31 @@ end
 (* Verified drop-in (WpBackend_core, issue #299): reject applying global-lifting
    tactics (Wp.TacRewrite.Left/Right, Wp.absurd, Wp.contrapose) to hypotheses
    nested inside Branch/Either steps, routed via Wp_backend_core_rocq. *)
-let wb_step_allowed_in_sequent (tactic_id : string) (selection : Tactical.selection)
-    (sequent : Conditions.sequent) : bool =
-  let step_id_opt =
-    match selection with
-    | Tactical.Clause (Tactical.Step s) | Tactical.Inside (Tactical.Step s, _) ->
-      Some s.Conditions.id
-    | _ -> None
+let wb_sequent_of (sequent : Conditions.sequent) =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  let rec of_seq s =
+    List.fold_right (fun st acc -> WB.SCons (of_step st, acc))
+      (Conditions.list s) WB.SNil
+  and of_step st =
+    match st.Conditions.condition with
+    | Conditions.Branch (_, a, b) -> WB.SBranch (WB.FTrue, of_seq a, of_seq b)
+    | Conditions.Either cs ->
+      WB.SEither (List.fold_right (fun c acc -> WB.CCons (of_seq c, acc)) cs WB.CNil)
+    | _ -> WB.SHave (WB.FEq (WB.TVar 0, WB.TVar 1))
   in
-  match tactic_id, step_id_opt with
-  | ("Wp.TacRewrite.Left" | "Wp.TacRewrite.Right" | "Wp.absurd" | "Wp.contrapose"),
-    Some k ->
-    let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
-    let rec of_seq s =
-      List.fold_right (fun st acc -> WB.SCons (of_step st, acc))
-        (Conditions.list s) WB.SNil
-    and of_step st =
-      match st.Conditions.condition with
-      | Conditions.Branch (_, a, b) -> WB.SBranch (WB.FTrue, of_seq a, of_seq b)
-      | Conditions.Either cs ->
-        WB.SEither (List.fold_right (fun c acc -> WB.CCons (of_seq c, acc)) cs WB.CNil)
-      | _ -> WB.SHave (WB.FEq (WB.TVar 0, WB.TVar 1))
-    in
-    let wsq = (of_seq (fst sequent), WB.FFalse) in
-    let res =
-      match tactic_id with
-      | "Wp.TacRewrite.Left" -> WB.api_tac_rewrite true k wsq
-      | "Wp.TacRewrite.Right" -> WB.api_tac_rewrite false k wsq
-      | "Wp.absurd" -> WB.api_tac_absurd k wsq
-      | "Wp.contrapose" -> WB.api_tac_contrapose k wsq
-      | _ -> None
-    in
-    Option.is_some res
-  | _ -> true
+  (of_seq (fst sequent), WB.FFalse)
+
+let wb_absurd_allowed k wsq =
+  Option.is_some
+    (Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_tac_absurd k wsq)
+
+let wb_contrapose_allowed k wsq =
+  Option.is_some
+    (Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_tac_contrapose k wsq)
+
+let wb_rewrite_allowed dir k wsq =
+  Option.is_some
+    (Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_tac_rewrite dir k wsq)
 
 let jconfigure (console : #Tactical.feedback) jtactic goal =
   let _ , sequent = Wpo.compute goal in
@@ -88,7 +80,20 @@ let jconfigure (console : #Tactical.feedback) jtactic goal =
   | None -> None
   | Some(tactical,selection) ->
     console#set_title "%s" tactical#title ;
-    if not (wb_step_allowed_in_sequent tactical#id selection sequent) then
+    let step_allowed =
+      match selection with
+      | Tactical.Clause (Tactical.Step s) | Tactical.Inside (Tactical.Step s, _) ->
+        let k = s.Conditions.id in
+        begin match tactical#id with
+        | "Wp.TacRewrite.Left" -> wb_rewrite_allowed true k (wb_sequent_of sequent)
+        | "Wp.TacRewrite.Right" -> wb_rewrite_allowed false k (wb_sequent_of sequent)
+        | "Wp.absurd" -> wb_absurd_allowed k (wb_sequent_of sequent)
+        | "Wp.contrapose" -> wb_contrapose_allowed k (wb_sequent_of sequent)
+        | _ -> true
+        end
+      | _ -> true
+    in
+    if not step_allowed then
       None
     else
     let goal_lemma =

@@ -620,6 +620,10 @@ type ival =
 | ISmall of Zarith_shim.z list
 | IItv of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
 | IFloat of Zarith_shim.z * Zarith_shim.z * bool
+| IItvOpt of Zarith_shim.z option * Zarith_shim.z option * Zarith_shim.z
+   * Zarith_shim.z
+| IFloatEmpty of bool
+| IEmpty
 
 type apred =
 | PTrue
@@ -1935,6 +1939,20 @@ let ext_le a b =
      | XFin y -> qle_bool x y
      | _ -> false)
 
+(** val opt_lo_ok : Zarith_shim.z option -> Zarith_shim.z -> bool **)
+
+let opt_lo_ok lo z0 =
+  match lo with
+  | Some k -> Zarith_shim.z_leb k z0
+  | None -> true
+
+(** val opt_hi_ok : Zarith_shim.z option -> Zarith_shim.z -> bool **)
+
+let opt_hi_ok hi z0 =
+  match hi with
+  | Some k -> Zarith_shim.z_leb z0 k
+  | None -> true
+
 (** val in_gamma : ival -> cval -> bool **)
 
 let in_gamma a v =
@@ -1958,6 +1976,21 @@ let in_gamma a v =
        (match ext_bits b with
         | XNaN -> nan
         | x -> (&&) (ext_le (ext_bits lo) x) (ext_le x (ext_bits hi))))
+  | IItvOpt (lo, hi, r, m) ->
+    (match v with
+     | VZ z0 ->
+       (&&) ((&&) (opt_lo_ok lo z0) (opt_hi_ok hi z0))
+         ((||) (Zarith_shim.z_leb m Zarith_shim.z_one)
+           (Zarith_shim.z_eqb (Zarith_shim.z_fmod (Zarith_shim.z_sub z0 r) m)
+             Zarith_shim.z_zero))
+     | VF _ -> false)
+  | IFloatEmpty nan ->
+    (match v with
+     | VZ _ -> false
+     | VF b -> (match ext_bits b with
+                | XNaN -> nan
+                | _ -> false))
+  | IEmpty -> false
 
 (** val eval_pred : apred -> cval -> bool **)
 
@@ -2020,6 +2053,18 @@ let hi_pred round hi =
   | XFin q0 -> PLeQ (round q0)
   | _ -> PTrue
 
+(** val opt_lo_pred : Zarith_shim.z option -> apred **)
+
+let opt_lo_pred = function
+| Some k -> PGeZ k
+| None -> PTrue
+
+(** val opt_hi_pred : Zarith_shim.z option -> apred **)
+
+let opt_hi_pred = function
+| Some k -> PLeZ k
+| None -> PTrue
+
 (** val value2acsl_up : ival -> apred **)
 
 let value2acsl_up = function
@@ -2031,6 +2076,13 @@ let value2acsl_up = function
      else PTruncModEq (m, r)))))
 | IFloat (lo, hi, nan) ->
   if nan then PFalse else PAnd ((lo_pred q12 lo), (hi_pred q12 hi))
+| IItvOpt (lo, hi, r, m) ->
+  PAnd ((opt_lo_pred lo), (PAnd ((opt_hi_pred hi),
+    (if Zarith_shim.z_leb m Zarith_shim.z_one
+     then PTrue
+     else PTruncModEq (m, r)))))
+| IFloatEmpty nan -> if nan then PFalse else PTrue
+| IEmpty -> PTrue
 
 (** val value2acsl_v : ival -> apred **)
 
@@ -2045,6 +2097,13 @@ let value2acsl_v = function
   let range = PAnd ((lo_pred (fun q0 -> q0) lo), (hi_pred (fun q0 -> q0) hi))
   in
   if nan then POr (PIsNaN, range) else range
+| IItvOpt (lo, hi, r, m) ->
+  PAnd ((opt_lo_pred lo), (PAnd ((opt_hi_pred hi),
+    (if Zarith_shim.z_leb m Zarith_shim.z_one
+     then PTrue
+     else PFloorModEq (m, r)))))
+| IFloatEmpty nan -> if nan then PIsNaN else PTrue
+| IEmpty -> PTrue
 
 (** val api_local_status : emission list -> lstatus **)
 

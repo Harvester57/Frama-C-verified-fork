@@ -15,8 +15,6 @@ val mul : int -> int -> int
 
 module Nat :
  sig
-  val eqb : int -> int -> bool
-
   val leb : int -> int -> bool
 
   val max : int -> int -> int
@@ -75,8 +73,6 @@ module Z :
  end
 
 val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
-
-val seq : int -> int -> int list
 
 val nth : int -> 'a1 list -> 'a1 -> 'a1
 
@@ -352,8 +348,6 @@ val depth_ok : int list -> astate -> astate -> int -> bool
 
 val incl_upstream : int list -> int -> astate -> astate -> bool
 
-val incl_fixed : int list -> int -> astate -> astate -> bool
-
 val astate_of_list : ((int * int) * int) list -> astate
 
 val bind_targets_upstream : int -> int list -> int list option
@@ -380,6 +374,41 @@ type mem_exp =
 val lhost_mem_upstream : int -> mem_exp -> int option
 
 val lhost_mem_fixed : int -> mem_exp -> int option
+
+val edge_label_eqb : edge_label -> edge_label -> bool
+
+type alias_graph = { ag_varmap : (int * int) list;
+                     ag_vmap : (int * int list) list;
+                     ag_edges : (int * (edge_label * int) list) list }
+
+val assoc_nat : int -> (int * 'a1) list -> 'a1 option
+
+val assoc_edge : edge_label -> (edge_label * int) list -> int option
+
+val ag_vmap_of : alias_graph -> int -> int list
+
+val ag_succs_of : alias_graph -> int -> (edge_label * int) list
+
+val nat_mem : int -> int list -> bool
+
+val nat_subset : int list -> int list -> bool
+
+val build_roots :
+  (int * int) list -> (int * int) list -> (int * int) list option
+
+val match_edges :
+  (edge_label * int) list -> (edge_label * int) list -> (int * int) list ->
+  (int * int) list option
+
+val graph_incl_wl :
+  int -> alias_graph -> alias_graph -> (int * int) list -> (int * int) list ->
+  (int * int) list option
+
+val total_edges : (int * (edge_label * int) list) list -> int
+
+val graph_incl_phi : alias_graph -> alias_graph -> (int * int) list option
+
+val graph_incl : alias_graph -> alias_graph -> bool
 
 val api_to_uint : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 
@@ -511,9 +540,7 @@ val api_alias_inst_summary :
 val api_alias_inst_summary_upstream :
   int list -> (int * int) list -> (int * int) list -> int -> int
 
-val api_alias_incl :
-  int list -> int -> ((int * int) * int) list -> ((int * int) * int) list ->
-  bool
+val api_alias_incl : alias_graph -> alias_graph -> bool
 
 val api_alias_incl_upstream :
   int list -> int -> ((int * int) * int) list -> ((int * int) * int) list ->

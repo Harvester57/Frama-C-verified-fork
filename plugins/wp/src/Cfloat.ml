@@ -132,16 +132,21 @@ let qmake ulp q = fmake ulp (Q.to_float q)
 
 let re_float = Str.regexp ".*[fldFLD]$"
 
+(* Verified drop-in (WpBackend_core, issue #305): parse both C99
+   hexadecimal and decimal floating constants exactly via
+   Wp_backend_core_rocq.api_parse_literal. *)
+let decode_rat_opt = function
+  | Some (num, den) -> Q.make num den
+  | None -> raise Not_found
+
+let parse_real_literal r =
+  decode_rat_opt
+    (Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_parse_literal r)
+
 let parse_literal ~model v r =
   try
     if model = Float && Str.string_match re_float r 0 then Q.of_float v
-    else
-      (* Verified drop-in (WpBackend_core, issue #305): parse both C99
-         hexadecimal and decimal floating constants exactly via
-         Wp_backend_core_rocq.api_parse_literal. *)
-      match Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_parse_literal r with
-      | Some (num, den) -> Q.make num den
-      | None -> raise Not_found
+    else parse_real_literal r
   with Failure _ | Not_found | Invalid_argument _ ->
     Warning.error "Unexpected constant literal %S" r
 

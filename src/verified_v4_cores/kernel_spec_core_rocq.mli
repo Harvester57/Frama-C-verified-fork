@@ -272,6 +272,10 @@ type ival =
 | ISmall of Zarith_shim.z list
 | IItv of Zarith_shim.z * Zarith_shim.z * Zarith_shim.z * Zarith_shim.z
 | IFloat of Zarith_shim.z * Zarith_shim.z * bool
+| IItvOpt of Zarith_shim.z option * Zarith_shim.z option * Zarith_shim.z
+   * Zarith_shim.z
+| IFloatEmpty of bool
+| IEmpty
 
 type apred =
 | PTrue
@@ -539,6 +543,10 @@ val q12 : q -> q
 
 val ext_le : ext -> ext -> bool
 
+val opt_lo_ok : Zarith_shim.z option -> Zarith_shim.z -> bool
+
+val opt_hi_ok : Zarith_shim.z option -> Zarith_shim.z -> bool
+
 val in_gamma : ival -> cval -> bool
 
 val eval_pred : apred -> cval -> bool
@@ -548,6 +556,10 @@ val small_pred : Zarith_shim.z list -> apred
 val lo_pred : (q -> q) -> Zarith_shim.z -> apred
 
 val hi_pred : (q -> q) -> Zarith_shim.z -> apred
+
+val opt_lo_pred : Zarith_shim.z option -> apred
+
+val opt_hi_pred : Zarith_shim.z option -> apred
 
 val value2acsl_up : ival -> apred
 

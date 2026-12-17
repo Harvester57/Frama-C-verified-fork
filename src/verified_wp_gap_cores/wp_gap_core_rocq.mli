@@ -225,15 +225,8 @@ val seg_in_union : ptr_seg -> ptr_seg list -> bool
 
 val wg_ptr_subset_fixed : ptr_seg list -> ptr_seg list -> bool
 
-val wg_valid_obj_or_null :
-  (Zarith_shim.z -> Zarith_shim.z) -> Zarith_shim.z -> Zarith_shim.z -> bool
-
 val wg_ptr_comparable_upstream :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool
-
-val wg_ptr_comparable_fixed :
-  (Zarith_shim.z -> Zarith_shim.z) -> Zarith_shim.z -> Zarith_shim.z ->
-  Zarith_shim.z -> Zarith_shim.z -> bool
 
 type rte_kind =
 | RTE_MemAccess
@@ -453,12 +446,30 @@ val api_ptr_subset_upstream :
   ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list ->
   ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list -> bool
 
-val alloc_of_alist :
-  (Zarith_shim.z * Zarith_shim.z) list -> Zarith_shim.z -> Zarith_shim.z
+type ptr_comp_atom =
+| PCNullA
+| PCValidA
+| PCNullB
+| PCValidB
+| PCSameBase
+
+type ptr_comp_form =
+| PCTrue
+| PCFalse
+| PCAtom of ptr_comp_atom
+| PCNot of ptr_comp_form
+| PCAnd of ptr_comp_form * ptr_comp_form
+| PCOr of ptr_comp_form * ptr_comp_form
+
+val pc_of_opt : ptr_comp_atom -> bool option -> ptr_comp_form
+
+val pc_and : ptr_comp_form -> ptr_comp_form -> ptr_comp_form
+
+val pc_or : ptr_comp_form -> ptr_comp_form -> ptr_comp_form
 
 val api_ptr_comparable :
-  (Zarith_shim.z * Zarith_shim.z) list -> Zarith_shim.z -> Zarith_shim.z ->
-  Zarith_shim.z -> Zarith_shim.z -> bool
+  bool option -> bool option -> bool option -> bool option -> bool option ->
+  ptr_comp_form
 
 val api_ptr_comparable_upstream :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool
@@ -480,8 +491,27 @@ val api_vset_descr_is_empty : (Zarith_shim.z * bool) list -> bool
 
 val api_vset_descr_is_empty_upstream : (Zarith_shim.z * bool) list -> bool
 
+type land_leq_cond =
+| LAndTrue
+| LAndFalse
+| LAndNotFound
+| LAndAllNeg
+| LAndAnyInRange of Zarith_shim.z
+| LAndAnyInRangeOrAllNeg of Zarith_shim.z
+| LAndAllNegAndAnyLeq of Zarith_shim.z
+
+val opt_is_some : 'a1 option -> bool
+
+val opt_in_range : Zarith_shim.z -> Zarith_shim.z option -> bool
+
+val opt_is_neg : Zarith_shim.z option -> bool
+
+val opt_is_nonneg : Zarith_shim.z option -> bool
+
+val opt_is_le : Zarith_shim.z -> Zarith_shim.z option -> bool
+
 val api_bitrange_land_leq_cond :
-  bool -> Zarith_shim.z list -> Zarith_shim.z -> bool
+  bool -> Zarith_shim.z option list -> Zarith_shim.z -> land_leq_cond
 
 val api_bitrange_land_leq_cond_upstream :
   bool -> Zarith_shim.z list -> Zarith_shim.z -> bool

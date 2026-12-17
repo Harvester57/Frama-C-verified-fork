@@ -16,12 +16,10 @@ module Shash = Cil_datatype.Stmt.Hashtbl
 (* --- Compute Kernel-Function & CFG Infos for WP                         --- *)
 (* -------------------------------------------------------------------------- *)
 
-module CheckPath = Graph.Path.Check(Cfg.G)
 module Vhash = Cfg.Vertex.Hashtbl
 
 type wb_cfg_data = {
   wb_nodes : (Frama_c_verified_v4_cores.Wp_backend_core_rocq.nkind * int list) list ;
-  wb_has_asm_goto : bool ;
   wb_v_to_idx : int Vhash.t ;
   wb_entry_idx : int ;
   wb_loop_indices : int list ;
@@ -30,7 +28,6 @@ type wb_cfg_data = {
 
 type t = {
   body : Cfg.automaton option ;
-  checkpath : CheckPath.path_checker option ;
   wb_cfg : wb_cfg_data option ;
   reachability : WpReached.reachability option ;
   mutable annots : bool; (* has goals to prove *)
@@ -66,7 +63,6 @@ let build_wb_cfg (cfg : Cfg.automaton) : wb_cfg_data =
   let n = List.length verts in
   let v_to_idx = Vhash.create (max 16 n) in
   List.iteri (fun i v -> Vhash.add v_to_idx v i) verts ;
-  let has_asm_goto = ref false in
   let loop_indices = ref [] in
   let nodes =
     List.mapi (fun i v ->
@@ -87,10 +83,9 @@ let build_wb_cfg (cfg : Cfg.automaton) : wb_cfg_data =
         ) edges
       in
       let nk =
-        if asm_targets <> [] then begin
-          has_asm_goto := true ;
+        if asm_targets <> [] then
           WB.KAsmGoto asm_targets
-        end else match v.Cfg.vertex_control with
+        else match v.Cfg.vertex_control with
           | Cfg.Loop _ ->
             loop_indices := i :: !loop_indices ;
             WB.KLoop
@@ -103,7 +98,7 @@ let build_wb_cfg (cfg : Cfg.automaton) : wb_cfg_data =
   in
   let entry_idx = Option.value ~default:0 (Vhash.find_opt v_to_idx cfg.entry_point) in
   let wb_reachable =
-    if !has_asm_goto && n > 64 then
+    if n > 64 then
       let wcfg = WB.cfg_of nodes in
       let arr = Array.make n false in
       (match WB.closure (WB.succ_fixed wcfg) (n + 1) [entry_idx] with
@@ -114,59 +109,58 @@ let build_wb_cfg (cfg : Cfg.automaton) : wb_cfg_data =
   in
   {
     wb_nodes = nodes ;
-    wb_has_asm_goto = !has_asm_goto ;
     wb_v_to_idx = v_to_idx ;
     wb_entry_idx = entry_idx ;
     wb_loop_indices = !loop_indices ;
     wb_reachable ;
   }
 
+let wb_vertex_unreachable wd idx =
+  Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_dead
+    wd.wb_nodes wd.wb_entry_idx idx
+
 let unreachable infos v =
   match infos.wb_cfg with
-  | Some wd when wd.wb_has_asm_goto ->
-    (match Vhash.find_opt wd.wb_v_to_idx v with
-     | None -> true
-     | Some idx ->
-       match wd.wb_reachable with
-       | Some arr -> not arr.(idx)
-       | None ->
-         Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_dead
-           wd.wb_nodes wd.wb_entry_idx idx)
-  | _ ->
-    match infos.body, infos.checkpath with
-    | Some cfg , Some checkpath ->
-      not @@ CheckPath.check_path checkpath cfg.entry_point v
-    | _ -> true
+  | None -> true
+  | Some wd ->
+    match Vhash.find_opt wd.wb_v_to_idx v with
+    | None -> true
+    | Some idx ->
+      match wd.wb_reachable with
+      | Some arr -> not arr.(idx)
+      | None -> wb_vertex_unreachable wd idx
 
 let cfg_acyclic_for_termination infos =
   let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
   match infos.wb_cfg with
-  | None -> true
-  | Some wd ->
-    if wd.wb_loop_indices = [] then
-      WB.api_terminates wd.wb_nodes wd.wb_entry_idx
-    else begin
-      (* All reachable syntactic Loop statements have variants (checked by
-         infos.no_variant_loops = Sset.empty). Redirect edges entering any
-         Loop header to a fresh sink node so api_terminates rejects every
-         reachable non-natural goto cycle (outside or inside any loop body)
-         while preserving natural variant-checked loops. *)
-      let n = List.length wd.wb_nodes in
-      let is_loop = Array.make n false in
-      List.iter (fun i -> if 0 <= i && i < n then is_loop.(i) <- true) wd.wb_loop_indices ;
-      let redirect t = if 0 <= t && t < n && is_loop.(t) then n else t in
-      let cut_nodes =
-        List.map (fun (nk, succs) ->
-          let nk' = match nk with
-            | WB.KAsmGoto ts -> WB.KAsmGoto (List.map redirect ts)
-            | other -> other
-          in
-          (nk', List.map redirect succs)
-        ) wd.wb_nodes @ [(WB.KReturn, [])]
-      in
-      WB.api_terminates cut_nodes wd.wb_entry_idx &&
-      List.for_all (fun lv -> WB.api_terminates cut_nodes lv) wd.wb_loop_indices
-    end
+  | Some wd when wd.wb_loop_indices <> [] ->
+    (* All reachable syntactic Loop statements have variants (checked by
+       infos.no_variant_loops = Sset.empty). Redirect edges entering any
+       Loop header to a fresh sink node so api_terminates rejects every
+       reachable non-natural goto cycle (outside or inside any loop body)
+       while preserving natural variant-checked loops. *)
+    let n = List.length wd.wb_nodes in
+    let is_loop = Array.make n false in
+    List.iter (fun i -> if 0 <= i && i < n then is_loop.(i) <- true) wd.wb_loop_indices ;
+    let redirect t = if 0 <= t && t < n && is_loop.(t) then n else t in
+    let cut_nodes =
+      List.map (fun (nk, succs) ->
+        let nk' = match nk with
+          | WB.KAsmGoto ts -> WB.KAsmGoto (List.map redirect ts)
+          | other -> other
+        in
+        (nk', List.map redirect succs)
+      ) wd.wb_nodes @ [(WB.KReturn, [])]
+    in
+    WB.api_terminates cut_nodes wd.wb_entry_idx &&
+    List.for_all (fun lv -> WB.api_terminates cut_nodes lv) wd.wb_loop_indices
+  | cfg_opt ->
+    let nodes, entry =
+      match cfg_opt with
+      | Some wd -> wd.wb_nodes, wd.wb_entry_idx
+      | None -> [], 0
+    in
+    WB.api_terminates nodes entry
 
 let terminates_deps infos = infos.terminates_deps
 
@@ -543,20 +537,25 @@ let loop_contract_pids kf stmt =
     List.fold_right add_assigns invs.loop_assigns []
   | _ -> []
 
+(* Verified drop-in (WpVc_core, issue #220): compute dead_exit via
+   Wp_vc_core_rocq.api_dead_exit so unannotated indirect calls do not
+   discharge exits clauses as Unreachable. *)
+let compute_dead_exit call_kinds =
+  Frama_c_verified_non_eva_cores.Wp_vc_core_rocq.api_dead_exit call_kinds
+
 let compile Key.{ kf ; smoking ; bhv ; prop } =
   let open Current_loc.Operators in
   let<> UpdatedCurrentLoc = Kernel_function.get_location kf in
-  let body, checkpath, wb_cfg, reachability =
+  let body, wb_cfg, reachability =
     if Kernel_function.has_definition kf then
       let cfg = Cfg.get_automaton kf in
       Some cfg,
-      Some (CheckPath.create cfg.graph),
       Some (build_wb_cfg cfg),
       if smoking then Some (WpReached.reachability kf) else None
-    else None, None, None, None
+    else None, None, None
   in
   let infos = {
-    body ; checkpath ; wb_cfg ; reachability ;
+    body ; wb_cfg ; reachability ;
     annots = false ;
     doomed = Bag.empty ;
     calls = Fset.empty ;
@@ -623,7 +622,7 @@ let compile Key.{ kf ; smoking ; bhv ; prop } =
       (* Dead Post Conditions — Verified drop-in (WpVc_core, issue #220):
          compute dead_exit via Wp_vc_core_rocq.api_dead_exit so unannotated
          indirect calls do not discharge exits clauses as Unreachable. *)
-      let dead_exit = WV.api_dead_exit !call_kinds in
+      let dead_exit = compute_dead_exit !call_kinds in
       infos.dead_exit_flag <- dead_exit ;
       let dead_post = unreachable infos cfg.return_point in
       let bhvs =

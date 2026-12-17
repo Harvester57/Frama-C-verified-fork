@@ -43,61 +43,34 @@ and log2d i j n =
    -2^p <= land(e_1,...,e_n) <= e_i <= n < 0
 *)
 
+let decode_land_leq_cond es cond =
+  let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  match cond with
+  | W.LAndTrue -> F.p_true
+  | W.LAndFalse -> F.p_false
+  | W.LAndNotFound -> raise Not_found
+  | W.LAndAllNeg -> F.p_all is_negative es
+  | W.LAndAnyInRange bound ->
+    let a = F.e_zint bound in
+    F.p_any (fun e -> F.p_and (is_positive e) (F.p_leq e a)) es
+  | W.LAndAnyInRangeOrAllNeg bound ->
+    let a = F.e_zint bound in
+    let case1 = F.p_any (fun e -> F.p_and (is_positive e) (F.p_leq e a)) es in
+    F.p_or case1 (F.p_all is_negative es)
+  | W.LAndAllNegAndAnyLeq bound ->
+    let a = F.e_zint bound in
+    F.p_and (F.p_all is_negative es) (F.p_any (fun e -> F.p_leq e a) es)
+
 let land_leq ~positive es n = (* land(e_1,...,e_n) <= n *)
-  (* Verified drop-in (WpGap_core, issue #425): delegate constant evaluation
-     and negative-operand quantifier selection to
+  (* Verified drop-in (WpGap_core, issue #425): delegate constant and symbolic
+     sufficient-condition AST construction to
      Wp_gap_core_rocq.api_bitrange_land_leq_cond so negative bounds require
      F.p_all is_negative rather than F.p_any. *)
   let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
   let const_opts =
     List.map (fun e -> match F.repr e with Kint z -> Some z | _ -> None) es
   in
-  let all_const = List.for_all Option.is_some const_opts in
-  if all_const && es <> [] then begin
-    let zs = List.filter_map (fun x -> x) const_opts in
-    if positive && Z.lt n Z.zero then raise Not_found
-    else if W.api_bitrange_land_leq_cond positive zs n then F.p_true else F.p_false
-  end else begin
-    let const_zs = List.filter_map (fun x -> x) const_opts in
-    if Z.leq Z.zero n && const_zs <> [] && W.api_bitrange_land_leq_cond true const_zs n then
-      F.p_true
-    else if Z.lt n Z.zero && positive then
-      if not (W.api_bitrange_land_leq_cond positive (List.map (fun _ -> Z.pred n) es) n)
-      then raise Not_found
-      else F.p_false
-    else
-      let has_neg_const = List.exists (fun z -> Z.lt z Z.zero) const_zs in
-      let pos_hi = Z.succ (Z.max Z.zero n) in
-      let neg_lo = Z.min Z.minus_one n in
-      let used_neg = ref has_neg_const in
-      let mixed_es =
-        List.map (function
-          | Some z -> z
-          | None ->
-            if not !used_neg then (used_neg := true; neg_lo)
-            else pos_hi)
-          const_opts
-      in
-      let require_all_neg =
-        List.length es < 2 ||
-        not (W.api_bitrange_land_leq_cond positive mixed_es n)
-      in
-      let neg_guard =
-        if require_all_neg then F.p_all is_negative es
-        else F.p_any is_negative es
-      in
-      let a = F.e_zint n in
-      if Z.(leq zero n) then
-        (* From theorem LAND-1 when 0<=n:
-           (exist i, 0 <= e_i <= n) |- 0 <= land(e_1,...,e_n) <= n *)
-        let case1 = F.p_any (fun e -> F.p_and (is_positive e) (F.p_leq e a)) es in
-        if positive then case1 else F.p_or case1 neg_guard
-      else
-        (* From theorem LAND-2 when n<0:
-           (forall i, e_i < 0) && (exists i, e_i <= n) |- land(e_1,...,e_n) <= n < 0 *)
-        let case1 = F.p_any (fun e -> F.p_leq e a) es in
-        F.p_and neg_guard case1
-  end
+  decode_land_leq_cond es (W.api_bitrange_land_leq_cond positive const_opts n)
 
 let leq_land ~positive n es = (* n <= land(e_1,...,e_n) *)
   if Z.(leq n zero) then

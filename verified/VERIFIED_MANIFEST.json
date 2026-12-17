@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "dropin_version": "v11",
+  "dropin_version": "v12",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "a3375eb83baa04f8ef2f86b9af3b97936d7da9645329f610ee75415e72877faf",
+  "source_commit": "3394bae94d03422d12d193cf718a58a9ecb15f160f9741c05f013015835250aa",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -587,6 +587,39 @@
       "src/kernel/services/abstract_interp/lmap.ml",
       "src/kernel/services/abstract_interp/lmap_bitwise.ml",
       "src/kernel/services/abstract_interp/locations.ml"
+    ],
+    "v12_kernelspec_v12": [
+      "plugins/reduc/src/value2acsl.ml",
+      "plugins/report/src/classify.ml",
+      "src/kernel/internals/typing/ghost_cfg.ml",
+      "src/kernel/services/ast_data/property_status.ml",
+      "src/kernel/services/ast_data/statuses_by_call.ml"
+    ],
+    "v12_rte_v12": [
+      "plugins/rte/src/rte.ml",
+      "plugins/rte/src/visit.ml",
+      "src/kernel/services/ast_data/alarms.ml"
+    ],
+    "v12_wp_backend_vc_v12": [
+      "plugins/wp/src/Cfloat.ml",
+      "plugins/wp/src/ExportWhy3.ml",
+      "plugins/wp/src/LogicUsage.ml",
+      "plugins/wp/src/ProverScript.ml",
+      "plugins/wp/src/TacCompute.ml",
+      "plugins/wp/src/TacHavoc.ml",
+      "plugins/wp/src/TacSplit.ml",
+      "plugins/wp/src/cfgCalculus.ml",
+      "plugins/wp/src/cfgInfos.ml"
+    ],
+    "v12_wp_region_alias_v12": [
+      "plugins/alias/src/abstract_state.ml",
+      "plugins/region/src/memory.ml",
+      "plugins/region/src/ranges.ml",
+      "plugins/wp/src/MemVal.ml"
+    ],
+    "v12_wp_gap_v12": [
+      "plugins/wp/src/LogicSemantics.ml",
+      "plugins/wp/src/TacBitrange.ml"
     ]
   },
   "patched_upstream_file_count": 364,
@@ -595,7 +628,7 @@
     "plugins/acsl-importer/src/import.ml": "21d84f7038ca1d0026552ac2351d93fc53db3113ef77b207c1d27c4bdfd51e67",
     "plugins/acsl-importer/src/paste.ml": "e07477e1870f257fe1da5e9bba73625b7a9c2fb00f3efda2c850379b822753d0",
     "plugins/acsl-importer/src/transform.ml": "0fcb65e6820ec4e47b164a0975419757d49da6f0b60c0f7577ac1d293edad3d9",
-    "plugins/alias/src/abstract_state.ml": "b08e973b17a1f6d6362de00fa0c325a5223c0622597de0694e1f352a10f91962",
+    "plugins/alias/src/abstract_state.ml": "b9738f43b9a6550bafd81fb48517142296dab0381b41087e5bdd5b2ead3dbdbb",
     "plugins/alias/src/dune": "f9df35b8eb6141e3db5d374662d2d0fa7d93855461bd730a241ed7e4eb6806e6",
     "plugins/aorai/src/aorai_dataflow.ml": "7a1c823fab942b29659e892cce1aeced52da6a7d7b5cb4175493f9e48435057d",
     "plugins/aorai/src/aorai_utils.ml": "7b8e6ede98df3b4f91753a62c5a0f19f8c75fc4061ca25e66493c10d1b452d17",
@@ -783,19 +816,19 @@
     "plugins/pdg/src/sets.ml": "593fdf72f2a8c4cfcb4c0bb8188815d6b34c1295a1c9d97f10adc4991306b088",
     "plugins/reduc/src/dune": "46ed9bf7d258447a38940fe019c24727e4a3000221aa214e3586e9ca6c7f686d",
     "plugins/reduc/src/misc.ml": "9ae64fd62d95895b1f0976982bc18c966cd099749193a6e9d4801e6460447313",
-    "plugins/reduc/src/value2acsl.ml": "658d634653adb40ccf7068bdf821e0863028d2616eeb6fef51151e9e548f9ee3",
+    "plugins/reduc/src/value2acsl.ml": "f89adfb28d8acfcda5e6a4e1c5125a5506569cd8201d5126a37c4132c31a5d08",
     "plugins/region/src/annot.ml": "99c6865ce9da17f110960a6b1770f635e25e5718acbfad3eb7c274454820768c",
     "plugins/region/src/code.ml": "40fa03ad4e24dac12123e869e30d4922c3f15513dec09a9b7c04f152c655feed",
     "plugins/region/src/dune": "5c3e221ec226e6f88317ca398c6750258c1839e4784904d5e839b82410c5cd57",
     "plugins/region/src/fields.ml": "43b7fe097d005b38f549b528e5a540c306e402925fde2f461a1b0ce54cfbb230",
     "plugins/region/src/guards.ml": "b4d957141c45299d308099b92bc655b8810fc8419c33befc838809db498cc2ed",
-    "plugins/region/src/memory.ml": "eafba4e357464c53e31954c178059e261c478771870ac5dcbc8d2a87f4358443",
-    "plugins/region/src/ranges.ml": "b99b7e44afb313d03f6b52e249c2d478d3bda4945b3eba31e534cf8c530d0e66",
-    "plugins/report/src/classify.ml": "eff3f0981318fb288afc32572f9dac584ccc51eea439ea417f84800393d4c296",
+    "plugins/region/src/memory.ml": "f13796192d7963038ee6b67f7731872998f7625669dc5fd59db22f360f526c87",
+    "plugins/region/src/ranges.ml": "cbcda0afb53e7e1aa4d284f88d48c1e6800dd9153ec217e7dff49c92d471ff90",
+    "plugins/report/src/classify.ml": "ed1e5672e6d106a9093d5bb5e8e2972e57f2949373318c4ccd4e9ccd18e4b1b8",
     "plugins/report/src/dune": "6293b6bee7765997ebb8f7b363b9d5973cecdbadaa601ea79ebeae73d249c879",
     "plugins/rte/src/dune": "c9c3de15d3980830ef9a5edbf2274346b67daacaefcd849c216e6938cfd96ee4",
-    "plugins/rte/src/rte.ml": "c694026f84f680120cd9ae9489f6796495f6740183a85020d99946ffb28c2a3e",
-    "plugins/rte/src/visit.ml": "d42af824dab8894f69a982f99563ec471d0717ecd5fed67cd31cbb964d95ae66",
+    "plugins/rte/src/rte.ml": "aa3d60a4668978074c7584b0804e7ea4f711423643ecd613fbe813b144802c8d",
+    "plugins/rte/src/visit.ml": "fd6a0614db1e3f503b7e965b4133dda070b37466f73d28717f504811f8394cda",
     "plugins/scope/src/datascope.ml": "42761b8b6386d99cc2a59339ef1b9a73b4a334754c6219ea09f0c5ce64114d1c",
     "plugins/scope/src/defs.ml": "14efe61ff2e49eb831265b88a04f5b6b48ff393e52f3c8243a191b09c052de1f",
     "plugins/scope/src/dune": "ad774a6a209464bfe5886e16172fb1514adacd1069d4310195ebbfd05f427387",
@@ -813,46 +846,46 @@
     "plugins/volatile/src/register.ml": "03b2efcd1900ad7d4b3513786a0dc78ba0d37148799073f27c72791c62d56f0f",
     "plugins/wp/share/why3/frama_c_wp/cfloat.mlw": "46540d6bbd44bd511f25264789a9d8b917d6701faf51d7a179a392cb731b42df",
     "plugins/wp/share/why3/frama_c_wp/membytesgen.ml": "a12fcc848cda3f84bd4882c0fca50270ec85be434a752147759ddfd75f582146",
-    "plugins/wp/src/Cfloat.ml": "907fc3dbd97a1ae6e4307b7330e769b43a7dca5932785347f7f6eacc1d96f243",
+    "plugins/wp/src/Cfloat.ml": "4d5a427a4c41e58dabbe14ff1fa6d5a2045ad7a1faaf5b7af789534a3e81be84",
     "plugins/wp/src/Cint.ml": "b5fe9377cb923bd4edd64e960017b8255b8c335197dfec84410516735d8b466b",
     "plugins/wp/src/Cmath.ml": "164ed4823bdf6b9b4f03788ea55253a605b792b6c305d6e9fbaee9f47e1084a8",
     "plugins/wp/src/CodeSemantics.ml": "47501e4e4b646bd5bd8be8810dcec1ec69a3294d9192436d24ace438a2ccd81d",
     "plugins/wp/src/Conditions.ml": "12207ffe8940bb88bbc2ba0810fbda9b3f1b4c4526d1d0fcf86ab1c7736d93bd",
     "plugins/wp/src/Conditions.mli": "252452d9cadb796d9c60db7faff4078359a44994bc3faecc2d4f69743fd705ab",
     "plugins/wp/src/Cvalues.ml": "f24c00996bdea82a25a073134ed7fb02cba783f01490af96e2b6c12019484a15",
-    "plugins/wp/src/ExportWhy3.ml": "8d349590edd8bf742bd52f3a0f6c0ed71e2e0177e03761a167526f46a8a1f708",
+    "plugins/wp/src/ExportWhy3.ml": "dfc128a77d3800c00699368ac3337f8a4185d2d841a226f726d7fe79d7369e63",
     "plugins/wp/src/Factory.ml": "88209e49f1926590fce9c6a0e47afdb59fd8f43e70b4f867ccd7ecd3c98ced9e",
     "plugins/wp/src/Filtering.ml": "11a7f33d06426e890dd1e33b5c25f71a49dffed67728f25431be65d674f41aec",
     "plugins/wp/src/LogicCompiler.ml": "7dcb12f8b6e67a074e3c10114681b47a6fe1ac43d6e068d2d7b4f518bfa80363",
-    "plugins/wp/src/LogicSemantics.ml": "3de89e49d7e4ea8ab690aedcc39bc3a5c90584f527ca83cf4f82ba8d4c764f6b",
-    "plugins/wp/src/LogicUsage.ml": "cee7e88e4029e65682c9ee93aabe3c7a6dd20b379284618de1f5756527f74976",
+    "plugins/wp/src/LogicSemantics.ml": "5e8c4612dd73b6350ca46aee3b34f514f6dbddf2c9122c6016d7bf6632408ab0",
+    "plugins/wp/src/LogicUsage.ml": "768dcf9f4190c7b2a244a118236e079cc81338d089123ee0c35ceded6007ef7e",
     "plugins/wp/src/MemAddr.ml": "e5d7c2492d0a3cae4a07700fec4bd1975d69a090b520c8987b98573a5155419f",
     "plugins/wp/src/MemBytes.ml": "534ceb9fc78b47bbb6ac277c198b29243f329ebc45e94dfee94796df9e95c67e",
     "plugins/wp/src/MemLoader.ml": "bdbbdef615f9da29e091d41878e920ffc8d8b1650cbdb2366e897a3b857f6982",
     "plugins/wp/src/MemRegion.ml": "14f0ae9c8d2e77743044cf1a78fb1b6d1d4596aed4d0d25e935b2004a85aa036",
     "plugins/wp/src/MemRegion.mli": "e3407b3993d4e93be9859f2ee334fc9d3e1bbae8cdbb259d570f1613f97a701d",
     "plugins/wp/src/MemTyped.ml": "b06644fed9a447e4e1aba3788e3dbd11e429da746504fcbc13c54bfe9f856347",
-    "plugins/wp/src/MemVal.ml": "9020259ab38c960af3b9f344a21adda89a0b7e178a21f54d38ed3055a0d97074",
+    "plugins/wp/src/MemVal.ml": "8a7c6a3152244eb27430b9fa3006b069910e33402c6f35564d3808029662dd46",
     "plugins/wp/src/MemVar.ml": "447ff3db7fceea042fadcde29efb4e51ace1089a11a2748cf943c0e225acf1c9",
     "plugins/wp/src/MemZeroAlias.ml": "04dbcab1c39ea819835e6de1b9ad2a3283bfec677c0b10905ffa2596c1381c5e",
     "plugins/wp/src/MemoryContext.ml": "b242011372002b4daf9f930b039fbe83b30e5528519873fa2e3aa02644c73b05",
     "plugins/wp/src/ProofSession.ml": "f7f20871658ce6b86fcf827af8992eaa36fecf3d10c49760f0cb22f49f5efb99",
-    "plugins/wp/src/ProverScript.ml": "c56bbcf29385afa69cb980f6d6bd96faa950f4a64e368726e48e0f1ab6c3f9c7",
+    "plugins/wp/src/ProverScript.ml": "09d466b8f407f2a95184ad45ce65748cbc071a195969ce5fbf7b75b0a3c38ae5",
     "plugins/wp/src/RefUsage.ml": "f3e5666b54d64d1e7c194af92a026f3a0378cf27a92adeae40c6e21ef28fb984",
     "plugins/wp/src/RefUsage.mli": "ac33ebe80de08b51f77128021661fa9a0f60e565e7236d01b100a3cd5b01775d",
     "plugins/wp/src/RegionAnalysis.ml": "a6bb86e25a1299d74b03668e73296ccb6218e01a374ab218253a85a65afed49f",
     "plugins/wp/src/StmtSemantics.ml": "e21d0ac44b6c6776ede652d52d0e9688fa75c153ed9efbe2ae90cb6cd6373d62",
-    "plugins/wp/src/TacBitrange.ml": "c5be7d9b06b68e453216cac5c8efd189d12b9cae337f837a0c97075369c49ec6",
-    "plugins/wp/src/TacCompute.ml": "bf9fb5e017d56538b550bf3d4abb9cbaa64aeb770052dd6834a61d0c4aa27627",
+    "plugins/wp/src/TacBitrange.ml": "f77a4d5c6bddade607fbde5b27260eddc3120c4f160b34b0f8176e20359bfa28",
+    "plugins/wp/src/TacCompute.ml": "8159628f7c8047a2a90d2ec00dd0aa8dc6d61dbdf61aa8a134c4fbdc3d499477",
     "plugins/wp/src/TacCongruence.ml": "0659816f231845285c7892a2503cd9a97592ba81fcc3c04f6bb035f40e881812",
-    "plugins/wp/src/TacHavoc.ml": "b9ab8df28540012c41f38fdeee1f1c7a0ac6e8d10173eb7e45f86967b217cf99",
+    "plugins/wp/src/TacHavoc.ml": "f807469c3fe16db2bb0ae5bcc4e6e06d76a544ccc6d5f56dffc3579b4c94ec3f",
     "plugins/wp/src/TacLemma.ml": "362a8e7530a1d5fe39169215de6ff4511fc1634d3e6584e632434a392f873ef4",
     "plugins/wp/src/TacLemma.mli": "e1b566ae07726c4c194e9dff355ea69b012f3df5e44e79cbb5f38d31c372f381",
-    "plugins/wp/src/TacSplit.ml": "e3e016063398182010ba3131a7a0b076de9aea421abf5439e03a13e67e3e9e21",
+    "plugins/wp/src/TacSplit.ml": "a1d89e20c538d17850d2acbaf2788fe4d46e164330ddd7d63422a1311f6cfa1e",
     "plugins/wp/src/Why3Import.ml": "7b56db91992814f7db9568b6f3069f06a88bf5928998b32acbfdab503f585896",
     "plugins/wp/src/WpTac.ml": "408f8f874a533c316a823b185404cefa0953752dcfa58f0c8c9114e2fee30122",
-    "plugins/wp/src/cfgCalculus.ml": "e321ac36455eceec5aa15849203e45b6acc6b10468122fd1ba087c05843c2662",
-    "plugins/wp/src/cfgInfos.ml": "40ecc947129fd2b3a5a24f58f80029a35c4654287f23e74f0611119661fed7fb",
+    "plugins/wp/src/cfgCalculus.ml": "5bd072036dc46cf33be199bb2b0717c748aeb109d5f30bfe8ec0e61caa647c19",
+    "plugins/wp/src/cfgInfos.ml": "fe8362b9c7fd25f9f9353a0a565153029f13fd09775d587cb5431f814f0a1f9c",
     "plugins/wp/src/cfgInfos.mli": "a6b178b54aa21421240558b507f94b7176fc44504759f1b075899e0ee583449e",
     "plugins/wp/src/cfgInit.ml": "e2abfc583daaf5fef7c83fec4eed93db8c10cfe290ebfc2a6aa01426a80c15cc",
     "plugins/wp/src/cfgInit.mli": "33164260c1aad03faebbdd97118be6f4223f4173ebae2fedf500a024a33fb5b5",
@@ -908,7 +941,7 @@
     "src/kernel/internals/typing/cabs2cil.ml": "840294f17859516cb67ccfbbd8817707909aecad46b7f975d2ec611f01a03892",
     "src/kernel/internals/typing/cfg.ml": "37e69c0d233f3abe20614af409f55c6b754fd8d0c7cff9bb96f9f1913d2306b9",
     "src/kernel/internals/typing/ghost_accesses.ml": "9046a7bca4aa5b8c3075037c921fe51a67e0f70ed04520d9da8cf77bf933a845",
-    "src/kernel/internals/typing/ghost_cfg.ml": "8abcc7f768d38518879dac166aea1491b73a542b6b28b3f37671716d5703ff07",
+    "src/kernel/internals/typing/ghost_cfg.ml": "67fd79b76d740b07177de990a90b52e9a19199f89a8196218778dac58085df98",
     "src/kernel/internals/typing/substitute_const_globals.ml": "5ca05d7f0ceb0ab0020b1cca813d71f71af13a5cf49e425152732447d44a18ef",
     "src/kernel/internals/typing/translate_lightweight.ml": "5af285bcad80aed548332009145112e1b7b7ef791fdc4167e0c5b7693a02540b",
     "src/kernel/internals/typing/unfold_loops.ml": "1783ba1ab3016f1b71243e54c7e01396acfb859b140aef346891a08b40d4448c",
@@ -932,9 +965,9 @@
     "src/kernel/services/analysis/logic_deps.ml": "622b7f9e40a85ed05a136f1c28b054b5364649d6ff6cb5eed580c687187de133",
     "src/kernel/services/analysis/service_graph.ml": "dfe6ab904aec5e13b3547eb99c877be8a824f99d69fda1cb6ca5d458c42ba5bc",
     "src/kernel/services/analysis/undefined_sequence.ml": "6cb4fde27bf4bf48442fc05141cac91e28b69895ff94dd74c2099935efa3c2f3",
-    "src/kernel/services/ast_data/alarms.ml": "e0385f7166ca31e68818016a73e7db6ba375c27656398ec04260f87fe6dab0da",
-    "src/kernel/services/ast_data/property_status.ml": "a5a4f7d08a6edcbc9ab0ee7b69781109a143aa363175b3d90be739b66c26599d",
-    "src/kernel/services/ast_data/statuses_by_call.ml": "012f01d1d8354042f0ead2b335d8ae0cec233441b34a20c57ee809a75874945a",
+    "src/kernel/services/ast_data/alarms.ml": "77eee6991b60d94505b128f991093261de4aca5b7ef26ef06c24b1fc6f1b895f",
+    "src/kernel/services/ast_data/property_status.ml": "a2d81e8046d266ca194cc363f114926f007d1fa07f37a73715ea8c273a9141af",
+    "src/kernel/services/ast_data/statuses_by_call.ml": "664fdc99b720bedc1e3186f9d07c8a6b6c9696ad9314230955ff53dacd265cbc",
     "src/kernel/services/ast_printing/cil_printer.ml": "e8d16627d2da35e8c0fa7d645797872a152c5e4a24dddee41f497ff990b2544e",
     "src/kernel/services/ast_queries/cil.ml": "ffb698f78efd95e6102895563132c92448cfd6817ab5d0d07a4167d6ae599945",
     "src/kernel/services/ast_queries/logic_const.ml": "3a0df4e5a7aad8fdd2b0613f287bf4cf4c39b09639ee60d720f953e19b4d9586",
@@ -2431,7 +2464,7 @@
       "layer": "non_eva",
       "stage": "wp-region-why3-verified",
       "core": "WpRegionWhy3_core",
-      "sha256": "f0ba6f08565fb561c36465f881441a4ed08aa8f26e7ac8f9b7c4281216a5f555"
+      "sha256": "768292e5d9a510152d1c89ec294062de719c5d2f2cdaef2d602df557a407ed1f"
     },
     {
       "path": "src/verified_non_eva_cores/wp_region_why3_core_rocq.mli",
@@ -2440,7 +2473,7 @@
       "layer": "non_eva",
       "stage": "wp-region-why3-verified",
       "core": "WpRegionWhy3_core",
-      "sha256": "989c87c94daf6c52a9f8d46b845e3d0fd682d006c3f5525abc766a37ee1950f9"
+      "sha256": "b2d1aa9ccf8b1c3f256dd5f6d9b9f347f097c5ea8266e41fee511e3755f3db6a"
     },
     {
       "path": "src/verified_non_eva_cores/wp_vc_core_rocq.ml",
@@ -2492,7 +2525,7 @@
       "layer": "v4",
       "stage": "kernel-spec-verified",
       "core": "KernelSpec_core",
-      "sha256": "8b7de150c68a035367e246f267ba464faf0e1e572b393bd06a309119fff1ba6b"
+      "sha256": "132e324c0f3f29b1ebbf0cbc97258ac8a5fa2bdc8a2f32c283baf0512dcdbbc8"
     },
     {
       "path": "src/verified_v4_cores/kernel_spec_core_rocq.mli",
@@ -2501,7 +2534,7 @@
       "layer": "v4",
       "stage": "kernel-spec-verified",
       "core": "KernelSpec_core",
-      "sha256": "bc13ca125010b15a4d9a24e75da45d44fb7e330a4580f55226e38fa2edd4a1ad"
+      "sha256": "fea53be93dc4ee1062cc719a2b84095614281404ecc070632fb51fc9fb8d8468"
     },
     {
       "path": "src/verified_v4_cores/parser_core_rocq.ml",
@@ -2639,7 +2672,7 @@
       "layer": "wp_gap_v9",
       "stage": "wp-gap-verified",
       "core": "WpGap_core",
-      "sha256": "096240a206f82d5797cb2f1a265e9ca0a84caac9f130b87e8fcd577c1346b2d4"
+      "sha256": "a6d65e29623aca49d5c8d8a2666c1c1e5739de37d3adf580574f396e42f50bf3"
     },
     {
       "path": "src/verified_wp_gap_cores/wp_gap_core_rocq.mli",
@@ -2648,7 +2681,7 @@
       "layer": "wp_gap_v9",
       "stage": "wp-gap-verified",
       "core": "WpGap_core",
-      "sha256": "f2db981d1896ba0985a189cd07bc64ae121a1aea403c48c6ad69147860832a9f"
+      "sha256": "8b0425919ec143a2a0c4c22de6b5338e250110ec60ac9e4483a299f1ec9cdae3"
     },
     {
       "path": "src/verified_wp_gap_cores/zarith_shim.ml",

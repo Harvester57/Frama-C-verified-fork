@@ -291,17 +291,20 @@ let build_ghost_gtfenv all_ghost_funs =
        } :: acc)
     all_ghost_funs []
 
-let check_ghost_function_termination tfe fd =
+let ks_ghost_fun_terminates tfe fd =
   let gi = {
     KS.gi_ghost = (fun _ -> true);
     gi_ptr = (fun _ -> false);
     gi_pghost = (fun _ -> true);
   } in
+  let fid = Z.of_int fd.svar.vid in
+  KS.api_ghost_check_term gi tfe (KS.SGhost (KS.SInstr (KS.ICall fid)))
+
+let check_ghost_function_termination tfe fd =
   match fd.sbody.bstmts with
   | [] -> ()
   | first_stmt :: _ ->
-    let fid = Z.of_int fd.svar.vid in
-    if not (KS.api_ghost_check_term gi tfe (KS.SGhost (KS.SInstr (KS.ICall fid)))) then
+    if not (ks_ghost_fun_terminates tfe fd) then
       alteredCFG first_stmt
 
 let checkGhostCFGInFun tfe prj fd =

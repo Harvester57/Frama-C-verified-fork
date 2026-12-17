@@ -850,34 +850,11 @@ let seg_in_union s rb =
 let wg_ptr_subset_fixed ra rb =
   forallb (fun s -> seg_in_union s rb) ra
 
-(** val wg_valid_obj_or_null :
-    (Zarith_shim.z -> Zarith_shim.z) -> Zarith_shim.z -> Zarith_shim.z -> bool **)
-
-let wg_valid_obj_or_null alloc base off =
-  (||) (Zarith_shim.z_eqb base Zarith_shim.z_zero)
-    ((&&)
-      ((&&) (Zarith_shim.z_leb Zarith_shim.z_zero off)
-        (Zarith_shim.z_leb off (alloc base)))
-      (Zarith_shim.z_ltb Zarith_shim.z_zero (alloc base)))
-
 (** val wg_ptr_comparable_upstream :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool **)
 
 let wg_ptr_comparable_upstream ba _ bb _ =
   Zarith_shim.z_eqb ba bb
-
-(** val wg_ptr_comparable_fixed :
-    (Zarith_shim.z -> Zarith_shim.z) -> Zarith_shim.z -> Zarith_shim.z ->
-    Zarith_shim.z -> Zarith_shim.z -> bool **)
-
-let wg_ptr_comparable_fixed alloc ba oa bb ob =
-  (&&)
-    ((&&) (wg_valid_obj_or_null alloc ba oa)
-      (wg_valid_obj_or_null alloc bb ob))
-    ((||)
-      ((||) (Zarith_shim.z_eqb ba Zarith_shim.z_zero)
-        (Zarith_shim.z_eqb bb Zarith_shim.z_zero))
-      (Zarith_shim.z_eqb ba bb))
 
 type rte_kind =
 | RTE_MemAccess
@@ -1558,22 +1535,65 @@ let api_ptr_subset ra rb =
 let api_ptr_subset_upstream ra rb =
   wg_ptr_subset_upstream (map seg_of_triple ra) (map seg_of_triple rb)
 
-(** val alloc_of_alist :
-    (Zarith_shim.z * Zarith_shim.z) list -> Zarith_shim.z -> Zarith_shim.z **)
+type ptr_comp_atom =
+| PCNullA
+| PCValidA
+| PCNullB
+| PCValidB
+| PCSameBase
 
-let rec alloc_of_alist al b =
-  match al with
-  | [] -> Zarith_shim.z_zero
-  | p :: rest ->
-    let (b0, sz) = p in
-    if Zarith_shim.z_eqb b b0 then sz else alloc_of_alist rest b
+type ptr_comp_form =
+| PCTrue
+| PCFalse
+| PCAtom of ptr_comp_atom
+| PCNot of ptr_comp_form
+| PCAnd of ptr_comp_form * ptr_comp_form
+| PCOr of ptr_comp_form * ptr_comp_form
+
+(** val pc_of_opt : ptr_comp_atom -> bool option -> ptr_comp_form **)
+
+let pc_of_opt a = function
+| Some b -> if b then PCTrue else PCFalse
+| None -> PCAtom a
+
+(** val pc_and : ptr_comp_form -> ptr_comp_form -> ptr_comp_form **)
+
+let pc_and f1 f2 =
+  match f1 with
+  | PCTrue -> (match f2 with
+               | PCFalse -> PCFalse
+               | _ -> f2)
+  | PCFalse -> PCFalse
+  | _ ->
+    (match f2 with
+     | PCTrue -> f1
+     | PCFalse -> PCFalse
+     | _ -> PCAnd (f1, f2))
+
+(** val pc_or : ptr_comp_form -> ptr_comp_form -> ptr_comp_form **)
+
+let pc_or f1 f2 =
+  match f1 with
+  | PCTrue -> PCTrue
+  | PCFalse -> (match f2 with
+                | PCTrue -> PCTrue
+                | _ -> f2)
+  | _ -> (match f2 with
+          | PCTrue -> PCTrue
+          | PCFalse -> f1
+          | _ -> PCOr (f1, f2))
 
 (** val api_ptr_comparable :
-    (Zarith_shim.z * Zarith_shim.z) list -> Zarith_shim.z -> Zarith_shim.z ->
-    Zarith_shim.z -> Zarith_shim.z -> bool **)
+    bool option -> bool option -> bool option -> bool option -> bool option ->
+    ptr_comp_form **)
 
-let api_ptr_comparable alloc_list ba oa bb ob =
-  wg_ptr_comparable_fixed (alloc_of_alist alloc_list) ba oa bb ob
+let api_ptr_comparable null_a valid_a null_b valid_b same_base =
+  let na = pc_of_opt PCNullA null_a in
+  let va = pc_of_opt PCValidA valid_a in
+  let nb = pc_of_opt PCNullB null_b in
+  let vb = pc_of_opt PCValidB valid_b in
+  let sb = pc_of_opt PCSameBase same_base in
+  pc_and (pc_or na va) (pc_and (pc_or nb vb) (pc_or na (pc_or nb sb)))
 
 (** val api_ptr_comparable_upstream :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool **)
@@ -1679,26 +1699,76 @@ let api_vset_descr_is_empty entries =
 let api_vset_descr_is_empty_upstream entries =
   vset_is_empty_upstream (VSDescr entries)
 
+type land_leq_cond =
+| LAndTrue
+| LAndFalse
+| LAndNotFound
+| LAndAllNeg
+| LAndAnyInRange of Zarith_shim.z
+| LAndAnyInRangeOrAllNeg of Zarith_shim.z
+| LAndAllNegAndAnyLeq of Zarith_shim.z
+
+(** val opt_is_some : 'a1 option -> bool **)
+
+let opt_is_some = function
+| Some _ -> true
+| None -> false
+
+(** val opt_in_range : Zarith_shim.z -> Zarith_shim.z option -> bool **)
+
+let opt_in_range n0 = function
+| Some v ->
+  (&&) (Zarith_shim.z_leb Zarith_shim.z_zero v) (Zarith_shim.z_leb v n0)
+| None -> false
+
+(** val opt_is_neg : Zarith_shim.z option -> bool **)
+
+let opt_is_neg = function
+| Some v -> Zarith_shim.z_ltb v Zarith_shim.z_zero
+| None -> false
+
+(** val opt_is_nonneg : Zarith_shim.z option -> bool **)
+
+let opt_is_nonneg = function
+| Some v -> Zarith_shim.z_leb Zarith_shim.z_zero v
+| None -> false
+
+(** val opt_is_le : Zarith_shim.z -> Zarith_shim.z option -> bool **)
+
+let opt_is_le n0 = function
+| Some v -> Zarith_shim.z_leb v n0
+| None -> false
+
 (** val api_bitrange_land_leq_cond :
-    bool -> Zarith_shim.z list -> Zarith_shim.z -> bool **)
+    bool -> Zarith_shim.z option list -> Zarith_shim.z -> land_leq_cond **)
 
 let api_bitrange_land_leq_cond positive0 xs n0 =
-  if Zarith_shim.z_leb Zarith_shim.z_zero n0
-  then let case1 =
-         existsb (fun v ->
-           (&&) (Zarith_shim.z_leb Zarith_shim.z_zero v)
-             (Zarith_shim.z_leb v n0))
-           xs
-       in
-       if positive0
-       then case1
-       else (||) case1
-              (forallb (fun v -> Zarith_shim.z_ltb v Zarith_shim.z_zero) xs)
-  else if positive0
-       then false
-       else (&&)
-              (forallb (fun v -> Zarith_shim.z_ltb v Zarith_shim.z_zero) xs)
-              (existsb (fun v -> Zarith_shim.z_leb v n0) xs)
+  match xs with
+  | [] -> LAndNotFound
+  | _ :: _ ->
+    if Zarith_shim.z_leb Zarith_shim.z_zero n0
+    then if existsb (opt_in_range n0) xs
+         then LAndTrue
+         else if forallb opt_is_some xs
+              then if positive0
+                   then LAndFalse
+                   else if forallb opt_is_neg xs then LAndTrue else LAndFalse
+              else if positive0
+                   then LAndAnyInRange n0
+                   else if existsb opt_is_nonneg xs
+                        then LAndAnyInRange n0
+                        else LAndAnyInRangeOrAllNeg n0
+    else if positive0
+         then LAndNotFound
+         else if existsb opt_is_nonneg xs
+              then LAndFalse
+              else if forallb opt_is_some xs
+                   then if existsb (opt_is_le n0) xs
+                        then LAndTrue
+                        else LAndFalse
+                   else if existsb (opt_is_le n0) xs
+                        then LAndAllNeg
+                        else LAndAllNegAndAnyLeq n0
 
 (** val api_bitrange_land_leq_cond_upstream :
     bool -> Zarith_shim.z list -> Zarith_shim.z -> bool **)

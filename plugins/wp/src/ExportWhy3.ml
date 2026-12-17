@@ -174,6 +174,10 @@ let const_qint env (q:Q.t) =
 (* Verified drop-in (WpBackend_core, issues #303 & #304): validate trigger
    variable binding via Wp_backend_core_rocq.api_export_triggers and use
    Wp_backend_core_rocq.{get_symbol,set_symbol_fixed} (map.Map.set). *)
+let is_single_trigger = function
+  | Some [_] -> true
+  | _ -> false
+
 let full_trigger env tg =
   let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
   let next_id = ref 1 in
@@ -181,14 +185,15 @@ let full_trigger env tg =
   let bound = ref [0] in
   let id_of v =
     let ev = Lang.F.e_var v in
-    match (try Some (Lang.F.Tmap.find ev !vmap) with Not_found -> None) with
-    | Some i -> i
-    | None ->
+    if Lang.F.Tmap.mem ev !vmap then
+      Lang.F.Tmap.find ev !vmap
+    else begin
       let i = !next_id in
       incr next_id ;
       vmap := Lang.F.Tmap.add ev i !vmap ;
       if Lang.F.Tmap.mem ev env.locals then bound := i :: !bound ;
       i
+    end
   in
   let rec enc = function
     | Qed.Engine.TgAny -> WB.TgAny
@@ -202,9 +207,7 @@ let full_trigger env tg =
     | Qed.Engine.TgFun (_, x :: xs) | Qed.Engine.TgProp (_, x :: xs) ->
       WB.TgFun ("_f", List.fold_left (fun acc y -> WB.TgGet (acc, enc y)) (enc x) xs)
   in
-  match WB.api_export_triggers ["_f"] !bound [enc tg] with
-  | Some [_] -> true
-  | _ -> false
+  is_single_trigger (WB.api_export_triggers ["_f"] !bound [enc tg])
 
 let rec full_triggers env = function
   | [] -> []
