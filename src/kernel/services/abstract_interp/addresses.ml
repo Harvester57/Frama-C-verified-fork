@@ -373,6 +373,9 @@ end
 module Bits = struct
   include Addresses
 
+  let convert_abs_targets_via_core abs_ranges addr =
+    Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_convert_abs_targets abs_ranges addr
+
   (* Converts integers bound to Null base into offsets of absolute ranges. *)
   let convert_absolute_addresses loc =
     let ival = find Base.null loc in
@@ -405,7 +408,7 @@ module Bits = struct
           let acc, all_covered =
             List.fold_left
               (fun (acc, covered) addr ->
-                 match EG.api_convert_abs_targets abs_ranges addr with
+                 match convert_abs_targets_via_core abs_ranges addr with
                  | [] -> acc, false
                  | targets ->
                    let acc =
@@ -425,7 +428,7 @@ module Bits = struct
             let shift = Z.neg absolute.Base.start in
             let offset = Ival.add_singleton_int shift ival in
             let end_addr = Z.add absolute.Base.start absolute.Base.size in
-            let end_targets = EG.api_convert_abs_targets abs_ranges end_addr in
+            let end_targets = convert_abs_targets_via_core abs_ranges end_addr in
             let bid = Z.of_int (Base.id base) in
             let adjacent_takes_end =
               Z.gt absolute.Base.size Z.zero

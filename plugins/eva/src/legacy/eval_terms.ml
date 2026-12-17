@@ -545,6 +545,10 @@ let comes_from_fc_stdlib lvar =
   | Some vi ->
     Cil.is_in_libc vi.vattr
 
+let is_noop_int_cast_via_core target_is_bool fits =
+  Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_87
+    target_is_bool fits fits
+
 let is_noop_cast ~src_typ ~dst_typ =
   let src_typ_orig = src_typ in
   let src_typ = Ast_types.Acsl.plain_or_set
@@ -559,7 +563,6 @@ let is_noop_cast ~src_typ ~dst_typ =
   | Some (TSInt rsrc), Some (TSInt rdst) ->
     (* LogicEval_core (#87) upgraded via EvaGap_core api_glue_fix_87:
        cast to _Bool from non-_Bool is never a no-op. *)
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let src_is_bool =
       match Ast_types.Acsl.plain_or_set (fun lt ->
           match Ast_types.Acsl.unroll lt with
@@ -571,7 +574,7 @@ let is_noop_cast ~src_typ ~dst_typ =
     in
     let target_is_bool = Ast_types.C.is_bool dst_typ && not src_is_bool in
     let incl = Eval_typ.range_inclusion rsrc rdst in
-    EG.api_glue_fix_87 target_is_bool incl incl
+    is_noop_int_cast_via_core target_is_bool incl
   | Some (TSFloat srckind), Some (TSFloat destkind) ->
     Cil.frank srckind <= Cil.frank destkind
   | Some (TSPtr _), Some (TSPtr _) -> true
@@ -593,13 +596,12 @@ let pass_logic_cast exn typ trm =
     in
     let sityp = Bit_utils.is_signed_int_enum_pointer typ in
     let sisexpr = Bit_utils.is_signed_int_enum_pointer typeoftrm in
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let target_is_bool = Ast_types.C.is_bool typ && not (Ast_types.C.is_bool typeoftrm) in
     let fits =
       (Z.geq styp sexpr && sityp = sisexpr) (* larger, same signedness *)
       || (Z.gt styp sexpr && sityp) (* strictly larger and signed *)
     in
-    if EG.api_glue_fix_87 target_is_bool fits fits
+    if is_noop_int_cast_via_core target_is_bool fits
     then ()
     else raise exn
 
@@ -823,12 +825,14 @@ let cast ~src_typ ~dst_typ v =
     | TSFloat fkind, TSFloat _ ->
       Cvalue.V.cast_float_to_float (Fval.kind fkind) v
 
+let norm_bool_z_via_core z =
+  Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_87_norm_bool z
+
 (* V.cast_int_to_int is unsound when the destination type is _Bool.
    Use this function instead. *)
 let cast_to_bool r =
   (* LogicEval_core (#87) upgraded via EvaGap_core api_glue_fix_87_norm_bool:
      normalize nonzero integers to {0, 1}. *)
-  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
   let eover =
     match
       (try Ival.project_small_set (V.project_ival r.eover)
@@ -836,7 +840,7 @@ let cast_to_bool r =
     with
     | Some zs ->
       List.fold_left
-        (fun acc z -> V.join acc (V.inject_int (EG.api_glue_fix_87_norm_bool z)))
+        (fun acc z -> V.join acc (V.inject_int (norm_bool_z_via_core z)))
         V.bottom zs
     | None ->
       let contains_zero = V.contains_zero r.eover
@@ -1062,6 +1066,21 @@ let forward_binop typ v1 op v2 =
     then forward_binop_by_type typ v1 op v2
     else Cvalue.V.zero_or_one
   | _ -> forward_binop_by_type typ v1 op v2
+
+let block_length_is_char_ptr_via_core is_bl =
+  Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_88 is_bl true
+
+let comprehension_under_via_core has_pred under_non_bot =
+  Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_94
+    has_pred under_non_bot
+
+let real_cast_keeps_logic_var_via_core src_is_int dst_is_real =
+  Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_90
+    src_is_int dst_is_real
+
+let quantif_polarity_via_core positive is_exists =
+  Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_83
+    positive is_exists
 
 let rec eval_term ~alarm_mode env t =
   match t.term_node with
@@ -1378,10 +1397,9 @@ let rec eval_term ~alarm_mode env t =
     let eover = V.inject_ival bl in
     (* LogicEval_core (#88) upgraded via EvaGap_core api_glue_fix_88:
        \block_length has integral type, not char*. *)
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let is_bl = match t.term_node with Tblock_length _ -> true | _ -> false in
     let etype =
-      if EG.api_glue_fix_88 is_bl true then Cil_const.charPtrType
+      if block_length_is_char_ptr_via_core is_bl then Cil_const.charPtrType
       else Machine.sizeof_type ()
     in
     { etype;
@@ -1421,9 +1439,9 @@ let rec eval_term ~alarm_mode env t =
     in
     (* LogicEval_core (#94) upgraded via EvaGap_core api_glue_fix_94:
        comprehension under-approx is bottom when predicate may filter elements. *)
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let eunder_bot, empty =
-      EG.api_glue_fix_94 (Option.is_some predicate) (not (Cvalue.V.is_bottom r.eunder))
+      comprehension_under_via_core
+        (Option.is_some predicate) (not (Cvalue.V.is_bottom r.eunder))
     in
     let eunder = if eunder_bot then Cvalue.V.bottom else r.eunder in
     { r with eunder; empty = empty || r.empty; ldeps }
@@ -1968,12 +1986,11 @@ and eval_term_as_exact_locs ~alarm_mode env t =
       | Logic_var _ as x ->
         (* LogicEval_core (#90) upgraded via EvaGap_core api_glue_fix_90:
            do not narrow integer logic vars by real values. *)
-        let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
         let src_is_int = Ast_types.Acsl.is_integral t.term_type in
         let dst_is_real =
           match Ast_types.Acsl.unroll ltyp with Lreal -> true | _ -> false
         in
-        if EG.api_glue_fix_90 src_is_int dst_is_real then x
+        if real_cast_keeps_logic_var_via_core src_is_int dst_is_real then x
         else raise Not_an_exact_loc
       | Location (_, locs) as r ->
         (* Real is not a supertype of non-finite floats because of NaN and
@@ -2494,11 +2511,10 @@ and reduce_by_predicate ~alarm_mode env positive p =
         try
           (* LogicEval_core (#83) upgraded via EvaGap_core api_glue_fix_83:
              !(\exists x; P) must not invert polarity into positive reduction. *)
-          let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
           let is_exists =
             match p_content with Pexists _ -> true | _ -> false
           in
-          let pol = EG.api_glue_fix_83 positive is_exists in
+          let pol = quantif_polarity_via_core positive is_exists in
           let env = bind_logic_vars env varl in
           let env_result = reduce_by_predicate ~alarm_mode env pol p in
           unbind_logic_vars env_result varl

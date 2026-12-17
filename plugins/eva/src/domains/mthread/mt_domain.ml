@@ -256,6 +256,13 @@ module Transfer = struct
     let f v = match f v with `Value v -> v | `Bottom -> raise Bottom in
     try `Value (List.map f xs) with Bottom -> `Bottom
 
+  let mutex_unlock_weakens_to_top_via_core is_unlock =
+    let next_st =
+      Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_96
+        is_unlock false Z.one
+    in
+    Z.equal next_st (Z.of_int 3)
+
   let finalize_call ~pos call _ ~pre:_ ~post =
     let name = Kernel_function.get_name call.kf in
     match find_builtin name with
@@ -269,12 +276,8 @@ module Transfer = struct
       (* Mthread_core (#96) upgraded via EvaGap_core api_glue_fix_96:
          on error/imprecise mutex_unlock, weaken mutexes to MaybeLocked (3 = top)
          instead of keeping stale Locked entries in post. *)
-      let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-      let next_st =
-        EG.api_glue_fix_96 (String.equal name "Frama_C_mutex_unlock") false Z.one
-      in
       let error_state =
-        if Z.equal next_st (Z.of_int 3)
+        if mutex_unlock_weakens_to_top_via_core (String.equal name "Frama_C_mutex_unlock")
         then { post with mutexes = Mt_register.Mutex.top }
         else post
       in

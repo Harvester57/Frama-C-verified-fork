@@ -10,11 +10,13 @@ module G = Frama_c_verified_eva_v7_cores.Eva_glue_core_rocq
 module ET = Frama_c_verified_eva_v7_cores.Eval_transfer_core_rocq
 
 (* #198: Equality_domain.coop_eval alarmset neutrality *)
-let eq_coop_returns_all (atom_id : int) : bool =
-  let eq_st = [ (Z.of_int atom_id, Z.of_int (atom_id + 1)) ] in
-  match G.api_eq_coop eq_st (Z.of_int atom_id) with
+let decode_eq_coop_is_all = function
   | G.AllBut _ -> true
   | G.Just _ -> false
+
+let eq_coop_returns_all (atom_id : int) : bool =
+  let eq_st = [ (Z.of_int atom_id, Z.of_int (atom_id + 1)) ] in
+  decode_eq_coop_is_all (G.api_eq_coop eq_st (Z.of_int atom_id))
 
 (* #111: Bitfield assignment truncation check routed through Eval_transfer_core.bf_abs *)
 let rec bitfield_width_of_offset = function
@@ -71,6 +73,12 @@ let precision_option_step ~user_set ~owned ~reset_default =
   should_apply, next.G.v_owned
 
 (* #218: -eva-equality-through-calls-function help text *)
+let decode_help_refers opt_name = function
+  | G.OEqualityThroughCalls :: _ -> "-eva-equality-through-calls"
+  | G.OEqualityThroughCallsFunction :: _ -> "-eva-equality-through-calls-function"
+  | G.OEqualityCall :: _ -> "-eva-equality-call"
+  | [] -> opt_name
+
 let equality_call_help_option (opt_name : string) =
   let opt =
     if String.equal opt_name "-eva-equality-through-calls-function"
@@ -79,14 +87,7 @@ let equality_call_help_option (opt_name : string) =
     then G.OEqualityThroughCalls
     else G.OEqualityCall
   in
-  let name_of = function
-    | G.OEqualityThroughCalls -> "-eva-equality-through-calls"
-    | G.OEqualityThroughCallsFunction -> "-eva-equality-through-calls-function"
-    | G.OEqualityCall -> "-eva-equality-call"
-  in
-  match G.api_help_refers opt with
-  | o :: _ -> name_of o
-  | [] -> opt_name
+  decode_help_refers opt_name (G.api_help_refers opt)
 
 (* #217: Invalid_shift LHS message direction *)
 let rec find_shift_in_exp ~exact (target : Cil_types.exp) (e : Cil_types.exp) :
@@ -159,6 +160,11 @@ let find_shift_in_stmt (stmt : Cil_types.stmt) (target : Cil_types.exp) :
   | Some _ as r -> r
   | None -> run false
 
+let decode_lhs_shift_msg = function
+  | Some G.ShRight -> "invalid LHS operand for right shift"
+  | Some G.ShLeft -> "invalid LHS operand for left shift"
+  | None -> "invalid LHS operand for shift"
+
 let lhs_shift_alarm_message (pos : Position.t) (lhs_exp : Cil_types.exp) : string =
   let dir =
     match Position.stmt pos with
@@ -166,7 +172,4 @@ let lhs_shift_alarm_message (pos : Position.t) (lhs_exp : Cil_types.exp) : strin
       Option.value ~default:G.ShLeft (find_shift_in_stmt stmt lhs_exp)
     | None -> G.ShLeft
   in
-  match G.api_lhs_shift_msg dir with
-  | Some G.ShRight -> "invalid LHS operand for right shift"
-  | Some G.ShLeft -> "invalid LHS operand for left shift"
-  | None -> "invalid LHS operand for shift"
+  decode_lhs_shift_msg (G.api_lhs_shift_msg dir)

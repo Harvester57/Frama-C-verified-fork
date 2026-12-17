@@ -324,10 +324,18 @@ module Transfer = struct
     let r_post = encode_io id_to_base post in
     decode_io id_to_base (IS.api_io_finalize_call r_args sub r_pre r_post)
 
+  let inout_assign_has_under_outputs exact_outputs is_vol loc_id =
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let empty_st =
+      { EG.io_over_out = []; io_over_in = [];
+        io_under_out = []; io_op_in = [] }
+    in
+    let res_st = EG.api_inout_assign exact_outputs is_vol loc_id empty_st in
+    res_st.EG.io_under_out <> []
+
   (* Effects of an assignment [lv = e]. [to_z] converts the lvalues present
      in [lv] and [e] into locations. *)
   let effects_assign to_z lv e =
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let inputs_e = Eva_ast.PreciseDepsOf.zone_of_exp to_z e in
     let inputs_lv =
       Eva_ast.PreciseDepsOf.indirect_zone_of_lval to_z lv.Eval.lval
@@ -360,13 +368,10 @@ module Transfer = struct
          | [] -> Z.zero)
       | Base.SetLattice.Top -> Z.zero
     in
-    let empty_st =
-      { EG.io_over_out = []; io_over_in = [];
-        io_under_out = []; io_op_in = [] }
-    in
-    let res_st = EG.api_inout_assign exact_outputs is_vol loc_id empty_st in
     let under_outputs =
-      if res_st.EG.io_under_out <> [] then outputs else Memory_zone.bottom
+      if inout_assign_has_under_outputs exact_outputs is_vol loc_id
+      then outputs
+      else Memory_zone.bottom
     in
     {
       over_outputs = outputs;

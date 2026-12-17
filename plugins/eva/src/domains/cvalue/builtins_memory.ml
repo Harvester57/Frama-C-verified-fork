@@ -266,6 +266,9 @@ let () =
 (*                                  Memset                                    *)
 (* -------------------------------------------------------------------------- *)
 
+let memset_tail_merge_via_core in_b oob_t =
+  Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_49 in_b oob_t
+
 (*  Implementation of [memset] that accepts imprecise arguments. *)
 let frama_c_memset_imprecise state dst_expr dst v size =
   let size_min, size_max = min_max_size size in
@@ -294,10 +297,9 @@ let frama_c_memset_imprecise state dst_expr dst v size =
       let state' = Cvalue.Model.add_binding ~exact:false state loc v in
       (* BuiltinsMem_core (#49) upgraded via EvaGap_core api_glue_fix_49:
          optional tail write beyond size_min must not collapse reachable state. *)
-      let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
       let in_b = if Cvalue.Model.is_reachable state then Some Z.one else None in
       let oob_t = if Cvalue.Model.is_reachable state' then Some (Z.of_int 2) else None in
-      match EG.api_glue_fix_49 in_b oob_t with
+      match memset_tail_merge_via_core in_b oob_t with
       | Some mask when Z.testbit mask 1 ->
         let written_zone = Locations.enumerate_valid_bits Write loc in
         state', written_zone

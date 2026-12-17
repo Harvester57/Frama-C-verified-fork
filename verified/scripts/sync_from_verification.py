@@ -248,6 +248,13 @@ S3_KERNEL_NON_EVA_V15_SUBPATCHES = (
     "eacsl_wp_v15",
 )
 
+S4_EVA_EXT_GAP_V16_SUBPATCHES = (
+    "eva_gap_engine_v16",
+    "eva_gap_domains_v16",
+    "eva_ext_logic_init_v16",
+    "eva_ext_v7_v16",
+)
+
 FC_CERTC_FILES = [
     ("cil-clight-bridge/rocq/zarith_shim.ml", "zarith_shim.ml", "audited_shim"),
     (
@@ -1072,6 +1079,17 @@ def apply_v15_patches(
     )
 
 
+def apply_v16_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
+    di = ver_root / "dropin-integration" / "s4_eva_ext_gap_v16_patch" / "patches"
+    apply_patch_list(
+        [di / f"{sub}.patch" for sub in S4_EVA_EXT_GAP_V16_SUBPATCHES],
+        root,
+        failures,
+    )
+
+
 def apply_upstream_patches(
     ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
 ) -> None:
@@ -1102,6 +1120,7 @@ def apply_upstream_patches(
     apply_v13_patches(ver_root, root, failures)
     apply_v14_patches(ver_root, root, failures)
     apply_v15_patches(ver_root, root, failures)
+    apply_v16_patches(ver_root, root, failures)
 
 
 def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
@@ -1182,6 +1201,10 @@ def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
     for sub in S3_KERNEL_NON_EVA_V15_SUBPATCHES:
         patched_by_layer[f"v15_{sub}"] = extract_patch_files(
             di / "s3_kernel_non_eva_v15_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in S4_EVA_EXT_GAP_V16_SUBPATCHES:
+        patched_by_layer[f"v16_{sub}"] = extract_patch_files(
+            di / "s4_eva_ext_gap_v16_patch" / "patches" / f"{sub}.patch"
         )
     return patched_by_layer
 
@@ -1439,6 +1462,11 @@ def main() -> int:
         help="Apply the 5 Drop-In v15 (s3_kernel_non_eva_v15_patch) Layer 20 sub-patches onto an already v14-patched fork.",
     )
     parser.add_argument(
+        "--apply-v16-patches",
+        action="store_true",
+        help="Apply the 4 Drop-In v16 (s4_eva_ext_gap_v16_patch) Layer 21 sub-patches onto an already v15-patched fork.",
+    )
+    parser.add_argument(
         "--check-patched-files",
         action="store_true",
         help=(
@@ -1495,6 +1523,8 @@ def main() -> int:
         apply_v14_patches(ver_root)
     elif args.apply_v15_patches:
         apply_v15_patches(ver_root)
+    elif args.apply_v16_patches:
+        apply_v16_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -1920,7 +1950,7 @@ def main() -> int:
 
     manifest: dict[str, Any] = {
         "schema_version": 1,
-        "dropin_version": "v15",
+        "dropin_version": "v16",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",

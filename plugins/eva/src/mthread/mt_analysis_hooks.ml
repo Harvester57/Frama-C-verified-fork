@@ -379,6 +379,9 @@ let thread_is_running state =
   Mt_memory.write_int_pointer p_thread_running 1 state
 
 
+let multi_target_ids_via_core cand_ids =
+  Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_103 cand_ids []
+
 (** Hook registered in the value analysis for the creation of thread *)
 let hook_thread_creation analysis state : hook_sig = function
   | (_, name) :: (_, f) :: params ->
@@ -428,9 +431,8 @@ let hook_thread_creation analysis state : hook_sig = function
          spawn all candidate functions for imprecise fptr. *)
       (match fst (Main_values.CVal.resolve_functions f) with
        | `Value (_ :: _ as kfs) ->
-         let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
          let cand_ids = List.map (fun kf -> Z.of_int (Kernel_function.get_id kf)) kfs in
-         let target_ids = EG.api_glue_fix_103 cand_ids [] in
+         let target_ids = multi_target_ids_via_core cand_ids in
          let kf_of_id tid =
            let id = Z.to_int tid in
            List.find_opt (fun kf -> Kernel_function.get_id kf = id) kfs
@@ -509,7 +511,6 @@ let hook_thread_start_suspend operation aux_state evt analysis state : hook_sig 
     | Error _ ->
       (* Mthread_core (#103) upgraded via EvaGap_core api_glue_fix_103:
          handle multi-target thread start/suspend weakly. *)
-      let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
       let ids =
         try
           match Ival.project_small_set (Cvalue.V.project_ival offset) with
@@ -517,7 +518,7 @@ let hook_thread_start_suspend operation aux_state evt analysis state : hook_sig 
           | None -> []
         with Cvalue.V.Not_based_on_null -> []
       in
-      let target_ids = EG.api_glue_fix_103 (List.map Z.of_int ids) [] in
+      let target_ids = multi_target_ids_via_core (List.map Z.of_int ids) in
       let st_acc, any =
         List.fold_left
           (fun (st_a, ok) tid ->
@@ -745,6 +746,12 @@ let hook_receive_msg analysis state : hook_sig = function
     Self.fatal ~current:true "Incorrect mthread binding for message reception"
 
 
+let imprecise_mutex_weak_unlock_via_core is_unlock =
+  Z.equal
+    (Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_96
+       false is_unlock Z.one)
+    (Z.of_int 3)
+
 (* Auxiliary functions for the functions that act on mutexes (currently
    lock and release). [check] is the function that checks that the state
    of the information stored in the mutex is consistent with the action
@@ -770,11 +777,7 @@ let aux_mutex ~operation:op ~event analysis state : hook_sig = function
       else (
         warning analysis "Trying to %s uninitialized mutex. Ignoring" op.name;
         state, wrap_res (-1))
-    | Error _ when
-        Z.equal
-          (Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_96
-             false (String.equal op.name "unlock") Z.one)
-          (Z.of_int 3) ->
+    | Error _ when imprecise_mutex_weak_unlock_via_core (String.equal op.name "unlock") ->
       (* Mthread_core (#96) upgraded via EvaGap_core api_glue_fix_96:
          imprecise mutex_unlock must weakly unlock candidate mutexes and
          synchronize values instead of keeping stale locks. *)
@@ -889,6 +892,34 @@ let ival_of_eg_ival = function
     Ival.inject_range itv.min itv.max0
   | _ -> Ival.top
 
+let decode_join_ret_cval id_to_base saved_orig = function
+  | Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.CVTop
+      (Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.BSTop, _) ->
+    Cvalue.V.top
+  | Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.CVTop
+      (Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.BSFin ids, _) ->
+    let bset =
+      List.fold_left
+        (fun acc bid ->
+           match Hashtbl.find_opt id_to_base bid with
+           | Some b -> Base.Hptset.add b acc
+           | None -> acc)
+        Base.Hptset.empty ids
+    in
+    let orig = Option.value saved_orig ~default:Origin.unknown in
+    Cvalue.V.inject_top_origin orig bset
+  | Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.CVMap entries ->
+    List.fold_left
+      (fun acc (bid, iv) ->
+         match Hashtbl.find_opt id_to_base bid with
+         | Some b -> Cvalue.V.join acc (Cvalue.V.inject b (ival_of_eg_ival iv))
+         | None -> acc)
+      Cvalue.V.bottom entries
+
+let roundtrip_join_ret_nonbot id_to_base saved_orig eg_cv =
+  decode_join_ret_cval id_to_base saved_orig
+    (Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_pthread_join_ret eg_cv)
+
 let roundtrip_join_ret_via_core v =
   let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
   if Cvalue.V.is_bottom v then Cvalue.V.bottom
@@ -919,26 +950,11 @@ let roundtrip_join_ret_via_core v =
         in
         EG.CVMap entries, None
     in
-    match EG.api_pthread_join_ret eg_cv with
-    | EG.CVTop (EG.BSTop, _) -> Cvalue.V.top
-    | EG.CVTop (EG.BSFin ids, _) ->
-      let bset =
-        List.fold_left
-          (fun acc bid ->
-             match Hashtbl.find_opt id_to_base bid with
-             | Some b -> Base.Hptset.add b acc
-             | None -> acc)
-          Base.Hptset.empty ids
-      in
-      let orig = Option.value saved_orig ~default:Origin.unknown in
-      Cvalue.V.inject_top_origin orig bset
-    | EG.CVMap entries ->
-      List.fold_left
-        (fun acc (bid, iv) ->
-           match Hashtbl.find_opt id_to_base bid with
-           | Some b -> Cvalue.V.join acc (Cvalue.V.inject b (ival_of_eg_ival iv))
-           | None -> acc)
-        Cvalue.V.bottom entries
+    roundtrip_join_ret_nonbot id_to_base saved_orig eg_cv
+
+let trylock_codes_via_core concurrent ms =
+  Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_pthread_mutex_trylock
+    concurrent ms
 
 let hook_trylock_mutex analysis state : (exp * value) list -> (value option * state) list = function
   | [_, offset] ->
@@ -965,7 +981,7 @@ let hook_trylock_mutex analysis state : (exp * value) list -> (value option * st
               ms_valid = true }
           | _ -> { EG.ms_owner = None; ms_valid = true }
         in
-        let codes = EG.api_pthread_mutex_trylock concurrent ms in
+        let codes = trylock_codes_via_core concurrent ms in
         List.map
           (fun code ->
              let c_int = Z.to_int code in
@@ -980,11 +996,13 @@ let hook_trylock_mutex analysis state : (exp * value) list -> (value option * st
                wrap_res c_int, state)
           codes
       | Error _ ->
-        let codes = EG.api_pthread_mutex_trylock concurrent { EG.ms_owner = None; ms_valid = false } in
+        let invalid_ms = { EG.ms_owner = None; ms_valid = false } in
+        let codes = trylock_codes_via_core concurrent invalid_ms in
         List.map (fun code -> wrap_res (Z.to_int code), state) codes
       end
     | _ ->
-      let codes = EG.api_pthread_mutex_trylock concurrent { EG.ms_owner = None; ms_valid = false } in
+      let invalid_ms = { EG.ms_owner = None; ms_valid = false } in
+      let codes = trylock_codes_via_core concurrent invalid_ms in
       List.map (fun code -> wrap_res (Z.to_int code), state) codes
     end
   | _ ->

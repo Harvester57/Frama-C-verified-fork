@@ -41,6 +41,21 @@ module Mode = struct
       in
       EG.DMRestricted (Z.of_int bits)
 
+  let decode_pretty_mode fallback = function
+    | Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.PROk tag ->
+      if Z.equal tag Z.zero then "none"
+      else if Z.equal tag Z.one then "all"
+      else fallback ()
+    | Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.PRAssertFailure ->
+      fallback ()
+
+  let pretty_string_via_core t =
+    (* EvaGap_core (#438): total verified pretty-printing via
+       api_domain_mode_pretty instead of Datatype.undefined crash. *)
+    decode_pretty_mode (fun () -> to_string t)
+      (Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_domain_mode_pretty
+         (to_core_mode t))
+
   include Datatype.Make_with_collections
       (struct
         include Datatype.Serializable_undefined
@@ -51,15 +66,7 @@ module Mode = struct
         let equal = Datatype.from_compare
         let hash = Hashtbl.hash
         let pretty fmt t =
-          (* EvaGap_core (#438): total verified pretty-printing via
-             api_domain_mode_pretty instead of Datatype.undefined crash. *)
-          let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-          match EG.api_domain_mode_pretty (to_core_mode t) with
-          | EG.PROk tag ->
-            if Z.equal tag Z.zero then Format.pp_print_string fmt "none"
-            else if Z.equal tag Z.one then Format.pp_print_string fmt "all"
-            else Format.pp_print_string fmt (to_string t)
-          | EG.PRAssertFailure -> Format.pp_print_string fmt (to_string t)
+          Format.pp_print_string fmt (pretty_string_via_core t)
       end)
 
   let check str =

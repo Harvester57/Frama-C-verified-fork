@@ -166,15 +166,21 @@ struct
 
   (* Reset state (for hierarchical convergence) *)
 
+  let reset_store_plan_via_core part_sz =
+    let p_after, i_after =
+      Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_68
+        true part_sz part_sz
+    in
+    Z.equal p_after Z.zero, Z.equal i_after Z.zero
+
   let reset_store (s : store) : unit =
     (* Partitioning_core (#68) upgraded via EvaGap_core api_glue_fix_68:
        clear both store_partition and store_index in lockstep on hierarchical
        reset so re-entered inner states are never suppressed by stale entries. *)
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let part_sz = Z.of_int (Partition.size s.store_partition) in
-    let p_after, i_after = EG.api_glue_fix_68 true part_sz part_sz in
-    if Z.equal p_after Z.zero then s.store_partition <- Partition.empty;
-    if Z.equal i_after Z.zero then s.store_index <- Index.empty ()
+    let clear_part, clear_idx = reset_store_plan_via_core part_sz in
+    if clear_part then s.store_partition <- Partition.empty;
+    if clear_idx then s.store_index <- Index.empty ()
 
   let reset_tank (t : tank) : unit =
     t.tank_states <- Partition.empty

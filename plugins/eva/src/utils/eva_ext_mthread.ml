@@ -55,6 +55,18 @@ let interference_accesses_included ~l_read ~l_write ~r_read ~r_write =
   && Memory_zone.is_included l_write r_write
   && Memory_zone.is_included l_read r_read
 
+let mk_writer_tba base_ids tid =
+  MT.api_tba_make (Z.of_int tid) [] base_ids
+
+let zset_has_z shared bid =
+  MT.zset_memb bid shared
+
+let any_base_in_shared base_ids shared =
+  List.exists (zset_has_z shared) base_ids
+
+let has_shared_write_write_via_core tr tbas base_ids =
+  any_base_in_shared base_ids (MT.api_compute_shared_bases tr tbas)
+
 let is_shared_write_write ~zone ~writer_tids =
   match Memory_zone.get_bases zone with
   | Base.SetLattice.Top -> writer_tids <> []
@@ -76,13 +88,8 @@ let is_shared_write_write ~zone ~writer_tids =
                ts_mult = mult })
           writer_tids
       in
-      let tbas =
-        List.map
-          (fun tid -> MT.api_tba_make (Z.of_int tid) [] base_ids)
-          writer_tids
-      in
-      let shared = MT.api_compute_shared_bases tr tbas in
-      List.exists (fun bid -> MT.zset_memb bid shared) base_ids
+      let tbas = List.map (mk_writer_tba base_ids) writer_tids in
+      has_shared_write_write_via_core tr tbas base_ids
 
 let keep_shared_base b =
   (* Mthread_core (#100) upgraded via EvaGap_core api_glue_fix_100:
@@ -101,8 +108,10 @@ let keep_shared_base b =
   in
   EG.api_glue_fix_100 is_null is_fun is_ro is_local && addr_ok
 
+let filter_ids_by_zset pre_ids kept =
+  List.filter (fun id -> zset_has_z kept (Z.of_int id)) pre_ids
+
 let cfg_context_pre_locks ~pre_ids ~post_ids =
   let pre_z = List.map Z.of_int pre_ids in
   let post_z = List.map Z.of_int post_ids in
-  let kept = MT.api_cfg_locks_pre pre_z post_z in
-  List.filter (fun id -> MT.zset_memb (Z.of_int id) kept) pre_ids
+  filter_ids_by_zset pre_ids (MT.api_cfg_locks_pre pre_z post_z)
