@@ -213,6 +213,9 @@ end = struct
       | _ -> s::acc
     in List.fold_left modif [] stmt.succs
 
+  let fps_cfg_preds cfg node =
+    Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.api_cfg_preds cfg node
+
   (** Compute exact transpose predecessor table from [succs] using the
       Rocq-verified [From_pdg_slicing_core_rocq.api_cfg_preds] for all function
       sizes (full CFG up to 2048 statements, target-bucketed O(N+E) CFG above)
@@ -241,7 +244,7 @@ end = struct
       } in
       List.iter
         (fun s ->
-           let ps = Fps_rocq.api_cfg_preds cfg (Z.of_int s.sid) in
+           let ps = fps_cfg_preds cfg (Z.of_int s.sid) in
            let p_stmts =
              List.filter_map (fun z -> Hashtbl.find_opt sid_map (Z.to_int z)) ps
            in
@@ -268,7 +271,7 @@ end = struct
              cfg_exit;
              cfg_edges = local_edges;
            } in
-           let ps = Fps_rocq.api_cfg_preds local_cfg zs in
+           let ps = fps_cfg_preds local_cfg zs in
            let p_stmts =
              List.filter_map (fun z -> Hashtbl.find_opt sid_map (Z.to_int z)) ps
            in

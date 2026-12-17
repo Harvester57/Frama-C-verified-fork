@@ -256,6 +256,7 @@ def main() -> int:
     v12_seen: dict[str, str] = {}
     v13_seen: dict[str, str] = {}
     v14_seen: dict[str, str] = {}
+    v15_seen: dict[str, str] = {}
     strict_seen: dict[str, str] = {}
     engine_eva_ext_allowed = {
         "plugins/eva/src/dune",
@@ -399,6 +400,12 @@ def main() -> int:
                         f"Overlapping v14 sub-patch file across {v14_seen[rel]} and {layer}: {rel}"
                     )
                 v14_seen[rel] = layer
+            elif layer.startswith("v15_"):
+                if rel in v15_seen:
+                    errors.append(
+                        f"Overlapping v15 sub-patch file across {v15_seen[rel]} and {layer}: {rel}"
+                    )
+                v15_seen[rel] = layer
     for layer, plist in patched.items():
         if layer not in ("kernel", "engine"):
             for rel in plist:

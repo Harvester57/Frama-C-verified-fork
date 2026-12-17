@@ -28,11 +28,14 @@ let zone_remove_volatile z =
   | Memory_zone.Map _ ->
     Memory_zone.filter_base (fun b -> not (base_is_volatile b)) z
 
-let rocq_eff_exact exact is_vol =
-  match Fps_rocq.api_from_bind (fun _ -> is_vol) exact
-          (Fps_rocq.FM_Map []) [Z.zero] Fps_rocq.deps_bot with
+let is_assigned_from = function
   | Fps_rocq.FM_Map ((_, Fps_rocq.AssignedFrom _) :: _) -> true
   | _ -> false
+
+let rocq_eff_exact exact is_vol =
+  is_assigned_from
+    (Fps_rocq.api_from_bind (fun _ -> is_vol) exact
+       (Fps_rocq.FM_Map []) [Z.zero] Fps_rocq.deps_bot)
 
 let rocq_proto_is_sure ~in_under ~is_vol ~self_dep =
   let loc0 = Z.zero in
@@ -42,9 +45,13 @@ let rocq_proto_is_sure ~in_under ~is_vol ~self_dep =
     ac_under = if in_under then [loc0] else [];
     ac_from = if self_dep then [loc0] else [loc1];
   } in
-  match Fps_rocq.api_from_prototype (fun _ -> is_vol) [clause] with
-  | Fps_rocq.FM_Map ((_, Fps_rocq.AssignedFrom _) :: _) -> true
-  | _ -> false
+  is_assigned_from (Fps_rocq.api_from_prototype (fun _ -> is_vol) [clause])
+
+let fps_callwise_return ret_reachable mem ret =
+  Fps_rocq.api_callwise_return ret_reachable mem ret
+
+let fps_from_recursive is_rec fs =
+  Fps_rocq.api_from_recursive is_rec fs
 
 exception Call_did_not_take_place
 
@@ -676,7 +683,7 @@ struct
             try
               let ret_reachable = is_stmt_reachable ret_id in
               let rocq_ret =
-                Fps_rocq.api_callwise_return ret_reachable
+                fps_callwise_return ret_reachable
                   (Fps_rocq.FM_Map []) Fps_rocq.deps_bot
               in
               match rocq_ret.Fps_rocq.fs_mem with
@@ -704,7 +711,7 @@ struct
               next_sum
             end else if iter <= 0 then begin
               let rocq_fb =
-                Fps_rocq.api_from_recursive true
+                fps_from_recursive true
                   Fps_rocq.{ fs_mem = FM_Map []; fs_ret = deps_bot }
               in
               match rocq_fb.Fps_rocq.fs_mem with
@@ -730,7 +737,7 @@ struct
                    returning Memory.bottom would falsely report NON TERMINATING - NO EFFECTS.
                    Fall back to Eva.Assigns.top via Fps_rocq.api_from_recursive. *)
                 let rocq_fb =
-                  Fps_rocq.api_from_recursive true
+                  fps_from_recursive true
                     Fps_rocq.{ fs_mem = FM_Map []; fs_ret = deps_bot }
                 in
                 let fallback_sum =

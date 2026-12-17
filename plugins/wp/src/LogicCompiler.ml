@@ -26,6 +26,9 @@ let dkey_lemma = Wp_parameters.register_category "lemma"
 
 type polarity = [ `Positive | `Negative | `NoPolarity ]
 
+let wv_sig n =
+  Frama_c_verified_non_eva_cores.Wp_vc_core_rocq.api_sig n
+
 module Make( M : Memory.Model ) =
 struct
 
@@ -618,8 +621,7 @@ struct
         (* Verified drop-in (WpVc_core, issue #228): iterate recursive signature
            compilation until fixpoint bounded by Wp_vc_core_rocq.api_sig so
            label-permuting recursive calls match the final Why3 arity. *)
-        let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-        let max_passes = max 1 (List.length (WV.api_sig (List.length labels))) in
+        let max_passes = max 1 (List.length (wv_sig (List.length labels))) in
         let rec fixpoint pass ((_,_,_,_,_,s) as _cur) =
           Signature.update l (SIG s) ;
           let next = compile_step tau name types profile labels cc filter data in

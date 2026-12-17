@@ -59,6 +59,9 @@ struct
     let definition = Kernel_function.get_definition kf in
     List.iter f definition.sallstmts
 
+  let fps_slice_rd_zone rw =
+    Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.api_slice_rd_zone rw
+
   (** Get directly read/written [Memory_zone.t] by the statement.
     * i.e. directly means when [ki] is a call,
       it doesn't don't look at the assigns clause of the called function. *)
@@ -117,7 +120,7 @@ struct
       let rd = Eva.Results.(before stmt |> expr_deps exp) in
       let has_rd = not (Memory_zone.is_bottom rd) in
       let rocq_rd =
-        Fps_rocq.api_slice_rd_zone
+        fps_slice_rd_zone
           (Fps_rocq.RW_Return (if has_rd then Some [Z.zero] else None))
       in
       (if rocq_rd <> [] then rd else Memory_zone.bottom), Memory_zone.bottom

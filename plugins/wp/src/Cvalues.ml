@@ -630,6 +630,9 @@ let negate = function
   | `Negative -> `Positive
   | `NoPolarity -> `NoPolarity
 
+let wg_ptr_subset ta tb =
+  Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_ptr_subset ta tb
+
 module Logic(M : Memory.Model) =
 struct
 
@@ -1064,7 +1067,7 @@ struct
           let to_triples = List.map (fun (b, lo, hi) -> ((id_of b, lo), hi)) in
           let ta_t = to_triples sa in
           let tb_t = to_triples sb in
-          let ok = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_ptr_subset ta_t tb_t in
+          let ok = wg_ptr_subset ta_t tb_t in
           if ok then Some F.p_true
           else if !next_id <= 2 then Some F.p_false
           else None

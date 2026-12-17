@@ -215,6 +215,14 @@ let reset () =
   SpecialPointers.clear ();
   Env.clear ()
 
+let eacsl_mtrack_seed_contract is_root is_rtl =
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.mtrack_seed_contract_verified
+    is_root is_rtl
+
+let eacsl_back_iter_rot n seeds =
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.back_iter
+    n Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.rot_edges seeds
+
 module rec Transfer
   : Dataflow.BackwardsTransfer with type t = Varinfos.t option
 = struct
@@ -546,7 +554,7 @@ module rec Transfer
            if Functions.check kf then
              let state =
                if (is_first || is_last)
-                  && Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.mtrack_seed_contract_verified
+                  && eacsl_mtrack_seed_contract
                        (Functions.RTL.is_generated_kf kf
                         || Kernel_function.get_name kf = Kernel.MainFunction.get ())
                        (Functions.RTL.is_generated_kf kf)
@@ -808,7 +816,7 @@ end = struct
             Env.add_init kf init;
             let do_fixpoint =
               List.length
-                (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.back_iter 3 Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.rot_edges [ 0 ])
+                (eacsl_back_iter_rot 3 [ 0 ])
               >= 3
             in
             let rec fixpoint prev_entry =

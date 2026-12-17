@@ -225,6 +225,9 @@ let parse_s_fw b =
   | '0'..'9' ->  Some (`FWInt (parse_int b))
   | _ -> None
 
+let ksa_var_parse_precision_literal z =
+  Ksa.api_var_parse_precision_literal z
+
 let parse_precision b =
   match Buffer.peek b with
   | '.' ->  Buffer.consume b; Some
@@ -232,7 +235,7 @@ let parse_precision b =
         | '*' -> Buffer.consume b; PStar
         | '-' | '0'..'9'->
           let n = parse_int b in
-          (match Ksa.api_var_parse_precision_literal (Z.of_int n) with
+          (match ksa_var_parse_precision_literal (Z.of_int n) with
            | Ksa.KOk (Ksa.PInt z) -> PInt (Z.to_int z)
            | Ksa.KOk _ -> PInt n
            | Ksa.KErr _ ->

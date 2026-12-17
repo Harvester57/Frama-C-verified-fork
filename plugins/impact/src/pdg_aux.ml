@@ -149,8 +149,10 @@ let find_call_input_nodes pdg_caller call_stmt ?(z=Memory_zone.top) in_key =
     in
     nodes
 
+let fps_impact_downward_inimpl z_in target =
+  Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.api_impact_downward_inimpl z_in target
+
 let all_call_input_nodes ~caller:pdg_caller ~callee:(kf_callee, pdg_callee) call_stmt =
-  let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
   let real_inputs =
     let inout = Inout.get_precise_inout ~stmt:call_stmt kf_callee in
     inout.Inout_type.over_inputs
@@ -165,7 +167,7 @@ let all_call_input_nodes ~caller:pdg_caller ~callee:(kf_callee, pdg_callee) call
     | Signature.InCtrl | Signature.InNum _ -> default ()
     | Signature.InImpl z ->
       let z_in = if Memory_zone.intersects z real_inputs then [Z.zero] else [] in
-      if Fps_rocq.api_impact_downward_inimpl z_in [Z.zero] <> []
+      if fps_impact_downward_inimpl z_in [Z.zero] <> []
       then default ~z:real_inputs ()
       else acc
   in

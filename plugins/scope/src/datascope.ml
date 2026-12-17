@@ -484,6 +484,10 @@ let add_proven_annot (ca, stmt_ca) (ca_because, stmt_because) acc =
   else
     CA_Map.add ca (stmt_ca, ca_because, stmt_because) acc, true
 
+let fps_datascope_rm_asserts is_vol stmt b1 l1 z1 b2 l2 z2 =
+  Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.api_datascope_rm_asserts
+    is_vol stmt b1 l1 z1 b2 l2 z2
+
 let beh_list_implies beh_src beh_dst =
   let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
   let ids = Hashtbl.create 7 in
@@ -499,10 +503,10 @@ let beh_list_implies beh_src beh_dst =
   in
   match beh_src, beh_dst with
   | [], _ ->
-    Fps_rocq.api_datascope_rm_asserts (fun _ -> false) Fps_rocq.SSkip
+    fps_datascope_rm_asserts (fun _ -> false) Fps_rocq.SSkip
       None Z.zero Z.zero None Z.zero Z.zero
   | _ :: _, [] ->
-    Fps_rocq.api_datascope_rm_asserts (fun _ -> false) Fps_rocq.SSkip
+    fps_datascope_rm_asserts (fun _ -> false) Fps_rocq.SSkip
       (Some Z.zero) Z.zero Z.zero None Z.zero Z.zero
   | src_l, dst_l ->
     let src_ids = List.map id_of src_l in
@@ -511,7 +515,7 @@ let beh_list_implies beh_src beh_dst =
       (fun bd ->
          List.exists
            (fun bs ->
-              Fps_rocq.api_datascope_rm_asserts (fun _ -> false) Fps_rocq.SSkip
+              fps_datascope_rm_asserts (fun _ -> false) Fps_rocq.SSkip
                 (Some bs) Z.zero Z.zero (Some bd) Z.zero Z.zero)
            src_ids)
       dst_ids

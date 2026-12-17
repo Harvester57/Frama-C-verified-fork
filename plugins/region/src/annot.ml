@@ -47,6 +47,10 @@ let add_dpoints_to env tgt = function
     Options.warning ~wkey ~loc
       "No pointer found in assigns-\\from to pointer location(s)"
 
+let wr_contract_may_alias n a taken stmts p q =
+  Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_contract_may_alias
+    n a taken stmts p q
+
 let add_points_to env tgt = function
   | FromAny ->
     let loc = Access.location env.context in
@@ -68,7 +72,7 @@ let add_points_to env tgt = function
       let n = 2 + List.length taken_vars in
       List.iteri (fun i v ->
         let cell_id = i + 2 in
-        match WR.api_contract_may_alias n 0 taken_ids [WR.SAssign (1, WR.EAddr cell_id)] 0 1 with
+        match wr_contract_may_alias n 0 taken_ids [WR.SAssign (1, WR.EAddr cell_id)] 0 1 with
         | Some true -> Memory.add_points_to tgt (Memory.add_cvar env.map v)
         | _ -> ()
       ) taken_vars

@@ -140,6 +140,9 @@ let intersect_allocation a1 a2 =
     | Some f', Some al' -> Some (FreeAlloc (f', al'))
     | _ -> None
 
+let ct_sf_fixed ctr =
+  Frama_c_verified_non_eva_cores.Cil_transform_core_rocq.sf_fixed ctr
+
 let update_spec spec =
   let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
   let default, behaviors = find_behavior Cil.default_behavior_name spec in
@@ -168,11 +171,11 @@ let update_spec spec =
         c_bhvs = List.mapi mk_rocq_bhv behaviors;
         c_cd = cd }
     in
-    let rocq_res = CT.sf_fixed rocq_ctr in
+    let rocq_res = ct_sf_fixed rocq_ctr in
     let do_non_merge () =
       (* Check on the live disabled behaviors whether sf_fixed forbids calling a
          disabled behavior even when its requires fails (only_assumes = true). *)
-      let rocq_nonmerge = CT.sf_fixed { rocq_ctr with c_cd = false } in
+      let rocq_nonmerge = ct_sf_fixed { rocq_ctr with c_cd = false } in
       let only_assumes =
         let disabled_indices =
           List.filter_map

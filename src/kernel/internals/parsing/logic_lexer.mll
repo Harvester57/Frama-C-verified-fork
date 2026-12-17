@@ -134,12 +134,15 @@
     | 'A'..'F' -> (Char.code chr) - (Char.code 'A') + 10
     | _ -> assert false
 
+  let pc_lex_acsl_ucn code =
+    PC.api_lex_acsl_ucn code
+
   (* assumes is_ucn s *)
   let unicode_char lexbuf s =
     let code = ref 0 in
     let add_digit c = code := 16 * !code + int_of_digit c in
     String.iter add_digit (String.sub s 2 (String.length s - 2));
-    match PC.api_lex_acsl_ucn (Z.of_int !code) with
+    match pc_lex_acsl_ucn (Z.of_int !code) with
     | PC.Err _ -> lex_error lexbuf ("invalid Unicode scalar value: " ^ s)
     | PC.Ok v ->
       let uchar = Uchar.of_int (Z.to_int v) in
@@ -412,6 +415,27 @@
            used with the syntax \\kernel::%s" s s;
       tok
     | _ -> raise Parsing.Parse_error
+
+  let pc_acsl_char_list_value is_wide vals =
+    PC.api_acsl_char_list_value is_wide vals
+
+  let pc_lex_utf8_step s =
+    PC.api_lex_utf8_step (bstring_of_string s)
+
+  let pc_lex_acsl_hex_escape digits is_wide =
+    PC.api_lex_acsl_hex_escape digits is_wide
+
+  let pc_lex_acsl_oct_escape digits =
+    PC.api_lex_acsl_oct_escape digits
+
+  let pc_lex_acsl_simple_escape c =
+    PC.api_lex_acsl_simple_escape (Z.of_int (Char.code c))
+
+  let pc_decode_utf8_codepoints s =
+    PC.api_decode_utf8_codepoints (bstring_of_string s)
+
+  let pc_scan_linedir_filename s =
+    PC.api_scan_linedir_filename (bstring_of_string s)
 }
 
 let space = [' ' '\t' '\012' '\r' '@' ]
@@ -518,7 +542,7 @@ rule token = parse
         let lbf = Lexing.from_string content in
         let vals = chr_vals is_wide [] lbf in
         if is_wide then
-          let v = PC.api_acsl_char_list_value true vals in
+          let v = pc_acsl_char_list_value true vals in
           INT_CONSTANT (Z.to_string v)
         else
           let b = Buffer.create (List.length vals + 2) in
@@ -604,7 +628,7 @@ rule token = parse
   | ">>"                    { at_header := false; GTGT }
   | utf8_char as s          {
       at_header := false;
-      match PC.api_lex_utf8_step (bstring_of_string s) with
+      match pc_lex_utf8_step s with
       | PC.Ok (tok_bs, rem_bs) ->
         let rem_len = List.length rem_bs in
         if rem_len > 0 then begin
@@ -673,7 +697,7 @@ and chr_vals is_wide acc = parse
         if s.[1] <> 'x' then
           lex_error lexbuf ("invalid escape sequence " ^ s);
         let digits = bstring_of_string (String.sub s 2 (String.length s - 2)) in
-        match PC.api_lex_acsl_hex_escape digits is_wide with
+        match pc_lex_acsl_hex_escape digits is_wide with
         | PC.Ok vs -> chr_vals is_wide (List.rev_append vs acc) lexbuf
         | PC.Err PC.ErrHexOverflow ->
           lex_error lexbuf ("hex escape sequence out of range: " ^ s)
@@ -683,7 +707,7 @@ and chr_vals is_wide acc = parse
   | oct_escape
       { let s = lexeme lexbuf in
         let digits = bstring_of_string (String.sub s 1 (String.length s - 1)) in
-        match PC.api_lex_acsl_oct_escape digits with
+        match pc_lex_acsl_oct_escape digits with
         | PC.Ok v -> chr_vals is_wide (v :: acc) lexbuf
         | PC.Err PC.ErrOctalOverflow ->
           lex_error lexbuf ("octal escape sequence out of range: " ^ s)
@@ -691,7 +715,7 @@ and chr_vals is_wide acc = parse
           lex_error lexbuf ("invalid octal escape sequence: " ^ s)
       }
   | '\\' (_ as c)
-      { match PC.api_lex_acsl_simple_escape (Z.of_int (Char.code c)) with
+      { match pc_lex_acsl_simple_escape c with
         | PC.Ok v -> chr_vals is_wide (v :: acc) lexbuf
         | PC.Err _ ->
           lex_error lexbuf (Printf.sprintf "invalid escape sequence \\%c" c)
@@ -699,7 +723,7 @@ and chr_vals is_wide acc = parse
   | eof { List.rev acc }
   | [^ '\\']+ as s
       { if is_wide then
-          match PC.api_decode_utf8_codepoints (bstring_of_string s) with
+          match pc_decode_utf8_codepoints s with
           | PC.Ok cps -> chr_vals is_wide (List.rev_append cps acc) lexbuf
           | PC.Err _ -> lex_error lexbuf "invalid UTF-8 sequence in wide char"
         else
@@ -734,7 +758,7 @@ and file =  parse
         '\n'		        { Lexing.new_line lexbuf; token lexbuf}
 |	[' ''\t''\r']			{ file lexbuf}
 |	'"' [^ '\n']* as rest_of_line {
-    (match PC.api_scan_linedir_filename (bstring_of_string rest_of_line) with
+    (match pc_scan_linedir_filename rest_of_line with
      | PC.Ok (fname_bs, _rem) -> update_file_pos lexbuf (string_of_bstring fname_bs)
      | PC.Err _ -> ());
     endline lexbuf

@@ -90,6 +90,9 @@ let pset_len_bytes_all_bits_to_one ?loc ptr bytes_len =
     (fun len -> punfold_all_elems_pred ?loc ptr len all_bits_to_one)
 
 
+let sp_inst_memset_aligned ct sz =
+  Frama_c_verified_v5_cores.Specialized_plugins_core_rocq.api_inst_memset_aligned ct sz
+
 let generate_requires loc ptr value len =
   let open Cil in
   let bounds = match value with
@@ -119,7 +122,7 @@ let generate_requires loc ptr value len =
       in
       let needs_align =
         let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-        elem_sz > 1 && not (SP.api_inst_memset_aligned (SP.CTArray (Z.one, Some (Z.of_int elem_sz))) (Z.of_int (elem_sz + 1)))
+        elem_sz > 1 && not (sp_inst_memset_aligned (SP.CTArray (Z.one, Some (Z.of_int elem_sz))) (Z.of_int (elem_sz + 1)))
       in
       (if needs_align then
          [ { (pcorrect_len_bytes ~loc ptr.term_type len)

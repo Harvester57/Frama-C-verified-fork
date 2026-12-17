@@ -496,6 +496,9 @@ let offset_match_cell om size_elt =
 
 let minus_one_expr = Cil.mone ~loc:Kernel.gen_loc
 
+let ksa_find_offset descs offset req_sz =
+  Ksa.api_ana_find_offset descs offset req_sz
+
 let rec find_offset typ ~offset om =
   (* Format.printf "Searching offset %a in %a, size %a@."
      Z.pretty offset
@@ -585,7 +588,7 @@ let rec find_offset typ ~offset om =
           (* Route struct/union field interval lookup through verified
              Kernel_stdlib_aux_core_rocq.api_ana_find_offset (#392):
              rejects padding gaps (offset < bf_off) and out-of-range offsets. *)
-          match Ksa.api_ana_find_offset ksa_descs offset Z.one with
+          match ksa_find_offset ksa_descs offset Z.one with
           | None -> raise NoMatchingOffset
           | Some (Ksa.MField (fid, _)) | Some (Ksa.MFieldIndex (fid, _, _)) ->
             let matched_idx = Z.to_int fid in
@@ -605,7 +608,7 @@ let rec find_offset typ ~offset om =
                  let scalar_desc =
                    { desc with Ksa.bf_elem_bits = Z.zero; bf_array_len = Z.zero }
                  in
-                 (match Ksa.api_ana_find_offset [scalar_desc] offset req_sz with
+                 (match ksa_find_offset [scalar_desc] offset req_sz with
                   | None -> raise NoMatchingOffset
                   | Some _ -> ())
                | _ -> ());

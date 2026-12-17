@@ -9,6 +9,9 @@
 open Cil_types
 module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
 
+let ksa_exn_dispatch frames active kind =
+  Ksa.api_ana_exn_dispatch frames active kind
+
 (* all exceptions that can be raised somewhere in the AST.
    Used to handle function pointers without exn specification
 *)
@@ -567,14 +570,14 @@ class erase_exn =
 
     method private jumps_to_handler loc t =
       let tid = self#ksa_ty_id t in
-      let lbl = Ksa.api_ana_exn_dispatch handler_frames Z.zero (Ksa.ThrowVal tid) in
+      let lbl = ksa_exn_dispatch handler_frames Z.zero (Ksa.ThrowVal tid) in
       self#jumps_to_handler_lbl loc lbl
 
     method private jumps_to_rethrow loc =
       match active_catch_stack with
       | Some active_t :: _ ->
         let tid = self#ksa_ty_id active_t in
-        let lbl = Ksa.api_ana_exn_dispatch handler_frames tid Ksa.ThrowRethrow in
+        let lbl = ksa_exn_dispatch handler_frames tid Ksa.ThrowRethrow in
         self#jumps_to_handler_lbl loc lbl
       | _ ->
         let exns = all_exn () in
@@ -582,7 +585,7 @@ class erase_exn =
           Cil_datatype.Typ.Set.fold
             (fun t acc ->
                let tid = self#ksa_ty_id t in
-               let lbl = Ksa.api_ana_exn_dispatch handler_frames tid Ksa.ThrowRethrow in
+               let lbl = ksa_exn_dispatch handler_frames tid Ksa.ThrowRethrow in
                (purify t, lbl) :: acc)
             exns []
         in

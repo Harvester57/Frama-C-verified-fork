@@ -60,13 +60,16 @@ let ksa_ltype_of_numeric = function
      | _ -> None)
   | _ -> None
 
+let ksa_print_lterm dbg t =
+  Ksa.api_print_lterm dbg t
+
 let ksa_should_print_coerce ty t =
   let dbg = Kernel.is_debug_key_enabled Kernel.dkey_print_logic_coercions in
   if dbg || not (Cil.no_op_coerce ty t) then true
   else
     match ksa_ltype_of_numeric ty, ksa_ltype_of_numeric t.term_type with
     | Some tgt, Some src ->
-      (match Ksa.api_print_lterm dbg (Ksa.LTCoerce (tgt, Ksa.LTVar (Z.zero, src))) with
+      (match ksa_print_lterm dbg (Ksa.LTCoerce (tgt, Ksa.LTVar (Z.zero, src))) with
        | Ksa.LTTCast _ :: _ -> true
        | _ -> false)
     | _ -> false
@@ -551,6 +554,18 @@ type annot_ctxt =
 
 let pp_wstring fmt s =
   Format.fprintf fmt "L\"%s\"" (Escape.escape_wstring s)
+
+let ksa_print_c_stmt s =
+  Ksa.api_print_c_stmt s
+
+let ksa_elide_if_goto next_sid print_as_is as_if =
+  Ksa.api_elide_if_goto next_sid print_as_is as_if
+
+let ksa_needs_lexpr_inner_parens lvl =
+  Ksa.api_needs_lexpr_inner_parens lvl
+
+let ksa_fold_pand_chain p =
+  Ksa.api_fold_pand_chain p
 
 class cil_printer () = object (self)
 
@@ -1455,7 +1470,7 @@ class cil_printer () = object (self)
     let test_if =
       Ksa.CSIf (Z.zero, c_block_of blk, Ksa.CBCons (Ksa.CSAssign Z.one, Ksa.CBNil))
     in
-    match Ksa.api_print_c_stmt test_if with
+    match ksa_print_c_stmt test_if with
     | Ksa.CTIf _ :: Ksa.CTLBrace :: _ -> true
     | _ -> false
 
@@ -1663,7 +1678,7 @@ class cil_printer () = object (self)
                  Ksa.ABCons (Ksa.ASGoto (gm, Z.of_int !gref.sid), Ksa.ABNil),
                  false)
             in
-            match Ksa.api_elide_if_goto (Z.of_int next.sid) state.print_cil_as_is as_if with
+            match ksa_elide_if_goto (Z.of_int next.sid) state.print_cil_as_is as_if with
             | Ksa.ASIf (_, _, _, Ksa.ABNil, _) -> true
             | _ -> false) ->
       fprintf fmt "@[<hv>%a@[<v 2>%a (%a) %a@]@]"
@@ -1700,7 +1715,7 @@ class cil_printer () = object (self)
                  Ksa.ABCons (Ksa.ASAssign (empty_m, Z.zero), Ksa.ABNil),
                  false)
             in
-            match Ksa.api_elide_if_goto (Z.of_int next.sid) state.print_cil_as_is as_if with
+            match ksa_elide_if_goto (Z.of_int next.sid) state.print_cil_as_is as_if with
             | Ksa.ASIf (_, _, _, Ksa.ABNil, _) -> true
             | _ -> false) ->
       fprintf fmt "@[<hv>%a@[<v 2>%a (%a) %a@]@]"
@@ -2603,7 +2618,7 @@ class cil_printer () = object (self)
 
   method private term_lexpr_inner fmt e =
     let lvl = Precedence.getParenthLevelLogic e.term_node in
-    if Ksa.api_needs_lexpr_inner_parens (Z.of_int lvl) then
+    if ksa_needs_lexpr_inner_parens (Z.of_int lvl) then
       fprintf fmt "@[<hov 2>(%a)@]" self#term e
     else
       self#term fmt e
@@ -2967,7 +2982,7 @@ class cil_printer () = object (self)
     let can_chain n1 n2 =
       let enc ns = List.map (fun _ -> Z.zero) ns in
       match
-        Ksa.api_fold_pand_chain
+        ksa_fold_pand_chain
           (Ksa.NPAnd ([], Ksa.NPRel (enc n1, Z.zero, Z.one), Ksa.NPRel (enc n2, Z.one, Z.of_int 2)))
       with
       | Ksa.NPChain _ -> true

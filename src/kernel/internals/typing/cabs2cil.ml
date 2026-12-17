@@ -2829,6 +2829,15 @@ let rec lookupPreInit this o =
   | SinglePre _, _ -> this
   | _, Index _ -> NoInitPre
 
+let cc_initialize utype inits =
+  Frama_c_verified_non_eva_cores.Cil_core_rocq.initialize utype inits
+
+let cc_sizeof_array elem_bytes is_vla n_probe =
+  Frama_c_verified_non_eva_cores.Cil_core_rocq.sizeof_array elem_bytes is_vla n_probe
+
+let cc_get_at ot v path =
+  Frama_c_verified_non_eva_cores.Cil_core_rocq.get_at ot v path
+
 (* Set an initializer *)
 let rec setOneInit this o preinit =
   let open Current_loc.Operators in
@@ -2913,7 +2922,7 @@ let rec setOneInit this o preinit =
                   (List.length (Option.value ~default:[] comp.cfields))
               in
               let utype = CC.OUnion (List.init nfields (fun _ -> CC.OScalar)) in
-              (match CC.initialize utype
+              (match cc_initialize utype
                        [([prev_idx], CC.IExpr Z.one);
                         ([idx], CC.IExpr (Z.of_int 2))] with
                | Some (CC.VUnion (Some active, _)) when active = idx ->
@@ -5880,7 +5889,6 @@ and doExp local_env
                 try Z.of_int (Cil.bytesSizeOf elem_typ)
                 with Cil.SizeOfError _ -> Z.one
               in
-              let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
               let size_t = Machine.sizeof_type () in
               let size_kind = Machine.sizeof_kind () in
               let init_exp = Cil.new_exp ~loc (SizeOf elem_typ) in
@@ -5894,7 +5902,7 @@ and doExp local_env
                      let is_vla = isNotEmpty se || not (Cil.isConstant e') in
                      let n_opt = Cil.constFoldToInt e' in
                      let n_probe = Option.value ~default:Z.one n_opt in
-                     match CC.sizeof_array elem_bytes is_vla n_probe with
+                     match cc_sizeof_array elem_bytes is_vla n_probe with
                      | None ->
                        Errorloc.abort_context "Invalid VLA sizeof expression"
                      | Some (prod_bytes, eval_cnt) ->
@@ -8466,7 +8474,7 @@ and doInit local_env asconst preinit so acc initl =
                in
                (match CC.elab true false ot prior (CC.IBrace []) with
                 | Some res ->
-                  (match CC.get_at ot res [pop_idx] with
+                  (match cc_get_at ot res [pop_idx] with
                    | Some (CC.VScalar v) when Z.equal v Z.zero ->
                      setOneInit preinit so'.curOff NoInitPre
                    | _ -> preinit)
@@ -8565,7 +8573,7 @@ and doInit local_env asconst preinit so acc initl =
                (match CC.elab true false ot prior (CC.IBrace []) with
                 | Some res ->
                   let cleared =
-                    match CC.get_at ot res [pop_idx] with
+                    match cc_get_at ot res [pop_idx] with
                     | Some (CC.VScalar v) -> Z.equal v Z.zero
                     | None when not comp.cstruct -> true
                     | _ -> false

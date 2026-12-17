@@ -251,6 +251,9 @@ let addr_of_vars partition = welltyped partition.by_addr
 (* --- Computing Separation                                               --- *)
 (* -------------------------------------------------------------------------- *)
 
+let wg_caveat_main_sep a b =
+  Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_caveat_main_sep a b
+
 (* Memory regions shall be separated with each others *)
 let main_separation loc globals context nullable heaps =
   if context = [] && nullable = [] && heaps = [] then []
@@ -297,8 +300,7 @@ let main_separation loc globals context nullable heaps =
           let core_alias =
             List.map (fun z -> ((Z.one, Z.zero), region_size z)) zones
           in
-          if not (Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_caveat_main_sep
-                    core_alias null_zero)
+          if not (wg_caveat_main_sep core_alias null_zero)
           then Some (no_nullable zones)
           else None)
         l_zones
@@ -311,8 +313,7 @@ let main_separation loc globals context nullable heaps =
         List.map (fun z -> ((Z.one, Z.zero), region_size z)) nullable
       in
       let sep_nullable =
-        if not (Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_caveat_main_sep
-                  [] null_alias)
+        if not (wg_caveat_main_sep [] null_alias)
         then nullable_inter t_nullable
         else []
       in

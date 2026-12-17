@@ -2117,6 +2117,10 @@ let mkIfStmt loc exp1 block1 block2 =
     normalize_condition loc exp1 block1 block2
 
 
+let sp_aorai_sync_step auto_m spec_off hist cur ev eval =
+  Frama_c_verified_v5_cores.Specialized_plugins_core_rocq.api_aorai_sync_step
+    auto_m spec_off hist cur ev eval
+
 let mk_deterministic_stmt
     generated_kf loc auto f fst status ret state
     (other_stmts, other_funcs, other_vars, trans_stmts as res) =
@@ -2128,7 +2132,7 @@ let mk_deterministic_stmt
                    aa_history_locs = [];
                    aa_bhv_reads = [];
                    aa_trans = [ { SP.tr_src = Z.zero; tr_dst = Z.one; tr_guard = SP.ACTrue; tr_actions = [] } ] } in
-    let sr = SP.api_aorai_sync_step auto_m (not (Aorai_option.Axiomatization.get ())) [] Z.zero (SP.EvCall (Z.zero, [])) (fun _ -> Z.zero) in
+    let sr = sp_aorai_sync_step auto_m (not (Aorai_option.Axiomatization.get ())) [] Z.zero (SP.EvCall (Z.zero, [])) (fun _ -> Z.zero) in
     Z.equal sr.SP.sr_state Z.one
   in
   if (not (Aorai_option.Axiomatization.get ()) && spec_off_all_reachable)

@@ -188,6 +188,9 @@ let is_same_label absl l =
   | AbsLabel_loop_current, BuiltinLabel LoopCurrent -> true
   | _, (StmtLabel _ | FormalLabel _ | BuiltinLabel _) -> false
 
+let ksa_logic_deps_pred p =
+  Ksa.api_ana_logic_deps_pred p
+
 let populate_zone ctx visit cil_node current_zones =
   (* interpretation from the
      - pre-state if [before=Some true]
@@ -447,7 +450,7 @@ let populate_zone ctx visit cil_node current_zones =
         let ksa_lbls = List.map ksa_label_of lbls in
         let ksa_args = ksa_terms_of args in
         let ds =
-          Ksa.api_ana_logic_deps_pred
+          ksa_logic_deps_pred
             (Ksa.APEq (Ksa.ATApp (ksa_lbls, ksa_args), Ksa.ATConst Z.zero))
         in
         (match ds.Ksa.ds_zone with
@@ -659,11 +662,14 @@ let get_zone_from_annot a (ki,kf) loop_body_opt results =
     end
 
 
+let ksa_loop_annot_target sid body_sids =
+  Ksa.api_ana_loop_annot_target sid body_sids
+
 let loop_annot_target ki =
   match ki.skind with
   | Loop (_, { bstmts }, _, _, _) ->
     let body_sids = List.map (fun s -> Z.of_int s.sid) bstmts in
-    (match Ksa.api_ana_loop_annot_target (Z.of_int ki.sid) body_sids with
+    (match ksa_loop_annot_target (Z.of_int ki.sid) body_sids with
      | Ksa.KOk target_sid ->
        (match bstmts with
         | body :: _ when Z.equal target_sid (Z.of_int body.sid) -> Some body

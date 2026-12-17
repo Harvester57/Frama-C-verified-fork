@@ -443,6 +443,9 @@ let rocq_parse_literal_q (raw : string) =
           else Some (apply_sign (AT.dec_value m (Z.of_int dec_exp)))
     end
 
+let at_numeric_coerce target term =
+  Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq.api_numeric_coerce target term
+
 let rocq_can_strip_float_cast (fk : Cil_types.fkind) (r : Cil_types.logic_real) : bool =
   let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
   let rfk =
@@ -472,7 +475,7 @@ let rocq_can_strip_float_cast (fk : Cil_types.fkind) (r : Cil_types.logic_real) 
     let lr : AT.lreal =
       { r_lit; r_suffixed; r_lower; r_nearest; r_upper; r_finite = true }
     in
-    (match AT.api_numeric_coerce AT.ToReal (AT.CTCastF (rfk, lr)) with
+    (match at_numeric_coerce AT.ToReal (AT.CTCastF (rfk, lr)) with
      | AT.CTReal _ -> true
      | _ -> false)
   | _ -> false
@@ -2657,6 +2660,9 @@ let is_max_function li = is_min_max_function "\\max" li
 let is_min_function li = is_min_max_function "\\min" li
 
 
+let at_fold expr =
+  Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq.api_fold expr
+
 let rec constFoldTermToInt ?(machdep=true) (e: term) : Z.t option =
   match e.term_node with
   | TBinOp(bop, e1, e2) -> constFoldBinOpToInt ~machdep bop e1 e2
@@ -2752,10 +2758,10 @@ and constFoldBinOpToInt ~machdep bop e1 e2 =
         (* Verified drop-in (AcslTyping_core, issue #238): C truncating div,
            total on zero divisor via Acsl_typing_core_rocq.api_fold. *)
         let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
-        AT.api_fold (AT.FBin (AT.FDiv, AT.FK i1, AT.FK i2))
+        at_fold (AT.FBin (AT.FDiv, AT.FK i1, AT.FK i2))
       | Mod ->
         let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
-        AT.api_fold (AT.FBin (AT.FMod, AT.FK i1, AT.FK i2))
+        at_fold (AT.FBin (AT.FMod, AT.FK i1, AT.FK i2))
       | BAnd -> Some (Z.logand i1 i2)
       | BOr -> Some (Z.logor i1 i2)
       | BXor -> Some (Z.logxor i1 i2)

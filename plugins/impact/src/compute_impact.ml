@@ -166,6 +166,9 @@ let node_to_skip skip n =
       (Memory_zone.diff z skip)
   | _ -> false
 
+let fps_impact_filter kind z =
+  Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.api_impact_filter kind z
+
 (** Auxiliary function, used to refuse some nodes that should not go in
     the results *)
 let filter wl (n, z) =
@@ -173,12 +176,12 @@ let filter wl (n, z) =
   let z_rocq = if Memory_zone.is_bottom z then [] else [Z.zero] in
   match Pdg.Api.node_key n with
   | Key.SigKey (Signature.In Signature.InCtrl) ->
-    Fps_rocq.api_impact_filter (Fps_rocq.INK_InCtrl Z.zero) z_rocq
+    fps_impact_filter (Fps_rocq.INK_InCtrl Z.zero) z_rocq
   | Key.VarDecl _ -> false
   (* do not consider variable declarations. This is probably impossible
      in a forward analysis anyway. *)
   | _ ->
-    Fps_rocq.api_impact_filter (Fps_rocq.INK_Stmt Z.zero) z_rocq &&
+    fps_impact_filter (Fps_rocq.INK_Stmt Z.zero) z_rocq &&
     if node_to_skip wl.skip n then (
       Options.debug ~once:true ~level:2 "skipping node %a as required"
         PdgTypes.Node.pretty n;
@@ -194,6 +197,9 @@ let add_to_reason wl ~nsrc ~ndst rt =
       Pdg_aux.pretty_node nsrc;
     wl.reason <- reason
 ;;
+
+let fps_impact_add_todo tm id init z =
+  Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.api_impact_add_todo tm id init z
 
 (** Add some nodes to the [todo] field of the worklist, while enforcing some
     invariants. Some kind of pdg nodes must not appear in it, plus the nodes
@@ -220,7 +226,7 @@ let add_to_do_aux ~init wl kf pdg (pn, zone as n) =
         else [Z.one]
       in
       let tm0 = [(Z.zero, Fps_rocq.{ te_init = cur.init; te_zone = cur_z })] in
-      let tm1 = Fps_rocq.api_impact_add_todo tm0 Z.zero init new_z in
+      let tm1 = fps_impact_add_todo tm0 Z.zero init new_z in
       let merged_init =
         match Fps_rocq.todo_find tm1 Z.zero with
         | Some e -> e.Fps_rocq.te_init

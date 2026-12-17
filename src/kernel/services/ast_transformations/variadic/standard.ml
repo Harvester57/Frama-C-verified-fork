@@ -386,6 +386,9 @@ let overloaded_call ~builder overload vf args =
 
 (* --- Specification building --- *)
 
+let ksa_var_static_string gfv =
+  Ksa.api_var_static_string gfv
+
 let rec static_string env a = match a.enode with
   | StartOf(Var s, NoOffset) ->
     (match Environment.find_global_init env s.vname with
@@ -407,7 +410,7 @@ let rec static_string env a = match a.enode with
            Ksa.gfv_init = Some [];
          }
        in
-       (match Ksa.api_var_static_string gfv with
+       (match ksa_var_static_string gfv with
         | Some _ -> Some (Format_string.String str)
         | None -> None)
      | Some (StrInit (Wstr wstr)) ->
@@ -427,7 +430,7 @@ let rec static_string env a = match a.enode with
            Ksa.gfv_init = Some [];
          }
        in
-       (match Ksa.api_var_static_string gfv with
+       (match ksa_var_static_string gfv with
         | Some _ -> Some (Format_string.WString wstr)
         | None -> None)
      | Some (CInit _) | exception Not_found -> None)
@@ -489,6 +492,12 @@ let valid_read_nstring typ =
 
 let format_length typ =
   find_predicate_by_width typ "format_length" "wformat_length"
+
+let ksa_var_printf_s_precond_plan prec =
+  Ksa.api_var_printf_s_precond_plan prec
+
+let ksa_var_scanf_init_plan is_scanf is_void is_n out_idx =
+  Ksa.api_var_scanf_init_plan is_scanf is_void is_n out_idx
 
 let build_specialized_fun ~builder env vf format_fun ~scanf_is_n tvparams =
   let open Format_types in
@@ -593,7 +602,7 @@ let build_specialized_fun ~builder env vf format_fun ~scanf_is_n tvparams =
           | Ksa.VPlanTrue | Ksa.VPlanResLe _ | Ksa.VPlanInitialized ->
             Build.(app (valid_read_string ty) [here] [v])
         in
-        Build.requires (lower_printf_plan (Ksa.api_var_printf_s_precond_plan ksa_prec))
+        Build.requires (lower_printf_plan (ksa_var_printf_s_precond_plan ksa_prec))
 
       | `ArgOut ->
         Build.(requires (valid v));
@@ -605,7 +614,7 @@ let build_specialized_fun ~builder env vf format_fun ~scanf_is_n tvparams =
         (* Lower Rocq-verified symbolic scanf \initialized postcondition plan (#412,
            C99 7.19.6.2p12: excludes %n and guards by \result > out_idx). *)
         let plan_opt, next_idx =
-          Ksa.api_var_scanf_init_plan
+          ksa_var_scanf_init_plan
             (format_fun.f_kind = ScanfLike)
             (Ast_types.C.is_void ret_typ)
             is_n
@@ -768,8 +777,11 @@ let rec ksa_vctype_of t =
   | TPtr pt -> Ksa.VTPtr (ksa_vctype_of pt)
   | _ -> Ksa.VTVoid
 
+let ksa_var_format_of_ikind ik =
+  Ksa.api_var_format_of_ikind ik
+
 let format_of_ikind vf ik =
-  match Ksa.api_var_format_of_ikind (ksa_ikind_of ik) with
+  match ksa_var_format_of_ikind (ksa_ikind_of ik) with
   | Ksa.KOk (lm, conv) ->
     (match ik with
      | IBool -> Some `hh, `u
@@ -823,6 +835,9 @@ let rec format_of_type vf k t =
   | TArray _
   | TBuiltin_va_list -> raise (Translate_call_exn vf.vf_decl)
 
+let ksa_var_infer_scanf_spec ty =
+  Ksa.api_var_infer_scanf_spec ty
+
 let infer_format_from_args vf format_fun args =
   let args = List.drop (format_fun.f_format_pos + 1) args in
   let f_format (l,s) =
@@ -858,7 +873,7 @@ let infer_format_from_args vf format_fun args =
           Cil_printer.pp_exp arg Cil_printer.pp_typ t;
         raise (Translate_call_exn vf.vf_decl);
       end;
-      (match Ksa.api_var_infer_scanf_spec (ksa_vctype_of t) with
+      (match ksa_var_infer_scanf_spec (ksa_vctype_of t) with
        | Ksa.KErr _ -> raise (Translate_call_exn vf.vf_decl)
        | Ksa.KOk (_, Ksa.ArgOutArray) ->
          (None, `s)
