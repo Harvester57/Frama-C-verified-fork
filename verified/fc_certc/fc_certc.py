@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """fc-certc v3: Certified Multi-TU & Cross-Architecture C99 verification-and-compilation driver.
 
-Connects the verified Frama-C 35.0~~dev stack (`frama-c-verified`, 38-core image)
+Connects the verified Frama-C 35.0~~dev stack (`frama-c-verified`, 50-core image)
 directly to stock CompCert 3.18 (`ccomp`, `ccomp-aarch64`, `ccomp-riscv64`)
 through the Rocq 9.2 machine-checked CIL <-> Clight translation and Multi-TU
 linking validator (`CilClightBridge_core`) with fail-closed `.light.c` parsing,
@@ -65,8 +65,8 @@ TARGET_SPECS: dict[str, dict[str, Any]] = {
 
 TARGET_DEFAULT_MACHDEP: dict[str, str] = {k: str(v["machdep"]) for k, v in TARGET_SPECS.items()}
 VALID_PROP_STATUSES: frozenset[str] = frozenset({"valid", "valid_but_dead", "considered_valid"})
-VERIFIED_FRAMAC_CORES: int = 38
-VERIFIED_FRAMAC_STACK: str = "38-Core Verified Frama-C Stack"
+VERIFIED_FRAMAC_CORES: int = 50
+VERIFIED_FRAMAC_STACK: str = "50-Core Verified Frama-C Stack"
 
 KEY_ROCQ_THEOREMS: list[str] = [
     "MachdepLockstep.check_machdep_x86_64_ok",
@@ -131,15 +131,22 @@ def tool_version(cmd: list[str]) -> str:
         return "unknown"
 
 
-def inspect_elf_binary(binary: pathlib.Path, target: str) -> dict[str, Any]:
+def inspect_elf_binary(
+    binary: pathlib.Path,
+    target: str,
+    *,
+    compile_only: bool = False,
+) -> dict[str, Any]:
     spec = TARGET_SPECS[target]
     machine_line = "unknown"
+    type_line = "unknown"
     re_res = run_cmd(["readelf", "-h", str(binary)], timeout=15)
     if re_res.returncode == 0:
         for line in re_res.stdout.splitlines():
             if "Machine:" in line:
                 machine_line = line.split("Machine:", 1)[1].strip()
-                break
+            elif "Type:" in line:
+                type_line = line.split("Type:", 1)[1].strip()
 
     file_desc = "unknown"
     file_bin = shutil.which("file")
@@ -148,10 +155,20 @@ def inspect_elf_binary(binary: pathlib.Path, target: str) -> dict[str, Any]:
         if f_res.returncode == 0 and f_res.stdout.strip():
             file_desc = f_res.stdout.strip()
 
+    if compile_only:
+        elf_type_expected = "ET_REL"
+        elf_type_verified = bool(re.search(r"\bREL\b", type_line))
+    else:
+        elf_type_expected = "ET_EXEC|ET_DYN"
+        elf_type_verified = bool(re.search(r"\b(EXEC|DYN)\b", type_line))
+
     return {
         "elf_machine_expected": str(spec["elf_machine_id"]),
         "elf_machine_observed": machine_line,
         "elf_arch_verified": bool(re.search(str(spec["readelf_pattern"]), machine_line)),
+        "elf_type_expected": elf_type_expected,
+        "elf_type_observed": type_line,
+        "elf_type_verified": elf_type_verified,
         "file_description": file_desc,
     }
 
@@ -388,7 +405,8 @@ def render_html_certificate(cert: dict[str, Any]) -> str:
       <tr><th>Failed Gate (if any)</th><td><code>{esc(str(cert.get("failed_gate") or "none"))}</code></td></tr>
       <tr><th>Output Binary</th><td><code>{esc(str(cc.get("output_path") or "NONE (compilation blocked)"))}</code></td></tr>
       <tr><th>Binary SHA-256</th><td><code>{esc(str(cc.get("binary_sha256") or "NONE"))}</code></td></tr>
-      <tr><th>Target ELF Machine</th><td><code>{esc(str(cc.get("elf_machine_observed") or "NONE"))}</code> (expected <code>{esc(str(cc.get("elf_machine_expected") or ""))}</code>; verified: <code>{esc(str(cc.get("elf_arch_verified", False)))}</code>)</td></tr>
+      <tr><th>Target ELF Machine</th><td><code>{esc(str(cc.get("elf_machine_observed") or "NONE"))}</code> (expected <code>{esc(str(cc.get("elf_machine_expected") or ""))}</code>; verified: <code>{esc(str(cc.get("elf_arch_verified", False)))}</code>; type: <code>{esc(str(cc.get("elf_type_observed") or "NONE"))}</code>)</td></tr>
+      <tr><th>Certification Mode</th><td><code>{esc(str(cert.get("certification_mode", "full_executable")))}</code> (compile_only=<code>{esc(str(cert.get("compile_only", False)))}</code>)</td></tr>
       {qemu_row}
     </tbody></table>
     {tu_section}
@@ -397,6 +415,7 @@ def render_html_certificate(cert: dict[str, Any]) -> str:
     <h2>2. Verified Frama-C Gate ({esc(str(fc.get("dropin_version", VERIFIED_FRAMAC_STACK)))})</h2>
     <table><tbody>
       <tr><th>Analyzer</th><td><code>{esc(str(fc.get("tool", "")))}</code> ({esc(str(fc.get("version", "")))}; {esc(str(fc.get("verified_cores", VERIFIED_FRAMAC_CORES)))} Rocq-verified cores)</td></tr>
+      <tr><th>Eva Domains &amp; Heuristics</th><td><code>{esc(str(fc.get("eva_domains", "cvalue")))}</code> (heuristics=<code>{esc(str(fc.get("use_heuristics", False)))}</code>; eva_analyzed=<code>{esc(str(fc.get("eva_analyzed", True)))}</code>)</td></tr>
       <tr><th>WP Enabled</th><td><code>{esc(str(fc.get("wp_enabled", False)))}</code></td></tr>
       <tr><th>UB &amp; Spec Gate</th><td>{pill("ok" if ub.get("gate_passed") else "err", "PASSED" if ub.get("gate_passed") else "REJECTED")}</td></tr>
       <tr><th>RTE / Eva Alarms</th><td>{esc(str(ub.get("alarms_valid", 0)))} / {esc(str(ub.get("alarms_total", 0)))} Valid</td></tr>
@@ -535,6 +554,22 @@ def parse_validator_verdict(
     return verdict
 
 
+_ANALYSIS_ONLY_FRAMAC_FLAGS: frozenset[str] = frozenset({"-from-verify-assigns", "-deps", "-calldeps"})
+
+
+def _framac_enum_flags(framac_extra: list[str]) -> list[str]:
+    """Align Frama-C enum representation with CompCert 3.18 int enums unless overridden."""
+    for tok in framac_extra:
+        if tok == "-enums" or tok.startswith("-enums="):
+            return []
+    return ["-enums", "int"]
+
+
+def _framac_parse_only_extra(framac_extra: list[str]) -> list[str]:
+    """Drop analysis-only flags (e.g. -from-verify-assigns) during per-TU parse-only export."""
+    return [tok for tok in framac_extra if tok not in _ANALYSIS_ONLY_FRAMAC_FLAGS]
+
+
 def run_framac_ub_gate(
     *,
     framac_bin: str,
@@ -551,6 +586,7 @@ def run_framac_ub_gate(
         framac_bin,
         "-machdep",
         machdep,
+        *_framac_enum_flags(args.framac_extra),
         "-rte",
         "-eva",
         "-eva-slevel",
@@ -558,6 +594,18 @@ def run_framac_ub_gate(
         "-eva-warn-undefined-pointer-comparison",
         "none",
     ]
+    if args.eva_domains:
+        fc_cmd += ["-eva-domains", args.eva_domains]
+    if args.use_heuristics:
+        fc_cmd += [
+            "-verified-heuristic-mode",
+            "combine",
+            "-verified-heuristic-tier",
+            "tier1",
+            "-verified-heuristic-use-verified-domains",
+        ]
+    if args.main_fn:
+        fc_cmd += ["-main", args.main_fn]
     if args.wp:
         fc_cmd += ["-wp", "-wp-prover", "alt-ergo", "-wp-timeout", "15"]
     fc_cmd += [*args.framac_extra, "-load-module", str(exporter_cmxs), *(str(p) for p in input_paths)]
@@ -590,6 +638,75 @@ def run_framac_ub_gate(
             11,
             args,
         )
+    return ub_summary, 0
+
+
+def run_framac_parse_only_gate(
+    *,
+    framac_bin: str,
+    machdep: str,
+    input_path: pathlib.Path,
+    exporter_cmxs: pathlib.Path,
+    cil_json_path: pathlib.Path,
+    args: argparse.Namespace,
+    cwd: pathlib.Path,
+    cert: dict[str, Any],
+) -> tuple[dict[str, Any] | None, int]:
+    fc_cmd = [
+        framac_bin,
+        "-machdep",
+        machdep,
+        *_framac_enum_flags(args.framac_extra),
+        *args.framac_extra,
+        "-load-module",
+        str(exporter_cmxs),
+        str(input_path),
+    ]
+    fc_env = os.environ.copy()
+    fc_env["FC_CERTC_EXPORT_JSON"] = str(cil_json_path)
+    fc_res = run_cmd(fc_cmd, cwd=cwd, env=fc_env, timeout=args.timeout)
+    if fc_res.returncode != 0 or not cil_json_path.is_file():
+        raw_diag = (
+            "\n".join(part for part in (fc_res.stderr, fc_res.stdout) if part)
+            or f"frama-c-verified parse failed on {input_path.name}"
+        )
+        export_err = extract_export_cil_error(fc_res.stderr, fc_res.stdout)
+        if export_err is not None:
+            return None, reject_export_cil_error(
+                cert=cert,
+                mode="single_tu",
+                export_err=export_err,
+                raw_diag=raw_diag,
+                args=args,
+            )
+        cert["framac_verification"]["error"] = raw_diag[-1000:]
+        return None, reject_gate(
+            cert,
+            "ub_and_spec_gate",
+            f"REJECTED at ub_and_spec_gate (parse-only rc={fc_res.returncode})",
+            10,
+            args,
+        )
+
+    ub_summary: dict[str, Any] = {
+        "gate_passed": True,
+        "mode": "ast_parse_only",
+        "eva_analyzed": False,
+        "note": (
+            "compile_only_bridge: Frama-C AST parse/typecheck and CIL export succeeded; "
+            "Eva/WP UB verification was not run because no entry function (-main) was specified"
+        ),
+        "properties_checked": 0,
+        "alarms_total": 0,
+        "alarms_valid": 0,
+        "alarms_unproved": 0,
+        "acsl_total": 0,
+        "acsl_valid": 0,
+        "acsl_unproved": 0,
+        "wp_mutual_induction_cycles": 0,
+        "failing_properties": [],
+    }
+    cert["framac_verification"]["ub_and_spec_gate"] = ub_summary
     return ub_summary, 0
 
 
@@ -646,6 +763,28 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cert-eva", action="store_true", help="Run Rocq CertifiedEvaChecker post-fixpoint verifier")
     parser.add_argument("--qemu-digest", action="store_true", help="Execute cross binary under QEMU user-mode")
     parser.add_argument("--slevel", type=int, default=64, help="Eva -eva-slevel parameter (default: 64)")
+    parser.add_argument(
+        "--eva-domains",
+        default=None,
+        help="Comma-separated Frama-C -eva-domains list (default: cvalue)",
+    )
+    parser.add_argument(
+        "--use-heuristics",
+        action="store_true",
+        help="Enable 50-core verified Eva heuristics (-verified-heuristic-mode combine)",
+    )
+    parser.add_argument(
+        "-main",
+        "--main",
+        dest="main_fn",
+        default=None,
+        help="Entry function name passed to Frama-C as -main <fn>",
+    )
+    parser.add_argument(
+        "--compile-only",
+        action="store_true",
+        help="Emit a relocatable ELF object (.o) via CompCert ccomp -c instead of linking",
+    )
     parser.add_argument("--cert", type=pathlib.Path, default=None, help="Output JSON Assurance Certificate path")
     parser.add_argument("--html", type=pathlib.Path, default=None, help="Output offline HTML Assurance Certificate")
     parser.add_argument("--tools-dir", type=pathlib.Path, default=None, help="Directory with compiled OCaml tools")
@@ -683,16 +822,29 @@ def main(argv: list[str] | None = None) -> int:
     ccomp_name = str(target_spec["ccomp"])
     ccomp_bin = shutil.which(ccomp_name) or ccomp_name
     is_multi_tu = len(input_paths) > 1
+    if args.compile_only and is_multi_tu:
+        print("fc-certc: --compile-only supports a single translation unit at a time", file=sys.stderr)
+        return 2
+
+    if not args.compile_only:
+        certification_mode = "full_executable"
+    elif args.main_fn:
+        certification_mode = "compile_only_full"
+    else:
+        certification_mode = "compile_only_bridge"
 
     tu_shas = [sha256_file(p) for p in input_paths]
     combined_source_sha = tu_shas[0] if not is_multi_tu else sha256_bytes("\n".join(tu_shas).encode("utf-8"))
     source_label = input_paths[0].name if not is_multi_tu else ", ".join(p.name for p in input_paths)
+    cc_flags = ["-O2", "-c", *args.ccomp_extra] if args.compile_only else ["-O2", *args.ccomp_extra]
 
     cert: dict[str, Any] = {
         "schema_version": "2.0",
         "fc_certc_version": "3.0",
         "tool": "fc-certc",
         "parser_strict_fail_closed": True,
+        "compile_only": bool(args.compile_only),
+        "certification_mode": certification_mode,
         "status": "rejected",
         "failed_gate": None,
         "timestamp_utc": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -713,6 +865,10 @@ def main(argv: list[str] | None = None) -> int:
             "version": tool_version([framac_bin, "-version"]),
             "wp_enabled": bool(args.wp),
             "slevel": args.slevel,
+            "eva_domains": args.eva_domains if args.eva_domains else "cvalue",
+            "use_heuristics": bool(args.use_heuristics),
+            "main_function": args.main_fn,
+            "eva_analyzed": certification_mode != "compile_only_bridge",
             "ub_and_spec_gate": {"gate_passed": False},
         },
         "rocq_bridge_core": load_rocq_metadata(rocq_report_path),
@@ -721,7 +877,8 @@ def main(argv: list[str] | None = None) -> int:
             "compiler": ccomp_name,
             "opam_package": "coq-compcert.3.18",
             "banner_version": tool_version([ccomp_bin, "-version"]),
-            "flags": ["-O2", *args.ccomp_extra],
+            "flags": cc_flags,
+            "compile_only": bool(args.compile_only),
             "compiled": False,
             "output_path": None,
             "binary_sha256": None,
@@ -729,6 +886,9 @@ def main(argv: list[str] | None = None) -> int:
             "elf_machine_expected": str(target_spec["elf_machine_id"]),
             "elf_machine_observed": None,
             "elf_arch_verified": False,
+            "elf_type_expected": "ET_REL" if args.compile_only else "ET_EXEC|ET_DYN",
+            "elf_type_observed": None,
+            "elf_type_verified": False,
             "file_description": None,
             "qemu_execution": None,
         },
@@ -753,17 +913,29 @@ def main(argv: list[str] | None = None) -> int:
         if not is_multi_tu:
             input_path = input_paths[0]
             cil_json_path = tmp / "cil_export.json"
-            ub_summary, rc = run_framac_ub_gate(
-                framac_bin=framac_bin,
-                machdep=machdep,
-                input_paths=[input_path],
-                exporter_cmxs=exporter_cmxs,
-                cil_json_path=cil_json_path,
-                args=args,
-                cwd=tmp,
-                cert=cert,
-                label="frama-c-verified",
-            )
+            if certification_mode == "compile_only_bridge":
+                ub_summary, rc = run_framac_parse_only_gate(
+                    framac_bin=framac_bin,
+                    machdep=machdep,
+                    input_path=input_path,
+                    exporter_cmxs=exporter_cmxs,
+                    cil_json_path=cil_json_path,
+                    args=args,
+                    cwd=tmp,
+                    cert=cert,
+                )
+            else:
+                ub_summary, rc = run_framac_ub_gate(
+                    framac_bin=framac_bin,
+                    machdep=machdep,
+                    input_paths=[input_path],
+                    exporter_cmxs=exporter_cmxs,
+                    cil_json_path=cil_json_path,
+                    args=args,
+                    cwd=tmp,
+                    cert=cert,
+                    label="frama-c-verified",
+                )
             if rc != 0 or ub_summary is None:
                 return rc
 
@@ -793,7 +965,7 @@ def main(argv: list[str] | None = None) -> int:
                 "--out",
                 str(verdict_path),
             ]
-            if args.cert_eva:
+            if args.cert_eva and certification_mode != "compile_only_bridge":
                 val_cmd.append("--cert-eva")
             val_res = run_cmd(val_cmd, cwd=tmp, timeout=args.timeout)
             verdict = parse_validator_verdict(verdict_path, val_res, mode="single_tu")
@@ -821,7 +993,16 @@ def main(argv: list[str] | None = None) -> int:
                 fc_env = os.environ.copy()
                 fc_env["FC_CERTC_EXPORT_JSON"] = str(tu_cil_json)
                 fc_tu_res = run_cmd(
-                    [framac_bin, "-machdep", machdep, *args.framac_extra, "-load-module", str(exporter_cmxs), str(ip)],
+                    [
+                        framac_bin,
+                        "-machdep",
+                        machdep,
+                        *_framac_enum_flags(args.framac_extra),
+                        *_framac_parse_only_extra(args.framac_extra),
+                        "-load-module",
+                        str(exporter_cmxs),
+                        str(ip),
+                    ],
                     cwd=tu_dir,
                     env=fc_env,
                     timeout=args.timeout,
@@ -916,33 +1097,33 @@ def main(argv: list[str] | None = None) -> int:
 
         output_path.parent.mkdir(parents=True, exist_ok=True)
         cc_res = run_cmd(
-            [ccomp_bin, "-O2", *args.ccomp_extra, *compile_inputs, "-o", str(output_path)],
+            [ccomp_bin, *cc_flags, *compile_inputs, "-o", str(output_path)],
             cwd=tmp,
             timeout=args.timeout,
         )
         if cc_res.returncode != 0 or not output_path.is_file():
             cert["compcert_compilation"]["error"] = (cc_res.stderr or cc_res.stdout)[-1000:]
-            return reject_gate(
-                cert, "compcert_compilation", f"FAILED at compcert_compilation (rc={cc_res.returncode})", 30, args
-            )
+            return reject_gate(cert, "compile_gate", f"FAILED at compile_gate (rc={cc_res.returncode})", 30, args)
 
-        elf_info = inspect_elf_binary(output_path, args.target)
+        elf_info = inspect_elf_binary(output_path, args.target, compile_only=bool(args.compile_only))
         cert["compcert_compilation"].update(elf_info)
-        if not elf_info["elf_arch_verified"]:
+        if not elf_info["elf_arch_verified"] or not elf_info["elf_type_verified"]:
             output_path.unlink(missing_ok=True)
             cert["compcert_compilation"]["error"] = (
-                f"ELF architecture mismatch: expected {elf_info['elf_machine_expected']}, "
-                f"got {elf_info['elf_machine_observed']}"
+                f"ELF header mismatch: machine expected {elf_info['elf_machine_expected']}, "
+                f"got {elf_info['elf_machine_observed']}; type expected {elf_info['elf_type_expected']}, "
+                f"got {elf_info['elf_type_observed']}"
             )
             return reject_gate(
                 cert,
-                "compcert_compilation",
-                f"FAILED ELF architecture check ({elf_info['elf_machine_observed']})",
+                "elf_gate",
+                f"FAILED ELF verification (machine={elf_info['elf_machine_observed']}, "
+                f"type={elf_info['elf_type_observed']})",
                 31,
                 args,
             )
 
-        if args.qemu_digest or target_spec.get("qemu_cmd") is not None:
+        if not args.compile_only and (args.qemu_digest or target_spec.get("qemu_cmd") is not None):
             cert["compcert_compilation"]["qemu_execution"] = run_qemu_digest(
                 output_path, args.target, timeout=args.timeout
             )

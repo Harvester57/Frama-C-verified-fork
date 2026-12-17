@@ -104,24 +104,73 @@ let target_cfg_of_name = function
 
 let audited_extern_catalogue (ptr64 : bool) (char_signed : bool)
     : (string * btype * extern_effect_class * string) list =
+  let t_void = BTvoid in
   let t_i32s = BTint (BI32, BSigned, false) in
   let t_long_s = if ptr64 then BTlong (BSigned, false) else t_i32s in
-  let t_size = if ptr64 then BTlong (BUnsigned, false) else BTint (BI32, BUnsigned, false) in
+  let t_ulong = if ptr64 then BTlong (BUnsigned, false) else BTint (BI32, BUnsigned, false) in
+  let t_ll_s = BTlong (BSigned, false) in
+  let t_size = t_ulong in
+  let t_f32 = BTfloat (BF32, false) in
+  let t_f64 = BTfloat (BF64, false) in
   let t_char = BTint (BI8, (if char_signed then BSigned else BUnsigned), false) in
   let t_void_p = BTpointer (BTvoid, false) in
   let t_char_p = BTpointer (t_char, false) in
+  let t_char_pp = BTpointer (t_char_p, false) in
   [
+    (* ExtIoPure *)
     ("putchar", BTfunction ([ t_i32s ], t_i32s), ExtIoPure, "putchar(int) -> int");
+    ("puts", BTfunction ([ t_char_p ], t_i32s), ExtIoPure, "puts(const char*) -> int");
+    ("exit", BTfunction ([ t_i32s ], t_void), ExtIoPure, "exit(int) -> void");
+    ("abort", BTfunction ([], t_void), ExtIoPure, "abort(void) -> void");
+    (* ExtPure *)
     ("abs", BTfunction ([ t_i32s ], t_i32s), ExtPure, "abs(int) -> int");
     ("labs", BTfunction ([ t_long_s ], t_long_s), ExtPure, "labs(long) -> long");
+    ("llabs", BTfunction ([ t_ll_s ], t_ll_s), ExtPure, "llabs(long long) -> long long");
+    ("tolower", BTfunction ([ t_i32s ], t_i32s), ExtPure, "tolower(int) -> int");
+    ("toupper", BTfunction ([ t_i32s ], t_i32s), ExtPure, "toupper(int) -> int");
+    ("fabs", BTfunction ([ t_f64 ], t_f64), ExtPure, "fabs(double) -> double");
+    ("sqrt", BTfunction ([ t_f64 ], t_f64), ExtPure, "sqrt(double) -> double");
+    ("exp", BTfunction ([ t_f64 ], t_f64), ExtPure, "exp(double) -> double");
+    ("pow", BTfunction ([ t_f64; t_f64 ], t_f64), ExtPure, "pow(double, double) -> double");
+    ("ldexp", BTfunction ([ t_f64; t_i32s ], t_f64), ExtPure, "ldexp(double, int) -> double");
+    ("floor", BTfunction ([ t_f64 ], t_f64), ExtPure, "floor(double) -> double");
+    ("ceil", BTfunction ([ t_f64 ], t_f64), ExtPure, "ceil(double) -> double");
+    ("rint", BTfunction ([ t_f64 ], t_f64), ExtPure, "rint(double) -> double");
+    ("copysign", BTfunction ([ t_f64; t_f64 ], t_f64), ExtPure, "copysign(double, double) -> double");
+    ("scalbn", BTfunction ([ t_f64; t_i32s ], t_f64), ExtPure, "scalbn(double, int) -> double");
+    ("sin", BTfunction ([ t_f64 ], t_f64), ExtPure, "sin(double) -> double");
+    ("cos", BTfunction ([ t_f64 ], t_f64), ExtPure, "cos(double) -> double");
+    ("log", BTfunction ([ t_f64 ], t_f64), ExtPure, "log(double) -> double");
+    ("atan2", BTfunction ([ t_f64; t_f64 ], t_f64), ExtPure, "atan2(double, double) -> double");
+    ("fmod", BTfunction ([ t_f64; t_f64 ], t_f64), ExtPure, "fmod(double, double) -> double");
+    ("fabsf", BTfunction ([ t_f32 ], t_f32), ExtPure, "fabsf(float) -> float");
+    ("sqrtf", BTfunction ([ t_f32 ], t_f32), ExtPure, "sqrtf(float) -> float");
+    ("cbrtf", BTfunction ([ t_f32 ], t_f32), ExtPure, "cbrtf(float) -> float");
+    (* ExtReadOnlyMem *)
     ("memcmp", BTfunction ([ t_void_p; t_void_p; t_size ], t_i32s), ExtReadOnlyMem, "memcmp(const void*, const void*, size_t) -> int");
+    ("memchr", BTfunction ([ t_void_p; t_i32s; t_size ], t_void_p), ExtReadOnlyMem, "memchr(const void*, int, size_t) -> void*");
     ("strcmp", BTfunction ([ t_char_p; t_char_p ], t_i32s), ExtReadOnlyMem, "strcmp(const char*, const char*) -> int");
     ("strncmp", BTfunction ([ t_char_p; t_char_p; t_size ], t_i32s), ExtReadOnlyMem, "strncmp(const char*, const char*, size_t) -> int");
     ("strlen", BTfunction ([ t_char_p ], t_size), ExtReadOnlyMem, "strlen(const char*) -> size_t");
     ("strnlen", BTfunction ([ t_char_p; t_size ], t_size), ExtReadOnlyMem, "strnlen(const char*, size_t) -> size_t");
+    ("strchr", BTfunction ([ t_char_p; t_i32s ], t_char_p), ExtReadOnlyMem, "strchr(const char*, int) -> char*");
+    ("strrchr", BTfunction ([ t_char_p; t_i32s ], t_char_p), ExtReadOnlyMem, "strrchr(const char*, int) -> char*");
+    ("strstr", BTfunction ([ t_char_p; t_char_p ], t_char_p), ExtReadOnlyMem, "strstr(const char*, const char*) -> char*");
+    ("atoi", BTfunction ([ t_char_p ], t_i32s), ExtReadOnlyMem, "atoi(const char*) -> int");
+    ("strtol", BTfunction ([ t_char_p; t_char_pp; t_i32s ], t_long_s), ExtReadOnlyMem, "strtol(const char*, char**, int) -> long");
+    ("strtoul", BTfunction ([ t_char_p; t_char_pp; t_i32s ], t_ulong), ExtReadOnlyMem, "strtoul(const char*, char**, int) -> unsigned long");
+    (* ExtBoundedWriteDst *)
     ("memcpy", BTfunction ([ t_void_p; t_void_p; t_size ], t_void_p), ExtBoundedWriteDst, "memcpy(void*, const void*, size_t) -> void*");
     ("memmove", BTfunction ([ t_void_p; t_void_p; t_size ], t_void_p), ExtBoundedWriteDst, "memmove(void*, const void*, size_t) -> void*");
     ("memset", BTfunction ([ t_void_p; t_i32s; t_size ], t_void_p), ExtBoundedWriteDst, "memset(void*, int, size_t) -> void*");
+    ("strcpy", BTfunction ([ t_char_p; t_char_p ], t_char_p), ExtBoundedWriteDst, "strcpy(char*, const char*) -> char*");
+    ("strncpy", BTfunction ([ t_char_p; t_char_p; t_size ], t_char_p), ExtBoundedWriteDst, "strncpy(char*, const char*, size_t) -> char*");
+    ("strcat", BTfunction ([ t_char_p; t_char_p ], t_char_p), ExtBoundedWriteDst, "strcat(char*, const char*) -> char*");
+    ("strncat", BTfunction ([ t_char_p; t_char_p; t_size ], t_char_p), ExtBoundedWriteDst, "strncat(char*, const char*, size_t) -> char*");
+    ("malloc", BTfunction ([ t_size ], t_void_p), ExtBoundedWriteDst, "malloc(size_t) -> void*");
+    ("calloc", BTfunction ([ t_size; t_size ], t_void_p), ExtBoundedWriteDst, "calloc(size_t, size_t) -> void*");
+    ("realloc", BTfunction ([ t_void_p; t_size ], t_void_p), ExtBoundedWriteDst, "realloc(void*, size_t) -> void*");
+    ("free", BTfunction ([ t_void_p ], t_void), ExtBoundedWriteDst, "free(void*) -> void");
   ]
 
 (* ========================================================================= *)
@@ -281,7 +330,14 @@ let init_of_json tbl (j : J.t) : init_datum =
     let sz = JU.(j |> member "size" |> to_int) in
     if sz < 0 then failwith (Printf.sprintf "validate_glue: negative init space size: %d" sz)
     else IDSpace (z sz)
-  | "addrof" -> IDAddrof (sym_id tbl JU.(j |> member "name" |> to_string), z JU.(j |> member "offset" |> to_int))
+  | "addrof" ->
+    let ofs =
+      match JU.(j |> member "offset") with
+      | `Int n -> z n
+      | `String s -> parse_z "init.addrof.offset" s
+      | other -> failwith ("validate_glue: invalid init.addrof.offset: " ^ J.to_string other)
+    in
+    IDAddrof (sym_id tbl JU.(j |> member "name" |> to_string), ofs)
   | other -> failwith ("validate_glue: unknown init datum kind: " ^ other)
 
 let global_of_json tbl (j : J.t) : global_var_desc =
@@ -379,6 +435,7 @@ let rec cil_lval_of_json tbl hoisted (j : J.t) : cil_lval =
   let ty = btype_of_json tbl JU.(j |> member "type") in
   match JU.(j |> member "kind" |> to_string) with
   | "var" -> CLVar (sym_id tbl JU.(j |> member "name" |> to_string), ty)
+  | "temp" -> CLVar (cil_temp_id tbl JU.(j |> member "name" |> to_string), ty)
   | "deref" -> CLDeref (cil_expr_of_json tbl hoisted JU.(j |> member "expr"), ty)
   | "field" -> CLField (cil_lval_of_json tbl hoisted JU.(j |> member "base"), field_id tbl JU.(j |> member "field" |> to_string), ty)
   | "bitfield" -> CLBitfield (cil_lval_of_json tbl hoisted JU.(j |> member "base"), field_id tbl JU.(j |> member "field" |> to_string), ty)
@@ -501,15 +558,16 @@ let comp_of_cl tbl (c : P.cl_comp) : comp_desc =
     ) c.P.cc_fields
   )
 
-let init_of_cl tbl = function
+let init_of_cl tbl (cl_sym_name : string -> string) = function
   | P.CI_Int8 v -> IDInt8 v | P.CI_Int16 v -> IDInt16 v
   | P.CI_Int32 v -> IDInt32 v | P.CI_Int64 v -> IDInt64 v
   | P.CI_Float32 b -> IDFloat32 b | P.CI_Float64 b -> IDFloat64 b
-  | P.CI_Space n -> IDSpace (z n) | P.CI_Addrof (nm, off) -> IDAddrof (sym_id tbl nm, z off)
+  | P.CI_Space n -> IDSpace (z n)
+  | P.CI_Addrof (nm, off) -> IDAddrof (sym_id tbl (cl_sym_name nm), off)
 
-let global_of_cl tbl (g : P.cl_global) : global_var_desc =
-  Mk_global_var_desc (sym_id tbl g.P.cg_name, btype_of_cl tbl g.P.cg_type,
-                      g.P.cg_readonly, g.P.cg_volatile, List.map (init_of_cl tbl) g.P.cg_init)
+let global_of_cl tbl (cl_sym_name : string -> string) (g : P.cl_global) : global_var_desc =
+  Mk_global_var_desc (sym_id tbl (cl_sym_name g.P.cg_name), btype_of_cl tbl g.P.cg_type,
+                      g.P.cg_readonly, g.P.cg_volatile, List.map (init_of_cl tbl cl_sym_name) g.P.cg_init)
 
 let bunop_of_cl = function
   | P.UNotbool -> BNotbool | P.UNotint -> BNotint | P.UNeg -> BNeg | P.UAbsfloat -> BAbsfloat
@@ -519,36 +577,43 @@ let bbinop_of_cl = function
   | P.BAnd -> BAnd | P.BOr -> BOr | P.BXor -> BXor | P.BShl -> BShl | P.BShr -> BShr
   | P.BEq -> BEq | P.BNe -> BNe | P.BLt -> BLt | P.BGt -> BGt | P.BLe -> BLe | P.BGe -> BGe
 
-let rec kexpr_of_cl tbl = function
+let rec kexpr_of_cl tbl (cl_sym_name : string -> string) = function
   | P.EConstInt (v, t) -> KEConstInt (v, btype_of_cl tbl t)
   | P.EConstLong (v, t) -> KEConstLong (v, btype_of_cl tbl t)
   | P.EConstFloat32 (b, t) -> KEConstFloat32 (b, btype_of_cl tbl t)
   | P.EConstFloat64 (b, t) -> KEConstFloat64 (b, btype_of_cl tbl t)
-  | P.EVar (nm, t) -> KEVar (sym_id tbl nm, btype_of_cl tbl t)
+  | P.EVar (nm, t) -> KEVar (sym_id tbl (cl_sym_name nm), btype_of_cl tbl t)
   | P.ETemp (k, t) -> KETemp (z k, btype_of_cl tbl t)
-  | P.EDeref (e, t) -> KEDeref (kexpr_of_cl tbl e, btype_of_cl tbl t)
-  | P.EAddrof (e, t) -> KEAddrof (kexpr_of_cl tbl e, btype_of_cl tbl t)
-  | P.EUnop (op, e, t) -> KEUnop (bunop_of_cl op, kexpr_of_cl tbl e, btype_of_cl tbl t)
-  | P.EBinop (op, e1, e2, t) -> KEBinop (bbinop_of_cl op, kexpr_of_cl tbl e1, kexpr_of_cl tbl e2, btype_of_cl tbl t)
+  | P.EDeref (e, t) -> KEDeref (kexpr_of_cl tbl cl_sym_name e, btype_of_cl tbl t)
+  | P.EAddrof (e, t) ->
+    let ke = kexpr_of_cl tbl cl_sym_name e and kt = btype_of_cl tbl t in
+    (match ke with
+     | KEDeref (ptr_e, _) when btype_eqb (clight_typeof ptr_e) kt -> ptr_e
+     | _ -> KEAddrof (ke, kt))
+  | P.EUnop (op, e, t) -> KEUnop (bunop_of_cl op, kexpr_of_cl tbl cl_sym_name e, btype_of_cl tbl t)
+  | P.EBinop (op, e1, e2, t) ->
+    KEBinop (bbinop_of_cl op, kexpr_of_cl tbl cl_sym_name e1, kexpr_of_cl tbl cl_sym_name e2, btype_of_cl tbl t)
   | P.ECast (e, t) ->
-    let ke = kexpr_of_cl tbl e and kt = btype_of_cl tbl t in
+    let ke = kexpr_of_cl tbl cl_sym_name e and kt = btype_of_cl tbl t in
     let kt1 = clight_typeof ke in
     if btype_eqb (btype_strip_volatile kt1) (btype_strip_volatile kt) && btype_volatile kt1 = btype_volatile kt then ke
     else
-      (match ke, kt with
-       | KEConstInt (v, _), BTint ((BI8 | BI16 | BI32), _, false)
+      (match ke, kt1, kt with
+       | _, BTarray (et1, _, false), BTpointer (et2, false) when btype_eqb et1 et2 -> ke
+       | KEConstInt (v, _), _, BTint ((BI8 | BI16 | BI32), _, false)
          when z_in_btype_range v kt1 && z_in_btype_range v kt ->
          KEConstInt (v, kt)
-       | KEConstInt (v, _), BTlong (_, false)
+       | KEConstInt (v, _), _, BTlong (_, false)
          when z_in_btype_range v kt1 && z_in_btype_range v kt ->
          KEConstLong (v, kt)
        | _ -> KECast (ke, kt))
-  | P.EField (e, fn, t) -> KEField (kexpr_of_cl tbl e, field_id tbl fn, btype_of_cl tbl t)
+  | P.EField (e, fn, t) -> KEField (kexpr_of_cl tbl cl_sym_name e, field_id tbl fn, btype_of_cl tbl t)
   | P.ESizeof (a, t) -> KESizeof (btype_of_cl tbl a, btype_of_cl tbl t)
   | P.EAlignof (a, t) -> KEAlignof (btype_of_cl tbl a, btype_of_cl tbl t)
 
 type cl_fn_conv_ctx = {
   cf_tbl : id_tables;
+  cf_sym_name : string -> string;
   cf_fn_name : string;
   cf_var_types : (string, btype) Hashtbl.t;
   cf_next_temp : BigZ.t ref;
@@ -600,10 +665,11 @@ let lookup_cl_var_type (fctx : cl_fn_conv_ctx) (vnm : string) : btype =
 
 let rec kstmt_of_cl (fctx : cl_fn_conv_ctx) =
   let tbl = fctx.cf_tbl in
+  let snm = fctx.cf_sym_name in
   function
   | P.SSkip -> KSSkip
   | P.SAssign (l, r) ->
-    let kl = kexpr_of_cl tbl l and kr = kexpr_of_cl tbl r in
+    let kl = kexpr_of_cl tbl snm l and kr = kexpr_of_cl tbl snm r in
     let kr' =
       match clight_typeof kl, kr with
       | (BTint ((BI8 | BI16 | BI32), _, false) as lt), KEConstInt (v, rt) ->
@@ -616,33 +682,68 @@ let rec kstmt_of_cl (fctx : cl_fn_conv_ctx) =
       | _ -> kr
     in
     KSAssign (kl, kr')
-  | P.SSet (k, r) -> KSSet (z k, kexpr_of_cl tbl r)
+  | P.SSet (k, r) -> KSSet (z k, kexpr_of_cl tbl snm r)
   | P.SCall ((tmp_opt, var_opt), fn, args) ->
-    let kfn = kexpr_of_cl tbl fn and kargs = List.map (kexpr_of_cl tbl) args in
+    let kfn = kexpr_of_cl tbl snm fn and kargs = List.map (kexpr_of_cl tbl snm) args in
     (match tmp_opt, var_opt with
      | Some k, None -> KSCall (Some (z k), kfn, kargs)
      | None, Some vnm ->
        let vt = lookup_cl_var_type fctx vnm in
        let fresh = alloc_cl_fresh_temp fctx vt in
-       KSSeq (KSCall (Some fresh, kfn, kargs), KSAssign (KEVar (sym_id tbl vnm, vt), KETemp (fresh, vt)))
+       KSSeq (KSCall (Some fresh, kfn, kargs), KSAssign (KEVar (sym_id tbl (snm vnm), vt), KETemp (fresh, vt)))
      | None, None -> KSCall (None, kfn, kargs)
      | Some _, Some vnm ->
        failwith (Printf.sprintf "validate_glue: ambiguous call return targeting both temp and variable %S in function %S"
                    vnm fctx.cf_fn_name))
-  | P.SVolatileLoad (k, a, t) -> KSVolatileLoad (z k, kexpr_of_cl tbl a, btype_of_cl tbl t)
-  | P.SVolatileStore (a, r, t) -> KSVolatileStore (kexpr_of_cl tbl a, kexpr_of_cl tbl r, btype_of_cl tbl t)
+  | P.SVolatileLoad (k, a, t) -> KSVolatileLoad (z k, kexpr_of_cl tbl snm a, btype_of_cl tbl t)
+  | P.SVolatileStore (a, r, t) -> KSVolatileStore (kexpr_of_cl tbl snm a, kexpr_of_cl tbl snm r, btype_of_cl tbl t)
   | P.SSeq (a, b) -> KSSeq (kstmt_of_cl fctx a, kstmt_of_cl fctx b)
-  | P.SIf (c, t, e) -> KSIf (kexpr_of_cl tbl c, kstmt_of_cl fctx t, kstmt_of_cl fctx e)
+  | P.SIf (c, t, e) -> KSIf (kexpr_of_cl tbl snm c, kstmt_of_cl fctx t, kstmt_of_cl fctx e)
   | P.SLoop (b, inc) -> KSLoop (kstmt_of_cl fctx b, kstmt_of_cl fctx inc)
-  | P.SSwitch (e, cs) -> KSSwitch (kexpr_of_cl tbl e, List.map (fun (k, b) -> (k, kstmt_of_cl fctx b)) cs)
+  | P.SSwitch (e, cs) -> KSSwitch (kexpr_of_cl tbl snm e, List.map (fun (k, b) -> (k, kstmt_of_cl fctx b)) cs)
   | P.SBreak -> KSBreak
   | P.SContinue -> KSContinue
   | P.SReturn None -> KSReturn None
-  | P.SReturn (Some e) -> KSReturn (Some (kexpr_of_cl tbl e))
+  | P.SReturn (Some e) -> KSReturn (Some (kexpr_of_cl tbl snm e))
   | P.SAsm id -> KSAsm (z id)
   | P.SGoto id -> KSGoto (z id)
 
-let kfn_of_cl (tbl : id_tables) (prog : P.cl_prog) (f : P.cl_func) : clight_function =
+let parse_cl_shadow_name (nm : string) : (string * int) option =
+  let len = String.length nm in
+  let rec find_sep i =
+    if i < 1 then None
+    else if nm.[i] = '_' && nm.[i - 1] = '_' then Some (i - 1)
+    else find_sep (i - 1)
+  in
+  match find_sep (len - 1) with
+  | None -> None
+  | Some idx ->
+    let suf_start = idx + 2 in
+    if suf_start >= len then None
+    else
+      let suf = String.sub nm suf_start (len - suf_start) in
+      if String.for_all (fun c -> c >= '0' && c <= '9') suf then
+        (match int_of_string_opt suf with
+         | Some k when k >= 1 -> Some (String.sub nm 0 idx, k)
+         | _ -> None)
+      else None
+
+let parse_cil_shadow_name (nm : string) : (string * int) option =
+  let len = String.length nm in
+  match String.rindex_opt nm '_' with
+  | None -> None
+  | Some idx when idx > 0 && idx + 1 < len ->
+    let suf = String.sub nm (idx + 1) (len - idx - 1) in
+    if String.for_all (fun c -> c >= '0' && c <= '9') suf then
+      (match int_of_string_opt suf with
+       | Some k when k >= 0 -> Some (String.sub nm 0 idx, k)
+       | _ -> None)
+    else None
+  | _ -> None
+
+let kfn_of_cl (tbl : id_tables) (cl_sym_name : string -> string)
+    (cil_fn_vars_opt : ((string * btype) list * (string * btype) list) option)
+    (prog : P.cl_prog) (f : P.cl_func) : clight_function =
   let var_types : (string, btype) Hashtbl.t = Hashtbl.create 32 in
   List.iter (fun (ex : P.cl_extern) ->
     if not ex.P.ce_is_func then
@@ -651,20 +752,103 @@ let kfn_of_cl (tbl : id_tables) (prog : P.cl_prog) (f : P.cl_func) : clight_func
   List.iter (fun (g : P.cl_global) ->
     Hashtbl.replace var_types g.P.cg_name (btype_of_cl tbl g.P.cg_type)
   ) prog.P.pr_globals;
+  let local_alias : (string, string) Hashtbl.t = Hashtbl.create 8 in
+  (match cil_fn_vars_opt with
+   | None -> ()
+   | Some (cil_params, cil_locals) ->
+     (* 1. Shadowed parameter alignment (e.g. Clight msg__1 vs CIL msg when shadowing a global/typedef). *)
+     if List.length cil_params = List.length f.P.fn_params then
+       List.iter2 (fun (cnm, cty) (knm, kty) ->
+         if knm <> cnm then
+           let kbty = btype_of_cl tbl kty in
+           if btype_eqb cty kbty then
+             let kbase = match parse_cl_shadow_name knm with Some (b, _) -> b | None -> knm in
+             let cbase = match parse_cil_shadow_name cnm with Some (b, _) -> b | None -> cnm in
+             if kbase = cnm || kbase = cbase then
+               Hashtbl.replace local_alias knm cnm
+       ) cil_params f.P.fn_params;
+     (* 2. Shadowed local variable alignment (exact match -> k-1 suffix -> base-grouped 1-to-1 declaration order). *)
+     let cil_loc_tbl = Hashtbl.create 16 in
+     List.iter (fun (cnm, cty) -> Hashtbl.replace cil_loc_tbl cnm cty) cil_locals;
+     let used_cil = Hashtbl.create 16 and matched_cl = Hashtbl.create 16 in
+     List.iter (fun (knm, kty) ->
+       let kbty = btype_of_cl tbl kty in
+       match Hashtbl.find_opt cil_loc_tbl knm with
+       | Some cty when btype_eqb cty kbty ->
+         Hashtbl.replace used_cil knm ();
+         Hashtbl.replace matched_cl knm ()
+       | _ -> ()
+     ) f.P.fn_vars;
+     List.iter (fun (knm, kty) ->
+       if not (Hashtbl.mem matched_cl knm) then
+         match parse_cl_shadow_name knm with
+         | Some (base, k) ->
+           let kbty = btype_of_cl tbl kty in
+           let cands = [ Printf.sprintf "%s_%d" base (k - 1); base ] in
+           let rec try_cands = function
+             | [] -> ()
+             | cand :: rest ->
+               (match Hashtbl.find_opt cil_loc_tbl cand with
+                | Some cty when btype_eqb cty kbty && not (Hashtbl.mem used_cil cand) ->
+                  Hashtbl.replace used_cil cand ();
+                  Hashtbl.replace matched_cl knm ();
+                  Hashtbl.replace local_alias knm cand
+                | _ -> try_cands rest)
+           in
+           try_cands cands
+         | None -> ()
+     ) f.P.fn_vars;
+     let rem_cil = List.filter (fun (cnm, _) -> not (Hashtbl.mem used_cil cnm)) cil_locals in
+     let rem_cl =
+       List.filter_map (fun (knm, kty) ->
+         if Hashtbl.mem matched_cl knm then None else Some (knm, btype_of_cl tbl kty)
+       ) f.P.fn_vars
+     in
+     if rem_cil <> [] && rem_cl <> [] then begin
+       let cil_by_base : (string, (string * btype) list) Hashtbl.t = Hashtbl.create 8 in
+       let cl_by_base : (string, (string * btype) list) Hashtbl.t = Hashtbl.create 8 in
+       let add_grp tbl_g base item =
+         let cur = Option.value ~default:[] (Hashtbl.find_opt tbl_g base) in
+         Hashtbl.replace tbl_g base (cur @ [ item ])
+       in
+       List.iter (fun (cnm, cty) ->
+         let base = match parse_cil_shadow_name cnm with Some (b, _) -> b | None -> cnm in
+         add_grp cil_by_base base (cnm, cty)
+       ) rem_cil;
+       List.iter (fun (knm, kbty) ->
+         let base = match parse_cl_shadow_name knm with Some (b, _) -> b | None -> knm in
+         add_grp cl_by_base base (knm, kbty)
+       ) rem_cl;
+       Hashtbl.iter (fun base cl_grp ->
+         match Hashtbl.find_opt cil_by_base base with
+         | Some cil_grp when List.length cil_grp = List.length cl_grp
+                          && List.for_all2 (fun (_, cty) (_, kbty) -> btype_eqb cty kbty) cil_grp cl_grp ->
+           List.iter2 (fun (cnm, _) (knm, _) ->
+             Hashtbl.replace local_alias knm cnm
+           ) cil_grp cl_grp
+         | _ -> ()
+       ) cl_by_base
+     end);
+  let fn_sym_name nm =
+    match Hashtbl.find_opt local_alias nm with
+    | Some c -> c
+    | None -> cl_sym_name nm
+  in
   let params = List.map (fun (nm, ty) ->
     let bty = btype_of_cl tbl ty in
     Hashtbl.replace var_types nm bty;
-    (sym_id tbl nm, bty)
+    (sym_id tbl (fn_sym_name nm), bty)
   ) f.P.fn_params in
   let vars = List.map (fun (nm, ty) ->
     let bty = btype_of_cl tbl ty in
     Hashtbl.replace var_types nm bty;
-    (sym_id tbl nm, bty)
+    (sym_id tbl (fn_sym_name nm), bty)
   ) f.P.fn_vars in
   let base_temps = List.map (fun (k, ty) -> (z k, btype_of_cl tbl ty)) f.P.fn_temps in
   let start_temp = BigZ.max BigZ.one (BigZ.succ (z (max_temp_in_cl_func f))) in
   let fctx = {
     cf_tbl = tbl;
+    cf_sym_name = fn_sym_name;
     cf_fn_name = f.P.fn_name;
     cf_var_types = var_types;
     cf_next_temp = ref start_temp;
@@ -676,10 +860,9 @@ let kfn_of_cl (tbl : id_tables) (prog : P.cl_prog) (f : P.cl_func) : clight_func
 
 (* ========================================================================= *)
 (* CertifiedEvaChecker CFG extraction & interprocedural DAG verification     *)
+(* (Clight -> CFG lowering and address-taken collection run in Rocq via      *)
+(*  api_lower_clight_function and api_collect_addr_taken_stmt.)              *)
 (* ========================================================================= *)
-
-let var_cfg_id (vid : BigZ.t) : BigZ.t = BigZ.add (BigZ.mul (z 2) vid) (z 1)
-let tmp_cfg_id (tid : BigZ.t) : BigZ.t = BigZ.mul (z 2) tid
 
 let rec z_gcd (a : BigZ.t) (b : BigZ.t) : BigZ.t =
   let a = BigZ.abs a and b = BigZ.abs b in
@@ -861,17 +1044,6 @@ let av_of_eva_bound_json ?(prefer_ptr = false) base_ids next_base slot_bases (bj
                            parse_z "eva_bound.align" JU.(bj |> member "align" |> to_string)))
   | other -> failwith ("validate_glue: unknown eva bound kind: " ^ other)
 
-let find_comp_field (comps : comp_desc list) (cid : BigZ.t) (fid : BigZ.t) : (BigZ.t * btype) option =
-  match List.find_opt (fun c -> BigZ.equal (cd_id c) cid) comps with
-  | None -> None
-  | Some c ->
-    match List.find_opt (fun f -> BigZ.equal (fd_id f) fid) (cd_fields c) with
-    | None -> None
-    | Some f -> Some (fd_offset f, fd_type f)
-
-let is_scalar_int_btype = function BTint (_, _, false) | BTlong (_, false) -> true | _ -> false
-let is_cmp_op = function BEq | BNe | BLt | BGt | BLe | BGe -> true | _ -> false
-
 let rec collect_callees_stmt id_to_name acc = function
   | KSSkip | KSBreak | KSContinue | KSAsm _ | KSGoto _ | KSReturn _ | KSSet _
   | KSAssign _ | KSVolatileLoad _ | KSVolatileStore _ -> ()
@@ -900,292 +1072,30 @@ let topo_sort_fns id_to_name fn_list =
   List.iter (fun (nm, _) -> visit nm) fn_list;
   List.rev !order
 
-type cfg_build_ctx = {
-  tbl : id_tables;
-  cil_md : cil_machdep;
-  cil_comps : comp_desc list;
-  global_mem : (string, BigZ.t * BigZ.t) Hashtbl.t;
-  addr_taken_vars : (string, btype) Hashtbl.t;
-  verified_callees : (string, rel_callee_summary) Hashtbl.t;
-  id_to_name : (string, string) Hashtbl.t;
-  mutable next_pc : int;
-  mutable next_fresh_tmp : BigZ.t;
-  mutable nodes : cfg_node list;
-  loop_headers : (string, unit) Hashtbl.t;
-  mutable unsupported : string option;
-}
+let instr_succs = function
+  | CISkip n | CISet (_, _, n) | CIBoundsCheck (_, _, n) | CILoad (_, _, _, n)
+  | CIStore (_, _, _, n) | CIAlloc (_, _, _, _, n) | CIExternPure (_, n) | CICall (_, _, _, n) -> [ n ]
+  | CIBranchLt (_, _, t, f) | CIBranchCmp (_, _, _, t, f) | CIBranchBool (_, t, f) -> [ t; f ]
+  | CISwitch (_, cs, d) -> List.map Stdlib.snd cs @ [ d ]
+  | CIReturn _ | CIReturnVoid -> []
 
-let alloc_pc ctx = let p = ctx.next_pc in ctx.next_pc <- p + 1; z p
-let alloc_fresh_tmp ctx = let t = ctx.next_fresh_tmp in ctx.next_fresh_tmp <- BigZ.succ t; t
-let emit_node ctx pc ins = ctx.nodes <- Mk_cfg_node (pc, ins) :: ctx.nodes
-let fail_cfg ctx msg = if ctx.unsupported = None then ctx.unsupported <- Some msg
-
-let retype_ptr (e : clight_expr) (target_elem : btype) : clight_expr =
-  let pt = BTpointer (target_elem, false) in
-  match e with
-  | KETemp (id, BTpointer (_, false)) -> KETemp (id, pt)
-  | _ when btype_eqb (clight_typeof e) pt -> e
-  | _ -> KECast (e, pt)
-
-let ptr_to_u8p (e : clight_expr) : clight_expr = retype_ptr e (BTint (BI8, BUnsigned, false))
-
-let add_byte_offset (base_ptr : clight_expr) (off : BigZ.t) (elem_ty : btype) : clight_expr =
-  if BigZ.equal off BigZ.zero then retype_ptr base_ptr elem_ty
-  else
-    let i32s = BTint (BI32, BSigned, false) in
-    let (step_ty, step_sz) =
-      if BigZ.equal (BigZ.erem off (z 8)) BigZ.zero then (BTlong (BUnsigned, false), z 8)
-      else if BigZ.equal (BigZ.erem off (z 4)) BigZ.zero then (BTint (BI32, BUnsigned, false), z 4)
-      else if BigZ.equal (BigZ.erem off (z 2)) BigZ.zero then (BTint (BI16, BUnsigned, false), z 2)
-      else (BTint (BI8, BUnsigned, false), z 1)
-    in
-    let advanced =
-      KEBinop (BAdd, retype_ptr base_ptr step_ty, KEConstInt (BigZ.div off step_sz, i32s), BTpointer (step_ty, false))
-    in
-    retype_ptr advanced elem_ty
-
-let rec lower_expr (ctx : cfg_build_ctx) (loads : (BigZ.t * clight_expr * btype) list ref) (e : clight_expr) : clight_expr =
-  match e with
-  | KEConstInt _ | KEConstLong _ | KEConstFloat32 (_, BTfloat (BF32, false)) | KEConstFloat64 (_, BTfloat (BF64, false)) -> e
-  | KEConstFloat32 _ | KEConstFloat64 _ ->
-    fail_cfg ctx "volatile floating-point constant"; e
-  | KETemp (tid, ty) -> KETemp (tmp_cfg_id tid, ty)
-  | KEVar (vid, ty) ->
-    let ks = BigZ.to_string vid in
-    let in_mem = Hashtbl.mem ctx.addr_taken_vars ks || Hashtbl.mem ctx.global_mem ks in
-    (match ty with
-     | BTarray (et, _, false) ->
-       if in_mem then KETemp (var_cfg_id vid, BTpointer (et, false))
-       else (fail_cfg ctx "unknown array variable"; e)
-     | BTstruct _ | BTunion _ ->
-       if in_mem then KETemp (var_cfg_id vid, BTpointer (BTint (BI8, BUnsigned, false), false))
-       else (fail_cfg ctx "non-local aggregate value"; e)
-     | _ when in_mem && is_supported_mem_btype ty ->
-       let t = alloc_fresh_tmp ctx in
-       loads := (t, KETemp (var_cfg_id vid, BTpointer (ty, false)), ty) :: !loads;
-       KETemp (t, ty)
-     | _ -> KETemp (var_cfg_id vid, ty))
-  | KEAddrof (inner, ptr_ty) ->
-    (match lower_lval_addr ctx loads inner with
-     | Some (addr_e, _) ->
-       (match ptr_ty with BTpointer (et, false) -> retype_ptr addr_e et | _ -> addr_e)
-     | None -> fail_cfg ctx "unsupported address-of expression"; e)
-  | KEDeref (pe, elem_ty) ->
-    if not (is_supported_mem_btype elem_ty) then (fail_cfg ctx "unsupported memory load element type"; e)
-    else
-      let kptr = lower_expr ctx loads pe and t = alloc_fresh_tmp ctx in
-      loads := (t, kptr, elem_ty) :: !loads;
-      KETemp (t, elem_ty)
-  | KEField _ as fe ->
-    (match lower_lval_addr ctx loads fe with
-     | Some (addr_e, BTarray (et, _, false)) -> retype_ptr addr_e et
-     | Some (addr_e, fty) when is_supported_mem_btype fty ->
-       let t = alloc_fresh_tmp ctx in
-       loads := (t, addr_e, fty) :: !loads;
-       KETemp (t, fty)
-     | _ -> fail_cfg ctx "unsupported struct field load"; e)
-  | KEUnop (BAbsfloat, _, _) -> fail_cfg ctx "floating-point unary op"; e
-  | KEUnop (op, a, ty) ->
-    let ka = lower_expr ctx loads a in
-    (match clight_typeof ka with
-     | BTfloat (_, true) -> fail_cfg ctx "floating-point unary op"
-     | _ -> ());
-    KEUnop (op, ka, ty)
-  | KEBinop (op, a, b, ty) ->
-    let ka = lower_expr ctx loads a and kb = lower_expr ctx loads b in
-    let f_op_ok = match op with
-      | BAdd | BSub | BMul | BDiv | BEq | BNe | BLt | BLe | BGt | BGe -> true
-      | _ -> false
-    in
-    (match clight_typeof ka, clight_typeof kb, ty with
-     | BTfloat (BF64, false), BTfloat (BF64, false), (BTfloat (BF64, false) | BTint (BI32, BSigned, false)) when f_op_ok -> ()
-     | BTfloat (BF32, false), BTfloat (BF32, false), (BTfloat (BF32, false) | BTint (BI32, BSigned, false)) when f_op_ok -> ()
-     | BTfloat _, _, _ | _, BTfloat _, _ | _, _, BTfloat _ -> fail_cfg ctx "floating-point binary op"
-     | _ -> ());
-    KEBinop (op, ka, kb, ty)
-  | KECast (a, ty) ->
-    let ka = lower_expr ctx loads a in
-    let src_ty = clight_typeof ka in
-    if btype_eqb src_ty ty then ka
-    else
-      (match src_ty, ty with
-       | BTpointer (_, false), BTpointer (et, false) -> retype_ptr ka et
-       | (BTfloat (_, false) | BTint (_, _, false) | BTlong (_, false)),
-         (BTfloat (_, false) | BTint (_, _, false) | BTlong (_, false)) ->
-         (match ka, ty with
-          | KEConstInt (v, _), BTint (_, _, false)
-            when z_in_btype_range v src_ty && z_in_btype_range v ty ->
-            KEConstInt (v, ty)
-          | KEConstInt (v, _), BTlong (_, false)
-            when z_in_btype_range v src_ty && z_in_btype_range v ty ->
-            KEConstLong (v, ty)
-          | _ -> KECast (ka, ty))
-       | BTfloat _, _ | _, BTfloat _ -> fail_cfg ctx "floating-point cast"; KECast (ka, ty)
-       | _ -> KECast (ka, ty))
-  | KESizeof (at, ty) ->
-    let sz = api_cil_sizeof ctx.cil_md ctx.cil_comps at in
-    (match ty with BTlong (_, false) -> KEConstLong (sz, ty) | _ -> KEConstInt (sz, ty))
-  | KEAlignof (at, ty) ->
-    let al = api_cil_alignof ctx.cil_md ctx.cil_comps at in
-    (match ty with BTlong (_, false) -> KEConstLong (al, ty) | _ -> KEConstInt (al, ty))
-
-and lower_lval_addr ctx loads lv : (clight_expr * btype) option =
-  match lv with
-  | KEDeref (pe, ty) -> Some (lower_expr ctx loads pe, ty)
-  | KEVar (vid, ty) ->
-    let ks = BigZ.to_string vid in
-    if Hashtbl.mem ctx.addr_taken_vars ks || Hashtbl.mem ctx.global_mem ks then
-      let pt =
-        match ty with
-        | BTarray (et, _, false) -> BTpointer (et, false)
-        | BTstruct _ | BTunion _ -> BTpointer (BTint (BI8, BUnsigned, false), false)
-        | _ -> BTpointer (ty, false)
-      in
-      Some (KETemp (var_cfg_id vid, pt), ty)
-    else None
-  | KEField (base_lv, fid, fty) ->
-    (match lower_lval_addr ctx loads base_lv with
-     | Some (base_ptr, BTstruct (cid, false)) ->
-       (match find_comp_field ctx.cil_comps cid fid with
-        | Some (foff, fty_decl) ->
-          let target_elem = match fty_decl with BTarray (et, _, false) -> et | _ -> fty in
-          Some (add_byte_offset base_ptr foff target_elem, fty_decl)
-        | None -> None)
-     | _ -> None)
-  | _ -> None
-
-let emit_loads ctx start_pc loads =
-  List.fold_left (fun cur_pc (dst, ptr_e, elem_ty) ->
-    let nxt = alloc_pc ctx in
-    emit_node ctx cur_pc (CILoad (dst, ptr_e, elem_ty, nxt));
-    nxt
-  ) start_pc (List.rev loads)
-
-let cast_if_needed (e : clight_expr) (dst_ty : btype) : clight_expr =
-  let st = clight_typeof e in
-  if btype_eqb st dst_ty then e
-  else if is_scalar_int_btype st && is_scalar_int_btype dst_ty then
-    match e, dst_ty with
-    | KEConstInt (v, _), BTint (_, _, false)
-      when z_in_btype_range v st && z_in_btype_range v dst_ty ->
-      KEConstInt (v, dst_ty)
-    | KEConstInt (v, _), BTlong (_, false)
-      when z_in_btype_range v st && z_in_btype_range v dst_ty ->
-      KEConstLong (v, dst_ty)
-    | _ -> KECast (e, dst_ty)
-  else
-    match st, dst_ty with
-    | BTpointer (_, false), BTpointer (et, false) -> retype_ptr e et
-    | _, BTpointer (_, false) ->
-      (match e with
-       | KEConstInt (v, _) | KEConstLong (v, _) when BigZ.equal v BigZ.zero -> KECast (e, dst_ty)
-       | _ -> e)
-    | _ -> e
-
-let rec lower_stmt ctx entry_pc next_pc break_pc cont_pc s : unit =
-  if ctx.unsupported <> None then ()
-  else
-    match s with
-    | KSSkip -> emit_node ctx entry_pc (CISkip next_pc)
-    | KSSeq (a, b) ->
-      let mid = alloc_pc ctx in
-      lower_stmt ctx entry_pc mid break_pc cont_pc a;
-      lower_stmt ctx mid next_pc break_pc cont_pc b
-    | KSSet (tid, rhs) ->
-      let loads = ref [] in
-      let kr = lower_expr ctx loads rhs in
-      let after = emit_loads ctx entry_pc !loads in
-      emit_node ctx after (CISet (tmp_cfg_id tid, kr, next_pc))
-    | KSAssign (KEVar (vid, ty), rhs)
-      when not (Hashtbl.mem ctx.addr_taken_vars (BigZ.to_string vid))
-        && not (Hashtbl.mem ctx.global_mem (BigZ.to_string vid)) ->
-      let loads = ref [] in
-      let kr = cast_if_needed (lower_expr ctx loads rhs) ty in
-      let after = emit_loads ctx entry_pc !loads in
-      emit_node ctx after (CISet (var_cfg_id vid, kr, next_pc))
-    | KSAssign (lhs, rhs) ->
-      let loads = ref [] in
-      (match lower_lval_addr ctx loads lhs with
-       | Some (addr_e, elem_ty) when is_supported_mem_btype elem_ty ->
-         let kr = cast_if_needed (lower_expr ctx loads rhs) elem_ty in
-         let after = emit_loads ctx entry_pc !loads in
-         emit_node ctx after (CIStore (addr_e, kr, elem_ty, next_pc))
-       | _ -> fail_cfg ctx "unsupported memory store target")
-    | KSIf (cond, t_br, e_br) ->
-      let loads = ref [] in
-      let kc = lower_expr ctx loads cond in
-      let br_pc = emit_loads ctx entry_pc !loads in
-      let t_pc = alloc_pc ctx and f_pc = alloc_pc ctx in
-      emit_branch ctx br_pc kc t_pc f_pc;
-      lower_stmt ctx t_pc next_pc break_pc cont_pc t_br;
-      lower_stmt ctx f_pc next_pc break_pc cont_pc e_br
-    | KSLoop (body, inc) ->
-      let hdr_pc = alloc_pc ctx in
-      Hashtbl.replace ctx.loop_headers (BigZ.to_string hdr_pc) ();
-      emit_node ctx entry_pc (CISkip hdr_pc);
-      (match inc with
-       | KSSkip -> lower_stmt ctx hdr_pc hdr_pc (Some next_pc) (Some hdr_pc) body
-       | _ ->
-         let inc_pc = alloc_pc ctx in
-         lower_stmt ctx hdr_pc inc_pc (Some next_pc) (Some inc_pc) body;
-         lower_stmt ctx inc_pc hdr_pc (Some next_pc) (Some hdr_pc) inc)
-    | KSSwitch (scrut, raw_cases) ->
-      let loads = ref [] in
-      let kscrut = lower_expr ctx loads scrut in
-      let sw_pc = emit_loads ctx entry_pc !loads in
-      let case_arr = Array.of_list (List.map (fun (k_opt, body) -> (k_opt, body, alloc_pc ctx)) raw_cases) in
-      let n = Array.length case_arr in
-      let case_targets = ref [] and def_pc = ref next_pc in
-      for i = 0 to n - 1 do
-        let (k_opt, _, cpc) = case_arr.(i) in
-        match k_opt with
-        | Some k -> case_targets := (k, cpc) :: !case_targets
-        | None -> def_pc := cpc
-      done;
-      emit_node ctx sw_pc (CISwitch (kscrut, List.rev !case_targets, !def_pc));
-      for i = 0 to n - 1 do
-        let (_, body, cpc) = case_arr.(i) in
-        let fall_pc = if i + 1 < n then (let (_, _, npc) = case_arr.(i + 1) in npc) else next_pc in
-        lower_stmt ctx cpc fall_pc (Some next_pc) cont_pc body
-      done
-    | KSBreak ->
-      (match break_pc with Some bp -> emit_node ctx entry_pc (CISkip bp) | None -> fail_cfg ctx "break outside loop/switch")
-    | KSContinue ->
-      (match cont_pc with Some cp -> emit_node ctx entry_pc (CISkip cp) | None -> fail_cfg ctx "continue outside loop")
-    | KSReturn None -> emit_node ctx entry_pc CIReturnVoid
-    | KSReturn (Some e) ->
-      let loads = ref [] in
-      let ke = lower_expr ctx loads e in
-      emit_node ctx (emit_loads ctx entry_pc !loads) (CIReturn ke)
-    | KSCall (ret_opt, KEVar (fid, _), args) ->
-      let callee_name = Option.value ~default:"" (Hashtbl.find_opt ctx.id_to_name (BigZ.to_string fid)) in
-      let loads = ref [] in
-      let kargs = List.map (lower_expr ctx loads) args in
-      let after = emit_loads ctx entry_pc !loads in
-      if callee_name = "putchar" && ret_opt = None then
-        emit_node ctx after (CIExternPure (kargs, next_pc))
-      else if Hashtbl.mem ctx.verified_callees callee_name then
-        emit_node ctx after (CICall (Option.map tmp_cfg_id ret_opt, fid, kargs, next_pc))
-      else
-        fail_cfg ctx ("unverified callee: " ^ callee_name)
-    | KSCall _ -> fail_cfg ctx "indirect function call"
-    | KSVolatileLoad _ | KSVolatileStore _ -> fail_cfg ctx "volatile access"
-    | KSAsm _ | KSGoto _ -> fail_cfg ctx "asm or goto statement"
-
-and emit_branch ctx br_pc kc t_pc f_pc : unit =
-  let is_branch_cmp_ty = function
-    | BTint (_, _, false) | BTlong (_, false) | BTpointer (_, false) | BTfloat (_, false) -> true
-    | _ -> false
+let find_loop_headers (entry_pc : BigZ.t) (nodes : cfg_node list) : (string, unit) Hashtbl.t =
+  let node_tbl = Hashtbl.create 32 in
+  List.iter (fun nd -> Hashtbl.replace node_tbl (BigZ.to_string (cn_pc nd)) nd) nodes;
+  let color = Hashtbl.create 32 in
+  let headers = Hashtbl.create 16 in
+  let rec dfs pc =
+    let k = BigZ.to_string pc in
+    match Hashtbl.find_opt color k with
+    | Some 1 -> Hashtbl.replace headers k ()
+    | Some _ -> ()
+    | None ->
+      Hashtbl.replace color k 1;
+      Option.iter (fun nd -> List.iter dfs (instr_succs (cn_instr nd))) (Hashtbl.find_opt node_tbl k);
+      Hashtbl.replace color k 2
   in
-  match kc with
-  | KEUnop (BNotbool, inner, _) -> emit_branch ctx br_pc inner f_pc t_pc
-  | KEBinop (op, e1, e2, _)
-    when is_cmp_op op && is_branch_cmp_ty (clight_typeof e1) && is_branch_cmp_ty (clight_typeof e2)
-         && (match clight_typeof e1, clight_typeof e2 with
-             | BTpointer _, _ | _, BTpointer _ -> op = BEq || op = BNe
-             | _ -> true) ->
-    emit_node ctx br_pc (CIBranchCmp (op, e1, e2, t_pc, f_pc))
-  | _ -> emit_node ctx br_pc (CIBranchBool (kc, t_pc, f_pc))
+  dfs entry_pc;
+  headers
 
 let widen_int_av = function
   | AVUInt _ -> AVUInt (z 0, u32_max)
@@ -1352,11 +1262,20 @@ let compute_rel_inv_map (entry_pc : BigZ.t) (init_st : rel_state) (plans : alloc
     ) nodes;
     List.filter_map (fun nd ->
       match cn_instr nd with
-      | CIStore (KEBinop (BAdd, p_dst, idx_e, _), KETemp (tmp, BTint (BI8, _, false)), BTint (BI8, _, false), _) ->
-        (match Hashtbl.find_opt load_tbl (BigZ.to_string tmp), strip_ptr_casts_var p_dst, unwrap_int_temp idx_e with
-         | Some (sv, iv, iir), Some dv, Some (iv2, iir2) when BigZ.equal iv iv2 && int_repr_eqb iir iir2 ->
-           Some (dv, sv, iv, iir)
-         | _ -> None)
+      | CIStore (KEBinop (BAdd, p_dst, idx_e, _), rhs_e, BTint (BI8, _, false), _) ->
+        let tmp_opt =
+          match rhs_e with
+          | KETemp (tmp, BTint (BI8, _, false)) -> Some tmp
+          | KECast (KETemp (tmp, BTint (BI8, _, false)), BTint (BI8, _, false)) -> Some tmp
+          | _ -> None
+        in
+        (match tmp_opt with
+         | Some tmp ->
+           (match Hashtbl.find_opt load_tbl (BigZ.to_string tmp), strip_ptr_casts_var p_dst, unwrap_int_temp idx_e with
+            | Some (sv, iv, iir), Some dv, Some (iv2, iir2) when BigZ.equal iv iv2 && int_repr_eqb iir iir2 ->
+              Some (dv, sv, iv, iir)
+            | _ -> None)
+         | None -> None)
       | _ -> None
     ) nodes
   in
@@ -1599,36 +1518,29 @@ let compute_rel_inv_map (entry_pc : BigZ.t) (init_st : rel_state) (plans : alloc
   done;
   let bot_env = (z 1, AVBot) :: List.map (fun k -> (k, AVBot)) (ae_keys (rs_env init_st)) in
   let bot_st = Mk_rel_state (bot_env, [], empty_rb, empty_dlist_state) in
+  let reach_ret_states =
+    List.filter_map (fun nd ->
+      match cn_instr nd, Hashtbl.find_opt inv_tbl (BigZ.to_string (cn_pc nd)) with
+      | (CIReturn _ | CIReturnVoid), Some (_, st) when not (ae_is_bot (rs_env st)) -> Some st
+      | _ -> None
+    ) nodes
+  in
+  let dead_retvoid_st =
+    match reach_ret_states with
+    | [] -> bot_st
+    | st0 :: rest ->
+      let common_fs = List.fold_left (fun acc st -> flow_slots_join ~widen_mode:0 acc (rs_slots st)) (rs_slots st0) rest in
+      let common_dl = List.fold_left (fun acc st -> dlist_join ~widen:false acc (rs_dl st)) (rs_dl st0) rest in
+      Mk_rel_state (bot_env, common_fs, empty_rb, common_dl)
+  in
   List.iter (fun nd ->
     let pc = cn_pc nd in
     let k = BigZ.to_string pc in
-    if not (Hashtbl.mem inv_tbl k) then Hashtbl.replace inv_tbl k (pc, bot_st)
+    if not (Hashtbl.mem inv_tbl k) then
+      let st_dead = match cn_instr nd with CIReturnVoid -> dead_retvoid_st | _ -> bot_st in
+      Hashtbl.replace inv_tbl k (pc, st_dead)
   ) nodes;
   Hashtbl.fold (fun _ (pc, st) acc -> (pc, st) :: acc) inv_tbl []
-
-let rec collect_addr_taken_expr acc = function
-  | KEAddrof (KEVar (vid, _), _) -> Hashtbl.replace acc (BigZ.to_string vid) ()
-  | KEAddrof (KEField (base, _, _), _) -> collect_addr_taken_lval acc base
-  | KEAddrof (e, _) | KEDeref (e, _) | KEUnop (_, e, _) | KECast (e, _) | KEField (e, _, _) ->
-    collect_addr_taken_expr acc e
-  | KEBinop (_, a, b, _) -> collect_addr_taken_expr acc a; collect_addr_taken_expr acc b
-  | KEVar _ | KETemp _ | KEConstInt _ | KEConstLong _ | KEConstFloat32 _ | KEConstFloat64 _
-  | KESizeof _ | KEAlignof _ -> ()
-
-and collect_addr_taken_lval acc = function
-  | KEVar (vid, _) -> Hashtbl.replace acc (BigZ.to_string vid) ()
-  | KEField (base, _, _) -> collect_addr_taken_lval acc base
-  | e -> collect_addr_taken_expr acc e
-
-let rec collect_addr_taken_stmt acc = function
-  | KSSkip | KSBreak | KSContinue | KSAsm _ | KSGoto _ | KSReturn None -> ()
-  | KSReturn (Some e) | KSSet (_, e) -> collect_addr_taken_expr acc e
-  | KSAssign (l, r) | KSVolatileStore (l, r, _) -> collect_addr_taken_expr acc l; collect_addr_taken_expr acc r
-  | KSVolatileLoad (_, a, _) -> collect_addr_taken_expr acc a
-  | KSSeq (a, b) | KSLoop (a, b) -> collect_addr_taken_stmt acc a; collect_addr_taken_stmt acc b
-  | KSIf (c, t, e) -> collect_addr_taken_expr acc c; collect_addr_taken_stmt acc t; collect_addr_taken_stmt acc e
-  | KSSwitch (e, cs) -> collect_addr_taken_expr acc e; List.iter (fun (_, b) -> collect_addr_taken_stmt acc b) cs
-  | KSCall (_, f, args) -> collect_addr_taken_expr acc f; List.iter (collect_addr_taken_expr acc) args
 
 let param_widening_candidates (slots_empty : bool) (pty : btype) (cur_av : abs_val) : abs_val list =
   let cands =
@@ -1747,19 +1659,6 @@ let const_byte_array_nul_pos (g : global_var_desc) : BigZ.t option =
       in
       scan BigZ.zero (gv_init g)
     | _ -> None
-
-let node_referenced_pcs (nodes : cfg_node list) : (string, unit) Hashtbl.t =
-  let refs = Hashtbl.create 32 in
-  let add p = Hashtbl.replace refs (BigZ.to_string p) () in
-  List.iter (fun nd ->
-    match cn_instr nd with
-    | CISkip n | CISet (_, _, n) | CIBoundsCheck (_, _, n) | CILoad (_, _, _, n)
-    | CIStore (_, _, _, n) | CIAlloc (_, _, _, _, n) | CIExternPure (_, n) | CICall (_, _, _, n) -> add n
-    | CIBranchLt (_, _, t, f) | CIBranchCmp (_, _, _, t, f) | CIBranchBool (_, t, f) -> add t; add f
-    | CISwitch (_, cs, d) -> List.iter (fun (_, p) -> add p) cs; add d
-    | CIReturn _ | CIReturnVoid -> ()
-  ) nodes;
-  refs
 
 let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc list)
     (cil_globals : global_var_desc list) (eva_invs : J.t list)
@@ -1895,97 +1794,120 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
       Hashtbl.fold (fun ks (bsz, al) acc -> (var_cfg_id (zs ks), AVPtrBound (z 0, z 0, bsz, al)) :: acc) global_mem []
     in
     let entry_env0 = map_entry_bounds entry_bounds_raw @ fallback_float_env entry_bounds_raw @ entry_env_globals in
-    let taken_set = Hashtbl.create 16 and addr_taken_vars = Hashtbl.create 16 and alloc_vars = ref [] in
-    collect_addr_taken_stmt taken_set (kf_body kfn);
-    List.iter (fun (vid, ty) ->
-      let ks = BigZ.to_string vid in
-      let needs_mem = match ty with BTarray _ | BTstruct _ | BTunion _ -> true | _ -> Hashtbl.mem taken_set ks in
-      if needs_mem then (Hashtbl.replace addr_taken_vars ks ty; alloc_vars := (vid, ty) :: !alloc_vars)
-    ) (kf_vars kfn);
-    let cfg_fresh_start =
-      let Mk_clight_function (_, _, kps, kvs, kts, _) = kfn in
-      let max_cfg = ref (z 999999) in
-      let bump id = if BigZ.gt id !max_cfg then max_cfg := id in
-      List.iter (fun (pid, _) -> bump (var_cfg_id pid)) kps;
-      List.iter (fun (vid, _) -> bump (var_cfg_id vid)) kvs;
-      List.iter (fun (tid, _) -> bump (tmp_cfg_id tid)) kts;
-      Hashtbl.iter (fun ks _ -> bump (var_cfg_id (parse_z "global_mem.id" ks))) global_mem;
-      BigZ.succ !max_cfg
+    let norm_body = api_norm_clight_body (kf_body kfn) in
+    let kfn_norm =
+      let Mk_clight_function (id, ret, ps, vs, ts, _) = kfn in
+      Mk_clight_function (id, ret, ps, vs, ts, norm_body)
     in
-    let ctx = {
-      tbl; cil_md; cil_comps; global_mem; addr_taken_vars; verified_callees; id_to_name;
-      next_pc = 0; next_fresh_tmp = cfg_fresh_start; nodes = []; loop_headers = Hashtbl.create 16; unsupported = None;
-    } in
-    let entry_pc = alloc_pc ctx in
-    let alloc_plans_rev : (BigZ.t * ((BigZ.t * BigZ.t) * dlist_alloc_part) list) list ref = ref [] in
-    let next_dl_id = ref 10 in
-    let fresh_dl_id () = let d = z !next_dl_id in incr next_dl_id; d in
-    let has_dlist_alloc =
-      List.exists (fun (_, ty) ->
-        match ty with
-        | BTstruct (cid, false) ->
-          is_list_item_comp cil_comps cid || is_list_comp cil_comps cid || embedded_list_offsets cil_comps cid <> []
-        | _ -> false
-      ) !alloc_vars
+    let taken_set = Hashtbl.create 16 in
+    List.iter (fun vid -> Hashtbl.replace taken_set (BigZ.to_string vid) ()) (api_collect_addr_taken_stmt norm_body);
+    let alloc_vars =
+      List.filter (fun (vid, ty) ->
+        is_agg_btype ty || Hashtbl.mem taken_set (BigZ.to_string vid)
+      ) (kf_vars kfn_norm)
     in
-    let body_start_pc =
-      List.fold_left (fun cur_pc (vid, ty) ->
-        let bsz = api_cil_sizeof cil_md cil_comps ty and al = api_cil_alignof cil_md cil_comps ty in
-        if BigZ.gt bsz BigZ.zero && BigZ.gt al BigZ.zero then begin
-          let nxt = alloc_pc ctx in
-          let bid =
-            let vname = Option.value ~default:"" (Hashtbl.find_opt id_to_name (BigZ.to_string vid)) in
-            match ty with
-            | BTstruct _ | BTunion _ ->
-              if vname <> "" then get_base_id vname else (let b = z !next_base in incr next_base; b)
-            | _ ->
-              if vname <> "" && Hashtbl.mem base_ids vname then get_base_id vname else z 0
-          in
-          let planned =
+    let global_raw_ids =
+      Hashtbl.fold (fun ks _ acc -> parse_z "global_mem.id" ks :: acc) global_mem []
+    in
+    let pure_extern_ids =
+      match Hashtbl.find_opt tbl.syms "putchar" with
+      | Some pid -> [ pid ]
+      | None -> []
+    in
+    let verified_callee_ids = List.map rcs_id !verified_summaries_rev in
+    let lower_cfg =
+      Mk_lower_config (cil_md, cil_comps, global_raw_ids, pure_extern_ids, verified_callee_ids)
+    in
+    let lowered_res =
+      match api_lower_clight_function lower_cfg entry_env0 kfn_norm with
+      | VErr err ->
+        Error (Printf.sprintf "CertifiedEvaLower declined (%s code=%d detail=%d)"
+          (error_name err) (BigZ.to_int (api_error_code err)) (BigZ.to_int (api_error_detail err)))
+      | VOk lowered_cfg ->
+        let body_entry_pc = cg_entry lowered_cfg in
+        let body_nodes = cg_nodes lowered_cfg in
+        let alloc_plans_rev : (BigZ.t * ((BigZ.t * BigZ.t) * dlist_alloc_part) list) list ref = ref [] in
+        let next_dl_id = ref 10 in
+        let fresh_dl_id () = let d = z !next_dl_id in incr next_dl_id; d in
+        let has_dlist_alloc =
+          List.exists (fun (_, ty) ->
             match ty with
             | BTstruct (cid, false) ->
-              if is_list_item_comp cil_comps cid then
-                (alloc_plans_rev := (cur_pc, [ ((z 0, list_item_size), DAPFreeItem (fresh_dl_id ())) ]) :: !alloc_plans_rev; true)
-              else if is_list_comp cil_comps cid then
-                (alloc_plans_rev := (cur_pc, [ ((z 0, list_hdr_size), DAPRawList (fresh_dl_id ())) ]) :: !alloc_plans_rev; true)
-              else begin
-                let loffs = embedded_list_offsets cil_comps cid in
-                if loffs <> [] then begin
-                  let sorted_offs = List.sort BigZ.compare loffs in
-                  let rec build_parts cur = function
-                    | [] -> if BigZ.lt cur bsz then [ ((cur, bsz), DAPFrame) ] else []
-                    | off :: rest ->
-                      let pre = if BigZ.lt cur off then [ ((cur, off), DAPFrame) ] else [] in
-                      let end_off = BigZ.add off list_hdr_size in
-                      pre @ (((off, end_off), DAPRawList (fresh_dl_id ())) :: build_parts end_off rest)
-                  in
-                  alloc_plans_rev := (cur_pc, build_parts (z 0) sorted_offs) :: !alloc_plans_rev;
-                  true
-                end else false
-              end
+              is_list_item_comp cil_comps cid || is_list_comp cil_comps cid || embedded_list_offsets cil_comps cid <> []
             | _ -> false
-          in
-          if (not planned) && has_dlist_alloc then
-            alloc_plans_rev := (cur_pc, [ ((z 0, bsz), DAPFrame) ]) :: !alloc_plans_rev;
-          emit_node ctx cur_pc (CIAlloc (var_cfg_id vid, bid, bsz, al, nxt));
-          nxt
-        end else (fail_cfg ctx "zero-size stack local"; cur_pc)
-      ) entry_pc (List.rev !alloc_vars)
+          ) alloc_vars
+        in
+        let max_body_pc =
+          List.fold_left (fun acc nd -> BigZ.max acc (cn_pc nd)) body_entry_pc body_nodes
+        in
+        let next_prologue_pc = ref (BigZ.succ max_body_pc) in
+        let alloc_prologue_pc () =
+          let p = !next_prologue_pc in
+          next_prologue_pc := BigZ.succ p;
+          p
+        in
+        let rec build_prologue = function
+          | [] -> Ok (body_entry_pc, [])
+          | (vid, ty) :: rest ->
+            let bsz = api_cil_sizeof cil_md cil_comps ty and al = api_cil_alignof cil_md cil_comps ty in
+            if BigZ.gt bsz BigZ.zero && BigZ.gt al BigZ.zero then
+              let cur_pc = alloc_prologue_pc () in
+              let bid =
+                let vname = Option.value ~default:"" (Hashtbl.find_opt id_to_name (BigZ.to_string vid)) in
+                match ty with
+                | BTstruct _ | BTunion _ ->
+                  if vname <> "" then get_base_id vname else (let b = z !next_base in incr next_base; b)
+                | _ ->
+                  if vname <> "" && Hashtbl.mem base_ids vname then get_base_id vname else z 0
+              in
+              let planned =
+                match ty with
+                | BTstruct (cid, false) ->
+                  if is_list_item_comp cil_comps cid then
+                    (alloc_plans_rev := (cur_pc, [ ((z 0, list_item_size), DAPFreeItem (fresh_dl_id ())) ]) :: !alloc_plans_rev; true)
+                  else if is_list_comp cil_comps cid then
+                    (alloc_plans_rev := (cur_pc, [ ((z 0, list_hdr_size), DAPRawList (fresh_dl_id ())) ]) :: !alloc_plans_rev; true)
+                  else begin
+                    let loffs = embedded_list_offsets cil_comps cid in
+                    if loffs <> [] then begin
+                      let sorted_offs = List.sort BigZ.compare loffs in
+                      let rec build_parts cur = function
+                        | [] -> if BigZ.lt cur bsz then [ ((cur, bsz), DAPFrame) ] else []
+                        | off :: r_offs ->
+                          let pre = if BigZ.lt cur off then [ ((cur, off), DAPFrame) ] else [] in
+                          let end_off = BigZ.add off list_hdr_size in
+                          pre @ (((off, end_off), DAPRawList (fresh_dl_id ())) :: build_parts end_off r_offs)
+                      in
+                      alloc_plans_rev := (cur_pc, build_parts (z 0) sorted_offs) :: !alloc_plans_rev;
+                      true
+                    end else false
+                  end
+                | _ -> false
+              in
+              if (not planned) && has_dlist_alloc then
+                alloc_plans_rev := (cur_pc, [ ((z 0, bsz), DAPFrame) ]) :: !alloc_plans_rev;
+              (match build_prologue rest with
+               | Error msg -> Error msg
+               | Ok (nxt, rest_nodes) ->
+                 Ok (cur_pc, Mk_cfg_node (cur_pc, CIAlloc (var_cfg_id vid, bid, bsz, al, nxt)) :: rest_nodes))
+            else Error "zero-size stack local"
+        in
+        match build_prologue alloc_vars with
+        | Error reason -> Error reason
+        | Ok (entry_pc, prologue_nodes) ->
+          let nodes = prologue_nodes @ body_nodes in
+          let alloc_plans = List.rev !alloc_plans_rev in
+          let loop_headers = find_loop_headers entry_pc nodes in
+          Ok (entry_pc, nodes, alloc_plans, loop_headers)
     in
-    let exit_pc = alloc_pc ctx in
-    lower_stmt ctx body_start_pc exit_pc None None (api_norm_clight_body (kf_body kfn));
-    let ref_pcs = node_referenced_pcs ctx.nodes in
-    if Hashtbl.mem ref_pcs (BigZ.to_string exit_pc) || BigZ.equal entry_pc exit_pc || ctx.nodes = [] then
-      emit_node ctx exit_pc CIReturnVoid;
-    let nodes = List.rev ctx.nodes in
-    let alloc_plans = List.rev !alloc_plans_rev in
-    match ctx.unsupported with
-    | Some reason ->
+    match lowered_res with
+    | Error reason ->
       Hashtbl.replace results_by_fn fn_name (`Assoc [
         ("function", `String fn_name); ("status", `String "outside_fragment");
-        ("reason", `String reason); ("eva_vars_exported", `Int eva_vars_exported);
+        ("reason", `String reason); ("rocq_lowered", `Bool true);
+        ("eva_vars_exported", `Int eva_vars_exported);
       ])
-    | None ->
+    | Ok (entry_pc, nodes, alloc_plans, loop_headers) ->
       let callees_list = !verified_summaries_rev in
       let is_main = fn_name = "main" in
       let param_list = kf_params kfn in
@@ -2005,7 +1927,7 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
         let cur_env = ae_canonical cur_env in
         let init_st = Mk_rel_state (cur_env, cur_fslots, cur_rb, cur_dl) in
         let cfg_c = Mk_cfg_func (entry_pc, cur_env, nodes) in
-        let rinv = compute_rel_inv_map entry_pc init_st alloc_plans nodes ctx.loop_headers callees_list eva_hints in
+        let rinv = compute_rel_inv_map entry_pc init_st alloc_plans nodes loop_headers callees_list eva_hints in
         match api_check_cfg_fixpoint_rel cfg_c init_st alloc_plans callees_list rinv with
         | VOk () -> Ok (cur_env, cur_fslots, cur_rb, cur_dl, rinv)
         | VErr err -> Error err
@@ -2461,10 +2383,10 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
             else []
         in
         let out_slots =
-          if is_main || all_ret_states = [] then []
+          if is_main || reachable_ret_states = [] then []
           else
             let common =
-              match all_ret_states with
+              match reachable_ret_states with
               | [] -> []
               | (_, st0) :: rest ->
                 List.fold_left (fun acc (_, st) -> flow_slots_join ~widen_mode:0 acc (rs_slots st)) (rs_slots st0) rest
@@ -2541,6 +2463,7 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
           ("cfg_nodes", `Int (List.length nodes)); ("mem_slots", `Int (List.length final_fslots));
           ("flow_sensitive_slots", `Bool (final_fslots <> [] || out_slots <> []));
           ("relational_checked", `Bool used_rel);
+          ("rocq_lowered", `Bool true);
           ("module_dag_verified", `Bool final_mod_ok); ("eva_vars_exported", `Int eva_vars_exported);
         ])
       | Error err ->
@@ -2548,7 +2471,8 @@ let run_certified_eva_module tbl (cil_md : cil_machdep) (cil_comps : comp_desc l
           ("function", `String fn_name); ("status", `String "outside_fragment");
           ("reason", `String (Printf.sprintf "CertifiedEvaRelChecker check declined (%s code=%d detail=%d)"
             (error_name err) (BigZ.to_int (api_error_code err)) (BigZ.to_int (api_error_detail err))));
-          ("cfg_nodes", `Int (List.length nodes)); ("eva_vars_exported", `Int eva_vars_exported);
+          ("cfg_nodes", `Int (List.length nodes)); ("rocq_lowered", `Bool true);
+          ("eva_vars_exported", `Int eva_vars_exported);
         ])
   ) sorted_fns;
   List.filter_map (fun inv_j -> Hashtbl.find_opt results_by_fn JU.(inv_j |> member "function" |> to_string)) eva_invs
@@ -2610,6 +2534,53 @@ let prepare_tu tbl target_cfg ptr64 char_signed (cil_json : J.t) (clight_src : s
     String.length nm >= 2 && nm.[0] = '_' &&
     String.for_all (fun c -> c >= '0' && c <= '9') (String.sub nm 1 (String.length nm - 1))
   in
+  (* Structural type signature for anonymous composite alignment (disambiguating
+     same-offset fields with different types and supporting nested anonymous tags). *)
+  let rec json_type_struct_sig (j : J.t) : string =
+    let k = JU.(j |> member "kind" |> to_string) in
+    let vol = if opt_bool_field "btype" j "volatile" false then "v:" else "" in
+    match k with
+    | "void" -> "void"
+    | "int" ->
+      Printf.sprintf "%sint:%s:%s" vol JU.(j |> member "size" |> to_string) JU.(j |> member "signed" |> to_string)
+    | "float" -> Printf.sprintf "%sfloat:%s" vol JU.(j |> member "size" |> to_string)
+    | "pointer" -> Printf.sprintf "%sptr(%s)" vol (json_type_struct_sig JU.(j |> member "elem"))
+    | "array" ->
+      Printf.sprintf "%sarr(%s,%s)" vol (json_type_struct_sig JU.(j |> member "elem")) JU.(j |> member "len" |> to_string)
+    | "struct" ->
+      let nm = JU.(j |> member "name" |> to_string) in
+      Printf.sprintf "%sstruct:%s" vol (if is_cil_anon nm then "<anon>" else nm)
+    | "union" ->
+      let nm = JU.(j |> member "name" |> to_string) in
+      Printf.sprintf "%sunion:%s" vol (if is_cil_anon nm then "<anon>" else nm)
+    | "function" ->
+      let args = List.map json_type_struct_sig JU.(j |> member "args" |> to_list) in
+      Printf.sprintf "fn(%s)->%s" (String.concat "," args) (json_type_struct_sig JU.(j |> member "ret"))
+    | other -> other
+  in
+  let rec cl_type_struct_sig = function
+    | P.TVoid -> "void"
+    | P.TInt (sz, sg, v) ->
+      let vs = if v then "v:" else "" in
+      let szs = match sz with P.IBool -> "bool" | P.I8 -> "i8" | P.I16 -> "i16" | P.I32 -> "i32" in
+      let sgs = if sg = P.Signed then "signed" else "unsigned" in
+      Printf.sprintf "%sint:%s:%s" vs szs sgs
+    | P.TLong (sg, v) ->
+      Printf.sprintf "%sint:i64:%s" (if v then "v:" else "") (if sg = P.Signed then "signed" else "unsigned")
+    | P.TFloat (fsz, v) ->
+      Printf.sprintf "%sfloat:%s" (if v then "v:" else "") (if fsz = P.F32 then "f32" else "f64")
+    | P.TPtr (t, v) -> Printf.sprintf "%sptr(%s)" (if v then "v:" else "") (cl_type_struct_sig t)
+    | P.TArray (t, n, v) -> Printf.sprintf "%sarr(%s,%s)" (if v then "v:" else "") (cl_type_struct_sig t) (BigZ.to_string n)
+    | P.TStruct (nm, v) ->
+      Printf.sprintf "%sstruct:%s" (if v then "v:" else "") (if is_cl_anon nm then "<anon>" else nm)
+    | P.TUnion (nm, v) ->
+      Printf.sprintf "%sunion:%s" (if v then "v:" else "") (if is_cl_anon nm then "<anon>" else nm)
+    | P.TFunc (args, ret) ->
+      Printf.sprintf "fn(%s)->%s" (String.concat "," (List.map cl_type_struct_sig args)) (cl_type_struct_sig ret)
+  in
+  (* Clear any stale Clight anonymous tag aliases from previous TUs in multi-TU mode. *)
+  let stale_cl_anons = Hashtbl.fold (fun k _ acc -> if is_cl_anon k then k :: acc else acc) tbl.comps [] in
+  List.iter (Hashtbl.remove tbl.comps) stale_cl_anons;
   let cil_comp_jsons = JU.(cil_json |> member "composites" |> to_list) in
   let cil_comps = List.map (comp_of_json tbl) cil_comp_jsons in
   let cil_anon_sigs =
@@ -2617,20 +2588,59 @@ let prepare_tu tbl target_cfg ptr64 char_signed (cil_json : J.t) (clight_src : s
       let nm = JU.(cj |> member "name" |> to_string) in
       if not (is_cil_anon nm) then None
       else
-        let flds = List.map (fun fj -> (JU.(fj |> member "name" |> to_string), JU.(fj |> member "offset" |> to_int))) JU.(cj |> member "fields" |> to_list) in
-        Some (nm, (JU.(cj |> member "is_struct" |> to_bool), JU.(cj |> member "sizeof" |> to_int), JU.(cj |> member "alignof" |> to_int), flds))
+        let flds =
+          List.map (fun fj ->
+            (JU.(fj |> member "name" |> to_string),
+             JU.(fj |> member "offset" |> to_int),
+             json_type_struct_sig JU.(fj |> member "type"))
+          ) JU.(cj |> member "fields" |> to_list)
+        in
+        Some (nm, (JU.(cj |> member "is_struct" |> to_bool), JU.(cj |> member "sizeof" |> to_int), JU.(cj |> member "alignof" |> to_int), List.length flds, flds))
     ) cil_comp_jsons
   in
+  let cl_anon_sigs =
+    List.filter_map (fun (c : P.cl_comp) ->
+      if is_cl_anon c.P.cc_name then
+        let cl_flds_typed = List.map (fun f -> (f.P.cf_name, f.P.cf_offset, cl_type_struct_sig f.P.cf_type)) c.P.cc_fields in
+        Some (c.P.cc_name, (c.P.cc_is_struct, c.P.cc_sizeof, c.P.cc_alignof, List.length cl_flds_typed, cl_flds_typed))
+      else None
+    ) cl_prog_raw.P.pr_composites
+  in
   let used_cil_anons = Hashtbl.create 8 in
+  let used_cl_anons = Hashtbl.create 8 in
   List.iter (fun (c : P.cl_comp) ->
     if is_cl_anon c.P.cc_name then begin
-      let cl_sig = (c.P.cc_is_struct, c.P.cc_sizeof, c.P.cc_alignof, List.map (fun f -> (f.P.cf_name, f.P.cf_offset)) c.P.cc_fields) in
-      match List.filter (fun (cnm, csig) -> csig = cl_sig && not (Hashtbl.mem used_cil_anons cnm)) cil_anon_sigs with
-      | [ (cnm, _) ] ->
+      let cl_flds_typed = List.map (fun f -> (f.P.cf_name, f.P.cf_offset, cl_type_struct_sig f.P.cf_type)) c.P.cc_fields in
+      let cl_sig_typed = (c.P.cc_is_struct, c.P.cc_sizeof, c.P.cc_alignof, List.length cl_flds_typed, cl_flds_typed) in
+      let exact_matches =
+        List.filter (fun (cnm, csig) -> csig = cl_sig_typed && not (Hashtbl.mem used_cil_anons cnm)) cil_anon_sigs
+      in
+      let rem_cl_exact =
+        List.filter (fun (knm, ksig) -> ksig = cl_sig_typed && not (Hashtbl.mem used_cl_anons knm)) cl_anon_sigs
+      in
+      let chosen =
+        match exact_matches with
+        | [ (cnm, _) ] -> Some cnm
+        | (cnm, _) :: _ when List.length exact_matches = List.length rem_cl_exact -> Some cnm
+        | [] ->
+          let cl_flds_basic = List.map (fun f -> (f.P.cf_name, f.P.cf_offset)) c.P.cc_fields in
+          let cl_sig_basic = (c.P.cc_is_struct, c.P.cc_sizeof, c.P.cc_alignof, List.length cl_flds_basic, cl_flds_basic) in
+          let basic_matches =
+            List.filter (fun (cnm, (is_s, sz, al, n, flds)) ->
+              let fb = List.map (fun (fn, fo, _) -> (fn, fo)) flds in
+              (is_s, sz, al, n, fb) = cl_sig_basic && not (Hashtbl.mem used_cil_anons cnm)
+            ) cil_anon_sigs
+          in
+          (match basic_matches with [ (cnm, _) ] -> Some cnm | _ -> None)
+        | _ -> None
+      in
+      match chosen with
+      | Some cnm ->
         Hashtbl.replace used_cil_anons cnm true;
+        Hashtbl.replace used_cl_anons c.P.cc_name true;
         (* Alias Clight anonymous tag to canonical CIL comp_id without polluting canonical_comps bijection. *)
         Hashtbl.replace tbl.comps c.P.cc_name (comp_id tbl cnm)
-      | _ -> ()
+      | None -> ()
     end
   ) cl_prog_raw.P.pr_composites;
   let cl_comps = List.map (comp_of_cl tbl) cl_prog_raw.P.pr_composites in
@@ -2643,26 +2653,68 @@ let prepare_tu tbl target_cfg ptr64 char_signed (cil_json : J.t) (clight_src : s
     ) cil_comps
   in
   let cl_comps_aligned = matched_comps @ List.filter (fun c -> Hashtbl.mem cl_comp_map (cd_id c)) cl_comps in
+  let canonical_strlit_name_of_cl_global (g : P.cl_global) : string option =
+    if not (String.starts_with ~prefix:"__stringlit_" g.P.cg_name) then None
+    else
+      match g.P.cg_type with
+      | P.TArray (P.TInt (P.I8, _, false), len_z, false) when BigZ.geq len_z BigZ.one && BigZ.fits_int len_z ->
+        let len = BigZ.to_int len_z in
+        let rec extract_bytes acc = function
+          | [] -> Some (List.rev acc)
+          | P.CI_Int8 v :: tl when BigZ.fits_int v -> extract_bytes (BigZ.to_int v :: acc) tl
+          | _ -> None
+        in
+        (match extract_bytes [] g.P.cg_init with
+         | Some bs when List.length bs = len ->
+           (match List.rev bs with
+            | 0 :: rev_prefix ->
+              let prefix = List.rev rev_prefix in
+              let s = String.init (List.length prefix) (fun i -> Char.chr ((List.nth prefix i) land 0xff)) in
+              Some ("__fc_strlit_" ^ Digest.to_hex (Digest.string s))
+            | _ -> None)
+         | _ -> None)
+      | _ -> None
+  in
+  (* Per-TU deterministic content-keyed alias for CompCert __stringlit_* globals.
+     Every hoisted string global still passes through Rocq's validate_program /
+     validate_global_checked (checking ID, readonly, volatile, length, and every byte). *)
+  let strlit_alias : (string, string) Hashtbl.t = Hashtbl.create 16 in
+  let used_strlit_canon : (string, unit) Hashtbl.t = Hashtbl.create 16 in
+  List.iter (fun (g : P.cl_global) ->
+    match canonical_strlit_name_of_cl_global g with
+    | Some canon when not (Hashtbl.mem used_strlit_canon canon) ->
+      Hashtbl.replace used_strlit_canon canon ();
+      Hashtbl.replace strlit_alias g.P.cg_name canon
+    | _ -> ()
+  ) cl_prog_raw.P.pr_globals;
+  let cl_sym_name nm = Option.value ~default:nm (Hashtbl.find_opt strlit_alias nm) in
   let cil_globals = List.map (global_of_json tbl) JU.(cil_json |> member "globals" |> to_list) in
-  let cl_globals = List.map (global_of_cl tbl) cl_prog_raw.P.pr_globals in
+  let cl_globals = List.map (global_of_cl tbl cl_sym_name) cl_prog_raw.P.pr_globals in
+  let cil_fn_vars_tbl : (string, (string * btype) list * (string * btype) list) Hashtbl.t = Hashtbl.create 16 in
   let cil_fn_pairs =
     List.map (fun fj ->
       let name = JU.(fj |> member "name" |> to_string) in
       let ret = btype_of_json tbl JU.(fj |> member "return_type") in
-      let params = List.map (fun pj -> (sym_id tbl JU.(pj |> member "name" |> to_string), btype_of_json tbl JU.(pj |> member "type"))) JU.(fj |> member "params" |> to_list) in
-      let user_locals =
+      let param_named =
+        List.map (fun pj -> (JU.(pj |> member "name" |> to_string), btype_of_json tbl JU.(pj |> member "type")))
+          JU.(fj |> member "params" |> to_list)
+      in
+      let params = List.map (fun (nm, bty) -> (sym_id tbl nm, bty)) param_named in
+      let local_named =
         List.filter_map (fun lj ->
           let nm = JU.(lj |> member "name" |> to_string) in
           if JU.(lj |> member "temp" |> to_bool) || nm = "__retres" then None
-          else Some (sym_id tbl nm, btype_of_json tbl JU.(lj |> member "type"))
+          else Some (nm, btype_of_json tbl JU.(lj |> member "type"))
         ) JU.(fj |> member "locals" |> to_list)
       in
+      let user_locals = List.map (fun (nm, bty) -> (sym_id tbl nm, bty)) local_named in
+      Hashtbl.replace cil_fn_vars_tbl name (param_named, local_named);
       (name, Mk_cil_function (sym_id tbl name, ret, params, user_locals, cil_stmt_of_json tbl JU.(fj |> member "body")))
     ) JU.(cil_json |> member "functions" |> to_list)
   in
   let cl_fn_map = Hashtbl.create 16 and cl_fn_order = ref [] in
   List.iter (fun f ->
-    let kf = kfn_of_cl tbl cl_prog_raw f in
+    let kf = kfn_of_cl tbl cl_sym_name (Hashtbl.find_opt cil_fn_vars_tbl f.P.fn_name) cl_prog_raw f in
     Hashtbl.replace cl_fn_map f.P.fn_name kf;
     cl_fn_order := f.P.fn_name :: !cl_fn_order
   ) cl_prog_raw.P.pr_functions;

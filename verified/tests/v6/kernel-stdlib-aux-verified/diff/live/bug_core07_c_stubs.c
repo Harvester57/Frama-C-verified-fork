@@ -1,5 +1,9 @@
 #include <ctype.h>
 #include <strings.h>
+#ifdef __FRAMAC__
+#include <string.c>
+#include <ctype.c>
+#endif
 
 int main(void) {
   int c = strcasecmp("a", "b");

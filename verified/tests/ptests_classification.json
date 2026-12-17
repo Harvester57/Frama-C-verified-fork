@@ -961,10 +961,10 @@
     "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/builtins/memchr.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
@@ -981,10 +981,10 @@
     "layer": "v4_patch"
   },
   "plugins/eva/tests/builtins/memset.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
@@ -1021,40 +1021,40 @@
     "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/builtins/strchr.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
     "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/builtins/strlen.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
     "layer": "non_eva_patch"
   },
   "plugins/eva/tests/builtins/strnlen2.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
     "layer": "non_eva_patch"
   },
   "plugins/eva/tests/builtins/wcslen.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
@@ -1101,30 +1101,30 @@
     "layer": "eva_core_v7_patch"
   },
   "plugins/eva/tests/float/const.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
     "layer": "non_eva_patch"
   },
   "plugins/eva/tests/float/conv.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
     "layer": "non_eva_patch"
   },
   "plugins/eva/tests/float/div.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by v6_patch, eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
@@ -1310,40 +1310,40 @@
     "layer": "v4_patch"
   },
   "plugins/eva/tests/secure_flow/loop3.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at engine_patch; credited by eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch, glue_v10_patch (#48). Tier 2: #48 back.",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       48
     ],
     "layer": "engine_patch"
   },
   "plugins/eva/tests/secure_flow/loop4.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at engine_patch; credited by eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch, glue_v10_patch (#48). Tier 2: #48 back.",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       48
     ],
     "layer": "engine_patch"
   },
   "plugins/eva/tests/secure_flow/loop5.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at engine_patch; credited by eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch, glue_v10_patch (#48). Tier 2: #48 back.",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       48
     ],
     "layer": "engine_patch"
   },
   "plugins/eva/tests/secure_flow/malloc3.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at engine_patch; credited by eva_ext_patch, eva_core_v7_patch, eva_gap_v9_patch, eva_tail_v10_patch, glue_v10_patch (#48, #127). Tier 2: #48 back, #127 kept.",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       48,
       127
@@ -1401,20 +1401,20 @@
     "layer": "eva_gap_v9_patch"
   },
   "plugins/eva/tests/value/alias.5": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v4_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
     "layer": "v4_patch"
   },
   "plugins/eva/tests/value/annot_valid.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#92).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       92
     ],
@@ -1442,20 +1442,20 @@
     "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/value/cast.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
     "layer": "non_eva_patch"
   },
   "plugins/eva/tests/value/deep_conditionals.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
@@ -1492,10 +1492,10 @@
     "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/value/local.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
@@ -1559,10 +1559,10 @@
     "layer": "kernel_v11_patch"
   },
   "plugins/eva/tests/value/overflow_cast_float_int.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#194).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       194
     ],
@@ -1579,20 +1579,20 @@
     "layer": "eva_ext_patch"
   },
   "plugins/eva/tests/value/ptr_relation.1": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
     "layer": "non_eva_patch"
   },
   "plugins/eva/tests/value/ptr_relation.2": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
@@ -1639,10 +1639,10 @@
     "layer": "eva_core_v7_patch"
   },
   "plugins/eva/tests/value/small_conditionals.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
@@ -1659,10 +1659,10 @@
     "layer": "v6_patch"
   },
   "plugins/eva/tests/value/taint.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at engine_patch; credited by eva_ext_patch, eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#48). Tier 2: #48 other.",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       48
     ],
@@ -1759,40 +1759,40 @@
     "layer": "v5_patch"
   },
   "plugins/instantiate/tests/string/memmove.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#351).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       351
     ],
     "layer": "v5_patch"
   },
   "plugins/instantiate/tests/string/memset_0.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#352).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       352
     ],
     "layer": "v5_patch"
   },
   "plugins/instantiate/tests/string/memset_FF.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#352).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       352
     ],
     "layer": "v5_patch"
   },
   "plugins/instantiate/tests/string/memset_value.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v5_patch; credited by this layer's former list (#352).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       352
     ],
@@ -1963,10 +1963,10 @@
     "layer": "non_eva_patch"
   },
   "plugins/rte/tests/basic/float_to_int.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at glue_v10_patch; credited by this layer's former list (#194).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       194
     ],
@@ -1994,10 +1994,10 @@
     "layer": "v6_patch"
   },
   "plugins/rte/tests/manual/float.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by non_eva_patch, glue_v10_patch (#194).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       194
     ],
@@ -2713,20 +2713,20 @@
     "layer": "v6_patch"
   },
   "tests/libc/vscanf.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#405).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       405
     ],
     "layer": "v6_patch"
   },
   "tests/libc/vwscanf.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#405).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       405
     ],
@@ -2761,10 +2761,10 @@
     "layer": "v6_patch"
   },
   "tests/spec/abrupt.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by v4_patch, v6_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, glue_v10_patch (#245).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       245
     ],
@@ -2792,10 +2792,10 @@
     "layer": "eva_ext_patch"
   },
   "tests/spec/bts0283.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at non_eva_patch; credited by v4_patch, v6_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, glue_v10_patch (#243). Tier 2: #243 layer-attributed (entangled hunks).",
     "attribution": "another layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       243
     ],
@@ -2822,10 +2822,10 @@
     "layer": "v6_patch"
   },
   "tests/spec/loop_labels_unroll.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at cil_acsl_full_v8_patch; credited by this layer's former list (#246, #250).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       246,
       250
@@ -2876,7 +2876,7 @@
     "category": "precision",
     "reason": "Tier 1: changes at cil_acsl_full_v8_patch; credited by this layer's former list (#208).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "rejects-valid-code",
     "issues": [
       208
     ],

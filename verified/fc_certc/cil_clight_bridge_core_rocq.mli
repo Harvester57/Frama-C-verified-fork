@@ -17,11 +17,18 @@ val app : __ -> 'a1 list -> 'a1 list -> 'a1 list
 
 val eqb : bool -> bool -> bool
 
+module Nat :
+ sig
+  val eqb : int -> int -> bool
+ end
+
 module Pos :
  sig
   val add_carry : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 
   val pred_double : Zarith_shim.z -> Zarith_shim.z
+
+  val pred_N : Zarith_shim.z -> Zarith_shim.z
 
   type mask =
   | IsNul
@@ -46,11 +53,25 @@ module Pos :
 
   val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
 
+  val coq_Nsucc_double : Zarith_shim.z -> Zarith_shim.z
+
+  val coq_Ndouble : Zarith_shim.z -> Zarith_shim.z
+
+  val coq_lor : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+  val coq_land : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+  val ldiff : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+  val coq_lxor : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
   val of_succ_nat : int -> Zarith_shim.z
  end
 
 module Coq_Pos :
  sig
+  val succ : Zarith_shim.z -> Zarith_shim.z
+
   val pred_double : Zarith_shim.z -> Zarith_shim.z
 
   type mask = Pos.mask =
@@ -78,6 +99,8 @@ module Coq_Pos :
 
   val size_nat : Zarith_shim.z -> int
 
+  val size : Zarith_shim.z -> Zarith_shim.z
+
   val gcdn : int -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 
   val gcd : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
@@ -89,6 +112,8 @@ module N :
 
   val double : Zarith_shim.z -> Zarith_shim.z
 
+  val succ_pos : Zarith_shim.z -> Zarith_shim.z
+
   val sub : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 
   val compare : Zarith_shim.z -> Zarith_shim.z -> int
@@ -97,6 +122,12 @@ module N :
 
   val pos_div_eucl :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
+
+  val coq_land : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+  val ldiff : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+  val coq_lxor : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
  end
 
 module Z :
@@ -464,6 +495,50 @@ val kp_functions : clight_program -> clight_function list
 
 val kp_main : clight_program -> Zarith_shim.z
 
+val ptr_max_unsigned : bool -> Zarith_shim.z
+
+val init_datum_size : bool -> init_datum -> Zarith_shim.z
+
+val init_list_size : bool -> init_datum list -> Zarith_shim.z
+
+val init_datum_wf : bool -> init_datum -> bool
+
+val btype_array_lens_nonneg : btype -> bool
+
+val btype_complete_object : btype -> bool
+
+val btype_is_incomplete_array : btype -> bool
+
+val btype_return_ok : btype -> bool
+
+val byte_in_char_range : bsignedness -> Zarith_shim.z -> bool
+
+val last_byte_is_zero : Zarith_shim.z list -> bool
+
+val strlit_bytes_of_init : init_datum list -> Zarith_shim.z list option
+
+type strlit_desc =
+| Mk_strlit_desc of Zarith_shim.z * bool * Zarith_shim.z list * bool * 
+   bool * bool
+
+val sl_id : strlit_desc -> Zarith_shim.z
+
+val sl_char_signed : strlit_desc -> bool
+
+val sl_bytes : strlit_desc -> Zarith_shim.z list
+
+val sl_readonly : strlit_desc -> bool
+
+val sl_volatile : strlit_desc -> bool
+
+val sl_is_wide : strlit_desc -> bool
+
+val strlit_btype : strlit_desc -> btype
+
+val strlit_init : strlit_desc -> init_datum list
+
+val strlit_to_global : strlit_desc -> global_var_desc
+
 val split_bits :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
   (bool * Zarith_shim.z) * Zarith_shim.z
@@ -631,11 +706,45 @@ val validate_var_list :
   (Zarith_shim.z * btype) list -> (Zarith_shim.z * btype) list -> unit
   validation_result
 
+val check_init_datum_wf : bool -> init_datum -> unit validation_result
+
+val validate_init_datum :
+  bool -> init_datum -> init_datum -> unit validation_result
+
+val validate_init_list :
+  bool -> init_datum list -> init_datum list -> unit validation_result
+
+val btype_comp_kinds_ok : comp_desc list -> btype -> bool
+
+val validate_fields_complete : field_desc list -> unit validation_result
+
+val validate_composites_complete : comp_desc list -> unit validation_result
+
 val validate_global :
   global_var_desc -> global_var_desc -> unit validation_result
 
-val validate_globals :
-  global_var_desc list -> global_var_desc list -> unit validation_result
+val validate_global_checked :
+  bool -> cil_machdep -> comp_desc list -> global_var_desc -> global_var_desc
+  -> unit validation_result
+
+val validate_globals_checked :
+  bool -> cil_machdep -> comp_desc list -> global_var_desc list ->
+  global_var_desc list -> unit validation_result
+
+val validate_extern_array_decl :
+  global_var_desc -> global_var_desc -> unit validation_result
+
+val validate_union_global :
+  bool -> cil_machdep -> comp_desc list -> global_var_desc -> global_var_desc
+  -> unit validation_result
+
+val validate_strlit_global :
+  global_var_desc -> global_var_desc -> unit validation_result
+
+val validate_strlit : strlit_desc -> strlit_desc -> unit validation_result
+
+val validate_strlit_list :
+  strlit_desc list -> strlit_desc list -> unit validation_result
 
 val validate_function :
   cil_function -> clight_function -> unit validation_result
@@ -663,6 +772,8 @@ val sym_sig_eqb : sym_sig -> sym_sig -> bool
 type tu_unit =
 | Mk_tu_unit of Zarith_shim.z * cil_program * clight_program * sym_sig list
    * sym_sig list
+
+val tu_id : tu_unit -> Zarith_shim.z
 
 val tu_cil : tu_unit -> cil_program
 
@@ -727,6 +838,8 @@ val es_name : extern_spec_entry -> Zarith_shim.z list
 
 val es_sig : extern_spec_entry -> sym_sig
 
+val es_effect : extern_spec_entry -> extern_effect_class
+
 val es_audited : extern_spec_entry -> bool
 
 val extern_pointee_type_ok : btype -> bool
@@ -748,6 +861,40 @@ val check_extern_spec_entries :
 
 val validate_extern_spec_table :
   id_binding list -> extern_spec_entry list -> sym_sig list validation_result
+
+val extern_effect_class_eqb :
+  extern_effect_class -> extern_effect_class -> bool
+
+type audited_libc_template =
+| Mk_audited_libc_template of Zarith_shim.z list * btype * extern_effect_class
+
+val alt_name : audited_libc_template -> Zarith_shim.z list
+
+val alt_type : audited_libc_template -> btype
+
+val alt_effect : audited_libc_template -> extern_effect_class
+
+val stage48_audited_libc_catalogue :
+  bool -> bool -> Zarith_shim.z -> audited_libc_template list
+
+val lookup_audited_template_list :
+  audited_libc_template list -> Zarith_shim.z list -> audited_libc_template
+  option
+
+val lookup_audited_libc_template :
+  bool -> bool -> Zarith_shim.z -> Zarith_shim.z list -> audited_libc_template
+  option
+
+val check_extern_spec_in_catalogue :
+  bool -> bool -> Zarith_shim.z -> extern_spec_entry -> unit validation_result
+
+val check_extern_specs_in_catalogue :
+  bool -> bool -> Zarith_shim.z -> extern_spec_entry list -> unit
+  validation_result
+
+val validate_extern_spec_table_audited :
+  bool -> bool -> Zarith_shim.z -> id_binding list -> extern_spec_entry list
+  -> sym_sig list validation_result
 
 val lookup_cil_func :
   cil_function list -> Zarith_shim.z -> cil_function option
@@ -774,6 +921,8 @@ val check_all_tus_valid :
   cil_machdep -> compcert_target_cfg -> Zarith_shim.z -> tu_unit list -> unit
   validation_result
 
+val sym_sig_import_matches_export : sym_sig -> sym_sig -> bool
+
 val check_import_resolved :
   sym_sig list -> sym_sig list -> sym_sig -> unit validation_result
 
@@ -789,6 +938,205 @@ val validate_multi_tu_checked :
   id_binding list -> id_binding list -> id_binding list list -> id_binding
   list list -> extern_spec_entry list -> tu_unit list -> unit
   validation_result
+
+val is_nonvol_scalar_btype0 : btype -> bool
+
+val z_in_int_btype : Zarith_shim.z -> btype -> bool
+
+val f64_neg_bits : Zarith_shim.z -> Zarith_shim.z
+
+val f32_neg_bits : Zarith_shim.z -> Zarith_shim.z
+
+val z_to_f64_bits : Zarith_shim.z -> Zarith_shim.z
+
+val z_to_f32_bits : Zarith_shim.z -> Zarith_shim.z
+
+val binop_uses_uac : bbinop -> bool
+
+val uac_btype : btype -> btype -> btype option
+
+val ptr_target_of_btype : btype -> btype option
+
+val param_tys_of_fn_btype : btype -> btype list option
+
+val is_int_const_cil : cil_expr -> bool
+
+val is_null_zero_cil : cil_expr -> bool
+
+val is_void_ptr_null_cil : cil_expr -> cil_expr option
+
+val retarget_null_cil : btype -> cil_expr -> cil_expr
+
+val strip_implicit_cast_cil : btype -> cil_expr -> cil_expr
+
+val norm_unop_cil : bunop -> cil_expr -> btype -> cil_expr
+
+val norm_cast_cil : cil_expr -> btype -> cil_expr
+
+val strip_uac_lhs_cil : cil_expr -> cil_expr -> cil_expr
+
+val strip_uac_rhs_cil : cil_expr -> cil_expr -> cil_expr
+
+val norm_binop_cil : bbinop -> cil_expr -> cil_expr -> btype -> cil_expr
+
+val norm_expr_cil : cil_expr -> cil_expr
+
+val norm_lval_cil : cil_lval -> cil_lval
+
+val norm_call_args_cil : btype list -> cil_expr list -> cil_expr list
+
+val norm_expr_cil_stmt : btype -> cil_stmt -> cil_stmt
+
+val is_int_const_clight : clight_expr -> bool
+
+val is_null_zero_clight : clight_expr -> bool
+
+val is_void_ptr_null_clight : clight_expr -> clight_expr option
+
+val retarget_null_clight : btype -> clight_expr -> clight_expr
+
+val strip_implicit_cast_clight : btype -> clight_expr -> clight_expr
+
+val norm_unop_clight : bunop -> clight_expr -> btype -> clight_expr
+
+val norm_cast_clight : clight_expr -> btype -> clight_expr
+
+val strip_uac_lhs_clight : clight_expr -> clight_expr -> clight_expr
+
+val strip_uac_rhs_clight : clight_expr -> clight_expr -> clight_expr
+
+val norm_binop_clight :
+  bbinop -> clight_expr -> clight_expr -> btype -> clight_expr
+
+val norm_expr_clight : clight_expr -> clight_expr
+
+val norm_call_args_clight : btype list -> clight_expr list -> clight_expr list
+
+val norm_expr_clight_stmt : btype -> clight_stmt -> clight_stmt
+
+val btype_strip_volatile0 : btype -> btype
+
+val is_val_id_cast_btype : btype -> bool
+
+val promote_const_cil : btype -> cil_expr -> cil_expr
+
+val promote_const_clight : btype -> clight_expr -> clight_expr
+
+val unop_self_norm_ok : bunop -> btype -> btype -> bool
+
+val is_self_norm_clight : clight_expr -> btype -> bool
+
+val is_self_norm_cil : cil_expr -> btype -> bool
+
+val norm_expr_w26_cil : cil_expr -> cil_expr
+
+val norm_lval_w26_cil : cil_lval -> cil_lval
+
+val norm_call_args_w26_cil : btype list -> cil_expr list -> cil_expr list
+
+val norm_stmt_expr_w26_cil : btype -> cil_stmt -> cil_stmt
+
+val norm_expr_w26_clight : clight_expr -> clight_expr
+
+val norm_call_args_w26_clight :
+  btype list -> clight_expr list -> clight_expr list
+
+val norm_stmt_expr_w26_clight : btype -> clight_stmt -> clight_stmt
+
+val cil_stmt_always_exits : cil_stmt -> bool
+
+val norm_dead_after_exit_cil : cil_stmt -> cil_stmt
+
+val clight_stmt_always_exits : clight_stmt -> bool
+
+val norm_dead_after_exit_clight : clight_stmt -> clight_stmt
+
+val is_temp_of : ident -> btype -> clight_expr -> bool
+
+val is_binop_forced_btype : btype -> bool
+
+val expr_forces_temp : ident -> btype -> clight_expr -> bool
+
+val stmt_first_forces_temp : ident -> btype -> clight_stmt -> bool
+
+val strip_forced_set_clight :
+  Zarith_shim.z -> btype -> clight_stmt -> clight_stmt
+
+val forced_cast_candidate : clight_stmt -> (Zarith_shim.z * btype) option
+
+val norm_forced_id_cast_clight : clight_stmt -> clight_stmt
+
+val is_scalar_const_clight : clight_expr -> bool
+
+val propagate_temp_prefix_clight :
+  Zarith_shim.z -> btype -> clight_expr -> clight_stmt -> clight_stmt option
+
+val sc_stmt_live_in : ident -> clight_stmt -> bool
+
+val sc_cases_live_in :
+  ident -> (Zarith_shim.z option * clight_stmt) list -> bool
+
+val norm_chained_assign_clight_aux :
+  (ident -> bool) -> clight_stmt -> clight_stmt
+
+val norm_chained_assign_clight : clight_stmt -> clight_stmt
+
+val cil_expr_reads_id : ident -> cil_expr -> bool
+
+val cil_lval_reads_id : ident -> cil_lval -> bool
+
+val cil_expr_list_reads_id : ident -> cil_expr list -> bool
+
+val cil_stmt_reads_id : ident -> cil_stmt -> bool
+
+val cil_cases_reads_id :
+  ident -> (Zarith_shim.z option * cil_stmt) list -> bool
+
+val is_scalar_const_cil : cil_expr -> bool
+
+val propagate_temp_prefix_cil :
+  Zarith_shim.z -> btype -> cil_expr -> cil_stmt -> cil_stmt option
+
+val cil_stmt_live_in : ident -> cil_stmt -> bool
+
+val cil_cases_live_in :
+  ident -> (Zarith_shim.z option * cil_stmt) list -> bool
+
+val norm_chained_assign_cil_aux : (ident -> bool) -> cil_stmt -> cil_stmt
+
+val norm_chained_assign_cil : cil_stmt -> cil_stmt
+
+val is_norm_scalar_const_cil : cil_expr -> btype -> bool
+
+val pure_lval_matches_expr : cil_lval -> cil_expr -> bool
+
+val rewrite_head_load_const : cil_lval -> cil_expr -> cil_stmt -> cil_stmt
+
+val norm_store_load_const_cil : cil_stmt -> cil_stmt
+
+val is_pure_nonvol_cil_expr : cil_expr -> bool
+
+val norm_dead_temp_cil : (ident -> bool) -> cil_stmt -> cil_stmt
+
+val norm_dead_unused_temp_cil : cil_stmt -> cil_stmt
+
+val norm_cil_stmt_w26 : btype -> cil_stmt -> cil_stmt
+
+val norm_clight_stmt_w26 : btype -> clight_stmt -> clight_stmt
+
+val norm_cil_expr_full : cil_expr -> cil_expr
+
+val norm_clight_expr_full : clight_expr -> clight_expr
+
+val norm_cil_function_stmt : cil_function -> cil_function
+
+val norm_clight_function_stmt : clight_function -> clight_function
+
+val norm_cil_program_stmt : cil_program -> cil_program
+
+val norm_clight_program_stmt : clight_program -> clight_program
+
+val norm_tu_unit_stmt : tu_unit -> tu_unit
 
 val f_scale_exp : Zarith_shim.z
 
@@ -1501,6 +1849,8 @@ val rel_transfer_load :
   abs_env -> rel_bundle -> Zarith_shim.z -> clight_expr -> btype -> rel_bundle
 
 val store_base_var : clight_expr -> Zarith_shim.z option
+
+val unwrap_byte_temp : clight_expr -> Zarith_shim.z option
 
 val rel_transfer_store :
   abs_env -> rel_bundle -> clight_expr -> clight_expr -> btype -> rel_bundle
@@ -2229,3 +2579,29 @@ val api_collect_addr_taken_stmt : clight_stmt -> Zarith_shim.z list
 
 val api_lower_clight_function :
   lower_config -> abs_env -> clight_function -> cfg_func validation_result
+
+val api_validate_strlit : strlit_desc -> strlit_desc -> unit validation_result
+
+val api_validate_strlit_list :
+  strlit_desc list -> strlit_desc list -> unit validation_result
+
+val api_validate_strlit_global :
+  global_var_desc -> global_var_desc -> unit validation_result
+
+val api_validate_extern_array_decl :
+  global_var_desc -> global_var_desc -> unit validation_result
+
+val api_validate_union_global :
+  bool -> cil_machdep -> comp_desc list -> global_var_desc -> global_var_desc
+  -> unit validation_result
+
+val api_stage48_audited_libc_catalogue :
+  bool -> bool -> Zarith_shim.z -> audited_libc_template list
+
+val api_lookup_audited_libc_template :
+  bool -> bool -> Zarith_shim.z -> Zarith_shim.z list -> audited_libc_template
+  option
+
+val api_validate_extern_spec_table_audited :
+  bool -> bool -> Zarith_shim.z -> id_binding list -> extern_spec_entry list
+  -> sym_sig list validation_result

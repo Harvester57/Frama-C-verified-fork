@@ -44,7 +44,7 @@ type cl_init =
   | CI_Float32 of Z.t
   | CI_Float64 of Z.t
   | CI_Space of int
-  | CI_Addrof of string * int
+  | CI_Addrof of string * Z.t
 
 type cl_global = {
   cg_name : string;
@@ -129,6 +129,7 @@ type token =
   | TFloatLit of string * bool   (* raw text, is_float32 *)
   | TStrLit of string
   | TCharLit of int
+  | TSkip of int
   | TSym of string
   | TEof
 
@@ -150,8 +151,60 @@ let parse_int_z (s : string) : Z.t =
   with Invalid_argument _ ->
     failwith (Printf.sprintf "parse_clight: invalid integer literal '%s'" s)
 
-let unescape_char = function
-  | 'n' -> '\n' | 't' -> '\t' | 'r' -> '\r' | '0' -> '\000' | ch -> ch
+let is_octal c = c >= '0' && c <= '7'
+
+let hex_val c =
+  if c >= '0' && c <= '9' then Char.code c - Char.code '0'
+  else if c >= 'a' && c <= 'f' then 10 + Char.code c - Char.code 'a'
+  else 10 + Char.code c - Char.code 'A'
+
+let decode_escape (src : string) (i : int ref) (n : int) (ctx : string) : char =
+  if !i >= n then failwith ("parse_clight: unclosed escape in " ^ ctx);
+  let c = src.[!i] in
+  incr i;
+  match c with
+  | 'n' -> '\n'
+  | 't' -> '\t'
+  | 'r' -> '\r'
+  | '\\' -> '\\'
+  | '"' -> '"'
+  | '\'' -> '\''
+  | '?' -> '?'
+  | 'a' -> '\007'
+  | 'b' -> '\008'
+  | 'f' -> '\012'
+  | 'v' -> '\011'
+  | 'x' ->
+    let v = ref 0 and cnt = ref 0 in
+    while !i < n && is_hex src.[!i] do
+      v := !v * 16 + hex_val src.[!i];
+      incr i;
+      incr cnt;
+      if !v > 255 then failwith ("parse_clight: hex escape out of byte range in " ^ ctx)
+    done;
+    if !cnt = 0 then failwith ("parse_clight: empty hex escape in " ^ ctx);
+    Char.chr !v
+  | d when is_octal d ->
+    let v = ref (Char.code d - Char.code '0') in
+    let cnt = ref 1 in
+    while !cnt < 3 && !i < n && is_octal src.[!i] do
+      v := !v * 8 + (Char.code src.[!i] - Char.code '0');
+      incr i;
+      incr cnt
+    done;
+    if !v > 255 then failwith ("parse_clight: octal escape out of byte range in " ^ ctx);
+    Char.chr !v
+  | other ->
+    failwith (Printf.sprintf "parse_clight: unknown escape '\\%c' in %s" other ctx)
+
+let parse_skip_comment (body : string) : int option =
+  let s = String.trim body in
+  if String.starts_with ~prefix:"skip" s && String.length s > 4 && (s.[4] = ' ' || s.[4] = '\t') then begin
+    let rest = String.trim (String.sub s 4 (String.length s - 4)) in
+    if rest <> "" && String.for_all is_digit rest then
+      (try Some (int_of_string rest) with Failure _ -> None)
+    else None
+  end else None
 
 let tokenize (src : string) : token array =
   let n = String.length src in
@@ -167,11 +220,20 @@ let tokenize (src : string) : token array =
       while !i < n && src.[!i] <> '\n' do incr i done
     end else if c = '/' && !i + 1 < n && src.[!i + 1] = '*' then begin
       i := !i + 2;
+      let start = !i in
       while !i + 1 < n && not (src.[!i] = '*' && src.[!i + 1] = '/') do incr i done;
       if !i + 1 >= n then failwith "parse_clight: unclosed block comment";
-      i := !i + 2
+      let body = String.sub src start (!i - start) in
+      i := !i + 2;
+      (match parse_skip_comment body with
+       | Some k -> emit (TSkip k)
+       | None -> ())
     end else if c = '#' then begin
       while !i < n && src.[!i] <> '\n' do incr i done
+    end else if (c = 'L' || c = 'u' || c = 'U') && !i + 1 < n && src.[!i + 1] = '"' then begin
+      failwith "parse_clight: unsupported string literal (wide string)"
+    end else if (c = 'L' || c = 'u' || c = 'U') && !i + 1 < n && src.[!i + 1] = '\'' then begin
+      failwith "parse_clight: unsupported wide char literal"
     end else if c = '$' && !i + 1 < n && is_digit src.[!i + 1] then begin
       incr i;
       let start = !i in
@@ -223,9 +285,7 @@ let tokenize (src : string) : token array =
       while !i < n && src.[!i] <> '"' do
         if src.[!i] = '\\' then begin
           incr i;
-          if !i >= n then failwith "parse_clight: unclosed escape in string literal";
-          Buffer.add_char buf (unescape_char src.[!i]);
-          incr i
+          Buffer.add_char buf (decode_escape src i n "string literal")
         end else begin
           Buffer.add_char buf src.[!i];
           incr i
@@ -240,10 +300,7 @@ let tokenize (src : string) : token array =
       let ch =
         if src.[!i] = '\\' then begin
           incr i;
-          if !i >= n then failwith "parse_clight: unclosed escape in char literal";
-          let res = unescape_char src.[!i] in
-          incr i;
-          res
+          decode_escape src i n "char literal"
         end else begin
           let res = src.[!i] in
           incr i;
@@ -444,8 +501,9 @@ let is_type_start st =
           | "register" | "inline" | "__attribute__" | "__attribute") -> true
   | _ -> false
 
-(* Strict attribute parser: tracks packed/aligned, permits known benign GCC/CompCert
-   attributes, and rejects unknown or malformed attributes fail-closed. *)
+(* Strict attribute parser: tracks packed/aligned on composites, permits known
+   benign non-ABI GCC/C11 attributes, and rejects ABI/layout/aliasing/unknown
+   attributes fail-closed. *)
 let parse_attributes st : bool * int option =
   let packed = ref false in
   let aligned = ref None in
@@ -454,9 +512,16 @@ let parse_attributes st : bool * int option =
     | "const" | "__const__" | "pure" | "__pure__"
     | "always_inline" | "__always_inline__" | "noinline" | "__noinline__"
     | "malloc" | "__malloc__" | "nonnull" | "__nonnull__"
-    | "format" | "__format__" | "deprecated" | "__deprecated__"
-    | "weak" | "__weak__" | "may_alias" | "__may_alias__"
-    | "cold" | "__cold__" | "hot" | "__hot__" -> true
+    | "format" | "__format__" | "format_arg" | "__format_arg__"
+    | "deprecated" | "__deprecated__"
+    | "cold" | "__cold__" | "hot" | "__hot__"
+    | "warn_unused_result" | "__warn_unused_result__"
+    | "artificial" | "__artificial__" | "leaf" | "__leaf__"
+    | "nothrow" | "__nothrow__" | "returns_nonnull" | "__returns_nonnull__"
+    | "fallthrough" | "__fallthrough__" | "gnu_inline" | "__gnu_inline__"
+    | "used" | "__used__" | "returns_twice" | "__returns_twice__"
+    | "alloc_size" | "__alloc_size__" | "access" | "__access__"
+    | "sentinel" | "__sentinel__" | "flatten" | "__flatten__" -> true
     | _ -> false
   in
   while is_kw st "__attribute__" || is_kw st "__attribute" do
@@ -502,6 +567,10 @@ let parse_attributes st : bool * int option =
   done;
   (!packed, !aligned)
 
+let reject_non_comp_layout_attrs (ctx : string) (packed, aligned) =
+  if packed then failwith ("parse_clight: unsupported attribute 'packed' on " ^ ctx);
+  if aligned <> None then failwith ("parse_clight: unsupported attribute 'aligned' on " ^ ctx)
+
 let parse_base_type st : cl_type * bool * bool * bool =
   let is_extern = ref false and is_const = ref false and is_vol = ref false and is_reg = ref false in
   let signed_opt = ref None and long_cnt = ref 0 and saw_any = ref false in
@@ -509,7 +578,7 @@ let parse_base_type st : cl_type * bool * bool * bool =
   let cont = ref true in
   while !cont do
     if is_kw st "__attribute__" || is_kw st "__attribute" then begin
-      ignore (parse_attributes st);
+      reject_non_comp_layout_attrs "declaration" (parse_attributes st);
       saw_any := true
     end else
       match peek st with
@@ -562,81 +631,99 @@ let parse_base_type st : cl_type * bool * bool * bool =
   in
   (ty, !is_extern, !is_const, !is_reg)
 
-let rec parse_ptr_quals st ty =
-  if try_sym st "*" then begin
-    let pv = ref false in
-    let rec eat_q () =
-      match peek st with
-      | TIdent ("const" | "restrict" | "__restrict") -> ignore (next st); eat_q ()
-      | TIdent "volatile" -> ignore (next st); pv := true; eat_q ()
-      | _ -> ()
-    in
-    eat_q ();
-    parse_ptr_quals st (TPtr (ty, !pv))
-  end else ty
+let rec parse_param_list st : (string * cl_type) list =
+  let params = ref [] in
+  if not (is_sym st ")") then begin
+    if is_kw st "void" && peek_at st 1 = TSym ")" then
+      ignore (next st)
+    else begin
+      let more = ref true in
+      while !more do
+        if try_sym st "..." then
+          more := false
+        else begin
+          let (bt, _, _, _) = parse_base_type st in
+          let (pnm, _, pty, _) = parse_declarator st bt in
+          let pty' = match pty with TArray (et, _, v) -> TPtr (et, v) | other -> other in
+          params := (Option.value ~default:"" pnm, pty') :: !params;
+          more := try_sym st ","
+        end
+      done
+    end
+  end;
+  List.rev !params
 
-let rec parse_array_suffixes st ty =
-  if try_sym st "[" then begin
-    let len =
-      match peek st with
-      | TIntLit (z, _, _) ->
-        ignore (next st);
-        ignore (checked_array_len z "array declarator");
-        z
-      | TSym "]" -> Z.zero
-      | _ -> failwith (Printf.sprintf "parse_clight: invalid array length at token %d" st.pos)
-    in
-    eat_sym st "]";
-    TArray (parse_array_suffixes st ty, len, false)
-  end else ty
-
-let rec parse_declarator st base_ty =
-  let ty = parse_ptr_quals st base_ty in
-  let (name_opt, temp_opt, inner_fn_ptr) =
-    if try_sym st "(" then begin
-      let pty = parse_ptr_quals st ty in
-      let (nm, tmp) =
-        match peek st with
-        | TIdent s -> ignore (next st); (Some s, None)
-        | TTemp k -> ignore (next st); (None, Some k)
-        | _ -> (None, None)
+and parse_declarator_core st : string option * int option * (cl_type -> cl_type) * bool * (string * cl_type) list option =
+  let rec parse_ptrs acc added =
+    if try_sym st "*" then begin
+      let pv = ref false in
+      let rec eat_q () =
+        if is_kw st "__attribute__" || is_kw st "__attribute" then begin
+          reject_non_comp_layout_attrs "pointer" (parse_attributes st);
+          eat_q ()
+        end else
+          match peek st with
+          | TIdent ("const" | "restrict" | "__restrict") -> ignore (next st); eat_q ()
+          | TIdent "volatile" -> ignore (next st); pv := true; eat_q ()
+          | _ -> ()
       in
+      eat_q ();
+      parse_ptrs (fun t -> TPtr (acc t, !pv)) true
+    end else (acc, added)
+  in
+  let (ptr_wrap, ptr_added) = parse_ptrs (fun t -> t) false in
+  let is_grouped_decl () =
+    if not (is_sym st "(") then false
+    else
+      let saved = st.pos in
+      st.pos <- st.pos + 1;
+      let is_param_or_empty = is_sym st ")" || is_type_start st || is_sym st "..." in
+      st.pos <- saved;
+      not is_param_or_empty
+  in
+  let (nm_opt, tmp_opt, inner_wrap, inner_has_layer, inner_params) =
+    if is_grouped_decl () then begin
+      eat_sym st "(";
+      let res = parse_declarator_core st in
       eat_sym st ")";
-      (nm, tmp, Some pty)
+      res
     end else
       match peek st with
-      | TIdent s -> ignore (next st); (Some s, None, None)
-      | TTemp k -> ignore (next st); (None, Some k, None)
-      | _ -> (None, None, None)
+      | TIdent s -> ignore (next st); (Some s, None, (fun t -> t), false, None)
+      | TTemp k -> ignore (next st); (None, Some k, (fun t -> t), false, None)
+      | _ -> (None, None, (fun t -> t), false, None)
   in
-  let ty_arr = parse_array_suffixes st (Option.value ~default:ty inner_fn_ptr) in
-  if try_sym st "(" then begin
-    let params = ref [] in
-    if not (is_sym st ")") then begin
-      if is_kw st "void" && peek_at st 1 = TSym ")" then
-        ignore (next st)
-      else begin
-        let more = ref true in
-        while !more do
-          if try_sym st "..." then
-            more := false
-          else begin
-            let (bt, _, _, _) = parse_base_type st in
-            let (pnm, _, pty, _) = parse_declarator st bt in
-            let pty' = match pty with TArray (et, _, v) -> TPtr (et, v) | other -> other in
-            params := (Option.value ~default:"" pnm, pty') :: !params;
-            more := try_sym st ","
-          end
-        done
-      end
-    end;
-    eat_sym st ")";
-    let ps = List.rev !params in
-    match inner_fn_ptr with
-    | Some _ -> (name_opt, temp_opt, TPtr (TFunc (List.map snd ps, ty), false), None)
-    | None -> (name_opt, temp_opt, TFunc (List.map snd ps, ty_arr), Some ps)
-  end else
-    (name_opt, temp_opt, ty_arr, None)
+  let rec parse_suffixes () =
+    if try_sym st "[" then begin
+      let len =
+        match peek st with
+        | TIntLit (z, _, _) ->
+          ignore (next st);
+          ignore (checked_array_len z "array declarator");
+          z
+        | TSym "]" -> Z.zero
+        | _ -> failwith (Printf.sprintf "parse_clight: invalid array length at token %d" st.pos)
+      in
+      eat_sym st "]";
+      let (rest_wrap, _, _) = parse_suffixes () in
+      ((fun t -> TArray (rest_wrap t, len, false)), true, None)
+    end else if try_sym st "(" then begin
+      let ps = parse_param_list st in
+      eat_sym st ")";
+      let (rest_wrap, _, _) = parse_suffixes () in
+      ((fun t -> TFunc (List.map snd ps, rest_wrap t)), true, Some ps)
+    end else
+      ((fun t -> t), false, None)
+  in
+  let (suf_wrap, suf_added, suf_params) = parse_suffixes () in
+  let full_wrap base = inner_wrap (suf_wrap (ptr_wrap base)) in
+  let top_params = if inner_has_layer then inner_params else suf_params in
+  let has_layer = inner_has_layer || ptr_added || suf_added in
+  (nm_opt, tmp_opt, full_wrap, has_layer, top_params)
+
+and parse_declarator st base_ty =
+  let (nm_opt, tmp_opt, wrap, _, params_opt) = parse_declarator_core st in
+  (nm_opt, tmp_opt, wrap base_ty, params_opt)
 
 and parse_type_name st : cl_type =
   let (bt, _, _, _) = parse_base_type st in
@@ -704,9 +791,19 @@ let promote_int_type = function
   | TInt ((IBool | I8 | I16), _, _) -> TInt (I32, Signed, false)
   | t -> t
 
+let strip_volatile_cl = function
+  | TInt (sz, sg, _) -> TInt (sz, sg, false)
+  | TLong (sg, _) -> TLong (sg, false)
+  | TFloat (fsz, _) -> TFloat (fsz, false)
+  | TPtr (t, _) -> TPtr (t, false)
+  | TArray (t, n, _) -> TArray (t, n, false)
+  | TStruct (nm, _) -> TStruct (nm, false)
+  | TUnion (nm, _) -> TUnion (nm, false)
+  | (TVoid | TFunc _) as t -> t
+
 let coerce_rhs_for_type (dst_ty : cl_type) (e : cl_expr) : cl_expr =
   let src_ty = typeof_expr e in
-  if src_ty = dst_ty then e
+  if src_ty = dst_ty || strip_volatile_cl src_ty = strip_volatile_cl dst_ty then e
   else
     match dst_ty, e with
     | TInt ((I8 | I16 | I32 as sz), sg, false), EConstInt (z, c_ty)
@@ -722,8 +819,9 @@ let coerce_rhs_for_type (dst_ty : cl_type) (e : cl_expr) : cl_expr =
     | TPtr (TVoid, false), _ ->
       (match src_ty with TPtr _ | TArray _ -> ECast (e, dst_ty) | _ -> e)
     | TPtr (_, false), ECast (inner, TPtr (TVoid, false)) ->
-      (match typeof_expr inner with
-       | TPtr _ | TArray _ -> if typeof_expr inner = dst_ty then inner else ECast (inner, dst_ty)
+      (match inner, typeof_expr inner with
+       | EConstInt (z, _), _ when Z.equal z Z.zero -> ECast (inner, dst_ty)
+       | _, (TPtr _ | TArray _) -> if typeof_expr inner = dst_ty then inner else ECast (inner, dst_ty)
        | _ -> ECast (e, dst_ty))
     | TPtr (_, false), _ ->
       (match src_ty with TPtr _ -> ECast (e, dst_ty) | _ -> e)
@@ -987,16 +1085,35 @@ let coerce_call_args st (fn_expr : cl_expr) (args : cl_expr list) : cl_expr list
 (* ========================================================================= *)
 
 let chunk_to_volatile_type = function
-  | "int8signed" | "mint8signed" -> TInt (I8, Signed, true)
-  | "int8unsigned" | "mint8unsigned" -> TInt (I8, Unsigned, true)
-  | "int16signed" | "mint16signed" -> TInt (I16, Signed, true)
-  | "int16unsigned" | "mint16unsigned" -> TInt (I16, Unsigned, true)
+  | "int8s" | "int8signed" | "mint8signed" -> TInt (I8, Signed, true)
+  | "int8u" | "int8unsigned" | "mint8unsigned" -> TInt (I8, Unsigned, true)
+  | "int16s" | "int16signed" | "mint16signed" -> TInt (I16, Signed, true)
+  | "int16u" | "int16unsigned" | "mint16unsigned" -> TInt (I16, Unsigned, true)
   | "int32" | "mint32" -> TInt (I32, Signed, true)
   | "int64" | "mint64" -> TLong (Signed, true)
   | "float32" | "mfloat32" -> TFloat (F32, true)
   | "float64" | "mfloat64" -> TFloat (F64, true)
   | "bool" -> TInt (IBool, Unsigned, true)
   | other -> failwith ("parse_clight: unsupported volatile memory chunk '" ^ other ^ "'")
+
+let refine_volatile_type st (chunk_ty : cl_type) (addr : cl_expr) : cl_type =
+  match chunk_ty, typeof_expr addr with
+  | TInt (I32, _, true), (TPtr (TInt (I32, sg, true), _) | TArray (TInt (I32, sg, true), _, _)) ->
+    TInt (I32, sg, true)
+  | TInt (I32, _, true), TPtr (TPtr (et, true), _) when not st.ptr64 ->
+    TPtr (et, true)
+  | TLong (_, true), (TPtr (TLong (sg, true), _) | TArray (TLong (sg, true), _, _)) ->
+    TLong (sg, true)
+  | TLong (_, true), TPtr (TPtr (et, true), _) when st.ptr64 ->
+    TPtr (et, true)
+  | _ -> chunk_ty
+
+let rec stmt_has_unescaped_loop_ctrl = function
+  | SBreak | SContinue -> true
+  | SSeq (a, b) | SIf (_, a, b) -> stmt_has_unescaped_loop_ctrl a || stmt_has_unescaped_loop_ctrl b
+  | SLoop _ | SSwitch _ -> false
+  | SSkip | SAssign _ | SSet _ | SCall _ | SVolatileLoad _ | SVolatileStore _
+  | SReturn _ | SAsm _ | SGoto _ -> false
 
 let expect_volatile_chunk st =
   match next st with
@@ -1072,8 +1189,12 @@ and parse_stmt st : cl_stmt =
     let incr_s = if is_sym st ")" then SSkip else parse_simple_stmt_list st in
     eat_sym st ")";
     let body_s = parse_stmt st in
-    let full_body = match cond_opt with None -> body_s | Some c -> SSeq (SIf (c, SSkip, SBreak), body_s) in
-    let lp = SLoop (full_body, incr_s) in
+    let lp =
+      match cond_opt, incr_s with
+      | None, SBreak when not (stmt_has_unescaped_loop_ctrl body_s) -> body_s
+      | None, _ -> SLoop (body_s, incr_s)
+      | Some c, _ -> SLoop (SSeq (SIf (c, SSkip, SBreak), body_s), incr_s)
+    in
     if init_s = SSkip then lp else SSeq (init_s, lp)
   end else if try_kw st "while" then begin
     eat_sym st "("; let c = parse_expr st in eat_sym st ")";
@@ -1143,19 +1264,35 @@ and parse_stmt st : cl_stmt =
     s
   end
 
+and parse_simple_stmt_item st : cl_stmt =
+  if is_sym st "(" && peek_at st 1 = TSym "{" then begin
+    eat_sym st "(";
+    let b = parse_block st in
+    eat_sym st ")";
+    b
+  end else begin
+    let s = parse_simple_stmt st in
+    (* CompCert -dclight prints a trailing ';' after volatile builtins inside for clauses. *)
+    (match s with
+     | SVolatileLoad _ | SVolatileStore _ -> ignore (try_sym st ";")
+     | _ -> ());
+    s
+  end
+
 and parse_simple_stmt_list st : cl_stmt =
-  let acc = ref [ parse_simple_stmt st ] in
-  while try_sym st "," do acc := parse_simple_stmt st :: !acc done;
+  let acc = ref [ parse_simple_stmt_item st ] in
+  while try_sym st "," do acc := parse_simple_stmt_item st :: !acc done;
   seq_of_list (List.rev !acc)
 
 and parse_simple_stmt st : cl_stmt =
   if try_kw st "builtin" then begin
     if try_kw st "volatile" then begin
       if try_kw st "store" then begin
-        let vty = expect_volatile_chunk st in
+        let chunk_ty = expect_volatile_chunk st in
         eat_sym st "("; let addr = parse_expr st in eat_sym st ",";
         let rhs = parse_expr st in eat_sym st ")";
-        SVolatileStore (addr, rhs, vty)
+        let vty = refine_volatile_type st chunk_ty addr in
+        SVolatileStore (addr, coerce_rhs_for_type (strip_volatile_cl vty) rhs, vty)
       end else
         failwith (Printf.sprintf "parse_clight: unsupported/dropped volatile builtin at token %d" st.pos)
     end else if try_kw st "__builtin_asm" || is_kw st "asm" then begin
@@ -1176,8 +1313,9 @@ and parse_simple_stmt st : cl_stmt =
       ignore (next st); eat_sym st "=";
       if try_kw st "builtin" then begin
         if try_kw st "volatile" && try_kw st "load" then begin
-          let vty = expect_volatile_chunk st in
+          let chunk_ty = expect_volatile_chunk st in
           eat_sym st "("; let addr = parse_expr st in eat_sym st ")";
+          let vty = refine_volatile_type st chunk_ty addr in
           SVolatileLoad (k, addr, vty)
         end else if try_kw st "__builtin_asm" then
           consume_asm_stmt st
@@ -1218,6 +1356,18 @@ and parse_simple_stmt st : cl_stmt =
 (* Top-level parsing (composites, globals, functions)                        *)
 (* ========================================================================= *)
 
+let coalesce_spaces_cl (inits : cl_init list) : cl_init list =
+  let rec go acc = function
+    | [] -> List.rev acc
+    | CI_Space 0 :: tl -> go acc tl
+    | CI_Space n2 :: tl ->
+      (match acc with
+       | CI_Space n1 :: rest -> go (CI_Space (n1 + n2) :: rest) tl
+       | _ -> go (CI_Space n2 :: acc) tl)
+    | x :: tl -> go (x :: acc) tl
+  in
+  go [] inits
+
 let coalesce_trailing_zero_inits (inits : cl_init list) : cl_init list =
   let zero_size = function
     | CI_Int8 z when Z.equal z Z.zero -> Some 1
@@ -1235,68 +1385,352 @@ let coalesce_trailing_zero_inits (inits : cl_init list) : cl_init list =
     | [] -> ([], acc_zero)
   in
   let (prefix, tz) = strip_rev 0 (List.rev inits) in
-  if tz > 0 then prefix @ [ CI_Space tz ] else prefix
+  if tz > 0 then coalesce_spaces_cl (prefix @ [ CI_Space tz ]) else coalesce_spaces_cl prefix
+
+let rec extract_addrof_offset st (e : cl_expr) : (string * Z.t) option =
+  match e with
+  | ECast (inner, _) -> extract_addrof_offset st inner
+  | EAddrof (EVar (nm, _), _) -> Some (nm, Z.zero)
+  | EVar (nm, (TArray _ | TFunc _)) -> Some (nm, Z.zero)
+  | EAddrof (EDeref (ptr_e, _), _) -> extract_addrof_offset st ptr_e
+  | EAddrof (EField (base_e, fname, _), _) ->
+    (match extract_addrof_offset st (EAddrof (base_e, TPtr (typeof_expr base_e, false))), typeof_expr base_e with
+     | Some (nm, base_ofs), (TStruct (cn, _) | TUnion (cn, _)) ->
+       (match Hashtbl.find_opt st.comps cn with
+        | Some comp ->
+          (match List.find_opt (fun f -> f.cf_name = fname) comp.cc_fields with
+           | Some f -> Some (nm, Z.add base_ofs (Z.of_int f.cf_offset))
+           | None -> None)
+        | None -> None)
+     | _ -> None)
+  | EBinop ((BAdd | BSub as op), base_e, idx_e, _) ->
+    let idx_opt =
+      match idx_e with
+      | EConstInt (k, _) | EConstLong (k, _) -> Some k
+      | EUnop (UNeg, (EConstInt (k, _) | EConstLong (k, _)), _) -> Some (Z.neg k)
+      | _ -> None
+    in
+    (match extract_addrof_offset st base_e, idx_opt with
+     | Some (nm, base_ofs), Some k ->
+       let step =
+         match typeof_expr base_e with
+         | TPtr (et, _) | TArray (et, _, _) -> Z.of_int (sizeof_cl st et)
+         | _ -> Z.one
+       in
+       let delta = Z.mul k step in
+       Some (nm, if op = BAdd then Z.add base_ofs delta else Z.sub base_ofs delta)
+     | _ -> None)
+  | _ -> None
+
+let parse_strlit_global_init (ty : cl_type) (s : string) : cl_init list =
+  match ty with
+  | TArray (TInt (I8, sg, false), len_z, false) ->
+    let len = checked_array_len len_z "string literal global initializer" in
+    let slen = String.length s in
+    if len < slen + 1 then
+      failwith (Printf.sprintf "parse_clight: string literal length %d + NUL exceeds array length %d" slen len);
+    let bytes =
+      List.init slen (fun i ->
+        let c = Char.code s.[i] in
+        CI_Int8 (Z.of_int (if sg = Signed && c >= 128 then c - 256 else c))
+      )
+      @ [ CI_Int8 Z.zero ]
+    in
+    if len > slen + 1 then bytes @ [ CI_Space (len - slen - 1) ] else bytes
+  | _ ->
+    failwith "parse_clight: unsupported string literal initializer for non-char-array global"
+
+let normalize_init_int_for_type (ty : cl_type) (z : Z.t) : Z.t =
+  (* CompCert PrintClight prints Init_int8/16/32/64 via signed decimal even for
+     unsigned C element types; recover the exact modular 2's-complement value. *)
+  match ty with
+  | TInt (I8, Unsigned, _) when Z.lt z Z.zero && Z.geq z z_min_i8 -> Z.add z (Z.of_int 256)
+  | TInt (I8, Signed, _) when Z.gt z z_max_i8 && Z.leq z z_max_u8 -> Z.sub z (Z.of_int 256)
+  | TInt (I16, Unsigned, _) when Z.lt z Z.zero && Z.geq z z_min_i16 -> Z.add z (Z.of_int 65536)
+  | TInt (I16, Signed, _) when Z.gt z z_max_i16 && Z.leq z z_max_u16 -> Z.sub z (Z.of_int 65536)
+  | TInt (I32, Unsigned, _) when Z.lt z Z.zero && Z.geq z z_min_i32 -> Z.add z (Z.shift_left Z.one 32)
+  | TInt (I32, Signed, _) when Z.gt z z_max_i32 && Z.leq z z_max_u32 -> Z.sub z (Z.shift_left Z.one 32)
+  | TLong (Unsigned, _) when Z.lt z Z.zero && Z.geq z z_min_i64 -> Z.add z (Z.shift_left Z.one 64)
+  | TLong (Signed, _) when Z.gt z z_max_i64 && Z.leq z z_max_u64 -> Z.sub z (Z.shift_left Z.one 64)
+  | _ -> z
+
+let parse_scalar_global_init st (ty : cl_type) : cl_init list =
+  match ty, peek st, peek_at st 1 with
+  | TFloat (F32, _), TFloatLit (raw, _), _ ->
+    ignore (next st);
+    [ CI_Float32 (float32_bits_of_string raw) ]
+  | TFloat (F32, _), TSym "-", TFloatLit (raw, _) ->
+    ignore (next st); ignore (next st);
+    [ CI_Float32 (float32_bits_of_string ("-" ^ raw)) ]
+  | _ ->
+    let rec strip_cast = function ECast (inner, _) -> strip_cast inner | e -> e in
+    let raw_e = parse_expr st in
+    (match ty with
+     | TPtr _ ->
+       (match extract_addrof_offset st raw_e with
+        | Some (nm, ofs) -> [ CI_Addrof (nm, ofs) ]
+        | None ->
+          (match strip_cast raw_e with
+           | EConstInt (z, _) | EConstLong (z, _) when Z.equal z Z.zero ->
+             [ CI_Space (sizeof_cl st ty) ]
+           | _ ->
+             failwith (Printf.sprintf "parse_clight: unsupported scalar global initializer at token %d" st.pos)))
+     | _ ->
+       let e = strip_cast (coerce_rhs_for_type ty raw_e) in
+       (match ty, e with
+        | TInt ((I8 | IBool), _, _), (EConstInt (z, _) | EConstLong (z, _)) ->
+          [ CI_Int8 (normalize_init_int_for_type ty z) ]
+        | TInt (I16, _, _), (EConstInt (z, _) | EConstLong (z, _)) ->
+          [ CI_Int16 (normalize_init_int_for_type ty z) ]
+        | TInt (I32, _, _), (EConstInt (z, _) | EConstLong (z, _)) ->
+          [ CI_Int32 (normalize_init_int_for_type ty z) ]
+        | TLong _, (EConstLong (z, _) | EConstInt (z, _)) ->
+          [ CI_Int64 (normalize_init_int_for_type ty z) ]
+        | TFloat (F32, _), EConstFloat32 (b, _) -> [ CI_Float32 b ]
+        | TFloat (F64, _), EConstFloat64 (b, _) -> [ CI_Float64 b ]
+        | _ -> failwith (Printf.sprintf "parse_clight: unsupported scalar global initializer at token %d" st.pos)))
 
 let rec parse_global_init st (ty : cl_type) : cl_init list =
-  if try_sym st "{" then begin
-    let items = ref [] in
-    (match ty with
-     | TArray (et, len, _) ->
-       let n = checked_array_len len "array initializer" in
-       let count = ref 0 in
-       while not (is_sym st "}") && peek st <> TEof do
-         items := !items @ parse_global_init st et;
-         incr count;
-         if not (try_sym st ",") && not (is_sym st "}") then
-           failwith (Printf.sprintf "parse_clight: expected ',' or '}' in array initializer at token %d" st.pos)
-       done;
-       if n > 0 && !count > n then
-         failwith (Printf.sprintf "parse_clight: excess elements in array initializer (%d > %d)" !count n);
-       let esz = sizeof_cl st et in
-       let rem_z = Z.mul (Z.of_int (n - !count)) (Z.of_int esz) in
-       if Z.gt rem_z Z.zero then begin
-         if not (Z.fits_int rem_z) then
-           failwith "parse_clight: overflowing trailing space in array initializer";
-         items := !items @ [ CI_Space (Z.to_int rem_z) ]
-       end;
-       items := coalesce_trailing_zero_inits !items
-     | TStruct (nm, _) ->
-       let comp =
-         match Hashtbl.find_opt st.comps nm with
-         | Some c when c.cc_is_struct -> c
-         | Some _ -> failwith (Printf.sprintf "parse_clight: composite '%s' is a union, expected struct in initializer" nm)
-         | None -> failwith (Printf.sprintf "parse_clight: initializer for undefined struct '%s'" nm)
-       in
-       List.iter (fun f ->
-         if not (is_sym st "}") then begin
-           items := !items @ parse_global_init st f.cf_type;
-           if not (try_sym st ",") && not (is_sym st "}") then
-             failwith (Printf.sprintf "parse_clight: expected ',' or '}' in struct initializer at token %d" st.pos)
-         end else
-           items := !items @ [ CI_Space (sizeof_cl st f.cf_type) ]
-       ) comp.cc_fields;
-       if not (is_sym st "}") then
-         failwith (Printf.sprintf "parse_clight: excess tokens in struct '%s' initializer at token %d" nm st.pos)
-     | _ ->
-       failwith (Printf.sprintf "parse_clight: unsupported braced global initializer at token %d" st.pos));
+  match peek st with
+  | TStrLit s ->
+    ignore (next st);
+    parse_strlit_global_init ty s
+  | TSym "{" ->
+    eat_sym st "{";
+    let pending_skip = ref 0 in
+    let pull_skips () =
+      let rec loop () =
+        match peek st with
+        | TSkip n ->
+          if n < 0 then failwith "parse_clight: negative /* skip */ in global initializer";
+          pending_skip := !pending_skip + n;
+          ignore (next st);
+          loop ()
+        | _ -> ()
+      in
+      loop ()
+    in
+    let rec consume_flat (cur_ty : cl_type) : cl_init list =
+      pull_skips ();
+      let tsz = sizeof_cl st cur_ty in
+      if !pending_skip >= tsz && tsz > 0 then begin
+        pending_skip := !pending_skip - tsz;
+        [ CI_Space tsz ]
+      end else if is_sym st "}" then begin
+        let used = min !pending_skip tsz in
+        pending_skip := !pending_skip - used;
+        [ CI_Space tsz ]
+      end else
+        match cur_ty with
+        | TArray (et, len, _) ->
+          if is_sym st "{" then begin
+            let sub = parse_global_init st cur_ty in
+            ignore (try_sym st ",");
+            sub
+          end else begin
+            let n = checked_array_len len "array initializer" in
+            let esz = sizeof_cl st et in
+            let acc = ref [] in
+            let i = ref 0 in
+            while !i < n do
+              pull_skips ();
+              if is_sym st "}" && !pending_skip = 0 then begin
+                let rem = (n - !i) * esz in
+                if rem > 0 then acc := !acc @ [ CI_Space rem ];
+                i := n
+              end else if !pending_skip >= esz && esz > 0 then begin
+                let skip_elems = min (n - !i) (!pending_skip / esz) in
+                pending_skip := !pending_skip - (skip_elems * esz);
+                acc := !acc @ [ CI_Space (skip_elems * esz) ];
+                i := !i + skip_elems
+              end else begin
+                acc := !acc @ consume_flat et;
+                incr i
+              end
+            done;
+            coalesce_trailing_zero_inits !acc
+          end
+        | TStruct (nm, _) ->
+          if is_sym st "{" then begin
+            let sub = parse_global_init st cur_ty in
+            ignore (try_sym st ",");
+            sub
+          end else begin
+            let comp =
+              match Hashtbl.find_opt st.comps nm with
+              | Some c when c.cc_is_struct -> c
+              | Some _ -> failwith (Printf.sprintf "parse_clight: composite '%s' is a union, expected struct in initializer" nm)
+              | None -> failwith (Printf.sprintf "parse_clight: initializer for undefined struct '%s'" nm)
+            in
+            let acc = ref [] in
+            let cur_off = ref 0 in
+            List.iter (fun f ->
+              if f.cf_offset > !cur_off then begin
+                let gap = f.cf_offset - !cur_off in
+                pull_skips ();
+                if !pending_skip >= gap then
+                  pending_skip := !pending_skip - gap
+                else if !pending_skip > 0 then
+                  failwith (Printf.sprintf "parse_clight: misaligned /* skip %d */ for struct '%s' padding gap %d at token %d"
+                              !pending_skip nm gap st.pos);
+                acc := !acc @ [ CI_Space gap ];
+                cur_off := f.cf_offset
+              end;
+              acc := !acc @ consume_flat f.cf_type;
+              cur_off := f.cf_offset + sizeof_cl st f.cf_type
+            ) comp.cc_fields;
+            if comp.cc_sizeof > !cur_off then begin
+              let tail = comp.cc_sizeof - !cur_off in
+              pull_skips ();
+              if !pending_skip >= tail then
+                pending_skip := !pending_skip - tail
+              else if !pending_skip > 0 then
+                failwith (Printf.sprintf "parse_clight: misaligned /* skip %d */ for struct '%s' tail padding %d at token %d"
+                            !pending_skip nm tail st.pos);
+              acc := !acc @ [ CI_Space tail ]
+            end;
+            coalesce_spaces_cl !acc
+          end
+        | TUnion (nm, _) ->
+          if is_sym st "{" then begin
+            let sub = parse_global_init st cur_ty in
+            ignore (try_sym st ",");
+            sub
+          end else begin
+            let comp =
+              match Hashtbl.find_opt st.comps nm with
+              | Some c when not c.cc_is_struct -> c
+              | Some _ -> failwith (Printf.sprintf "parse_clight: composite '%s' is a struct, expected union in initializer" nm)
+              | None -> failwith (Printf.sprintf "parse_clight: initializer for undefined union '%s'" nm)
+            in
+            let usz = comp.cc_sizeof in
+            if !pending_skip > 0 then
+              failwith (Printf.sprintf "parse_clight: misaligned /* skip %d */ entering union '%s' at token %d" !pending_skip nm st.pos);
+            let pos0 = st.pos in
+            let has_field_sz sz = List.exists (fun f -> sizeof_cl st f.cf_type = sz) comp.cc_fields in
+            let datum_and_sz_opt =
+              match peek st, peek_at st 1 with
+              | TFloatLit (raw, is_f32), _ ->
+                ignore (next st);
+                ignore (try_sym st ",");
+                if is_f32 || (List.exists (fun f -> match f.cf_type with TFloat (F32, _) -> true | _ -> false) comp.cc_fields
+                              && not (List.exists (fun f -> match f.cf_type with TFloat (F64, _) -> true | _ -> false) comp.cc_fields)) then
+                  Some (CI_Float32 (float32_bits_of_string raw), 4)
+                else
+                  Some (CI_Float64 (float64_bits_of_string raw), 8)
+              | TSym "-", TFloatLit (raw, is_f32) ->
+                ignore (next st); ignore (next st);
+                ignore (try_sym st ",");
+                if is_f32 then Some (CI_Float32 (float32_bits_of_string ("-" ^ raw)), 4)
+                else Some (CI_Float64 (float64_bits_of_string ("-" ^ raw)), 8)
+              | _ ->
+                let e = parse_expr st in
+                ignore (try_sym st ",");
+                pull_skips ();
+                (match extract_addrof_offset st e with
+                 | Some (snm, ofs) ->
+                   Some (CI_Addrof (snm, ofs), if st.ptr64 then 8 else 4)
+                 | None ->
+                   (match e with
+                    | EConstFloat32 (b, _) -> Some (CI_Float32 b, 4)
+                    | EConstFloat64 (b, _) -> Some (CI_Float64 b, 8)
+                    | EConstLong (z, _) -> Some (CI_Int64 z, 8)
+                    | EConstInt (z, _) ->
+                      let cand_exact = usz - !pending_skip in
+                      let sz_opt =
+                        if is_sym st "}" then
+                          (match cand_exact with 1 | 2 | 4 | 8 -> Some cand_exact | _ -> None)
+                        else if (cand_exact = 1 || cand_exact = 2 || cand_exact = 4 || cand_exact = 8) && has_field_sz cand_exact then
+                          Some cand_exact
+                        else
+                          let scalar_szs =
+                            List.filter_map (fun f ->
+                              match f.cf_type with
+                              | TInt ((I8 | IBool), _, _) -> Some 1
+                              | TInt (I16, _, _) -> Some 2
+                              | TInt (I32, _, _) -> Some 4
+                              | TLong _ -> Some 8
+                              | _ -> None
+                            ) comp.cc_fields
+                            |> List.sort compare
+                          in
+                          List.find_opt (fun s -> usz - s <= !pending_skip) scalar_szs
+                      in
+                      (match sz_opt with
+                       | Some 1 -> Some (CI_Int8 z, 1)
+                       | Some 2 -> Some (CI_Int16 z, 2)
+                       | Some 4 -> Some (CI_Int32 z, 4)
+                       | Some 8 -> Some (CI_Int64 z, 8)
+                       | _ -> None)
+                    | _ -> None))
+            in
+            match datum_and_sz_opt with
+            | Some (d, dsz) when dsz <= usz ->
+              pull_skips ();
+              let pad = usz - dsz in
+              if pad > 0 then begin
+                if !pending_skip >= pad then
+                  pending_skip := !pending_skip - pad
+                else if not (is_sym st "}") then
+                  failwith (Printf.sprintf "parse_clight: union '%s' initializer padding mismatch (need %d, skip %d) at token %d"
+                              nm pad !pending_skip st.pos)
+              end;
+              let raw = if pad > 0 then [ d; CI_Space pad ] else [ d ] in
+              coalesce_trailing_zero_inits raw
+            | _ ->
+              (* Try composite/array union member *)
+              st.pos <- pos0;
+              pending_skip := 0;
+              let agg_fields =
+                List.filter (fun f ->
+                  match f.cf_type with TStruct _ | TArray _ | TUnion _ -> true | _ -> false
+                ) comp.cc_fields
+              in
+              let rec try_fields = function
+                | [] ->
+                  failwith (Printf.sprintf "parse_clight: unsupported union '%s' initializer at token %d" nm st.pos)
+                | f :: rest ->
+                  let saved_p = st.pos in
+                  let saved_s = !pending_skip in
+                  (try
+                     let sub = consume_flat f.cf_type in
+                     let fsz = sizeof_cl st f.cf_type in
+                     let pad = usz - fsz in
+                     pull_skips ();
+                     if pad > 0 then begin
+                       if !pending_skip >= pad then pending_skip := !pending_skip - pad
+                       else if not (is_sym st "}") then failwith "pad"
+                     end;
+                     coalesce_trailing_zero_inits (if pad > 0 then sub @ [ CI_Space pad ] else sub)
+                   with Failure _ ->
+                     st.pos <- saved_p;
+                     pending_skip := saved_s;
+                     try_fields rest)
+              in
+              try_fields agg_fields
+          end
+        | _ ->
+          if !pending_skip > 0 then
+            failwith (Printf.sprintf "parse_clight: misaligned /* skip %d */ before scalar global initializer at token %d"
+                        !pending_skip st.pos);
+          let res = parse_scalar_global_init st cur_ty in
+          ignore (try_sym st ",");
+          res
+    in
+    let res =
+      match ty with
+      | TArray _ | TStruct _ | TUnion _ -> consume_flat ty
+      | _ -> failwith (Printf.sprintf "parse_clight: unsupported braced global initializer at token %d" st.pos)
+    in
+    pull_skips ();
+    if !pending_skip <> 0 then
+      failwith (Printf.sprintf "parse_clight: excess /* skip %d */ in global initializer at token %d" !pending_skip st.pos);
+    if not (is_sym st "}") then
+      failwith (Printf.sprintf "parse_clight: excess tokens in global initializer at token %d" st.pos);
     eat_sym st "}";
-    !items
-  end else begin
-    let rec strip_cast = function ECast (inner, _) -> strip_cast inner | e -> e in
-    let e = strip_cast (coerce_rhs_for_type ty (parse_expr st)) in
-    match ty, e with
-    | TInt ((I8 | IBool), _, _), (EConstInt (z, _) | EConstLong (z, _)) -> [ CI_Int8 z ]
-    | TInt (I16, _, _), (EConstInt (z, _) | EConstLong (z, _)) -> [ CI_Int16 z ]
-    | TInt (I32, _, _), (EConstInt (z, _) | EConstLong (z, _)) -> [ CI_Int32 z ]
-    | TLong _, (EConstLong (z, _) | EConstInt (z, _)) -> [ CI_Int64 z ]
-    | TFloat (F32, _), EConstFloat32 (b, _) -> [ CI_Float32 b ]
-    | TFloat (F64, _), EConstFloat64 (b, _) -> [ CI_Float64 b ]
-    | TPtr _, EAddrof (EVar (nm, _), _)
-    | TPtr _, EVar (nm, TArray _) -> [ CI_Addrof (nm, 0) ]
-    | TPtr _, (EConstInt (z, _) | EConstLong (z, _)) when Z.equal z Z.zero ->
-      [ CI_Space (sizeof_cl st ty) ]
-    | _ -> failwith (Printf.sprintf "parse_clight: unsupported scalar global initializer at token %d" st.pos)
-  end
+    coalesce_spaces_cl res
+  | _ ->
+    parse_scalar_global_init st ty
 
 let parse_struct_def st (is_struct : bool) (cname : string) (pre_packed : bool) (pre_align : int option) =
   if cname = "" then failwith "parse_clight: empty struct/union name";
@@ -1370,7 +1804,7 @@ let parse_function_body st (fn_name : string) (ret_ty : cl_type) (params : (stri
   while is_type_start st do
     let (bt, _, _, _) = parse_base_type st in
     let (nm_opt, tmp_opt, full_ty, _) = parse_declarator st bt in
-    ignore (parse_attributes st);
+    reject_non_comp_layout_attrs ("local in " ^ fn_name) (parse_attributes st);
     eat_sym st ";";
     match nm_opt, tmp_opt with
     | _, Some k ->
@@ -1415,6 +1849,27 @@ let try_parse_toplevel_struct st : bool =
       else (st.pos <- saved; false)
     | _ -> st.pos <- saved; false
 
+let skip_balanced_braces st : unit =
+  eat_sym st "{";
+  let depth = ref 1 in
+  while !depth > 0 do
+    match next st with
+    | TSym "{" -> incr depth
+    | TSym "}" -> decr depth
+    | TEof -> failwith "parse_clight: unclosed '{' in function body"
+    | _ -> ()
+  done
+
+let skip_init_to_semicolon st : unit =
+  let depth = ref 0 in
+  while not (!depth = 0 && is_sym st ";") && peek st <> TEof do
+    match next st with
+    | TSym ("(" | "{" | "[") -> incr depth
+    | TSym (")" | "}" | "]") -> decr depth
+    | _ -> ()
+  done;
+  eat_sym st ";"
+
 let verify_prog_completeness st (prog : cl_prog) : unit =
   if peek st <> TEof || st.pos <> Array.length st.toks - 1 then
     failwith (Printf.sprintf "parse_clight: trailing unparsed tokens at %d" st.pos);
@@ -1443,6 +1898,33 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
     extern_list = ref []; vars = Hashtbl.create 16; temps = Hashtbl.create 16;
     cur_ret_ty = TVoid; asm_counter = 0; goto_counter = 0;
   } in
+  (* Pre-declare CompCert 3.18 non-variadic built-in intrinsics (strictly excluding
+     variadic builtins such as __builtin_va_start). *)
+  let t_i32s = TInt (I32, Signed, false) in
+  let t_u16 = TInt (I16, Unsigned, false) in
+  let t_u32 = TInt (I32, Unsigned, false) in
+  let t_ulong = if ptr64 then TLong (Unsigned, false) else t_u32 in
+  let t_u64 = TLong (Unsigned, false) in
+  let t_f32 = TFloat (F32, false) in
+  let t_f64 = TFloat (F64, false) in
+  List.iter (fun (nm, ty) -> Hashtbl.replace st.fn_sigs nm ty) [
+    ("__builtin_clz", TFunc ([ t_u32 ], t_i32s));
+    ("__builtin_clzl", TFunc ([ t_ulong ], t_i32s));
+    ("__builtin_clzll", TFunc ([ t_u64 ], t_i32s));
+    ("__builtin_ctz", TFunc ([ t_u32 ], t_i32s));
+    ("__builtin_ctzl", TFunc ([ t_ulong ], t_i32s));
+    ("__builtin_ctzll", TFunc ([ t_u64 ], t_i32s));
+    ("__builtin_bswap16", TFunc ([ t_u16 ], t_u16));
+    ("__builtin_bswap32", TFunc ([ t_u32 ], t_u32));
+    ("__builtin_bswap64", TFunc ([ t_u64 ], t_u64));
+    ("__builtin_fabs", TFunc ([ t_f64 ], t_f64));
+    ("__builtin_fabsf", TFunc ([ t_f32 ], t_f32));
+    ("__builtin_fsqrt", TFunc ([ t_f64 ], t_f64));
+  ];
+  (* Pass 1: parse composites and collect all top-level global & function types
+     so forward references to later globals/functions resolve cleanly. *)
+  let pending_globals = ref [] in
+  let pending_fns = ref [] in
   while peek st <> TEof do
     if try_sym st ";" then ()
     else if try_parse_toplevel_struct st then ()
@@ -1454,7 +1936,7 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
         | Some s when s <> "" -> s
         | _ -> failwith (Printf.sprintf "parse_clight: unnamed top-level declaration at token %d" st.pos)
       in
-      ignore (parse_attributes st);
+      reject_non_comp_layout_attrs ("top-level " ^ nm) (parse_attributes st);
       match params_opt with
       | Some params ->
         let ret_ty =
@@ -1463,9 +1945,11 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
           | _ -> failwith (Printf.sprintf "parse_clight: expected function type for '%s' at token %d" nm st.pos)
         in
         Hashtbl.replace st.fn_sigs nm full_ty;
-        if is_sym st "{" then
-          parse_function_body st nm ret_ty params
-        else begin
+        if is_sym st "{" then begin
+          let body_pos = st.pos in
+          skip_balanced_braces st;
+          pending_fns := (nm, ret_ty, params, body_pos) :: !pending_fns
+        end else begin
           eat_sym st ";";
           if not (is_compcert_builtin_name nm) then
             st.extern_list := {
@@ -1485,18 +1969,43 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
           end
         end else begin
           Hashtbl.replace st.globals nm full_ty;
-          let init =
-            if try_sym st "=" then parse_global_init st full_ty
-            else [ CI_Space (sizeof_cl st full_ty) ]
+          let init_pos_opt =
+            if try_sym st "=" then begin
+              let p = st.pos in
+              skip_init_to_semicolon st;
+              Some p
+            end else begin
+              eat_sym st ";";
+              None
+            end
           in
-          eat_sym st ";";
-          st.global_list := {
-            cg_name = nm; cg_type = full_ty; cg_readonly = is_const;
-            cg_volatile = is_volatile_ty full_ty; cg_init = init;
-          } :: !(st.global_list)
+          pending_globals := (nm, full_ty, is_const, init_pos_opt) :: !pending_globals
         end
     end
   done;
+  let eof_pos = st.pos in
+  (* Pass 2: parse deferred global initializers and function bodies in declaration order. *)
+  List.iter (fun (nm, full_ty, is_const, init_pos_opt) ->
+    let init =
+      match init_pos_opt with
+      | Some p ->
+        st.pos <- p;
+        let res = parse_global_init st full_ty in
+        eat_sym st ";";
+        res
+      | None ->
+        [ CI_Space (sizeof_cl st full_ty) ]
+    in
+    st.global_list := {
+      cg_name = nm; cg_type = full_ty; cg_readonly = is_const;
+      cg_volatile = is_volatile_ty full_ty; cg_init = init;
+    } :: !(st.global_list)
+  ) (List.rev !pending_globals);
+  List.iter (fun (nm, ret_ty, params, body_pos) ->
+    st.pos <- body_pos;
+    parse_function_body st nm ret_ty params
+  ) (List.rev !pending_fns);
+  st.pos <- eof_pos;
   let defined_names = Hashtbl.create 32 in
   List.iter (fun f -> Hashtbl.replace defined_names f.fn_name ()) !(st.fn_list);
   List.iter (fun g -> Hashtbl.replace defined_names g.cg_name ()) !(st.global_list);
@@ -1507,10 +2016,61 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
       else (Hashtbl.replace seen_ext ex.ce_name (); true)
     ) (List.rev !(st.extern_list))
   in
+  let referenced_comps : (string, unit) Hashtbl.t = Hashtbl.create 16 in
+  let rec mark_cl_value_type = function
+    | TStruct (nm, _) | TUnion (nm, _) ->
+      if not (Hashtbl.mem referenced_comps nm) then begin
+        Hashtbl.replace referenced_comps nm ();
+        match Hashtbl.find_opt st.comps nm with
+        | Some comp -> List.iter (fun f -> mark_cl_value_type f.cf_type) comp.cc_fields
+        | None -> ()
+      end
+    | TArray (et, _, _) -> mark_cl_value_type et
+    | _ -> ()
+  in
+  let rec mark_cl_expr = function
+    | EConstInt (_, t) | EConstLong (_, t) | EConstFloat32 (_, t) | EConstFloat64 (_, t)
+    | EVar (_, t) | ETemp (_, t) -> mark_cl_value_type t
+    | EDeref (e1, t) -> mark_cl_expr e1; mark_cl_value_type t
+    | EAddrof (e1, t) -> mark_cl_expr e1; mark_cl_value_type t
+    | EUnop (_, e1, t) -> mark_cl_expr e1; mark_cl_value_type t
+    | EBinop (_, e1, e2, t) -> mark_cl_expr e1; mark_cl_expr e2; mark_cl_value_type t
+    | ECast (e1, t) -> mark_cl_expr e1; mark_cl_value_type t
+    | EField (base, _, t) ->
+      mark_cl_expr base;
+      mark_cl_value_type t
+    | ESizeof (a, t) | EAlignof (a, t) -> mark_cl_value_type a; mark_cl_value_type t
+  in
+  let rec mark_cl_stmt = function
+    | SSkip | SBreak | SContinue | SReturn None | SAsm _ | SGoto _ -> ()
+    | SAssign (l, r) -> mark_cl_expr l; mark_cl_expr r
+    | SSet (_, r) -> mark_cl_expr r
+    | SCall (_, fn, args) -> mark_cl_expr fn; List.iter mark_cl_expr args
+    | SVolatileLoad (_, a, t) -> mark_cl_expr a; mark_cl_value_type t
+    | SVolatileStore (a, r, t) -> mark_cl_expr a; mark_cl_expr r; mark_cl_value_type t
+    | SSeq (a, b) -> mark_cl_stmt a; mark_cl_stmt b
+    | SIf (c, t, e) -> mark_cl_expr c; mark_cl_stmt t; mark_cl_stmt e
+    | SLoop (b, inc) -> mark_cl_stmt b; mark_cl_stmt inc
+    | SSwitch (e, cs) -> mark_cl_expr e; List.iter (fun (_, b) -> mark_cl_stmt b) cs
+    | SReturn (Some e) -> mark_cl_expr e
+  in
+  let globals_rev = List.rev !(st.global_list) in
+  let fns_rev = List.rev !(st.fn_list) in
+  List.iter (fun g -> mark_cl_value_type g.cg_type) globals_rev;
+  List.iter (fun f ->
+    mark_cl_value_type f.fn_return;
+    List.iter (fun (_, ty) -> mark_cl_value_type ty) f.fn_params;
+    List.iter (fun (_, ty) -> mark_cl_value_type ty) f.fn_vars;
+    List.iter (fun (_, ty) -> mark_cl_value_type ty) f.fn_temps;
+    mark_cl_stmt f.fn_body
+  ) fns_rev;
+  let comps_used =
+    List.filter (fun c -> Hashtbl.mem referenced_comps c.cc_name) (List.rev !(st.comp_order))
+  in
   let prog = {
-    pr_composites = List.rev !(st.comp_order);
-    pr_globals = List.rev !(st.global_list);
-    pr_functions = List.rev !(st.fn_list);
+    pr_composites = comps_used;
+    pr_globals = globals_rev;
+    pr_functions = fns_rev;
     pr_externs = externs;
   } in
   verify_prog_completeness st prog;

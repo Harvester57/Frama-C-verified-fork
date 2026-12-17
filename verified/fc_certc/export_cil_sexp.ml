@@ -25,6 +25,72 @@ let is_volatile_attrs attrs = Ast_attributes.contains "volatile" attrs
 let is_const_attrs attrs = Ast_attributes.contains "const" attrs
 let is_packed_attrs attrs = Ast_attributes.contains "packed" attrs
 
+(* ABI/layout/calling-convention/aliasing-unsafe attributes rejected fail-closed.
+   Note: "packed" is tracked into composite metadata so Rocq validates/rejects it. *)
+let forbidden_abi_attrs : string list = [
+  "mode"; "vector_size"; "transparent_union"; "section"; "weak"; "alias";
+  "visibility"; "regparm"; "stdcall"; "fastcall"; "ms_abi"; "sysv_abi";
+  "cleanup"; "constructor"; "destructor"; "interrupt"; "naked";
+  "dllexport"; "dllimport"; "common"; "nocommon"; "tls_model"; "may_alias";
+]
+
+let check_no_abi_attrs (ctx : string) (attrs : attributes) : unit =
+  List.iter (fun nm ->
+    if Ast_attributes.contains nm attrs || Ast_attributes.contains ("__" ^ nm ^ "__") attrs then
+      failwith (Printf.sprintf "export_cil: unsupported ABI attribute '%s' on %s" nm ctx)
+  ) forbidden_abi_attrs
+
+(* Per-TU canonicalization map for Frama-C 35.0 hoisted narrow string literals
+   (__fc_lit_string* -> __fc_strlit_<md5>) so they align deterministically with
+   CompCert's deduplicated __stringlit_* read-only char arrays. *)
+let fc_lit_canon : (string, string) Hashtbl.t = Hashtbl.create 32
+let emitted_strlit_canons : (string, unit) Hashtbl.t = Hashtbl.create 32
+
+let reset_strlits () =
+  Hashtbl.clear fc_lit_canon;
+  Hashtbl.clear emitted_strlit_canons
+
+let is_fc_strlit_name (nm : string) : bool =
+  String.starts_with ~prefix:"__fc_lit_string" nm
+
+let canonical_var_name (nm : string) : string =
+  Option.value ~default:nm (Hashtbl.find_opt fc_lit_canon nm)
+
+let char_byte_z (signed_char : bool) (c : int) : Z.t =
+  Z.of_int (if signed_char && c >= 128 then c - 256 else c)
+
+let export_hoisted_strlit_init (ctx : string) (ty : typ) (s : string) : J.t list =
+  let (len, et) =
+    match (Ast_types.C.unroll ty).tnode with
+    | TArray (et, Some len_e) ->
+      (match Cil.constFoldToInt len_e with
+       | Some n when Z.geq n Z.zero && Z.fits_int n -> (Z.to_int n, et)
+       | Some n ->
+         failwith (Printf.sprintf "export_cil: invalid string literal array length %s on %s" (Z.to_string n) ctx)
+       | None ->
+         failwith (Printf.sprintf "export_cil: non-constant array length on string literal %s" ctx))
+    | _ ->
+      failwith (Printf.sprintf "export_cil: string literal on non-sized-array %s" ctx)
+  in
+  let slen = String.length s in
+  if len < slen + 1 then
+    failwith (Printf.sprintf "export_cil: string literal length %d + NUL exceeds array length %d on %s" slen len ctx);
+  let signed_char =
+    match (Ast_types.C.unroll et).tnode with
+    | TInt ISChar -> true
+    | TInt IUChar -> false
+    | TInt IChar -> not (Machine.char_is_unsigned ())
+    | _ ->
+      failwith (Printf.sprintf "export_cil: string literal on non-character array element type for %s" ctx)
+  in
+  let bytes =
+    List.init slen (fun i ->
+      `Assoc [ ("kind", str "int8"); ("value", z_j (char_byte_z signed_char (Char.code s.[i]))) ]
+    )
+    @ [ `Assoc [ ("kind", str "int8"); ("value", z_j Z.zero) ] ]
+  in
+  if len > slen + 1 then bytes @ [ `Assoc [ ("kind", str "space"); ("size", int_j (len - slen - 1)) ] ] else bytes
+
 let mk_typ tnode : typ = { tnode; tattr = [] }
 
 let rec is_type_volatile (t : typ) : bool =
@@ -62,7 +128,7 @@ let ikind_meta (ik : ikind) : string * bool * int * string =
   | IInt128 -> failwith "export_cil: unsupported integer kind IInt128"
   | IUInt128 -> failwith "export_cil: unsupported integer kind IUInt128"
 
-let rec export_type ?(vol = false) (t : typ) : J.t =
+let rec export_type ?(vol = false) ?(allow_incomplete_array = false) (t : typ) : J.t =
   let v = vol || is_volatile_attrs t.tattr in
   match t.tnode with
   | TVoid -> `Assoc [ ("kind", str "void") ]
@@ -90,7 +156,9 @@ let rec export_type ?(vol = false) (t : typ) : J.t =
          | Some n when Z.geq n Z.zero -> n
          | Some n -> failwith (Printf.sprintf "export_cil: negative array length %s" (Z.to_string n))
          | None -> failwith "export_cil: non-constant array length")
-      | None -> failwith "export_cil: incomplete array type without constant length"
+      | None ->
+        if allow_incomplete_array then Z.zero
+        else failwith "export_cil: incomplete array type without constant length"
     in
     `Assoc [ ("kind", str "array"); ("elem", export_type et); ("len", z_j len_z); ("volatile", bool_j v) ]
   | TComp ci ->
@@ -98,8 +166,8 @@ let rec export_type ?(vol = false) (t : typ) : J.t =
       ("kind", str (if ci.cstruct then "struct" else "union"));
       ("name", str ci.cname); ("volatile", bool_j v);
     ]
-  | TEnum ei -> export_type ~vol:v (mk_typ (TInt ei.ekind))
-  | TNamed ti -> export_type ~vol:v ti.ttype
+  | TEnum ei -> export_type ~vol:v ~allow_incomplete_array (mk_typ (TInt ei.ekind))
+  | TNamed ti -> export_type ~vol:v ~allow_incomplete_array ti.ttype
   | TFun (_, _, true) ->
     failwith "export_cil: unsupported variadic function type"
   | TFun (ret, args_opt, false) ->
@@ -173,7 +241,8 @@ and export_lval_as_expr (host, off) =
     | Var vi ->
       (vi.vtype, `Assoc [
         ("kind", str (if is_cil_temp vi then "temp" else "var"));
-        ("name", str vi.vname); ("vid", int_j vi.vid); ("type", export_type vi.vtype);
+        ("name", str (canonical_var_name vi.vname)); ("vid", int_j vi.vid);
+        ("type", export_type ~allow_incomplete_array:(vi.vstorage = Extern) vi.vtype);
       ])
     | Mem e ->
       let bty =
@@ -234,35 +303,95 @@ let export_assign_or_vstore (lv : lval) (rhs_j : J.t) : J.t list =
         ("rhs", rhs_j); ("type", export_type lv_ty);
       ] ]
   else
-    [ `Assoc [ ("kind", str "assign"); ("lhs", lval_j); ("rhs", rhs_j) ] ]
+    match lv with
+    | (Var vi, NoOffset) when is_cil_temp vi ->
+      [ `Assoc [ ("kind", str "set_temp"); ("dst", str vi.vname); ("dst_vid", int_j vi.vid); ("rhs", rhs_j) ] ]
+    | _ ->
+      [ `Assoc [ ("kind", str "assign"); ("lhs", lval_j); ("rhs", rhs_j) ] ]
+
+let export_set_lval (lv : lval) (e : exp) : J.t list =
+  if lval_is_volatile lv then export_assign_or_vstore lv (export_exp e)
+  else
+    match lv with
+    | (Var vi, NoOffset) when is_cil_temp vi ->
+      (match e.enode with
+       | Lval rlv when lval_is_volatile rlv ->
+         let rty = Cil.typeOfLval rlv in
+         [ `Assoc [
+             ("kind", str "volatile_load"); ("dst", str vi.vname); ("dst_vid", int_j vi.vid);
+             ("addr", mk_addrof_json (export_lval_as_expr rlv) rty); ("type", export_type rty);
+           ] ]
+       | _ ->
+         [ `Assoc [ ("kind", str "set_temp"); ("dst", str vi.vname); ("dst_vid", int_j vi.vid); ("rhs", export_exp e) ] ])
+    | _ -> export_assign_or_vstore lv (export_exp e)
 
 let mk_call_json ret_j fn_j args =
   [ `Assoc [ ("kind", str "call"); ("ret", ret_j); ("fn", fn_j); ("args", `List (List.map export_exp args)) ] ]
 
+let zero_expr_of_scalar_type (ty : typ) : J.t option =
+  match (Ast_types.C.unroll ty).tnode with
+  | TInt ik ->
+    let (sz, _, _, _) = ikind_meta ik in
+    let kind = if sz = "i64" then "const_long" else "const_int" in
+    Some (`Assoc [ ("kind", str kind); ("value", z_j Z.zero); ("type", export_type ty) ])
+  | TEnum ei ->
+    let (sz, _, _, _) = ikind_meta ei.ekind in
+    let kind = if sz = "i64" then "const_long" else "const_int" in
+    Some (`Assoc [ ("kind", str kind); ("value", z_j Z.zero); ("type", export_type ty) ])
+  | TFloat (FFloat | FFloat32) ->
+    Some (`Assoc [ ("kind", str "const_float32"); ("bits", z_j Z.zero); ("type", export_type ty) ])
+  | TFloat (FDouble | FFloat64) ->
+    Some (`Assoc [ ("kind", str "const_float64"); ("bits", z_j Z.zero); ("type", export_type ty) ])
+  | TPtr _ ->
+    Some (`Assoc [
+      ("kind", str "cast");
+      ("expr", `Assoc [ ("kind", str "const_int"); ("value", z_j Z.zero); ("type", export_type (mk_typ (TInt IInt))) ]);
+      ("type", export_type ty);
+    ])
+  | _ -> None
+
 let rec export_local_init (vi : varinfo) (off : offset) = function
-  | SingleInit e -> export_assign_or_vstore (Var vi, off) (export_exp e)
-  | CompoundInit (_, items) ->
-    List.concat_map (fun (sub_off, sub_init) ->
-      export_local_init vi (Cil.addOffset sub_off off) sub_init
-    ) items
+  | SingleInit e -> export_set_lval (Var vi, off) e
+  | CompoundInit (cty, items) ->
+    (match (Ast_types.C.unroll cty).tnode with
+     | TArray (et, Some len_e) ->
+       (match Cil.constFoldToInt len_e, zero_expr_of_scalar_type et with
+        | Some n, Some z_j when Z.gt n Z.zero && Z.leq n (Z.of_int 64) ->
+          let len = Z.to_int n in
+          let tbl = Array.make len None in
+          let all_simple = ref true in
+          List.iter (fun (sub_off, sub_init) ->
+            match sub_off with
+            | Index (ie, NoOffset) ->
+              (match Cil.constFoldToInt ie with
+               | Some idx when Z.geq idx Z.zero && Z.fits_int idx && Z.to_int idx < len ->
+                 tbl.(Z.to_int idx) <- Some (sub_off, sub_init)
+               | _ -> all_simple := false)
+            | _ -> all_simple := false
+          ) items;
+          if !all_simple then
+            List.init len (fun i ->
+              match tbl.(i) with
+              | Some (sub_off, sub_init) -> export_local_init vi (Cil.addOffset sub_off off) sub_init
+              | None ->
+                let idx_e = Cil.dummy_exp (Const (CInt64 (Z.of_int i, IInt, None))) in
+                export_assign_or_vstore (Var vi, Cil.addOffset (Index (idx_e, NoOffset)) off) z_j
+            ) |> List.concat
+          else
+            List.concat_map (fun (sub_off, sub_init) ->
+              export_local_init vi (Cil.addOffset sub_off off) sub_init
+            ) items
+        | _ ->
+          List.concat_map (fun (sub_off, sub_init) ->
+            export_local_init vi (Cil.addOffset sub_off off) sub_init
+          ) items)
+     | _ ->
+       List.concat_map (fun (sub_off, sub_init) ->
+         export_local_init vi (Cil.addOffset sub_off off) sub_init
+       ) items)
 
 let export_instr = function
-  | Set (lv, e, _) ->
-    let rhs_j = export_exp e in
-    if lval_is_volatile lv then export_assign_or_vstore lv rhs_j
-    else
-      (match lv with
-       | (Var vi, NoOffset) when is_cil_temp vi ->
-         (match e.enode with
-          | Lval rlv when lval_is_volatile rlv ->
-            let rty = Cil.typeOfLval rlv in
-            [ `Assoc [
-                ("kind", str "volatile_load"); ("dst", str vi.vname); ("dst_vid", int_j vi.vid);
-                ("addr", mk_addrof_json (export_lval_as_expr rlv) rty); ("type", export_type rty);
-              ] ]
-          | _ ->
-            [ `Assoc [ ("kind", str "set_temp"); ("dst", str vi.vname); ("dst_vid", int_j vi.vid); ("rhs", rhs_j) ] ])
-       | _ -> export_assign_or_vstore lv rhs_j)
+  | Set (lv, e, _) -> export_set_lval lv e
   | Call (ret_opt, fn_host, args, _) ->
     let ret_j =
       match ret_opt with
@@ -277,15 +406,65 @@ let export_instr = function
   | Asm (_, _, _, loc) -> [ `Assoc [ ("kind", str "asm"); ("id", int_j (Fclib.Fileloc.line loc)) ] ]
   | Skip _ | Code_annot _ -> []
 
-let stmt_is_call (s : stmt) : bool =
-  match s.skind with Instr (Call _ | Local_init (_, ConsInit _, _)) -> true | _ -> false
+let pure_fns : (string, unit) Hashtbl.t = Hashtbl.create 32
 
-let non_temp_lvals (lvs : lval list) : string list =
-  List.filter_map (function
-    | (Var vi, _) when not (is_cil_temp vi) -> Some vi.vname
-    | (Mem _, _) -> Some "<mem>"
-    | _ -> None
+let stmt_is_effectful_call (s : stmt) : bool =
+  match s.skind with
+  | Instr (Call (_, Var fn_vi, _, _)) -> not (Hashtbl.mem pure_fns fn_vi.vname)
+  | Instr (Call (_, Mem _, _, _)) -> true
+  | Instr (Local_init (_, ConsInit (fn_vi, _, _), _)) -> not (Hashtbl.mem pure_fns fn_vi.vname)
+  | _ -> false
+
+type off_seg =
+  | FStruct of int * string
+  | FUnion of int
+  | IConst of Z.t
+  | IAny
+
+type lval_tag =
+  | LVVar of int * off_seg list
+  | LVMem of int option * off_seg list
+
+let rec offset_segs = function
+  | NoOffset -> []
+  | Field (fi, rest) ->
+    let seg = if fi.fcomp.cstruct then FStruct (fi.fcomp.ckey, fi.fname) else FUnion fi.fcomp.ckey in
+    seg :: offset_segs rest
+  | Index (e, rest) ->
+    let seg = match Cil.constFoldToInt e with Some k -> IConst k | None -> IAny in
+    seg :: offset_segs rest
+
+let rec segs_disjoint (a : off_seg list) (b : off_seg list) : bool =
+  match a, b with
+  | FStruct (c1, f1) :: _, FStruct (c2, f2) :: _ when c1 = c2 && f1 <> f2 -> true
+  | IConst k1 :: _, IConst k2 :: _ when not (Z.equal k1 k2) -> true
+  | x :: xs, y :: ys when x = y -> segs_disjoint xs ys
+  | _ -> false
+
+let non_temp_lvals ?(skip_array_addr = false) (lvs : lval list) : lval_tag list =
+  List.filter_map (fun lv ->
+    if skip_array_addr &&
+       (match (Ast_types.C.unroll (Cil.typeOfLval lv)).tnode with TArray _ -> true | _ -> false)
+    then None
+    else
+      match lv with
+      | (Var vi, off) when not (is_cil_temp vi) -> Some (LVVar (vi.vid, offset_segs off))
+      | (Mem e, off) ->
+        let base_vid =
+          match e.enode with
+          | Lval (Var p, NoOffset) -> Some p.vid
+          | _ -> None
+        in
+        Some (LVMem (base_vid, offset_segs off))
+      | _ -> None
   ) lvs
+
+let lval_tag_conflicts (a : lval_tag) (b : lval_tag) : bool =
+  match a, b with
+  | LVVar (v1, p1), LVVar (v2, p2) -> v1 = v2 && not (segs_disjoint p1 p2)
+  | LVMem (Some b1, p1), LVMem (Some b2, p2) when b1 = b2 -> not (segs_disjoint p1 p2)
+  | LVMem _, LVMem _ -> true
+  | LVVar _, LVMem _ | LVMem _, LVVar _ -> false
 
 let rec exp_temp_names (e : exp) : string list =
   match e.enode with
@@ -315,24 +494,24 @@ let stmt_read_temps (s : stmt) : string list =
 let is_pure_temp_snapshot (s : stmt) : bool =
   match s.skind with
   | Instr (Set ((Var vi, NoOffset),
-                ({ enode = Lval (Var _, NoOffset); _ }
-                | { enode = CastE (_, { enode = Lval (Var _, NoOffset); _ }); _ }), _))
+                ({ enode = Lval _; _ }
+                | { enode = CastE (_, { enode = Lval _; _ }); _ }), _))
     when is_cil_temp vi -> true
   | _ -> false
 
 let has_unsequenced_conflict items : bool =
-  if List.length (List.filter (fun (st, _, _, _, _) -> stmt_is_call st) items) >= 2 then true
+  if List.length (List.filter (fun (st, _, _, _, _) -> stmt_is_effectful_call st) items) >= 2 then true
   else
     (* C99 6.5p2 / CIL UnspecifiedSequence conflict check (write-write or non-dependent write-read). *)
     let indexed = List.mapi (fun idx (st, _, writes, reads, _) ->
-      (idx, st, non_temp_lvals writes, non_temp_lvals reads,
+      (idx, st, non_temp_lvals writes, non_temp_lvals ~skip_array_addr:true reads,
        stmt_produced_temps st, stmt_read_temps st)
     ) items in
     List.exists (fun (i, _, wi, _, _, tri) ->
       List.exists (fun (j, stj, wj, rj, tpj, _) ->
         i <> j &&
-        let ww = List.exists (fun v -> List.mem v wj) wi in
-        let wr = List.exists (fun v -> List.mem v rj) wi in
+        let ww = List.exists (fun a -> List.exists (lval_tag_conflicts a) wj) wi in
+        let wr = List.exists (fun a -> List.exists (lval_tag_conflicts a) rj) wi in
         let i_dep_j = List.exists (fun t -> List.mem t tpj) tri in
         ww || (wr && not i_dep_j && not (is_pure_temp_snapshot stj))
       ) indexed
@@ -365,6 +544,17 @@ and export_stmt (s : stmt) : J.t list =
         ("then", export_stmt_list tb.bstmts); ("else", export_stmt_list eb.bstmts);
       ] ]
   | Switch (e, blk, _, _) ->
+    let has_switch_label st =
+      List.exists (function Case _ | Default _ -> true | Label _ -> false) st.labels
+    in
+    let rec flatten_switch_stmts stmts =
+      List.concat_map (fun st ->
+        match st.labels, st.skind with
+        | [], Block b when List.exists has_switch_label b.bstmts ->
+          flatten_switch_stmts b.bstmts
+        | _ -> [ st ]
+      ) stmts
+    in
     let cases =
       List.fold_left (fun acc st ->
         let lbl_vals =
@@ -388,7 +578,7 @@ and export_stmt (s : stmt) : J.t list =
              else acc)
         | [ k ] -> (k, export_stmt st) :: acc
         | ks -> let b = export_stmt st in List.fold_left (fun a k -> (k, b) :: a) acc ks
-      ) [] blk.bstmts
+      ) [] (flatten_switch_stmts blk.bstmts)
       |> List.rev
     in
     let cases_j = List.map (fun (k, body) -> `Assoc [ ("case", k); ("body", seq_json body) ]) cases in
@@ -422,27 +612,157 @@ let rec unwrap_ptr_cast (e : exp) : exp =
      | _ -> e)
   | _ -> e
 
+let rec check_exp_supported_kinds (e : exp) : unit =
+  match e.enode with
+  | Const (CInt64 (_, ik, _)) -> ignore (ikind_meta ik)
+  | Const (CReal (_, FLongDouble, _)) ->
+    failwith "export_cil: unsupported float literal kind FLongDouble in global initializer"
+  | UnOp (_, e1, _) | CastE (_, e1) -> check_exp_supported_kinds e1
+  | BinOp (_, e1, e2, _) -> check_exp_supported_kinds e1; check_exp_supported_kinds e2
+  | _ -> ()
+
+let max_ptr_offset_z () : Z.t =
+  let psz = Machine.Sizeof.ptr () in
+  Z.sub (Z.shift_left Z.one (psz * 8)) Z.one
+
+let rec resolve_const_ptr_addrof (e : exp) : (string * Z.t) option =
+  match e.enode with
+  | CastE (ct, inner) ->
+    (match (Ast_types.C.unroll ct).tnode with
+     | TPtr _ -> resolve_const_ptr_addrof inner
+     | _ -> None)
+  | AddrOf (Var vi, off) | StartOf (Var vi, off) ->
+    let bit_off =
+      try fst (Cil.bitsOffset vi.vtype off)
+      with exn ->
+        failwith (Printf.sprintf "export_cil: bitsOffset failed in pointer global initializer (%s)"
+                    (Printexc.to_string exn))
+    in
+    if bit_off < 0 || bit_off mod 8 <> 0 then
+      failwith (Printf.sprintf "export_cil: invalid bit offset %d in pointer global initializer" bit_off);
+    Some (canonical_var_name vi.vname, Z.of_int (bit_off / 8))
+  | Lval (Var vi, NoOffset) ->
+    (match (Ast_types.C.unroll vi.vtype).tnode with
+     | TFun _ -> Some (canonical_var_name vi.vname, Z.zero)
+     | _ -> None)
+  | BinOp ((PlusPI | MinusPI as op), base_e, idx_e, _) ->
+    (match resolve_const_ptr_addrof base_e, Cil.constFoldToInt idx_e with
+     | Some (nm, base_ofs), Some idx_z ->
+       let elem_ty =
+         match (Ast_types.C.unroll (Cil.typeOf base_e)).tnode with
+         | TPtr et | TArray (et, _) -> et
+         | _ -> failwith "export_cil: pointer arithmetic on non-pointer in global initializer"
+       in
+       let esz = Z.of_int (require_bytes_sizeof "pointer global initializer offset" elem_ty) in
+       let delta = Z.mul idx_z esz in
+       let total = if op = PlusPI then Z.add base_ofs delta else Z.sub base_ofs delta in
+       Some (nm, total)
+     | _ -> None)
+  | _ -> None
+
+let space_json (n : int) : J.t =
+  `Assoc [ ("kind", str "space"); ("size", int_j n) ]
+
+let coalesce_spaces (xs : J.t list) : J.t list =
+  let get_space = function
+    | `Assoc fs ->
+      (match List.assoc_opt "kind" fs, List.assoc_opt "size" fs with
+       | Some (`String "space"), Some (`Int n) -> Some n
+       | _ -> None)
+    | _ -> None
+  in
+  let rec go acc = function
+    | [] -> List.rev acc
+    | x :: tl ->
+      (match get_space x, acc with
+       | Some 0, _ -> go acc tl
+       | Some n2, prev :: rest ->
+         (match get_space prev with
+          | Some n1 -> go (space_json (n1 + n2) :: rest) tl
+          | None -> go (x :: acc) tl)
+       | _ -> go (x :: acc) tl)
+  in
+  go [] xs
+
+let coalesce_trailing_zeros_j (raw : J.t list) : J.t list =
+  let zero_item_bytes = function
+    | `Assoc fs ->
+      (match List.assoc_opt "kind" fs, List.assoc_opt "value" fs, List.assoc_opt "size" fs with
+       | Some (`String "space"), _, Some (`Int n) -> Some n
+       | Some (`String "int8"), Some (`String "0"), _ -> Some 1
+       | Some (`String "int16"), Some (`String "0"), _ -> Some 2
+       | Some (`String "int32"), Some (`String "0"), _ -> Some 4
+       | Some (`String "int64"), Some (`String "0"), _ -> Some 8
+       | _ -> None)
+    | _ -> None
+  in
+  let rec strip_rev acc = function
+    | x :: tl -> (match zero_item_bytes x with Some k -> strip_rev (acc + k) tl | None -> (List.rev (x :: tl), acc))
+    | [] -> ([], acc)
+  in
+  let (p2, tz) = strip_rev 0 (List.rev raw) in
+  if tz > 0 then coalesce_spaces (p2 @ [ space_json tz ]) else coalesce_spaces p2
+
+let export_str_array_init (ctx : string) (ty : typ) (s : string) : J.t list =
+  let (len, et) =
+    match (Ast_types.C.unroll ty).tnode with
+    | TArray (et, Some len_e) ->
+      (match Cil.constFoldToInt len_e with
+       | Some n when Z.geq n Z.zero && Z.fits_int n -> (Z.to_int n, et)
+       | Some n ->
+         failwith (Printf.sprintf "export_cil: invalid string-initialized array length %s on %s" (Z.to_string n) ctx)
+       | None ->
+         failwith (Printf.sprintf "export_cil: non-constant array length in StrInit on %s" ctx))
+    | _ ->
+      failwith (Printf.sprintf "export_cil: StrInit on non-sized-array %s" ctx)
+  in
+  let slen = String.length s in
+  if len < slen then
+    failwith (Printf.sprintf "export_cil: string initializer length %d exceeds array length %d on %s" slen len ctx);
+  let signed_char =
+    match (Ast_types.C.unroll et).tnode with
+    | TInt ISChar -> true
+    | TInt IUChar -> false
+    | TInt IChar -> not (Machine.char_is_unsigned ())
+    | _ ->
+      failwith (Printf.sprintf "export_cil: StrInit on non-character array element type for %s" ctx)
+  in
+  let chars =
+    List.init slen (fun i ->
+      `Assoc [ ("kind", str "int8"); ("value", z_j (char_byte_z signed_char (Char.code s.[i]))) ]
+    )
+  in
+  let raw = if len > slen then chars @ [ space_json (len - slen) ] else chars in
+  coalesce_trailing_zeros_j raw
+
 let rec export_global_init (ty : typ) (init_opt : init option) : J.t list =
   let zero_bytes () =
     let sz = require_bytes_sizeof "global zero initializer" ty in
-    [ `Assoc [ ("kind", str "space"); ("size", int_j sz) ] ]
+    [ space_json sz ]
   in
   match init_opt with
   | None -> zero_bytes ()
   | Some (SingleInit e) ->
+    check_exp_supported_kinds e;
     let e_fold = Cil.constFold true e in
     (match (Ast_types.C.unroll ty).tnode, e_fold.enode with
-     | TInt ik, Const (CInt64 (i, ik_c, _)) ->
-       ignore (ikind_meta ik_c);
+     | TInt ik, _ ->
        let (_, _, _, k) = ikind_meta ik in
-       [ `Assoc [ ("kind", str k); ("value", z_j i) ] ]
-     | TInt ik, Const (CChr c) ->
-       let (_, _, _, k) = ikind_meta ik in
-       [ `Assoc [ ("kind", str k); ("value", z_j (Z.of_int (Char.code c))) ] ]
-     | TEnum ei, Const (CInt64 (i, ik_c, _)) ->
-       ignore (ikind_meta ik_c);
+       (match e_fold.enode with
+        | Const (CInt64 (i, ik_c, _)) ->
+          ignore (ikind_meta ik_c);
+          [ `Assoc [ ("kind", str k); ("value", z_j i) ] ]
+        | Const (CChr c) ->
+          [ `Assoc [ ("kind", str k); ("value", z_j (Z.of_int (Char.code c))) ] ]
+        | _ ->
+          (match Cil.constFoldToInt e_fold with
+           | Some i -> [ `Assoc [ ("kind", str k); ("value", z_j i) ] ]
+           | None -> failwith "export_cil: unsupported global SingleInit expression"))
+     | TEnum ei, _ ->
        let (_, _, _, k) = ikind_meta ei.ekind in
-       [ `Assoc [ ("kind", str k); ("value", z_j i) ] ]
+       (match Cil.constFoldToInt e_fold with
+        | Some i -> [ `Assoc [ ("kind", str k); ("value", z_j i) ] ]
+        | None -> failwith "export_cil: unsupported global SingleInit expression")
      | TFloat (FFloat | FFloat32), Const (CReal (f, fk, _)) ->
        if fk = FLongDouble then
          failwith "export_cil: unsupported float literal kind FLongDouble in global initializer";
@@ -459,17 +779,30 @@ let rec export_global_init (ty : typ) (init_opt : init option) : J.t list =
        if fk = FLongDouble then
          failwith "export_cil: unsupported float literal kind FLongDouble in global initializer";
        [ `Assoc [ ("kind", str "float64"); ("bits", z_j (f64_ubits (-. f))) ] ]
+     | TFloat ((FFloat | FFloat32 | FDouble | FFloat64) as fk), _ ->
+       (match Cil.constFoldToInt e_fold with
+        | Some i when Z.fits_int64 i ->
+          let f = Int64.to_float (Z.to_int64 i) in
+          (match fk with
+           | FFloat | FFloat32 -> [ `Assoc [ ("kind", str "float32"); ("bits", z_j (f32_ubits f)) ] ]
+           | FDouble | FFloat64 -> [ `Assoc [ ("kind", str "float64"); ("bits", z_j (f64_ubits f)) ] ]
+           | FLongDouble -> failwith "export_cil: unsupported global initializer float kind FLongDouble")
+        | _ -> failwith "export_cil: unsupported global SingleInit expression")
      | TFloat FLongDouble, _ ->
        failwith "export_cil: unsupported global initializer float kind FLongDouble"
      | TPtr _, _ ->
-       (match (unwrap_ptr_cast e_fold).enode with
-        | AddrOf (Var vi, NoOffset) | StartOf (Var vi, NoOffset) ->
-          [ `Assoc [ ("kind", str "addrof"); ("name", str vi.vname); ("offset", int_j 0) ] ]
-        | Const (CInt64 (i, ik_c, _)) when Z.equal i Z.zero ->
-          ignore (ikind_meta ik_c);
-          zero_bytes ()
-        | _ ->
-          failwith "export_cil: unsupported pointer global SingleInit expression")
+       (match resolve_const_ptr_addrof e_fold with
+        | Some (nm, ofs) ->
+          if Z.lt ofs Z.zero || Z.gt ofs (max_ptr_offset_z ()) || not (Z.fits_int ofs) then
+            failwith (Printf.sprintf "export_cil: out-of-range pointer offset %s in global initializer" (Z.to_string ofs));
+          [ `Assoc [ ("kind", str "addrof"); ("name", str nm); ("offset", int_j (Z.to_int ofs)) ] ]
+        | None ->
+          (match (unwrap_ptr_cast e_fold).enode with
+           | Const (CInt64 (i, ik_c, _)) when Z.equal i Z.zero ->
+             ignore (ikind_meta ik_c);
+             zero_bytes ()
+           | _ ->
+             failwith "export_cil: unsupported pointer global SingleInit expression"))
      | _ ->
        failwith "export_cil: unsupported global SingleInit expression")
   | Some (CompoundInit (cty, items)) ->
@@ -502,26 +835,10 @@ let rec export_global_init (ty : typ) (init_opt : init option) : J.t list =
        let raw =
          if trailing > 0 then
            let elem_sz = require_bytes_sizeof "array CompoundInit trailing space" et in
-           prefix @ [ `Assoc [ ("kind", str "space"); ("size", int_j (trailing * elem_sz)) ] ]
+           prefix @ [ space_json (trailing * elem_sz) ]
          else prefix
        in
-       let zero_item_bytes = function
-         | `Assoc fs ->
-           (match List.assoc_opt "kind" fs, List.assoc_opt "value" fs, List.assoc_opt "size" fs with
-            | Some (`String "space"), _, Some (`Int n) -> Some n
-            | Some (`String "int8"), Some (`String "0"), _ -> Some 1
-            | Some (`String "int16"), Some (`String "0"), _ -> Some 2
-            | Some (`String "int32"), Some (`String "0"), _ -> Some 4
-            | Some (`String "int64"), Some (`String "0"), _ -> Some 8
-            | _ -> None)
-         | _ -> None
-       in
-       let rec strip_rev acc = function
-         | x :: tl -> (match zero_item_bytes x with Some k -> strip_rev (acc + k) tl | None -> (List.rev (x :: tl), acc))
-         | [] -> ([], acc)
-       in
-       let (p2, tz) = strip_rev 0 (List.rev raw) in
-       if tz > 0 then p2 @ [ `Assoc [ ("kind", str "space"); ("size", int_j tz) ] ] else p2
+       coalesce_trailing_zeros_j raw
      | TComp ci when ci.cstruct ->
        let fields =
          match ci.cfields with
@@ -536,14 +853,61 @@ let rec export_global_init (ty : typ) (init_opt : init option) : J.t list =
          | _ ->
            failwith (Printf.sprintf "export_cil: unsupported offset in struct %s CompoundInit" ci.cname)
        ) items;
-       List.concat_map (fun fi ->
-         let found = List.find_opt (function (Field (f2, NoOffset), _) -> f2.fname = fi.fname | _ -> false) items in
-         export_global_init fi.ftype (Option.map snd found)
-       ) fields
+       let struct_sz = require_bytes_sizeof ("struct " ^ ci.cname ^ " CompoundInit") cty in
+       let cur_off = ref 0 in
+       let parts =
+         List.concat_map (fun fi ->
+           let bit_off =
+             try fst (Cil.bitsOffset cty (Field (fi, NoOffset)))
+             with exn ->
+               failwith (Printf.sprintf "export_cil: bitsOffset failed in struct %s.%s CompoundInit (%s)"
+                           ci.cname fi.fname (Printexc.to_string exn))
+           in
+           if fi.fbitfield <> None || bit_off < 0 || bit_off mod 8 <> 0 then
+             failwith (Printf.sprintf "export_cil: unsupported bitfield %s.%s in CompoundInit" ci.cname fi.fname);
+           let foff = bit_off / 8 in
+           if foff < !cur_off then
+             failwith (Printf.sprintf "export_cil: overlapping field offset %d < %d in struct %s CompoundInit" foff !cur_off ci.cname);
+           let pre_pad = if foff > !cur_off then [ space_json (foff - !cur_off) ] else [] in
+           let found = List.find_opt (function (Field (f2, NoOffset), _) -> f2.fname = fi.fname | _ -> false) items in
+           let fitems = export_global_init fi.ftype (Option.map snd found) in
+           let fsz = require_bytes_sizeof ("field " ^ ci.cname ^ "." ^ fi.fname) fi.ftype in
+           cur_off := foff + fsz;
+           pre_pad @ fitems
+         ) fields
+       in
+       let tail_pad =
+         if struct_sz < !cur_off then
+           failwith (Printf.sprintf "export_cil: struct %s CompoundInit overflow (%d > %d)" ci.cname !cur_off struct_sz)
+         else if struct_sz > !cur_off then
+           [ space_json (struct_sz - !cur_off) ]
+         else []
+       in
+       coalesce_spaces (parts @ tail_pad)
      | TArray (_, None) ->
        failwith "export_cil: incomplete array type in CompoundInit"
      | TComp ci ->
-       failwith (Printf.sprintf "export_cil: unsupported union %s in CompoundInit" ci.cname)
+       let fields =
+         match ci.cfields with
+         | Some fs -> fs
+         | None -> failwith (Printf.sprintf "export_cil: incomplete union %s in CompoundInit" ci.cname)
+       in
+       let union_sz = require_bytes_sizeof ("union " ^ ci.cname ^ " CompoundInit") cty in
+       (match items with
+        | [] -> [ space_json union_sz ]
+        | [ (Field (f2, NoOffset), sub_init) ] ->
+          if not (List.exists (fun fi -> fi.fname = f2.fname) fields) then
+            failwith (Printf.sprintf "export_cil: unknown field %s in union %s CompoundInit" f2.fname ci.cname);
+          if f2.fbitfield <> None then
+            failwith (Printf.sprintf "export_cil: unsupported bitfield %s.%s in union CompoundInit" ci.cname f2.fname);
+          let fsz = require_bytes_sizeof ("union field " ^ ci.cname ^ "." ^ f2.fname) f2.ftype in
+          if fsz > union_sz then
+            failwith (Printf.sprintf "export_cil: union field %s.%s size %d exceeds union size %d" ci.cname f2.fname fsz union_sz);
+          let fitems = export_global_init f2.ftype (Some sub_init) in
+          let tail_pad = if union_sz > fsz then [ space_json (union_sz - fsz) ] else [] in
+          coalesce_trailing_zeros_j (coalesce_spaces (fitems @ tail_pad))
+        | _ ->
+          failwith (Printf.sprintf "export_cil: unsupported union %s CompoundInit (expected single field)" ci.cname))
      | _ ->
        failwith "export_cil: unsupported type in CompoundInit")
 
@@ -797,6 +1161,7 @@ let export_eva_invariants (user_fns : fundec list) : J.t =
     ) user_fns)
 
 let export_all (out_path : string) =
+  reset_strlits ();
   let file = Ast.get () in
   let machdep_j = `Assoc [
     ("name", str (Machine.machdep_name ()));
@@ -846,13 +1211,199 @@ let export_all (out_path : string) =
       import_order := nm :: !import_order
     end
   in
+  (* Compute strictly read-only / pure user functions (zero writes to globals,
+     caller-visible memory, or volatile locations, and no calls to impure
+     functions except memcpy into a stack local) so order-independent expressions
+     like R(x,28) ^ R(x,34) or get_unaligned(a) ^ get_unaligned(b) are not
+     falsely flagged as evaluation-order side-effect hazards. *)
+  Hashtbl.clear pure_fns;
+  let user_fds =
+    List.filter_map (function GFun (fd, loc) when is_user_loc loc -> Some fd | _ -> None) file.globals
+  in
+  let rec exp_is_pure (e : exp) : bool =
+    match e.enode with
+    | Lval lv -> not (lval_is_volatile lv) && (match fst lv with Var _ -> true | Mem e1 -> exp_is_pure e1)
+    | AddrOf (Mem e1, _) | StartOf (Mem e1, _) | UnOp (_, e1, _) | CastE (_, e1) -> exp_is_pure e1
+    | BinOp (_, e1, e2, _) -> exp_is_pure e1 && exp_is_pure e2
+    | _ -> true
+  in
+  let is_local_addr_arg (local_vids : (int, unit) Hashtbl.t) (e : exp) : bool =
+    let rec strip (ex : exp) = match ex.enode with CastE (_, inner) -> strip inner | _ -> ex in
+    match (strip e).enode with
+    | AddrOf (Var vi, _) | StartOf (Var vi, _) ->
+      (not vi.vglob) && (not (is_type_volatile vi.vtype)) && Hashtbl.mem local_vids vi.vid
+    | _ -> false
+  in
+  let rec stmt_is_pure (local_vids : (int, unit) Hashtbl.t) (s : stmt) : bool =
+    match s.skind with
+    | Instr (Set ((Var vi, _), e, _)) ->
+      (not vi.vglob) && (not (is_type_volatile vi.vtype)) && exp_is_pure e
+    | Instr (Set ((Mem _, _), _, _)) -> false
+    | Instr (Call (ret_opt, Var fn_vi, args, _)) ->
+      let ret_ok =
+        match ret_opt with
+        | None -> true
+        | Some (Var vi, _) -> (not vi.vglob) && (not (is_type_volatile vi.vtype))
+        | Some (Mem _, _) -> false
+      in
+      let fn_ok =
+        Hashtbl.mem pure_fns fn_vi.vname ||
+        (fn_vi.vname = "memcpy" &&
+         match args with
+         | [ dst; src; sz ] -> is_local_addr_arg local_vids dst && exp_is_pure src && exp_is_pure sz
+         | _ -> false)
+      in
+      ret_ok && fn_ok && List.for_all exp_is_pure args
+    | Instr (Call (_, Mem _, _, _)) -> false
+    | Instr (Local_init (vi, AssignInit (SingleInit e), _)) ->
+      (not vi.vglob) && (not (is_type_volatile vi.vtype)) && exp_is_pure e
+    | Instr (Local_init (vi, ConsInit (fn_vi, args, _), _)) ->
+      (not vi.vglob) && Hashtbl.mem pure_fns fn_vi.vname && List.for_all exp_is_pure args
+    | Instr (Local_init (_, AssignInit (CompoundInit _), _)) -> false
+    | Instr (Asm _) -> false
+    | Instr (Skip _ | Code_annot _) -> true
+    | Return (None, _) | Break _ | Continue _ -> true
+    | Return (Some e, _) -> exp_is_pure e
+    | If (c, tb, eb, _) ->
+      exp_is_pure c && List.for_all (stmt_is_pure local_vids) tb.bstmts && List.for_all (stmt_is_pure local_vids) eb.bstmts
+    | Switch (e, blk, _, _) -> exp_is_pure e && List.for_all (stmt_is_pure local_vids) blk.bstmts
+    | Loop (_, blk, _, _, _) | Block blk -> List.for_all (stmt_is_pure local_vids) blk.bstmts
+    | UnspecifiedSequence items -> List.for_all (fun (st, _, _, _, _) -> stmt_is_pure local_vids st) items
+    | Goto _ | Throw _ | TryCatch _ | TryFinally _ | TryExcept _ -> false
+  in
+  let changed = ref true in
+  while !changed do
+    changed := false;
+    List.iter (fun fd ->
+      if not (Hashtbl.mem pure_fns fd.svar.vname) then begin
+        let local_vids = Hashtbl.create 16 in
+        List.iter (fun vi -> Hashtbl.replace local_vids vi.vid ()) fd.slocals;
+        if List.for_all (stmt_is_pure local_vids) fd.sbody.bstmts then begin
+          Hashtbl.replace pure_fns fd.svar.vname ();
+          changed := true
+        end
+      end
+    ) user_fds
+  done;
+  (* Collect static local vorig_name counts and non-pointer referenced composites
+     (so system-header composites directly instantiated by user code, e.g. struct
+     termios, are exported and validated lockstep against CompCert). *)
+  let orig_name_counts : (string, int) Hashtbl.t = Hashtbl.create 32 in
+  let bump_name nm =
+    let c = Option.value ~default:0 (Hashtbl.find_opt orig_name_counts nm) in
+    Hashtbl.replace orig_name_counts nm (c + 1)
+  in
   List.iter (function
-    | GFun (fd, loc) when is_user_loc loc -> Hashtbl.replace defined_syms fd.svar.vname ()
-    | GVar (vi, _, loc) when is_user_loc loc -> Hashtbl.replace defined_syms vi.vname ()
+    | GFun (fd, loc) when is_user_loc loc ->
+      Hashtbl.replace defined_syms fd.svar.vname ();
+      bump_name fd.svar.vname
+    | GVar (vi, init_info, loc) when is_user_loc loc ->
+      Hashtbl.replace defined_syms vi.vname ();
+      bump_name vi.vname;
+      if vi.vorig_name <> "" && vi.vorig_name <> vi.vname then bump_name vi.vorig_name;
+      (match init_info.init with
+       | Some (StrInit (Str s)) when is_fc_strlit_name vi.vname ->
+         Hashtbl.replace fc_lit_canon vi.vname ("__fc_strlit_" ^ Digest.to_hex (Digest.string s))
+       | _ -> ())
     | _ -> ()
   ) file.globals;
   List.iter (function
-    | GCompTag (ci, loc) when is_user_loc loc ->
+    | GVar (vi, _, loc) when is_user_loc loc && vi.vstorage = Static
+        && (not (is_fc_strlit_name vi.vname))
+        && vi.vorig_name <> "" && vi.vorig_name <> vi.vname ->
+      if Hashtbl.find_opt orig_name_counts vi.vorig_name = Some 1 then
+        Hashtbl.replace fc_lit_canon vi.vname vi.vorig_name
+    | _ -> ()
+  ) file.globals;
+  let referenced_ckeys : (int, unit) Hashtbl.t = Hashtbl.create 16 in
+  let rec mark_value_type (t : typ) =
+    match (Ast_types.C.unroll t).tnode with
+    | TComp ci ->
+      if not (Hashtbl.mem referenced_ckeys ci.ckey) then begin
+        Hashtbl.replace referenced_ckeys ci.ckey ();
+        Option.iter (List.iter (fun fi -> mark_value_type fi.ftype)) ci.cfields
+      end
+    | TArray (et, _) -> mark_value_type et
+    | _ -> ()
+  in
+  let rec mark_offset = function
+    | NoOffset -> ()
+    | Field (fi, rest) ->
+      mark_value_type (mk_typ (TComp fi.fcomp));
+      mark_offset rest
+    | Index (e, rest) -> mark_exp e; mark_offset rest
+  and mark_exp (e : exp) =
+    match e.enode with
+    | Lval (h, off) | AddrOf (h, off) | StartOf (h, off) ->
+      (match h with
+       | Mem e1 ->
+         mark_exp e1;
+         (match (Ast_types.C.unroll (Cil.typeOf e1)).tnode with
+          | TPtr pt | TArray (pt, _) -> mark_value_type pt
+          | _ -> ())
+       | Var vi -> mark_value_type vi.vtype);
+      mark_offset off
+    | UnOp (_, e1, _) -> mark_exp e1
+    | CastE (t, e1) -> mark_value_type t; mark_exp e1
+    | BinOp (_, e1, e2, _) -> mark_exp e1; mark_exp e2
+    | SizeOf t | AlignOf (t, _) -> mark_value_type t
+    | SizeOfE e1 | AlignOfE (e1, _) -> mark_value_type (Cil.typeOf e1)
+    | _ -> ()
+  in
+  let rec mark_init = function
+    | SingleInit e -> mark_exp e
+    | CompoundInit (_, xs) -> List.iter (fun (o, si) -> mark_offset o; mark_init si) xs
+  in
+  let rec mark_stmt (s : stmt) =
+    match s.skind with
+    | Instr (Set ((h, off), e, _)) ->
+      (match h with
+       | Mem e1 ->
+         mark_exp e1;
+         (match (Ast_types.C.unroll (Cil.typeOf e1)).tnode with
+          | TPtr pt | TArray (pt, _) -> mark_value_type pt
+          | _ -> ())
+       | Var vi -> mark_value_type vi.vtype);
+      mark_offset off; mark_exp e
+    | Instr (Call (ret_opt, h, args, _)) ->
+      (match ret_opt with
+       | Some (Mem e1, off) ->
+         mark_exp e1;
+         (match (Ast_types.C.unroll (Cil.typeOf e1)).tnode with
+          | TPtr pt | TArray (pt, _) -> mark_value_type pt
+          | _ -> ());
+         mark_offset off
+       | Some (Var vi, off) -> mark_value_type vi.vtype; mark_offset off
+       | None -> ());
+      (match h with Mem e1 -> mark_exp e1 | Var _ -> ());
+      List.iter mark_exp args
+    | Instr (Local_init (vi, AssignInit init, _)) ->
+      mark_value_type vi.vtype;
+      mark_init init
+    | Instr (Local_init (vi, ConsInit (_, args, _), _)) ->
+      mark_value_type vi.vtype; List.iter mark_exp args
+    | Return (Some e, _) -> mark_exp e
+    | If (c, tb, eb, _) -> mark_exp c; List.iter mark_stmt tb.bstmts; List.iter mark_stmt eb.bstmts
+    | Switch (e, blk, _, _) -> mark_exp e; List.iter mark_stmt blk.bstmts
+    | Loop (_, blk, _, _, _) | Block blk -> List.iter mark_stmt blk.bstmts
+    | UnspecifiedSequence items -> List.iter (fun (st, _, _, _, _) -> mark_stmt st) items
+    | _ -> ()
+  in
+  List.iter (function
+    | GVar (vi, init_info, loc) when is_user_loc loc ->
+      mark_value_type vi.vtype;
+      (match init_info.init with Some (CInit ci) -> mark_init ci | _ -> ())
+    | GFun (fd, loc) when is_user_loc loc ->
+      (match (Ast_types.C.unroll fd.svar.vtype).tnode with
+       | TFun (rt, _, _) -> mark_value_type rt
+       | _ -> ());
+      List.iter (fun vi -> mark_value_type vi.vtype) (fd.sformals @ fd.slocals);
+      List.iter mark_stmt fd.sbody.bstmts
+    | _ -> ()
+  ) file.globals;
+  List.iter (function
+    | GCompTag (ci, _) when Hashtbl.mem referenced_ckeys ci.ckey ->
+      check_no_abi_attrs ("composite " ^ ci.cname) ci.cattr;
       let comp_ty = mk_typ (TComp ci) in
       let fields =
         match ci.cfields with
@@ -897,56 +1448,42 @@ let export_all (out_path : string) =
         ("fields", `List fields_j);
       ]) :: !composites
     | GVar (vi, init_info, loc) when is_user_loc loc ->
-      let readonly = is_type_const vi.vtype and volatile = is_type_volatile vi.vtype in
-      let init_j =
-        match init_info.init with
-        | None -> export_global_init vi.vtype None
-        | Some (CInit i) -> export_global_init vi.vtype (Some i)
-        | Some (StrInit (Str s)) ->
-          let (len, et) =
-            match (Ast_types.C.unroll vi.vtype).tnode with
-            | TArray (et, Some len_e) ->
-              (match Cil.constFoldToInt len_e with
-               | Some n when Z.geq n Z.zero && Z.fits_int n -> (Z.to_int n, et)
-               | Some n ->
-                 failwith (Printf.sprintf "export_cil: invalid string-initialized array length %s on global %s" (Z.to_string n) vi.vname)
-               | None ->
-                 failwith (Printf.sprintf "export_cil: non-constant array length in StrInit on global %s" vi.vname))
-            | _ ->
-              failwith (Printf.sprintf "export_cil: StrInit on non-sized-array global %s" vi.vname)
-          in
-          let slen = String.length s in
-          if len < slen then
-            failwith (Printf.sprintf "export_cil: string initializer length %d exceeds array length %d on global %s" slen len vi.vname);
-          let signed_char =
-            match (Ast_types.C.unroll et).tnode with
-            | TInt ISChar -> true
-            | TInt IUChar -> false
-            | TInt IChar -> not (Machine.char_is_unsigned ())
-            | _ ->
-              failwith (Printf.sprintf "export_cil: StrInit on non-character array element type for global %s" vi.vname)
-          in
-          let chars =
-            List.init slen (fun i ->
-              let c = Char.code s.[i] in
-              `Assoc [ ("kind", str "int8"); ("value", z_j (Z.of_int (if signed_char && c >= 128 then c - 256 else c))) ]
-            )
-          in
-          if len > slen then chars @ [ `Assoc [ ("kind", str "space"); ("size", int_j (len - slen)) ] ] else chars
-        | Some (StrInit (Wstr _)) ->
-          failwith (Printf.sprintf "export_cil: unsupported wide string initializer on global %s" vi.vname)
+      check_no_abi_attrs ("global " ^ vi.vname) vi.vattr;
+      check_no_abi_attrs ("global type " ^ vi.vname) vi.vtype.tattr;
+      let is_hoisted_str =
+        is_fc_strlit_name vi.vname &&
+        (match init_info.init with Some (StrInit (Str _)) -> true | _ -> false)
       in
-      let ty_j = export_type vi.vtype in
-      globals := (`Assoc [
-        ("name", str vi.vname); ("type", ty_j); ("readonly", bool_j readonly);
-        ("volatile", bool_j volatile); ("init", `List init_j);
-      ]) :: !globals;
-      if vi.vstorage <> Static then
-        exports := (`Assoc [
-          ("name", str vi.vname); ("is_func", bool_j false); ("type", ty_j);
-          ("readonly", bool_j readonly); ("volatile", bool_j volatile);
-        ]) :: !exports
+      let out_name = canonical_var_name vi.vname in
+      if is_hoisted_str && Hashtbl.mem emitted_strlit_canons out_name then
+        ()
+      else begin
+        if is_hoisted_str then Hashtbl.replace emitted_strlit_canons out_name ();
+        let readonly = is_hoisted_str || is_type_const vi.vtype
+        and volatile = is_type_volatile vi.vtype in
+        let init_j =
+          match init_info.init with
+          | None -> export_global_init vi.vtype None
+          | Some (CInit i) -> export_global_init vi.vtype (Some i)
+          | Some (StrInit (Str s)) ->
+            if is_hoisted_str then export_hoisted_strlit_init ("global " ^ vi.vname) vi.vtype s
+            else export_str_array_init ("global " ^ vi.vname) vi.vtype s
+          | Some (StrInit (Wstr _)) ->
+            failwith (Printf.sprintf "export_cil: unsupported wide string initializer on global %s" vi.vname)
+        in
+        let ty_j = export_type vi.vtype in
+        globals := (`Assoc [
+          ("name", str out_name); ("type", ty_j); ("readonly", bool_j readonly);
+          ("volatile", bool_j volatile); ("init", `List init_j);
+        ]) :: !globals;
+        if (not is_hoisted_str) && vi.vstorage <> Static then
+          exports := (`Assoc [
+            ("name", str out_name); ("is_func", bool_j false); ("type", ty_j);
+            ("readonly", bool_j readonly); ("volatile", bool_j volatile);
+          ]) :: !exports
+      end
     | GFun (fd, loc) when is_user_loc loc ->
+      check_no_abi_attrs ("function " ^ fd.svar.vname) fd.svar.vattr;
       user_fundecs := fd :: !user_fundecs;
       let ret_ty =
         match (Ast_types.C.unroll fd.svar.vtype).tnode with
@@ -972,13 +1509,21 @@ let export_all (out_path : string) =
           ("readonly", bool_j false); ("volatile", bool_j false);
         ]) :: !exports
     | GFunDecl (_, vi, loc) when is_user_loc loc ->
-      record_import vi.vname true (export_fn_sig_type vi.vtype) false false
+      if not (Hashtbl.mem defined_syms vi.vname) && not (is_internal_extern_name vi.vname)
+         && not (Hashtbl.mem import_tbl vi.vname) then begin
+        check_no_abi_attrs ("extern function " ^ vi.vname) vi.vattr;
+        record_import vi.vname true (export_fn_sig_type vi.vtype) false false
+      end
     | GVarDecl (vi, loc) when is_user_loc loc ->
-      let is_fn = match (Ast_types.C.unroll vi.vtype).tnode with TFun _ -> true | _ -> false in
-      record_import vi.vname is_fn
-        (if is_fn then export_fn_sig_type vi.vtype else export_type vi.vtype)
-        (not is_fn && is_type_const vi.vtype)
-        (not is_fn && is_type_volatile vi.vtype)
+      if not (Hashtbl.mem defined_syms vi.vname) && not (is_internal_extern_name vi.vname)
+         && not (Hashtbl.mem import_tbl vi.vname) then begin
+        check_no_abi_attrs ("extern " ^ vi.vname) vi.vattr;
+        let is_fn = match (Ast_types.C.unroll vi.vtype).tnode with TFun _ -> true | _ -> false in
+        record_import vi.vname is_fn
+          (if is_fn then export_fn_sig_type vi.vtype else export_type ~allow_incomplete_array:true vi.vtype)
+          (not is_fn && is_type_const vi.vtype)
+          (not is_fn && is_type_volatile vi.vtype)
+      end
     | GAsm (_, loc) when is_user_loc loc ->
       failwith "export_cil: unsupported top-level inline assembly"
     | GCompTag _ | GVar _ | GFun _ | GFunDecl _ | GVarDecl _ | GAsm _ -> ()

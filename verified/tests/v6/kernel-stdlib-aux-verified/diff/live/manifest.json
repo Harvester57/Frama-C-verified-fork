@@ -321,8 +321,11 @@
           "timeout_sec": 3,
           "checks": [
             {
-              "kind": "exit_code",
-              "code": 124
+              "kind": "timeout"
+            },
+            {
+              "kind": "regex",
+              "pattern": "Parsing bug_var04_wchar_hang\\.c|timeout|TIMEOUT"
             }
           ]
         }
@@ -680,10 +683,18 @@
           "cmd": [
             "frama-c",
             "bug_ana02_undef_seq_faddrof.c",
-            "-unspecified-access"
+            "-unspecified-access",
+            "-print"
           ],
           "timeout_sec": 120,
           "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "s.x = 1;"
+            },
             {
               "kind": "absent",
               "text": "Unspecified sequence"
@@ -1066,6 +1077,17 @@
           "timeout_sec": 120,
           "checks": [
             {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "void main(void)"
+            },
+            {
+              "kind": "contains",
+              "text": "[  Valid  ] Assertion 'bug_tapp_g'"
+            },
+            {
               "kind": "absent",
               "text": "g = 42;"
             }
@@ -1348,6 +1370,17 @@
           ],
           "timeout_sec": 120,
           "checks": [
+            {
+              "kind": "exit_zero"
+            },
+            {
+              "kind": "contains",
+              "text": "if (c) x = 1;"
+            },
+            {
+              "kind": "contains",
+              "text": "done: ;"
+            },
             {
               "kind": "absent",
               "text": "requires \\false;"
@@ -2253,9 +2286,11 @@
         {
           "cwd": ".",
           "cmd": [
-            "bash",
-            "-c",
-            "S=\"$(frama-c -print-share-path)\" && frama-c bug_core07_c_stubs.c \"$S/libc/string.c\" \"$S/libc/ctype.c\" -eva -then -report"
+            "frama-c",
+            "bug_core07_c_stubs.c",
+            "-eva",
+            "-then",
+            "-report"
           ],
           "timeout_sec": 120,
           "checks": [
@@ -2274,9 +2309,11 @@
         {
           "cwd": ".",
           "cmd": [
-            "bash",
-            "-c",
-            "S=\"$(frama-c -print-share-path)\" && frama-c ctl_core07_c_stubs.c \"$S/libc/string.c\" \"$S/libc/ctype.c\" -eva -then -report"
+            "frama-c",
+            "ctl_core07_c_stubs.c",
+            "-eva",
+            "-then",
+            "-report"
           ],
           "timeout_sec": 120,
           "checks": [
@@ -2830,9 +2867,11 @@
         {
           "cwd": ".",
           "cmd": [
-            "bash",
-            "-c",
-            "S=\"$(frama-c -print-share-path)\" && frama-c bug_math05_finite_float_h.c \"$S/libc/math.c\" -eva -then -report"
+            "frama-c",
+            "bug_math05_finite_float_h.c",
+            "-eva",
+            "-then",
+            "-report"
           ],
           "timeout_sec": 120,
           "checks": [
@@ -2851,9 +2890,11 @@
         {
           "cwd": ".",
           "cmd": [
-            "bash",
-            "-c",
-            "S=\"$(frama-c -print-share-path)\" && frama-c ctl_math05_finite_float_h.c \"$S/libc/math.c\" -eva -then -report"
+            "frama-c",
+            "ctl_math05_finite_float_h.c",
+            "-eva",
+            "-then",
+            "-report"
           ],
           "timeout_sec": 120,
           "checks": [
