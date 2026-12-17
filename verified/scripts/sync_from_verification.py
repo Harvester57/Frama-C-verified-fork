@@ -235,6 +235,11 @@ S1_ABSTRACT_INTERP_V13_SUBPATCHES = (
     "hptmap_v13",
 )
 
+S2_EVA_DOMAINS_V14_SUBPATCHES = (
+    "offsm_inout_v14",
+    "taint_hooks_v14",
+)
+
 FC_CERTC_FILES = [
     ("cil-clight-bridge/rocq/zarith_shim.ml", "zarith_shim.ml", "audited_shim"),
     (
@@ -1037,6 +1042,17 @@ def apply_v13_patches(
     )
 
 
+def apply_v14_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
+    di = ver_root / "dropin-integration" / "s2_eva_domains_v14_patch" / "patches"
+    apply_patch_list(
+        [di / f"{sub}.patch" for sub in S2_EVA_DOMAINS_V14_SUBPATCHES],
+        root,
+        failures,
+    )
+
+
 def apply_upstream_patches(
     ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
 ) -> None:
@@ -1065,6 +1081,7 @@ def apply_upstream_patches(
     apply_v11_patches(ver_root, root, failures)
     apply_v12_patches(ver_root, root, failures)
     apply_v13_patches(ver_root, root, failures)
+    apply_v14_patches(ver_root, root, failures)
 
 
 def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
@@ -1137,6 +1154,10 @@ def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
     for sub in S1_ABSTRACT_INTERP_V13_SUBPATCHES:
         patched_by_layer[f"v13_{sub}"] = extract_patch_files(
             di / "s1_abstract_interp_v13_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in S2_EVA_DOMAINS_V14_SUBPATCHES:
+        patched_by_layer[f"v14_{sub}"] = extract_patch_files(
+            di / "s2_eva_domains_v14_patch" / "patches" / f"{sub}.patch"
         )
     return patched_by_layer
 
@@ -1384,6 +1405,11 @@ def main() -> int:
         help="Apply the 5 Drop-In v13 (s1_abstract_interp_v13_patch) Layer 18 sub-patches onto an already v12-patched fork.",
     )
     parser.add_argument(
+        "--apply-v14-patches",
+        action="store_true",
+        help="Apply the 2 Drop-In v14 (s2_eva_domains_v14_patch) Layer 19 sub-patches onto an already v13-patched fork.",
+    )
+    parser.add_argument(
         "--check-patched-files",
         action="store_true",
         help=(
@@ -1436,6 +1462,8 @@ def main() -> int:
         apply_v12_patches(ver_root)
     elif args.apply_v13_patches:
         apply_v13_patches(ver_root)
+    elif args.apply_v14_patches:
+        apply_v14_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -1649,6 +1677,13 @@ def main() -> int:
             apply_taint_overlay(
                 dst, di / "engine_patch" / "verified-taint-overlay.patch"
             )
+            apply_taint_overlay(
+                dst,
+                di
+                / "s2_eva_domains_v14_patch"
+                / "patches"
+                / "verified_taint_overlay_v14.patch",
+            )
         manifest_files.append(
             {
                 "path": rel_posix(dst),
@@ -1854,7 +1889,7 @@ def main() -> int:
 
     manifest: dict[str, Any] = {
         "schema_version": 1,
-        "dropin_version": "v13",
+        "dropin_version": "v14",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",

@@ -57,15 +57,18 @@ struct
       match Tags.find_opt tags x' with Some id -> id | None -> assign x'
 end
 
+let hash_unop o = Z.hash (C.unop_tag o)
+let hash_binop o = Z.hash (C.binop_tag o)
+
 let rec hash_sym = function
   | C.EConstInt (v, b, s) -> B.mix4 11 (Z.hash v) (Z.hash b) (B.hash_bool s)
   | C.EConstFloat (v, d) -> B.mix3 12 (Z.hash v) (B.hash_bool d)
   | C.ELVar (v, t, vol) -> B.mix4 13 (Z.hash v) (hash_sty t) (B.hash_bool vol)
   | C.ELMem (p, t, vol) -> B.mix4 14 (hash_sym p) (hash_sty t) (B.hash_bool vol)
   | C.EAddrOf l -> B.mix 15 (hash_sym l)
-  | C.EUnOp (o, a, t) -> B.mix4 16 (Z.hash (C.unop_tag o)) (hash_sym a) (hash_sty t)
+  | C.EUnOp (o, a, t) -> B.mix4 16 (hash_unop o) (hash_sym a) (hash_sty t)
   | C.EBinOp (o, a, b, t) ->
-    B.mix (B.mix4 17 (Z.hash (C.binop_tag o)) (hash_sym a) (hash_sym b)) (hash_sty t)
+    B.mix (B.mix4 17 (hash_binop o) (hash_sym a) (hash_sym b)) (hash_sty t)
   | C.ECast (t, a) -> B.mix3 18 (hash_sty t) (hash_sym a)
 
 (* Bit-exact weak hash-consing for C.sym_expr: api_sym_expr_eqb compares raw
@@ -97,9 +100,11 @@ let hash_zone = function
         in
         B.mix (Z.hash k) hi) 7 m
 
+let zone_fast_eq (a : C.zone) (b : C.zone) = a == b || C.api_zone_eqb a b
+
 module Zone_hc = Make_hc (struct
     type t = C.zone
-    let equal a b = a == b || C.api_zone_eqb a b
+    let equal = zone_fast_eq
     let hash = hash_zone
   end)
 
@@ -141,7 +146,7 @@ module Eqs_hc = Make_ptree_hc (struct
 
 module Dep_hc = Make_ptree_hc (struct
     type t = C.dep_bucket
-    let equal = list_equal (fun (e1, z1) (e2, z2) -> sym_fast_eq e1 e2 && (z1 == z2 || C.api_zone_eqb z1 z2))
+    let equal = list_equal (fun (e1, z1) (e2, z2) -> sym_fast_eq e1 e2 && zone_fast_eq z1 z2)
     let hash = B.hash_list (fun (e, z) -> B.mix (hash_sym e) (hash_zone z)) 13
   end)
 
@@ -158,6 +163,8 @@ let hooks : C.eq_hc_hooks =
     Dep_hc.intern ( == ) ( == )
     Rev_hc.intern ( == ) ( == )
     Zone_hc.intern ( == )
+
+let register_deps deps st = C.api_eq_register_deps_hc hooks deps st
 
 (* O(1) Datatype ops on canonical tags, ignoring derived eds_rev. *)
 let equal_state (s1 : C.eq_domain_state) (s2 : C.eq_domain_state) =
@@ -222,8 +229,13 @@ let pretty_sym fmt e =
 let pretty_class fmt c =
   Format.fprintf fmt "@[<hov 1>{%a}@]" (Format.pp_print_list ~pp_sep:(fun f () -> Format.fprintf f "@ = ") pretty_sym) c
 
+let eqs_is_empty (s : C.eq_domain_state) : bool = C.api_eqs_is_empty s.C.eds_eqs
+
+let equivalent_exps key state =
+  List.filter_map eva_exp_of (C.api_eqd_find_equivalents key state)
+
 let pretty_state fmt (s : C.eq_domain_state) =
-  if C.api_eqs_is_empty s.C.eds_eqs then Format.pp_print_string fmt "{}"
+  if eqs_is_empty s then Format.pp_print_string fmt "{}"
   else Format.fprintf fmt "@[<v>%a@]" (Format.pp_print_list pretty_class) (C.api_eqs_classes s.C.eds_eqs)
 
 (* Project-scoped memoized zone marshaling via Dropin_bridge + verified scope sentinels *)
@@ -328,13 +340,25 @@ let intern_encoded e (k, d) =
   remember k e;
   Some (k, List.map (fun (dk, dz) -> (intern_sym dk, Zone_hc.intern dz)) d)
 
-let encode_exp zlv e =
-  try Stdlib.Option.bind (C.api_eq_encode_cexp (proj_cexp zlv e)) (intern_encoded e)
+let proj_cexp_opt zlv e =
+  try Some (proj_cexp zlv e)
   with Untranslatable | Cil.Not_representable | Top_location -> None
 
-let encode_lval zlv lv =
-  try Stdlib.Option.bind (C.api_eq_encode_clval (proj_clval ~for_addr:false zlv lv)) (intern_encoded (Eva_ast.Build.lval lv))
+let proj_clval_opt zlv lv =
+  try Some (proj_clval ~for_addr:false zlv lv)
   with Untranslatable | Cil.Not_representable | Top_location -> None
+
+let encode_cexp_core e ce =
+  Stdlib.Option.bind (C.api_eq_encode_cexp ce) (intern_encoded e)
+
+let encode_clval_core lv clv =
+  Stdlib.Option.bind (C.api_eq_encode_clval clv) (intern_encoded (Eva_ast.Build.lval lv))
+
+let encode_exp zlv e =
+  Stdlib.Option.bind (proj_cexp_opt zlv e) (encode_cexp_core e)
+
+let encode_lval zlv lv =
+  Stdlib.Option.bind (proj_clval_opt zlv lv) (encode_clval_core lv)
 
 (* State & Eva Domain *)
 
@@ -386,21 +410,21 @@ module Make (Context : Domain.Context) (Value : Domain.Value with type context =
     | Some get -> fun v -> let c = get v in if Cvalue.V.is_imprecise c then Value.set Main_values.CVal.key (Cvalue.V.topify_with_origin Origin.unknown c) v else v
   (* Keep #198 Alarmset.all so domain product preserves cvalue's alarms. *)
   let coop_eval oracle state key =
-    match C.api_eqd_find_equivalents key state |> List.filter_map eva_exp_of with
+    match equivalent_exps key state with
     | [] -> `Value (Value.top, None), Alarmset.all
     | exps ->
       let v = List.fold_left (fun acc e -> Lattice_bounds.Bottom.narrow Value.narrow acc (fst (oracle e))) (`Value Value.top) exps in
       Lattice_bounds.Bottom.map (fun v -> imprecise_origin v, None) v, Alarmset.all
   let extract_expr ~oracle _ctx state expr =
-    if C.api_eqs_is_empty state.C.eds_eqs then `Value (Value.top, None), Alarmset.all
+    if eqs_is_empty state then `Value (Value.top, None), Alarmset.all
     else Stdlib.Option.fold ~none:(`Value (Value.top, None), Alarmset.all) ~some:(fun (k, _) -> coop_eval oracle state k) (encode_exp no_zone (Eva_ast.const_fold expr))
   let extract_lval ~oracle _ctx state lval _loc =
-    if C.api_eqs_is_empty state.C.eds_eqs then `Value (Value.top, None), Alarmset.all
+    if eqs_is_empty state then `Value (Value.top, None), Alarmset.all
     else Stdlib.Option.fold ~none:(`Value (Value.top, None), Alarmset.all) ~some:(fun (k, _) -> coop_eval oracle state k) (encode_lval no_zone lval)
   let reduce_further state expr value =
-    if C.api_eqs_is_empty state.C.eds_eqs then []
+    if eqs_is_empty state then []
     else match encode_exp no_zone expr with None -> []
-    | Some (key, _) -> List.filter_map (fun k -> match eva_exp_of k with Some e when not (Eva_ast.Exp.equal e expr) -> Some (e, value) | _ -> None) (C.api_eqd_find_equivalents key state)
+    | Some (key, _) -> List.filter_map (fun e -> if Eva_ast.Exp.equal e expr then None else Some (e, value)) (equivalent_exps key state)
   let kill kt z state = C.api_eqd_kill_prune_hc hooks kt (zone_of z) state
   let find_val valuation e = match valuation.Abstract_domain.find e with `Top -> Value.top | `Value r -> Lattice_bounds.Bottom.non_bottom r.Eval.value.Eval.v
   let cvalue_facts = match get_cvalue with
@@ -437,7 +461,7 @@ module Make (Context : Domain.Context) (Value : Domain.Value with type context =
           if is_singleton (Eval.value_assigned a.Eval.avalue) || valuation.Abstract_domain.is_volatile (`Expr a.Eval.concrete) then ps, st
           else match encode_lval zlv (Eva_ast.Build.var a.Eval.formal), encode_exp zlv (Eva_ast.const_fold a.Eval.concrete) with
             | Some (fk, fd), Some (ak, ad) ->
-              (((fk, ak), zone_of (Locations.zone_of_varinfo a.Eval.formal)) :: ps), C.api_eq_register_deps_hc hooks (fd @ ad) st
+              (((fk, ak), zone_of (Locations.zone_of_varinfo a.Eval.formal)) :: ps), register_deps (fd @ ad) st
             | _ -> ps, st) ([], state) call.Eval.arguments
     in List.rev ps, st
 
@@ -486,7 +510,7 @@ module Make (Context : Domain.Context) (Value : Domain.Value with type context =
           (C.api_eqd_finalize_recursive_call_hc hooks mode (subst_of r) (G.zids_of_hptset r.Eval.base_withdrawal) pre post))
 
   let show_expr _valuation state fmt expr =
-    if not (C.api_eqs_is_empty state.C.eds_eqs) then
+    if not (eqs_is_empty state) then
       Stdlib.Option.iter (fun (k, _) -> Stdlib.Option.iter (pretty_class fmt) (C.api_eqs_find k state.C.eds_eqs)) (encode_exp no_zone expr)
 
   let logic_assign _assigns loc state = kill C.KModified (B.write_zone_of_ploc loc) state

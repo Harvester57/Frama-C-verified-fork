@@ -57,16 +57,20 @@ let pp_vid fmt z =
 
 (* Marshaling via Dropin_bridge: Ival <-> C.oct_val and Memory_zone -> C.oct_mzone *)
 
+let ov_of_or_bottom = function C.Value t -> Some (C.OVInt t) | C.Bottom -> None
+
+let ov_of_int_bounds (b : B.int_bounds) : C.oct_val option =
+  match b.B.ib_min, b.B.ib_max with
+  | Some a, Some c when Z.equal a c -> Some (C.api_ov_singleton_int a)
+  | _ -> ov_of_or_bottom (C.make_or_bottom b.B.ib_min b.B.ib_max b.B.ib_rem b.B.ib_modu)
+
 let oct_val_of_ival (kind : C.var_kind) (iv : Ival.t) : C.oct_val option =
   if Ival.is_bottom iv then None
   else match kind with
     | C.VKInt ->
       (match B.ival_to_bounds iv with
        | None -> Some C.api_ov_top_int
-       | Some b ->
-         match b.B.ib_min, b.B.ib_max with
-         | Some a, Some c when Z.equal a c -> Some (C.api_ov_singleton_int a)
-         | _ -> match C.make_or_bottom b.B.ib_min b.B.ib_max b.B.ib_rem b.B.ib_modu with C.Value t -> Some (C.OVInt t) | C.Bottom -> None)
+       | Some b -> ov_of_int_bounds b)
     | C.VKFloat ->
       (match B.ival_to_fval_bits iv with
        | None -> None | Some B.FBNaN -> Some (C.OVFloat C.FNaN)
@@ -141,17 +145,20 @@ module ZoneMemo = B.Make_project_ephemeron_cache (struct
   type key = Memory_zone.t type value = C.oct_mzone
   let name = "Verified_octagon.ZoneMemo" let equal = Memory_zone.equal let hash = Memory_zone.hash let initial_size = 2048
 end)
-let mzone_of = ZoneMemo.memo (fun z ->
+let omz_of_entries entries = C.api_omz_of_list_hc hooks entries
+let mzone_of_uncached z =
   match B.zone_to_core z with
   | B.CZTop B.CBSTop -> C.OMZTop
-  | B.CZTop (B.CBSFin ids) -> C.api_omz_of_list_hc hooks (List.map (fun k -> (k, None)) ids)
-  | B.CZMap entries -> C.api_omz_of_list_hc hooks (List.map (fun (k, br) -> (k, match br with B.CBRTop -> None | B.CBRList rs -> Some rs)) entries))
+  | B.CZTop (B.CBSFin ids) -> omz_of_entries (List.map (fun k -> (k, None)) ids)
+  | B.CZMap entries -> omz_of_entries (List.map (fun (k, br) -> (k, match br with B.CBRTop -> None | B.CBRList rs -> Some rs)) entries)
+let mzone_of = ZoneMemo.memo mzone_of_uncached
 
 module PsetMemo = B.Make_project_ephemeron_cache (struct
   type key = Base.Hptset.t type value = C.pset
   let name = "Verified_octagon.PsetMemo" let equal = Base.Hptset.equal let hash = Base.Hptset.hash let initial_size = 1024
 end)
-let pset_of_bases = PsetMemo.memo (fun bs -> C.api_ps_of_list_hc Fun.id (G.zids_of_hptset bs))
+let pset_of_bases_uncached bs = C.api_ps_of_list_hc Fun.id (G.zids_of_hptset bs)
+let pset_of_bases = PsetMemo.memo pset_of_bases_uncached
 
 let vdep_of_ovar ~eval_loc (v : ovar) : C.oct_vdep =
   let data, indirect = match v with
@@ -174,6 +181,8 @@ let cmp_state (a : C.oct_ext_state) (b : C.oct_ext_state) =
 let hash_state (s : C.oct_ext_state) =
   B.mix4 (Oct_hc.tag_of s.C.oes_core.C.os_octs) (Itv_hc.tag_of s.C.oes_core.C.os_itvs) (mzone_tag s.C.oes_modified) (Vdep_hc.tag_of s.C.oes_vdeps)
 
+let is_non_top_ov (ov : C.oct_val) : bool = not (C.api_ov_is_top ov)
+
 let pp_state fmt (s : C.oct_ext_state) =
   match C.api_oct_entries s.C.oes_core with
   | [] -> Format.pp_print_string fmt "TOP"
@@ -181,8 +190,8 @@ let pp_state fmt (s : C.oct_ext_state) =
     Format.fprintf fmt "@[<v>{%a}@]"
       (Format.pp_print_list ~pp_sep:(fun f () -> Format.fprintf f ";@ ") (fun f (oe : C.oct_entry) ->
            let x = oe.C.oe_pair.C.vp_fst and y = oe.C.oe_pair.C.vp_snd and d = oe.C.oe_diamond in
-           if not (C.api_ov_is_top d.C.d_add) then Format.fprintf f "%a + %a in %a" pp_vid x pp_vid y Ival.pretty (ival_of_oct_val d.C.d_add);
-           if not (C.api_ov_is_top d.C.d_sub) then Format.fprintf f "%a - %a in %a" pp_vid x pp_vid y Ival.pretty (ival_of_oct_val d.C.d_sub)))
+           if is_non_top_ov d.C.d_add then Format.fprintf f "%a + %a in %a" pp_vid x pp_vid y Ival.pretty (ival_of_oct_val d.C.d_add);
+           if is_non_top_ov d.C.d_sub then Format.fprintf f "%a - %a in %a" pp_vid x pp_vid y Ival.pretty (ival_of_oct_val d.C.d_sub)))
       octs
 
 (* Thin Eva_ast -> C.oct_cexp projection *)
@@ -198,15 +207,27 @@ let project_ov kind = function
   | `Top -> None
   | `Value cv -> try oct_val_of_ival kind (Cvalue.V.project_ival cv) with Cvalue.V.Not_based_on_null -> None
 
+let project_ov_of_ctyp ty v = project_ov (C.oct_ctyp_kind ty) v
+
+let ov_add_byte_offset bytes sc = C.api_ov_add (C.api_ov_singleton_int bytes) sc
+let ov_add_scaled_offset stride idx sc = C.api_ov_add (C.api_ov_scale_int stride idx) sc
+
+let field_byte_offset fi =
+  try Some (Z.of_int (fst (Cil.fieldBitsOffset fi) / 8)) with Cil.SizeOfError _ -> None
+
+let typ_byte_size ty =
+  try Some (Z.of_int (Cil.bytesSizeOf ty)) with Cil.SizeOfError _ -> None
+
 let rec offset_to_coeff eval base_type = function
   | Eva_ast.NoOffset -> Some C.api_ov_zero_int
   | Eva_ast.Field (fi, sub) ->
     Stdlib.Option.bind (offset_to_coeff eval fi.Cil_types.ftype sub) (fun sc ->
-        try Some (C.api_ov_add (C.api_ov_singleton_int (Z.of_int (fst (Cil.fieldBitsOffset fi) / 8))) sc) with Cil.SizeOfError _ -> None)
+        Stdlib.Option.map (fun bytes -> ov_add_byte_offset bytes sc) (field_byte_offset fi))
   | Eva_ast.Index (exp, sub) ->
     let elt = Ast_types.C.direct_array_element base_type in
     match project_ov C.VKInt (eval exp), offset_to_coeff eval elt sub with
-    | Some idx, Some sc -> (try Some (C.api_ov_add (C.api_ov_scale_int (Z.of_int (Cil.bytesSizeOf elt)) idx) sc) with Cil.SizeOfError _ -> None)
+    | Some idx, Some sc ->
+      Stdlib.Option.map (fun stride -> ov_add_scaled_offset stride idx sc) (typ_byte_size elt)
     | _ -> None
 
 let mk_var eval (e : Eva_ast.exp) =
@@ -223,7 +244,7 @@ let proj_cexp ?eval_deps eval (root : Eva_ast.exp) : C.oct_cexp * C.oct_vdep lis
   let deps = ref [] in
   let rec go (e : Eva_ast.exp) : C.oct_cexp =
     let ty = ctyp_of_typ e.Eva_ast.typ in
-    let ov = project_ov (C.oct_ctyp_kind ty) (eval e) in
+    let ov = project_ov_of_ctyp ty (eval e) in
     match mk_var eval e with
     | Some (v, coeff) ->
       Stdlib.Option.iter (fun f ->
@@ -257,10 +278,10 @@ let proj_cexp ?eval_deps eval (root : Eva_ast.exp) : C.oct_cexp * C.oct_vdep lis
 (* Eva's answer for an extracted [oct_result]. *)
 let oct_or_bottom = function C.OBot -> `Bottom | C.OVal s -> `Value s
 
+let base_set_of_pset ps = B.base_set_of_zids (C.api_ps_elements ps)
+
 (* Representation conversion of an extracted base set into Eva's: [None] is top. *)
-let base_set_of_core = function
-  | None -> Base.SetLattice.top
-  | Some ps -> B.base_set_of_zids (C.api_ps_elements ps)
+let base_set_of_core = Stdlib.Option.fold ~none:Base.SetLattice.top ~some:base_set_of_pset
 
 let rehash_mzone = function C.OMZTop -> C.OMZTop | C.OMZMap m -> C.OMZMap (Omz_hc.intern_rec m)
 let rehash_state (s : C.oct_ext_state) : C.oct_ext_state =
@@ -311,23 +332,37 @@ module Domain = struct
     let ev e = match valuation.Abstract_domain.find e with `Value { Eval.value = { Eval.v = `Value (Cvalue.V.Top _); _ }; _ } -> `Top | `Value { Eval.value = { Eval.v = `Value cv; _ }; _ } -> `Value cv | _ -> `Top in
     ev, fun v -> vdep_of_ovar ~eval_loc:valuation.Abstract_domain.find_loc_def v
 
+  let decode_oct_eval expr = function
+    | None -> top_value
+    | Some C.OBot -> `Bottom, Alarmset.all
+    | Some (C.OVal ov) ->
+      let iv = ival_of_oct_val ov in
+      if Ival.equal iv Ival.top then top_value
+      else if Ival.is_bottom iv then `Bottom, Alarmset.all
+      else
+        let alarms = match expr.Eva_ast.node with Eva_ast.BinOp ((Eva_ast.PlusA | Eva_ast.MinusA), _, _, typ) -> B.overflow_alarms typ expr iv | _ -> Alarmset.all in
+        `Value (Cvalue.V.inject_ival iv, None), alarms
+
+  let eval_oct_cexp state expr oracle =
+    let ce, _ = proj_cexp (eval_of_oracle oracle) expr in
+    decode_oct_eval expr (C.api_oct_eval_cexp state.C.oes_core ce)
+
   let extract_expr ~oracle _ctx state expr =
     if state.C.oes_core.C.os_octs == C.Empty then top_value
     else match expr.Eva_ast.node with
       | Eva_ast.BinOp ((Eva_ast.PlusA | Eva_ast.MinusA | Eva_ast.Lt | Eva_ast.Gt | Eva_ast.Le | Eva_ast.Ge | Eva_ast.Eq | Eva_ast.Ne), _, _, _) ->
-        let ce, _ = proj_cexp (eval_of_oracle oracle) expr in
-        (match C.api_oct_eval_cexp state.C.oes_core ce with
-         | None -> top_value | Some C.OBot -> `Bottom, Alarmset.all
-         | Some (C.OVal ov) ->
-           let iv = ival_of_oct_val ov in
-           if Ival.equal iv Ival.top then top_value
-           else if Ival.is_bottom iv then `Bottom, Alarmset.all
-           else
-             let alarms = match expr.Eva_ast.node with Eva_ast.BinOp ((Eva_ast.PlusA | Eva_ast.MinusA), _, _, typ) -> B.overflow_alarms typ expr iv | _ -> Alarmset.all in
-             `Value (Cvalue.V.inject_ival iv, None), alarms)
+        eval_oct_cexp state expr oracle
       | _ -> top_value
 
   let extract_lval ~oracle:_ _ctx _state _lval _loc = top_value
+
+  let reduce_diamond (k : C.var_kind) (x_ov : C.oct_val) (d : C.diamond) : C.oct_val C.oct_result =
+    let y1 = if C.api_ov_is_top d.C.d_add then C.api_ov_top k else C.api_ov_sub d.C.d_add x_ov in
+    let y2 = if C.api_ov_is_top d.C.d_sub then C.api_ov_top k else C.api_ov_sub x_ov d.C.d_sub in
+    C.api_ov_narrow y1 y2
+
+  let related_diamonds (v : ovar) (state : C.oct_ext_state) =
+    C.api_oct_related_diamonds (vid v) state.C.oes_core
 
   let reduce_further state (expr : Eva_ast.exp) (value : Cvalue.V.t) =
     if state.C.oes_core.C.os_octs == C.Empty then []
@@ -342,12 +377,10 @@ module Domain = struct
                match Stdlib.Option.bind (var_of_vid y_id) var_lval with
                | None -> acc
                | Some y_lv ->
-                 let y1 = if C.api_ov_is_top d.C.d_add then C.api_ov_top k else C.api_ov_sub d.C.d_add x_ov in
-                 let y2 = if C.api_ov_is_top d.C.d_sub then C.api_ov_top k else C.api_ov_sub x_ov d.C.d_sub in
-                 match C.api_ov_narrow y1 y2 with
+                 match reduce_diamond k x_ov d with
                  | C.OBot -> (Eva_ast.Build.lval y_lv, Cvalue.V.bottom) :: acc
-                 | C.OVal y_ov when not (C.api_ov_is_top y_ov) -> (Eva_ast.Build.lval y_lv, Cvalue.V.inject_ival (ival_of_oct_val y_ov)) :: acc
-                 | C.OVal _ -> acc) [] (C.api_oct_related_diamonds (vid v) state.C.oes_core)
+                 | C.OVal y_ov when is_non_top_ov y_ov -> (Eva_ast.Build.lval y_lv, Cvalue.V.inject_ival (ival_of_oct_val y_ov)) :: acc
+                 | C.OVal _ -> acc) [] (related_diamonds v state)
        with Cvalue.V.Not_based_on_null -> [])
     | _ -> []
 
@@ -356,25 +389,38 @@ module Domain = struct
   let kill_varinfos vis state =
     C.api_oct_ext_kill_varinfos_hc hooks (List.map (fun vi -> G.zid (Base.of_varinfo vi)) vis) (mzone_of (B.zone_of_varinfos vis)) state
 
+  let cexp_var_kind ce = C.oct_ctyp_kind (C.oct_cexp_typ ce)
+
+  let set_lval_interval dep ov st =
+    B.to_value (C.api_oct_ext_set_interval_hc hooks infer_intervals dep ov st)
+
+  let add_oct_constraint deps (c : C.oct_constraint) s =
+    oct_or_bottom
+      (C.api_oct_ext_add_rel_hc hooks saturate_octagons infer_intervals
+         (C.api_vdeps_list_find c.C.oc_x deps) (C.api_vdeps_list_find c.C.oc_y deps)
+         c.C.oc_x c.C.oc_y c.C.oc_op c.C.oc_val s)
+
+  let apply_oct_constraints deps st cs =
+    List.fold_left (fun a c -> match a with `Bottom -> `Bottom | `Value s -> add_oct_constraint deps c s) (`Value st) cs
+
+  let add_binop_octagons deps ce ov st =
+    apply_oct_constraints deps st (C.api_oct_make_octagons ce ov)
+
   let update valuation state =
     let eval_exp, eval_deps = eval_of_valuation valuation in
     let aux (expr : Eva_ast.exp) (r : _ Eval.record_val) acc =
       match acc, r.Eval.reductness, r.Eval.value, expr.Eva_ast.node with
       | `Value st, (Eval.Created | Eval.Reduced), { Eval.v = `Value cv; initialized = true; escaping = false }, Eva_ast.Lval lv when Ast_types.C.is_integral lv.Eva_ast.typ ->
         (try let v = make_lval_var lv in
-             Stdlib.Option.fold ~none:(`Value st) ~some:(fun ov -> `Value (C.api_oct_ext_set_interval_hc hooks infer_intervals (eval_deps v) ov st)) (oct_val_of_ival (var_kind v) (Cvalue.V.project_ival cv))
+             Stdlib.Option.fold ~none:(`Value st) ~some:(fun ov -> set_lval_interval (eval_deps v) ov st) (oct_val_of_ival (var_kind v) (Cvalue.V.project_ival cv))
          with Cvalue.V.Not_based_on_null -> `Value st)
       | `Value st, (Eval.Created | Eval.Reduced), { Eval.v = `Value cv; initialized = true; escaping = false },
         Eva_ast.BinOp ((Eva_ast.PlusA | Eva_ast.MinusA | Eva_ast.PlusPI | Eva_ast.MinusPI | Eva_ast.MinusPP | Eva_ast.Lt | Eva_ast.Gt | Eva_ast.Le | Eva_ast.Ge | Eva_ast.Eq | Eva_ast.Ne), _, _, _) ->
         (try
            let ce, deps = proj_cexp ~eval_deps eval_exp expr in
-           match oct_val_of_ival (C.oct_ctyp_kind (C.oct_cexp_typ ce)) (Cvalue.V.project_ival cv) with
+           match oct_val_of_ival (cexp_var_kind ce) (Cvalue.V.project_ival cv) with
            | None -> `Value st
-           | Some ov ->
-             List.fold_left (fun a (c : C.oct_constraint) ->
-                 match a with `Bottom -> `Bottom | `Value s ->
-                 match C.api_oct_ext_add_rel_hc hooks saturate_octagons infer_intervals (C.api_vdeps_list_find c.C.oc_x deps) (C.api_vdeps_list_find c.C.oc_y deps) c.C.oc_x c.C.oc_y c.C.oc_op c.C.oc_val s
-                 with C.OBot -> `Bottom | C.OVal s' -> `Value s') (`Value st) (C.api_oct_make_octagons ce ov)
+           | Some ov -> add_binop_octagons deps ce ov st
          with Cvalue.V.Not_based_on_null -> `Value st)
       | _ -> acc
     in

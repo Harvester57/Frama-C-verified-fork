@@ -122,15 +122,23 @@ let vou_of_bw (bv : Bw.v_or_uninit) : V_Or_Uninitialized.t =
     ~escaping:bv.Bw.vou_flags.Bw.v_esc
     v
 
+let is_bw_vou_isotropic (bv : Bw.v_or_uninit) : bool =
+  Bw.vou_is_isotropic bv
+
 let bw_vou_for_slice (v : V_Or_Uninitialized.t) : Bw.v_or_uninit =
   let bv = vou_to_bw v in
   if V_Or_Uninitialized.is_isotropic v then bv
-  else if Bw.vou_is_isotropic bv then
+  else if is_bw_vou_isotropic bv then
     { bv with Bw.vou_val = Bw.VInt (Some Z.zero, Some Z.one, Z.zero, Z.one) }
   else bv
 
 
 (** Reading a given bit *)
+
+let decode_bit = function
+  | Bw.BitZero -> `Zero
+  | Bw.BitOne -> `One
+  | Bw.BitZeroOne -> `ZeroOne
 
 (* BitwiseOffsm_core (#36): route read_bit through verified api_ov_read_bit so
    uninitialized, escaping, and bottom bits soundly yield `ZeroOne rather than
@@ -138,10 +146,7 @@ let bw_vou_for_slice (v : V_Or_Uninitialized.t) : Bw.v_or_uninit =
 let read_bit o bit =
   let v = basic_find ~start:bit ~size:Z.one o in
   let bw_o = Bw.api_ov_inject Z.one (vou_to_bw v) in
-  match Bw.api_ov_read_bit (Machine.little_endian ()) bw_o Z.zero with
-  | Bw.BitZero -> `Zero
-  | Bw.BitOne -> `One
-  | Bw.BitZeroOne -> `ZeroOne
+  decode_bit (Bw.api_ov_read_bit (Machine.little_endian ()) bw_o Z.zero)
 
 (** Decompose the range [b..e] (inclusive) of [o] into ranges of consecutive
     equal bits. *)
@@ -226,11 +231,11 @@ let restrict_range (lo, hi) (v, s, r) new_lo new_hi =
   let rem' = Rel.sub_abs sl'.Bw.sl_rem Z.zero in
   ((sl'.Bw.sl_lo, sl'.Bw.sl_hi), (v, sl'.Bw.sl_modu, rem'))
 
+let offsm_range_to_bw ((lo, hi), (v, s, r)) =
+  Bw.mk_norm_slice lo hi (Rel.add_abs Z.zero r) s (bw_vou_for_slice v)
+
 let offsm_list_to_bw (l : offsm_as_list) : Bw.offsetmap =
-  List.map
-    (fun ((lo, hi), (v, s, r)) ->
-       Bw.mk_norm_slice lo hi (Rel.add_abs Z.zero r) s (bw_vou_for_slice v))
-    l
+  List.map offsm_range_to_bw l
 
 let rec merge_list (f: _ -> offsm_range -> offsm_range -> offsm_range) (l1: offsm_as_list) (l2: offsm_as_list) : offsm_as_list option =
   match l1, l2 with
@@ -255,6 +260,12 @@ let rec merge_list (f: _ -> offsm_range -> offsm_range -> offsm_range) (l1: offs
         (fun tl -> (i2, f i2 vv1 vv2) :: tl)
         (merge_list f (vv1' :: q1) q2)
 
+let bw_om_size (dom : Bw.offsetmap) : Z.t =
+  Bw.om_size dom
+
+let checked_aligned_size (bw1 : Bw.offsetmap) (bw2 : Bw.offsetmap) : Z.t option =
+  Option.map bw_om_size (Bw.ov_map2 (fun s1 _s2 -> s1) bw1 bw2)
+
 let map2 f o1 o2 =
   let l1 = explode o1 in
   let l2 = explode o2 in
@@ -263,10 +274,9 @@ let map2 f o1 o2 =
   (* BitwiseOffsm_core (#39): guard domain/width compatibility via verified
      Bw.ov_map2 so mismatched widths return None (-> Top) instead of raising
      Assert_failure. *)
-  match Bw.ov_map2 (fun s1 _s2 -> s1) bw1 bw2 with
+  match checked_aligned_size bw1 bw2 with
   | None -> None
-  | Some bw_dom ->
-    let expected_size = Bw.om_size bw_dom in
+  | Some expected_size ->
     match merge_list f l1 l2 with
     | None -> None
     | Some l' ->
@@ -378,13 +388,7 @@ let sign_bit size offsm =
    BitwiseOffsm_core (#37): routes through verified Bw.ov_sign_bit and
    Bw.ov_signed_default so indeterminate/uninitialized/bottom sign bits yield
    sound V_Or_Uninitialized.top instead of synthesizing initialized BOTVALUE. *)
-let signed_default ~size ~size_offsm offsm =
-  let le = Machine.little_endian () in
-  let sb_vou = sign_bit size_offsm offsm in
-  let bw_def =
-    Bw.ov_signed_default le size Z.one (Bw.api_ov_inject Z.one sb_vou)
-  in
-  match bw_def with
+let decode_signed_default ~size = function
   | [] -> default size
   | s :: _ ->
     let vou = vou_of_bw s.Bw.sl_val in
@@ -392,6 +396,12 @@ let signed_default ~size ~size_offsm offsm =
       V_Offsetmap.create_isotropic ~size vou
     else
       V_Offsetmap.create ~size ~size_v:s.Bw.sl_modu vou
+
+let signed_default ~size ~size_offsm offsm =
+  let le = Machine.little_endian () in
+  let sb_vou = sign_bit size_offsm offsm in
+  decode_signed_default ~size
+    (Bw.ov_signed_default le size Z.one (Bw.api_ov_inject Z.one sb_vou))
 
 let shift ~size ~signed offsm shift_direction n =
   let result =

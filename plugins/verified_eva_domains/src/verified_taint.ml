@@ -91,16 +91,20 @@ let hc : C.taint_hc_hooks = {
 
 (* Zones, model_env, postdominance, and O(1) State datatype *)
 
+let add_itv acc (lo, hi) = C.insert_itv lo hi acc
+
 let itvs_of (i : Int_Intervals.t) : C.int_intervals =
   if Int_Intervals.is_top i then C.IItvTop
   else match Int_Intervals.project_set i with
     | [] -> C.IItvBot
-    | l -> C.IItvList (List.fold_left (fun acc (lo, hi) -> C.insert_itv lo hi acc) [] l)
+    | l -> C.IItvList (List.fold_left add_itv [] l)
 
 module ZoneMemo = B.Make_project_ephemeron_cache (struct
   type key = Memory_zone.t type value = C.tzone option
   let name = "Verified_taint.ZoneMemo" let equal = Memory_zone.equal let hash = Memory_zone.hash let initial_size = 2048
 end)
+
+let tz_add_entry id s acc = C.api_tz_add_hc hc id s acc
 
 let zone_of_mz = ZoneMemo.memo (function
   | Memory_zone.Top (Base.SetLattice.Top, _) -> Some C.api_z_top
@@ -108,7 +112,7 @@ let zone_of_mz = ZoneMemo.memo (function
   | Memory_zone.Map _ as z ->
     try Some (Memory_zone.fold_i (fun b itvs acc ->
       let id = G.zid b in
-      if Z.lt id Z.zero then raise Exit else match itvs_of itvs with C.IItvBot -> acc | s -> C.api_tz_add_hc hc id s acc) z C.api_z_bottom)
+      if Z.lt id Z.zero then raise Exit else match itvs_of itvs with C.IItvBot -> acc | s -> tz_add_entry id s acc) z C.api_z_bottom)
     with Exit | Abstract_interp.Error_Top -> None)
 
 let over z = Option.value ~default:C.api_z_top (zone_of_mz z)
@@ -239,6 +243,8 @@ let auto_buffer_target (arg : (Precise_locs.precise_location, Cvalue.V.t) Eval.a
 let rec drop n = function _ :: l when n > 0 -> drop (n - 1) l | l -> l
 let rec take n = function x :: r when n > 0 -> x :: take (n - 1) r | _ -> []
 
+let join_auto_target a b = C.api_join_auto_target a b
+
 let auto_taint_target (call : (Precise_locs.precise_location, Cvalue.V.t) Eval.call) : C.auto_target =
   let vi = Kernel_function.get_vi call.Eval.kf in
   let nm = vi.Cil_types.vorig_name in
@@ -253,7 +259,7 @@ let auto_taint_target (call : (Precise_locs.precise_location, Cvalue.V.t) Eval.c
        (match Globals.Vars.get_string_literal svi with
         | Cil_types.Str s ->
           let n = List.length (String.split_on_char '%' s) - 1 in
-          List.fold_left C.api_join_auto_target C.AutoNone (take n (List.map auto_buffer_target rest))
+          List.fold_left join_auto_target C.AutoNone (take n (List.map auto_buffer_target rest))
         | Cil_types.Wstr _ -> C.AutoNone)
      | _ -> C.AutoNone)
   | None when List.mem nm auto_taint_arg_fns ->
@@ -400,9 +406,10 @@ let registered =
 
 (* Engine drop-in overlay (#48): the sids of the active tainted assume
    statements of each namespace, queried by the patched trace partitioning. *)
-let () =
-  Eva__Engine_taint_hooks.register_assume_probe Domain.key (fun s ->
-    List.map (List.map Z.to_int) (C.api_mt_all_assumes s))
+let all_assumes_ints s =
+  List.map (List.map Z.to_int) (C.api_mt_all_assumes s)
+
+let () = Eva__Engine_taint_hooks.register_assume_probe Domain.key all_assumes_ints
 
 (* ACSL: \tainted*, security_status, and "taint"/"taints" extensions *)
 
@@ -450,6 +457,9 @@ let rec lower_taint_pred cvalue_env (p : Cil_types.predicate) : C.taint_pred =
        | _ -> C.TPUnknown)
   | _ -> C.TPUnknown
 
+let acsl_taint_direct ns z state =
+  C.api_mt_acsl_taint_hc hc ns C.ATDirect z state
+
 let interpret_taint_extension cvalue_env state terms =
   let taint_term state term =
     match eval_tlval_zone cvalue_env term with
@@ -463,7 +473,7 @@ let interpret_taint_extension cvalue_env state terms =
       (* Engine drop-in overlay (#34): Mem_exec must know the bases written. *)
       Eva__Engine_taint_hooks.record_logic_written (Memory_zone.get_bases over_mz);
       let ns = List.map ns_of_string (term_taint_namespaces term) in
-      C.api_mt_acsl_taint_hc hc ns C.ATDirect (over over_mz) state
+      acsl_taint_direct ns (over over_mz) state
   in
   List.fold_left taint_term state terms
 
@@ -474,6 +484,17 @@ let lhs_indirect_zone cvalue_pre (it : Cil_types.identified_term) : C.tzone =
     let deps = Eval_terms.tlval_deps (Eval_terms.env_assigns ~pre:cvalue_pre) term in
     over (Cil_datatype.Logic_label.Map.fold (fun _ z acc -> Memory_zone.join z acc) deps Memory_zone.bottom)
   with Eval_terms.LogicEvalError _ -> C.api_z_top
+
+let decode_taint_truth = function
+  | C.TTrue -> Alarmset.True
+  | C.TFalse -> Alarmset.False
+  | C.TUnknown -> Alarmset.Unknown
+
+let eval_taint_pred cvalue_env taint predicate =
+  decode_taint_truth (C.api_eval_taint_pred_hc hc taint (lower_taint_pred cvalue_env predicate))
+
+let reduce_taint_pred cvalue_env taint predicate positive =
+  C.api_reduce_taint_pred_hc hc positive (lower_taint_pred cvalue_env predicate) taint
 
 let interpret_taint_logic (module Abstract : Eva__Abstractions.S) : (module Eva__Abstractions.S) =
   match Abstract.Dom.get Eva__Cvalue_domain.State.key, Abstract.Dom.get Domain.key with
@@ -490,8 +511,7 @@ let interpret_taint_logic (module Abstract : Eva__Abstractions.S) : (module Eva_
         match Abstract.Dom.evaluate_predicate env state predicate with
         | Alarmset.Unknown ->
           let cvalue_env, taint = get_states env state in
-          (match C.api_eval_taint_pred_hc hc taint (lower_taint_pred cvalue_env predicate) with
-           | C.TTrue -> Alarmset.True | C.TFalse -> Alarmset.False | C.TUnknown -> Alarmset.Unknown)
+          eval_taint_pred cvalue_env taint predicate
         | x -> x
 
       let reduce_by_predicate env state predicate positive =
@@ -499,7 +519,7 @@ let interpret_taint_logic (module Abstract : Eva__Abstractions.S) : (module Eva_
         | `Bottom -> `Bottom
         | `Value state ->
           let cvalue_env, taint = get_states env state in
-          `Value (Abstract.Dom.set Domain.key (C.api_reduce_taint_pred_hc hc positive (lower_taint_pred cvalue_env predicate) taint) state)
+          `Value (Abstract.Dom.set Domain.key (reduce_taint_pred cvalue_env taint predicate positive) state)
 
       let interpret_acsl_extension (extension : Cil_types.acsl_extension) env state =
         let state = Abstract.Dom.interpret_acsl_extension extension env state in

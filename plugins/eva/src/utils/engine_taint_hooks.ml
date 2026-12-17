@@ -41,15 +41,17 @@ let z_of_base b = Z.of_int (Base.id b)
 let ids bases =
   Base.Hptset.fold (fun b acc -> z_of_base b :: acc) bases []
 
-let extend_bases c_bases written =
-  let kept = Core.api_memexec_extend_bases (ids c_bases) (ids written) in
+let filter_bases_by_ids kept_ids bases =
   let kept =
     List.fold_left
       (fun acc z -> Datatype.Int.Set.add (Z.to_int z) acc)
-      Datatype.Int.Set.empty kept
+      Datatype.Int.Set.empty kept_ids
   in
-  Base.Hptset.filter
-    (fun b -> Datatype.Int.Set.mem (Base.id b) kept)
+  Base.Hptset.filter (fun b -> Datatype.Int.Set.mem (Base.id b) kept) bases
+
+let extend_bases c_bases written =
+  filter_bases_by_ids
+    (Core.api_memexec_extend_bases (ids c_bases) (ids written))
     (Base.Hptset.union c_bases written)
 
 (* [postdom cur assume]: [cur] is [stmt] and post-dominates the statement of

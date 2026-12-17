@@ -16,8 +16,10 @@ let ( let* ) = Stdlib.Option.bind
 let sc () = Z.of_int (Int_set.get_small_cardinal ())
 
 (* Zero-allocation weak hash-consing over SymbolicLocs_core Patricia trees *)
-let bkt_val_eq (a : (C.sym_expr * C.cval) list) b = a == b || C.bkt_eqb C.aval_eqb a b
-let bkt_zone_eq (a : (C.sym_expr * C.zone) list) b = a == b || C.bkt_eqb C.zone_eqb a b
+let aval_eq a b = C.aval_eqb a b
+let zone_eq a b = C.zone_eqb a b
+let bkt_val_eq (a : (C.sym_expr * C.cval) list) b = a == b || C.bkt_eqb aval_eq a b
+let bkt_zone_eq (a : (C.sym_expr * C.zone) list) b = a == b || C.bkt_eqb zone_eq a b
 let bkt_bmap_eq (a : C.sym_expr list) b = a == b || C.klist_eqb a b
 let hash_fval = function C.FNaN -> 7 | C.FItv (lo, hi, n) -> B.mix3 (Int64.hash (Int64.bits_of_float lo)) (Int64.hash (Int64.bits_of_float hi)) (B.hash_bool n)
 let hash_ival = function C.ISet l -> B.hash_list Z.hash 11 l | C.IFloat32 f -> B.mix 12 (hash_fval f) | C.IFloat64 f -> B.mix 13 (hash_fval f) | C.ITop i -> B.hash_bounds (i.C.min, i.C.max, i.C.rem, i.C.modu)
@@ -25,9 +27,10 @@ let hash_bset = function C.BSTop -> 1 | C.BSFin l -> B.hash_list Z.hash 3 l
 let hash_cval = function C.CVTop (bs, o) -> B.mix3 17 (hash_bset bs) (Z.hash o) | C.CVMap m -> B.hash_list (fun (b, iv) -> B.mix (Z.hash b) (hash_ival iv)) 19 m
 let hash_itvs = function C.IItvBot -> 1 | C.IItvTop -> 2 | C.IItvList l -> B.hash_list (fun (a, b) -> B.mix (Z.hash a) (Z.hash b)) 3 l
 let hash_zone = function C.ZTop (bs, o) -> B.mix3 23 (hash_bset bs) (Z.hash o) | C.ZMap m -> B.hash_list (fun (b, ivs) -> B.mix (Z.hash b) (hash_itvs ivs)) 29 m
-let hash_val_bkt l = B.hash_list (fun (k, v) -> B.mix_pt (Z.to_int (C.sym_expr_hash k)) (hash_cval v)) 17 l
-let hash_zone_bkt l = B.hash_list (fun (k, z) -> B.mix_pt (Z.to_int (C.sym_expr_hash k)) (hash_zone z)) 19 l
-let hash_bkt l = B.hash_list (fun k -> Z.to_int (C.sym_expr_hash k)) 23 l
+let hash_sym_expr k = Z.to_int (C.sym_expr_hash k)
+let hash_val_bkt l = B.hash_list (fun (k, v) -> B.mix_pt (hash_sym_expr k) (hash_cval v)) 17 l
+let hash_zone_bkt l = B.hash_list (fun (k, z) -> B.mix_pt (hash_sym_expr k) (hash_zone z)) 19 l
+let hash_bkt l = B.hash_list hash_sym_expr 23 l
 
 let rec pt_sample_hash hv b acc = function
   | C.Empty -> acc | C.Leaf (k, v) -> B.mix_pt (B.mix_pt acc (Z.hash k)) (hv v)
@@ -279,6 +282,11 @@ end
 (* Eva valuation entries & Domain                                           *)
 (* ------------------------------------------------------------------------ *)
 
+let lower_cexp_tagged tag_lv e = C.api_lower_cexp_tagged (raw_of_exp tag_lv e)
+let sym_expr_eq a b = C.api_sym_expr_eqb a b
+let is_interesting_exp imprecise_loc imprecise_val k = C.api_interesting_exp imprecise_loc imprecise_val k
+let make_val_entry k cv z = C.api_entry k cv z
+
 let entries (valuation : (V.t, Precise_locs.precise_location, 'o) Abstract_domain.valuation) : C.val_entry list =
   let get_locs lv = valuation.Abstract_domain.find_loc_def lv in
   let aux e (r : (V.t, 'o) Eval.record_val) acc =
@@ -287,11 +295,11 @@ let entries (valuation : (V.t, Precise_locs.precise_location, 'o) Abstract_domai
       let tags : (int, Eva_ast.exp option * Eva_ast.lval) Hashtbl.t = Hashtbl.create 8 in
       let next_id = ref 0 in
       let tag_lv eo lv = incr next_id; Hashtbl.replace tags !next_id (eo, lv); Z.of_int !next_id in
-      (match C.api_lower_cexp_tagged (raw_of_exp tag_lv e) with
+      (match lower_cexp_tagged tag_lv e with
        | None -> acc
        | Some (k, recs) ->
          let lookup s =
-           Stdlib.Option.bind (List.find_opt (fun (s', _) -> C.api_sym_expr_eqb s s') recs)
+           Stdlib.Option.bind (List.find_opt (fun (s', _) -> sym_expr_eq s s') recs)
              (fun (_, id) -> Hashtbl.find_opt tags (Z.to_int id))
          in
          let imprecise_loc s = match lookup s with
@@ -302,10 +310,10 @@ let entries (valuation : (V.t, Precise_locs.precise_location, 'o) Abstract_domai
               | `Top -> true
               | `Value r1 -> match r1.Eval.value.Eval.v with `Bottom -> false | `Value v1 -> not (V.cardinal_zero_or_one v1))
            | _ -> false in
-         if not (C.api_interesting_exp imprecise_loc imprecise_val k) then acc
+         if not (is_interesting_exp imprecise_loc imprecise_val k) then acc
          else match cval_of_v (fkind_of_key k) v with
            | None -> acc
-           | Some cv -> C.api_entry k cv (zone_of_mz (Deps.zone_of_exp get_locs e)) :: acc)
+           | Some cv -> make_val_entry k cv (zone_of_mz (Deps.zone_of_exp get_locs e)) :: acc)
     | _ -> acc
   in
   List.rev (valuation.Abstract_domain.fold aux [])

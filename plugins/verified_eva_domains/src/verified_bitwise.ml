@@ -44,17 +44,19 @@ let ival_in_of_ival (i : Ival.t) : C.ival_in =
   | None -> if Ival.is_bottom i then C.IBot else C.IRange (None, None, Z.zero, Z.one)
   | Some b -> C.IRange (b.B.ib_min, b.B.ib_max, b.B.ib_rem, b.B.ib_modu)
 
+let fval_itv_to_core (is_f32 : bool) (fb : float) (fe : float) (nan : bool) : C.fval =
+  if is_f32 then
+    C.FItv (C.flt32_of_bits (B.f32_bits_of_float fb),
+            C.flt32_of_bits (B.f32_bits_of_float fe), nan)
+  else
+    C.FItv (C.flt64_of_bits (B.f64_bits_of_float_u fb),
+            C.flt64_of_bits (B.f64_bits_of_float_u fe), nan)
+
 let fval_to_core (is_f32 : bool) (fv : Fval.t) : C.fval =
   match Fval.min_and_max fv with
   | None, _ -> C.FNaN
   | Some (b, e), nan ->
-    let fb = Fval.F.to_float b and fe = Fval.F.to_float e in
-    if is_f32 then
-      C.FItv (C.flt32_of_bits (B.f32_bits_of_float fb),
-              C.flt32_of_bits (B.f32_bits_of_float fe), nan)
-    else
-      C.FItv (C.flt64_of_bits (B.f64_bits_of_float_u fb),
-              C.flt64_of_bits (B.f64_bits_of_float_u fe), nan)
+    fval_itv_to_core is_f32 (Fval.F.to_float b) (Fval.F.to_float e) nan
 
 let fval_of_core (is_f32 : bool) (cf : C.fval) : Fval.t =
   match cf with
@@ -199,7 +201,7 @@ module Tree_hc = B.Make_ptree_hc_fast (struct
   let intern_leaf_val = function C.Leaf (k, v) as n -> let v' = intern_offsm v in if v' == v then n else C.Leaf (k, v') | n -> n
 end)
 module Pset_hc = B.Make_pset_cache (struct
-  type pset = C.pset let name = "Verified_bitwise.Pset_hc" let empty = C.ps_empty let add = C.ps_add let base_id = B.bijective_bid let initial_size = 1024
+  type pset = C.pset let name = "Verified_bitwise.Pset_hc" let empty = C.ps_empty let add k s = C.ps_add k s let base_id = B.bijective_bid let initial_size = 1024
 end)
 
 let pretty_offsm fmt (o : C.offsetmap) =
@@ -247,7 +249,7 @@ module Verified_Offsm : Abstract_value.Leaf with type t = C.offsm_or_top and typ
     let name = "Verified_bitwise.offsm_or_top"
     let rehash = intern_offsm_or_top let structural_descr = Structural_descr.t_abstract
     let reprs = [ C.Top; C.O [] ]
-    let compare = C.bw_cmp_offsm_or_top
+    let compare a b = C.bw_cmp_offsm_or_top a b
     let equal a b = a == b || C.bw_cmp_offsm_or_top a b = 0
     let hash v = Z.to_int (C.bw_hash_offsm_or_top v)
     let copy = Datatype.identity let pretty = pretty_offsm_or_top let mem_project = Datatype.never_any_project
@@ -293,6 +295,30 @@ let narrow_cval_from_core (orig : Cvalue.V.t) (cv : C.cval) =
   let narrowed = Cvalue.V.narrow orig (cval_of_core cv) in
   if Cvalue.V.is_bottom narrowed then `Bottom else `Value narrowed
 
+let reduced_unop_plan st v offsm =
+  let is_flt, f32, f64 = singleton_float_bits v in
+  let cv = cval_to_core ~is_f32:(is_f32_scalar st) v in
+  C.bw_cexp_reduced_unop_plan (le ()) st C.BwBNot cv is_flt f32 f64 offsm
+
+let reduced_binop_prep st bop lcv rcv lf32 lf64 rf32 rf64 lo ro =
+  C.bw_cexp_reduced_binop_prep st bop lcv rcv lf32 lf64 rf32 rf64 lo ro
+
+let reduced_binop_finish st bop lcv rcv cv_res lo ro =
+  C.bw_cexp_reduced_binop_finish (le ()) st bop lcv rcv cv_res lo ro
+
+let reduced_rewrap_plan range orig offsm =
+  C.bw_cexp_rewrap_integer (le ()) (Z.of_int range.Eval_typ.i_bits)
+    range.Eval_typ.i_signed (cval_to_core orig) offsm
+
+let reduced_cast_plan ~src_type ~dst_type cv_in_v cv_res_v o_in o_res =
+  let src_t = scalar_type_of_eval_typ src_type and dst_t = scalar_type_of_eval_typ dst_type in
+  let is_f32_src = Option.fold ~none:false ~some:is_f32_scalar src_t
+  and is_f32_dst = Option.fold ~none:false ~some:is_f32_scalar dst_t in
+  let cv_in = cval_to_core ~is_f32:is_f32_src cv_in_v
+  and cv_res = cval_to_core ~is_f32:is_f32_dst cv_res_v in
+  C.bw_cexp_reduced_cast_finish (le ()) src_t dst_t (is_bool_eval_typ dst_type)
+    cv_in cv_res o_in o_res
+
 let () =
   Abstractions.Hooks.register @@ fun (module Abstraction) ->
   let module Val = Abstraction.Val in
@@ -307,10 +333,7 @@ let () =
       let forward_unop context typ op t =
         match op, scalar_type_of_typ typ with
         | Eva_ast.BNot, Some st ->
-          let v = get_cvalue t in
-          let is_flt, f32, f64 = singleton_float_bits v in
-          let cv = cval_to_core ~is_f32:(is_f32_scalar st) v in
-          (match C.bw_cexp_reduced_unop_plan (le ()) st C.BwBNot cv is_flt f32 f64 (get_offsm t) with
+          (match reduced_unop_plan st (get_cvalue t) (get_offsm t) with
            | C.UnopUseCore p' ->
              `Value (set_offsm (intern_offsm_or_top p'.C.pv_offsm) (set_cvalue (cval_of_core p'.C.pv_cval) t))
            | C.UnopNarrowNative (o1, p') ->
@@ -332,12 +355,12 @@ let () =
           let _, lf32, lf64 = singleton_float_bits lv and _, rf32, rf64 = singleton_float_bits rv in
           let lcv = cval_to_core ~is_f32 lv and rcv = cval_to_core ~is_f32 rv in
           let lo, ro =
-            C.bw_cexp_reduced_binop_prep st bop lcv rcv lf32 lf64 rf32 rf64 (get_offsm l) (get_offsm r)
+            reduced_binop_prep st bop lcv rcv lf32 lf64 rf32 rf64 (get_offsm l) (get_offsm r)
           in
           let* res = forward_binop context typ op
               (set_offsm (intern_offsm_or_top lo) l) (set_offsm (intern_offsm_or_top ro) r) in
           let cv_res = cval_to_core ~is_f32 (get_cvalue res) in
-          (match C.bw_cexp_reduced_binop_finish (le ()) st bop lcv rcv cv_res lo ro with
+          (match reduced_binop_finish st bop lcv rcv cv_res lo ro with
            | C.BinopKeepNativeCval o' -> `Value (set_offsm (intern_offsm_or_top o') res)
            | C.BinopNarrowCval p' ->
              let* v' = narrow_cval_from_core (get_cvalue res) p'.C.pv_cval in
@@ -347,21 +370,14 @@ let () =
       let rewrap_integer context range t =
         let res = rewrap_integer context range t in
         let orig = get_cvalue res in
-        match C.bw_cexp_rewrap_integer (le ()) (Z.of_int range.Eval_typ.i_bits)
-                range.Eval_typ.i_signed (cval_to_core orig) (get_offsm res) with
+        match reduced_rewrap_plan range orig (get_offsm res) with
         | None -> res
         | Some cv' ->
           match narrow_cval_from_core orig cv' with `Value v' -> set_cvalue v' res | `Bottom -> res
 
       let forward_cast context ~src_type ~dst_type t =
         let* res = forward_cast context ~src_type ~dst_type t in
-        let src_t = scalar_type_of_eval_typ src_type and dst_t = scalar_type_of_eval_typ dst_type in
-        let is_f32_src = Option.fold ~none:false ~some:is_f32_scalar src_t
-        and is_f32_dst = Option.fold ~none:false ~some:is_f32_scalar dst_t in
-        let cv_in = cval_to_core ~is_f32:is_f32_src (get_cvalue t)
-        and cv_res = cval_to_core ~is_f32:is_f32_dst (get_cvalue res) in
-        match C.bw_cexp_reduced_cast_finish (le ()) src_t dst_t (is_bool_eval_typ dst_type)
-                cv_in cv_res (get_offsm t) (get_offsm res) with
+        match reduced_cast_plan ~src_type ~dst_type (get_cvalue t) (get_cvalue res) (get_offsm t) (get_offsm res) with
         | C.CastKeepNative -> `Value res
         | C.CastStrengthenOnly cv' ->
           let* v' = narrow_cval_from_core (get_cvalue res) cv' in `Value (set_cvalue v' res)

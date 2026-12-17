@@ -480,6 +480,9 @@ let registered =
     ~descr:"Rocq-verified multidimensional array and struct domain (MultidimGlue_core + Multidim_core)."
     ~priority:7 (module Domain)
 
+let join_states_with_oracles oa ob sa sb =
+  C.api_glue_cm_join_fast_hc hc equal_state (current_cfg ()) (function C.SLeft -> oa | C.SRight -> ob) sa sb
+
 (* Join hook: feed Cvalue oracle from both join sides into MultidimGlue_core cm_join. *)
 let () =
   Abstractions.Hooks.register @@ fun (module Abstract : Abstractions.S) ->
@@ -505,8 +508,7 @@ let () =
                 | `Value (valuation, vl) -> vref := valuation; get_cval vl
             in
             let oa = mk_exp_oracle (eval_side a) sa and ob = mk_exp_oracle (eval_side b) sb in
-            set Domain.key
-              (C.api_glue_cm_join_fast_hc hc equal_state (current_cfg ()) (function C.SLeft -> oa | C.SRight -> ob) sa sb) r
+            set Domain.key (join_states_with_oracles oa ob sa sb) r
           end
     end in
     (module struct module Ctx = Abstract.Ctx module Val = Abstract.Val module Loc = Abstract.Loc module Dom = Dom end)

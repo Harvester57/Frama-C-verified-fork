@@ -133,12 +133,17 @@ let itv_of_ival (i : Ival.t) : C.itv option =
        { C.min = b.B.ib_min; max = b.B.ib_max; rem = b.B.ib_rem; modu = b.B.ib_modu })
     (B.ival_to_bounds i)
 
+let lonely_base_itv (v : Cvalue.V.t) : (Base.t * C.itv) option =
+  match Cvalue.V.find_lonely_key v with
+  | b, i -> Stdlib.Option.map (fun itv -> (b, itv)) (itv_of_ival i)
+  | exception Not_found -> None
+
+let make_gval_checked (b : Base.t) (itv : C.itv) : C.gval option =
+  let is_weak = match Base.validity b with Base.Variable _ -> true | _ -> false in
+  C.api_gauges_gv_make_checked is_weak (B.bijective_bid b) itv
+
 let gval_of_v (v : Cvalue.V.t) : C.gval option =
-  try
-    let b, i = Cvalue.V.find_lonely_key v in
-    let is_weak = match Base.validity b with Base.Variable _ -> true | _ -> false in
-    Stdlib.Option.bind (itv_of_ival i) (C.api_gauges_gv_make_checked is_weak (B.bijective_bid b))
-  with Not_found -> None
+  Stdlib.Option.bind (lonely_base_itv v) (fun (b, itv) -> make_gval_checked b itv)
 
 (* Representation conversion of an extracted interval into an [Ival.t]. *)
 let ival_of_itv (i : C.itv) : Ival.t =
@@ -257,6 +262,9 @@ let hash_state = function
 
 let pp_z_opt fmt = function None -> Format.pp_print_string fmt "--" | Some z -> Format.pp_print_string fmt (Z.to_string z)
 
+let state_loops_of (s : C.gstate) : (C.loop_id * C.iter_info) list =
+  C.api_state_loops s
+
 let pp_state fmt = function
   | C.GSTop -> Format.pp_print_string fmt "TOP"
   | C.GSVal s ->
@@ -271,7 +279,7 @@ let pp_state fmt = function
             | C.PreciseIteration n -> Format.fprintf f "L%s:precise(%s)" (Z.to_string lid) (Z.to_string n)
             | C.MultipleIterations (nb, cs) ->
               Format.fprintf f "L%s:multi([%a..%a],%d)" (Z.to_string lid) pp_z_opt nb.C.gb_lo pp_z_opt nb.C.gb_hi (C.api_mc_cardinal cs)))
-      (C.api_state_loops s)
+      (state_loops_of s)
 
 (* State & Eva Domain *)
 

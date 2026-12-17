@@ -133,16 +133,14 @@ end
 module Transfer = struct
   module IS = Frama_c_verified_eva_v10_cores.Inout_sign_core_rocq
 
+  let add_itv_pair (lo, hi) acc = IS.insert_itv lo hi acc
+
+  let enc_finite_intervals (itvs : Int_Intervals.t) : IS.int_intervals =
+    IS.itv_of_list (Int_Intervals.fold add_itv_pair itvs [])
+
   let enc_intervals (itvs : Int_Intervals.t) : IS.int_intervals =
     if Int_Intervals.is_top itvs then IS.IItvTop
-    else if Int_Intervals.equal itvs Int_Intervals.bottom then IS.IItvBot
-    else
-      let pairs =
-        Int_Intervals.fold
-          (fun (lo, hi) acc -> IS.insert_itv lo hi acc)
-          itvs []
-      in
-      IS.itv_of_list pairs
+    else enc_finite_intervals itvs
 
   let dec_intervals = function
     | IS.IItvBot -> Int_Intervals.bottom

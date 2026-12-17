@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "dropin_version": "v13",
+  "dropin_version": "v14",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "f4ba75a49953a1bdba4b8584260bc1006e4253a0667106f18081a48c3d3e4ec3",
+  "source_commit": "1434a3cde91b2f0af1d86833354973a8fab273efd7300fcfaf8cec897ef3ae06",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -643,6 +643,13 @@
     ],
     "v13_hptmap_v13": [
       "src/lib/utils/hptmap.ml"
+    ],
+    "v14_offsm_inout_v14": [
+      "plugins/eva/src/domains/inout_domain.ml",
+      "plugins/eva/src/values/offsm_value.ml"
+    ],
+    "v14_taint_hooks_v14": [
+      "plugins/eva/src/utils/engine_taint_hooks.ml"
     ]
   },
   "patched_upstream_file_count": 364,
@@ -725,7 +732,7 @@
     "plugins/eva/src/domains/cvalue/cvalue_queries.ml": "d3df8382422e1eb4afc5a3f9c7c8b3c7b92060990f9eebc8e751e9fd3069c9f9",
     "plugins/eva/src/domains/domain_mode.ml": "2753ca9e227750b29dc25af5193d191b4764b35d0cc87164667aae862a32946b",
     "plugins/eva/src/domains/equality/equality_domain.ml": "adf30c6227b18a92f7a6e46db3218c917ee83eeba3d546a0f4d196c58596381a",
-    "plugins/eva/src/domains/inout_domain.ml": "3b6eae30d753be351141a92446f47a6ccc52cb31128472280e66c3297149dae7",
+    "plugins/eva/src/domains/inout_domain.ml": "58b9c5c67fa00e1e679557b6e2f63a44494e6f989038e02612af421187870276",
     "plugins/eva/src/domains/mthread/mt_domain.ml": "5558645745dd341e0c88ea798bc666a08cbb0ff577b8530426c4249ada46eb45",
     "plugins/eva/src/domains/mthread/mt_register.ml": "cb5d69f357de1ca6c66da86ae02a373627b7a55fcdcff78bcdd56ae273570b7d",
     "plugins/eva/src/domains/numerors/domain.ml": "030798d3278c7f212cbf7bb67f11a9de2098046a8e8779230093c0fb06f4c7fa",
@@ -771,7 +778,7 @@
     "plugins/eva/src/partitioning/partitioning_parameters.ml": "a171f37c128b0eacfa26336013a9dc9c90e030b18a4cd1895c8ec618afeb21f4",
     "plugins/eva/src/partitioning/trace_partitioning.ml": "fd3460d031a7f958c421d21d483c003a1757005b9e3206f1c65e591c561b21b8",
     "plugins/eva/src/utils/backward_formals.ml": "578f5a3fc7b2d6fad8c288d20156aaaa2851e9be583578962f610e1324d809f9",
-    "plugins/eva/src/utils/engine_taint_hooks.ml": "87dae9dc2bde6b93d1bea35e16a4f8b0fb2f2be0543babda81f47ca523e53370",
+    "plugins/eva/src/utils/engine_taint_hooks.ml": "442967474e45f25ca48d54d6740fc48c9f2a618d72c401611f0b7d202bb68265",
     "plugins/eva/src/utils/engine_taint_hooks.mli": "cdccd047fa3f8f35c035e7ed92a0ab0ae0da912dae7c4101ed29f7c53d4818ce",
     "plugins/eva/src/utils/eva_annotations.ml": "c5a5e42c78c9d9eafafd0b5d987326c368f6d009bb9f68fa5860e6f645fb3e13",
     "plugins/eva/src/utils/eva_ext_builtins_init.ml": "c87d577023d3dd3a1113f60b08d1efb94dcd6316835bc2fe0aa2debd9da75d03",
@@ -804,7 +811,7 @@
     "plugins/eva/src/values/cvalue_forward.ml": "619a9902f3fca693f0813c9438f72c29a008b56a987b99146af53b8b141a16c8",
     "plugins/eva/src/values/non_integer_arithmetic/IEEE754.ml": "bdd7b9c464c44688f9d6db1950cf6a264393a6a4d4bf5325144fa802bfdf424f",
     "plugins/eva/src/values/non_integer_arithmetic/IEEE754_sig.ml": "f4541bb07e608b440bdff9ee1921f3d187063267aba761584f917bf8ecb957b2",
-    "plugins/eva/src/values/offsm_value.ml": "400570f977849542c5b17fe38d7d4e8c2142c2e18ee8d5940daf49c480c3f214",
+    "plugins/eva/src/values/offsm_value.ml": "74c6806fe8a994a12c279950529a9bd099dd2566b72393c1672a652353ebd07b",
     "plugins/from/src/callwise.ml": "e2a6b62260d8e6c21e95c3a8aed0cfc9ddb337d953aed88025a818255dc355ad",
     "plugins/from/src/dune": "c55f6a683094476b9be7643704831ce7c87323cc525bd1829f46c411b7cf72c2",
     "plugins/from/src/from_compute.ml": "5bc238721cf8752438377257ebbdabdde4b1aff51fbd3e4e39840ca06961ee0f",
@@ -1755,7 +1762,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "b3a6077236000129c6d18585150fbfac6c17f8e0023188f91eb6ab3b30248410"
+      "sha256": "f4ba9a7de5fc827f05541d34fb4471334aa702b9fe47e8018a6f8e8678793e11"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_equality.ml",
@@ -1763,7 +1770,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "4055b327fe8df73ba0b90e51a982f317caec60912c521c254cc8e5f657a5151e"
+      "sha256": "dbedddf6624a4af666d313144095e8728aa6a81edb4aa99469861dc8ffd0773c"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_gauges.ml",
@@ -1771,7 +1778,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "141df6020f4f6ba27f67ec7ef6e61f91c5c1b5a2f72b66fc03e997d52ab5f121"
+      "sha256": "3ed1cfb3a45d4f4b7b5cba1af2d1b1831d572af3a6fc9a05aa64f9bd2f289f2f"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_heuristics.ml",
@@ -1786,7 +1793,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "c08d93bb1a016962a2014944ed4caea152e9d77279affd5dc5bb85ad9f780046"
+      "sha256": "ba4e747fa3c62743232700739aaec73c7afd4715de09d8a746fe454681906e3a"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_octagon.ml",
@@ -1794,7 +1801,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "274f6acf5869cba18ac09da31cf8dcb34a6dff03e232e5c0d14acab4651849e6"
+      "sha256": "1c0200bb979f8493a927b3b2a6b974819d840e1e471fb1b9dd61ba7ac0144386"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_sign.ml",
@@ -1810,7 +1817,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "834755bc0ba0373a4dd72d4bea94b9fbeedfc6a53bd2f932b072b137f4cdd67b"
+      "sha256": "bf8833c76f6b6178c027e3433192c3636d9dcafa21e8a7caa7b0e63a801c36be"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_taint.ml",
@@ -1818,14 +1825,14 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": true,
-      "sha256": "97041cacc2582ac3b5081a08982441a98fd97d4f3cc6476703a5f878c8107f3a"
+      "sha256": "8083a44ecf64b47415e35ff7f17117fa1f26f0cbb02a40fd78e85f366ccc6799"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_termination.ml",
       "source": "dropin-integration/eva_plugins/verified_termination/verified_termination.ml",
       "kind": "adapter",
       "layer": "eva_domains",
-      "sha256": "38b11e5548cc31744578a10b6577f50225e792d816801b7f399f462f23be8a42"
+      "sha256": "a88404dd6d3a0c72593ca8ce3fc760d9ec319321df955ce095e5aa8593908dbd"
     },
     {
       "path": "src/lib/utils/verified_hptmap_kernel/hptmap_core_rocq.ml",
