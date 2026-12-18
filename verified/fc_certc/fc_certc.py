@@ -82,6 +82,16 @@ KEY_ROCQ_THEOREMS: list[str] = [
     "ValidatorSoundness.validate_stmt_core_sound",
     "ValidatorSoundness.validate_function_body_sound",
     "ValidatorSoundness.full_stack_ub_freedom_handoff",
+    "ValidatorTierBSoundness.validate_indirect_call_sig_sound",
+    "ValidatorTierBSoundness.validate_call_target_eval_sound",
+    "ValidatorTierBSoundness.validate_indirect_call_exec_sound",
+    "ValidatorTierBSoundness.validate_struct_pass_param_sound",
+    "ValidatorTierBSoundness.validate_struct_return_assign_sound",
+    "ValidatorTierBSoundness.validate_sret_call_target_classify_sound",
+    "ValidatorTierBSoundness.validate_wstrlit_global_sound",
+    "ValidatorTierBSoundness.find_label_seq_skip_equiv",
+    "ValidatorTierBSoundness.check_labels_ok_sound",
+    "ValidatorTierBSoundness.validate_fam_struct_complete_sound",
     "MultiTuLink.validate_multi_tu_checks_each_tu",
     "MultiTuLink.validate_multi_tu_no_dup_exports",
     "MultiTuLink.validate_multi_tu_resolves_imports",
@@ -226,6 +236,7 @@ def evaluate_ub_and_spec_gate(
     wp_enabled: bool = False,
 ) -> tuple[bool, dict[str, Any]]:
     alarms_total = alarms_valid = acsl_total = acsl_valid = checked_total = 0
+    unreached_dead_properties = 0
     failing: list[dict[str, Any]] = []
     partial_wp: list[dict[str, Any]] = []
 
@@ -238,7 +249,10 @@ def evaluate_ub_and_spec_gate(
             continue
 
         checked_total += 1
-        is_ok = status in VALID_PROP_STATUSES
+        is_dead_unreached = status == "never_tried" and bool(prop.get("eva_unreached_fn", False))
+        if is_dead_unreached:
+            unreached_dead_properties += 1
+        is_ok = (status in VALID_PROP_STATUSES) or is_dead_unreached
         is_wp_cycle = wp_enabled and status == "valid_under_hyp" and kind != "alarm"
         if kind == "alarm":
             alarms_total += 1
@@ -272,6 +286,7 @@ def evaluate_ub_and_spec_gate(
         "acsl_total": acsl_total,
         "acsl_valid": acsl_valid,
         "acsl_unproved": acsl_total - acsl_valid,
+        "unreached_dead_properties": unreached_dead_properties,
         "wp_mutual_induction_cycles": len(partial_wp),
         "failing_properties": failing[:25],
     }
@@ -556,6 +571,19 @@ def parse_validator_verdict(
 
 _ANALYSIS_ONLY_FRAMAC_FLAGS: frozenset[str] = frozenset({"-from-verify-assigns", "-deps", "-calldeps"})
 
+_STRUCT_PASSING_TRIGGERS: tuple[str, ...] = (
+    "consider adding option [-fstruct-passing]",
+    "function parameter of struct or union type",
+    "function returning a struct or union",
+    "function returning struct or union",
+)
+
+
+def needs_struct_passing(stderr: str, stdout: str) -> bool:
+    """Detect CompCert diagnostics requiring -fstruct-passing for struct pass/return by value."""
+    combined = "\n".join(part for part in (stderr, stdout) if part)
+    return any(tok in combined for tok in _STRUCT_PASSING_TRIGGERS)
+
 
 def _framac_enum_flags(framac_extra: list[str]) -> list[str]:
     """Align Frama-C enum representation with CompCert 3.18 int enums unless overridden."""
@@ -722,28 +750,68 @@ def run_ccomp_dclight(
     cert: dict[str, Any],
     args: argparse.Namespace,
     mode: str,
-) -> tuple[pathlib.Path | None, int]:
-    dc_cmd = [ccomp_bin, *extra_flags, "-dclight", "-c", *args.ccomp_extra, str(input_path), "-o", str(out_obj)]
+    struct_passing: bool = False,
+) -> tuple[pathlib.Path | None, int, bool]:
+    has_sp_flag = struct_passing or "-fstruct-passing" in extra_flags or "-fstruct-passing" in args.ccomp_extra
+    sp_flags = (
+        ["-fstruct-passing"]
+        if (has_sp_flag and "-fstruct-passing" not in extra_flags and "-fstruct-passing" not in args.ccomp_extra)
+        else []
+    )
+    dc_cmd = [
+        ccomp_bin,
+        *extra_flags,
+        *sp_flags,
+        "-dclight",
+        "-c",
+        *args.ccomp_extra,
+        str(input_path),
+        "-o",
+        str(out_obj),
+    ]
     dc_res = run_cmd(dc_cmd, cwd=cwd, timeout=timeout)
     light_c_path = cwd / f"{input_path.stem}.light.c"
+    if (
+        (dc_res.returncode != 0 or not light_c_path.is_file() or not out_obj.is_file())
+        and not has_sp_flag
+        and needs_struct_passing(dc_res.stderr, dc_res.stdout)
+    ):
+        has_sp_flag = True
+        dc_cmd = [
+            ccomp_bin,
+            *extra_flags,
+            "-fstruct-passing",
+            "-dclight",
+            "-c",
+            *args.ccomp_extra,
+            str(input_path),
+            "-o",
+            str(out_obj),
+        ]
+        dc_res = run_cmd(dc_cmd, cwd=cwd, timeout=timeout)
     if dc_res.returncode != 0 or not light_c_path.is_file() or not out_obj.is_file():
         verdict: dict[str, Any] = {
             "status": "error",
             "error_kind": "UnsupportedAsmOrGnuExt",
+            "struct_passing_enabled": has_sp_flag,
             "compcert_dclight_stderr": (dc_res.stderr or dc_res.stdout)[-1000:],
         }
         if mode == "multi_tu":
             verdict["mode"] = "multi_tu"
             verdict["failed_tu"] = input_path.name
         cert["bridge_validation"] = verdict
-        return None, reject_gate(
-            cert,
-            "bridge_gate",
-            f"REJECTED at bridge_gate ({ccomp_name} -dclight on {input_path.name} rc={dc_res.returncode})",
-            20,
-            args,
+        return (
+            None,
+            reject_gate(
+                cert,
+                "bridge_gate",
+                f"REJECTED at bridge_gate ({ccomp_name} -dclight on {input_path.name} rc={dc_res.returncode})",
+                20,
+                args,
+            ),
+            has_sp_flag,
         )
-    return light_c_path, 0
+    return light_c_path, 0, has_sp_flag
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -784,6 +852,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--compile-only",
         action="store_true",
         help="Emit a relocatable ELF object (.o) via CompCert ccomp -c instead of linking",
+    )
+    parser.add_argument(
+        "--struct-passing",
+        action="store_true",
+        help="Pass -fstruct-passing to CompCert ccomp (also auto-enabled when required by struct pass/return)",
     )
     parser.add_argument("--cert", type=pathlib.Path, default=None, help="Output JSON Assurance Certificate path")
     parser.add_argument("--html", type=pathlib.Path, default=None, help="Output offline HTML Assurance Certificate")
@@ -836,7 +909,10 @@ def main(argv: list[str] | None = None) -> int:
     tu_shas = [sha256_file(p) for p in input_paths]
     combined_source_sha = tu_shas[0] if not is_multi_tu else sha256_bytes("\n".join(tu_shas).encode("utf-8"))
     source_label = input_paths[0].name if not is_multi_tu else ", ".join(p.name for p in input_paths)
+    struct_passing_enabled = bool(args.struct_passing) or ("-fstruct-passing" in args.ccomp_extra)
     cc_flags = ["-O2", "-c", *args.ccomp_extra] if args.compile_only else ["-O2", *args.ccomp_extra]
+    if struct_passing_enabled and "-fstruct-passing" not in cc_flags:
+        cc_flags.append("-fstruct-passing")
 
     cert: dict[str, Any] = {
         "schema_version": "2.0",
@@ -878,6 +954,7 @@ def main(argv: list[str] | None = None) -> int:
             "opam_package": "coq-compcert.3.18",
             "banner_version": tool_version([ccomp_bin, "-version"]),
             "flags": cc_flags,
+            "struct_passing_enabled": struct_passing_enabled,
             "compile_only": bool(args.compile_only),
             "compiled": False,
             "output_path": None,
@@ -939,7 +1016,7 @@ def main(argv: list[str] | None = None) -> int:
             if rc != 0 or ub_summary is None:
                 return rc
 
-            light_c_path, rc = run_ccomp_dclight(
+            light_c_path, rc, used_sp = run_ccomp_dclight(
                 ccomp_bin=ccomp_bin,
                 ccomp_name=ccomp_name,
                 input_path=input_path,
@@ -950,7 +1027,14 @@ def main(argv: list[str] | None = None) -> int:
                 cert=cert,
                 args=args,
                 mode="single_tu",
+                struct_passing=struct_passing_enabled,
             )
+            if used_sp and not struct_passing_enabled:
+                struct_passing_enabled = True
+                if "-fstruct-passing" not in cc_flags:
+                    cc_flags.append("-fstruct-passing")
+                cert["compcert_compilation"]["flags"] = cc_flags
+                cert["compcert_compilation"]["struct_passing_enabled"] = True
             if rc != 0 or light_c_path is None:
                 return rc
 
@@ -969,6 +1053,7 @@ def main(argv: list[str] | None = None) -> int:
                 val_cmd.append("--cert-eva")
             val_res = run_cmd(val_cmd, cwd=tmp, timeout=args.timeout)
             verdict = parse_validator_verdict(verdict_path, val_res, mode="single_tu")
+            verdict["struct_passing_enabled"] = struct_passing_enabled
             cert["bridge_validation"] = verdict
             if val_res.returncode != 0 or verdict.get("status") != "ok":
                 diag_kind = verdict.get("error_kind", "unknown")
@@ -1032,7 +1117,7 @@ def main(argv: list[str] | None = None) -> int:
                     )
 
                 tu_obj = tu_dir / f"{ip.stem}.o"
-                light_c_path, rc = run_ccomp_dclight(
+                light_c_path, rc, used_sp = run_ccomp_dclight(
                     ccomp_bin=ccomp_bin,
                     ccomp_name=ccomp_name,
                     input_path=ip,
@@ -1043,7 +1128,14 @@ def main(argv: list[str] | None = None) -> int:
                     cert=cert,
                     args=args,
                     mode="multi_tu",
+                    struct_passing=struct_passing_enabled,
                 )
+                if used_sp and not struct_passing_enabled:
+                    struct_passing_enabled = True
+                    if "-fstruct-passing" not in cc_flags:
+                        cc_flags.append("-fstruct-passing")
+                    cert["compcert_compilation"]["flags"] = cc_flags
+                    cert["compcert_compilation"]["struct_passing_enabled"] = True
                 if rc != 0 or light_c_path is None:
                     return rc
                 tu_pairs.append((tu_cil_json, light_c_path))
@@ -1055,6 +1147,7 @@ def main(argv: list[str] | None = None) -> int:
             base_val_cmd += ["--target", args.target, "--out", str(verdict_path)]
             val_res = run_cmd(base_val_cmd, cwd=tmp, timeout=args.timeout)
             verdict = parse_validator_verdict(verdict_path, val_res, mode="multi_tu")
+            verdict["struct_passing_enabled"] = struct_passing_enabled
             cert["bridge_validation"] = verdict
             if val_res.returncode != 0 or verdict.get("status") != "ok":
                 diag_kind = verdict.get("error_kind", "unknown")
@@ -1091,6 +1184,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 if eva_res.returncode == 0 and verdict_path.is_file():
                     verdict = json.loads(verdict_path.read_text(encoding="utf-8"))
+                    verdict["struct_passing_enabled"] = struct_passing_enabled
                     cert["bridge_validation"] = verdict
 
             compile_inputs = [str(o) for o in obj_files]

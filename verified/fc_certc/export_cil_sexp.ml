@@ -40,9 +40,9 @@ let check_no_abi_attrs (ctx : string) (attrs : attributes) : unit =
       failwith (Printf.sprintf "export_cil: unsupported ABI attribute '%s' on %s" nm ctx)
   ) forbidden_abi_attrs
 
-(* Per-TU canonicalization map for Frama-C 35.0 hoisted narrow string literals
-   (__fc_lit_string* -> __fc_strlit_<md5>) so they align deterministically with
-   CompCert's deduplicated __stringlit_* read-only char arrays. *)
+(* Per-TU canonicalization map for Frama-C 35.0 hoisted narrow & wide string literals
+   (__fc_lit_string* -> __fc_strlit_<md5>, __fc_lit_wstring* -> __fc_wstrlit_<md5>)
+   so they align deterministically with CompCert's deduplicated __stringlit_* arrays. *)
 let fc_lit_canon : (string, string) Hashtbl.t = Hashtbl.create 32
 let emitted_strlit_canons : (string, unit) Hashtbl.t = Hashtbl.create 32
 
@@ -53,11 +53,49 @@ let reset_strlits () =
 let is_fc_strlit_name (nm : string) : bool =
   String.starts_with ~prefix:"__fc_lit_string" nm
 
+let is_fc_wstrlit_name (nm : string) : bool =
+  String.starts_with ~prefix:"__fc_lit_wstring" nm
+
+let wstrlit_canon_name (ws : int64 list) : string =
+  let payload = String.concat "," (List.map (fun w -> Z.to_string (Z.of_int64 w)) ws) in
+  "__fc_wstrlit_" ^ Digest.to_hex (Digest.string payload)
+
 let canonical_var_name (nm : string) : string =
   Option.value ~default:nm (Hashtbl.find_opt fc_lit_canon nm)
 
 let char_byte_z (signed_char : bool) (c : int) : Z.t =
   Z.of_int (if signed_char && c >= 128 then c - 256 else c)
+
+let check_wstr_elem_type (ctx : string) (et : typ) : unit =
+  match (Ast_types.C.unroll et).tnode with
+  | TInt (IInt | IUInt) -> ()
+  | _ ->
+    failwith (Printf.sprintf "export_cil: wide string literal on non-32-bit-int array element type for %s" ctx)
+
+let export_hoisted_wstrlit_init (ctx : string) (ty : typ) (ws : int64 list) : J.t list =
+  let (len, et) =
+    match (Ast_types.C.unroll ty).tnode with
+    | TArray (et, Some len_e) ->
+      (match Cil.constFoldToInt len_e with
+       | Some n when Z.geq n Z.zero && Z.fits_int n -> (Z.to_int n, et)
+       | Some n ->
+         failwith (Printf.sprintf "export_cil: invalid wide string literal array length %s on %s" (Z.to_string n) ctx)
+       | None ->
+         failwith (Printf.sprintf "export_cil: non-constant array length on wide string literal %s" ctx))
+    | _ ->
+      failwith (Printf.sprintf "export_cil: wide string literal on non-sized-array %s" ctx)
+  in
+  let slen = List.length ws in
+  if len < slen + 1 then
+    failwith (Printf.sprintf "export_cil: wide string literal length %d + NUL exceeds array length %d on %s" slen len ctx);
+  check_wstr_elem_type ctx et;
+  let elems =
+    List.map (fun w ->
+      `Assoc [ ("kind", str "int32"); ("value", z_j (Z.of_int64 w)) ]
+    ) ws
+    @ [ `Assoc [ ("kind", str "int32"); ("value", z_j Z.zero) ] ]
+  in
+  if len > slen + 1 then elems @ [ `Assoc [ ("kind", str "space"); ("size", int_j ((len - slen - 1) * 4)) ] ] else elems
 
 let export_hoisted_strlit_init (ctx : string) (ty : typ) (s : string) : J.t list =
   let (len, et) =
@@ -147,7 +185,7 @@ let rec export_type ?(vol = false) ?(allow_incomplete_array = false) (t : typ) :
     in
     `Assoc [ ("kind", str "float"); ("size", str sz); ("volatile", bool_j v) ]
   | TPtr pt ->
-    `Assoc [ ("kind", str "pointer"); ("elem", export_type pt); ("volatile", bool_j v) ]
+    `Assoc [ ("kind", str "pointer"); ("elem", export_type ~allow_incomplete_array:true pt); ("volatile", bool_j v) ]
   | TArray (et, len_opt) ->
     let len_z =
       match len_opt with
@@ -209,6 +247,15 @@ let mk_float_const_json fk f ty =
   | FLongDouble ->
     failwith "export_cil: unsupported float constant kind FLongDouble"
 
+let is_flex_array_field (fi : fieldinfo) : bool =
+  fi.fcomp.cstruct &&
+  match fi.fcomp.cfields with
+  | Some fs when List.length fs >= 2 ->
+    let last = List.nth fs (List.length fs - 1) in
+    last.fname = fi.fname &&
+    (match (Ast_types.C.unroll fi.ftype).tnode with TArray (_, None) -> true | _ -> false)
+  | _ -> false
+
 let rec export_offset_expr base_expr base_ty = function
   | NoOffset -> base_expr
   | Field (fi, rest) ->
@@ -218,7 +265,7 @@ let rec export_offset_expr base_expr base_ty = function
     let kind = if fi.fbitfield <> None then "bitfield" else "field" in
     let expr = `Assoc [
       ("kind", str kind); ("base", base_expr);
-      ("field", str fi.fname); ("type", export_type fi.ftype);
+      ("field", str fi.fname); ("type", export_type ~allow_incomplete_array:(is_flex_array_field fi) fi.ftype);
     ] in
     export_offset_expr expr fi.ftype rest
   | Index (idx_e, rest) ->
@@ -488,7 +535,10 @@ let stmt_read_temps (s : stmt) : string list =
   match s.skind with
   | Instr (Set (lv, e, _)) ->
     (match lv with (Mem e1, _) -> exp_temp_names e1 | _ -> []) @ exp_temp_names e
-  | Instr (Call (_, _, args, _)) -> List.concat_map exp_temp_names args
+  | Instr (Call (ret_opt, fn_host, args, _)) ->
+    let ret_ts = match ret_opt with Some (Mem e1, _) -> exp_temp_names e1 | _ -> [] in
+    let fn_ts = match fn_host with Mem e1 -> exp_temp_names e1 | Var _ -> [] in
+    ret_ts @ fn_ts @ List.concat_map exp_temp_names args
   | _ -> []
 
 let is_pure_temp_snapshot (s : stmt) : bool =
@@ -522,77 +572,190 @@ let seq_json = function
   | [ x ] -> x
   | xs -> `Assoc [ ("kind", str "seq"); ("stmts", `List xs) ]
 
-let rec export_stmt_list (stmts : stmt list) : J.t =
-  seq_json (List.concat_map export_stmt stmts)
+let is_synth_sc_label = function
+  | Label (nm, _, false) ->
+    String.starts_with ~prefix:"_LOR" nm || String.starts_with ~prefix:"_LAND" nm
+  | _ -> false
 
-and export_stmt (s : stmt) : J.t list =
+let is_synth_cont_label = function
+  | Label (nm, _, false) -> String.starts_with ~prefix:"__Cont" nm
+  | _ -> false
+
+let rec stmt_has_user_label (s : stmt) : bool =
+  List.exists (function Label (_, _, true) -> true | _ -> false) s.labels ||
   match s.skind with
-  | Instr i -> export_instr i
-  | Return (e_opt, _) ->
-    [ `Assoc [ ("kind", str "return"); ("expr", Option.fold ~none:`Null ~some:export_exp e_opt) ] ]
-  | Goto (target_ref, loc) ->
-    let is_synth = List.exists (function Label (_, _, false) -> true | _ -> false) (!target_ref).labels in
-    (match (!target_ref).skind with
-     | Return (e_opt, _) when is_synth ->
-       [ `Assoc [ ("kind", str "return"); ("expr", Option.fold ~none:`Null ~some:export_exp e_opt) ] ]
-     | _ -> [ `Assoc [ ("kind", str "goto"); ("id", int_j (Fclib.Fileloc.line loc)) ] ])
-  | Break _ -> [ `Assoc [ ("kind", str "break") ] ]
-  | Continue _ -> [ `Assoc [ ("kind", str "continue") ] ]
-  | If (cond, tb, eb, _) ->
-    [ `Assoc [
-        ("kind", str "if"); ("cond", export_exp cond);
-        ("then", export_stmt_list tb.bstmts); ("else", export_stmt_list eb.bstmts);
-      ] ]
-  | Switch (e, blk, _, _) ->
-    let has_switch_label st =
-      List.exists (function Case _ | Default _ -> true | Label _ -> false) st.labels
-    in
-    let rec flatten_switch_stmts stmts =
-      List.concat_map (fun st ->
-        match st.labels, st.skind with
-        | [], Block b when List.exists has_switch_label b.bstmts ->
-          flatten_switch_stmts b.bstmts
-        | _ -> [ st ]
-      ) stmts
-    in
-    let cases =
-      List.fold_left (fun acc st ->
-        let lbl_vals =
-          List.filter_map (function
-            | Case (ce, _) ->
-              (match Cil.constFoldToInt ce with
-               | Some i -> Some (`String (Z.to_string i))
-               | None -> failwith "export_cil: non-constant switch case label")
-            | Default _ -> Some `Null
-            | Label _ -> None
-          ) st.labels
-        in
-        match lbl_vals with
-        | [] ->
-          (match acc with
-           | (k, body) :: rest -> (k, body @ export_stmt st) :: rest
-           | [] ->
-             let st_j = export_stmt st in
-             if st_j <> [] then
-               failwith "export_cil: non-empty statement before first case/default label in switch"
-             else acc)
-        | [ k ] -> (k, export_stmt st) :: acc
-        | ks -> let b = export_stmt st in List.fold_left (fun a k -> (k, b) :: a) acc ks
-      ) [] (flatten_switch_stmts blk.bstmts)
-      |> List.rev
-    in
-    let cases_j = List.map (fun (k, body) -> `Assoc [ ("case", k); ("body", seq_json body) ]) cases in
-    [ `Assoc [ ("kind", str "switch"); ("expr", export_exp e); ("cases", `List cases_j) ] ]
-  | Loop (_, blk, _, _, _) ->
-    [ `Assoc [ ("kind", str "loop"); ("body", export_stmt_list blk.bstmts); ("incr", `Assoc [ ("kind", str "skip") ]) ] ]
-  | Block blk -> List.concat_map export_stmt blk.bstmts
+  | If (_, tb, eb, _) ->
+    List.exists stmt_has_user_label tb.bstmts || List.exists stmt_has_user_label eb.bstmts
+  | Switch (_, blk, _, _) | Loop (_, blk, _, _, _) | Block blk ->
+    List.exists stmt_has_user_label blk.bstmts
   | UnspecifiedSequence items ->
-    if has_unsequenced_conflict items then
-      [ `Assoc [ ("kind", str "side_effect_hazard"); ("id", int_j s.sid) ] ]
-    else
-      List.concat_map (fun (st, _, _, _, _) -> export_stmt st) items
-  | Throw _ | TryCatch _ | TryFinally _ | TryExcept _ ->
-    [ `Assoc [ ("kind", str "gnu_ext"); ("id", int_j s.sid) ] ]
+    List.exists (fun (st, _, _, _, _) -> stmt_has_user_label st) items
+  | _ -> false
+
+let rec stmt_has_goto_sid (target_sid : int) (s : stmt) : bool =
+  match s.skind with
+  | Goto (r, _) -> (!r).sid = target_sid
+  | If (_, tb, eb, _) ->
+    List.exists (stmt_has_goto_sid target_sid) tb.bstmts ||
+    List.exists (stmt_has_goto_sid target_sid) eb.bstmts
+  | Switch (_, blk, _, _) | Block blk ->
+    List.exists (stmt_has_goto_sid target_sid) blk.bstmts
+  | UnspecifiedSequence items ->
+    List.exists (fun (st, _, _, _, _) -> stmt_has_goto_sid target_sid st) items
+  | _ -> false
+
+let split_loop_cont (stmts : stmt list) : (int * stmt list * stmt list) option =
+  let rec go rev_pre = function
+    | [] -> None
+    | s :: rest when List.exists is_synth_cont_label s.labels
+                     && not (List.exists (function Label (_, _, true) -> true | _ -> false) s.labels) ->
+      let pre = List.rev rev_pre in
+      if List.exists (stmt_has_goto_sid s.sid) pre then Some (s.sid, pre, s :: rest)
+      else None
+    | s :: rest -> go (s :: rev_pre) rest
+  in
+  go [] stmts
+
+let collect_synth_sc_targets (stmts : stmt list) : (int, stmt list) Hashtbl.t =
+  let tbl = Hashtbl.create 8 in
+  let check_branch = function
+    | (s :: _) as bs when List.exists is_synth_sc_label s.labels && not (List.exists stmt_has_user_label bs) ->
+      Hashtbl.replace tbl s.sid bs
+    | _ -> ()
+  in
+  let rec visit (s : stmt) =
+    match s.skind with
+    | If (_, tb, eb, _) ->
+      check_branch tb.bstmts;
+      check_branch eb.bstmts;
+      List.iter visit tb.bstmts;
+      List.iter visit eb.bstmts
+    | Switch (_, blk, _, _) | Loop (_, blk, _, _, _) | Block blk ->
+      List.iter visit blk.bstmts
+    | UnspecifiedSequence items ->
+      List.iter (fun (st, _, _, _, _) -> visit st) items
+    | _ -> ()
+  in
+  List.iter visit stmts;
+  tbl
+
+let rec export_stmt_list ?(sc_targets = Hashtbl.create 1) ?(cont_sids = []) ?(inlining = []) (stmts : stmt list) : J.t =
+  seq_json (List.concat_map (export_stmt ~sc_targets ~cont_sids ~inlining) stmts)
+
+and export_stmt ?(sc_targets = Hashtbl.create 1) ?(cont_sids = []) ?(inlining = []) (s : stmt) : J.t list =
+  let user_labels =
+    List.filter_map (function Label (nm, _, true) -> Some nm | _ -> None) s.labels
+  in
+  let inner =
+    match s.skind with
+    | Instr i -> export_instr i
+    | Return (e_opt, _) ->
+      [ `Assoc [ ("kind", str "return"); ("expr", Option.fold ~none:`Null ~some:export_exp e_opt) ] ]
+    | Goto (target_ref, loc) ->
+      let target = !target_ref in
+      let is_synth = List.exists (function Label (_, _, false) -> true | _ -> false) target.labels in
+      if List.mem target.sid cont_sids then
+        [ `Assoc [ ("kind", str "continue") ] ]
+      else
+        (match target.skind with
+         | Return (e_opt, _) when is_synth ->
+           [ `Assoc [ ("kind", str "return"); ("expr", Option.fold ~none:`Null ~some:export_exp e_opt) ] ]
+         | _ ->
+           (match Hashtbl.find_opt sc_targets target.sid with
+            | Some sc_stmts when not (List.mem target.sid inlining) ->
+              List.concat_map (export_stmt ~sc_targets ~cont_sids ~inlining:(target.sid :: inlining)) sc_stmts
+            | _ ->
+              (match List.find_map (function Label (nm, _, true) -> Some nm | _ -> None) target.labels with
+               | Some nm -> [ `Assoc [ ("kind", str "goto"); ("label", str nm) ] ]
+               | None -> [ `Assoc [ ("kind", str "goto"); ("id", int_j (Fclib.Fileloc.line loc)) ] ])))
+    | Break _ -> [ `Assoc [ ("kind", str "break") ] ]
+    | Continue _ -> [ `Assoc [ ("kind", str "continue") ] ]
+    | If (cond, tb, eb, _) ->
+      [ `Assoc [
+          ("kind", str "if"); ("cond", export_exp cond);
+          ("then", export_stmt_list ~sc_targets ~cont_sids ~inlining tb.bstmts);
+          ("else", export_stmt_list ~sc_targets ~cont_sids ~inlining eb.bstmts);
+        ] ]
+    | Switch (e, blk, _, _) ->
+      let has_switch_label st =
+        List.exists (function Case _ | Default _ -> true | Label _ -> false) st.labels
+      in
+      let rec flatten_switch_stmts stmts =
+        List.concat_map (fun st ->
+          match st.labels, st.skind with
+          | [], Block b when List.exists has_switch_label b.bstmts ->
+            flatten_switch_stmts b.bstmts
+          | _ -> [ st ]
+        ) stmts
+      in
+      let cases =
+        List.fold_left (fun acc st ->
+          let lbl_vals =
+            List.filter_map (function
+              | Case (ce, _) ->
+                (match Cil.constFoldToInt ce with
+                 | Some i -> Some (`String (Z.to_string i))
+                 | None -> failwith "export_cil: non-constant switch case label")
+              | Default _ -> Some `Null
+              | Label _ -> None
+            ) st.labels
+          in
+          match lbl_vals with
+          | [] ->
+            (match acc with
+             | (k, body) :: rest -> (k, body @ export_stmt ~sc_targets ~cont_sids ~inlining st) :: rest
+             | [] ->
+               let st_j = export_stmt ~sc_targets ~cont_sids ~inlining st in
+               if st_j <> [] then
+                 failwith "export_cil: non-empty statement before first case/default label in switch"
+               else acc)
+          | [ k ] -> (k, export_stmt ~sc_targets ~cont_sids ~inlining st) :: acc
+          | ks ->
+            let b = export_stmt ~sc_targets ~cont_sids ~inlining st in
+            let rec add_ks a = function
+              | [] -> a
+              | [ k ] -> (k, b) :: a
+              | k :: rest -> add_ks ((k, []) :: a) rest
+            in
+            add_ks acc ks
+        ) [] (flatten_switch_stmts blk.bstmts)
+        |> List.rev
+      in
+      let cases_j = List.map (fun (k, body) -> `Assoc [ ("case", k); ("body", seq_json body) ]) cases in
+      [ `Assoc [ ("kind", str "switch"); ("expr", export_exp e); ("cases", `List cases_j) ] ]
+    | Loop (_, blk, _, _, _) ->
+      (match split_loop_cont blk.bstmts with
+       | Some (csid, body_stmts, incr_stmts) ->
+         [ `Assoc [
+             ("kind", str "loop");
+             ("body", export_stmt_list ~sc_targets ~cont_sids:(csid :: cont_sids) ~inlining body_stmts);
+             ("incr", export_stmt_list ~sc_targets ~cont_sids ~inlining incr_stmts);
+           ] ]
+       | None ->
+         [ `Assoc [
+             ("kind", str "loop");
+             ("body", export_stmt_list ~sc_targets ~cont_sids ~inlining blk.bstmts);
+             ("incr", `Assoc [ ("kind", str "skip") ]);
+           ] ])
+    | Block blk -> List.concat_map (export_stmt ~sc_targets ~cont_sids ~inlining) blk.bstmts
+    | UnspecifiedSequence items ->
+      if has_unsequenced_conflict items then
+        [ `Assoc [ ("kind", str "side_effect_hazard"); ("id", int_j s.sid) ] ]
+      else
+        List.concat_map (fun (st, _, _, _, _) -> export_stmt ~sc_targets ~cont_sids ~inlining st) items
+    | Throw _ | TryCatch _ | TryFinally _ | TryExcept _ ->
+      [ `Assoc [ ("kind", str "gnu_ext"); ("id", int_j s.sid) ] ]
+  in
+  match user_labels with
+  | [] -> inner
+  | _ ->
+    let wrapped =
+      List.fold_right
+        (fun nm acc -> `Assoc [ ("kind", str "label"); ("label", str nm); ("stmt", acc) ])
+        user_labels
+        (seq_json inner)
+    in
+    [ wrapped ]
 
 let require_bytes_sizeof (ctx : string) (ty : typ) : int =
   let sz =
@@ -733,6 +896,31 @@ let export_str_array_init (ctx : string) (ty : typ) (s : string) : J.t list =
     )
   in
   let raw = if len > slen then chars @ [ space_json (len - slen) ] else chars in
+  coalesce_trailing_zeros_j raw
+
+let export_wstr_array_init (ctx : string) (ty : typ) (ws : int64 list) : J.t list =
+  let (len, et) =
+    match (Ast_types.C.unroll ty).tnode with
+    | TArray (et, Some len_e) ->
+      (match Cil.constFoldToInt len_e with
+       | Some n when Z.geq n Z.zero && Z.fits_int n -> (Z.to_int n, et)
+       | Some n ->
+         failwith (Printf.sprintf "export_cil: invalid wide string-initialized array length %s on %s" (Z.to_string n) ctx)
+       | None ->
+         failwith (Printf.sprintf "export_cil: non-constant array length in Wstr StrInit on %s" ctx))
+    | _ ->
+      failwith (Printf.sprintf "export_cil: Wstr StrInit on non-sized-array %s" ctx)
+  in
+  let slen = List.length ws in
+  if len < slen then
+    failwith (Printf.sprintf "export_cil: wide string initializer length %d exceeds array length %d on %s" slen len ctx);
+  check_wstr_elem_type ctx et;
+  let elems =
+    List.map (fun w ->
+      `Assoc [ ("kind", str "int32"); ("value", z_j (Z.of_int64 w)) ]
+    ) ws
+  in
+  let raw = if len > slen then elems @ [ space_json ((len - slen) * 4) ] else elems in
   coalesce_trailing_zeros_j raw
 
 let rec export_global_init (ty : typ) (init_opt : init option) : J.t list =
@@ -933,15 +1121,30 @@ let property_kind = function
   | _ -> "other"
 
 let export_properties () : J.t =
+  let eva_ok =
+    Eva.Analysis.is_computed () &&
+    (try
+       let main_kf = Globals.Functions.find_by_name (Kernel.MainFunction.get ()) in
+       Eva.Results.is_called main_kf
+     with Not_found -> false)
+  in
   let props = ref [] in
   Property_status.iter (fun p ->
     let loc = Property.location p in
-    let kf_name = Option.fold ~none:"<global>" ~some:Kernel_function.get_name (Property.get_kf p) in
+    let kf_opt = Property.get_kf p in
+    let kf_name = Option.fold ~none:"<global>" ~some:Kernel_function.get_name kf_opt in
+    let eva_unreached_fn =
+      eva_ok &&
+      (match kf_opt with
+       | Some kf -> not (Eva.Results.is_called kf)
+       | None -> false)
+    in
     props :=
       (`Assoc [
         ("kind", str (property_kind p));
         ("status", str (feedback_to_string (Property_status.Feedback.get p)));
         ("function", str kf_name);
+        ("eva_unreached_fn", bool_j eva_unreached_fn);
         ("file", str (Format.asprintf "%a" Fclib.Fileloc.pretty loc));
         ("line", int_j (Fclib.Fileloc.line loc));
         ("user_loc", bool_j (is_user_loc loc));
@@ -1304,18 +1507,26 @@ let export_all (out_path : string) =
       (match init_info.init with
        | Some (StrInit (Str s)) when is_fc_strlit_name vi.vname ->
          Hashtbl.replace fc_lit_canon vi.vname ("__fc_strlit_" ^ Digest.to_hex (Digest.string s))
+       | Some (StrInit (Wstr ws)) when is_fc_wstrlit_name vi.vname ->
+         Hashtbl.replace fc_lit_canon vi.vname (wstrlit_canon_name ws)
        | _ -> ())
     | _ -> ()
   ) file.globals;
   List.iter (function
     | GVar (vi, _, loc) when is_user_loc loc && vi.vstorage = Static
         && (not (is_fc_strlit_name vi.vname))
+        && (not (is_fc_wstrlit_name vi.vname))
         && vi.vorig_name <> "" && vi.vorig_name <> vi.vname ->
       if Hashtbl.find_opt orig_name_counts vi.vorig_name = Some 1 then
         Hashtbl.replace fc_lit_canon vi.vname vi.vorig_name
     | _ -> ()
   ) file.globals;
   let referenced_ckeys : (int, unit) Hashtbl.t = Hashtbl.create 16 in
+  let referenced_lit_vids : (int, unit) Hashtbl.t = Hashtbl.create 16 in
+  let mark_var_ref (vi : varinfo) =
+    if is_fc_strlit_name vi.vname || is_fc_wstrlit_name vi.vname then
+      Hashtbl.replace referenced_lit_vids vi.vid ()
+  in
   let rec mark_value_type (t : typ) =
     match (Ast_types.C.unroll t).tnode with
     | TComp ci ->
@@ -1324,6 +1535,13 @@ let export_all (out_path : string) =
         Option.iter (List.iter (fun fi -> mark_value_type fi.ftype)) ci.cfields
       end
     | TArray (et, _) -> mark_value_type et
+    | TFun (rt, args_opt, _) ->
+      mark_value_type rt;
+      Option.iter (List.iter (fun (_, at, _) -> mark_value_type at)) args_opt
+    | TPtr pt ->
+      (match (Ast_types.C.unroll pt).tnode with
+       | TFun _ -> mark_value_type pt
+       | _ -> ())
     | _ -> ()
   in
   let rec mark_offset = function
@@ -1341,7 +1559,7 @@ let export_all (out_path : string) =
          (match (Ast_types.C.unroll (Cil.typeOf e1)).tnode with
           | TPtr pt | TArray (pt, _) -> mark_value_type pt
           | _ -> ())
-       | Var vi -> mark_value_type vi.vtype);
+       | Var vi -> mark_var_ref vi; mark_value_type vi.vtype);
       mark_offset off
     | UnOp (_, e1, _) -> mark_exp e1
     | CastE (t, e1) -> mark_value_type t; mark_exp e1
@@ -1363,7 +1581,7 @@ let export_all (out_path : string) =
          (match (Ast_types.C.unroll (Cil.typeOf e1)).tnode with
           | TPtr pt | TArray (pt, _) -> mark_value_type pt
           | _ -> ())
-       | Var vi -> mark_value_type vi.vtype);
+       | Var vi -> mark_var_ref vi; mark_value_type vi.vtype);
       mark_offset off; mark_exp e
     | Instr (Call (ret_opt, h, args, _)) ->
       (match ret_opt with
@@ -1373,9 +1591,9 @@ let export_all (out_path : string) =
           | TPtr pt | TArray (pt, _) -> mark_value_type pt
           | _ -> ());
          mark_offset off
-       | Some (Var vi, off) -> mark_value_type vi.vtype; mark_offset off
+       | Some (Var vi, off) -> mark_var_ref vi; mark_value_type vi.vtype; mark_offset off
        | None -> ());
-      (match h with Mem e1 -> mark_exp e1 | Var _ -> ());
+      (match h with Mem e1 -> mark_exp e1 | Var vi -> mark_var_ref vi);
       List.iter mark_exp args
     | Instr (Local_init (vi, AssignInit init, _)) ->
       mark_value_type vi.vtype;
@@ -1394,11 +1612,11 @@ let export_all (out_path : string) =
       mark_value_type vi.vtype;
       (match init_info.init with Some (CInit ci) -> mark_init ci | _ -> ())
     | GFun (fd, loc) when is_user_loc loc ->
-      (match (Ast_types.C.unroll fd.svar.vtype).tnode with
-       | TFun (rt, _, _) -> mark_value_type rt
-       | _ -> ());
+      mark_value_type fd.svar.vtype;
       List.iter (fun vi -> mark_value_type vi.vtype) (fd.sformals @ fd.slocals);
       List.iter mark_stmt fd.sbody.bstmts
+    | GFunDecl (_, vi, loc) when is_user_loc loc ->
+      mark_value_type vi.vtype
     | _ -> ()
   ) file.globals;
   List.iter (function
@@ -1420,7 +1638,8 @@ let export_all (out_path : string) =
           if bit_off < 0 then
             failwith (Printf.sprintf "export_cil: negative bitsOffset %d for %s.%s" bit_off ci.cname fi.fname);
           `Assoc [
-            ("name", str fi.fname); ("type", export_type fi.ftype);
+            ("name", str fi.fname);
+            ("type", export_type ~allow_incomplete_array:(is_flex_array_field fi) fi.ftype);
             ("offset", int_j (bit_off / 8));
             ("is_bitfield", bool_j (fi.fbitfield <> None || bit_off mod 8 <> 0));
           ]
@@ -1454,12 +1673,17 @@ let export_all (out_path : string) =
         is_fc_strlit_name vi.vname &&
         (match init_info.init with Some (StrInit (Str _)) -> true | _ -> false)
       in
+      let is_hoisted_wstr =
+        is_fc_wstrlit_name vi.vname &&
+        (match init_info.init with Some (StrInit (Wstr _)) -> true | _ -> false)
+      in
+      let is_hoisted_lit = is_hoisted_str || is_hoisted_wstr in
       let out_name = canonical_var_name vi.vname in
-      if is_hoisted_str && Hashtbl.mem emitted_strlit_canons out_name then
+      if is_hoisted_lit && (not (Hashtbl.mem referenced_lit_vids vi.vid) || Hashtbl.mem emitted_strlit_canons out_name) then
         ()
       else begin
-        if is_hoisted_str then Hashtbl.replace emitted_strlit_canons out_name ();
-        let readonly = is_hoisted_str || is_type_const vi.vtype
+        if is_hoisted_lit then Hashtbl.replace emitted_strlit_canons out_name ();
+        let readonly = is_hoisted_lit || is_type_const vi.vtype
         and volatile = is_type_volatile vi.vtype in
         let init_j =
           match init_info.init with
@@ -1468,15 +1692,16 @@ let export_all (out_path : string) =
           | Some (StrInit (Str s)) ->
             if is_hoisted_str then export_hoisted_strlit_init ("global " ^ vi.vname) vi.vtype s
             else export_str_array_init ("global " ^ vi.vname) vi.vtype s
-          | Some (StrInit (Wstr _)) ->
-            failwith (Printf.sprintf "export_cil: unsupported wide string initializer on global %s" vi.vname)
+          | Some (StrInit (Wstr ws)) ->
+            if is_hoisted_wstr then export_hoisted_wstrlit_init ("global " ^ vi.vname) vi.vtype ws
+            else export_wstr_array_init ("global " ^ vi.vname) vi.vtype ws
         in
         let ty_j = export_type vi.vtype in
         globals := (`Assoc [
           ("name", str out_name); ("type", ty_j); ("readonly", bool_j readonly);
           ("volatile", bool_j volatile); ("init", `List init_j);
         ]) :: !globals;
-        if (not is_hoisted_str) && vi.vstorage <> Static then
+        if (not is_hoisted_lit) && vi.vstorage <> Static then
           exports := (`Assoc [
             ("name", str out_name); ("is_func", bool_j false); ("type", ty_j);
             ("readonly", bool_j readonly); ("volatile", bool_j volatile);
@@ -1493,11 +1718,12 @@ let export_all (out_path : string) =
         | _ ->
           failwith (Printf.sprintf "export_cil: non-function type on function definition %s" fd.svar.vname)
       in
+      let sc_targets = collect_synth_sc_targets fd.sbody.bstmts in
       functions := (`Assoc [
         ("name", str fd.svar.vname); ("return_type", export_type ret_ty);
         ("params", `List (List.map mk_var_json fd.sformals));
         ("locals", `List (List.map mk_var_json fd.slocals));
-        ("body", export_stmt_list fd.sbody.bstmts);
+        ("body", export_stmt_list ~sc_targets fd.sbody.bstmts);
       ]) :: !functions;
       if fd.svar.vstorage <> Static then
         exports := (`Assoc [

@@ -1401,6 +1401,7 @@ type cil_stmt =
 | CSAsm of Zarith_shim.z
 | CSGoto of Zarith_shim.z
 | CSGnuExt of Zarith_shim.z
+| CSLabel of Zarith_shim.z * cil_stmt
 
 type clight_expr =
 | KEConstInt of Zarith_shim.z * btype
@@ -1452,6 +1453,7 @@ type clight_stmt =
 | KSReturn of clight_expr option
 | KSAsm of Zarith_shim.z
 | KSGoto of Zarith_shim.z
+| KSLabel of Zarith_shim.z * clight_stmt
 
 type init_datum =
 | IDInt8 of Zarith_shim.z
@@ -1944,6 +1946,44 @@ let rec strlit_bytes_of_init = function
       | None -> None)
    | _ -> None)
 
+(** val wchar_in_i32s_range : Zarith_shim.z -> bool **)
+
+let wchar_in_i32s_range w =
+  (&&)
+    (Zarith_shim.z_leb (Zarith_shim.z_opp (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))))))))))))))))))))))) w)
+    (Zarith_shim.z_leb w (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))))))))))))))))))))))))))
+
+(** val wstrlit_words_of_init :
+    init_datum list -> Zarith_shim.z list option **)
+
+let rec wstrlit_words_of_init = function
+| [] -> Some []
+| i :: tl ->
+  (match i with
+   | IDInt32 w ->
+     (match wstrlit_words_of_init tl with
+      | Some ws -> Some (w :: ws)
+      | None -> None)
+   | _ -> None)
+
 type strlit_desc =
 | Mk_strlit_desc of Zarith_shim.z * bool * Zarith_shim.z list * bool * 
    bool * bool
@@ -2426,7 +2466,16 @@ let rec sc_stmt_reads_id id = function
   (match e0 with
    | Some e -> sc_expr_reads_id id e
    | None -> false)
+| KSLabel (_, s1) -> sc_stmt_reads_id id s1
 | _ -> false
+
+(** val sc_cases_reads_id :
+    ident -> (Zarith_shim.z option * clight_stmt) list -> bool **)
+
+let rec sc_cases_reads_id id = function
+| [] -> false
+| p :: tl ->
+  let (_, b) = p in (||) (sc_stmt_reads_id id b) (sc_cases_reads_id id tl)
 
 (** val is_bool_btype : btype -> bool **)
 
@@ -2803,6 +2852,7 @@ let rec norm_flip_neg_if_clight s = match s with
      | y :: tl ->
        let (k, b) = y in (k, (norm_flip_neg_if_clight b)) :: (go tl)
      in go cs))
+| KSLabel (l, s1) -> KSLabel (l, (norm_flip_neg_if_clight s1))
 | _ -> s
 
 (** val norm_shortcircuit_clight : clight_stmt -> clight_stmt **)
@@ -2819,39 +2869,152 @@ let is_nonvol_scalar_btype = function
 | BTpointer (_, vol) -> if vol then false else true
 | _ -> false
 
+(** val kexpr_eqb : clight_expr -> clight_expr -> bool **)
+
+let rec kexpr_eqb e1 e2 =
+  match e1 with
+  | KEConstInt (v1, t1) ->
+    (match e2 with
+     | KEConstInt (v2, t2) -> (&&) (Zarith_shim.z_eqb v1 v2) (btype_eqb t1 t2)
+     | _ -> false)
+  | KEConstLong (v1, t1) ->
+    (match e2 with
+     | KEConstLong (v2, t2) ->
+       (&&) (Zarith_shim.z_eqb v1 v2) (btype_eqb t1 t2)
+     | _ -> false)
+  | KEConstFloat32 (b1, t1) ->
+    (match e2 with
+     | KEConstFloat32 (b2, t2) ->
+       (&&) (Zarith_shim.z_eqb b1 b2) (btype_eqb t1 t2)
+     | _ -> false)
+  | KEConstFloat64 (b1, t1) ->
+    (match e2 with
+     | KEConstFloat64 (b2, t2) ->
+       (&&) (Zarith_shim.z_eqb b1 b2) (btype_eqb t1 t2)
+     | _ -> false)
+  | KEVar (id1, t1) ->
+    (match e2 with
+     | KEVar (id2, t2) -> (&&) (Zarith_shim.z_eqb id1 id2) (btype_eqb t1 t2)
+     | _ -> false)
+  | KETemp (id1, t1) ->
+    (match e2 with
+     | KETemp (id2, t2) -> (&&) (Zarith_shim.z_eqb id1 id2) (btype_eqb t1 t2)
+     | _ -> false)
+  | KEDeref (a1, t1) ->
+    (match e2 with
+     | KEDeref (a2, t2) -> (&&) (kexpr_eqb a1 a2) (btype_eqb t1 t2)
+     | _ -> false)
+  | KEAddrof (a1, t1) ->
+    (match e2 with
+     | KEAddrof (a2, t2) -> (&&) (kexpr_eqb a1 a2) (btype_eqb t1 t2)
+     | _ -> false)
+  | KEUnop (o1, a1, t1) ->
+    (match e2 with
+     | KEUnop (o2, a2, t2) ->
+       (&&) ((&&) (bunop_eqb o1 o2) (kexpr_eqb a1 a2)) (btype_eqb t1 t2)
+     | _ -> false)
+  | KEBinop (o1, a1, b1, t1) ->
+    (match e2 with
+     | KEBinop (o2, a2, b2, t2) ->
+       (&&)
+         ((&&) ((&&) (bbinop_eqb o1 o2) (kexpr_eqb a1 a2)) (kexpr_eqb b1 b2))
+         (btype_eqb t1 t2)
+     | _ -> false)
+  | KECast (a1, t1) ->
+    (match e2 with
+     | KECast (a2, t2) -> (&&) (kexpr_eqb a1 a2) (btype_eqb t1 t2)
+     | _ -> false)
+  | KEField (a1, f1, t1) ->
+    (match e2 with
+     | KEField (a2, f2, t2) ->
+       (&&) ((&&) (Zarith_shim.z_eqb f1 f2) (kexpr_eqb a1 a2))
+         (btype_eqb t1 t2)
+     | _ -> false)
+  | KESizeof (a1, t1) ->
+    (match e2 with
+     | KESizeof (a2, t2) -> (&&) (btype_eqb a1 a2) (btype_eqb t1 t2)
+     | _ -> false)
+  | KEAlignof (a1, t1) ->
+    (match e2 with
+     | KEAlignof (a2, t2) -> (&&) (btype_eqb a1 a2) (btype_eqb t1 t2)
+     | _ -> false)
+
+(** val is_pure_postinc_lval : clight_expr -> bool **)
+
+let is_pure_postinc_lval = function
+| KEVar (x, tx) ->
+  (&&) (Zarith_shim.z_gtb x Zarith_shim.z_zero) (is_nonvol_scalar_btype tx)
+| KEDeref (e, tx) ->
+  (match e with
+   | KEVar (p, tp) ->
+     (&&)
+       ((&&) (Zarith_shim.z_gtb p Zarith_shim.z_zero)
+         (negb (btype_volatile tp)))
+       (is_nonvol_scalar_btype tx)
+   | _ -> false)
+| KEField (e, fid, tf) ->
+  (match e with
+   | KEVar (s, ts) ->
+     (&&)
+       ((&&)
+         ((&&) (Zarith_shim.z_gtb s Zarith_shim.z_zero)
+           (Zarith_shim.z_gtb fid Zarith_shim.z_zero))
+         (negb (btype_volatile ts)))
+       (is_nonvol_scalar_btype tf)
+   | KEDeref (e0, ts) ->
+     (match e0 with
+      | KEVar (p, tp) ->
+        (&&)
+          ((&&)
+            ((&&)
+              ((&&) (Zarith_shim.z_gtb p Zarith_shim.z_zero)
+                (Zarith_shim.z_gtb fid Zarith_shim.z_zero))
+              (negb (btype_volatile tp)))
+            (negb (btype_volatile ts)))
+          (is_nonvol_scalar_btype tf)
+      | _ -> false)
+   | _ -> false)
+| _ -> false
+
 (** val rewrite_postinc_pair :
     clight_stmt -> clight_stmt -> clight_stmt option **)
 
 let rewrite_postinc_pair s1 s2 =
   match s1 with
-  | KSSet (t1, rhs0) ->
-    (match rhs0 with
-     | KEVar (x1, tx1) ->
-       (match s2 with
-        | KSAssign (lhs, rhs1) ->
-          (match lhs with
-           | KEVar (x2, tx2) ->
-             (match rhs1 with
-              | KEBinop (op, e1, rhs, rty) ->
-                (match e1 with
-                 | KETemp (t2, tt2) ->
-                   if (&&)
-                        ((&&)
-                          ((&&)
-                            ((&&)
-                              ((&&)
-                                ((&&)
-                                  (Zarith_shim.z_gtb t1 Zarith_shim.z_zero)
-                                  (Zarith_shim.z_eqb t1 t2))
-                                (Zarith_shim.z_gtb x1 Zarith_shim.z_zero))
-                              (Zarith_shim.z_eqb x1 x2))
-                            (is_nonvol_scalar_btype tx1))
-                          (btype_eqb tx1 tx2))
-                        (btype_eqb tx1 tt2)
-                   then Some (KSAssign ((KEVar (x2, tx2)), (KEBinop (op,
-                          (KEVar (x1, tx1)), rhs, rty))))
-                   else None
-                 | _ -> None)
+  | KSSet (t1, lv1) ->
+    (match s2 with
+     | KSAssign (lv2, rhs0) ->
+       (match rhs0 with
+        | KEBinop (op, e1, rhs, rty) ->
+          (match e1 with
+           | KETemp (t2, tt2) ->
+             if (&&)
+                  ((&&)
+                    ((&&)
+                      ((&&) (Zarith_shim.z_gtb t1 Zarith_shim.z_zero)
+                        (Zarith_shim.z_eqb t1 t2))
+                      (is_pure_postinc_lval lv1))
+                    (kexpr_eqb lv1 lv2))
+                  (btype_eqb (clight_typeof lv1) tt2)
+             then Some (KSAssign (lv2, (KEBinop (op, lv1, rhs, rty))))
+             else None
+           | _ -> None)
+        | KECast (e, tc) ->
+          (match e with
+           | KEBinop (op, e1, rhs, rty) ->
+             (match e1 with
+              | KETemp (t2, tt2) ->
+                if (&&)
+                     ((&&)
+                       ((&&)
+                         ((&&) (Zarith_shim.z_gtb t1 Zarith_shim.z_zero)
+                           (Zarith_shim.z_eqb t1 t2))
+                         (is_pure_postinc_lval lv1))
+                       (kexpr_eqb lv1 lv2))
+                     (btype_eqb (clight_typeof lv1) tt2)
+                then Some (KSAssign (lv2, (KECast ((KEBinop (op, lv1, rhs,
+                       rty)), tc))))
+                else None
               | _ -> None)
            | _ -> None)
         | _ -> None)
@@ -2874,6 +3037,13 @@ let rec norm_postinc_clight s = match s with
 | KSIf (c, t, f) -> KSIf (c, (norm_postinc_clight t), (norm_postinc_clight f))
 | KSLoop (b, inc) ->
   KSLoop ((norm_postinc_clight b), (norm_postinc_clight inc))
+| KSSwitch (c, cs) ->
+  KSSwitch (c,
+    (let rec go = function
+     | [] -> []
+     | y :: tl -> let (k, b) = y in (k, (norm_postinc_clight b)) :: (go tl)
+     in go cs))
+| KSLabel (l, s1) -> KSLabel (l, (norm_postinc_clight s1))
 | _ -> s
 
 (** val cil_seq_append : cil_stmt -> cil_stmt -> cil_stmt **)
@@ -2882,6 +3052,12 @@ let rec cil_seq_append s1 s2 =
   match s1 with
   | CSSkip -> s2
   | CSSeq (a, b) -> cil_seq_append a (cil_seq_append b s2)
+  | CSLabel (l, s) ->
+    (match s with
+     | CSSkip -> CSLabel (l, s2)
+     | _ -> (match s2 with
+             | CSSkip -> s1
+             | _ -> CSSeq (s1, s2)))
   | _ -> (match s2 with
           | CSSkip -> s1
           | _ -> CSSeq (s1, s2))
@@ -2899,6 +3075,7 @@ let rec norm_reassoc_cil s = match s with
      | [] -> []
      | y :: tl -> let (k, b) = y in (k, (norm_reassoc_cil b)) :: (norm_cs tl)
      in norm_cs cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_reassoc_cil b))
 | _ -> s
 
 (** val clight_seq_append : clight_stmt -> clight_stmt -> clight_stmt **)
@@ -2908,6 +3085,12 @@ let rec clight_seq_append s1 s2 =
   | KSSkip -> s2
   | KSSeq (a, b) -> clight_seq_append a (clight_seq_append b s2)
   | KSReturn r -> KSReturn r
+  | KSLabel (l, s) ->
+    (match s with
+     | KSSkip -> KSLabel (l, s2)
+     | _ -> (match s2 with
+             | KSSkip -> s1
+             | _ -> KSSeq (s1, s2)))
   | _ -> (match s2 with
           | KSSkip -> s1
           | _ -> KSSeq (s1, s2))
@@ -2928,6 +3111,7 @@ let rec norm_reassoc_clight s = match s with
      | y :: tl ->
        let (k, b) = y in (k, (norm_reassoc_clight b)) :: (norm_cs tl)
      in norm_cs cs))
+| KSLabel (l, b) -> KSLabel (l, (norm_reassoc_clight b))
 | _ -> s
 
 (** val drop_trailing_void_ret : cil_stmt -> cil_stmt **)
@@ -2947,6 +3131,26 @@ let rec drop_trailing_void_ret s = match s with
 let norm_strip_trailing_void_return ret_ty s =
   match ret_ty with
   | BTvoid -> drop_trailing_void_ret s
+  | _ -> s
+
+(** val drop_trailing_void_ret_clight : clight_stmt -> clight_stmt **)
+
+let rec drop_trailing_void_ret_clight s = match s with
+| KSSeq (a, b) ->
+  (match drop_trailing_void_ret_clight b with
+   | KSSkip -> a
+   | x -> KSSeq (a, x))
+| KSReturn e -> (match e with
+                 | Some _ -> s
+                 | None -> KSSkip)
+| _ -> s
+
+(** val norm_strip_trailing_void_return_clight :
+    btype -> clight_stmt -> clight_stmt **)
+
+let norm_strip_trailing_void_return_clight ret_ty s =
+  match ret_ty with
+  | BTvoid -> drop_trailing_void_ret_clight s
   | _ -> s
 
 (** val retres_id_match : Zarith_shim.z option -> Zarith_shim.z -> bool **)
@@ -3030,6 +3234,7 @@ let rec norm_inline_retres_cil retres_id s = match s with
        let (k, b) = y in
        (k, (norm_inline_retres_cil retres_id b)) :: (norm_cs tl)
      in norm_cs cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_inline_retres_cil retres_id b))
 | _ -> s
 
 (** val is_i32s_nonvol : btype -> bool **)
@@ -3074,6 +3279,7 @@ let rec norm_flip_neg_break_clight s = match s with
      | y :: tl ->
        let (k, b) = y in (k, (norm_flip_neg_break_clight b)) :: (norm_cs tl)
      in norm_cs cs))
+| KSLabel (l, b) -> KSLabel (l, (norm_flip_neg_break_clight b))
 | _ -> s
 
 (** val stmt_has_continue : clight_stmt -> bool **)
@@ -3087,6 +3293,7 @@ let rec stmt_has_continue = function
   | y :: tl -> let (_, b) = y in (||) (stmt_has_continue b) (any_cs tl)
   in any_cs cs
 | KSContinue -> true
+| KSLabel (_, b) -> stmt_has_continue b
 | _ -> false
 
 (** val norm_loops_clight : clight_stmt -> clight_stmt **)
@@ -3109,6 +3316,7 @@ let rec norm_loops_clight s = match s with
      | [] -> []
      | y :: tl -> let (k, b) = y in (k, (norm_loops_clight b)) :: (norm_cs tl)
      in norm_cs cs))
+| KSLabel (l, b) -> KSLabel (l, (norm_loops_clight b))
 | _ -> s
 
 (** val norm_cil_body : btype -> cil_stmt -> cil_stmt **)
@@ -3129,22 +3337,6 @@ let norm_clight_body s =
             (norm_reassoc_clight (norm_flip_neg_break_clight s))))))
 
 type temp_map = (Zarith_shim.z * Zarith_shim.z) list
-
-(** val tm_eqb : temp_map -> temp_map -> bool **)
-
-let rec tm_eqb tm1 tm2 =
-  match tm1 with
-  | [] -> (match tm2 with
-           | [] -> true
-           | _ :: _ -> false)
-  | p :: tl1 ->
-    let (c1, k1) = p in
-    (match tm2 with
-     | [] -> false
-     | p0 :: tl2 ->
-       let (c2, k2) = p0 in
-       (&&) ((&&) (Zarith_shim.z_eqb c1 c2) (Zarith_shim.z_eqb k1 k2))
-         (tm_eqb tl1 tl2))
 
 (** val tm_lookup_cil : temp_map -> Zarith_shim.z -> Zarith_shim.z option **)
 
@@ -3174,6 +3366,14 @@ let tm_match tm cid kid =
      | Some c' -> (&&) (Zarith_shim.z_eqb k' kid) (Zarith_shim.z_eqb c' cid)
      | None -> false)
   | None -> false
+
+(** val tm_intersect : temp_map -> temp_map -> temp_map **)
+
+let tm_intersect tm1 tm2 =
+  filter __ (fun p ->
+    (&&) (tm_match tm1 (fst __ __ p) (snd __ __ p))
+      (tm_match tm2 (fst __ __ p) (snd __ __ p)))
+    tm1
 
 (** val tm_clight_free : temp_map -> Zarith_shim.z -> bool **)
 
@@ -3660,8 +3860,8 @@ let rec validate_stmt_core tm cs ks =
      | KSIf (c2, t2, f2) ->
        vbind __ __ (validate_expr tm c1 c2) (fun _ ->
          vbind __ __ (validate_stmt_core tm t1 t2) (fun tm1 ->
-           vbind __ __ (validate_stmt_core tm f1 f2) (fun tm2 ->
-             if tm_eqb tm1 tm2 then VOk tm1 else VOk tm)))
+           vbind __ __ (validate_stmt_core tm f1 f2) (fun tm2 -> VOk
+             (tm_intersect tm1 tm2))))
      | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
      | KSGoto l -> VErr (ControlFlowMismatch l)
      | _ ->
@@ -3836,6 +4036,19 @@ let rec validate_stmt_core tm cs ks =
     (match ks with
      | KSAsm c0 -> VErr (UnsupportedAsmOrGnuExt c0)
      | _ -> VErr (UnsupportedAsmOrGnuExt c))
+  | CSLabel (_, _) ->
+    (match ks with
+     | KSVolatileLoad (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSVolatileStore (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+     | KSGoto l -> VErr (ControlFlowMismatch l)
+     | _ ->
+       VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))
 
 (** val validate_stmt :
     temp_map -> cil_stmt -> clight_stmt -> temp_map validation_result **)
@@ -3952,13 +4165,55 @@ let rec validate_fields_complete = function
          (Zarith_shim.z_2p1 Zarith_shim.z_one))))
   else validate_fields_complete tl
 
+(** val btype_fam_ok : btype -> bool **)
+
+let btype_fam_ok = function
+| BTarray (elem, len, vol) ->
+  (Zarith_shim.z_case
+     (fun _ -> if vol then false else btype_complete_object elem)
+     (fun _ -> false)
+     (fun _ -> false)
+     len)
+| _ -> false
+
+(** val validate_fields_complete_fam_tail :
+    bool -> field_desc list -> unit validation_result **)
+
+let rec validate_fields_complete_fam_tail is_struct = function
+| [] -> VOk ()
+| f :: tl ->
+  (match tl with
+   | [] ->
+     if (||) (btype_complete_object (fd_type f))
+          ((&&) is_struct (btype_fam_ok (fd_type f)))
+     then VOk ()
+     else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+            (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+   | _ :: _ ->
+     if negb (btype_complete_object (fd_type f))
+     then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+            (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+     else validate_fields_complete_fam_tail is_struct tl)
+
+(** val validate_comp_fields_complete :
+    comp_desc -> unit validation_result **)
+
+let validate_comp_fields_complete c =
+  match cd_fields c with
+  | [] -> VOk ()
+  | f :: tl ->
+    if negb (btype_complete_object (fd_type f))
+    then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+    else validate_fields_complete_fam_tail (cd_is_struct c) tl
+
 (** val validate_composites_complete :
     comp_desc list -> unit validation_result **)
 
 let rec validate_composites_complete = function
 | [] -> VOk ()
 | c :: tl ->
-  vbind __ __ (validate_fields_complete (cd_fields c)) (fun _ ->
+  vbind __ __ (validate_comp_fields_complete c) (fun _ ->
     validate_composites_complete tl)
 
 (** val validate_global :
@@ -4286,33 +4541,4563 @@ let rec validate_strlit_list ss1 ss2 =
        vbind __ __ (validate_strlit s1 s2) (fun _ ->
          validate_strlit_list t1 t2))
 
-(** val validate_function :
-    cil_function -> clight_function -> unit validation_result **)
+(** val validate_wstrlit_global :
+    global_var_desc -> global_var_desc -> unit validation_result **)
 
-let validate_function cf kf =
+let validate_wstrlit_global g1 g2 =
+  if negb
+       ((&&) (Zarith_shim.z_gtb (gv_id g1) Zarith_shim.z_zero)
+         (Zarith_shim.z_eqb (gv_id g1) (gv_id g2)))
+  then VErr (GlobalInitMismatch Zarith_shim.z_one)
+  else if (||) (gv_volatile g1) (gv_volatile g2)
+       then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p Zarith_shim.z_one))))
+       else if negb ((&&) (gv_readonly g1) (gv_readonly g2))
+            then VErr (GlobalInitMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))
+            else vbind __ __ (validate_type (gv_type g1) (gv_type g2))
+                   (fun _ ->
+                   match gv_type g1 with
+                   | BTarray (elem, len, vol) ->
+                     (match elem with
+                      | BTint (sz, sg, vol0) ->
+                        (match sz with
+                         | BI32 ->
+                           (match sg with
+                            | BSigned ->
+                              if vol0
+                              then VErr (TypeOrSignednessMismatch
+                                     (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                     Zarith_shim.z_one)))))
+                              else if vol
+                                   then VErr (TypeOrSignednessMismatch
+                                          (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                          (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                          Zarith_shim.z_one)))))
+                                   else if negb
+                                             (Zarith_shim.z_geb len
+                                               Zarith_shim.z_one)
+                                        then VErr (GlobalInitMismatch
+                                               (Zarith_shim.z_2p1
+                                               (Zarith_shim.z_2p
+                                               (Zarith_shim.z_2p1
+                                               (Zarith_shim.z_2p
+                                               Zarith_shim.z_one)))))
+                                        else (match wstrlit_words_of_init
+                                                      (gv_init g1) with
+                                              | Some ws1 ->
+                                                if negb
+                                                     (Zarith_shim.z_eqb
+                                                       (Z.of_nat
+                                                         (length __ ws1))
+                                                       len)
+                                                then VErr (GlobalInitMismatch
+                                                       (Zarith_shim.z_2p1
+                                                       (Zarith_shim.z_2p
+                                                       (Zarith_shim.z_2p1
+                                                       (Zarith_shim.z_2p
+                                                       Zarith_shim.z_one)))))
+                                                else if negb
+                                                          (forallb __
+                                                            wchar_in_i32s_range
+                                                            ws1)
+                                                     then VErr
+                                                            (GlobalInitMismatch
+                                                            (Zarith_shim.z_2p
+                                                            (Zarith_shim.z_2p
+                                                            (Zarith_shim.z_2p
+                                                            (Zarith_shim.z_2p1
+                                                            Zarith_shim.z_one)))))
+                                                     else if negb
+                                                               (last_byte_is_zero
+                                                                 ws1)
+                                                          then VErr
+                                                                 (GlobalInitMismatch
+                                                                 (Zarith_shim.z_2p
+                                                                 (Zarith_shim.z_2p1
+                                                                 (Zarith_shim.z_2p1
+                                                                 (Zarith_shim.z_2p
+                                                                 Zarith_shim.z_one)))))
+                                                          else if negb
+                                                                    (init_list_eqb
+                                                                    (gv_init
+                                                                    g1)
+                                                                    (gv_init
+                                                                    g2))
+                                                               then VErr
+                                                                    (GlobalInitMismatch
+                                                                    (Zarith_shim.z_2p1
+                                                                    (Zarith_shim.z_2p1
+                                                                    (Zarith_shim.z_2p1
+                                                                    (Zarith_shim.z_2p
+                                                                    Zarith_shim.z_one)))))
+                                                               else VOk ()
+                                              | None ->
+                                                VErr (GlobalInitMismatch
+                                                  (Zarith_shim.z_2p1
+                                                  (Zarith_shim.z_2p1
+                                                  (Zarith_shim.z_2p1
+                                                  (Zarith_shim.z_2p
+                                                  Zarith_shim.z_one))))))
+                            | BUnsigned ->
+                              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                         | _ ->
+                           VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                      | _ ->
+                        VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                   | _ ->
+                     VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                       Zarith_shim.z_one))))))
+
+(** val unwrap_fn_sig : btype -> (btype list * btype) option **)
+
+let unwrap_fn_sig = function
+| BTpointer (pointee, vol) ->
+  (match pointee with
+   | BTfunction (pts, ret) -> if vol then None else Some (pts, ret)
+   | _ -> None)
+| BTfunction (pts, ret) -> Some (pts, ret)
+| _ -> None
+
+(** val validate_fn_param_types :
+    btype list -> btype list -> unit validation_result **)
+
+let rec validate_fn_param_types ps1 ps2 =
+  match ps1 with
+  | [] ->
+    (match ps2 with
+     | [] -> VOk ()
+     | _ :: _ ->
+       VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one))))))
+  | t1 :: tl1 ->
+    (match ps2 with
+     | [] ->
+       VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))
+     | t2 :: tl2 ->
+       vbind __ __ (validate_type t1 t2) (fun _ ->
+         if negb (btype_complete_object t1)
+         then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                Zarith_shim.z_one)))))
+         else validate_fn_param_types tl1 tl2))
+
+(** val validate_indirect_call_sig :
+    btype -> btype -> unit validation_result **)
+
+let validate_indirect_call_sig t_cil t_clight =
+  match t_cil with
+  | BTvoid ->
+    (match t_clight with
+     | BTpointer (pointee, vol) ->
+       (match pointee with
+        | BTfunction (_, _) ->
+          if vol
+          then VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                 (Zarith_shim.z_2p Zarith_shim.z_one))))
+          else (match unwrap_fn_sig t_cil with
+                | Some p ->
+                  let (pts1, ret1) = p in
+                  (match unwrap_fn_sig t_clight with
+                   | Some p0 ->
+                     let (pts2, ret2) = p0 in
+                     vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+                       vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                         if negb (btype_return_ok ret1)
+                         then VErr (TypeOrSignednessMismatch
+                                (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                Zarith_shim.z_one)))))
+                         else VOk ()))
+                   | None ->
+                     VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                       Zarith_shim.z_one))))))
+                | None ->
+                  VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                    Zarith_shim.z_one))))))
+        | _ ->
+          (match unwrap_fn_sig t_cil with
+           | Some p ->
+             let (pts1, ret1) = p in
+             (match unwrap_fn_sig t_clight with
+              | Some p0 ->
+                let (pts2, ret2) = p0 in
+                vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+                  vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                    if negb (btype_return_ok ret1)
+                    then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                           (Zarith_shim.z_2p (Zarith_shim.z_2p
+                           (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                    else VOk ()))
+              | None ->
+                VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                  Zarith_shim.z_one))))))
+           | None ->
+             VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+               (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+               Zarith_shim.z_one)))))))
+     | _ ->
+       (match unwrap_fn_sig t_cil with
+        | Some p ->
+          let (pts1, ret1) = p in
+          (match unwrap_fn_sig t_clight with
+           | Some p0 ->
+             let (pts2, ret2) = p0 in
+             vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+               vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                 if negb (btype_return_ok ret1)
+                 then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                        Zarith_shim.z_one)))))
+                 else VOk ()))
+           | None ->
+             VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+               (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+               Zarith_shim.z_one))))))
+        | None ->
+          VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))))
+  | BTpointer (pointee, vol) ->
+    (match pointee with
+     | BTvoid ->
+       (match t_clight with
+        | BTpointer (pointee0, vol0) ->
+          (match pointee0 with
+           | BTfunction (_, _) ->
+             if vol0
+             then VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                    (Zarith_shim.z_2p Zarith_shim.z_one))))
+             else (match unwrap_fn_sig t_cil with
+                   | Some p ->
+                     let (pts1, ret1) = p in
+                     (match unwrap_fn_sig t_clight with
+                      | Some p0 ->
+                        let (pts2, ret2) = p0 in
+                        vbind __ __ (validate_fn_param_types pts1 pts2)
+                          (fun _ ->
+                          vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                            if negb (btype_return_ok ret1)
+                            then VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one)))))
+                            else VOk ()))
+                      | None ->
+                        VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                   | None ->
+                     VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                       Zarith_shim.z_one))))))
+           | _ ->
+             (match unwrap_fn_sig t_cil with
+              | Some p ->
+                let (pts1, ret1) = p in
+                (match unwrap_fn_sig t_clight with
+                 | Some p0 ->
+                   let (pts2, ret2) = p0 in
+                   vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+                     vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                       if negb (btype_return_ok ret1)
+                       then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                              (Zarith_shim.z_2p (Zarith_shim.z_2p
+                              (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                       else VOk ()))
+                 | None ->
+                   VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one))))))
+              | None ->
+                VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                  Zarith_shim.z_one)))))))
+        | _ ->
+          (match unwrap_fn_sig t_cil with
+           | Some p ->
+             let (pts1, ret1) = p in
+             (match unwrap_fn_sig t_clight with
+              | Some p0 ->
+                let (pts2, ret2) = p0 in
+                vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+                  vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                    if negb (btype_return_ok ret1)
+                    then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                           (Zarith_shim.z_2p (Zarith_shim.z_2p
+                           (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                    else VOk ()))
+              | None ->
+                VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                  Zarith_shim.z_one))))))
+           | None ->
+             VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+               (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+               Zarith_shim.z_one)))))))
+     | BTpointer (_, _) ->
+       (match t_clight with
+        | BTpointer (pointee1, vol1) ->
+          (match pointee1 with
+           | BTfunction (_, _) ->
+             if vol1
+             then VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                    (Zarith_shim.z_2p Zarith_shim.z_one))))
+             else (match unwrap_fn_sig t_cil with
+                   | Some p ->
+                     let (pts1, ret1) = p in
+                     (match unwrap_fn_sig t_clight with
+                      | Some p0 ->
+                        let (pts2, ret2) = p0 in
+                        vbind __ __ (validate_fn_param_types pts1 pts2)
+                          (fun _ ->
+                          vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                            if negb (btype_return_ok ret1)
+                            then VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one)))))
+                            else VOk ()))
+                      | None ->
+                        VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                   | None ->
+                     VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                       Zarith_shim.z_one))))))
+           | _ ->
+             (match unwrap_fn_sig t_cil with
+              | Some p ->
+                let (pts1, ret1) = p in
+                (match unwrap_fn_sig t_clight with
+                 | Some p0 ->
+                   let (pts2, ret2) = p0 in
+                   vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+                     vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                       if negb (btype_return_ok ret1)
+                       then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                              (Zarith_shim.z_2p (Zarith_shim.z_2p
+                              (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                       else VOk ()))
+                 | None ->
+                   VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one))))))
+              | None ->
+                VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                  Zarith_shim.z_one)))))))
+        | _ ->
+          (match unwrap_fn_sig t_cil with
+           | Some p ->
+             let (pts1, ret1) = p in
+             (match unwrap_fn_sig t_clight with
+              | Some p0 ->
+                let (pts2, ret2) = p0 in
+                vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+                  vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                    if negb (btype_return_ok ret1)
+                    then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                           (Zarith_shim.z_2p (Zarith_shim.z_2p
+                           (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                    else VOk ()))
+              | None ->
+                VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                  Zarith_shim.z_one))))))
+           | None ->
+             VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+               (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+               Zarith_shim.z_one)))))))
+     | BTfunction (_, _) ->
+       if vol
+       then VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+              (Zarith_shim.z_2p Zarith_shim.z_one))))
+       else (match t_clight with
+             | BTpointer (pointee0, vol0) ->
+               (match pointee0 with
+                | BTfunction (_, _) ->
+                  if vol0
+                  then VErr (VolatileMismatch (Zarith_shim.z_2p1
+                         (Zarith_shim.z_2p (Zarith_shim.z_2p
+                         Zarith_shim.z_one))))
+                  else (match unwrap_fn_sig t_cil with
+                        | Some p ->
+                          let (pts1, ret1) = p in
+                          (match unwrap_fn_sig t_clight with
+                           | Some p0 ->
+                             let (pts2, ret2) = p0 in
+                             vbind __ __ (validate_fn_param_types pts1 pts2)
+                               (fun _ ->
+                               vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                                 if negb (btype_return_ok ret1)
+                                 then VErr (TypeOrSignednessMismatch
+                                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                        (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                        Zarith_shim.z_one)))))
+                                 else VOk ()))
+                           | None ->
+                             VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                               (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                               (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                        | None ->
+                          VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                            (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                            (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                | _ ->
+                  (match unwrap_fn_sig t_cil with
+                   | Some p ->
+                     let (pts1, ret1) = p in
+                     (match unwrap_fn_sig t_clight with
+                      | Some p0 ->
+                        let (pts2, ret2) = p0 in
+                        vbind __ __ (validate_fn_param_types pts1 pts2)
+                          (fun _ ->
+                          vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                            if negb (btype_return_ok ret1)
+                            then VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one)))))
+                            else VOk ()))
+                      | None ->
+                        VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                   | None ->
+                     VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                       Zarith_shim.z_one)))))))
+             | _ ->
+               (match unwrap_fn_sig t_cil with
+                | Some p ->
+                  let (pts1, ret1) = p in
+                  (match unwrap_fn_sig t_clight with
+                   | Some p0 ->
+                     let (pts2, ret2) = p0 in
+                     vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+                       vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                         if negb (btype_return_ok ret1)
+                         then VErr (TypeOrSignednessMismatch
+                                (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                Zarith_shim.z_one)))))
+                         else VOk ()))
+                   | None ->
+                     VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                       Zarith_shim.z_one))))))
+                | None ->
+                  VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                    Zarith_shim.z_one)))))))
+     | _ ->
+       (match t_clight with
+        | BTpointer (pointee0, vol1) ->
+          (match pointee0 with
+           | BTfunction (_, _) ->
+             if vol1
+             then VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                    (Zarith_shim.z_2p Zarith_shim.z_one))))
+             else (match unwrap_fn_sig t_cil with
+                   | Some p ->
+                     let (pts1, ret1) = p in
+                     (match unwrap_fn_sig t_clight with
+                      | Some p0 ->
+                        let (pts2, ret2) = p0 in
+                        vbind __ __ (validate_fn_param_types pts1 pts2)
+                          (fun _ ->
+                          vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                            if negb (btype_return_ok ret1)
+                            then VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one)))))
+                            else VOk ()))
+                      | None ->
+                        VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                   | None ->
+                     VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                       Zarith_shim.z_one))))))
+           | _ ->
+             (match unwrap_fn_sig t_cil with
+              | Some p ->
+                let (pts1, ret1) = p in
+                (match unwrap_fn_sig t_clight with
+                 | Some p0 ->
+                   let (pts2, ret2) = p0 in
+                   vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+                     vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                       if negb (btype_return_ok ret1)
+                       then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                              (Zarith_shim.z_2p (Zarith_shim.z_2p
+                              (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                       else VOk ()))
+                 | None ->
+                   VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one))))))
+              | None ->
+                VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                  Zarith_shim.z_one)))))))
+        | _ ->
+          (match unwrap_fn_sig t_cil with
+           | Some p ->
+             let (pts1, ret1) = p in
+             (match unwrap_fn_sig t_clight with
+              | Some p0 ->
+                let (pts2, ret2) = p0 in
+                vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+                  vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                    if negb (btype_return_ok ret1)
+                    then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                           (Zarith_shim.z_2p (Zarith_shim.z_2p
+                           (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                    else VOk ()))
+              | None ->
+                VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                  Zarith_shim.z_one))))))
+           | None ->
+             VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+               (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+               Zarith_shim.z_one))))))))
+  | BTfunction (_, _) ->
+    (match t_clight with
+     | BTpointer (pointee, vol) ->
+       (match pointee with
+        | BTfunction (_, _) ->
+          if vol
+          then VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                 (Zarith_shim.z_2p Zarith_shim.z_one))))
+          else (match unwrap_fn_sig t_cil with
+                | Some p ->
+                  let (pts1, ret1) = p in
+                  (match unwrap_fn_sig t_clight with
+                   | Some p0 ->
+                     let (pts2, ret2) = p0 in
+                     vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+                       vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                         if negb (btype_return_ok ret1)
+                         then VErr (TypeOrSignednessMismatch
+                                (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                Zarith_shim.z_one)))))
+                         else VOk ()))
+                   | None ->
+                     VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                       Zarith_shim.z_one))))))
+                | None ->
+                  VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                    Zarith_shim.z_one))))))
+        | _ ->
+          (match unwrap_fn_sig t_cil with
+           | Some p ->
+             let (pts1, ret1) = p in
+             (match unwrap_fn_sig t_clight with
+              | Some p0 ->
+                let (pts2, ret2) = p0 in
+                vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+                  vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                    if negb (btype_return_ok ret1)
+                    then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                           (Zarith_shim.z_2p (Zarith_shim.z_2p
+                           (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                    else VOk ()))
+              | None ->
+                VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                  Zarith_shim.z_one))))))
+           | None ->
+             VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+               (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+               Zarith_shim.z_one)))))))
+     | _ ->
+       (match unwrap_fn_sig t_cil with
+        | Some p ->
+          let (pts1, ret1) = p in
+          (match unwrap_fn_sig t_clight with
+           | Some p0 ->
+             let (pts2, ret2) = p0 in
+             vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+               vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                 if negb (btype_return_ok ret1)
+                 then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                        Zarith_shim.z_one)))))
+                 else VOk ()))
+           | None ->
+             VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+               (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+               Zarith_shim.z_one))))))
+        | None ->
+          VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))))
+  | _ ->
+    (match t_clight with
+     | BTpointer (pointee, vol0) ->
+       (match pointee with
+        | BTfunction (_, _) ->
+          if vol0
+          then VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                 (Zarith_shim.z_2p Zarith_shim.z_one))))
+          else (match unwrap_fn_sig t_cil with
+                | Some p ->
+                  let (pts1, ret1) = p in
+                  (match unwrap_fn_sig t_clight with
+                   | Some p0 ->
+                     let (pts2, ret2) = p0 in
+                     vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+                       vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                         if negb (btype_return_ok ret1)
+                         then VErr (TypeOrSignednessMismatch
+                                (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                Zarith_shim.z_one)))))
+                         else VOk ()))
+                   | None ->
+                     VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                       Zarith_shim.z_one))))))
+                | None ->
+                  VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                    Zarith_shim.z_one))))))
+        | _ ->
+          (match unwrap_fn_sig t_cil with
+           | Some p ->
+             let (pts1, ret1) = p in
+             (match unwrap_fn_sig t_clight with
+              | Some p0 ->
+                let (pts2, ret2) = p0 in
+                vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+                  vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                    if negb (btype_return_ok ret1)
+                    then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                           (Zarith_shim.z_2p (Zarith_shim.z_2p
+                           (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                    else VOk ()))
+              | None ->
+                VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                  Zarith_shim.z_one))))))
+           | None ->
+             VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+               (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+               Zarith_shim.z_one)))))))
+     | _ ->
+       (match unwrap_fn_sig t_cil with
+        | Some p ->
+          let (pts1, ret1) = p in
+          (match unwrap_fn_sig t_clight with
+           | Some p0 ->
+             let (pts2, ret2) = p0 in
+             vbind __ __ (validate_fn_param_types pts1 pts2) (fun _ ->
+               vbind __ __ (validate_type ret1 ret2) (fun _ ->
+                 if negb (btype_return_ok ret1)
+                 then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                        Zarith_shim.z_one)))))
+                 else VOk ()))
+           | None ->
+             VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+               (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+               Zarith_shim.z_one))))))
+        | None ->
+          VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))))
+
+(** val validate_struct_pass_param :
+    comp_desc list -> comp_desc list -> btype -> btype -> unit
+    validation_result **)
+
+let validate_struct_pass_param ce_cil ce_clight t_cil t_clight =
+  match t_cil with
+  | BTvoid ->
+    (match t_clight with
+     | BTstruct (_, vol) ->
+       if vol
+       then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p Zarith_shim.z_one))))
+       else vbind __ __ (validate_type t_cil t_clight) (fun _ ->
+              match t_cil with
+              | BTstruct (cid, vol0) ->
+                if vol0
+                then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                       Zarith_shim.z_one)))))
+                else if negb (Zarith_shim.z_gtb cid Zarith_shim.z_zero)
+                     then VErr (MachdepMismatch (Zarith_shim.z_2p
+                            (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                            (Zarith_shim.z_2p Zarith_shim.z_one)))))
+                     else (match lookup_comp ce_cil cid with
+                           | Some c1 ->
+                             (match lookup_comp ce_clight cid with
+                              | Some c2 ->
+                                if negb
+                                     ((&&) (cd_is_struct c1)
+                                       (cd_is_struct c2))
+                                then VErr (TypeOrSignednessMismatch
+                                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                       (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                       Zarith_shim.z_one)))))
+                                else vbind __ __ (check_composite_pair c1 c2)
+                                       (fun _ ->
+                                       vbind __ __
+                                         (validate_fields_complete
+                                           (cd_fields c1))
+                                         (fun _ ->
+                                         if negb
+                                              ((&&)
+                                                (Zarith_shim.z_gtb
+                                                  (cd_sizeof c1)
+                                                  Zarith_shim.z_zero)
+                                                (Zarith_shim.z_gtb
+                                                  (cd_alignof c1)
+                                                  Zarith_shim.z_zero))
+                                         then VErr (MachdepMismatch
+                                                (Zarith_shim.z_2p
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p
+                                                Zarith_shim.z_one)))))
+                                         else if negb
+                                                   (forallb __ (fun f ->
+                                                     negb
+                                                       (btype_volatile
+                                                         (fd_type f)))
+                                                     (cd_fields c1))
+                                              then VErr (VolatileMismatch
+                                                     (Zarith_shim.z_2p1
+                                                     (Zarith_shim.z_2p1
+                                                     (Zarith_shim.z_2p
+                                                     Zarith_shim.z_one))))
+                                              else VOk ()))
+                              | None ->
+                                VErr (MachdepMismatch (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                           | None ->
+                             VErr (MachdepMismatch (Zarith_shim.z_2p1
+                               (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                               (Zarith_shim.z_2p Zarith_shim.z_one))))))
+              | _ ->
+                VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  Zarith_shim.z_one))))))
+     | _ ->
+       vbind __ __ (validate_type t_cil t_clight) (fun _ ->
+         match t_cil with
+         | BTstruct (cid, vol) ->
+           if vol
+           then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))))
+           else if negb (Zarith_shim.z_gtb cid Zarith_shim.z_zero)
+                then VErr (MachdepMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                       Zarith_shim.z_one)))))
+                else (match lookup_comp ce_cil cid with
+                      | Some c1 ->
+                        (match lookup_comp ce_clight cid with
+                         | Some c2 ->
+                           if negb ((&&) (cd_is_struct c1) (cd_is_struct c2))
+                           then VErr (TypeOrSignednessMismatch
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                  Zarith_shim.z_one)))))
+                           else vbind __ __ (check_composite_pair c1 c2)
+                                  (fun _ ->
+                                  vbind __ __
+                                    (validate_fields_complete (cd_fields c1))
+                                    (fun _ ->
+                                    if negb
+                                         ((&&)
+                                           (Zarith_shim.z_gtb (cd_sizeof c1)
+                                             Zarith_shim.z_zero)
+                                           (Zarith_shim.z_gtb (cd_alignof c1)
+                                             Zarith_shim.z_zero))
+                                    then VErr (MachdepMismatch
+                                           (Zarith_shim.z_2p
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p
+                                           Zarith_shim.z_one)))))
+                                    else if negb
+                                              (forallb __ (fun f ->
+                                                negb
+                                                  (btype_volatile (fd_type f)))
+                                                (cd_fields c1))
+                                         then VErr (VolatileMismatch
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p
+                                                Zarith_shim.z_one))))
+                                         else VOk ()))
+                         | None ->
+                           VErr (MachdepMismatch (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                      | None ->
+                        VErr (MachdepMismatch (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p Zarith_shim.z_one))))))
+         | _ ->
+           VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+             (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))
+  | BTstruct (_, vol) ->
+    if vol
+    then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p Zarith_shim.z_one))))
+    else (match t_clight with
+          | BTstruct (_, vol0) ->
+            if vol0
+            then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                   (Zarith_shim.z_2p Zarith_shim.z_one))))
+            else vbind __ __ (validate_type t_cil t_clight) (fun _ ->
+                   match t_cil with
+                   | BTstruct (cid, vol1) ->
+                     if vol1
+                     then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                            (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                            (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                     else if negb (Zarith_shim.z_gtb cid Zarith_shim.z_zero)
+                          then VErr (MachdepMismatch (Zarith_shim.z_2p
+                                 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                 (Zarith_shim.z_2p Zarith_shim.z_one)))))
+                          else (match lookup_comp ce_cil cid with
+                                | Some c1 ->
+                                  (match lookup_comp ce_clight cid with
+                                   | Some c2 ->
+                                     if negb
+                                          ((&&) (cd_is_struct c1)
+                                            (cd_is_struct c2))
+                                     then VErr (TypeOrSignednessMismatch
+                                            (Zarith_shim.z_2p1
+                                            (Zarith_shim.z_2p1
+                                            (Zarith_shim.z_2p
+                                            (Zarith_shim.z_2p1
+                                            Zarith_shim.z_one)))))
+                                     else vbind __ __
+                                            (check_composite_pair c1 c2)
+                                            (fun _ ->
+                                            vbind __ __
+                                              (validate_fields_complete
+                                                (cd_fields c1))
+                                              (fun _ ->
+                                              if negb
+                                                   ((&&)
+                                                     (Zarith_shim.z_gtb
+                                                       (cd_sizeof c1)
+                                                       Zarith_shim.z_zero)
+                                                     (Zarith_shim.z_gtb
+                                                       (cd_alignof c1)
+                                                       Zarith_shim.z_zero))
+                                              then VErr (MachdepMismatch
+                                                     (Zarith_shim.z_2p
+                                                     (Zarith_shim.z_2p1
+                                                     (Zarith_shim.z_2p1
+                                                     (Zarith_shim.z_2p
+                                                     Zarith_shim.z_one)))))
+                                              else if negb
+                                                        (forallb __ (fun f ->
+                                                          negb
+                                                            (btype_volatile
+                                                              (fd_type f)))
+                                                          (cd_fields c1))
+                                                   then VErr (VolatileMismatch
+                                                          (Zarith_shim.z_2p1
+                                                          (Zarith_shim.z_2p1
+                                                          (Zarith_shim.z_2p
+                                                          Zarith_shim.z_one))))
+                                                   else VOk ()))
+                                   | None ->
+                                     VErr (MachdepMismatch (Zarith_shim.z_2p1
+                                       (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                       (Zarith_shim.z_2p
+                                       Zarith_shim.z_one))))))
+                                | None ->
+                                  VErr (MachdepMismatch (Zarith_shim.z_2p1
+                                    (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                    (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                   | _ ->
+                     VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                       Zarith_shim.z_one))))))
+          | _ ->
+            vbind __ __ (validate_type t_cil t_clight) (fun _ ->
+              match t_cil with
+              | BTstruct (cid, vol0) ->
+                if vol0
+                then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                       Zarith_shim.z_one)))))
+                else if negb (Zarith_shim.z_gtb cid Zarith_shim.z_zero)
+                     then VErr (MachdepMismatch (Zarith_shim.z_2p
+                            (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                            (Zarith_shim.z_2p Zarith_shim.z_one)))))
+                     else (match lookup_comp ce_cil cid with
+                           | Some c1 ->
+                             (match lookup_comp ce_clight cid with
+                              | Some c2 ->
+                                if negb
+                                     ((&&) (cd_is_struct c1)
+                                       (cd_is_struct c2))
+                                then VErr (TypeOrSignednessMismatch
+                                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                       (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                       Zarith_shim.z_one)))))
+                                else vbind __ __ (check_composite_pair c1 c2)
+                                       (fun _ ->
+                                       vbind __ __
+                                         (validate_fields_complete
+                                           (cd_fields c1))
+                                         (fun _ ->
+                                         if negb
+                                              ((&&)
+                                                (Zarith_shim.z_gtb
+                                                  (cd_sizeof c1)
+                                                  Zarith_shim.z_zero)
+                                                (Zarith_shim.z_gtb
+                                                  (cd_alignof c1)
+                                                  Zarith_shim.z_zero))
+                                         then VErr (MachdepMismatch
+                                                (Zarith_shim.z_2p
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p
+                                                Zarith_shim.z_one)))))
+                                         else if negb
+                                                   (forallb __ (fun f ->
+                                                     negb
+                                                       (btype_volatile
+                                                         (fd_type f)))
+                                                     (cd_fields c1))
+                                              then VErr (VolatileMismatch
+                                                     (Zarith_shim.z_2p1
+                                                     (Zarith_shim.z_2p1
+                                                     (Zarith_shim.z_2p
+                                                     Zarith_shim.z_one))))
+                                              else VOk ()))
+                              | None ->
+                                VErr (MachdepMismatch (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                           | None ->
+                             VErr (MachdepMismatch (Zarith_shim.z_2p1
+                               (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                               (Zarith_shim.z_2p Zarith_shim.z_one))))))
+              | _ ->
+                VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))))))
+  | BTunion (_, _) ->
+    (match t_clight with
+     | BTstruct (_, vol0) ->
+       if vol0
+       then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p Zarith_shim.z_one))))
+       else vbind __ __ (validate_type t_cil t_clight) (fun _ ->
+              match t_cil with
+              | BTstruct (cid, vol) ->
+                if vol
+                then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                       Zarith_shim.z_one)))))
+                else if negb (Zarith_shim.z_gtb cid Zarith_shim.z_zero)
+                     then VErr (MachdepMismatch (Zarith_shim.z_2p
+                            (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                            (Zarith_shim.z_2p Zarith_shim.z_one)))))
+                     else (match lookup_comp ce_cil cid with
+                           | Some c1 ->
+                             (match lookup_comp ce_clight cid with
+                              | Some c2 ->
+                                if negb
+                                     ((&&) (cd_is_struct c1)
+                                       (cd_is_struct c2))
+                                then VErr (TypeOrSignednessMismatch
+                                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                       (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                       Zarith_shim.z_one)))))
+                                else vbind __ __ (check_composite_pair c1 c2)
+                                       (fun _ ->
+                                       vbind __ __
+                                         (validate_fields_complete
+                                           (cd_fields c1))
+                                         (fun _ ->
+                                         if negb
+                                              ((&&)
+                                                (Zarith_shim.z_gtb
+                                                  (cd_sizeof c1)
+                                                  Zarith_shim.z_zero)
+                                                (Zarith_shim.z_gtb
+                                                  (cd_alignof c1)
+                                                  Zarith_shim.z_zero))
+                                         then VErr (MachdepMismatch
+                                                (Zarith_shim.z_2p
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p
+                                                Zarith_shim.z_one)))))
+                                         else if negb
+                                                   (forallb __ (fun f ->
+                                                     negb
+                                                       (btype_volatile
+                                                         (fd_type f)))
+                                                     (cd_fields c1))
+                                              then VErr (VolatileMismatch
+                                                     (Zarith_shim.z_2p1
+                                                     (Zarith_shim.z_2p1
+                                                     (Zarith_shim.z_2p
+                                                     Zarith_shim.z_one))))
+                                              else VOk ()))
+                              | None ->
+                                VErr (MachdepMismatch (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                           | None ->
+                             VErr (MachdepMismatch (Zarith_shim.z_2p1
+                               (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                               (Zarith_shim.z_2p Zarith_shim.z_one))))))
+              | _ ->
+                VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  Zarith_shim.z_one))))))
+     | _ ->
+       vbind __ __ (validate_type t_cil t_clight) (fun _ ->
+         match t_cil with
+         | BTstruct (cid, vol) ->
+           if vol
+           then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))))
+           else if negb (Zarith_shim.z_gtb cid Zarith_shim.z_zero)
+                then VErr (MachdepMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                       Zarith_shim.z_one)))))
+                else (match lookup_comp ce_cil cid with
+                      | Some c1 ->
+                        (match lookup_comp ce_clight cid with
+                         | Some c2 ->
+                           if negb ((&&) (cd_is_struct c1) (cd_is_struct c2))
+                           then VErr (TypeOrSignednessMismatch
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                  Zarith_shim.z_one)))))
+                           else vbind __ __ (check_composite_pair c1 c2)
+                                  (fun _ ->
+                                  vbind __ __
+                                    (validate_fields_complete (cd_fields c1))
+                                    (fun _ ->
+                                    if negb
+                                         ((&&)
+                                           (Zarith_shim.z_gtb (cd_sizeof c1)
+                                             Zarith_shim.z_zero)
+                                           (Zarith_shim.z_gtb (cd_alignof c1)
+                                             Zarith_shim.z_zero))
+                                    then VErr (MachdepMismatch
+                                           (Zarith_shim.z_2p
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p
+                                           Zarith_shim.z_one)))))
+                                    else if negb
+                                              (forallb __ (fun f ->
+                                                negb
+                                                  (btype_volatile (fd_type f)))
+                                                (cd_fields c1))
+                                         then VErr (VolatileMismatch
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p
+                                                Zarith_shim.z_one))))
+                                         else VOk ()))
+                         | None ->
+                           VErr (MachdepMismatch (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                      | None ->
+                        VErr (MachdepMismatch (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p Zarith_shim.z_one))))))
+         | _ ->
+           VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+             (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))
+  | BTfunction (_, _) ->
+    (match t_clight with
+     | BTstruct (_, vol) ->
+       if vol
+       then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p Zarith_shim.z_one))))
+       else vbind __ __ (validate_type t_cil t_clight) (fun _ ->
+              match t_cil with
+              | BTstruct (cid, vol0) ->
+                if vol0
+                then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                       Zarith_shim.z_one)))))
+                else if negb (Zarith_shim.z_gtb cid Zarith_shim.z_zero)
+                     then VErr (MachdepMismatch (Zarith_shim.z_2p
+                            (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                            (Zarith_shim.z_2p Zarith_shim.z_one)))))
+                     else (match lookup_comp ce_cil cid with
+                           | Some c1 ->
+                             (match lookup_comp ce_clight cid with
+                              | Some c2 ->
+                                if negb
+                                     ((&&) (cd_is_struct c1)
+                                       (cd_is_struct c2))
+                                then VErr (TypeOrSignednessMismatch
+                                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                       (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                       Zarith_shim.z_one)))))
+                                else vbind __ __ (check_composite_pair c1 c2)
+                                       (fun _ ->
+                                       vbind __ __
+                                         (validate_fields_complete
+                                           (cd_fields c1))
+                                         (fun _ ->
+                                         if negb
+                                              ((&&)
+                                                (Zarith_shim.z_gtb
+                                                  (cd_sizeof c1)
+                                                  Zarith_shim.z_zero)
+                                                (Zarith_shim.z_gtb
+                                                  (cd_alignof c1)
+                                                  Zarith_shim.z_zero))
+                                         then VErr (MachdepMismatch
+                                                (Zarith_shim.z_2p
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p
+                                                Zarith_shim.z_one)))))
+                                         else if negb
+                                                   (forallb __ (fun f ->
+                                                     negb
+                                                       (btype_volatile
+                                                         (fd_type f)))
+                                                     (cd_fields c1))
+                                              then VErr (VolatileMismatch
+                                                     (Zarith_shim.z_2p1
+                                                     (Zarith_shim.z_2p1
+                                                     (Zarith_shim.z_2p
+                                                     Zarith_shim.z_one))))
+                                              else VOk ()))
+                              | None ->
+                                VErr (MachdepMismatch (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                           | None ->
+                             VErr (MachdepMismatch (Zarith_shim.z_2p1
+                               (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                               (Zarith_shim.z_2p Zarith_shim.z_one))))))
+              | _ ->
+                VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  Zarith_shim.z_one))))))
+     | _ ->
+       vbind __ __ (validate_type t_cil t_clight) (fun _ ->
+         match t_cil with
+         | BTstruct (cid, vol) ->
+           if vol
+           then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))))
+           else if negb (Zarith_shim.z_gtb cid Zarith_shim.z_zero)
+                then VErr (MachdepMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                       Zarith_shim.z_one)))))
+                else (match lookup_comp ce_cil cid with
+                      | Some c1 ->
+                        (match lookup_comp ce_clight cid with
+                         | Some c2 ->
+                           if negb ((&&) (cd_is_struct c1) (cd_is_struct c2))
+                           then VErr (TypeOrSignednessMismatch
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                  Zarith_shim.z_one)))))
+                           else vbind __ __ (check_composite_pair c1 c2)
+                                  (fun _ ->
+                                  vbind __ __
+                                    (validate_fields_complete (cd_fields c1))
+                                    (fun _ ->
+                                    if negb
+                                         ((&&)
+                                           (Zarith_shim.z_gtb (cd_sizeof c1)
+                                             Zarith_shim.z_zero)
+                                           (Zarith_shim.z_gtb (cd_alignof c1)
+                                             Zarith_shim.z_zero))
+                                    then VErr (MachdepMismatch
+                                           (Zarith_shim.z_2p
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p
+                                           Zarith_shim.z_one)))))
+                                    else if negb
+                                              (forallb __ (fun f ->
+                                                negb
+                                                  (btype_volatile (fd_type f)))
+                                                (cd_fields c1))
+                                         then VErr (VolatileMismatch
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p
+                                                Zarith_shim.z_one))))
+                                         else VOk ()))
+                         | None ->
+                           VErr (MachdepMismatch (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                      | None ->
+                        VErr (MachdepMismatch (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p Zarith_shim.z_one))))))
+         | _ ->
+           VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+             (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))
+  | _ ->
+    (match t_clight with
+     | BTstruct (_, vol0) ->
+       if vol0
+       then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p Zarith_shim.z_one))))
+       else vbind __ __ (validate_type t_cil t_clight) (fun _ ->
+              match t_cil with
+              | BTstruct (cid, vol) ->
+                if vol
+                then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                       Zarith_shim.z_one)))))
+                else if negb (Zarith_shim.z_gtb cid Zarith_shim.z_zero)
+                     then VErr (MachdepMismatch (Zarith_shim.z_2p
+                            (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                            (Zarith_shim.z_2p Zarith_shim.z_one)))))
+                     else (match lookup_comp ce_cil cid with
+                           | Some c1 ->
+                             (match lookup_comp ce_clight cid with
+                              | Some c2 ->
+                                if negb
+                                     ((&&) (cd_is_struct c1)
+                                       (cd_is_struct c2))
+                                then VErr (TypeOrSignednessMismatch
+                                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                       (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                       Zarith_shim.z_one)))))
+                                else vbind __ __ (check_composite_pair c1 c2)
+                                       (fun _ ->
+                                       vbind __ __
+                                         (validate_fields_complete
+                                           (cd_fields c1))
+                                         (fun _ ->
+                                         if negb
+                                              ((&&)
+                                                (Zarith_shim.z_gtb
+                                                  (cd_sizeof c1)
+                                                  Zarith_shim.z_zero)
+                                                (Zarith_shim.z_gtb
+                                                  (cd_alignof c1)
+                                                  Zarith_shim.z_zero))
+                                         then VErr (MachdepMismatch
+                                                (Zarith_shim.z_2p
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p
+                                                Zarith_shim.z_one)))))
+                                         else if negb
+                                                   (forallb __ (fun f ->
+                                                     negb
+                                                       (btype_volatile
+                                                         (fd_type f)))
+                                                     (cd_fields c1))
+                                              then VErr (VolatileMismatch
+                                                     (Zarith_shim.z_2p1
+                                                     (Zarith_shim.z_2p1
+                                                     (Zarith_shim.z_2p
+                                                     Zarith_shim.z_one))))
+                                              else VOk ()))
+                              | None ->
+                                VErr (MachdepMismatch (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                           | None ->
+                             VErr (MachdepMismatch (Zarith_shim.z_2p1
+                               (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                               (Zarith_shim.z_2p Zarith_shim.z_one))))))
+              | _ ->
+                VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  Zarith_shim.z_one))))))
+     | _ ->
+       vbind __ __ (validate_type t_cil t_clight) (fun _ ->
+         match t_cil with
+         | BTstruct (cid, vol) ->
+           if vol
+           then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))))
+           else if negb (Zarith_shim.z_gtb cid Zarith_shim.z_zero)
+                then VErr (MachdepMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                       Zarith_shim.z_one)))))
+                else (match lookup_comp ce_cil cid with
+                      | Some c1 ->
+                        (match lookup_comp ce_clight cid with
+                         | Some c2 ->
+                           if negb ((&&) (cd_is_struct c1) (cd_is_struct c2))
+                           then VErr (TypeOrSignednessMismatch
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                  Zarith_shim.z_one)))))
+                           else vbind __ __ (check_composite_pair c1 c2)
+                                  (fun _ ->
+                                  vbind __ __
+                                    (validate_fields_complete (cd_fields c1))
+                                    (fun _ ->
+                                    if negb
+                                         ((&&)
+                                           (Zarith_shim.z_gtb (cd_sizeof c1)
+                                             Zarith_shim.z_zero)
+                                           (Zarith_shim.z_gtb (cd_alignof c1)
+                                             Zarith_shim.z_zero))
+                                    then VErr (MachdepMismatch
+                                           (Zarith_shim.z_2p
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p
+                                           Zarith_shim.z_one)))))
+                                    else if negb
+                                              (forallb __ (fun f ->
+                                                negb
+                                                  (btype_volatile (fd_type f)))
+                                                (cd_fields c1))
+                                         then VErr (VolatileMismatch
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p
+                                                Zarith_shim.z_one))))
+                                         else VOk ()))
+                         | None ->
+                           VErr (MachdepMismatch (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p Zarith_shim.z_one))))))
+                      | None ->
+                        VErr (MachdepMismatch (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p Zarith_shim.z_one))))))
+         | _ ->
+           VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+             (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))
+
+(** val validate_struct_param_opt :
+    comp_desc list -> comp_desc list -> btype -> unit validation_result **)
+
+let validate_struct_param_opt ce_cil ce_clight t = match t with
+| BTstruct (_, vol) ->
+  if vol
+  then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p Zarith_shim.z_one))))
+  else (match ce_cil with
+        | [] ->
+          (match ce_clight with
+           | [] -> VOk ()
+           | _ :: _ -> validate_struct_pass_param ce_cil ce_clight t t)
+        | _ :: _ -> validate_struct_pass_param ce_cil ce_clight t t)
+| _ -> VOk ()
+
+(** val validate_params_struct_byval :
+    comp_desc list -> comp_desc list -> (Zarith_shim.z * btype) list -> unit
+    validation_result **)
+
+let rec validate_params_struct_byval ce_cil ce_clight = function
+| [] -> VOk ()
+| p :: tl ->
+  let (_, t) = p in
+  vbind __ __ (validate_struct_param_opt ce_cil ce_clight t) (fun _ ->
+    validate_params_struct_byval ce_cil ce_clight tl)
+
+(** val z_in_zlist_b : Zarith_shim.z -> Zarith_shim.z list -> bool **)
+
+let rec z_in_zlist_b x = function
+| [] -> false
+| y :: tl -> (||) (Zarith_shim.z_eqb x y) (z_in_zlist_b x tl)
+
+(** val no_dup_z : Zarith_shim.z list -> bool **)
+
+let rec no_dup_z = function
+| [] -> true
+| x :: tl ->
+  (&&)
+    ((&&) (Zarith_shim.z_gtb x Zarith_shim.z_zero) (negb (z_in_zlist_b x tl)))
+    (no_dup_z tl)
+
+(** val zlist_subset_b : Zarith_shim.z list -> Zarith_shim.z list -> bool **)
+
+let rec zlist_subset_b l1 l2 =
+  match l1 with
+  | [] -> true
+  | x :: tl -> (&&) (z_in_zlist_b x l2) (zlist_subset_b tl l2)
+
+(** val collect_cil_labels : cil_stmt -> Zarith_shim.z list **)
+
+let rec collect_cil_labels = function
+| CSSeq (a, b) -> app __ (collect_cil_labels a) (collect_cil_labels b)
+| CSIf (_, t, f) -> app __ (collect_cil_labels t) (collect_cil_labels f)
+| CSLoop (b, i) -> app __ (collect_cil_labels b) (collect_cil_labels i)
+| CSSwitch (_, cs) ->
+  let rec go = function
+  | [] -> []
+  | y :: tl -> let (_, b) = y in app __ (collect_cil_labels b) (go tl)
+  in go cs
+| CSLabel (l, b) -> l :: (collect_cil_labels b)
+| _ -> []
+
+(** val collect_clight_labels : clight_stmt -> Zarith_shim.z list **)
+
+let rec collect_clight_labels = function
+| KSSeq (a, b) -> app __ (collect_clight_labels a) (collect_clight_labels b)
+| KSIf (_, t, f) -> app __ (collect_clight_labels t) (collect_clight_labels f)
+| KSLoop (b, i) -> app __ (collect_clight_labels b) (collect_clight_labels i)
+| KSSwitch (_, cs) ->
+  let rec go = function
+  | [] -> []
+  | y :: tl -> let (_, b) = y in app __ (collect_clight_labels b) (go tl)
+  in go cs
+| KSLabel (l, b) -> l :: (collect_clight_labels b)
+| _ -> []
+
+(** val collect_cil_gotos : cil_stmt -> Zarith_shim.z list **)
+
+let rec collect_cil_gotos = function
+| CSSeq (a, b) -> app __ (collect_cil_gotos a) (collect_cil_gotos b)
+| CSIf (_, t, f) -> app __ (collect_cil_gotos t) (collect_cil_gotos f)
+| CSLoop (b, i) -> app __ (collect_cil_gotos b) (collect_cil_gotos i)
+| CSSwitch (_, cs) ->
+  let rec go = function
+  | [] -> []
+  | y :: tl -> let (_, b) = y in app __ (collect_cil_gotos b) (go tl)
+  in go cs
+| CSGoto l -> l :: []
+| CSLabel (_, b) -> collect_cil_gotos b
+| _ -> []
+
+(** val collect_clight_gotos : clight_stmt -> Zarith_shim.z list **)
+
+let rec collect_clight_gotos = function
+| KSSeq (a, b) -> app __ (collect_clight_gotos a) (collect_clight_gotos b)
+| KSIf (_, t, f) -> app __ (collect_clight_gotos t) (collect_clight_gotos f)
+| KSLoop (b, i) -> app __ (collect_clight_gotos b) (collect_clight_gotos i)
+| KSSwitch (_, cs) ->
+  let rec go = function
+  | [] -> []
+  | y :: tl -> let (_, b) = y in app __ (collect_clight_gotos b) (go tl)
+  in go cs
+| KSGoto l -> l :: []
+| KSLabel (_, b) -> collect_clight_gotos b
+| _ -> []
+
+(** val check_labels_ok :
+    cil_stmt -> clight_stmt -> Zarith_shim.z list validation_result **)
+
+let check_labels_ok cs ks =
+  let cl = collect_cil_labels cs in
+  let kl = collect_clight_labels ks in
+  let cg = collect_cil_gotos cs in
+  let kg = collect_clight_gotos ks in
+  if negb ((&&) (no_dup_z cl) (no_dup_z kl))
+  then VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))
+  else if negb ((&&) (zlist_subset_b cl kl) (zlist_subset_b kl cl))
+       then VErr (ControlFlowMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))
+       else if negb ((&&) (zlist_subset_b cg cl) (zlist_subset_b kg kl))
+            then VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                   Zarith_shim.z_one)))))
+            else VOk cl
+
+(** val split_sret_locals :
+    Zarith_shim.z list -> (Zarith_shim.z * btype) list ->
+    (Zarith_shim.z * btype) list * (Zarith_shim.z * btype) list **)
+
+let rec split_sret_locals cil_ids = function
+| [] -> ([], [])
+| p :: tl ->
+  let (id, ty) = p in
+  let (matched, extras) = split_sret_locals cil_ids tl in
+  if z_in_zlist_b id cil_ids
+  then (((id, ty) :: matched), extras)
+  else (matched, ((id, ty) :: extras))
+
+(** val lookup_sret_slot :
+    (Zarith_shim.z * btype) list -> Zarith_shim.z -> btype option **)
+
+let rec lookup_sret_slot slots id =
+  match slots with
+  | [] -> None
+  | p :: tl ->
+    let (sid, ty) = p in
+    if Zarith_shim.z_eqb sid id then Some ty else lookup_sret_slot tl id
+
+(** val validate_sret_slots :
+    comp_desc list -> comp_desc list -> (Zarith_shim.z * btype) list -> unit
+    validation_result **)
+
+let rec validate_sret_slots ce_cil ce_clight = function
+| [] -> VOk ()
+| p :: tl ->
+  let (sid, ty) = p in
+  if negb (Zarith_shim.z_gtb sid Zarith_shim.z_zero)
+  then VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+  else (match ty with
+        | BTstruct (_, vol) ->
+          if vol
+          then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                 (Zarith_shim.z_2p Zarith_shim.z_one))))
+          else vbind __ __ (validate_struct_param_opt ce_cil ce_clight ty)
+                 (fun _ -> validate_sret_slots ce_cil ce_clight tl)
+        | _ ->
+          VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p Zarith_shim.z_one)))))
+
+(** val validate_call_target :
+    temp_map -> cil_expr -> clight_expr -> unit validation_result **)
+
+let validate_call_target tm fn1 fn2 =
+  vbind __ __
+    (validate_indirect_call_sig (cil_typeof fn1) (clight_typeof fn2))
+    (fun _ -> validate_expr tm fn1 fn2)
+
+(** val validate_sret_callee_expr :
+    temp_map -> cil_expr -> clight_expr -> unit validation_result **)
+
+let rec validate_sret_callee_expr tm fn1 fn2 =
+  match fn1 with
+  | CEVar (id1, _) ->
+    (match fn2 with
+     | KEVar (id2, _) ->
+       if (&&) (Zarith_shim.z_gtb id1 Zarith_shim.z_zero)
+            (Zarith_shim.z_eqb id1 id2)
+       then VOk ()
+       else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+              Zarith_shim.z_one)))
+     | _ ->
+       VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+  | CETemp (cid, _) ->
+    (match fn2 with
+     | KETemp (kid, _) ->
+       if tm_match tm cid kid
+       then VOk ()
+       else VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+              Zarith_shim.z_one)))
+     | _ ->
+       VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+  | CEDeref (e1, _) ->
+    (match fn2 with
+     | KEDeref (e2, _) -> validate_sret_callee_expr tm e1 e2
+     | _ ->
+       VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+  | CEAddrof (e1, _) ->
+    (match fn2 with
+     | KEAddrof (e2, _) -> validate_sret_callee_expr tm e1 e2
+     | _ ->
+       VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+  | CEField (e1, f1, _) ->
+    (match fn2 with
+     | KEField (e2, f2, _) ->
+       if (&&) (Zarith_shim.z_gtb f1 Zarith_shim.z_zero)
+            (Zarith_shim.z_eqb f1 f2)
+       then validate_expr tm e1 e2
+       else VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+     | _ ->
+       VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+  | _ ->
+    VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+
+(** val validate_sret_call_target :
+    comp_desc list -> comp_desc list -> temp_map -> btype -> cil_expr ->
+    clight_expr -> unit validation_result **)
+
+let validate_sret_call_target ce_cil ce_clight tm st_ty fn1 fn2 =
+  match st_ty with
+  | BTstruct (cid, vol) ->
+    if vol
+    then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p Zarith_shim.z_one))))
+    else if negb (Zarith_shim.z_gtb cid Zarith_shim.z_zero)
+         then VErr (MachdepMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+                (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))
+         else vbind __ __ (validate_struct_param_opt ce_cil ce_clight st_ty)
+                (fun _ ->
+                match cil_typeof fn1 with
+                | BTvoid ->
+                  (match clight_typeof fn2 with
+                   | BTpointer (pointee, vol0) ->
+                     (match pointee with
+                      | BTfunction (_, _) ->
+                        if vol0
+                        then VErr (VolatileMismatch (Zarith_shim.z_2p1
+                               (Zarith_shim.z_2p (Zarith_shim.z_2p
+                               Zarith_shim.z_one))))
+                        else (match unwrap_fn_sig (cil_typeof fn1) with
+                              | Some p ->
+                                let (pts1, ret1) = p in
+                                (match unwrap_fn_sig (clight_typeof fn2) with
+                                 | Some p1 ->
+                                   let (l, b) = p1 in
+                                   (match l with
+                                    | [] ->
+                                      VErr (TypeOrSignednessMismatch
+                                        (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                        Zarith_shim.z_one)))))
+                                    | p0 :: pts2 ->
+                                      (match b with
+                                       | BTvoid ->
+                                         vbind __ __
+                                           (validate_type ret1 st_ty)
+                                           (fun _ ->
+                                           vbind __ __
+                                             (validate_type p0 (BTpointer
+                                               (st_ty, false)))
+                                             (fun _ ->
+                                             vbind __ __
+                                               (validate_fn_param_types pts1
+                                                 pts2)
+                                               (fun _ ->
+                                               validate_sret_callee_expr tm
+                                                 fn1 fn2)))
+                                       | _ ->
+                                         VErr (TypeOrSignednessMismatch
+                                           (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p1
+                                           Zarith_shim.z_one)))))))
+                                 | None ->
+                                   VErr (TypeOrSignednessMismatch
+                                     (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                     Zarith_shim.z_one))))))
+                              | None ->
+                                VErr (TypeOrSignednessMismatch
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  Zarith_shim.z_one))))))
+                      | _ ->
+                        (match unwrap_fn_sig (cil_typeof fn1) with
+                         | Some p ->
+                           let (pts1, ret1) = p in
+                           (match unwrap_fn_sig (clight_typeof fn2) with
+                            | Some p1 ->
+                              let (l, b) = p1 in
+                              (match l with
+                               | [] ->
+                                 VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one)))))
+                               | p0 :: pts2 ->
+                                 (match b with
+                                  | BTvoid ->
+                                    vbind __ __ (validate_type ret1 st_ty)
+                                      (fun _ ->
+                                      vbind __ __
+                                        (validate_type p0 (BTpointer (st_ty,
+                                          false)))
+                                        (fun _ ->
+                                        vbind __ __
+                                          (validate_fn_param_types pts1 pts2)
+                                          (fun _ ->
+                                          validate_sret_callee_expr tm fn1 fn2)))
+                                  | _ ->
+                                    VErr (TypeOrSignednessMismatch
+                                      (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                      Zarith_shim.z_one)))))))
+                            | None ->
+                              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+                         | None ->
+                           VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))
+                   | _ ->
+                     (match unwrap_fn_sig (cil_typeof fn1) with
+                      | Some p ->
+                        let (pts1, ret1) = p in
+                        (match unwrap_fn_sig (clight_typeof fn2) with
+                         | Some p1 ->
+                           let (l, b) = p1 in
+                           (match l with
+                            | [] ->
+                              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                            | p0 :: pts2 ->
+                              (match b with
+                               | BTvoid ->
+                                 vbind __ __ (validate_type ret1 st_ty)
+                                   (fun _ ->
+                                   vbind __ __
+                                     (validate_type p0 (BTpointer (st_ty,
+                                       false)))
+                                     (fun _ ->
+                                     vbind __ __
+                                       (validate_fn_param_types pts1 pts2)
+                                       (fun _ ->
+                                       validate_sret_callee_expr tm fn1 fn2)))
+                               | _ ->
+                                 VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one)))))))
+                         | None ->
+                           VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+                      | None ->
+                        VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))
+                | BTpointer (pointee, vol0) ->
+                  (match pointee with
+                   | BTvoid ->
+                     (match clight_typeof fn2 with
+                      | BTpointer (pointee0, vol1) ->
+                        (match pointee0 with
+                         | BTfunction (_, _) ->
+                           if vol1
+                           then VErr (VolatileMismatch (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                  Zarith_shim.z_one))))
+                           else (match unwrap_fn_sig (cil_typeof fn1) with
+                                 | Some p ->
+                                   let (pts1, ret1) = p in
+                                   (match unwrap_fn_sig (clight_typeof fn2) with
+                                    | Some p1 ->
+                                      let (l, b) = p1 in
+                                      (match l with
+                                       | [] ->
+                                         VErr (TypeOrSignednessMismatch
+                                           (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p1
+                                           Zarith_shim.z_one)))))
+                                       | p0 :: pts2 ->
+                                         (match b with
+                                          | BTvoid ->
+                                            vbind __ __
+                                              (validate_type ret1 st_ty)
+                                              (fun _ ->
+                                              vbind __ __
+                                                (validate_type p0 (BTpointer
+                                                  (st_ty, false)))
+                                                (fun _ ->
+                                                vbind __ __
+                                                  (validate_fn_param_types
+                                                    pts1 pts2)
+                                                  (fun _ ->
+                                                  validate_sret_callee_expr tm
+                                                    fn1 fn2)))
+                                          | _ ->
+                                            VErr (TypeOrSignednessMismatch
+                                              (Zarith_shim.z_2p
+                                              (Zarith_shim.z_2p
+                                              (Zarith_shim.z_2p1
+                                              (Zarith_shim.z_2p1
+                                              Zarith_shim.z_one)))))))
+                                    | None ->
+                                      VErr (TypeOrSignednessMismatch
+                                        (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                        Zarith_shim.z_one))))))
+                                 | None ->
+                                   VErr (TypeOrSignednessMismatch
+                                     (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                     Zarith_shim.z_one))))))
+                         | _ ->
+                           (match unwrap_fn_sig (cil_typeof fn1) with
+                            | Some p ->
+                              let (pts1, ret1) = p in
+                              (match unwrap_fn_sig (clight_typeof fn2) with
+                               | Some p1 ->
+                                 let (l, b) = p1 in
+                                 (match l with
+                                  | [] ->
+                                    VErr (TypeOrSignednessMismatch
+                                      (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                      Zarith_shim.z_one)))))
+                                  | p0 :: pts2 ->
+                                    (match b with
+                                     | BTvoid ->
+                                       vbind __ __ (validate_type ret1 st_ty)
+                                         (fun _ ->
+                                         vbind __ __
+                                           (validate_type p0 (BTpointer
+                                             (st_ty, false)))
+                                           (fun _ ->
+                                           vbind __ __
+                                             (validate_fn_param_types pts1
+                                               pts2)
+                                             (fun _ ->
+                                             validate_sret_callee_expr tm fn1
+                                               fn2)))
+                                     | _ ->
+                                       VErr (TypeOrSignednessMismatch
+                                         (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                         Zarith_shim.z_one)))))))
+                               | None ->
+                                 VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one))))))
+                            | None ->
+                              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))
+                      | _ ->
+                        (match unwrap_fn_sig (cil_typeof fn1) with
+                         | Some p ->
+                           let (pts1, ret1) = p in
+                           (match unwrap_fn_sig (clight_typeof fn2) with
+                            | Some p1 ->
+                              let (l, b) = p1 in
+                              (match l with
+                               | [] ->
+                                 VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one)))))
+                               | p0 :: pts2 ->
+                                 (match b with
+                                  | BTvoid ->
+                                    vbind __ __ (validate_type ret1 st_ty)
+                                      (fun _ ->
+                                      vbind __ __
+                                        (validate_type p0 (BTpointer (st_ty,
+                                          false)))
+                                        (fun _ ->
+                                        vbind __ __
+                                          (validate_fn_param_types pts1 pts2)
+                                          (fun _ ->
+                                          validate_sret_callee_expr tm fn1 fn2)))
+                                  | _ ->
+                                    VErr (TypeOrSignednessMismatch
+                                      (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                      Zarith_shim.z_one)))))))
+                            | None ->
+                              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+                         | None ->
+                           VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))
+                   | BTpointer (_, _) ->
+                     (match clight_typeof fn2 with
+                      | BTpointer (pointee1, vol1) ->
+                        (match pointee1 with
+                         | BTfunction (_, _) ->
+                           if vol1
+                           then VErr (VolatileMismatch (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                  Zarith_shim.z_one))))
+                           else (match unwrap_fn_sig (cil_typeof fn1) with
+                                 | Some p ->
+                                   let (pts1, ret1) = p in
+                                   (match unwrap_fn_sig (clight_typeof fn2) with
+                                    | Some p1 ->
+                                      let (l, b) = p1 in
+                                      (match l with
+                                       | [] ->
+                                         VErr (TypeOrSignednessMismatch
+                                           (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p1
+                                           Zarith_shim.z_one)))))
+                                       | p0 :: pts2 ->
+                                         (match b with
+                                          | BTvoid ->
+                                            vbind __ __
+                                              (validate_type ret1 st_ty)
+                                              (fun _ ->
+                                              vbind __ __
+                                                (validate_type p0 (BTpointer
+                                                  (st_ty, false)))
+                                                (fun _ ->
+                                                vbind __ __
+                                                  (validate_fn_param_types
+                                                    pts1 pts2)
+                                                  (fun _ ->
+                                                  validate_sret_callee_expr tm
+                                                    fn1 fn2)))
+                                          | _ ->
+                                            VErr (TypeOrSignednessMismatch
+                                              (Zarith_shim.z_2p
+                                              (Zarith_shim.z_2p
+                                              (Zarith_shim.z_2p1
+                                              (Zarith_shim.z_2p1
+                                              Zarith_shim.z_one)))))))
+                                    | None ->
+                                      VErr (TypeOrSignednessMismatch
+                                        (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                        Zarith_shim.z_one))))))
+                                 | None ->
+                                   VErr (TypeOrSignednessMismatch
+                                     (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                     Zarith_shim.z_one))))))
+                         | _ ->
+                           (match unwrap_fn_sig (cil_typeof fn1) with
+                            | Some p ->
+                              let (pts1, ret1) = p in
+                              (match unwrap_fn_sig (clight_typeof fn2) with
+                               | Some p1 ->
+                                 let (l, b) = p1 in
+                                 (match l with
+                                  | [] ->
+                                    VErr (TypeOrSignednessMismatch
+                                      (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                      Zarith_shim.z_one)))))
+                                  | p0 :: pts2 ->
+                                    (match b with
+                                     | BTvoid ->
+                                       vbind __ __ (validate_type ret1 st_ty)
+                                         (fun _ ->
+                                         vbind __ __
+                                           (validate_type p0 (BTpointer
+                                             (st_ty, false)))
+                                           (fun _ ->
+                                           vbind __ __
+                                             (validate_fn_param_types pts1
+                                               pts2)
+                                             (fun _ ->
+                                             validate_sret_callee_expr tm fn1
+                                               fn2)))
+                                     | _ ->
+                                       VErr (TypeOrSignednessMismatch
+                                         (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                         Zarith_shim.z_one)))))))
+                               | None ->
+                                 VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one))))))
+                            | None ->
+                              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))
+                      | _ ->
+                        (match unwrap_fn_sig (cil_typeof fn1) with
+                         | Some p ->
+                           let (pts1, ret1) = p in
+                           (match unwrap_fn_sig (clight_typeof fn2) with
+                            | Some p1 ->
+                              let (l, b) = p1 in
+                              (match l with
+                               | [] ->
+                                 VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one)))))
+                               | p0 :: pts2 ->
+                                 (match b with
+                                  | BTvoid ->
+                                    vbind __ __ (validate_type ret1 st_ty)
+                                      (fun _ ->
+                                      vbind __ __
+                                        (validate_type p0 (BTpointer (st_ty,
+                                          false)))
+                                        (fun _ ->
+                                        vbind __ __
+                                          (validate_fn_param_types pts1 pts2)
+                                          (fun _ ->
+                                          validate_sret_callee_expr tm fn1 fn2)))
+                                  | _ ->
+                                    VErr (TypeOrSignednessMismatch
+                                      (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                      Zarith_shim.z_one)))))))
+                            | None ->
+                              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+                         | None ->
+                           VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))
+                   | BTfunction (_, _) ->
+                     if vol0
+                     then VErr (VolatileMismatch (Zarith_shim.z_2p1
+                            (Zarith_shim.z_2p (Zarith_shim.z_2p
+                            Zarith_shim.z_one))))
+                     else (match clight_typeof fn2 with
+                           | BTpointer (pointee0, vol1) ->
+                             (match pointee0 with
+                              | BTfunction (_, _) ->
+                                if vol1
+                                then VErr (VolatileMismatch (Zarith_shim.z_2p1
+                                       (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                       Zarith_shim.z_one))))
+                                else (match unwrap_fn_sig (cil_typeof fn1) with
+                                      | Some p ->
+                                        let (pts1, ret1) = p in
+                                        (match unwrap_fn_sig
+                                                 (clight_typeof fn2) with
+                                         | Some p1 ->
+                                           let (l, b) = p1 in
+                                           (match l with
+                                            | [] ->
+                                              VErr (TypeOrSignednessMismatch
+                                                (Zarith_shim.z_2p
+                                                (Zarith_shim.z_2p
+                                                (Zarith_shim.z_2p1
+                                                (Zarith_shim.z_2p1
+                                                Zarith_shim.z_one)))))
+                                            | p0 :: pts2 ->
+                                              (match b with
+                                               | BTvoid ->
+                                                 vbind __ __
+                                                   (validate_type ret1 st_ty)
+                                                   (fun _ ->
+                                                   vbind __ __
+                                                     (validate_type p0
+                                                       (BTpointer (st_ty,
+                                                       false)))
+                                                     (fun _ ->
+                                                     vbind __ __
+                                                       (validate_fn_param_types
+                                                         pts1 pts2)
+                                                       (fun _ ->
+                                                       validate_sret_callee_expr
+                                                         tm fn1 fn2)))
+                                               | _ ->
+                                                 VErr
+                                                   (TypeOrSignednessMismatch
+                                                   (Zarith_shim.z_2p
+                                                   (Zarith_shim.z_2p
+                                                   (Zarith_shim.z_2p1
+                                                   (Zarith_shim.z_2p1
+                                                   Zarith_shim.z_one)))))))
+                                         | None ->
+                                           VErr (TypeOrSignednessMismatch
+                                             (Zarith_shim.z_2p
+                                             (Zarith_shim.z_2p
+                                             (Zarith_shim.z_2p1
+                                             (Zarith_shim.z_2p1
+                                             Zarith_shim.z_one))))))
+                                      | None ->
+                                        VErr (TypeOrSignednessMismatch
+                                          (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                          (Zarith_shim.z_2p1
+                                          (Zarith_shim.z_2p1
+                                          Zarith_shim.z_one))))))
+                              | _ ->
+                                (match unwrap_fn_sig (cil_typeof fn1) with
+                                 | Some p ->
+                                   let (pts1, ret1) = p in
+                                   (match unwrap_fn_sig (clight_typeof fn2) with
+                                    | Some p1 ->
+                                      let (l, b) = p1 in
+                                      (match l with
+                                       | [] ->
+                                         VErr (TypeOrSignednessMismatch
+                                           (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p1
+                                           Zarith_shim.z_one)))))
+                                       | p0 :: pts2 ->
+                                         (match b with
+                                          | BTvoid ->
+                                            vbind __ __
+                                              (validate_type ret1 st_ty)
+                                              (fun _ ->
+                                              vbind __ __
+                                                (validate_type p0 (BTpointer
+                                                  (st_ty, false)))
+                                                (fun _ ->
+                                                vbind __ __
+                                                  (validate_fn_param_types
+                                                    pts1 pts2)
+                                                  (fun _ ->
+                                                  validate_sret_callee_expr tm
+                                                    fn1 fn2)))
+                                          | _ ->
+                                            VErr (TypeOrSignednessMismatch
+                                              (Zarith_shim.z_2p
+                                              (Zarith_shim.z_2p
+                                              (Zarith_shim.z_2p1
+                                              (Zarith_shim.z_2p1
+                                              Zarith_shim.z_one)))))))
+                                    | None ->
+                                      VErr (TypeOrSignednessMismatch
+                                        (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                        Zarith_shim.z_one))))))
+                                 | None ->
+                                   VErr (TypeOrSignednessMismatch
+                                     (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                     Zarith_shim.z_one)))))))
+                           | _ ->
+                             (match unwrap_fn_sig (cil_typeof fn1) with
+                              | Some p ->
+                                let (pts1, ret1) = p in
+                                (match unwrap_fn_sig (clight_typeof fn2) with
+                                 | Some p1 ->
+                                   let (l, b) = p1 in
+                                   (match l with
+                                    | [] ->
+                                      VErr (TypeOrSignednessMismatch
+                                        (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                        Zarith_shim.z_one)))))
+                                    | p0 :: pts2 ->
+                                      (match b with
+                                       | BTvoid ->
+                                         vbind __ __
+                                           (validate_type ret1 st_ty)
+                                           (fun _ ->
+                                           vbind __ __
+                                             (validate_type p0 (BTpointer
+                                               (st_ty, false)))
+                                             (fun _ ->
+                                             vbind __ __
+                                               (validate_fn_param_types pts1
+                                                 pts2)
+                                               (fun _ ->
+                                               validate_sret_callee_expr tm
+                                                 fn1 fn2)))
+                                       | _ ->
+                                         VErr (TypeOrSignednessMismatch
+                                           (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p1
+                                           Zarith_shim.z_one)))))))
+                                 | None ->
+                                   VErr (TypeOrSignednessMismatch
+                                     (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                     Zarith_shim.z_one))))))
+                              | None ->
+                                VErr (TypeOrSignednessMismatch
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  Zarith_shim.z_one)))))))
+                   | _ ->
+                     (match clight_typeof fn2 with
+                      | BTpointer (pointee0, vol1) ->
+                        (match pointee0 with
+                         | BTfunction (_, _) ->
+                           if vol1
+                           then VErr (VolatileMismatch (Zarith_shim.z_2p1
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                  Zarith_shim.z_one))))
+                           else (match unwrap_fn_sig (cil_typeof fn1) with
+                                 | Some p ->
+                                   let (pts1, ret1) = p in
+                                   (match unwrap_fn_sig (clight_typeof fn2) with
+                                    | Some p1 ->
+                                      let (l, b) = p1 in
+                                      (match l with
+                                       | [] ->
+                                         VErr (TypeOrSignednessMismatch
+                                           (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p1
+                                           Zarith_shim.z_one)))))
+                                       | p0 :: pts2 ->
+                                         (match b with
+                                          | BTvoid ->
+                                            vbind __ __
+                                              (validate_type ret1 st_ty)
+                                              (fun _ ->
+                                              vbind __ __
+                                                (validate_type p0 (BTpointer
+                                                  (st_ty, false)))
+                                                (fun _ ->
+                                                vbind __ __
+                                                  (validate_fn_param_types
+                                                    pts1 pts2)
+                                                  (fun _ ->
+                                                  validate_sret_callee_expr tm
+                                                    fn1 fn2)))
+                                          | _ ->
+                                            VErr (TypeOrSignednessMismatch
+                                              (Zarith_shim.z_2p
+                                              (Zarith_shim.z_2p
+                                              (Zarith_shim.z_2p1
+                                              (Zarith_shim.z_2p1
+                                              Zarith_shim.z_one)))))))
+                                    | None ->
+                                      VErr (TypeOrSignednessMismatch
+                                        (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                        Zarith_shim.z_one))))))
+                                 | None ->
+                                   VErr (TypeOrSignednessMismatch
+                                     (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                     Zarith_shim.z_one))))))
+                         | _ ->
+                           (match unwrap_fn_sig (cil_typeof fn1) with
+                            | Some p ->
+                              let (pts1, ret1) = p in
+                              (match unwrap_fn_sig (clight_typeof fn2) with
+                               | Some p1 ->
+                                 let (l, b) = p1 in
+                                 (match l with
+                                  | [] ->
+                                    VErr (TypeOrSignednessMismatch
+                                      (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                      Zarith_shim.z_one)))))
+                                  | p0 :: pts2 ->
+                                    (match b with
+                                     | BTvoid ->
+                                       vbind __ __ (validate_type ret1 st_ty)
+                                         (fun _ ->
+                                         vbind __ __
+                                           (validate_type p0 (BTpointer
+                                             (st_ty, false)))
+                                           (fun _ ->
+                                           vbind __ __
+                                             (validate_fn_param_types pts1
+                                               pts2)
+                                             (fun _ ->
+                                             validate_sret_callee_expr tm fn1
+                                               fn2)))
+                                     | _ ->
+                                       VErr (TypeOrSignednessMismatch
+                                         (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                         Zarith_shim.z_one)))))))
+                               | None ->
+                                 VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one))))))
+                            | None ->
+                              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))
+                      | _ ->
+                        (match unwrap_fn_sig (cil_typeof fn1) with
+                         | Some p ->
+                           let (pts1, ret1) = p in
+                           (match unwrap_fn_sig (clight_typeof fn2) with
+                            | Some p1 ->
+                              let (l, b) = p1 in
+                              (match l with
+                               | [] ->
+                                 VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one)))))
+                               | p0 :: pts2 ->
+                                 (match b with
+                                  | BTvoid ->
+                                    vbind __ __ (validate_type ret1 st_ty)
+                                      (fun _ ->
+                                      vbind __ __
+                                        (validate_type p0 (BTpointer (st_ty,
+                                          false)))
+                                        (fun _ ->
+                                        vbind __ __
+                                          (validate_fn_param_types pts1 pts2)
+                                          (fun _ ->
+                                          validate_sret_callee_expr tm fn1 fn2)))
+                                  | _ ->
+                                    VErr (TypeOrSignednessMismatch
+                                      (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                      Zarith_shim.z_one)))))))
+                            | None ->
+                              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+                         | None ->
+                           VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 Zarith_shim.z_one))))))))
+                | BTfunction (_, _) ->
+                  (match clight_typeof fn2 with
+                   | BTpointer (pointee, vol0) ->
+                     (match pointee with
+                      | BTfunction (_, _) ->
+                        if vol0
+                        then VErr (VolatileMismatch (Zarith_shim.z_2p1
+                               (Zarith_shim.z_2p (Zarith_shim.z_2p
+                               Zarith_shim.z_one))))
+                        else (match unwrap_fn_sig (cil_typeof fn1) with
+                              | Some p ->
+                                let (pts1, ret1) = p in
+                                (match unwrap_fn_sig (clight_typeof fn2) with
+                                 | Some p1 ->
+                                   let (l, b) = p1 in
+                                   (match l with
+                                    | [] ->
+                                      VErr (TypeOrSignednessMismatch
+                                        (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                        Zarith_shim.z_one)))))
+                                    | p0 :: pts2 ->
+                                      (match b with
+                                       | BTvoid ->
+                                         vbind __ __
+                                           (validate_type ret1 st_ty)
+                                           (fun _ ->
+                                           vbind __ __
+                                             (validate_type p0 (BTpointer
+                                               (st_ty, false)))
+                                             (fun _ ->
+                                             vbind __ __
+                                               (validate_fn_param_types pts1
+                                                 pts2)
+                                               (fun _ ->
+                                               validate_sret_callee_expr tm
+                                                 fn1 fn2)))
+                                       | _ ->
+                                         VErr (TypeOrSignednessMismatch
+                                           (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p1
+                                           Zarith_shim.z_one)))))))
+                                 | None ->
+                                   VErr (TypeOrSignednessMismatch
+                                     (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                     Zarith_shim.z_one))))))
+                              | None ->
+                                VErr (TypeOrSignednessMismatch
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  Zarith_shim.z_one))))))
+                      | _ ->
+                        (match unwrap_fn_sig (cil_typeof fn1) with
+                         | Some p ->
+                           let (pts1, ret1) = p in
+                           (match unwrap_fn_sig (clight_typeof fn2) with
+                            | Some p1 ->
+                              let (l, b) = p1 in
+                              (match l with
+                               | [] ->
+                                 VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one)))))
+                               | p0 :: pts2 ->
+                                 (match b with
+                                  | BTvoid ->
+                                    vbind __ __ (validate_type ret1 st_ty)
+                                      (fun _ ->
+                                      vbind __ __
+                                        (validate_type p0 (BTpointer (st_ty,
+                                          false)))
+                                        (fun _ ->
+                                        vbind __ __
+                                          (validate_fn_param_types pts1 pts2)
+                                          (fun _ ->
+                                          validate_sret_callee_expr tm fn1 fn2)))
+                                  | _ ->
+                                    VErr (TypeOrSignednessMismatch
+                                      (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                      Zarith_shim.z_one)))))))
+                            | None ->
+                              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+                         | None ->
+                           VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))
+                   | _ ->
+                     (match unwrap_fn_sig (cil_typeof fn1) with
+                      | Some p ->
+                        let (pts1, ret1) = p in
+                        (match unwrap_fn_sig (clight_typeof fn2) with
+                         | Some p1 ->
+                           let (l, b) = p1 in
+                           (match l with
+                            | [] ->
+                              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                            | p0 :: pts2 ->
+                              (match b with
+                               | BTvoid ->
+                                 vbind __ __ (validate_type ret1 st_ty)
+                                   (fun _ ->
+                                   vbind __ __
+                                     (validate_type p0 (BTpointer (st_ty,
+                                       false)))
+                                     (fun _ ->
+                                     vbind __ __
+                                       (validate_fn_param_types pts1 pts2)
+                                       (fun _ ->
+                                       validate_sret_callee_expr tm fn1 fn2)))
+                               | _ ->
+                                 VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one)))))))
+                         | None ->
+                           VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+                      | None ->
+                        VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))
+                | _ ->
+                  (match clight_typeof fn2 with
+                   | BTpointer (pointee, vol0) ->
+                     (match pointee with
+                      | BTfunction (_, _) ->
+                        if vol0
+                        then VErr (VolatileMismatch (Zarith_shim.z_2p1
+                               (Zarith_shim.z_2p (Zarith_shim.z_2p
+                               Zarith_shim.z_one))))
+                        else (match unwrap_fn_sig (cil_typeof fn1) with
+                              | Some p ->
+                                let (pts1, ret1) = p in
+                                (match unwrap_fn_sig (clight_typeof fn2) with
+                                 | Some p1 ->
+                                   let (l, b) = p1 in
+                                   (match l with
+                                    | [] ->
+                                      VErr (TypeOrSignednessMismatch
+                                        (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                        Zarith_shim.z_one)))))
+                                    | p0 :: pts2 ->
+                                      (match b with
+                                       | BTvoid ->
+                                         vbind __ __
+                                           (validate_type ret1 st_ty)
+                                           (fun _ ->
+                                           vbind __ __
+                                             (validate_type p0 (BTpointer
+                                               (st_ty, false)))
+                                             (fun _ ->
+                                             vbind __ __
+                                               (validate_fn_param_types pts1
+                                                 pts2)
+                                               (fun _ ->
+                                               validate_sret_callee_expr tm
+                                                 fn1 fn2)))
+                                       | _ ->
+                                         VErr (TypeOrSignednessMismatch
+                                           (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                           (Zarith_shim.z_2p1
+                                           (Zarith_shim.z_2p1
+                                           Zarith_shim.z_one)))))))
+                                 | None ->
+                                   VErr (TypeOrSignednessMismatch
+                                     (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                     Zarith_shim.z_one))))))
+                              | None ->
+                                VErr (TypeOrSignednessMismatch
+                                  (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                  Zarith_shim.z_one))))))
+                      | _ ->
+                        (match unwrap_fn_sig (cil_typeof fn1) with
+                         | Some p ->
+                           let (pts1, ret1) = p in
+                           (match unwrap_fn_sig (clight_typeof fn2) with
+                            | Some p1 ->
+                              let (l, b) = p1 in
+                              (match l with
+                               | [] ->
+                                 VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one)))))
+                               | p0 :: pts2 ->
+                                 (match b with
+                                  | BTvoid ->
+                                    vbind __ __ (validate_type ret1 st_ty)
+                                      (fun _ ->
+                                      vbind __ __
+                                        (validate_type p0 (BTpointer (st_ty,
+                                          false)))
+                                        (fun _ ->
+                                        vbind __ __
+                                          (validate_fn_param_types pts1 pts2)
+                                          (fun _ ->
+                                          validate_sret_callee_expr tm fn1 fn2)))
+                                  | _ ->
+                                    VErr (TypeOrSignednessMismatch
+                                      (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                      Zarith_shim.z_one)))))))
+                            | None ->
+                              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+                         | None ->
+                           VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))
+                   | _ ->
+                     (match unwrap_fn_sig (cil_typeof fn1) with
+                      | Some p ->
+                        let (pts1, ret1) = p in
+                        (match unwrap_fn_sig (clight_typeof fn2) with
+                         | Some p1 ->
+                           let (l, b) = p1 in
+                           (match l with
+                            | [] ->
+                              VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                            | p0 :: pts2 ->
+                              (match b with
+                               | BTvoid ->
+                                 vbind __ __ (validate_type ret1 st_ty)
+                                   (fun _ ->
+                                   vbind __ __
+                                     (validate_type p0 (BTpointer (st_ty,
+                                       false)))
+                                     (fun _ ->
+                                     vbind __ __
+                                       (validate_fn_param_types pts1 pts2)
+                                       (fun _ ->
+                                       validate_sret_callee_expr tm fn1 fn2)))
+                               | _ ->
+                                 VErr (TypeOrSignednessMismatch
+                                   (Zarith_shim.z_2p (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                   Zarith_shim.z_one)))))))
+                         | None ->
+                           VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+                      | None ->
+                        VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p1 Zarith_shim.z_one))))))))
+  | _ ->
+    VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+
+(** val validate_call_arg_structs :
+    comp_desc list -> comp_desc list -> cil_expr list -> unit
+    validation_result **)
+
+let rec validate_call_arg_structs ce_cil ce_clight = function
+| [] -> VOk ()
+| a :: tl ->
+  vbind __ __ (validate_struct_param_opt ce_cil ce_clight (cil_typeof a))
+    (fun _ -> validate_call_arg_structs ce_cil ce_clight tl)
+
+(** val sret_slot_matches :
+    (Zarith_shim.z * btype) list -> Zarith_shim.z -> btype -> btype -> bool **)
+
+let sret_slot_matches slots slot st_s pty_s =
+  match lookup_sret_slot slots slot with
+  | Some st0 ->
+    (&&) (btype_eqb st0 st_s) (btype_eqb pty_s (BTpointer (st_s, false)))
+  | None -> false
+
+(** val validate_sret_return_assign :
+    (Zarith_shim.z * btype) option -> temp_map -> cil_expr -> Zarith_shim.z ->
+    btype -> btype -> clight_expr -> temp_map validation_result **)
+
+let validate_sret_return_assign sret_ctx tm e1 rid pty st2 e2 =
+  match sret_ctx with
+  | Some p ->
+    let (res_id, st_ty) = p in
+    if negb
+         ((&&)
+           ((&&) (Zarith_shim.z_eqb rid res_id)
+             (btype_eqb pty (BTpointer (st_ty, false))))
+           (btype_eqb st2 st_ty))
+    then VErr (ControlFlowMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+    else vbind __ __ (validate_expr tm e1 e2) (fun _ -> VOk tm)
+  | None ->
+    VErr (ControlFlowMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+      (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+
+(** val validate_stmt_ctx :
+    comp_desc list -> comp_desc list -> Zarith_shim.z list ->
+    (Zarith_shim.z * btype) option -> (Zarith_shim.z * btype) list -> temp_map
+    -> cil_stmt -> clight_stmt -> temp_map validation_result **)
+
+let rec validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots tm cs ks =
+  match cs with
+  | CSSkip ->
+    (match ks with
+     | KSSkip -> VOk tm
+     | KSVolatileLoad (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSVolatileStore (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+     | KSGoto l -> VErr (ControlFlowMismatch l)
+     | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+     | _ ->
+       VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))
+  | CSAssign (lv, rhs) ->
+    (match ks with
+     | KSAssign (lhs', rhs') ->
+       if (||) (btype_volatile (cil_lval_typeof lv))
+            (btype_volatile (clight_typeof lhs'))
+       then VErr (VolatileMismatch (Zarith_shim.z_2p1 Zarith_shim.z_one))
+       else vbind __ __ (validate_lval tm lv lhs') (fun _ ->
+              vbind __ __ (validate_expr tm rhs rhs') (fun _ -> VOk tm))
+     | KSVolatileLoad (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSVolatileStore (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+         Zarith_shim.z_one)))
+     | KSSeq (s1, s2) ->
+       (match s1 with
+        | KSSet (kid, sub0) ->
+          (match s2 with
+           | KSAssign (lhs', rhs') ->
+             if (||) (btype_volatile (cil_lval_typeof lv))
+                  (btype_volatile (clight_typeof lhs'))
+             then VErr (VolatileMismatch (Zarith_shim.z_2p1
+                    Zarith_shim.z_one))
+             else if negb
+                       ((&&)
+                         ((&&)
+                           ((&&) (Zarith_shim.z_gtb kid Zarith_shim.z_zero)
+                             (tm_clight_free tm kid))
+                           (negb (expr_has_clight_temp kid sub0)))
+                         (negb (expr_has_clight_temp kid lhs')))
+                  then VErr (ControlFlowMismatch (Zarith_shim.z_2p1
+                         (Zarith_shim.z_2p Zarith_shim.z_one)))
+                  else vbind __ __ (validate_lval tm lv lhs') (fun _ ->
+                         vbind __ __
+                           (validate_expr tm rhs
+                             (inline_clight_temp kid sub0 rhs'))
+                           (fun _ -> VOk tm))
+           | _ ->
+             VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+               (Zarith_shim.z_2p Zarith_shim.z_one)))))
+        | _ ->
+          VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p Zarith_shim.z_one)))))
+     | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+     | KSGoto l -> VErr (ControlFlowMismatch l)
+     | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+     | _ ->
+       VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))
+  | CSSetTemp (cid, rhs) ->
+    (match ks with
+     | KSSet (kid, rhs') ->
+       vbind __ __ (validate_expr tm rhs rhs') (fun _ -> tm_bind tm cid kid)
+     | KSVolatileLoad (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSVolatileStore (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+     | KSGoto l -> VErr (ControlFlowMismatch l)
+     | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+     | _ ->
+       VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))
+  | CSCall (ret1, fn1, args1) ->
+    (match ret1 with
+     | Some _ ->
+       (match ks with
+        | KSCall (ret2, fn2, args2) ->
+          vbind __ __ (validate_call_target tm fn1 fn2) (fun _ ->
+            vbind __ __ (validate_expr_list tm args1 args2) (fun _ ->
+              vbind __ __ (validate_call_arg_structs ce_cil ce_clight args1)
+                (fun _ ->
+                match ret1 with
+                | Some cid ->
+                  (match ret2 with
+                   | Some kid -> tm_bind tm cid kid
+                   | None ->
+                     VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+                | None ->
+                  (match ret2 with
+                   | Some _ ->
+                     VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                       (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                   | None -> VOk tm))))
+        | KSVolatileLoad (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSVolatileStore (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+        | KSGoto l -> VErr (ControlFlowMismatch l)
+        | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+        | _ ->
+          VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p Zarith_shim.z_one)))))
+     | None ->
+       (match ks with
+        | KSCall (ret2, fn2, args2) ->
+          (match ret2 with
+           | Some _ ->
+             vbind __ __ (validate_call_target tm fn1 fn2) (fun _ ->
+               vbind __ __ (validate_expr_list tm args1 args2) (fun _ ->
+                 vbind __ __
+                   (validate_call_arg_structs ce_cil ce_clight args1)
+                   (fun _ ->
+                   match ret1 with
+                   | Some cid ->
+                     (match ret2 with
+                      | Some kid -> tm_bind tm cid kid
+                      | None ->
+                        VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+                   | None ->
+                     (match ret2 with
+                      | Some _ ->
+                        VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                      | None -> VOk tm))))
+           | None ->
+             (match args2 with
+              | [] ->
+                vbind __ __ (validate_call_target tm fn1 fn2) (fun _ ->
+                  vbind __ __ (validate_expr_list tm args1 args2) (fun _ ->
+                    vbind __ __
+                      (validate_call_arg_structs ce_cil ce_clight args1)
+                      (fun _ ->
+                      match ret1 with
+                      | Some cid ->
+                        (match ret2 with
+                         | Some kid -> tm_bind tm cid kid
+                         | None ->
+                           VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+                      | None ->
+                        (match ret2 with
+                         | Some _ ->
+                           VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                             (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                         | None -> VOk tm))))
+              | c :: args3 ->
+                (match c with
+                 | KEAddrof (e, pty_s) ->
+                   (match e with
+                    | KEVar (slot, st_s) ->
+                      if sret_slot_matches sret_slots slot st_s pty_s
+                      then vbind __ __
+                             (validate_sret_call_target ce_cil ce_clight tm
+                               st_s fn1 fn2)
+                             (fun _ ->
+                             vbind __ __ (validate_expr_list tm args1 args3)
+                               (fun _ ->
+                               vbind __ __
+                                 (validate_call_arg_structs ce_cil ce_clight
+                                   args1)
+                                 (fun _ -> VOk tm)))
+                      else vbind __ __ (validate_call_target tm fn1 fn2)
+                             (fun _ ->
+                             vbind __ __
+                               (validate_expr_list tm args1 ((KEAddrof ((KEVar
+                                 (slot, st_s)), pty_s)) :: args3))
+                               (fun _ ->
+                               vbind __ __
+                                 (validate_call_arg_structs ce_cil ce_clight
+                                   args1)
+                                 (fun _ -> VOk tm)))
+                    | _ ->
+                      vbind __ __ (validate_call_target tm fn1 fn2) (fun _ ->
+                        vbind __ __ (validate_expr_list tm args1 args2)
+                          (fun _ ->
+                          vbind __ __
+                            (validate_call_arg_structs ce_cil ce_clight args1)
+                            (fun _ ->
+                            match ret1 with
+                            | Some cid ->
+                              (match ret2 with
+                               | Some kid -> tm_bind tm cid kid
+                               | None ->
+                                 VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+                            | None ->
+                              (match ret2 with
+                               | Some _ ->
+                                 VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                                   (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                               | None -> VOk tm)))))
+                 | _ ->
+                   vbind __ __ (validate_call_target tm fn1 fn2) (fun _ ->
+                     vbind __ __ (validate_expr_list tm args1 args2) (fun _ ->
+                       vbind __ __
+                         (validate_call_arg_structs ce_cil ce_clight args1)
+                         (fun _ ->
+                         match ret1 with
+                         | Some cid ->
+                           (match ret2 with
+                            | Some kid -> tm_bind tm cid kid
+                            | None ->
+                              VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+                         | None ->
+                           (match ret2 with
+                            | Some _ ->
+                              VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                            | None -> VOk tm)))))))
+        | KSVolatileLoad (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSVolatileStore (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+        | KSGoto l -> VErr (ControlFlowMismatch l)
+        | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+        | _ ->
+          VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p Zarith_shim.z_one))))))
+  | CSVolatileLoad (r1, a1, t1) ->
+    (match ks with
+     | KSVolatileLoad (r2, a2, t2) ->
+       if negb (btype_eqb t1 t2)
+       then VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+              Zarith_shim.z_one)))
+       else vbind __ __ (validate_expr tm a1 a2) (fun _ -> tm_bind tm r1 r2)
+     | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+     | KSGoto l -> VErr (ControlFlowMismatch l)
+     | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+     | _ ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one))))
+  | CSVolatileStore (a1, v1, t1) ->
+    (match ks with
+     | KSAssign (_, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+         Zarith_shim.z_one)))
+     | KSVolatileStore (a2, v2, t2) ->
+       if negb (btype_eqb t1 t2)
+       then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+              Zarith_shim.z_one)))
+       else vbind __ __ (validate_expr tm a1 a2) (fun _ ->
+              vbind __ __ (validate_expr tm v1 v2) (fun _ -> VOk tm))
+     | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+     | KSGoto l -> VErr (ControlFlowMismatch l)
+     | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+     | _ ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one))))
+  | CSSeq (s1, s2) ->
+    (match s1 with
+     | CSAssign (_, _) ->
+       (match ks with
+        | KSVolatileLoad (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSVolatileStore (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSSeq (k1, k2) ->
+          vbind __ __
+            (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+              tm s1 k1)
+            (fun tm1 ->
+            validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+              tm1 s2 k2)
+        | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+        | KSGoto l -> VErr (ControlFlowMismatch l)
+        | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+        | _ ->
+          VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p Zarith_shim.z_one)))))
+     | CSSetTemp (_, _) ->
+       (match ks with
+        | KSVolatileLoad (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSVolatileStore (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSSeq (k1, k2) ->
+          vbind __ __
+            (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+              tm s1 k1)
+            (fun tm1 ->
+            validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+              tm1 s2 k2)
+        | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+        | KSGoto l -> VErr (ControlFlowMismatch l)
+        | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+        | _ ->
+          VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p Zarith_shim.z_one)))))
+     | CSCall (ret, fn1, args1) ->
+       (match ret with
+        | Some cid ->
+          (match s2 with
+           | CSAssign (lv, rhs) ->
+             (match rhs with
+              | CETemp (cid', st1) ->
+                (match ks with
+                 | KSVolatileLoad (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSVolatileStore (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSSeq (k1, k2) ->
+                   (match k1 with
+                    | KSCall (ret0, fn2, args) ->
+                      (match ret0 with
+                       | Some _ ->
+                         vbind __ __
+                           (validate_stmt_ctx ce_cil ce_clight decl_lbls
+                             sret_ctx sret_slots tm s1 k1)
+                           (fun tm1 ->
+                           validate_stmt_ctx ce_cil ce_clight decl_lbls
+                             sret_ctx sret_slots tm1 s2 k2)
+                       | None ->
+                         (match args with
+                          | [] ->
+                            vbind __ __
+                              (validate_stmt_ctx ce_cil ce_clight decl_lbls
+                                sret_ctx sret_slots tm s1 k1)
+                              (fun tm1 ->
+                              validate_stmt_ctx ce_cil ce_clight decl_lbls
+                                sret_ctx sret_slots tm1 s2 k2)
+                          | c :: args2 ->
+                            (match c with
+                             | KEAddrof (e, pty_s) ->
+                               (match e with
+                                | KEVar (slot, st_s) ->
+                                  (match k2 with
+                                   | KSAssign (lhs', rhs0) ->
+                                     (match rhs0 with
+                                      | KEVar (slot', st_s') ->
+                                        if negb
+                                             ((&&)
+                                               ((&&)
+                                                 ((&&)
+                                                   ((&&)
+                                                     (Zarith_shim.z_eqb cid
+                                                       cid')
+                                                     (Zarith_shim.z_eqb slot
+                                                       slot'))
+                                                   (btype_eqb st1 st_s))
+                                                 (btype_eqb st_s st_s'))
+                                               (sret_slot_matches sret_slots
+                                                 slot st_s pty_s))
+                                        then VErr (ControlFlowMismatch
+                                               (Zarith_shim.z_2p
+                                               (Zarith_shim.z_2p1
+                                               (Zarith_shim.z_2p
+                                               (Zarith_shim.z_2p1
+                                               Zarith_shim.z_one)))))
+                                        else if (||)
+                                                  (btype_volatile
+                                                    (cil_lval_typeof lv))
+                                                  (btype_volatile
+                                                    (clight_typeof lhs'))
+                                             then VErr (VolatileMismatch
+                                                    (Zarith_shim.z_2p1
+                                                    Zarith_shim.z_one))
+                                             else vbind __ __
+                                                    (validate_sret_call_target
+                                                      ce_cil ce_clight tm st_s
+                                                      fn1 fn2)
+                                                    (fun _ ->
+                                                    vbind __ __
+                                                      (validate_expr_list tm
+                                                        args1 args2)
+                                                      (fun _ ->
+                                                      vbind __ __
+                                                        (validate_call_arg_structs
+                                                          ce_cil ce_clight
+                                                          args1)
+                                                        (fun _ ->
+                                                        vbind __ __
+                                                          (validate_lval tm lv
+                                                            lhs')
+                                                          (fun _ ->
+                                                          vbind __ __
+                                                            (validate_type
+                                                              (cil_lval_typeof
+                                                                lv)
+                                                              st_s)
+                                                            (fun _ -> VOk tm)))))
+                                      | _ ->
+                                        vbind __ __
+                                          (validate_stmt_ctx ce_cil ce_clight
+                                            decl_lbls sret_ctx sret_slots tm
+                                            s1 k1)
+                                          (fun tm1 ->
+                                          validate_stmt_ctx ce_cil ce_clight
+                                            decl_lbls sret_ctx sret_slots tm1
+                                            s2 k2))
+                                   | _ ->
+                                     vbind __ __
+                                       (validate_stmt_ctx ce_cil ce_clight
+                                         decl_lbls sret_ctx sret_slots tm s1
+                                         k1)
+                                       (fun tm1 ->
+                                       validate_stmt_ctx ce_cil ce_clight
+                                         decl_lbls sret_ctx sret_slots tm1 s2
+                                         k2))
+                                | _ ->
+                                  vbind __ __
+                                    (validate_stmt_ctx ce_cil ce_clight
+                                      decl_lbls sret_ctx sret_slots tm s1 k1)
+                                    (fun tm1 ->
+                                    validate_stmt_ctx ce_cil ce_clight
+                                      decl_lbls sret_ctx sret_slots tm1 s2 k2))
+                             | _ ->
+                               vbind __ __
+                                 (validate_stmt_ctx ce_cil ce_clight decl_lbls
+                                   sret_ctx sret_slots tm s1 k1)
+                                 (fun tm1 ->
+                                 validate_stmt_ctx ce_cil ce_clight decl_lbls
+                                   sret_ctx sret_slots tm1 s2 k2))))
+                    | _ ->
+                      vbind __ __
+                        (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                          sret_slots tm s1 k1)
+                        (fun tm1 ->
+                        validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                          sret_slots tm1 s2 k2))
+                 | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+                 | KSGoto l -> VErr (ControlFlowMismatch l)
+                 | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+                 | _ ->
+                   VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one)))))
+              | _ ->
+                (match ks with
+                 | KSVolatileLoad (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSVolatileStore (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSSeq (k1, k2) ->
+                   vbind __ __
+                     (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm s1 k1)
+                     (fun tm1 ->
+                     validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm1 s2 k2)
+                 | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+                 | KSGoto l -> VErr (ControlFlowMismatch l)
+                 | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+                 | _ ->
+                   VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one))))))
+           | CSSetTemp (_, _) ->
+             (match ks with
+              | KSVolatileLoad (_, _, _) ->
+                VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))
+              | KSVolatileStore (_, _, _) ->
+                VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))
+              | KSSeq (k1, k2) ->
+                vbind __ __
+                  (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                    sret_slots tm s1 k1)
+                  (fun tm1 ->
+                  validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                    sret_slots tm1 s2 k2)
+              | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+              | KSGoto l -> VErr (ControlFlowMismatch l)
+              | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+              | _ ->
+                VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  (Zarith_shim.z_2p Zarith_shim.z_one)))))
+           | CSCall (_, _, _) ->
+             (match ks with
+              | KSVolatileLoad (_, _, _) ->
+                VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))
+              | KSVolatileStore (_, _, _) ->
+                VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))
+              | KSSeq (k1, k2) ->
+                vbind __ __
+                  (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                    sret_slots tm s1 k1)
+                  (fun tm1 ->
+                  validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                    sret_slots tm1 s2 k2)
+              | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+              | KSGoto l -> VErr (ControlFlowMismatch l)
+              | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+              | _ ->
+                VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  (Zarith_shim.z_2p Zarith_shim.z_one)))))
+           | CSVolatileLoad (_, _, _) ->
+             (match ks with
+              | KSVolatileLoad (_, _, _) ->
+                VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))
+              | KSVolatileStore (_, _, _) ->
+                VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))
+              | KSSeq (k1, k2) ->
+                vbind __ __
+                  (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                    sret_slots tm s1 k1)
+                  (fun tm1 ->
+                  validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                    sret_slots tm1 s2 k2)
+              | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+              | KSGoto l -> VErr (ControlFlowMismatch l)
+              | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+              | _ ->
+                VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  (Zarith_shim.z_2p Zarith_shim.z_one)))))
+           | CSVolatileStore (_, _, _) ->
+             (match ks with
+              | KSVolatileLoad (_, _, _) ->
+                VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))
+              | KSVolatileStore (_, _, _) ->
+                VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))
+              | KSSeq (k1, k2) ->
+                vbind __ __
+                  (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                    sret_slots tm s1 k1)
+                  (fun tm1 ->
+                  validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                    sret_slots tm1 s2 k2)
+              | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+              | KSGoto l -> VErr (ControlFlowMismatch l)
+              | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+              | _ ->
+                VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  (Zarith_shim.z_2p Zarith_shim.z_one)))))
+           | CSSeq (s0, rest1) ->
+             (match s0 with
+              | CSAssign (lv, rhs) ->
+                (match rhs with
+                 | CETemp (cid', st1) ->
+                   (match ks with
+                    | KSVolatileLoad (_, _, _) ->
+                      VErr (VolatileMismatch (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                    | KSVolatileStore (_, _, _) ->
+                      VErr (VolatileMismatch (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                    | KSSeq (k1, k2) ->
+                      (match k1 with
+                       | KSCall (ret0, fn2, args) ->
+                         (match ret0 with
+                          | Some _ ->
+                            vbind __ __
+                              (validate_stmt_ctx ce_cil ce_clight decl_lbls
+                                sret_ctx sret_slots tm s1 k1)
+                              (fun tm1 ->
+                              validate_stmt_ctx ce_cil ce_clight decl_lbls
+                                sret_ctx sret_slots tm1 s2 k2)
+                          | None ->
+                            (match args with
+                             | [] ->
+                               vbind __ __
+                                 (validate_stmt_ctx ce_cil ce_clight decl_lbls
+                                   sret_ctx sret_slots tm s1 k1)
+                                 (fun tm1 ->
+                                 validate_stmt_ctx ce_cil ce_clight decl_lbls
+                                   sret_ctx sret_slots tm1 s2 k2)
+                             | c :: args2 ->
+                               (match c with
+                                | KEAddrof (e, pty_s) ->
+                                  (match e with
+                                   | KEVar (slot, st_s) ->
+                                     (match k2 with
+                                      | KSSeq (s3, rest2) ->
+                                        (match s3 with
+                                         | KSAssign (lhs', rhs0) ->
+                                           (match rhs0 with
+                                            | KEVar (slot', st_s') ->
+                                              if negb
+                                                   ((&&)
+                                                     ((&&)
+                                                       ((&&)
+                                                         ((&&)
+                                                           (Zarith_shim.z_eqb
+                                                             cid cid')
+                                                           (Zarith_shim.z_eqb
+                                                             slot slot'))
+                                                         (btype_eqb st1 st_s))
+                                                       (btype_eqb st_s st_s'))
+                                                     (sret_slot_matches
+                                                       sret_slots slot st_s
+                                                       pty_s))
+                                              then VErr (ControlFlowMismatch
+                                                     (Zarith_shim.z_2p
+                                                     (Zarith_shim.z_2p1
+                                                     (Zarith_shim.z_2p
+                                                     (Zarith_shim.z_2p1
+                                                     Zarith_shim.z_one)))))
+                                              else if (||)
+                                                        (btype_volatile
+                                                          (cil_lval_typeof lv))
+                                                        (btype_volatile
+                                                          (clight_typeof lhs'))
+                                                   then VErr (VolatileMismatch
+                                                          (Zarith_shim.z_2p1
+                                                          Zarith_shim.z_one))
+                                                   else vbind __ __
+                                                          (validate_sret_call_target
+                                                            ce_cil ce_clight
+                                                            tm st_s fn1 fn2)
+                                                          (fun _ ->
+                                                          vbind __ __
+                                                            (validate_expr_list
+                                                              tm args1 args2)
+                                                            (fun _ ->
+                                                            vbind __ __
+                                                              (validate_call_arg_structs
+                                                                ce_cil
+                                                                ce_clight
+                                                                args1)
+                                                              (fun _ ->
+                                                              vbind __ __
+                                                                (validate_lval
+                                                                  tm lv lhs')
+                                                                (fun _ ->
+                                                                vbind __ __
+                                                                  (validate_type
+                                                                    (cil_lval_typeof
+                                                                    lv) st_s)
+                                                                  (fun _ ->
+                                                                  validate_stmt_ctx
+                                                                    ce_cil
+                                                                    ce_clight
+                                                                    decl_lbls
+                                                                    sret_ctx
+                                                                    sret_slots
+                                                                    tm rest1
+                                                                    rest2)))))
+                                            | _ ->
+                                              vbind __ __
+                                                (validate_stmt_ctx ce_cil
+                                                  ce_clight decl_lbls sret_ctx
+                                                  sret_slots tm s1 k1)
+                                                (fun tm1 ->
+                                                validate_stmt_ctx ce_cil
+                                                  ce_clight decl_lbls sret_ctx
+                                                  sret_slots tm1 s2 k2))
+                                         | _ ->
+                                           vbind __ __
+                                             (validate_stmt_ctx ce_cil
+                                               ce_clight decl_lbls sret_ctx
+                                               sret_slots tm s1 k1)
+                                             (fun tm1 ->
+                                             validate_stmt_ctx ce_cil
+                                               ce_clight decl_lbls sret_ctx
+                                               sret_slots tm1 s2 k2))
+                                      | _ ->
+                                        vbind __ __
+                                          (validate_stmt_ctx ce_cil ce_clight
+                                            decl_lbls sret_ctx sret_slots tm
+                                            s1 k1)
+                                          (fun tm1 ->
+                                          validate_stmt_ctx ce_cil ce_clight
+                                            decl_lbls sret_ctx sret_slots tm1
+                                            s2 k2))
+                                   | _ ->
+                                     vbind __ __
+                                       (validate_stmt_ctx ce_cil ce_clight
+                                         decl_lbls sret_ctx sret_slots tm s1
+                                         k1)
+                                       (fun tm1 ->
+                                       validate_stmt_ctx ce_cil ce_clight
+                                         decl_lbls sret_ctx sret_slots tm1 s2
+                                         k2))
+                                | _ ->
+                                  vbind __ __
+                                    (validate_stmt_ctx ce_cil ce_clight
+                                      decl_lbls sret_ctx sret_slots tm s1 k1)
+                                    (fun tm1 ->
+                                    validate_stmt_ctx ce_cil ce_clight
+                                      decl_lbls sret_ctx sret_slots tm1 s2 k2))))
+                       | _ ->
+                         vbind __ __
+                           (validate_stmt_ctx ce_cil ce_clight decl_lbls
+                             sret_ctx sret_slots tm s1 k1)
+                           (fun tm1 ->
+                           validate_stmt_ctx ce_cil ce_clight decl_lbls
+                             sret_ctx sret_slots tm1 s2 k2))
+                    | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+                    | KSGoto l -> VErr (ControlFlowMismatch l)
+                    | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+                    | _ ->
+                      VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                        Zarith_shim.z_one)))))
+                 | _ ->
+                   (match ks with
+                    | KSVolatileLoad (_, _, _) ->
+                      VErr (VolatileMismatch (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                    | KSVolatileStore (_, _, _) ->
+                      VErr (VolatileMismatch (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                    | KSSeq (k1, k2) ->
+                      vbind __ __
+                        (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                          sret_slots tm s1 k1)
+                        (fun tm1 ->
+                        validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                          sret_slots tm1 s2 k2)
+                    | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+                    | KSGoto l -> VErr (ControlFlowMismatch l)
+                    | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+                    | _ ->
+                      VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                        Zarith_shim.z_one))))))
+              | CSSetTemp (_, _) ->
+                (match ks with
+                 | KSVolatileLoad (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSVolatileStore (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSSeq (k1, k2) ->
+                   vbind __ __
+                     (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm s1 k1)
+                     (fun tm1 ->
+                     validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm1 s2 k2)
+                 | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+                 | KSGoto l -> VErr (ControlFlowMismatch l)
+                 | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+                 | _ ->
+                   VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one)))))
+              | CSCall (_, _, _) ->
+                (match ks with
+                 | KSVolatileLoad (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSVolatileStore (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSSeq (k1, k2) ->
+                   vbind __ __
+                     (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm s1 k1)
+                     (fun tm1 ->
+                     validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm1 s2 k2)
+                 | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+                 | KSGoto l -> VErr (ControlFlowMismatch l)
+                 | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+                 | _ ->
+                   VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one)))))
+              | CSVolatileLoad (_, _, _) ->
+                (match ks with
+                 | KSVolatileLoad (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSVolatileStore (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSSeq (k1, k2) ->
+                   vbind __ __
+                     (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm s1 k1)
+                     (fun tm1 ->
+                     validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm1 s2 k2)
+                 | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+                 | KSGoto l -> VErr (ControlFlowMismatch l)
+                 | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+                 | _ ->
+                   VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one)))))
+              | CSVolatileStore (_, _, _) ->
+                (match ks with
+                 | KSVolatileLoad (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSVolatileStore (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSSeq (k1, k2) ->
+                   vbind __ __
+                     (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm s1 k1)
+                     (fun tm1 ->
+                     validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm1 s2 k2)
+                 | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+                 | KSGoto l -> VErr (ControlFlowMismatch l)
+                 | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+                 | _ ->
+                   VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one)))))
+              | CSLabel (_, _) ->
+                (match ks with
+                 | KSVolatileLoad (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSVolatileStore (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSSeq (k1, k2) ->
+                   vbind __ __
+                     (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm s1 k1)
+                     (fun tm1 ->
+                     validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm1 s2 k2)
+                 | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+                 | KSGoto l -> VErr (ControlFlowMismatch l)
+                 | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+                 | _ ->
+                   VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one)))))
+              | _ ->
+                (match ks with
+                 | KSVolatileLoad (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSVolatileStore (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSSeq (k1, k2) ->
+                   vbind __ __
+                     (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm s1 k1)
+                     (fun tm1 ->
+                     validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm1 s2 k2)
+                 | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+                 | KSGoto l -> VErr (ControlFlowMismatch l)
+                 | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+                 | _ ->
+                   VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one))))))
+           | CSReturn e ->
+             (match e with
+              | Some c0 ->
+                (match c0 with
+                 | CETemp (cid', st1) ->
+                   (match ks with
+                    | KSVolatileLoad (_, _, _) ->
+                      VErr (VolatileMismatch (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                    | KSVolatileStore (_, _, _) ->
+                      VErr (VolatileMismatch (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                    | KSSeq (k1, k2) ->
+                      (match k1 with
+                       | KSCall (ret0, fn2, args) ->
+                         (match ret0 with
+                          | Some _ ->
+                            vbind __ __
+                              (validate_stmt_ctx ce_cil ce_clight decl_lbls
+                                sret_ctx sret_slots tm s1 k1)
+                              (fun tm1 ->
+                              validate_stmt_ctx ce_cil ce_clight decl_lbls
+                                sret_ctx sret_slots tm1 s2 k2)
+                          | None ->
+                            (match args with
+                             | [] ->
+                               vbind __ __
+                                 (validate_stmt_ctx ce_cil ce_clight decl_lbls
+                                   sret_ctx sret_slots tm s1 k1)
+                                 (fun tm1 ->
+                                 validate_stmt_ctx ce_cil ce_clight decl_lbls
+                                   sret_ctx sret_slots tm1 s2 k2)
+                             | c :: args2 ->
+                               (match c with
+                                | KEVar (rid, pty_r) ->
+                                  (match k2 with
+                                   | KSReturn e0 ->
+                                     (match e0 with
+                                      | Some _ ->
+                                        vbind __ __
+                                          (validate_stmt_ctx ce_cil ce_clight
+                                            decl_lbls sret_ctx sret_slots tm
+                                            s1 k1)
+                                          (fun tm1 ->
+                                          validate_stmt_ctx ce_cil ce_clight
+                                            decl_lbls sret_ctx sret_slots tm1
+                                            s2 k2)
+                                      | None ->
+                                        (match sret_ctx with
+                                         | Some p ->
+                                           let (res_id, st_ty) = p in
+                                           if negb
+                                                ((&&)
+                                                  ((&&)
+                                                    ((&&)
+                                                      (Zarith_shim.z_eqb cid
+                                                        cid')
+                                                      (Zarith_shim.z_eqb rid
+                                                        res_id))
+                                                    (btype_eqb st1 st_ty))
+                                                  (btype_eqb pty_r (BTpointer
+                                                    (st_ty, false))))
+                                           then VErr (ControlFlowMismatch
+                                                  (Zarith_shim.z_2p1
+                                                  (Zarith_shim.z_2p1
+                                                  (Zarith_shim.z_2p
+                                                  (Zarith_shim.z_2p1
+                                                  Zarith_shim.z_one)))))
+                                           else vbind __ __
+                                                  (validate_sret_call_target
+                                                    ce_cil ce_clight tm st_ty
+                                                    fn1 fn2)
+                                                  (fun _ ->
+                                                  vbind __ __
+                                                    (validate_expr_list tm
+                                                      args1 args2)
+                                                    (fun _ ->
+                                                    vbind __ __
+                                                      (validate_call_arg_structs
+                                                        ce_cil ce_clight
+                                                        args1)
+                                                      (fun _ -> VOk tm)))
+                                         | None ->
+                                           VErr (ControlFlowMismatch
+                                             (Zarith_shim.z_2p1
+                                             (Zarith_shim.z_2p1
+                                             (Zarith_shim.z_2p
+                                             (Zarith_shim.z_2p1
+                                             Zarith_shim.z_one)))))))
+                                   | _ ->
+                                     vbind __ __
+                                       (validate_stmt_ctx ce_cil ce_clight
+                                         decl_lbls sret_ctx sret_slots tm s1
+                                         k1)
+                                       (fun tm1 ->
+                                       validate_stmt_ctx ce_cil ce_clight
+                                         decl_lbls sret_ctx sret_slots tm1 s2
+                                         k2))
+                                | KEAddrof (e0, pty_s) ->
+                                  (match e0 with
+                                   | KEVar (slot, st_s) ->
+                                     (match k2 with
+                                      | KSSeq (s0, s3) ->
+                                        (match s0 with
+                                         | KSAssign (lhs, rhs) ->
+                                           (match lhs with
+                                            | KEDeref (e1, st2) ->
+                                              (match e1 with
+                                               | KEVar (rid, pty_r) ->
+                                                 (match rhs with
+                                                  | KEVar (slot', st_s') ->
+                                                    (match s3 with
+                                                     | KSReturn e2 ->
+                                                       (match e2 with
+                                                        | Some _ ->
+                                                          vbind __ __
+                                                            (validate_stmt_ctx
+                                                              ce_cil ce_clight
+                                                              decl_lbls
+                                                              sret_ctx
+                                                              sret_slots tm s1
+                                                              k1)
+                                                            (fun tm1 ->
+                                                            validate_stmt_ctx
+                                                              ce_cil ce_clight
+                                                              decl_lbls
+                                                              sret_ctx
+                                                              sret_slots tm1
+                                                              s2 k2)
+                                                        | None ->
+                                                          (match sret_ctx with
+                                                           | Some p ->
+                                                             let (res_id,
+                                                                  st_ty) =
+                                                               p
+                                                             in
+                                                             if negb
+                                                                  ((&&)
+                                                                    ((&&)
+                                                                    ((&&)
+                                                                    ((&&)
+                                                                    ((&&)
+                                                                    ((&&)
+                                                                    ((&&)
+                                                                    ((&&)
+                                                                    (Zarith_shim.z_eqb
+                                                                    cid cid')
+                                                                    (Zarith_shim.z_eqb
+                                                                    slot
+                                                                    slot'))
+                                                                    (Zarith_shim.z_eqb
+                                                                    rid
+                                                                    res_id))
+                                                                    (btype_eqb
+                                                                    st1 st_ty))
+                                                                    (btype_eqb
+                                                                    st_s
+                                                                    st_ty))
+                                                                    (btype_eqb
+                                                                    st_s'
+                                                                    st_ty))
+                                                                    (btype_eqb
+                                                                    st2 st_ty))
+                                                                    (btype_eqb
+                                                                    pty_r
+                                                                    (BTpointer
+                                                                    (st_ty,
+                                                                    false))))
+                                                                    (sret_slot_matches
+                                                                    sret_slots
+                                                                    slot st_s
+                                                                    pty_s))
+                                                             then VErr
+                                                                    (ControlFlowMismatch
+                                                                    (Zarith_shim.z_2p1
+                                                                    (Zarith_shim.z_2p1
+                                                                    (Zarith_shim.z_2p
+                                                                    (Zarith_shim.z_2p1
+                                                                    Zarith_shim.z_one)))))
+                                                             else vbind __ __
+                                                                    (validate_sret_call_target
+                                                                    ce_cil
+                                                                    ce_clight
+                                                                    tm st_ty
+                                                                    fn1 fn2)
+                                                                    (fun _ ->
+                                                                    vbind __
+                                                                    __
+                                                                    (validate_expr_list
+                                                                    tm args1
+                                                                    args2)
+                                                                    (fun _ ->
+                                                                    vbind __
+                                                                    __
+                                                                    (validate_call_arg_structs
+                                                                    ce_cil
+                                                                    ce_clight
+                                                                    args1)
+                                                                    (fun _ ->
+                                                                    VOk tm)))
+                                                           | None ->
+                                                             VErr
+                                                               (ControlFlowMismatch
+                                                               (Zarith_shim.z_2p1
+                                                               (Zarith_shim.z_2p1
+                                                               (Zarith_shim.z_2p
+                                                               (Zarith_shim.z_2p1
+                                                               Zarith_shim.z_one)))))))
+                                                     | _ ->
+                                                       vbind __ __
+                                                         (validate_stmt_ctx
+                                                           ce_cil ce_clight
+                                                           decl_lbls sret_ctx
+                                                           sret_slots tm s1
+                                                           k1)
+                                                         (fun tm1 ->
+                                                         validate_stmt_ctx
+                                                           ce_cil ce_clight
+                                                           decl_lbls sret_ctx
+                                                           sret_slots tm1 s2
+                                                           k2))
+                                                  | _ ->
+                                                    vbind __ __
+                                                      (validate_stmt_ctx
+                                                        ce_cil ce_clight
+                                                        decl_lbls sret_ctx
+                                                        sret_slots tm s1 k1)
+                                                      (fun tm1 ->
+                                                      validate_stmt_ctx ce_cil
+                                                        ce_clight decl_lbls
+                                                        sret_ctx sret_slots
+                                                        tm1 s2 k2))
+                                               | _ ->
+                                                 vbind __ __
+                                                   (validate_stmt_ctx ce_cil
+                                                     ce_clight decl_lbls
+                                                     sret_ctx sret_slots tm s1
+                                                     k1)
+                                                   (fun tm1 ->
+                                                   validate_stmt_ctx ce_cil
+                                                     ce_clight decl_lbls
+                                                     sret_ctx sret_slots tm1
+                                                     s2 k2))
+                                            | _ ->
+                                              vbind __ __
+                                                (validate_stmt_ctx ce_cil
+                                                  ce_clight decl_lbls sret_ctx
+                                                  sret_slots tm s1 k1)
+                                                (fun tm1 ->
+                                                validate_stmt_ctx ce_cil
+                                                  ce_clight decl_lbls sret_ctx
+                                                  sret_slots tm1 s2 k2))
+                                         | _ ->
+                                           vbind __ __
+                                             (validate_stmt_ctx ce_cil
+                                               ce_clight decl_lbls sret_ctx
+                                               sret_slots tm s1 k1)
+                                             (fun tm1 ->
+                                             validate_stmt_ctx ce_cil
+                                               ce_clight decl_lbls sret_ctx
+                                               sret_slots tm1 s2 k2))
+                                      | _ ->
+                                        vbind __ __
+                                          (validate_stmt_ctx ce_cil ce_clight
+                                            decl_lbls sret_ctx sret_slots tm
+                                            s1 k1)
+                                          (fun tm1 ->
+                                          validate_stmt_ctx ce_cil ce_clight
+                                            decl_lbls sret_ctx sret_slots tm1
+                                            s2 k2))
+                                   | _ ->
+                                     vbind __ __
+                                       (validate_stmt_ctx ce_cil ce_clight
+                                         decl_lbls sret_ctx sret_slots tm s1
+                                         k1)
+                                       (fun tm1 ->
+                                       validate_stmt_ctx ce_cil ce_clight
+                                         decl_lbls sret_ctx sret_slots tm1 s2
+                                         k2))
+                                | _ ->
+                                  vbind __ __
+                                    (validate_stmt_ctx ce_cil ce_clight
+                                      decl_lbls sret_ctx sret_slots tm s1 k1)
+                                    (fun tm1 ->
+                                    validate_stmt_ctx ce_cil ce_clight
+                                      decl_lbls sret_ctx sret_slots tm1 s2 k2))))
+                       | _ ->
+                         vbind __ __
+                           (validate_stmt_ctx ce_cil ce_clight decl_lbls
+                             sret_ctx sret_slots tm s1 k1)
+                           (fun tm1 ->
+                           validate_stmt_ctx ce_cil ce_clight decl_lbls
+                             sret_ctx sret_slots tm1 s2 k2))
+                    | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+                    | KSGoto l -> VErr (ControlFlowMismatch l)
+                    | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+                    | _ ->
+                      VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                        Zarith_shim.z_one)))))
+                 | _ ->
+                   (match ks with
+                    | KSVolatileLoad (_, _, _) ->
+                      VErr (VolatileMismatch (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                    | KSVolatileStore (_, _, _) ->
+                      VErr (VolatileMismatch (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                    | KSSeq (k1, k2) ->
+                      vbind __ __
+                        (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                          sret_slots tm s1 k1)
+                        (fun tm1 ->
+                        validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                          sret_slots tm1 s2 k2)
+                    | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+                    | KSGoto l -> VErr (ControlFlowMismatch l)
+                    | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+                    | _ ->
+                      VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                        Zarith_shim.z_one))))))
+              | None ->
+                (match ks with
+                 | KSVolatileLoad (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSVolatileStore (_, _, _) ->
+                   VErr (VolatileMismatch (Zarith_shim.z_2p1
+                     (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                 | KSSeq (k1, k2) ->
+                   vbind __ __
+                     (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm s1 k1)
+                     (fun tm1 ->
+                     validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                       sret_slots tm1 s2 k2)
+                 | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+                 | KSGoto l -> VErr (ControlFlowMismatch l)
+                 | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+                 | _ ->
+                   VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one))))))
+           | CSLabel (_, _) ->
+             (match ks with
+              | KSVolatileLoad (_, _, _) ->
+                VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))
+              | KSVolatileStore (_, _, _) ->
+                VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))
+              | KSSeq (k1, k2) ->
+                vbind __ __
+                  (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                    sret_slots tm s1 k1)
+                  (fun tm1 ->
+                  validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                    sret_slots tm1 s2 k2)
+              | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+              | KSGoto l -> VErr (ControlFlowMismatch l)
+              | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+              | _ ->
+                VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  (Zarith_shim.z_2p Zarith_shim.z_one)))))
+           | _ ->
+             (match ks with
+              | KSVolatileLoad (_, _, _) ->
+                VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))
+              | KSVolatileStore (_, _, _) ->
+                VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                  Zarith_shim.z_one)))
+              | KSSeq (k1, k2) ->
+                vbind __ __
+                  (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                    sret_slots tm s1 k1)
+                  (fun tm1 ->
+                  validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                    sret_slots tm1 s2 k2)
+              | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+              | KSGoto l -> VErr (ControlFlowMismatch l)
+              | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+              | _ ->
+                VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  (Zarith_shim.z_2p Zarith_shim.z_one))))))
+        | None ->
+          (match ks with
+           | KSVolatileLoad (_, _, _) ->
+             VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+               Zarith_shim.z_one)))
+           | KSVolatileStore (_, _, _) ->
+             VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+               Zarith_shim.z_one)))
+           | KSSeq (k1, k2) ->
+             vbind __ __
+               (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                 sret_slots tm s1 k1)
+               (fun tm1 ->
+               validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                 sret_slots tm1 s2 k2)
+           | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+           | KSGoto l -> VErr (ControlFlowMismatch l)
+           | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+           | _ ->
+             VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+               (Zarith_shim.z_2p Zarith_shim.z_one))))))
+     | CSVolatileLoad (_, _, _) ->
+       (match ks with
+        | KSVolatileLoad (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSVolatileStore (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSSeq (k1, k2) ->
+          vbind __ __
+            (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+              tm s1 k1)
+            (fun tm1 ->
+            validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+              tm1 s2 k2)
+        | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+        | KSGoto l -> VErr (ControlFlowMismatch l)
+        | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+        | _ ->
+          VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p Zarith_shim.z_one)))))
+     | CSVolatileStore (_, _, _) ->
+       (match ks with
+        | KSVolatileLoad (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSVolatileStore (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSSeq (k1, k2) ->
+          vbind __ __
+            (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+              tm s1 k1)
+            (fun tm1 ->
+            validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+              tm1 s2 k2)
+        | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+        | KSGoto l -> VErr (ControlFlowMismatch l)
+        | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+        | _ ->
+          VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p Zarith_shim.z_one)))))
+     | CSLabel (_, _) ->
+       (match ks with
+        | KSVolatileLoad (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSVolatileStore (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSSeq (k1, k2) ->
+          vbind __ __
+            (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+              tm s1 k1)
+            (fun tm1 ->
+            validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+              tm1 s2 k2)
+        | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+        | KSGoto l -> VErr (ControlFlowMismatch l)
+        | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+        | _ ->
+          VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p Zarith_shim.z_one)))))
+     | _ ->
+       (match ks with
+        | KSVolatileLoad (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSVolatileStore (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSSeq (k1, k2) ->
+          vbind __ __
+            (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+              tm s1 k1)
+            (fun tm1 ->
+            validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+              tm1 s2 k2)
+        | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+        | KSGoto l -> VErr (ControlFlowMismatch l)
+        | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+        | _ ->
+          VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p Zarith_shim.z_one))))))
+  | CSIf (c1, t1, f1) ->
+    (match ks with
+     | KSVolatileLoad (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSVolatileStore (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSIf (c2, t2, f2) ->
+       vbind __ __ (validate_expr tm c1 c2) (fun _ ->
+         vbind __ __
+           (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+             tm t1 t2)
+           (fun tm1 ->
+           vbind __ __
+             (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+               tm f1 f2)
+             (fun tm2 -> VOk (tm_intersect tm1 tm2))))
+     | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+     | KSGoto l -> VErr (ControlFlowMismatch l)
+     | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+     | _ ->
+       VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))
+  | CSLoop (b1, i1) ->
+    (match ks with
+     | KSVolatileLoad (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSVolatileStore (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSLoop (b2, i2) ->
+       vbind __ __
+         (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots tm
+           b1 b2)
+         (fun _ ->
+         vbind __ __
+           (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+             tm i1 i2)
+           (fun _ -> VOk tm))
+     | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+     | KSGoto l -> VErr (ControlFlowMismatch l)
+     | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+     | _ ->
+       VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))
+  | CSSwitch (c1, cases1) ->
+    (match ks with
+     | KSVolatileLoad (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSVolatileStore (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSSwitch (c2, cases2) ->
+       vbind __ __ (validate_expr tm c1 c2) (fun _ ->
+         let rec val_cases l1 l2 =
+           match l1 with
+           | [] ->
+             (match l2 with
+              | [] -> VOk tm
+              | _ :: _ ->
+                VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p Zarith_shim.z_one)))))
+           | y :: tl1 ->
+             let (k1, b1) = y in
+             (match l2 with
+              | [] ->
+                VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p Zarith_shim.z_one))))
+              | y0 :: tl2 ->
+                let (k2, b2) = y0 in
+                let key_ok =
+                  match k1 with
+                  | Some z1 ->
+                    (match k2 with
+                     | Some z2 -> Zarith_shim.z_eqb z1 z2
+                     | None -> false)
+                  | None -> (match k2 with
+                             | Some _ -> false
+                             | None -> true)
+                in
+                if negb key_ok
+                then VErr (ControlFlowMismatch (Zarith_shim.z_2p1
+                       (Zarith_shim.z_2p1 Zarith_shim.z_one)))
+                else vbind __ __
+                       (validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx
+                         sret_slots tm b1 b2)
+                       (fun _ -> val_cases tl1 tl2))
+         in val_cases cases1 cases2)
+     | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+     | KSGoto l -> VErr (ControlFlowMismatch l)
+     | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+     | _ ->
+       VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))
+  | CSBreak ->
+    (match ks with
+     | KSVolatileLoad (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSVolatileStore (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSBreak -> VOk tm
+     | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+     | KSGoto l -> VErr (ControlFlowMismatch l)
+     | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+     | _ ->
+       VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))
+  | CSContinue ->
+    (match ks with
+     | KSVolatileLoad (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSVolatileStore (_, _, _) ->
+       VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         Zarith_shim.z_one)))
+     | KSContinue -> VOk tm
+     | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+     | KSGoto l -> VErr (ControlFlowMismatch l)
+     | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+     | _ ->
+       VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))
+  | CSReturn e ->
+    (match e with
+     | Some e1 ->
+       (match ks with
+        | KSVolatileLoad (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSVolatileStore (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSSeq (s1, s2) ->
+          (match s1 with
+           | KSAssign (lhs, e2) ->
+             (match lhs with
+              | KEDeref (e0, st2) ->
+                (match e0 with
+                 | KEVar (rid, pty) ->
+                   (match s2 with
+                    | KSReturn e3 ->
+                      (match e3 with
+                       | Some _ ->
+                         VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                           (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                           Zarith_shim.z_one))))
+                       | None ->
+                         validate_sret_return_assign sret_ctx tm e1 rid pty
+                           st2 e2)
+                    | _ ->
+                      VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                        Zarith_shim.z_one)))))
+                 | _ ->
+                   VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one)))))
+              | _ ->
+                VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  (Zarith_shim.z_2p Zarith_shim.z_one)))))
+           | KSSet (kid, sub0) ->
+             (match s2 with
+              | KSSeq (s0, s3) ->
+                (match s0 with
+                 | KSAssign (lhs, e2) ->
+                   (match lhs with
+                    | KEDeref (e0, st2) ->
+                      (match e0 with
+                       | KEVar (rid, pty) ->
+                         (match s3 with
+                          | KSReturn e3 ->
+                            (match e3 with
+                             | Some _ ->
+                               VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                                 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                 Zarith_shim.z_one))))
+                             | None ->
+                               if negb
+                                    ((&&)
+                                      ((&&)
+                                        (Zarith_shim.z_gtb kid
+                                          Zarith_shim.z_zero)
+                                        (tm_clight_free tm kid))
+                                      (negb (expr_has_clight_temp kid sub0)))
+                               then VErr (ControlFlowMismatch
+                                      (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                      (Zarith_shim.z_2p Zarith_shim.z_one))))
+                               else validate_sret_return_assign sret_ctx tm e1
+                                      rid pty st2
+                                      (inline_clight_temp kid sub0 e2))
+                          | _ ->
+                            VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                              (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                              Zarith_shim.z_one)))))
+                       | _ ->
+                         VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                           (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                           Zarith_shim.z_one)))))
+                    | _ ->
+                      VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                        Zarith_shim.z_one)))))
+                 | _ ->
+                   VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one)))))
+              | KSReturn e0 ->
+                (match e0 with
+                 | Some e2 ->
+                   (match sret_ctx with
+                    | Some _ ->
+                      VErr (ControlFlowMismatch (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                        Zarith_shim.z_one)))))
+                    | None ->
+                      if negb
+                           ((&&)
+                             ((&&) (Zarith_shim.z_gtb kid Zarith_shim.z_zero)
+                               (tm_clight_free tm kid))
+                             (negb (expr_has_clight_temp kid sub0)))
+                      then VErr (ControlFlowMismatch (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p (Zarith_shim.z_2p
+                             Zarith_shim.z_one))))
+                      else vbind __ __
+                             (validate_expr tm e1
+                               (inline_clight_temp kid sub0 e2))
+                             (fun _ -> VOk tm))
+                 | None ->
+                   VErr (ControlFlowMismatch (Zarith_shim.z_2p
+                     (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                     Zarith_shim.z_one)))))
+              | _ ->
+                VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                  (Zarith_shim.z_2p Zarith_shim.z_one)))))
+           | _ ->
+             VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+               (Zarith_shim.z_2p Zarith_shim.z_one)))))
+        | KSReturn e0 ->
+          (match e0 with
+           | Some e2 ->
+             (match sret_ctx with
+              | Some _ ->
+                VErr (ControlFlowMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+              | None -> vbind __ __ (validate_expr tm e1 e2) (fun _ -> VOk tm))
+           | None ->
+             VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+               (Zarith_shim.z_2p Zarith_shim.z_one)))))
+        | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+        | KSGoto l -> VErr (ControlFlowMismatch l)
+        | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+        | _ ->
+          VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p Zarith_shim.z_one)))))
+     | None ->
+       (match ks with
+        | KSVolatileLoad (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSVolatileStore (_, _, _) ->
+          VErr (VolatileMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+            Zarith_shim.z_one)))
+        | KSReturn e0 ->
+          (match e0 with
+           | Some _ ->
+             VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+               (Zarith_shim.z_2p Zarith_shim.z_one))))
+           | None ->
+             (match sret_ctx with
+              | Some _ ->
+                VErr (ControlFlowMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                  (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+              | None -> VOk tm))
+        | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+        | KSGoto l -> VErr (ControlFlowMismatch l)
+        | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
+        | _ ->
+          VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p Zarith_shim.z_one))))))
+  | CSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+  | CSGoto l ->
+    (match ks with
+     | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+     | KSGoto l0 ->
+       if (&&)
+            ((&&) (Zarith_shim.z_gtb l Zarith_shim.z_zero)
+              (Zarith_shim.z_eqb l l0))
+            (z_in_zlist_b l decl_lbls)
+       then VOk tm
+       else VErr (ControlFlowMismatch l)
+     | _ -> VErr (ControlFlowMismatch l))
+  | CSGnuExt c ->
+    (match ks with
+     | KSAsm c0 -> VErr (UnsupportedAsmOrGnuExt c0)
+     | _ -> VErr (UnsupportedAsmOrGnuExt c))
+  | CSLabel (l, b1) ->
+    (match ks with
+     | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
+     | KSGoto l0 -> VErr (ControlFlowMismatch l0)
+     | KSLabel (l0, b2) ->
+       if negb
+            ((&&)
+              ((&&) (Zarith_shim.z_gtb l Zarith_shim.z_zero)
+                (Zarith_shim.z_eqb l l0))
+              (z_in_zlist_b l decl_lbls))
+       then VErr (ControlFlowMismatch l)
+       else validate_stmt_ctx ce_cil ce_clight decl_lbls sret_ctx sret_slots
+              tm b1 b2
+     | _ -> VErr (ControlFlowMismatch l))
+
+(** val validate_sret_fn_core :
+    bool -> comp_desc list -> comp_desc list -> cil_function ->
+    clight_function -> unit validation_result **)
+
+let validate_sret_fn_core require_ce ce_cil ce_clight cf kf =
   if negb
        ((&&) (Zarith_shim.z_gtb (cf_id cf) Zarith_shim.z_zero)
          (Zarith_shim.z_eqb (cf_id cf) (kf_id kf)))
   then VErr (ControlFlowMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
          (Zarith_shim.z_2p Zarith_shim.z_one))))
-  else vbind __ __ (validate_type (cf_return cf) (kf_return kf)) (fun _ ->
-         if negb (btype_return_ok (cf_return cf))
-         then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
-                (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))
-         else vbind __ __ (validate_var_list (cf_params cf) (kf_params kf))
+  else (match cf_return cf with
+        | BTstruct (cid, vol) ->
+          if vol
+          then VErr (VolatileMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                 (Zarith_shim.z_2p Zarith_shim.z_one))))
+          else (match kf_return kf with
+                | BTvoid ->
+                  let st_ty = BTstruct (cid, false) in
+                  let chk_st =
+                    if require_ce
+                    then validate_struct_pass_param ce_cil ce_clight st_ty
+                           st_ty
+                    else if Zarith_shim.z_gtb cid Zarith_shim.z_zero
+                         then validate_struct_param_opt ce_cil ce_clight st_ty
+                         else VErr (MachdepMismatch (Zarith_shim.z_2p
+                                (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                (Zarith_shim.z_2p Zarith_shim.z_one)))))
+                  in
+                  vbind __ __ chk_st (fun _ ->
+                    match kf_params kf with
+                    | [] ->
+                      VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                        (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+                    | p :: kparams_tl ->
+                      let (res_id, res_pty) = p in
+                      if negb (Zarith_shim.z_gtb res_id Zarith_shim.z_zero)
+                      then VErr (ControlFlowMismatch (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                             (Zarith_shim.z_2p Zarith_shim.z_one)))))
+                      else if negb
+                                (btype_eqb res_pty (BTpointer (st_ty, false)))
+                           then if btype_eqb (btype_strip_volatile res_pty)
+                                     (BTpointer (st_ty, false))
+                                then VErr (VolatileMismatch (Zarith_shim.z_2p
+                                       (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                                       Zarith_shim.z_one))))
+                                else VErr (TypeOrSignednessMismatch
+                                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                       Zarith_shim.z_one)))))
+                           else if (||)
+                                     (z_in_zlist_b res_id
+                                       (map __ __ (fst __ __) (cf_params cf)))
+                                     (z_in_zlist_b res_id
+                                       (map __ __ (fst __ __) (cf_vars cf)))
+                                then VErr (ControlFlowMismatch
+                                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                                       Zarith_shim.z_one)))))
+                                else vbind __ __
+                                       (validate_var_list (cf_params cf)
+                                         kparams_tl)
+                                       (fun _ ->
+                                       vbind __ __
+                                         (validate_params_struct_byval ce_cil
+                                           ce_clight (cf_params cf))
+                                         (fun _ ->
+                                         let (kvars_matched, sret_slots) =
+                                           split_sret_locals
+                                             (map __ __ (fst __ __)
+                                               (cf_vars cf))
+                                             (kf_vars kf)
+                                         in
+                                         vbind __ __
+                                           (validate_var_list (cf_vars cf)
+                                             kvars_matched)
+                                           (fun _ ->
+                                           vbind __ __
+                                             (validate_sret_slots ce_cil
+                                               ce_clight sret_slots)
+                                             (fun _ ->
+                                             let cs_norm =
+                                               norm_reassoc_cil (cf_body cf)
+                                             in
+                                             let ks_norm =
+                                               norm_reassoc_clight
+                                                 (kf_body kf)
+                                             in
+                                             vbind __ __
+                                               (check_labels_ok cs_norm
+                                                 ks_norm)
+                                               (fun decl_lbls ->
+                                               vbind __ __
+                                                 (validate_stmt_ctx ce_cil
+                                                   ce_clight decl_lbls (Some
+                                                   (res_id, st_ty)) sret_slots
+                                                   [] cs_norm ks_norm)
+                                                 (fun _ -> VOk ())))))))
+                | _ ->
+                  VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p
+                    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                    Zarith_shim.z_one))))))
+        | _ ->
+          VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+            (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))))
+
+(** val validate_struct_return_lowering :
+    comp_desc list -> comp_desc list -> cil_function -> clight_function ->
+    unit validation_result **)
+
+let validate_struct_return_lowering ce_cil ce_clight cf kf =
+  validate_sret_fn_core true ce_cil ce_clight cf kf
+
+(** val validate_function_tierb :
+    comp_desc list -> comp_desc list -> cil_function -> clight_function ->
+    unit validation_result **)
+
+let validate_function_tierb ce_cil ce_clight cf kf =
+  match cf_return cf with
+  | BTstruct (_, vol) ->
+    if vol
+    then if negb
+              ((&&) (Zarith_shim.z_gtb (cf_id cf) Zarith_shim.z_zero)
+                (Zarith_shim.z_eqb (cf_id cf) (kf_id kf)))
+         then VErr (ControlFlowMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                (Zarith_shim.z_2p Zarith_shim.z_one))))
+         else vbind __ __ (validate_type (cf_return cf) (kf_return kf))
                 (fun _ ->
-                vbind __ __ (validate_var_list (cf_vars cf) (kf_vars kf))
+                if negb (btype_return_ok (cf_return cf))
+                then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                       (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                       Zarith_shim.z_one))))
+                else vbind __ __
+                       (validate_struct_param_opt ce_cil ce_clight
+                         (cf_return cf))
+                       (fun _ ->
+                       vbind __ __
+                         (validate_var_list (cf_params cf) (kf_params kf))
+                         (fun _ ->
+                         vbind __ __
+                           (validate_params_struct_byval ce_cil ce_clight
+                             (cf_params cf))
+                           (fun _ ->
+                           let (kvars_matched, sret_slots) =
+                             split_sret_locals
+                               (map __ __ (fst __ __) (cf_vars cf))
+                               (kf_vars kf)
+                           in
+                           vbind __ __
+                             (validate_var_list (cf_vars cf) kvars_matched)
+                             (fun _ ->
+                             vbind __ __
+                               (validate_sret_slots ce_cil ce_clight
+                                 sret_slots)
+                               (fun _ ->
+                               let cs_norm = norm_reassoc_cil (cf_body cf) in
+                               let ks_norm = norm_reassoc_clight (kf_body kf)
+                               in
+                               vbind __ __ (check_labels_ok cs_norm ks_norm)
+                                 (fun decl_lbls ->
+                                 vbind __ __
+                                   (validate_stmt_ctx ce_cil ce_clight
+                                     decl_lbls None sret_slots [] cs_norm
+                                     ks_norm)
+                                   (fun _ -> VOk ()))))))))
+    else (match kf_return kf with
+          | BTvoid -> validate_sret_fn_core false ce_cil ce_clight cf kf
+          | _ ->
+            if negb
+                 ((&&) (Zarith_shim.z_gtb (cf_id cf) Zarith_shim.z_zero)
+                   (Zarith_shim.z_eqb (cf_id cf) (kf_id kf)))
+            then VErr (ControlFlowMismatch (Zarith_shim.z_2p1
+                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one))))
+            else vbind __ __ (validate_type (cf_return cf) (kf_return kf))
+                   (fun _ ->
+                   if negb (btype_return_ok (cf_return cf))
+                   then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                          (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+                          Zarith_shim.z_one))))
+                   else vbind __ __
+                          (validate_struct_param_opt ce_cil ce_clight
+                            (cf_return cf))
+                          (fun _ ->
+                          vbind __ __
+                            (validate_var_list (cf_params cf) (kf_params kf))
+                            (fun _ ->
+                            vbind __ __
+                              (validate_params_struct_byval ce_cil ce_clight
+                                (cf_params cf))
+                              (fun _ ->
+                              let (kvars_matched, sret_slots) =
+                                split_sret_locals
+                                  (map __ __ (fst __ __) (cf_vars cf))
+                                  (kf_vars kf)
+                              in
+                              vbind __ __
+                                (validate_var_list (cf_vars cf) kvars_matched)
+                                (fun _ ->
+                                vbind __ __
+                                  (validate_sret_slots ce_cil ce_clight
+                                    sret_slots)
+                                  (fun _ ->
+                                  let cs_norm = norm_reassoc_cil (cf_body cf)
+                                  in
+                                  let ks_norm =
+                                    norm_reassoc_clight (kf_body kf)
+                                  in
+                                  vbind __ __
+                                    (check_labels_ok cs_norm ks_norm)
+                                    (fun decl_lbls ->
+                                    vbind __ __
+                                      (validate_stmt_ctx ce_cil ce_clight
+                                        decl_lbls None sret_slots [] cs_norm
+                                        ks_norm)
+                                      (fun _ -> VOk ())))))))))
+  | _ ->
+    if negb
+         ((&&) (Zarith_shim.z_gtb (cf_id cf) Zarith_shim.z_zero)
+           (Zarith_shim.z_eqb (cf_id cf) (kf_id kf)))
+    then VErr (ControlFlowMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p Zarith_shim.z_one))))
+    else vbind __ __ (validate_type (cf_return cf) (kf_return kf)) (fun _ ->
+           if negb (btype_return_ok (cf_return cf))
+           then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1
+                  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+           else vbind __ __
+                  (validate_struct_param_opt ce_cil ce_clight (cf_return cf))
                   (fun _ ->
                   vbind __ __
-                    (validate_stmt_core []
-                      (norm_cil_body (cf_return cf) (cf_body cf))
-                      (norm_clight_body (kf_body kf)))
-                    (fun _ -> VOk ()))))
+                    (validate_var_list (cf_params cf) (kf_params kf))
+                    (fun _ ->
+                    vbind __ __
+                      (validate_params_struct_byval ce_cil ce_clight
+                        (cf_params cf))
+                      (fun _ ->
+                      let (kvars_matched, sret_slots) =
+                        split_sret_locals (map __ __ (fst __ __) (cf_vars cf))
+                          (kf_vars kf)
+                      in
+                      vbind __ __
+                        (validate_var_list (cf_vars cf) kvars_matched)
+                        (fun _ ->
+                        vbind __ __
+                          (validate_sret_slots ce_cil ce_clight sret_slots)
+                          (fun _ ->
+                          let cs_norm = norm_reassoc_cil (cf_body cf) in
+                          let ks_norm = norm_reassoc_clight (kf_body kf) in
+                          vbind __ __ (check_labels_ok cs_norm ks_norm)
+                            (fun decl_lbls ->
+                            vbind __ __
+                              (validate_stmt_ctx ce_cil ce_clight decl_lbls
+                                None sret_slots [] cs_norm ks_norm)
+                              (fun _ -> VOk ()))))))))
 
-(** val validate_functions :
-    cil_function list -> clight_function list -> unit validation_result **)
+(** val validate_functions_tierb :
+    comp_desc list -> comp_desc list -> cil_function list -> clight_function
+    list -> unit validation_result **)
 
-let rec validate_functions fs1 fs2 =
+let rec validate_functions_tierb ce_cil ce_clight fs1 fs2 =
   match fs1 with
   | [] ->
     (match fs2 with
@@ -4326,13 +9111,13 @@ let rec validate_functions fs1 fs2 =
        VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
          (Zarith_shim.z_2p1 Zarith_shim.z_one))))
      | f2 :: tl2 ->
-       vbind __ __ (validate_function f1 f2) (fun _ ->
-         validate_functions tl1 tl2))
+       vbind __ __ (validate_function_tierb ce_cil ce_clight f1 f2) (fun _ ->
+         validate_functions_tierb ce_cil ce_clight tl1 tl2))
 
-(** val validate_program :
+(** val validate_program_tierb :
     cil_program -> clight_program -> unit validation_result **)
 
-let validate_program cp kp =
+let validate_program_tierb cp kp =
   vbind __ __ (check_machdep (cp_machdep cp) (kp_target kp)) (fun _ ->
     vbind __ __
       (check_composite_env_list (cp_composites cp) (kp_composites kp))
@@ -4342,7 +9127,9 @@ let validate_program cp kp =
           (validate_globals_checked (cc_ptr64 (kp_target kp)) (cp_machdep cp)
             (cp_composites cp) (cp_globals cp) (kp_globals kp))
           (fun _ ->
-          vbind __ __ (validate_functions (cp_functions cp) (kp_functions kp))
+          vbind __ __
+            (validate_functions_tierb (cp_composites cp) (kp_composites kp)
+              (cp_functions cp) (kp_functions kp))
             (fun _ ->
             if (&&) (Zarith_shim.z_gtb (cp_main cp) Zarith_shim.z_zero)
                  (Zarith_shim.z_eqb (cp_main cp) (kp_main kp))
@@ -4393,11 +9180,6 @@ let sym_sig_eqb s1 s2 =
 type tu_unit =
 | Mk_tu_unit of Zarith_shim.z * cil_program * clight_program * sym_sig list
    * sym_sig list
-
-(** val tu_id : tu_unit -> Zarith_shim.z **)
-
-let tu_id = function
-| Mk_tu_unit (tu_id0, _, _, _, _) -> tu_id0
 
 (** val tu_cil : tu_unit -> cil_program **)
 
@@ -5624,32 +10406,6 @@ let rec check_all_composites_compat = function
   vbind __ __ (check_composites_against_rest (cp_composites (tu_cil u)) tl)
     (fun _ -> check_all_composites_compat tl)
 
-(** val check_all_tus_valid :
-    cil_machdep -> compcert_target_cfg -> Zarith_shim.z -> tu_unit list ->
-    unit validation_result **)
-
-let rec check_all_tus_valid md0 cfg0 main0 = function
-| [] -> VOk ()
-| u :: tl ->
-  if negb (cil_machdep_eqb (cp_machdep (tu_cil u)) md0)
-  then VErr (MachdepMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
-         (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
-         Zarith_shim.z_one))))))
-  else if negb (compcert_target_cfg_eqb (kp_target (tu_clight u)) cfg0)
-       then VErr (MachdepMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p
-              (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
-              Zarith_shim.z_one))))))
-       else if negb (Zarith_shim.z_eqb (cp_main (tu_cil u)) main0)
-            then VErr (ControlFlowMismatch (Zarith_shim.z_2p1
-                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
-                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p
-                   Zarith_shim.z_one)))))))
-            else vbind __ __ (validate_program (tu_cil u) (tu_clight u))
-                   (fun _ ->
-                   vbind __ __
-                     (check_exports_match_tu (tu_cil u) (tu_exports u))
-                     (fun _ -> check_all_tus_valid md0 cfg0 main0 tl))
-
 (** val sym_sig_import_matches_export : sym_sig -> sym_sig -> bool **)
 
 let sym_sig_import_matches_export imp exp =
@@ -5718,49 +10474,6 @@ let rec check_all_imports_resolved all_exps whitelist = function
 | u :: tl ->
   vbind __ __ (check_imports_list all_exps whitelist (tu_imports u)) (fun _ ->
     check_all_imports_resolved all_exps whitelist tl)
-
-(** val validate_multi_tu :
-    sym_sig list -> tu_unit list -> unit validation_result **)
-
-let validate_multi_tu whitelist tus = match tus with
-| [] ->
-  VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
-    (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
-    Zarith_shim.z_one)))))))
-| u0 :: _ ->
-  let md0 = cp_machdep (tu_cil u0) in
-  let cfg0 = kp_target (tu_clight u0) in
-  let main0 = cp_main (tu_cil u0) in
-  let all_exps = flat_map __ __ tu_exports tus in
-  vbind __ __ (check_all_tus_valid md0 cfg0 main0 tus) (fun _ ->
-    vbind __ __ (check_all_composites_compat tus) (fun _ ->
-      vbind __ __ (check_no_dup_exports all_exps) (fun _ ->
-        check_all_imports_resolved all_exps whitelist tus)))
-
-(** val validate_multi_tu_checked :
-    id_binding list -> id_binding list -> id_binding list list -> id_binding
-    list list -> extern_spec_entry list -> tu_unit list -> unit
-    validation_result **)
-
-let validate_multi_tu_checked global_syms global_comps tu_sym_tbls tu_comp_tbls extern_specs tus =
-  vbind __ __
-    (check_id_bijection (fun x -> CrossTuInterfaceMismatch x) global_syms)
-    (fun _ ->
-    vbind __ __
-      (check_id_bijection (fun x -> CrossTuCompositeMismatch x) global_comps)
-      (fun _ ->
-      vbind __ __
-        (check_tu_id_tables (fun x -> CrossTuInterfaceMismatch x) global_syms
-          tu_sym_tbls tus)
-        (fun _ ->
-        vbind __ __
-          (check_tu_id_tables (fun x -> CrossTuCompositeMismatch x)
-            global_comps tu_comp_tbls tus)
-          (fun _ ->
-          vbind __ __ (check_tu_ids_covered global_syms global_comps tus)
-            (fun _ ->
-            vbind __ __ (validate_extern_spec_table global_syms extern_specs)
-              (fun wl -> validate_multi_tu wl tus))))))
 
 (** val is_nonvol_scalar_btype0 : btype -> bool **)
 
@@ -6980,6 +11693,7 @@ let rec norm_expr_cil_stmt ret_ty s = match s with
    | Some e ->
      CSReturn (Some (strip_implicit_cast_cil ret_ty (norm_expr_cil e)))
    | None -> s)
+| CSLabel (l, b) -> CSLabel (l, (norm_expr_cil_stmt ret_ty b))
 | _ -> s
 
 (** val is_int_const_clight : clight_expr -> bool **)
@@ -7789,6 +12503,7 @@ let rec norm_expr_clight_stmt ret_ty s = match s with
    | Some e ->
      KSReturn (Some (strip_implicit_cast_clight ret_ty (norm_expr_clight e)))
    | None -> s)
+| KSLabel (l, b) -> KSLabel (l, (norm_expr_clight_stmt ret_ty b))
 | _ -> s
 
 (** val btype_strip_volatile0 : btype -> btype **)
@@ -8191,6 +12906,7 @@ let rec norm_stmt_expr_w26_cil ret_ty s = match s with
    | Some e ->
      CSReturn (Some (promote_const_cil ret_ty (norm_expr_w26_cil e)))
    | None -> s)
+| CSLabel (l, b) -> CSLabel (l, (norm_stmt_expr_w26_cil ret_ty b))
 | _ -> s
 
 (** val norm_expr_w26_clight : clight_expr -> clight_expr **)
@@ -8275,13 +12991,25 @@ let rec norm_stmt_expr_w26_clight ret_ty s = match s with
    | Some e ->
      KSReturn (Some (promote_const_clight ret_ty (norm_expr_w26_clight e)))
    | None -> s)
+| KSLabel (l, b) -> KSLabel (l, (norm_stmt_expr_w26_clight ret_ty b))
 | _ -> s
+
+(** val cil_stmt_has_break : cil_stmt -> bool **)
+
+let rec cil_stmt_has_break = function
+| CSSeq (a, b) -> (||) (cil_stmt_has_break a) (cil_stmt_has_break b)
+| CSIf (_, t, f) -> (||) (cil_stmt_has_break t) (cil_stmt_has_break f)
+| CSBreak -> true
+| CSLabel (_, b) -> cil_stmt_has_break b
+| _ -> false
 
 (** val cil_stmt_always_exits : cil_stmt -> bool **)
 
 let rec cil_stmt_always_exits = function
 | CSSeq (a, b) -> (||) (cil_stmt_always_exits a) (cil_stmt_always_exits b)
 | CSIf (_, t, f) -> (&&) (cil_stmt_always_exits t) (cil_stmt_always_exits f)
+| CSLoop (b, inc) ->
+  (&&) (negb (cil_stmt_has_break b)) (negb (cil_stmt_has_break inc))
 | CSBreak -> true
 | CSContinue -> true
 | CSReturn _ -> true
@@ -8306,6 +13034,7 @@ let rec norm_dead_after_exit_cil s = match s with
      | y :: tl ->
        let (k, b) = y in (k, (norm_dead_after_exit_cil b)) :: (go tl)
      in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_dead_after_exit_cil b))
 | _ -> s
 
 (** val clight_stmt_always_exits : clight_stmt -> bool **)
@@ -8339,6 +13068,7 @@ let rec norm_dead_after_exit_clight s = match s with
      | y :: tl ->
        let (k, b) = y in (k, (norm_dead_after_exit_clight b)) :: (go tl)
      in go cs))
+| KSLabel (l, b) -> KSLabel (l, (norm_dead_after_exit_clight b))
 | _ -> s
 
 (** val is_temp_of : ident -> btype -> clight_expr -> bool **)
@@ -8377,15 +13107,22 @@ let rec expr_forces_temp tid ty = function
 | KEField (a, _, _) -> expr_forces_temp tid ty a
 | _ -> false
 
-(** val stmt_first_forces_temp : ident -> btype -> clight_stmt -> bool **)
+(** val stmt_first_forces_temp :
+    btype -> ident -> btype -> clight_stmt -> bool **)
 
-let rec stmt_first_forces_temp tid ty = function
+let rec stmt_first_forces_temp ret_ty tid ty = function
 | KSAssign (lhs, rhs) ->
   (||) ((||) (expr_forces_temp tid ty lhs) (expr_forces_temp tid ty rhs))
     ((&&) (is_temp_of tid ty rhs) (btype_eqb (clight_typeof lhs) ty))
 | KSSet (_, rhs) -> expr_forces_temp tid ty rhs
-| KSSeq (a, _) -> stmt_first_forces_temp tid ty a
+| KSSeq (a, _) -> stmt_first_forces_temp ret_ty tid ty a
 | KSIf (c, _, _) -> expr_forces_temp tid ty c
+| KSReturn e0 ->
+  (match e0 with
+   | Some e ->
+     (||) (expr_forces_temp tid ty e)
+       ((&&) (is_temp_of tid ty e) (btype_eqb ret_ty ty))
+   | None -> false)
 | _ -> false
 
 (** val strip_forced_set_clight :
@@ -8471,30 +13208,33 @@ let forced_cast_candidate = function
       | _ -> None))
 | _ -> None
 
-(** val norm_forced_id_cast_clight : clight_stmt -> clight_stmt **)
+(** val norm_forced_id_cast_clight : btype -> clight_stmt -> clight_stmt **)
 
-let rec norm_forced_id_cast_clight s = match s with
+let rec norm_forced_id_cast_clight ret_ty s = match s with
 | KSSeq (a, b) ->
-  let a' = norm_forced_id_cast_clight a in
-  let b' = norm_forced_id_cast_clight b in
+  let a' = norm_forced_id_cast_clight ret_ty a in
+  let b' = norm_forced_id_cast_clight ret_ty b in
   (match forced_cast_candidate a' with
    | Some p ->
      let (t, ty) = p in
-     if stmt_first_forces_temp (pos_of_z t) ty b'
+     if stmt_first_forces_temp ret_ty (pos_of_z t) ty b'
      then KSSeq ((strip_forced_set_clight t ty a'), b')
      else KSSeq (a', b')
    | None -> KSSeq (a', b'))
 | KSIf (c, t, f) ->
-  KSIf (c, (norm_forced_id_cast_clight t), (norm_forced_id_cast_clight f))
+  KSIf (c, (norm_forced_id_cast_clight ret_ty t),
+    (norm_forced_id_cast_clight ret_ty f))
 | KSLoop (b, i) ->
-  KSLoop ((norm_forced_id_cast_clight b), (norm_forced_id_cast_clight i))
+  KSLoop ((norm_forced_id_cast_clight ret_ty b),
+    (norm_forced_id_cast_clight ret_ty i))
 | KSSwitch (c, cs) ->
   KSSwitch (c,
     (let rec go = function
      | [] -> []
      | y :: tl ->
-       let (k, b) = y in (k, (norm_forced_id_cast_clight b)) :: (go tl)
+       let (k, b) = y in (k, (norm_forced_id_cast_clight ret_ty b)) :: (go tl)
      in go cs))
+| KSLabel (l, b) -> KSLabel (l, (norm_forced_id_cast_clight ret_ty b))
 | _ -> s
 
 (** val is_scalar_const_clight : clight_expr -> bool **)
@@ -8576,6 +13316,7 @@ let rec sc_stmt_live_in id s = match s with
      | [] -> false
      | y :: tl -> let (_, b) = y in (||) (sc_stmt_live_in id b) (go tl)
      in go cs)
+| KSLabel (_, b) -> sc_stmt_live_in id b
 | _ -> sc_stmt_reads_id id s
 
 (** val sc_cases_live_in :
@@ -8628,6 +13369,7 @@ let rec norm_chained_assign_clight_aux after s = match s with
    | y :: tl ->
      let (k, b) = y in (k, (norm_chained_assign_clight_aux la b)) :: (go tl)
    in go cs))
+| KSLabel (l, b) -> KSLabel (l, (norm_chained_assign_clight_aux after b))
 | _ -> s
 
 (** val norm_chained_assign_clight : clight_stmt -> clight_stmt **)
@@ -8691,6 +13433,7 @@ let rec cil_stmt_reads_id id = function
   (match e0 with
    | Some e -> cil_expr_reads_id id e
    | None -> false)
+| CSLabel (_, b) -> cil_stmt_reads_id id b
 | _ -> false
 
 (** val cil_cases_reads_id :
@@ -8780,6 +13523,7 @@ let rec cil_stmt_live_in id s = match s with
      | [] -> false
      | y :: tl -> let (_, b) = y in (||) (cil_stmt_live_in id b) (go tl)
      in go cs)
+| CSLabel (_, b) -> cil_stmt_live_in id b
 | _ -> cil_stmt_reads_id id s
 
 (** val cil_cases_live_in :
@@ -8832,6 +13576,7 @@ let rec norm_chained_assign_cil_aux after s = match s with
    | y :: tl ->
      let (k, b) = y in (k, (norm_chained_assign_cil_aux la b)) :: (go tl)
    in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_chained_assign_cil_aux after b))
 | _ -> s
 
 (** val norm_chained_assign_cil : cil_stmt -> cil_stmt **)
@@ -9025,6 +13770,7 @@ let rec norm_store_load_const_cil s = match s with
      | y :: tl ->
        let (k, b) = y in (k, (norm_store_load_const_cil b)) :: (go tl)
      in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_store_load_const_cil b))
 | _ -> s
 
 (** val is_pure_nonvol_cil_expr : cil_expr -> bool **)
@@ -9069,6 +13815,7 @@ let rec norm_dead_temp_cil after s = match s with
    | [] -> []
    | y :: tl -> let (k, b) = y in (k, (norm_dead_temp_cil la b)) :: (go tl)
    in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_dead_temp_cil after b))
 | _ -> s
 
 (** val norm_dead_unused_temp_cil : cil_stmt -> cil_stmt **)
@@ -9091,7 +13838,7 @@ let norm_cil_stmt_w26 ret_ty s =
 let norm_clight_stmt_w26 ret_ty s =
   norm_reassoc_clight
     (norm_chained_assign_clight
-      (norm_forced_id_cast_clight
+      (norm_forced_id_cast_clight ret_ty
         (norm_dead_after_exit_clight
           (norm_stmt_expr_w26_clight ret_ty (norm_expr_clight_stmt ret_ty s)))))
 
@@ -9105,37 +13852,2806 @@ let norm_cil_expr_full e =
 let norm_clight_expr_full e =
   norm_expr_w26_clight (norm_expr_clight e)
 
-(** val norm_cil_function_stmt : cil_function -> cil_function **)
+(** val is_narrow_int_nonvol : btype -> bool **)
 
-let norm_cil_function_stmt cf =
+let is_narrow_int_nonvol = function
+| BTint (sz, _, vol) ->
+  (match sz with
+   | BI32 -> false
+   | _ -> if vol then false else true)
+| _ -> false
+
+(** val is_ptr_or_arr_btype : btype -> bool **)
+
+let is_ptr_or_arr_btype = function
+| BTpointer (_, _) -> true
+| BTarray (_, _, _) -> true
+| _ -> false
+
+(** val is_i32s_nv : btype -> bool **)
+
+let is_i32s_nv = function
+| BTint (sz, sg, vol) ->
+  (match sz with
+   | BI32 ->
+     (match sg with
+      | BSigned -> if vol then false else true
+      | BUnsigned -> false)
+   | _ -> false)
+| _ -> false
+
+(** val ret_ty_of_fn_btype : btype -> btype option **)
+
+let ret_ty_of_fn_btype = function
+| BTpointer (pointee, _) ->
+  (match pointee with
+   | BTfunction (_, r) -> Some r
+   | _ -> None)
+| BTfunction (_, r) -> Some r
+| _ -> None
+
+(** val is_voidptr_compat : btype -> btype -> bool **)
+
+let is_voidptr_compat t_fn t_dst =
+  match t_fn with
+  | BTpointer (pt, vol) ->
+    (match pt with
+     | BTvoid ->
+       if vol
+       then false
+       else (match t_dst with
+             | BTpointer (pt0, vol0) ->
+               if vol0 then false else negb (btype_volatile pt0)
+             | _ -> false)
+     | BTpointer (_, _) ->
+       if vol
+       then false
+       else (match t_dst with
+             | BTpointer (pointee0, vol1) ->
+               (match pointee0 with
+                | BTvoid -> if vol1 then false else negb (btype_volatile pt)
+                | _ -> false)
+             | _ -> false)
+     | BTfunction (_, _) ->
+       if vol
+       then false
+       else (match t_dst with
+             | BTpointer (pointee, vol0) ->
+               (match pointee with
+                | BTvoid -> if vol0 then false else negb (btype_volatile pt)
+                | _ -> false)
+             | _ -> false)
+     | _ ->
+       if vol
+       then false
+       else (match t_dst with
+             | BTpointer (pointee, vol1) ->
+               (match pointee with
+                | BTvoid -> if vol1 then false else negb (btype_volatile pt)
+                | _ -> false)
+             | _ -> false))
+  | _ -> false
+
+(** val is_null_zero_or_ptr_cil : cil_expr -> bool **)
+
+let is_null_zero_or_ptr_cil e =
+  (||) (is_null_zero_cil e)
+    (match e with
+     | CECast (z0, ty) ->
+       (match ty with
+        | BTpointer (pt, vol) ->
+          if vol
+          then false
+          else (&&) (negb (btype_volatile pt)) (is_null_zero_cil z0)
+        | _ -> false)
+     | _ -> false)
+
+(** val is_null_zero_or_ptr_clight : clight_expr -> bool **)
+
+let is_null_zero_or_ptr_clight e =
+  (||) (is_null_zero_clight e)
+    (match e with
+     | KECast (z0, ty) ->
+       (match ty with
+        | BTpointer (pt, vol) ->
+          if vol
+          then false
+          else (&&) (negb (btype_volatile pt)) (is_null_zero_clight z0)
+        | _ -> false)
+     | _ -> false)
+
+(** val retarget_bare_null_cil : btype -> cil_expr -> cil_expr **)
+
+let retarget_bare_null_cil dst_ty e =
+  match dst_ty with
+  | BTpointer (pt, vol) ->
+    if vol
+    then e
+    else if (&&) (negb (btype_volatile pt)) (is_null_zero_or_ptr_cil e)
+         then CECast ((CEConstInt (Zarith_shim.z_zero, (BTint (BI32, BSigned,
+                false)))), (BTpointer (pt, false)))
+         else e
+  | _ -> e
+
+(** val retarget_bare_null_clight : btype -> clight_expr -> clight_expr **)
+
+let retarget_bare_null_clight dst_ty e =
+  match dst_ty with
+  | BTpointer (pt, vol) ->
+    if vol
+    then e
+    else if (&&) (negb (btype_volatile pt)) (is_null_zero_or_ptr_clight e)
+         then KECast ((KEConstInt (Zarith_shim.z_zero, (BTint (BI32, BSigned,
+                false)))), (BTpointer (pt, false)))
+         else e
+  | _ -> e
+
+(** val strip_fn_addrof_cil : cil_expr -> cil_expr **)
+
+let strip_fn_addrof_cil e = match e with
+| CEAddrof (e0, ty) ->
+  (match e0 with
+   | CEVar (f, ty0) ->
+     (match ty0 with
+      | BTfunction (pts, ret) ->
+        (match ty with
+         | BTpointer (pointee, vol) ->
+           (match pointee with
+            | BTfunction (pts', ret') ->
+              if vol
+              then e
+              else if btype_eqb (BTfunction (pts, ret)) (BTfunction (pts',
+                        ret'))
+                   then CEVar (f, (BTfunction (pts, ret)))
+                   else e
+            | _ -> e)
+         | _ -> e)
+      | _ -> e)
+   | _ -> e)
+| _ -> e
+
+(** val strip_fn_addrof_clight : clight_expr -> clight_expr **)
+
+let strip_fn_addrof_clight e = match e with
+| KEAddrof (e0, ty) ->
+  (match e0 with
+   | KEVar (f, ty0) ->
+     (match ty0 with
+      | BTfunction (pts, ret) ->
+        (match ty with
+         | BTpointer (pointee, vol) ->
+           (match pointee with
+            | BTfunction (pts', ret') ->
+              if vol
+              then e
+              else if btype_eqb (BTfunction (pts, ret)) (BTfunction (pts',
+                        ret'))
+                   then KEVar (f, (BTfunction (pts, ret)))
+                   else e
+            | _ -> e)
+         | _ -> e)
+      | _ -> e)
+   | _ -> e)
+| _ -> e
+
+(** val strip_fn_deref_cil : cil_expr -> cil_expr **)
+
+let strip_fn_deref_cil e =
+  let e1 = strip_fn_addrof_cil e in
+  (match e1 with
+   | CEDeref (inner, ty) ->
+     (match ty with
+      | BTfunction (pts, ret) ->
+        if btype_eqb (cil_typeof inner) (BTpointer ((BTfunction (pts, ret)),
+             false))
+        then inner
+        else e1
+      | _ -> e1)
+   | _ -> e1)
+
+(** val strip_fn_deref_clight : clight_expr -> clight_expr **)
+
+let strip_fn_deref_clight e =
+  let e1 = strip_fn_addrof_clight e in
+  (match e1 with
+   | KEDeref (inner, ty) ->
+     (match ty with
+      | BTfunction (pts, ret) ->
+        if btype_eqb (clight_typeof inner) (BTpointer ((BTfunction (pts,
+             ret)), false))
+        then inner
+        else e1
+      | _ -> e1)
+   | _ -> e1)
+
+(** val strip_ptr_arith_idx_cil : cil_expr -> cil_expr **)
+
+let strip_ptr_arith_idx_cil e = match e with
+| CECast (inner, tc) ->
+  if (&&) (is_i32s_nv tc) (is_narrow_int_nonvol (cil_typeof inner))
+  then inner
+  else e
+| _ -> e
+
+(** val strip_ptr_arith_idx_clight : clight_expr -> clight_expr **)
+
+let strip_ptr_arith_idx_clight e = match e with
+| KECast (inner, tc) ->
+  if (&&) (is_i32s_nv tc) (is_narrow_int_nonvol (clight_typeof inner))
+  then inner
+  else e
+| _ -> e
+
+(** val norm_binop_tierb_cil :
+    bbinop -> cil_expr -> cil_expr -> btype -> cil_expr **)
+
+let norm_binop_tierb_cil op a b ty =
+  match op with
+  | BAdd ->
+    let b1 =
+      if is_ptr_or_arr_btype (cil_typeof a)
+      then strip_ptr_arith_idx_cil b
+      else b
+    in
+    let a1 =
+      if is_ptr_or_arr_btype (cil_typeof b1)
+      then strip_ptr_arith_idx_cil a
+      else a
+    in
+    CEBinop (BAdd, a1, b1, ty)
+  | BSub ->
+    let b1 =
+      if is_ptr_or_arr_btype (cil_typeof a)
+      then strip_ptr_arith_idx_cil b
+      else b
+    in
+    CEBinop (BSub, a, b1, ty)
+  | BEq ->
+    let a1 = strip_fn_addrof_cil a in
+    let b1 = strip_fn_addrof_cil b in
+    let a2 =
+      match ptr_target_of_btype (cil_typeof b1) with
+      | Some pt -> retarget_bare_null_cil pt a1
+      | None -> a1
+    in
+    let b2 =
+      match ptr_target_of_btype (cil_typeof a2) with
+      | Some pt -> retarget_bare_null_cil pt b1
+      | None -> b1
+    in
+    CEBinop (op, a2, b2, ty)
+  | BNe ->
+    let a1 = strip_fn_addrof_cil a in
+    let b1 = strip_fn_addrof_cil b in
+    let a2 =
+      match ptr_target_of_btype (cil_typeof b1) with
+      | Some pt -> retarget_bare_null_cil pt a1
+      | None -> a1
+    in
+    let b2 =
+      match ptr_target_of_btype (cil_typeof a2) with
+      | Some pt -> retarget_bare_null_cil pt b1
+      | None -> b1
+    in
+    CEBinop (op, a2, b2, ty)
+  | _ -> CEBinop (op, a, b, ty)
+
+(** val norm_binop_tierb_clight :
+    bbinop -> clight_expr -> clight_expr -> btype -> clight_expr **)
+
+let norm_binop_tierb_clight op a b ty =
+  match op with
+  | BAdd ->
+    let b1 =
+      if is_ptr_or_arr_btype (clight_typeof a)
+      then strip_ptr_arith_idx_clight b
+      else b
+    in
+    let a1 =
+      if is_ptr_or_arr_btype (clight_typeof b1)
+      then strip_ptr_arith_idx_clight a
+      else a
+    in
+    KEBinop (BAdd, a1, b1, ty)
+  | BSub ->
+    let b1 =
+      if is_ptr_or_arr_btype (clight_typeof a)
+      then strip_ptr_arith_idx_clight b
+      else b
+    in
+    KEBinop (BSub, a, b1, ty)
+  | BEq ->
+    let a1 = strip_fn_addrof_clight a in
+    let b1 = strip_fn_addrof_clight b in
+    let a2 =
+      match ptr_target_of_btype (clight_typeof b1) with
+      | Some pt -> retarget_bare_null_clight pt a1
+      | None -> a1
+    in
+    let b2 =
+      match ptr_target_of_btype (clight_typeof a2) with
+      | Some pt -> retarget_bare_null_clight pt b1
+      | None -> b1
+    in
+    KEBinop (op, a2, b2, ty)
+  | BNe ->
+    let a1 = strip_fn_addrof_clight a in
+    let b1 = strip_fn_addrof_clight b in
+    let a2 =
+      match ptr_target_of_btype (clight_typeof b1) with
+      | Some pt -> retarget_bare_null_clight pt a1
+      | None -> a1
+    in
+    let b2 =
+      match ptr_target_of_btype (clight_typeof a2) with
+      | Some pt -> retarget_bare_null_clight pt b1
+      | None -> b1
+    in
+    KEBinop (op, a2, b2, ty)
+  | _ -> KEBinop (op, a, b, ty)
+
+(** val norm_expr_tierb_cil : cil_expr -> cil_expr **)
+
+let rec norm_expr_tierb_cil e = match e with
+| CEDeref (a, ty) -> CEDeref ((norm_expr_tierb_cil a), ty)
+| CEAddrof (a, ty) -> CEAddrof ((norm_expr_tierb_cil a), ty)
+| CEUnop (op, a, ty) -> CEUnop (op, (norm_expr_tierb_cil a), ty)
+| CEBinop (op, a, b, ty) ->
+  norm_binop_tierb_cil op (norm_expr_tierb_cil a) (norm_expr_tierb_cil b) ty
+| CECast (a, ty) ->
+  let a' = norm_expr_tierb_cil a in
+  (match ty with
+   | BTpointer (pt, vol) ->
+     if vol
+     then CECast (a', ty)
+     else if (&&) (negb (btype_volatile pt)) (is_null_zero_or_ptr_cil a')
+          then CECast ((CEConstInt (Zarith_shim.z_zero, (BTint (BI32, BSigned,
+                 false)))), (BTpointer (pt, false)))
+          else CECast (a', ty)
+   | _ -> CECast (a', ty))
+| CEField (a, fid, ty) -> CEField ((norm_expr_tierb_cil a), fid, ty)
+| CECond (c, a, b, ty) ->
+  CECond ((norm_expr_tierb_cil c), (norm_expr_tierb_cil a),
+    (norm_expr_tierb_cil b), ty)
+| CEBitfield (a, fid, ty) -> CEBitfield ((norm_expr_tierb_cil a), fid, ty)
+| _ -> e
+
+(** val norm_lval_tierb_cil : cil_lval -> cil_lval **)
+
+let rec norm_lval_tierb_cil = function
+| CLVar (id, ty) -> CLVar (id, ty)
+| CLDeref (a, ty) -> CLDeref ((norm_expr_tierb_cil a), ty)
+| CLField (base, fid, ty) -> CLField ((norm_lval_tierb_cil base), fid, ty)
+| CLBitfield (base, fid, ty) ->
+  CLBitfield ((norm_lval_tierb_cil base), fid, ty)
+
+(** val norm_call_args_tierb_cil :
+    btype list -> cil_expr list -> cil_expr list **)
+
+let rec norm_call_args_tierb_cil pts args =
+  match pts with
+  | [] -> map __ __ norm_expr_tierb_cil args
+  | pty :: pt_tl ->
+    (match args with
+     | [] -> map __ __ norm_expr_tierb_cil args
+     | arg :: arg_tl ->
+       (retarget_bare_null_cil pty
+         (strip_fn_addrof_cil (norm_expr_tierb_cil arg))) :: (norm_call_args_tierb_cil
+                                                               pt_tl arg_tl))
+
+(** val norm_stmt_tierb_expr_cil : btype -> cil_stmt -> cil_stmt **)
+
+let rec norm_stmt_tierb_expr_cil ret_ty s = match s with
+| CSAssign (lv, rhs) ->
+  let lv' = norm_lval_tierb_cil lv in
+  CSAssign (lv',
+  (retarget_bare_null_cil (cil_lval_typeof lv')
+    (strip_fn_addrof_cil (norm_expr_tierb_cil rhs))))
+| CSSetTemp (tid, rhs) -> CSSetTemp (tid, (norm_expr_tierb_cil rhs))
+| CSCall (ret, fn, args) ->
+  let fn' = strip_fn_deref_cil (norm_expr_tierb_cil fn) in
+  CSCall (ret, fn',
+  (match param_tys_of_fn_btype (cil_typeof fn') with
+   | Some pts ->
+     if Nat.eqb (length __ pts) (length __ args)
+     then norm_call_args_tierb_cil pts args
+     else map __ __ norm_expr_tierb_cil args
+   | None -> map __ __ norm_expr_tierb_cil args))
+| CSVolatileLoad (r, addr, ty) ->
+  CSVolatileLoad (r, (norm_expr_tierb_cil addr), ty)
+| CSVolatileStore (addr, rhs, ty) ->
+  CSVolatileStore ((norm_expr_tierb_cil addr), (norm_expr_tierb_cil rhs), ty)
+| CSSeq (s1, s2) ->
+  CSSeq ((norm_stmt_tierb_expr_cil ret_ty s1),
+    (norm_stmt_tierb_expr_cil ret_ty s2))
+| CSIf (c, t, f) ->
+  CSIf ((norm_expr_tierb_cil c), (norm_stmt_tierb_expr_cil ret_ty t),
+    (norm_stmt_tierb_expr_cil ret_ty f))
+| CSLoop (b, i) ->
+  CSLoop ((norm_stmt_tierb_expr_cil ret_ty b),
+    (norm_stmt_tierb_expr_cil ret_ty i))
+| CSSwitch (c, cs) ->
+  CSSwitch ((norm_expr_tierb_cil c),
+    (let rec go = function
+     | [] -> []
+     | y :: tl ->
+       let (k, b) = y in (k, (norm_stmt_tierb_expr_cil ret_ty b)) :: (go tl)
+     in go cs))
+| CSReturn e0 ->
+  (match e0 with
+   | Some e ->
+     CSReturn (Some
+       (retarget_bare_null_cil ret_ty
+         (strip_fn_addrof_cil (norm_expr_tierb_cil e))))
+   | None -> s)
+| CSLabel (l, b) -> CSLabel (l, (norm_stmt_tierb_expr_cil ret_ty b))
+| _ -> s
+
+(** val norm_expr_tierb_clight : clight_expr -> clight_expr **)
+
+let rec norm_expr_tierb_clight e = match e with
+| KEDeref (a, ty) -> KEDeref ((norm_expr_tierb_clight a), ty)
+| KEAddrof (a, ty) -> KEAddrof ((norm_expr_tierb_clight a), ty)
+| KEUnop (op, a, ty) -> KEUnop (op, (norm_expr_tierb_clight a), ty)
+| KEBinop (op, a, b, ty) ->
+  norm_binop_tierb_clight op (norm_expr_tierb_clight a)
+    (norm_expr_tierb_clight b) ty
+| KECast (a, ty) ->
+  let a' = norm_expr_tierb_clight a in
+  (match ty with
+   | BTpointer (pt, vol) ->
+     if vol
+     then KECast (a', ty)
+     else if (&&) (negb (btype_volatile pt)) (is_null_zero_or_ptr_clight a')
+          then KECast ((KEConstInt (Zarith_shim.z_zero, (BTint (BI32, BSigned,
+                 false)))), (BTpointer (pt, false)))
+          else KECast (a', ty)
+   | _ -> KECast (a', ty))
+| KEField (a, fid, ty) -> KEField ((norm_expr_tierb_clight a), fid, ty)
+| _ -> e
+
+(** val norm_call_args_tierb_clight :
+    btype list -> clight_expr list -> clight_expr list **)
+
+let rec norm_call_args_tierb_clight pts args =
+  match pts with
+  | [] -> map __ __ norm_expr_tierb_clight args
+  | pty :: pt_tl ->
+    (match args with
+     | [] -> map __ __ norm_expr_tierb_clight args
+     | arg :: arg_tl ->
+       (retarget_bare_null_clight pty
+         (strip_fn_addrof_clight (norm_expr_tierb_clight arg))) :: (norm_call_args_tierb_clight
+                                                                    pt_tl
+                                                                    arg_tl))
+
+(** val norm_stmt_tierb_expr_clight : btype -> clight_stmt -> clight_stmt **)
+
+let rec norm_stmt_tierb_expr_clight ret_ty s = match s with
+| KSAssign (lhs, rhs) ->
+  let lhs' = norm_expr_tierb_clight lhs in
+  KSAssign (lhs',
+  (retarget_bare_null_clight (clight_typeof lhs')
+    (strip_fn_addrof_clight (norm_expr_tierb_clight rhs))))
+| KSSet (tid, rhs) -> KSSet (tid, (norm_expr_tierb_clight rhs))
+| KSCall (ret, fn, args) ->
+  let fn' = strip_fn_deref_clight (norm_expr_tierb_clight fn) in
+  KSCall (ret, fn',
+  (match param_tys_of_fn_btype (clight_typeof fn') with
+   | Some pts ->
+     if Nat.eqb (length __ pts) (length __ args)
+     then norm_call_args_tierb_clight pts args
+     else map __ __ norm_expr_tierb_clight args
+   | None -> map __ __ norm_expr_tierb_clight args))
+| KSVolatileLoad (r, addr, ty) ->
+  KSVolatileLoad (r, (norm_expr_tierb_clight addr), ty)
+| KSVolatileStore (addr, rhs, ty) ->
+  KSVolatileStore ((norm_expr_tierb_clight addr),
+    (norm_expr_tierb_clight rhs), ty)
+| KSSeq (s1, s2) ->
+  KSSeq ((norm_stmt_tierb_expr_clight ret_ty s1),
+    (norm_stmt_tierb_expr_clight ret_ty s2))
+| KSIf (c, t, f) ->
+  KSIf ((norm_expr_tierb_clight c), (norm_stmt_tierb_expr_clight ret_ty t),
+    (norm_stmt_tierb_expr_clight ret_ty f))
+| KSLoop (b, i) ->
+  KSLoop ((norm_stmt_tierb_expr_clight ret_ty b),
+    (norm_stmt_tierb_expr_clight ret_ty i))
+| KSSwitch (c, cs) ->
+  KSSwitch ((norm_expr_tierb_clight c),
+    (let rec go = function
+     | [] -> []
+     | y :: tl ->
+       let (k, b) = y in
+       (k, (norm_stmt_tierb_expr_clight ret_ty b)) :: (go tl)
+     in go cs))
+| KSReturn e0 ->
+  (match e0 with
+   | Some e ->
+     KSReturn (Some
+       (retarget_bare_null_clight ret_ty
+         (strip_fn_addrof_clight (norm_expr_tierb_clight e))))
+   | None -> s)
+| KSLabel (l, b) -> KSLabel (l, (norm_stmt_tierb_expr_clight ret_ty b))
+| _ -> s
+
+(** val retype_call_use_cil :
+    btype -> Zarith_shim.z -> btype -> cil_stmt -> cil_stmt **)
+
+let retype_call_use_cil ret_ty tid fn_ret s = match s with
+| CSAssign (lv, rhs) ->
+  (match rhs with
+   | CETemp (t2, ty2) ->
+     if (&&)
+          ((&&) (Zarith_shim.z_eqb t2 tid)
+            (btype_eqb (cil_lval_typeof lv) ty2))
+          (is_voidptr_compat fn_ret ty2)
+     then CSAssign (lv, (CETemp (t2, fn_ret)))
+     else s
+   | _ -> s)
+| CSReturn e ->
+  (match e with
+   | Some c ->
+     (match c with
+      | CETemp (t2, ty2) ->
+        if (&&) ((&&) (Zarith_shim.z_eqb t2 tid) (btype_eqb ret_ty ty2))
+             (is_voidptr_compat fn_ret ty2)
+        then CSReturn (Some (CETemp (t2, fn_ret)))
+        else s
+      | _ -> s)
+   | None -> s)
+| _ -> s
+
+(** val norm_voidptr_call_cil : btype -> cil_stmt -> cil_stmt **)
+
+let rec norm_voidptr_call_cil ret_ty s = match s with
+| CSSeq (a, b) ->
+  (match a with
+   | CSCall (ret, fn, args) ->
+     (match ret with
+      | Some tid ->
+        let rest' = norm_voidptr_call_cil ret_ty b in
+        (match ret_ty_of_fn_btype (cil_typeof fn) with
+         | Some fn_ret ->
+           CSSeq ((CSCall ((Some tid), fn, args)),
+             (match rest' with
+              | CSSeq (h, tl) ->
+                CSSeq ((retype_call_use_cil ret_ty tid fn_ret h), tl)
+              | _ -> retype_call_use_cil ret_ty tid fn_ret rest'))
+         | None -> CSSeq ((CSCall ((Some tid), fn, args)), rest'))
+      | None ->
+        CSSeq ((norm_voidptr_call_cil ret_ty a),
+          (norm_voidptr_call_cil ret_ty b)))
+   | _ ->
+     CSSeq ((norm_voidptr_call_cil ret_ty a),
+       (norm_voidptr_call_cil ret_ty b)))
+| CSIf (c, t, f) ->
+  CSIf (c, (norm_voidptr_call_cil ret_ty t), (norm_voidptr_call_cil ret_ty f))
+| CSLoop (b, i) ->
+  CSLoop ((norm_voidptr_call_cil ret_ty b), (norm_voidptr_call_cil ret_ty i))
+| CSSwitch (c, cs) ->
+  CSSwitch (c,
+    (let rec go = function
+     | [] -> []
+     | y :: tl ->
+       let (k, b) = y in (k, (norm_voidptr_call_cil ret_ty b)) :: (go tl)
+     in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_voidptr_call_cil ret_ty b))
+| _ -> s
+
+(** val ids_disjoint_cases :
+    ident list -> (Zarith_shim.z option * clight_stmt) list -> bool **)
+
+let ids_disjoint_cases ids cs =
+  forallb __ (fun id -> negb (sc_cases_reads_id id cs)) ids
+
+(** val norm_cases_with :
+    (clight_stmt -> clight_stmt * ident list) -> clight_expr -> (Zarith_shim.z
+    option * clight_stmt) list -> (Zarith_shim.z option * clight_stmt)
+    list * ident list **)
+
+let rec norm_cases_with f e = function
+| [] -> ([], [])
+| p :: tl ->
+  let (k, b) = p in
+  let (b1, eb) = f b in
+  let (tl1, etl) = norm_cases_with f e tl in
+  if (&&)
+       ((&&) ((&&) (ids_disjoint_expr eb e) (ids_disjoint_cases eb tl1))
+         (ids_disjoint_expr etl e))
+       (ids_disjoint_stmt etl b1)
+  then (((k, b1) :: tl1), (app __ eb etl))
+  else if (&&) (ids_disjoint_expr eb e) (ids_disjoint_cases eb tl)
+       then (((k, b1) :: tl), eb)
+       else if (&&) (ids_disjoint_expr etl e) (ids_disjoint_stmt etl b)
+            then (((k, b) :: tl1), etl)
+            else (((k, b) :: tl), [])
+
+(** val is_bool01_kexpr : clight_expr -> bool **)
+
+let is_bool01_kexpr = function
+| KEConstInt (v, ty) ->
+  (match ty with
+   | BTint (sz, sg, vol) ->
+     (match sz with
+      | BI32 ->
+        (match sg with
+         | BSigned ->
+           if vol
+           then false
+           else (||) (Zarith_shim.z_eqb v Zarith_shim.z_zero)
+                  (Zarith_shim.z_eqb v Zarith_shim.z_one)
+         | BUnsigned -> false)
+      | _ -> false)
+   | _ -> false)
+| KEUnop (op, _, ty) ->
+  (match op with
+   | BNotbool ->
+     (match ty with
+      | BTint (sz, sg, vol) ->
+        (match sz with
+         | BI32 ->
+           (match sg with
+            | BSigned -> if vol then false else true
+            | BUnsigned -> false)
+         | _ -> false)
+      | _ -> false)
+   | _ -> false)
+| KEBinop (op, _, _, ty) ->
+  (match op with
+   | BEq ->
+     (match ty with
+      | BTint (sz, sg, vol) ->
+        (match sz with
+         | BI32 ->
+           (match sg with
+            | BSigned -> if vol then false else true
+            | BUnsigned -> false)
+         | _ -> false)
+      | _ -> false)
+   | BNe ->
+     (match ty with
+      | BTint (sz, sg, vol) ->
+        (match sz with
+         | BI32 ->
+           (match sg with
+            | BSigned -> if vol then false else true
+            | BUnsigned -> false)
+         | _ -> false)
+      | _ -> false)
+   | BLt ->
+     (match ty with
+      | BTint (sz, sg, vol) ->
+        (match sz with
+         | BI32 ->
+           (match sg with
+            | BSigned -> if vol then false else true
+            | BUnsigned -> false)
+         | _ -> false)
+      | _ -> false)
+   | BGt ->
+     (match ty with
+      | BTint (sz, sg, vol) ->
+        (match sz with
+         | BI32 ->
+           (match sg with
+            | BSigned -> if vol then false else true
+            | BUnsigned -> false)
+         | _ -> false)
+      | _ -> false)
+   | BLe ->
+     (match ty with
+      | BTint (sz, sg, vol) ->
+        (match sz with
+         | BI32 ->
+           (match sg with
+            | BSigned -> if vol then false else true
+            | BUnsigned -> false)
+         | _ -> false)
+      | _ -> false)
+   | BGe ->
+     (match ty with
+      | BTint (sz, sg, vol) ->
+        (match sz with
+         | BI32 ->
+           (match sg with
+            | BSigned -> if vol then false else true
+            | BUnsigned -> false)
+         | _ -> false)
+      | _ -> false)
+   | _ -> false)
+| KECast (_, ty) ->
+  (match ty with
+   | BTint (sz, sg, vol) ->
+     (match sz with
+      | BIBool ->
+        (match sg with
+         | BSigned -> false
+         | BUnsigned -> if vol then false else true)
+      | _ -> false)
+   | _ -> false)
+| _ -> false
+
+(** val is_i32_or_bool_nv : btype -> bool **)
+
+let is_i32_or_bool_nv = function
+| BTint (sz, sg, vol) ->
+  (match sz with
+   | BI32 ->
+     (match sg with
+      | BSigned -> if vol then false else true
+      | BUnsigned -> false)
+   | BIBool ->
+     (match sg with
+      | BSigned -> false
+      | BUnsigned -> if vol then false else true)
+   | _ -> false)
+| _ -> false
+
+(** val subst_bool_if :
+    Zarith_shim.z -> clight_stmt -> clight_stmt -> clight_stmt -> clight_stmt
+    option **)
+
+let rec subst_bool_if t tb fb = function
+| KSSet (t', e) ->
+  (match e with
+   | KEConstInt (v, ty) ->
+     if (&&) (Zarith_shim.z_eqb t' t) (is_i32_or_bool_nv ty)
+     then if Zarith_shim.z_eqb v Zarith_shim.z_zero
+          then Some fb
+          else if Zarith_shim.z_eqb v Zarith_shim.z_one then Some tb else None
+     else None
+   | KECast (e0, ty) ->
+     (match ty with
+      | BTint (sz, sg, vol) ->
+        (match sz with
+         | BIBool ->
+           (match sg with
+            | BSigned ->
+              if (&&) ((&&) (Zarith_shim.z_eqb t' t) (is_bool01_kexpr e))
+                   (negb (sc_expr_reads_id (pos_of_z t) e))
+              then Some (KSIf (e, tb, fb))
+              else None
+            | BUnsigned ->
+              if vol
+              then if (&&) ((&&) (Zarith_shim.z_eqb t' t) (is_bool01_kexpr e))
+                        (negb (sc_expr_reads_id (pos_of_z t) e))
+                   then Some (KSIf (e, tb, fb))
+                   else None
+              else (match e0 with
+                    | KEConstInt (v, ty0) ->
+                      (match ty0 with
+                       | BTint (sz0, _, vol0) ->
+                         (match sz0 with
+                          | BI32 ->
+                            if vol0
+                            then if (&&) (Zarith_shim.z_eqb t' t)
+                                      (negb
+                                        (sc_expr_reads_id (pos_of_z t) e0))
+                                 then Some (KSIf (e0, tb, fb))
+                                 else None
+                            else if Zarith_shim.z_eqb t' t
+                                 then if Zarith_shim.z_eqb v
+                                           Zarith_shim.z_zero
+                                      then Some fb
+                                      else if Zarith_shim.z_eqb v
+                                                Zarith_shim.z_one
+                                           then Some tb
+                                           else None
+                                 else None
+                          | _ ->
+                            if (&&) (Zarith_shim.z_eqb t' t)
+                                 (negb (sc_expr_reads_id (pos_of_z t) e0))
+                            then Some (KSIf (e0, tb, fb))
+                            else None)
+                       | _ ->
+                         if (&&) (Zarith_shim.z_eqb t' t)
+                              (negb (sc_expr_reads_id (pos_of_z t) e0))
+                         then Some (KSIf (e0, tb, fb))
+                         else None)
+                    | _ ->
+                      if (&&) (Zarith_shim.z_eqb t' t)
+                           (negb (sc_expr_reads_id (pos_of_z t) e0))
+                      then Some (KSIf (e0, tb, fb))
+                      else None))
+         | _ ->
+           if (&&) ((&&) (Zarith_shim.z_eqb t' t) (is_bool01_kexpr e))
+                (negb (sc_expr_reads_id (pos_of_z t) e))
+           then Some (KSIf (e, tb, fb))
+           else None)
+      | _ ->
+        if (&&) ((&&) (Zarith_shim.z_eqb t' t) (is_bool01_kexpr e))
+             (negb (sc_expr_reads_id (pos_of_z t) e))
+        then Some (KSIf (e, tb, fb))
+        else None)
+   | _ ->
+     if (&&) ((&&) (Zarith_shim.z_eqb t' t) (is_bool01_kexpr e))
+          (negb (sc_expr_reads_id (pos_of_z t) e))
+     then Some (KSIf (e, tb, fb))
+     else None)
+| KSSeq (a, b) ->
+  if negb (sc_stmt_reads_id (pos_of_z t) a)
+  then (match subst_bool_if t tb fb b with
+        | Some b' -> Some (KSSeq (a, b'))
+        | None -> None)
+  else None
+| KSIf (c, s1, s2) ->
+  if negb (sc_expr_reads_id (pos_of_z t) c)
+  then (match subst_bool_if t tb fb s1 with
+        | Some s1' ->
+          (match subst_bool_if t tb fb s2 with
+           | Some s2' -> Some (KSIf (c, s1', s2'))
+           | None -> None)
+        | None -> None)
+  else None
+| _ -> None
+
+(** val extract_if_temp_cond :
+    clight_stmt -> (((Zarith_shim.z * btype) * clight_stmt) * clight_stmt)
+    option **)
+
+let extract_if_temp_cond = function
+| KSIf (cond, tb, fb) ->
+  (match cond with
+   | KETemp (t, ty) ->
+     if (&&) (Zarith_shim.z_gtb t Zarith_shim.z_zero) (is_i32_or_bool_nv ty)
+     then Some (((t, ty), tb), fb)
+     else None
+   | KEUnop (op, e, ty0) ->
+     (match op with
+      | BNotbool ->
+        (match e with
+         | KETemp (t, ty) ->
+           (match ty0 with
+            | BTint (sz, sg, vol) ->
+              (match sz with
+               | BI32 ->
+                 (match sg with
+                  | BSigned ->
+                    if vol
+                    then None
+                    else if (&&) (Zarith_shim.z_gtb t Zarith_shim.z_zero)
+                              (is_i32_or_bool_nv ty)
+                         then Some (((t, ty), fb), tb)
+                         else None
+                  | BUnsigned -> None)
+               | _ -> None)
+            | _ -> None)
+         | _ -> None)
+      | _ -> None)
+   | _ -> None)
+| _ -> None
+
+(** val rewrite_nested_sc_pair :
+    clight_stmt -> clight_stmt -> (ident * clight_stmt) option **)
+
+let rewrite_nested_sc_pair s1 s2 =
+  match extract_if_temp_cond s2 with
+  | Some p ->
+    let (p0, fb) = p in
+    let (p1, tb) = p0 in
+    let (t, _) = p1 in
+    let tid = pos_of_z t in
+    if (&&) (negb (sc_stmt_reads_id tid tb)) (negb (sc_stmt_reads_id tid fb))
+    then (match subst_bool_if t tb fb s1 with
+          | Some merged ->
+            if negb (sc_stmt_reads_id tid merged)
+            then Some (tid, merged)
+            else None
+          | None -> None)
+    else None
+  | None -> None
+
+(** val rewrite_nested_sc_triple :
+    clight_stmt -> clight_stmt -> clight_stmt -> (ident * clight_stmt) option **)
+
+let rewrite_nested_sc_triple s1 s2 s3 =
+  match s2 with
+  | KSSet (t2, rhs) ->
+    (match rhs with
+     | KECast (e, ty) ->
+       (match e with
+        | KETemp (t1, ty1) ->
+          (match ty with
+           | BTint (sz, sg, vol) ->
+             (match sz with
+              | BIBool ->
+                (match sg with
+                 | BSigned -> None
+                 | BUnsigned ->
+                   if vol
+                   then None
+                   else (match extract_if_temp_cond s3 with
+                         | Some p ->
+                           let (p0, fb) = p in
+                           let (p1, tb) = p0 in
+                           let (t3, _) = p1 in
+                           let tid = pos_of_z t1 in
+                           if (&&)
+                                ((&&)
+                                  ((&&)
+                                    ((&&)
+                                      ((&&)
+                                        (Zarith_shim.z_gtb t1
+                                          Zarith_shim.z_zero)
+                                        (Zarith_shim.z_eqb t1 t2))
+                                      (Zarith_shim.z_eqb t1 t3))
+                                    (is_i32_or_bool_nv ty1))
+                                  (negb (sc_stmt_reads_id tid tb)))
+                                (negb (sc_stmt_reads_id tid fb))
+                           then (match subst_bool_if t1 tb fb s1 with
+                                 | Some merged ->
+                                   if negb (sc_stmt_reads_id tid merged)
+                                   then Some (tid, merged)
+                                   else None
+                                 | None -> None)
+                           else None
+                         | None -> None))
+              | _ -> None)
+           | _ -> None)
+        | _ -> None)
+     | _ -> None)
+  | _ -> None
+
+(** val is_ksseq : clight_stmt -> (clight_stmt * clight_stmt) option **)
+
+let is_ksseq = function
+| KSSeq (a, b) -> Some (a, b)
+| _ -> None
+
+(** val norm_nested_sc_seq_direct :
+    clight_stmt -> clight_stmt -> (clight_stmt * ident list) option **)
+
+let norm_nested_sc_seq_direct a b =
+  match is_ksseq b with
+  | Some p ->
+    let (b1_0, b2_0) = p in
+    (match is_ksseq b2_0 with
+     | Some p0 ->
+       let (b2_1, b3_0) = p0 in
+       (match rewrite_nested_sc_triple a b1_0 b2_1 with
+        | Some p1 ->
+          let (tid, merged) = p1 in
+          if negb (sc_stmt_reads_id tid b3_0)
+          then Some ((KSSeq (merged, b3_0)), (tid :: []))
+          else None
+        | None ->
+          (match rewrite_nested_sc_pair a b1_0 with
+           | Some p1 ->
+             let (tid, merged) = p1 in
+             if negb (sc_stmt_reads_id tid (KSSeq (b2_1, b3_0)))
+             then Some ((KSSeq (merged, (KSSeq (b2_1, b3_0)))), (tid :: []))
+             else None
+           | None -> None))
+     | None ->
+       (match rewrite_nested_sc_triple a b1_0 b2_0 with
+        | Some p0 -> let (tid, merged) = p0 in Some (merged, (tid :: []))
+        | None ->
+          (match rewrite_nested_sc_pair a b1_0 with
+           | Some p0 ->
+             let (tid, merged) = p0 in
+             if negb (sc_stmt_reads_id tid b2_0)
+             then Some ((KSSeq (merged, b2_0)), (tid :: []))
+             else None
+           | None -> None)))
+  | None ->
+    (match rewrite_nested_sc_pair a b with
+     | Some p -> let (tid, merged) = p in Some (merged, (tid :: []))
+     | None -> None)
+
+(** val norm_nested_sc_aux : clight_stmt -> clight_stmt * ident list **)
+
+let rec norm_nested_sc_aux s = match s with
+| KSSeq (a, b) ->
+  let (a1, ea) = norm_nested_sc_aux a in
+  let (b1, eb) = norm_nested_sc_aux b in
+  (match norm_nested_sc_seq_direct a b with
+   | Some res -> res
+   | None ->
+     if (&&) (ids_disjoint_stmt ea b1) (ids_disjoint_stmt eb a1)
+     then ((KSSeq (a1, b1)), (app __ ea eb))
+     else if ids_disjoint_stmt ea b
+          then ((KSSeq (a1, b)), ea)
+          else if ids_disjoint_stmt eb a
+               then ((KSSeq (a, b1)), eb)
+               else ((KSSeq (a, b)), []))
+| KSIf (c, t, f) ->
+  let (t1, et) = norm_nested_sc_aux t in
+  let (f1, ef) = norm_nested_sc_aux f in
+  if (&&)
+       ((&&) ((&&) (ids_disjoint_expr et c) (ids_disjoint_stmt et f1))
+         (ids_disjoint_expr ef c))
+       (ids_disjoint_stmt ef t1)
+  then ((KSIf (c, t1, f1)), (app __ et ef))
+  else if (&&) (ids_disjoint_expr et c) (ids_disjoint_stmt et f)
+       then ((KSIf (c, t1, f)), et)
+       else if (&&) (ids_disjoint_expr ef c) (ids_disjoint_stmt ef t)
+            then ((KSIf (c, t, f1)), ef)
+            else ((KSIf (c, t, f)), [])
+| KSLoop (b, inc) ->
+  let (b1, eb) = norm_nested_sc_aux b in
+  let (inc1, einc) = norm_nested_sc_aux inc in
+  if (&&) (ids_disjoint_stmt eb inc1) (ids_disjoint_stmt einc b1)
+  then ((KSLoop (b1, inc1)), (app __ eb einc))
+  else if ids_disjoint_stmt eb inc
+       then ((KSLoop (b1, inc)), eb)
+       else if ids_disjoint_stmt einc b
+            then ((KSLoop (b, inc1)), einc)
+            else ((KSLoop (b, inc)), [])
+| KSSwitch (e, cs) ->
+  let (cs1, ecs) = norm_cases_with norm_nested_sc_aux e cs in
+  ((KSSwitch (e, cs1)), ecs)
+| KSLabel (l, s1) ->
+  let (s1', e1) = norm_nested_sc_aux s1 in ((KSLabel (l, s1')), e1)
+| _ -> (s, [])
+
+(** val is_bool01_set_rhs : clight_expr -> bool **)
+
+let is_bool01_set_rhs e = match e with
+| KEConstInt (v, ty) ->
+  (&&) (is_i32_or_bool_nv ty)
+    ((||) (Zarith_shim.z_eqb v Zarith_shim.z_zero)
+      (Zarith_shim.z_eqb v Zarith_shim.z_one))
+| KECast (_, ty) ->
+  (match ty with
+   | BTint (sz, sg, vol) ->
+     (match sz with
+      | BIBool ->
+        (match sg with
+         | BSigned -> is_bool01_kexpr e
+         | BUnsigned -> if vol then is_bool01_kexpr e else true)
+      | _ -> is_bool01_kexpr e)
+   | _ -> is_bool01_kexpr e)
+| _ -> is_bool01_kexpr e
+
+(** val is_self_bool_cast_stmt : Zarith_shim.z -> clight_stmt -> bool **)
+
+let is_self_bool_cast_stmt t = function
+| KSSet (t1, rhs) ->
+  (match rhs with
+   | KECast (e, ty) ->
+     (match e with
+      | KETemp (t2, ty2) ->
+        (match ty with
+         | BTint (sz, sg, vol) ->
+           (match sz with
+            | BIBool ->
+              (match sg with
+               | BSigned -> false
+               | BUnsigned ->
+                 if vol
+                 then false
+                 else (&&)
+                        ((&&) (Zarith_shim.z_eqb t1 t)
+                          (Zarith_shim.z_eqb t2 t))
+                        (is_i32_or_bool_nv ty2))
+            | _ -> false)
+         | _ -> false)
+      | _ -> false)
+   | _ -> false)
+| _ -> false
+
+(** val norm_strip_dup_bool_cast_clight : clight_stmt -> clight_stmt **)
+
+let rec norm_strip_dup_bool_cast_clight s = match s with
+| KSSeq (a, b) ->
+  (match a with
+   | KSSet (t, rhs) ->
+     let b' = norm_strip_dup_bool_cast_clight b in
+     if is_bool01_set_rhs rhs
+     then (match b' with
+           | KSSeq (h, tl) ->
+             if is_self_bool_cast_stmt t h
+             then KSSeq ((KSSet (t, rhs)), tl)
+             else KSSeq ((KSSet (t, rhs)), b')
+           | _ ->
+             if is_self_bool_cast_stmt t b'
+             then KSSet (t, rhs)
+             else KSSeq ((KSSet (t, rhs)), b'))
+     else KSSeq ((KSSet (t, rhs)), b')
+   | _ ->
+     KSSeq ((norm_strip_dup_bool_cast_clight a),
+       (norm_strip_dup_bool_cast_clight b)))
+| KSIf (c, t, f) ->
+  KSIf (c, (norm_strip_dup_bool_cast_clight t),
+    (norm_strip_dup_bool_cast_clight f))
+| KSLoop (b, inc) ->
+  KSLoop ((norm_strip_dup_bool_cast_clight b),
+    (norm_strip_dup_bool_cast_clight inc))
+| KSSwitch (c, cs) ->
+  KSSwitch (c,
+    (let rec go = function
+     | [] -> []
+     | y :: tl ->
+       let (k, b) = y in (k, (norm_strip_dup_bool_cast_clight b)) :: (go tl)
+     in go cs))
+| KSLabel (l, b) -> KSLabel (l, (norm_strip_dup_bool_cast_clight b))
+| _ -> s
+
+(** val norm_nested_sc_pass : clight_stmt -> clight_stmt **)
+
+let norm_nested_sc_pass s =
+  norm_reassoc_clight
+    (fst __ __
+      (norm_nested_sc_aux
+        (norm_strip_dup_bool_cast_clight (norm_reassoc_clight s))))
+
+(** val norm_nested_sc_clight : clight_stmt -> clight_stmt **)
+
+let norm_nested_sc_clight s =
+  norm_nested_sc_pass
+    (norm_nested_sc_pass
+      (norm_nested_sc_pass (norm_nested_sc_pass (norm_nested_sc_pass s))))
+
+(** val is_i32_or_i64_nv : btype -> bool **)
+
+let is_i32_or_i64_nv = function
+| BTint (sz, _, vol) ->
+  (match sz with
+   | BI32 -> if vol then false else true
+   | _ -> false)
+| BTlong (_, vol) -> if vol then false else true
+| _ -> false
+
+(** val subst_temp_kexpr :
+    Zarith_shim.z -> Zarith_shim.z -> btype -> clight_expr -> clight_expr **)
+
+let rec subst_temp_kexpr t x ty e = match e with
+| KETemp (k, tyk) ->
+  if (&&) (Zarith_shim.z_eqb k t) (btype_eqb tyk ty) then KEVar (x, ty) else e
+| KEDeref (a, ty0) -> KEDeref ((subst_temp_kexpr t x ty a), ty0)
+| KEAddrof (a, ty0) -> KEAddrof (a, ty0)
+| KEUnop (op, a, ty0) -> KEUnop (op, (subst_temp_kexpr t x ty a), ty0)
+| KEBinop (op, a, b, ty0) ->
+  KEBinop (op, (subst_temp_kexpr t x ty a), (subst_temp_kexpr t x ty b), ty0)
+| KECast (a, ty0) -> KECast ((subst_temp_kexpr t x ty a), ty0)
+| KEField (a, fid, ty0) -> KEField ((subst_temp_kexpr t x ty a), fid, ty0)
+| _ -> e
+
+(** val subst_temp_in_use_stmt :
+    Zarith_shim.z -> Zarith_shim.z -> btype -> clight_stmt -> clight_stmt
+    option **)
+
+let subst_temp_in_use_stmt t x ty s =
+  let tid = pos_of_z t in
+  (match s with
+   | KSAssign (lv, rhs) ->
+     let rhs' = subst_temp_kexpr t x ty rhs in
+     if (&&) (negb (sc_expr_reads_id tid lv))
+          (negb (sc_expr_reads_id tid rhs'))
+     then Some (KSAssign (lv, rhs'))
+     else None
+   | KSSet (t2, rhs) ->
+     let rhs' = subst_temp_kexpr t x ty rhs in
+     if (&&) (negb (Zarith_shim.z_eqb t2 t))
+          (negb (sc_expr_reads_id tid rhs'))
+     then Some (KSSet (t2, rhs'))
+     else None
+   | KSIf (c, tb, fb) ->
+     let c' = subst_temp_kexpr t x ty c in
+     if (&&)
+          ((&&) (negb (sc_expr_reads_id tid c'))
+            (negb (sc_stmt_reads_id tid tb)))
+          (negb (sc_stmt_reads_id tid fb))
+     then Some (KSIf (c', tb, fb))
+     else None
+   | KSReturn e ->
+     (match e with
+      | Some rhs ->
+        let rhs' = subst_temp_kexpr t x ty rhs in
+        if negb (sc_expr_reads_id tid rhs')
+        then Some (KSReturn (Some rhs'))
+        else None
+      | None -> None)
+   | _ -> None)
+
+(** val rewrite_preinc_triple :
+    clight_stmt -> clight_stmt -> clight_stmt -> (ident * clight_stmt) option **)
+
+let rewrite_preinc_triple s1 s2 s3 =
+  match s1 with
+  | KSSet (t, rhs) ->
+    (match s2 with
+     | KSAssign (lhs, rhs0) ->
+       (match lhs with
+        | KEVar (x, ty) ->
+          (match rhs0 with
+           | KETemp (t', ty') ->
+             let tid = pos_of_z t in
+             if (&&)
+                  ((&&)
+                    ((&&)
+                      ((&&)
+                        ((&&)
+                          ((&&) (Zarith_shim.z_gtb t Zarith_shim.z_zero)
+                            (Zarith_shim.z_gtb x Zarith_shim.z_zero))
+                          (Zarith_shim.z_eqb t t'))
+                        (is_i32_or_i64_nv ty))
+                      (btype_eqb ty ty'))
+                    (btype_eqb (clight_typeof rhs) ty))
+                  (negb (sc_expr_reads_id tid rhs))
+             then (match subst_temp_in_use_stmt t x ty s3 with
+                   | Some s3' ->
+                     Some (tid, (KSSeq ((KSAssign ((KEVar (x, ty)), rhs)),
+                       s3')))
+                   | None -> None)
+             else None
+           | _ -> None)
+        | _ -> None)
+     | _ -> None)
+  | _ -> None
+
+(** val norm_preinc_seq_direct :
+    clight_stmt -> clight_stmt -> (clight_stmt * ident list) option **)
+
+let norm_preinc_seq_direct a b =
+  match is_ksseq b with
+  | Some p ->
+    let (b1_0, b2_0) = p in
+    (match is_ksseq b2_0 with
+     | Some p0 ->
+       let (b2_1, b3_0) = p0 in
+       (match rewrite_preinc_triple a b1_0 b2_1 with
+        | Some p1 ->
+          let (tid, merged) = p1 in
+          if negb (sc_stmt_reads_id tid b3_0)
+          then Some ((KSSeq (merged, b3_0)), (tid :: []))
+          else None
+        | None -> None)
+     | None ->
+       (match rewrite_preinc_triple a b1_0 b2_0 with
+        | Some p0 -> let (tid, merged) = p0 in Some (merged, (tid :: []))
+        | None -> None))
+  | None -> None
+
+(** val norm_preinc_aux : clight_stmt -> clight_stmt * ident list **)
+
+let rec norm_preinc_aux s = match s with
+| KSSeq (a, b) ->
+  let (a1, ea) = norm_preinc_aux a in
+  let (b1, eb) = norm_preinc_aux b in
+  (match norm_preinc_seq_direct a b with
+   | Some res -> res
+   | None ->
+     if (&&) (ids_disjoint_stmt ea b1) (ids_disjoint_stmt eb a1)
+     then ((KSSeq (a1, b1)), (app __ ea eb))
+     else if ids_disjoint_stmt ea b
+          then ((KSSeq (a1, b)), ea)
+          else if ids_disjoint_stmt eb a
+               then ((KSSeq (a, b1)), eb)
+               else ((KSSeq (a, b)), []))
+| KSIf (c, t, f) ->
+  let (t1, et) = norm_preinc_aux t in
+  let (f1, ef) = norm_preinc_aux f in
+  if (&&)
+       ((&&) ((&&) (ids_disjoint_expr et c) (ids_disjoint_stmt et f1))
+         (ids_disjoint_expr ef c))
+       (ids_disjoint_stmt ef t1)
+  then ((KSIf (c, t1, f1)), (app __ et ef))
+  else if (&&) (ids_disjoint_expr et c) (ids_disjoint_stmt et f)
+       then ((KSIf (c, t1, f)), et)
+       else if (&&) (ids_disjoint_expr ef c) (ids_disjoint_stmt ef t)
+            then ((KSIf (c, t, f1)), ef)
+            else ((KSIf (c, t, f)), [])
+| KSLoop (b, inc) ->
+  let (b1, eb) = norm_preinc_aux b in
+  let (inc1, einc) = norm_preinc_aux inc in
+  if (&&) (ids_disjoint_stmt eb inc1) (ids_disjoint_stmt einc b1)
+  then ((KSLoop (b1, inc1)), (app __ eb einc))
+  else if ids_disjoint_stmt eb inc
+       then ((KSLoop (b1, inc)), eb)
+       else if ids_disjoint_stmt einc b
+            then ((KSLoop (b, inc1)), einc)
+            else ((KSLoop (b, inc)), [])
+| KSSwitch (e, cs) ->
+  let (cs1, ecs) = norm_cases_with norm_preinc_aux e cs in
+  ((KSSwitch (e, cs1)), ecs)
+| KSLabel (l, s1) ->
+  let (s1', e1) = norm_preinc_aux s1 in ((KSLabel (l, s1')), e1)
+| _ -> (s, [])
+
+(** val norm_preinc_clight : clight_stmt -> clight_stmt **)
+
+let norm_preinc_clight s =
+  fst __ __ (norm_preinc_aux (fst __ __ (norm_preinc_aux s)))
+
+(** val norm_cil_expr_tierb : cil_expr -> cil_expr **)
+
+let norm_cil_expr_tierb e =
+  norm_expr_tierb_cil (norm_cil_expr_full e)
+
+(** val norm_clight_expr_tierb : clight_expr -> clight_expr **)
+
+let norm_clight_expr_tierb e =
+  norm_expr_tierb_clight (norm_clight_expr_full e)
+
+(** val norm_cil_stmt_tierb : btype -> cil_stmt -> cil_stmt **)
+
+let norm_cil_stmt_tierb ret_ty s =
+  norm_voidptr_call_cil ret_ty
+    (norm_stmt_tierb_expr_cil ret_ty
+      (norm_cil_stmt_w26 ret_ty (norm_cil_body ret_ty s)))
+
+(** val cil_stmt_live_in2 :
+    ident -> bool -> bool -> bool -> cil_stmt -> bool **)
+
+let rec cil_stmt_live_in2 id an ab ac = function
+| CSAssign (lv, r) ->
+  (||) ((||) (cil_lval_reads_id id lv) (cil_expr_reads_id id r)) an
+| CSSetTemp (t, r) ->
+  (||) (cil_expr_reads_id id r)
+    (if Coq_Pos.eqb (pos_of_z t) id then false else an)
+| CSCall (ret, fn, args) ->
+  (match ret with
+   | Some t ->
+     (||) ((||) (cil_expr_reads_id id fn) (cil_expr_list_reads_id id args))
+       (if Coq_Pos.eqb (pos_of_z t) id then false else an)
+   | None ->
+     (||) ((||) (cil_expr_reads_id id fn) (cil_expr_list_reads_id id args)) an)
+| CSVolatileLoad (r, a, _) ->
+  (||) (cil_expr_reads_id id a)
+    (if Coq_Pos.eqb (pos_of_z r) id then false else an)
+| CSVolatileStore (a, r, _) ->
+  (||) ((||) (cil_expr_reads_id id a) (cil_expr_reads_id id r)) an
+| CSSeq (a, b) ->
+  cil_stmt_live_in2 id (cil_stmt_live_in2 id an ab ac b) ab ac a
+| CSIf (c, t, f) ->
+  (||) ((||) (cil_expr_reads_id id c) (cil_stmt_live_in2 id an ab ac t))
+    (cil_stmt_live_in2 id an ab ac f)
+| CSLoop (b, inc) ->
+  let inc0 = cil_stmt_live_in2 id false an an inc in
+  cil_stmt_live_in2 id inc0 an inc0 b
+| CSSwitch (c, cs) ->
+  (||) ((||) ((||) (cil_expr_reads_id id c) (cil_cases_reads_id id cs)) an) ac
+| CSBreak -> ab
+| CSContinue -> ac
+| CSReturn e0 ->
+  (match e0 with
+   | Some e -> cil_expr_reads_id id e
+   | None -> false)
+| CSLabel (_, b) -> cil_stmt_live_in2 id an ab ac b
+| _ -> an
+
+(** val cil_loop_live_in2 : ident -> bool -> cil_stmt -> cil_stmt -> bool **)
+
+let cil_loop_live_in2 id an b inc =
+  let inc0 = cil_stmt_live_in2 id false an an inc in
+  cil_stmt_live_in2 id inc0 an inc0 b
+
+(** val subst_cil_set_to_assign :
+    Zarith_shim.z -> cil_lval -> btype -> cil_stmt -> cil_stmt option **)
+
+let rec subst_cil_set_to_assign t lv ty = function
+| CSSetTemp (t1, e1) ->
+  if (&&) (Zarith_shim.z_eqb t1 t) (btype_eqb (cil_typeof e1) ty)
+  then Some (CSAssign (lv, e1))
+  else None
+| CSSeq (a, b) ->
+  (match subst_cil_set_to_assign t lv ty b with
+   | Some b' -> Some (CSSeq (a, b'))
+   | None -> None)
+| CSIf (c, st, sf) ->
+  (match subst_cil_set_to_assign t lv ty st with
+   | Some st' ->
+     (match subst_cil_set_to_assign t lv ty sf with
+      | Some sf' -> Some (CSIf (c, st', sf'))
+      | None -> None)
+   | None -> None)
+| _ -> None
+
+(** val subst_set_to_assign_gen :
+    Zarith_shim.z -> clight_expr -> btype -> clight_stmt -> clight_stmt option **)
+
+let rec subst_set_to_assign_gen t lv tlv = function
+| KSSet (t1, e1) ->
+  if (&&) ((&&) (Zarith_shim.z_eqb t1 t) (btype_eqb (clight_typeof e1) tlv))
+       (negb (sc_expr_reads_id (pos_of_z t) e1))
+  then Some (KSAssign (lv, e1))
+  else None
+| KSSeq (a, b) ->
+  if negb (sc_stmt_reads_id (pos_of_z t) a)
+  then (match subst_set_to_assign_gen t lv tlv b with
+        | Some b' -> Some (KSSeq (a, b'))
+        | None -> None)
+  else None
+| KSIf (c, st, sf) ->
+  if negb (sc_expr_reads_id (pos_of_z t) c)
+  then (match subst_set_to_assign_gen t lv tlv st with
+        | Some st' ->
+          (match subst_set_to_assign_gen t lv tlv sf with
+           | Some sf' -> Some (KSIf (c, st', sf'))
+           | None -> None)
+        | None -> None)
+  else None
+| _ -> None
+
+(** val subst_set_to_return :
+    Zarith_shim.z -> btype -> clight_stmt -> clight_stmt option **)
+
+let rec subst_set_to_return t ret_ty = function
+| KSSet (t1, e1) ->
+  if (&&) (Zarith_shim.z_eqb t1 t) (negb (sc_expr_reads_id (pos_of_z t) e1))
+  then if btype_eqb (clight_typeof e1) ret_ty
+       then Some (KSReturn (Some e1))
+       else if btype_eqb ret_ty (BTint (BI32, BSigned, false))
+            then (match e1 with
+                  | KEConstInt (v, ty) ->
+                    (match ty with
+                     | BTint (sz, sg, vol) ->
+                       (match sz with
+                        | BIBool ->
+                          (match sg with
+                           | BSigned -> None
+                           | BUnsigned ->
+                             if vol
+                             then None
+                             else if (||)
+                                       (Zarith_shim.z_eqb v
+                                         Zarith_shim.z_zero)
+                                       (Zarith_shim.z_eqb v Zarith_shim.z_one)
+                                  then Some (KSReturn (Some (KEConstInt (v,
+                                         (BTint (BI32, BSigned, false))))))
+                                  else None)
+                        | _ -> None)
+                     | _ -> None)
+                  | KECast (e, ty) ->
+                    (match ty with
+                     | BTint (sz, sg, vol) ->
+                       (match sz with
+                        | BIBool ->
+                          (match sg with
+                           | BSigned -> None
+                           | BUnsigned ->
+                             if vol
+                             then None
+                             else Some (KSIf (e, (KSReturn (Some (KEConstInt
+                                    (Zarith_shim.z_one, (BTint (BI32, BSigned,
+                                    false)))))), (KSReturn (Some (KEConstInt
+                                    (Zarith_shim.z_zero, (BTint (BI32,
+                                    BSigned, false)))))))))
+                        | _ -> None)
+                     | _ -> None)
+                  | _ -> None)
+            else None
+  else None
+| KSSeq (a, b) ->
+  if negb (sc_stmt_reads_id (pos_of_z t) a)
+  then (match subst_set_to_return t ret_ty b with
+        | Some b' -> Some (KSSeq (a, b'))
+        | None -> None)
+  else None
+| KSIf (c, st, sf) ->
+  if negb (sc_expr_reads_id (pos_of_z t) c)
+  then (match subst_set_to_return t ret_ty st with
+        | Some st' ->
+          (match subst_set_to_return t ret_ty sf with
+           | Some sf' -> Some (KSIf (c, st', sf'))
+           | None -> None)
+        | None -> None)
+  else None
+| _ -> None
+
+(** val rewrite_tierb_if_pair :
+    btype -> clight_stmt -> clight_stmt -> (ident * clight_stmt) option **)
+
+let rewrite_tierb_if_pair ret_ty s1 s2 =
+  match s1 with
+  | KSIf (_, _, _) ->
+    (match s2 with
+     | KSAssign (lv, rhs) ->
+       (match rhs with
+        | KETemp (t3, tt3) ->
+          let tid = pos_of_z t3 in
+          if (&&)
+               ((&&)
+                 ((&&) (Zarith_shim.z_gtb t3 Zarith_shim.z_zero)
+                   (negb (btype_volatile (clight_typeof lv))))
+                 (negb (btype_volatile tt3)))
+               (negb (sc_expr_reads_id tid lv))
+          then (match subst_set_to_assign_gen t3 lv tt3 s1 with
+                | Some merged ->
+                  if negb (sc_stmt_reads_id tid merged)
+                  then Some (tid, merged)
+                  else None
+                | None -> None)
+          else None
+        | _ -> None)
+     | KSReturn e ->
+       (match e with
+        | Some c ->
+          (match c with
+           | KETemp (t3, tt3) ->
+             let tid = pos_of_z t3 in
+             if (&&)
+                  ((&&) (Zarith_shim.z_gtb t3 Zarith_shim.z_zero)
+                    (btype_eqb tt3 ret_ty))
+                  (negb (btype_volatile ret_ty))
+             then (match subst_set_to_return t3 ret_ty s1 with
+                   | Some merged ->
+                     if negb (sc_stmt_reads_id tid merged)
+                     then Some (tid, merged)
+                     else None
+                   | None -> None)
+             else None
+           | _ -> None)
+        | None -> None)
+     | _ -> None)
+  | _ -> None
+
+(** val norm_if_fold_seq_direct :
+    btype -> clight_stmt -> clight_stmt -> (clight_stmt * ident list) option **)
+
+let norm_if_fold_seq_direct ret_ty a b =
+  match is_ksseq b with
+  | Some p ->
+    let (b1, b2) = p in
+    (match rewrite_tierb_if_pair ret_ty a b1 with
+     | Some p0 ->
+       let (tid, merged) = p0 in
+       if negb (sc_stmt_reads_id tid b2)
+       then Some ((KSSeq (merged, b2)), (tid :: []))
+       else None
+     | None -> None)
+  | None ->
+    (match rewrite_tierb_if_pair ret_ty a b with
+     | Some p -> let (tid, merged) = p in Some (merged, (tid :: []))
+     | None -> None)
+
+(** val norm_tierb_if_fold_aux :
+    btype -> clight_stmt -> clight_stmt * ident list **)
+
+let rec norm_tierb_if_fold_aux ret_ty s = match s with
+| KSSeq (a, b) ->
+  let (a1, ea) = norm_tierb_if_fold_aux ret_ty a in
+  let (b1, eb) = norm_tierb_if_fold_aux ret_ty b in
+  let direct =
+    match ea with
+    | [] ->
+      (match eb with
+       | [] -> norm_if_fold_seq_direct ret_ty a b
+       | _ :: _ -> None)
+    | _ :: _ -> None
+  in
+  (match direct with
+   | Some res -> res
+   | None ->
+     if (&&) (ids_disjoint_stmt ea b1) (ids_disjoint_stmt eb a1)
+     then ((KSSeq (a1, b1)), (app __ ea eb))
+     else if ids_disjoint_stmt ea b
+          then ((KSSeq (a1, b)), ea)
+          else if ids_disjoint_stmt eb a
+               then ((KSSeq (a, b1)), eb)
+               else ((KSSeq (a, b)), []))
+| KSIf (c, t, f) ->
+  let (t1, et) = norm_tierb_if_fold_aux ret_ty t in
+  let (f1, ef) = norm_tierb_if_fold_aux ret_ty f in
+  if (&&)
+       ((&&) ((&&) (ids_disjoint_expr et c) (ids_disjoint_stmt et f1))
+         (ids_disjoint_expr ef c))
+       (ids_disjoint_stmt ef t1)
+  then ((KSIf (c, t1, f1)), (app __ et ef))
+  else if (&&) (ids_disjoint_expr et c) (ids_disjoint_stmt et f)
+       then ((KSIf (c, t1, f)), et)
+       else if (&&) (ids_disjoint_expr ef c) (ids_disjoint_stmt ef t)
+            then ((KSIf (c, t, f1)), ef)
+            else ((KSIf (c, t, f)), [])
+| KSLoop (b, inc) ->
+  let (b1, eb) = norm_tierb_if_fold_aux ret_ty b in
+  let (inc1, einc) = norm_tierb_if_fold_aux ret_ty inc in
+  if (&&) (ids_disjoint_stmt eb inc1) (ids_disjoint_stmt einc b1)
+  then ((KSLoop (b1, inc1)), (app __ eb einc))
+  else if ids_disjoint_stmt eb inc
+       then ((KSLoop (b1, inc)), eb)
+       else if ids_disjoint_stmt einc b
+            then ((KSLoop (b, inc1)), einc)
+            else ((KSLoop (b, inc)), [])
+| KSSwitch (e, cs) ->
+  let (cs1, ecs) = norm_cases_with (norm_tierb_if_fold_aux ret_ty) e cs in
+  ((KSSwitch (e, cs1)), ecs)
+| KSLabel (l, s1) ->
+  let (s1', e1) = norm_tierb_if_fold_aux ret_ty s1 in ((KSLabel (l, s1')), e1)
+| _ -> (s, [])
+
+(** val norm_tierb_if_fold_clight : btype -> clight_stmt -> clight_stmt **)
+
+let norm_tierb_if_fold_clight ret_ty s =
+  let step = fun x ->
+    norm_reassoc_clight (fst __ __ (norm_tierb_if_fold_aux ret_ty x))
+  in
+  step (step s)
+
+(** val retype_call_use_clight :
+    Zarith_shim.z -> btype -> clight_stmt -> clight_stmt **)
+
+let retype_call_use_clight tid fn_ret s = match s with
+| KSAssign (lv, rhs) ->
+  (match rhs with
+   | KETemp (t2, ty2) ->
+     if (&&)
+          ((&&) (Zarith_shim.z_eqb t2 tid) (btype_eqb (clight_typeof lv) ty2))
+          (is_voidptr_compat fn_ret ty2)
+     then KSAssign (lv, (KETemp (t2, fn_ret)))
+     else s
+   | _ -> s)
+| _ -> s
+
+(** val norm_tierb_const_if_clight : clight_stmt -> clight_stmt **)
+
+let rec norm_tierb_const_if_clight s = match s with
+| KSAssign (lv, rhs) ->
+  (match rhs with
+   | KECast (e, ty) ->
+     (match e with
+      | KETemp (tid, ty0) ->
+        (match ty0 with
+         | BTpointer (pointee, vol) ->
+           (match pointee with
+            | BTvoid ->
+              if vol
+              then s
+              else if (&&) (btype_eqb ty (clight_typeof lv))
+                        (match ty with
+                         | BTpointer (pt, vol0) ->
+                           if vol0 then false else negb (btype_volatile pt)
+                         | _ -> false)
+                   then KSAssign (lv, (KETemp (tid, (BTpointer (BTvoid,
+                          false)))))
+                   else s
+            | _ -> s)
+         | _ -> s)
+      | _ -> s)
+   | _ -> s)
+| KSSeq (a, b) ->
+  (match a with
+   | KSCall (ret, fn, args) ->
+     (match ret with
+      | Some tid ->
+        let rest' = norm_tierb_const_if_clight b in
+        (match ret_ty_of_fn_btype (clight_typeof fn) with
+         | Some fn_ret ->
+           KSSeq ((KSCall ((Some tid), fn, args)),
+             (match rest' with
+              | KSSeq (h, tl) ->
+                KSSeq ((retype_call_use_clight tid fn_ret h), tl)
+              | _ -> retype_call_use_clight tid fn_ret rest'))
+         | None -> KSSeq ((KSCall ((Some tid), fn, args)), rest'))
+      | None ->
+        KSSeq ((norm_tierb_const_if_clight a), (norm_tierb_const_if_clight b)))
+   | _ ->
+     KSSeq ((norm_tierb_const_if_clight a), (norm_tierb_const_if_clight b)))
+| KSIf (c, t, f) ->
+  (match c with
+   | KEConstInt (k, ty) ->
+     (match ty with
+      | BTint (sz, sg, vol) ->
+        (match sz with
+         | BI32 ->
+           if vol
+           then KSIf (c, (norm_tierb_const_if_clight t),
+                  (norm_tierb_const_if_clight f))
+           else if Zarith_shim.z_eqb k Zarith_shim.z_zero
+                then norm_tierb_const_if_clight f
+                else if z_in_int_btype k (BTint (BI32, sg, false))
+                     then norm_tierb_const_if_clight t
+                     else KSIf ((KEConstInt (k, (BTint (BI32, sg, false)))),
+                            (norm_tierb_const_if_clight t),
+                            (norm_tierb_const_if_clight f))
+         | _ ->
+           KSIf (c, (norm_tierb_const_if_clight t),
+             (norm_tierb_const_if_clight f)))
+      | _ ->
+        KSIf (c, (norm_tierb_const_if_clight t),
+          (norm_tierb_const_if_clight f)))
+   | KEBinop (op, e1, e2, ty) ->
+     (match op with
+      | BEq ->
+        (match e1 with
+         | KEConstInt (a, ty0) ->
+           (match ty0 with
+            | BTint (sz, sg, vol) ->
+              (match sz with
+               | BI32 ->
+                 (match sg with
+                  | BSigned ->
+                    if vol
+                    then KSIf (c, (norm_tierb_const_if_clight t),
+                           (norm_tierb_const_if_clight f))
+                    else (match e2 with
+                          | KEConstInt (b, ty1) ->
+                            (match ty1 with
+                             | BTint (sz0, sg0, vol0) ->
+                               (match sz0 with
+                                | BI32 ->
+                                  (match sg0 with
+                                   | BSigned ->
+                                     if vol0
+                                     then KSIf (c,
+                                            (norm_tierb_const_if_clight t),
+                                            (norm_tierb_const_if_clight f))
+                                     else (match ty with
+                                           | BTint (sz1, sg1, vol1) ->
+                                             (match sz1 with
+                                              | BI32 ->
+                                                (match sg1 with
+                                                 | BSigned ->
+                                                   if vol1
+                                                   then KSIf (c,
+                                                          (norm_tierb_const_if_clight
+                                                            t),
+                                                          (norm_tierb_const_if_clight
+                                                            f))
+                                                   else if (&&)
+                                                             (z_in_int_btype a
+                                                               (BTint (BI32,
+                                                               BSigned,
+                                                               false)))
+                                                             (z_in_int_btype b
+                                                               (BTint (BI32,
+                                                               BSigned,
+                                                               false)))
+                                                        then if Zarith_shim.z_eqb
+                                                                  a b
+                                                             then norm_tierb_const_if_clight
+                                                                    t
+                                                             else norm_tierb_const_if_clight
+                                                                    f
+                                                        else KSIf ((KEBinop
+                                                               (BEq,
+                                                               (KEConstInt (a,
+                                                               (BTint (BI32,
+                                                               BSigned,
+                                                               false)))),
+                                                               (KEConstInt (b,
+                                                               (BTint (BI32,
+                                                               BSigned,
+                                                               false)))),
+                                                               (BTint (BI32,
+                                                               BSigned,
+                                                               false)))),
+                                                               (norm_tierb_const_if_clight
+                                                                 t),
+                                                               (norm_tierb_const_if_clight
+                                                                 f))
+                                                 | BUnsigned ->
+                                                   KSIf (c,
+                                                     (norm_tierb_const_if_clight
+                                                       t),
+                                                     (norm_tierb_const_if_clight
+                                                       f)))
+                                              | _ ->
+                                                KSIf (c,
+                                                  (norm_tierb_const_if_clight
+                                                    t),
+                                                  (norm_tierb_const_if_clight
+                                                    f)))
+                                           | _ ->
+                                             KSIf (c,
+                                               (norm_tierb_const_if_clight t),
+                                               (norm_tierb_const_if_clight f)))
+                                   | BUnsigned ->
+                                     KSIf (c, (norm_tierb_const_if_clight t),
+                                       (norm_tierb_const_if_clight f)))
+                                | _ ->
+                                  KSIf (c, (norm_tierb_const_if_clight t),
+                                    (norm_tierb_const_if_clight f)))
+                             | _ ->
+                               KSIf (c, (norm_tierb_const_if_clight t),
+                                 (norm_tierb_const_if_clight f)))
+                          | _ ->
+                            KSIf (c, (norm_tierb_const_if_clight t),
+                              (norm_tierb_const_if_clight f)))
+                  | BUnsigned ->
+                    KSIf (c, (norm_tierb_const_if_clight t),
+                      (norm_tierb_const_if_clight f)))
+               | _ ->
+                 KSIf (c, (norm_tierb_const_if_clight t),
+                   (norm_tierb_const_if_clight f)))
+            | _ ->
+              KSIf (c, (norm_tierb_const_if_clight t),
+                (norm_tierb_const_if_clight f)))
+         | _ ->
+           KSIf (c, (norm_tierb_const_if_clight t),
+             (norm_tierb_const_if_clight f)))
+      | BNe ->
+        (match e1 with
+         | KEConstInt (a, ty0) ->
+           (match ty0 with
+            | BTint (sz, sg, vol) ->
+              (match sz with
+               | BI32 ->
+                 (match sg with
+                  | BSigned ->
+                    if vol
+                    then KSIf (c, (norm_tierb_const_if_clight t),
+                           (norm_tierb_const_if_clight f))
+                    else (match e2 with
+                          | KEConstInt (b, ty1) ->
+                            (match ty1 with
+                             | BTint (sz0, sg0, vol0) ->
+                               (match sz0 with
+                                | BI32 ->
+                                  (match sg0 with
+                                   | BSigned ->
+                                     if vol0
+                                     then KSIf (c,
+                                            (norm_tierb_const_if_clight t),
+                                            (norm_tierb_const_if_clight f))
+                                     else (match ty with
+                                           | BTint (sz1, sg1, vol1) ->
+                                             (match sz1 with
+                                              | BI32 ->
+                                                (match sg1 with
+                                                 | BSigned ->
+                                                   if vol1
+                                                   then KSIf (c,
+                                                          (norm_tierb_const_if_clight
+                                                            t),
+                                                          (norm_tierb_const_if_clight
+                                                            f))
+                                                   else if (&&)
+                                                             (z_in_int_btype a
+                                                               (BTint (BI32,
+                                                               BSigned,
+                                                               false)))
+                                                             (z_in_int_btype b
+                                                               (BTint (BI32,
+                                                               BSigned,
+                                                               false)))
+                                                        then if Zarith_shim.z_eqb
+                                                                  a b
+                                                             then norm_tierb_const_if_clight
+                                                                    f
+                                                             else norm_tierb_const_if_clight
+                                                                    t
+                                                        else KSIf ((KEBinop
+                                                               (BNe,
+                                                               (KEConstInt (a,
+                                                               (BTint (BI32,
+                                                               BSigned,
+                                                               false)))),
+                                                               (KEConstInt (b,
+                                                               (BTint (BI32,
+                                                               BSigned,
+                                                               false)))),
+                                                               (BTint (BI32,
+                                                               BSigned,
+                                                               false)))),
+                                                               (norm_tierb_const_if_clight
+                                                                 t),
+                                                               (norm_tierb_const_if_clight
+                                                                 f))
+                                                 | BUnsigned ->
+                                                   KSIf (c,
+                                                     (norm_tierb_const_if_clight
+                                                       t),
+                                                     (norm_tierb_const_if_clight
+                                                       f)))
+                                              | _ ->
+                                                KSIf (c,
+                                                  (norm_tierb_const_if_clight
+                                                    t),
+                                                  (norm_tierb_const_if_clight
+                                                    f)))
+                                           | _ ->
+                                             KSIf (c,
+                                               (norm_tierb_const_if_clight t),
+                                               (norm_tierb_const_if_clight f)))
+                                   | BUnsigned ->
+                                     KSIf (c, (norm_tierb_const_if_clight t),
+                                       (norm_tierb_const_if_clight f)))
+                                | _ ->
+                                  KSIf (c, (norm_tierb_const_if_clight t),
+                                    (norm_tierb_const_if_clight f)))
+                             | _ ->
+                               KSIf (c, (norm_tierb_const_if_clight t),
+                                 (norm_tierb_const_if_clight f)))
+                          | _ ->
+                            KSIf (c, (norm_tierb_const_if_clight t),
+                              (norm_tierb_const_if_clight f)))
+                  | BUnsigned ->
+                    KSIf (c, (norm_tierb_const_if_clight t),
+                      (norm_tierb_const_if_clight f)))
+               | _ ->
+                 KSIf (c, (norm_tierb_const_if_clight t),
+                   (norm_tierb_const_if_clight f)))
+            | _ ->
+              KSIf (c, (norm_tierb_const_if_clight t),
+                (norm_tierb_const_if_clight f)))
+         | _ ->
+           KSIf (c, (norm_tierb_const_if_clight t),
+             (norm_tierb_const_if_clight f)))
+      | _ ->
+        KSIf (c, (norm_tierb_const_if_clight t),
+          (norm_tierb_const_if_clight f)))
+   | _ ->
+     KSIf (c, (norm_tierb_const_if_clight t), (norm_tierb_const_if_clight f)))
+| KSLoop (b, inc) ->
+  KSLoop ((norm_tierb_const_if_clight b), (norm_tierb_const_if_clight inc))
+| KSSwitch (c, cs) ->
+  KSSwitch (c,
+    (let rec go = function
+     | [] -> []
+     | y :: tl ->
+       let (k, b) = y in (k, (norm_tierb_const_if_clight b)) :: (go tl)
+     in go cs))
+| KSLabel (l, b) -> KSLabel (l, (norm_tierb_const_if_clight b))
+| _ -> s
+
+(** val norm_bool_if_cil : cil_stmt -> cil_stmt **)
+
+let rec norm_bool_if_cil s = match s with
+| CSSeq (a, b) -> CSSeq ((norm_bool_if_cil a), (norm_bool_if_cil b))
+| CSIf (c, t, f) ->
+  (match t with
+   | CSSetTemp (t1, rhs) ->
+     (match rhs with
+      | CEConstInt (v1, ty) ->
+        (match ty with
+         | BTint (sz, sg, vol) ->
+           (match sz with
+            | BI32 ->
+              (match sg with
+               | BSigned ->
+                 if vol
+                 then CSIf (c, (norm_bool_if_cil t), (norm_bool_if_cil f))
+                 else (match f with
+                       | CSSetTemp (t2, rhs0) ->
+                         (match rhs0 with
+                          | CEConstInt (v2, ty0) ->
+                            (match ty0 with
+                             | BTint (sz0, sg0, vol0) ->
+                               (match sz0 with
+                                | BI32 ->
+                                  (match sg0 with
+                                   | BSigned ->
+                                     if vol0
+                                     then CSIf (c, (norm_bool_if_cil t),
+                                            (norm_bool_if_cil f))
+                                     else if Zarith_shim.z_eqb t1 t2
+                                          then if (&&)
+                                                    (Zarith_shim.z_eqb v1
+                                                      Zarith_shim.z_zero)
+                                                    (Zarith_shim.z_eqb v2
+                                                      Zarith_shim.z_one)
+                                               then CSSetTemp (t1, (CEUnop
+                                                      (BNotbool, c, (BTint
+                                                      (BI32, BSigned,
+                                                      false)))))
+                                               else if (&&)
+                                                         (Zarith_shim.z_eqb v1
+                                                           Zarith_shim.z_one)
+                                                         (Zarith_shim.z_eqb v2
+                                                           Zarith_shim.z_zero)
+                                                    then CSSetTemp (t1,
+                                                           (CECast (c, (BTint
+                                                           (BIBool, BUnsigned,
+                                                           false)))))
+                                                    else s
+                                          else s
+                                   | BUnsigned ->
+                                     CSIf (c, (norm_bool_if_cil t),
+                                       (norm_bool_if_cil f)))
+                                | _ ->
+                                  CSIf (c, (norm_bool_if_cil t),
+                                    (norm_bool_if_cil f)))
+                             | _ ->
+                               CSIf (c, (norm_bool_if_cil t),
+                                 (norm_bool_if_cil f)))
+                          | _ ->
+                            CSIf (c, (norm_bool_if_cil t),
+                              (norm_bool_if_cil f)))
+                       | _ ->
+                         CSIf (c, (norm_bool_if_cil t), (norm_bool_if_cil f)))
+               | BUnsigned ->
+                 CSIf (c, (norm_bool_if_cil t), (norm_bool_if_cil f)))
+            | _ -> CSIf (c, (norm_bool_if_cil t), (norm_bool_if_cil f)))
+         | _ -> CSIf (c, (norm_bool_if_cil t), (norm_bool_if_cil f)))
+      | _ -> CSIf (c, (norm_bool_if_cil t), (norm_bool_if_cil f)))
+   | _ -> CSIf (c, (norm_bool_if_cil t), (norm_bool_if_cil f)))
+| CSLoop (b, i) -> CSLoop ((norm_bool_if_cil b), (norm_bool_if_cil i))
+| CSSwitch (c, cs) ->
+  CSSwitch (c,
+    (let rec go = function
+     | [] -> []
+     | y :: tl -> let (k, b) = y in (k, (norm_bool_if_cil b)) :: (go tl)
+     in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_bool_if_cil b))
+| _ -> s
+
+(** val subst_cil_set_to_return :
+    Zarith_shim.z -> btype -> cil_stmt -> cil_stmt option **)
+
+let rec subst_cil_set_to_return t ret_ty = function
+| CSSetTemp (t1, e1) ->
+  if (&&) ((&&) (Zarith_shim.z_eqb t1 t) (btype_eqb (cil_typeof e1) ret_ty))
+       (negb (cil_expr_reads_id (pos_of_z t) e1))
+  then Some (CSReturn (Some e1))
+  else None
+| CSSeq (a, b) ->
+  if negb (cil_stmt_reads_id (pos_of_z t) a)
+  then (match subst_cil_set_to_return t ret_ty b with
+        | Some b' -> Some (CSSeq (a, b'))
+        | None -> None)
+  else None
+| CSIf (c, st, sf) ->
+  if negb (cil_expr_reads_id (pos_of_z t) c)
+  then (match subst_cil_set_to_return t ret_ty st with
+        | Some st' ->
+          (match subst_cil_set_to_return t ret_ty sf with
+           | Some sf' -> Some (CSIf (c, st', sf'))
+           | None -> None)
+        | None -> None)
+  else None
+| _ -> None
+
+(** val is_flat_bool10_if_cil : cil_stmt -> bool **)
+
+let is_flat_bool10_if_cil = function
+| CSIf (_, s_then, s_else) ->
+  (match s_then with
+   | CSSetTemp (t1, rhs) ->
+     (match rhs with
+      | CEConstInt (v, ty) ->
+        (Zarith_shim.z_case
+           (fun _ -> false)
+           (fun p ->
+           Zarith_shim.z_pos_case
+             (fun _ -> false)
+             (fun _ -> false)
+             (fun _ ->
+             match ty with
+             | BTint (sz, sg, vol) ->
+               (match sz with
+                | BI32 ->
+                  (match sg with
+                   | BSigned ->
+                     if vol
+                     then false
+                     else (match s_else with
+                           | CSSetTemp (t2, rhs0) ->
+                             (match rhs0 with
+                              | CEConstInt (v0, ty0) ->
+                                (Zarith_shim.z_case
+                                   (fun _ ->
+                                   match ty0 with
+                                   | BTint (sz0, sg0, vol0) ->
+                                     (match sz0 with
+                                      | BI32 ->
+                                        (match sg0 with
+                                         | BSigned ->
+                                           if vol0
+                                           then false
+                                           else Zarith_shim.z_eqb t1 t2
+                                         | BUnsigned -> false)
+                                      | _ -> false)
+                                   | _ -> false)
+                                   (fun _ -> false)
+                                   (fun _ -> false)
+                                   v0)
+                              | _ -> false)
+                           | _ -> false)
+                   | BUnsigned -> false)
+                | _ -> false)
+             | _ -> false)
+             p)
+           (fun _ -> false)
+           v)
+      | _ -> false)
+   | _ -> false)
+| _ -> false
+
+(** val try_inline_cil_seq :
+    bool -> btype -> (ident -> bool) -> (ident -> bool) -> (ident -> bool) ->
+    cil_stmt -> cil_stmt -> cil_stmt **)
+
+let try_inline_cil_seq do_if_assign ret_ty an ab ac a b =
+  match a with
+  | CSSetTemp (t, rhs) ->
+    (match b with
+     | CSAssign (lv, rhs0) ->
+       (match rhs0 with
+        | CETemp (t', ty) ->
+          if (&&)
+               ((&&)
+                 ((&&) (Zarith_shim.z_eqb t t')
+                   (btype_eqb (cil_typeof rhs) ty))
+                 (negb (an (pos_of_z t))))
+               (negb (cil_lval_reads_id (pos_of_z t) lv))
+          then CSAssign (lv, rhs)
+          else CSSeq (a, b)
+        | _ -> CSSeq (a, b))
+     | CSSeq (s0, rest) ->
+       (match s0 with
+        | CSAssign (lv, rhs0) ->
+          (match rhs0 with
+           | CETemp (t', ty) ->
+             let tid = pos_of_z t in
+             if (&&)
+                  ((&&)
+                    ((&&) (Zarith_shim.z_eqb t t')
+                      (btype_eqb (cil_typeof rhs) ty))
+                    (negb
+                      (cil_stmt_live_in2 tid (an tid) (ab tid) (ac tid) rest)))
+                  (negb (cil_lval_reads_id tid lv))
+             then CSSeq ((CSAssign (lv, rhs)), rest)
+             else CSSeq (a, b)
+           | _ -> CSSeq (a, b))
+        | CSIf (cond, s1, s2) ->
+          (match cond with
+           | CETemp (t', ty) ->
+             let tid = pos_of_z t in
+             let lan = cil_stmt_live_in2 tid (an tid) (ab tid) (ac tid) rest
+             in
+             if (&&)
+                  ((&&) (Zarith_shim.z_eqb t t')
+                    (btype_eqb (cil_typeof rhs) ty))
+                  (negb
+                    ((||) (cil_stmt_live_in2 tid lan (ab tid) (ac tid) s1)
+                      (cil_stmt_live_in2 tid lan (ab tid) (ac tid) s2)))
+             then CSSeq ((CSIf (rhs, s1, s2)), rest)
+             else CSSeq (a, b)
+           | _ -> CSSeq (a, b))
+        | _ -> CSSeq (a, b))
+     | CSIf (cond, s1, s2) ->
+       (match cond with
+        | CETemp (t', ty) ->
+          let tid = pos_of_z t in
+          if (&&)
+               ((&&) (Zarith_shim.z_eqb t t') (btype_eqb (cil_typeof rhs) ty))
+               (negb
+                 ((||) (cil_stmt_live_in2 tid (an tid) (ab tid) (ac tid) s1)
+                   (cil_stmt_live_in2 tid (an tid) (ab tid) (ac tid) s2)))
+          then CSIf (rhs, s1, s2)
+          else CSSeq (a, b)
+        | _ -> CSSeq (a, b))
+     | CSReturn e ->
+       (match e with
+        | Some c ->
+          (match c with
+           | CETemp (t', ty) ->
+             if (&&) (Zarith_shim.z_eqb t t') (btype_eqb (cil_typeof rhs) ty)
+             then CSReturn (Some rhs)
+             else CSSeq (a, b)
+           | _ -> CSSeq (a, b))
+        | None -> CSSeq (a, b))
+     | _ -> CSSeq (a, b))
+  | CSIf (_, _, _) ->
+    (match b with
+     | CSAssign (lv, rhs) ->
+       (match rhs with
+        | CETemp (t, ty) ->
+          let tid = pos_of_z t in
+          if (&&)
+               ((&&)
+                 ((&&) ((||) do_if_assign (is_flat_bool10_if_cil a))
+                   (Zarith_shim.z_gtb t Zarith_shim.z_zero))
+                 (negb ((||) ((||) (an tid) (ab tid)) (ac tid))))
+               (negb (cil_lval_reads_id tid lv))
+          then (match subst_cil_set_to_assign t lv ty a with
+                | Some merged -> merged
+                | None -> CSSeq (a, b))
+          else CSSeq (a, b)
+        | _ -> CSSeq (a, b))
+     | CSSeq (s1, rest) ->
+       (match s1 with
+        | CSAssign (lv, rhs) ->
+          (match rhs with
+           | CETemp (t, ty) ->
+             let tid = pos_of_z t in
+             if (&&)
+                  ((&&)
+                    ((&&) ((||) do_if_assign (is_flat_bool10_if_cil a))
+                      (Zarith_shim.z_gtb t Zarith_shim.z_zero))
+                    (negb
+                      ((||)
+                        ((||)
+                          (cil_stmt_live_in2 tid (an tid) (ab tid) (ac tid)
+                            rest)
+                          (ab tid))
+                        (ac tid))))
+                  (negb (cil_lval_reads_id tid lv))
+             then (match subst_cil_set_to_assign t lv ty a with
+                   | Some merged -> CSSeq (merged, rest)
+                   | None -> CSSeq (a, b))
+             else CSSeq (a, b)
+           | _ -> CSSeq (a, b))
+        | _ -> CSSeq (a, b))
+     | CSReturn e ->
+       (match e with
+        | Some c ->
+          (match c with
+           | CETemp (t, ty) ->
+             let tid = pos_of_z t in
+             if (&&)
+                  ((&&)
+                    ((&&) (Zarith_shim.z_gtb t Zarith_shim.z_zero)
+                      (btype_eqb ty ret_ty))
+                    (negb (btype_volatile ret_ty)))
+                  (negb ((||) (ab tid) (ac tid)))
+             then (match subst_cil_set_to_return t ret_ty a with
+                   | Some merged -> merged
+                   | None -> CSSeq (a, b))
+             else CSSeq (a, b)
+           | _ -> CSSeq (a, b))
+        | None -> CSSeq (a, b))
+     | _ -> CSSeq (a, b))
+  | _ -> CSSeq (a, b)
+
+(** val norm_inline_temp_cil_aux :
+    bool -> btype -> (ident -> bool) -> (ident -> bool) -> (ident -> bool) ->
+    cil_stmt -> cil_stmt **)
+
+let rec norm_inline_temp_cil_aux do_if_assign ret_ty an ab ac s = match s with
+| CSSeq (a, b) ->
+  let b' = norm_inline_temp_cil_aux do_if_assign ret_ty an ab ac b in
+  let la = fun id -> cil_stmt_live_in2 id (an id) (ab id) (ac id) b in
+  let a' = norm_inline_temp_cil_aux do_if_assign ret_ty la ab ac a in
+  try_inline_cil_seq do_if_assign ret_ty an ab ac a' b'
+| CSIf (c, t, f) ->
+  CSIf (c, (norm_inline_temp_cil_aux do_if_assign ret_ty an ab ac t),
+    (norm_inline_temp_cil_aux do_if_assign ret_ty an ab ac f))
+| CSLoop (b, inc) ->
+  let l = fun id -> cil_loop_live_in2 id (an id) b inc in
+  let inc_L = fun id -> cil_stmt_live_in2 id (l id) (an id) (an id) inc in
+  CSLoop ((norm_inline_temp_cil_aux do_if_assign ret_ty inc_L an inc_L b),
+  (norm_inline_temp_cil_aux do_if_assign ret_ty l an an inc))
+| CSSwitch (c, cs) ->
+  let la = fun id -> (||) ((||) (cil_cases_reads_id id cs) (an id)) (ac id) in
+  CSSwitch (c,
+  (let rec go = function
+   | [] -> []
+   | y :: tl ->
+     let (k, b) = y in
+     (k, (norm_inline_temp_cil_aux do_if_assign ret_ty la an ac b)) :: (go tl)
+   in go cs))
+| CSLabel (l, b) ->
+  CSLabel (l, (norm_inline_temp_cil_aux do_if_assign ret_ty an ab ac b))
+| _ -> s
+
+(** val norm_tierb_cil_polish : btype -> cil_stmt -> cil_stmt **)
+
+let norm_tierb_cil_polish ret_ty s =
+  let dead = fun _ -> false in
+  norm_reassoc_cil
+    (norm_inline_temp_cil_aux true ret_ty dead dead dead
+      (norm_reassoc_cil
+        (norm_bool_if_cil
+          (norm_inline_temp_cil_aux false ret_ty dead dead dead
+            (norm_reassoc_cil s)))))
+
+(** val norm_clight_stmt_tierb2_core : btype -> clight_stmt -> clight_stmt **)
+
+let norm_clight_stmt_tierb2_core ret_ty s =
+  norm_reassoc_clight
+    (norm_tierb_const_if_clight
+      (norm_tierb_if_fold_clight ret_ty
+        (norm_nested_sc_clight
+          (norm_tierb_const_if_clight
+            (norm_preinc_clight (norm_stmt_tierb_expr_clight ret_ty s))))))
+
+(** val const_if_cil_branch : cil_expr -> bool option **)
+
+let const_if_cil_branch = function
+| CEConstInt (k, ty) ->
+  (match ty with
+   | BTint (sz, sg, vol) ->
+     (match sz with
+      | BI32 ->
+        if vol
+        then None
+        else if Zarith_shim.z_eqb k Zarith_shim.z_zero
+             then Some false
+             else if z_in_int_btype k (BTint (BI32, sg, false))
+                  then Some true
+                  else None
+      | _ -> None)
+   | _ -> None)
+| CEBinop (op, e1, e2, ty) ->
+  (match op with
+   | BEq ->
+     (match e1 with
+      | CEConstInt (a, ty0) ->
+        (match ty0 with
+         | BTint (sz, sg, vol) ->
+           (match sz with
+            | BI32 ->
+              (match sg with
+               | BSigned ->
+                 if vol
+                 then None
+                 else (match e2 with
+                       | CEConstInt (b, ty1) ->
+                         (match ty1 with
+                          | BTint (sz0, sg0, vol0) ->
+                            (match sz0 with
+                             | BI32 ->
+                               (match sg0 with
+                                | BSigned ->
+                                  if vol0
+                                  then None
+                                  else (match ty with
+                                        | BTint (sz1, sg1, vol1) ->
+                                          (match sz1 with
+                                           | BI32 ->
+                                             (match sg1 with
+                                              | BSigned ->
+                                                if vol1
+                                                then None
+                                                else if (&&)
+                                                          (z_in_int_btype a
+                                                            (BTint (BI32,
+                                                            BSigned, false)))
+                                                          (z_in_int_btype b
+                                                            (BTint (BI32,
+                                                            BSigned, false)))
+                                                     then Some
+                                                            (Zarith_shim.z_eqb
+                                                              a b)
+                                                     else None
+                                              | BUnsigned -> None)
+                                           | _ -> None)
+                                        | _ -> None)
+                                | BUnsigned -> None)
+                             | _ -> None)
+                          | _ -> None)
+                       | _ -> None)
+               | BUnsigned -> None)
+            | _ -> None)
+         | _ -> None)
+      | _ -> None)
+   | BNe ->
+     (match e1 with
+      | CEConstInt (a, ty0) ->
+        (match ty0 with
+         | BTint (sz, sg, vol) ->
+           (match sz with
+            | BI32 ->
+              (match sg with
+               | BSigned ->
+                 if vol
+                 then None
+                 else (match e2 with
+                       | CEConstInt (b, ty1) ->
+                         (match ty1 with
+                          | BTint (sz0, sg0, vol0) ->
+                            (match sz0 with
+                             | BI32 ->
+                               (match sg0 with
+                                | BSigned ->
+                                  if vol0
+                                  then None
+                                  else (match ty with
+                                        | BTint (sz1, sg1, vol1) ->
+                                          (match sz1 with
+                                           | BI32 ->
+                                             (match sg1 with
+                                              | BSigned ->
+                                                if vol1
+                                                then None
+                                                else if (&&)
+                                                          (z_in_int_btype a
+                                                            (BTint (BI32,
+                                                            BSigned, false)))
+                                                          (z_in_int_btype b
+                                                            (BTint (BI32,
+                                                            BSigned, false)))
+                                                     then Some
+                                                            (negb
+                                                              (Zarith_shim.z_eqb
+                                                                a b))
+                                                     else None
+                                              | BUnsigned -> None)
+                                           | _ -> None)
+                                        | _ -> None)
+                                | BUnsigned -> None)
+                             | _ -> None)
+                          | _ -> None)
+                       | _ -> None)
+               | BUnsigned -> None)
+            | _ -> None)
+         | _ -> None)
+      | _ -> None)
+   | _ -> None)
+| _ -> None
+
+(** val mk_if_notbool_cil : cil_expr -> cil_stmt -> cil_stmt -> cil_stmt **)
+
+let mk_if_notbool_cil c t f =
+  match t with
+  | CSSkip ->
+    (match f with
+     | CSSkip -> CSSkip
+     | _ ->
+       (match c with
+        | CEUnop (op, c0, ty) ->
+          (match op with
+           | BNotbool ->
+             (match ty with
+              | BTint (sz, sg, vol) ->
+                (match sz with
+                 | BI32 ->
+                   (match sg with
+                    | BSigned ->
+                      if vol then CSIf (c, t, f) else CSIf (c0, f, t)
+                    | BUnsigned -> CSIf (c, t, f))
+                 | _ -> CSIf (c, t, f))
+              | _ -> CSIf (c, t, f))
+           | _ -> CSIf (c, t, f))
+        | _ -> CSIf (c, t, f)))
+  | _ ->
+    (match c with
+     | CEUnop (op, c0, ty) ->
+       (match op with
+        | BNotbool ->
+          (match ty with
+           | BTint (sz, sg, vol) ->
+             (match sz with
+              | BI32 ->
+                (match sg with
+                 | BSigned -> if vol then CSIf (c, t, f) else CSIf (c0, f, t)
+                 | BUnsigned -> CSIf (c, t, f))
+              | _ -> CSIf (c, t, f))
+           | _ -> CSIf (c, t, f))
+        | _ -> CSIf (c, t, f))
+     | _ -> CSIf (c, t, f))
+
+(** val norm_const_if_cil : cil_stmt -> cil_stmt **)
+
+let rec norm_const_if_cil s = match s with
+| CSSeq (a, b) -> CSSeq ((norm_const_if_cil a), (norm_const_if_cil b))
+| CSIf (c, t, f) ->
+  (match const_if_cil_branch c with
+   | Some b -> if b then norm_const_if_cil t else norm_const_if_cil f
+   | None -> mk_if_notbool_cil c (norm_const_if_cil t) (norm_const_if_cil f))
+| CSLoop (b, inc) -> CSLoop ((norm_const_if_cil b), (norm_const_if_cil inc))
+| CSSwitch (c, cs) ->
+  CSSwitch (c,
+    (let rec go = function
+     | [] -> []
+     | y :: tl -> let (k, b) = y in (k, (norm_const_if_cil b)) :: (go tl)
+     in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_const_if_cil b))
+| _ -> s
+
+(** val is_int_or_long_nv : btype -> bool **)
+
+let is_int_or_long_nv = function
+| BTint (_, _, vol) -> if vol then false else true
+| BTlong (_, vol) -> if vol then false else true
+| _ -> false
+
+(** val is_ptr_or_arr_nv : btype -> bool **)
+
+let is_ptr_or_arr_nv = function
+| BTpointer (_, vol) -> if vol then false else true
+| BTarray (_, _, vol) -> if vol then false else true
+| _ -> false
+
+(** val comm_ptr_add_expr :
+    clight_expr -> clight_expr -> btype -> clight_expr **)
+
+let comm_ptr_add_expr a b ty =
+  if (&&) (is_int_or_long_nv (clight_typeof a))
+       (is_ptr_or_arr_nv (clight_typeof b))
+  then KEBinop (BAdd, b, a, ty)
+  else KEBinop (BAdd, a, b, ty)
+
+(** val is_nonfn_nonvol : btype -> bool **)
+
+let is_nonfn_nonvol t = match t with
+| BTfunction (_, _) -> false
+| _ -> negb (btype_volatile t)
+
+(** val strip_arr_add0_one : clight_expr -> clight_expr **)
+
+let strip_arr_add0_one e = match e with
+| KEBinop (op, e1, e2, ty) ->
+  (match op with
+   | BAdd ->
+     (match e1 with
+      | KEVar (arr, ty0) ->
+        (match ty0 with
+         | BTarray (elem, len, vol) ->
+           if vol
+           then e
+           else (match e2 with
+                 | KEConstInt (v, ty1) ->
+                   (match ty1 with
+                    | BTint (sz, _, vol0) ->
+                      (match sz with
+                       | BI32 ->
+                         if vol0
+                         then e
+                         else (match ty with
+                               | BTpointer (elem', vol1) ->
+                                 if vol1
+                                 then e
+                                 else if (&&)
+                                           ((&&)
+                                             (Zarith_shim.z_eqb v
+                                               Zarith_shim.z_zero)
+                                             (btype_eqb elem elem'))
+                                           (is_nonfn_nonvol elem)
+                                      then KEVar (arr, (BTarray (elem, len,
+                                             false)))
+                                      else e
+                               | _ -> e)
+                       | _ -> e)
+                    | _ -> e)
+                 | _ -> e)
+         | _ -> e)
+      | _ -> e)
+   | _ -> e)
+| _ -> e
+
+(** val strip_ptr_u64_cast : clight_expr -> clight_expr **)
+
+let strip_ptr_u64_cast e = match e with
+| KECast (inner, ty) ->
+  (match ty with
+   | BTlong (sg, vol) ->
+     (match sg with
+      | BSigned -> e
+      | BUnsigned ->
+        if vol
+        then e
+        else if is_ptr_or_arr_nv (clight_typeof inner) then inner else e)
+   | _ -> e)
+| _ -> e
+
+(** val norm_ptr_add_lval_clight : clight_expr -> clight_expr **)
+
+let rec norm_ptr_add_lval_clight e = match e with
+| KEDeref (a, ty) -> KEDeref ((norm_ptr_add_lval_clight a), ty)
+| KEAddrof (a, ty) -> KEAddrof ((norm_ptr_add_lval_clight a), ty)
+| KEUnop (op, a, ty) -> KEUnop (op, (norm_ptr_add_rval_clight a), ty)
+| KEBinop (op, a, b, ty) ->
+  (match op with
+   | BAdd ->
+     comm_ptr_add_expr (norm_ptr_add_rval_clight a)
+       (norm_ptr_add_rval_clight b) ty
+   | _ ->
+     KEBinop (op, (norm_ptr_add_rval_clight a), (norm_ptr_add_rval_clight b),
+       ty))
+| KECast (a, ty) ->
+  let a' = norm_ptr_add_rval_clight a in
+  (match ty with
+   | BTpointer (_, vol) ->
+     if vol then KECast (a', ty) else KECast ((strip_ptr_u64_cast a'), ty)
+   | _ -> KECast (a', ty))
+| KEField (a, fid, ty) -> KEField ((norm_ptr_add_rval_clight a), fid, ty)
+| _ -> e
+
+(** val norm_ptr_add_rval_clight : clight_expr -> clight_expr **)
+
+and norm_ptr_add_rval_clight e = match e with
+| KEDeref (a, ty) -> KEDeref ((norm_ptr_add_lval_clight a), ty)
+| KEAddrof (a, ty) -> KEAddrof ((norm_ptr_add_lval_clight a), ty)
+| KEUnop (op, a, ty) -> KEUnop (op, (norm_ptr_add_rval_clight a), ty)
+| KEBinop (op, a, b, ty) ->
+  (match op with
+   | BAdd ->
+     strip_arr_add0_one
+       (comm_ptr_add_expr (norm_ptr_add_rval_clight a)
+         (norm_ptr_add_rval_clight b) ty)
+   | _ ->
+     KEBinop (op, (norm_ptr_add_rval_clight a), (norm_ptr_add_rval_clight b),
+       ty))
+| KECast (a, ty) ->
+  let a' = norm_ptr_add_rval_clight a in
+  (match ty with
+   | BTpointer (_, vol) ->
+     if vol then KECast (a', ty) else KECast ((strip_ptr_u64_cast a'), ty)
+   | _ -> KECast (a', ty))
+| KEField (a, fid, ty) -> KEField ((norm_ptr_add_rval_clight a), fid, ty)
+| _ -> e
+
+(** val norm_ptr_add_clight_stmt : clight_stmt -> clight_stmt **)
+
+let rec norm_ptr_add_clight_stmt s = match s with
+| KSAssign (lv, rhs) ->
+  let lv' = norm_ptr_add_lval_clight lv in
+  let rhs' = norm_ptr_add_rval_clight rhs in
+  let rhs'' =
+    match clight_typeof lv with
+    | BTpointer (_, vol) -> if vol then rhs' else strip_ptr_u64_cast rhs'
+    | _ -> rhs'
+  in
+  KSAssign (lv', rhs'')
+| KSSet (t, rhs) -> KSSet (t, (norm_ptr_add_rval_clight rhs))
+| KSCall (ret, fn, args) ->
+  KSCall (ret, (norm_ptr_add_rval_clight fn),
+    (map __ __ norm_ptr_add_rval_clight args))
+| KSVolatileLoad (ret, addr, ty) ->
+  KSVolatileLoad (ret, (norm_ptr_add_rval_clight addr), ty)
+| KSVolatileStore (addr, rhs, ty) ->
+  KSVolatileStore ((norm_ptr_add_rval_clight addr),
+    (norm_ptr_add_rval_clight rhs), ty)
+| KSSeq (a, b) ->
+  KSSeq ((norm_ptr_add_clight_stmt a), (norm_ptr_add_clight_stmt b))
+| KSIf (c, t, f) ->
+  (match c with
+   | KEUnop (op, c0, ty) ->
+     (match op with
+      | BNotbool ->
+        (match ty with
+         | BTint (sz, sg, vol) ->
+           (match sz with
+            | BI32 ->
+              (match sg with
+               | BSigned ->
+                 if vol
+                 then KSIf ((norm_ptr_add_rval_clight c),
+                        (norm_ptr_add_clight_stmt t),
+                        (norm_ptr_add_clight_stmt f))
+                 else KSIf ((norm_ptr_add_rval_clight c0),
+                        (norm_ptr_add_clight_stmt f),
+                        (norm_ptr_add_clight_stmt t))
+               | BUnsigned ->
+                 KSIf ((norm_ptr_add_rval_clight c),
+                   (norm_ptr_add_clight_stmt t), (norm_ptr_add_clight_stmt f)))
+            | _ ->
+              KSIf ((norm_ptr_add_rval_clight c),
+                (norm_ptr_add_clight_stmt t), (norm_ptr_add_clight_stmt f)))
+         | _ ->
+           KSIf ((norm_ptr_add_rval_clight c), (norm_ptr_add_clight_stmt t),
+             (norm_ptr_add_clight_stmt f)))
+      | _ ->
+        KSIf ((norm_ptr_add_rval_clight c), (norm_ptr_add_clight_stmt t),
+          (norm_ptr_add_clight_stmt f)))
+   | _ ->
+     KSIf ((norm_ptr_add_rval_clight c), (norm_ptr_add_clight_stmt t),
+       (norm_ptr_add_clight_stmt f)))
+| KSLoop (b, inc) ->
+  KSLoop ((norm_ptr_add_clight_stmt b), (norm_ptr_add_clight_stmt inc))
+| KSSwitch (c, cs) ->
+  KSSwitch ((norm_ptr_add_rval_clight c),
+    (let rec go = function
+     | [] -> []
+     | y :: tl ->
+       let (k, b) = y in (k, (norm_ptr_add_clight_stmt b)) :: (go tl)
+     in go cs))
+| KSReturn e0 ->
+  (match e0 with
+   | Some e -> KSReturn (Some (norm_ptr_add_rval_clight e))
+   | None -> s)
+| KSLabel (l, b) -> KSLabel (l, (norm_ptr_add_clight_stmt b))
+| _ -> s
+
+(** val norm_bool_if_clight : clight_stmt -> clight_stmt **)
+
+let rec norm_bool_if_clight s = match s with
+| KSSeq (a, b) -> KSSeq ((norm_bool_if_clight a), (norm_bool_if_clight b))
+| KSIf (c, t, f) ->
+  (match t with
+   | KSSet (t1, rhs) ->
+     (match rhs with
+      | KEConstInt (v1, ty) ->
+        (match ty with
+         | BTint (sz, sg, vol) ->
+           (match sz with
+            | BI32 ->
+              (match sg with
+               | BSigned ->
+                 if vol
+                 then KSIf (c, (norm_bool_if_clight t),
+                        (norm_bool_if_clight f))
+                 else (match f with
+                       | KSSet (t2, rhs0) ->
+                         (match rhs0 with
+                          | KEConstInt (v2, ty0) ->
+                            (match ty0 with
+                             | BTint (sz0, sg0, vol0) ->
+                               (match sz0 with
+                                | BI32 ->
+                                  (match sg0 with
+                                   | BSigned ->
+                                     if vol0
+                                     then KSIf (c, (norm_bool_if_clight t),
+                                            (norm_bool_if_clight f))
+                                     else if Zarith_shim.z_eqb t1 t2
+                                          then if (&&)
+                                                    (Zarith_shim.z_eqb v1
+                                                      Zarith_shim.z_zero)
+                                                    (Zarith_shim.z_eqb v2
+                                                      Zarith_shim.z_one)
+                                               then KSSet (t1, (KEUnop
+                                                      (BNotbool, c, (BTint
+                                                      (BI32, BSigned,
+                                                      false)))))
+                                               else if (&&)
+                                                         (Zarith_shim.z_eqb v1
+                                                           Zarith_shim.z_one)
+                                                         (Zarith_shim.z_eqb v2
+                                                           Zarith_shim.z_zero)
+                                                    then KSSet (t1, (KECast
+                                                           (c, (BTint (BIBool,
+                                                           BUnsigned,
+                                                           false)))))
+                                                    else s
+                                          else s
+                                   | BUnsigned ->
+                                     KSIf (c, (norm_bool_if_clight t),
+                                       (norm_bool_if_clight f)))
+                                | _ ->
+                                  KSIf (c, (norm_bool_if_clight t),
+                                    (norm_bool_if_clight f)))
+                             | _ ->
+                               KSIf (c, (norm_bool_if_clight t),
+                                 (norm_bool_if_clight f)))
+                          | _ ->
+                            KSIf (c, (norm_bool_if_clight t),
+                              (norm_bool_if_clight f)))
+                       | _ ->
+                         KSIf (c, (norm_bool_if_clight t),
+                           (norm_bool_if_clight f)))
+               | BUnsigned ->
+                 KSIf (c, (norm_bool_if_clight t), (norm_bool_if_clight f)))
+            | _ -> KSIf (c, (norm_bool_if_clight t), (norm_bool_if_clight f)))
+         | _ -> KSIf (c, (norm_bool_if_clight t), (norm_bool_if_clight f)))
+      | _ -> KSIf (c, (norm_bool_if_clight t), (norm_bool_if_clight f)))
+   | _ -> KSIf (c, (norm_bool_if_clight t), (norm_bool_if_clight f)))
+| KSLoop (b, i) -> KSLoop ((norm_bool_if_clight b), (norm_bool_if_clight i))
+| KSSwitch (c, cs) ->
+  KSSwitch (c,
+    (let rec go = function
+     | [] -> []
+     | y :: tl -> let (k, b) = y in (k, (norm_bool_if_clight b)) :: (go tl)
+     in go cs))
+| KSLabel (l, b) -> KSLabel (l, (norm_bool_if_clight b))
+| _ -> s
+
+(** val norm_clight_expr_tierb3 : clight_expr -> clight_expr **)
+
+let norm_clight_expr_tierb3 e =
+  norm_ptr_add_rval_clight (norm_clight_expr_tierb e)
+
+(** val norm_cil_stmt_tierb3 : btype -> cil_stmt -> cil_stmt **)
+
+let norm_cil_stmt_tierb3 ret_ty s =
+  norm_reassoc_cil
+    (norm_const_if_cil
+      (norm_tierb_cil_polish ret_ty
+        (norm_reassoc_cil (norm_const_if_cil (norm_cil_stmt_tierb ret_ty s)))))
+
+(** val norm_clight_stmt_tierb3_core : btype -> clight_stmt -> clight_stmt **)
+
+let norm_clight_stmt_tierb3_core ret_ty s =
+  norm_bool_if_clight
+    (norm_ptr_add_clight_stmt (norm_clight_stmt_tierb2_core ret_ty s))
+
+(** val norm_clight_stmt_tierb3 : btype -> clight_stmt -> clight_stmt **)
+
+let norm_clight_stmt_tierb3 ret_ty s =
+  norm_clight_stmt_tierb3_core ret_ty
+    (norm_strip_trailing_void_return_clight ret_ty
+      (norm_clight_stmt_w26 ret_ty (norm_clight_body s)))
+
+(** val norm_clight_stmt_tierb3_keep_ret :
+    btype -> clight_stmt -> clight_stmt **)
+
+let norm_clight_stmt_tierb3_keep_ret ret_ty s =
+  norm_clight_stmt_tierb3_core ret_ty
+    (norm_clight_stmt_w26 ret_ty (norm_clight_body s))
+
+(** val norm_cil_function_tierb3 : cil_function -> cil_function **)
+
+let norm_cil_function_tierb3 cf =
   Mk_cil_function ((cf_id cf), (cf_return cf), (cf_params cf), (cf_vars cf),
-    (norm_cil_stmt_w26 (cf_return cf)
-      (norm_cil_body (cf_return cf) (cf_body cf))))
+    (norm_cil_stmt_tierb3 (cf_return cf) (cf_body cf)))
 
-(** val norm_clight_function_stmt : clight_function -> clight_function **)
+(** val norm_clight_function_tierb3 : clight_function -> clight_function **)
 
-let norm_clight_function_stmt kf =
+let norm_clight_function_tierb3 kf =
   Mk_clight_function ((kf_id kf), (kf_return kf), (kf_params kf),
     (kf_vars kf), (kf_temps kf),
-    (norm_clight_stmt_w26 (kf_return kf) (norm_clight_body (kf_body kf))))
+    (norm_clight_stmt_tierb3 (kf_return kf) (kf_body kf)))
 
-(** val norm_cil_program_stmt : cil_program -> cil_program **)
+(** val norm_cil_program_tierb3 : cil_program -> cil_program **)
 
-let norm_cil_program_stmt cp =
+let norm_cil_program_tierb3 cp =
   Mk_cil_program ((cp_machdep cp), (cp_composites cp), (cp_globals cp),
-    (map __ __ norm_cil_function_stmt (cp_functions cp)), (cp_main cp))
-
-(** val norm_clight_program_stmt : clight_program -> clight_program **)
-
-let norm_clight_program_stmt kp =
-  Mk_clight_program ((kp_target kp), (kp_composites kp), (kp_globals kp),
-    (map __ __ norm_clight_function_stmt (kp_functions kp)), (kp_main kp))
-
-(** val norm_tu_unit_stmt : tu_unit -> tu_unit **)
-
-let norm_tu_unit_stmt u =
-  Mk_tu_unit ((tu_id u), (norm_cil_program_stmt (tu_cil u)),
-    (norm_clight_program_stmt (tu_clight u)), (tu_exports u), (tu_imports u))
+    (map __ __ norm_cil_function_tierb3 (cp_functions cp)), (cp_main cp))
 
 (** val f_scale_exp : Zarith_shim.z **)
 
@@ -67540,6 +75056,7 @@ let rec max_id_stmt = function
   (match e0 with
    | Some e -> max_id_expr e
    | None -> Zarith_shim.z_zero)
+| KSLabel (_, s1) -> max_id_stmt s1
 | _ -> Zarith_shim.z_zero
 
 (** val max_id_zlist : Zarith_shim.z list -> Zarith_shim.z **)
@@ -67644,6 +75161,7 @@ let rec collect_addr_taken_stmt = function
   (match e0 with
    | Some e -> collect_addr_taken_expr e
    | None -> [])
+| KSLabel (_, s1) -> collect_addr_taken_stmt s1
 | _ -> []
 
 (** val collect_agg_vars :
@@ -68911,6 +76429,7 @@ let rec lower_stmt cfg mem_vars entry_pc next_pc break_pc cont_pc s st =
      | None -> VOk (emit_node entry_pc CIReturnVoid st))
   | KSAsm c -> VErr (UnsupportedAsmOrGnuExt c)
   | KSGoto l -> VErr (ControlFlowMismatch l)
+  | KSLabel (l, _) -> VErr (ControlFlowMismatch l)
 
 (** val lower_clight_function :
     lower_config -> abs_env -> clight_function -> cfg_func validation_result **)
@@ -69002,18 +76521,54 @@ let api_validate_type =
 let api_validate_lval =
   validate_lval
 
+(** val norm_clight_fn_for_cil :
+    cil_function -> clight_function -> clight_function **)
+
+let norm_clight_fn_for_cil cf kf =
+  match cf_return cf with
+  | BTstruct (_, vol) ->
+    if vol
+    then norm_clight_function_tierb3 kf
+    else (match kf_return kf with
+          | BTvoid ->
+            Mk_clight_function ((kf_id kf), (kf_return kf), (kf_params kf),
+              (kf_vars kf), (kf_temps kf),
+              (norm_clight_stmt_tierb3_keep_ret (kf_return kf) (kf_body kf)))
+          | _ -> norm_clight_function_tierb3 kf)
+  | _ -> norm_clight_function_tierb3 kf
+
+(** val norm_clight_fns_for_cil :
+    cil_function list -> clight_function list -> clight_function list **)
+
+let rec norm_clight_fns_for_cil cfs kfs =
+  match cfs with
+  | [] -> map __ __ norm_clight_function_tierb3 kfs
+  | cf :: ctl ->
+    (match kfs with
+     | [] -> map __ __ norm_clight_function_tierb3 kfs
+     | kf :: ktl ->
+       (norm_clight_fn_for_cil cf kf) :: (norm_clight_fns_for_cil ctl ktl))
+
+(** val norm_clight_prog_for_cil :
+    cil_program -> clight_program -> clight_program **)
+
+let norm_clight_prog_for_cil cp kp =
+  Mk_clight_program ((kp_target kp), (kp_composites kp), (kp_globals kp),
+    (norm_clight_fns_for_cil (cp_functions cp) (kp_functions kp)),
+    (kp_main kp))
+
 (** val api_validate_expr :
     temp_map -> cil_expr -> clight_expr -> unit validation_result **)
 
 let api_validate_expr tm ce ke =
-  validate_expr tm (norm_cil_expr_full ce) (norm_clight_expr_full ke)
+  validate_expr tm (norm_cil_expr_tierb ce) (norm_clight_expr_tierb3 ke)
 
 (** val api_validate_stmt :
     temp_map -> cil_stmt -> clight_stmt -> temp_map validation_result **)
 
 let api_validate_stmt tm cs ks =
-  validate_stmt tm (norm_cil_stmt_w26 BTvoid cs)
-    (norm_clight_stmt_w26 BTvoid ks)
+  validate_stmt tm (norm_cil_stmt_tierb3 BTvoid cs)
+    (norm_clight_stmt_tierb3 BTvoid ks)
 
 (** val api_validate_global :
     global_var_desc -> global_var_desc -> unit validation_result **)
@@ -69025,19 +76580,59 @@ let api_validate_global =
     cil_function -> clight_function -> unit validation_result **)
 
 let api_validate_function cf kf =
-  validate_function (norm_cil_function_stmt cf) (norm_clight_function_stmt kf)
+  validate_function_tierb [] [] (norm_cil_function_tierb3 cf)
+    (norm_clight_fn_for_cil cf kf)
 
 (** val api_validate_program :
     cil_program -> clight_program -> unit validation_result **)
 
 let api_validate_program cp kp =
-  validate_program (norm_cil_program_stmt cp) (norm_clight_program_stmt kp)
+  validate_program_tierb (norm_cil_program_tierb3 cp)
+    (norm_clight_prog_for_cil cp kp)
+
+(** val check_all_tus_valid_tierb :
+    cil_machdep -> compcert_target_cfg -> Zarith_shim.z -> tu_unit list ->
+    unit validation_result **)
+
+let rec check_all_tus_valid_tierb md0 cfg0 main0 = function
+| [] -> VOk ()
+| u :: tl ->
+  if negb (cil_machdep_eqb (cp_machdep (tu_cil u)) md0)
+  then VErr (MachdepMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+         (Zarith_shim.z_2p Zarith_shim.z_one)))))))
+  else if negb (compcert_target_cfg_eqb (kp_target (tu_clight u)) cfg0)
+       then VErr (MachdepMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p Zarith_shim.z_one)))))))
+       else if negb (Zarith_shim.z_eqb (cp_main (tu_cil u)) main0)
+            then VErr (ControlFlowMismatch (Zarith_shim.z_2p1
+                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                   Zarith_shim.z_one)))))))
+            else vbind __ __ (api_validate_program (tu_cil u) (tu_clight u))
+                   (fun _ ->
+                   vbind __ __
+                     (check_exports_match_tu (tu_cil u) (tu_exports u))
+                     (fun _ -> check_all_tus_valid_tierb md0 cfg0 main0 tl))
 
 (** val api_validate_multi_tu :
     sym_sig list -> tu_unit list -> unit validation_result **)
 
-let api_validate_multi_tu whitelist tus =
-  validate_multi_tu whitelist (map __ __ norm_tu_unit_stmt tus)
+let api_validate_multi_tu whitelist tus = match tus with
+| [] ->
+  VErr (ControlFlowMismatch (Zarith_shim.z_2p (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+    Zarith_shim.z_one)))))))
+| u0 :: _ ->
+  let md0 = cp_machdep (tu_cil u0) in
+  let cfg0 = kp_target (tu_clight u0) in
+  let main0 = cp_main (tu_cil u0) in
+  let all_exps = flat_map __ __ tu_exports tus in
+  vbind __ __ (check_all_tus_valid_tierb md0 cfg0 main0 tus) (fun _ ->
+    vbind __ __ (check_all_composites_compat tus) (fun _ ->
+      vbind __ __ (check_no_dup_exports all_exps) (fun _ ->
+        check_all_imports_resolved all_exps whitelist tus)))
 
 (** val api_check_id_bijection :
     (Zarith_shim.z -> bridge_error) -> id_binding list -> unit
@@ -69073,13 +76668,29 @@ let api_validate_extern_spec_table =
     validation_result **)
 
 let api_validate_multi_tu_checked global_syms global_comps tu_sym_tbls tu_comp_tbls extern_specs tus =
-  validate_multi_tu_checked global_syms global_comps tu_sym_tbls tu_comp_tbls
-    extern_specs (map __ __ norm_tu_unit_stmt tus)
+  vbind __ __
+    (check_id_bijection (fun x -> CrossTuInterfaceMismatch x) global_syms)
+    (fun _ ->
+    vbind __ __
+      (check_id_bijection (fun x -> CrossTuCompositeMismatch x) global_comps)
+      (fun _ ->
+      vbind __ __
+        (check_tu_id_tables (fun x -> CrossTuInterfaceMismatch x) global_syms
+          tu_sym_tbls tus)
+        (fun _ ->
+        vbind __ __
+          (check_tu_id_tables (fun x -> CrossTuCompositeMismatch x)
+            global_comps tu_comp_tbls tus)
+          (fun _ ->
+          vbind __ __ (check_tu_ids_covered global_syms global_comps tus)
+            (fun _ ->
+            vbind __ __ (validate_extern_spec_table global_syms extern_specs)
+              (fun wl -> api_validate_multi_tu wl tus))))))
 
 (** val api_norm_cil_body : btype -> cil_stmt -> cil_stmt **)
 
-let api_norm_cil_body ret_ty s =
-  norm_cil_stmt_w26 ret_ty (norm_cil_body ret_ty s)
+let api_norm_cil_body =
+  norm_cil_stmt_tierb3
 
 (** val api_norm_clight_body : clight_stmt -> clight_stmt **)
 
@@ -69202,3 +76813,30 @@ let api_lookup_audited_libc_template =
 
 let api_validate_extern_spec_table_audited =
   validate_extern_spec_table_audited
+
+(** val api_validate_indirect_call_sig :
+    btype -> btype -> unit validation_result **)
+
+let api_validate_indirect_call_sig =
+  validate_indirect_call_sig
+
+(** val api_validate_struct_pass_param :
+    comp_desc list -> comp_desc list -> btype -> btype -> unit
+    validation_result **)
+
+let api_validate_struct_pass_param =
+  validate_struct_pass_param
+
+(** val api_validate_struct_return_lowering :
+    comp_desc list -> comp_desc list -> cil_function -> clight_function ->
+    unit validation_result **)
+
+let api_validate_struct_return_lowering ce_cil ce_clight cf kf =
+  validate_struct_return_lowering ce_cil ce_clight
+    (norm_cil_function_tierb3 cf) (norm_clight_fn_for_cil cf kf)
+
+(** val api_validate_wstrlit_global :
+    global_var_desc -> global_var_desc -> unit validation_result **)
+
+let api_validate_wstrlit_global =
+  validate_wstrlit_global

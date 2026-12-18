@@ -28,6 +28,8 @@ type id_tables = {
   next_field : int ref;
   cil_temps : (string, BigZ.t) Hashtbl.t;
   next_cil_temp : int ref;
+  labels : (string, BigZ.t) Hashtbl.t;
+  next_label : int ref;
 }
 
 let create_tables () = {
@@ -40,6 +42,8 @@ let create_tables () = {
   next_field = ref 1;
   cil_temps = Hashtbl.create 32;
   next_cil_temp = ref 1;
+  labels = Hashtbl.create 16;
+  next_label = ref 1;
 }
 
 let intern tbl counter name =
@@ -54,6 +58,7 @@ let intern tbl counter name =
 let sym_id t name = intern t.syms t.next_sym name
 let field_id t name = intern t.fields t.next_field name
 let cil_temp_id t name = intern t.cil_temps t.next_cil_temp name
+let label_id t name = intern t.labels t.next_label name
 
 let comp_id t name =
   match Hashtbl.find_opt t.comps name with
@@ -469,7 +474,12 @@ let rec cil_stmt_of_json tbl (j : J.t) : cil_stmt =
                                            cil_expr_of_json tbl hoisted JU.(j |> member "rhs"),
                                            btype_of_json tbl JU.(j |> member "type")))
   | "call" ->
-    let fn_e = cil_lval_expr_raw tbl hoisted JU.(j |> member "fn") in
+    let fn_j = JU.(j |> member "fn") in
+    let fn_e =
+      match JU.(fn_j |> member "kind" |> to_string) with
+      | "var" | "temp" | "deref" | "field" | "bitfield" -> cil_lval_expr_raw tbl hoisted fn_j
+      | _ -> cil_expr_of_json tbl hoisted fn_j
+    in
     let args = List.map (cil_expr_of_json tbl hoisted) JU.(j |> member "args" |> to_list) in
     let stmt =
       match JU.(j |> member "ret") with
@@ -518,7 +528,15 @@ let rec cil_stmt_of_json tbl (j : J.t) : cil_stmt =
      | (`Assoc _ as ej) -> with_hoisted hoisted (CSReturn (Some (cil_expr_of_json tbl hoisted ej)))
      | other -> failwith ("validate_glue: invalid return expr: " ^ J.to_string other))
   | "asm" -> CSAsm (z JU.(j |> member "id" |> to_int))
-  | "goto" -> CSGoto (z JU.(j |> member "id" |> to_int))
+  | "label" ->
+    let lbl = JU.(j |> member "label" |> to_string) in
+    if lbl = "" then failwith "validate_glue: empty CIL label name"
+    else CSLabel (label_id tbl lbl, cil_stmt_of_json tbl JU.(j |> member "stmt"))
+  | "goto" ->
+    (match JU.(j |> member "label") with
+     | `String nm when nm <> "" -> CSGoto (label_id tbl nm)
+     | `Null -> CSGoto (z JU.(j |> member "id" |> to_int))
+     | other -> failwith ("validate_glue: invalid goto label: " ^ J.to_string other))
   | "gnu_ext" -> CSGnuExt (z JU.(j |> member "id" |> to_int))
   | "side_effect_hazard" ->
     let t = BTint (BI32, BSigned, false) in
@@ -527,6 +545,7 @@ let rec cil_stmt_of_json tbl (j : J.t) : cil_stmt =
 
 let rec find_side_effect_hazard = function
   | CSAssign (_, (CESideEffectHazard _ as hz)) -> Some hz
+  | CSLabel (_, s) -> find_side_effect_hazard s
   | CSSeq (a, b) | CSIf (_, a, b) | CSLoop (a, b) ->
     (match find_side_effect_hazard a with Some _ as r -> r | None -> find_side_effect_hazard b)
   | CSSwitch (_, cs) -> List.find_map (fun (_, b) -> find_side_effect_hazard b) cs
@@ -634,6 +653,7 @@ let max_temp_in_cl_func (f : P.cl_func) : int =
   in
   let rec scan_stmt = function
     | P.SSkip | P.SBreak | P.SContinue | P.SAsm _ | P.SGoto _ | P.SReturn None -> ()
+    | P.SLabel (_, s) -> scan_stmt s
     | P.SReturn (Some e) -> scan_expr e
     | P.SAssign (l, r) -> scan_expr l; scan_expr r
     | P.SSet (k, r) -> bump k; scan_expr r
@@ -706,7 +726,8 @@ let rec kstmt_of_cl (fctx : cl_fn_conv_ctx) =
   | P.SReturn None -> KSReturn None
   | P.SReturn (Some e) -> KSReturn (Some (kexpr_of_cl tbl snm e))
   | P.SAsm id -> KSAsm (z id)
-  | P.SGoto id -> KSGoto (z id)
+  | P.SLabel (lbl, s) -> KSLabel (label_id tbl lbl, kstmt_of_cl fctx s)
+  | P.SGoto lbl -> KSGoto (label_id tbl lbl)
 
 let parse_cl_shadow_name (nm : string) : (string * int) option =
   let len = String.length nm in
@@ -757,7 +778,12 @@ let kfn_of_cl (tbl : id_tables) (cl_sym_name : string -> string)
    | None -> ()
    | Some (cil_params, cil_locals) ->
      (* 1. Shadowed parameter alignment (e.g. Clight msg__1 vs CIL msg when shadowing a global/typedef). *)
-     if List.length cil_params = List.length f.P.fn_params then
+     let cl_params_for_align =
+       match f.P.fn_params with
+       | ("_res", P.TPtr (P.TStruct _, false)) :: rest when List.length rest = List.length cil_params -> rest
+       | ps -> ps
+     in
+     if List.length cil_params = List.length cl_params_for_align then
        List.iter2 (fun (cnm, cty) (knm, kty) ->
          if knm <> cnm then
            let kbty = btype_of_cl tbl kty in
@@ -766,7 +792,7 @@ let kfn_of_cl (tbl : id_tables) (cl_sym_name : string -> string)
              let cbase = match parse_cil_shadow_name cnm with Some (b, _) -> b | None -> cnm in
              if kbase = cnm || kbase = cbase then
                Hashtbl.replace local_alias knm cnm
-       ) cil_params f.P.fn_params;
+       ) cil_params cl_params_for_align;
      (* 2. Shadowed local variable alignment (exact match -> k-1 suffix -> base-grouped 1-to-1 declaration order). *)
      let cil_loc_tbl = Hashtbl.create 16 in
      List.iter (fun (cnm, cty) -> Hashtbl.replace cil_loc_tbl cnm cty) cil_locals;
@@ -1047,6 +1073,7 @@ let av_of_eva_bound_json ?(prefer_ptr = false) base_ids next_base slot_bases (bj
 let rec collect_callees_stmt id_to_name acc = function
   | KSSkip | KSBreak | KSContinue | KSAsm _ | KSGoto _ | KSReturn _ | KSSet _
   | KSAssign _ | KSVolatileLoad _ | KSVolatileStore _ -> ()
+  | KSLabel (_, s) -> collect_callees_stmt id_to_name acc s
   | KSSeq (a, b) | KSLoop (a, b) | KSIf (_, a, b) ->
     collect_callees_stmt id_to_name acc a; collect_callees_stmt id_to_name acc b
   | KSSwitch (_, cs) -> List.iter (fun (_, b) -> collect_callees_stmt id_to_name acc b) cs
@@ -2507,7 +2534,8 @@ let align_vars cil_vs cl_vs =
       match Hashtbl.find_opt tbl_v id with Some ty -> Hashtbl.remove tbl_v id; Some (id, ty) | None -> None
     ) cil_vs
   in
-  matched @ Hashtbl.fold (fun id ty acc -> (id, ty) :: acc) tbl_v []
+  let extras = List.filter (fun (id, _) -> Hashtbl.mem tbl_v id) cl_vs in
+  matched @ extras
 
 type prepared_tu = {
   pt_cil_md : cil_machdep;
@@ -2673,6 +2701,22 @@ let prepare_tu tbl target_cfg ptr64 char_signed (cil_json : J.t) (clight_src : s
               Some ("__fc_strlit_" ^ Digest.to_hex (Digest.string s))
             | _ -> None)
          | _ -> None)
+      | P.TArray (P.TInt (P.I32, _, false), len_z, false) when BigZ.geq len_z BigZ.one && BigZ.fits_int len_z ->
+        let len = BigZ.to_int len_z in
+        let rec extract_words acc = function
+          | [] -> Some (List.rev acc)
+          | P.CI_Int32 v :: tl -> extract_words (v :: acc) tl
+          | _ -> None
+        in
+        (match extract_words [] g.P.cg_init with
+         | Some ws when List.length ws = len ->
+           (match List.rev ws with
+            | z0 :: rev_prefix when BigZ.equal z0 BigZ.zero ->
+              let prefix = List.rev rev_prefix in
+              let payload = String.concat "," (List.map BigZ.to_string prefix) in
+              Some ("__fc_wstrlit_" ^ Digest.to_hex (Digest.string payload))
+            | _ -> None)
+         | _ -> None)
       | _ -> None
   in
   (* Per-TU deterministic content-keyed alias for CompCert __stringlit_* globals.
@@ -2803,7 +2847,13 @@ let build_fn_verdicts ?(tu_prefix = "") (pt : prepared_tu) : J.t list =
     match Hashtbl.find_opt pt.pt_cl_fn_map nm with
     | None -> `Assoc [ ("function", `String (label nm)); ("status", `String "error"); ("error_kind", `String "ControlFlowMismatch") ]
     | Some kf ->
-      (match api_validate_function cf kf with
+      let fn_res =
+        match cf_return cf, kf_return kf with
+        | BTstruct (_, false), BTvoid ->
+          api_validate_struct_return_lowering pt.pt_cil_comps pt.pt_cl_comps_aligned cf kf
+        | _ -> api_validate_function cf kf
+      in
+      (match fn_res with
        | VOk () -> `Assoc [ ("function", `String (label nm)); ("status", `String "ok") ]
        | VErr err ->
          `Assoc [

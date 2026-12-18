@@ -92,7 +92,8 @@ type cl_stmt =
   | SContinue
   | SReturn of cl_expr option
   | SAsm of int
-  | SGoto of int
+  | SLabel of string * cl_stmt
+  | SGoto of string
 
 type cl_func = {
   fn_name : string;
@@ -364,7 +365,6 @@ type pstate = {
   mutable temps : (int, cl_type) Hashtbl.t;
   mutable cur_ret_ty : cl_type;
   mutable asm_counter : int;
-  mutable goto_counter : int;
 }
 
 let peek st = if st.pos < Array.length st.toks then st.toks.(st.pos) else TEof
@@ -644,7 +644,12 @@ let rec parse_param_list st : (string * cl_type) list =
         else begin
           let (bt, _, _, _) = parse_base_type st in
           let (pnm, _, pty, _) = parse_declarator st bt in
-          let pty' = match pty with TArray (et, _, v) -> TPtr (et, v) | other -> other in
+          let pty' =
+            match pty with
+            | TArray (et, _, v) -> TPtr (et, v)
+            | TFunc _ as ft -> TPtr (ft, false)
+            | other -> other
+          in
           params := (Option.value ~default:"" pnm, pty') :: !params;
           more := try_sym st ","
         end
@@ -922,6 +927,7 @@ and parse_unary st : cl_expr =
     let elem_ty =
       match typeof_expr e with
       | TPtr (et, _) | TArray (et, _, _) -> et
+      | TFunc _ as ft -> ft
       | _ -> failwith (Printf.sprintf "parse_clight: dereference '*' of non-pointer/array expression at token %d" st.pos)
     in
     EDeref (e, elem_ty)
@@ -1111,6 +1117,7 @@ let refine_volatile_type st (chunk_ty : cl_type) (addr : cl_expr) : cl_type =
 let rec stmt_has_unescaped_loop_ctrl = function
   | SBreak | SContinue -> true
   | SSeq (a, b) | SIf (_, a, b) -> stmt_has_unescaped_loop_ctrl a || stmt_has_unescaped_loop_ctrl b
+  | SLabel (_, s) -> stmt_has_unescaped_loop_ctrl s
   | SLoop _ | SSwitch _ -> false
   | SSkip | SAssign _ | SSet _ | SCall _ | SVolatileLoad _ | SVolatileStore _
   | SReturn _ | SAsm _ | SGoto _ -> false
@@ -1250,14 +1257,27 @@ and parse_stmt st : cl_stmt =
       SReturn (Some e)
     end
   end else if try_kw st "goto" then begin
-    (match next st with
-     | TIdent lbl when lbl <> "" -> ()
-     | _ -> failwith (Printf.sprintf "parse_clight: expected label after goto at token %d" st.pos));
+    let lbl =
+      match next st with
+      | TIdent lbl when lbl <> "" -> lbl
+      | _ -> failwith (Printf.sprintf "parse_clight: expected label after goto at token %d" st.pos)
+    in
     eat_sym st ";";
-    st.goto_counter <- st.goto_counter + 1;
-    SGoto st.goto_counter
-  end else if (match peek st, peek_at st 1 with TIdent _, TSym ":" -> true | _ -> false) then begin
-    ignore (next st); eat_sym st ":"; parse_stmt st
+    SGoto lbl
+  end else if (match peek st, peek_at st 1 with
+               | TIdent lbl, TSym ":" when lbl <> "" && lbl <> "case" && lbl <> "default" -> true
+               | _ -> false) then begin
+    let lbl =
+      match next st with
+      | TIdent s -> s
+      | _ -> failwith (Printf.sprintf "parse_clight: expected label name at token %d" st.pos)
+    in
+    eat_sym st ":";
+    let body =
+      if is_sym st "}" || is_kw st "case" || is_kw st "default" then SSkip
+      else parse_stmt st
+    in
+    SLabel (lbl, body)
   end else begin
     let s = parse_simple_stmt st in
     eat_sym st ";";
@@ -1490,7 +1510,7 @@ let parse_scalar_global_init st (ty : cl_type) : cl_init list =
         | TFloat (F64, _), EConstFloat64 (b, _) -> [ CI_Float64 b ]
         | _ -> failwith (Printf.sprintf "parse_clight: unsupported scalar global initializer at token %d" st.pos)))
 
-let rec parse_global_init st (ty : cl_type) : cl_init list =
+let rec parse_global_init ?(preserve_zeros = false) st (ty : cl_type) : cl_init list =
   match peek st with
   | TStrLit s ->
     ignore (next st);
@@ -1524,7 +1544,7 @@ let rec parse_global_init st (ty : cl_type) : cl_init list =
         match cur_ty with
         | TArray (et, len, _) ->
           if is_sym st "{" then begin
-            let sub = parse_global_init st cur_ty in
+            let sub = parse_global_init ~preserve_zeros st cur_ty in
             ignore (try_sym st ",");
             sub
           end else begin
@@ -1548,7 +1568,8 @@ let rec parse_global_init st (ty : cl_type) : cl_init list =
                 incr i
               end
             done;
-            coalesce_trailing_zero_inits !acc
+            if preserve_zeros then coalesce_spaces_cl !acc
+            else coalesce_trailing_zero_inits !acc
           end
         | TStruct (nm, _) ->
           if is_sym st "{" then begin
@@ -1896,7 +1917,7 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
     globals = Hashtbl.create 32; global_list = ref [];
     fn_sigs = Hashtbl.create 32; fn_list = ref [];
     extern_list = ref []; vars = Hashtbl.create 16; temps = Hashtbl.create 16;
-    cur_ret_ty = TVoid; asm_counter = 0; goto_counter = 0;
+    cur_ret_ty = TVoid; asm_counter = 0;
   } in
   (* Pre-declare CompCert 3.18 non-variadic built-in intrinsics (strictly excluding
      variadic builtins such as __builtin_va_start). *)
@@ -1985,16 +2006,29 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
   done;
   let eof_pos = st.pos in
   (* Pass 2: parse deferred global initializers and function bodies in declaration order. *)
+  let expand_wstrlit_spaces (inits : cl_init list) : cl_init list =
+    List.concat_map (function
+      | CI_Space n when n >= 0 && n mod 4 = 0 -> List.init (n / 4) (fun _ -> CI_Int32 Z.zero)
+      | other -> [ other ]
+    ) inits
+  in
   List.iter (fun (nm, full_ty, is_const, init_pos_opt) ->
+    let is_hoisted_wstr =
+      String.starts_with ~prefix:"__stringlit_" nm &&
+      (match full_ty with
+       | TArray (TInt (I32, _, false), _, false) -> true
+       | _ -> false)
+    in
     let init =
       match init_pos_opt with
       | Some p ->
         st.pos <- p;
-        let res = parse_global_init st full_ty in
+        let res = parse_global_init ~preserve_zeros:is_hoisted_wstr st full_ty in
         eat_sym st ";";
-        res
+        if is_hoisted_wstr then expand_wstrlit_spaces res else res
       | None ->
-        [ CI_Space (sizeof_cl st full_ty) ]
+        let raw = [ CI_Space (sizeof_cl st full_ty) ] in
+        if is_hoisted_wstr then expand_wstrlit_spaces raw else raw
     in
     st.global_list := {
       cg_name = nm; cg_type = full_ty; cg_readonly = is_const;
@@ -2026,6 +2060,10 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
         | None -> ()
       end
     | TArray (et, _, _) -> mark_cl_value_type et
+    | TFunc (args, ret) ->
+      List.iter mark_cl_value_type args;
+      mark_cl_value_type ret
+    | TPtr (TFunc _ as ft, _) -> mark_cl_value_type ft
     | _ -> ()
   in
   let rec mark_cl_expr = function
@@ -2043,6 +2081,7 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
   in
   let rec mark_cl_stmt = function
     | SSkip | SBreak | SContinue | SReturn None | SAsm _ | SGoto _ -> ()
+    | SLabel (_, s) -> mark_cl_stmt s
     | SAssign (l, r) -> mark_cl_expr l; mark_cl_expr r
     | SSet (_, r) -> mark_cl_expr r
     | SCall (_, fn, args) -> mark_cl_expr fn; List.iter mark_cl_expr args
@@ -2057,6 +2096,7 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
   let globals_rev = List.rev !(st.global_list) in
   let fns_rev = List.rev !(st.fn_list) in
   List.iter (fun g -> mark_cl_value_type g.cg_type) globals_rev;
+  List.iter (fun ex -> if ex.ce_is_func then mark_cl_value_type ex.ce_type) externs;
   List.iter (fun f ->
     mark_cl_value_type f.fn_return;
     List.iter (fun (_, ty) -> mark_cl_value_type ty) f.fn_params;
