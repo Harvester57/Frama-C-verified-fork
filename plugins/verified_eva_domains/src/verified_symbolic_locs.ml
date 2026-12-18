@@ -93,6 +93,12 @@ let raw_typ_of_typ (t : Cil_types.typ) : C.sl_raw_typ =
   | Cil_types.TPtr t' -> C.SRTPtr (bytes_size t')
   | _ -> C.SRTOther
 
+let fkind_of_typ (t : Cil_types.typ) : bool option =
+  match Ast_types.C.unroll_node t with
+  | Cil_types.TFloat (Cil_types.FFloat | Cil_types.FFloat32) -> Some false
+  | Cil_types.TFloat (Cil_types.FDouble | Cil_types.FFloat64) -> Some true
+  | _ -> None
+
 let raw_binop_of (op : Eva_ast.binop) (e1 : Eva_ast.exp) : C.sl_raw_binop =
   match op with
   | Eva_ast.PlusA -> C.SRBPlusA | Eva_ast.MinusA -> C.SRBMinusA | Eva_ast.Mult -> C.SRBMult
@@ -147,7 +153,6 @@ and raw_of_lval tag_lv (lv : Eva_ast.lval) : C.sl_clval =
     | None -> C.SCLMem (C.SCEOther, false, rty, lvol, C.SCONoOffset)
 
 let no_tag _ _ = Z.zero
-let fkind_of_key k = C.api_expr_fkind k
 
 (* ------------------------------------------------------------------------ *)
 (* Cvalue.V & Memory_zone <-> SymbolicLocs_core                             *)
@@ -311,7 +316,7 @@ let entries (valuation : (V.t, Precise_locs.precise_location, 'o) Abstract_domai
               | `Value r1 -> match r1.Eval.value.Eval.v with `Bottom -> false | `Value v1 -> not (V.cardinal_zero_or_one v1))
            | _ -> false in
          if not (is_interesting_exp imprecise_loc imprecise_val k) then acc
-         else match cval_of_v (fkind_of_key k) v with
+         else match cval_of_v (fkind_of_typ e.Eva_ast.typ) v with
            | None -> acc
            | Some cv -> make_val_entry k cv (zone_of_mz (Deps.zone_of_exp get_locs e)) :: acc)
     | _ -> acc
@@ -371,7 +376,7 @@ module Domain = struct
         match fv.Eval.v, fv.Eval.initialized, fv.Eval.escaping with `Value v, true, false -> Some v | _ -> None in
     let k_opt = C.api_lower_clval (raw_of_lval no_tag lv.Eval.lval) in
     let z_ind = if k_opt = None then C.api_zone_bottom else zone_of_mz (Deps.indirect_zone_of_lval get_locs lv.Eval.lval) in
-    let ov = Stdlib.Option.bind k_opt (fun k -> Stdlib.Option.bind raw (cval_of_v (fkind_of_key k))) in
+    let ov = Stdlib.Option.bind k_opt (fun k -> Stdlib.Option.bind raw (cval_of_v (C.api_expr_fkind k))) in
     let res = C.api_assign_lval_hc hc ents k_opt z_lv z_ind ov exact volatile scalar state in
     if debug then Format.eprintf "DBG assign state=%a@." State.pretty res;
     B.to_value res

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v16",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "36547b97a15edf17a903db24f3485967e93e68e52867bf4810bb4b800491b908",
+  "source_commit": "6cc7e7f80600ad24ea5a68a06a55b1ae62839299d52ecec47752e9caeddfbcdc",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -1833,7 +1833,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "d3bd6c7b7f669c576cebaa98b209af922a48ca925756142785d4ee828a4a0080"
+      "sha256": "63feb8397620042f900939fbc7f2de89540d690d0638a50b5b7ee35458994037"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_symbolic_locs.ml",
@@ -1841,7 +1841,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "bf8833c76f6b6178c027e3433192c3636d9dcafa21e8a7caa7b0e63a801c36be"
+      "sha256": "5b2e8d0c09cb3963101a1599facbfd74495bba4979f85579bd454da88cff366f"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_taint.ml",

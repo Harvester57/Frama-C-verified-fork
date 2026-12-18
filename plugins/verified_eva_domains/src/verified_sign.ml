@@ -12,11 +12,10 @@ module Eval_typ = Eva__Eval_typ
 module Alarmset = Eva__Alarmset
 
 (* Values: 8-element canonical sign pool *)
-let sign_hash (a : C.sign) = C.api_sc_sign_code a
 let sign_pool : C.sign array =
   Array.init 8 (fun i ->
     { C.s_pos = (i land 4) <> 0; s_zero = (i land 2) <> 0; s_neg = (i land 1) <> 0 })
-let intern_sign (a : C.sign) : C.sign = sign_pool.(sign_hash a)
+let intern_sign (a : C.sign) : C.sign = sign_pool.(C.api_sc_sign_code a)
 let sign_top = intern_sign C.s_top
 let sign_zero = intern_sign C.s_zerov
 let opt_sign_to_bottom = function None -> `Bottom | Some v -> `Value (intern_sign v)
@@ -67,7 +66,7 @@ module Value = struct
     let reprs = [ sign_top ]
     let compare a b = C.api_sc_sign_cmp a b
     let equal a b = a == b || C.sign_eqb a b
-    let hash = sign_hash
+    let hash a = C.api_sc_sign_code a
     let copy = Datatype.identity
     let rehash = intern_sign
     let pretty = sign_pretty
@@ -107,9 +106,14 @@ end
 (* Zero-allocation weak hash-consing via Dropin_bridge.Make_ptree_hc_fast & Make_pset_cache *)
 type state = C.sign C.state
 
+let sign_leaf_hash (v : C.sign) =
+  (if v.C.s_pos then 4 else 0)
+  lor (if v.C.s_zero then 2 else 0)
+  lor (if v.C.s_neg then 1 else 0)
+
 let rec pt_sample_hash budget acc = function
   | C.Empty -> acc
-  | C.Leaf (k, v) -> B.mix_pt (B.mix_pt acc (Z.hash k)) (sign_hash v)
+  | C.Leaf (k, v) -> B.mix_pt (B.mix_pt acc (Z.hash k)) (sign_leaf_hash v)
   | C.Branch (p, b, l, r) ->
     if budget <= 1 then B.mix_pt (B.mix_pt acc (Z.hash p)) (Z.hash b)
     else
@@ -118,7 +122,7 @@ let rec pt_sample_hash budget acc = function
 
 let pt_node_hash = function
   | C.Empty -> 0x13579bdf
-  | C.Leaf (k, v) -> B.mix_pt (B.mix_pt 1 (Z.hash k)) (sign_hash v)
+  | C.Leaf (k, v) -> B.mix_pt (B.mix_pt 1 (Z.hash k)) (sign_leaf_hash v)
   | C.Branch (p, b, l, r) ->
     B.mix_pt (B.mix_pt (B.mix_pt 2 (Z.hash p)) (Z.hash b))
       (pt_sample_hash 4 (pt_sample_hash 4 17 l) r)
