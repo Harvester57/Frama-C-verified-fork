@@ -337,9 +337,6 @@ let type_to_expr_for_builtin ~loc ~builtin specifier decl_type =
   let info = SINGLE_INIT { expr_loc = loc; expr_node = VARIABLE builtin } in
   { expr_loc = loc; expr_node = CAST ((specifier, decl_type), info) }
 
-let pc_attach_ghost_spec spec_id items =
-  PC.api_attach_ghost_spec spec_id items
-
 %}
 
 %token <Filepos.t * string> SPEC
@@ -1003,7 +1000,7 @@ non_block_statement:
       let ghosts, rest = split_leading_ghosts bs in
       if List.length ghosts >= 2 then
         let items = List.mapi (fun i _ -> PC.StmtAssign (Z.of_int i)) ghosts in
-        match pc_attach_ghost_spec Z.one items with
+        match PC.api_attach_ghost_spec Z.one items with
         | PC.StmtContract (_, PC.StmtBlock _) ->
           spec_stmt :: in_ghost_block ghosts :: rest
         | _ -> spec_stmt :: bs

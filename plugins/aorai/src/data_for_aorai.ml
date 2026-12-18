@@ -1877,9 +1877,6 @@ let merge_range loc base r1 r2 =
 
 let tlval lv = Logic_const.term (TLval lv) (Cil.typeOfTermLval lv)
 
-let sp_aorai_included_range r1 r2 =
-  Frama_c_verified_v5_cores.Specialized_plugins_core_rocq.api_aorai_included_range r1 r2
-
 let included_range range1 range2 =
   match range1, range2 with
   | Fixed c1, Fixed c2 -> Datatype.Int.equal c1 c2
@@ -1897,10 +1894,10 @@ let included_range range1 range2 =
     Datatype.Int.compare l1 l2 >= 0 && Cil_datatype.Term.equal h1 h2
   | Bounded(l1,_), Unbounded l2 ->
     let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-    sp_aorai_included_range (SP.RUnbounded (Z.of_int l1)) (SP.RUnbounded (Z.of_int l2))
+    SP.api_aorai_included_range (SP.RUnbounded (Z.of_int l1)) (SP.RUnbounded (Z.of_int l2))
   | Unbounded l1, Unbounded l2 ->
     let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-    sp_aorai_included_range (SP.RUnbounded (Z.of_int l1)) (SP.RUnbounded (Z.of_int l2))
+    SP.api_aorai_included_range (SP.RUnbounded (Z.of_int l1)) (SP.RUnbounded (Z.of_int l2))
   | Unbounded _, (Fixed _ | Interval _ | Bounded _) -> false
   | _, Unknown -> true
   | Unknown, _ -> false

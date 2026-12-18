@@ -83,58 +83,52 @@ let revert_recursive_modified_zone (recursion : Eval.recursion option)
         modified Memory_zone.bottom
 
 (* Mem_exec: uncertain output base filtering via Memexec_core.api_diff_base_full_zone *)
-let filter_bases_by_z_ids kept_ids output_bases =
-  let kept_set =
-    List.fold_left
-      (fun acc z -> Datatype.Int.Set.add (Z.to_int z) acc)
-      Datatype.Int.Set.empty kept_ids
-  in
-  Base.Hptset.filter (fun b -> Datatype.Int.Set.mem (Base.id b) kept_set) output_bases
-
-let memexec_filter_uncertain_bases_map output_bases under_outputs =
-  let base_ids =
-    Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) output_bases []
-    |> List.sort Z.compare
-  in
-  let id_to_base = Hashtbl.create (List.length base_ids + 1) in
-  Base.Hptset.iter (fun b -> Hashtbl.replace id_to_base (Base.id b) b) output_bases;
-  let validity_of z =
-    match Hashtbl.find_opt id_to_base (Z.to_int z) with
-    | None -> ME.BVVariable
-    | Some b ->
-      match Base.validity b with
-      | Base.Empty -> ME.BVEmpty
-      | Base.Known (lo, hi) -> ME.BVKnown (lo, hi)
-      | Base.Unknown (lo, Some k, hi) -> ME.BVUnknown (lo, k, hi)
-      | Base.Unknown (lo, None, hi) -> ME.BVUnknown (lo, Z.pred lo, hi)
-      | Base.Variable _ | Base.Invalid -> ME.BVVariable
-  in
-  let zmap =
-    Memory_zone.fold_topset_ok
-      (fun b itvs acc ->
-         let bid = Z.of_int (Base.id b) in
-         let enc_itvs =
-           if Int_Intervals.is_top itvs then ME.IItvTop
-           else if Int_Intervals.equal itvs Int_Intervals.bottom then ME.IItvBot
-           else
-             let pairs =
-               List.rev (Int_Intervals.fold (fun (lo, hi) l -> (lo, hi) :: l) itvs [])
-             in
-             ME.IItvList pairs
-         in
-         (bid, enc_itvs) :: acc)
-      under_outputs []
-    |> List.sort (fun (a, _) (b, _) -> Z.compare a b)
-  in
-  filter_bases_by_z_ids
-    (ME.api_diff_base_full_zone validity_of base_ids (ME.ZMap zmap))
-    output_bases
-
 let memexec_filter_uncertain_bases (output_bases : Base.Hptset.t)
     (under_outputs : Memory_zone.t) : Base.Hptset.t =
   match under_outputs with
   | Memory_zone.Top _ -> output_bases
-  | Memory_zone.Map _ -> memexec_filter_uncertain_bases_map output_bases under_outputs
+  | Memory_zone.Map _ ->
+    let base_ids =
+      Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) output_bases []
+      |> List.sort Z.compare
+    in
+    let id_to_base = Hashtbl.create (List.length base_ids + 1) in
+    Base.Hptset.iter (fun b -> Hashtbl.replace id_to_base (Base.id b) b) output_bases;
+    let validity_of z =
+      match Hashtbl.find_opt id_to_base (Z.to_int z) with
+      | None -> ME.BVVariable
+      | Some b ->
+        match Base.validity b with
+        | Base.Empty -> ME.BVEmpty
+        | Base.Known (lo, hi) -> ME.BVKnown (lo, hi)
+        | Base.Unknown (lo, Some k, hi) -> ME.BVUnknown (lo, k, hi)
+        | Base.Unknown (lo, None, hi) -> ME.BVUnknown (lo, Z.pred lo, hi)
+        | Base.Variable _ | Base.Invalid -> ME.BVVariable
+    in
+    let zmap =
+      Memory_zone.fold_topset_ok
+        (fun b itvs acc ->
+           let bid = Z.of_int (Base.id b) in
+           let enc_itvs =
+             if Int_Intervals.is_top itvs then ME.IItvTop
+             else if Int_Intervals.equal itvs Int_Intervals.bottom then ME.IItvBot
+             else
+               let pairs =
+                 List.rev (Int_Intervals.fold (fun (lo, hi) l -> (lo, hi) :: l) itvs [])
+               in
+               ME.IItvList pairs
+           in
+           (bid, enc_itvs) :: acc)
+        under_outputs []
+      |> List.sort (fun (a, _) (b, _) -> Z.compare a b)
+    in
+    let kept = ME.api_diff_base_full_zone validity_of base_ids (ME.ZMap zmap) in
+    let kept_set =
+      List.fold_left
+        (fun acc z -> Datatype.Int.Set.add (Z.to_int z) acc)
+        Datatype.Int.Set.empty kept
+    in
+    Base.Hptset.filter (fun b -> Datatype.Int.Set.mem (Base.id b) kept_set) output_bases
 
 let memexec_extend_output_bases (c_bases : Base.Hptset.t)
     (logic_bases : Base.Hptset.t) : Base.Hptset.t =

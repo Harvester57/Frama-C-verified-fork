@@ -47,12 +47,6 @@ let rocq_proto_is_sure ~in_under ~is_vol ~self_dep =
   } in
   is_assigned_from (Fps_rocq.api_from_prototype (fun _ -> is_vol) [clause])
 
-let fps_callwise_return ret_reachable mem ret =
-  Fps_rocq.api_callwise_return ret_reachable mem ret
-
-let fps_from_recursive is_rec fs =
-  Fps_rocq.api_from_recursive is_rec fs
-
 exception Call_did_not_take_place
 
 module Record_From_Callbacks =
@@ -683,7 +677,7 @@ struct
             try
               let ret_reachable = is_stmt_reachable ret_id in
               let rocq_ret =
-                fps_callwise_return ret_reachable
+                Fps_rocq.api_callwise_return ret_reachable
                   (Fps_rocq.FM_Map []) Fps_rocq.deps_bot
               in
               match rocq_ret.Fps_rocq.fs_mem with
@@ -711,7 +705,7 @@ struct
               next_sum
             end else if iter <= 0 then begin
               let rocq_fb =
-                fps_from_recursive true
+                Fps_rocq.api_from_recursive true
                   Fps_rocq.{ fs_mem = FM_Map []; fs_ret = deps_bot }
               in
               match rocq_fb.Fps_rocq.fs_mem with
@@ -737,7 +731,7 @@ struct
                    returning Memory.bottom would falsely report NON TERMINATING - NO EFFECTS.
                    Fall back to Eva.Assigns.top via Fps_rocq.api_from_recursive. *)
                 let rocq_fb =
-                  fps_from_recursive true
+                  Fps_rocq.api_from_recursive true
                     Fps_rocq.{ fs_mem = FM_Map []; fs_ret = deps_bot }
                 in
                 let fallback_sum =

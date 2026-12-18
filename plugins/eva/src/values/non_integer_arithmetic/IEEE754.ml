@@ -641,14 +641,6 @@ module Make (Model : Modeling) = struct
         let relative = Relative.singleton relative in
         Repr { exact ; absolute ; relative ; format = in_format }
 
-  let numerors_literal_bytes_valid bytes =
-    Z.equal
-      (Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_numerors_classify_str_bytes bytes)
-      Z.zero
-
-  let numerors_guard_literal lit =
-    Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_numerors_rational_of_string_guard lit
-
   let constant _ _ = function
     | CInt64 _ | CTopInt _ | CChr _ | CEnum _ -> Top
     | CReal (f, fkind, None) ->
@@ -671,7 +663,7 @@ module Make (Model : Modeling) = struct
       let bytes =
         List.init (String.length trimmed) (fun i -> Z.of_int (Char.code trimmed.[i]))
       in
-      if not (numerors_literal_bytes_valid bytes) then
+      if not (Z.equal (EG.api_numerors_classify_str_bytes bytes) Z.zero) then
         Top
       else
         let lit =
@@ -721,7 +713,7 @@ module Make (Model : Modeling) = struct
                   else EG.NLInvalid
           with Failure _ | Invalid_argument _ -> EG.NLInvalid
         in
-        match numerors_guard_literal lit with
+        match EG.api_numerors_rational_of_string_guard lit with
         | Some (lo, _) ->
           let exact = Model.of_q (Q.make lo.EG.qnum lo.EG.qden) in
           represents ~exact ~in_format:format

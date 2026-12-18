@@ -142,14 +142,6 @@ struct
     (N.abstract_value -> N.abstract_value) option N.Dict.t =
     N.Dict.create graph_size None;;
 
-  let sp_region_compile_preds dg headers is_back node =
-    Frama_c_verified_v5_cores.Specialized_plugins_core_rocq.api_region_compile_preds
-      dg headers is_back node
-
-  let sp_region_compile_fuel preds_fn fuel node =
-    Frama_c_verified_v5_cores.Specialized_plugins_core_rocq.api_region_compile_fuel
-      preds_fn fuel node
-
   (* Given an entire region, returns a function computing the "after"
      state given an abstract value input of the header node. *)
   let compile_region_after loop_transfer_functions header tset =
@@ -167,8 +159,8 @@ struct
     let check_pred =
       let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
       let dg = { SP.dg_nodes = [ Z.zero; Z.one ]; dg_edges = [ (Z.zero, Z.one) ] } in
-      sp_region_compile_preds dg [ Z.one ] (fun _ _ -> false) Z.one = []
-      && Option.is_some (sp_region_compile_fuel (fun _ -> []) 4 Z.one)
+      SP.api_region_compile_preds dg [ Z.one ] (fun _ _ -> false) Z.one = []
+      && Option.is_some (SP.api_region_compile_fuel (fun _ -> []) 4 Z.one)
     in
     let rec do_node n =
       if N.Set.mem n !visited || N.Set.mem n !visiting then ()

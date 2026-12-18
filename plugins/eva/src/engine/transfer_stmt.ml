@@ -708,9 +708,6 @@ module Make (Engine: Engine_Subset) = struct
     in
     Engine_sig.{ states; cacheable; kind }
 
-  let unlock_inject_ids_via_core state_ids is_sync =
-    Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_101 state_ids is_sync
-
   let call ~pos lval_option func args state =
     let stmt = fst pos in
     let subdivnb = subdivide_stmt stmt in
@@ -752,13 +749,14 @@ module Make (Engine: Engine_Subset) = struct
              inject concurrent interferences into ALL active Eva domains
              (not just Cvalue) after Frama_C_mutex_unlock. *)
           let call_result =
+            let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
             let is_sync =
               String.equal (Kernel_function.get_name kf) "Frama_C_mutex_unlock"
             in
             let state_ids =
               List.mapi (fun i _ -> Z.of_int i) call_result.Engine_sig.states
             in
-            match unlock_inject_ids_via_core state_ids is_sync with
+            match EG.api_glue_fix_101 state_ids is_sync with
             | [] -> call_result
             | inject_ids ->
               let p = Position.of_local pos in

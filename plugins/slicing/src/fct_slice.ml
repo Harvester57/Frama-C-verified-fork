@@ -385,10 +385,6 @@ end = struct
       ?(to_prop=PropMark.empty_to_prop) to_select  =
     PropMark.mark_and_propagate fct_marks ~to_prop to_select
 
-  let fps_slicing_propagate_inimpl c_flag acsl_flag =
-    Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.api_slicing_propagate_inimpl
-      c_flag acsl_flag
-
   (** compute the marks to propagate in [pdg_caller] when the called function
    * have the [to_prop] marks.
    * @param fi_to_call is used to compute [more_inputs] only :
@@ -404,6 +400,7 @@ end = struct
       in
       let old_m = get_mark old_marks key in
       let add_mark =
+        let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
         let kf = fi_to_call.SlicingInternals.fi_kf in
         let op_inputs =
           Inout.get_precise_inout ~stmt:call kf in
@@ -420,7 +417,7 @@ end = struct
           in
           let c_flag = if Memory_zone.intersects z_call z' then [Z.zero] else [] in
           let acsl_flag = if not (Memory_zone.is_bottom z_acsl_only) then [Z.one] else [] in
-          fps_slicing_propagate_inimpl c_flag acsl_flag <> []
+          Fps_rocq.api_slicing_propagate_inimpl c_flag acsl_flag <> []
       in
       if add_mark then
         let new_m = SlicingMarks.missing_input_mark ~call:old_m ~called:m in

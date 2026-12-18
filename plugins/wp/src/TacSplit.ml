@@ -195,9 +195,6 @@ let split_xor_via_core x y =
   let sq = { WV.hyps = WV.SNil; WV.goal = WV.FXor (ax, ay) } in
   decode_xor_split_cases id_x x y ax (WV.api_tac_split sq)
 
-let wb_tac_split_forall_if idx wsq =
-  Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_tac_split_forall_if idx wsq
-
 class split =
   object
     inherit Tactical.make
@@ -376,7 +373,7 @@ class split =
                        WB.FFalse)
                     in
                     let q_binder =
-                      match wb_tac_split_forall_if 0 wsq with
+                      match WB.api_tac_split_forall_if 0 wsq with
                       | Some ((WB.SCons (WB.SHave (WB.FAnd (_, WB.FAll _)), _), _) :: _)
                       | Some ((WB.SCons (WB.SHave (WB.FAnd (WB.FAll _, _)), _), _) :: _) ->
                         Forall

@@ -12,9 +12,6 @@ module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
 (* Print a warning message when an undefined behavior may occurs in an
    unspecified sequence, i.e. two writes or a write and a read. See full
    doc in .mli. *)
-let ksa_may_overlap_lval lv1 lv2 =
-  Ksa.api_ana_may_overlap_lval lv1 lv2
-
 let check_sequences file =
   let field_id_of f =
     let fields = Option.value ~default:[] f.fcomp.cfields in
@@ -51,7 +48,7 @@ let check_sequences file =
   in
   (* checks whether two lval may overlap, routed through Kernel_stdlib_aux_core_rocq *)
   let may_overlap_lval lv1 lv2 =
-    ksa_may_overlap_lval (ksa_lval_of lv1) (ksa_lval_of lv2)
+    Ksa.api_ana_may_overlap_lval (ksa_lval_of lv1) (ksa_lval_of lv2)
   in
   (* checks whether some element of the first list may overlap with some
      element of the second one. *)

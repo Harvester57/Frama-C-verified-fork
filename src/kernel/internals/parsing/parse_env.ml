@@ -64,15 +64,12 @@ let string_of_bstring bs =
   List.iter (fun z -> Buffer.add_char buf (Char.chr (Z.to_int z))) bs;
   Buffer.contents buf
 
-let pc_scan_line_ref line =
-  PC.api_scan_line_ref (bstring_of_string line)
-
 let scan_source_for_references ~workdir contents =
   let lines = String.split_on_char '\n' contents in
   List.iter (fun line ->
       let len = String.length line in
       if len > 0 && (line.[0] = '#' || line.[0] = ' ' || line.[0] = '\t') then
-        match pc_scan_line_ref line with
+        match PC.api_scan_line_ref (bstring_of_string line) with
         | Some fname_bs ->
           let file = string_of_bstring fname_bs in
           if not (String.contains file '<' || String.contains file '>' ||

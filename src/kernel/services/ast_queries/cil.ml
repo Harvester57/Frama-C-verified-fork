@@ -3169,12 +3169,6 @@ let foldAlignasToInt = function
     | Some v when Z.equal Z.zero v -> None
     | Some v -> Some (Z.to_int v)
 
-let cc_conv_ik signed width i =
-  Frama_c_verified_non_eva_cores.Cil_core_rocq.api_conv_ik signed width i
-
-let cc_long_to_single_bits i =
-  Frama_c_verified_non_eva_cores.Cil_core_rocq.api_long_to_single_bits i
-
 (* Get the minimum alignment in bytes for a given type *)
 let rec bytesAlignOf ~standard_or_gcc t =
   let open Machine in
@@ -3799,7 +3793,7 @@ and constFold (machdep: bool) (e: exp) : exp =
           let i' =
             match nk with
             | IBool ->
-              cc_conv_ik Z.one Z.zero i
+              Frama_c_verified_non_eva_cores.Cil_core_rocq.api_conv_ik Z.one Z.zero i
             | _ -> i
           in
           kinteger64 ~loc ~kind:nk i'
@@ -3824,7 +3818,7 @@ and constFold (machdep: bool) (e: exp) : exp =
            Cil_core_rocq.api_long_to_single_bits for signed 64-bit ints. *)
         let f =
           if Z.fits_int64 i then
-            let bits = cc_long_to_single_bits i in
+            let bits = Frama_c_verified_non_eva_cores.Cil_core_rocq.api_long_to_single_bits i in
             let mask = Z.pred (Z.shift_left Z.one 32) in
             let u = Z.logand bits mask in
             let s32 = if Z.geq u (Z.shift_left Z.one 31) then Z.sub u (Z.shift_left Z.one 32) else u in

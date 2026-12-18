@@ -242,10 +242,7 @@ S2_EVA_DOMAINS_V14_SUBPATCHES = (
 
 S3_KERNEL_NON_EVA_V15_SUBPATCHES = (
     "parser_v15",
-    "kernel_aux_v15",
-    "cil_acsl_v15",
     "slicing_specialized_v15",
-    "eacsl_wp_v15",
 )
 
 S4_EVA_EXT_GAP_V16_SUBPATCHES = (

@@ -111,11 +111,8 @@ let ksa_ikind_is_signed = function
   | Ksa.CIKBool | Ksa.CIKChar | Ksa.CIKUChar | Ksa.CIKUShort
   | Ksa.CIKUInt | Ksa.CIKULong | Ksa.CIKULongLong | Ksa.CIKUInt128 -> false
 
-let ksa_var_type_int_lm lm conv =
-  Ksa.api_var_type_int_lm lm conv
-
 let type_int_specifier ?find_typedef lm conv =
-  match ksa_var_type_int_lm (ksa_lm_of lm) (ksa_int_conv_of conv) with
+  match Ksa.api_var_type_int_lm (ksa_lm_of lm) (ksa_int_conv_of conv) with
   | None -> raise Invalid_specifier
   | Some ik ->
     let is_signed = ksa_ikind_is_signed ik in
@@ -183,9 +180,6 @@ let type_f_format ?find_typedef format =
   List.iter add_types format;
   List.rev !r
 
-let ksa_var_scanf_arg_dir spec =
-  Ksa.api_var_scanf_arg_dir spec
-
 let type_s_format ?find_typedef format =
   let r = ref [] in
   let add_types spec =
@@ -204,7 +198,7 @@ let type_s_format ?find_typedef format =
         }
       in
       let dir =
-        match ksa_var_scanf_arg_dir ksa_spec with
+        match Ksa.api_var_scanf_arg_dir ksa_spec with
         | Ksa.ArgOutArray -> `ArgOutArray
         | _ -> `ArgOut
       in

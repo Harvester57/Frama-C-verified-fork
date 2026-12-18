@@ -57,10 +57,6 @@ let decode_rational_of_string lit neg = function
       if neg then neg_inf else pos_inf
     | _ -> raise (Failure "Invalid rational number")
 
-let parse_rational_via_core lit neg =
-  decode_rational_of_string lit neg
-    (Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_rational_of_string lit)
-
 let of_string str =
   (* EvaGap_core (#439): delegate hexadecimal and decimal float literal parsing
      (including 0x...p... and 0e<huge>) to verified api_rational_of_string. *)
@@ -113,7 +109,7 @@ let of_string str =
     end else
       EG.RSLInvalid, false
   in
-  parse_rational_via_core lit neg
+  decode_rational_of_string lit neg (EG.api_rational_of_string lit)
 
 
 

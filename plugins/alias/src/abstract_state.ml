@@ -491,10 +491,6 @@ let rec first_member_chain depth src_ci target_ci =
       end
     | _ -> None
 
-let wr_alias_lhost_mem counter m =
-  Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_alias_lhost_mem
-    counter m
-
 let rec find_or_create_lval_vertex ((lhost, offset) : lval) s : V.t * state =
   let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
   let find_or_create_psucc v s =
@@ -578,7 +574,7 @@ let rec find_or_create_lval_vertex ((lhost, offset) : lval) s : V.t * state =
           | Const (CInt64 (z, _, _)) -> z
           | _ -> Z.of_int e.eid
         in
-        begin match wr_alias_lhost_mem !node_counter (WR.MConstAddr addr_z) with
+        begin match WR.api_alias_lhost_mem !node_counter (WR.MConstAddr addr_z) with
         | Some _ -> create_empty_vertex s
         | None -> Options.fatal "unexpected result: Lval.from (%a) = None" Exp.pretty e
         end

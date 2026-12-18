@@ -55,9 +55,6 @@ let add_vpar vi =
 
 (* Translation of va_* builtins  *)
 
-let ksa_var_va_start_find_vpar formals =
-  Ksa.api_var_va_start_find_vpar formals
-
 let translate_va_builtin caller inst =
   let vi, args, loc = match inst with
     | Call(_, Var vi, args, loc) -> vi, args, loc
@@ -89,7 +86,7 @@ let translate_va_builtin caller inst =
           })
           formals
       in
-      match ksa_var_va_start_find_vpar ksa_formals with
+      match Ksa.api_var_va_start_find_vpar ksa_formals with
       | Ksa.KOk found ->
         let idx = decode_idx found.Ksa.vf_ty in
         if idx >= 0 && idx < Array.length formals_arr then

@@ -208,9 +208,6 @@ let process_call data_after stmt lvaloption func args _loc =
     used, data
   end
 
-let fps_zones_combine r_old r_new =
-  Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.api_zones_combine r_old r_new
-
 module Computer (Param:sig val states : Ctx.t end) = struct
 
   let name = "Zones"
@@ -236,11 +233,12 @@ module Computer (Param:sig val states : Ctx.t end) = struct
   end
 
   let combineStmtStartData _stmt ~old new_ =
+    let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
     let r_old = if Memory_zone.is_bottom old then [] else [Z.zero] in
     let r_new =
       if Memory_zone.is_included new_ old then r_old else [Z.zero; Z.one]
     in
-    match fps_zones_combine r_old r_new with
+    match Fps_rocq.api_zones_combine r_old r_new with
     | None -> None
     | Some _ -> Some (Data.merge old new_)
 

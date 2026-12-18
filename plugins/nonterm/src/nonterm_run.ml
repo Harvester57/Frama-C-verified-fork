@@ -263,9 +263,6 @@ let has_terminates_false kf =
      | _ -> false)
   | None -> false
 
-let sp_nonterm_call_status a b c d e f =
-  Frama_c_verified_v5_cores.Specialized_plugins_core_rocq.api_nonterm_call_status a b c d e f
-
 let collect_nonterminating_statements fd nonterm_stacks =
   let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
   let kf_fd = Globals.Functions.get fd.svar in
@@ -321,7 +318,7 @@ let collect_nonterminating_statements fd nonterm_stacks =
                 with Not_found -> false
               in
               if is_tf then begin
-                if sp_nonterm_call_status is_tf false false false false false = SP.NTCNonTerm then
+                if SP.api_nonterm_call_status is_tf false false false false false = SP.NTCNonTerm then
                   add_stack stmt cs
               end
             | _ -> ()

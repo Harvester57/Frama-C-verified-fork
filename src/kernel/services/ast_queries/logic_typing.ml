@@ -820,9 +820,6 @@ sig
     varinfo -> (varinfo list) option -> typ -> Logic_ptree.spec -> funspec
 end
 
-let at_type_ptr_sub t1 t2 =
-  Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq.type_ptr_sub t1 t2
-
 module Make
     (C:
      sig
@@ -3031,7 +3028,7 @@ struct
           let ptr_sub_ok =
             match unwrap_c_type t1.term_type, unwrap_c_type t2.term_type with
             | Some ct1, Some ct2 ->
-              Option.is_some (at_type_ptr_sub (ctype_to_at ct1) (ctype_to_at ct2))
+              Option.is_some (AT.type_ptr_sub (ctype_to_at ct1) (ctype_to_at ct2))
             | _ -> false
           in
           if not ptr_sub_ok then

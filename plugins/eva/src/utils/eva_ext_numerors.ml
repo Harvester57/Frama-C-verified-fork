@@ -57,16 +57,13 @@ let decode_abs_bounds_is_zero = function
   | Some (_, u) -> Z.equal u.NC.qnum Z.zero
   | None -> false
 
-let is_zero_nc_itv iv =
-  decode_abs_bounds_is_zero (NC.api_itv_abs_bounds iv)
-
 let mul_is_exact fm l_approx r_approx res_approx =
   let la = nc_itv_of_bounds l_approx in
   let ra = nc_itv_of_bounds r_approx in
   let resa = nc_itv_of_bounds res_approx in
   let fm' = nc_fmt fm in
-  is_zero_nc_itv la
-  || is_zero_nc_itv ra
+  decode_abs_bounds_is_zero (NC.api_itv_abs_bounds la)
+  || decode_abs_bounds_is_zero (NC.api_itv_abs_bounds ra)
   || ((Option.is_some (NC.api_pow2_of la) || Option.is_some (NC.api_pow2_of ra))
       && NC.normal_range fm' resa)
 
@@ -75,7 +72,7 @@ let div_is_exact fm l_approx r_approx res_approx =
   let ra = nc_itv_of_bounds r_approx in
   let resa = nc_itv_of_bounds res_approx in
   let fm' = nc_fmt fm in
-  is_zero_nc_itv la
+  decode_abs_bounds_is_zero (NC.api_itv_abs_bounds la)
   || (Option.is_some (NC.api_pow2_of ra) && NC.normal_range fm' resa)
 
 let decode_backward_pair l_exact r_exact = function
@@ -132,19 +129,15 @@ let double_interval_bounds ~l_exact ~l_abs ~r_exact ~r_abs =
   let rv = nc_repr F64 r_exact r_abs in
   decode_double_interval_v (NC.double_interval_v lv rv)
 
-let decode_constant_v = function
-  | NC.VRepr r ->
-    bounds_of_nc_itv r.NC.absolute, bounds_of_nc_itv r.NC.relative
-  | NC.VFalse -> (Q.zero, Q.zero), (Q.zero, Q.zero)
-  | NC.VTop -> (Q.minus_inf, Q.inf), (Q.minus_inf, Q.inf)
-
-let constant_v_error_bounds fm nq =
-  decode_constant_v (NC.constant_v (nc_fmt fm) nq)
-
 let constant_error_bounds fm q =
   match nc_q_of_q q with
   | None -> (Q.minus_inf, Q.inf), (Q.minus_inf, Q.inf)
-  | Some nq -> constant_v_error_bounds fm nq
+  | Some nq ->
+    match NC.constant_v (nc_fmt fm) nq with
+    | NC.VRepr r ->
+      bounds_of_nc_itv r.NC.absolute, bounds_of_nc_itv r.NC.relative
+    | NC.VFalse -> (Q.zero, Q.zero), (Q.zero, Q.zero)
+    | NC.VTop -> (Q.minus_inf, Q.inf), (Q.minus_inf, Q.inf)
 
 let decode_cast_v = function
   | NC.VRepr r ->

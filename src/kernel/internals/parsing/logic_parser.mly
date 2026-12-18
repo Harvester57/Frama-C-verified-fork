@@ -223,9 +223,6 @@
             (loc start_pos, "Mixing \\nothing and a real location."))
       | Writes a1, a2 -> Writes (concat_froms (concat_froms [] a2) a1)
 
-  let pc_concat_loop_assigns_alloc bhvs a2_opt fa2_opt annots =
-    PC.api_concat_loop_assigns_alloc bhvs a2_opt fa2_opt annots
-
   let concat_loop_assigns_allocation start_pos annots bhvs2 a2 fa2 =
     (* NB: this is supposed to merge assigns related to named behaviors, in
        case of annotation like
@@ -276,7 +273,7 @@
         match fa2 with FreeAllocAny -> None | FreeAlloc _ -> Some [Z.of_int (-1)]
       in
       let pc_res =
-        pc_concat_loop_assigns_alloc (List.map intern bhvs2) a2_opt fa2_opt pc_annots
+        PC.api_concat_loop_assigns_alloc (List.map intern bhvs2) a2_opt fa2_opt pc_annots
       in
       List.map
         (fun la ->
@@ -347,8 +344,6 @@
     in
     LDimport { import_loader; module_name; module_alias}
 
-  let pc_parse_inductive_cases tvar_ids cases_used =
-    PC.api_parse_inductive_cases tvar_ids cases_used
 
 %}
 
@@ -1890,7 +1885,7 @@ logic_def:
       let tvar_ids = List.mapi (fun i _ -> Z.of_int i) tvars in
       let cases_used = List.map (fun _ -> tvar_ids) cases in
       let checked_tvars =
-        match pc_parse_inductive_cases tvar_ids cases_used with
+        match PC.api_parse_inductive_cases tvar_ids cases_used with
         | PC.Ok ok_ids ->
           List.filter_map (fun z -> List.nth_opt tvars (Z.to_int z)) ok_ids
         | PC.Err _ -> []

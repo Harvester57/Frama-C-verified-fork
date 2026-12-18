@@ -40,6 +40,10 @@ def _eval_check(check: dict[str, Any], rc: int, out: str) -> bool:
         return rc == int(check["code"])
     if kind == "exit_zero":
         return rc == 0
+    if kind == "timeout":
+        return rc == 124
+    if kind == "regex":
+        return re.search(check["pattern"], out) is not None
     if kind == "all_proved":
         return "[  Valid  ]" in out and "[    -    ]" not in out and "[  Alarm  ]" not in out and "Timeout" not in out
     raise ValueError(f"Unknown check kind: {kind}")

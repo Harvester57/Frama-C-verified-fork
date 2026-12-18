@@ -79,9 +79,6 @@ let compare_ratio cmp a u b v =
              F.p_hyps [pu;nv] (fcmp cmp y x) ;
              F.p_hyps [nu;nv] (fcmp cmp x y) ]
 
-let wv_tac_congruence seq =
-  Frama_c_verified_non_eva_cores.Wp_vc_core_rocq.api_tac_congruence seq
-
 let rec compare cmp a b =
   match a, b with
   | IMUL_K( k,a ) , Ival(_,Some n) ->
@@ -101,7 +98,7 @@ let rec compare cmp a b =
       { WV.hyps = WV.SNil;
         WV.goal = WV.FCmp (WV.RLe, WV.LOp (WV.ODiv, WV.LVar 0, WV.LCst k), WV.LVar 1) }
     in
-    begin match wv_tac_congruence seq with
+    begin match WV.api_tac_congruence seq with
     | Some [ { WV.goal = WV.FCmp (WV.RLe, WV.LCst _, WV.LVar 0); _ };
              { WV.goal = WV.FCmp (WV.RLt, WV.LVar 0, _); _ } ] ->
       begin match cmp with
@@ -122,7 +119,7 @@ let rec compare cmp a b =
       { WV.hyps = WV.SNil;
         WV.goal = WV.FCmp (WV.RLe, WV.LOp (WV.ODiv, WV.LVar 0, WV.LCst k), WV.LVar 1) }
     in
-    begin match wv_tac_congruence seq with
+    begin match WV.api_tac_congruence seq with
     | Some _ ->
       begin match cmp with
       | LEQ ->

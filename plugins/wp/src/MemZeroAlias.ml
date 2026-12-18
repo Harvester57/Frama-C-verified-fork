@@ -67,9 +67,6 @@ let pp_path fmt = function
   | F f -> Format.pp_print_char fmt '.' ; Fieldinfo.pretty fmt f
 [@@@ warning "+32"]
 
-let wr_obj_path robj path =
-  Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_obj_path robj path
-
 let rec object_of_rpath x = function
   | [] -> Ctypes.object_of x.vtype
   | S :: p -> Ctypes.object_of_pointed (object_of_rpath x p)
@@ -85,7 +82,7 @@ let rec object_of_rpath x = function
       | Ctypes.C_pointer _ -> WR.OPtr WR.OInt
       | _ -> WR.OInt
     in
-    begin match wr_obj_path robj [WR.RI], base_obj with
+    begin match WR.api_obj_path robj [WR.RI], base_obj with
     | Some _, Ctypes.C_array _ -> Ctypes.object_of_array_elem base_obj
     | Some _, _ -> base_obj
     | None, _ -> Ctypes.object_of_array_elem base_obj

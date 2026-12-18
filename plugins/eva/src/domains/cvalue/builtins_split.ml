@@ -51,9 +51,6 @@ let warning warn s =
   else
     Pretty_utils.nullprintf s
 
-let aux_split_via_core card_z sv =
-  Frama_c_verified_cores.Builtins_float_core_rocq.api_aux_split card_z sv
-
 (* Split the contents of lv (by using multiple states), provided that [lv] is a
    singleton location with an arithmetic type, and that it contains no more than
    [card_z] elements. *)
@@ -95,8 +92,7 @@ let split_v ~warn lv state card_z =
         in
         match int_set_opt with
         | Some zs ->
-          let sv = { BF.sv_set = zs; sv_uninit } in
-          (match aux_split_via_core card_z sv with
+          (match BF.api_aux_split card_z { BF.sv_set = zs; sv_uninit } with
            | BF.SplitCrash ->
              warning warn "Location %a points to too many values (%a). \
                            Cannot split." Eva_ast.pp_lval lv V.pretty v;
@@ -115,7 +111,7 @@ let split_v ~warn lv state card_z =
                [] (List.rev pieces))
         | None ->
           let guard_sv = { BF.sv_set = [ Z.zero; Z.one ]; sv_uninit } in
-          match aux_split_via_core card_z guard_sv with
+          match BF.api_aux_split card_z guard_sv with
           | BF.SplitCrash ->
             warning warn "Location %a points to too many values (%a). \
                           Cannot split." Eva_ast.pp_lval lv V.pretty v;

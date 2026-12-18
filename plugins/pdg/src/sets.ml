@@ -134,10 +134,6 @@ let collect_block_exit_succs block_stmt block =
   in
   Cil_datatype.Stmt.Hptset.elements exits, !has_return
 
-let fps_pdg_nodes_at_stmt before st_before st_afters loc =
-  Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq.api_pdg_nodes_at_stmt
-    before st_before st_afters loc
-
 let find_location_nodes_at_stmt pdg stmt ~before loc =
   let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
   let get_nodes state = find_loc_nodes pdg state loc in
@@ -154,7 +150,7 @@ let find_location_nodes_at_stmt pdg stmt ~before loc =
     in List.fold_left add ([], None) stmts
   in
   let rocq_pick =
-    fps_pdg_nodes_at_stmt before
+    Fps_rocq.api_pdg_nodes_at_stmt before
       (Fps_rocq.PS_State ([(Z.zero, [Z.one])], []))
       [Fps_rocq.PS_State ([(Z.zero, [Z.of_int 2])], [])]
       Z.zero

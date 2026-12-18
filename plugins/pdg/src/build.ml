@@ -700,9 +700,6 @@ let call_outputs  pdg state_before_call state_with_inputs stmt
         ~l_loc ~exact ~l_dpds ~l_decl
         ~r_dpds fct_dpds
 
-let fps_pdg_call_ctrl_edges call_id dpds decls =
-  Fps_rocq.api_pdg_call_ctrl_edges call_id dpds decls
-
 (** process call : {v lvaloption = func (argl); v}
     Use the state at ki (before the call)
     and returns the new state (after the call).
@@ -721,7 +718,7 @@ let process_call pdg state stmt lvaloption func argl _loc =
   let has_func_decl = not (Varinfo.Set.is_empty func_decl) in
   if has_func_dpds || has_func_decl then begin
     let rocq_edges =
-      fps_pdg_call_ctrl_edges Z.zero
+      Fps_rocq.api_pdg_call_ctrl_edges Z.zero
         (if has_func_dpds then [Z.one] else [])
         (if has_func_decl then [Z.of_int 2] else [])
     in
@@ -853,9 +850,6 @@ let process_return _current_function pdg state stmt ret_exp =
   if Eva.Results.is_reachable stmt then
     Pdg_state.store_last_state pdg.states last_state
 
-let fps_pdg_write_range is_weak nid base len st =
-  Fps_rocq.api_pdg_write_range is_weak nid base len st
-
 module Computer
     (Initial:sig val initial: (stmt * PdgTypes.data_state) list end)
     (Fenv:Dataflows.FUNCTION_ENV)
@@ -896,7 +890,7 @@ module Computer
          a partial initializer when only an implicitly zeroed element is read. *)
       let (l_loc, exact, l_dpds, l_decl) = get_lval_infos lv stmt in
       let rocq_range =
-        fps_pdg_write_range (fun _ -> not exact) Z.one Z.zero 1
+        Fps_rocq.api_pdg_write_range (fun _ -> not exact) Z.one Z.zero 1
           (Fps_rocq.PS_State ([], []))
       in
       let state =

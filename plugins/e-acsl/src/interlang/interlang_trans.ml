@@ -74,12 +74,6 @@ end
 
 open M.Operators
 
-let eacsl_emit_literal bits =
-  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_emit_literal bits
-
-let eacsl_c_feq a b =
-  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_c_feq a b
-
 let compile_unop = function
   | Interlang.Neg -> Cil_types.Neg
   | Interlang.Not -> LNot
@@ -208,14 +202,14 @@ and compile_context_insensitive {Interlang.enode; origin} =
       | C_float fkind ->
         let f = Int64.to_float (Z.to_int64 n) in
         let bits = Z.of_int64 (Int64.bits_of_float f) in
-        let target_bits = eacsl_emit_literal bits in
+        let target_bits = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_emit_literal bits in
         let dec_str = Format.asprintf "%.*g" 12 f in
         let dec_bits =
           match Float.of_string_opt dec_str with
           | Some df -> Z.of_int64 (Int64.bits_of_float df)
           | None -> Z.zero
         in
-        if eacsl_c_feq target_bits dec_bits then
+        if Frama_c_verified_v5_cores.Eacsl_core_rocq.api_c_feq target_bits dec_bits then
           Cil.kfloat ~loc fkind f, C_number
         else
           let exact_f = Int64.float_of_bits (Z.to_int64 target_bits) in

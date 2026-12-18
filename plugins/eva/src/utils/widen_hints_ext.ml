@@ -87,13 +87,10 @@ let decode_widen_hint_filter parsed = function
   | _ :: _ -> parsed
   | [] -> None
 
-let filter_widen_hint_via_core tag_opt parsed =
-  decode_widen_hint_filter parsed
-    (Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_71 [ tag_opt ])
-
 (* given a list of terms [var_term :: hint_terms], returns
    Some (var_string, hint_terms) or None in case of an error. *)
 let widen_hint_terms_of_terms terms =
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
   let parsed =
     try
       match terms with
@@ -138,7 +135,7 @@ let widen_hint_terms_of_terms terms =
     | Some _ -> Some Z.zero
     | None -> None
   in
-  filter_widen_hint_via_core tag_opt parsed
+  decode_widen_hint_filter parsed (EG.api_glue_fix_71 [ tag_opt ])
 
 let typer typing_context loc args =
   let var_term, hint_terms =

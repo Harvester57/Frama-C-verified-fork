@@ -140,9 +140,6 @@ struct
     | ConditionalCases ->
       assert false
 
-  let flow_visit_step_via_core visited key =
-    Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_70 visited key
-
   let translate_flow_annotation vertex annotation =
     try
       match annotation with
@@ -154,6 +151,7 @@ struct
         in
         (* Find first vertex with several successors, guarding against 1-succ
            cycles (#70) via EvaGap_core api_glue_fix_70. *)
+        let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
         let rec find_next_branches visited vertex =
           let sid =
             match Eva_automata.Vertex.stmt vertex with
@@ -161,7 +159,7 @@ struct
             | None -> Z.minus_one
           in
           let key = (Z.of_int vertex.Eva_automata.vertex_key, sid) in
-          let continue, visited = flow_visit_step_via_core visited key in
+          let continue, visited = EG.api_glue_fix_70 visited key in
           if not continue then []
           else
             match Eva_automata.G.succ_e automaton.graph vertex with
@@ -249,10 +247,6 @@ struct
     else
       fun _ -> []
 
-  let preserve_wto_rationing_via_core is_skip is_wto_head =
-    Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_glue_fix_69
-      is_skip (not is_skip) is_wto_head
-
   let flow_actions_v vertex =
     let flow_actions =
       VertexTable.find_default ~default:[] flow_annotations_table vertex
@@ -263,8 +257,9 @@ struct
         true, split_return_action
       | Some stmt
         when
+          let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
           let is_skip = Cil.is_skip stmt.skind && flow_actions <> [] in
-          preserve_wto_rationing_via_core is_skip (Eva_automata.is_wto_head vertex) ->
+          EG.api_glue_fix_69 is_skip (not is_skip) (Eva_automata.is_wto_head vertex) ->
         (* A skip statement is created on each split annotation: delegate
            rationing preservation at WTO loop heads (#69) to api_glue_fix_69. *)
         let limit = slevel stmt and merge = merge stmt in

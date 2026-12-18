@@ -105,9 +105,6 @@ let collect_unfold_scope (fundec: fundec) (base_name: string) =
   in
   Globals.Vars.fold (fun v _ a -> add_name v.vname a) acc
 
-let ct_copy_name_fixed scope base proposed =
-  Frama_c_verified_non_eva_cores.Cil_transform_core_rocq.copy_name_fixed scope base proposed
-
 let copy_var =
   let counter = ref (-1) in
   (* [VP] I fail too see the purpose of this argument instead of changing
@@ -119,9 +116,10 @@ let copy_var =
     decr counter;
     let proposed = - !counter in
     fun vi ->
+      let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
       let vi' = Cil_const.copy_with_new_vid vi in
       let scope = collect_unfold_scope fundec vi.vname in
-      let (_, suffix_opt) = ct_copy_name_fixed scope Z.zero (Z.of_int proposed) in
+      let (_, suffix_opt) = CT.copy_name_fixed scope Z.zero (Z.of_int proposed) in
       let suffix = Option.value ~default:(Z.of_int proposed) suffix_opt in
       let name = vi.vname ^ "_unfold_" ^ Z.to_string suffix in
       Cil_const.change_varinfo_name vi' name;
@@ -572,9 +570,6 @@ let copy_block kf switch_label_action break_continue_must_change bl =
 
 let ast_has_changed = ref false
 
-let ct_retarget_fixed ls old_sid new_sid copied =
-  Frama_c_verified_non_eva_cores.Cil_transform_core_rocq.retarget_fixed ls old_sid new_sid copied
-
 (* Update to take into account annotations*)
 class do_it global_find_init ((force:bool),(times:int)) = object(self)
   inherit Visitor.frama_c_inplace
@@ -795,7 +790,7 @@ class do_it global_find_init ((force:bool),(times:int)) = object(self)
                     ls_gotos = List.map target_of gotos }
                 in
                 let ls' =
-                  ct_retarget_fixed ls (Z.of_int sloop.sid) (Z.of_int snew.sid)
+                  CT.retarget_fixed ls (Z.of_int sloop.sid) (Z.of_int snew.sid)
                     (List.map target_of copied_list)
                 in
                 List.iter2

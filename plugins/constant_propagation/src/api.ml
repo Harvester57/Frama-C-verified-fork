@@ -20,9 +20,6 @@ let plus_pi ~loc p i =
   else
     Cil.mkBinOp_exn ~loc PlusPI p (Cil.kinteger64 ~loc i)
 
-let sp_cp_format_float bits finite =
-  Frama_c_verified_v5_cores.Specialized_plugins_core_rocq.api_cp_format_float bits finite
-
 (** This visitor also performs a deep copy. *)
 class propagate project fnames ~cast_intro = object(self)
   inherit Visitor.frama_c_copy project
@@ -294,7 +291,7 @@ class propagate project fnames ~cast_intro = object(self)
               let f = Fval.(F.to_float (project_float f)) in
               let bits = Z.of_int64 (Int64.bits_of_float f) in
               let finite = Float.is_finite f in
-              match sp_cp_format_float bits finite with
+              match SP.api_cp_format_float bits finite with
               | None | Some SP.CFLInvalidInf -> raise Cannot_expand
               | Some (SP.CFLHexExact _) ->
                 let dec = Printf.sprintf "%.12g" f in
