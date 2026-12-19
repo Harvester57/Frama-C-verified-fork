@@ -461,6 +461,8 @@ val mem : Zarith_shim.z -> itv -> bool
 type fprec =
 | Single
 | Double
+| Long_Double
+| Real
 
 type flt = binary_float
 
@@ -545,6 +547,14 @@ type ctype =
 | CTInt of ikind
 | CTFloat of fprec
 | CTPtr of Zarith_shim.z
+
+type fkind_ext =
+| FKSingle
+| FKDouble
+| FKLongDouble
+| FKReal
+
+val fkind_of_fprec : fprec -> fkind_ext
 
 type base_id0 = base_id
 
@@ -926,6 +936,8 @@ val iv_inject_set : Zarith_shim.z -> Zarith_shim.z list -> ival
 val iv_inject_range :
   Zarith_shim.z -> Zarith_shim.z option -> Zarith_shim.z option -> ival
 
+val iv_is_zero : ival -> bool
+
 val iv_cast_int_to_int :
   Zarith_shim.z -> Zarith_shim.z -> bool -> ival -> ival
 
@@ -968,7 +980,11 @@ val join_fval_list :
   Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z -> flt) -> Zarith_shim.z
   list -> fval option
 
-val iv_reinterpret_as_float : fprec -> ival -> ival
+val reinterpret_itv_f32 : itv -> fval
+
+val reinterpret_itv_f64 : itv -> fval
+
+val iv_reinterpret_as_float : fkind_ext -> ival -> ival
 
 val opt_range_join :
   (Zarith_shim.z * Zarith_shim.z) option -> (Zarith_shim.z * Zarith_shim.z)

@@ -1931,6 +1931,8 @@ let mem x t =
 type fprec =
 | Single
 | Double
+| Long_Double
+| Real
 
 type flt = binary_float
 
@@ -2146,6 +2148,20 @@ type ctype =
 | CTInt of ikind
 | CTFloat of fprec
 | CTPtr of Zarith_shim.z
+
+type fkind_ext =
+| FKSingle
+| FKDouble
+| FKLongDouble
+| FKReal
+
+(** val fkind_of_fprec : fprec -> fkind_ext **)
+
+let fkind_of_fprec = function
+| Single -> FKSingle
+| Double -> FKDouble
+| Long_Double -> FKLongDouble
+| Real -> FKReal
 
 type base_id0 = base_id
 
@@ -4504,6 +4520,39 @@ let iv_inject_range sc mn mx =
      | None -> iv_of_itv sc (inject_range mn mx))
   | None -> iv_of_itv sc (inject_range mn mx)
 
+(** val iv_is_zero : ival -> bool **)
+
+let iv_is_zero = function
+| ISet s ->
+  (match s with
+   | [] -> false
+   | z0 :: l ->
+     (Zarith_shim.z_case
+        (fun _ -> match l with
+                  | [] -> true
+                  | _ :: _ -> false)
+        (fun _ -> false)
+        (fun _ -> false)
+        z0))
+| ITop t ->
+  (match t.min with
+   | Some z0 ->
+     (Zarith_shim.z_case
+        (fun _ ->
+        match t.max with
+        | Some z1 ->
+          (Zarith_shim.z_case
+             (fun _ -> true)
+             (fun _ -> false)
+             (fun _ -> false)
+             z1)
+        | None -> false)
+        (fun _ -> false)
+        (fun _ -> false)
+        z0)
+   | None -> false)
+| _ -> false
+
 (** val iv_cast_int_to_int :
     Zarith_shim.z -> Zarith_shim.z -> bool -> ival -> ival **)
 
@@ -4838,121 +4887,185 @@ let rec join_fval_list prec emax f = function
   opt_fval_join prec emax (Some (singleton prec emax (f x)))
     (join_fval_list prec emax f xs)
 
-(** val iv_reinterpret_as_float : fprec -> ival -> ival **)
+(** val reinterpret_itv_f32 : itv -> fval **)
 
-let iv_reinterpret_as_float p iv =
-  match p with
-  | Single ->
-    (match iv with
-     | ISet s ->
-       (match s with
-        | [] -> iv_bottom
-        | _ :: _ ->
-          (match join_fval_list (Zarith_shim.z_2p (Zarith_shim.z_2p
-                   (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one))))
-                   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                   (Zarith_shim.z_2p Zarith_shim.z_one))))))) (fun z0 ->
-                   flt32_of_bits
-                     (z_cast (Zarith_shim.z_2p (Zarith_shim.z_2p
-                       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                       Zarith_shim.z_one))))) false z0))
-                   s with
-           | Some fv -> IFloat32 fv
-           | None -> iv_bottom))
-     | IFloat32 _ -> iv
-     | IFloat64 _ -> iv_bottom
-     | ITop t ->
-       let tu =
-         cast (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-           (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))) false t
-       in
-       (match tu.min with
-        | Some lo ->
-          (match tu.max with
-           | Some hi ->
-             (match reinterpret_range_f32 lo hi with
+let reinterpret_itv_f32 u =
+  let tu =
+    cast (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))) false u
+  in
+  (match tu.min with
+   | Some lo ->
+     (match tu.max with
+      | Some hi ->
+        (match reinterpret_range_f32 lo hi with
+         | Some fv -> fv
+         | None ->
+           top0 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+             (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
+             (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+             (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+             Zarith_shim.z_one))))))))
+      | None ->
+        top0 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+          (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
+          (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+          (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+          Zarith_shim.z_one))))))))
+   | None ->
+     top0 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+       (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
+       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+       (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))
+
+(** val reinterpret_itv_f64 : itv -> fval **)
+
+let reinterpret_itv_f64 u =
+  let tu =
+    cast (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      Zarith_shim.z_one)))))) false u
+  in
+  (match tu.min with
+   | Some lo ->
+     (match tu.max with
+      | Some hi ->
+        (match reinterpret_range_f64 lo hi with
+         | Some fv -> fv
+         | None ->
+           top0 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+             (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+             (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+             (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+             (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+             (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+      | None ->
+        top0 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+          (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+          (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+          (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+          (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+          (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+   | None ->
+     top0 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+       (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+       (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))
+
+(** val iv_reinterpret_as_float : fkind_ext -> ival -> ival **)
+
+let iv_reinterpret_as_float fk iv = match iv with
+| ISet s ->
+  (match s with
+   | [] -> iv_bottom
+   | _ :: _ ->
+     if iv_is_zero (ISet s)
+     then ISet s
+     else (match fk with
+           | FKSingle ->
+             (match join_fval_list (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                      Zarith_shim.z_one)))) (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      Zarith_shim.z_one))))))) (fun z0 ->
+                      flt32_of_bits
+                        (z_cast (Zarith_shim.z_2p (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p Zarith_shim.z_one))))) false z0))
+                      s with
               | Some fv -> IFloat32 fv
-              | None ->
-                IFloat32
-                  (top0 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                    (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
-                    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                    Zarith_shim.z_one)))))))))
-           | None ->
-             IFloat32
-               (top0 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                 (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
-                 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                 Zarith_shim.z_one)))))))))
-        | None ->
-          IFloat32
-            (top0 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-              (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
-              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-              Zarith_shim.z_one))))))))))
-  | Double ->
-    (match iv with
-     | ISet s ->
-       (match s with
-        | [] -> iv_bottom
-        | _ :: _ ->
-          (match join_fval_list (Zarith_shim.z_2p1 (Zarith_shim.z_2p
-                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
-                   Zarith_shim.z_one))))) (Zarith_shim.z_2p (Zarith_shim.z_2p
-                   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                   (Zarith_shim.z_2p (Zarith_shim.z_2p
-                   Zarith_shim.z_one)))))))))) (fun z0 ->
-                   flt64_of_bits
-                     (z_cast (Zarith_shim.z_2p (Zarith_shim.z_2p
-                       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                       (Zarith_shim.z_2p Zarith_shim.z_one)))))) false z0))
-                   s with
-           | Some fv -> IFloat64 fv
-           | None -> iv_bottom))
-     | IFloat32 _ -> iv_bottom
-     | IFloat64 _ -> iv
-     | ITop t ->
-       let tu =
-         cast (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-           Zarith_shim.z_one)))))) false t
-       in
-       (match tu.min with
-        | Some lo ->
-          (match tu.max with
-           | Some hi ->
-             (match reinterpret_range_f64 lo hi with
+              | None -> iv_bottom)
+           | FKDouble ->
+             (match join_fval_list (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                      Zarith_shim.z_one))))) (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                      Zarith_shim.z_one)))))))))) (fun z0 ->
+                      flt64_of_bits
+                        (z_cast (Zarith_shim.z_2p (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p
+                          (Zarith_shim.z_2p (Zarith_shim.z_2p
+                          Zarith_shim.z_one)))))) false z0))
+                      s with
               | Some fv -> IFloat64 fv
-              | None ->
-                IFloat64
-                  (top0 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
-                    (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
-                    Zarith_shim.z_one))))) (Zarith_shim.z_2p (Zarith_shim.z_2p
-                    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                    (Zarith_shim.z_2p (Zarith_shim.z_2p
-                    Zarith_shim.z_one))))))))))))
-           | None ->
+              | None -> iv_bottom)
+           | _ ->
              IFloat64
                (top0 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
                  (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
                  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
                  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
                  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-                 (Zarith_shim.z_2p Zarith_shim.z_one))))))))))))
-        | None ->
+                 (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))))
+| ITop t ->
+  if iv_is_zero (ITop t)
+  then ITop t
+  else (match fk with
+        | FKSingle ->
+          let ts =
+            cast (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))) true
+              t
+          in
+          let f_neg =
+            match narrow ts
+                    (inject_range None (Some (Zarith_shim.z_opp
+                      Zarith_shim.z_one))) with
+            | Bottom0 -> None
+            | Value0 u -> Some (reinterpret_itv_f32 u)
+          in
+          let f_pos =
+            match narrow ts (inject_range (Some Zarith_shim.z_zero) None) with
+            | Bottom0 -> None
+            | Value0 u -> Some (reinterpret_itv_f32 u)
+          in
+          (match opt_fval_join (Zarith_shim.z_2p (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+                   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p Zarith_shim.z_one))))))) f_neg f_pos with
+           | Some fv -> IFloat32 fv
+           | None -> iv_bottom)
+        | FKDouble ->
+          let ts =
+            cast (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+              Zarith_shim.z_one)))))) true t
+          in
+          let f_neg =
+            match narrow ts
+                    (inject_range None (Some (Zarith_shim.z_opp
+                      Zarith_shim.z_one))) with
+            | Bottom0 -> None
+            | Value0 u -> Some (reinterpret_itv_f64 u)
+          in
+          let f_pos =
+            match narrow ts (inject_range (Some Zarith_shim.z_zero) None) with
+            | Bottom0 -> None
+            | Value0 u -> Some (reinterpret_itv_f64 u)
+          in
+          (match opt_fval_join (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+                   Zarith_shim.z_one))))) (Zarith_shim.z_2p (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+                   (Zarith_shim.z_2p (Zarith_shim.z_2p
+                   Zarith_shim.z_one)))))))))) f_neg f_pos with
+           | Some fv -> IFloat64 fv
+           | None -> iv_bottom)
+        | _ ->
           IFloat64
             (top0 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
               (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
               (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
               (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
               (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-              (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))))
+              (Zarith_shim.z_2p Zarith_shim.z_one))))))))))))
+| _ -> iv
 
 (** val opt_range_join :
     (Zarith_shim.z * Zarith_shim.z) option -> (Zarith_shim.z * Zarith_shim.z)
@@ -5324,7 +5437,8 @@ let forward_unop sc op ty v =
                        (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
                        (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
                        Zarith_shim.z_one)))))))))) fv)
-                 | None -> cv_bottom))
+                 | None -> cv_bottom)
+              | _ -> cv_top)
            | CTPtr _ -> cv_lift_unop_itv neg v)
         | UBNot ->
           (match ty with
@@ -5370,7 +5484,8 @@ let reinterpret sc ty = function
            (match l with
             | [] ->
               if Zarith_shim.z_eqb b base_null
-              then cv_inject_ival (iv_reinterpret_as_float p iv)
+              then cv_inject_ival
+                     (iv_reinterpret_as_float (fkind_of_fprec p) iv)
               else cv_topify_with_origin Zarith_shim.z_zero (CVMap m)
             | _ :: _ -> cv_topify_with_origin Zarith_shim.z_zero (CVMap m)))
       | CTPtr _ ->

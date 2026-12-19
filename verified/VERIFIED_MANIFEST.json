@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v17",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "04c7dcfa98306b8a48a239df4fe96af706d40357b2018a1c826ac68fc36f020e",
+  "source_commit": "c705f01b7728fb7c49ea0051724a33106e10b5335707db16731585ca69fa4ed2",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -1631,7 +1631,7 @@
       "layer": "eva_domains",
       "stage": "bitwise-offsm-verified",
       "core": "BitwiseOffsm_core",
-      "sha256": "146c60e8074b2c8ed9f66ac13c17198847844aff706515267a453709cd8832d2"
+      "sha256": "881ebd54690e82e68f1b374ecd31545ec3ccf96979d1be242c0d7f960ebbbe2a"
     },
     {
       "path": "plugins/verified_eva_domains/cores/bitwise_offsm_rocq.mli",
@@ -1640,7 +1640,7 @@
       "layer": "eva_domains",
       "stage": "bitwise-offsm-verified",
       "core": "BitwiseOffsm_core",
-      "sha256": "37bc6d0104a3ce9c3e895a5a7635374af19630a1cd7bce9c15edc8118c44ff6d"
+      "sha256": "e33e019b1bce031caeadc8830f0ab7f27f7095b68cb4c89f2dba440bbc8ea48c"
     },
     {
       "path": "plugins/verified_eva_domains/cores/equality_core_rocq.ml",
@@ -1739,7 +1739,7 @@
       "layer": "eva_domains",
       "stage": "octagons-verified",
       "core": "Octagons_core",
-      "sha256": "4447eadfab406cf9f2ab538baf4b732b9e670bb387421550f8a3870759d30608"
+      "sha256": "be49b6cc5fdb91656e822015844180fadcaadfba7dbe65d9e3fa82384c7651af"
     },
     {
       "path": "plugins/verified_eva_domains/cores/octagons_core_rocq.mli",
@@ -1748,7 +1748,7 @@
       "layer": "eva_domains",
       "stage": "octagons-verified",
       "core": "Octagons_core",
-      "sha256": "e0c95d5f9802406f703900e31bfd3897e28f790ecf5de0e132623de8f7975a05"
+      "sha256": "5eead08cafc5e107eca3d78b5f13f179e498d201ce09fa7127e9761908668139"
     },
     {
       "path": "plugins/verified_eva_domains/cores/symbolic_locs_core_rocq.ml",
@@ -2243,7 +2243,7 @@
       "layer": "eva_tail_v10",
       "stage": "bitwise-offsm-verified",
       "core": "BitwiseOffsm_core",
-      "sha256": "146c60e8074b2c8ed9f66ac13c17198847844aff706515267a453709cd8832d2"
+      "sha256": "881ebd54690e82e68f1b374ecd31545ec3ccf96979d1be242c0d7f960ebbbe2a"
     },
     {
       "path": "src/verified_eva_v10_cores/bitwise_offsm_rocq.mli",
@@ -2252,7 +2252,7 @@
       "layer": "eva_tail_v10",
       "stage": "bitwise-offsm-verified",
       "core": "BitwiseOffsm_core",
-      "sha256": "37bc6d0104a3ce9c3e895a5a7635374af19630a1cd7bce9c15edc8118c44ff6d"
+      "sha256": "e33e019b1bce031caeadc8830f0ab7f27f7095b68cb4c89f2dba440bbc8ea48c"
     },
     {
       "path": "src/verified_eva_v10_cores/inout_sign_core_rocq.ml",

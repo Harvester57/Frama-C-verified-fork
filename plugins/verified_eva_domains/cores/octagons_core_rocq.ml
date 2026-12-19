@@ -997,6 +997,8 @@ let is_included t1 t2 =
 type fprec =
 | Single
 | Double
+| Long_Double
+| Real
 
 (** val prec_of : fprec -> Zarith_shim.z **)
 
@@ -1004,7 +1006,7 @@ let prec_of = function
 | Single ->
   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
     Zarith_shim.z_one))))
-| Double ->
+| _ ->
   (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
     (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
 
@@ -1015,7 +1017,7 @@ let emax_of = function
   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
     Zarith_shim.z_one)))))))
-| Double ->
+| _ ->
   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
     (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))))

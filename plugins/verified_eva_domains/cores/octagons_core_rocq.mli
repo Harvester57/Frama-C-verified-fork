@@ -276,6 +276,8 @@ val is_included : itv -> itv -> bool
 type fprec =
 | Single
 | Double
+| Long_Double
+| Real
 
 val prec_of : fprec -> Zarith_shim.z
 
