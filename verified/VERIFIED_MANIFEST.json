@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v18",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "937c9893605a1fe53167dd70701c836bd6feea3edf3c6119222fe3535e20634f",
+  "source_commit": "7f6d0168c0bf8345c27c86d480dd42b32f2147985da80bed322b4b60811c0885",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,

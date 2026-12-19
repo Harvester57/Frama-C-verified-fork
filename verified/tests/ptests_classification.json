@@ -43,52 +43,42 @@
   },
   "plugins/alias/tests/fixed_bugs/arrays.0": {
     "category": "precision",
-    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h, patch #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
     "attribution": "this layer",
     "impact": "not computed",
-    "issues": [
-      72
-    ],
+    "issues": [],
     "layer": "pipeline_compat_v18_patch"
   },
   "plugins/alias/tests/fixed_bugs/ex_jfla.0": {
     "category": "precision",
-    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h, patch #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
     "attribution": "this layer",
     "impact": "not computed",
-    "issues": [
-      72
-    ],
+    "issues": [],
     "layer": "pipeline_compat_v18_patch"
   },
   "plugins/alias/tests/fixed_bugs/ex_jfla_2.0": {
     "category": "precision",
-    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h, patch #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
     "attribution": "this layer",
     "impact": "not computed",
-    "issues": [
-      72
-    ],
+    "issues": [],
     "layer": "pipeline_compat_v18_patch"
   },
   "plugins/alias/tests/fixed_bugs/ex_jfla_3.0": {
     "category": "precision",
-    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h, patch #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
     "attribution": "this layer",
     "impact": "not computed",
-    "issues": [
-      72
-    ],
+    "issues": [],
     "layer": "pipeline_compat_v18_patch"
   },
   "plugins/alias/tests/fixed_bugs/records.0": {
     "category": "precision",
-    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h, patch #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
     "attribution": "this layer",
     "impact": "not computed",
-    "issues": [
-      72
-    ],
+    "issues": [],
     "layer": "pipeline_compat_v18_patch"
   },
   "plugins/alias/tests/real_world/example1.0": {
@@ -2133,12 +2123,10 @@
   },
   "plugins/rte/tests/basic/unaligned_pointer.0": {
     "category": "precision",
-    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml #51): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
+    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml, patch #20 20-kernel-alignas-member-printed-after-declarator.patch): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
     "attribution": "this layer",
     "impact": "not computed",
-    "issues": [
-      51
-    ],
+    "issues": [],
     "layer": "pipeline_compat_v18_patch"
   },
   "plugins/rte/tests/manual/float.0": {
@@ -2407,14 +2395,10 @@
   },
   "plugins/wp/tests/wp_plugin/subset_fopen.0": {
     "category": "precision",
-    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h #72/#96/#101): WP global counter shift G___fc_fopen_22 -> G___fc_fopen_25 from stdio.h ghost pipe state and contract updates.",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h, patches #72/#96/#101): WP global counter shift G___fc_fopen_22 -> G___fc_fopen_25 from stdio.h ghost pipe state and contract updates.",
     "attribution": "this layer",
     "impact": "not computed",
-    "issues": [
-      72,
-      96,
-      101
-    ],
+    "issues": [],
     "layer": "pipeline_compat_v18_patch"
   },
   "plugins/wp/tests/wp_tip/split.0": {
@@ -3122,42 +3106,34 @@
   },
   "tests/syntax/alignas_typing_constrains.2": {
     "category": "precision",
-    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml #51): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
+    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml, patch #20 20-kernel-alignas-member-printed-after-declarator.patch): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
     "attribution": "this layer",
     "impact": "not computed",
-    "issues": [
-      51
-    ],
+    "issues": [],
     "layer": "pipeline_compat_v18_patch"
   },
   "tests/syntax/alignas_typing_constrains.29": {
     "category": "precision",
-    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml #51): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
+    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml, patch #20 20-kernel-alignas-member-printed-after-declarator.patch): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
     "attribution": "this layer",
     "impact": "not computed",
-    "issues": [
-      51
-    ],
+    "issues": [],
     "layer": "pipeline_compat_v18_patch"
   },
   "tests/syntax/alignas_typing_constrains.3": {
     "category": "precision",
-    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml #51): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
+    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml, patch #20 20-kernel-alignas-member-printed-after-declarator.patch): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
     "attribution": "this layer",
     "impact": "not computed",
-    "issues": [
-      51
-    ],
+    "issues": [],
     "layer": "pipeline_compat_v18_patch"
   },
   "tests/syntax/alignas_typing_constrains.30": {
     "category": "precision",
-    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml #51): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
+    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml, patch #20 20-kernel-alignas-member-printed-after-declarator.patch): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
     "attribution": "this layer",
     "impact": "not computed",
-    "issues": [
-      51
-    ],
+    "issues": [],
     "layer": "pipeline_compat_v18_patch"
   },
   "tests/syntax/built.0": {

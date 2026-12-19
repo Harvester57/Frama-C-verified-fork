@@ -543,10 +543,10 @@ V18_PTESTS_CLASSIFICATION: dict[str, dict[str, Any]] = {
     **{
         k: {
             "category": "precision",
-            "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml #51): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
+            "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml, patch #20 20-kernel-alignas-member-printed-after-declarator.patch): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
             "attribution": "this layer",
             "impact": "not computed",
-            "issues": [51],
+            "issues": [],
             "layer": "pipeline_compat_v18_patch",
         }
         for k in (
@@ -559,19 +559,19 @@ V18_PTESTS_CLASSIFICATION: dict[str, dict[str, Any]] = {
     },
     "plugins/wp/tests/wp_plugin/subset_fopen.0": {
         "category": "precision",
-        "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h #72/#96/#101): WP global counter shift G___fc_fopen_22 -> G___fc_fopen_25 from stdio.h ghost pipe state and contract updates.",
+        "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h, patches #72/#96/#101): WP global counter shift G___fc_fopen_22 -> G___fc_fopen_25 from stdio.h ghost pipe state and contract updates.",
         "attribution": "this layer",
         "impact": "not computed",
-        "issues": [72, 96, 101],
+        "issues": [],
         "layer": "pipeline_compat_v18_patch",
     },
     **{
         k: {
             "category": "precision",
-            "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
+            "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h, patch #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
             "attribution": "this layer",
             "impact": "not computed",
-            "issues": [72],
+            "issues": [],
             "layer": "pipeline_compat_v18_patch",
         }
         for k in (
@@ -662,7 +662,9 @@ def is_generated_classification(data: Any) -> bool:
     return isinstance(data, dict) and "classifications" in data
 
 
-def merge_ptests_classifications(di: Path) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
+def merge_ptests_classifications(
+    di: Path,
+) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
     """Merge the ptests classification files of every layer of `di` (a dropin-integration directory).
 
     Returns the map written to verified/tests/ptests_classification.json, from case key to entry,
@@ -779,6 +781,7 @@ def merge_ptests_classifications(di: Path) -> tuple[dict[str, dict[str, Any]], d
         "fork_table_keys_skipped": skipped,
         "fork_table_keys_unlisted": [key for key in skipped if key not in merged],
     }
+
 
 VERIFIED_EVA_DUNE_PROJECT = """\
 (lang dune 3.15)
@@ -991,6 +994,7 @@ def apply_patch_list(
                     ["git", "-C", str(root), "apply", f"--include={rel}", str(tmp)],
                     capture_output=True,
                     text=True,
+                    check=False,
                 )
                 if proc.returncode != 0:
                     reason = next(
@@ -1127,7 +1131,11 @@ def apply_v9_patches(
                     "[sync] wired (re_export frama-c.verified_eva_gap_cores) into src/lib/dune"
                 )
     apply_patch_list(
-        [di_eva / f"{sub}.patch" for sub in EVA_GAP_V9_SUBPATCHES if sub != "lib_reexport"],
+        [
+            di_eva / f"{sub}.patch"
+            for sub in EVA_GAP_V9_SUBPATCHES
+            if sub != "lib_reexport"
+        ],
         root,
         failures,
     )
@@ -1421,7 +1429,9 @@ def rebuild_patched_files(
             if f.is_file():
                 rebuilt[rel] = f.read_bytes().replace(b"\r\n", b"\n")
             else:
-                failures[rel] = "absent from the upstream base and created by no layer patch"
+                failures[rel] = (
+                    "absent from the upstream base and created by no layer patch"
+                )
     return rebuilt, failures
 
 
@@ -1466,12 +1476,22 @@ def materialize_patches(ver_root: Path, ref: str, dest: Path) -> str:
     """
     commit = git_rev_parse(ver_root, f"{ref}^{{commit}}")
     archive = subprocess.run(
-        ["git", "-C", str(ver_root), "archive", "--format=tar", commit, "dropin-integration"],
+        [
+            "git",
+            "-C",
+            str(ver_root),
+            "archive",
+            "--format=tar",
+            commit,
+            "dropin-integration",
+        ],
         capture_output=True,
         check=True,
     ).stdout
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-        members = [m for m in tar.getmembers() if m.isfile() and m.name.endswith(".patch")]
+        members = [
+            m for m in tar.getmembers() if m.isfile() and m.name.endswith(".patch")
+        ]
         tar.extractall(dest, members=members, filter="data")
     return commit
 
@@ -2110,7 +2130,9 @@ def main() -> int:
             f"[sync] {len(cls_info['fork_table_keys_skipped'])} entries of the fork's own "
             "classification tables not applied to generated input; "
             f"{len(cls_info['fork_table_keys_unlisted'])} of them in no generated file"
-            + "".join(f"\n[sync]   {key}" for key in cls_info["fork_table_keys_unlisted"])
+            + "".join(
+                f"\n[sync]   {key}" for key in cls_info["fork_table_keys_unlisted"]
+            )
         )
 
     # 6. Record exact patched upstream file inventory from all layers, and the
@@ -2119,7 +2141,9 @@ def main() -> int:
     patched_by_layer = patched_files_by_layer(di)
     unique_patched = sorted({f for files in patched_by_layer.values() for f in files})
     upstream_base = git_rev_parse(FORK_ROOT, "master")
-    rebuilt, not_applied = rebuild_patched_files(ver_root, upstream_base, unique_patched)
+    rebuilt, not_applied = rebuild_patched_files(
+        ver_root, upstream_base, unique_patched
+    )
 
     manifest: dict[str, Any] = {
         "schema_version": 1,
@@ -2133,7 +2157,8 @@ def main() -> int:
         "patched_upstream_files": patched_by_layer,
         "patched_upstream_file_count": len(unique_patched),
         "patched_upstream_sha256": {
-            rel: hashlib.sha256(data).hexdigest() for rel, data in sorted(rebuilt.items())
+            rel: hashlib.sha256(data).hexdigest()
+            for rel, data in sorted(rebuilt.items())
         },
         "patched_upstream_not_applied": dict(sorted(not_applied.items())),
         "cores": manifest_cores,
@@ -2147,7 +2172,9 @@ def main() -> int:
         f"{len(manifest['builtin_eva_domains'])} built-in Eva domains, "
         f"{len(manifest['files'])} tracked files -> {rel_posix(manifest_path)}"
     )
-    problems = patched_file_problems(rebuilt, not_applied, upstream_base, patched_by_layer)
+    problems = patched_file_problems(
+        rebuilt, not_applied, upstream_base, patched_by_layer
+    )
     if problems:
         print(
             f"FAIL: {len(problems)} patched upstream file(s) are not their layer patches "

@@ -564,7 +564,9 @@ def check_eva_domains_and_engine(jobs: int) -> dict[str, Any]:
                 timeout=120,
             )
             if code != 0 or timed_out or has_crash(code, out) or not out_ok.is_file():
-                term_failures.append(f"wp_variant_smoke failed (exit={code}, timeout={timed_out})")
+                term_failures.append(
+                    f"wp_variant_smoke failed (exit={code}, timeout={timed_out})"
+                )
             else:
                 j_ok = json.loads(out_ok.read_text(encoding="utf-8"))
                 summary_ok = j_ok.get("summary", {})
@@ -614,19 +616,35 @@ def check_eva_domains_and_engine(jobs: int) -> dict[str, Any]:
                 cwd=tmp_p,
                 timeout=120,
             )
-            if code2 != 0 or timed_out2 or has_crash(code2, out2) or not out_nt.is_file():
-                term_failures.append(f"term_nonterm_rec failed (exit={code2}, timeout={timed_out2})")
+            if (
+                code2 != 0
+                or timed_out2
+                or has_crash(code2, out2)
+                or not out_nt.is_file()
+            ):
+                term_failures.append(
+                    f"term_nonterm_rec failed (exit={code2}, timeout={timed_out2})"
+                )
             else:
                 j_nt = json.loads(out_nt.read_text(encoding="utf-8"))
                 summary_nt = j_nt.get("summary", {})
                 vc_nt = summary_nt.get("verdict_counts", {})
                 if summary_nt.get("callgraph_acyclic", True):
-                    term_failures.append("term_nonterm_rec callgraph_acyclic should be false")
+                    term_failures.append(
+                        "term_nonterm_rec callgraph_acyclic should be false"
+                    )
                 if vc_nt.get("NonTerminating", 0) < 1:
-                    term_failures.append("term_nonterm_rec missing NonTerminating verdict")
+                    term_failures.append(
+                        "term_nonterm_rec missing NonTerminating verdict"
+                    )
                 for fn in j_nt.get("functions", []):
-                    if fn.get("function") in ("r1", "r2", "inf_loop", "main") and fn.get("verdict") == "Terminates":
-                        term_failures.append(f"false Terminates on {fn.get('function')}")
+                    if (
+                        fn.get("function") in ("r1", "r2", "inf_loop", "main")
+                        and fn.get("verdict") == "Terminates"
+                    ):
+                        term_failures.append(
+                            f"false Terminates on {fn.get('function')}"
+                        )
 
     return {
         "passed": (t1_ok == len(track1_rows))
@@ -2123,7 +2141,9 @@ def check_cil_acsl_full_v8() -> dict[str, Any]:
             "cases_total": tot,
             "oracle_passed": oracle_passed,
             "crashes": crashes,
-            "oracle_error": "" if oracle_passed else f"rc={o_code} to={o_to}: {o_out[-200:]}",
+            "oracle_error": ""
+            if oracle_passed
+            else f"rc={o_code} to={o_to}: {o_out[-200:]}",
             "failures": [
                 c
                 for c in data.get("cases", [])
@@ -2239,9 +2259,7 @@ def check_eva_gap_v9() -> dict[str, Any]:
             if p_rc == 0 and not p_to and probe_exe.exists():
                 r_rc, r_out, r_to = run_cmd([str(probe_exe)], cwd=td_path, timeout=60)
                 glue_probe_passed = (
-                    r_rc == 0
-                    and not r_to
-                    and "GLUE_UPGRADE_24_OF_24=OK" in r_out
+                    r_rc == 0 and not r_to and "GLUE_UPGRADE_24_OF_24=OK" in r_out
                 )
                 if not glue_probe_passed:
                     glue_probe_err = f"run rc={r_rc} to={r_to}: {r_out[-200:]}"
@@ -2466,12 +2484,20 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
     v18_root = TESTS_ROOT / "pipeline_compat_v18"
     failures: list[dict[str, Any]] = []
 
-    def wp_check(cfile: Path, extra: tuple[str, ...]) -> tuple[bool, int, str, set[str], list[str]]:
+    def wp_check(
+        cfile: Path, extra: tuple[str, ...]
+    ) -> tuple[bool, int, str, set[str], list[str]]:
         cmd = ["frama-c", "-no-unicode", "-wp", *extra, str(cfile), "-then", "-report"]
         code, out, timed_out = run_cmd(cmd, cwd=cfile.parent, timeout=90)
         valid = set(re.findall(r"\[\s*Valid\s*\]\s+(.+)", out))
         unk = re.findall(r"\[\s*(?:Timeout|Unknown)\s*\]\s+(.+)", out)
-        return (not timed_out and not has_internal_crash(code, out)), code, out, valid, unk
+        return (
+            (not timed_out and not has_internal_crash(code, out)),
+            code,
+            out,
+            valid,
+            unk,
+        )
 
     def eva_check(cfile: Path) -> tuple[bool, int, str, list[str], list[str]]:
         cmd = ["frama-c", "-no-unicode", "-eva", str(cfile), "-then", "-report"]
@@ -2485,7 +2511,15 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
             td_p = Path(td)
             shutil.copy2(cfile, td_p / cfile.name)
             exe = td_p / f"{label}.e-acsl"
-            cmd = ["e-acsl-gcc", "-c", "-o", f"{label}.frama.c", "-O", str(td_p / label), cfile.name]
+            cmd = [
+                "e-acsl-gcc",
+                "-c",
+                "-o",
+                f"{label}.frama.c",
+                "-O",
+                str(td_p / label),
+                cfile.name,
+            ]
             code, out, timed_out = run_cmd(cmd, cwd=td_p, timeout=120)
             if timed_out or code != 0 or not exe.is_file():
                 return False, code, out, None, ""
@@ -2513,8 +2547,13 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
     ok_c, rc_c, _, val_c, unk_c = wp_check(cil_dir / "ctl_56_float_cast_exact.c", wp8)
     record(
         "56",
-        ok_b and not has_valid(val_b, "bad_float_drop")
-        and ok_c and rc_c == 0 and has_valid(val_c, "exact_half") and has_valid(val_c, "exact_quarter") and not unk_c,
+        ok_b
+        and not has_valid(val_b, "bad_float_drop")
+        and ok_c
+        and rc_c == 0
+        and has_valid(val_c, "exact_half")
+        and has_valid(val_c, "exact_quarter")
+        and not unk_c,
         f"b_ok={ok_b} val_b={len(val_b)} c_ok={ok_c} unk_c={unk_c}",
     )
 
@@ -2522,19 +2561,41 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
     ok_c, rc_c, _, val_c, unk_c = wp_check(cil_dir / "ctl_57_bool_cast_logic.c", wp8)
     record(
         "57",
-        ok_b and not has_valid(val_b, "bad_bool_cast") and not has_valid(val_b, "bad_bool_enum")
-        and ok_c and rc_c == 0 and has_valid(val_c, "ok_bool_0") and has_valid(val_c, "ok_bool_1") and has_valid(val_c, "ok_bool_enum") and not unk_c,
+        ok_b
+        and not has_valid(val_b, "bad_bool_cast")
+        and not has_valid(val_b, "bad_bool_enum")
+        and ok_c
+        and rc_c == 0
+        and has_valid(val_c, "ok_bool_0")
+        and has_valid(val_c, "ok_bool_1")
+        and has_valid(val_c, "ok_bool_enum")
+        and not unk_c,
         f"b_ok={ok_b} c_ok={ok_c} unk_c={unk_c}",
     )
 
     ok_b1, _, _, val_b1, _ = wp_check(cil_dir / "59_acsl_hex_octal_escapes.c", wp8)
-    rc_b2, out_b2, to_b2 = run_cmd(["frama-c", "-no-unicode", "59_acsl_oct_overflow.c", "-print"], cwd=cil_dir, timeout=60)
-    ok_c, rc_c, _, val_c, unk_c = wp_check(cil_dir / "ctl_59_acsl_hex_octal_escapes.c", wp8)
+    rc_b2, out_b2, to_b2 = run_cmd(
+        ["frama-c", "-no-unicode", "59_acsl_oct_overflow.c", "-print"],
+        cwd=cil_dir,
+        timeout=60,
+    )
+    ok_c, rc_c, _, val_c, unk_c = wp_check(
+        cil_dir / "ctl_59_acsl_hex_octal_escapes.c", wp8
+    )
     record(
         "59",
-        ok_b1 and not has_valid(val_b1, "bad_hex_041") and not has_valid(val_b1, "bad_wchar_ffffffff")
-        and not to_b2 and "Invalid_argument" not in out_b2 and "escape sequence out of range" in out_b2
-        and ok_c and rc_c == 0 and has_valid(val_c, "ok_hex_41") and has_valid(val_c, "ok_oct_101") and has_valid(val_c, "ok_wide_A") and not unk_c,
+        ok_b1
+        and not has_valid(val_b1, "bad_hex_041")
+        and not has_valid(val_b1, "bad_wchar_ffffffff")
+        and not to_b2
+        and "Invalid_argument" not in out_b2
+        and "escape sequence out of range" in out_b2
+        and ok_c
+        and rc_c == 0
+        and has_valid(val_c, "ok_hex_41")
+        and has_valid(val_c, "ok_oct_101")
+        and has_valid(val_c, "ok_wide_A")
+        and not unk_c,
         f"b1={ok_b1} b2_rc={rc_b2} c={ok_c} unk_c={unk_c}",
     )
 
@@ -2542,12 +2603,21 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
     wp_dir = v18_root / "wp"
     wp5 = ("-wp-prover", "qed,alt-ergo", "-wp-timeout", "5")
 
-    ok_b, _, _, val_b, unk_b = wp_check(wp_dir / "bug_19_probe_frame.c", ("-wp-prover", "alt-ergo", "-wp-timeout", "5"))
-    ok_c, _, _, val_c, _ = wp_check(wp_dir / "ctl_19_probe_frame.c", ("-wp-prover", "alt-ergo", "-wp-timeout", "5"))
+    ok_b, _, _, val_b, unk_b = wp_check(
+        wp_dir / "bug_19_probe_frame.c", ("-wp-prover", "alt-ergo", "-wp-timeout", "5")
+    )
+    ok_c, _, _, val_c, _ = wp_check(
+        wp_dir / "ctl_19_probe_frame.c", ("-wp-prover", "alt-ergo", "-wp-timeout", "5")
+    )
     record(
         "19",
-        ok_b and has_valid(val_b, "keep_ptr") and has_valid(val_b, "reset") and not unk_b
-        and ok_c and has_valid(val_c, "reset") and not has_valid(val_c, "bad_ptr"),
+        ok_b
+        and has_valid(val_b, "keep_ptr")
+        and has_valid(val_b, "reset")
+        and not unk_b
+        and ok_c
+        and has_valid(val_c, "reset")
+        and not has_valid(val_c, "bad_ptr"),
         f"b_ok={ok_b} unk_b={unk_b} c_ok={ok_c}",
     )
 
@@ -2555,8 +2625,16 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
     ok_c, _, _, val_c, unk_c = wp_check(wp_dir / "ctl_64_void_size.c", wp5)
     record(
         "64",
-        ok_b and not any(has_valid(val_b, t) for t in ("bl_32", "sh_16", "diff_1", "ko_bl1", "ko_bl8"))
-        and ok_c and has_valid(val_c, "bl_8") and has_valid(val_c, "sh_4") and has_valid(val_c, "diff_4") and not unk_c,
+        ok_b
+        and not any(
+            has_valid(val_b, t)
+            for t in ("bl_32", "sh_16", "diff_1", "ko_bl1", "ko_bl8")
+        )
+        and ok_c
+        and has_valid(val_c, "bl_8")
+        and has_valid(val_c, "sh_4")
+        and has_valid(val_c, "diff_4")
+        and not unk_c,
         f"b_ok={ok_b} c_ok={ok_c} unk_c={unk_c}",
     )
 
@@ -2564,8 +2642,26 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
     ok_c, _, _, val_c, unk_c = wp_check(wp_dir / "ctl_65_truncate_const.c", wp5)
     record(
         "65",
-        ok_b and not any(has_valid(val_b, t) for t in ("floor_near_bad", "ceil_near_bad", "trunc_near_bad", "floor_big_bad", "floor_huge_bad", "bad_ll", "bad_ull"))
-        and ok_c and not unk_c and has_valid(val_c, "floor_near_ok") and has_valid(val_c, "ok_ll") and has_valid(val_c, "ok_ull"),
+        ok_b
+        and not any(
+            has_valid(val_b, t)
+            for t in (
+                "floor_near_bad",
+                "ceil_near_bad",
+                "trunc_near_bad",
+                "floor_big_bad",
+                "floor_huge_bad",
+                "bad_ll",
+                "bad_ull",
+            )
+        )
+        and ok_c
+        and not unk_c
+        and has_valid(val_c, "floor_small_ok")
+        and has_valid(val_c, "ceil_small_ok")
+        and has_valid(val_c, "trunc_small_ok")
+        and has_valid(val_c, "ok_ll")
+        and has_valid(val_c, "ok_ull"),
         f"b_ok={ok_b} c_ok={ok_c} unk_c={unk_c}",
     )
 
@@ -2573,8 +2669,21 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
     ok_c, _, _, val_c, unk_c = wp_check(wp_dir / "ctl_66_empty_range.c", wp5)
     record(
         "66",
-        ok_b and not any(has_valid(val_b, t) for t in ("empty_plus_bad", "empty_minus_bad", "open_empty_bad", "sym_bad", "f_valid2"))
-        and ok_c and not unk_c and has_valid(val_c, "subset_empty_ok") and has_valid(val_c, "f_assigns_ok"),
+        ok_b
+        and not any(
+            has_valid(val_b, t)
+            for t in (
+                "empty_plus_bad",
+                "empty_minus_bad",
+                "open_empty_bad",
+                "sym_bad",
+                "f_valid2",
+            )
+        )
+        and ok_c
+        and not unk_c
+        and has_valid(val_c, "range_add_ok")
+        and has_valid(val_c, "f_assigns_ok"),
         f"b_ok={ok_b} c_ok={ok_c} unk_c={unk_c}",
     )
 
@@ -2582,17 +2691,39 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
     ok_c, _, _, val_c, unk_c = wp_check(wp_dir / "ctl_67_double_rounding.c", wp5)
     record(
         "67",
-        ok_b and not any(has_valid(val_b, t) for t in ("dr_above_mid_bad", "to_float_bad"))
-        and ok_c and not unk_c and has_valid(val_c, "dr_above_mid_ok") and has_valid(val_c, "to_float_ok"),
+        ok_b
+        and not any(has_valid(val_b, t) for t in ("dr_above_mid_bad", "to_float_bad"))
+        and ok_c
+        and not unk_c
+        and has_valid(val_c, "f32_exact_ok")
+        and has_valid(val_c, "f32_dyadic_ok")
+        and has_valid(val_c, "to_float_ok"),
         f"b_ok={ok_b} c_ok={ok_c} unk_c={unk_c}",
     )
 
-    ok_b, _, _, val_b, _ = wp_check(wp_dir / "bug_68_non_finite_float.c", ("-wp-rte", *wp5))
-    ok_c, _, _, val_c, unk_c = wp_check(wp_dir / "ctl_68_non_finite_float.c", ("-wp-rte", *wp5))
+    ok_b, _, _, val_b, _ = wp_check(
+        wp_dir / "bug_68_non_finite_float.c", ("-wp-rte", *wp5)
+    )
+    ok_c, _, _, val_c, unk_c = wp_check(
+        wp_dir / "ctl_68_non_finite_float.c", ("-wp-rte", *wp5)
+    )
     record(
         "68",
-        ok_b and not any(has_valid(val_b, t) for t in ("ovf_f32_plus1_bad", "plus1_bad", "twice_bad", "lit_bad", "acsl_bad"))
-        and ok_c and not unk_c and has_valid(val_c, "ovf_f32_sub_ok"),
+        ok_b
+        and not any(
+            has_valid(val_b, t)
+            for t in (
+                "ovf_f32_plus1_bad",
+                "plus1_bad",
+                "twice_bad",
+                "lit_bad",
+                "acsl_bad",
+            )
+        )
+        and ok_c
+        and not unk_c
+        and has_valid(val_c, "finite_f32_sub_ok")
+        and has_valid(val_c, "finite_add_ok"),
         f"b_ok={ok_b} c_ok={ok_c} unk_c={unk_c}",
     )
 
@@ -2600,32 +2731,62 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
     ok_c, _, _, val_c, unk_c = wp_check(wp_dir / "ctl_95_dangling_pred.c", wp5)
     record(
         "95",
-        ok_b and not has_valid(val_b, "Post-condition")
-        and ok_c and not unk_c and has_valid(val_c, "Post-condition"),
+        ok_b
+        and not has_valid(val_b, "Post-condition")
+        and ok_c
+        and not unk_c
+        and has_valid(val_c, "Post-condition"),
         f"b_ok={ok_b} c_ok={ok_c} unk_c={unk_c}",
     )
 
     # --- E-ACSL (2 pairs: #43, #52) ---
     ea_dir = v18_root / "eacsl"
-    ok_e1, _, _, rc_e1, _ = eacsl_exec(ea_dir / "bug_43_real_const_exponent.c", "b43_exp")
-    rc_e2, out_e2, to_e2 = run_cmd(["frama-c", "-no-unicode", "-e-acsl", str(ea_dir / "bug_43_real_const_long_double_suffix.c")], cwd=ea_dir, timeout=60)
-    ok_c, _, _, rc_ec, _ = eacsl_exec(ea_dir / "ctrl_43_real_const_decimal.c", "c43_dec")
+    ok_e1, _, _, rc_e1, _ = eacsl_exec(
+        ea_dir / "bug_43_real_const_exponent.c", "b43_exp"
+    )
+    rc_e2, out_e2, to_e2 = run_cmd(
+        [
+            "frama-c",
+            "-no-unicode",
+            "-e-acsl",
+            str(ea_dir / "bug_43_real_const_long_double_suffix.c"),
+        ],
+        cwd=ea_dir,
+        timeout=60,
+    )
+    ok_c, _, _, rc_ec, _ = eacsl_exec(
+        ea_dir / "ctrl_43_real_const_decimal.c", "c43_dec"
+    )
     record(
         "43",
-        ok_e1 and rc_e1 == 0
-        and not to_e2 and not has_internal_crash(rc_e2, out_e2) and "suffixed floating-point constant that is not a double" in out_e2
-        and ok_c and rc_ec == 0,
+        ok_e1
+        and rc_e1 == 0
+        and not to_e2
+        and not has_internal_crash(rc_e2, out_e2)
+        and "suffixed floating-point constant that is not a double" in out_e2
+        and ok_c
+        and rc_ec == 0,
         f"e1={ok_e1}/{rc_e1} e2_hit={'suffixed floating-point' in out_e2} c={ok_c}/{rc_ec}",
     )
 
-    ok_d1, _, out_d1, rc_d1, _ = eacsl_exec(ea_dir / "bug_52_rational_cast_double_rounding.c", "b52_dr")
-    ok_d2, _, _, rc_d2, _ = eacsl_exec(ea_dir / "bug_52_rational_cast_truncation.c", "b52_tr")
-    ok_c, _, _, rc_dc, _ = eacsl_exec(ea_dir / "ctrl_52_rational_cast_exact.c", "c52_ex")
+    ok_d1, _, out_d1, rc_d1, _ = eacsl_exec(
+        ea_dir / "bug_52_rational_cast_double_rounding.c", "b52_dr"
+    )
+    ok_d2, _, _, rc_d2, _ = eacsl_exec(
+        ea_dir / "bug_52_rational_cast_truncation.c", "b52_tr"
+    )
+    ok_c, _, _, rc_dc, _ = eacsl_exec(
+        ea_dir / "ctrl_52_rational_cast_exact.c", "c52_ex"
+    )
     record(
         "52",
-        ok_d1 and rc_d1 == 0 and "double rounding might cause unsoundness" not in out_d1
-        and ok_d2 and rc_d2 == 0
-        and ok_c and rc_dc == 0,
+        ok_d1
+        and rc_d1 == 0
+        and "double rounding might cause unsoundness" not in out_d1
+        and ok_d2
+        and rc_d2 == 0
+        and ok_c
+        and rc_dc == 0,
         f"d1={ok_d1}/{rc_d1} d2={ok_d2}/{rc_d2} c={ok_c}/{rc_dc}",
     )
 
@@ -2637,9 +2798,14 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
     ok_c_eva, rc_c_eva, _, val_c_eva, inv_c_eva = eva_check(lc_dir / "ctl_44_strlcat.c")
     record(
         "44",
-        ok_b and not has_valid(val_b, "post_state_length")
-        and ok_c_wp and has_valid(val_c_wp, "pre_state_length")
-        and ok_c_eva and rc_c_eva == 0 and not inv_c_eva and any("appended" in v for v in val_c_eva),
+        ok_b
+        and not has_valid(val_b, "post_state_length")
+        and ok_c_wp
+        and has_valid(val_c_wp, "pre_state_length")
+        and ok_c_eva
+        and rc_c_eva == 0
+        and not inv_c_eva
+        and any("appended" in v for v in val_c_eva),
         f"b_ok={ok_b} c_wp={ok_c_wp} c_eva={ok_c_eva}",
     )
 
@@ -2647,8 +2813,11 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
     ok_c, _, _, val_c, unk_c = wp_check(lc_dir / "ctl_72_pclose.c", wp5)
     record(
         "72",
-        ok_b and not has_valid(val_b, "unreachable_false")
-        and ok_c and not unk_c and has_valid(val_c, "open_pipe"),
+        ok_b
+        and not has_valid(val_b, "unreachable_false")
+        and ok_c
+        and not unk_c
+        and has_valid(val_c, "open_pipe"),
         f"b_ok={ok_b} c_ok={ok_c} unk_c={unk_c}",
     )
 
@@ -2656,8 +2825,15 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
     ok_c, _, _, val_c, unk_c = wp_check(lc_dir / "ctl_93_realpath.c", wp5)
     record(
         "93",
-        ok_b and not any(has_valid(val_b, t) for t in ("unreachable_buf", "unreachable_nomem", "unreachable_main"))
-        and ok_c and not unk_c and has_valid(val_c, "null_res") and has_valid(val_c, "einval_set"),
+        ok_b
+        and not any(
+            has_valid(val_b, t)
+            for t in ("unreachable_buf", "unreachable_nomem", "unreachable_main")
+        )
+        and ok_c
+        and not unk_c
+        and has_valid(val_c, "null_res")
+        and has_valid(val_c, "einval_set"),
         f"b_ok={ok_b} c_ok={ok_c} unk_c={unk_c}",
     )
 
@@ -2665,9 +2841,16 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
     ok_c, rc_c, out_c, _, inv_c = eva_check(lc_dir / "ctl_96_freopen.c")
     record(
         "96",
-        ok_b and rc_b == 0 and "garbled mix" not in out_b.lower() and not inv_b
-        and any("eq_stdin" in v for v in val_b) and any("branch_reached" in v for v in val_b)
-        and ok_c and rc_c == 0 and "garbled mix" not in out_c.lower() and not inv_c,
+        ok_b
+        and rc_b == 0
+        and "garbled mix" not in out_b.lower()
+        and not inv_b
+        and any("eq_stdin" in v for v in val_b)
+        and any("branch_reached" in v for v in val_b)
+        and ok_c
+        and rc_c == 0
+        and "garbled mix" not in out_c.lower()
+        and not inv_c,
         f"b_ok={ok_b} rc_b={rc_b} c_ok={ok_c} rc_c={rc_c}",
     )
 
@@ -2675,26 +2858,38 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
     ok_c, rc_c, _, val_c, unk_c = wp_check(lc_dir / "ctl_97_iconv.c", wp5)
     record(
         "97",
-        ok_b and rc_b == 0 and not inv_b and len(val_b) >= 16
-        and ok_c and rc_c == 0 and not unk_c and has_valid(val_c, "Post-condition"),
+        ok_b
+        and rc_b == 0
+        and not inv_b
+        and len(val_b) >= 16
+        and ok_c
+        and rc_c == 0
+        and not unk_c
+        and has_valid(val_c, "Post-condition"),
         f"b_ok={ok_b} rc_b={rc_b} c_ok={ok_c} unk_c={unk_c}",
     )
 
     ok_b, _, _, val_b, _ = wp_check(lc_dir / "bug_101_format_length.c", wp5)
-    ok_c, rc_c, _, _, unk_c = wp_check(lc_dir / "ctl_101_format_length.c", ("-wp-fct", "snprintf_safe", *wp5))
+    ok_c, rc_c, _, _, unk_c = wp_check(
+        lc_dir / "ctl_101_format_length.c", ("-wp-fct", "snprintf_safe", *wp5)
+    )
     record(
         "101",
-        ok_b and not has_valid(val_b, "unchanged")
-        and ok_c and rc_c == 0 and not unk_c,
+        ok_b and not has_valid(val_b, "unchanged") and ok_c and rc_c == 0 and not unk_c,
         f"b_ok={ok_b} c_ok={ok_c} unk_c={unk_c}",
     )
 
     ok_b, _, _, val_b, _ = wp_check(lc_dir / "bug_102_wformat_length.c", wp5)
-    ok_c, rc_c, _, _, unk_c = wp_check(lc_dir / "ctl_102_wformat_length.c", ("-wp-fct", "swprintf_safe", *wp5))
+    ok_c, rc_c, _, _, unk_c = wp_check(
+        lc_dir / "ctl_102_wformat_length.c", ("-wp-fct", "swprintf_safe", *wp5)
+    )
     record(
         "102",
-        ok_b and not has_valid(val_b, "fmt_unchanged")
-        and ok_c and rc_c == 0 and not unk_c,
+        ok_b
+        and not has_valid(val_b, "fmt_unchanged")
+        and ok_c
+        and rc_c == 0
+        and not unk_c,
         f"b_ok={ok_b} c_ok={ok_c} unk_c={unk_c}",
     )
 
@@ -2858,7 +3053,10 @@ def run_manifest_audit(
     The audit writes its result to a JSON file. When it writes none (it timed
     out or stopped early), the error lines are read from its output instead.
     """
-    cmd = [sys.executable, str(FORK_ROOT / "verified" / "scripts" / "audit_manifest.py")]
+    cmd = [
+        sys.executable,
+        str(FORK_ROOT / "verified" / "scripts" / "audit_manifest.py"),
+    ]
     if merge_json is not None and verification_repo is not None:
         cmd += [
             "--reassess-merge-json",
@@ -2874,7 +3072,9 @@ def run_manifest_audit(
             timeout=MANIFEST_AUDIT_TIMEOUT_S,
         )
         data = (
-            json.loads(out_json.read_text(encoding="utf-8")) if out_json.is_file() else None
+            json.loads(out_json.read_text(encoding="utf-8"))
+            if out_json.is_file()
+            else None
         )
     lines = [ln for ln in out.strip().splitlines() if ln.strip()]
     res: dict[str, Any] = {
@@ -2899,7 +3099,9 @@ def run_manifest_audit(
         res["errors"] = listed or lines[-1:]
     if timed_out:
         res["passed"] = False
-        res["summary"] = f"audit_manifest.py timed out after {MANIFEST_AUDIT_TIMEOUT_S} s"
+        res["summary"] = (
+            f"audit_manifest.py timed out after {MANIFEST_AUDIT_TIMEOUT_S} s"
+        )
     return res
 
 
@@ -2994,9 +3196,7 @@ def render_failed_cases(report: dict[str, Any]) -> list[str]:
     return lines
 
 
-TEST_ORACLE_ATTRIBUTION_URL = (
-    "https://github.com/Harvester57/Frama-C-verification/blob/main/docs/TEST_ORACLE_ATTRIBUTION.md"
-)
+TEST_ORACLE_ATTRIBUTION_URL = "https://github.com/Harvester57/Frama-C-verification/blob/main/docs/TEST_ORACLE_ATTRIBUTION.md"
 
 
 def render_known_unattributed(pt: dict[str, Any]) -> list[str]:

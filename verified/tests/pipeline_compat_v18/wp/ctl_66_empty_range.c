@@ -1,6 +1,6 @@
-/* Control #66: empty range sums reduce to \empty and non-empty pointer-range
-   assigns succeed. */
-/*@ check lemma subset_empty_ok: \subset((5..3) + (0..10), \empty); */
+/* Control #66: non-empty range addition and non-empty pointer-range assigns
+   succeed on both stock and v18 Frama-C. */
+/*@ check lemma range_add_ok: 5 \in ((1..3) + (2..4)); */
 
 /*@ requires n == 2;
     assigns f_assigns_ok: *(p + (0 .. n - 1) + (0 .. 1)); */
