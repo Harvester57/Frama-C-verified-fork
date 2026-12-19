@@ -37,10 +37,8 @@ let debug_msg msg =
   if !debug then Format.printf msg
   else Pretty_utils.nullprintf msg
 
-(* A prefix computed by [H.pt_comp_prefixes], with the position of the subtree
-   it was computed on (the encoded key of a leaf, the prefix of a branch), so
-   that [find_prefix] and [pretty_prefix] navigate without re-encoding keys. *)
-type prefix = { pref : H.pt_prefix; ppos : Core_z.t }
+(* A prefix computed by [H.pt_comp_prefixes]. *)
+type prefix = { pref : H.pt_prefix }
 
 (*i ------------------------------------------------------------------------ i*)
 (*s \mysection{Patricia-tree-based maps backed by Hptmap\_core\_rocq} *)
@@ -883,13 +881,7 @@ struct
   (* Whether the subtree [tr] covers the position [q] of the raw node [c],
      with room below it for [c]. *)
   let may_hold (tr : t) (c : raw_t) (q : Core_z.t) : bool =
-    match tr with
-    | TBranch (_, p, b, _, _, _, _) ->
-      (match c with
-       | H.Branch (_, bc, _, _) -> Core_z.lt bc b
-       | H.Leaf _ | H.Empty -> true)
-      && H.match_prefix q p b
-    | TEmpty _ | TLeaf _ -> false
+    H.pt_may_hold (core_of tr) c q
 
   (* Walks from [tr], whose ancestors are [up], towards position [q] until it
      meets the subtree whose raw tree is [c]. *)
@@ -1257,41 +1249,16 @@ struct
          (H.pt_replace_key_hc Fun.id decide' zshape) map_rekeyed)
     end
 
-  (* Prefix printing and prefix comparison routed through H.pt_prefix_match
+  (* Prefix printing and prefix comparison routed through H.pt_prefix_to_list
      and H.pt_comp_prefixes (fixes HPT-04 / #419). *)
-  let leaf_matches_prefix kz (pr : prefix) =
-    H.pt_prefix_match kz pr.pref
-
   let pretty_prefix (pr : prefix) fmt tree =
-    let prettykv fmt (k, v) =
-      Format.fprintf fmt "[@[%a@] -> @[%a@]@]@ " Key.pretty k V.pretty v
+    let entries = H.pt_prefix_to_list pr.pref (core_of tree) in
+    let prettykv fmt (_, ld) =
+      Format.fprintf fmt "[@[%a@] -> @[%a@]@]@ " Key.pretty ld.lk V.pretty ld.lv
     in
-    let rec pretty_prefix_aux t =
-      match t with
-      | H.Empty -> ()
-      | H.Leaf (kz, ld) ->
-        if leaf_matches_prefix kz pr then prettykv fmt (ld.lk, ld.lv)
-      | H.Branch (p1, b1, l, r) ->
-        (match pr.pref with
-         | H.Prefix_Empty -> ()
-         | H.Prefix_Leaf _ ->
-           let u0 = pr.ppos in
-           if H.match_prefix u0 p1 b1 then begin
-             if testbit_z u0 b1 then pretty_prefix_aux r
-             else pretty_prefix_aux l
-           end
-         | H.Prefix_Branch (p, b) ->
-           if Core_z.leq b1 b then begin
-             if H.match_prefix p1 p b then
-               iter_raw (fun k v -> prettykv fmt (k, v)) t
-           end else if H.match_prefix p p1 b1 then begin
-             if testbit_z p b1 then pretty_prefix_aux r
-             else pretty_prefix_aux l
-           end)
-    in
-    Format.fprintf fmt "@[<v 2>[[";
-    pretty_prefix_aux (core_of tree);
-    Format.fprintf fmt "]]@]"
+    Format.fprintf fmt "@[<v 2>[[%a]]@]"
+      (Format.pp_print_list ~pp_sep:(fun _ () -> ()) prettykv)
+      entries
 
   type subtree = t
   exception Found_prefix of prefix * subtree * subtree
@@ -1301,9 +1268,9 @@ struct
     let rec go s1 s2 =
       let all_comp () = compositional_bool s1 && compositional_bool s2 in
       match s1, s2 with
-      | TLeaf (c1, k1, ld1, _, _), TLeaf (c2, k2, _, _, _) ->
+      | TLeaf (c1, k1, _, _, _), TLeaf (c2, k2, _, _, _) ->
         if Core_z.equal k1 k2 && all_comp () then begin
-          let pref = { pref = H.pt_comp_prefixes c1 c2; ppos = ld1.lu } in
+          let pref = { pref = H.pt_comp_prefixes c1 c2 } in
           debug_msg "PREF leaves:@\n%a@\n%a@."
             (pretty_prefix pref) s1 (pretty_prefix pref) s2;
           raise (Found_prefix (pref, s1, s2))
@@ -1311,7 +1278,7 @@ struct
       | TBranch (c1, p1, b1, l1, r1, _, _), TBranch (c2, p2, b2, l2, r2, _, _) ->
         if Core_z.equal b1 b2 && Core_z.equal p1 p2 then begin
           if all_comp () then begin
-            let pref = { pref = H.pt_comp_prefixes c1 c2; ppos = p1 } in
+            let pref = { pref = H.pt_comp_prefixes c1 c2 } in
             debug_msg "PREF subtree:@\n%a@\n%a@."
               (pretty_prefix pref) s1 (pretty_prefix pref) s2;
             raise (Found_prefix (pref, s1, s2))
@@ -1342,27 +1309,11 @@ struct
     go t1 t2
 
   let find_prefix (t : t) (pr : prefix) =
-    let rec go s =
-      match pr.pref, s with
-      | H.Prefix_Empty, _ -> None
-      | _, TEmpty _ -> None
-      | H.Prefix_Leaf k0, TLeaf (_, k, _, _, _) ->
-        if Core_z.equal k k0 && compositional_bool s then Some s else None
-      | H.Prefix_Leaf _, TBranch (_, p1, b1, l, r, _, _) ->
-        let u0 = pr.ppos in
-        if H.match_prefix u0 p1 b1 then
-          go (if testbit_z u0 b1 then r else l)
-        else None
-      | H.Prefix_Branch _, TLeaf _ -> None
-      | H.Prefix_Branch (p, b), TBranch (_, p1, b1, l, r, _, _) ->
-        if Core_z.equal b1 b && Core_z.equal p1 p then
-          if compositional_bool s then Some s else None
-        else if Core_z.gt b b1 then None
-        else if H.match_prefix p p1 b1 then
-          go (if testbit_z p b1 then r else l)
-        else None
-    in
-    go t
+    Option.bind
+      (fun raw ->
+         let sub = descend_from_root t raw in
+         if compositional_bool sub then Some sub else None)
+      (H.pt_find_prefix pr.pref (core_of t))
   let hash_subtree = hash
 
   let equal_subtree = equal

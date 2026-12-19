@@ -272,6 +272,18 @@ let rec pt_replace_aux intern f k u t = match t with
 let pt_replace_hc intern f k t =
   pt_replace_aux intern f k (encode_key k) t
 
+(** val pt_may_hold : 'a1 ptree -> 'a1 ptree -> Zarith_shim.z -> bool **)
+
+let pt_may_hold tr c q =
+  match tr with
+  | Branch (p, b, _, _) ->
+    (&&)
+      (match c with
+       | Branch (_, bc, _, _) -> Zarith_shim.z_ltb bc b
+       | _ -> true)
+      (match_prefix q p b)
+  | _ -> false
+
 (** val pt_filter_map_hc :
     ('a2 ptree -> 'a2 ptree) -> (Zarith_shim.z -> 'a1 -> 'a2 option) -> 'a1
     ptree -> 'a2 ptree **)
@@ -345,6 +357,15 @@ let rec pt_min_binding = function
 | Empty -> None
 | Leaf (k, v) -> Some (k, v)
 | Branch (_, _, l, _) -> pt_min_binding l
+
+(** val pt_to_list_acc :
+    'a1 ptree -> (Zarith_shim.z * 'a1) list -> (Zarith_shim.z * 'a1) list **)
+
+let rec pt_to_list_acc t acc =
+  match t with
+  | Empty -> acc
+  | Leaf (k, v) -> (k, v) :: acc
+  | Branch (_, _, l, r) -> pt_to_list_acc l (pt_to_list_acc r acc)
 
 (** val pt_of_list_hc :
     ('a1 ptree -> 'a1 ptree) -> (Zarith_shim.z * 'a1) list -> 'a1 ptree **)
@@ -720,3 +741,73 @@ let pt_prefix_match k = function
 | Prefix_Empty -> false
 | Prefix_Leaf k0 -> Zarith_shim.z_eqb k k0
 | Prefix_Branch (p, b) -> match_prefix (encode_key k) p b
+
+(** val pt_find_prefix_leaf :
+    Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree -> 'a1 ptree option **)
+
+let rec pt_find_prefix_leaf k0 u0 t = match t with
+| Empty -> None
+| Leaf (k, _) -> if Zarith_shim.z_eqb k k0 then Some t else None
+| Branch (p1, b1, l, r) ->
+  if match_prefix u0 p1 b1
+  then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+            u0 b1
+       then pt_find_prefix_leaf k0 u0 r
+       else pt_find_prefix_leaf k0 u0 l
+  else None
+
+(** val pt_find_prefix_branch :
+    Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree -> 'a1 ptree option **)
+
+let rec pt_find_prefix_branch p b t = match t with
+| Branch (p1, b1, l, r) ->
+  if (&&) (Zarith_shim.z_eqb b1 b) (Zarith_shim.z_eqb p1 p)
+  then Some t
+  else if Zarith_shim.z_gtb b b1
+       then None
+       else if match_prefix p p1 b1
+            then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                      p b1
+                 then pt_find_prefix_branch p b r
+                 else pt_find_prefix_branch p b l
+            else None
+| _ -> None
+
+(** val pt_find_prefix : pt_prefix -> 'a1 ptree -> 'a1 ptree option **)
+
+let pt_find_prefix pref t =
+  match pref with
+  | Prefix_Empty -> None
+  | Prefix_Leaf k0 -> pt_find_prefix_leaf k0 (encode_key k0) t
+  | Prefix_Branch (p, b) -> pt_find_prefix_branch p b t
+
+(** val pt_prefix_branch_to_list_acc :
+    Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree -> (Zarith_shim.z * 'a1) list
+    -> (Zarith_shim.z * 'a1) list **)
+
+let rec pt_prefix_branch_to_list_acc p b t acc =
+  match t with
+  | Empty -> acc
+  | Leaf (k, v) ->
+    if match_prefix (encode_key k) p b then (k, v) :: acc else acc
+  | Branch (p1, b1, l, r) ->
+    if Zarith_shim.z_leb b1 b
+    then if match_prefix p1 p b then pt_to_list_acc t acc else acc
+    else if match_prefix p p1 b1
+         then if (fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                   p b1
+              then pt_prefix_branch_to_list_acc p b r acc
+              else pt_prefix_branch_to_list_acc p b l acc
+         else acc
+
+(** val pt_prefix_to_list :
+    pt_prefix -> 'a1 ptree -> (Zarith_shim.z * 'a1) list **)
+
+let pt_prefix_to_list pref t =
+  match pref with
+  | Prefix_Empty -> []
+  | Prefix_Leaf k0 ->
+    (match pt_find k0 t with
+     | Some v -> (k0, v) :: []
+     | None -> [])
+  | Prefix_Branch (p, b) -> pt_prefix_branch_to_list_acc p b t []

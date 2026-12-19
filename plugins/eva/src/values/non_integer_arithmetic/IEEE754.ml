@@ -641,83 +641,98 @@ module Make (Model : Modeling) = struct
         let relative = Relative.singleton relative in
         Repr { exact ; absolute ; relative ; format = in_format }
 
-  let constant _ _ = function
-    | CInt64 _ | CTopInt _ | CChr _ | CEnum _ -> Top
-    | CReal (f, fkind, None) ->
-      let Format format = format_of_fkind fkind in
-      let exact = Scalar.of_float f |> Exact.singleton in
-      let absolute = Absolute.zero in
-      let relative = Relative.zero in
-      Self.debug ~level:2
-        "No exact representation for constant %f. \
-         Assuming its floating point representation \
-         is exact in format %a."
-        f Typed_float.pretty_format format ;
-      Repr { exact ; absolute ; relative ; format }
-    | CReal (_, fkind, Some str) ->
-      (* EvaGap_core (#439): validate literal string through verified
-         api_numerors_classify_str_bytes and api_numerors_rational_of_string_guard. *)
-      let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-      let Format format = format_of_fkind fkind in
-      let trimmed = String.trim str in
-      let bytes =
-        List.init (String.length trimmed) (fun i -> Z.of_int (Char.code trimmed.[i]))
-      in
-      if not (Z.equal (EG.api_numerors_classify_str_bytes bytes) Z.zero) then
-        Top
-      else
+  let constant _ _ c =
+    (* EvaGap_core (#439): route all constant forms through verified
+       api_numerors_eval_constant. *)
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let num_literal_of_q q =
+      match Q.classify q with
+      | Q.UNDEF -> EG.NLNaN
+      | Q.INF -> EG.NLInf false
+      | Q.MINF -> EG.NLInf true
+      | Q.ZERO | Q.NZERO ->
+        let neg = Stdlib.(<) (Q.sign q) 0 in
+        let aq = Q.abs q in
+        let num = Q.num aq and den = Q.den aq in
+        if Z.equal den Z.one then
+          EG.NLFinite (neg, num, false, Z.zero)
+        else if Z.equal (Z.logand den (Z.pred den)) Z.zero then
+          let exp2 = Z.trailing_zeros den in
+          EG.NLFinite (neg, num, true, Z.of_int (Stdlib.(~-) exp2))
+        else
+          let rec pow10_exp d k =
+            if Z.equal d Z.one then Some k
+            else
+              let q10, r10 = Z.ediv_rem d (Z.of_int 10) in
+              if Z.equal r10 Z.zero then pow10_exp q10 (Stdlib.(+) k 1) else None
+          in
+          match pow10_exp den 0 with
+          | Some k -> EG.NLFinite (neg, num, false, Z.of_int (Stdlib.(~-) k))
+          | None ->
+            let rec factor p d k =
+              let q', r' = Z.ediv_rem d p in
+              if Z.equal r' Z.zero then factor p q' (Stdlib.(+) k 1) else d, k
+            in
+            let d1, c2 = factor (Z.of_int 2) den 0 in
+            let d2, c5 = factor (Z.of_int 5) d1 0 in
+            if Z.equal d2 Z.one then
+              let k = Stdlib.max c2 c5 in
+              let scale =
+                Z.mul
+                  (Z.pow (Z.of_int 2) (Stdlib.(-) k c2))
+                  (Z.pow (Z.of_int 5) (Stdlib.(-) k c5))
+              in
+              EG.NLFinite (neg, Z.mul num scale, false, Z.of_int (Stdlib.(~-) k))
+            else EG.NLInvalid
+    in
+    let decode_numerors_const (type a) ~(in_format : a format) ?f_opt = function
+      | EG.NCRTop -> Top
+      | EG.NCRExactNoErr q ->
+        (match f_opt with
+         | Some f ->
+           Self.debug ~level:2
+             "No exact representation for constant %f. \
+              Assuming its floating point representation \
+              is exact in format %a."
+             f Typed_float.pretty_format in_format
+         | None -> ());
+        let exact = Model.of_q (Q.make q.EG.qnum q.EG.qden) |> Exact.singleton in
+        Repr { exact ; absolute = Absolute.zero ; relative = Relative.zero ; format = in_format }
+      | EG.NCRExactWithRound q ->
+        let exact = Model.of_q (Q.make q.EG.qnum q.EG.qden) in
+        represents ~exact ~in_format
+    in
+    let inp =
+      match c with
+      | CInt64 _ | CTopInt _ | CChr _ | CEnum _ -> EG.NCNonReal
+      | CReal (f, _, None) ->
         let lit =
-          try
-            let q = Rational.of_string trimmed in
-            match Q.classify q with
-            | Q.UNDEF -> EG.NLNaN
-            | Q.INF -> EG.NLInf false
-            | Q.MINF -> EG.NLInf true
-            | Q.ZERO | Q.NZERO ->
-              let neg = Stdlib.(<) (Q.sign q) 0 in
-              let aq = Q.abs q in
-              let num = Q.num aq and den = Q.den aq in
-              if Z.equal den Z.one then
-                EG.NLFinite (neg, num, false, Z.zero)
-              else if Z.equal (Z.logand den (Z.pred den)) Z.zero then
-                let exp2 = Z.trailing_zeros den in
-                EG.NLFinite (neg, num, true, Z.of_int (Stdlib.(~-) exp2))
-              else
-                (* General decimal rational: check if den = 10^k *)
-                let rec pow10_exp d k =
-                  if Z.equal d Z.one then Some k
-                  else
-                    let q10, r10 = Z.ediv_rem d (Z.of_int 10) in
-                    if Z.equal r10 Z.zero then pow10_exp q10 (Stdlib.(+) k 1) else None
-                in
-                match pow10_exp den 0 with
-                | Some k -> EG.NLFinite (neg, num, false, Z.of_int (Stdlib.(~-) k))
-                | None ->
-                  (* Non-dyadic/non-decimal rational (e.g. reduced fraction from
-                     scaled decimal): multiply num/den by powers of 2/5 to get
-                     exact base-10 exponent if denominator has only 2,5 factors. *)
-                  let rec factor p d k =
-                    let q', r' = Z.ediv_rem d p in
-                    if Z.equal r' Z.zero then factor p q' (Stdlib.(+) k 1) else d, k
-                  in
-                  let d1, c2 = factor (Z.of_int 2) den 0 in
-                  let d2, c5 = factor (Z.of_int 5) d1 0 in
-                  if Z.equal d2 Z.one then
-                    let k = Stdlib.max c2 c5 in
-                    let scale =
-                      Z.mul
-                        (Z.pow (Z.of_int 2) (Stdlib.(-) k c2))
-                        (Z.pow (Z.of_int 5) (Stdlib.(-) k c5))
-                    in
-                    EG.NLFinite (neg, Z.mul num scale, false, Z.of_int (Stdlib.(~-) k))
-                  else EG.NLInvalid
+          if Float.is_finite f then num_literal_of_q (Q.of_float f)
+          else if Float.is_nan f then EG.NLNaN
+          else EG.NLInf (Stdlib.(<) f 0.0)
+        in
+        EG.NCRealFloat lit
+      | CReal (_, _, Some str) ->
+        let trimmed = String.trim str in
+        let bytes =
+          List.init (String.length trimmed) (fun i -> Z.of_int (Char.code trimmed.[i]))
+        in
+        let lit =
+          try num_literal_of_q (Rational.of_string trimmed)
           with Failure _ | Invalid_argument _ -> EG.NLInvalid
         in
-        match EG.api_numerors_rational_of_string_guard lit with
-        | Some (lo, _) ->
-          let exact = Model.of_q (Q.make lo.EG.qnum lo.EG.qden) in
-          represents ~exact ~in_format:format
-        | None -> Top
+        EG.NCRealStr (bytes, lit)
+    in
+    let res = EG.api_numerors_eval_constant inp in
+    match c with
+    | CInt64 _ | CTopInt _ | CChr _ | CEnum _ ->
+      decode_numerors_const ~in_format:Double res
+    | CReal (f, fkind, None) ->
+      let Format format = format_of_fkind fkind in
+      decode_numerors_const ~in_format:format ~f_opt:f res
+    | CReal (_, fkind, Some _) ->
+      let Format format = format_of_fkind fkind in
+      decode_numerors_const ~in_format:format res
 
   let forward_unop context _ unop value =
     match unop with

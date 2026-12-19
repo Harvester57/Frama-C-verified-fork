@@ -654,46 +654,43 @@ struct
       Warning.error ~source:"Reference Variable Model"
         "Uncomparable locations %a and %a" pretty a pretty b
 
-  (* Verified drop-in (WpQed_core, issue #173): check same-variable constant
-     offset ordering via Wp_qed_core_rocq.api_memvar_loc_lt. *)
-  let memvar_loc_lt_const same_var zp zq =
-    Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_memvar_loc_lt same_var zp zq
+  (* Verified drop-in (WpQed_core, issue #173): pure 3-arm reifier and total
+     dispatch via Wp_qed_core_rocq.api_memvar_loc_compare. *)
+  let apply_loc_cmp_action lcmp icmp a b op_t oq_t = function
+    | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.MCA_Const b ->
+      if b then F.p_true else F.p_false
+    | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.MCA_DelegateLoc ->
+      lcmp (mloc_of_loc a) (mloc_of_loc b)
+    | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.MCA_CmpOffset ->
+      icmp op_t oq_t
 
-  let loc_compare ~ordered lcmp icmp same a b =
+  let loc_compare op lcmp icmp a b =
     let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
-    let distinct () =
-      if ordered then
-        (* fix informed by a verified model (WpQed_core, #173): distinct
-           variables have unknown order under < / <=; delegate to
-           M.loc_lt / M.loc_leq instead of returning p_not same. *)
-        lcmp (mloc_of_loc a) (mloc_of_loc b)
-      else p_not same
+    let kind_of = function
+      | Loc _ -> W.MLK_Loc
+      | Ref _ -> W.MLK_Ref
+      | Val _ -> W.MLK_Val
     in
-    match a , b with
-    | Loc l1 , Loc l2 -> lcmp l1 l2
-    | Ref x , Ref y ->
-      if Varinfo.equal x y then same else distinct ()
-    | Val(_,x,p) , Val(_,y,q) ->
-      if Varinfo.equal x y then
-        let op = offset p and oq = offset q in
-        if ordered && icmp == F.p_lt then
-          match F.repr op, F.repr oq with
-          | Qed.Logic.Kint zp, Qed.Logic.Kint zq ->
-            begin match memvar_loc_lt_const true zp zq with
-            | W.CmpTrue -> p_true
-            | W.CmpFalse -> p_false
-            | W.CmpUnknown -> icmp op oq
-            end
-          | _ -> icmp op oq
-        else icmp op oq
-      else distinct ()
-    | (Val _ | Loc _) , (Val _ | Loc _) -> lcmp (mloc_of_loc a) (mloc_of_loc b)
-    | Ref _ , (Val _ | Loc _) | (Val _ | Loc _) , Ref _ -> distinct ()
+    let z_opt t = match F.repr t with Qed.Logic.Kint z -> Some z | _ -> None in
+    let same_var, op_t, oq_t, o1, o2 =
+      match a , b with
+      | Ref x , Ref y -> (Varinfo.equal x y, e_zero, e_zero, None, None)
+      | Val(_,x,p) , Val(_,y,q) when Varinfo.equal x y ->
+        let op_t = offset p and oq_t = offset q in
+        (true, op_t, oq_t, z_opt op_t, z_opt oq_t)
+      | _ -> (false, e_zero, e_zero, None, None)
+    in
+    let act = W.api_memvar_loc_compare op (kind_of a) (kind_of b) same_var o1 o2 in
+    apply_loc_cmp_action lcmp icmp a b op_t oq_t act
 
-  let loc_eq = loc_compare ~ordered:false M.loc_eq F.p_equal F.p_true
-  let loc_lt = loc_compare ~ordered:true M.loc_lt F.p_lt F.p_false
-  let loc_leq = loc_compare ~ordered:true M.loc_leq F.p_leq F.p_true
-  let loc_neq = loc_compare ~ordered:false M.loc_neq F.p_neq F.p_false
+  let loc_eq =
+    loc_compare Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.MC_Eq M.loc_eq F.p_equal
+  let loc_lt =
+    loc_compare Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.MC_Lt M.loc_lt F.p_lt
+  let loc_leq =
+    loc_compare Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.MC_Leq M.loc_leq F.p_leq
+  let loc_neq =
+    loc_compare Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.MC_Neq M.loc_neq F.p_neq
 
   (* -------------------------------------------------------------------------- *)
   (* ---  Range & Offset Fits                                               --- *)

@@ -21,12 +21,12 @@ module Pos =
  struct
   (** val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1 **)
 
-  let rec iter f x n =
+  let rec iter f x n0 =
     Zarith_shim.z_pos_case
       (fun n' -> f (iter f (iter f x n') n'))
       (fun n' -> iter f (iter f x n') n')
       (fun _ -> f x)
-      n
+      n0
 
   (** val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int **)
 
@@ -55,6 +55,45 @@ module Pos =
 
 module Coq_Pos =
  struct
+  (** val pred_N : Zarith_shim.z -> Zarith_shim.z **)
+
+  let pred_N x =
+    Zarith_shim.z_pos_case
+      (fun p -> (Zarith_shim.z_2p p))
+      (fun p -> (Zarith_shim.z_pred_double p))
+      (fun _ -> Zarith_shim.z_zero)
+      x
+
+  (** val testbit : Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+  let rec testbit p n0 =
+    Zarith_shim.z_pos_case
+      (fun p0 ->
+      Zarith_shim.z_n_case
+        (fun _ -> true)
+        (fun n1 -> testbit p0 (pred_N n1))
+        n0)
+      (fun p0 ->
+      Zarith_shim.z_n_case
+        (fun _ -> false)
+        (fun n1 -> testbit p0 (pred_N n1))
+        n0)
+      (fun _ -> Zarith_shim.z_n_case
+                  (fun _ -> true)
+                  (fun _ -> false)
+                  n0)
+      p
+ end
+
+module N =
+ struct
+  (** val testbit : Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+  let testbit a n0 =
+    Zarith_shim.z_n_case
+      (fun _ -> false)
+      (fun p -> Coq_Pos.testbit p n0)
+      a
  end
 
 module Z =
@@ -504,6 +543,35 @@ and qed_subst_bool_gen rec_acst x s = function
 let qed_subst_arr x s m =
   qed_subst_arr_gen true x s m
 
+type cint =
+| CBool
+| UInt8
+| SInt8
+| UInt16
+| SInt16
+| UInt32
+| SInt32
+| UInt64
+| SInt64
+| UInt128
+| SInt128
+
+(** val cint_signed : cint -> bool **)
+
+let cint_signed = function
+| SInt8 -> true
+| SInt16 -> true
+| SInt32 -> true
+| SInt64 -> true
+| SInt128 -> true
+| _ -> false
+
+(** val is_cbool : cint -> bool **)
+
+let is_cbool = function
+| CBool -> true
+| _ -> false
+
 (** val cmath_pow_simp_opt :
     bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option **)
 
@@ -512,6 +580,16 @@ let cmath_pow_simp_opt a_pos_known a e =
   then if Zarith_shim.z_eqb e Zarith_shim.z_zero
        then Some Zarith_shim.z_one
        else if Zarith_shim.z_eqb e Zarith_shim.z_one then Some a else None
+  else None
+
+(** val cmath_pow_simp_q :
+    bool -> 'a1 -> 'a1 -> Zarith_shim.z -> Zarith_shim.z -> 'a1 option **)
+
+let cmath_pow_simp_q a_pos_known one_val base_val e_num e_den =
+  if (&&) a_pos_known (negb (Zarith_shim.z_eqb e_den Zarith_shim.z_zero))
+  then if Zarith_shim.z_eqb e_num Zarith_shim.z_zero
+       then Some one_val
+       else if Zarith_shim.z_eqb e_num e_den then Some base_val else None
   else None
 
 type sign_val = { sv_neg : bool; sv_zero : bool; sv_pos : bool }
@@ -545,21 +623,21 @@ let smp_cmp_with_lsl sa p q =
 (** val smp_bitk_lsr :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option **)
 
-let smp_bitk_lsr k n =
+let smp_bitk_lsr k n0 =
   if (&&) (Zarith_shim.z_leb Zarith_shim.z_zero k)
-       (Zarith_shim.z_leb Zarith_shim.z_zero n)
-  then Some (Zarith_shim.z_add k n)
+       (Zarith_shim.z_leb Zarith_shim.z_zero n0)
+  then Some (Zarith_shim.z_add k n0)
   else None
 
 (** val smp_bitk_lsl :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option option **)
 
-let smp_bitk_lsl k n =
+let smp_bitk_lsl k n0 =
   if (&&) (Zarith_shim.z_leb Zarith_shim.z_zero k)
-       (Zarith_shim.z_leb Zarith_shim.z_zero n)
-  then if Zarith_shim.z_ltb k n
+       (Zarith_shim.z_leb Zarith_shim.z_zero n0)
+  then if Zarith_shim.z_ltb k n0
        then Some None
-       else Some (Some (Zarith_shim.z_sub k n))
+       else Some (Some (Zarith_shim.z_sub k n0))
   else None
 
 (** val smp_bitk_power2 : Zarith_shim.z -> Zarith_shim.z -> bool option **)
@@ -626,6 +704,190 @@ let smp_shift_lsr_safe c1 c2 =
                                   c2)
                            then Some (Zarith_shim.z_opp Zarith_shim.z_one)
                            else None
+
+type lsl_cmp_op =
+| LslCmpEq
+| LslCmpLeq
+
+type lsl_cmp_input =
+| LCI_ZeroL of sign_val
+| LCI_ZeroR of sign_val
+| LCI_Both of lsl_cmp_op * bool * bool * sign_val * sign_val * sign_val
+   * Zarith_shim.z option * Zarith_shim.z option
+
+type lsl_cmp_action =
+| LCA_ZeroL
+| LCA_ZeroR
+| LCA_CmpBase
+| LCA_CmpShiftLR
+| LCA_CmpShiftRL
+| LCA_ConstBool of bool
+| LCA_ShiftR of Zarith_shim.z
+| LCA_ShiftL of Zarith_shim.z
+| LCA_NoSimp
+
+(** val lsl_cmp_shift_cancel :
+    Zarith_shim.z option -> Zarith_shim.z option -> lsl_cmp_action **)
+
+let lsl_cmp_shift_cancel p_const q_const =
+  match p_const with
+  | Some zp ->
+    (match q_const with
+     | Some zq ->
+       if (&&) (Zarith_shim.z_leb Zarith_shim.z_zero zp)
+            (Zarith_shim.z_leb Zarith_shim.z_zero zq)
+       then if Zarith_shim.z_ltb zp zq
+            then LCA_ShiftR (Zarith_shim.z_sub zq zp)
+            else if Zarith_shim.z_ltb zq zp
+                 then LCA_ShiftL (Zarith_shim.z_sub zp zq)
+                 else LCA_CmpBase
+       else LCA_NoSimp
+     | None -> LCA_NoSimp)
+  | None -> LCA_NoSimp
+
+(** val smp_cmp_with_lsl_dispatch : lsl_cmp_input -> lsl_cmp_action **)
+
+let smp_cmp_with_lsl_dispatch = function
+| LCI_ZeroL sq -> if sign_ge_zero sq then LCA_ZeroL else LCA_NoSimp
+| LCI_ZeroR sp -> if sign_ge_zero sp then LCA_ZeroR else LCA_NoSimp
+| LCI_Both (op, same_base, same_shift, sa, sp, sq, p_const, q_const) ->
+  if (&&) (sign_ge_zero sp) (sign_ge_zero sq)
+  then if same_shift
+       then LCA_CmpBase
+       else if same_base
+            then (match op with
+                  | LslCmpEq ->
+                    if negb sa.sv_zero
+                    then LCA_CmpShiftLR
+                    else lsl_cmp_shift_cancel p_const q_const
+                  | LslCmpLeq ->
+                    (match p_const with
+                     | Some zp ->
+                       (match q_const with
+                        | Some zq ->
+                          if (&&) (Zarith_shim.z_leb Zarith_shim.z_zero zp)
+                               (Zarith_shim.z_leb Zarith_shim.z_zero zq)
+                          then if sign_gt_zero sa
+                               then LCA_ConstBool (Zarith_shim.z_leb zp zq)
+                               else if sign_lt_zero sa
+                                    then LCA_ConstBool
+                                           (Zarith_shim.z_leb zq zp)
+                                    else lsl_cmp_shift_cancel p_const q_const
+                          else LCA_NoSimp
+                        | None ->
+                          if sign_gt_zero sa
+                          then LCA_CmpShiftLR
+                          else if sign_lt_zero sa
+                               then LCA_CmpShiftRL
+                               else lsl_cmp_shift_cancel p_const q_const)
+                     | None ->
+                       if sign_gt_zero sa
+                       then LCA_CmpShiftLR
+                       else if sign_lt_zero sa
+                            then LCA_CmpShiftRL
+                            else lsl_cmp_shift_cancel p_const q_const))
+            else lsl_cmp_shift_cancel p_const q_const
+  else LCA_NoSimp
+
+type tribool =
+| TB_Yes
+| TB_No
+| TB_Maybe
+
+type bitk_head =
+| BH_Pow2
+| BH_Kint of Zarith_shim.z
+| BH_Lsr of bool * Zarith_shim.z option
+| BH_Lsl of bool * Zarith_shim.z option * tribool
+| BH_Land
+| BH_Lor
+| BH_Lxor
+| BH_Lnot
+| BH_ToCint of cint * tribool * tribool
+| BH_Other
+
+type bitk_action =
+| BA_Pow2Eq
+| BA_ConstBool of bool
+| BA_LsrConst of Zarith_shim.z
+| BA_LsrSym
+| BA_LslConst of Zarith_shim.z
+| BA_LslSym
+| BA_Land
+| BA_Lor
+| BA_Lxor
+| BA_Lnot
+| BA_ToCintPass
+| BA_NoSimp
+
+(** val smp_bitk_dispatch :
+    bool -> Zarith_shim.z option -> bitk_head -> bitk_action **)
+
+let smp_bitk_dispatch k_nonneg k_const h =
+  if negb k_nonneg
+  then BA_NoSimp
+  else (match h with
+        | BH_Pow2 -> BA_Pow2Eq
+        | BH_Kint za ->
+          (match k_const with
+           | Some zk ->
+             if Zarith_shim.z_leb Zarith_shim.z_zero zk
+             then BA_ConstBool
+                    ((fun a k -> if Zarith_shim.z_ltb k Zarith_shim.z_zero then false else Zarith_shim.z_eqb (Zarith_shim.z_land (Zarith_shim.z_shiftr a k) Zarith_shim.z_one) Zarith_shim.z_one)
+                      za zk)
+             else BA_NoSimp
+           | None -> BA_NoSimp)
+        | BH_Lsr (n_nonneg, n_const) ->
+          if negb n_nonneg
+          then BA_NoSimp
+          else (match k_const with
+                | Some zk ->
+                  (match n_const with
+                   | Some zn ->
+                     (match smp_bitk_lsr zk zn with
+                      | Some k' -> BA_LsrConst k'
+                      | None -> BA_NoSimp)
+                   | None -> BA_LsrSym)
+                | None -> BA_LsrSym)
+        | BH_Lsl (n_nonneg, n_const, n_le_k) ->
+          if negb n_nonneg
+          then BA_NoSimp
+          else (match k_const with
+                | Some zk ->
+                  (match n_const with
+                   | Some zn ->
+                     (match smp_bitk_lsl zk zn with
+                      | Some o ->
+                        (match o with
+                         | Some k' -> BA_LslConst k'
+                         | None -> BA_ConstBool false)
+                      | None -> BA_NoSimp)
+                   | None ->
+                     (match n_le_k with
+                      | TB_Yes -> BA_LslSym
+                      | TB_No -> BA_ConstBool false
+                      | TB_Maybe -> BA_NoSimp))
+                | None ->
+                  (match n_le_k with
+                   | TB_Yes -> BA_LslSym
+                   | TB_No -> BA_ConstBool false
+                   | TB_Maybe -> BA_NoSimp))
+        | BH_Land -> BA_Land
+        | BH_Lor -> BA_Lor
+        | BH_Lxor -> BA_Lxor
+        | BH_Lnot -> BA_Lnot
+        | BH_ToCint (iota, k_le_smax, range_le_k) ->
+          if is_cbool iota
+          then BA_NoSimp
+          else if cint_signed iota
+               then (match k_le_smax with
+                     | TB_Yes -> BA_ToCintPass
+                     | _ -> BA_NoSimp)
+               else (match range_le_k with
+                     | TB_Yes -> BA_ConstBool false
+                     | TB_No -> BA_ToCintPass
+                     | TB_Maybe -> BA_NoSimp)
+        | BH_Other -> BA_NoSimp)
 
 type spec_float =
 | S754_zero of bool
@@ -1005,12 +1267,12 @@ type alloc_table = Zarith_shim.z -> Zarith_shim.z
 
 (** val valid_obj : alloc_table -> wp_addr -> Zarith_shim.z -> bool **)
 
-let valid_obj alloc p n =
-  (||) (Zarith_shim.z_leb n Zarith_shim.z_zero)
+let valid_obj alloc p n0 =
+  (||) (Zarith_shim.z_leb n0 Zarith_shim.z_zero)
     ((&&)
       ((&&) (negb (Zarith_shim.z_eqb p.a_base Zarith_shim.z_zero))
         (Zarith_shim.z_leb Zarith_shim.z_zero p.a_offset))
-      (Zarith_shim.z_leb (Zarith_shim.z_add p.a_offset n) (alloc p.a_base)))
+      (Zarith_shim.z_leb (Zarith_shim.z_add p.a_offset n0) (alloc p.a_base)))
 
 (** val ptr_modulus : Zarith_shim.z -> Zarith_shim.z **)
 
@@ -1181,10 +1443,10 @@ let layout_fits_typed dst_bytes src_bytes dst src =
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
     Zarith_shim.z -> bool **)
 
-let memvar_range_check_2d n m k lo hi =
+let memvar_range_check_2d n0 m k lo hi =
   (&&)
     ((&&)
-      ((&&) (Zarith_shim.z_leb Zarith_shim.z_zero k) (Zarith_shim.z_ltb k n))
+      ((&&) (Zarith_shim.z_leb Zarith_shim.z_zero k) (Zarith_shim.z_ltb k n0))
       (Zarith_shim.z_leb Zarith_shim.z_zero lo))
     (Zarith_shim.z_ltb hi m)
 
@@ -1199,6 +1461,77 @@ let memvar_loc_lt same_var o1 o2 =
   if same_var
   then if Zarith_shim.z_ltb o1 o2 then CmpTrue else CmpFalse
   else CmpUnknown
+
+type memvar_cmp_op =
+| MC_Eq
+| MC_Neq
+| MC_Lt
+| MC_Leq
+
+type memvar_loc_kind =
+| MLK_Loc
+| MLK_Ref
+| MLK_Val
+
+type memvar_cmp_action =
+| MCA_Const of bool
+| MCA_DelegateLoc
+| MCA_CmpOffset
+
+(** val memvar_distinct_action : memvar_cmp_op -> memvar_cmp_action **)
+
+let memvar_distinct_action = function
+| MC_Eq -> MCA_Const false
+| MC_Neq -> MCA_Const true
+| _ -> MCA_DelegateLoc
+
+(** val memvar_same_ref_action : memvar_cmp_op -> memvar_cmp_action **)
+
+let memvar_same_ref_action = function
+| MC_Eq -> MCA_Const true
+| MC_Leq -> MCA_Const true
+| _ -> MCA_Const false
+
+(** val memvar_cmp_const :
+    memvar_cmp_op -> Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let memvar_cmp_const op z1 z2 =
+  match op with
+  | MC_Eq -> Zarith_shim.z_eqb z1 z2
+  | MC_Neq -> negb (Zarith_shim.z_eqb z1 z2)
+  | MC_Lt -> Zarith_shim.z_ltb z1 z2
+  | MC_Leq -> Zarith_shim.z_leb z1 z2
+
+(** val memvar_loc_compare :
+    memvar_cmp_op -> memvar_loc_kind -> memvar_loc_kind -> bool ->
+    Zarith_shim.z option -> Zarith_shim.z option -> memvar_cmp_action **)
+
+let memvar_loc_compare op k1 k2 same_var o1 o2 =
+  match k1 with
+  | MLK_Loc ->
+    (match k2 with
+     | MLK_Ref -> memvar_distinct_action op
+     | _ -> MCA_DelegateLoc)
+  | MLK_Ref ->
+    (match k2 with
+     | MLK_Ref ->
+       if same_var
+       then memvar_same_ref_action op
+       else memvar_distinct_action op
+     | _ -> memvar_distinct_action op)
+  | MLK_Val ->
+    (match k2 with
+     | MLK_Loc -> MCA_DelegateLoc
+     | MLK_Ref -> memvar_distinct_action op
+     | MLK_Val ->
+       if same_var
+       then (match o1 with
+             | Some z1 ->
+               (match o2 with
+                | Some z2 -> MCA_Const (memvar_cmp_const op z1 z2)
+                | None -> MCA_CmpOffset)
+             | None -> MCA_CmpOffset)
+       else memvar_distinct_action op)
 
 (** val memvar_cref_initialized : bool -> bool **)
 
@@ -1235,6 +1568,12 @@ let api_qed_subst_arr =
 
 let api_cmath_pow_simp =
   cmath_pow_simp_opt
+
+(** val api_cmath_pow_simp_q :
+    bool -> 'a1 -> 'a1 -> Zarith_shim.z -> Zarith_shim.z -> 'a1 option **)
+
+let api_cmath_pow_simp_q =
+  cmath_pow_simp_q
 
 (** val api_smp_cmp_with_lsl :
     sign_val -> Zarith_shim.z -> Zarith_shim.z -> bool option **)
@@ -1278,6 +1617,17 @@ let api_smp_shift_lsl =
 let api_smp_shift_lsr =
   smp_shift_lsr_safe
 
+(** val api_smp_cmp_with_lsl_dispatch : lsl_cmp_input -> lsl_cmp_action **)
+
+let api_smp_cmp_with_lsl_dispatch =
+  smp_cmp_with_lsl_dispatch
+
+(** val api_smp_bitk_dispatch :
+    bool -> Zarith_shim.z option -> bitk_head -> bitk_action **)
+
+let api_smp_bitk_dispatch =
+  smp_bitk_dispatch
+
 (** val api_f32_is_neg_zero : Zarith_shim.z -> bool **)
 
 let api_f32_is_neg_zero b =
@@ -1297,11 +1647,11 @@ let api_f32_to_bool a =
 
 (** val api_valid_obj : Zarith_shim.z -> wp_addr -> Zarith_shim.z -> bool **)
 
-let api_valid_obj alloc_sz p n =
+let api_valid_obj alloc_sz p n0 =
   valid_obj (fun b ->
     if Zarith_shim.z_eqb b Zarith_shim.z_zero
     then Zarith_shim.z_zero
-    else alloc_sz) p n
+    else alloc_sz) p n0
 
 (** val api_addr_of_int_trunc : Zarith_shim.z -> Zarith_shim.z -> wp_addr **)
 
@@ -1352,3 +1702,10 @@ let api_memvar_valid_base =
 
 let api_typed_cast_sound =
   typed_cast_sound
+
+(** val api_memvar_loc_compare :
+    memvar_cmp_op -> memvar_loc_kind -> memvar_loc_kind -> bool ->
+    Zarith_shim.z option -> Zarith_shim.z option -> memvar_cmp_action **)
+
+let api_memvar_loc_compare =
+  memvar_loc_compare

@@ -546,69 +546,51 @@ let comes_from_fc_stdlib lvar =
     Cil.is_in_libc vi.vattr
 
 let is_noop_cast ~src_typ ~dst_typ =
-  let src_typ_orig = src_typ in
-  let src_typ = Ast_types.Acsl.plain_or_set
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  let open Eval_typ in
+  let scalar_to_kind is_bool = function
+    | Some (TSInt { i_bits; i_signed }) ->
+      EG.LSKInt (Z.of_int i_bits, i_signed, is_bool)
+    | Some (TSFloat fk) -> EG.LSKFloat (Z.of_int (Cil.frank fk))
+    | Some (TSPtr _) -> EG.LSKPtr
+    | None -> EG.LSKOther
+  in
+  let src_scalar, src_is_bool =
+    Ast_types.Acsl.plain_or_set
       (fun lt ->
          match Ast_types.Acsl.unroll lt with
-         | Ctype typ -> Eval_typ.classify_as_scalar typ
-         | _ -> None
-      ) (Ast_types.Acsl.unroll src_typ)
+         | Ctype t -> Eval_typ.classify_as_scalar t, Ast_types.C.is_bool t
+         | _ -> None, false)
+      (Ast_types.Acsl.unroll src_typ)
   in
-  let open Eval_typ in
-  match src_typ, Eval_typ.classify_as_scalar dst_typ with
-  | Some (TSInt rsrc), Some (TSInt rdst) ->
-    (* LogicEval_core (#87) upgraded via EvaGap_core api_glue_fix_87:
-       cast to _Bool from non-_Bool is never a no-op. *)
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-    let src_is_bool =
-      match Ast_types.Acsl.plain_or_set (fun lt ->
-          match Ast_types.Acsl.unroll lt with
-          | Ctype t -> Some (Ast_types.C.is_bool t)
-          | _ -> None) (Ast_types.Acsl.unroll src_typ_orig)
-      with
-      | Some b -> b
-      | None -> false
-    in
-    let target_is_bool = Ast_types.C.is_bool dst_typ && not src_is_bool in
-    let incl = Eval_typ.range_inclusion rsrc rdst in
-    EG.api_glue_fix_87 target_is_bool incl incl
-  | Some (TSFloat srckind), Some (TSFloat destkind) ->
-    Cil.frank srckind <= Cil.frank destkind
-  | Some (TSPtr _), Some (TSPtr _) -> true
-  | _ -> false
+  let src_k = scalar_to_kind src_is_bool src_scalar in
+  let dst_k =
+    scalar_to_kind
+      (Ast_types.C.is_bool dst_typ)
+      (Eval_typ.classify_as_scalar dst_typ)
+  in
+  EG.api_glue_fix_87_v2 true src_k dst_k
 
-(* If casting [trm] to [typ] has no effect in terms of the values contained
-   in [trm], do nothing. Otherwise, raise [exn]. Adapted from [pass_cast] *)
-let pass_logic_cast exn typ trm =
-  match Ast_types.Acsl.(unroll typ, unroll trm.term_type) with
-  | Linteger, Ctype { tnode = (TInt _ | TEnum _) } -> () (* Always inclusion *)
-  | Ctype ({ tnode = (TInt _ | TEnum _) } as typ),
-    Ctype ({ tnode = (TInt _ | TEnum _) } as typeoftrm) ->
-    let sztyp = Bit_utils.sizeof typ in
-    let szexpr = Bit_utils.sizeof typeoftrm in
-    let styp, sexpr =
-      match sztyp, szexpr with
-      | `Value styp, `Value sexpr -> styp, sexpr
-      | _ -> raise exn
-    in
-    let sityp = Bit_utils.is_signed_int_enum_pointer typ in
-    let sisexpr = Bit_utils.is_signed_int_enum_pointer typeoftrm in
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-    let target_is_bool = Ast_types.C.is_bool typ && not (Ast_types.C.is_bool typeoftrm) in
-    let fits =
-      (Z.geq styp sexpr && sityp = sisexpr) (* larger, same signedness *)
-      || (Z.gt styp sexpr && sityp) (* strictly larger and signed *)
-    in
-    if EG.api_glue_fix_87 target_is_bool fits fits
-    then ()
-    else raise exn
-
-  | Lreal,  Ctype { tnode = (TFloat _) } -> () (* Always inclusion *)
-  | Ctype { tnode = (TFloat f1) }, Ctype { tnode = (TFloat f2) } ->
-    if Cil.frank f1 < Cil.frank f2
-    then raise exn
-
-  | _ -> raise exn (* Not a scalar type *)
+(* Returns true iff casting [trm] to [typ] has no effect in terms of the values
+   contained in [trm]. Adapted from [pass_cast]. *)
+let pass_logic_cast typ trm =
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  let classify_pass_type lt =
+    match Ast_types.Acsl.unroll lt with
+    | Linteger -> EG.LSKLInt
+    | Lreal -> EG.LSKLReal
+    | Ctype ({ tnode = (TInt _ | TEnum _) } as t) ->
+      (match Bit_utils.sizeof t with
+       | `Value sz ->
+         EG.LSKInt
+           (sz, Bit_utils.is_signed_int_enum_pointer t, Ast_types.C.is_bool t)
+       | _ -> EG.LSKOther)
+    | Ctype { tnode = TFloat fk } -> EG.LSKFloat (Z.of_int (Cil.frank fk))
+    | _ -> EG.LSKOther
+  in
+  let dst_k = classify_pass_type typ in
+  let src_k = classify_pass_type trm.term_type in
+  EG.api_glue_fix_87_v2 false src_k dst_k
 
 let is_same_term_coerce t1 t2 =
   match t1.term_node, t2.term_node with
@@ -826,29 +808,21 @@ let cast ~src_typ ~dst_typ v =
 (* V.cast_int_to_int is unsound when the destination type is _Bool.
    Use this function instead. *)
 let cast_to_bool r =
-  (* LogicEval_core (#87) upgraded via EvaGap_core api_glue_fix_87_norm_bool:
+  (* LogicEval_core (#87) upgraded via EvaGap_core api_glue_fix_87_norm_bool_v2:
      normalize nonzero integers to {0, 1}. *)
   let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-  let eover =
+  let inp =
     match
       (try Ival.project_small_set (V.project_ival r.eover)
        with V.Not_based_on_null -> None)
     with
-    | Some zs ->
-      List.fold_left
-        (fun acc z -> V.join acc (V.inject_int (EG.api_glue_fix_87_norm_bool z)))
-        V.bottom zs
+    | Some zs -> EG.BCISet zs
     | None ->
-      let contains_zero = V.contains_zero r.eover
-      and contains_non_zero = V.contains_non_zero r.eover in
-      (* fix informed by a verified model (EvaGap_core, #87) *)
-      let acc =
-        if contains_zero then V.inject_int Z.zero
-        else V.bottom
-      in
-      if contains_non_zero
-      then V.join acc (V.inject_int Z.one)
-      else acc
+      EG.BCIAbstract (V.contains_zero r.eover, V.contains_non_zero r.eover)
+  in
+  let bs = EG.api_glue_fix_87_norm_bool_v2 inp in
+  let eover =
+    List.fold_left (fun acc b -> V.join acc (V.inject_int b)) V.bottom bs
   in
   { eover; eunder = under_from_over eover; empty = r.empty;
     ldeps = r.ldeps; etype = Cil_const.boolType }
@@ -2003,7 +1977,7 @@ and eval_term_as_exact_locs ~alarm_mode env t =
     eval_term_as_exact_locs ~alarm_mode env t
 
   | TCast (false, ctype, t') ->
-    pass_logic_cast Not_an_exact_loc ctype t';
+    if not (pass_logic_cast ctype t') then raise Not_an_exact_loc;
     eval_term_as_exact_locs ~alarm_mode env t'
 
   | Tunion [t] ->

@@ -168,6 +168,26 @@ val rem_is_included :
 
 val is_included : itv -> itv -> bool
 
+val euclid_ext_aux :
+  Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z * (Zarith_shim.z * Zarith_shim.z)
+
+val euclid_ext :
+  Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z * (Zarith_shim.z * Zarith_shim.z)
+
+val join : itv -> itv -> itv
+
+val compute_first_common :
+  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
+  Zarith_shim.z -> Zarith_shim.z option
+
+val compute_last_common :
+  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
+  Zarith_shim.z -> Zarith_shim.z option
+
+val narrow : itv -> itv -> itv or_bottom
+
 type binary_float =
 | B754_zero of bool
 | B754_infinity of bool
@@ -263,26 +283,6 @@ val is_subset : int_set -> int_set -> bool
 val is_union : int_set -> int_set -> int_set
 
 val is_inter : int_set -> int_set -> int_set
-
-val euclid_ext_aux :
-  Zarith_shim.z -> Zarith_shim.z ->
-  Zarith_shim.z * (Zarith_shim.z * Zarith_shim.z)
-
-val euclid_ext :
-  Zarith_shim.z -> Zarith_shim.z ->
-  Zarith_shim.z * (Zarith_shim.z * Zarith_shim.z)
-
-val join : itv -> itv -> itv
-
-val compute_first_common :
-  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
-  Zarith_shim.z -> Zarith_shim.z option
-
-val compute_last_common :
-  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
-  Zarith_shim.z -> Zarith_shim.z option
-
-val narrow : itv -> itv -> itv or_bottom
 
 val is_included0 : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> bool
 
@@ -435,7 +435,18 @@ val cval_find_base : base_id -> cval -> ival
 
 val ival_shift_const : Zarith_shim.z -> Zarith_shim.z -> ival -> ival
 
-val bits_convert_one : Zarith_shim.z -> ival -> cval -> abs_range -> cval
+val iv_equal : ival -> ival -> bool
+
+val cval_remove_base : base_id -> cval -> cval
+
+val fixed_convert_abs_targets :
+  abs_range list -> Zarith_shim.z -> (base_id * Zarith_shim.z) list
+
+val bits_convert_set_targets :
+  Zarith_shim.z -> abs_range list -> Zarith_shim.z list -> cval -> cval
+
+val bits_convert_itv_one :
+  Zarith_shim.z -> abs_range list -> ival -> cval -> abs_range -> cval
 
 val bits_convert_absolute_addresses :
   Zarith_shim.z -> abs_range list -> cval -> cval
@@ -537,9 +548,6 @@ val buggy_final_empty_struct_last : ctype_fields -> bool
 val buggy_final_empty_struct : ctype_shape -> bool
 
 val buggy_convert_abs_targets :
-  abs_range list -> Zarith_shim.z -> (base_id * Zarith_shim.z) list
-
-val fixed_convert_abs_targets :
   abs_range list -> Zarith_shim.z -> (base_id * Zarith_shim.z) list
 
 val buggy_int_set_complement_under :
@@ -954,6 +962,14 @@ val glue_fix_68 :
 
 val glue_fix_69 : bool -> bool -> bool -> bool
 
+type vertex_rationing_mode =
+| VRMReturnSplit
+| VRMStmtRation
+| VRMNoRation
+
+val glue_fix_69_v2 :
+  bool -> bool -> bool -> bool -> bool * vertex_rationing_mode
+
 val glue_fix_70 :
   (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) ->
   bool * (Zarith_shim.z * Zarith_shim.z) list
@@ -996,6 +1012,22 @@ val glue_fix_87 : bool -> bool -> bool -> bool
 
 val glue_fix_87_norm_bool : Zarith_shim.z -> Zarith_shim.z
 
+type logic_scalar_kind =
+| LSKInt of Zarith_shim.z * bool * bool
+| LSKFloat of Zarith_shim.z
+| LSKPtr
+| LSKLInt
+| LSKLReal
+| LSKOther
+
+val glue_fix_87_v2 : bool -> logic_scalar_kind -> logic_scalar_kind -> bool
+
+type bool_cast_input =
+| BCISet of Zarith_shim.z list
+| BCIAbstract of bool * bool
+
+val glue_fix_87_norm_bool_v2 : bool_cast_input -> Zarith_shim.z list
+
 val glue_fix_88 : bool -> bool -> bool
 
 val glue_fix_90 : bool -> bool -> bool
@@ -1015,6 +1047,14 @@ val glue_fix_103 :
   Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list
 
 val glue_fix_124 : bool -> bool -> bool -> Zarith_shim.z
+
+type postcond_kf_kind =
+| PKLeaf
+| PKBody
+| PKBuiltin
+| PKUseSpec
+
+val glue_fix_124_v2 : postcond_kf_kind -> bool -> bool -> Zarith_shim.z
 
 val z_mem : Zarith_shim.z -> Zarith_shim.z list -> bool
 
@@ -1138,6 +1178,18 @@ type rat_str_lit =
 val buggy_rational_of_string : rat_str_lit -> q option
 
 val fixed_rational_of_string : rat_str_lit -> q option
+
+type numerors_const_input =
+| NCNonReal
+| NCRealFloat of num_literal
+| NCRealStr of Zarith_shim.z list * num_literal
+
+type numerors_const_res =
+| NCRTop
+| NCRExactNoErr of q
+| NCRExactWithRound of q
+
+val numerors_eval_constant : numerors_const_input -> numerors_const_res
 
 type ext_q =
 | EQNegInf
@@ -1412,6 +1464,9 @@ val api_glue_fix_68 :
 
 val api_glue_fix_69 : bool -> bool -> bool -> bool
 
+val api_glue_fix_69_v2 :
+  bool -> bool -> bool -> bool -> bool * vertex_rationing_mode
+
 val api_glue_fix_70 :
   (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) ->
   bool * (Zarith_shim.z * Zarith_shim.z) list
@@ -1449,7 +1504,12 @@ val api_glue_fix_83 : bool -> bool -> bool
 
 val api_glue_fix_87 : bool -> bool -> bool -> bool
 
+val api_glue_fix_87_v2 :
+  bool -> logic_scalar_kind -> logic_scalar_kind -> bool
+
 val api_glue_fix_87_norm_bool : Zarith_shim.z -> Zarith_shim.z
+
+val api_glue_fix_87_norm_bool_v2 : bool_cast_input -> Zarith_shim.z list
 
 val api_glue_fix_88 : bool -> bool -> bool
 
@@ -1470,6 +1530,8 @@ val api_glue_fix_103 :
   Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list
 
 val api_glue_fix_124 : bool -> bool -> bool -> Zarith_shim.z
+
+val api_glue_fix_124_v2 : postcond_kf_kind -> bool -> bool -> Zarith_shim.z
 
 val api_sl_extract_with_alarms :
   sl_state -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) option * bool
@@ -1493,6 +1555,8 @@ val api_numerors_classify_str_bytes : Zarith_shim.z list -> Zarith_shim.z
 val api_num_literal_to_q : num_literal -> q option
 
 val api_numerors_rational_of_string_guard : num_literal -> (q * q) option
+
+val api_numerors_eval_constant : numerors_const_input -> numerors_const_res
 
 val api_rational_of_string : rat_str_lit -> q option
 
