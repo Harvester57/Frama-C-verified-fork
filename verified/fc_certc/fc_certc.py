@@ -593,6 +593,122 @@ def _framac_enum_flags(framac_extra: list[str]) -> list[str]:
     return ["-enums", "int"]
 
 
+def _framac_has_stdlib_override(framac_extra: list[str]) -> bool:
+    return any(tok in ("-no-frama-c-stdlib", "-frama-c-stdlib") for tok in framac_extra)
+
+
+def _framac_uses_no_stdlib(framac_extra: list[str]) -> bool:
+    return "-no-frama-c-stdlib" in framac_extra
+
+
+def _framac_keep_unused_flags(framac_extra: list[str], *, force: bool = False) -> list[str]:
+    """Return -keep-unused-functions=all only when forced (fallback on missing static inline helper)."""
+    if not force:
+        return []
+    for tok in framac_extra:
+        if "-keep-unused-functions" in tok:
+            return []
+    return ["-keep-unused-functions=all"]
+
+
+_GLIBC_NO_FLOATN_CPP_ARGS = (
+    "-U__GNUC__ -D_BITS_FLOATN_H -D_BITS_FLOATN_COMMON_H "
+    "-D__HAVE_FLOAT128=0 -D__HAVE_DISTINCT_FLOAT128=0 "
+    "-D__HAVE_FLOAT64X=0 -D__HAVE_FLOAT64X_LONG_DOUBLE=0 "
+    "-D__HAVE_FLOAT16=0 -D__HAVE_FLOAT32=0 -D__HAVE_FLOAT64=0 "
+    "-D__HAVE_FLOAT32X=0 -D__HAVE_FLOAT128X=0"
+)
+
+
+def _framac_undef_gnuc_flags(framac_extra: list[str], *, no_stdlib: bool = False) -> list[str]:
+    """Pass -U__GNUC__ to Frama-C cpp so libraries match CompCert's portable C99 branch.
+
+    When -no-frama-c-stdlib is active, also suppress glibc TS 18661-3 _FloatN
+    declarations (which CompCert's C99 preprocessor does not use and which
+    otherwise emit `_Float128` or `typedef float _Float32;` colliding with
+    Frama-C's built-in keywords).
+    """
+    for tok in framac_extra:
+        if "-D__GNUC__" in tok or "-U__GNUC__" in tok:
+            return []
+    if no_stdlib or _framac_uses_no_stdlib(framac_extra):
+        return [f"-cpp-extra-args={_GLIBC_NO_FLOATN_CPP_ARGS}"]
+    return ["-cpp-extra-args=-U__GNUC__"]
+
+
+def _source_uses_framac_stdlib(input_path: pathlib.Path) -> bool:
+    """Detect direct references to Frama-C stdlib/builtins in a C source file."""
+    try:
+        text = input_path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return False
+    return "__fc_builtin.h" in text or "Frama_C_" in text
+
+
+def _clightgen_flags(ccomp_extra: list[str], *, struct_passing: bool) -> list[str]:
+    """Extract preprocessor and language flags accepted by stock CompCert clightgen."""
+    out: list[str] = []
+    two_arg_flags = frozenset({"-I", "-D", "-U", "-include", "-isystem", "-iquote", "-idirafter", "-Xpreprocessor"})
+    exact_flags = frozenset(
+        {
+            "-nostdinc",
+            "-fstruct-passing",
+            "-fpacked-structs",
+            "-fvararg-calls",
+            "-fno-vararg-calls",
+            "-funprototyped",
+            "-fno-unprototyped",
+            "-funstructured-switch",
+            "-fno-unstructured-switch",
+            "-fbitfields",
+        }
+    )
+    i = 0
+    while i < len(ccomp_extra):
+        tok = ccomp_extra[i]
+        if tok in two_arg_flags and i + 1 < len(ccomp_extra):
+            out.extend([tok, ccomp_extra[i + 1]])
+            i += 2
+            continue
+        if tok.startswith(("-I", "-D", "-U", "-Wp,", "-std=")) and len(tok) > 2:
+            out.append(tok)
+        elif tok in exact_flags:
+            out.append(tok)
+        i += 1
+    if struct_passing and "-fstruct-passing" not in out:
+        out.append("-fstruct-passing")
+    return out
+
+
+def run_clightgen(
+    *,
+    target: str,
+    input_path: pathlib.Path,
+    out_v: pathlib.Path,
+    ccomp_extra: list[str],
+    struct_passing: bool,
+    cwd: pathlib.Path,
+    timeout: int,
+) -> pathlib.Path | None:
+    """Invoke stock CompCert clightgen to emit bit-exact IEEE-754 float AST (.clightgen.v)."""
+    if target != "x86_64-linux":
+        return None
+    clightgen_bin = shutil.which("clightgen")
+    if not clightgen_bin:
+        return None
+    cg_cmd = [
+        clightgen_bin,
+        *_clightgen_flags(ccomp_extra, struct_passing=struct_passing),
+        str(input_path),
+        "-o",
+        str(out_v),
+    ]
+    res = run_cmd(cg_cmd, cwd=cwd, timeout=timeout)
+    if res.returncode == 0 and out_v.is_file():
+        return out_v
+    return None
+
+
 def _framac_parse_only_extra(framac_extra: list[str]) -> list[str]:
     """Drop analysis-only flags (e.g. -from-verify-assigns) during per-TU parse-only export."""
     return [tok for tok in framac_extra if tok not in _ANALYSIS_ONLY_FRAMAC_FLAGS]
@@ -615,6 +731,8 @@ def run_framac_ub_gate(
         "-machdep",
         machdep,
         *_framac_enum_flags(args.framac_extra),
+        *_framac_keep_unused_flags(args.framac_extra),
+        *_framac_undef_gnuc_flags(args.framac_extra),
         "-rte",
         "-eva",
         "-eva-slevel",
@@ -679,12 +797,19 @@ def run_framac_parse_only_gate(
     args: argparse.Namespace,
     cwd: pathlib.Path,
     cert: dict[str, Any],
+    extra_stdlib_flags: list[str] | None = None,
+    emit_rejection: bool = True,
 ) -> tuple[dict[str, Any] | None, int]:
+    stdlib_flags = list(extra_stdlib_flags) if extra_stdlib_flags else []
+    no_stdlib = "-no-frama-c-stdlib" in stdlib_flags
     fc_cmd = [
         framac_bin,
         "-machdep",
         machdep,
         *_framac_enum_flags(args.framac_extra),
+        *_framac_keep_unused_flags(args.framac_extra),
+        *_framac_undef_gnuc_flags(args.framac_extra, no_stdlib=no_stdlib),
+        *stdlib_flags,
         *args.framac_extra,
         "-load-module",
         str(exporter_cmxs),
@@ -700,6 +825,8 @@ def run_framac_parse_only_gate(
         )
         export_err = extract_export_cil_error(fc_res.stderr, fc_res.stdout)
         if export_err is not None:
+            if not emit_rejection:
+                return None, 22
             return None, reject_export_cil_error(
                 cert=cert,
                 mode="single_tu",
@@ -707,6 +834,8 @@ def run_framac_parse_only_gate(
                 raw_diag=raw_diag,
                 args=args,
             )
+        if not emit_rejection:
+            return None, 10
         cert["framac_verification"]["error"] = raw_diag[-1000:]
         return None, reject_gate(
             cert,
@@ -990,6 +1119,12 @@ def main(argv: list[str] | None = None) -> int:
         if not is_multi_tu:
             input_path = input_paths[0]
             cil_json_path = tmp / "cil_export.json"
+            can_try_no_stdlib = (
+                certification_mode == "compile_only_bridge"
+                and not _framac_has_stdlib_override(args.framac_extra)
+                and not _source_uses_framac_stdlib(input_path)
+            )
+            used_no_stdlib = False
             if certification_mode == "compile_only_bridge":
                 ub_summary, rc = run_framac_parse_only_gate(
                     framac_bin=framac_bin,
@@ -1000,7 +1135,36 @@ def main(argv: list[str] | None = None) -> int:
                     args=args,
                     cwd=tmp,
                     cert=cert,
+                    emit_rejection=not can_try_no_stdlib,
                 )
+                if rc == 10 and can_try_no_stdlib:
+                    ub_summary, rc = run_framac_parse_only_gate(
+                        framac_bin=framac_bin,
+                        machdep=machdep,
+                        input_path=input_path,
+                        exporter_cmxs=exporter_cmxs,
+                        cil_json_path=cil_json_path,
+                        args=args,
+                        cwd=tmp,
+                        cert=cert,
+                        extra_stdlib_flags=["-no-frama-c-stdlib"],
+                        emit_rejection=True,
+                    )
+                    if rc == 0 and ub_summary is not None:
+                        used_no_stdlib = True
+                elif rc != 0 and can_try_no_stdlib:
+                    # ExportCilError (rc=22) must still emit structured rejection.
+                    ub_summary, rc = run_framac_parse_only_gate(
+                        framac_bin=framac_bin,
+                        machdep=machdep,
+                        input_path=input_path,
+                        exporter_cmxs=exporter_cmxs,
+                        cil_json_path=cil_json_path,
+                        args=args,
+                        cwd=tmp,
+                        cert=cert,
+                        emit_rejection=True,
+                    )
             else:
                 ub_summary, rc = run_framac_ub_gate(
                     framac_bin=framac_bin,
@@ -1038,24 +1202,91 @@ def main(argv: list[str] | None = None) -> int:
             if rc != 0 or light_c_path is None:
                 return rc
 
-            val_cmd = [
-                str(validator_exe),
-                "--cil",
-                str(cil_json_path),
-                "--clight",
-                str(light_c_path),
-                "--target",
-                args.target,
-                "--out",
-                str(verdict_path),
-            ]
-            if args.cert_eva and certification_mode != "compile_only_bridge":
-                val_cmd.append("--cert-eva")
-            val_res = run_cmd(val_cmd, cwd=tmp, timeout=args.timeout)
-            verdict = parse_validator_verdict(verdict_path, val_res, mode="single_tu")
+            clightgen_v_path = run_clightgen(
+                target=args.target,
+                input_path=input_path,
+                out_v=tmp / f"{input_path.stem}.clightgen.v",
+                ccomp_extra=args.ccomp_extra,
+                struct_passing=struct_passing_enabled,
+                cwd=tmp,
+                timeout=args.timeout,
+            )
+
+            def _run_single_validator(c_json: pathlib.Path, v_path: pathlib.Path) -> tuple[int, dict[str, Any]]:
+                v_cmd = [
+                    str(validator_exe),
+                    "--cil",
+                    str(c_json),
+                    "--clight",
+                    str(light_c_path),
+                    "--target",
+                    args.target,
+                    "--out",
+                    str(v_path),
+                ]
+                if clightgen_v_path is not None:
+                    v_cmd += ["--clightgen-v", str(clightgen_v_path)]
+                if args.cert_eva and certification_mode != "compile_only_bridge":
+                    v_cmd.append("--cert-eva")
+                res = run_cmd(v_cmd, cwd=tmp, timeout=args.timeout)
+                return res.returncode, parse_validator_verdict(v_path, res, mode="single_tu")
+
+            val_rc, verdict = _run_single_validator(cil_json_path, verdict_path)
+            if (
+                (val_rc != 0 or verdict.get("status") != "ok")
+                and certification_mode == "compile_only_bridge"
+                and verdict.get("error_kind") == "ControlFlowMismatch"
+                and not any("-keep-unused-functions" in tok for tok in args.framac_extra)
+            ):
+                alt_cil_json = tmp / "cil_export_keep_unused.json"
+                alt_verdict_path = tmp / "bridge_verdict_keep_unused.json"
+                keep_flags = (["-no-frama-c-stdlib"] if used_no_stdlib else []) + ["-keep-unused-functions=all"]
+                alt_ub, alt_rc = run_framac_parse_only_gate(
+                    framac_bin=framac_bin,
+                    machdep=machdep,
+                    input_path=input_path,
+                    exporter_cmxs=exporter_cmxs,
+                    cil_json_path=alt_cil_json,
+                    args=args,
+                    cwd=tmp,
+                    cert=cert,
+                    extra_stdlib_flags=keep_flags,
+                    emit_rejection=False,
+                )
+                if alt_rc == 0 and alt_ub is not None:
+                    alt_val_rc, alt_verdict = _run_single_validator(alt_cil_json, alt_verdict_path)
+                    if alt_val_rc == 0 and alt_verdict.get("status") == "ok":
+                        val_rc, verdict = alt_val_rc, alt_verdict
+                        ub_summary = alt_ub
+            if (
+                (val_rc != 0 or verdict.get("status") != "ok")
+                and can_try_no_stdlib
+                and not used_no_stdlib
+                and verdict.get("error_kind") not in ("ParseClightError", "ValidateGlueError")
+            ):
+                alt_cil_json = tmp / "cil_export_nostdlib.json"
+                alt_verdict_path = tmp / "bridge_verdict_nostdlib.json"
+                alt_ub, alt_rc = run_framac_parse_only_gate(
+                    framac_bin=framac_bin,
+                    machdep=machdep,
+                    input_path=input_path,
+                    exporter_cmxs=exporter_cmxs,
+                    cil_json_path=alt_cil_json,
+                    args=args,
+                    cwd=tmp,
+                    cert=cert,
+                    extra_stdlib_flags=["-no-frama-c-stdlib"],
+                    emit_rejection=False,
+                )
+                if alt_rc == 0 and alt_ub is not None:
+                    alt_val_rc, alt_verdict = _run_single_validator(alt_cil_json, alt_verdict_path)
+                    if alt_val_rc == 0 and alt_verdict.get("status") == "ok":
+                        val_rc, verdict = alt_val_rc, alt_verdict
+                        ub_summary = alt_ub
+
             verdict["struct_passing_enabled"] = struct_passing_enabled
             cert["bridge_validation"] = verdict
-            if val_res.returncode != 0 or verdict.get("status") != "ok":
+            if val_rc != 0 or verdict.get("status") != "ok":
                 diag_kind = verdict.get("error_kind", "unknown")
                 diag_detail = verdict.get("glue_error") or verdict.get("parser_error")
                 diag_msg = f"{diag_kind}: {diag_detail}" if diag_detail else str(diag_kind)
@@ -1069,7 +1300,7 @@ def main(argv: list[str] | None = None) -> int:
 
             compile_inputs = [str(input_path)]
         else:
-            tu_pairs: list[tuple[pathlib.Path, pathlib.Path]] = []
+            tu_pairs: list[tuple[pathlib.Path, pathlib.Path, pathlib.Path | None]] = []
             obj_files: list[pathlib.Path] = []
             for idx, ip in enumerate(input_paths):
                 tu_dir = tmp / f"tu_{idx}"
@@ -1083,6 +1314,8 @@ def main(argv: list[str] | None = None) -> int:
                         "-machdep",
                         machdep,
                         *_framac_enum_flags(args.framac_extra),
+                        *_framac_keep_unused_flags(args.framac_extra),
+                        *_framac_undef_gnuc_flags(args.framac_extra),
                         *_framac_parse_only_extra(args.framac_extra),
                         "-load-module",
                         str(exporter_cmxs),
@@ -1138,12 +1371,22 @@ def main(argv: list[str] | None = None) -> int:
                     cert["compcert_compilation"]["struct_passing_enabled"] = True
                 if rc != 0 or light_c_path is None:
                     return rc
-                tu_pairs.append((tu_cil_json, light_c_path))
+                tu_cg_v = run_clightgen(
+                    target=args.target,
+                    input_path=ip,
+                    out_v=tu_dir / f"{ip.stem}.clightgen.v",
+                    ccomp_extra=args.ccomp_extra,
+                    struct_passing=struct_passing_enabled,
+                    cwd=tu_dir,
+                    timeout=args.timeout,
+                )
+                tu_pairs.append((tu_cil_json, light_c_path, tu_cg_v))
                 obj_files.append(tu_obj)
 
             base_val_cmd = [str(validator_exe), "--multi-tu"]
-            for c_json, l_c in tu_pairs:
-                base_val_cmd += ["--tu", f"{c_json}:{l_c}"]
+            for c_json, l_c, cg_v in tu_pairs:
+                tu_arg = f"{c_json}:{l_c}:{cg_v}" if cg_v is not None else f"{c_json}:{l_c}"
+                base_val_cmd += ["--tu", tu_arg]
             base_val_cmd += ["--target", args.target, "--out", str(verdict_path)]
             val_res = run_cmd(base_val_cmd, cwd=tmp, timeout=args.timeout)
             verdict = parse_validator_verdict(verdict_path, val_res, mode="multi_tu")

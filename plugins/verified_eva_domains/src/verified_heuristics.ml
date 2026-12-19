@@ -7,6 +7,8 @@
      -verified-heuristic-max-unroll <n>                   (default: 64)
      -verified-heuristic-max-slevel <n>                   (default: 64)
      -verified-heuristic-max-domains <n>                  (default: 4)
+     -verified-heuristic-max-total-domains <n>            (default: 24)
+     -verified-heuristic-max-combine-unroll <n>           (default: 16)
      -verified-heuristic-use-verified-domains             (default: true)
 
    When mode is "off" and dump-features is empty, this plugin performs zero
@@ -30,9 +32,10 @@ module Mode = Self.String (struct
   let arg_name = "off|suggest|combine|apply"
   let help =
     "Heuristic operating mode: off (complete no-op), suggest (print \
-     recommended flags), combine (apply per-function domains and gate \
-     -eva-auto-loop-unroll), or apply (apply per-function domains, bounded \
-     slevel, and in-memory CIL AST partitioning annotations)."
+     recommended flags), combine (apply per-function domains, bounded \
+     slevel, and clamped -eva-auto-loop-unroll / UnrollAuto), or apply \
+     (apply per-function domains, bounded slevel, and in-memory CIL AST \
+     partitioning annotations)."
 end)
 let () = Mode.set_possible_values [ "off"; "suggest"; "combine"; "apply" ]
 
@@ -52,7 +55,7 @@ module DumpFeatures = Self.String (struct
   let arg_name = "file"
   let help =
     "Write extracted CIL function/loop/branch features as deterministic JSON \
-     to <file> for offline labeling and Tier 1 GBDT training."
+     (schema v2.0) to <file> for offline labeling and Tier 1 GBDT training."
 end)
 
 module MaxUnroll = Self.Int (struct
@@ -79,6 +82,24 @@ module MaxDomains = Self.Int (struct
 end)
 let () = MaxDomains.set_range ~min:0 ~max:8
 
+module MaxTotalDomains = Self.Int (struct
+  let option_name = "-verified-heuristic-max-total-domains"
+  let default = 24
+  let arg_name = "n"
+  let help =
+    "Fail-closed program-wide budget on total (function, domain) assignments."
+end)
+let () = MaxTotalDomains.set_range ~min:0 ~max:256
+
+module MaxCombineUnroll = Self.Int (struct
+  let option_name = "-verified-heuristic-max-combine-unroll"
+  let default = 16
+  let arg_name = "n"
+  let help =
+    "Fail-closed upper bound on global -eva-auto-loop-unroll in combine mode."
+end)
+let () = MaxCombineUnroll.set_range ~min:0 ~max:64
+
 module UseVerifiedDomains = Self.True (struct
   let option_name = "-verified-heuristic-use-verified-domains"
   let help =
@@ -98,6 +119,8 @@ let heuristic_emitter =
         MaxUnroll.parameter;
         MaxSlevel.parameter;
         MaxDomains.parameter;
+        MaxTotalDomains.parameter;
+        MaxCombineUnroll.parameter;
         UseVerifiedDomains.parameter;
       ]
 
@@ -109,6 +132,8 @@ let build_caps () : Heuristic_model.safety_caps =
     max_slevel = MaxSlevel.get ();
     max_domains_per_fn = MaxDomains.get ();
     max_splits_per_fn = Heuristic_model.default_caps.max_splits_per_fn;
+    max_total_domains = MaxTotalDomains.get ();
+    max_auto_unroll_combine = MaxCombineUnroll.get ();
   }
 
 let domain_flag_entries ~(verified : bool) (preds : Heuristic_model.func_prediction list)
@@ -158,8 +183,12 @@ let log_suggestions
     if fp.Heuristic_model.fp_loops <> [] || fp.Heuristic_model.fp_branches <> [] then
       let loops_s =
         List.map (fun ld ->
-          Printf.sprintf "sid:%d->unroll(%d)"
-            ld.Heuristic_model.ld_sid ld.Heuristic_model.ld_unroll
+          if ld.Heuristic_model.ld_auto then
+            Printf.sprintf "sid:%d->unroll_auto(%d)"
+              ld.Heuristic_model.ld_sid ld.Heuristic_model.ld_unroll
+          else
+            Printf.sprintf "sid:%d->unroll(%d)"
+              ld.Heuristic_model.ld_sid ld.Heuristic_model.ld_unroll
         ) fp.Heuristic_model.fp_loops
         |> String.concat ", "
       in
@@ -217,9 +246,10 @@ let apply_per_function_domains
 
 let apply_per_function_slevel
     (preds : Heuristic_model.func_prediction list) : int =
+  let global_slevel = Eva.Parameters.SLevel.get () in
   let count = ref 0 in
   List.iter (fun fp ->
-    if fp.Heuristic_model.fp_slevel > 0 then (
+    if fp.Heuristic_model.fp_slevel > global_slevel then (
       try
         let kf = Globals.Functions.find_by_name fp.Heuristic_model.fp_name in
         if not (Eva.Parameters.SlevelFunction.mem kf) then (
@@ -235,12 +265,15 @@ let inject_ast_directives
     ~(combine_mode : bool)
     (preds : Heuristic_model.func_prediction list)
     (ast : Cil_types.file) : int * int =
-  let loop_map : (int, int) Hashtbl.t = Hashtbl.create 32 in
+  let loop_map : (int, int * bool) Hashtbl.t = Hashtbl.create 32 in
   let split_set : (int, unit) Hashtbl.t = Hashtbl.create 32 in
   List.iter (fun fp ->
     List.iter (fun ld ->
       if ld.Heuristic_model.ld_unroll > 0 then
-        Hashtbl.replace loop_map ld.Heuristic_model.ld_sid ld.Heuristic_model.ld_unroll
+        Hashtbl.replace
+          loop_map
+          ld.Heuristic_model.ld_sid
+          (ld.Heuristic_model.ld_unroll, ld.Heuristic_model.ld_auto)
     ) fp.Heuristic_model.fp_loops;
     if not combine_mode then
       List.iter (fun bd ->
@@ -257,11 +290,11 @@ let inject_ast_directives
 
       method! vstmt_aux s =
         (match Hashtbl.find_opt loop_map s.sid with
-         | Some n when n > 0 ->
+         | Some (n, is_auto) when n > 0 ->
            if Eva.Eva_annotations.get_unroll_annot s = [] then (
              let loc = Cil_datatype.Stmt.loc s in
              let annot =
-               if combine_mode then Eva.Eva_annotations.UnrollAuto n
+               if combine_mode || is_auto then Eva.Eva_annotations.UnrollAuto n
                else Eva.Eva_annotations.UnrollAmount (Logic_const.tinteger ~loc n)
              in
              (try
@@ -341,19 +374,39 @@ let run_heuristics () : unit =
           let br_n =
             List.fold_left (fun acc fp -> acc + List.length fp.Heuristic_model.fp_branches) 0 preds
           in
-          (dom_n, lp_n, br_n, 0)
+          let sl_n =
+            List.fold_left (fun acc fp -> if fp.Heuristic_model.fp_slevel > 0 then acc + 1 else acc) 0 preds
+          in
+          (dom_n, lp_n, br_n, sl_n)
         | "combine" ->
           let dom_n = apply_per_function_domains ~verified preds in
-          (* Gate Frama-C's built-in -eva-auto-loop-unroll if unset and bounded loops exist. *)
+          let sl_n = apply_per_function_slevel preds in
+          (* Never propagate an unclamped single-function unroll factor to
+             global AutoLoopUnroll (which caused oscs_chrony timeouts and
+             tweetnacl slowdowns). Clamp global AutoLoopUnroll strictly to
+             <= min(max_auto_unroll_combine, 16) and further to <= 8 whenever
+             Multidim is active on any function in the file. *)
+          let any_multidim =
+            List.exists
+              (fun fp -> List.mem Heuristic_model.Multidim fp.Heuristic_model.fp_domains)
+              preds
+          in
           let max_pred_unroll =
             List.fold_left (fun acc fp ->
               List.fold_left (fun a ld -> max a ld.Heuristic_model.ld_unroll) acc fp.Heuristic_model.fp_loops
             ) 0 preds
           in
-          if max_pred_unroll > 0 && Eva.Parameters.AutoLoopUnroll.get () = 0 then
-            Eva.Parameters.AutoLoopUnroll.set (min caps.Heuristic_model.max_unroll max_pred_unroll);
+          let combine_cap =
+            let base =
+              min caps.Heuristic_model.max_unroll
+                (min caps.Heuristic_model.max_auto_unroll_combine 16)
+            in
+            if any_multidim then min base 8 else base
+          in
+          if max_pred_unroll > 0 && combine_cap > 0 && Eva.Parameters.AutoLoopUnroll.get () = 0 then
+            Eva.Parameters.AutoLoopUnroll.set (min combine_cap max_pred_unroll);
           let (u_n, s_n) = inject_ast_directives ~combine_mode:true preds ast in
-          (dom_n, u_n, s_n, 0)
+          (dom_n, u_n, s_n, sl_n)
         | "apply" ->
           let dom_n = apply_per_function_domains ~verified preds in
           let sl_n = apply_per_function_slevel preds in

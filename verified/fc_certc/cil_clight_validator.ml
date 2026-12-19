@@ -378,7 +378,13 @@ let hoist_volatile_read tbl hoisted e ty =
   if not (btype_volatile ty) then e
   else begin
     let tid = fresh_cil_temp tbl in
-    hoisted := CSVolatileLoad (tid, CEAddrof (e, BTpointer (ty, false)), ty) :: !hoisted;
+    let ptr_ty = BTpointer (ty, false) in
+    let addr =
+      match e with
+      | CEDeref (ptr_e, _) when btype_eqb (cil_expr_type ptr_e) ptr_ty -> ptr_e
+      | _ -> CEAddrof (e, ptr_ty)
+    in
+    hoisted := CSVolatileLoad (tid, addr, ty) :: !hoisted;
     CETemp (tid, ty)
   end
 
@@ -399,9 +405,10 @@ let rec cil_expr_of_json tbl (hoisted : cil_stmt list ref) (j : J.t) : cil_expr 
      | _ -> CEAddrof (inner, ty))
   | "unop" -> CEUnop (unop_of_str JU.(j |> member "op" |> to_string), cil_expr_of_json tbl hoisted JU.(j |> member "expr"), ty)
   | "binop" ->
-    CEBinop (binop_of_str JU.(j |> member "op" |> to_string),
-             cil_expr_of_json tbl hoisted JU.(j |> member "lhs"),
-             cil_expr_of_json tbl hoisted JU.(j |> member "rhs"), ty)
+    let op = binop_of_str JU.(j |> member "op" |> to_string) in
+    let lhs = cil_expr_of_json tbl hoisted JU.(j |> member "lhs") in
+    let rhs = cil_expr_of_json tbl hoisted JU.(j |> member "rhs") in
+    CEBinop (op, lhs, rhs, ty)
   | "cast" ->
     let e1 = cil_expr_of_json tbl hoisted JU.(j |> member "expr") in
     let t1 = cil_expr_type e1 in
@@ -446,6 +453,18 @@ let rec cil_lval_of_json tbl hoisted (j : J.t) : cil_lval =
   | "bitfield" -> CLBitfield (cil_lval_of_json tbl hoisted JU.(j |> member "base"), field_id tbl JU.(j |> member "field" |> to_string), ty)
   | other -> failwith ("validate_glue: unknown CIL lval kind: " ^ other)
 
+let rec cil_expr_of_lval = function
+  | CLVar (id, t) -> CEVar (id, t)
+  | CLDeref (e, t) -> CEDeref (e, t)
+  | CLField (b, f, t) -> CEField (cil_expr_of_lval b, f, t)
+  | CLBitfield (b, f, t) -> CEBitfield (cil_expr_of_lval b, f, t)
+
+let addr_of_cil_lval lv lty =
+  let ptr_ty = BTpointer (lty, false) in
+  match cil_expr_of_lval lv with
+  | CEDeref (ptr_e, _) when btype_eqb (cil_expr_type ptr_e) ptr_ty -> ptr_e
+  | e -> CEAddrof (e, ptr_ty)
+
 let seq_cil stmts =
   match List.filter (fun s -> s <> CSSkip) stmts with
   | [] -> CSSkip
@@ -470,9 +489,10 @@ let rec cil_stmt_of_json tbl (j : J.t) : cil_stmt =
                                           cil_expr_of_json tbl hoisted JU.(j |> member "addr"),
                                           btype_of_json tbl JU.(j |> member "type")))
   | "volatile_store" ->
-    with_hoisted hoisted (CSVolatileStore (cil_expr_of_json tbl hoisted JU.(j |> member "addr"),
-                                           cil_expr_of_json tbl hoisted JU.(j |> member "rhs"),
-                                           btype_of_json tbl JU.(j |> member "type")))
+    let addr = cil_expr_of_json tbl hoisted JU.(j |> member "addr") in
+    let rhs = cil_expr_of_json tbl hoisted JU.(j |> member "rhs") in
+    let vty = btype_of_json tbl JU.(j |> member "type") in
+    with_hoisted hoisted (CSVolatileStore (addr, rhs, vty))
   | "call" ->
     let fn_j = JU.(j |> member "fn") in
     let fn_e =
@@ -486,17 +506,43 @@ let rec cil_stmt_of_json tbl (j : J.t) : cil_stmt =
       | `Null -> CSCall (None, fn_e, args)
       | (`Assoc _ as ret_j) ->
         (match JU.(ret_j |> member "lval") with
-         | `Null ->
-           let nm = JU.(ret_j |> member "name" |> to_string) in
-           let rty = btype_of_json tbl JU.(ret_j |> member "type") in
-           if JU.(ret_j |> member "temp" |> to_bool) then CSCall (Some (cil_temp_id tbl nm), fn_e, args)
-           else
-             let tid = fresh_cil_temp tbl in
-             CSSeq (CSCall (Some tid, fn_e, args), CSAssign (CLVar (sym_id tbl nm, rty), CETemp (tid, rty)))
-         | (`Assoc _ as lv_j) ->
-           let lv = cil_lval_of_json tbl hoisted lv_j in
-           let tid = fresh_cil_temp tbl in
-           CSSeq (CSCall (Some tid, fn_e, args), CSAssign (lv, CETemp (tid, cil_lval_typeof lv)))
+          | `Null ->
+            let nm = JU.(ret_j |> member "name" |> to_string) in
+            let rty = btype_of_json tbl JU.(ret_j |> member "type") in
+            let call_ret_ty =
+              match cil_typeof fn_e with
+              | BTfunction (_, rt) -> rt
+              | BTpointer (BTfunction (_, rt), _) -> rt
+              | _ -> rty
+            in
+            if JU.(ret_j |> member "temp" |> to_bool) then CSCall (Some (cil_temp_id tbl nm), fn_e, args)
+            else
+              let tid = fresh_cil_temp tbl in
+              let lv = CLVar (sym_id tbl nm, rty) in
+              let store_s =
+                if btype_volatile rty then
+                  CSVolatileStore (addr_of_cil_lval lv rty, CETemp (tid, call_ret_ty), rty)
+                else
+                  CSAssign (lv, CETemp (tid, call_ret_ty))
+              in
+              CSSeq (CSCall (Some tid, fn_e, args), store_s)
+          | (`Assoc _ as lv_j) ->
+            let lv = cil_lval_of_json tbl hoisted lv_j in
+            let lty = cil_lval_typeof lv in
+            let call_ret_ty =
+              match cil_typeof fn_e with
+              | BTfunction (_, rt) -> rt
+              | BTpointer (BTfunction (_, rt), _) -> rt
+              | _ -> lty
+            in
+            let tid = fresh_cil_temp tbl in
+            let store_s =
+              if btype_volatile lty then
+                CSVolatileStore (addr_of_cil_lval lv lty, CETemp (tid, call_ret_ty), lty)
+              else
+                CSAssign (lv, CETemp (tid, call_ret_ty))
+            in
+            CSSeq (CSCall (Some tid, fn_e, args), store_s)
          | other -> failwith ("validate_glue: invalid call ret.lval: " ^ J.to_string other))
       | other -> failwith ("validate_glue: invalid call ret: " ^ J.to_string other)
     in
@@ -2552,9 +2598,10 @@ type prepared_tu = {
   pt_hazard_opt : cil_expr option;
 }
 
-let prepare_tu tbl target_cfg ptr64 char_signed (cil_json : J.t) (clight_src : string) : prepared_tu =
+let prepare_tu ?(clightgen_v : string option) tbl target_cfg ptr64 char_signed
+    (cil_json : J.t) (clight_src : string) : prepared_tu =
   let cil_md = machdep_of_json JU.(cil_json |> member "machdep") in
-  let cl_prog_raw = P.parse_file ~ptr64 ~char_signed clight_src in
+  let cl_prog_raw = P.parse_file ~ptr64 ~char_signed ?clightgen_v clight_src in
   let is_cil_anon nm =
     String.starts_with ~prefix:"__anonstruct_" nm || String.starts_with ~prefix:"__anonunion_" nm
   in
@@ -2682,7 +2729,14 @@ let prepare_tu tbl target_cfg ptr64 char_signed (cil_json : J.t) (clight_src : s
   in
   let cl_comps_aligned = matched_comps @ List.filter (fun c -> Hashtbl.mem cl_comp_map (cd_id c)) cl_comps in
   let canonical_strlit_name_of_cl_global (g : P.cl_global) : string option =
-    if not (String.starts_with ~prefix:"__stringlit_" g.P.cg_name) then None
+    let is_strlit_or_func =
+      String.starts_with ~prefix:"__stringlit_" g.P.cg_name ||
+      (g.P.cg_readonly && not g.P.cg_volatile &&
+       (g.P.cg_name = "__func__" || String.starts_with ~prefix:"__func____" g.P.cg_name ||
+        g.P.cg_name = "__PRETTY_FUNCTION__" || String.starts_with ~prefix:"__PRETTY_FUNCTION____" g.P.cg_name ||
+        g.P.cg_name = "__FUNCTION__" || String.starts_with ~prefix:"__FUNCTION____" g.P.cg_name))
+    in
+    if not is_strlit_or_func then None
     else
       match g.P.cg_type with
       | P.TArray (P.TInt (P.I8, _, false), len_z, false) when BigZ.geq len_z BigZ.one && BigZ.fits_int len_z ->
@@ -2843,9 +2897,19 @@ let parse_id_bindings_json (j : J.t) : id_binding list =
 
 let build_fn_verdicts ?(tu_prefix = "") (pt : prepared_tu) : J.t list =
   let label nm = if tu_prefix = "" then nm else tu_prefix ^ "::" ^ nm in
+  let public_ids = List.map ss_id pt.pt_exports in
+  let matched_cil_fns =
+    List.filter_map (fun (nm, cf) ->
+      if Hashtbl.mem pt.pt_cl_fn_map nm then Some cf else None
+    ) pt.pt_cil_fn_pairs
+  in
   (List.map (fun (nm, cf) ->
     match Hashtbl.find_opt pt.pt_cl_fn_map nm with
-    | None -> `Assoc [ ("function", `String (label nm)); ("status", `String "error"); ("error_kind", `String "ControlFlowMismatch") ]
+    | None ->
+      if api_validate_unreferenced_cil_only_static (cf_id cf) (cp_main pt.pt_cil_prog)
+           public_ids matched_cil_fns pt.pt_cil_globals
+      then `Assoc [ ("function", `String (label nm)); ("status", `String "ok"); ("note", `String "unreferenced_cil_only_static") ]
+      else `Assoc [ ("function", `String (label nm)); ("status", `String "error"); ("error_kind", `String "ControlFlowMismatch") ]
     | Some kf ->
       let fn_res =
         match cf_return cf, kf_return kf with
@@ -2867,13 +2931,14 @@ let build_fn_verdicts ?(tu_prefix = "") (pt : prepared_tu) : J.t list =
     `Assoc [ ("function", `String (label nm)); ("status", `String "error"); ("error_kind", `String "ControlFlowMismatch") ]
   ) pt.pt_extra_cl_fn_names
 
-let split_tu_pair (spec : string) : string * string =
-  match String.index_opt spec ':' with
-  | None -> failwith ("--tu expects <cil.json>:<file.light.c>, got: " ^ spec)
-  | Some idx -> (String.sub spec 0 idx, String.sub spec (idx + 1) (String.length spec - idx - 1))
+let split_tu_pair (spec : string) : string * string * string option =
+  match String.split_on_char ':' spec with
+  | [ c; k ] -> (c, k, None)
+  | [ c; k; cg ] -> (c, k, if cg = "" then None else Some cg)
+  | _ -> failwith ("--tu expects <cil.json>:<file.light.c>[:<file.clightgen.v>], got: " ^ spec)
 
 let () =
-  let cil_path = ref "" and clight_path = ref "" and multi_tu = ref false in
+  let cil_path = ref "" and clight_path = ref "" and clightgen_v_path = ref "" and multi_tu = ref false in
   let tu_specs_rev = ref [] and combined_cil_path = ref "" and sym_table_path = ref "" in
   let target = ref "x86_64-linux" and out_path = ref "" and cert_eva = ref false in
   let args = Sys.argv and i = ref 1 in
@@ -2881,6 +2946,7 @@ let () =
     (match args.(!i) with
      | "--cil" -> incr i; cil_path := args.(!i)
      | "--clight" -> incr i; clight_path := args.(!i)
+     | "--clightgen-v" -> incr i; clightgen_v_path := args.(!i)
      | "--multi-tu" -> multi_tu := true
      | "--tu" -> incr i; tu_specs_rev := args.(!i) :: !tu_specs_rev
      | "--combined-cil" -> incr i; combined_cil_path := args.(!i)
@@ -2921,8 +2987,9 @@ let () =
     try
       let prepared =
         List.mapi (fun idx spec ->
-          let (cpath, kpath) = split_tu_pair spec in
-          let pt = prepare_tu tbl target_cfg ptr64 char_signed (J.from_file cpath) (read_all kpath) in
+          let (cpath, kpath, cgpath_opt) = split_tu_pair spec in
+          let clightgen_v = Option.map read_all cgpath_opt in
+          let pt = prepare_tu ?clightgen_v tbl target_cfg ptr64 char_signed (J.from_file cpath) (read_all kpath) in
           let u = Mk_tu_unit (z (idx + 1), pt.pt_cil_prog, pt.pt_cl_prog, pt.pt_exports, pt.pt_imports) in
           (idx + 1, Filename.basename kpath, pt, u)
         ) tu_specs
@@ -2973,7 +3040,8 @@ let () =
       in
       let per_tu_json =
         List.map (fun (idx, tu_name, pt, _) ->
-          let tu_prog_ok = match api_validate_program pt.pt_cil_prog pt.pt_cl_prog with VOk () -> "ok" | VErr _ -> "error" in
+          let pub_ids = List.map ss_id pt.pt_exports in
+          let tu_prog_ok = match api_validate_program_tierc pub_ids pt.pt_cil_prog pt.pt_cl_prog with VOk () -> "ok" | VErr _ -> "error" in
           `Assoc [
             ("tu_index", `Int idx); ("tu_name", `String tu_name); ("per_tu_status", `String tu_prog_ok);
             ("composites_checked", `Int (List.length pt.pt_cil_comps));
@@ -3034,13 +3102,14 @@ let () =
     if !cil_path = "" || !clight_path = "" then (prerr_endline "Usage: cil_clight_validator --cil <cil.json> --clight <file.light.c> [--target x86_64-linux] [--cert-eva] [--out verdict.json]"; exit 2);
     try
       let cil_json = J.from_file !cil_path in
-      let pt = prepare_tu tbl target_cfg ptr64 char_signed cil_json (read_all !clight_path) in
+      let clightgen_v = if !clightgen_v_path = "" then None else Some (read_all !clightgen_v_path) in
+      let pt = prepare_tu ?clightgen_v tbl target_cfg ptr64 char_signed cil_json (read_all !clight_path) in
       let md_res = api_check_machdep pt.pt_cil_md target_cfg in
       let comp_res = api_check_composite_env pt.pt_cil_comps pt.pt_cl_comps_aligned in
       let prog_res =
         match pt.pt_hazard_opt with
         | Some hz -> api_validate_expr [] hz (KEConstInt (z 0, BTint (BI32, BSigned, false)))
-        | None -> api_validate_program pt.pt_cil_prog pt.pt_cl_prog
+        | None -> api_validate_program_tierc (List.map ss_id pt.pt_exports) pt.pt_cil_prog pt.pt_cl_prog
       in
       let cert_eva_results =
         if not !cert_eva then []

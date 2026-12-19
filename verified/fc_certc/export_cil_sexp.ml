@@ -19,7 +19,8 @@ let f64_ubits f =
   Z.logand (Z.of_int64 (Int64.bits_of_float f)) (Z.sub (Z.shift_left Z.one 64) Z.one)
 
 let is_cil_temp (vi : varinfo) : bool =
-  vi.vtemp || vi.vdescr <> None || vi.vname = "__retres"
+  vi.vtemp || vi.vdescr <> None || vi.vname = "__retres" ||
+  String.starts_with ~prefix:"__constr_expr_" vi.vname
 
 let is_volatile_attrs attrs = Ast_attributes.contains "volatile" attrs
 let is_const_attrs attrs = Ast_attributes.contains "const" attrs
@@ -45,10 +46,12 @@ let check_no_abi_attrs (ctx : string) (attrs : attributes) : unit =
    so they align deterministically with CompCert's deduplicated __stringlit_* arrays. *)
 let fc_lit_canon : (string, string) Hashtbl.t = Hashtbl.create 32
 let emitted_strlit_canons : (string, unit) Hashtbl.t = Hashtbl.create 32
+let fc_strlit_payload : (int, string) Hashtbl.t = Hashtbl.create 32
 
 let reset_strlits () =
   Hashtbl.clear fc_lit_canon;
-  Hashtbl.clear emitted_strlit_canons
+  Hashtbl.clear emitted_strlit_canons;
+  Hashtbl.clear fc_strlit_payload
 
 let is_fc_strlit_name (nm : string) : bool =
   String.starts_with ~prefix:"__fc_lit_string" nm
@@ -256,31 +259,38 @@ let is_flex_array_field (fi : fieldinfo) : bool =
     (match (Ast_types.C.unroll fi.ftype).tnode with TArray (_, None) -> true | _ -> false)
   | _ -> false
 
-let rec export_offset_expr base_expr base_ty = function
+let rec export_offset_expr ?(vol = false) base_expr base_ty = function
   | NoOffset -> base_expr
   | Field (fi, rest) ->
     (match (Ast_types.C.unroll base_ty).tnode with
      | TComp _ -> ()
      | _ -> failwith (Printf.sprintf "export_cil: Field offset %s on non-composite base type" fi.fname));
+    (* C99 6.5.2.3p3: accessing a member of a volatile struct/union is volatile. *)
+    let f_vol = vol || is_type_volatile fi.ftype in
     let kind = if fi.fbitfield <> None then "bitfield" else "field" in
     let expr = `Assoc [
       ("kind", str kind); ("base", base_expr);
-      ("field", str fi.fname); ("type", export_type ~allow_incomplete_array:(is_flex_array_field fi) fi.ftype);
+      ("field", str fi.fname);
+      ("type", export_type ~vol:f_vol ~allow_incomplete_array:(is_flex_array_field fi) fi.ftype);
     ] in
-    export_offset_expr expr fi.ftype rest
+    export_offset_expr ~vol:f_vol expr fi.ftype rest
   | Index (idx_e, rest) ->
-    let elem_ty =
+    let elem_ty, e_vol =
       match (Ast_types.C.unroll base_ty).tnode with
-      | TArray (et, _) | TPtr et -> et
+      | TArray (et, _) -> (et, vol || is_type_volatile et)
+      | TPtr et -> (et, is_type_volatile et)
       | _ -> failwith "export_cil: Index offset on non-pointer/non-array base type"
     in
+    let ptr_ty_j = `Assoc [
+      ("kind", str "pointer"); ("elem", export_type ~vol:e_vol elem_ty); ("volatile", bool_j false);
+    ] in
     let add_e = `Assoc [
       ("kind", str "binop"); ("op", str "add");
       ("lhs", base_expr); ("rhs", export_exp idx_e);
-      ("type", export_type (mk_typ (TPtr elem_ty)));
+      ("type", ptr_ty_j);
     ] in
-    let deref_e = `Assoc [ ("kind", str "deref"); ("expr", add_e); ("type", export_type elem_ty) ] in
-    export_offset_expr deref_e elem_ty rest
+    let deref_e = `Assoc [ ("kind", str "deref"); ("expr", add_e); ("type", export_type ~vol:e_vol elem_ty) ] in
+    export_offset_expr ~vol:e_vol deref_e elem_ty rest
 
 and export_lval_as_expr (host, off) =
   let base_ty, base_expr =
@@ -300,7 +310,7 @@ and export_lval_as_expr (host, off) =
       in
       (bty, `Assoc [ ("kind", str "deref"); ("expr", export_exp e); ("type", export_type bty) ])
   in
-  export_offset_expr base_expr base_ty off
+  export_offset_expr ~vol:(is_type_volatile base_ty) base_expr base_ty off
 
 and export_exp (e : exp) : J.t =
   let ety = Cil.typeOf e in
@@ -336,18 +346,39 @@ and export_exp (e : exp) : J.t =
   | AlignOfE (e1, _) ->
     `Assoc [ ("kind", str "alignof"); ("arg_type", export_type (Cil.typeOf e1)); ("type", export_type ety) ]
 
-let lval_is_volatile (lv : lval) : bool = is_type_volatile (Cil.typeOfLval lv)
+let lval_is_volatile ((host, off) : lval) : bool =
+  let base_ty =
+    match host with
+    | Var vi -> vi.vtype
+    | Mem e ->
+      (match (Ast_types.C.unroll (Cil.typeOf e)).tnode with
+       | TPtr pt | TArray (pt, _) -> pt
+       | _ -> Cil.typeOfLval (host, NoOffset))
+  in
+  let rec walk vol ty = function
+    | NoOffset -> vol
+    | Field (fi, rest) -> walk (vol || is_type_volatile fi.ftype) fi.ftype rest
+    | Index (_, rest) ->
+      (match (Ast_types.C.unroll ty).tnode with
+       | TArray (et, _) -> walk (vol || is_type_volatile et) et rest
+       | TPtr et -> walk (is_type_volatile et) et rest
+       | _ -> vol)
+  in
+  walk (is_type_volatile base_ty) base_ty off
 
-let mk_addrof_json expr ty =
-  `Assoc [ ("kind", str "addrof"); ("expr", expr); ("type", export_type (mk_typ (TPtr ty))) ]
+let mk_addrof_json ?(vol = false) expr ty =
+  let ptr_ty_j = `Assoc [
+    ("kind", str "pointer"); ("elem", export_type ~vol ty); ("volatile", bool_j false);
+  ] in
+  `Assoc [ ("kind", str "addrof"); ("expr", expr); ("type", ptr_ty_j) ]
 
 let export_assign_or_vstore (lv : lval) (rhs_j : J.t) : J.t list =
   let lval_j = export_lval_as_expr lv in
   let lv_ty = Cil.typeOfLval lv in
   if lval_is_volatile lv then
     [ `Assoc [
-        ("kind", str "volatile_store"); ("addr", mk_addrof_json lval_j lv_ty);
-        ("rhs", rhs_j); ("type", export_type lv_ty);
+        ("kind", str "volatile_store"); ("addr", mk_addrof_json ~vol:true lval_j lv_ty);
+        ("rhs", rhs_j); ("type", export_type ~vol:true lv_ty);
       ] ]
   else
     match lv with
@@ -366,7 +397,7 @@ let export_set_lval (lv : lval) (e : exp) : J.t list =
          let rty = Cil.typeOfLval rlv in
          [ `Assoc [
              ("kind", str "volatile_load"); ("dst", str vi.vname); ("dst_vid", int_j vi.vid);
-             ("addr", mk_addrof_json (export_lval_as_expr rlv) rty); ("type", export_type rty);
+             ("addr", mk_addrof_json ~vol:true (export_lval_as_expr rlv) rty); ("type", export_type ~vol:true rty);
            ] ]
        | _ ->
          [ `Assoc [ ("kind", str "set_temp"); ("dst", str vi.vname); ("dst_vid", int_j vi.vid); ("rhs", export_exp e) ] ])
@@ -397,48 +428,94 @@ let zero_expr_of_scalar_type (ty : typ) : J.t option =
     ])
   | _ -> None
 
-let rec export_local_init (vi : varinfo) (off : offset) = function
-  | SingleInit e -> export_set_lval (Var vi, off) e
-  | CompoundInit (cty, items) ->
-    (match (Ast_types.C.unroll cty).tnode with
-     | TArray (et, Some len_e) ->
-       (match Cil.constFoldToInt len_e, zero_expr_of_scalar_type et with
-        | Some n, Some z_j when Z.gt n Z.zero && Z.leq n (Z.of_int 64) ->
-          let len = Z.to_int n in
-          let tbl = Array.make len None in
-          let all_simple = ref true in
-          List.iter (fun (sub_off, sub_init) ->
-            match sub_off with
-            | Index (ie, NoOffset) ->
-              (match Cil.constFoldToInt ie with
-               | Some idx when Z.geq idx Z.zero && Z.fits_int idx && Z.to_int idx < len ->
-                 tbl.(Z.to_int idx) <- Some (sub_off, sub_init)
-               | _ -> all_simple := false)
-            | _ -> all_simple := false
-          ) items;
-          if !all_simple then
-            List.init len (fun i ->
-              match tbl.(i) with
-              | Some (sub_off, sub_init) -> export_local_init vi (Cil.addOffset sub_off off) sub_init
-              | None ->
-                let idx_e = Cil.dummy_exp (Const (CInt64 (Z.of_int i, IInt, None))) in
-                export_assign_or_vstore (Var vi, Cil.addOffset (Index (idx_e, NoOffset)) off) z_j
-            ) |> List.concat
-          else
+let local_char_array_str_init (arr_ty : typ) (init : init) : (int * typ * string) option =
+  match (Ast_types.C.unroll arr_ty).tnode, init with
+  | TArray (et, Some len_e), SingleInit e ->
+    let is_char =
+      match (Ast_types.C.unroll et).tnode with
+      | TInt (IChar | ISChar | IUChar) -> true
+      | _ -> false
+    in
+    if not is_char then None
+    else
+      let str_opt =
+        match e.enode with
+        | Lval (Var lit_vi, NoOffset) | StartOf (Var lit_vi, NoOffset) ->
+          Hashtbl.find_opt fc_strlit_payload lit_vi.vid
+        | _ -> None
+      in
+      (match str_opt, Cil.constFoldToInt len_e with
+       | Some s, Some n when Z.gt n Z.zero && Z.leq n (Z.of_int 256) && Z.fits_int n ->
+         let len = Z.to_int n in
+         if len >= String.length s then Some (len, et, s) else None
+       | _ -> None)
+  | _ -> None
+
+let rec export_local_init (vi : varinfo) (off : offset) (init : init) =
+  match local_char_array_str_init (Cil.typeOfLval (Var vi, off)) init with
+  | Some (len, et, s) ->
+    let signed_char =
+      match (Ast_types.C.unroll et).tnode with
+      | TInt ISChar -> true
+      | TInt IUChar -> false
+      | TInt IChar -> not (Machine.char_is_unsigned ())
+      | _ -> false
+    in
+    let slen = String.length s in
+    List.init len (fun i ->
+      let b = if i < slen then Char.code s.[i] else 0 in
+      let rhs_j = `Assoc [
+        ("kind", str "const_int"); ("value", z_j (char_byte_z signed_char b));
+        ("type", export_type et);
+      ] in
+      let idx_e = Cil.dummy_exp (Const (CInt64 (Z.of_int i, IInt, None))) in
+      export_assign_or_vstore (Var vi, Cil.addOffset (Index (idx_e, NoOffset)) off) rhs_j
+    ) |> List.concat
+  | None ->
+    match init with
+    | SingleInit e -> export_set_lval (Var vi, off) e
+    | CompoundInit (cty, items) ->
+      (match (Ast_types.C.unroll cty).tnode with
+       | TArray (et, Some len_e) ->
+         (match Cil.constFoldToInt len_e, zero_expr_of_scalar_type et with
+          | Some n, Some z_j when Z.gt n Z.zero && Z.leq n (Z.of_int 64) ->
+            let len = Z.to_int n in
+            let tbl = Array.make len None in
+            let all_simple = ref true in
+            List.iter (fun (sub_off, sub_init) ->
+              match sub_off with
+              | Index (ie, NoOffset) ->
+                (match Cil.constFoldToInt ie with
+                 | Some idx when Z.geq idx Z.zero && Z.fits_int idx && Z.to_int idx < len ->
+                   tbl.(Z.to_int idx) <- Some (sub_off, sub_init)
+                 | _ -> all_simple := false)
+              | _ -> all_simple := false
+            ) items;
+            if !all_simple then
+              List.init len (fun i ->
+                match tbl.(i) with
+                | Some (sub_off, sub_init) -> export_local_init vi (Cil.addOffset sub_off off) sub_init
+                | None ->
+                  let idx_e = Cil.dummy_exp (Const (CInt64 (Z.of_int i, IInt, None))) in
+                  export_assign_or_vstore (Var vi, Cil.addOffset (Index (idx_e, NoOffset)) off) z_j
+              ) |> List.concat
+            else
+              List.concat_map (fun (sub_off, sub_init) ->
+                export_local_init vi (Cil.addOffset sub_off off) sub_init
+              ) items
+          | _ ->
             List.concat_map (fun (sub_off, sub_init) ->
               export_local_init vi (Cil.addOffset sub_off off) sub_init
-            ) items
-        | _ ->
-          List.concat_map (fun (sub_off, sub_init) ->
-            export_local_init vi (Cil.addOffset sub_off off) sub_init
-          ) items)
-     | _ ->
-       List.concat_map (fun (sub_off, sub_init) ->
-         export_local_init vi (Cil.addOffset sub_off off) sub_init
-       ) items)
+            ) items)
+       | _ ->
+         List.concat_map (fun (sub_off, sub_init) ->
+           export_local_init vi (Cil.addOffset sub_off off) sub_init
+         ) items)
 
 let export_instr = function
+  | Set ((Var vi, _), _, _) when vi.vghost -> []
   | Set (lv, e, _) -> export_set_lval lv e
+  | Call (_, Var fn_vi, _, _) when fn_vi.vghost -> []
   | Call (ret_opt, fn_host, args, _) ->
     let ret_j =
       match ret_opt with
@@ -447,6 +524,7 @@ let export_instr = function
       | Some lv -> `Assoc [ ("lval", export_lval_as_expr lv) ]
     in
     mk_call_json ret_j (export_lval_as_expr (fn_host, NoOffset)) args
+  | Local_init (vi, _, _) when vi.vghost -> []
   | Local_init (vi, AssignInit init, _) -> export_local_init vi NoOffset init
   | Local_init (vi, ConsInit (fn_vi, args, _), _) ->
     mk_call_json (mk_var_json vi) (export_lval_as_expr (Var fn_vi, NoOffset)) args
@@ -470,7 +548,27 @@ type off_seg =
 
 type lval_tag =
   | LVVar of int * off_seg list
-  | LVMem of int option * off_seg list
+  | LVMem of lval option * off_seg list
+
+let rec offset_struct_eq (a : offset) (b : offset) : bool =
+  match a, b with
+  | NoOffset, NoOffset -> true
+  | Field (f1, r1), Field (f2, r2) ->
+    f1.fcomp.ckey = f2.fcomp.ckey && f1.fname = f2.fname && offset_struct_eq r1 r2
+  | Index (e1, r1), Index (e2, r2) ->
+    (match Cil.constFoldToInt e1, Cil.constFoldToInt e2 with
+     | Some z1, Some z2 -> Z.equal z1 z2 && offset_struct_eq r1 r2
+     | _ -> false)
+  | _ -> false
+
+and lval_struct_eq ((h1, o1) : lval) ((h2, o2) : lval) : bool =
+  let host_eq =
+    match h1, h2 with
+    | Var v1, Var v2 -> v1.vid = v2.vid
+    | Mem { enode = Lval lv1; _ }, Mem { enode = Lval lv2; _ } -> lval_struct_eq lv1 lv2
+    | _ -> false
+  in
+  host_eq && offset_struct_eq o1 o2
 
 let rec offset_segs = function
   | NoOffset -> []
@@ -497,19 +595,19 @@ let non_temp_lvals ?(skip_array_addr = false) (lvs : lval list) : lval_tag list 
       match lv with
       | (Var vi, off) when not (is_cil_temp vi) -> Some (LVVar (vi.vid, offset_segs off))
       | (Mem e, off) ->
-        let base_vid =
+        let base_lv =
           match e.enode with
-          | Lval (Var p, NoOffset) -> Some p.vid
+          | Lval lv0 -> Some lv0
           | _ -> None
         in
-        Some (LVMem (base_vid, offset_segs off))
+        Some (LVMem (base_lv, offset_segs off))
       | _ -> None
   ) lvs
 
 let lval_tag_conflicts (a : lval_tag) (b : lval_tag) : bool =
   match a, b with
   | LVVar (v1, p1), LVVar (v2, p2) -> v1 = v2 && not (segs_disjoint p1 p2)
-  | LVMem (Some b1, p1), LVMem (Some b2, p2) when b1 = b2 -> not (segs_disjoint p1 p2)
+  | LVMem (Some b1, p1), LVMem (Some b2, p2) when lval_struct_eq b1 b2 -> not (segs_disjoint p1 p2)
   | LVMem _, LVMem _ -> true
   | LVVar _, LVMem _ | LVMem _, LVVar _ -> false
 
@@ -535,6 +633,7 @@ let stmt_read_temps (s : stmt) : string list =
   match s.skind with
   | Instr (Set (lv, e, _)) ->
     (match lv with (Mem e1, _) -> exp_temp_names e1 | _ -> []) @ exp_temp_names e
+  | Instr (Local_init (_, AssignInit (SingleInit e), _)) -> exp_temp_names e
   | Instr (Call (ret_opt, fn_host, args, _)) ->
     let ret_ts = match ret_opt with Some (Mem e1, _) -> exp_temp_names e1 | _ -> [] in
     let fn_ts = match fn_host with Mem e1 -> exp_temp_names e1 | Var _ -> [] in
@@ -549,21 +648,140 @@ let is_pure_temp_snapshot (s : stmt) : bool =
     when is_cil_temp vi -> true
   | _ -> false
 
+let rec offset_has_volatile (off : offset) : bool =
+  match off with
+  | NoOffset -> false
+  | Field (_, r) -> offset_has_volatile r
+  | Index (e, r) -> exp_has_volatile e || offset_has_volatile r
+
+and lval_has_volatile_deep ((h, off) as lv : lval) : bool =
+  lval_is_volatile lv || offset_has_volatile off ||
+  (match h with Mem e1 -> exp_has_volatile e1 | Var _ -> false)
+
+and exp_has_volatile (e : exp) : bool =
+  match e.enode with
+  | Lval lv -> lval_has_volatile_deep lv
+  | AddrOf (Mem e1, off) | StartOf (Mem e1, off) -> exp_has_volatile e1 || offset_has_volatile off
+  | AddrOf (Var _, off) | StartOf (Var _, off) -> offset_has_volatile off
+  | UnOp (_, e1, _) | CastE (_, e1) -> exp_has_volatile e1
+  | BinOp (_, e1, e2, _) -> exp_has_volatile e1 || exp_has_volatile e2
+  | _ -> false
+
+let rec exp_struct_eq (e1 : exp) (e2 : exp) : bool =
+  match e1.enode, e2.enode with
+  | Const _, Const _ ->
+    (match Cil.constFoldToInt e1, Cil.constFoldToInt e2 with
+     | Some z1, Some z2 -> Z.equal z1 z2
+     | _ -> false)
+  | Lval lv1, Lval lv2 -> lval_struct_eq_idx lv1 lv2
+  | CastE (_, a1), CastE (_, a2) -> exp_struct_eq a1 a2
+  | UnOp (op1, a1, _), UnOp (op2, a2, _) -> op1 = op2 && exp_struct_eq a1 a2
+  | BinOp (op1, a1, b1, _), BinOp (op2, a2, b2, _) -> op1 = op2 && exp_struct_eq a1 a2 && exp_struct_eq b1 b2
+  | _ -> false
+
+and offset_struct_eq_idx (a : offset) (b : offset) : bool =
+  match a, b with
+  | NoOffset, NoOffset -> true
+  | Field (f1, r1), Field (f2, r2) ->
+    f1.fcomp.ckey = f2.fcomp.ckey && f1.fname = f2.fname && offset_struct_eq_idx r1 r2
+  | Index (e1, r1), Index (e2, r2) -> exp_struct_eq e1 e2 && offset_struct_eq_idx r1 r2
+  | _ -> false
+
+and lval_struct_eq_idx ((h1, o1) : lval) ((h2, o2) : lval) : bool =
+  let host_eq =
+    match h1, h2 with
+    | Var v1, Var v2 -> v1.vid = v2.vid
+    | Mem e1, Mem e2 -> exp_struct_eq e1 e2
+    | _ -> false
+  in
+  host_eq && offset_struct_eq_idx o1 o2
+
+let rec exp_mentions_lval (target : lval) (e : exp) : bool =
+  match e.enode with
+  | Lval lv -> lval_struct_eq_idx target lv || (match fst lv with Mem e1 -> exp_mentions_lval target e1 | Var _ -> false)
+  | AddrOf (Mem e1, _) | StartOf (Mem e1, _) | UnOp (_, e1, _) | CastE (_, e1) -> exp_mentions_lval target e1
+  | BinOp (_, e1, e2, _) -> exp_mentions_lval target e1 || exp_mentions_lval target e2
+  | _ -> false
+
+(* Safe single non-volatile post-increment idiom:
+   [0] tmp = lv;
+   [1] lv = lv +/- const;
+   [2] dst = rhs (using tmp, not mentioning lv directly, non-volatile, no calls)
+   [optional 3] tmp2 = const;
+   Strictly rejects dual volatile reads, effectful calls, self-writes (i = i++),
+   and multiple increments (i++ + i++). Sequential agreement is verified by Rocq. *)
+let is_safe_single_postinc_seq items : bool =
+  let check3 s0 s1 s2 =
+    match s0.skind, s1.skind with
+    | Instr (Set ((Var tmp, NoOffset), { enode = Lval lv0; _ }, _)),
+      Instr (Set (lv1, { enode = BinOp ((PlusPI | MinusPI | PlusA | MinusA), { enode = Lval lv2; _ }, { enode = Const _; _ }, _); _ }, _))
+      when is_cil_temp tmp && not (lval_has_volatile_deep lv0) && not (lval_has_volatile_deep lv1)
+           && lval_struct_eq_idx lv0 lv1 && lval_struct_eq_idx lv1 lv2 ->
+      let uses_tmp = List.mem tmp.vname (stmt_read_temps s2) in
+      if not uses_tmp then false
+      else
+        (match s2.skind with
+         | Instr (Set (dst, rhs, _)) ->
+           not (lval_has_volatile_deep dst) && not (exp_has_volatile rhs)
+           && (match fst dst with Mem e -> not (exp_has_volatile e) && not (exp_mentions_lval lv0 e) | Var _ -> true)
+           && not (lval_struct_eq_idx lv0 dst) && not (exp_mentions_lval lv0 rhs)
+         | Instr (Local_init (dst, AssignInit (SingleInit rhs), _)) ->
+           not (is_type_volatile dst.vtype) && not (exp_has_volatile rhs) && not (exp_mentions_lval lv0 rhs)
+         | _ -> false)
+    | _ -> false
+  in
+  match items with
+  | [ (s0, _, _, _, _); (s1, _, _, _, _); (s2, _, _, _, _) ] -> check3 s0 s1 s2
+  | [ (s0, _, _, _, _); (s1, _, _, _, _); (s2, _, _, _, _); (s3, _, _, _, _) ] ->
+    let s3_const_tmp =
+      match s3.skind with
+      | Instr (Set ((Var vi, NoOffset), { enode = Const _; _ }, _)) when is_cil_temp vi -> true
+      | _ -> false
+    in
+    s3_const_tmp && check3 s0 s1 s2
+  | _ -> false
+
+(* C99 6.5.3.1: pre-increment/decrement deref of --p or ++p into a non-address-taken,
+   non-volatile local is strictly sequenced (decrement/increment completes before deref).
+   Strictly rejects volatile accesses, memory destinations (ptr-deref writes), and
+   multi-read unsequenced expressions (e.g. (++i) + i). *)
+let is_sequenced_preincdec_deref (sti : stmt) (stj : stmt) : bool =
+  match sti.skind with
+  | Instr (Set (lv, { enode = BinOp ((PlusPI | MinusPI), { enode = Lval lv2; _ }, { enode = Const _; _ }, _); _ }, _))
+    when not (lval_is_volatile lv) && lval_struct_eq lv lv2 ->
+    let dst_rhs_opt =
+      match stj.skind with
+      | Instr (Set ((Var dst, NoOffset), rhs, _)) -> Some (dst, rhs)
+      | Instr (Local_init (dst, AssignInit (SingleInit rhs), _)) -> Some (dst, rhs)
+      | _ -> None
+    in
+    (match dst_rhs_opt with
+     | Some (dst, rhs) when not dst.vglob && not dst.vaddrof && not (is_type_volatile dst.vtype) ->
+       let rec strip_casts (e : exp) = match e.enode with CastE (_, inner) -> strip_casts inner | _ -> e in
+       (match (strip_casts rhs).enode with
+        | Lval ((Mem { enode = Lval lv3; _ }, NoOffset) as deref_lv) ->
+          not (lval_is_volatile deref_lv) && lval_struct_eq lv lv3
+        | _ -> false)
+     | _ -> false)
+  | _ -> false
+
 let has_unsequenced_conflict items : bool =
   if List.length (List.filter (fun (st, _, _, _, _) -> stmt_is_effectful_call st) items) >= 2 then true
+  else if is_safe_single_postinc_seq items then false
   else
     (* C99 6.5p2 / CIL UnspecifiedSequence conflict check (write-write or non-dependent write-read). *)
     let indexed = List.mapi (fun idx (st, _, writes, reads, _) ->
       (idx, st, non_temp_lvals writes, non_temp_lvals ~skip_array_addr:true reads,
        stmt_produced_temps st, stmt_read_temps st)
     ) items in
-    List.exists (fun (i, _, wi, _, _, tri) ->
+    List.exists (fun (i, sti, wi, _, _, tri) ->
       List.exists (fun (j, stj, wj, rj, tpj, _) ->
         i <> j &&
         let ww = List.exists (fun a -> List.exists (lval_tag_conflicts a) wj) wi in
         let wr = List.exists (fun a -> List.exists (lval_tag_conflicts a) rj) wi in
         let i_dep_j = List.exists (fun t -> List.mem t tpj) tri in
-        ww || (wr && not i_dep_j && not (is_pure_temp_snapshot stj))
+        let seq_pre = i < j && is_sequenced_preincdec_deref sti stj in
+        ww || (wr && not i_dep_j && not (is_pure_temp_snapshot stj) && not seq_pre)
       ) indexed
     ) indexed
 
@@ -643,6 +861,8 @@ let rec export_stmt_list ?(sc_targets = Hashtbl.create 1) ?(cont_sids = []) ?(in
   seq_json (List.concat_map (export_stmt ~sc_targets ~cont_sids ~inlining) stmts)
 
 and export_stmt ?(sc_targets = Hashtbl.create 1) ?(cont_sids = []) ?(inlining = []) (s : stmt) : J.t list =
+  if s.ghost then []
+  else
   let user_labels =
     List.filter_map (function Label (nm, _, true) -> Some nm | _ -> None) s.labels
   in
@@ -796,10 +1016,12 @@ let rec resolve_const_ptr_addrof (e : exp) : (string * Z.t) option =
      | _ -> None)
   | AddrOf (Var vi, off) | StartOf (Var vi, off) ->
     let bit_off =
-      try fst (Cil.bitsOffset vi.vtype off)
-      with exn ->
-        failwith (Printf.sprintf "export_cil: bitsOffset failed in pointer global initializer (%s)"
-                    (Printexc.to_string exn))
+      if off = NoOffset then 0
+      else
+        try fst (Cil.bitsOffset vi.vtype off)
+        with exn ->
+          failwith (Printf.sprintf "export_cil: bitsOffset failed in pointer global initializer (%s)"
+                      (Printexc.to_string exn))
     in
     if bit_off < 0 || bit_off mod 8 <> 0 then
       failwith (Printf.sprintf "export_cil: invalid bit offset %d in pointer global initializer" bit_off);
@@ -1338,26 +1560,28 @@ let export_eva_invariants (user_fns : fundec list) : J.t =
       let kf = Globals.Functions.get fd.svar in
       if not (Eva.Results.are_available kf) then None
       else
+        let non_ghost_formals = List.filter (fun vi -> not vi.vghost) fd.sformals in
+        let non_ghost_locals = List.filter (fun vi -> not vi.vghost) fd.slocals in
         let track_vars =
           List.filter (fun vi ->
             match (Ast_types.C.unroll vi.vtype).tnode with TInt _ | TFloat _ | TPtr _ -> true | _ -> false
-          ) (fd.sformals @ fd.slocals)
+          ) (non_ghost_formals @ non_ghost_locals)
         in
         let start_req = Eva.Results.at_start_of kf in
         let stmt_bounds =
           List.filter_map (fun st ->
-            if not (Eva.Results.is_reachable st) then None
+            if st.ghost || not (Eva.Results.is_reachable st) then None
             else
               let bs = List.filter_map (export_eva_val_for_var (Eva.Results.before st)) track_vars in
               Some (`Assoc [ ("sid", int_j st.sid); ("reachable", bool_j true); ("bounds", `List bs) ])
           ) fd.sallstmts
         in
         Some (`Assoc [
-          ("function", str fd.svar.vname);
+          ("function", str (canonical_var_name fd.svar.vname));
           ("reached_stmts", int_j (List.length stmt_bounds));
           ("total_stmts", int_j (List.length fd.sallstmts));
-          ("entry_bounds", `List (List.filter_map (export_eva_val_for_var start_req) fd.sformals));
-          ("entry_slots", `List (export_eva_entry_slots start_req fd.sformals));
+          ("entry_bounds", `List (List.filter_map (export_eva_val_for_var start_req) non_ghost_formals));
+          ("entry_slots", `List (export_eva_entry_slots start_req non_ghost_formals));
           ("return_bounds", export_eva_return_bounds kf);
           ("stmt_bounds", `List stmt_bounds);
         ])
@@ -1420,8 +1644,11 @@ let export_all (out_path : string) =
      like R(x,28) ^ R(x,34) or get_unaligned(a) ^ get_unaligned(b) are not
      falsely flagged as evaluation-order side-effect hazards. *)
   Hashtbl.clear pure_fns;
+  (* Seed pure_fns with strictly pure math functions (zero global/errno/memory side effects). *)
+  List.iter (fun nm -> Hashtbl.replace pure_fns nm ())
+    [ "fabs"; "fabsf"; "sqrt"; "sqrtf"; "abs"; "labs"; "llabs" ];
   let user_fds =
-    List.filter_map (function GFun (fd, loc) when is_user_loc loc -> Some fd | _ -> None) file.globals
+    List.filter_map (function GFun (fd, loc) when is_user_loc loc && not fd.svar.vghost -> Some fd | _ -> None) file.globals
   in
   let rec exp_is_pure (e : exp) : bool =
     match e.enode with
@@ -1438,6 +1665,8 @@ let export_all (out_path : string) =
     | _ -> false
   in
   let rec stmt_is_pure (local_vids : (int, unit) Hashtbl.t) (s : stmt) : bool =
+    if s.ghost then true
+    else
     match s.skind with
     | Instr (Set ((Var vi, _), e, _)) ->
       (not vi.vglob) && (not (is_type_volatile vi.vtype)) && exp_is_pure e
@@ -1497,28 +1726,41 @@ let export_all (out_path : string) =
     Hashtbl.replace orig_name_counts nm (c + 1)
   in
   List.iter (function
-    | GFun (fd, loc) when is_user_loc loc ->
+    | GFun (fd, loc) when is_user_loc loc && not fd.svar.vghost ->
       Hashtbl.replace defined_syms fd.svar.vname ();
       bump_name fd.svar.vname
-    | GVar (vi, init_info, loc) when is_user_loc loc ->
+    | GVar (vi, init_info, loc) when is_user_loc loc && not vi.vghost ->
       Hashtbl.replace defined_syms vi.vname ();
       bump_name vi.vname;
       if vi.vorig_name <> "" && vi.vorig_name <> vi.vname then bump_name vi.vorig_name;
       (match init_info.init with
        | Some (StrInit (Str s)) when is_fc_strlit_name vi.vname ->
-         Hashtbl.replace fc_lit_canon vi.vname ("__fc_strlit_" ^ Digest.to_hex (Digest.string s))
+         Hashtbl.replace fc_lit_canon vi.vname ("__fc_strlit_" ^ Digest.to_hex (Digest.string s));
+         Hashtbl.replace fc_strlit_payload vi.vid s
        | Some (StrInit (Wstr ws)) when is_fc_wstrlit_name vi.vname ->
          Hashtbl.replace fc_lit_canon vi.vname (wstrlit_canon_name ws)
        | _ -> ())
     | _ -> ()
   ) file.globals;
   List.iter (function
-    | GVar (vi, _, loc) when is_user_loc loc && vi.vstorage = Static
+    | GVar (vi, _, loc) when is_user_loc loc && not vi.vghost && vi.vstorage = Static
         && (not (is_fc_strlit_name vi.vname))
         && (not (is_fc_wstrlit_name vi.vname))
         && vi.vorig_name <> "" && vi.vorig_name <> vi.vname ->
       if Hashtbl.find_opt orig_name_counts vi.vorig_name = Some 1 then
         Hashtbl.replace fc_lit_canon vi.vname vi.vorig_name
+    | GFun (fd, loc) when is_user_loc loc && not fd.svar.vghost && fd.svar.vstorage = Static ->
+      let nm = fd.svar.vname in
+      let suf = "__fc_inline" in
+      let slen = String.length suf in
+      if String.ends_with ~suffix:suf nm && String.length nm > slen then begin
+        let stripped = String.sub nm 0 (String.length nm - slen) in
+        if not (Hashtbl.mem orig_name_counts stripped) then begin
+          Hashtbl.replace orig_name_counts stripped 1;
+          Hashtbl.replace defined_syms stripped ();
+          Hashtbl.replace fc_lit_canon nm stripped
+        end
+      end
     | _ -> ()
   ) file.globals;
   let referenced_ckeys : (int, unit) Hashtbl.t = Hashtbl.create 16 in
@@ -1572,8 +1814,23 @@ let export_all (out_path : string) =
     | SingleInit e -> mark_exp e
     | CompoundInit (_, xs) -> List.iter (fun (o, si) -> mark_offset o; mark_init si) xs
   in
+  let rec mark_local_init (vi : varinfo) (off : offset) (init : init) =
+    match local_char_array_str_init (Cil.typeOfLval (Var vi, off)) init with
+    | Some _ -> ()
+    | None ->
+      (match init with
+       | SingleInit e -> mark_exp e
+       | CompoundInit (_, xs) ->
+         List.iter (fun (o, si) ->
+           mark_offset o;
+           mark_local_init vi (Cil.addOffset o off) si
+         ) xs)
+  in
   let rec mark_stmt (s : stmt) =
+    if s.ghost then ()
+    else
     match s.skind with
+    | Instr (Set ((Var vi, _), _, _)) when vi.vghost -> ()
     | Instr (Set ((h, off), e, _)) ->
       (match h with
        | Mem e1 ->
@@ -1583,6 +1840,7 @@ let export_all (out_path : string) =
           | _ -> ())
        | Var vi -> mark_var_ref vi; mark_value_type vi.vtype);
       mark_offset off; mark_exp e
+    | Instr (Call (_, Var fn_vi, _, _)) when fn_vi.vghost -> ()
     | Instr (Call (ret_opt, h, args, _)) ->
       (match ret_opt with
        | Some (Mem e1, off) ->
@@ -1595,9 +1853,10 @@ let export_all (out_path : string) =
        | None -> ());
       (match h with Mem e1 -> mark_exp e1 | Var vi -> mark_var_ref vi);
       List.iter mark_exp args
+    | Instr (Local_init (vi, _, _)) when vi.vghost -> ()
     | Instr (Local_init (vi, AssignInit init, _)) ->
       mark_value_type vi.vtype;
-      mark_init init
+      mark_local_init vi NoOffset init
     | Instr (Local_init (vi, ConsInit (_, args, _), _)) ->
       mark_value_type vi.vtype; List.iter mark_exp args
     | Return (Some e, _) -> mark_exp e
@@ -1608,14 +1867,14 @@ let export_all (out_path : string) =
     | _ -> ()
   in
   List.iter (function
-    | GVar (vi, init_info, loc) when is_user_loc loc ->
+    | GVar (vi, init_info, loc) when is_user_loc loc && not vi.vghost ->
       mark_value_type vi.vtype;
       (match init_info.init with Some (CInit ci) -> mark_init ci | _ -> ())
-    | GFun (fd, loc) when is_user_loc loc ->
+    | GFun (fd, loc) when is_user_loc loc && not fd.svar.vghost ->
       mark_value_type fd.svar.vtype;
-      List.iter (fun vi -> mark_value_type vi.vtype) (fd.sformals @ fd.slocals);
+      List.iter (fun vi -> if not vi.vghost then mark_value_type vi.vtype) (fd.sformals @ fd.slocals);
       List.iter mark_stmt fd.sbody.bstmts
-    | GFunDecl (_, vi, loc) when is_user_loc loc ->
+    | GFunDecl (_, vi, loc) when is_user_loc loc && not vi.vghost ->
       mark_value_type vi.vtype
     | _ -> ()
   ) file.globals;
@@ -1666,7 +1925,7 @@ let export_all (out_path : string) =
         ("alignof", int_j comp_alignof);
         ("fields", `List fields_j);
       ]) :: !composites
-    | GVar (vi, init_info, loc) when is_user_loc loc ->
+    | GVar (vi, init_info, loc) when is_user_loc loc && not vi.vghost ->
       check_no_abi_attrs ("global " ^ vi.vname) vi.vattr;
       check_no_abi_attrs ("global type " ^ vi.vname) vi.vtype.tattr;
       let is_hoisted_str =
@@ -1683,8 +1942,8 @@ let export_all (out_path : string) =
         ()
       else begin
         if is_hoisted_lit then Hashtbl.replace emitted_strlit_canons out_name ();
-        let readonly = is_hoisted_lit || is_type_const vi.vtype
-        and volatile = is_type_volatile vi.vtype in
+        let volatile = is_type_volatile vi.vtype in
+        let readonly = is_hoisted_lit || (is_type_const vi.vtype && not volatile) in
         let init_j =
           match init_info.init with
           | None -> export_global_init vi.vtype None
@@ -1707,9 +1966,12 @@ let export_all (out_path : string) =
             ("readonly", bool_j readonly); ("volatile", bool_j volatile);
           ]) :: !exports
       end
-    | GFun (fd, loc) when is_user_loc loc ->
+    | GFun (fd, loc) when is_user_loc loc && not fd.svar.vghost ->
       check_no_abi_attrs ("function " ^ fd.svar.vname) fd.svar.vattr;
       user_fundecs := fd :: !user_fundecs;
+      let fn_out_name = canonical_var_name fd.svar.vname in
+      let non_ghost_formals = List.filter (fun vi -> not vi.vghost) fd.sformals in
+      let non_ghost_locals = List.filter (fun vi -> not vi.vghost) fd.slocals in
       let ret_ty =
         match (Ast_types.C.unroll fd.svar.vtype).tnode with
         | TFun (_, _, true) ->
@@ -1720,35 +1982,37 @@ let export_all (out_path : string) =
       in
       let sc_targets = collect_synth_sc_targets fd.sbody.bstmts in
       functions := (`Assoc [
-        ("name", str fd.svar.vname); ("return_type", export_type ret_ty);
-        ("params", `List (List.map mk_var_json fd.sformals));
-        ("locals", `List (List.map mk_var_json fd.slocals));
+        ("name", str fn_out_name); ("return_type", export_type ret_ty);
+        ("params", `List (List.map mk_var_json non_ghost_formals));
+        ("locals", `List (List.map mk_var_json non_ghost_locals));
         ("body", export_stmt_list ~sc_targets fd.sbody.bstmts);
       ]) :: !functions;
       if fd.svar.vstorage <> Static then
         exports := (`Assoc [
-          ("name", str fd.svar.vname); ("is_func", bool_j true);
+          ("name", str fn_out_name); ("is_func", bool_j true);
           ("type", `Assoc [
             ("kind", str "function"); ("ret", export_type ret_ty);
-            ("args", `List (List.map (fun vi -> export_type vi.vtype) fd.sformals));
+            ("args", `List (List.map (fun vi -> export_type vi.vtype) non_ghost_formals));
           ]);
           ("readonly", bool_j false); ("volatile", bool_j false);
         ]) :: !exports
-    | GFunDecl (_, vi, loc) when is_user_loc loc ->
+    | GFunDecl (_, vi, loc) when is_user_loc loc && not vi.vghost ->
       if not (Hashtbl.mem defined_syms vi.vname) && not (is_internal_extern_name vi.vname)
          && not (Hashtbl.mem import_tbl vi.vname) then begin
         check_no_abi_attrs ("extern function " ^ vi.vname) vi.vattr;
         record_import vi.vname true (export_fn_sig_type vi.vtype) false false
       end
-    | GVarDecl (vi, loc) when is_user_loc loc ->
+    | GVarDecl (vi, loc) when is_user_loc loc && not vi.vghost ->
       if not (Hashtbl.mem defined_syms vi.vname) && not (is_internal_extern_name vi.vname)
          && not (Hashtbl.mem import_tbl vi.vname) then begin
         check_no_abi_attrs ("extern " ^ vi.vname) vi.vattr;
         let is_fn = match (Ast_types.C.unroll vi.vtype).tnode with TFun _ -> true | _ -> false in
+        let is_vol = not is_fn && is_type_volatile vi.vtype in
+        let is_ro = not is_fn && is_type_const vi.vtype && not is_vol in
         record_import vi.vname is_fn
           (if is_fn then export_fn_sig_type vi.vtype else export_type ~allow_incomplete_array:true vi.vtype)
-          (not is_fn && is_type_const vi.vtype)
-          (not is_fn && is_type_volatile vi.vtype)
+          is_ro
+          is_vol
       end
     | GAsm (_, loc) when is_user_loc loc ->
       failwith "export_cil: unsupported top-level inline assembly"

@@ -658,25 +658,26 @@ let rec parse_param_list st : (string * cl_type) list =
   end;
   List.rev !params
 
-and parse_declarator_core st : string option * int option * (cl_type -> cl_type) * bool * (string * cl_type) list option =
-  let rec parse_ptrs acc added =
+and parse_declarator_core st : string option * int option * (cl_type -> cl_type) * bool * (string * cl_type) list option * bool option =
+  let rec parse_ptrs acc added last_const =
     if try_sym st "*" then begin
-      let pv = ref false in
+      let pv = ref false and pc = ref false in
       let rec eat_q () =
         if is_kw st "__attribute__" || is_kw st "__attribute" then begin
           reject_non_comp_layout_attrs "pointer" (parse_attributes st);
           eat_q ()
         end else
           match peek st with
-          | TIdent ("const" | "restrict" | "__restrict") -> ignore (next st); eat_q ()
+          | TIdent "const" -> ignore (next st); pc := true; eat_q ()
+          | TIdent ("restrict" | "__restrict") -> ignore (next st); eat_q ()
           | TIdent "volatile" -> ignore (next st); pv := true; eat_q ()
           | _ -> ()
       in
       eat_q ();
-      parse_ptrs (fun t -> TPtr (acc t, !pv)) true
-    end else (acc, added)
+      parse_ptrs (fun t -> TPtr (acc t, !pv)) true (Some !pc)
+    end else (acc, added, last_const)
   in
-  let (ptr_wrap, ptr_added) = parse_ptrs (fun t -> t) false in
+  let (ptr_wrap, ptr_added, ptr_const) = parse_ptrs (fun t -> t) false None in
   let is_grouped_decl () =
     if not (is_sym st "(") then false
     else
@@ -686,7 +687,7 @@ and parse_declarator_core st : string option * int option * (cl_type -> cl_type)
       st.pos <- saved;
       not is_param_or_empty
   in
-  let (nm_opt, tmp_opt, inner_wrap, inner_has_layer, inner_params) =
+  let (nm_opt, tmp_opt, inner_wrap, inner_has_layer, inner_params, inner_const) =
     if is_grouped_decl () then begin
       eat_sym st "(";
       let res = parse_declarator_core st in
@@ -694,9 +695,9 @@ and parse_declarator_core st : string option * int option * (cl_type -> cl_type)
       res
     end else
       match peek st with
-      | TIdent s -> ignore (next st); (Some s, None, (fun t -> t), false, None)
-      | TTemp k -> ignore (next st); (None, Some k, (fun t -> t), false, None)
-      | _ -> (None, None, (fun t -> t), false, None)
+      | TIdent s -> ignore (next st); (Some s, None, (fun t -> t), false, None, None)
+      | TTemp k -> ignore (next st); (None, Some k, (fun t -> t), false, None, None)
+      | _ -> (None, None, (fun t -> t), false, None, None)
   in
   let rec parse_suffixes () =
     if try_sym st "[" then begin
@@ -724,11 +725,16 @@ and parse_declarator_core st : string option * int option * (cl_type -> cl_type)
   let full_wrap base = inner_wrap (suf_wrap (ptr_wrap base)) in
   let top_params = if inner_has_layer then inner_params else suf_params in
   let has_layer = inner_has_layer || ptr_added || suf_added in
-  (nm_opt, tmp_opt, full_wrap, has_layer, top_params)
+  let outer_const = match inner_const with Some _ -> inner_const | None -> ptr_const in
+  (nm_opt, tmp_opt, full_wrap, has_layer, top_params, outer_const)
+
+and parse_declarator_with_const st base_ty =
+  let (nm_opt, tmp_opt, wrap, _, params_opt, outer_const) = parse_declarator_core st in
+  (nm_opt, tmp_opt, wrap base_ty, params_opt, outer_const)
 
 and parse_declarator st base_ty =
-  let (nm_opt, tmp_opt, wrap, _, params_opt) = parse_declarator_core st in
-  (nm_opt, tmp_opt, wrap base_ty, params_opt)
+  let (nm_opt, tmp_opt, full_ty, params_opt, _) = parse_declarator_with_const st base_ty in
+  (nm_opt, tmp_opt, full_ty, params_opt)
 
 and parse_type_name st : cl_type =
   let (bt, _, _, _) = parse_base_type st in
@@ -758,13 +764,23 @@ let float_const_of_int is_f32 neg z =
   if is_f32 then EConstFloat32 (float32_bits_of_string s, TFloat (F32, false))
   else EConstFloat64 (float64_bits_of_string s, TFloat (F64, false))
 
+let set_volatile_cl = function
+  | TInt (sz, sg, _) -> TInt (sz, sg, true)
+  | TLong (sg, _) -> TLong (sg, true)
+  | TFloat (fsz, _) -> TFloat (fsz, true)
+  | TPtr (t, _) -> TPtr (t, true)
+  | TArray (t, n, _) -> TArray (t, n, true)
+  | TStruct (nm, _) -> TStruct (nm, true)
+  | TUnion (nm, _) -> TUnion (nm, true)
+  | (TVoid | TFunc _) as t -> t
+
 let lookup_field_type st base_ty fname =
   match base_ty with
-  | TStruct (cn, _) | TUnion (cn, _) ->
+  | TStruct (cn, base_vol) | TUnion (cn, base_vol) ->
     (match Hashtbl.find_opt st.comps cn with
      | Some comp ->
        (match List.find_opt (fun f -> f.cf_name = fname) comp.cc_fields with
-        | Some f -> f.cf_type
+        | Some f -> if base_vol then set_volatile_cl f.cf_type else f.cf_type
         | None -> failwith (Printf.sprintf "parse_clight: unknown field '%s' in composite '%s'" fname cn))
      | None -> failwith (Printf.sprintf "parse_clight: unknown composite '%s' for field '%s'" cn fname))
   | _ -> failwith (Printf.sprintf "parse_clight: field access '.%s' on non-composite type" fname)
@@ -817,8 +833,8 @@ let coerce_rhs_for_type (dst_ty : cl_type) (e : cl_expr) : cl_expr =
     | TLong (sg, false), EConstInt (z, c_ty)
       when int_in_range_of_cl_type z c_ty && int_in_range_of_cl_type z dst_ty ->
       EConstLong (z, TLong (sg, false))
-    | TFloat (fsz, _), EConstInt (z, _) -> float_const_of_int (fsz = F32) false z
-    | TFloat (fsz, _), EUnop (UNeg, EConstInt (z, _), _) -> float_const_of_int (fsz = F32) true z
+    | TFloat (fsz, _), (EConstInt (z, _) | EConstLong (z, _)) -> float_const_of_int (fsz = F32) false z
+    | TFloat (fsz, _), EUnop (UNeg, (EConstInt (z, _) | EConstLong (z, _)), _) -> float_const_of_int (fsz = F32) true z
     | (TInt (_, _, false) | TLong (_, false)), _ when is_scalar_arith_type src_ty -> ECast (e, dst_ty)
     | TPtr (_, false), EConstInt (z, _) when Z.equal z Z.zero -> ECast (e, dst_ty)
     | TPtr (TVoid, false), _ ->
@@ -939,6 +955,10 @@ and parse_unary st : cl_expr =
   else if try_sym st "~" then begin
     let e = parse_unary st in
     EUnop (UNotint, e, typeof_expr e)
+  end else if try_sym st "--" then begin
+    let e = parse_unary st in
+    let t = typeof_expr e in
+    EUnop (UNeg, EUnop (UNeg, e, t), t)
   end else if try_sym st "-" then begin
     match peek st with
     | TFloatLit (raw, is_f32) ->
@@ -1013,7 +1033,8 @@ and parse_postfix st : cl_expr =
       eat_sym st "]";
       let elem_ty =
         match typeof_expr !e with
-        | TPtr (et, _) | TArray (et, _, _) -> et
+        | TPtr (et, _) -> et
+        | TArray (et, _, base_vol) -> if base_vol then set_volatile_cl et else et
         | _ -> failwith (Printf.sprintf "parse_clight: subscript '[]' on non-pointer/array expression at token %d" st.pos)
       in
       e := EDeref (EBinop (BAdd, !e, idx, TPtr (elem_ty, false)), elem_ty)
@@ -1370,7 +1391,9 @@ and parse_simple_stmt st : cl_stmt =
       end else if is_sym st "(" then
         SCall ((None, None), lhs, coerce_call_args st lhs (parse_call_args st))
       else
-        failwith (Printf.sprintf "parse_clight: unsupported/dropped statement at token %d" st.pos)
+        match lhs with
+        | ECast (EConstInt _, TVoid) -> SSkip
+        | _ -> failwith (Printf.sprintf "parse_clight: unsupported/dropped statement at token %d" st.pos)
 
 (* ========================================================================= *)
 (* Top-level parsing (composites, globals, functions)                        *)
@@ -1908,7 +1931,762 @@ let verify_prog_completeness st (prog : cl_prog) : unit =
     if ex.ce_name = "" then failwith "parse_clight: extern declaration with empty name"
   ) prog.pr_externs
 
-let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
+(* ========================================================================= *)
+(* Optional stock CompCert clightgen (.v) bit-exact IEEE-754 float overlay   *)
+(* ========================================================================= *)
+
+let z_mask32 = Z.of_string "4294967295"
+let z_mask64 = Z.sub (Z.shift_left Z.one 64) Z.one
+let z_sign32 = Z.shift_left Z.one 31
+let z_sign64 = Z.shift_left Z.one 63
+let z_pow32 = Z.shift_left Z.one 32
+let z_pow64 = Z.shift_left Z.one 64
+
+let z_to_int32_bits (b : Z.t) : int32 =
+  let b32 = Z.logand b z_mask32 in
+  if Z.geq b32 z_sign32 then Z.to_int32 (Z.sub b32 z_pow32) else Z.to_int32 b32
+
+let z_to_int64_bits (b : Z.t) : int64 =
+  let b64 = Z.logand b z_mask64 in
+  if Z.geq b64 z_sign64 then Z.to_int64 (Z.sub b64 z_pow64) else Z.to_int64 b64
+
+let float64_consistent (lc_bits : Z.t) (exact_bits : Z.t) : bool =
+  if Z.equal lc_bits exact_bits then true
+  else
+    let f_exact = Int64.float_of_bits (z_to_int64_bits exact_bits) in
+    let f_lc = Int64.float_of_bits (z_to_int64_bits lc_bits) in
+    if Float.is_nan f_exact && Float.is_nan f_lc then true
+    else if Float.is_infinite f_exact && Float.is_infinite f_lc then
+      Float.sign_bit f_exact = Float.sign_bit f_lc
+    else if Float.is_finite f_exact && Float.is_finite f_lc then
+      let s_exact = Printf.sprintf "%.15g" f_exact in
+      let s_lc = Printf.sprintf "%.15g" f_lc in
+      Z.equal lc_bits (float64_bits_of_string s_exact) || s_lc = s_exact
+    else false
+
+let float32_consistent (lc_bits : Z.t) (exact_bits : Z.t) : bool =
+  if Z.equal lc_bits exact_bits then true
+  else
+    let f_exact = Int32.float_of_bits (z_to_int32_bits exact_bits) in
+    let f_lc = Int32.float_of_bits (z_to_int32_bits lc_bits) in
+    if Float.is_nan f_exact && Float.is_nan f_lc then true
+    else if Float.is_infinite f_exact && Float.is_infinite f_lc then
+      Float.sign_bit f_exact = Float.sign_bit f_lc
+    else if Float.is_finite f_exact && Float.is_finite f_lc then
+      let s_exact = Printf.sprintf "%.15g" f_exact in
+      let exact_u32 = Z.logand exact_bits z_mask32 in
+      let subnormal_trunc = if Z.geq exact_u32 z_sign32 then z_sign32 else Z.zero in
+      Z.equal lc_bits (float32_bits_of_string s_exact) || Z.equal lc_bits subnormal_trunc
+    else false
+
+let float64_matches_int (exact_bits : Z.t) (neg : bool) (z : Z.t) : bool =
+  if neg && Z.equal z Z.zero then Z.equal exact_bits z_sign64
+  else
+    let signed_z = if neg then Z.neg z else z in
+    let f_exact = Int64.float_of_bits (z_to_int64_bits exact_bits) in
+    Float.is_finite f_exact && Float.trunc f_exact = f_exact &&
+    Z.equal (float64_bits_of_string (Z.to_string signed_z ^ ".0")) exact_bits
+
+let float32_matches_int (exact_bits : Z.t) (neg : bool) (z : Z.t) : bool =
+  if neg && Z.equal z Z.zero then Z.equal exact_bits z_sign32
+  else
+    let signed_z = if neg then Z.neg z else z in
+    let f_exact = Int32.float_of_bits (z_to_int32_bits exact_bits) in
+    Float.is_finite f_exact && Float.trunc f_exact = f_exact &&
+    Z.equal (float32_bits_of_string (Z.to_string signed_z ^ ".0")) exact_bits
+
+let float64_matches_f32_coercion (lc_f32_bits : Z.t) (exact_f64_bits : Z.t) : bool =
+  let f_exact = Int64.float_of_bits (z_to_int64_bits exact_f64_bits) in
+  if not (Float.is_finite f_exact) then false
+  else
+    let expected_f32 = Z.logand (Z.of_int32 (Int32.bits_of_float f_exact)) z_mask32 in
+    Z.equal lc_f32_bits expected_f32
+
+let float32_matches_f64_coercion (lc_f64_bits : Z.t) (exact_f32_bits : Z.t) : bool =
+  let f_exact = Int32.float_of_bits (z_to_int32_bits exact_f32_bits) in
+  if not (Float.is_finite f_exact) then false
+  else
+    let expected_f64 = Z.logand (Z.of_int64 (Int64.bits_of_float f_exact)) z_mask64 in
+    float64_consistent lc_f64_bits expected_f64
+
+type cg_tok =
+  | CGIdent of string
+  | CGInt of Z.t
+  | CGStr of string
+  | CGSym of string
+  | CGEof
+
+type cg_init =
+  | CGI_Bytes of int
+  | CGI_Float32 of Z.t
+  | CGI_Float64 of Z.t
+
+type cg_expr =
+  | CGE_Float32 of Z.t
+  | CGE_Float64 of Z.t
+  | CGE_Deref of cg_expr
+  | CGE_Addrof of cg_expr
+  | CGE_Unop of string * cg_expr
+  | CGE_Binop of string * cg_expr * cg_expr
+  | CGE_Cast of cg_expr
+  | CGE_Field of cg_expr
+  | CGE_Other
+
+type cg_stmt =
+  | CGS_Skip
+  | CGS_Assign of cg_expr * cg_expr
+  | CGS_Set of cg_expr
+  | CGS_Call of cg_expr * cg_expr list
+  | CGS_Builtin of cg_expr list
+  | CGS_Seq of cg_stmt * cg_stmt
+  | CGS_If of cg_expr * cg_stmt * cg_stmt
+  | CGS_Loop of cg_stmt * cg_stmt
+  | CGS_Switch of cg_expr * cg_stmt list
+  | CGS_Break
+  | CGS_Continue
+  | CGS_Return of cg_expr option
+  | CGS_Label of cg_stmt
+  | CGS_Goto
+
+let cg_tokenize (src : string) : cg_tok array =
+  let n = String.length src in
+  let i = ref 0 in
+  let acc = ref [] in
+  let emit t = acc := t :: !acc in
+  while !i < n do
+    let c = src.[!i] in
+    if c = ' ' || c = '\t' || c = '\n' || c = '\r' then
+      incr i
+    else if c = '(' && !i + 1 < n && src.[!i + 1] = '*' then begin
+      i := !i + 2;
+      let depth = ref 1 in
+      while !i + 1 < n && !depth > 0 do
+        if src.[!i] = '(' && src.[!i + 1] = '*' then (incr depth; i := !i + 2)
+        else if src.[!i] = '*' && src.[!i + 1] = ')' then (decr depth; i := !i + 2)
+        else incr i
+      done;
+      if !depth > 0 then failwith "parse_clight: unclosed Coq comment in clightgen .v"
+    end else if c = '"' then begin
+      incr i;
+      let buf = Buffer.create 16 in
+      let done_str = ref false in
+      while !i < n && not !done_str do
+        if src.[!i] = '"' then begin
+          if !i + 1 < n && src.[!i + 1] = '"' then (Buffer.add_char buf '"'; i := !i + 2)
+          else (incr i; done_str := true)
+        end else (Buffer.add_char buf src.[!i]; incr i)
+      done;
+      if not !done_str then failwith "parse_clight: unclosed string in clightgen .v";
+      emit (CGStr (Buffer.contents buf))
+    end else if is_ident_start c then begin
+      let start = !i in
+      while !i < n && (is_ident_char src.[!i] || src.[!i] = '\'') do incr i done;
+      emit (CGIdent (String.sub src start (!i - start)))
+    end else if is_digit c then begin
+      let start = !i in
+      while !i < n && is_digit src.[!i] do incr i done;
+      emit (CGInt (Z.of_string (String.sub src start (!i - start))))
+    end else begin
+      let s2 = if !i + 1 < n then String.sub src !i 2 else "" in
+      if s2 = "{|" || s2 = "|}" || s2 = ":=" || s2 = "::" then (emit (CGSym s2); i := !i + 2)
+      else (emit (CGSym (String.make 1 c)); incr i)
+    end
+  done;
+  emit CGEof;
+  Array.of_list (List.rev !acc)
+
+type cg_state = {
+  cgt : cg_tok array;
+  mutable cgp : int;
+  cg_ptr_sz : int;
+}
+
+let cg_peek s = if s.cgp < Array.length s.cgt then s.cgt.(s.cgp) else CGEof
+let cg_next s = let t = cg_peek s in if s.cgp < Array.length s.cgt then s.cgp <- s.cgp + 1; t
+let cg_eat_sym s sym =
+  match cg_next s with
+  | CGSym k when k = sym -> ()
+  | _ -> failwith (Printf.sprintf "parse_clight: clightgen .v expected '%s' at token %d" sym s.cgp)
+let cg_try_sym s sym =
+  match cg_peek s with
+  | CGSym k when k = sym -> ignore (cg_next s); true
+  | _ -> false
+let cg_try_ident s nm =
+  match cg_peek s with
+  | CGIdent k when k = nm -> ignore (cg_next s); true
+  | _ -> false
+
+let cg_skip_balanced s open_s close_s =
+  cg_eat_sym s open_s;
+  let depth = ref 1 in
+  while !depth > 0 do
+    match cg_next s with
+    | CGSym k when k = open_s -> incr depth
+    | CGSym k when k = close_s -> decr depth
+    | CGEof -> failwith ("parse_clight: unclosed '" ^ open_s ^ "' in clightgen .v")
+    | _ -> ()
+  done
+
+let cg_skip_term s =
+  match cg_peek s with
+  | CGSym "(" -> cg_skip_balanced s "(" ")"
+  | CGSym "{|" -> cg_skip_balanced s "{|" "|}"
+  | CGIdent _ ->
+    ignore (cg_next s);
+    while cg_try_sym s "." do
+      (match cg_peek s with CGIdent _ -> ignore (cg_next s) | _ -> ())
+    done
+  | CGInt _ | CGStr _ -> ignore (cg_next s)
+  | CGSym "$" ->
+    ignore (cg_next s);
+    (match cg_peek s with CGStr _ -> ignore (cg_next s) | _ -> ())
+  | _ -> failwith (Printf.sprintf "parse_clight: unexpected term in clightgen .v at token %d" s.cgp)
+
+let rec cg_parse_signed_z s : Z.t =
+  if cg_try_sym s "(" then begin
+    let v = cg_parse_signed_z s in
+    cg_eat_sym s ")";
+    v
+  end else if cg_try_sym s "-" then
+    Z.neg (cg_parse_signed_z s)
+  else
+    match cg_next s with
+    | CGInt z -> z
+    | _ -> failwith (Printf.sprintf "parse_clight: expected integer in clightgen .v at token %d" s.cgp)
+
+let cg_parse_float_bits s (is_f32 : bool) : Z.t =
+  let rec unwrap_and_parse () =
+    if cg_try_sym s "(" then begin
+      let v = unwrap_and_parse () in
+      cg_eat_sym s ")";
+      v
+    end else begin
+      let mod_nm = if is_f32 then "Float32" else "Float" in
+      let int_nm = if is_f32 then "Int" else "Int64" in
+      if not (cg_try_ident s mod_nm) then
+        failwith (Printf.sprintf "parse_clight: expected %s.of_bits in clightgen .v at token %d" mod_nm s.cgp);
+      cg_eat_sym s ".";
+      if not (cg_try_ident s "of_bits") then
+        failwith (Printf.sprintf "parse_clight: expected of_bits in clightgen .v at token %d" s.cgp);
+      cg_eat_sym s "(";
+      if not (cg_try_ident s int_nm) then
+        failwith (Printf.sprintf "parse_clight: expected %s.repr in clightgen .v at token %d" int_nm s.cgp);
+      cg_eat_sym s ".";
+      if not (cg_try_ident s "repr") then
+        failwith (Printf.sprintf "parse_clight: expected repr in clightgen .v at token %d" s.cgp);
+      let raw_z = cg_parse_signed_z s in
+      cg_eat_sym s ")";
+      if is_f32 then Z.logand raw_z z_mask32 else Z.logand raw_z z_mask64
+    end
+  in
+  unwrap_and_parse ()
+
+let cg_parse_init_list s : cg_init list =
+  let had_paren = cg_try_sym s "(" in
+  let acc = ref [] in
+  let cont = ref true in
+  while !cont do
+    if cg_try_ident s "nil" then cont := false
+    else begin
+      let item =
+        match cg_next s with
+        | CGIdent "Init_int8" -> cg_skip_term s; CGI_Bytes 1
+        | CGIdent "Init_int16" -> cg_skip_term s; CGI_Bytes 2
+        | CGIdent "Init_int32" -> cg_skip_term s; CGI_Bytes 4
+        | CGIdent "Init_int64" -> cg_skip_term s; CGI_Bytes 8
+        | CGIdent "Init_float32" -> CGI_Float32 (cg_parse_float_bits s true)
+        | CGIdent "Init_float64" -> CGI_Float64 (cg_parse_float_bits s false)
+        | CGIdent "Init_space" ->
+          let sz = cg_parse_signed_z s in
+          CGI_Bytes (if Z.fits_int sz && Z.geq sz Z.zero then Z.to_int sz else 0)
+        | CGIdent "Init_addrof" -> cg_skip_term s; cg_skip_term s; CGI_Bytes s.cg_ptr_sz
+        | _ -> failwith (Printf.sprintf "parse_clight: unexpected Init_* datum in clightgen .v at token %d" s.cgp)
+      in
+      acc := item :: !acc;
+      if not (cg_try_sym s "::") then cont := false
+    end
+  done;
+  if had_paren then cg_eat_sym s ")";
+  List.rev !acc
+
+let rec cg_parse_expr s : cg_expr =
+  if cg_try_sym s "(" then begin
+    let e = cg_parse_expr s in
+    cg_eat_sym s ")";
+    e
+  end else
+    match cg_next s with
+    | CGIdent "Econst_float" ->
+      let bits = cg_parse_float_bits s false in
+      cg_skip_term s;
+      CGE_Float64 bits
+    | CGIdent "Econst_single" ->
+      let bits = cg_parse_float_bits s true in
+      cg_skip_term s;
+      CGE_Float32 bits
+    | CGIdent ("Econst_int" | "Econst_long" | "Evar" | "Etempvar" | "Esizeof" | "Ealignof") ->
+      cg_skip_term s; cg_skip_term s;
+      CGE_Other
+    | CGIdent "Ederef" ->
+      let e1 = cg_parse_expr s in
+      cg_skip_term s;
+      CGE_Deref e1
+    | CGIdent "Eaddrof" ->
+      let e1 = cg_parse_expr s in
+      cg_skip_term s;
+      CGE_Addrof e1
+    | CGIdent "Eunop" ->
+      let op = match cg_next s with CGIdent nm -> nm | _ -> "" in
+      let e1 = cg_parse_expr s in
+      cg_skip_term s;
+      CGE_Unop (op, e1)
+    | CGIdent "Ebinop" ->
+      let op = match cg_next s with CGIdent nm -> nm | _ -> "" in
+      let e1 = cg_parse_expr s in
+      let e2 = cg_parse_expr s in
+      cg_skip_term s;
+      CGE_Binop (op, e1, e2)
+    | CGIdent "Ecast" ->
+      let e1 = cg_parse_expr s in
+      cg_skip_term s;
+      CGE_Cast e1
+    | CGIdent "Efield" ->
+      let e1 = cg_parse_expr s in
+      cg_skip_term s; cg_skip_term s;
+      CGE_Field e1
+    | _ -> failwith (Printf.sprintf "parse_clight: unexpected Clight expr in clightgen .v at token %d" s.cgp)
+
+let cg_parse_expr_list s : cg_expr list =
+  if cg_try_ident s "nil" then []
+  else begin
+    cg_eat_sym s "(";
+    let acc = ref [] in
+    let cont = ref true in
+    while !cont do
+      if cg_try_ident s "nil" then cont := false
+      else begin
+        acc := cg_parse_expr s :: !acc;
+        if not (cg_try_sym s "::") then cont := false
+      end
+    done;
+    cg_eat_sym s ")";
+    List.rev !acc
+  end
+
+let rec cg_parse_stmt s : cg_stmt =
+  if cg_try_sym s "(" then begin
+    let st = cg_parse_stmt s in
+    cg_eat_sym s ")";
+    st
+  end else
+    match cg_next s with
+    | CGIdent "Sskip" -> CGS_Skip
+    | CGIdent "Sbreak" -> CGS_Break
+    | CGIdent "Scontinue" -> CGS_Continue
+    | CGIdent "Sgoto" -> cg_skip_term s; CGS_Goto
+    | CGIdent "Slabel" -> cg_skip_term s; CGS_Label (cg_parse_stmt s)
+    | CGIdent "Sassign" ->
+      let e1 = cg_parse_expr s in
+      let e2 = cg_parse_expr s in
+      CGS_Assign (e1, e2)
+    | CGIdent "Sset" ->
+      cg_skip_term s;
+      CGS_Set (cg_parse_expr s)
+    | CGIdent "Scall" ->
+      cg_skip_term s;
+      let fn = cg_parse_expr s in
+      let args = cg_parse_expr_list s in
+      CGS_Call (fn, args)
+    | CGIdent "Sbuiltin" ->
+      cg_skip_term s; cg_skip_term s; cg_skip_term s;
+      let args = cg_parse_expr_list s in
+      CGS_Builtin args
+    | CGIdent "Ssequence" ->
+      let s1 = cg_parse_stmt s in
+      let s2 = cg_parse_stmt s in
+      CGS_Seq (s1, s2)
+    | CGIdent "Sifthenelse" ->
+      let c = cg_parse_expr s in
+      let t = cg_parse_stmt s in
+      let e = cg_parse_stmt s in
+      CGS_If (c, t, e)
+    | CGIdent "Sloop" ->
+      let b = cg_parse_stmt s in
+      let inc = cg_parse_stmt s in
+      CGS_Loop (b, inc)
+    | CGIdent "Swhile" ->
+      let c = cg_parse_expr s in
+      let b = cg_parse_stmt s in
+      CGS_Loop (CGS_Seq (CGS_If (c, CGS_Skip, CGS_Break), b), CGS_Skip)
+    | CGIdent "Sdowhile" ->
+      let c = cg_parse_expr s in
+      let b = cg_parse_stmt s in
+      CGS_Loop (b, CGS_If (c, CGS_Skip, CGS_Break))
+    | CGIdent "Sfor" ->
+      let s1 = cg_parse_stmt s in
+      let c = cg_parse_expr s in
+      let s2 = cg_parse_stmt s in
+      let s3 = cg_parse_stmt s in
+      CGS_Seq (s1, CGS_Loop (CGS_Seq (CGS_If (c, CGS_Skip, CGS_Break), s2), s3))
+    | CGIdent "Sreturn" ->
+      if cg_try_ident s "None" then CGS_Return None
+      else begin
+        cg_eat_sym s "(";
+        if not (cg_try_ident s "Some") then
+          failwith (Printf.sprintf "parse_clight: expected Some in Sreturn in clightgen .v at token %d" s.cgp);
+        let e = cg_parse_expr s in
+        cg_eat_sym s ")";
+        CGS_Return (Some e)
+      end
+    | CGIdent "Sswitch" ->
+      let e = cg_parse_expr s in
+      let rec parse_ls acc =
+        if cg_try_sym s "(" then begin
+          let res = parse_ls acc in
+          cg_eat_sym s ")";
+          res
+        end else if cg_try_ident s "LSnil" then List.rev acc
+        else if cg_try_ident s "LScons" then begin
+          cg_skip_term s;
+          let b = cg_parse_stmt s in
+          parse_ls (b :: acc)
+        end else
+          failwith (Printf.sprintf "parse_clight: expected LScons/LSnil in clightgen .v at token %d" s.cgp)
+      in
+      CGS_Switch (e, parse_ls [])
+    | _ -> failwith (Printf.sprintf "parse_clight: unexpected Clight stmt in clightgen .v at token %d" s.cgp)
+
+let cg_skip_to_period s =
+  while cg_peek s <> CGEof && cg_peek s <> CGSym "." do
+    match cg_peek s with
+    | CGSym "(" -> cg_skip_balanced s "(" ")"
+    | CGSym "{|" -> cg_skip_balanced s "{|" "|}"
+    | _ -> ignore (cg_next s)
+  done;
+  ignore (cg_try_sym s ".")
+
+let parse_clightgen_v (ptr64 : bool) (src : string)
+    : (string, cg_init list) Hashtbl.t * (string, cg_stmt) Hashtbl.t =
+  let s = { cgt = cg_tokenize src; cgp = 0; cg_ptr_sz = (if ptr64 then 8 else 4) } in
+  let idents : (string, string) Hashtbl.t = Hashtbl.create 64 in
+  let raw_vars : (string, cg_init list) Hashtbl.t = Hashtbl.create 32 in
+  let raw_fns : (string, cg_stmt) Hashtbl.t = Hashtbl.create 32 in
+  let globals_by_cname : (string, cg_init list) Hashtbl.t = Hashtbl.create 32 in
+  let fns_by_cname : (string, cg_stmt) Hashtbl.t = Hashtbl.create 32 in
+  while cg_peek s <> CGEof do
+    if cg_try_ident s "Definition" then begin
+      match cg_peek s with
+      | CGIdent def_nm ->
+        ignore (cg_next s);
+        if cg_try_sym s ":" && cg_try_ident s "ident" && cg_try_sym s ":=" then begin
+          if cg_try_sym s "$" then begin
+            (match cg_next s with
+             | CGStr cname -> Hashtbl.replace idents def_nm cname
+             | _ -> ());
+          end;
+          cg_skip_to_period s
+        end else if def_nm = "global_definitions" then begin
+          while cg_peek s <> CGEof && cg_peek s <> CGSym ":=" do ignore (cg_next s) done;
+          ignore (cg_try_sym s ":=");
+          (* Scan global_definitions list for (_id, Gvar v_x) and (_id, Gfun (Internal f_x)) *)
+          let depth = ref 0 in
+          let cont = ref true in
+          while !cont && cg_peek s <> CGEof do
+            match cg_peek s with
+            | CGSym "(" ->
+              ignore (cg_next s); incr depth;
+              (match cg_peek s with
+               | CGIdent id_nm ->
+                 let saved = s.cgp in
+                 ignore (cg_next s);
+                 if cg_try_sym s "," then begin
+                   if cg_try_ident s "Gvar" then begin
+                     (match cg_peek s with
+                      | CGIdent v_nm ->
+                        ignore (cg_next s);
+                        (match Hashtbl.find_opt idents id_nm, Hashtbl.find_opt raw_vars v_nm with
+                         | Some cname, Some inits -> Hashtbl.replace globals_by_cname cname inits
+                         | _ -> ())
+                      | _ -> ())
+                   end else if cg_try_ident s "Gfun" then begin
+                     if cg_try_sym s "(" then begin
+                       incr depth;
+                       if cg_try_ident s "Internal" then begin
+                         (match cg_peek s with
+                          | CGIdent f_nm ->
+                            ignore (cg_next s);
+                            (match Hashtbl.find_opt idents id_nm, Hashtbl.find_opt raw_fns f_nm with
+                             | Some cname, Some body -> Hashtbl.replace fns_by_cname cname body
+                             | _ -> ())
+                          | _ -> ())
+                       end
+                     end
+                   end
+                 end else
+                   s.cgp <- saved
+               | _ -> ())
+            | CGSym ")" ->
+              ignore (cg_next s); decr depth;
+              if !depth <= 0 then cont := false
+            | CGSym "." when !depth = 0 -> cont := false
+            | _ -> ignore (cg_next s)
+          done;
+          cg_skip_to_period s
+        end else if String.starts_with ~prefix:"v_" def_nm && cg_try_sym s ":=" && cg_try_sym s "{|" then begin
+          let found = ref false in
+          while cg_peek s <> CGEof && cg_peek s <> CGSym "|}" do
+            if cg_try_ident s "gvar_init" && cg_try_sym s ":=" then begin
+              let inits = cg_parse_init_list s in
+              Hashtbl.replace raw_vars def_nm inits;
+              found := true
+            end else
+              ignore (cg_next s)
+          done;
+          ignore !found;
+          ignore (cg_try_sym s "|}");
+          cg_skip_to_period s
+        end else if String.starts_with ~prefix:"f_" def_nm && cg_try_sym s ":=" && cg_try_sym s "{|" then begin
+          while cg_peek s <> CGEof && cg_peek s <> CGSym "|}" do
+            if cg_try_ident s "fn_body" && cg_try_sym s ":=" then begin
+              let body = cg_parse_stmt s in
+              Hashtbl.replace raw_fns def_nm body
+            end else
+              ignore (cg_next s)
+          done;
+          ignore (cg_try_sym s "|}");
+          cg_skip_to_period s
+        end else
+          cg_skip_to_period s
+      | _ -> cg_skip_to_period s
+    end else
+      cg_skip_to_period s
+  done;
+  (globals_by_cname, fns_by_cname)
+
+let rec cg_expr_has_float = function
+  | CGE_Float32 _ | CGE_Float64 _ -> true
+  | CGE_Deref e | CGE_Addrof e | CGE_Unop (_, e) | CGE_Cast e | CGE_Field e -> cg_expr_has_float e
+  | CGE_Binop (_, e1, e2) -> cg_expr_has_float e1 || cg_expr_has_float e2
+  | CGE_Other -> false
+
+let rec cg_stmt_has_float = function
+  | CGS_Skip | CGS_Break | CGS_Continue | CGS_Goto | CGS_Return None -> false
+  | CGS_Assign (l, r) -> cg_expr_has_float l || cg_expr_has_float r
+  | CGS_Set r | CGS_Return (Some r) -> cg_expr_has_float r
+  | CGS_Call (fn, args) -> cg_expr_has_float fn || List.exists cg_expr_has_float args
+  | CGS_Builtin args -> List.exists cg_expr_has_float args
+  | CGS_Seq (a, b) | CGS_Loop (a, b) -> cg_stmt_has_float a || cg_stmt_has_float b
+  | CGS_If (c, t, e) -> cg_expr_has_float c || cg_stmt_has_float t || cg_stmt_has_float e
+  | CGS_Switch (e, bs) -> cg_expr_has_float e || List.exists cg_stmt_has_float bs
+  | CGS_Label s -> cg_stmt_has_float s
+
+let merge_clightgen_global (ptr64 : bool) (g : cl_global) (cg_inits : cg_init list) : cl_global =
+  let ptr_sz = if ptr64 then 8 else 4 in
+  let float_at_ofs : (int, bool * Z.t) Hashtbl.t = Hashtbl.create 16 in
+  let ofs = ref 0 in
+  List.iter (function
+    | CGI_Bytes n -> ofs := !ofs + n
+    | CGI_Float32 b -> Hashtbl.replace float_at_ofs !ofs (true, b); ofs := !ofs + 4
+    | CGI_Float64 b -> Hashtbl.replace float_at_ofs !ofs (false, b); ofs := !ofs + 8
+  ) cg_inits;
+  if Hashtbl.length float_at_ofs = 0 then g
+  else
+    let cur = ref 0 in
+    let new_init =
+      List.map (fun item ->
+        let item_ofs = !cur in
+        let item_sz =
+          match item with
+          | CI_Int8 _ -> 1 | CI_Int16 _ -> 2 | CI_Int32 _ | CI_Float32 _ -> 4
+          | CI_Int64 _ | CI_Float64 _ -> 8 | CI_Space n -> n | CI_Addrof _ -> ptr_sz
+        in
+        cur := !cur + item_sz;
+        match Hashtbl.find_opt float_at_ofs item_ofs with
+        | None -> item
+        | Some (true, exact_b) ->
+          (match item with
+           | CI_Float32 lc_b ->
+             if float32_consistent lc_b exact_b then CI_Float32 exact_b
+             else failwith (Printf.sprintf "parse_clight: clightgen float32 initializer mismatch on '%s' at offset %d" g.cg_name item_ofs)
+           | CI_Int32 z when float32_matches_int exact_b false z -> CI_Float32 exact_b
+           | CI_Space 4 when Z.equal exact_b Z.zero -> CI_Float32 Z.zero
+           | _ -> failwith (Printf.sprintf "parse_clight: clightgen float32 initializer kind mismatch on '%s' at offset %d" g.cg_name item_ofs))
+        | Some (false, exact_b) ->
+          (match item with
+           | CI_Float64 lc_b ->
+             if float64_consistent lc_b exact_b then CI_Float64 exact_b
+             else failwith (Printf.sprintf "parse_clight: clightgen float64 initializer mismatch on '%s' at offset %d" g.cg_name item_ofs)
+           | CI_Int64 z when float64_matches_int exact_b false z -> CI_Float64 exact_b
+           | CI_Space 8 when Z.equal exact_b Z.zero -> CI_Float64 Z.zero
+           | _ -> failwith (Printf.sprintf "parse_clight: clightgen float64 initializer kind mismatch on '%s' at offset %d" g.cg_name item_ofs))
+      ) g.cg_init
+    in
+    { g with cg_init = new_init }
+
+let rec merge_clightgen_expr (fn_nm : string) (e : cl_expr) (cg : cg_expr) : cl_expr =
+  match cg with
+  | CGE_Other -> e
+  | CGE_Float64 exact_b ->
+    (match e with
+     | EConstFloat64 (lc_b, _) ->
+       if float64_consistent lc_b exact_b then EConstFloat64 (exact_b, TFloat (F64, false))
+       else failwith (Printf.sprintf "parse_clight: clightgen float64 expression mismatch in '%s'" fn_nm)
+     | EConstFloat32 (lc_b, _) ->
+       if float64_matches_f32_coercion lc_b exact_b then EConstFloat64 (exact_b, TFloat (F64, false))
+       else failwith (Printf.sprintf "parse_clight: clightgen float64/f32 expression mismatch in '%s'" fn_nm)
+     | EConstInt (z, _) | EConstLong (z, _) ->
+       if float64_matches_int exact_b false z then EConstFloat64 (exact_b, TFloat (F64, false))
+       else failwith (Printf.sprintf "parse_clight: clightgen float64/int expression mismatch in '%s'" fn_nm)
+     | EUnop (UNeg, (EConstInt (z, _) | EConstLong (z, _)), _) ->
+       if float64_matches_int exact_b true z then EConstFloat64 (exact_b, TFloat (F64, false))
+       else failwith (Printf.sprintf "parse_clight: clightgen float64/-int expression mismatch in '%s'" fn_nm)
+     | ECast (inner, _) -> merge_clightgen_expr fn_nm inner cg
+     | _ -> failwith (Printf.sprintf "parse_clight: clightgen float64 expression shape mismatch in '%s'" fn_nm))
+  | CGE_Float32 exact_b ->
+    (match e with
+     | EConstFloat32 (lc_b, _) ->
+       if float32_consistent lc_b exact_b then EConstFloat32 (exact_b, TFloat (F32, false))
+       else failwith (Printf.sprintf "parse_clight: clightgen float32 expression mismatch in '%s'" fn_nm)
+     | EConstFloat64 (lc_b, _) ->
+       if float32_matches_f64_coercion lc_b exact_b then EConstFloat32 (exact_b, TFloat (F32, false))
+       else failwith (Printf.sprintf "parse_clight: clightgen float32/f64 expression mismatch in '%s'" fn_nm)
+     | EConstInt (z, _) | EConstLong (z, _) ->
+       if float32_matches_int exact_b false z then EConstFloat32 (exact_b, TFloat (F32, false))
+       else failwith (Printf.sprintf "parse_clight: clightgen float32/int expression mismatch in '%s'" fn_nm)
+     | EUnop (UNeg, (EConstInt (z, _) | EConstLong (z, _)), _) ->
+       if float32_matches_int exact_b true z then EConstFloat32 (exact_b, TFloat (F32, false))
+       else failwith (Printf.sprintf "parse_clight: clightgen float32/-int expression mismatch in '%s'" fn_nm)
+     | ECast (inner, _) -> merge_clightgen_expr fn_nm inner cg
+     | _ -> failwith (Printf.sprintf "parse_clight: clightgen float32 expression shape mismatch in '%s'" fn_nm))
+  | CGE_Unop ("Oneg", CGE_Float64 inner_b) ->
+    let neg_b = Z.logxor inner_b z_sign64 in
+    (match e with
+     | EConstFloat64 (lc_b, _) when float64_consistent lc_b neg_b ->
+       EConstFloat64 (neg_b, TFloat (F64, false))
+     | EConstFloat32 (lc_b, _) when float64_matches_f32_coercion lc_b neg_b ->
+       EConstFloat64 (neg_b, TFloat (F64, false))
+     | EConstInt (z, _) | EConstLong (z, _) when float64_matches_int neg_b false z ->
+       EConstFloat64 (neg_b, TFloat (F64, false))
+     | EUnop (UNeg, inner, _) ->
+       let inner' = merge_clightgen_expr fn_nm inner (CGE_Float64 inner_b) in
+       EUnop (UNeg, inner', typeof_expr inner')
+     | ECast (inner, _) -> merge_clightgen_expr fn_nm inner cg
+     | _ -> failwith (Printf.sprintf "parse_clight: clightgen neg float64 mismatch in '%s'" fn_nm))
+  | CGE_Unop ("Oneg", CGE_Float32 inner_b) ->
+    let neg_b = Z.logxor inner_b z_sign32 in
+    (match e with
+     | EConstFloat32 (lc_b, _) when float32_consistent lc_b neg_b ->
+       EConstFloat32 (neg_b, TFloat (F32, false))
+     | EConstFloat64 (lc_b, _) when float32_matches_f64_coercion lc_b neg_b ->
+       EConstFloat32 (neg_b, TFloat (F32, false))
+     | EConstInt (z, _) | EConstLong (z, _) when float32_matches_int neg_b false z ->
+       EConstFloat32 (neg_b, TFloat (F32, false))
+     | EUnop (UNeg, inner, _) ->
+       let inner' = merge_clightgen_expr fn_nm inner (CGE_Float32 inner_b) in
+       EUnop (UNeg, inner', typeof_expr inner')
+     | ECast (inner, _) -> merge_clightgen_expr fn_nm inner cg
+     | _ -> failwith (Printf.sprintf "parse_clight: clightgen neg float32 mismatch in '%s'" fn_nm))
+  | CGE_Unop (_, cg1) ->
+    (match e with
+     | EUnop (op, e1, t) ->
+       let e1' = merge_clightgen_expr fn_nm e1 cg1 in
+       let t' = match op with UNotbool -> t | _ -> if typeof_expr e1' <> typeof_expr e1 then typeof_expr e1' else t in
+       EUnop (op, e1', t')
+     | ECast (inner, ty) ->
+       let inner' = merge_clightgen_expr fn_nm inner cg in
+       if typeof_expr inner' = ty then inner' else ECast (inner', ty)
+     | _ -> e)
+  | CGE_Binop (_, cg1, cg2) ->
+    (match e with
+     | EBinop (op, e1, e2, t) ->
+       let e1' = merge_clightgen_expr fn_nm e1 cg1 in
+       let e2' = merge_clightgen_expr fn_nm e2 cg2 in
+       let t' =
+         match op with
+         | BEq | BNe | BLt | BGt | BLe | BGe -> t
+         | BAdd | BSub | BMul | BDiv | BMod ->
+           if typeof_expr e1' <> typeof_expr e1 || typeof_expr e2' <> typeof_expr e2 then
+             promote_arith_type (typeof_expr e1') (typeof_expr e2')
+           else t
+         | _ -> t
+       in
+       EBinop (op, e1', e2', t')
+     | ECast (inner, ty) ->
+       let inner' = merge_clightgen_expr fn_nm inner cg in
+       if typeof_expr inner' = ty then inner' else ECast (inner', ty)
+     | _ -> e)
+  | CGE_Cast cg1 ->
+    (match e with
+     | ECast (e1, ty) -> ECast (merge_clightgen_expr fn_nm e1 cg1, ty)
+     | _ -> merge_clightgen_expr fn_nm e cg1)
+  | CGE_Deref cg1 ->
+    (match e with EDeref (e1, ty) -> EDeref (merge_clightgen_expr fn_nm e1 cg1, ty) | _ -> e)
+  | CGE_Addrof cg1 ->
+    (match e with EAddrof (e1, ty) -> EAddrof (merge_clightgen_expr fn_nm e1 cg1, ty) | _ -> e)
+  | CGE_Field cg1 ->
+    (match e with EField (e1, f, ty) -> EField (merge_clightgen_expr fn_nm e1 cg1, f, ty) | _ -> e)
+
+let rec flatten_cl_stmts acc = function
+  | SSkip -> acc
+  | SSeq (a, b) -> flatten_cl_stmts (flatten_cl_stmts acc a) b
+  | s -> s :: acc
+
+let rec flatten_cg_stmts acc = function
+  | CGS_Skip -> acc
+  | CGS_Seq (a, b) -> flatten_cg_stmts (flatten_cg_stmts acc a) b
+  | s -> s :: acc
+
+let rec merge_clightgen_stmt (fn_nm : string) (s : cl_stmt) (cg : cg_stmt) : cl_stmt =
+  if not (cg_stmt_has_float cg) then s
+  else
+    let cl_list = List.rev (flatten_cl_stmts [] s) in
+    let cg_list = List.rev (flatten_cg_stmts [] cg) in
+    let rec walk_lists cls cgs acc =
+      match cls, cgs with
+      | [], [] -> seq_of_list (List.rev acc)
+      | (cl_h :: cl_t), (CGS_Loop (cg_b, CGS_Break) :: cg_t) when (match cl_h with SLoop _ -> false | _ -> true) ->
+        let unpacked = List.rev (flatten_cg_stmts [] cg_b) in
+        walk_lists (cl_h :: cl_t) (unpacked @ cg_t) acc
+      | (cl_h :: cl_t), (CGS_Set CGE_Other :: cg_t)
+          when (match cl_h with SSet _ -> false | _ -> true)
+            && List.length cg_t >= List.length (cl_h :: cl_t) ->
+        walk_lists (cl_h :: cl_t) cg_t acc
+      | cl_h :: cl_t, cg_h :: cg_t ->
+        walk_lists cl_t cg_t (merge_one cl_h cg_h :: acc)
+      | rest, [] -> seq_of_list (List.rev acc @ rest)
+      | [], _ -> seq_of_list (List.rev acc)
+    and merge_one cl_s cg_s =
+      if not (cg_stmt_has_float cg_s) then cl_s
+      else
+        match cl_s, cg_s with
+        | SAssign (l, r), CGS_Assign (cgl, cgr) ->
+          SAssign (merge_clightgen_expr fn_nm l cgl, merge_clightgen_expr fn_nm r cgr)
+        | SAssign (l, r), CGS_Set cgr ->
+          SAssign (l, merge_clightgen_expr fn_nm r cgr)
+        | SSet (k, r), CGS_Set cgr ->
+          SSet (k, merge_clightgen_expr fn_nm r cgr)
+        | SCall (ret, fn, args), CGS_Call (cgfn, cgargs) when List.length args = List.length cgargs ->
+          SCall (ret, merge_clightgen_expr fn_nm fn cgfn, List.map2 (merge_clightgen_expr fn_nm) args cgargs)
+        | SVolatileLoad (k, a, t), CGS_Builtin [ cga ] ->
+          SVolatileLoad (k, merge_clightgen_expr fn_nm a cga, t)
+        | SVolatileStore (a, r, t), CGS_Builtin [ cga; cgr ] ->
+          SVolatileStore (merge_clightgen_expr fn_nm a cga, merge_clightgen_expr fn_nm r cgr, t)
+        | SIf (c, t, e), CGS_If (cgc, cgt, cge) ->
+          SIf (merge_clightgen_expr fn_nm c cgc, merge_clightgen_stmt fn_nm t cgt, merge_clightgen_stmt fn_nm e cge)
+        | SLoop (b, inc), CGS_Loop (cgb, cginc) ->
+          SLoop (merge_clightgen_stmt fn_nm b cgb, merge_clightgen_stmt fn_nm inc cginc)
+        | SSwitch (e, cases), CGS_Switch (cge, cgbs) when List.length cases = List.length cgbs ->
+          SSwitch (merge_clightgen_expr fn_nm e cge,
+                   List.map2 (fun (k, b) cgb -> (k, merge_clightgen_stmt fn_nm b cgb)) cases cgbs)
+        | SReturn (Some e), CGS_Return (Some cge) ->
+          SReturn (Some (merge_clightgen_expr fn_nm e cge))
+        | SLabel (lbl, b), CGS_Label cgb ->
+          SLabel (lbl, merge_clightgen_stmt fn_nm b cgb)
+        | _ -> cl_s
+    in
+    walk_lists cl_list cg_list []
+
+let parse_file ?(ptr64 = true) ?(char_signed = true) ?(clightgen_v : string option) (src : string) : cl_prog =
   let toks = tokenize src in
   check_balanced_delimiters toks;
   let st = {
@@ -1950,8 +2728,12 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
     if try_sym st ";" then ()
     else if try_parse_toplevel_struct st then ()
     else begin
-      let (bt, is_ext, is_const, _) = parse_base_type st in
-      let (nm_opt, _, full_ty, params_opt) = parse_declarator st bt in
+      let (bt, is_ext, base_is_const, _) = parse_base_type st in
+      let (nm_opt, _, full_ty, params_opt, decl_const_opt) = parse_declarator_with_const st bt in
+      let is_const =
+        let raw_const = match decl_const_opt with Some c -> c | None -> base_is_const in
+        raw_const && not (is_volatile_ty full_ty)
+      in
       let nm =
         match nm_opt with
         | Some s when s <> "" -> s
@@ -2012,6 +2794,12 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
       | other -> [ other ]
     ) inits
   in
+  let expand_func_strlit_spaces (inits : cl_init list) : cl_init list =
+    List.concat_map (function
+      | CI_Space n when n >= 0 -> List.init n (fun _ -> CI_Int8 Z.zero)
+      | other -> [ other ]
+    ) inits
+  in
   List.iter (fun (nm, full_ty, is_const, init_pos_opt) ->
     let is_hoisted_wstr =
       String.starts_with ~prefix:"__stringlit_" nm &&
@@ -2019,16 +2807,29 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
        | TArray (TInt (I32, _, false), _, false) -> true
        | _ -> false)
     in
+    let is_func_strlit =
+      is_const &&
+      (nm = "__func__" || String.starts_with ~prefix:"__func____" nm ||
+       nm = "__PRETTY_FUNCTION__" || String.starts_with ~prefix:"__PRETTY_FUNCTION____" nm ||
+       nm = "__FUNCTION__" || String.starts_with ~prefix:"__FUNCTION____" nm) &&
+      (match full_ty with
+       | TArray (TInt (I8, _, false), _, false) -> true
+       | _ -> false)
+    in
     let init =
       match init_pos_opt with
       | Some p ->
         st.pos <- p;
-        let res = parse_global_init ~preserve_zeros:is_hoisted_wstr st full_ty in
+        let res = parse_global_init ~preserve_zeros:(is_hoisted_wstr || is_func_strlit) st full_ty in
         eat_sym st ";";
-        if is_hoisted_wstr then expand_wstrlit_spaces res else res
+        if is_hoisted_wstr then expand_wstrlit_spaces res
+        else if is_func_strlit then expand_func_strlit_spaces res
+        else res
       | None ->
         let raw = [ CI_Space (sizeof_cl st full_ty) ] in
-        if is_hoisted_wstr then expand_wstrlit_spaces raw else raw
+        if is_hoisted_wstr then expand_wstrlit_spaces raw
+        else if is_func_strlit then expand_func_strlit_spaces raw
+        else raw
     in
     st.global_list := {
       cg_name = nm; cg_type = full_ty; cg_readonly = is_const;
@@ -2107,10 +2908,31 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) (src : string) : cl_prog =
   let comps_used =
     List.filter (fun c -> Hashtbl.mem referenced_comps c.cc_name) (List.rev !(st.comp_order))
   in
+  let globals_final, fns_final =
+    match clightgen_v with
+    | None -> (globals_rev, fns_rev)
+    | Some cg_src ->
+      let (cg_globals, cg_fns) = parse_clightgen_v ptr64 cg_src in
+      let gs =
+        List.map (fun g ->
+          match Hashtbl.find_opt cg_globals g.cg_name with
+          | Some cg_inits -> merge_clightgen_global ptr64 g cg_inits
+          | None -> g
+        ) globals_rev
+      in
+      let fs =
+        List.map (fun f ->
+          match Hashtbl.find_opt cg_fns f.fn_name with
+          | Some cg_body -> { f with fn_body = merge_clightgen_stmt f.fn_name f.fn_body cg_body }
+          | None -> f
+        ) fns_rev
+      in
+      (gs, fs)
+  in
   let prog = {
     pr_composites = comps_used;
-    pr_globals = globals_rev;
-    pr_functions = fns_rev;
+    pr_globals = globals_final;
+    pr_functions = fns_final;
     pr_externs = externs;
   } in
   verify_prog_completeness st prog;

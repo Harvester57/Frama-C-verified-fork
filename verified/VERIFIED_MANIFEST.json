@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v16",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "3c8830aabf363386e84d1d2e861b88bc84d5611b86e0ac9c1ffce843946bc7b0",
+  "source_commit": "511af24dc970d424cba2746f91017b24c6148b89febbeb10b8b08d4912a560ac",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -1757,7 +1757,7 @@
       "source": "dropin-integration/eva_plugins/verified_heuristics/cil_features.ml",
       "kind": "adapter",
       "layer": "eva_domains",
-      "sha256": "8161bdfca371649c70ba87b56e621fc446774034e7d9c13614888e9d121d1ae3"
+      "sha256": "7ee698df25d8b7101d7cd330d3fdf88199048089a28c0206249c9e0d8d349ad6"
     },
     {
       "path": "plugins/verified_eva_domains/src/dropin_bridge.ml",
@@ -1778,7 +1778,7 @@
       "source": "dropin-integration/eva_plugins/verified_heuristics/heuristic_model.ml",
       "kind": "adapter",
       "layer": "eva_domains",
-      "sha256": "c1371594b9c111992d0d19f5702c9f9297e68e8c3d8aba84cd17dbe7c5f0d4e6"
+      "sha256": "6c2899dad1a0e6b39b6986ef0ae92b4c9abf7ad12acff0355c65bb974e31aa9a"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_bitwise.ml",
@@ -1809,7 +1809,7 @@
       "source": "dropin-integration/eva_plugins/verified_heuristics/verified_heuristics.ml",
       "kind": "adapter",
       "layer": "eva_domains",
-      "sha256": "b36df87ba381fce1f5a66f74eb501850226d31e9b56f5102b6e7c0df46d2732d"
+      "sha256": "f43e170127fb0ea2e4934803ced64007dab754a857f390f03465f1c17c03fa14"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_multidim.ml",
@@ -2756,7 +2756,7 @@
       "source": "cil-clight-bridge/rocq/extracted/cil_clight_bridge_core_rocq.ml",
       "kind": "extracted_core",
       "layer": "fc_certc",
-      "sha256": "6ff17734cd2872710adc06190dfd3907042dfe766b604dab43475019457e24fb",
+      "sha256": "b3b842e6ba295959e5a33d80d5b56ce779957a1455d7f1ecb82d79c593f1617b",
       "stage": "cil-clight-bridge",
       "core": "CilClightBridge_core"
     },
@@ -2765,7 +2765,7 @@
       "source": "cil-clight-bridge/rocq/extracted/cil_clight_bridge_core_rocq.mli",
       "kind": "extracted_core",
       "layer": "fc_certc",
-      "sha256": "37724bd4be04374602837c298e05b2f657e1e16954dd89bd41402b9c3837fc0d",
+      "sha256": "f140250b702cc044e3d4202c9d3c7e73bb469f1f6d24d5b57a03d0741a7cf60b",
       "stage": "cil-clight-bridge",
       "core": "CilClightBridge_core"
     },
@@ -2774,14 +2774,14 @@
       "source": "cil-clight-bridge/fc_certc/cil_clight_validator.ml",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "a377c1d53ba9cb4507de067ca9229f6701aa6c5cd2986bcf91b915371b20f8ca"
+      "sha256": "aec0a482b02ead6e2973d55c2b45a48fa3c04e6d85cb64730105c0699fd8abef"
     },
     {
       "path": "verified/fc_certc/export_cil_sexp.ml",
       "source": "cil-clight-bridge/fc_certc/export_cil_sexp.ml",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "28a1b556bd495d2b4cb68739f1aa47ec2fd88f7b78ea239c05bcba143ba4037d"
+      "sha256": "a48391aecb23d364adea75a7fa04a8f647d7b47737391677b403514b02929178"
     },
     {
       "path": "verified/fc_certc/fc-certc",
@@ -2795,21 +2795,21 @@
       "source": "cil-clight-bridge/fc_certc/fc_certc.py",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "a9e1983dfa1ae70538da1138874817a0c48d83c89fa45babcc83d6f162a8989e"
+      "sha256": "3e37a1e4d5928e85f9626b2619a7e06abf17d2c27e4ec944703ae9544626fd82"
     },
     {
       "path": "verified/fc_certc/parse_clight.ml",
       "source": "cil-clight-bridge/fc_certc/parse_clight.ml",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "ae355ac4b9ac48d5ef53c2ad60842ab462e0414ac70e5af0c5ad1fa1c5e717b6"
+      "sha256": "9c1b8c86415fe0e7732cd4bf3d1b59dcdd4b734e9b83c308e8a91378caa8c3b6"
     },
     {
       "path": "verified/fc_certc/rocq_report.json",
       "source": "cil-clight-bridge/rocq/rocq_report.json",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "35c4553f04099651bd741031e651d3dd52edb97c3b936807696743184fb8c737"
+      "sha256": "76b4a6cec8e292936da513129b82529d72935a901e3461549c09954a257ee02f"
     },
     {
       "path": "verified/fc_certc/zarith_shim.ml",

@@ -1482,10 +1482,10 @@
     "layer": "v6_patch"
   },
   "plugins/eva/tests/value/hierarchical_convergence.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at eva_ext_patch; credited by this layer's former list (#68).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       68
     ],
@@ -1921,10 +1921,10 @@
     "layer": "wp_full_v8_patch"
   },
   "plugins/report/tests/report/hyp.0": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#212, #215).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       212,
       215
@@ -1932,10 +1932,10 @@
     "layer": "v4_patch"
   },
   "plugins/report/tests/report/hyp.1": {
-    "category": "precision",
+    "category": "soundness_fix",
     "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#212, #215).",
     "attribution": "this layer",
-    "impact": "not computed",
+    "impact": "soundness",
     "issues": [
       212,
       215
