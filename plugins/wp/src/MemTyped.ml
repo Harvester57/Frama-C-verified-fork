@@ -553,12 +553,15 @@ module BASE = WpContext.Generator(Varinfo)
           l_cluster = cluster_globals () ;
         }
 
+      (* Verified drop-in (WpGap_core, #64): omit fixed allocation size for functions. *)
       let sizeof x =
-        Warning.handle
-          ~handler:(fun _ -> None)
-          ~fallback:(Printf.sprintf "No allocation size for variable '%s'" x.vname)
-          (fun t -> Some (length_of_object @@ Ctypes.object_of t))
-          x.vtype
+        let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+        if not (Wg.api_allow_var_alloc_sizeof (Ast_types.C.is_fun x.vtype)) then None else
+          Warning.handle
+            ~handler:(fun _ -> None)
+            ~fallback:(Printf.sprintf "No allocation size for variable '%s'" x.vname)
+            (fun t -> Some (length_of_object @@ Ctypes.object_of t))
+            x.vtype
 
       let linked prefix x base =
         let name = prefix ^ "_linked" in

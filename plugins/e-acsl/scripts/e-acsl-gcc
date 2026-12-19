@@ -438,10 +438,12 @@ fi
 # Set all options in $@ before -- and other after
 eval set -- "$ARGS"
 
-# Switch statements for other options
-for i in $@
+# Switch statements for other options. Loop on the positional parameters
+# themselves: each branch shifts its option (and its argument), so the words
+# of an option argument are never read again as options.
+while [ $# -gt 0 ]
 do
-  case "$i" in
+  case "$1" in
     # Do compile instrumented code
     --help|-h)
       shift;
@@ -809,9 +811,16 @@ $zone_help_msg"
       OPTION_MBITS="$1"
       shift;
     ;;
+    # End of the options normalized by getopt: the input files follow
+    --)
+      shift;
+      break;
+    ;;
+    *)
+      error "unexpected argument '$1'";
+    ;;
   esac
 done
-shift;
 
 # Bail if no files to translate are given and we're not trying to only compile
 # dlmalloc
@@ -890,7 +899,7 @@ fi
 # Gcc and related flags
 CC="$OPTION_CC"
 CFLAGS="$OPTION_CFLAGS
-  -std=c99 $GCCMACHDEP $OPT_CFLAGS
+  -std=c99 -D_DEFAULT_SOURCE $GCCMACHDEP $OPT_CFLAGS
   -fno-builtin -fno-merge-constants
   -Wall \
   -Wno-long-long \
@@ -909,7 +918,7 @@ CFLAGS="$OPTION_CFLAGS
 
 # Disable extra warning for clang
 if [ "`basename $CC`" = 'clang' ]; then
-  CFLAGS="-Wno-unknown-warning-option \
+  CFLAGS="$CFLAGS -Wno-unknown-warning-option \
     -Wno-extra-semi \
     -Wno-tautological-compare \
     -Wno-gnu-empty-struct \

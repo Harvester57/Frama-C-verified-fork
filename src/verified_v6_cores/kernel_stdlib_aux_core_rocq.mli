@@ -81,6 +81,8 @@ val z_le_gt_dec : Zarith_shim.z -> Zarith_shim.z -> bool
 
 val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
 
+val seq : int -> int -> int list
+
 val repeat : 'a1 -> int -> 'a1 list
 
 val firstn : int -> 'a1 list -> 'a1 list
@@ -94,6 +96,8 @@ val rev : 'a1 list -> 'a1 list
 val flat_map : ('a1 -> 'a2 list) -> 'a1 list -> 'a2 list
 
 val forallb : ('a1 -> bool) -> 'a1 list -> bool
+
+val filter : ('a1 -> bool) -> 'a1 list -> 'a1 list
 
 val shift_nat : int -> Zarith_shim.z -> Zarith_shim.z
 
@@ -1896,6 +1900,64 @@ val setrlimit_assigns_upstream : loc_id -> loc_id -> zone
 
 val setrlimit_assigns_verified : loc_id -> zone
 
+val lOC_PIPE_STATUS : loc_id
+
+val lOC_FC_FOPEN_ARR : loc_id
+
+val lOC_ICONV_OUTBUF : loc_id
+
+val lOC_ICONV_INBUF_PTR : loc_id
+
+val lOC_ICONV_OUTBUF_PTR : loc_id
+
+val lOC_ICONV_INLEFT : loc_id
+
+val lOC_ICONV_OUTLEFT : loc_id
+
+val strlcat_post_upstream :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> bool
+
+val strlcat_post_verified :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> bool
+
+val pclose_assigns_upstream : zone
+
+val pclose_assigns_verified : zone
+
+val realpath_bhv_active_upstream :
+  Zarith_shim.z -> bool -> bool -> bool -> bool
+
+val realpath_bhv_active_verified :
+  Zarith_shim.z -> bool -> bool -> bool -> bool
+
+val count_active :
+  (Zarith_shim.z -> bool -> bool -> bool -> bool) -> int -> bool -> bool ->
+  bool -> Zarith_shim.z
+
+val realpath_disjoint_ok_upstream : bool -> bool -> bool -> bool
+
+val realpath_disjoint_ok_verified : bool -> bool -> bool -> bool
+
+val freopen_post_upstream : loc_id -> loc_id -> bool
+
+val freopen_post_verified : loc_id -> loc_id -> bool
+
+val iconv_written_c99 : Zarith_shim.z -> zone
+
+val iconv_assigns_upstream : Zarith_shim.z -> zone
+
+val iconv_assigns_verified : Zarith_shim.z -> zone
+
+val format_length_reads_upstream : loc_id -> Zarith_shim.z -> zone
+
+val format_length_reads_verified : loc_id -> Zarith_shim.z -> zone
+
+val wformat_length_reads_upstream : loc_id -> Zarith_shim.z -> zone
+
+val wformat_length_reads_verified : loc_id -> Zarith_shim.z -> zone
+
 val assoc_z_lookup :
   Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list -> Zarith_shim.z
 
@@ -2382,3 +2444,35 @@ val api_posix_pselect_const_pre_upstream :
 val api_posix_setrlimit_assigns : loc_id -> zone
 
 val api_posix_setrlimit_assigns_upstream : loc_id -> loc_id -> zone
+
+val api_libc_strlcat_post :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> bool
+
+val api_libc_strlcat_post_upstream :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z -> bool
+
+val api_libc_pclose_assigns : zone
+
+val api_libc_pclose_assigns_upstream : zone
+
+val api_libc_realpath_disjoint_ok : bool -> bool -> bool -> bool
+
+val api_libc_realpath_disjoint_ok_upstream : bool -> bool -> bool -> bool
+
+val api_libc_freopen_post : loc_id -> loc_id -> bool
+
+val api_libc_freopen_post_upstream : loc_id -> loc_id -> bool
+
+val api_libc_iconv_assigns : Zarith_shim.z -> zone
+
+val api_libc_iconv_assigns_upstream : Zarith_shim.z -> zone
+
+val api_libc_format_length_reads : loc_id -> Zarith_shim.z -> zone
+
+val api_libc_format_length_reads_upstream : loc_id -> Zarith_shim.z -> zone
+
+val api_libc_wformat_length_reads : loc_id -> Zarith_shim.z -> zone
+
+val api_libc_wformat_length_reads_upstream : loc_id -> Zarith_shim.z -> zone

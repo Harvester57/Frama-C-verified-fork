@@ -44,18 +44,18 @@ let builtin_truncate f e =
   match F.repr e with
   | Kint _ -> e
   | Kreal r when Q.(equal r zero) -> e_zero
+  (* Verified drop-in (WpGap_core, #65): exact Zarith floor/ceil/truncate via
+     Wp_gap_core_rocq.api_q_truncate instead of int_of_float (Q.to_float r). *)
   | Kreal r ->
-    begin
-      try
-        (* Waiting for Z-Arith to have truncation to big-int *)
-        let truncated = int_of_float (Q.to_float r) in
-        let reversed = Q.of_int truncated in
-        let base = F.e_int truncated in
-        if Q.equal r reversed then base else
-        if f == f_ceil && Q.(lt zero r) then F.(e_add base e_one) else
-        if f == f_floor && Q.(lt r zero) then F.(e_sub base e_one) else
-          base
-      with _ -> raise Not_found
+    let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+    let op =
+      if f == f_floor then Wg.TR_Floor
+      else if f == f_ceil then Wg.TR_Ceil
+      else Wg.TR_Truncate
+    in
+    begin match Wg.api_q_truncate op r.Q.num r.Q.den with
+    | Some z -> F.e_zint z
+    | None -> raise Not_found
     end
   | Fun( f , [e] ) when f_real_of_int @= f -> e
   | _ -> raise Not_found

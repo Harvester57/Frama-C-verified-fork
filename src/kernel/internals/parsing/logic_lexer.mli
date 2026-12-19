@@ -15,6 +15,7 @@ val token : Lexing.lexbuf -> Logic_parser.token
 (** For plugins that need to call functions of [Logic_parser] themselves *)
 
 val chr : Lexing.lexbuf -> string
+val chr_codes : Lexing.lexbuf -> int64 list
 val is_acsl_keyword : string -> bool
 
 

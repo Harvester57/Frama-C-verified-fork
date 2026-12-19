@@ -1,0 +1,59 @@
+{
+  "suite": "cil_acsl_v18",
+  "wp_common": ["-wp-prover", "qed,alt-ergo", "-wp-timeout", "8", "-wp-cache", "none"],
+  "defects": [
+    {
+      "id": "56_float_cast_exact",
+      "upstream_patch": "56-kernel-float-cast-dropped-exact.patch",
+      "reproducer": {
+        "file": "56_float_cast_exact.c",
+        "cmd": ["frama-c", "-wp", "56_float_cast_exact.c", "-then", "-report"],
+        "stock_expect": "contains '[  Valid  ] Assertion 'bad_float_drop'' (unsound)",
+        "verified_expect": "not proved Valid (exit 0, Unknown/Timeout)"
+      },
+      "control": {
+        "file": "ctl_56_float_cast_exact.c",
+        "cmd": ["frama-c", "-wp", "ctl_56_float_cast_exact.c", "-then", "-report"],
+        "expect": "all_proved (exact_half Valid, exact_quarter Valid)"
+      }
+    },
+    {
+      "id": "57_bool_cast_logic",
+      "upstream_patch": "57-kernel-bool-cast-dropped-logic.patch",
+      "reproducer": {
+        "file": "57_bool_cast_logic.c",
+        "cmd": ["frama-c", "-wp", "57_bool_cast_logic.c", "-then", "-report"],
+        "stock_expect": "contains '[  Valid  ] Assertion 'bad_bool_cast'' (unsound)",
+        "verified_expect": "not proved Valid"
+      },
+      "control": {
+        "file": "ctl_57_bool_cast_logic.c",
+        "cmd": ["frama-c", "-wp", "ctl_57_bool_cast_logic.c", "-then", "-report"],
+        "expect": "all_proved (ok_bool_0, ok_bool_1, ok_bool_enum all Valid)"
+      }
+    },
+    {
+      "id": "59_acsl_hex_octal_escapes",
+      "upstream_patch": "59-kernel-acsl-hex-octal-escapes.patch",
+      "reproducers": [
+        {
+          "file": "59_acsl_hex_octal_escapes.c",
+          "cmd": ["frama-c", "-wp", "59_acsl_hex_octal_escapes.c", "-then", "-report"],
+          "stock_expect": "contains '[  Valid  ] Assertion 'bad_hex_041'' (unsound)",
+          "verified_expect": "bad_hex_041 and bad_wchar_ffffffff not proved Valid"
+        },
+        {
+          "file": "59_acsl_oct_overflow.c",
+          "cmd": ["frama-c", "-no-unicode", "59_acsl_oct_overflow.c", "-print"],
+          "stock_expect": "crashes with Invalid_argument(\"Char.chr\")",
+          "verified_expect": "clean error without Invalid_argument(\"Char.chr\")"
+        }
+      ],
+      "control": {
+        "file": "ctl_59_acsl_hex_octal_escapes.c",
+        "cmd": ["frama-c", "-wp", "ctl_59_acsl_hex_octal_escapes.c", "-then", "-report"],
+        "expect": "all_proved (ok_hex_41, ok_oct_101, ok_wide_A all Valid)"
+      }
+    }
+  ]
+}

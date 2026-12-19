@@ -145,8 +145,11 @@ let constant_to_exp_old ~loc env t c =
   | LStr _ | LWStr _ -> Options.not_yet_implemented "ACSL String literals"
   | LChr c -> Cil.new_exp ~loc (Const (CChr c)), Analyses_types.C_number
   | LReal lr ->
-    if lr.r_lower = lr.r_upper
-    then verified_kfloat ~loc FDouble lr.r_nearest, Analyses_types.C_number
+    if lr.r_lower = lr.r_upper then
+      if Floating_point.is_finite lr.r_nearest then
+        verified_kfloat ~loc FDouble lr.r_nearest, Analyses_types.C_number
+      else
+        Error.not_yet "non-finite floating-point constant"
     else mk_real lr.r_literal
   | LEnum e -> Cil.new_exp ~loc (Const (CEnum e)), Analyses_types.C_number
 

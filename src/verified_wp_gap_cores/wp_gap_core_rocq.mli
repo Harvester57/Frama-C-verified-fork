@@ -1,4 +1,6 @@
 
+val xorb : bool -> bool -> bool
+
 val negb : bool -> bool
 
 val fst : ('a1 * 'a2) -> 'a1
@@ -401,6 +403,75 @@ val ctors_may_write : (Zarith_shim.z * ctor_stmt) list -> bool * int list
 val retained_inits_after_ctors :
   int list -> (int -> bool) -> (Zarith_shim.z * ctor_stmt) list -> int list
 
+type ieee_round_result =
+| IRR_Zero
+| IRR_Finite of bool * Zarith_shim.z * Zarith_shim.z
+| IRR_Inf of bool
+| IRR_NaN
+
+val q_is_finite : Zarith_shim.z -> Zarith_shim.z -> bool
+
+val f64_bits_is_finite : Zarith_shim.z -> bool
+
+val bin_exp_of_ratio : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val round_nearest_even_z : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val round_q_to_ieee :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+  ieee_round_result
+
+val round_q_to_f32 : Zarith_shim.z -> Zarith_shim.z -> ieee_round_result
+
+val round_q_to_f64 : Zarith_shim.z -> Zarith_shim.z -> ieee_round_result
+
+val round_q_to_f32_double_upstream :
+  Zarith_shim.z -> Zarith_shim.z -> ieee_round_result
+
+val probe_vc_vars_fixed :
+  Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list
+
+val probe_vc_vars_upstream :
+  Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list
+
+type void_fun_obj =
+| VFO_Char
+| VFO_WarnChar
+| VFO_CharArray of Zarith_shim.z
+| VFO_FunPtr
+
+val void_fun_object_kind :
+  bool -> Zarith_shim.z -> Zarith_shim.z -> void_fun_obj
+
+val allow_var_alloc_sizeof : bool -> bool
+
+val memvar_fun_uses_mem : bool -> bool
+
+type trunc_op =
+| TR_Floor
+| TR_Ceil
+| TR_Truncate
+
+val q_truncate_fixed :
+  trunc_op -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option
+
+val q_truncate_upstream :
+  trunc_op -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option
+
+type range_comb_action =
+| RC_Empty
+| RC_Direct
+| RC_GuardedDescr
+
+val range_comb_action_fixed : bool option -> bool option -> range_comb_action
+
+type polarity =
+| Pol_Positive
+| Pol_Negative
+| Pol_NoPolarity
+
+val pred_def_polarity : bool -> polarity
+
 val api_cabs : Zarith_shim.z -> Zarith_shim.z
 
 val api_pow_int_ok : Zarith_shim.z -> Zarith_shim.z -> bool
@@ -563,3 +634,37 @@ val api_wpreached_por_false_is_dead_upstream : bool -> bool -> bool
 val api_ctor_retained_globs :
   Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list -> bool ->
   Zarith_shim.z list
+
+val api_q_to_float32 : Zarith_shim.z -> Zarith_shim.z -> ieee_round_result
+
+val api_q_to_float32_upstream :
+  Zarith_shim.z -> Zarith_shim.z -> ieee_round_result
+
+val api_q_to_float64 : Zarith_shim.z -> Zarith_shim.z -> ieee_round_result
+
+val api_f64_bits_is_finite : Zarith_shim.z -> bool
+
+val api_q_is_finite : Zarith_shim.z -> Zarith_shim.z -> bool
+
+val api_probe_vc_vars :
+  Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list
+
+val api_probe_vc_vars_upstream :
+  Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list
+
+val api_void_fun_object_kind :
+  bool -> Zarith_shim.z -> Zarith_shim.z -> void_fun_obj
+
+val api_allow_var_alloc_sizeof : bool -> bool
+
+val api_memvar_fun_uses_mem : bool -> bool
+
+val api_q_truncate :
+  trunc_op -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option
+
+val api_q_truncate_upstream :
+  trunc_op -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option
+
+val api_range_comb_action : bool option -> bool option -> range_comb_action
+
+val api_pred_def_polarity : bool -> polarity

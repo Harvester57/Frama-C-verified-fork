@@ -44,6 +44,27 @@ module Coq_Pos :
  sig
   val pred_N : Zarith_shim.z -> Zarith_shim.z
 
+  type mask = Pos.mask =
+  | IsNul
+  | IsPos of Zarith_shim.z
+  | IsNeg
+
+  val succ_double_mask : mask -> mask
+
+  val double_mask : mask -> mask
+
+  val double_pred_mask : Zarith_shim.z -> mask
+
+  val sub_mask : Zarith_shim.z -> Zarith_shim.z -> mask
+
+  val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask
+
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
+  val size_nat : Zarith_shim.z -> int
+
+  val gcdn : int -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
   val testbit : Zarith_shim.z -> Zarith_shim.z -> bool
  end
 
@@ -684,6 +705,8 @@ type binary32 = binary_float0
 
 val b32_of_bits : Zarith_shim.z -> binary32
 
+val bits_of_b32 : binary32 -> Zarith_shim.z
+
 type binary64 = binary_float0
 
 val b64_of_bits : Zarith_shim.z -> binary64
@@ -696,11 +719,15 @@ type f64 = binary_float
 
 val f64_canonical_nan : binary_float0
 
+val f32_canonical_nan : binary_float0
+
 val f64_of_bits : Zarith_shim.z -> f64
 
 val bits_of_f64 : f64 -> Zarith_shim.z
 
 val f32_of_bits : Zarith_shim.z -> f32
+
+val bits_of_f32 : f32 -> Zarith_shim.z
 
 val b64_div : mode -> f64 -> f64 -> f64
 
@@ -747,6 +774,56 @@ val emit_literal_upstream : f64 -> f64
 val emit_literal : f64 -> f64
 
 val c_feq : f64 -> f64 -> bool
+
+val is_dec_digit : Zarith_shim.z -> bool
+
+val dec_digit_val : Zarith_shim.z -> Zarith_shim.z
+
+val is_hex_digit : Zarith_shim.z -> bool
+
+val hex_digit_val : Zarith_shim.z -> Zarith_shim.z
+
+val take_dec_digits :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z list ->
+  (Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z list
+
+val take_hex_digits :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z list ->
+  (Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z list
+
+val parse_opt_sign : Zarith_shim.z list -> bool * Zarith_shim.z list
+
+val parse_exp_part :
+  Zarith_shim.z list -> (Zarith_shim.z * Zarith_shim.z list) option
+
+val is_float_suffix : Zarith_shim.z list -> bool
+
+val q_reduce : Zarith_shim.z -> Zarith_shim.z -> q
+
+val eval_scaled_q :
+  Zarith_shim.z -> bool -> Zarith_shim.z -> Zarith_shim.z -> q
+
+type real_const_status =
+| RCOk of q
+| RCSuffixed
+| RCInvalid
+
+val parse_real_constant : Zarith_shim.z list -> real_const_status
+
+val is_upstream_float_suffix_byte : Zarith_shim.z -> bool
+
+val decimal_to_fractional_upstream :
+  Zarith_shim.z list -> Zarith_shim.z list option
+
+val q_to_bf : Zarith_shim.z -> Zarith_shim.z -> q -> binary_float
+
+val q_to_f64 : q -> f64
+
+val q_to_f32 : q -> f32
+
+val q_to_f32_double_round_upstream : q -> f32
+
+val q_cast_decision : bool -> Zarith_shim.z -> Zarith_shim.z
 
 val cty_code : cty -> Zarith_shim.z
 
@@ -1028,3 +1105,18 @@ val api_emit_literal : Zarith_shim.z -> Zarith_shim.z
 val api_emit_literal_upstream : Zarith_shim.z -> Zarith_shim.z
 
 val api_c_feq : Zarith_shim.z -> Zarith_shim.z -> bool
+
+val api_parse_real_constant :
+  Zarith_shim.z list -> Zarith_shim.z * (Zarith_shim.z * Zarith_shim.z)
+
+val api_parse_real_constant_upstream :
+  Zarith_shim.z list -> Zarith_shim.z list option
+
+val api_q_to_f64 : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val api_q_to_f32 : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val api_q_to_f32_double_round_upstream :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val api_q_cast_decision : bool -> Zarith_shim.z -> Zarith_shim.z

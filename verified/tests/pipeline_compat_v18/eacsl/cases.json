@@ -1,0 +1,73 @@
+{
+  "layer": "pipeline_compat_v18_patch",
+  "subsystem": "eacsl",
+  "cases": [
+    {
+      "id": "bug-43-real-const-exponent",
+      "issue": 43,
+      "role": "defect",
+      "file": "bug_43_real_const_exponent.c",
+      "truth": "Exponent (1e-5) and hex (0x1.00000000000001p0) real constants must parse cleanly to exact GMP rationals and pass runtime checks; stock Frama-C crashes with Not_a_decimal.",
+      "expect": {
+        "stock": "crash",
+        "v18": "pass"
+      }
+    },
+    {
+      "id": "bug-43-real-const-long-double-suffix",
+      "issue": 43,
+      "role": "defect",
+      "file": "bug_43_real_const_long_double_suffix.c",
+      "truth": "Suffixed non-double real constant 0.1L must be rejected cleanly with Error.not_yet instead of silently passing 0.1L == 0 via GMP base-10 parsing of '0.1L'.",
+      "expect": {
+        "stock": "pass (unsound)",
+        "v18": "not_yet (rejected cleanly)"
+      }
+    },
+    {
+      "id": "ctrl-43-real-const-decimal",
+      "issue": 43,
+      "role": "control",
+      "file": "ctrl_43_real_const_decimal.c",
+      "truth": "Unsuffixed decimal real constant 1 + 0.1 == 2 - 0.9 passes on both stock and v18.",
+      "expect": {
+        "stock": "pass",
+        "v18": "pass"
+      }
+    },
+    {
+      "id": "bug-52-rational-cast-double-rounding",
+      "issue": 52,
+      "role": "defect",
+      "file": "bug_52_rational_cast_double_rounding.c",
+      "truth": "Boldo (2013) double-rounding witness (float)(16777219 - 1.0 / 1073741824) must round directly to nearest-even binary32 16777218.0f without double rounding via double or mpq_get_d truncation.",
+      "expect": {
+        "stock": "warning (double rounding)",
+        "v18": "pass (no double-rounding warning)"
+      }
+    },
+    {
+      "id": "bug-52-rational-cast-truncation",
+      "issue": 52,
+      "role": "defect",
+      "file": "bug_52_rational_cast_truncation.c",
+      "truth": "(double)(1 - 1.0 / 36028797018963968) rounds to nearest-even 1.0 via eacsl_mpq_get_d; stock __gmpq_get_d truncates toward zero to 1 - 2^-53 and fails.",
+      "expect": {
+        "stock": "fail",
+        "v18": "pass"
+      }
+    },
+    {
+      "id": "ctrl-52-rational-cast-exact",
+      "issue": 52,
+      "role": "control",
+      "file": "ctrl_52_rational_cast_exact.c",
+      "truth": "Exact dyadic rational casts (double)(1.0/2.0) == 0.5 and (float)(3.0/4.0) == 0.75f pass on both stock and v18.",
+      "expect": {
+        "stock": "pass",
+        "v18": "pass"
+      }
+    }
+  ],
+  "fuzz_smoke": "fuzz_smoke_eacsl.py"
+}

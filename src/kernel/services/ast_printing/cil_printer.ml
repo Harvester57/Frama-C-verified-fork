@@ -198,6 +198,46 @@ let print_std_includes fmt globs =
     Datatype.String.Set.iter print_one_include includes
   end
 
+let pretty_c_real fmt f fsize =
+  let suffix = match fsize with
+    | FFloat -> "f"
+    | FFloat32 -> "f32"
+    | FFloat64 -> "f64"
+    | FDouble -> ""
+    | FLongDouble -> "L"
+  in
+  if Floating_point.is_infinite f then
+    Format.fprintf fmt "(%s1.0%s / 0.0%s)"
+      (if f < 0. then "-" else "") suffix suffix
+  else if Floating_point.is_nan f then
+    Format.fprintf fmt "(0.0%s / 0.0%s)" suffix suffix
+  else
+    match Kernel.FloatPrint.get () with
+    | Floating_point.Default ->
+      let old_mode = Floating_point.get_rounding_mode () in
+      let finally () = Floating_point.set_rounding_mode old_mode in
+      let work () =
+        Floating_point.set_rounding_mode Floating_point.Nearest_even;
+        let round = Floating_point.round_if_single_precision fsize in
+        let target = Int64.bits_of_float (round f) in
+        let rec find_prec p =
+          let s = Format.sprintf "%.*g" p f in
+          if p >= 17 ||
+             Int64.equal (Int64.bits_of_float (round (float_of_string s))) target
+          then s
+          else find_prec (p + 1)
+        in
+        let r = find_prec 12 in
+        let is_not_integer =
+          String.contains r '.' || String.contains r 'e' || String.contains r 'E'
+        in
+        let dot = if is_not_integer then "" else "." in
+        Format.fprintf fmt "%s%s%s" r dot suffix
+      in
+      Fun.protect ~finally work
+    | Floating_point.NormDec | Floating_point.NormHex ->
+      Format.fprintf fmt "%a%s" Floating_point.pretty f suffix
+
 let pretty_C_constant suffix k fmt i =
   let nb_signed_bits =
     Z.pred (Z.of_int (8 * (Cil.bytesSizeOfInt k)))
@@ -693,15 +733,7 @@ class cil_printer () = object (self)
 
     | CChr(c) -> fprintf fmt "'%s'" (Escape.escape_char c)
     | CReal(_, _, Some s) -> fprintf fmt "%s" s
-    | CReal(f, fsize, None) ->
-      fprintf fmt "%a%s"
-        Floating_point.pretty f
-        (match fsize with
-         | FFloat   -> "f"
-         | FFloat32 -> "f32"
-         | FFloat64 -> "f64"
-         | FDouble  -> ""
-         | FLongDouble -> "L")
+    | CReal(f, fsize, None) -> pretty_c_real fmt f fsize
     | CEnum {einame = s} -> self#varname fmt s
 
   (*** VARIABLES ***)
@@ -2035,13 +2067,12 @@ class cil_printer () = object (self)
           fprintf fmt "%s@\n" s
 
   method fieldinfo fmt fi =
-    fprintf fmt "%a%a %s%a;"
-      (self#typ
+    fprintf fmt "%a %s%a;"
+      (self#typ ?alignas:fi.falignas
          (Some (fun fmt ->
               if fi.fname <> Cil.missingFieldName then
                 self#varname fmt fi.fname)))
       fi.ftype
-      (self#alignas ~space:true) fi.falignas
       (match fi.fbitfield with
        | None -> ""
        | Some i -> ": " ^ string_of_int i ^ " ")
@@ -2210,11 +2241,7 @@ class cil_printer () = object (self)
       in
       let name' =
         fun fmt ->
-        let attr = t.tattr <> [] in
-        fprintf fmt "*%a%a%a"
-          printAttributes t.tattr
-          palignas attr
-          pname (attr || alignas <> None)
+        fprintf fmt "*%a%a" printAttributes t.tattr pname (t.tattr <> [])
       in
       let name'' =
         fun fmt ->
@@ -2223,7 +2250,9 @@ class cil_printer () = object (self)
         | Some p -> fprintf fmt "%t%t)" p name'
         | None -> fprintf fmt "%t" name'
       in
-      self#typ (Some name'') fmt bt'
+      (* _Alignas is a declaration specifier: it cannot appear inside the
+         declarator, it is printed with the base type. *)
+      self#typ ?alignas (Some name'') fmt bt'
 
     | TArray (elemt, lo) ->
       let atts_elem, a = Ast_attributes.split_array_attributes t.tattr in
@@ -2252,14 +2281,12 @@ class cil_printer () = object (self)
         | _ -> ()
       in
       let name' fmt =
-        if filter_printing_attributes a = [] then
-          fprintf fmt "%a%a" palignas true pname false
-        else if nameOpt = None then
-          fprintf fmt "%a%a" printAttributes a palignas true
-        else
-          fprintf fmt "(%a%a%a)" printAttributes a palignas true pname true
+        if filter_printing_attributes a = [] then pname fmt false
+        else if nameOpt = None then printAttributes fmt a
+        else fprintf fmt "(%a%a)" printAttributes a pname true
       in
-      self#typ
+      (* As for pointers, _Alignas is printed with the base type. *)
+      self#typ ?alignas
         (Some (fun fmt ->
              fprintf fmt "%t[%t]"
                name'
@@ -2272,7 +2299,8 @@ class cil_printer () = object (self)
         elemt
 
     | TFun (restyp, args, isvararg) ->
-      (* Note: no printing of _Alignas here, since it does not make sense. *)
+      (* Note: a function cannot have an _Alignas. If [alignas] is given, we are
+         printing a pointer to a function: it goes with the return type. *)
       let name' fmt =
         if filter_printing_attributes t.tattr = [] then pname fmt false
         else if nameOpt = None then printAttributes fmt t.tattr
@@ -2323,7 +2351,7 @@ class cil_printer () = object (self)
           let p = partition_ghosts Cil.isGhostFormalVarinfo args in
           pp_params fmt p self#vdecl
       in
-      self#typ (Some pp_params) fmt restyp
+      self#typ ?alignas (Some pp_params) fmt restyp
 
     | TNamed ti ->
       fprintf fmt "%a%a%a%a"
@@ -2333,9 +2361,9 @@ class cil_printer () = object (self)
         pname true
 
     | TBuiltin_va_list ->
-      (* Note: no printing of _Alignas here, since it does not make sense. *)
-      fprintf fmt "__builtin_va_list%a%a"
+      fprintf fmt "__builtin_va_list%a%a%a"
         self#attributes t.tattr
+        palignas true
         pname true
 
   (**** PRINTING ATTRIBUTES *********)

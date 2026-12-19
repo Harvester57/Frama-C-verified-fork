@@ -173,15 +173,88 @@ let convert default = function
   | `Value None -> default
   | `Value (Some v) -> v
 
-(* Correct only when no overflow occurs. *)
-let _backward_mult typ v1 v2 res_value =
-  let result = res_value in
-  let v1' = Cvalue.V.backward_mult_int_left ~right:v2 ~result
-  and v2' = Cvalue.V.backward_mult_int_left ~right:v1 ~result in
-  let v1 = convert v1 v1'
-  and v2 = convert v2 v2' in
-  Cvalue_forward.reinterpret typ v1,
-  Cvalue_forward.reinterpret typ v2
+(* does [v] fits in the integer type corresponding to [ik]? *)
+let fits_in_ikind ik v =
+  let size = Cil.bitsSizeOfInt ik in
+  let signed = Cil.isSigned ik in
+  let all_values = V.create_all_values ~size ~signed in
+  V.is_included v all_values
+
+(* Sound only when no wraparound can occur: either overflow alarms are enabled
+   for [ik], or the unbounded product [V.mul v1 v2] fits in [ik]. *)
+let backward_mult ik v1 v2 res_value =
+  let signed = Cil.isSigned ik in
+  let no_overflow =
+    (signed && Kernel.SignedOverflow.get ())
+    || (not signed && Kernel.UnsignedOverflow.get ())
+    || fits_in_ikind ik (V.mul v1 v2)
+  in
+  if not no_overflow then
+    None
+  else
+    match V.project_ival res_value with
+    | exception V.Not_based_on_null -> None
+    | ires when not (Ival.is_int ires) -> None
+    | _ ->
+      let v1' = V.backward_mult_int_left ~right:v2 ~result:res_value
+      and v2' = V.backward_mult_int_left ~right:v1 ~result:res_value in
+      match v1', v2' with
+      | `Value None, `Value None -> None
+      | _, _ ->
+        Some (convert v1 v1', convert v2 v2')
+
+let backward_shiftlt ~typ ~v1 ~v2 ~res =
+  try
+    let i1 = V.project_ival v1 in
+    let i2 = V.project_ival v2 in
+    let ires = V.project_ival res in
+    if not (Ival.is_int i1 && Ival.is_int i2 && Ival.is_int ires) then None
+    else
+      let size = Cil.bitsSizeOf typ in
+      let signed = Bit_utils.is_signed_int_enum_pointer typ in
+      let no_ovf =
+        (signed && Kernel.SignedOverflow.get ())
+        || (not signed && Kernel.UnsignedOverflow.get ())
+      in
+      let max_shift = Z.of_int (size - 1) in
+      let valid_s =
+        Ival.narrow i2 (Ival.inject_range (Some Z.zero) (Some max_shift))
+      in
+      if Ival.is_bottom valid_s then Some (V.bottom, V.bottom)
+      else
+        let acc1, acc2 =
+          Ival.fold_int
+            (fun s (a1, a2) ->
+               let s_int = Z.to_int s in
+               let pow2s = Z.shift_left Z.one s_int in
+               let ires_s =
+                 Ival.narrow ires
+                   (Ival.inject_interval ~min:None ~max:None ~rem:Z.zero ~modu:pow2s)
+               in
+               if Ival.is_bottom ires_s then a1, a2
+               else
+                 let i1_s =
+                   if no_ovf then
+                     Ival.narrow i1 (Ival.scale_div ~pos:true pow2s ires_s)
+                   else if Ival.is_singleton_int ires_s then
+                     let y = Ival.project_int ires_s in
+                     let modu = Z.shift_left Z.one (size - s_int) in
+                     let rem = Z.erem (Z.divexact y pow2s) modu in
+                     Ival.narrow i1
+                       (Ival.inject_interval ~min:None ~max:None ~rem ~modu)
+                   else
+                     match not signed, Ival.min_and_max i1 with
+                     | true, (Some _, Some hi1)
+                       when Z.lt hi1 (Z.shift_left Z.one (size - s_int)) ->
+                       Ival.narrow i1 (Ival.scale_div ~pos:true pow2s ires_s)
+                     | _ -> i1
+                 in
+                 if Ival.is_bottom i1_s then a1, a2
+                 else Ival.join a1 i1_s, Ival.join a2 (Ival.inject_singleton s))
+            valid_s (Ival.bottom, Ival.bottom)
+        in
+        Some (V.inject_ival acc1, V.inject_ival acc2)
+  with V.Not_based_on_null -> None
 
 let backward_band ~v1 ~v2 ~res typ =
   let size = Cil.bitsSizeOf typ in
@@ -459,6 +532,7 @@ let backward_binop ~typ_res ~res_value ~typ_e1 v1 binop v2 =
     end
 
   | (Shiftrt | Shiftlt), TFloat _ -> None
+  | Shiftlt, TInt _ -> backward_shiftlt ~typ ~v1 ~v2 ~res:res_value
   | Shiftrt, _
   | Shiftlt, _ -> None
 
@@ -491,9 +565,7 @@ let backward_binop ~typ_res ~res_value ~typ_e1 v1 binop v2 =
       in
       Some (v1', v2')
 
-(*
-  | Mult, TInt _ -> Some (backward_mult typ v1 v2 res_value)
-*)
+  | Mult, TInt ik -> backward_mult ik v1 v2 res_value
 
   | BAnd, TInt _ -> Some (backward_band ~v1 ~v2 ~res:res_value typ)
 
@@ -527,13 +599,6 @@ let ikind t =
   | TInt ik | TEnum {ekind = ik} -> ik
   | TPtr _ -> Machine.uintptr_kind ()
   | _ -> assert false
-
-(* does [v] fits in the integer type corresponding to [ik]? *)
-let fits_in_ikind ik v =
-  let size = Cil.bitsSizeOfInt ik in
-  let signed = Cil.isSigned ik in
-  let all_values = V.create_all_values ~size ~signed in
-  V.is_included v all_values
 
 let downcast_enabled ~ik_src ~ik_dst =
   if Cil.isSigned ik_dst

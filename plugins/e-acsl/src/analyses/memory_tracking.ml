@@ -391,7 +391,7 @@ module rec Transfer
       let varinfos = register_term kf varinfos t1 in
       register_term kf varinfos t2
     | Trange(None, _) | Trange(_, None) ->
-      Options.abort "unbounded ranges are not part of E-ACSL"
+      Error.untypable "unbounded range"
 
   and register_body kf varinfos = function
     | LBnone | LBreads _ -> varinfos
@@ -673,6 +673,20 @@ module rec Transfer
                Varinfos.add vi state
              | _ -> state
           )
+          state args
+      else if Options.Validate_format_strings.get ()
+           && Functions.Libc.is_printf_name (Kernel_function.get_name kf) then
+        (* format functions are replaced by RTL functions which check that
+           the format string and the pointers passed for "%s", "%p" and "%n"
+           point to monitored memory: monitor the blocks of every pointer
+           argument, string literals included. *)
+        List.fold_left
+          (fun state arg ->
+             if is_ptr_or_array_exp arg then
+               match base_addr arg with
+               | Some vi -> Varinfos.add vi state
+               | None -> state
+             else state)
           state args
       else
         state

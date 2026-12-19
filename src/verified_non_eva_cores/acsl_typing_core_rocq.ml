@@ -1887,6 +1887,147 @@ let numeric_coerce lt t =
      | CTCastF (_, r) -> if is_exact_float r then CTReal r else CTCoerce t
      | _ -> t)
 
+(** val fits_in_width :
+    bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let fits_in_width is_bool signed bits v =
+  if is_bool
+  then (||) (Zarith_shim.z_eqb v Zarith_shim.z_zero)
+         (Zarith_shim.z_eqb v Zarith_shim.z_one)
+  else if Zarith_shim.z_ltb Zarith_shim.z_zero bits
+       then if signed
+            then (&&)
+                   (Zarith_shim.z_leb
+                     (Zarith_shim.z_opp
+                       (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one)
+                         (Zarith_shim.z_sub bits Zarith_shim.z_one)))
+                     v)
+                   (Zarith_shim.z_leb v
+                     (Zarith_shim.z_sub
+                       (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one)
+                         (Zarith_shim.z_sub bits Zarith_shim.z_one))
+                       Zarith_shim.z_one))
+            else (&&) (Zarith_shim.z_leb Zarith_shim.z_zero v)
+                   (Zarith_shim.z_leb v
+                     (Zarith_shim.z_sub
+                       (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one)
+                         bits)
+                       Zarith_shim.z_one))
+       else false
+
+(** val truncate_int_width :
+    bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool **)
+
+let truncate_int_width is_bool signed bits v =
+  if fits_in_width is_bool signed bits v
+  then (v, false)
+  else if is_bool
+       then (Zarith_shim.z_one, true)
+       else if Zarith_shim.z_ltb Zarith_shim.z_zero bits
+            then let m =
+                   Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) bits
+                 in
+                 let r = Zarith_shim.z_fmod v m in
+                 let v' =
+                   if signed
+                   then if Zarith_shim.z_leb r
+                             (Zarith_shim.z_sub
+                               (Zarith_shim.z_pow (Zarith_shim.z_2p
+                                 Zarith_shim.z_one)
+                                 (Zarith_shim.z_sub bits Zarith_shim.z_one))
+                               Zarith_shim.z_one)
+                        then r
+                        else Zarith_shim.z_sub r m
+                   else r
+                 in
+                 (v', true)
+            else (Zarith_shim.z_zero, true)
+
+(** val fits_in_width_upstream :
+    bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let fits_in_width_upstream is_bool signed bits v =
+  if is_bool
+  then (&&) (Zarith_shim.z_leb Zarith_shim.z_zero v)
+         (Zarith_shim.z_leb v (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))))))
+  else fits_in_width false signed bits v
+
+(** val truncate_int_width_upstream :
+    bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool **)
+
+let truncate_int_width_upstream is_bool signed bits v =
+  if fits_in_width_upstream is_bool signed bits v
+  then (v, false)
+  else if Zarith_shim.z_ltb Zarith_shim.z_zero bits
+       then let m =
+              Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) bits
+            in
+            let r = Zarith_shim.z_fmod v m in
+            let v' =
+              if is_bool
+              then r
+              else if signed
+                   then if Zarith_shim.z_leb r
+                             (Zarith_shim.z_sub
+                               (Zarith_shim.z_pow (Zarith_shim.z_2p
+                                 Zarith_shim.z_one)
+                                 (Zarith_shim.z_sub bits Zarith_shim.z_one))
+                               Zarith_shim.z_one)
+                        then r
+                        else Zarith_shim.z_sub r m
+                   else r
+            in
+            (v', true)
+       else (Zarith_shim.z_zero, true)
+
+(** val multichar_reduce_go :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z **)
+
+let rec multichar_reduce_go radix acc = function
+| [] -> acc
+| c :: tl ->
+  multichar_reduce_go radix
+    (Zarith_shim.z_add (Zarith_shim.z_mul acc radix) c) tl
+
+(** val type_acsl_wchar :
+    bool -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z **)
+
+let type_acsl_wchar signed bits codes =
+  let raw =
+    if Zarith_shim.z_ltb Zarith_shim.z_zero bits
+    then multichar_reduce_go
+           (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) bits)
+           Zarith_shim.z_zero codes
+    else Zarith_shim.z_zero
+  in
+  fst (truncate_int_width false signed bits raw)
+
+(** val type_acsl_wchar_upstream : Zarith_shim.z list -> Zarith_shim.z **)
+
+let type_acsl_wchar_upstream codes =
+  multichar_reduce_go
+    (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) (Zarith_shim.z_2p
+      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+      Zarith_shim.z_one))))))
+    Zarith_shim.z_zero codes
+
+(** val check_acsl_narrow_char_codes : Zarith_shim.z list -> bool **)
+
+let check_acsl_narrow_char_codes codes =
+  forallb (fun v ->
+    (&&) (Zarith_shim.z_leb Zarith_shim.z_zero v)
+      (Zarith_shim.z_leb v (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))))
+    codes
+
+(** val check_acsl_narrow_char_codes_upstream : Zarith_shim.z list -> bool **)
+
+let check_acsl_narrow_char_codes_upstream _ =
+  true
+
 type allocation =
 | AllocAny
 | Alloc of int list * int list
@@ -2627,6 +2768,62 @@ let api_numeric_coerce_upstream =
 
 let api_qeq =
   qeq_bool
+
+(** val api_is_exact_float : lreal -> bool **)
+
+let api_is_exact_float =
+  is_exact_float
+
+(** val api_is_exact_float_upstream : lreal -> bool **)
+
+let api_is_exact_float_upstream =
+  is_exact_float_upstream
+
+(** val api_fits_in_int_width :
+    bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let api_fits_in_int_width =
+  fits_in_width
+
+(** val api_fits_in_int_width_upstream :
+    bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let api_fits_in_int_width_upstream =
+  fits_in_width_upstream
+
+(** val api_truncate_int_width :
+    bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool **)
+
+let api_truncate_int_width =
+  truncate_int_width
+
+(** val api_truncate_int_width_upstream :
+    bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool **)
+
+let api_truncate_int_width_upstream =
+  truncate_int_width_upstream
+
+(** val api_type_acsl_wchar :
+    bool -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z **)
+
+let api_type_acsl_wchar =
+  type_acsl_wchar
+
+(** val api_type_acsl_wchar_upstream : Zarith_shim.z list -> Zarith_shim.z **)
+
+let api_type_acsl_wchar_upstream =
+  type_acsl_wchar_upstream
+
+(** val api_check_acsl_narrow_char_codes : Zarith_shim.z list -> bool **)
+
+let api_check_acsl_narrow_char_codes =
+  check_acsl_narrow_char_codes
+
+(** val api_check_acsl_narrow_char_codes_upstream :
+    Zarith_shim.z list -> bool **)
+
+let api_check_acsl_narrow_char_codes_upstream =
+  check_acsl_narrow_char_codes_upstream
 
 (** val api_is_same_behavior : behavior -> behavior -> bool **)
 

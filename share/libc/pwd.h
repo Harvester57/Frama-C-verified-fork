@@ -65,7 +65,8 @@ extern struct passwd *getpwuid(uid_t uid);
   requires valid_result: \valid(result);
   assigns \result \from indirect:&__fc_pwd, indirect:name[0..];
   assigns __fc_pwd \from indirect:name[0..];
-  assigns *pwd, *result \from &__fc_pwd;
+  assigns *pwd \from __fc_pwd, buf, indirect:buflen;
+  assigns *result \from pwd, indirect:__fc_pwd;
   assigns buf[0 .. buflen-1] \from indirect:__fc_pwd;
   ensures result_null_or_assigned:
     *result == \null || *result == pwd;
@@ -82,7 +83,8 @@ extern int getpwnam_r(const char *name, struct passwd *pwd,
   requires valid_result: \valid(result);
   assigns \result \from indirect:&__fc_pwd;
   assigns __fc_pwd \from indirect:uid;
-  assigns *pwd, *result \from &__fc_pwd;
+  assigns *pwd \from __fc_pwd, buf, indirect:buflen;
+  assigns *result \from pwd, indirect:__fc_pwd;
   assigns buf[0 .. buflen-1] \from indirect:__fc_pwd;
   ensures result_null_or_assigned:
     *result == \null || *result == pwd;

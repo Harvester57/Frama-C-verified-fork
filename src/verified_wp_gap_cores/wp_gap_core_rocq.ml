@@ -1,4 +1,9 @@
 
+(** val xorb : bool -> bool -> bool **)
+
+let xorb b1 b2 =
+  if b1 then if b2 then false else true else b2
+
 (** val negb : bool -> bool **)
 
 let negb = function
@@ -1415,6 +1420,310 @@ let retained_inits_after_ctors all_globs is_const cs =
     (||) (is_const g) ((&&) (negb unk) (negb (existsb ((=) g) written))))
     all_globs
 
+type ieee_round_result =
+| IRR_Zero
+| IRR_Finite of bool * Zarith_shim.z * Zarith_shim.z
+| IRR_Inf of bool
+| IRR_NaN
+
+(** val q_is_finite : Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let q_is_finite _ den =
+  negb (Zarith_shim.z_eqb den Zarith_shim.z_zero)
+
+(** val f64_bits_is_finite : Zarith_shim.z -> bool **)
+
+let f64_bits_is_finite bits =
+  Zarith_shim.z_ltb
+    (Zarith_shim.z_land
+      (Zarith_shim.z_shiftr bits (Zarith_shim.z_2p (Zarith_shim.z_2p
+        (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+        Zarith_shim.z_one))))))
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+      (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))))))
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p1 Zarith_shim.z_one))))))))))
+
+(** val bin_exp_of_ratio : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let bin_exp_of_ratio n0 d =
+  let e0 = Zarith_shim.z_sub (Zarith_shim.z_log2 n0) (Zarith_shim.z_log2 d) in
+  let below =
+    if Zarith_shim.z_leb Zarith_shim.z_zero e0
+    then Zarith_shim.z_ltb n0 (Zarith_shim.z_shiftl d e0)
+    else Zarith_shim.z_ltb (Zarith_shim.z_shiftl n0 (Zarith_shim.z_opp e0)) d
+  in
+  if below then Zarith_shim.z_sub e0 Zarith_shim.z_one else e0
+
+(** val round_nearest_even_z :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
+
+let round_nearest_even_z num' den' =
+  let (quo, rem) = Zarith_shim.z_fdiv_rem num' den' in
+  let two_rem = Zarith_shim.z_shiftl rem Zarith_shim.z_one in
+  if (||) (Zarith_shim.z_ltb den' two_rem)
+       ((&&) (Zarith_shim.z_eqb two_rem den')
+         ((fun a -> Zarith_shim.z_eqb (Zarith_shim.z_land a Zarith_shim.z_one) Zarith_shim.z_one)
+           quo))
+  then Zarith_shim.z_add quo Zarith_shim.z_one
+  else quo
+
+(** val round_q_to_ieee :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+    ieee_round_result **)
+
+let round_q_to_ieee prec fl_emax num den =
+  if Zarith_shim.z_eqb den Zarith_shim.z_zero
+  then if Zarith_shim.z_eqb num Zarith_shim.z_zero
+       then IRR_NaN
+       else IRR_Inf (Zarith_shim.z_ltb num Zarith_shim.z_zero)
+  else if Zarith_shim.z_eqb num Zarith_shim.z_zero
+       then IRR_Zero
+       else let neg =
+              xorb (Zarith_shim.z_ltb num Zarith_shim.z_zero)
+                (Zarith_shim.z_ltb den Zarith_shim.z_zero)
+            in
+            let n0 = Zarith_shim.z_abs num in
+            let d = Zarith_shim.z_abs den in
+            let e = bin_exp_of_ratio n0 d in
+            let max_e = Zarith_shim.z_sub fl_emax Zarith_shim.z_one in
+            let min_normal_e =
+              Zarith_shim.z_sub (Zarith_shim.z_2p Zarith_shim.z_one) fl_emax
+            in
+            let smin =
+              Zarith_shim.z_sub
+                (Zarith_shim.z_sub (Zarith_shim.z_2p1 Zarith_shim.z_one)
+                  fl_emax)
+                prec
+            in
+            if Zarith_shim.z_ltb max_e e
+            then IRR_Inf neg
+            else if Zarith_shim.z_ltb e
+                      (Zarith_shim.z_sub smin Zarith_shim.z_one)
+                 then IRR_Zero
+                 else let shift =
+                        if Zarith_shim.z_leb min_normal_e e
+                        then Zarith_shim.z_sub e
+                               (Zarith_shim.z_sub prec Zarith_shim.z_one)
+                        else smin
+                      in
+                      let num' =
+                        if Zarith_shim.z_leb Zarith_shim.z_zero shift
+                        then n0
+                        else Zarith_shim.z_shiftl n0 (Zarith_shim.z_opp shift)
+                      in
+                      let den' =
+                        if Zarith_shim.z_leb Zarith_shim.z_zero shift
+                        then Zarith_shim.z_shiftl d shift
+                        else d
+                      in
+                      let m = round_nearest_even_z num' den' in
+                      if Zarith_shim.z_eqb m Zarith_shim.z_zero
+                      then IRR_Zero
+                      else if Zarith_shim.z_eqb m
+                                (Zarith_shim.z_shiftl Zarith_shim.z_one prec)
+                           then if Zarith_shim.z_eqb e max_e
+                                then IRR_Inf neg
+                                else IRR_Finite (neg,
+                                       (Zarith_shim.z_shiftl Zarith_shim.z_one
+                                         (Zarith_shim.z_sub prec
+                                           Zarith_shim.z_one)),
+                                       (Zarith_shim.z_add shift
+                                         Zarith_shim.z_one))
+                           else IRR_Finite (neg, m, shift)
+
+(** val round_q_to_f32 :
+    Zarith_shim.z -> Zarith_shim.z -> ieee_round_result **)
+
+let round_q_to_f32 num den =
+  round_q_to_ieee (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))) num den
+
+(** val round_q_to_f64 :
+    Zarith_shim.z -> Zarith_shim.z -> ieee_round_result **)
+
+let round_q_to_f64 num den =
+  round_q_to_ieee (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+    (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) num den
+
+(** val round_q_to_f32_double_upstream :
+    Zarith_shim.z -> Zarith_shim.z -> ieee_round_result **)
+
+let round_q_to_f32_double_upstream num den =
+  match round_q_to_f64 num den with
+  | IRR_Finite (neg, m, sh) ->
+    let s = if neg then Zarith_shim.z_opp m else m in
+    if Zarith_shim.z_leb Zarith_shim.z_zero sh
+    then round_q_to_f32 (Zarith_shim.z_shiftl s sh) Zarith_shim.z_one
+    else round_q_to_f32 s
+           (Zarith_shim.z_shiftl Zarith_shim.z_one (Zarith_shim.z_opp sh))
+  | x -> x
+
+(** val probe_vc_vars_fixed :
+    Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list **)
+
+let probe_vc_vars_fixed =
+  app
+
+(** val probe_vc_vars_upstream :
+    Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list **)
+
+let probe_vc_vars_upstream probe_vars _ =
+  probe_vars
+
+type void_fun_obj =
+| VFO_Char
+| VFO_WarnChar
+| VFO_CharArray of Zarith_shim.z
+| VFO_FunPtr
+
+(** val void_fun_object_kind :
+    bool -> Zarith_shim.z -> Zarith_shim.z -> void_fun_obj **)
+
+let void_fun_object_kind is_void sizeof_void sizeof_fun =
+  if is_void
+  then if Zarith_shim.z_ltb Zarith_shim.z_zero sizeof_void
+       then if Zarith_shim.z_eqb sizeof_void Zarith_shim.z_one
+            then VFO_Char
+            else VFO_CharArray sizeof_void
+       else VFO_WarnChar
+  else if Zarith_shim.z_ltb Zarith_shim.z_zero sizeof_fun
+       then if Zarith_shim.z_eqb sizeof_fun Zarith_shim.z_one
+            then VFO_Char
+            else VFO_CharArray sizeof_fun
+       else VFO_FunPtr
+
+(** val allow_var_alloc_sizeof : bool -> bool **)
+
+let allow_var_alloc_sizeof =
+  negb
+
+(** val memvar_fun_uses_mem : bool -> bool **)
+
+let memvar_fun_uses_mem is_fun =
+  is_fun
+
+type trunc_op =
+| TR_Floor
+| TR_Ceil
+| TR_Truncate
+
+(** val q_truncate_fixed :
+    trunc_op -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option **)
+
+let q_truncate_fixed op num den =
+  if Zarith_shim.z_eqb den Zarith_shim.z_zero
+  then None
+  else let n0 =
+         if Zarith_shim.z_ltb den Zarith_shim.z_zero
+         then Zarith_shim.z_opp num
+         else num
+       in
+       let d = Zarith_shim.z_abs den in
+       (match op with
+        | TR_Floor -> Some (Zarith_shim.z_fdiv n0 d)
+        | TR_Ceil ->
+          Some
+            (Zarith_shim.z_opp (Zarith_shim.z_fdiv (Zarith_shim.z_opp n0) d))
+        | TR_Truncate -> Some (Zarith_shim.z_quot n0 d))
+
+(** val q_truncate_upstream :
+    trunc_op -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option **)
+
+let q_truncate_upstream op num den =
+  if Zarith_shim.z_eqb den Zarith_shim.z_zero
+  then None
+  else (match round_q_to_f64 num den with
+        | IRR_Zero -> Some Zarith_shim.z_zero
+        | IRR_Finite (neg, m, sh) ->
+          let abs_v =
+            if Zarith_shim.z_leb Zarith_shim.z_zero sh
+            then Zarith_shim.z_shiftl m sh
+            else Zarith_shim.z_shiftr m (Zarith_shim.z_opp sh)
+          in
+          let s = if neg then Zarith_shim.z_opp abs_v else abs_v in
+          let n0 =
+            if Zarith_shim.z_ltb den Zarith_shim.z_zero
+            then Zarith_shim.z_opp num
+            else num
+          in
+          let d = Zarith_shim.z_abs den in
+          let exact_fit = Zarith_shim.z_eqb (Zarith_shim.z_mul s d) n0 in
+          let res =
+            if exact_fit
+            then s
+            else (match op with
+                  | TR_Floor ->
+                    if Zarith_shim.z_ltb n0 Zarith_shim.z_zero
+                    then Zarith_shim.z_sub s Zarith_shim.z_one
+                    else s
+                  | TR_Ceil ->
+                    if Zarith_shim.z_ltb Zarith_shim.z_zero n0
+                    then Zarith_shim.z_add s Zarith_shim.z_one
+                    else s
+                  | TR_Truncate -> s)
+          in
+          let pow63 =
+            Zarith_shim.z_shiftl Zarith_shim.z_one (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+          in
+          let pow62 =
+            Zarith_shim.z_shiftl Zarith_shim.z_one (Zarith_shim.z_2p
+              (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+              (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+          in
+          if Zarith_shim.z_leb pow63 (Zarith_shim.z_abs res)
+          then Some Zarith_shim.z_zero
+          else let wrapped =
+                 Zarith_shim.z_sub
+                   (Zarith_shim.z_fmod (Zarith_shim.z_add res pow62) pow63)
+                   pow62
+               in
+               Some wrapped
+        | _ -> None)
+
+type range_comb_action =
+| RC_Empty
+| RC_Direct
+| RC_GuardedDescr
+
+(** val range_comb_action_fixed :
+    bool option -> bool option -> range_comb_action **)
+
+let range_comb_action_fixed ne1 ne2 =
+  match ne1 with
+  | Some b ->
+    if b
+    then (match ne2 with
+          | Some b0 -> if b0 then RC_Direct else RC_Empty
+          | None -> RC_GuardedDescr)
+    else RC_Empty
+  | None ->
+    (match ne2 with
+     | Some b -> if b then RC_GuardedDescr else RC_Empty
+     | None -> RC_GuardedDescr)
+
+type polarity =
+| Pol_Positive
+| Pol_Negative
+| Pol_NoPolarity
+
+(** val pred_def_polarity : bool -> polarity **)
+
+let pred_def_polarity = function
+| true -> Pol_NoPolarity
+| false -> Pol_Positive
+
 (** val api_cabs : Zarith_shim.z -> Zarith_shim.z **)
 
 let api_cabs =
@@ -2021,3 +2330,82 @@ let api_ctor_retained_globs all_globs const_globs written_globs has_indirect =
       (((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
       (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
       Zarith_shim.z_one)))))), body) :: []))
+
+(** val api_q_to_float32 :
+    Zarith_shim.z -> Zarith_shim.z -> ieee_round_result **)
+
+let api_q_to_float32 =
+  round_q_to_f32
+
+(** val api_q_to_float32_upstream :
+    Zarith_shim.z -> Zarith_shim.z -> ieee_round_result **)
+
+let api_q_to_float32_upstream =
+  round_q_to_f32_double_upstream
+
+(** val api_q_to_float64 :
+    Zarith_shim.z -> Zarith_shim.z -> ieee_round_result **)
+
+let api_q_to_float64 =
+  round_q_to_f64
+
+(** val api_f64_bits_is_finite : Zarith_shim.z -> bool **)
+
+let api_f64_bits_is_finite =
+  f64_bits_is_finite
+
+(** val api_q_is_finite : Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let api_q_is_finite =
+  q_is_finite
+
+(** val api_probe_vc_vars :
+    Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list **)
+
+let api_probe_vc_vars =
+  probe_vc_vars_fixed
+
+(** val api_probe_vc_vars_upstream :
+    Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list **)
+
+let api_probe_vc_vars_upstream =
+  probe_vc_vars_upstream
+
+(** val api_void_fun_object_kind :
+    bool -> Zarith_shim.z -> Zarith_shim.z -> void_fun_obj **)
+
+let api_void_fun_object_kind =
+  void_fun_object_kind
+
+(** val api_allow_var_alloc_sizeof : bool -> bool **)
+
+let api_allow_var_alloc_sizeof =
+  allow_var_alloc_sizeof
+
+(** val api_memvar_fun_uses_mem : bool -> bool **)
+
+let api_memvar_fun_uses_mem =
+  memvar_fun_uses_mem
+
+(** val api_q_truncate :
+    trunc_op -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option **)
+
+let api_q_truncate =
+  q_truncate_fixed
+
+(** val api_q_truncate_upstream :
+    trunc_op -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option **)
+
+let api_q_truncate_upstream =
+  q_truncate_upstream
+
+(** val api_range_comb_action :
+    bool option -> bool option -> range_comb_action **)
+
+let api_range_comb_action =
+  range_comb_action_fixed
+
+(** val api_pred_def_polarity : bool -> polarity **)
+
+let api_pred_def_polarity =
+  pred_def_polarity

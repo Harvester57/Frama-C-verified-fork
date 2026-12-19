@@ -40,6 +40,8 @@ struct sockaddr_in {
   sa_family_t     sin_family;
   in_port_t       sin_port;
   struct in_addr  sin_addr;
+  // Non-POSIX: padding to the size of struct sockaddr, as in glibc
+  unsigned char   sin_zero[8];
 };
 
 struct in6_addr {
@@ -74,6 +76,19 @@ extern const struct in6_addr in6addr_loopback;
 struct ipv6_mreq {
   struct in6_addr  ipv6mr_multiaddr;
   unsigned         ipv6mr_interface;
+};
+
+// Non-POSIX: IPv4 multicast requests (IP_ADD_MEMBERSHIP, IP_DROP_MEMBERSHIP
+// and the *_SOURCE_MEMBERSHIP / *_BLOCK_SOURCE options below)
+struct ip_mreq {
+  struct in_addr imr_multiaddr; /* IP multicast address of group */
+  struct in_addr imr_interface; /* local IP address of interface */
+};
+
+struct ip_mreq_source {
+  struct in_addr imr_multiaddr; /* IP multicast address of group */
+  struct in_addr imr_interface; /* IP address of interface */
+  struct in_addr imr_sourceaddr; /* IP address of source */
 };
 
 

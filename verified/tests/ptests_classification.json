@@ -41,6 +41,46 @@
     ],
     "layer": "wp_full_v8_patch"
   },
+  "plugins/alias/tests/fixed_bugs/arrays.0": {
+    "category": "precision",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h, patch #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/alias/tests/fixed_bugs/ex_jfla.0": {
+    "category": "precision",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h, patch #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/alias/tests/fixed_bugs/ex_jfla_2.0": {
+    "category": "precision",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h, patch #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/alias/tests/fixed_bugs/ex_jfla_3.0": {
+    "category": "precision",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h, patch #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/alias/tests/fixed_bugs/records.0": {
+    "category": "precision",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h, patch #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
   "plugins/alias/tests/real_world/example1.0": {
     "category": "precision",
     "reason": "Tier 1: changes at wp_full_v8_patch; credited by this layer's former list (#296).",
@@ -1511,6 +1551,14 @@
     ],
     "layer": "eva_core_v7_patch"
   },
+  "plugins/eva/tests/value/modulo.0": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
   "plugins/eva/tests/value/multi_taint.0": {
     "category": "precision",
     "reason": "Tier 1: changes at v6_patch; credited by eva_core_v7_patch, cil_acsl_full_v8_patch, eva_gap_v9_patch, eva_tail_v10_patch (#104, #198).",
@@ -1557,6 +1605,14 @@
     "impact": "not computed",
     "issues": [],
     "layer": "kernel_v11_patch"
+  },
+  "plugins/eva/tests/value/overflow.0": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
   },
   "plugins/eva/tests/value/overflow_cast_float_int.0": {
     "category": "soundness_fix",
@@ -1627,6 +1683,14 @@
       313
     ],
     "layer": "v4_patch"
+  },
+  "plugins/eva/tests/value/shift_big.0": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
   },
   "plugins/eva/tests/value/shift_neg.1": {
     "category": "precision",
@@ -1858,6 +1922,70 @@
     ],
     "layer": "v4_patch"
   },
+  "plugins/pdg/tests/pdg/dpds_intra.0": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/pdg/tests/pdg/dpds_intra.1": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/pdg/tests/pdg/dpds_intra.2": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/pdg/tests/pdg/dpds_intra.3": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/pdg/tests/pdg/dpds_intra.4": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/pdg/tests/pdg/dpds_intra.6": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/pdg/tests/pdg/dpds_intra.7": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/pdg/tests/pdg/dpds_intra.8": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
   "plugins/pdg/tests/pdg/multiple_calls.0": {
     "category": "precision",
     "reason": "Tier 1: changes at v4_patch; credited by this layer's former list (#318).",
@@ -1993,6 +2121,14 @@
     ],
     "layer": "v6_patch"
   },
+  "plugins/rte/tests/basic/unaligned_pointer.0": {
+    "category": "precision",
+    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml, patch #20 20-kernel-alignas-member-printed-after-declarator.patch): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
   "plugins/rte/tests/manual/float.0": {
     "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by non_eva_patch, glue_v10_patch (#194).",
@@ -2082,6 +2218,46 @@
     "impact": "unattributed",
     "issues": [],
     "layer": "v6_patch"
+  },
+  "plugins/sparecode/tests/sparecode/bts324_bis.0": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/sparecode/tests/sparecode/bts324_bis.1": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/sparecode/tests/sparecode/bts324_bis.2": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/sparecode/tests/sparecode/bts334.0": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "plugins/sparecode/tests/sparecode/bts334.1": {
+    "category": "precision",
+    "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
   },
   "plugins/sparecode/tests/sparecode/bts334.2": {
     "category": "precision",
@@ -2217,6 +2393,14 @@
     ],
     "layer": "wp_gap_v9_patch"
   },
+  "plugins/wp/tests/wp_plugin/subset_fopen.0": {
+    "category": "precision",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h, patches #72/#96/#101): WP global counter shift G___fc_fopen_22 -> G___fc_fopen_25 from stdio.h ghost pipe state and contract updates.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
   "plugins/wp/tests/wp_tip/split.0": {
     "category": "precision",
     "reason": "Tier 1: changes at v4_patch; credited by non_eva_patch, wp_full_v8_patch, wp_gap_v9_patch, glue_v10_patch (#227, #232, #299).",
@@ -2332,6 +2516,22 @@
     ],
     "layer": "wp_gap_v9_patch"
   },
+  "tests/libc/fc_libc.0": {
+    "category": "precision",
+    "reason": "v18 (libc_soundness_v18.patch): updated share/libc header includes and newly added sys/epoll.h and sys/inotify.h (fc_libc.5 reports them absent from unmodified tests/libc/fc_libc.c).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "tests/libc/fc_libc.2": {
+    "category": "precision",
+    "reason": "v18 (libc_soundness_v18.patch): updated share/libc header includes and newly added sys/epoll.h and sys/inotify.h (fc_libc.5 reports them absent from unmodified tests/libc/fc_libc.c).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
   "tests/libc/fc_libc.4": {
     "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#388).",
@@ -2341,6 +2541,14 @@
       388
     ],
     "layer": "v6_patch"
+  },
+  "tests/libc/fc_libc.5": {
+    "category": "precision",
+    "reason": "v18 (libc_soundness_v18.patch): updated share/libc header includes and newly added sys/epoll.h and sys/inotify.h (fc_libc.5 reports them absent from unmodified tests/libc/fc_libc.c).",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
   },
   "tests/libc/float_gcc_builtins.3": {
     "category": "precision",
@@ -2512,6 +2720,22 @@
     ],
     "layer": "v6_patch"
   },
+  "tests/libc/signal_c_h.0": {
+    "category": "precision",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/signal.h): sigaction assigns refinement eliminates garbled mix on *oldact.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "tests/libc/signal_c_h.1": {
+    "category": "precision",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/signal.h): sigaction assigns refinement eliminates garbled mix on *oldact.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
   "tests/libc/socket.0": {
     "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#386).",
@@ -2641,6 +2865,14 @@
       401
     ],
     "layer": "v6_patch"
+  },
+  "tests/libc/sys_select.0": {
+    "category": "precision",
+    "reason": "v18 (libc_soundness_v18.patch, share/libc/sys/types.h + __fc_inet.h): reorders __fc_fds_state and refines .sin_zero[0..7] evaluation.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
   },
   "tests/libc/sys_sem_h.0": {
     "category": "precision",
@@ -2871,6 +3103,38 @@
       409
     ],
     "layer": "v6_patch"
+  },
+  "tests/syntax/alignas_typing_constrains.2": {
+    "category": "precision",
+    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml, patch #20 20-kernel-alignas-member-printed-after-declarator.patch): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "tests/syntax/alignas_typing_constrains.29": {
+    "category": "precision",
+    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml, patch #20 20-kernel-alignas-member-printed-after-declarator.patch): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "tests/syntax/alignas_typing_constrains.3": {
+    "category": "precision",
+    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml, patch #20 20-kernel-alignas-member-printed-after-declarator.patch): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
+  },
+  "tests/syntax/alignas_typing_constrains.30": {
+    "category": "precision",
+    "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml, patch #20 20-kernel-alignas-member-printed-after-declarator.patch): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
+    "attribution": "this layer",
+    "impact": "not computed",
+    "issues": [],
+    "layer": "pipeline_compat_v18_patch"
   },
   "tests/syntax/built.0": {
     "category": "precision",

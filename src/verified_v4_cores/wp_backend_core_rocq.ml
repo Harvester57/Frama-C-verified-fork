@@ -1975,9 +1975,169 @@ let suffix_ok rest = match rest with
 
 let float_suffix_ok = function
 | [] -> true
-| c :: l -> (match l with
-             | [] -> is_suffix c
-             | _ :: _ -> false)
+| c :: l ->
+  (* If this appears, you're using Ascii internals. Please don't *)
+ (fun f c ->
+  let n = Char.code c in
+  let h i = (n land (1 lsl i)) <> 0 in
+  f (h 0) (h 1) (h 2) (h 3) (h 4) (h 5) (h 6) (h 7))
+    (fun b b0 b1 b2 b3 _ b5 b6 ->
+    if b
+    then (match l with
+          | [] -> is_suffix c
+          | _ :: _ -> false)
+    else if b0
+         then if b1
+              then if b2
+                   then (match l with
+                         | [] -> is_suffix c
+                         | _ :: _ -> false)
+                   else if b3
+                        then (match l with
+                              | [] -> is_suffix c
+                              | _ :: _ -> false)
+                        else if b5
+                             then if b6
+                                  then (match l with
+                                        | [] -> is_suffix c
+                                        | _ :: _ -> false)
+                                  else (match l with
+                                        | [] -> is_suffix c
+                                        | a :: l0 ->
+                                          (* If this appears, you're using Ascii internals. Please don't *)
+ (fun f c ->
+  let n = Char.code c in
+  let h i = (n land (1 lsl i)) <> 0 in
+  f (h 0) (h 1) (h 2) (h 3) (h 4) (h 5) (h 6) (h 7))
+                                            (fun b7 b8 b9 b10 b11 b12 b13 b14 ->
+                                            if b7
+                                            then if b8
+                                                 then if b9
+                                                      then false
+                                                      else if b10
+                                                           then false
+                                                           else if b11
+                                                                then 
+                                                                  if b12
+                                                                  then 
+                                                                    if b13
+                                                                    then false
+                                                                    else 
+                                                                    if b14
+                                                                    then false
+                                                                    else 
+                                                                    (match l0 with
+                                                                    | [] ->
+                                                                    false
+                                                                    | a0 :: l1 ->
+                                                                    (* If this appears, you're using Ascii internals. Please don't *)
+ (fun f c ->
+  let n = Char.code c in
+  let h i = (n land (1 lsl i)) <> 0 in
+  f (h 0) (h 1) (h 2) (h 3) (h 4) (h 5) (h 6) (h 7))
+                                                                    (fun b15 b16 b17 b18 b19 b20 b21 b22 ->
+                                                                    if b15
+                                                                    then false
+                                                                    else 
+                                                                    if b16
+                                                                    then 
+                                                                    if b17
+                                                                    then false
+                                                                    else 
+                                                                    if b18
+                                                                    then false
+                                                                    else 
+                                                                    if b19
+                                                                    then 
+                                                                    if b20
+                                                                    then 
+                                                                    if b21
+                                                                    then false
+                                                                    else 
+                                                                    if b22
+                                                                    then false
+                                                                    else 
+                                                                    (match l1 with
+                                                                    | [] ->
+                                                                    true
+                                                                    | _ :: _ ->
+                                                                    false)
+                                                                    else false
+                                                                    else false
+                                                                    else false)
+                                                                    a0)
+                                                                  else false
+                                                                else false
+                                                 else false
+                                            else if b8
+                                                 then if b9
+                                                      then if b10
+                                                           then false
+                                                           else if b11
+                                                                then 
+                                                                  if b12
+                                                                  then 
+                                                                    if b13
+                                                                    then false
+                                                                    else 
+                                                                    if b14
+                                                                    then false
+                                                                    else 
+                                                                    (match l0 with
+                                                                    | [] ->
+                                                                    false
+                                                                    | a0 :: l1 ->
+                                                                    (* If this appears, you're using Ascii internals. Please don't *)
+ (fun f c ->
+  let n = Char.code c in
+  let h i = (n land (1 lsl i)) <> 0 in
+  f (h 0) (h 1) (h 2) (h 3) (h 4) (h 5) (h 6) (h 7))
+                                                                    (fun b15 b16 b17 b18 b19 b20 b21 b22 ->
+                                                                    if b15
+                                                                    then false
+                                                                    else 
+                                                                    if b16
+                                                                    then false
+                                                                    else 
+                                                                    if b17
+                                                                    then 
+                                                                    if b18
+                                                                    then false
+                                                                    else 
+                                                                    if b19
+                                                                    then 
+                                                                    if b20
+                                                                    then 
+                                                                    if b21
+                                                                    then false
+                                                                    else 
+                                                                    if b22
+                                                                    then false
+                                                                    else 
+                                                                    (match l1 with
+                                                                    | [] ->
+                                                                    true
+                                                                    | _ :: _ ->
+                                                                    false)
+                                                                    else false
+                                                                    else false
+                                                                    else false)
+                                                                    a0)
+                                                                  else false
+                                                                else false
+                                                      else false
+                                                 else false)
+                                            a)
+                             else (match l with
+                                   | [] -> is_suffix c
+                                   | _ :: _ -> false)
+              else (match l with
+                    | [] -> is_suffix c
+                    | _ :: _ -> false)
+         else (match l with
+               | [] -> is_suffix c
+               | _ :: _ -> false))
+    c
 
 (** val sign_of : char list -> Zarith_shim.z * char list **)
 

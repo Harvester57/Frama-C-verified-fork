@@ -244,13 +244,13 @@ __FC_EXTERN struct sigaction __fc_sigaction[SIGRTMAX+1];
   requires valid_oldact_or_null: oldact == \null || \valid(oldact);
   requires valid_read_act_or_null: act == \null || \valid_read(act);
   requires separation:separated_acts: \separated(act, oldact);
-  assigns *oldact \from &__fc_sigaction;
+  assigns *oldact \from __fc_sigaction[signum], indirect:signum;
   assigns __fc_sigaction[signum] \from *act;
   assigns \result \from indirect:signum, indirect:act, indirect:*act,
                         indirect:oldact, indirect:*oldact;
   ensures act_changed: act == \null || \subset(__fc_sigaction[signum], *act);
   ensures oldact_assigned: oldact == \null ||
-                           \subset({*oldact}, __fc_sigaction[signum]);
+                           \subset({*oldact}, \old(__fc_sigaction[signum]));
   ensures result_ok_or_error: \result == 0 || \result == -1;
  */
 extern int sigaction(int signum, const struct sigaction *restrict act,

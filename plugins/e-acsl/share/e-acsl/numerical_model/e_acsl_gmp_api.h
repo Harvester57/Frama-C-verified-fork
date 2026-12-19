@@ -28,6 +28,8 @@
 #define eacsl_mpq_struct  export_alias(mpq_struct)
 #define eacsl_mpq_t       export_alias(mpq_t)
 #define eacsl_mp_bitcnt_t export_alias(mp_bitcnt_t)
+#define eacsl_mpq_get_d   export_alias(mpq_get_d)
+#define eacsl_mpq_get_f   export_alias(mpq_get_f)
 
 struct eacsl_mpz_struct {
   int _mp_alloc;
@@ -373,6 +375,16 @@ extern long __gmpz_get_si(const eacsl_mpz_t z) __attribute__((FC_BUILTIN));
 /*@ requires \valid_read(q);
   @ assigns \result \from *q; */
 extern double __gmpq_get_d(const eacsl_mpq_t q) __attribute__((FC_BUILTIN));
+
+/** Convert rational q to double with IEEE 754 round-to-nearest-even */
+/*@ requires \valid_read(q);
+  @ assigns \result \from *q; */
+extern double eacsl_mpq_get_d(const eacsl_mpq_t q) __attribute__((FC_BUILTIN));
+
+/** Convert rational q to float with IEEE 754 round-to-nearest-even */
+/*@ requires \valid_read(q);
+  @ assigns \result \from *q; */
+extern float eacsl_mpq_get_f(const eacsl_mpq_t q) __attribute__((FC_BUILTIN));
 
 /*@ requires \valid_read(z);
   @ assigns \result \from *z; */

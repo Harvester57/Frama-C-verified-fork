@@ -120,22 +120,19 @@ let mk_init_function () =
            let loc = vi.vdecl in
            let rec mark_readonly ty = match ty.tnode with
              | TNamed {ttype} -> mark_readonly ttype
-             | TComp {cstruct = true; cfields = Some fields} ->
-               List.map
-                 (fun field ->
-                    let lval = Var vi, Field (field, NoOffset) in
-                    Smart_stmt.mark_readonly ~loc @@ Cil.mkAddrOf ~loc lval)
-
-                 fields
+             | TArray _ ->
+               (* the array decays to its address *)
+               Smart_stmt.mark_readonly ~loc @@ Cil.evar ~loc vi
              | _ ->
-               (* fix informed by a verified model (EacslExt_core, #268) *)
-               let arg = Cil.mkAddrOrStartOf ~loc (Cil.var vi) in
-               [Smart_stmt.mark_readonly ~loc arg]
+               (* fix informed by a verified model (EacslExt_core, #268):
+                  scalars, pointers, unions and structs: the runtime expects
+                  the base address of the global block *)
+               Smart_stmt.mark_readonly ~loc @@ Cil.mkAddrOfVi vi
            in
            let stmts =
              if Ast_types.C.is_const vi.vtype then
                (* a const global can't be modified after initialization. *)
-               mark_readonly vi.vtype @ stmts
+               mark_readonly vi.vtype :: stmts
              else stmts
            in
            (* a global is both allocated and initialized *)

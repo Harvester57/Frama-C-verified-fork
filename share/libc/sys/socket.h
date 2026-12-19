@@ -13,6 +13,8 @@ __PUSH_FC_STDLIB
 __BEGIN_DECLS
 
 #include <errno.h>
+// Non-POSIX: as in glibc, <sys/socket.h> includes <sys/types.h>
+#include <sys/types.h>
 
 // Note: most constants used here are based on Linux, independently of the
 // chosen machdep. If using other OSs (e.g. MacOS), consider redefining them.

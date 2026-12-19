@@ -744,6 +744,15 @@ val lex_acsl_oct_escape : bstring -> Zarith_shim.z res
 
 val lex_acsl_oct_escape_upstream : bstring -> Zarith_shim.z res
 
+val lex_acsl_hex_code : bstring -> Zarith_shim.z -> Zarith_shim.z res
+
+val lex_acsl_oct_code : bstring -> Zarith_shim.z -> Zarith_shim.z res
+
+val acsl_char_code_in_range : bool -> Zarith_shim.z -> bool
+
+val acsl_wchar_trunc_value :
+  bool -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z
+
 val lex_acsl_simple_escape_opt : Zarith_shim.z -> Zarith_shim.z option
 
 val lex_acsl_simple_escape : Zarith_shim.z -> Zarith_shim.z res
@@ -1106,6 +1115,15 @@ val api_acsl_char_list_value : bool -> Zarith_shim.z list -> Zarith_shim.z
 val api_lex_acsl_oct_escape : bstring -> Zarith_shim.z res
 
 val api_lex_acsl_oct_escape_upstream : bstring -> Zarith_shim.z res
+
+val api_lex_acsl_hex_code : bstring -> Zarith_shim.z -> Zarith_shim.z res
+
+val api_lex_acsl_oct_code : bstring -> Zarith_shim.z -> Zarith_shim.z res
+
+val api_acsl_char_code_in_range : bool -> Zarith_shim.z -> bool
+
+val api_acsl_wchar_trunc_value :
+  bool -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z
 
 val api_lex_acsl_simple_escape : Zarith_shim.z -> Zarith_shim.z res
 

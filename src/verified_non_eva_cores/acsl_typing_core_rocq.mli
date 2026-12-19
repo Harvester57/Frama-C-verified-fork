@@ -486,6 +486,29 @@ val is_exact_float : lreal -> bool
 
 val numeric_coerce : ltarget -> cterm -> cterm
 
+val fits_in_width : bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val truncate_int_width :
+  bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool
+
+val fits_in_width_upstream :
+  bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val truncate_int_width_upstream :
+  bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool
+
+val multichar_reduce_go :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z
+
+val type_acsl_wchar :
+  bool -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z
+
+val type_acsl_wchar_upstream : Zarith_shim.z list -> Zarith_shim.z
+
+val check_acsl_narrow_char_codes : Zarith_shim.z list -> bool
+
+val check_acsl_narrow_char_codes_upstream : Zarith_shim.z list -> bool
+
 type allocation =
 | AllocAny
 | Alloc of int list * int list
@@ -701,6 +724,31 @@ val api_numeric_coerce : ltarget -> cterm -> cterm
 val api_numeric_coerce_upstream : ltarget -> cterm -> cterm
 
 val api_qeq : q -> q -> bool
+
+val api_is_exact_float : lreal -> bool
+
+val api_is_exact_float_upstream : lreal -> bool
+
+val api_fits_in_int_width :
+  bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val api_fits_in_int_width_upstream :
+  bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val api_truncate_int_width :
+  bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool
+
+val api_truncate_int_width_upstream :
+  bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool
+
+val api_type_acsl_wchar :
+  bool -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z
+
+val api_type_acsl_wchar_upstream : Zarith_shim.z list -> Zarith_shim.z
+
+val api_check_acsl_narrow_char_codes : Zarith_shim.z list -> bool
+
+val api_check_acsl_narrow_char_codes_upstream : Zarith_shim.z list -> bool
 
 val api_is_same_behavior : behavior -> behavior -> bool
 

@@ -254,7 +254,9 @@ extern char **environ;
 static void argv_alloca(int *argc_ref, char ***argv_ref) {
   /* Track a top-level containers */
   shadow_alloca((void *)argc_ref, sizeof(int));
+  initialize_static_region((uintptr_t)argc_ref, sizeof(int));
   shadow_alloca((void *)argv_ref, sizeof(char **));
+  initialize_static_region((uintptr_t)argv_ref, sizeof(char **));
   int argc = *argc_ref;
   char **argv = *argv_ref;
   /* Track argv */
@@ -293,15 +295,18 @@ static void argv_alloca(int *argc_ref, char ***argv_ref) {
     eacsl_temporal_store_nblock(argv + i, *(argv + i));
 #endif
 
-  while (*environ) {
-    size_t envlen = strlen(*environ) + 1;
+  /* Track environment strings. Iterate with a local cursor: `environ` itself
+     must not be modified. */
+  char **env = environ;
+  while (*env) {
+    size_t envlen = strlen(*env) + 1;
 #ifdef E_ACSL_TEMPORAL
-    *environ = shadow_copy(*environ, envlen, 1);
+    *env = shadow_copy(*env, envlen, 1);
 #else
-    shadow_alloca(*environ, envlen);
-    initialize_static_region((uintptr_t)*environ, envlen);
+    shadow_alloca(*env, envlen);
+    initialize_static_region((uintptr_t)*env, envlen);
 #endif
-    environ++;
+    env++;
   }
 }
 /* }}} */
@@ -333,7 +338,7 @@ void do_eacsl_memory_init(int *argc_ref, char ***argv_ref, size_t ptr_size) {
   /* Initialize report file with debug logs (only in debug mode). */
   initialize_report_file(argc_ref, argv_ref);
   /* Lift stack limit to account for extra stack memory overhead.  */
-  increase_stack_limit(E_ACSL_STACK_SIZE * MB);
+  increase_stack_limit((size_t)E_ACSL_STACK_SIZE * MB);
   /* Allocate and log shadow memory layout of the execution. Case of the
        segments available after main. */
   init_shadow_layout_main(argc_ref, argv_ref);

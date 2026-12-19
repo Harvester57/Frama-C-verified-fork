@@ -566,8 +566,9 @@ module Rte_visitor = E_acsl_visitor.Specialize (struct
           | TVar { lv_origin = Some vi }, TNoOffset ->
             not (vi.vglob || vi.vformal || vi.vtemp) &&
             not (Ast_types.C.is_struct_or_union typ)
-          (* Frama-C kernel ensures that '__retres' is always initialized. *)
-          | TResult _, TNoOffset -> false
+          (* Frama-C kernel ensures that '__retres' is always initialized,
+             and so are its fields. *)
+          | TResult _, _ -> false
           | _ -> not Ast_types.C.(is_fun typ || is_struct_or_union typ)
         in
         if Flags.needs_initialized self#current_kf && needs_guard lv then

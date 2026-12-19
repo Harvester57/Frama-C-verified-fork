@@ -287,8 +287,26 @@ struct
         path = path ;
       }
 
+  (* Verified drop-in (WpGap_core, #19): merge probed variables with vc.vars
+     via Wp_gap_core_rocq.api_probe_vc_vars so probes do not drop frame equalities. *)
   let probe_vc ~loc ?descr ?stmt ?warn ~name term vc =
-    let vars = F.vars term in
+    let pvars = F.vars term in
+    let vars =
+      let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+      let all = Array.of_list (V.elements (V.union pvars vc.vars)) in
+      let indexed = Array.mapi (fun i v -> (Z.of_int i, v)) all in
+      let ids_of s =
+        Array.fold_right
+          (fun (zi, v) acc -> if V.mem v s then zi :: acc else acc)
+          indexed []
+      in
+      let merged_ids = Wg.api_probe_vc_vars (ids_of pvars) (ids_of vc.vars) in
+      List.fold_left
+        (fun acc id ->
+           let idx = Z.to_int id in
+           if idx >= 0 && idx < Array.length all then V.add all.(idx) acc else acc)
+        V.empty merged_ids
+    in
     let hyps = Conditions.probe ~loc ?descr ?stmt ~name term vc.hyps in
     let wrns = match warn with
       | None -> vc.warn

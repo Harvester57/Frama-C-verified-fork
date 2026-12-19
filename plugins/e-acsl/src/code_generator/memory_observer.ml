@@ -29,6 +29,19 @@ let store env kf vars =
     kf
     vars
 
+let store_formals env kf formals =
+  tracking_stmt
+    List.fold_right (* small list *)
+    (fun vi ->
+       (* on function entry, a formal is both allocated and initialized (with
+          the value of the corresponding argument) *)
+       Smart_stmt.block_from_stmts
+         [ Smart_stmt.store_stmt vi;
+           Smart_stmt.initialize ~loc:vi.vdecl (Cil.var vi) ])
+    env
+    kf
+    formals
+
 let duplicate_store env kf vars =
   tracking_stmt
     Varinfo.Set.fold
