@@ -229,12 +229,8 @@ let project_small_set = function
   | Int i -> Int_val.project_small_set i
   | Float _ -> None
 
-let cardinal = function
-  | Bottom -> Some Z.zero
-  | Int i -> Int_val.cardinal i
-  | Float f ->
-    CV_ival.CV.api_ival_cardinal
-      (CV_ival.CV.IFloat64 (CV_ival.to_cv_fval f))
+let cardinal v =
+  CV_ival.CV.api_ival_cardinal (CV_ival.to_cv v)
 
 let cardinal_estimate v ~size =
   match v with
@@ -396,11 +392,7 @@ let meet v1 v2 =
 (* Verified exact concretization intersection (fixes #444: Bottom/Bottom,
    distinct Float NaN allocations, and {-0.0} vs {+0.0}). *)
 let intersects v1 v2 =
-  match v1, v2 with
-  | Bottom, _ | _, Bottom -> false
-  | Int i1, Int i2 -> Int_val.intersects i1 i2
-  | Float _, _ | _, Float _ ->
-    CV_ival.CV.api_ival_intersects_v2 (CV_ival.to_cv v1) (CV_ival.to_cv v2)
+  CV_ival.CV.api_ival_intersects_v2 (CV_ival.to_cv v1) (CV_ival.to_cv v2)
 
 let share_if_equal orig res =
   if equal res orig then orig else res
@@ -632,21 +624,26 @@ let interp_boolean ~contains_zero ~contains_non_zero =
    the reduction is computed by Ival_core.backward_mult_int_left (extracted
    from ival-verified/). [right] and [result] are abstracted by their integer
    bounds, as the native function does through [min_and_max]. *)
+let of_ival_core_ob_opt
+    (res : Frama_c_verified_cores.Ival_core_rocq.itv option
+        Frama_c_verified_cores.Ival_core_rocq.or_bottom)
+  : t option Lattice_bounds.or_bottom =
+  let module V = Frama_c_verified_cores.Ival_core_rocq in
+  match res with
+  | V.Bottom -> `Bottom
+  | V.Value None -> `Value None
+  | V.Value (Some v) ->
+    `Value (Some (inject_interval ~min:v.V.min ~max:v.V.max
+                    ~rem:v.V.rem ~modu:v.V.modu))
+
 let backward_mult_int_left ~right ~result =
   let module V = Frama_c_verified_cores.Ival_core_rocq in
   let itv_of v =
     let min, max = min_and_max v in
     { V.min; max; rem = Z.zero; modu = Z.one }
   in
-  match min_and_max right with
-  | None, None -> `Value None
-  | _ ->
-    match V.backward_mult_int_left (itv_of right) (itv_of result) with
-    | V.Bottom -> `Bottom
-    | V.Value None -> `Value None
-    | V.Value (Some v) ->
-      `Value (Some (inject_interval ~min:v.V.min ~max:v.V.max
-                      ~rem:v.V.rem ~modu:v.V.modu))
+  of_ival_core_ob_opt
+    (V.backward_mult_int_left (itv_of right) (itv_of result))
 
 let diff_if_one value rem =
   match value, rem with
@@ -704,22 +701,10 @@ let backward_comp_float_left_false op fkind f1 f2  =
 
 
 let extract_bits ~start ~stop ~size v =
-  match v with
-  | Bottom -> bottom
-  | Int i -> inject_int (Int_val.extract_bits ~start ~stop i)
-  | Float f ->
-    if Z.equal size big_int_64 then
-      CV_ival.of_cv
-        (CV_ival.CV.api_ival_extract_bits_v2
-           (CV_ival.sc ()) start stop size
-           (CV_ival.CV.IFloat64 (CV_ival.to_cv_fval f)))
-    else if Z.equal size big_int_32 then
-      CV_ival.of_cv
-        (CV_ival.CV.api_ival_extract_bits_v2
-           (CV_ival.sc ()) start stop size
-           (CV_ival.CV.IFloat32 (CV_ival.to_cv_fval f)))
-    else (* long double *)
-      top
+  CV_ival.of_cv
+    (CV_ival.CV.api_ival_extract_bits_v2
+       (CV_ival.sc ()) start stop size
+       (CV_ival.to_cv ~single:(Z.equal size big_int_32) v))
 
 let all_values ~size v =
   if Z.lt big_int_64 size then false

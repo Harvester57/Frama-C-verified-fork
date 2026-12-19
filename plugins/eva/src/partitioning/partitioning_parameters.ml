@@ -251,22 +251,28 @@ struct
     let flow_actions =
       VertexTable.find_default ~default:[] flow_annotations_table vertex
     in
-    let store_results, rationing_action =
-      match Eva_automata.Vertex.stmt vertex with
-      | None when vertex == automaton.return_point ->
-        true, split_return_action
-      | Some stmt
-        when
-          let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-          let is_skip = Cil.is_skip stmt.skind && flow_actions <> [] in
-          EG.api_glue_fix_69 is_skip (not is_skip) (Eva_automata.is_wto_head vertex) ->
-        (* A skip statement is created on each split annotation: delegate
-           rationing preservation at WTO loop heads (#69) to api_glue_fix_69. *)
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let stmt_opt = Eva_automata.Vertex.stmt vertex in
+    let is_return_point = (stmt_opt = None && vertex == automaton.return_point) in
+    let has_stmt, is_skip =
+      match stmt_opt with
+      | Some stmt -> true, Cil.is_skip stmt.skind && flow_actions <> []
+      | None -> false, false
+    in
+    let is_wto_head = Eva_automata.is_wto_head vertex in
+    let store_results, mode =
+      EG.api_glue_fix_69_v2 is_return_point has_stmt is_skip is_wto_head
+    in
+    (* Delegate rationing mode & WTO loop-head preservation (#69) to
+       verified api_glue_fix_69_v2. *)
+    let rationing_action =
+      match mode, stmt_opt with
+      | EG.VRMReturnSplit, _ -> split_return_action
+      | EG.VRMStmtRation, Some stmt ->
         let limit = slevel stmt and merge = merge stmt in
-        true, Ration (Partition.new_rationing ~limit ~merge)
-      | _ ->
-        (* No rationing. *)
-        false, Ration (Partition.new_rationing ~limit:max_int ~merge:false)
+        Ration (Partition.new_rationing ~limit ~merge)
+      | EG.VRMStmtRation, None | EG.VRMNoRation, _ ->
+        Ration (Partition.new_rationing ~limit:max_int ~merge:false)
     in
     let flow_actions =
       rationing_action :: Update_dynamic_splits :: flow_actions

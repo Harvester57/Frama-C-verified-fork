@@ -667,6 +667,84 @@ let is_included t1 t2 =
   (&&) ((&&) (min_is_lower t2.min t1.min) (max_is_greater t2.max0 t1.max0))
     (rem_is_included t1.rem t1.modu t2.rem t2.modu)
 
+(** val euclid_ext_aux :
+    Zarith_shim.z -> Zarith_shim.z ->
+    Zarith_shim.z * (Zarith_shim.z * Zarith_shim.z) **)
+
+let rec euclid_ext_aux b a =
+  if Zarith_shim.z_leb b Zarith_shim.z_zero
+  then (a, (Zarith_shim.z_one, Zarith_shim.z_zero))
+  else let q0 = Zarith_shim.z_fdiv a b in
+       let r = Zarith_shim.z_fmod a b in
+       let (g, p) = euclid_ext_aux r b in
+       let (u, v) = p in
+       (g, (v, (Zarith_shim.z_sub u (Zarith_shim.z_mul q0 v))))
+
+(** val euclid_ext :
+    Zarith_shim.z -> Zarith_shim.z ->
+    Zarith_shim.z * (Zarith_shim.z * Zarith_shim.z) **)
+
+let euclid_ext a b =
+  euclid_ext_aux b a
+
+(** val join : itv -> itv -> itv **)
+
+let join t1 t2 =
+  let m =
+    Zarith_shim.z_gcd (Zarith_shim.z_gcd t1.modu t2.modu)
+      (Zarith_shim.z_abs (Zarith_shim.z_sub t1.rem t2.rem))
+  in
+  let r = Zarith_shim.z_fmod t1.rem m in
+  let mn = min_min t1.min t2.min in
+  let mx = max_max t1.max0 t2.max0 in
+  { min = mn; max0 = mx; rem = r; modu = m }
+
+(** val compute_first_common :
+    Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
+    Zarith_shim.z -> Zarith_shim.z option **)
+
+let compute_first_common mn1 mn2 r m =
+  match mn1 with
+  | Some a1 ->
+    (match mn2 with
+     | Some a2 -> Some (round_up_to_r (Zarith_shim.z_max a1 a2) r m)
+     | None -> Some (round_up_to_r a1 r m))
+  | None ->
+    (match mn2 with
+     | Some a -> Some (round_up_to_r a r m)
+     | None -> None)
+
+(** val compute_last_common :
+    Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
+    Zarith_shim.z -> Zarith_shim.z option **)
+
+let compute_last_common mx1 mx2 r m =
+  match mx1 with
+  | Some b1 ->
+    (match mx2 with
+     | Some b2 -> Some (round_down_to_r (Zarith_shim.z_min b1 b2) r m)
+     | None -> Some (round_down_to_r b1 r m))
+  | None ->
+    (match mx2 with
+     | Some b -> Some (round_down_to_r b r m)
+     | None -> None)
+
+(** val narrow : itv -> itv -> itv or_bottom **)
+
+let narrow t1 t2 =
+  let (g, p) = euclid_ext t1.modu t2.modu in
+  let (u, _) = p in
+  let diff = Zarith_shim.z_sub t2.rem t1.rem in
+  if Zarith_shim.z_eqb (Zarith_shim.z_fmod diff g) Zarith_shim.z_zero
+  then let k1 = Zarith_shim.z_mul u (Zarith_shim.z_fdiv diff g) in
+       let x0 = Zarith_shim.z_add t1.rem (Zarith_shim.z_mul k1 t1.modu) in
+       let m = Zarith_shim.z_lcm t1.modu t2.modu in
+       let r = Zarith_shim.z_fmod x0 m in
+       let mn = compute_first_common t1.min t2.min r m in
+       let mx = compute_last_common t1.max0 t2.max0 r m in
+       make_or_bottom mn mx r m
+  else Bottom
+
 type binary_float =
 | B754_zero of bool
 | B754_infinity of bool
@@ -904,84 +982,6 @@ let rec is_inter = function
     then is_inter xs (y :: ys)
     else if Zarith_shim.z_eqb x y then x :: (is_inter xs ys) else go ys
   in go
-
-(** val euclid_ext_aux :
-    Zarith_shim.z -> Zarith_shim.z ->
-    Zarith_shim.z * (Zarith_shim.z * Zarith_shim.z) **)
-
-let rec euclid_ext_aux b a =
-  if Zarith_shim.z_leb b Zarith_shim.z_zero
-  then (a, (Zarith_shim.z_one, Zarith_shim.z_zero))
-  else let q0 = Zarith_shim.z_fdiv a b in
-       let r = Zarith_shim.z_fmod a b in
-       let (g, p) = euclid_ext_aux r b in
-       let (u, v) = p in
-       (g, (v, (Zarith_shim.z_sub u (Zarith_shim.z_mul q0 v))))
-
-(** val euclid_ext :
-    Zarith_shim.z -> Zarith_shim.z ->
-    Zarith_shim.z * (Zarith_shim.z * Zarith_shim.z) **)
-
-let euclid_ext a b =
-  euclid_ext_aux b a
-
-(** val join : itv -> itv -> itv **)
-
-let join t1 t2 =
-  let m =
-    Zarith_shim.z_gcd (Zarith_shim.z_gcd t1.modu t2.modu)
-      (Zarith_shim.z_abs (Zarith_shim.z_sub t1.rem t2.rem))
-  in
-  let r = Zarith_shim.z_fmod t1.rem m in
-  let mn = min_min t1.min t2.min in
-  let mx = max_max t1.max0 t2.max0 in
-  { min = mn; max0 = mx; rem = r; modu = m }
-
-(** val compute_first_common :
-    Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
-    Zarith_shim.z -> Zarith_shim.z option **)
-
-let compute_first_common mn1 mn2 r m =
-  match mn1 with
-  | Some a1 ->
-    (match mn2 with
-     | Some a2 -> Some (round_up_to_r (Zarith_shim.z_max a1 a2) r m)
-     | None -> Some (round_up_to_r a1 r m))
-  | None ->
-    (match mn2 with
-     | Some a -> Some (round_up_to_r a r m)
-     | None -> None)
-
-(** val compute_last_common :
-    Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
-    Zarith_shim.z -> Zarith_shim.z option **)
-
-let compute_last_common mx1 mx2 r m =
-  match mx1 with
-  | Some b1 ->
-    (match mx2 with
-     | Some b2 -> Some (round_down_to_r (Zarith_shim.z_min b1 b2) r m)
-     | None -> Some (round_down_to_r b1 r m))
-  | None ->
-    (match mx2 with
-     | Some b -> Some (round_down_to_r b r m)
-     | None -> None)
-
-(** val narrow : itv -> itv -> itv or_bottom **)
-
-let narrow t1 t2 =
-  let (g, p) = euclid_ext t1.modu t2.modu in
-  let (u, _) = p in
-  let diff = Zarith_shim.z_sub t2.rem t1.rem in
-  if Zarith_shim.z_eqb (Zarith_shim.z_fmod diff g) Zarith_shim.z_zero
-  then let k1 = Zarith_shim.z_mul u (Zarith_shim.z_fdiv diff g) in
-       let x0 = Zarith_shim.z_add t1.rem (Zarith_shim.z_mul k1 t1.modu) in
-       let m = Zarith_shim.z_lcm t1.modu t2.modu in
-       let r = Zarith_shim.z_fmod x0 m in
-       let mn = compute_first_common t1.min t2.min r m in
-       let mx = compute_last_common t1.max0 t2.max0 r m in
-       make_or_bottom mn mx r m
-  else Bottom
 
 (** val is_included0 :
     Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> bool **)
@@ -1952,25 +1952,96 @@ let ival_shift_const _ delta = function
   ITop { min = mn'; max0 = mx'; rem = r'; modu = m }
 | _ -> iv_top
 
-(** val bits_convert_one :
-    Zarith_shim.z -> ival -> cval -> abs_range -> cval **)
+(** val iv_equal : ival -> ival -> bool **)
 
-let bits_convert_one sc iv_null acc r =
+let iv_equal v1 v2 =
+  (&&) (iv_is_included v1 v2) (iv_is_included v2 v1)
+
+(** val cval_remove_base : base_id -> cval -> cval **)
+
+let cval_remove_base b loc = match loc with
+| CVTop (_, _) -> loc
+| CVMap m -> CVMap (cv_map_filter (fun k -> negb (Zarith_shim.z_eqb k b)) m)
+
+(** val fixed_convert_abs_targets :
+    abs_range list -> Zarith_shim.z -> (base_id * Zarith_shim.z) list **)
+
+let fixed_convert_abs_targets abs addr =
+  let interior =
+    flat_map (fun r ->
+      let ofs = Zarith_shim.z_sub addr r.ar_start in
+      if (&&) (Zarith_shim.z_leb Zarith_shim.z_zero ofs)
+           (Zarith_shim.z_ltb ofs r.ar_size)
+      then (r.ar_base, ofs) :: []
+      else []) abs
+  in
+  (match interior with
+   | [] ->
+     flat_map (fun r ->
+       let ofs = Zarith_shim.z_sub addr r.ar_start in
+       if Zarith_shim.z_eqb ofs r.ar_size then (r.ar_base, ofs) :: [] else [])
+       abs
+   | _ :: _ -> interior)
+
+(** val bits_convert_set_targets :
+    Zarith_shim.z -> abs_range list -> Zarith_shim.z list -> cval -> cval **)
+
+let bits_convert_set_targets sc abs zs loc =
+  let acc =
+    fold_left (fun st z0 ->
+      fold_left (fun st' p ->
+        cval_add_base_ival sc (fst p) (ISet ((snd p) :: [])) st')
+        (fixed_convert_abs_targets abs z0) st)
+      zs loc
+  in
+  let all_covered =
+    forallb (fun z0 ->
+      match fixed_convert_abs_targets abs z0 with
+      | [] -> false
+      | _ :: _ -> true) zs
+  in
+  if all_covered then cval_remove_base base_null acc else acc
+
+(** val bits_convert_itv_one :
+    Zarith_shim.z -> abs_range list -> ival -> cval -> abs_range -> cval **)
+
+let bits_convert_itv_one sc abs iv_null acc r =
   let shifted = ival_shift_const sc (Zarith_shim.z_opp r.ar_start) iv_null in
-  let valid_rng = ITop { min = (Some Zarith_shim.z_zero); max0 = (Some
-    r.ar_size); rem = Zarith_shim.z_zero; modu = Zarith_shim.z_one }
+  let adj_takes_end =
+    (&&) (Zarith_shim.z_ltb Zarith_shim.z_zero r.ar_size)
+      (existsb (fun p -> negb (Zarith_shim.z_eqb (fst p) r.ar_base))
+        (fixed_convert_abs_targets abs
+          (Zarith_shim.z_add r.ar_start r.ar_size)))
+  in
+  let hi =
+    if adj_takes_end
+    then Zarith_shim.z_sub r.ar_size Zarith_shim.z_one
+    else r.ar_size
+  in
+  let valid_rng = ITop { min = (Some Zarith_shim.z_zero); max0 = (Some hi);
+    rem = Zarith_shim.z_zero; modu = Zarith_shim.z_one }
   in
   let valid_ofs = iv_narrow valid_rng shifted in
-  cval_add_base_ival sc r.ar_base valid_ofs acc
+  if iv_is_bottom valid_ofs
+  then acc
+  else let acc1 = cval_add_base_ival sc r.ar_base valid_ofs acc in
+       if iv_equal shifted valid_ofs
+       then cval_remove_base base_null acc1
+       else acc1
 
 (** val bits_convert_absolute_addresses :
     Zarith_shim.z -> abs_range list -> cval -> cval **)
 
 let bits_convert_absolute_addresses sc abs loc =
-  let iv_null = cval_find_base base_null loc in
-  if iv_is_bottom iv_null
-  then loc
-  else fold_left (bits_convert_one sc iv_null) abs loc
+  match abs with
+  | [] -> loc
+  | _ :: _ ->
+    let iv_null = cval_find_base base_null loc in
+    if iv_is_bottom iv_null
+    then loc
+    else (match iv_null with
+          | ISet zs -> bits_convert_set_targets sc abs zs loc
+          | _ -> fold_left (bits_convert_itv_one sc abs iv_null) abs loc)
 
 (** val bits_remove_one : Zarith_shim.z -> cval -> abs_range -> cval **)
 
@@ -2328,26 +2399,6 @@ let buggy_convert_abs_targets abs addr =
          (Zarith_shim.z_leb ofs r.ar_size)
     then (r.ar_base, ofs) :: []
     else []) abs
-
-(** val fixed_convert_abs_targets :
-    abs_range list -> Zarith_shim.z -> (base_id * Zarith_shim.z) list **)
-
-let fixed_convert_abs_targets abs addr =
-  let interior =
-    flat_map (fun r ->
-      let ofs = Zarith_shim.z_sub addr r.ar_start in
-      if (&&) (Zarith_shim.z_leb Zarith_shim.z_zero ofs)
-           (Zarith_shim.z_ltb ofs r.ar_size)
-      then (r.ar_base, ofs) :: []
-      else []) abs
-  in
-  (match interior with
-   | [] ->
-     flat_map (fun r ->
-       let ofs = Zarith_shim.z_sub addr r.ar_start in
-       if Zarith_shim.z_eqb ofs r.ar_size then (r.ar_base, ofs) :: [] else [])
-       abs
-   | _ :: _ -> interior)
 
 (** val buggy_int_set_complement_under :
     Zarith_shim.z -> Zarith_shim.z -> int_set ->
@@ -3751,6 +3802,23 @@ let glue_fix_68 has_incoming part_size idx_size =
 let glue_fix_69 _ =
   (||)
 
+type vertex_rationing_mode =
+| VRMReturnSplit
+| VRMStmtRation
+| VRMNoRation
+
+(** val glue_fix_69_v2 :
+    bool -> bool -> bool -> bool -> bool * vertex_rationing_mode **)
+
+let glue_fix_69_v2 is_return_point has_stmt is_skip_annot is_wto_head =
+  if has_stmt
+  then if glue_fix_69 is_skip_annot (negb is_skip_annot) is_wto_head
+       then (true, VRMStmtRation)
+       else (false, VRMNoRation)
+  else if is_return_point
+       then (true, VRMReturnSplit)
+       else (false, VRMNoRation)
+
 (** val glue_fix_70 :
     (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) ->
     bool * (Zarith_shim.z * Zarith_shim.z) list **)
@@ -3865,6 +3933,62 @@ let glue_fix_87_norm_bool v =
   then Zarith_shim.z_zero
   else Zarith_shim.z_one
 
+type logic_scalar_kind =
+| LSKInt of Zarith_shim.z * bool * bool
+| LSKFloat of Zarith_shim.z
+| LSKPtr
+| LSKLInt
+| LSKLReal
+| LSKOther
+
+(** val glue_fix_87_v2 :
+    bool -> logic_scalar_kind -> logic_scalar_kind -> bool **)
+
+let glue_fix_87_v2 allow_ptr src dst =
+  match src with
+  | LSKInt (b1, s1, is_b1) ->
+    (match dst with
+     | LSKInt (b2, s2, is_b2) ->
+       if (&&) is_b2 (negb is_b1)
+       then false
+       else if s1
+            then if s2 then Zarith_shim.z_leb b1 b2 else false
+            else if s2
+                 then Zarith_shim.z_ltb b1 b2
+                 else Zarith_shim.z_leb b1 b2
+     | LSKLInt -> true
+     | _ -> false)
+  | LSKFloat r1 ->
+    (match dst with
+     | LSKFloat r2 -> Zarith_shim.z_leb r1 r2
+     | LSKLReal -> true
+     | _ -> false)
+  | LSKPtr -> (match dst with
+               | LSKPtr -> allow_ptr
+               | _ -> false)
+  | LSKLInt -> (match dst with
+                | LSKLInt -> true
+                | _ -> false)
+  | LSKLReal -> (match dst with
+                 | LSKLReal -> true
+                 | _ -> false)
+  | LSKOther -> false
+
+type bool_cast_input =
+| BCISet of Zarith_shim.z list
+| BCIAbstract of bool * bool
+
+(** val glue_fix_87_norm_bool_v2 : bool_cast_input -> Zarith_shim.z list **)
+
+let glue_fix_87_norm_bool_v2 = function
+| BCISet zs -> map glue_fix_87_norm_bool zs
+| BCIAbstract (has_zero, has_nonzero) ->
+  app
+    (if has_zero then (glue_fix_87_norm_bool Zarith_shim.z_zero) :: [] else [])
+    (if has_nonzero
+     then (glue_fix_87_norm_bool Zarith_shim.z_one) :: []
+     else [])
+
 (** val glue_fix_88 : bool -> bool -> bool **)
 
 let glue_fix_88 is_block_length fallback_is_ctype =
@@ -3922,6 +4046,24 @@ let glue_fix_124 is_use_spec assumes_verified clause_holds =
   else if (&&) is_use_spec (negb assumes_verified)
        then Zarith_shim.z_one
        else (Zarith_shim.z_2p Zarith_shim.z_one)
+
+type postcond_kf_kind =
+| PKLeaf
+| PKBody
+| PKBuiltin
+| PKUseSpec
+
+(** val glue_fix_124_v2 :
+    postcond_kf_kind -> bool -> bool -> Zarith_shim.z **)
+
+let glue_fix_124_v2 k assumes_verified clause_holds =
+  match k with
+  | PKBody ->
+    if clause_holds
+    then (Zarith_shim.z_2p Zarith_shim.z_one)
+    else Zarith_shim.z_zero
+  | PKUseSpec -> glue_fix_124 true assumes_verified clause_holds
+  | _ -> Zarith_shim.z_zero
 
 (** val z_mem : Zarith_shim.z -> Zarith_shim.z list -> bool **)
 
@@ -5246,6 +5388,33 @@ let fixed_rational_of_string = function
   else Some { qnum = Zarith_shim.z_zero; qden = Zarith_shim.z_one }
 | RSLInvalid -> None
 
+type numerors_const_input =
+| NCNonReal
+| NCRealFloat of num_literal
+| NCRealStr of Zarith_shim.z list * num_literal
+
+type numerors_const_res =
+| NCRTop
+| NCRExactNoErr of q
+| NCRExactWithRound of q
+
+(** val numerors_eval_constant :
+    numerors_const_input -> numerors_const_res **)
+
+let numerors_eval_constant = function
+| NCNonReal -> NCRTop
+| NCRealFloat lit ->
+  (match numerors_rational_of_string_guard lit with
+   | Some p -> let (q0, _) = p in NCRExactNoErr q0
+   | None -> NCRTop)
+| NCRealStr (bs, lit) ->
+  if negb
+       (Zarith_shim.z_eqb (numerors_classify_str_bytes bs) Zarith_shim.z_zero)
+  then NCRTop
+  else (match numerors_rational_of_string_guard lit with
+        | Some p -> let (q0, _) = p in NCRExactWithRound q0
+        | None -> NCRTop)
+
 type ext_q =
 | EQNegInf
 | EQFin of q
@@ -6012,6 +6181,12 @@ let api_glue_fix_68 =
 let api_glue_fix_69 =
   glue_fix_69
 
+(** val api_glue_fix_69_v2 :
+    bool -> bool -> bool -> bool -> bool * vertex_rationing_mode **)
+
+let api_glue_fix_69_v2 =
+  glue_fix_69_v2
+
 (** val api_glue_fix_70 :
     (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) ->
     bool * (Zarith_shim.z * Zarith_shim.z) list **)
@@ -6086,10 +6261,22 @@ let api_glue_fix_83 =
 let api_glue_fix_87 =
   glue_fix_87
 
+(** val api_glue_fix_87_v2 :
+    bool -> logic_scalar_kind -> logic_scalar_kind -> bool **)
+
+let api_glue_fix_87_v2 =
+  glue_fix_87_v2
+
 (** val api_glue_fix_87_norm_bool : Zarith_shim.z -> Zarith_shim.z **)
 
 let api_glue_fix_87_norm_bool =
   glue_fix_87_norm_bool
+
+(** val api_glue_fix_87_norm_bool_v2 :
+    bool_cast_input -> Zarith_shim.z list **)
+
+let api_glue_fix_87_norm_bool_v2 =
+  glue_fix_87_norm_bool_v2
 
 (** val api_glue_fix_88 : bool -> bool -> bool **)
 
@@ -6138,6 +6325,12 @@ let api_glue_fix_103 =
 
 let api_glue_fix_124 =
   glue_fix_124
+
+(** val api_glue_fix_124_v2 :
+    postcond_kf_kind -> bool -> bool -> Zarith_shim.z **)
+
+let api_glue_fix_124_v2 =
+  glue_fix_124_v2
 
 (** val api_sl_extract_with_alarms :
     sl_state -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) option * bool **)
@@ -6197,6 +6390,12 @@ let api_num_literal_to_q =
 
 let api_numerors_rational_of_string_guard =
   numerors_rational_of_string_guard
+
+(** val api_numerors_eval_constant :
+    numerors_const_input -> numerors_const_res **)
+
+let api_numerors_eval_constant =
+  numerors_eval_constant
 
 (** val api_rational_of_string : rat_str_lit -> q option **)
 

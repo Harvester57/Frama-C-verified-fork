@@ -376,77 +376,76 @@ module Bits = struct
   (* Converts integers bound to Null base into offsets of absolute ranges. *)
   let convert_absolute_addresses loc =
     let ival = find Base.null loc in
-    (* Do nothing if the Null base is not present in [loc]. *)
-    if Ival.is_bottom ival then
-      loc
-    else
-      (* EvaGap_core (#432): delegate adjacent absolute-range disambiguation
-         to verified api_convert_abs_targets so interior addresses of an
-         adjacent range are never spuriously bound as 1-past-the-end OOB
-         offsets of the preceding range. *)
-      let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-      let absolute_list = Base.absolute_addresses () in
-      if absolute_list = [] then loc
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let absolute_list = Base.absolute_addresses () in
+    let abs_ranges =
+      List.map
+        (fun (abs, base) ->
+           { EG.ar_base = Z.of_int (Base.id base);
+             ar_start = abs.Base.start;
+             ar_size = abs.Base.size })
+        absolute_list
+    in
+    let base_of_id bid =
+      let id_int = Z.to_int bid in
+      snd (List.find (fun (_, b) -> Base.id b = id_int) absolute_list)
+    in
+    let sc = Z.max Z.one (Z.of_int (Int_set.get_small_cardinal ())) in
+    let null_cv =
+      if Ival.is_bottom ival then EG.CVMap []
       else
-        let abs_ranges =
-          List.map
-            (fun (abs, base) ->
-               { EG.ar_base = Z.of_int (Base.id base);
-                 ar_start = abs.Base.start;
-                 ar_size = abs.Base.size })
-            absolute_list
-        in
-        let base_of_id bid =
-          let id_int = Z.to_int bid in
-          snd (List.find (fun (_, b) -> Base.id b = id_int) absolute_list)
-        in
-        match Ival.project_small_set ival with
-        | Some zs ->
-          let acc, all_covered =
-            List.fold_left
-              (fun (acc, covered) addr ->
-                 match EG.api_convert_abs_targets abs_ranges addr with
-                 | [] -> acc, false
-                 | targets ->
-                   let acc =
-                     List.fold_left
-                       (fun acc (bid, ofs) ->
-                          let b = base_of_id bid in
-                          let cur = find b acc in
-                          add b (Ival.join cur (Ival.inject_singleton ofs)) acc)
-                       acc targets
-                   in
-                   acc, covered)
-              (loc, true) zs
-          in
-          if all_covered then add Base.null Ival.bottom acc else acc
-        | None ->
-          let f acc (absolute, base) =
-            let shift = Z.neg absolute.Base.start in
-            let offset = Ival.add_singleton_int shift ival in
-            let end_addr = Z.add absolute.Base.start absolute.Base.size in
-            let end_targets = EG.api_convert_abs_targets abs_ranges end_addr in
-            let bid = Z.of_int (Base.id base) in
-            let adjacent_takes_end =
-              Z.gt absolute.Base.size Z.zero
-              && List.exists (fun (b', _) -> not (Z.equal b' bid)) end_targets
-            in
-            let range =
-              if adjacent_takes_end then
-                Ival.inject_range (Some Z.zero) (Some (Z.pred absolute.Base.size))
-              else
-                Base.valid_offset Object_pointer base
-            in
-            let valid_offset = Ival.narrow range offset in
-            if Ival.is_bottom valid_offset then
-              acc
+        let eg_iv =
+          match Ival.project_small_set ival with
+          | Some zs -> EG.ISet zs
+          | None ->
+            if Ival.is_int ival then
+              let min, max, rem, modu = Ival.min_max_r_mod ival in
+              EG.ITop { EG.min; max0 = max; rem; modu }
             else
-              let acc = add base valid_offset acc in
-              if Ival.equal offset valid_offset
-              then add Base.null Ival.bottom acc
-              else acc
-          in
-          List.fold_left f loc absolute_list
+              EG.ITop { EG.min = None; max0 = None; rem = Z.zero; modu = Z.one }
+        in
+        EG.CVMap [ (EG.base_null, eg_iv) ]
+    in
+    let ival_of_eg = function
+      | EG.ISet zs ->
+        List.fold_left
+          (fun acc z -> Ival.join acc (Ival.inject_singleton z))
+          Ival.bottom zs
+      | EG.ITop t ->
+        Ival.inject_interval ~min:t.EG.min ~max:t.EG.max0 ~rem:t.EG.rem ~modu:t.EG.modu
+      | EG.IFloat32 _ | EG.IFloat64 _ -> Ival.top
+    in
+    (* EvaGap_core (#432): delegate full absolute-range address conversion
+       to verified api_bits_convert_absolute. *)
+    let decode_abs_cv = function
+      | EG.CVTop (EG.BSTop, _) -> top_with_origin Origin.unknown
+      | EG.CVTop (EG.BSFin ids, _) ->
+        let bset =
+          List.fold_left
+            (fun acc bid ->
+               if Z.equal bid EG.base_null then Base.Hptset.add Base.null acc
+               else Base.Hptset.add (base_of_id bid) acc)
+            Base.Hptset.empty ids
+        in
+        join loc (inject_top_origin Origin.unknown bset)
+      | EG.CVMap entries ->
+        let has_null =
+          List.exists (fun (bid, _) -> Z.equal bid EG.base_null) entries
+        in
+        let acc0 =
+          if has_null || Ival.is_bottom ival then loc
+          else add Base.null Ival.bottom loc
+        in
+        List.fold_left
+          (fun acc (bid, eg_iv) ->
+             if Z.equal bid EG.base_null then acc
+             else
+               let b = base_of_id bid in
+               let iv = ival_of_eg eg_iv in
+               add b (Ival.join (find b acc) iv) acc)
+          acc0 entries
+    in
+    decode_abs_cv (EG.api_bits_convert_absolute sc abs_ranges null_cv)
 
   (* Converts offsets of absolute ranges into integers bound to Null base. *)
   let remove_absolute_addresses loc =

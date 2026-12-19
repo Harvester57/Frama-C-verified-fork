@@ -445,17 +445,6 @@ let smp2 f zf = (* f(c1,c2) ~> zf(c1,c2),  f(c1,c2,...) ~> f(zf(c1,c2),...) *)
 
 (* Verified drop-in (WpQed_core, issues #159 & #161): pure top-level helpers
    routing bit_test and constant shift rewrites directly through Wp_qed_core_rocq. *)
-let bitk_lsr_const zk zn =
-  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_smp_bitk_lsr zk zn
-
-let bitk_lsl_const zk zn =
-  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_smp_bitk_lsl zk zn
-
-let bitk_power2_const zp zk =
-  match Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_smp_bitk_power2 zp zk with
-  | Some b -> F.e_bool b
-  | None -> raise Not_found
-
 let eval_shift_lsl c1 c2 =
   match Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_smp_shift_lsl c1 c2 with
   | Some r -> r
@@ -466,80 +455,122 @@ let eval_shift_lsr c1 c2 =
   | Some r -> r
   | None -> raise Not_found
 
+let cint_of_ctyp =
+  let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+  function
+  | Ctypes.CBool -> W.CBool
+  | Ctypes.UInt8 -> W.UInt8
+  | Ctypes.SInt8 -> W.SInt8
+  | Ctypes.UInt16 -> W.UInt16
+  | Ctypes.SInt16 -> W.SInt16
+  | Ctypes.UInt32 -> W.UInt32
+  | Ctypes.SInt32 -> W.SInt32
+  | Ctypes.UInt64 -> W.UInt64
+  | Ctypes.SInt64 -> W.SInt64
+  | Ctypes.UInt128 -> W.UInt128
+  | Ctypes.SInt128 -> W.SInt128
+
+let tribool_of_logic =
+  let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+  function
+  | Logic.Yes -> W.TB_Yes
+  | Logic.No -> W.TB_No
+  | Logic.Maybe -> W.TB_Maybe
+
+let apply_bitk_action k p e1 e2 es = function
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.BA_Pow2Eq -> e_eq p k
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.BA_ConstBool b -> F.e_bool b
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.BA_LsrConst k' -> bitk (e_zint k') e1
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.BA_LsrSym -> bitk (e_add k e2) e1
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.BA_LslConst k' -> bitk (e_zint k') e1
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.BA_LslSym -> bitk (e_sub k e2) e1
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.BA_Land -> F.e_and (List.map (bitk k) es)
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.BA_Lor -> F.e_or (List.map (bitk k) es)
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.BA_Lxor -> F.e_neq (bitk k e1) (bitk k e2)
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.BA_Lnot -> F.e_not (bitk k e1)
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.BA_ToCintPass -> bitk k e1
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.BA_NoSimp -> raise Not_found
+
 let smp_bitk_positive = function
-  | [ a ; k ] -> (* Verified drop-in (WpQed_core, issue #159): enforce k >= 0
-                    on all bit_test rewrites via api_smp_bitk_*. *)
-    let k_nonneg =
+  | [ a ; k ] -> (* Verified drop-in (WpQed_core, issue #159): keep (Kint zp, Kint zk)
+                    calling api_smp_bitk_power2 directly and route all remaining
+                    bit_test rules through api_smp_bitk_dispatch. *)
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    let k_const =
       match F.repr k with
-      | Logic.Kint zk -> Option.is_some (bitk_lsr_const zk Z.zero)
-      | _ -> is_positive ~strict:false k
+      | Logic.Kint zk -> Some zk
+      | _ -> None
     in
-    if not k_nonneg then raise Not_found ;
-    begin
-      try
-        let p = match_power2 a in
-        match F.repr p, F.repr k with
-        | Logic.Kint zp, Logic.Kint zk -> bitk_power2_const zp zk
-        | _ -> e_eq p k
-      with Not_found ->
-      match F.repr a with
-      | Logic.Kint za ->
-        let zk = match_positive_or_null_integer k (* simplifies constants *) in
-        let mask = eval_shift_lsl Z.one zk in
-        if Z.(is_zero (za land mask))
-        then e_false else e_true
-      | Logic.Fun( f , [e;n] )
-        when f_lsr @= f && is_positive ~strict:false n ->
-        begin match F.repr n, F.repr k with
-        | Logic.Kint zn, Logic.Kint zk ->
-          begin match bitk_lsr_const zk zn with
-          | Some k' -> bitk (e_zint k') e
-          | None -> raise Not_found
-          end
-        | _ -> bitk (e_add k n) e
+    let k_nonneg =
+      match k_const with
+      | Some zk -> Z.leq Z.zero zk
+      | None -> is_positive ~strict:false k
+    in
+    let pow2_opt = try Some (match_power2 a) with Not_found -> None in
+    let pow2_const =
+      match pow2_opt, k_const with
+      | Some p, Some zk when k_nonneg ->
+        begin match F.repr p with
+        | Logic.Kint zp -> Some (zp, zk)
+        | _ -> None
         end
-      | Logic.Fun( f , [e;n] )
-        when f_lsl @= f && is_positive ~strict:false n ->
-        begin match F.repr n, F.repr k with
-        | Logic.Kint zn, Logic.Kint zk ->
-          begin match bitk_lsl_const zk zn with
-          | Some None -> e_false
-          | Some (Some k') -> bitk (e_zint k') e
-          | None -> raise Not_found
-          end
-        | _ ->
-          begin match is_leq n k with
-            | Logic.Yes -> bitk (e_sub k n) e
-            | Logic.No  -> e_false
-            | Logic.Maybe -> raise Not_found
-          end
-        end
-      | Logic.Fun( f , es ) when f_land @= f ->
-        F.e_and (List.map (bitk k) es)
-      | Logic.Fun( f , es ) when f_lor @= f ->
-        F.e_or (List.map (bitk k) es)
-      | Logic.Fun( f , [a;b] ) when f_lxor @= f ->
-        F.e_neq (bitk k a) (bitk k b)
-      | Logic.Fun( f , [a] ) when f_lnot @= f ->
-        F.e_not (bitk k a)
-      | Logic.Fun( conv , [a] ) (* when is_to_c_int conv *) ->
-        let iota = to_cint conv in
-        let range = Ctypes.i_bits iota in
-        if range = 1 then
-          (* rejects [to_bool()] that is not a modulo *)
-          raise Not_found ;
-        let signed = Ctypes.signed iota in
-        if signed then (* beware of sign-bit *)
-          begin match is_leq k (e_int (range-2)) with
-            | Logic.Yes -> bitk k a
-            | Logic.No | Logic.Maybe -> raise Not_found
-          end
-        else begin match is_leq (e_int range) k with
-          | Logic.Yes -> e_false
-          | Logic.No -> bitk k a
-          | Logic.Maybe -> raise Not_found
-        end
-      | _ -> raise Not_found
+      | _ -> None
+    in
+    begin match pow2_const with
+    | Some (zp, zk) ->
+      begin match W.api_smp_bitk_power2 zp zk with
+      | Some b -> F.e_bool b
+      | None -> raise Not_found
+      end
+    | None ->
+      let p, e1, e2, es, head =
+        match pow2_opt with
+        | Some p -> (p, e_zero, e_zero, [], W.BH_Pow2)
+        | None ->
+          match F.repr a with
+          | Logic.Kint za -> (e_zero, e_zero, e_zero, [], W.BH_Kint za)
+          | Logic.Fun( f , [e; n] ) when f_lsr @= f ->
+            let n_nonneg = is_positive ~strict:false n in
+            let n_const = match F.repr n with Logic.Kint zn -> Some zn | _ -> None in
+            (e_zero, e, n, [], W.BH_Lsr (n_nonneg, n_const))
+          | Logic.Fun( f , [e; n] ) when f_lsl @= f ->
+            let n_nonneg = is_positive ~strict:false n in
+            let n_const = match F.repr n with Logic.Kint zn -> Some zn | _ -> None in
+            let n_le_k =
+              if n_nonneg && (n_const = None || k_const = None)
+              then tribool_of_logic (is_leq n k)
+              else W.TB_Maybe
+            in
+            (e_zero, e, n, [], W.BH_Lsl (n_nonneg, n_const, n_le_k))
+          | Logic.Fun( f , es ) when f_land @= f ->
+            (e_zero, e_zero, e_zero, es, W.BH_Land)
+          | Logic.Fun( f , es ) when f_lor @= f ->
+            (e_zero, e_zero, e_zero, es, W.BH_Lor)
+          | Logic.Fun( f , [x; y] ) when f_lxor @= f ->
+            (e_zero, x, y, [], W.BH_Lxor)
+          | Logic.Fun( f , [x] ) when f_lnot @= f ->
+            (e_zero, x, e_zero, [], W.BH_Lnot)
+          | Logic.Fun( conv , [x] ) ->
+            begin match FunMap.find_opt conv !to_cint_map with
+            | Some iota ->
+              let range = Ctypes.i_bits iota in
+              let k_le_smax =
+                if k_nonneg && Ctypes.signed iota && range > 1
+                then tribool_of_logic (is_leq k (e_int (range - 2)))
+                else W.TB_Maybe
+              in
+              let range_le_k =
+                if k_nonneg && not (Ctypes.signed iota) && range > 1
+                then tribool_of_logic (is_leq (e_int range) k)
+                else W.TB_Maybe
+              in
+              (e_zero, x, e_zero, [], W.BH_ToCint (cint_of_ctyp iota, k_le_smax, range_le_k))
+            | None -> (e_zero, e_zero, e_zero, [], W.BH_Other)
+            end
+          | _ -> (e_zero, e_zero, e_zero, [], W.BH_Other)
+      in
+      let act = W.api_smp_bitk_dispatch k_nonneg k_const head in
+      apply_bitk_action k p e1 e2 es act
     end
   | _ -> raise Not_found
 
@@ -738,14 +769,18 @@ let smp_eq_with_lsl_cst_sign e a1 b1 =
   | Some res -> F.e_bool res
   | None -> raise Not_found
 
-let smp_cmp_with_lsl_const sv zp zq =
-  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_smp_cmp_with_lsl sv zp zq
-
-let is_sign_gt_zero sv =
-  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.sign_gt_zero sv
-
-let is_sign_lt_zero sv =
-  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.sign_lt_zero sv
+let apply_lsl_cmp_action cmp a b p q = function
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.LCA_ZeroL -> cmp e_zero b
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.LCA_ZeroR -> cmp a e_zero
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.LCA_CmpBase -> cmp a b
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.LCA_CmpShiftLR -> cmp p q
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.LCA_CmpShiftRL -> cmp q p
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.LCA_ConstBool res -> F.e_bool res
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.LCA_ShiftR d ->
+    cmp a (e_fun !@f_lsl [b; e_zint d])
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.LCA_ShiftL d ->
+    cmp (e_fun !@f_lsl [a; e_zint d]) b
+  | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.LCA_NoSimp -> raise Not_found
 
 let smp_eq_with_lsl_cst a0 b0 =
   let b1 = match_integer b0 in
@@ -764,50 +799,33 @@ let smp_eq_with_lsl_cst a0 b0 =
     smp_eq_with_lsl_cst_sign e a1 b1
 
 let smp_cmp_with_lsl cmp a0 b0 =
-  if a0 == e_zero then
-    let b,_ = match_fun !@f_lsl b0 |> match_positive_or_null_arg2 in
-    cmp e_zero b (* q>=0 ==> ( (0 cmp(b<<q)) <==> (0 cmp b) ) *)
-  else if b0 == e_zero then
-    let a,_ = match_fun !@f_lsl a0 |> match_positive_or_null_arg2 in
-    cmp a e_zero (* p>=0 ==> ( ((a<<p) cmp 0) <==> (a cmp 0) ) *)
-  else
-    let a,p = match_fun !@f_lsl a0 |> match_positive_or_null_arg2 in
-    let sign_a = Sign.get a in
-    let b,q = match_fun !@f_lsl b0 |> match_positive_or_null_arg2 in
-    let sv = sign_val_of_term a in
-    let try_shift_cancel () =
-      let p = match_integer p in
-      let q = match_integer q in
-      if Z.lt p q then
-        (* p>=0 && q>=0 && p<q ==>( ((a<<p)cmp(b<<q))<==>(a cmp(b<<(q-p))) ) *)
-        cmp a (e_fun !@f_lsl [b;e_zint (Z.sub q p)])
-      else if Z.lt q p then
-        (* p>=0 && q>=0 && p>q ==>( ((a<<p)cmp(b<<q))<==>((a<<(p-q)) cmp b) ) *)
-        cmp (e_fun !@f_lsl [a;e_zint (Z.sub p q)]) b
-      else
-        (* p>=0 && q>=0 && p==q ==>( ((a<<p)cmp(b<<q))<==>(a cmp b) ) *)
-        cmp a b
-    in
-    if p == q then
-      (* p>=0 && q>=0 && p==q ==> ( ((a<<p)cmp(b<<q))<==>(a cmp b) ) *)
-      cmp a b
-    else if a == b && cmp == e_eq && not sign_a.Sign_val.zero then
-      (* p>=0 && q>=0 && a==b && a != 0 ==> ( ((a<<p)== (b<<q))<==>(p ==  q) ) *)
-      cmp p q
-    else if a == b then
-      begin match F.repr p, F.repr q with
-      | Logic.Kint zp, Logic.Kint zq when cmp == e_leq ->
-        begin match smp_cmp_with_lsl_const sv zp zq with
-        | Some res -> F.e_bool res
-        | None -> try_shift_cancel ()
-        end
-      | _ ->
-        if is_sign_gt_zero sv then cmp p q
-        else if is_sign_lt_zero sv then cmp q p
-        else try_shift_cancel ()
-      end
+  let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+  let op =
+    if cmp == e_eq then W.LslCmpEq
+    else if cmp == e_leq then W.LslCmpLeq
+    else raise Not_found
+  in
+  let a, b, p, q, inp =
+    if a0 == e_zero then
+      let b, q = match_fun !@f_lsl b0 |> match_positive_or_null_arg2 in
+      (e_zero, b, e_zero, q, W.LCI_ZeroL (sign_val_of_term q))
+    else if b0 == e_zero then
+      let a, p = match_fun !@f_lsl a0 |> match_positive_or_null_arg2 in
+      (a, e_zero, p, e_zero, W.LCI_ZeroR (sign_val_of_term p))
     else
-      try_shift_cancel ()
+      let a, p = match_fun !@f_lsl a0 |> match_positive_or_null_arg2 in
+      let b, q = match_fun !@f_lsl b0 |> match_positive_or_null_arg2 in
+      let p_const = match F.repr p with Logic.Kint zp -> Some zp | _ -> None in
+      let q_const = match F.repr q with Logic.Kint zq -> Some zq | _ -> None in
+      let inp =
+        W.LCI_Both
+          (op, a == b, p == q, sign_val_of_term a,
+           sign_val_of_term p, sign_val_of_term q, p_const, q_const)
+      in
+      (a, b, p, q, inp)
+  in
+  let act = W.api_smp_cmp_with_lsl_dispatch inp in
+  apply_lsl_cmp_action cmp a b p q act
 
 let smp_eq_with_lsl a b =
   try smp_eq_with_lsl_cst a b

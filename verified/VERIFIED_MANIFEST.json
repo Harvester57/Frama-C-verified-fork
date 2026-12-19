@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "dropin_version": "v16",
+  "dropin_version": "v17",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "511af24dc970d424cba2746f91017b24c6148b89febbeb10b8b08d4912a560ac",
+  "source_commit": "04c7dcfa98306b8a48a239df4fe96af706d40357b2018a1c826ac68fc36f020e",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -674,6 +674,22 @@
       "plugins/eva/src/utils/eva_ext_traces.ml",
       "plugins/eva/src/utils/eva_v7_domain_product.ml",
       "plugins/eva/src/utils/eva_v7_glue_engine.ml"
+    ],
+    "v17_kernel_hptmap_v17": [
+      "src/kernel/services/abstract_interp/ival.ml",
+      "src/lib/utils/hptmap.ml"
+    ],
+    "v17_wp_qed_v17": [
+      "plugins/wp/src/Cint.ml",
+      "plugins/wp/src/Cmath.ml",
+      "plugins/wp/src/MemVar.ml"
+    ],
+    "v17_eva_gap_v17": [
+      "plugins/eva/src/engine/transfer_logic.ml",
+      "plugins/eva/src/legacy/eval_terms.ml",
+      "plugins/eva/src/partitioning/partitioning_parameters.ml",
+      "plugins/eva/src/values/non_integer_arithmetic/IEEE754.ml",
+      "src/kernel/services/abstract_interp/addresses.ml"
     ]
   },
   "patched_upstream_file_count": 364,
@@ -780,11 +796,11 @@
     "plugins/eva/src/engine/mem_exec.ml": "d095d6e4931d99409afceca9aa7eeff987ae3d23f3a9a66d7c2fb2fd78b2b2bd",
     "plugins/eva/src/engine/recursion.ml": "a2fdcea791d365df2f26c82a092d3f1727c84ac9356526bd17502a384df18d4c",
     "plugins/eva/src/engine/subdivided_evaluation.ml": "5530256df047274a1ba2b25b420b815851614227af7d0663b0d6f06dd9a5604d",
-    "plugins/eva/src/engine/transfer_logic.ml": "882cf21ae3d18082e3eaacb84da8b31e92a37891ff233ab41153dbc2c1a2fb18",
+    "plugins/eva/src/engine/transfer_logic.ml": "bc31f987afd5026124599c3c84ea60633bf9f3bcb93e10cfb4b60f6c4e0927d9",
     "plugins/eva/src/engine/transfer_stmt.ml": "1b115a4cfb4ac938f98525dbbbee74f69b1000cdd849bf10eca9f8fa0b1cd860",
     "plugins/eva/src/legacy/eval_annots.ml": "797dcde165c060f3434d8c958f604af745c8505f691359603abdb9480bba6982",
     "plugins/eva/src/legacy/eval_op.ml": "9b523527bd3b4a686d24618f7b92c312620fbffaf772a1baf4a8721bad7175ab",
-    "plugins/eva/src/legacy/eval_terms.ml": "73deacfd3555dd81d3578041db34502177015b6be649ab758fe1c50c8d0aa1d4",
+    "plugins/eva/src/legacy/eval_terms.ml": "fbbe68701ac88ae607dbdacc1ed837066ace275694f950dde9dffa55fe42c41e",
     "plugins/eva/src/legacy/logic_inout.ml": "24d2926076313ec51eacaff5050babebd5cf422ad0c92df2c9a8a045fd13d4fd",
     "plugins/eva/src/mthread/mt_analysis_fixpoint.ml": "d6a77c55b930db69947873c21a54be18886a33388a1da4566ca795c86955079c",
     "plugins/eva/src/mthread/mt_analysis_hooks.ml": "3bf3ccc4c7e7ff1e865eec0f74b749b3c253c2cc226d85162883391cbd7feb06",
@@ -799,7 +815,7 @@
     "plugins/eva/src/partitioning/auto_loop_unroll.ml": "5bfed4ed2d500a713af8d67244ea2d4f21288415f680586ab6f69a39f90cee0a",
     "plugins/eva/src/partitioning/partition.ml": "708d779bdb108df2cccdaf24cafc3479b80f043c6663ef7bf9fd9e2c672f2989",
     "plugins/eva/src/partitioning/partition.mli": "b968bb66b03c4a0050389cbe1ea3caea27a2d14c43a3b0c7e41beda375a9feb5",
-    "plugins/eva/src/partitioning/partitioning_parameters.ml": "a171f37c128b0eacfa26336013a9dc9c90e030b18a4cd1895c8ec618afeb21f4",
+    "plugins/eva/src/partitioning/partitioning_parameters.ml": "9c1bb0eac9a7d662634bcc34fc56f862fdc23f0c8394933d3860e036b9b00679",
     "plugins/eva/src/partitioning/trace_partitioning.ml": "fd3460d031a7f958c421d21d483c003a1757005b9e3206f1c65e591c561b21b8",
     "plugins/eva/src/utils/backward_formals.ml": "578f5a3fc7b2d6fad8c288d20156aaaa2851e9be583578962f610e1324d809f9",
     "plugins/eva/src/utils/engine_taint_hooks.ml": "442967474e45f25ca48d54d6740fc48c9f2a618d72c401611f0b7d202bb68265",
@@ -833,7 +849,7 @@
     "plugins/eva/src/utils/widen_hints_ext.ml": "303b5116b63572b616b473f5d1cfde80dd7eefbffa51cb2b44feb8596e8f164b",
     "plugins/eva/src/values/cvalue_backward.ml": "7cfe3cff9a404b07a41abd4e528872b21b5fea42742744d5d9b17fc9e18b3c56",
     "plugins/eva/src/values/cvalue_forward.ml": "619a9902f3fca693f0813c9438f72c29a008b56a987b99146af53b8b141a16c8",
-    "plugins/eva/src/values/non_integer_arithmetic/IEEE754.ml": "bdd7b9c464c44688f9d6db1950cf6a264393a6a4d4bf5325144fa802bfdf424f",
+    "plugins/eva/src/values/non_integer_arithmetic/IEEE754.ml": "d5d34d30777edd6f8226a08ae087f75d7c9cc3cfa689109f818d6cba9a8c7c2e",
     "plugins/eva/src/values/non_integer_arithmetic/IEEE754_sig.ml": "f4541bb07e608b440bdff9ee1921f3d187063267aba761584f917bf8ecb957b2",
     "plugins/eva/src/values/offsm_value.ml": "74c6806fe8a994a12c279950529a9bd099dd2566b72393c1672a652353ebd07b",
     "plugins/from/src/callwise.ml": "e2a6b62260d8e6c21e95c3a8aed0cfc9ddb337d953aed88025a818255dc355ad",
@@ -901,8 +917,8 @@
     "plugins/wp/share/why3/frama_c_wp/cfloat.mlw": "46540d6bbd44bd511f25264789a9d8b917d6701faf51d7a179a392cb731b42df",
     "plugins/wp/share/why3/frama_c_wp/membytesgen.ml": "a12fcc848cda3f84bd4882c0fca50270ec85be434a752147759ddfd75f582146",
     "plugins/wp/src/Cfloat.ml": "4d5a427a4c41e58dabbe14ff1fa6d5a2045ad7a1faaf5b7af789534a3e81be84",
-    "plugins/wp/src/Cint.ml": "b5fe9377cb923bd4edd64e960017b8255b8c335197dfec84410516735d8b466b",
-    "plugins/wp/src/Cmath.ml": "164ed4823bdf6b9b4f03788ea55253a605b792b6c305d6e9fbaee9f47e1084a8",
+    "plugins/wp/src/Cint.ml": "b782f974989bd3a25d63d6e00b19daff92c0bbde8db6e39f5fe5f74d71769668",
+    "plugins/wp/src/Cmath.ml": "c09999c6b1037a5e644325dddb73911ec2f3157be0a1f63ac1b2c9a73e596107",
     "plugins/wp/src/CodeSemantics.ml": "47501e4e4b646bd5bd8be8810dcec1ec69a3294d9192436d24ace438a2ccd81d",
     "plugins/wp/src/Conditions.ml": "12207ffe8940bb88bbc2ba0810fbda9b3f1b4c4526d1d0fcf86ab1c7736d93bd",
     "plugins/wp/src/Conditions.mli": "252452d9cadb796d9c60db7faff4078359a44994bc3faecc2d4f69743fd705ab",
@@ -920,7 +936,7 @@
     "plugins/wp/src/MemRegion.mli": "e3407b3993d4e93be9859f2ee334fc9d3e1bbae8cdbb259d570f1613f97a701d",
     "plugins/wp/src/MemTyped.ml": "b06644fed9a447e4e1aba3788e3dbd11e429da746504fcbc13c54bfe9f856347",
     "plugins/wp/src/MemVal.ml": "8a7c6a3152244eb27430b9fa3006b069910e33402c6f35564d3808029662dd46",
-    "plugins/wp/src/MemVar.ml": "447ff3db7fceea042fadcde29efb4e51ace1089a11a2748cf943c0e225acf1c9",
+    "plugins/wp/src/MemVar.ml": "9f59a7b0b0ae5c5cd6ce5994c0cf346869a1f48d8789aa1608817510c6715997",
     "plugins/wp/src/MemZeroAlias.ml": "04dbcab1c39ea819835e6de1b9ad2a3283bfec677c0b10905ffa2596c1381c5e",
     "plugins/wp/src/MemoryContext.ml": "b242011372002b4daf9f930b039fbe83b30e5528519873fa2e3aa02644c73b05",
     "plugins/wp/src/ProofSession.ml": "f7f20871658ce6b86fcf827af8992eaa36fecf3d10c49760f0cb22f49f5efb99",
@@ -999,7 +1015,7 @@
     "src/kernel/internals/typing/substitute_const_globals.ml": "5ca05d7f0ceb0ab0020b1cca813d71f71af13a5cf49e425152732447d44a18ef",
     "src/kernel/internals/typing/translate_lightweight.ml": "5af285bcad80aed548332009145112e1b7b7ef791fdc4167e0c5b7693a02540b",
     "src/kernel/internals/typing/unfold_loops.ml": "1783ba1ab3016f1b71243e54c7e01396acfb859b140aef346891a08b40d4448c",
-    "src/kernel/services/abstract_interp/addresses.ml": "db4c1342a3261ce8c1271e0e57ceb1da9e168a164b27349b59ed5352ec394b09",
+    "src/kernel/services/abstract_interp/addresses.ml": "88f771ed027426f8218d7815129fd38454b3ac9fba5f15806a99cf4841b0e70e",
     "src/kernel/services/abstract_interp/base.ml": "be61aad2f48fdfa6edbc9ddc91e7b71664db4bfcc62b8dab86d490bca3509a3b",
     "src/kernel/services/abstract_interp/cvalue.ml": "85f68b179d3086460e6f3fbf32da2660b258f4ee5cd7a6f76a5d657e5bcf2a94",
     "src/kernel/services/abstract_interp/float_interval.ml": "93aefa637b23079a72da1e58ed806ce6a871d4509947afc708c16cda11c3e6c3",
@@ -1008,7 +1024,7 @@
     "src/kernel/services/abstract_interp/int_interval.ml": "0fa4357a0933dec84355fdde06cf9178830a373cbd7ed87728e15d3f7508bf83",
     "src/kernel/services/abstract_interp/int_set.ml": "c037121cde006f39c35ea2816ea49294d4b8518db2798cabc843d54793f532aa",
     "src/kernel/services/abstract_interp/int_val.ml": "a3a9189cbca16baa5a2dcf314235c60edd9ce21a22287e8cbd8de93808acdcba",
-    "src/kernel/services/abstract_interp/ival.ml": "238c26d418de344693062f4c79cc292a5fe7caea682d310841defdc29a17df93",
+    "src/kernel/services/abstract_interp/ival.ml": "837542d6c85e814561bf6979066dd7ec5e71ec0bdf11b826007a92e3cfdffeb6",
     "src/kernel/services/abstract_interp/lmap.ml": "ce5139497661aa5439cdb2f35c9ef156b0ba728dcfb4e0e21d30445cf3b22685",
     "src/kernel/services/abstract_interp/lmap_bitwise.ml": "996b15e93f55cc406705f7b9635345e6269f55fe5487d997840e3ad4ccc99a94",
     "src/kernel/services/abstract_interp/locations.ml": "5757a5a2620da9c0355be89985d9aa4eebe0f33a409b08b0f438f8176a9e462b",
@@ -1040,7 +1056,7 @@
     "src/lib/qed/dune": "1aad4aa8c3f3e4e5abb897627ed2fc6d447eaa6e6a5224709941543f6322d9cd",
     "src/lib/qed/symbol.ml": "9da551001cc54c1d4a2312ee6c43aa69bde4b3d2a41378a18e6e8d10421b4c0b",
     "src/lib/qed/term.ml": "c10adab033118b43624cf04df722a398fcf6b33f15fc6ea16fcfc3a3d02fbcc3",
-    "src/lib/utils/hptmap.ml": "86448fb81513882792dffc3c41b96adcf10632e1ef7e439b05e945c27bbe39d9",
+    "src/lib/utils/hptmap.ml": "2443e3f90f4e1e9babc61494bf8995b8b20fe8928f9a04ee0a33208bcf084705",
     "src/lib/utils/hptset.ml": "dd5057c1e8f02b2d5c9fb6128758c6d4b4119befd1989edd236f646e78b11a6d"
   },
   "patched_upstream_not_applied": {},
@@ -1865,7 +1881,7 @@
       "layer": "hptmap_kernel",
       "stage": "hptmap-verified",
       "core": "Hptmap_core",
-      "sha256": "ccca3b7d246fddb4fe86f2cc841838406c9b345a29147477681fc7dfc85c6c7b"
+      "sha256": "4f4abd02fd272261a83f33cd32d2e9a9a30dccec8c532765142a154ae9264307"
     },
     {
       "path": "src/lib/utils/verified_hptmap_kernel/hptmap_core_rocq.mli",
@@ -1874,7 +1890,7 @@
       "layer": "hptmap_kernel",
       "stage": "hptmap-verified",
       "core": "Hptmap_core",
-      "sha256": "43b967287c5a84c57640559ca870ad9ea32b7926bdaa4eda740b7d3d526df41a"
+      "sha256": "18ead29d4c15a64a576c7581e8d0e0290b2af91a017acd1a42d1642c4fd6e2b8"
     },
     {
       "path": "src/lib/utils/verified_hptmap_kernel/zarith_shim.ml",
@@ -2202,7 +2218,7 @@
       "layer": "eva_gap_v9",
       "stage": "eva-gap-verified",
       "core": "EvaGap_core",
-      "sha256": "80cb834b96a17ddc4e02cb617009284f9ce33dac0d35865e0d1b5611cb236c63"
+      "sha256": "ab7eece554462f963b8c60416d8e6750cf0a5bc50ad2a9e116580d93ebb1a388"
     },
     {
       "path": "src/verified_eva_gap_cores/eva_gap_core_rocq.mli",
@@ -2211,7 +2227,7 @@
       "layer": "eva_gap_v9",
       "stage": "eva-gap-verified",
       "core": "EvaGap_core",
-      "sha256": "555ad6bada6c0ce41e225826214c95915742772fa081c126c5aa2a7b97430efc"
+      "sha256": "1aab4b7701a5e12acf202efab11499b3aaf4746873063d2d06eeda629db1fa6b"
     },
     {
       "path": "src/verified_eva_gap_cores/zarith_shim.ml",
@@ -2500,7 +2516,7 @@
       "layer": "non_eva",
       "stage": "wp-qed-verified",
       "core": "WpQed_core",
-      "sha256": "4f87727a064fe4868e78b3e725908de81974a26ebf8994ba70984e2dd429c7f9"
+      "sha256": "057fe1ecc529b0c4d2802325225a895a5cad372f5eda1776701a212ff3b36d4d"
     },
     {
       "path": "src/verified_non_eva_cores/wp_qed_core_rocq.mli",
@@ -2509,7 +2525,7 @@
       "layer": "non_eva",
       "stage": "wp-qed-verified",
       "core": "WpQed_core",
-      "sha256": "98aadaf888d1a4a8d8aab31f330acbf8849728647c0d8359436504a1c0e55477"
+      "sha256": "a76dfd7f996a36eef77dc8a7a33d15a9ad12c1494c97890c268aaa5ff84d139d"
     },
     {
       "path": "src/verified_non_eva_cores/wp_region_why3_core_rocq.ml",

@@ -15,6 +15,14 @@ module Pos :
 
 module Coq_Pos :
  sig
+  val pred_N : Zarith_shim.z -> Zarith_shim.z
+
+  val testbit : Zarith_shim.z -> Zarith_shim.z -> bool
+ end
+
+module N :
+ sig
+  val testbit : Zarith_shim.z -> Zarith_shim.z -> bool
  end
 
 module Z :
@@ -101,8 +109,28 @@ val qed_subst_bool_gen : bool -> Zarith_shim.z -> qint -> qbool -> qbool
 
 val qed_subst_arr : Zarith_shim.z -> qint -> qarr -> qarr
 
+type cint =
+| CBool
+| UInt8
+| SInt8
+| UInt16
+| SInt16
+| UInt32
+| SInt32
+| UInt64
+| SInt64
+| UInt128
+| SInt128
+
+val cint_signed : cint -> bool
+
+val is_cbool : cint -> bool
+
 val cmath_pow_simp_opt :
   bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option
+
+val cmath_pow_simp_q :
+  bool -> 'a1 -> 'a1 -> Zarith_shim.z -> Zarith_shim.z -> 'a1 option
 
 type sign_val = { sv_neg : bool; sv_zero : bool; sv_pos : bool }
 
@@ -132,6 +160,66 @@ val smp_shift_lsl_safe :
 
 val smp_shift_lsr_safe :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option
+
+type lsl_cmp_op =
+| LslCmpEq
+| LslCmpLeq
+
+type lsl_cmp_input =
+| LCI_ZeroL of sign_val
+| LCI_ZeroR of sign_val
+| LCI_Both of lsl_cmp_op * bool * bool * sign_val * sign_val * sign_val
+   * Zarith_shim.z option * Zarith_shim.z option
+
+type lsl_cmp_action =
+| LCA_ZeroL
+| LCA_ZeroR
+| LCA_CmpBase
+| LCA_CmpShiftLR
+| LCA_CmpShiftRL
+| LCA_ConstBool of bool
+| LCA_ShiftR of Zarith_shim.z
+| LCA_ShiftL of Zarith_shim.z
+| LCA_NoSimp
+
+val lsl_cmp_shift_cancel :
+  Zarith_shim.z option -> Zarith_shim.z option -> lsl_cmp_action
+
+val smp_cmp_with_lsl_dispatch : lsl_cmp_input -> lsl_cmp_action
+
+type tribool =
+| TB_Yes
+| TB_No
+| TB_Maybe
+
+type bitk_head =
+| BH_Pow2
+| BH_Kint of Zarith_shim.z
+| BH_Lsr of bool * Zarith_shim.z option
+| BH_Lsl of bool * Zarith_shim.z option * tribool
+| BH_Land
+| BH_Lor
+| BH_Lxor
+| BH_Lnot
+| BH_ToCint of cint * tribool * tribool
+| BH_Other
+
+type bitk_action =
+| BA_Pow2Eq
+| BA_ConstBool of bool
+| BA_LsrConst of Zarith_shim.z
+| BA_LsrSym
+| BA_LslConst of Zarith_shim.z
+| BA_LslSym
+| BA_Land
+| BA_Lor
+| BA_Lxor
+| BA_Lnot
+| BA_ToCintPass
+| BA_NoSimp
+
+val smp_bitk_dispatch :
+  bool -> Zarith_shim.z option -> bitk_head -> bitk_action
 
 type spec_float =
 | S754_zero of bool
@@ -297,6 +385,32 @@ type cmp_res =
 
 val memvar_loc_lt : bool -> Zarith_shim.z -> Zarith_shim.z -> cmp_res
 
+type memvar_cmp_op =
+| MC_Eq
+| MC_Neq
+| MC_Lt
+| MC_Leq
+
+type memvar_loc_kind =
+| MLK_Loc
+| MLK_Ref
+| MLK_Val
+
+type memvar_cmp_action =
+| MCA_Const of bool
+| MCA_DelegateLoc
+| MCA_CmpOffset
+
+val memvar_distinct_action : memvar_cmp_op -> memvar_cmp_action
+
+val memvar_same_ref_action : memvar_cmp_op -> memvar_cmp_action
+
+val memvar_cmp_const : memvar_cmp_op -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val memvar_loc_compare :
+  memvar_cmp_op -> memvar_loc_kind -> memvar_loc_kind -> bool -> Zarith_shim.z
+  option -> Zarith_shim.z option -> memvar_cmp_action
+
 val memvar_cref_initialized : bool -> bool
 
 val memvar_valid_base : bool -> bool -> bool -> bool
@@ -311,6 +425,9 @@ val api_qed_subst_arr : Zarith_shim.z -> qint -> qarr -> qarr
 
 val api_cmath_pow_simp :
   bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option
+
+val api_cmath_pow_simp_q :
+  bool -> 'a1 -> 'a1 -> Zarith_shim.z -> Zarith_shim.z -> 'a1 option
 
 val api_smp_cmp_with_lsl :
   sign_val -> Zarith_shim.z -> Zarith_shim.z -> bool option
@@ -328,6 +445,11 @@ val api_smp_eq_with_lsl_cst :
 val api_smp_shift_lsl : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option
 
 val api_smp_shift_lsr : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option
+
+val api_smp_cmp_with_lsl_dispatch : lsl_cmp_input -> lsl_cmp_action
+
+val api_smp_bitk_dispatch :
+  bool -> Zarith_shim.z option -> bitk_head -> bitk_action
 
 val api_f32_is_neg_zero : Zarith_shim.z -> bool
 
@@ -358,3 +480,7 @@ val api_memvar_cref_init : bool -> bool
 val api_memvar_valid_base : bool -> bool -> bool -> bool
 
 val api_typed_cast_sound : chunk_kind -> chunk_kind -> bool
+
+val api_memvar_loc_compare :
+  memvar_cmp_op -> memvar_loc_kind -> memvar_loc_kind -> bool -> Zarith_shim.z
+  option -> Zarith_shim.z option -> memvar_cmp_action
