@@ -9,6 +9,7 @@
 open Cil_types
 open Analyses_types
 module Error = Translation_error
+module BigZ = Z
 
 (**************************************************************************)
 (************************* Calls to builtins ******************************)
@@ -284,88 +285,24 @@ module Q = struct
         "Operation '%a' not supported on GMP rationals"
         Printer.pp_binop bop
 
-  exception Not_a_decimal of string
-  exception Is_a_float
-
-  (* The possible float suffixes (ISO C 6.4.4.2) are lLfF.
-     dD is a GNU extension accepted by Frama-C (only!) in the logic *)
-  let float_suffixes = [ 'f'; 'F'; 'l'; 'L'; 'd'; 'D' ]
-
-  (* Computes the fractional representation of a decimal number.
-     Does NOT perform reduction.
-     Example: [dec_to_frac "43.567"] evaluates to ["43567/1000"]
-     Complexity: Linear
-     Original Author: Frédéric Recoules
-
-     It iterates **once** over [str] during which three cases are distinguished,
-     example for "43.567":
-     Case1: pre: no '.' has been found yet ==> copy current char into buf
-      buf: | 4 |   |   |   |   |   |   |   |   |   |   |   |
-           | 4 | 3 |   |   |   |   |   |   |   |   |   |   |
-     Case2: mid: current char is '.' ==> put "/1" into buf at [(length str) - 1]
-      buf: | 4 | 3 |   |   |   | / | 1 |   |   |   |   |   |
-     Case3: post: a '.' was found ==> put current char in numerator AND '0' in den
-      buf: | 4 | 3 | 5 |   |   | / | 1 | 0 |   |   |   |   |
-           | 4 | 3 | 5 | 6 |   | / | 1 | 0 | 0 |   |   |   |
-           | 4 | 3 | 5 | 6 | 7 | / | 1 | 0 | 0 | 0 |   |   | *)
-  let decimal_to_fractional str =
-    let rec post str len buf len' i =
-      if i = len then
-        Bytes.sub_string buf 0 len'
-      else
-        match String.unsafe_get str i with
-        | c when '0' <= c && c <= '9' ->
-          Bytes.unsafe_set buf (i - 1) c;
-          Bytes.unsafe_set buf len' '0';
-          post str len buf (len' + 1) (i + 1)
-        | c when List.mem c float_suffixes ->
-          (* [JS] a suffix denoting a C type is possible *)
-          assert (i = len - 1);
-          raise Is_a_float
-        | _ ->
-          raise (Not_a_decimal str)
-    in
-    let mid buf len =
-      Bytes.unsafe_set buf (len - 1) '/';
-      Bytes.unsafe_set buf len '1'
-    in
-    let rec pre str len buf i =
-      if i = len then
-        str
-      else
-        match String.unsafe_get str i with
-        | '-' when i = 0 ->
-          Bytes.unsafe_set buf i '-';
-          pre str len buf (i + 1)
-        | '.' ->
-          mid buf len;
-          post str len buf (len + 1) (i + 1)
-        | c when '0' <= c && c <= '9' ->
-          Bytes.unsafe_set buf i c;
-          pre str len buf (i + 1)
-        | c when List.mem c float_suffixes ->
-          (* [JS] a suffix denoting a C type is possible *)
-          assert (i = len - 1);
-          raise Is_a_float
-        | _ ->
-          raise (Not_a_decimal str)
-    in
-    let strlen = String.length str in
-    let buflen =
-      (* The fractional representation is at most twice as lengthy
-         as the decimal one. *)
-      2 * strlen
-    in
-    try pre str strlen (Bytes.create buflen) 0
-    with Is_a_float -> str (* just left it unchanged *)
-
   (* ACSL considers strings written in decimal expansion to be reals.
      Yet GMPQ considers them to be double:
      they MUST be converted into fractional representation. *)
   let normalize_str str =
-    try
-      decimal_to_fractional str
-    with Invalid_argument _ ->
+    let bytes =
+      List.init (String.length str) (fun i -> BigZ.of_int (Char.code str.[i]))
+    in
+    let status, (num, den) =
+      Frama_c_verified_v5_cores.Eacsl_core_rocq.api_parse_real_constant bytes
+    in
+    if BigZ.equal status BigZ.zero then
+      if BigZ.equal den BigZ.one then BigZ.to_string num
+      else BigZ.to_string num ^ "/" ^ BigZ.to_string den
+    else if BigZ.equal status BigZ.one then
+      (* A suffixed constant only comes here when it is not exactly a double:
+         in practice a long double, whose value depends on the target. *)
+      Error.not_yet "suffixed floating-point constant that is not a double"
+    else
       Error.not_yet "number not written in decimal expansion"
 
   let create ~loc ?name t_opt env kf e =
@@ -390,11 +327,8 @@ module Q = struct
     Error.not_yet "reals: cast from R to Z"
 
   let add_cast ~loc ?name env kf ty e =
-    (* TODO: The best solution would actually be to directly write all the
-       needed functions as C builtins then just call them here depending on the
-       situation at hand. *)
     assert (Gmp_types.Q.is_t (Cil.typeOf e));
-    let get_double e env =
+    let get_float fname fty e env =
       let _, e, env =
         Env.new_var
           ~loc
@@ -402,41 +336,45 @@ module Q = struct
           env
           kf
           None
-          Cil_const.doubleType
+          fty
           (fun v _ ->
              [ Smart_stmt.rtl_call ~loc
                  ~result:(Cil.var v)
-                 ~prefix:""
-                 "__gmpq_get_d"
+                 fname
                  [ e ] ])
       in
       e, env
     in
-    match Ast_types.C.unroll_node ty with
-    | TFloat FLongDouble ->
-      (* The biggest floating-point type we can extract from GMPQ is double *)
-      Error.not_yet "R to long double"
-    | TFloat FDouble ->
-      get_double e env
-    | TFloat FFloat ->
-      (* No "get_float" in GMPQ, but fortunately, [float] \subset [double].
-         HOWEVER: going through double as intermediate step might be unsound
-         since it could cause double rounding. See: [Boldo2013, Sec 2.2]
-         https://hal.inria.fr/hal-00777639/document *)
-      let e, env = get_double e env in
-      Options.warning
-        ~once:true "R to float: double rounding might cause unsoundness";
-      Cil.mkCastT ~force:false ~oldt:Cil_const.doubleType ~newt:ty e, env
-    | TInt IULongLong ->
-      (* The biggest C integer type we can extract from GMP is ulong *)
-      Error.not_yet "R to unsigned long long"
-    | TInt _ ->
-      (* 1) Cast R to Z using cast_to_z
-         2) Extract ulong from Z
-         3) Potentially cast ulong to ty *)
-      Error.not_yet "R to Int"
-    | _ ->
-      Error.not_yet "R to <typ>"
+    let unrolled = Ast_types.C.unroll_node ty in
+    let is_float, prec =
+      match unrolled with
+      | TFloat (FFloat | FFloat32) -> true, BigZ.of_int 24
+      | TFloat (FDouble | FFloat64) -> true, BigZ.of_int 53
+      | TFloat FLongDouble -> true, BigZ.of_int 80
+      | _ -> false, BigZ.zero
+    in
+    let decision =
+      Frama_c_verified_v5_cores.Eacsl_core_rocq.api_q_cast_decision is_float prec
+    in
+    if BigZ.equal decision BigZ.zero then
+      get_float "mpq_get_f" Cil_const.floatType e env
+    else if BigZ.equal decision BigZ.one then
+      get_float "mpq_get_d" Cil_const.doubleType e env
+    else
+      match unrolled with
+      | TFloat FLongDouble ->
+        (* The biggest floating-point type we can extract from GMPQ is double *)
+        Error.not_yet "R to long double"
+      | TInt IULongLong ->
+        (* The biggest C integer type we can extract from GMP is ulong *)
+        Error.not_yet "R to unsigned long long"
+      | TInt _ ->
+        (* 1) Cast R to Z using cast_to_z
+           2) Extract ulong from Z
+           3) Potentially cast ulong to ty *)
+        Error.not_yet "R to Int"
+      | _ ->
+        Error.not_yet "R to <typ>"
 
   let new_var ~loc ?scope ?name env kf t_opt mk_stmts =
     let _, e, env = Env.new_var

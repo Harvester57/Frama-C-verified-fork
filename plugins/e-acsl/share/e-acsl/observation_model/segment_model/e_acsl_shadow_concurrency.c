@@ -334,10 +334,10 @@ int eacsl_pthread_create(pthread_t *restrict thread,
   // already greater than the default value of E-ACSL
   size_t original_stack_size;
   pthread_attr_getstacksize(pattr, &original_stack_size);
-  if (original_stack_size >= E_ACSL_THREAD_STACK_SIZE * MB) {
+  if (original_stack_size >= (size_t)E_ACSL_THREAD_STACK_SIZE * MB) {
     wrapped->stack_size = original_stack_size * 2;
   } else {
-    wrapped->stack_size = E_ACSL_THREAD_STACK_SIZE * MB;
+    wrapped->stack_size = (size_t)E_ACSL_THREAD_STACK_SIZE * MB;
   }
   pthread_attr_setstacksize(pattr, wrapped->stack_size);
 

@@ -46,6 +46,11 @@ val concretize : set -> term
 val bound_shift : term option -> term -> term option
 val bound_add : term option -> term option -> term option
 val bound_sub : term option -> term option -> term option
+val non_empty_range : term option -> term option -> pred
+val is_non_empty_range : term option -> term option -> bool
+val range_comb_action :
+  term option -> term option -> term option -> term option ->
+  Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.range_comb_action
 
 (** {3 Pretty} *)
 

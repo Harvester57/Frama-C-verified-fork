@@ -481,9 +481,15 @@ struct
     | Ref x -> noref ~op:"offset address of" x (* ??? ~suggest:ByValue *)
     | Val(_,_,ofs) -> List.fold_left byte_offset e_zero ofs
 
+  (* Verified drop-in (WpGap_core, #64): delegate function Val symbols in
+     block_length via Wp_gap_core_rocq.api_memvar_fun_uses_mem. *)
   let block_length sigma obj = function
     | Loc l -> M.block_length sigma obj l
     | Ref x -> noref ~op:"block-length of" x
+    | Val(m,x,_) as l
+      when Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_memvar_fun_uses_mem
+             (Ast_types.C.is_fun (vtype m x)) ->
+      M.block_length sigma obj (mloc_of_loc l)
     | Val(m,x,_) ->
       begin match Ctypes.object_of (vtype m x) with
         | C_comp ({ cfields = None } as c) ->

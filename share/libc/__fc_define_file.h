@@ -24,6 +24,10 @@ typedef struct __fc_FILE FILE;
 #define __FILE_defined 1
 #endif
 
+__FC_EXTERN_FOR_MACRO(stderr) FILE * __fc_stderr;
+__FC_EXTERN_FOR_MACRO(stdin) FILE * __fc_stdin;
+__FC_EXTERN_FOR_MACRO(stdout) FILE * __fc_stdout;
+
 __END_DECLS
 __POP_FC_STDLIB
 #endif

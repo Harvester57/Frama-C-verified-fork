@@ -383,6 +383,14 @@ let rec map f = function
 | [] -> []
 | a :: l0 -> (f a) :: (map f l0)
 
+(** val seq : int -> int -> int list **)
+
+let rec seq start len =
+  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+    (fun _ -> [])
+    (fun len0 -> start :: (seq (Stdlib.succ start) len0))
+    len
+
 (** val repeat : 'a1 -> int -> 'a1 list **)
 
 let rec repeat x n0 =
@@ -440,6 +448,12 @@ let rec flat_map f = function
 let rec forallb f = function
 | [] -> true
 | a :: l0 -> (&&) (f a) (forallb f l0)
+
+(** val filter : ('a1 -> bool) -> 'a1 list -> 'a1 list **)
+
+let rec filter f = function
+| [] -> []
+| x :: l0 -> if f x then x :: (filter f l0) else filter f l0
 
 (** val shift_nat : int -> Zarith_shim.z -> Zarith_shim.z **)
 
@@ -11380,6 +11394,179 @@ let setrlimit_assigns_verified rlim_state_loc =
     Zarith_shim.z_zero; br_hi = (Zarith_shim.z_2p (Zarith_shim.z_2p
     Zarith_shim.z_one)) } :: [])
 
+(** val lOC_PIPE_STATUS : loc_id **)
+
+let lOC_PIPE_STATUS =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+    Zarith_shim.z_one))))
+
+(** val lOC_FC_FOPEN_ARR : loc_id **)
+
+let lOC_FC_FOPEN_ARR =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p Zarith_shim.z_one)))))
+
+(** val lOC_ICONV_OUTBUF : loc_id **)
+
+let lOC_ICONV_OUTBUF =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p Zarith_shim.z_one)))))
+
+(** val lOC_ICONV_INBUF_PTR : loc_id **)
+
+let lOC_ICONV_INBUF_PTR =
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+    (Zarith_shim.z_2p Zarith_shim.z_one)))))
+
+(** val lOC_ICONV_OUTBUF_PTR : loc_id **)
+
+let lOC_ICONV_OUTBUF_PTR =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+    (Zarith_shim.z_2p Zarith_shim.z_one)))))
+
+(** val lOC_ICONV_INLEFT : loc_id **)
+
+let lOC_ICONV_INLEFT =
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+    (Zarith_shim.z_2p Zarith_shim.z_one)))))
+
+(** val lOC_ICONV_OUTLEFT : loc_id **)
+
+let lOC_ICONV_OUTLEFT =
+  (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+    (Zarith_shim.z_2p Zarith_shim.z_one)))))
+
+(** val strlcat_post_upstream :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+    Zarith_shim.z -> bool **)
+
+let strlcat_post_upstream _ s0 _ d_post res =
+  Zarith_shim.z_eqb res (Zarith_shim.z_add d_post s0)
+
+(** val strlcat_post_verified :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+    Zarith_shim.z -> bool **)
+
+let strlcat_post_verified d0 s0 n0 _ res =
+  Zarith_shim.z_eqb res (Zarith_shim.z_add (Zarith_shim.z_min d0 n0) s0)
+
+(** val pclose_assigns_upstream : zone **)
+
+let pclose_assigns_upstream =
+  []
+
+(** val pclose_assigns_verified : zone **)
+
+let pclose_assigns_verified =
+  (slot_range lOC_PIPE_STATUS) :: []
+
+(** val realpath_bhv_active_upstream :
+    Zarith_shim.z -> bool -> bool -> bool -> bool **)
+
+let realpath_bhv_active_upstream idx file_nonnull res_nonnull allocable =
+  if Zarith_shim.z_eqb idx Zarith_shim.z_zero
+  then negb file_nonnull
+  else if Zarith_shim.z_eqb idx Zarith_shim.z_one
+       then (&&) ((&&) file_nonnull (negb res_nonnull)) allocable
+       else if Zarith_shim.z_eqb idx (Zarith_shim.z_2p Zarith_shim.z_one)
+            then (&&) ((&&) file_nonnull (negb res_nonnull)) (negb allocable)
+            else if Zarith_shim.z_eqb idx (Zarith_shim.z_2p1
+                      Zarith_shim.z_one)
+                 then (&&) file_nonnull res_nonnull
+                 else if Zarith_shim.z_eqb idx (Zarith_shim.z_2p
+                           (Zarith_shim.z_2p Zarith_shim.z_one))
+                      then file_nonnull
+                      else false
+
+(** val realpath_bhv_active_verified :
+    Zarith_shim.z -> bool -> bool -> bool -> bool **)
+
+let realpath_bhv_active_verified idx file_nonnull res_nonnull allocable =
+  if Zarith_shim.z_eqb idx Zarith_shim.z_zero
+  then negb file_nonnull
+  else if Zarith_shim.z_eqb idx Zarith_shim.z_one
+       then (&&) ((&&) file_nonnull (negb res_nonnull)) allocable
+       else if Zarith_shim.z_eqb idx (Zarith_shim.z_2p Zarith_shim.z_one)
+            then (&&) ((&&) file_nonnull (negb res_nonnull)) (negb allocable)
+            else if Zarith_shim.z_eqb idx (Zarith_shim.z_2p1
+                      Zarith_shim.z_one)
+                 then (&&) file_nonnull res_nonnull
+                 else false
+
+(** val count_active :
+    (Zarith_shim.z -> bool -> bool -> bool -> bool) -> int -> bool -> bool ->
+    bool -> Zarith_shim.z **)
+
+let count_active fn n0 f r a =
+  Z.of_nat (length (filter (fun idx -> fn (Z.of_nat idx) f r a) (seq 0 n0)))
+
+(** val realpath_disjoint_ok_upstream : bool -> bool -> bool -> bool **)
+
+let realpath_disjoint_ok_upstream f r a =
+  Zarith_shim.z_eqb
+    (count_active realpath_bhv_active_upstream (Stdlib.succ (Stdlib.succ
+      (Stdlib.succ (Stdlib.succ (Stdlib.succ 0))))) f r a)
+    Zarith_shim.z_one
+
+(** val realpath_disjoint_ok_verified : bool -> bool -> bool -> bool **)
+
+let realpath_disjoint_ok_verified f r a =
+  Zarith_shim.z_eqb
+    (count_active realpath_bhv_active_verified (Stdlib.succ (Stdlib.succ
+      (Stdlib.succ (Stdlib.succ 0)))) f r a)
+    Zarith_shim.z_one
+
+(** val freopen_post_upstream : loc_id -> loc_id -> bool **)
+
+let freopen_post_upstream _ res_loc =
+  (||) (Zarith_shim.z_eqb res_loc Zarith_shim.z_zero)
+    (Zarith_shim.z_eqb res_loc lOC_FC_FOPEN_ARR)
+
+(** val freopen_post_verified : loc_id -> loc_id -> bool **)
+
+let freopen_post_verified stream_loc res_loc =
+  (||) (Zarith_shim.z_eqb res_loc Zarith_shim.z_zero)
+    (Zarith_shim.z_eqb res_loc stream_loc)
+
+(** val iconv_written_c99 : Zarith_shim.z -> zone **)
+
+let iconv_written_c99 outlen =
+  (span_range lOC_ICONV_OUTBUF outlen) :: ((slot_range lOC_ICONV_INBUF_PTR) :: (
+    (slot_range lOC_ICONV_OUTBUF_PTR) :: ((slot_range lOC_ICONV_INLEFT) :: (
+    (slot_range lOC_ICONV_OUTLEFT) :: ((slot_range lOC_ERRNO) :: [])))))
+
+(** val iconv_assigns_upstream : Zarith_shim.z -> zone **)
+
+let iconv_assigns_upstream _ =
+  (span_range lOC_ICONV_OUTBUF Zarith_shim.z_one) :: []
+
+(** val iconv_assigns_verified : Zarith_shim.z -> zone **)
+
+let iconv_assigns_verified =
+  iconv_written_c99
+
+(** val format_length_reads_upstream : loc_id -> Zarith_shim.z -> zone **)
+
+let format_length_reads_upstream _ _ =
+  []
+
+(** val format_length_reads_verified : loc_id -> Zarith_shim.z -> zone **)
+
+let format_length_reads_verified fmt len =
+  (span_range fmt (Zarith_shim.z_add len Zarith_shim.z_one)) :: []
+
+(** val wformat_length_reads_upstream : loc_id -> Zarith_shim.z -> zone **)
+
+let wformat_length_reads_upstream _ _ =
+  []
+
+(** val wformat_length_reads_verified : loc_id -> Zarith_shim.z -> zone **)
+
+let wformat_length_reads_verified fmt wlen =
+  (span_range fmt
+    (Zarith_shim.z_mul (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))
+      (Zarith_shim.z_add wlen Zarith_shim.z_one))) :: []
+
 (** val assoc_z_lookup :
     Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list -> Zarith_shim.z **)
 
@@ -12524,3 +12711,80 @@ let api_posix_setrlimit_assigns =
 
 let api_posix_setrlimit_assigns_upstream =
   setrlimit_assigns_upstream
+
+(** val api_libc_strlcat_post :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+    Zarith_shim.z -> bool **)
+
+let api_libc_strlcat_post =
+  strlcat_post_verified
+
+(** val api_libc_strlcat_post_upstream :
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
+    Zarith_shim.z -> bool **)
+
+let api_libc_strlcat_post_upstream =
+  strlcat_post_upstream
+
+(** val api_libc_pclose_assigns : zone **)
+
+let api_libc_pclose_assigns =
+  pclose_assigns_verified
+
+(** val api_libc_pclose_assigns_upstream : zone **)
+
+let api_libc_pclose_assigns_upstream =
+  pclose_assigns_upstream
+
+(** val api_libc_realpath_disjoint_ok : bool -> bool -> bool -> bool **)
+
+let api_libc_realpath_disjoint_ok =
+  realpath_disjoint_ok_verified
+
+(** val api_libc_realpath_disjoint_ok_upstream :
+    bool -> bool -> bool -> bool **)
+
+let api_libc_realpath_disjoint_ok_upstream =
+  realpath_disjoint_ok_upstream
+
+(** val api_libc_freopen_post : loc_id -> loc_id -> bool **)
+
+let api_libc_freopen_post =
+  freopen_post_verified
+
+(** val api_libc_freopen_post_upstream : loc_id -> loc_id -> bool **)
+
+let api_libc_freopen_post_upstream =
+  freopen_post_upstream
+
+(** val api_libc_iconv_assigns : Zarith_shim.z -> zone **)
+
+let api_libc_iconv_assigns =
+  iconv_assigns_verified
+
+(** val api_libc_iconv_assigns_upstream : Zarith_shim.z -> zone **)
+
+let api_libc_iconv_assigns_upstream =
+  iconv_assigns_upstream
+
+(** val api_libc_format_length_reads : loc_id -> Zarith_shim.z -> zone **)
+
+let api_libc_format_length_reads =
+  format_length_reads_verified
+
+(** val api_libc_format_length_reads_upstream :
+    loc_id -> Zarith_shim.z -> zone **)
+
+let api_libc_format_length_reads_upstream =
+  format_length_reads_upstream
+
+(** val api_libc_wformat_length_reads : loc_id -> Zarith_shim.z -> zone **)
+
+let api_libc_wformat_length_reads =
+  wformat_length_reads_verified
+
+(** val api_libc_wformat_length_reads_upstream :
+    loc_id -> Zarith_shim.z -> zone **)
+
+let api_libc_wformat_length_reads_upstream =
+  wformat_length_reads_upstream

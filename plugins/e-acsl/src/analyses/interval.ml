@@ -550,7 +550,7 @@ let rec infer ~force ~logic_env t =
       let i2 = recurse n2 in
       Error.map2 join i1 i2
     | Trange(None, _) | Trange(_, None) ->
-      Options.abort ~current:true "unbounded ranges are not part of E-ACSl"
+      Error.untypable "unbounded range"
 
     | Tlet (li,t) ->
       let li_t = Terms.of_li li in
@@ -561,7 +561,11 @@ let rec infer ~force ~logic_env t =
       in
       get_res (recurse ~logic_env t)
     | TConst (LReal lr) ->
-      if lr.r_lower = lr.r_upper then Float(FDouble, Some lr.r_nearest)
+      if lr.r_lower = lr.r_upper then
+        if Floating_point.is_finite lr.r_nearest then
+          Float(FDouble, Some lr.r_nearest)
+        else
+          Error.not_yet "non-finite floating-point constant"
       else Rational
     | Tlambda ([ _ ],lt) ->
       get_res (recurse lt)

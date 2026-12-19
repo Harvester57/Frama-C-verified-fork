@@ -48,6 +48,10 @@ typedef unsigned char u_char;
 typedef char *caddr_t;
 #endif
 
+// Non-POSIX: in its default mode, glibc makes fd_set and select() visible
+// from <sys/types.h>
+#include <sys/select.h>
+
 __END_DECLS
 __POP_FC_STDLIB
 #endif

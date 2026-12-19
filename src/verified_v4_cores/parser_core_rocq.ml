@@ -3091,6 +3091,100 @@ let lex_acsl_oct_escape_upstream digits = match digits with
             | None -> Err ErrInvalidEscape)
          | _ :: _ -> Err ErrInvalidEscape)))
 
+(** val lex_acsl_hex_code : bstring -> Zarith_shim.z -> Zarith_shim.z res **)
+
+let lex_acsl_hex_code digits max_val =
+  match digits with
+  | [] -> Err ErrInvalidEscape
+  | _ :: _ ->
+    (match parse_hex_digits_go Zarith_shim.z_zero digits with
+     | Some v ->
+       if Zarith_shim.z_leb v max_val then Ok v else Err ErrHexOverflow
+     | None -> Err ErrInvalidEscape)
+
+(** val lex_acsl_oct_code : bstring -> Zarith_shim.z -> Zarith_shim.z res **)
+
+let lex_acsl_oct_code digits max_val =
+  match digits with
+  | [] -> Err ErrInvalidEscape
+  | _ :: l ->
+    (match l with
+     | [] ->
+       (match parse_oct_digits_go Zarith_shim.z_zero digits with
+        | Some v ->
+          if Zarith_shim.z_leb v max_val then Ok v else Err ErrOctalOverflow
+        | None -> Err ErrInvalidEscape)
+     | _ :: l0 ->
+       (match l0 with
+        | [] ->
+          (match parse_oct_digits_go Zarith_shim.z_zero digits with
+           | Some v ->
+             if Zarith_shim.z_leb v max_val
+             then Ok v
+             else Err ErrOctalOverflow
+           | None -> Err ErrInvalidEscape)
+        | _ :: l1 ->
+          (match l1 with
+           | [] ->
+             (match parse_oct_digits_go Zarith_shim.z_zero digits with
+              | Some v ->
+                if Zarith_shim.z_leb v max_val
+                then Ok v
+                else Err ErrOctalOverflow
+              | None -> Err ErrInvalidEscape)
+           | _ :: _ -> Err ErrInvalidEscape)))
+
+(** val acsl_char_code_in_range : bool -> Zarith_shim.z -> bool **)
+
+let acsl_char_code_in_range is_wide v =
+  if is_wide
+  then (&&) (Zarith_shim.z_leb Zarith_shim.z_zero v)
+         (Zarith_shim.z_leb v (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           Zarith_shim.z_one)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+  else (&&) (Zarith_shim.z_leb Zarith_shim.z_zero v)
+         (Zarith_shim.z_leb v (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))))))
+
+(** val acsl_wchar_trunc_value :
+    bool -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z **)
+
+let acsl_wchar_trunc_value signed bits cs =
+  if Zarith_shim.z_ltb Zarith_shim.z_zero bits
+  then let m = Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) bits in
+       let raw = acsl_char_list_value_go m Zarith_shim.z_zero cs in
+       let r = Zarith_shim.z_fmod raw m in
+       if signed
+       then if Zarith_shim.z_leb r
+                 (Zarith_shim.z_sub
+                   (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one)
+                     (Zarith_shim.z_sub bits Zarith_shim.z_one))
+                   Zarith_shim.z_one)
+            then r
+            else Zarith_shim.z_sub r m
+       else r
+  else Zarith_shim.z_zero
+
 (** val lex_acsl_simple_escape_opt : Zarith_shim.z -> Zarith_shim.z option **)
 
 let lex_acsl_simple_escape_opt c =
@@ -4877,6 +4971,29 @@ let api_lex_acsl_oct_escape =
 
 let api_lex_acsl_oct_escape_upstream =
   lex_acsl_oct_escape_upstream
+
+(** val api_lex_acsl_hex_code :
+    bstring -> Zarith_shim.z -> Zarith_shim.z res **)
+
+let api_lex_acsl_hex_code =
+  lex_acsl_hex_code
+
+(** val api_lex_acsl_oct_code :
+    bstring -> Zarith_shim.z -> Zarith_shim.z res **)
+
+let api_lex_acsl_oct_code =
+  lex_acsl_oct_code
+
+(** val api_acsl_char_code_in_range : bool -> Zarith_shim.z -> bool **)
+
+let api_acsl_char_code_in_range =
+  acsl_char_code_in_range
+
+(** val api_acsl_wchar_trunc_value :
+    bool -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z **)
+
+let api_acsl_wchar_trunc_value =
+  acsl_wchar_trunc_value
 
 (** val api_lex_acsl_simple_escape : Zarith_shim.z -> Zarith_shim.z res **)
 

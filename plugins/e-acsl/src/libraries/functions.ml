@@ -105,8 +105,20 @@ module Libc = struct
       else
         l
     in
+    (* get a character representing an unsigned integer type smaller than
+       [int], if [k] is one. An argument of such a type is promoted to [int],
+       and each of its values is representable in both [int] and
+       [unsigned int]: the runtime accepts it for directives expecting either
+       type. *)
+    let get_small_unsigned_ikind_str = function
+      | IUChar -> Some "C" (* [unsigned char] *)
+      | IBool -> Some "C" (* [_Bool], checked as [unsigned char] *)
+      | IChar when Machine.char_is_unsigned () -> Some "C" (* [char] *)
+      | IUShort -> Some "H" (* [unsigned short] *)
+      | _ -> None
+    in
     (* get a character representing an integer type *)
-    let get_ikind_str = function
+    let get_ikind_str k = match k with
       | IInt -> "d" (* [int] *)
       | IUInt -> "D" (* [unsigned int] *)
       | ILong -> "l" (* [long] *)
@@ -116,7 +128,18 @@ module Libc = struct
       | IInt128 | IUInt128 -> Error.not_yet "functions.ml: 128-bit integers"
       (* _Bool, char and short (either signed or unsigned are promoted to
          int) *)
-      | IBool | IChar | ISChar | IUChar | IShort | IUShort -> "d"
+      | IBool | IChar | ISChar | IUChar | IShort | IUShort ->
+        Option.value ~default:"d" (get_small_unsigned_ikind_str k)
+    in
+    (* the default argument promotions cast an argument of an unsigned type
+       smaller than [int] to [int]: look through that cast to get its type *)
+    let get_promoted_ikind_str exp = match exp.enode with
+      | CastE (ty, e) ->
+        (match Ast_types.C.unroll_node ty,
+               Ast_types.C.unroll_node (Cil.typeOf e) with
+        | TInt IInt, TInt k -> get_small_unsigned_ikind_str k
+        | _ -> None)
+      | _ -> None
     in
     (* get a character representing a floating point type *)
     let get_fkind_str = function
@@ -128,7 +151,7 @@ module Libc = struct
       | FLongDouble -> "E" (* [long double] *)
     in
     (* get a character representing a pointer type *)
-    let get_pkind_str a ty = match ty.tnode with
+    let rec get_pkind_str a ty = match ty.tnode with
       | TInt IChar | TInt ISChar -> "s" (* [char*] *)
       | TInt IUChar -> "S" (* [unsigned char*] *)
       | TInt IShort -> "q" (* [short*] *)
@@ -139,6 +162,7 @@ module Libc = struct
       | TInt IULong -> "Z" (* [unsigned long int*] *)
       | TInt ILongLong -> "w" (* [long int*] *)
       | TInt IULongLong -> "W" (* [unsigned long int*] *)
+      | TEnum { ekind } -> get_pkind_str a (Cil_const.mk_tint ekind)
       | TVoid -> "p" (* [void*] *)
       | _ ->
         Options.fatal "unexpected argument type in printf: type %a of arg %a@."
@@ -149,10 +173,16 @@ module Libc = struct
     let param_str =
       List.fold_right
         (fun exp acc -> match Cil.(Ast_types.C.unroll_node (typeOf exp)) with
-           | TInt k -> get_ikind_str k ^ acc
+           | TInt k ->
+             let str =
+               Option.value ~default:(get_ikind_str k)
+                 (get_promoted_ikind_str exp)
+             in
+             str ^ acc
            | TFloat k -> get_fkind_str k ^ acc
            | TPtr ty -> get_pkind_str exp (Ast_types.C.unroll ty) ^ acc
-           | TVoid | TArray _ | TFun _ | TNamed _ | TComp _ | TEnum _
+           | TEnum { ekind } -> get_ikind_str ekind ^ acc
+           | TVoid | TArray _ | TFun _ | TNamed _ | TComp _
            | TBuiltin_va_list -> assert false)
         exps
         ""

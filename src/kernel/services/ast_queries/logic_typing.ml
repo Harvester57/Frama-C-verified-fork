@@ -1165,21 +1165,29 @@ struct
       C.error loc "not a C type"
 
   let parseInt loc s =
-    let explode s =
-      let l = ref [] in
-      String.iter (fun c -> l:=Int64.of_int (Char.code c) :: !l) s;
-      List.rev !l
+    let decode content =
+      try Logic_lexer.chr_codes (Lexing.from_string content)
+      with Logic_lexer.Error (_, msg) -> C.error loc "%s" msg
     in
     match String.get s 0 with
     | 'L' -> (* L'wide_char' *)
       let content = String.sub s 2 (String.length s - 3) in
-      let tokens = explode content in
-      let value = Cil.reduce_multichar (Machine.wchar_type ()) tokens
-      in
-      tinteger_s64 ~loc value
+      let tokens = decode content in
+      let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+      let signed = Cil.isSigned (Machine.wchar_kind ()) in
+      let bits = Z.of_int (Cil.bitsSizeOf (Machine.wchar_type ())) in
+      let value = AT.api_type_acsl_wchar signed bits (List.map Z.of_int64 tokens) in
+      term ~loc (TConst (Integer (value, None))) Linteger
     | '\'' -> (* 'char' *)
       let content = String.sub s 1 (String.length s - 2) in
-      let tokens = explode content in
+      let tokens = decode content in
+      let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+      if not (AT.api_check_acsl_narrow_char_codes (List.map Z.of_int64 tokens)) then
+        List.iter
+          (fun v ->
+             if Int64.compare v 0L < 0 || Int64.compare v 255L > 0 then
+               C.error loc "escape sequence out of range: 0x%Lx" v)
+          tokens;
       let value,_= Cil.interpret_character_constant tokens in
       term ~loc (TConst (constant_to_lconstant value)) Linteger
     | _ -> Cil.parseIntLogic ~loc s
@@ -3583,7 +3591,10 @@ struct
       let t = ctxt.type_term ctxt env t in
       { t with term_name = name :: t.term_name }
     | _ ->
-      let t', ty = term_node ctxt env t.lexpr_loc t.lexpr_node in
+      let t', ty =
+        try term_node ctxt env t.lexpr_loc t.lexpr_node
+        with Logic_lexer.Error (_, msg) -> ctxt.error t.lexpr_loc "%s" msg
+      in
       { term_node = t'; term_loc=t.lexpr_loc; term_type=ty; term_name = [] }
 
   let predicate ctxt env p0 =

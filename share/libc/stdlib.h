@@ -1196,57 +1196,74 @@ extern int mkostemps(char *templat, int suffixlen, int flags);
     file_name == \null || valid_read_string(file_name);
   requires resolved_name_null_or_allocated:
     resolved_name == \null || \valid(resolved_name+(0 .. PATH_MAX-1));
-  assigns __fc_heap_status \from indirect:resolved_name, __fc_heap_status;
-  assigns \result[0 .. PATH_MAX-1], resolved_name[0 .. PATH_MAX-1] \from
-    indirect:__fc_heap_status,
-    indirect:resolved_name,
+  assigns __fc_heap_status \from
+    indirect:resolved_name, indirect:file_name,
+    indirect:file_name[0 .. strlen(file_name)], __fc_heap_status;
+  assigns \result \from
+    indirect:__fc_heap_status, resolved_name, indirect:file_name,
     indirect:file_name[0 .. strlen(file_name)];
+  assigns resolved_name[0 .. PATH_MAX-1] \from
+    indirect:resolved_name, indirect:file_name[0 .. strlen(file_name)];
   assigns errno \from
-    indirect:file_name,
-    indirect:file_name[0 .. strlen(file_name)],
-    indirect:resolved_name,
-    indirect:__fc_heap_status;
+    indirect:file_name, indirect:file_name[0 .. strlen(file_name)],
+    indirect:resolved_name, indirect:__fc_heap_status;
   behavior null_file_name:
     assumes null_file_name: file_name == \null;
+    allocates \nothing;
     assigns \result, errno \from indirect:file_name;
     ensures null_result: \result == \null;
     ensures errno_set: errno == EINVAL;
   behavior allocate_resolved_name:
-    assumes valid_file_name: valid_read_string(file_name);
+    assumes nonnull_file_name: file_name != \null;
     assumes resolved_name_null: resolved_name == \null;
     assumes can_allocate: is_allocable(PATH_MAX);
-    assigns __fc_heap_status \from __fc_heap_status;
-    assigns \result \from indirect:__fc_heap_status;
-    ensures allocation: \fresh(\result,PATH_MAX);
+    assigns __fc_heap_status \from
+      __fc_heap_status, indirect:file_name[0 .. strlen(file_name)];
+    assigns \result \from
+      indirect:__fc_heap_status, indirect:file_name[0 .. strlen(file_name)];
+    assigns errno \from
+      indirect:file_name[0 .. strlen(file_name)], indirect:__fc_heap_status;
+    // missing: assigns \result, errno \from indirect:'filesystem';
+    ensures allocation: \result != \null ==> \fresh(\result,PATH_MAX);
+    ensures valid_string_result:
+      \result != \null ==>
+      (valid_string(\result) && strlen(\result) < PATH_MAX);
+    ensures errno_set:
+      \result == \null ==>
+      errno \in {EACCES, EIO, ELOOP, ENAMETOOLONG, ENOENT, ENOTDIR};
   behavior not_enough_memory:
-    assumes valid_file_name: valid_read_string(file_name);
+    assumes nonnull_file_name: file_name != \null;
     assumes resolved_name_null: resolved_name == \null;
     assumes cannot_allocate: !is_allocable(PATH_MAX);
     allocates \nothing;
     assigns \result \from \nothing;
-    ensures null_result: \result == \null;
-    ensures errno_set: errno == ENOMEM;
-  behavior resolved_name_buffer:
-    assumes valid_file_name: valid_read_string(file_name);
-    assumes allocated_resolved_name_or_fail:
-      \valid(resolved_name+(0 .. PATH_MAX-1));
-    allocates \nothing;
-    assigns \result \from resolved_name;
-    assigns resolved_name[0 .. PATH_MAX-1]
-      \from indirect:file_name[0 .. strlen(file_name)];
-    ensures valid_string_resolved_name: valid_string(resolved_name)
-                                        && strlen(resolved_name) < PATH_MAX;
-    // missing: assigns \result,
-    //                  resolved_name[0 .. PATH_MAX-1] \from 'filesystem';
-    ensures resolved_result: \result == resolved_name;
-  behavior filesystem_error:
-    assumes valid_file_name: valid_read_string(file_name);
-    allocates \nothing;
-    assigns \result, errno
-      \from indirect:file_name[0 .. strlen(file_name)]; // missing: indirect:'filesystem';
+    assigns errno \from
+      indirect:file_name[0 .. strlen(file_name)], indirect:__fc_heap_status;
+    // missing: assigns errno \from indirect:'filesystem';
     ensures null_result: \result == \null;
     ensures errno_set:
+      errno \in {ENOMEM, EACCES, EIO, ELOOP, ENAMETOOLONG, ENOENT, ENOTDIR};
+  behavior resolved_name_buffer:
+    assumes nonnull_file_name: file_name != \null;
+    assumes nonnull_resolved_name: resolved_name != \null;
+    allocates \nothing;
+    assigns \result \from
+      resolved_name, indirect:file_name[0 .. strlen(file_name)];
+    assigns resolved_name[0 .. PATH_MAX-1]
+      \from indirect:file_name[0 .. strlen(file_name)];
+    assigns errno \from indirect:file_name[0 .. strlen(file_name)];
+    // missing: assigns \result, resolved_name[0 .. PATH_MAX-1], errno
+    //                  \from indirect:'filesystem';
+    ensures resolved_or_null:
+      \result == resolved_name || \result == \null;
+    ensures valid_string_resolved_name:
+      \result == resolved_name ==>
+      (valid_string(resolved_name) && strlen(resolved_name) < PATH_MAX);
+    ensures errno_set:
+      \result == \null ==>
       errno \in {EACCES, EIO, ELOOP, ENAMETOOLONG, ENOENT, ENOTDIR};
+  complete behaviors;
+  disjoint behaviors;
 */
 extern char *realpath(const char *restrict file_name,
                       char *restrict resolved_name);

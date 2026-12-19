@@ -628,7 +628,9 @@ extern char **environ;
 static void argv_alloca(int *argc_ref, char ***argv_ref) {
   /* Track a top-level containers */
   eacsl_store_block((void *)argc_ref, sizeof(int));
+  eacsl_initialize((void *)argc_ref, sizeof(int));
   eacsl_store_block((void *)argv_ref, sizeof(char **));
+  eacsl_initialize((void *)argv_ref, sizeof(char **));
   int argc = *argc_ref;
   char **argv = *argv_ref;
   /* Track argv */
@@ -652,11 +654,14 @@ static void argv_alloca(int *argc_ref, char ***argv_ref) {
     eacsl_temporal_store_nblock(argv + i, *(argv + i));
 #endif
 
-  while (*environ) {
-    size_t envlen = strlen(*environ) + 1;
-    eacsl_store_block(*environ, envlen);
-    eacsl_initialize(*environ, envlen);
-    environ++;
+  /* Track environment strings. Iterate with a local cursor: `environ` itself
+     must not be modified. */
+  char **env = environ;
+  while (*env) {
+    size_t envlen = strlen(*env) + 1;
+    eacsl_store_block(*env, envlen);
+    eacsl_initialize(*env, envlen);
+    env++;
   }
 }
 

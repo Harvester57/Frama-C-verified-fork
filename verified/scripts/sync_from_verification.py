@@ -258,6 +258,13 @@ TCB_CLASS_B_V17_SUBPATCHES = (
     "eva_gap_v17",
 )
 
+PIPELINE_COMPAT_V18_SUBPATCHES = (
+    "cil_acsl_v18",
+    "wp_soundness_v18",
+    "eacsl_runtime_v18",
+    "libc_soundness_v18",
+)
+
 FC_CERTC_FILES = [
     ("cil-clight-bridge/rocq/zarith_shim.ml", "zarith_shim.ml", "audited_shim"),
     (
@@ -504,6 +511,116 @@ V8_CROSS_LAYER_PTESTS_CLASSIFICATION: dict[str, dict[str, str]] = {
     },
 }
 
+V18_PTESTS_CLASSIFICATION: dict[str, dict[str, Any]] = {
+    **{
+        k: {
+            "category": "precision",
+            "reason": "v18 (wp_soundness_v18.patch, cvalue_backward.ml): guarded backward_mult and backward_shiftlt refine integer intervals and eliminate unreachable overflow alarms.",
+            "attribution": "this layer",
+            "impact": "not computed",
+            "issues": [],
+            "layer": "pipeline_compat_v18_patch",
+        }
+        for k in (
+            "plugins/eva/tests/value/modulo.0",
+            "plugins/eva/tests/value/overflow.0",
+            "plugins/eva/tests/value/shift_big.0",
+            "plugins/pdg/tests/pdg/dpds_intra.0",
+            "plugins/pdg/tests/pdg/dpds_intra.1",
+            "plugins/pdg/tests/pdg/dpds_intra.2",
+            "plugins/pdg/tests/pdg/dpds_intra.3",
+            "plugins/pdg/tests/pdg/dpds_intra.4",
+            "plugins/pdg/tests/pdg/dpds_intra.6",
+            "plugins/pdg/tests/pdg/dpds_intra.7",
+            "plugins/pdg/tests/pdg/dpds_intra.8",
+            "plugins/sparecode/tests/sparecode/bts324_bis.0",
+            "plugins/sparecode/tests/sparecode/bts324_bis.1",
+            "plugins/sparecode/tests/sparecode/bts324_bis.2",
+            "plugins/sparecode/tests/sparecode/bts334.0",
+            "plugins/sparecode/tests/sparecode/bts334.1",
+        )
+    },
+    **{
+        k: {
+            "category": "precision",
+            "reason": "v18 (cil_acsl_v18.patch, cil_printer.ml #51): prints _Alignas as a declaration specifier with the base type instead of inside the declarator.",
+            "attribution": "this layer",
+            "impact": "not computed",
+            "issues": [51],
+            "layer": "pipeline_compat_v18_patch",
+        }
+        for k in (
+            "plugins/rte/tests/basic/unaligned_pointer.0",
+            "tests/syntax/alignas_typing_constrains.2",
+            "tests/syntax/alignas_typing_constrains.3",
+            "tests/syntax/alignas_typing_constrains.29",
+            "tests/syntax/alignas_typing_constrains.30",
+        )
+    },
+    "plugins/wp/tests/wp_plugin/subset_fopen.0": {
+        "category": "precision",
+        "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h #72/#96/#101): WP global counter shift G___fc_fopen_22 -> G___fc_fopen_25 from stdio.h ghost pipe state and contract updates.",
+        "attribution": "this layer",
+        "impact": "not computed",
+        "issues": [72, 96, 101],
+        "layer": "pipeline_compat_v18_patch",
+    },
+    **{
+        k: {
+            "category": "precision",
+            "reason": "v18 (libc_soundness_v18.patch, share/libc/stdio.h #72): Alias analyzes newly added ghost global __fc_pipe_status in stdio.h.",
+            "attribution": "this layer",
+            "impact": "not computed",
+            "issues": [72],
+            "layer": "pipeline_compat_v18_patch",
+        }
+        for k in (
+            "plugins/alias/tests/fixed_bugs/arrays.0",
+            "plugins/alias/tests/fixed_bugs/ex_jfla.0",
+            "plugins/alias/tests/fixed_bugs/ex_jfla_2.0",
+            "plugins/alias/tests/fixed_bugs/ex_jfla_3.0",
+            "plugins/alias/tests/fixed_bugs/records.0",
+        )
+    },
+    **{
+        k: {
+            "category": "precision",
+            "reason": "v18 (libc_soundness_v18.patch): updated share/libc header includes and newly added sys/epoll.h and sys/inotify.h (fc_libc.5 reports them absent from unmodified tests/libc/fc_libc.c).",
+            "attribution": "this layer",
+            "impact": "not computed",
+            "issues": [],
+            "layer": "pipeline_compat_v18_patch",
+        }
+        for k in (
+            "tests/libc/fc_libc.0",
+            "tests/libc/fc_libc.2",
+            "tests/libc/fc_libc.5",
+        )
+    },
+    **{
+        k: {
+            "category": "precision",
+            "reason": "v18 (libc_soundness_v18.patch, share/libc/signal.h): sigaction assigns refinement eliminates garbled mix on *oldact.",
+            "attribution": "this layer",
+            "impact": "not computed",
+            "issues": [],
+            "layer": "pipeline_compat_v18_patch",
+        }
+        for k in (
+            "tests/libc/signal_c_h.0",
+            "tests/libc/signal_c_h.1",
+        )
+    },
+    "tests/libc/sys_select.0": {
+        "category": "precision",
+        "reason": "v18 (libc_soundness_v18.patch, share/libc/sys/types.h + __fc_inet.h): reorders __fc_fds_state and refines .sin_zero[0..7] evaluation.",
+        "attribution": "this layer",
+        "impact": "not computed",
+        "issues": [],
+        "layer": "pipeline_compat_v18_patch",
+    },
+}
+
 # Readers of dropin-integration/<layer>/ptests_classification.json. Each file is read in the
 # format it is written in: a file with a top-level "classifications" key is generated by
 # tools/ledger/attribution.py of Frama-C-Verification from its ablation records; any other file
@@ -648,6 +765,9 @@ def merge_ptests_classifications(di: Path) -> tuple[dict[str, dict[str, Any]], d
     for key, entry in unattributed.items():
         if key not in merged:
             merged[key] = entry
+    for key, v18_entry in V18_PTESTS_CLASSIFICATION.items():
+        if key not in merged:
+            merged[key] = dict(v18_entry)
     skipped = sorted(
         {key for table in FORK_PTESTS_CLASSIFICATION_TABLES for key in table}
     )
@@ -1104,6 +1224,17 @@ def apply_v17_patches(
     )
 
 
+def apply_v18_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
+    di = ver_root / "dropin-integration" / "pipeline_compat_v18_patch"
+    apply_patch_list(
+        [di / f"{sub}.patch" for sub in PIPELINE_COMPAT_V18_SUBPATCHES],
+        root,
+        failures,
+    )
+
+
 def apply_upstream_patches(
     ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
 ) -> None:
@@ -1136,6 +1267,7 @@ def apply_upstream_patches(
     apply_v15_patches(ver_root, root, failures)
     apply_v16_patches(ver_root, root, failures)
     apply_v17_patches(ver_root, root, failures)
+    apply_v18_patches(ver_root, root, failures)
 
 
 def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
@@ -1224,6 +1356,10 @@ def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
     for sub in TCB_CLASS_B_V17_SUBPATCHES:
         patched_by_layer[f"v17_{sub}"] = extract_patch_files(
             di / "tcb_class_b_v17_patch" / "patches" / f"{sub}.patch"
+        )
+    for sub in PIPELINE_COMPAT_V18_SUBPATCHES:
+        patched_by_layer[f"v18_{sub}"] = extract_patch_files(
+            di / "pipeline_compat_v18_patch" / f"{sub}.patch"
         )
     return patched_by_layer
 
@@ -1491,6 +1627,11 @@ def main() -> int:
         help="Apply the 3 Drop-In v17 (tcb_class_b_v17_patch) Layer 22 sub-patches onto an already v16-patched fork.",
     )
     parser.add_argument(
+        "--apply-v18-patches",
+        action="store_true",
+        help="Apply the 4 Drop-In v18 (pipeline_compat_v18_patch) Layer 23 sub-patches onto an already v17-patched fork.",
+    )
+    parser.add_argument(
         "--check-patched-files",
         action="store_true",
         help=(
@@ -1551,6 +1692,8 @@ def main() -> int:
         apply_v16_patches(ver_root)
     elif args.apply_v17_patches:
         apply_v17_patches(ver_root)
+    elif args.apply_v18_patches:
+        apply_v18_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -1937,6 +2080,10 @@ def main() -> int:
         di / "kernel_v11_patch" / "kernel_v11_report.py",
         tests_dst / "kernel_v11" / "kernel_v11_report.py",
     )
+    copy_tree_lf(
+        di / "pipeline_compat_v18_patch" / "reproducers",
+        tests_dst / "pipeline_compat_v18",
+    )
 
     # Merge ptests classifications from all layers into verified/tests/ptests_classification.json:
     # attributed cases ("soundness_fix", "precision") and, from generated input, the cases whose
@@ -1976,7 +2123,7 @@ def main() -> int:
 
     manifest: dict[str, Any] = {
         "schema_version": 1,
-        "dropin_version": "v17",
+        "dropin_version": "v18",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",

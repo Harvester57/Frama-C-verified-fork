@@ -1,0 +1,54 @@
+{
+  "description": "WP soundness reproducers and controls for pipeline_compat_v18_patch (#19, #64, #65, #66, #67, #68, #95).",
+  "bugs": [
+    {
+      "id": 19,
+      "name": "wp-counter-examples-drops-frame",
+      "reproducer": "bug_19_probe_frame.c",
+      "control": "ctl_19_probe_frame.c",
+      "cmd_extra": ["-wp-prover", "alt-ergo", "-wp-timeout", "5"]
+    },
+    {
+      "id": 64,
+      "name": "wp-void-object-size",
+      "reproducer": "bug_64_void_size.c",
+      "control": "ctl_64_void_size.c",
+      "cmd_extra": ["-wp-prover", "qed,alt-ergo", "-wp-timeout", "5"]
+    },
+    {
+      "id": 65,
+      "name": "wp-floor-ceil-truncate-float-cast",
+      "reproducer": "bug_65_truncate_const.c",
+      "control": "ctl_65_truncate_const.c",
+      "cmd_extra": ["-wp-prover", "qed,alt-ergo", "-wp-timeout", "5"]
+    },
+    {
+      "id": 66,
+      "name": "wp-empty-range-addition-shift",
+      "reproducer": "bug_66_empty_range.c",
+      "control": "ctl_66_empty_range.c",
+      "cmd_extra": ["-wp-prover", "qed,alt-ergo", "-wp-timeout", "5"]
+    },
+    {
+      "id": 67,
+      "name": "wp-float-constant-double-rounding",
+      "reproducer": "bug_67_double_rounding.c",
+      "control": "ctl_67_double_rounding.c",
+      "cmd_extra": ["-wp-prover", "qed,alt-ergo", "-wp-timeout", "5"]
+    },
+    {
+      "id": 68,
+      "name": "wp-non-finite-float-constant",
+      "reproducer": "bug_68_non_finite_float.c",
+      "control": "ctl_68_non_finite_float.c",
+      "cmd_extra": ["-wp-rte", "-wp-prover", "qed,alt-ergo", "-wp-timeout", "5"]
+    },
+    {
+      "id": 95,
+      "name": "wp-dangling-in-predicate-soundness",
+      "reproducer": "bug_95_dangling_pred.c",
+      "control": "ctl_95_dangling_pred.c",
+      "cmd_extra": ["-wp-prover", "qed,alt-ergo", "-wp-timeout", "5"]
+    }
+  ]
+}

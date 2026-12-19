@@ -16,6 +16,13 @@ open Analyses_datatype
 let dkey = Options.Dkey.typing
 module Error = Error.Make(struct let phase = dkey end)
 
+(* An incomplete non-void, non-function type has no size nor alignment:
+   [sizeof] or [alignof] of such a type would not compile. *)
+let is_incomplete_type ty =
+  not (Ast_types.C.is_void ty
+       || Ast_types.C.is_fun ty
+       || Cil.isCompleteType ty)
+
 (* In order to properly handle recursive functions the typing method has to
    store the result of the fixpoint algorithm on intervals before typing
    the inner block of the function. To this end, we stop the recursive
@@ -327,6 +334,37 @@ let type_offset ~profile t =
 
 (* type the term [t] in a context [ctx] by taking --e-acsl-O-gmp-only into account
    iff [use_gmp_opt] is true. *)
+(* Run [f] and [g] so that an E-ACSL typing/unsupported error in [f] still
+   allows [g] to run, re-raising the first exception. *)
+let do_both f g =
+  match f () with
+  | () -> g ()
+  | exception ((Error.Not_yet _ | Error.Typing_error _) as exn) ->
+    (try g () with Error.Not_yet _ | Error.Typing_error _ -> ());
+    raise exn
+
+let do_all f xs =
+  let exn_o = ref None in
+  List.iter
+    (fun x ->
+       try f x
+       with (Error.Not_yet _ | Error.Typing_error _) as exn ->
+         if Option.is_none !exn_o then exn_o := Some exn)
+    xs;
+  Option.iter raise !exn_o
+
+(* Compute a typing context [mk_ctx ()], catching E-ACSL typing/unsupported
+   errors so that [type_children] still types every subterm before the error is
+   re-raised. *)
+let with_opt_ctx mk_ctx type_children =
+  match mk_ctx () with
+  | ctx ->
+    type_children (Some ctx);
+    ctx
+  | exception ((Error.Not_yet _ | Error.Typing_error _) as exn) ->
+    (try type_children None with Error.Not_yet _ | Error.Typing_error _ -> ());
+    raise exn
+
 let rec type_term
     ~use_gmp_opt
     ?(under_lambda=false)
@@ -345,6 +383,8 @@ let rec type_term
        (and of course also covers the missing cases). Also enforce the invariant
        that every subterm is typed, even if it is not an integer. *)
     match t.term_node with
+    | TSizeOf ty | TAlignOf ty when is_incomplete_type ty ->
+      Error.not_yet "sizeof or alignof of an incomplete type"
     | TConst (Boolean _ | Integer _ | LChr _ | LEnum _ | LReal _)
     | TSizeOf _
     | TAlignOf _ ->
@@ -363,13 +403,22 @@ let rec type_term
       ty_of_interv ?ctx ~use_gmp_opt:under_lambda i
 
     | Toffset(_, t')
-    | Tblock_length(_, t')
-    | TSizeOfE t'
-    | TAlignOfE t' ->
+    | Tblock_length(_, t') ->
       let i = Interval.get_from_profile ~profile t in
       (* [t'] must be typed, but it is a pointer *)
       ignore (type_term ~use_gmp_opt:true ~ctx:Nan ~profile t');
       ty_of_interv ?ctx i
+
+    | TSizeOfE t'
+    | TAlignOfE t' ->
+      begin match Ast_types.Acsl.unroll t'.term_type with
+        | Ctype ty when is_incomplete_type ty ->
+          Error.not_yet "sizeof or alignof of an incomplete type"
+        | _ ->
+          let i = Interval.get_from_profile ~profile t in
+          ignore (type_term ~use_gmp_opt:true ~ctx:Nan ~profile t');
+          ty_of_interv ?ctx i
+      end
 
     | TBinOp (MinusPP, t1, t2) ->
       let i = Interval.get_from_profile ~profile t in
@@ -395,22 +444,17 @@ let rec type_term
       c_int (* converted into [t == 0] in case of GMP *)
 
     | TUnOp ((Neg | BNot), t') ->
-      let ctx =
-        mk_ctx ~use_gmp_opt:true @@
-        ty_of_interv @@
-        Interval.joins_from_profile ~profile [t'; t]
-      in
-      ignore (type_term ~use_gmp_opt:true ~arith_operand:true ~ctx ~profile t');
-      ctx
+      with_opt_ctx
+        (fun () ->
+           mk_ctx ~use_gmp_opt:true @@
+           ty_of_interv @@
+           Interval.joins_from_profile ~profile [t'; t])
+        (fun ctx ->
+           ignore (type_term ~use_gmp_opt:true ~arith_operand:true ?ctx ~profile t'))
 
     | TBinOp ((PlusA | MinusA | Mult | Div | Mod | Shiftrt | BAnd
               | BOr | BXor), t1, t2)
       ->
-      let ctx =
-        mk_ctx ~use_gmp_opt:true @@
-        ty_of_interv @@
-        Interval.joins_from_profile ~profile [t2; t1; t]
-      in
       (* it is enough to explicitly coerce when required one operand to [ctx]
          (through [arith_operand]) in order to force the type of the
          operation.  Heuristic: coerce the operand which is not a lval in
@@ -421,24 +465,34 @@ let rec type_term
         | _ -> true
       in
       let cast_first = cast_first t1 t2 in
-      ignore
-        (type_term ~use_gmp_opt:true ~arith_operand:cast_first ~ctx ~profile t1);
-      ignore
-        (type_term ~use_gmp_opt:true ~arith_operand:(not cast_first) ~ctx ~profile t2);
-      ctx
+      with_opt_ctx
+        (fun () ->
+           mk_ctx ~use_gmp_opt:true @@
+           ty_of_interv @@
+           Interval.joins_from_profile ~profile [t2; t1; t])
+        (fun ctx ->
+           do_both
+             (fun () ->
+                ignore
+                  (type_term ~use_gmp_opt:true ~arith_operand:cast_first ?ctx ~profile t1))
+             (fun () ->
+                ignore
+                  (type_term ~use_gmp_opt:true ~arith_operand:(not cast_first) ?ctx ~profile t2)))
 
     | TBinOp(Shiftlt, t1, t2) ->
-      let ctx =
-        mk_ctx ~use_gmp_opt:true @@
-        ty_of_interv @@
-        Interval.joins_from_profile ~profile [t2; t1; t]
-      in
       (* For left-shift, the first operand must always be coerced to the largest
          type, Frama-C issue #1800 (case e-acsl-shift-left-narrow) *)
-      ignore (type_term ~use_gmp_opt:true ~arith_operand:true ~ctx ~profile t1);
-      ignore
-        (type_term ~use_gmp_opt:true ~arith_operand:false ~ctx ~profile t2);
-      ctx
+      with_opt_ctx
+        (fun () ->
+           mk_ctx ~use_gmp_opt:true @@
+           ty_of_interv @@
+           Interval.joins_from_profile ~profile [t2; t1; t])
+        (fun ctx ->
+           do_both
+             (fun () ->
+                ignore (type_term ~use_gmp_opt:true ~arith_operand:true ?ctx ~profile t1))
+             (fun () ->
+                ignore (type_term ~use_gmp_opt:true ~arith_operand:false ?ctx ~profile t2)))
 
 
     | TBinOp ((Lt | Gt | Le | Ge | Eq | Ne), t1, t2) ->
@@ -446,46 +500,65 @@ let rec type_term
         (match ctx with
          | None -> true
          | Some c -> Number_ty.compare c c_int >= 0);
-      let ctx, arith_operand = ctx_relation ~profile t1 t2 in
-      ignore (type_term ~use_gmp_opt:true ~ctx ~arith_operand ~profile t1);
-      ignore (type_term ~use_gmp_opt:true ~ctx ~arith_operand ~profile t2);
+      ignore
+        (with_opt_ctx
+           (fun () -> ctx_relation ~profile t1 t2)
+           (fun ctx_opt ->
+              let ctx, arith_operand =
+                match ctx_opt with
+                | Some (c, f) -> Some c, f
+                | None -> None, false
+              in
+              do_both
+                (fun () ->
+                   ignore
+                     (type_term ~use_gmp_opt:true ?ctx ~arith_operand ~profile t1))
+                (fun () ->
+                   ignore
+                     (type_term ~use_gmp_opt:true ?ctx ~arith_operand ~profile t2))));
       c_int
 
     | TBinOp ((LAnd | LOr), t1, t2) ->
-      let
-        ty = ty_of_interv ?ctx (Interval.joins_from_profile ~profile [t2; t1])
-      in
       (* both operands fit in an int. *)
-      ignore (type_term ~use_gmp_opt:true ~ctx:c_int ~profile t1);
-      ignore (type_term ~use_gmp_opt:true ~ctx:c_int ~profile t2);
-      ty
+      with_opt_ctx
+        (fun () ->
+           ty_of_interv ?ctx (Interval.joins_from_profile ~profile [t2; t1]))
+        (fun _ ->
+           do_both
+             (fun () -> ignore (type_term ~use_gmp_opt:true ~ctx:c_int ~profile t1))
+             (fun () -> ignore (type_term ~use_gmp_opt:true ~ctx:c_int ~profile t2)))
 
     | TCast (false, Ctype _, t') ->
       (* compute the smallest interval from the whole term [t] *)
-      let i = Interval.get_from_profile ~profile t in
       (* nothing more to do: [i] is already more precise than what we could
          infer from the arguments of the cast. *)
-      let ctx = ty_of_interv ?ctx i in
-      ignore (type_term ~use_gmp_opt:true ~ctx ~profile t');
-      ctx
+      with_opt_ctx
+        (fun () -> ty_of_interv ?ctx (Interval.get_from_profile ~profile t))
+        (fun ctx -> ignore (type_term ~use_gmp_opt:true ?ctx ~profile t'))
 
     | TCast (true, _, t') ->
-      let i = Interval.get_from_profile ~profile t in
-      ignore (type_term ~use_gmp_opt ~arith_operand ?ctx ~profile t');
-      ty_of_interv ~use_gmp_opt i
+      with_opt_ctx
+        (fun () -> ty_of_interv ~use_gmp_opt (Interval.get_from_profile ~profile t))
+        (fun _ -> ignore (type_term ~use_gmp_opt ~arith_operand ?ctx ~profile t'))
     (* TODO (NB) : Maybe can be merged ? *)
 
     | TCast (false, _,_) -> assert false
 
     | Tif (cond, t1, t2) ->
-      ignore (type_predicate ~profile cond);
-      let ctx =
-        ty_of_interv ?ctx (Interval.joins_from_profile ~profile [t2; t1; t])
-      in
-      let ctx = mk_ctx ~use_gmp_opt:true ctx in
-      ignore (type_term ~use_gmp_opt:true ~ctx ~profile t1);
-      ignore (type_term ~use_gmp_opt:true ~ctx ~profile t2);
-      ctx
+      let res = ref None in
+      do_both
+        (fun () -> type_predicate ~profile cond)
+        (fun () ->
+           res := Some
+               (with_opt_ctx
+                  (fun () ->
+                     mk_ctx ~use_gmp_opt:true @@
+                     ty_of_interv ?ctx (Interval.joins_from_profile ~profile [t2; t1; t]))
+                  (fun ctx ->
+                     do_both
+                       (fun () -> ignore (type_term ~use_gmp_opt:true ?ctx ~profile t1))
+                       (fun () -> ignore (type_term ~use_gmp_opt:true ?ctx ~profile t2)))));
+      Option.get !res
 
     | Tat (t, _) ->
       (type_term ~use_gmp_opt ~arith_operand ?ctx ~profile t).ty
@@ -503,9 +576,13 @@ let rec type_term
 
     | TBinOp ((PlusPI | MinusPI), t1, t2) ->
       (* both [t1] and [t2] must be typed. *)
-      ignore (type_term ~use_gmp_opt:true ~ctx:Nan ~profile t1);
-      let ctx = type_offset ~profile t2 in
-      ignore (type_term ~use_gmp_opt:false ~ctx ~profile t2);
+      do_both
+        (fun () -> ignore (type_term ~use_gmp_opt:true ~ctx:Nan ~profile t1))
+        (fun () ->
+           ignore
+             (with_opt_ctx
+                (fun () -> type_offset ~profile t2)
+                (fun ctx -> ignore (type_term ~use_gmp_opt:false ?ctx ~profile t2))));
       Nan
 
     | Tapp(li, _, args) ->
@@ -667,17 +744,21 @@ let rec type_term
     | Tcomprehension (_,_,_) -> Error.not_yet "tset comprehension"
 
     | Trange(None, _) | Trange(_, None) ->
-      Options.abort ~current:true "unbounded ranges are not part of E-ACSl"
+      Error.untypable "unbounded range"
     | Trange(Some n1, Some n2) ->
-      ignore (type_term ~use_gmp_opt ~profile n1);
-      ignore (type_term ~use_gmp_opt ~profile n2);
+      do_both
+        (fun () -> ignore (type_term ~use_gmp_opt ~profile n1))
+        (fun () -> ignore (type_term ~use_gmp_opt ~profile n2));
       let i = Interval.get_from_profile ~profile t in
       ty_of_interv ?ctx i
 
     | Tlet(li, t) ->
       let li_t = Terms.of_li li in
-      ignore (type_term ~use_gmp_opt:true ~profile li_t);
-      (type_term ~use_gmp_opt:true ?ctx ~profile t).ty
+      let res = ref None in
+      do_both
+        (fun () -> ignore (type_term ~use_gmp_opt:true ~profile li_t))
+        (fun () -> res := Some (type_term ~use_gmp_opt:true ?ctx ~profile t).ty);
+      Option.get !res
     | Tlambda ([ _ ],lt) ->
       (type_term ~use_gmp_opt:true ~under_lambda:true ?ctx ~profile lt).ty
     | Tlambda (_,_) -> Error.not_yet "lambda"
@@ -777,17 +858,18 @@ and number_ty_bound_variable ~profile (t1, lv, t2) =
       Printer.pp_logic_var lv
 
 and type_bound_variables ~profile (t1, lv, t2) =
-  let ctx = number_ty_bound_variable ~profile (t1, lv, t2) in
-  (* forcing when typing bounds prevents to generate an extra useless
-     GMP variable when --e-acsl-O-gmp-only *)
-  ignore(type_term ~use_gmp_opt:false ~ctx ~profile t1);
-  ignore(type_term ~use_gmp_opt:false ~ctx ~profile t2)
+  ignore
+    (with_opt_ctx
+       (fun () -> number_ty_bound_variable ~profile (t1, lv, t2))
+       (fun ctx ->
+          (* forcing when typing bounds prevents to generate an extra useless
+             GMP variable when --e-acsl-O-gmp-only *)
+          do_both
+            (fun () -> ignore (type_term ~use_gmp_opt:false ?ctx ~profile t1))
+            (fun () -> ignore (type_term ~use_gmp_opt:false ?ctx ~profile t2))))
 
 and type_predicate ~profile p =
   Options.debug ~dkey ~level:3 "typing predicate: %a" Printer.pp_predicate p;
-  let
-    do_both f g = (try f() with e -> try g(); raise e with | _ -> raise e); g()
-  in
   let p = Logic_normalizer.get_pred p in
   let open Current_loc.Operators in
   let<> UpdatedCurrentLoc = p.pred_loc in
@@ -797,7 +879,7 @@ and type_predicate ~profile p =
     | Pfalse | Ptrue -> ()
     | Papp(li, _, args) ->
       begin
-        List.iter
+        do_all
           (fun x -> ignore (type_term ~use_gmp_opt: true ~profile x))
           args;
         match li.l_body with
@@ -844,22 +926,24 @@ and type_predicate ~profile p =
     | Pnot p ->
       type_predicate ~profile p
     | Pif(c, p1, p2) ->
-      ignore (type_predicate ~profile c);
-      let on p  () = type_predicate ~profile p in
-      do_both (on p1) (on p2)
+      let on p () = type_predicate ~profile p in
+      do_both (on c) (fun () -> do_both (on p1) (on p2))
     | Plet(li, p) ->
       let li_t = Terms.of_li li in
-      ignore (type_term ~use_gmp_opt:true ~profile li_t);
-      type_predicate ~profile p
+      do_both
+        (fun () -> ignore (type_term ~use_gmp_opt:true ~profile li_t))
+        (fun () -> type_predicate ~profile p)
     | Pforall _
     | Pexists _ ->
       let guards, goal = Bound_variables.get_preprocessed_quantifier p in
-      List.iter
-        (fun (t1, x, t2) -> type_bound_variables ~profile (t1, x, t2))
-        guards;
-      type_predicate ~profile goal
+      do_both
+        (fun () ->
+           do_all
+             (fun (t1, x, t2) -> type_bound_variables ~profile (t1, x, t2))
+             guards)
+        (fun () -> type_predicate ~profile goal)
     | Pseparated tlist ->
-      List.iter
+      do_all
         (fun t -> ignore (type_term ~use_gmp_opt:false ~ctx:Nan ~profile t))
         tlist
     | Pinitialized(_, t)
@@ -873,8 +957,9 @@ and type_predicate ~profile p =
     | Paligned (t, n) ->
       let sizet_kind = Machine.sizeof_kind () in
       let size_t = C_integer sizet_kind in
-      ignore (type_term ~use_gmp_opt:false ~ctx:Nan ~profile t);
-      ignore (type_term ~use_gmp_opt:true ~ctx:size_t ~profile n)
+      do_both
+        (fun () -> ignore (type_term ~use_gmp_opt:false ~ctx:Nan ~profile t))
+        (fun () -> ignore (type_term ~use_gmp_opt:true ~ctx:size_t ~profile n))
     | Pat(p, _) -> type_predicate ~profile p
     | Pfresh _ -> Error.not_yet "\\fresh"
   in
@@ -937,9 +1022,15 @@ let unsafe_set t ?ctx ~logic_env ty =
 (** {2 Getters} *)
 (******************************************************************************)
 
-let get_number_ty ~logic_env t =
+(* [type_term] memoizes the information of the normalized form of a term (see
+   {!Logic_normalizer.get_term}), so look it up under the same key, as
+   {!Interval.get_from_profile} does. *)
+let get_info ~logic_env t =
+  let t = Logic_normalizer.get_term t in
   let profile = Logic_env.get_profile logic_env in
-  (Error.retrieve_preprocessing "typing" (Memo.get ~profile) t Printer.pp_term).ty
+  Error.retrieve_preprocessing "typing" (Memo.get ~profile) t Printer.pp_term
+
+let get_number_ty ~logic_env t = (get_info ~logic_env t).ty
 
 (* {!typ_of_integer}, but handle the not-integer cases. *)
 let extract_typ t ty =
@@ -957,18 +1048,12 @@ let get_typ ~logic_env t =
   extract_typ t (get_number_ty ~logic_env t)
 
 let get_cast ~logic_env t =
-  let profile = Logic_env.get_profile logic_env in
-  let info =
-    Error.retrieve_preprocessing "typing" (Memo.get ~profile) t Printer.pp_term
-  in
+  let info = get_info ~logic_env t in
   try Option.map typ_of_number_ty info.cast
   with Not_a_number -> None
 
 let get_effective_ty ~logic_env t =
-  let profile = Logic_env.get_profile logic_env in
-  let info =
-    Error.retrieve_preprocessing "typing" (Memo.get ~profile) t Printer.pp_term
-  in
+  let info = get_info ~logic_env t in
   match info.cast with
   | Some ty -> ty
   | None -> info.ty

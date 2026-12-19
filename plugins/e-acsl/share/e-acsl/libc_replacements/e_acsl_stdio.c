@@ -689,6 +689,29 @@ static abbrev_t infer_n_abbr(format_directive *dir) {
   return '\0';
 }
 
+/** \brief Return a true value if an argument of abbreviated type `actual_t`
+   is accepted by a directive that expects an argument of abbreviated type
+   `expected_t`.
+
+   Arguments of integer types smaller than `int` are promoted to `int`. The
+   instrumentation describes the signed ones as `int` ('d'), and the unsigned
+   ones by their type before promotion: 'C' for `unsigned char`, `_Bool` and
+   `char` where it is unsigned, 'H' for `unsigned short`. Besides the expected
+   type itself, such an unsigned argument is accepted for `int` and
+   `unsigned int`: each of its values is representable in both types, so
+   reading it as either type gives its value (C11 7.16.1.1p2). */
+static int compatible_abbr(abbrev_t expected_t, abbrev_t actual_t) {
+  if (actual_t == expected_t)
+    return 1;
+  switch (actual_t) {
+  case IUChar:
+  case IUShort:
+    return expected_t == IInt || expected_t == IUInt;
+  default:
+    return 0;
+  }
+}
+
 /** \brief Check that a given abbreviated type (`expected_t`) matches the
    abbreviated type in the format description (`fmtdesc`) and abort the
    execution if it is not so.
@@ -699,7 +722,7 @@ static abbrev_t infer_n_abbr(format_directive *dir) {
 static void validate_format_type(abbrev_t expected_t, const char *fmtdesc,
                                  format_directive *dir, const char *func) {
   abbrev_t actual_t = fmtdesc[dir->arg.index];
-  if (actual_t != expected_t) {
+  if (!compatible_abbr(expected_t, actual_t)) {
     private_abort("%s: directive %d ('%s') expects argument of type '%s'"
                   " but the corresponding argument has type '%s'\n",
                   func, dir->arg.index + 1, dir->directive,
@@ -753,6 +776,88 @@ static void validate_overlapping_buffer(char *buffer, size_t buf_sz, void *arg,
   }
 }
 
+/** \brief Read the variadic arguments described by `fmtdesc` from `ap`, each
+   with its own type, and store the value of each argument promoted to `int`
+   in `ints` (0 for the other arguments). A field width or a precision given
+   as '*' is such an argument. */
+static void fetch_int_arguments(const char *fmtdesc, va_list ap, int *ints) {
+  for (int i = 0; fmtdesc[i] != '\0'; i++) {
+    ints[i] = 0;
+    switch (fmtdesc[i]) {
+    case FFloat: /* promoted to double */
+    case FDouble:
+      (void)va_arg(ap, double);
+      break;
+    case FLongDouble:
+      (void)va_arg(ap, long double);
+      break;
+    case ILong:
+    case IULong:
+      (void)va_arg(ap, long);
+      break;
+    case ILongLong:
+    case IULongLong:
+      (void)va_arg(ap, long long);
+      break;
+    case PChar:
+    case PUChar:
+    case PShort:
+    case PUShort:
+    case PInt:
+    case PUInt:
+    case PLong:
+    case PULong:
+    case PLongLong:
+    case PULongLong:
+    case PVoid:
+      (void)va_arg(ap, void *);
+      break;
+    default: /* int, unsigned int and the types promoted to int */
+      ints[i] = va_arg(ap, int);
+    }
+  }
+}
+
+/** \brief A field width or a precision given as '*' takes an `int` argument
+   before the argument of the directive itself. Check the type of these
+   arguments, take the value of a '*' precision into account, and count them
+   in `*stars`, the number of such arguments taken by the directives before
+   (and now including) `dir`. The argument of a directive that is not
+   numbered is then the one at index `dir->arg.index + *stars`.
+
+   `ordinal` is the index of `dir` among the directives of the format. */
+static void fetch_star_arguments(format_directive *dir, int ordinal, int *stars,
+                                 const char *fmtdesc, const int *ints,
+                                 int arglen, const char *func) {
+  if (dir->arg.expl) {
+    /* Numbered '*' arguments ('*m$') are not supported */
+    if (dir->field_width == -1 || dir->precision == -1)
+      private_abort(FMT_ERROR "\"%s\": numbered and non-numbered arguments "
+                              "cannot be mixed\n",
+                    dir->format);
+    return;
+  }
+  /* A directive starting with the flag '0' is not given an index when it is
+     parsed (see ::fetch_format_argno) */
+  dir->arg.index = ordinal;
+  int is_star[2] = {dir->field_width == -1, dir->precision == -1};
+  for (int k = 0; k < 2; k++) {
+    if (is_star[k]) {
+      if (ordinal + *stars >= arglen)
+        private_abort("%s: directive %d (%s) in format \"%s\" has no argument "
+                      "for '*'\n",
+                      func, ordinal + 1, dir->directive, dir->format);
+      validate_format_type(IInt, fmtdesc + *stars, dir, func);
+      if (k == 1) {
+        /* A negative precision is taken as if it were omitted */
+        int precision = ints[ordinal + *stars];
+        dir->precision = precision >= 0 ? precision : INT_MIN;
+      }
+      (*stars)++;
+    }
+  }
+}
+
 /** \brief Main format validation function that parses the format string and
    validates each format directive against the provided format description.
    If any of the requirements are violated the the program is aborted.
@@ -767,6 +872,8 @@ static void validate_overlapping_buffer(char *buffer, size_t buf_sz, void *arg,
    @param buffer - buffer limit */
 static void validate_format(const char *fmtdesc, const char *fmt, va_list ap,
                             const char *func, char *buffer, size_t buf_size) {
+  va_list ap_ints; /* to read the values of '*' field widths and precisions */
+  va_copy(ap_ints, ap);
 
   /* Check that format string is valid first */
   if (valid_string((char *)fmt, 0) < 0)
@@ -777,31 +884,74 @@ static void validate_format(const char *fmtdesc, const char *fmt, va_list ap,
   format_directive **dirs = get_format_directives((char *)fmt);
   format_directive **dirs_c = dirs; /* extra alias for passing it to `free` */
 
-  /* Track addresses of variadic arguments */
+  /* Track addresses of variadic arguments. Each argument is read with its own
+     type, given by `fmtdesc`: reading an argument with a type of another size
+     or class (e.g., a `double` as a `void *`) would not consume it, and every
+     argument after it would be read from the wrong place. */
   int arglen = strlen(fmtdesc); /* number of variadic arguments */
   void *args[arglen];
   int i;
-  for (int i = 0; i < arglen; i++)
-    args[i] = va_arg(ap, void *);
+  for (int i = 0; i < arglen; i++) {
+    args[i] = NULL;
+    switch (fmtdesc[i]) {
+    case PChar:
+    case PUChar:
+    case PShort:
+    case PUShort:
+    case PInt:
+    case PUInt:
+    case PLong:
+    case PULong:
+    case PLongLong:
+    case PULongLong:
+    case PVoid:
+      args[i] = va_arg(ap, void *);
+      break;
+    case FFloat: /* promoted to double */
+    case FDouble:
+      (void)va_arg(ap, double);
+      break;
+    case FLongDouble:
+      (void)va_arg(ap, long double);
+      break;
+    case ILong:
+    case IULong:
+      (void)va_arg(ap, long);
+      break;
+    case ILongLong:
+    case IULongLong:
+      (void)va_arg(ap, long long);
+      break;
+    default: /* int, unsigned int and the types promoted to int */
+      (void)va_arg(ap, int);
+    }
+  }
   va_end(ap);
 
   /* Validate each generated directive */
+  int ints[arglen]; /* values of the `int` arguments, for '*' */
+  fetch_int_arguments(fmtdesc, ap_ints, ints);
+  va_end(ap_ints);
+  int ordinal = 0; /* index of the directive */
+  int stars = 0;   /* number of arguments taken by '*' so far */
   while (*dirs) {
     format_directive *dir = *dirs;
     validate_applications(dir); /* Check that the directive is well formed */
+    fetch_star_arguments(dir, ordinal++, &stars, fmtdesc, ints, arglen, func);
     int argno = dir->arg.index;
 
     /* Make sure there is a sufficient number of arguments provided: for each
        format directive in the format string there should be a corresponding
        argument except for literal directive `%%` */
-    if (argno >= arglen)
+    if (argno + stars >= arglen)
       private_abort("%s: directive %d (%s) in format \"%s\" has no argument\n",
                     func, dir->arg.index + 1, dir->directive, dir->format);
 
 /* Shortcut for `validate_format_type` function */
-#  define validate_type(_t) validate_format_type(_t, fmtdesc, dir, func)
+#  define validate_type(_t) validate_format_type(_t, fmtdesc + stars, dir, func)
 
-    uintptr_t addr = (uintptr_t)args[argno]; /* Address of the argument */
+    /* Address of the argument */
+    uintptr_t addr = (uintptr_t)args[argno + stars];
     char expected_t; /* Placeholder for the type expected by the directive */
 
     switch (dir->specifier) {

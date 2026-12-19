@@ -55,24 +55,34 @@ let mk_array_init loc dest src =
   let l = Seq.map2 (init_idx loc) idx elts in
   CompoundInit (dest.vtype,List.of_seq l)
 
-class demote vi =
+class demote vis =
   object
     inherit Visitor.frama_c_inplace
+
+    val mutable changed = false
+    method changed = changed
 
     method! vinst i =
       match i with
       | Local_init(
           dest,AssignInit(SingleInit { enode = Lval(Var src,NoOffset) }),loc)
-        when Cil_datatype.Varinfo.equal vi src ->
+        when Cil_datatype.Varinfo.Set.mem src vis ->
         let new_init = mk_array_init loc dest src in
-        Ast.mark_as_changed();
+        changed <- true;
         Cil.ChangeTo [Local_init(dest,AssignInit new_init,loc)]
       | _ -> Cil.SkipChildren
   end
 
-let demote vi =
-  if Ast_info.is_string_literal vi then begin
-    let vis = new demote vi in
-    Visitor.visitFramacFileSameGlobals vis (Ast.get());
-    vi.vattr <- Ast_attributes.(drop fc_literal vi.vattr)
+let demote_list vis =
+  let vis = List.filter Ast_info.is_string_literal vis in
+  if vis <> [] then begin
+    let vis' = new demote (Cil_datatype.Varinfo.Set.of_list vis) in
+    Visitor.visitFramacFileSameGlobals
+      (vis' :> Visitor.frama_c_visitor) (Ast.get());
+    if vis'#changed then Ast.mark_as_changed ();
+    List.iter
+      (fun vi -> vi.vattr <- Ast_attributes.(drop fc_literal vi.vattr))
+      vis
   end
+
+let demote vi = demote_list [vi]

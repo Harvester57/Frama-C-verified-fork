@@ -182,6 +182,15 @@ let gmp_to_sizet ~adata ~loc ?pp kf env size _p =
     env
     size
 
+(* The memory built-ins take the size of the pointed type, which an incomplete
+   non-void, non-function type does not have: [sizeof] of it would not
+   compile. *)
+let check_complete_pointee ty =
+  if not (Ast_types.C.is_void ty
+          || Ast_types.C.is_fun ty
+          || Cil.isCompleteType ty)
+  then Error.not_yet "memory predicate on a pointer to an incomplete type"
+
 (* Take a term of the form [ptr + r] where [ptr] is an address and [r] a range
    offset, and return a tuple [(ptr, size, env)] where [ptr] is the address of
    the start of the range, [size] is the size of the range in bytes and [env] is
@@ -192,7 +201,7 @@ let range_to_ptr_and_size ~adata ~loc kf env ptr r p =
     | Trange(Some n1, Some n2) ->
       n1, n2
     | Trange(None, _) | Trange(_, None) ->
-      Options.abort ~current:true "unbounded ranges are not part of E-ACSL"
+      Error.untypable "unbounded range"
     | _ ->
       assert false
   in
@@ -201,6 +210,7 @@ let range_to_ptr_and_size ~adata ~loc kf env ptr r p =
     | TPtr ty | TArray (ty, _) -> ty
     | _ -> assert false
   in
+  check_complete_pointee ty;
   let rec deep_copy_preserving_at t =
     match t.term_node with
     | Tat _ -> t
@@ -300,12 +310,13 @@ let range_to_ptr_and_size ~adata ~loc kf env ptr r p =
    [ptr] is an expression representing [t], [sizeof] is the size of the
    expression in bytes. [adata] and [env] as usual. *)
 let term_to_ptr_and_size ~adata ~loc kf env t =
+  let ty = Misc.unghost_type @@ Misc.cty t.term_type in
+  check_complete_pointee (Ast_types.C.direct_pointed ty);
   let (e, adata), env =
     Env.with_params_and_result ~env (fun env ->
         let e, adata, env = Translate_terms.to_exp ~adata kf env t in
         (e, adata), env)
   in
-  let ty = Misc.unghost_type @@ Misc.cty t.term_type in
   let sizeof = Smart_exp.ptr_sizeof ~loc ty in
   let adata =
     Assert.register

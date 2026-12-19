@@ -56,7 +56,7 @@
 
 /** Hardcoded sizes of tracked program segments {{{ */
 /*! \brief Size of a program's heap */
-#define PGM_HEAP_SIZE (E_ACSL_HEAP_SIZE * MB)
+#define PGM_HEAP_SIZE ((size_t)(E_ACSL_HEAP_SIZE) * MB)
 
 /*! \brief Size of a program's Thread-local storage (TLS).
   Standard streams stdin, stdout and stderr are put here.
@@ -66,7 +66,7 @@
   However since the TLS is next to the VDSO segment in the program layout, the
   default size is small enough so that both segments do not overlap. */
 #ifndef PGM_TLS_SIZE
-#  define PGM_TLS_SIZE (E_ACSL_TLS_SIZE * MB)
+#  define PGM_TLS_SIZE ((size_t)(E_ACSL_TLS_SIZE) * MB)
 #endif
 
 /*! \brief Mspace padding used by shadow segments. This is to make sure that

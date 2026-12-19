@@ -2415,59 +2415,37 @@ let min_signed_number nrBits =
 
 let debugTruncation = false
 
-(* True if the integer fits within the kind's range *)
+(* Verified drop-in (AcslTyping_core, issues #57 / #240): delegate integer
+   kind range check (including IBool = {0, 1}) to
+   Acsl_typing_core_rocq.api_fits_in_int_width. *)
 let fitsInInt k i =
+  let is_bool = match k with IBool -> true | _ -> false in
   let signed = isSigned k in
-  let nrBits =
-    let unsignedbits = 8 * (bytesSizeOfInt k) in
-    if signed then
-      unsignedbits-1
-    else
-      unsignedbits
+  let bits = Z.of_int (8 * bytesSizeOfInt k) in
+  let fits =
+    Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq.api_fits_in_int_width
+      is_bool signed bits i
   in
-  let max_strict_bound =
-    Z.(shift_left one nrBits)
-  in
-  let min_bound = if signed then Z.neg max_strict_bound
-    else Z.zero
-  in
-  let fits = Z.leq min_bound i && Z.lt i max_strict_bound in
   if debugTruncation then
     Kernel.debug "Fits in %a %a : %b@."
       !pp_ikind_ref k Z.pretty i fits;
   fits
 
-(* Represents an integer as for a given kind.
-   Returns a flag saying whether the value was changed
-   during truncation (because it was too large to fit in k). *)
+(* Verified drop-in (AcslTyping_core, issues #57 / #240): delegate modular
+   integer truncation (including IBool -> 1 for nonzero) to
+   Acsl_typing_core_rocq.api_truncate_int_width. *)
 let truncateInteger64 (k: ikind) i =
-  if fitsInInt k i then
-    i, false
-  else
-    let i' =
-      let nrBits = 8 * (bytesSizeOfInt k) in
-      let max_strict_bound = Z.(shift_left one nrBits) in
-      let modulo = Z.erem i max_strict_bound in
-      let signed = isSigned k in
-      if signed then
-        let max_signed_strict_bound =
-          Z.shift_right max_strict_bound 1
-        in
-        if Z.geq modulo max_signed_strict_bound then
-          Z.sub modulo max_strict_bound
-        else if Z.lt modulo (Z.neg max_signed_strict_bound)
-        then Z.add modulo max_strict_bound
-        else modulo
-      else
-      if Z.lt modulo Z.zero then
-        Z.add modulo max_strict_bound
-      else
-        modulo
-    in
-    if debugTruncation then
-      Kernel.debug ~level:3 "Truncate %a to %a: %a"
-        Z.pretty i !pp_ikind_ref k Z.pretty i';
-    i', true
+  let is_bool = match k with IBool -> true | _ -> false in
+  let signed = isSigned k in
+  let bits = Z.of_int (8 * bytesSizeOfInt k) in
+  let i', truncated =
+    Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq.api_truncate_int_width
+      is_bool signed bits i
+  in
+  if debugTruncation && truncated then
+    Kernel.debug ~level:3 "Truncate %a to %a: %a"
+      Z.pretty i !pp_ikind_ref k Z.pretty i';
+  i', truncated
 
 exception Not_representable
 let intKindForValue i (unsigned: bool) =
@@ -2491,8 +2469,184 @@ let isFiniteFloat fk f =
   let f = Floating_point.round_if_single_precision fk f in
   Floating_point.is_finite f
 
+let cil_q_of_mant_exp sign mant exp =
+  let n = if sign then Z.neg mant else mant in
+  if exp = 0 then n, Z.one
+  else if exp > 0 then Z.mul n (Z.shift_left Z.one exp), Z.one
+  else n, Z.shift_left Z.one (-exp)
+
+let cil_q_of_finite_float x =
+  if not (Float.is_finite x) then None
+  else
+    let bits = Int64.bits_of_float x in
+    let sign = Int64.shift_right_logical bits 63 <> 0L in
+    let exp_bits =
+      Int64.to_int (Int64.logand (Int64.shift_right_logical bits 52) 0x7ffL)
+    in
+    let frac_bits = Int64.logand bits 0xfffffffffffffL in
+    if exp_bits = 0 then
+      if frac_bits = 0L then Some (Z.zero, Z.one)
+      else Some (cil_q_of_mant_exp sign (Z.of_int64 frac_bits) (-1074))
+    else
+      let mant = Z.of_int64 (Int64.logor frac_bits 0x10000000000000L) in
+      Some (cil_q_of_mant_exp sign mant (exp_bits - 1075))
+
+let cil_parse_literal_q raw =
+  let s = String.trim raw in
+  let len = String.length s in
+  if len = 0 then None
+  else
+    let neg, start =
+      match s.[0] with
+      | '-' -> true, 1
+      | '+' -> false, 1
+      | _ -> false, 0
+    in
+    let strip_suffix str =
+      let u = String.uppercase_ascii str in
+      let drop n = String.sub str 0 (String.length str - n) in
+      if String.ends_with ~suffix:"F32" u || String.ends_with ~suffix:"F64" u then drop 3
+      else if String.ends_with ~suffix:"F" u || String.ends_with ~suffix:"D" u
+              || String.ends_with ~suffix:"L" u then drop 1
+      else str
+    in
+    let body = strip_suffix (String.sub s start (len - start)) in
+    let blen = String.length body in
+    let apply_sign (qn, qd) = if neg then Z.neg qn, qd else qn, qd in
+    if blen >= 2 && body.[0] = '0' && (body.[1] = 'x' || body.[1] = 'X') then begin
+      let rec find_p i =
+        if i >= blen then None
+        else if body.[i] = 'p' || body.[i] = 'P' then Some i
+        else find_p (i + 1)
+      in
+      match find_p 2 with
+      | None -> None
+      | Some pi ->
+        let mant_s = String.sub body 2 (pi - 2) in
+        let exp_s = String.sub body (pi + 1) (blen - pi - 1) in
+        match int_of_string_opt exp_s with
+        | None -> None
+        | Some exp_val ->
+          let rec scan i seen_dot digits frac_digits acc =
+            if i >= String.length mant_s then Some (digits, frac_digits, acc)
+            else
+              let ch = mant_s.[i] in
+              if ch = '.' then
+                if seen_dot then None
+                else scan (i + 1) true digits frac_digits acc
+              else
+                let d =
+                  if ch >= '0' && ch <= '9' then Char.code ch - Char.code '0'
+                  else if ch >= 'a' && ch <= 'f' then 10 + Char.code ch - Char.code 'a'
+                  else if ch >= 'A' && ch <= 'F' then 10 + Char.code ch - Char.code 'A'
+                  else -1
+                in
+                if d < 0 then None
+                else
+                  let acc' = Z.add (Z.shift_left acc 4) (Z.of_int d) in
+                  let frac' = if seen_dot then frac_digits + 1 else frac_digits in
+                  scan (i + 1) seen_dot (digits + 1) frac' acc'
+          in
+          match scan 0 false 0 0 Z.zero with
+          | None -> None
+          | Some (0, _, _) -> None
+          | Some (_, _, m) when Z.equal m Z.zero -> Some (Z.zero, Z.one)
+          | Some (_, frac_digits, m) ->
+            let bin_exp = exp_val - 4 * frac_digits in
+            if abs bin_exp > 2000 then None
+            else Some (cil_q_of_mant_exp neg m bin_exp)
+    end else begin
+      let rec find_e i =
+        if i >= blen then None
+        else if body.[i] = 'e' || body.[i] = 'E' then Some i
+        else find_e (i + 1)
+      in
+      let mant_s, exp_opt =
+        match find_e 0 with
+        | None -> body, Some 0
+        | Some ei ->
+          String.sub body 0 ei,
+          int_of_string_opt (String.sub body (ei + 1) (blen - ei - 1))
+      in
+      match exp_opt with
+      | None -> None
+      | Some exp_val ->
+        let rec scan i seen_dot digits frac_digits acc =
+          if i >= String.length mant_s then Some (digits, frac_digits, acc)
+          else
+            let ch = mant_s.[i] in
+            if ch = '.' then
+              if seen_dot then None
+              else scan (i + 1) true digits frac_digits acc
+            else if ch >= '0' && ch <= '9' then
+              let d = Char.code ch - Char.code '0' in
+              let acc' = Z.add (Z.mul acc (Z.of_int 10)) (Z.of_int d) in
+              let frac' = if seen_dot then frac_digits + 1 else frac_digits in
+              scan (i + 1) seen_dot (digits + 1) frac' acc'
+            else None
+        in
+        match scan 0 false 0 0 Z.zero with
+        | None -> None
+        | Some (0, _, _) -> None
+        | Some (_, _, m) when Z.equal m Z.zero -> Some (Z.zero, Z.one)
+        | Some (_, frac_digits, m) ->
+          let dec_exp = exp_val - frac_digits in
+          if abs dec_exp > 1100 then None
+          else
+            let ten = Z.of_int 10 in
+            let q =
+              if dec_exp >= 0 then Z.mul m (Z.pow ten dec_exp), Z.one
+              else m, Z.pow ten (-dec_exp)
+            in
+            Some (apply_sign q)
+    end
+
+(* Verified drop-in (AcslTyping_core, issues #56 / #236): check single-precision
+   rounding exactness and literal value equality via
+   Acsl_typing_core_rocq.api_is_exact_float. *)
 let isExactFloat fk r =
-  r.r_upper = r.r_lower && isFiniteFloat fk r.r_nearest
+  let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+  let has_suffix suffixes s =
+    let u = String.uppercase_ascii s in
+    List.exists (fun suffix -> String.ends_with ~suffix u) suffixes
+  in
+  let is_single_suf = has_suffix ["F"; "F32"] r.r_literal in
+  let is_double_suf = has_suffix ["D"; "F64"] r.r_literal in
+  let is_single_fk = match fk with FFloat | FFloat32 -> true | _ -> false in
+  let r_suffixed =
+    (is_single_suf && is_single_fk) || (is_double_suf && not is_single_fk)
+  in
+  let f = Floating_point.round_if_single_precision fk r.r_nearest in
+  let r_near_opt = cil_q_of_finite_float f in
+  let r_raw_opt = cil_q_of_finite_float r.r_nearest in
+  let r_low_opt = cil_q_of_finite_float r.r_lower in
+  let r_up_opt = cil_q_of_finite_float r.r_upper in
+  let lit_pair_opt =
+    if is_single_suf || is_double_suf then r_raw_opt
+    else cil_parse_literal_q r.r_literal
+  in
+  let r_finite =
+    Floating_point.is_finite f
+    && Float.equal f r.r_nearest
+    && Option.is_some r_near_opt
+    && Option.is_some r_low_opt
+    && Option.is_some r_up_opt
+    && (r.r_literal = "" || Option.is_some lit_pair_opt)
+  in
+  let q_of_opt = function
+    | Some (qnum, qden) -> { AT.qnum; qden }
+    | None -> { AT.qnum = Z.zero; qden = Z.one }
+  in
+  let r_lit =
+    q_of_opt (if r.r_literal = "" then r_raw_opt else lit_pair_opt)
+  in
+  let r_lower = q_of_opt r_low_opt in
+  let r_nearest = q_of_opt r_near_opt in
+  let r_upper = q_of_opt r_up_opt in
+  let lr : AT.lreal =
+    { r_lit; r_suffixed; r_lower; r_nearest; r_upper; r_finite }
+  in
+  AT.api_is_exact_float lr
 
 (* Construct an integer constant with possible truncation if the kind is not
    specified  *)

@@ -121,14 +121,16 @@ extern struct utmp *pututline (const struct utmp *utmp_ptr);
 /*@
   assigns \result \from indirect:__fc_utmp;
   assigns *ubuf \from __fc_utmp;
-  assigns *ubufp \from &__fc_utmp;
+  assigns *ubufp \from ubuf;
+  ensures result_null_or_ubuf: *ubufp == \null || *ubufp == ubuf;
 */
 extern int getutent_r (struct utmp *ubuf, struct utmp **ubufp);
 
 /*@
   assigns \result \from indirect:*ut, indirect:__fc_utmp;
   assigns *ubuf \from indirect:*ut, __fc_utmp;
-  assigns *ubufp \from indirect:*ut, &__fc_utmp;
+  assigns *ubufp \from ubuf, indirect:*ut;
+  ensures result_null_or_ubuf: *ubufp == \null || *ubufp == ubuf;
 */
 extern int getutid_r (const struct utmp *ut, struct utmp *ubuf,
                       struct utmp **ubufp);
@@ -136,7 +138,8 @@ extern int getutid_r (const struct utmp *ut, struct utmp *ubuf,
 /*@
   assigns \result \from indirect:*ut, indirect:__fc_utmp;
   assigns *ubuf \from indirect:*ut, __fc_utmp;
-  assigns *ubufp \from indirect:*ut, &__fc_utmp;
+  assigns *ubufp \from ubuf, indirect:*ut;
+  ensures result_null_or_ubuf: *ubufp == \null || *ubufp == ubuf;
 */
 extern int getutline_r (const struct utmp *ut,
                         struct utmp *ubuf, struct utmp **ubufp);

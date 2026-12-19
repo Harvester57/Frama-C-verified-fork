@@ -465,7 +465,8 @@ and inject_in_stmt env kf stmt =
           env
         else
           let env =
-            Memory_observer.store env kf (Kernel_function.get_formals kf)
+            Memory_observer.store_formals
+              env kf (Kernel_function.get_formals kf)
           in
           Temporal.handle_function_parameters kf env
       in
@@ -621,6 +622,15 @@ let inject_in_fundec main fundec =
     vi.vattr <- Ast_attributes.(drop frama_c_ghost_formal vi.vattr)
   in
   List.iter unghost_formal fundec.sformals;
+  (* E-ACSL observes variables through their address ([__e_acsl_store_block],
+     [__e_acsl_full_init], [\initialized(&x)], ...), which C forbids for a
+     [register] variable. This storage class has no other effect on the
+     program, so drop it. *)
+  let unregister vi =
+    if vi.vstorage = Register then vi.vstorage <- NoStorage
+  in
+  List.iter unregister fundec.slocals;
+  List.iter unregister fundec.sformals;
   (* update environments *)
   (* TODO: do it only for built-ins *)
   Builtins.update vi.vname vi;
@@ -845,7 +855,26 @@ let inject_mtracking_handler main =
     Option.iter handle_main main
   end
 
+(* With -e-acsl-full-mtracking, every global is registered as a block,
+   including the variables that represent string literals. A registered
+   literal must be printed as a variable of its own, not as a literal: two
+   literals may share their storage (a linker may store a literal at the end
+   of a longer one), and their registered blocks would then overlap. Without
+   full tracking, the memory tracking analysis demotes the literals that it
+   monitors. *)
+let demote_monitored_string_literals file =
+  if Options.Full_mtracking.get () then
+    Demote_string_literal.demote_list
+      (List.filter_map
+         (function
+           | GVar (vi, _, _)
+             when Ast_info.is_string_literal vi
+               && Memory_tracking.must_monitor_vi vi -> Some vi
+           | _ -> None)
+         file.globals)
+
 let inject_in_file file =
+  demote_monitored_string_literals file;
   let main =
     List.fold_left inject_in_global None file.globals
   in

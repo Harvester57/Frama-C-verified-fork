@@ -16,3 +16,11 @@
    @since 32.0-Germanium
 *)
 val demote : Cil_types.varinfo -> unit
+
+(**
+   same as {!demote} on each variable of the list, in a single traversal of
+   the AST.
+
+   @since Frama-C+dev
+*)
+val demote_list : Cil_types.varinfo list -> unit

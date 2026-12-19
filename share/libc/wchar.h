@@ -243,7 +243,7 @@ extern wchar_t *fgetws(wchar_t * restrict ws, int n, FILE * restrict stream);
   // for some functions, e.g. swprintf().
   axiomatic wformat_length {
     //TODO: this logic function will be extended to handle variadic formats
-    logic integer wformat_length{L}(wchar_t *format);
+    logic integer wformat_length{L}(wchar_t *format) reads format[0..];
   }
 */
 

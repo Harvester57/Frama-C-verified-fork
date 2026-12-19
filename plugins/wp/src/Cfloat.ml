@@ -124,17 +124,40 @@ let () = Context.register
 
 let rfloat = Floating_point.round_to_single_precision
 
-let fmake ulp value = match ulp with
-  | Float32 -> F.e_fun !@fq32 [F.e_float (rfloat value)]
-  | Float64 -> F.e_fun !@fq64 [F.e_float value]
+let ieee_round_of_q ulp q =
+  let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  match ulp with
+  | Float32 -> Wg.api_q_to_float32 q.Q.num q.Q.den
+  | Float64 -> Wg.api_q_to_float64 q.Q.num q.Q.den
 
-let qmake ulp q = fmake ulp (Q.to_float q)
+let float_of_round_result =
+  let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  function
+  | Wg.IRR_Zero -> 0.0
+  | Wg.IRR_Finite (neg, mant, shift) ->
+    let v = ldexp (Z.to_float mant) (Z.to_int shift) in
+    if neg then -. v else v
+  | Wg.IRR_Inf neg -> if neg then neg_infinity else infinity
+  | Wg.IRR_NaN -> nan
 
-let re_float = Str.regexp ".*[fldFLD]$"
+let fmake ulp value =
+  let v = match ulp with
+    | Float32 -> rfloat value
+    | Float64 -> value
+  in
+  if not (Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_f64_bits_is_finite
+            (Z.of_int64 (Int64.bits_of_float v)))
+  then raise Not_found ;
+  match ulp with
+  | Float32 -> F.e_fun !@fq32 [F.e_float v]
+  | Float64 -> F.e_fun !@fq64 [F.e_float v]
 
-(* Verified drop-in (WpBackend_core, issue #305): parse both C99
-   hexadecimal and decimal floating constants exactly via
-   Wp_backend_core_rocq.api_parse_literal. *)
+let qmake ulp q =
+  fmake ulp (float_of_round_result (ieee_round_of_q ulp q))
+
+(* Verified drop-in (WpBackend_core, issue #305 + #42): parse both C99
+   hexadecimal and decimal floating constants (including f32/f64 suffixes)
+   exactly via Wp_backend_core_rocq.api_parse_literal. *)
 let decode_rat_opt = function
   | Some (num, den) -> Q.make num den
   | None -> raise Not_found
@@ -145,21 +168,42 @@ let parse_real_literal r =
 
 let parse_literal ~model v r =
   try
-    if model = Float && Str.string_match re_float r 0 then Q.of_float v
+    let suffix = match Floating_point.extract_suffix r with
+      | Some (_, suffix, _) -> suffix
+      | None -> raise Not_found
+    in
+    if model = Float && suffix <> "" then Q.of_float v
     else parse_real_literal r
   with Failure _ | Not_found | Invalid_argument _ ->
     Warning.error "Unexpected constant literal %S" r
 
 let acsl_lit l =
   let open Cil_types in
-  F.e_real (parse_literal ~model:(Context.get model) l.r_nearest l.r_literal)
+  let q = parse_literal ~model:(Context.get model) l.r_nearest l.r_literal in
+  if Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_q_is_finite q.Q.num q.Q.den
+  then F.e_real q
+  else Warning.error "Unexpected constant literal %S" l.r_literal
 
 let code_lit ulp value original =
+  let is_fin =
+    Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_f64_bits_is_finite
+      (Z.of_int64 (Int64.bits_of_float value))
+  in
   match Context.get model , ulp , original with
-  | Float , Float32 , _ -> F.e_fun ~result:!@f32 !@fq32 [F.e_float value]
-  | Float , Float64 , _ -> F.e_fun ~result:!@f64 !@fq64 [F.e_float value]
-  | Real , _ , None -> F.e_float value
-  | Real , _ , Some r -> F.e_real (parse_literal ~model:Real value r)
+  | Float , Float32 , _ when is_fin ->
+    F.e_fun ~result:!@f32 !@fq32 [F.e_float value]
+  | Float , Float64 , _ when is_fin ->
+    F.e_fun ~result:!@f64 !@fq64 [F.e_float value]
+  | Float , _ , _ ->
+    Warning.error "Non-finite floating-point constant"
+  | Real , _ , None when is_fin -> F.e_float value
+  | Real , _ , None ->
+    Warning.error "Non-finite floating-point constant"
+  | Real , _ , Some r ->
+    let q = parse_literal ~model:Real value r in
+    if Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_q_is_finite q.Q.num q.Q.den
+    then F.e_real q
+    else Warning.error "Unexpected constant literal %S" r
 
 (* -------------------------------------------------------------------------- *)
 (* --- Literal Output                                                     --- *)
@@ -192,9 +236,7 @@ let force_float r =
   else r
 
 let float_lit ulp (q : Q.t) =
-  let v = match ulp with
-    | Float32 -> rfloat @@ Q.to_float q
-    | Float64 -> Q.to_float q in
+  let v = float_of_round_result (ieee_round_of_q ulp q) in
   let reparse ulp r =
     match ulp with
     | Float32 -> rfloat @@ float_of_string r
@@ -217,12 +259,7 @@ let re_float = Str.regexp
 
 let const_float env fk q =
   let use_hex = true in
-  let qf = Q.to_float q in
-  let qf =
-    match fk with
-    | Ctypes.Float64 -> qf
-    | Ctypes.Float32 -> Floating_point.round_to_single_precision qf
-  in
+  let qf = float_of_round_result (ieee_round_of_q fk q) in
   let s = Pretty_utils.to_string (Floating_point.pretty_normal ~use_hex) qf in
   let s = String.lowercase_ascii s in
   if Str.string_match re_float s 0 then

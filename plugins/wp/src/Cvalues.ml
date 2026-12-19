@@ -805,7 +805,18 @@ struct
         when Ctypes.equal obj0 obj ->
         let a = Vset.bound_add a0 a1 in
         let b = Vset.bound_add b0 b1 in
-        srange l obj0 size a b
+        (match Vset.range_comb_action a0 b0 a1 b1 with
+         | Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.RC_Empty ->
+           srange l obj0 size (Some e_one) (Some e_zero)
+         | Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.RC_Direct ->
+           srange l obj0 size a b
+         | Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.RC_GuardedDescr ->
+           let k = Lang.freshvar ~basename:"k" Logic.Int in
+           let tk = e_var k in
+           Sdescr([k], M.shift l obj0 tk,
+                  p_conj [ Vset.non_empty_range a0 b0 ;
+                           Vset.non_empty_range a1 b1 ;
+                           Vset.in_range tk a b ]))
       | _ ->
         let xs,l,p = rdescr sloc in
         let ys,k,q = Vset.descr kset in

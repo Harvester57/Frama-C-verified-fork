@@ -42,6 +42,7 @@ struct
   type signature =
     | CST of Z.t
     | SIG of sig_param list
+    | ERR of string * string
   and sig_param =
     | Sig_value of logic_var (* to be replaced by the value *)
     | Sig_chunk of chunk * c_label (* to be replaced by the chunk variable *)
@@ -490,10 +491,17 @@ struct
     | Pforall(qs,q) -> strip_forall (xs @ qs) q
     | _ -> xs , p
 
-  let compile_lemma cluster name ~kind types labels lemma =
+  let polarity_of_core is_def_or_ind_case =
+    let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+    match Wg.api_pred_def_polarity is_def_or_ind_case with
+    | Wg.Pol_Positive -> `Positive
+    | Wg.Pol_Negative -> `Negative
+    | Wg.Pol_NoPolarity -> `NoPolarity
+
+  let compile_lemma ?(polarity = polarity_of_core false) cluster name ~kind types labels lemma =
     let qs,prop = strip_forall [] lemma in
     let _,xs,tgs,domain,prop,_ =
-      let cc_pred = pred `Positive in
+      let cc_pred = pred polarity in
       compile_step None name types qs labels cc_pred in_pred prop in
     let weak = Wp_parameters.WeakIntModel.get () in
     let lemma = if weak then prop else F.p_hyps domain prop in
@@ -657,7 +665,7 @@ struct
   let compile_lbpred cluster l p =
     let lfun = Lang.acsl l in
     let name = l.l_var_info.lv_name in
-    let cc_pred = pred `Positive in
+    let cc_pred = pred (polarity_of_core true) in
     let _,xs,_,_,r,s = compile_rec name l cc_pred in_pred p in
     let ldef = {
       d_lfun = lfun ;
@@ -692,7 +700,7 @@ struct
     let support = List.fold_left
         (fun support (case,labels,types,lemma) ->
            let _,_,_,_,_,s =
-             let cc_pred = pred `Positive in
+             let cc_pred = pred (polarity_of_core true) in
              compile_step l.l_type case types [] labels cc_pred in_pred lemma in
            let labels_used = LogicUsage.get_induction_labels l case in
            List.fold_left (heap_case labels_used) support s)
@@ -727,7 +735,8 @@ struct
     (* Re-compile final cases *)
     let cases = List.map
         (fun (case,labels,types,lemma) ->
-           compile_lemma cluster ~kind:Admit case types labels lemma)
+           compile_lemma
+             ~polarity:(polarity_of_core true) cluster ~kind:Admit case types labels lemma)
         cases in
     Definitions.update_symbol { ldef with d_definition = Inductive cases } ;
     type_for_signature l ldef sigp (* sufficient *) ; SIG sigm
@@ -735,20 +744,23 @@ struct
   let compile_logic cluster section l =
     let s_rec = List.map (fun x -> Sig_value x) l.l_profile in
     Signature.update l (SIG s_rec) ;
-    match l.l_body with
-    | LBnone ->
-      let vars = match section with
-        | Toplevel _ -> []
-        | Axiomatic a -> Varinfo.Set.elements a.ax_reads
-      in if l.l_labels <> [] && vars = [] then
-        Wp_parameters.warning ~once:true ~current:false
-          "No definition for '%s' interpreted as reads nothing"
-          l.l_var_info.lv_name ;
-      compile_lbnone cluster l vars
-    | LBterm t -> compile_lbterm cluster l t
-    | LBpred p -> compile_lbpred cluster l p
-    | LBreads ts -> compile_lbreads cluster l ts
-    | LBinductive cases -> compile_lbinduction cluster l cases
+    try
+      match l.l_body with
+      | LBnone ->
+        let vars = match section with
+          | Toplevel _ -> []
+          | Axiomatic a -> Varinfo.Set.elements a.ax_reads
+        in if l.l_labels <> [] && vars = [] then
+          Wp_parameters.warning ~once:true ~current:false
+            "No definition for '%s' interpreted as reads nothing"
+            l.l_var_info.lv_name ;
+        compile_lbnone cluster l vars
+      | LBterm t -> compile_lbterm cluster l t
+      | LBpred p -> compile_lbpred cluster l p
+      | LBreads ts -> compile_lbreads cluster l ts
+      | LBinductive cases -> compile_lbinduction cluster l cases
+    with Warning.Error(source, reason) ->
+      ERR(source, reason)
 
   (* -------------------------------------------------------------------------- *)
   (* --- Retrieving Signature                                               --- *)
@@ -913,6 +925,7 @@ struct
       (parameters:F.term list) : F.term =
     match signature phi with
     | CST c -> e_zint c
+    | ERR(source, reason) -> Warning.error ~source "%s" reason
     | SIG sparam ->
       let es = call_params env phi labels sparam parameters in
       F.e_fun ~result (Lang.acsl phi) es
@@ -923,6 +936,7 @@ struct
       (parameters:F.term list) : F.pred =
     match signature phi with
     | CST _ -> assert false
+    | ERR(source, reason) -> Warning.error ~source "%s" reason
     | SIG sparam ->
       let es = call_params env phi labels sparam parameters in
       F.p_call (Lang.acsl phi) es

@@ -15,6 +15,8 @@ import argparse
 import datetime as dt
 import hashlib
 import html
+import importlib
+import inspect
 import json
 import os
 import pathlib
@@ -230,10 +232,74 @@ def load_rocq_metadata(report_path: pathlib.Path | None) -> dict[str, Any]:
     return meta
 
 
+def _is_valid_wp_proofcheck_root(root: pathlib.Path) -> bool:
+    return (
+        (root / "mlw_sync" / "canonical_mlw").is_dir()
+        and (root / "mlw_sync" / "mlw_manifest.json").is_file()
+        and (root / "rocq").is_dir()
+    )
+
+
+def locate_wp_proofcheck_root(cli_arg: pathlib.Path | None, script_dir: pathlib.Path) -> pathlib.Path | None:
+    """Locate and validate the ``wp-why3-proofcheck`` installation root."""
+    if cli_arg is not None:
+        candidate = pathlib.Path(cli_arg).resolve()
+        return candidate if _is_valid_wp_proofcheck_root(candidate) else None
+
+    candidates: list[pathlib.Path] = []
+    env_root = os.environ.get("WP_WHY3_PROOFCHECK_ROOT", "").strip()
+    if env_root:
+        candidates.append(pathlib.Path(env_root))
+    candidates.append(pathlib.Path("/opt/wp-why3-proofcheck"))
+    candidates.append(script_dir.parent.parent / "wp-why3-proofcheck")
+
+    for cand in candidates:
+        resolved = cand.resolve()
+        if _is_valid_wp_proofcheck_root(resolved):
+            return resolved
+    return None
+
+
+# Pass 2 runs standalone WP without -wp-rte because Pass 1 (-rte -eva) already proves RTE guards;
+# only the resulting Missing RTE guards notice is expected there. Every other WP unsound diagnostic fails closed.
+_ALLOWED_WP_PASS2_DIAGNOSTICS: frozenset[str] = frozenset(
+    {
+        "[wp] Warning: Missing RTE guards",
+    }
+)
+
+_FORBIDDEN_WP_EXTRA_FLAGS: tuple[str, ...] = (
+    "-no-wp",
+    "-wp-share",
+    "-wp-qed",
+    "-wp-out",
+    "-wp-prover",
+    "-wp-cache",
+)
+
+
+def _disallowed_wp_unsound_diagnostics(diags: Any) -> list[str]:
+    """Return any WP unsound diagnostic lines outside the Pass-2 RTE allowlist."""
+    if not diags:
+        return []
+    return [str(d).strip() for d in diags if str(d).strip() not in _ALLOWED_WP_PASS2_DIAGNOSTICS]
+
+
+def _find_forbidden_wp_extra_flags(framac_extra: list[str] | tuple[str, ...]) -> list[str]:
+    """Return any ``--framac-extra`` tokens that attempt to override mandatory ``--wp`` flags."""
+    bad: list[str] = []
+    for tok in framac_extra:
+        s = str(tok).strip()
+        if any(s == flag or s.startswith(f"{flag}=") for flag in _FORBIDDEN_WP_EXTRA_FLAGS):
+            bad.append(s)
+    return bad
+
+
 def evaluate_ub_and_spec_gate(
     properties: list[dict[str, Any]],
     *,
     wp_enabled: bool = False,
+    wp_proofcheck_result: dict[str, Any] | None = None,
 ) -> tuple[bool, dict[str, Any]]:
     alarms_total = alarms_valid = acsl_total = acsl_valid = checked_total = 0
     unreached_dead_properties = 0
@@ -276,7 +342,21 @@ def evaluate_ub_and_spec_gate(
     elif partial_wp:
         failing.extend(partial_wp)
 
-    passed = len(failing) == 0
+    wp_proofcheck_ok = True
+    if wp_enabled:
+        wp_proofcheck_ok = (
+            wp_proofcheck_result is not None
+            and bool(wp_proofcheck_result.get("ok"))
+            and bool(wp_proofcheck_result.get("mlw_preflight_passed", True))
+            and int(wp_proofcheck_result.get("uncertified_vcs", 0)) == 0
+            and int(wp_proofcheck_result.get("ethos_rejected", 0)) == 0
+            and int(wp_proofcheck_result.get("trust_step_count", 0)) == 0
+            and int(wp_proofcheck_result.get("admitted_count", 0)) == 0
+            and int(wp_proofcheck_result.get("unexpected_axioms_count", 0)) == 0
+            and len(_disallowed_wp_unsound_diagnostics(wp_proofcheck_result.get("unsound_diagnostics"))) == 0
+        )
+
+    passed = (len(failing) == 0) and wp_proofcheck_ok
     return passed, {
         "gate_passed": passed,
         "properties_checked": checked_total,
@@ -288,6 +368,7 @@ def evaluate_ub_and_spec_gate(
         "acsl_unproved": acsl_total - acsl_valid,
         "unreached_dead_properties": unreached_dead_properties,
         "wp_mutual_induction_cycles": len(partial_wp),
+        "wp_proofcheck_ok": wp_proofcheck_ok,
         "failing_properties": failing[:25],
     }
 
@@ -377,6 +458,37 @@ def render_html_certificate(cert: dict[str, Any]) -> str:
     cp_st = str(br.get("composite_env_check", "not_run"))
     pv_st = str(br.get("program_validation", "not_run"))
 
+    wp_pc = fc.get("wp_proofcheck")
+    wp_pc_section = ""
+    if isinstance(wp_pc, dict):
+        wp_errs = wp_pc.get("errors") or []
+        wp_err_row = (
+            f"<tr><th>Errors</th><td><code>{esc('; '.join(str(e) for e in wp_errs[:5]))}</code></td></tr>"
+            if wp_errs
+            else ""
+        )
+        wp_pc_section = (
+            "<h3>WP Proofcheck (mlw_sync + Rocq 9.2 + Ethos CPC)</h3>"
+            "<table><tbody>"
+            f"<tr><th>WP Proofcheck Status</th><td>{pill('ok' if wp_pc.get('ok') else 'err', 'PASSED' if wp_pc.get('ok') else 'REJECTED')}</td></tr>"
+            f"<tr><th>MLW Preflight Gate</th><td>{pill('ok' if wp_pc.get('mlw_preflight_passed') else 'err', 'PASSED' if wp_pc.get('mlw_preflight_passed') else 'REJECTED')}</td></tr>"
+            f"<tr><th>WP Goals / Emitted VCs</th><td>{esc(str(wp_pc.get('wp_goals_total', 0)))} total "
+            f"({esc(str(wp_pc.get('wp_trivial_qed_goals', 0)))} trivial Qed; "
+            f"{esc(str(wp_pc.get('non_trivial_expected', 0)))} non-trivial expected; "
+            f"{esc(str(wp_pc.get('vcs_emitted', 0)))} VCs emitted)</td></tr>"
+            f"<tr><th>Tier 1 Rocq 9.2 Replay</th><td>{esc(str(wp_pc.get('tier1_rocq_certified', 0)))} certified "
+            f"(Admitted: {esc(str(wp_pc.get('admitted_count', 0)))}; "
+            f"Unexpected axioms: {esc(str(wp_pc.get('unexpected_axioms_count', 0)))})</td></tr>"
+            f"<tr><th>Tier 2 Ethos CPC Check</th><td>{esc(str(wp_pc.get('tier2_ethos_certified', 0)))} certified "
+            f"(checked={esc(str(wp_pc.get('ethos_checked', 0)))}, "
+            f"passed={esc(str(wp_pc.get('ethos_passed', 0)))}, "
+            f"rejected={esc(str(wp_pc.get('ethos_rejected', 0)))}, "
+            f"trust_steps={esc(str(wp_pc.get('trust_step_count', 0)))})</td></tr>"
+            f"<tr><th>Uncertified VCs</th><td>{esc(str(wp_pc.get('uncertified_vcs', 0)))}</td></tr>"
+            f"{wp_err_row}"
+            "</tbody></table>"
+        )
+
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -436,6 +548,7 @@ def render_html_certificate(cert: dict[str, Any]) -> str:
       <tr><th>RTE / Eva Alarms</th><td>{esc(str(ub.get("alarms_valid", 0)))} / {esc(str(ub.get("alarms_total", 0)))} Valid</td></tr>
       <tr><th>ACSL Contracts &amp; Assertions</th><td>{esc(str(ub.get("acsl_valid", 0)))} / {esc(str(ub.get("acsl_total", 0)))} Valid</td></tr>
     </tbody></table>
+    {wp_pc_section}
     {fail_section}
   </div>
   <div class="card">
@@ -714,6 +827,270 @@ def _framac_parse_only_extra(framac_extra: list[str]) -> list[str]:
     return [tok for tok in framac_extra if tok not in _ANALYSIS_ONLY_FRAMAC_FLAGS]
 
 
+def _empty_wp_proofcheck_report() -> dict[str, Any]:
+    return {
+        "enabled": True,
+        "ok": False,
+        "mlw_preflight_passed": False,
+        "preflight_mlw_gate": None,
+        "wp_goals_total": 0,
+        "wp_trivial_qed_goals": 0,
+        "non_trivial_expected": 0,
+        "vcs_emitted": 0,
+        "tier1_rocq_certified": 0,
+        "tier2_ethos_certified": 0,
+        "uncertified_vcs": 0,
+        "ethos_checked": 0,
+        "ethos_passed": 0,
+        "ethos_rejected": 0,
+        "trust_step_count": 0,
+        "admitted_count": 0,
+        "unexpected_axioms_count": 0,
+        "unsound_diagnostics": [],
+        "errors": [],
+        "vcs": [],
+    }
+
+
+def _import_wp_proofcheck_api(wp_root: pathlib.Path) -> dict[str, Any]:
+    wp_root_str = str(wp_root)
+    if wp_root_str not in sys.path:
+        sys.path.insert(0, wp_root_str)
+
+    drift_mod = importlib.import_module("mlw_sync.drift_auditor")
+    wp_certify_mod = importlib.import_module("smt_cert.wp_certify")
+    verker_mod = importlib.import_module("verker_stress.runner")
+
+    run_preflight_fn = getattr(drift_mod, "run_preflight_mlw_gate", None) or wp_certify_mod.run_preflight_mlw_gate
+    return {
+        "run_preflight_mlw_gate": run_preflight_fn,
+        "prepare_patched_wp_share": wp_certify_mod._prepare_patched_wp_share,
+        "precompile_wave1_rocq_libs": wp_certify_mod._precompile_wave1_rocq_libs,
+        "certify_tier1_rocq": wp_certify_mod._certify_single_vc_tier1_rocq,
+        "certify_tier2_smt": wp_certify_mod._certify_single_vc_tier2_smt,
+        "parse_wp_summary": wp_certify_mod._parse_wp_summary,
+        "scan_wp_unsound_diagnostics": verker_mod.scan_wp_unsound_diagnostics,
+    }
+
+
+def _prepare_wp_share_dir(
+    mlw_dir: pathlib.Path,
+    work_dir: pathlib.Path,
+    framac_bin: str,
+    helper_fn: Any,
+) -> pathlib.Path:
+    params = inspect.signature(helper_fn).parameters
+    if "framac_bin" in params:
+        return pathlib.Path(helper_fn(mlw_dir, work_dir, framac_bin=framac_bin))
+
+    res = run_cmd([framac_bin, "-print-share-path"], timeout=15)
+    if res.returncode != 0 or not res.stdout.strip():
+        raise RuntimeError(f"{framac_bin} -print-share-path failed: {res.stderr.strip()}")
+    share_root = pathlib.Path(res.stdout.strip())
+    src_wp = share_root / "wp"
+    dst_wp = work_dir / "wp_share"
+    if dst_wp.exists():
+        shutil.rmtree(dst_wp)
+    shutil.copytree(src_wp, dst_wp)
+    target_mlw_dir = dst_wp / "why3" / "frama_c_wp"
+    for mlw_file in sorted(mlw_dir.glob("*.mlw")):
+        shutil.copy2(mlw_file, target_mlw_dir / mlw_file.name)
+    return dst_wp
+
+
+def _resolve_wave1_vo_dirs(
+    wp_root: pathlib.Path,
+    work_dir: pathlib.Path,
+    precompile_fn: Any,
+) -> tuple[pathlib.Path, pathlib.Path]:
+    int_mem_vo = wp_root / "rocq" / "realizations_int_mem" / "_build" / "default"
+    float_math_vo = wp_root / "rocq" / "realizations_float_math" / "_build" / "default"
+    if (
+        int_mem_vo.is_dir()
+        and float_math_vo.is_dir()
+        and any(int_mem_vo.rglob("*.vo"))
+        and any(float_math_vo.rglob("*.vo"))
+    ):
+        return int_mem_vo, float_math_vo
+    vo_int, vo_float, _ = precompile_fn(wp_root / "rocq", work_dir)
+    return pathlib.Path(vo_int), pathlib.Path(vo_float)
+
+
+def _find_alt_ergo_sibling(smt_path: pathlib.Path) -> pathlib.Path | None:
+    prefix = smt_path.name.split("_CVC5", 1)[0]
+    for pattern in (f"{prefix}*Alt*Ergo*.psmt2", f"{prefix}*Alt*Ergo*.ergo", f"{prefix}*Alt*Ergo*.ae"):
+        matches = sorted(smt_path.parent.glob(pattern))
+        if matches:
+            return matches[0]
+    return None
+
+
+def _extract_ethos_outcome(t2: dict[str, Any]) -> tuple[bool, bool, bool, int]:
+    """Return ``(ethos_checked, ethos_passed, ethos_rejected, trust_steps)`` from Tier-2 output."""
+    raw_cvc5 = t2.get("cvc5_alf")
+    cvc5_info: dict[str, Any] = raw_cvc5 if isinstance(raw_cvc5, dict) else {}
+    trust_steps = int(cvc5_info.get("trust_step_count", cvc5_info.get("trust_steps", 0)) or 0)
+    ethos_info = t2.get("ethos")
+    if isinstance(ethos_info, dict):
+        checked = bool(ethos_info.get("checked", True))
+        passed = bool(ethos_info.get("passed", ethos_info.get("ok", False)))
+        rejected = bool(ethos_info.get("rejected", checked and not passed))
+        return checked, passed, rejected, trust_steps
+    if "ethos_passed" in cvc5_info or "ethos_checked" in cvc5_info or "ethos_rejected" in cvc5_info:
+        checked = bool(cvc5_info.get("ethos_checked", False))
+        passed = bool(cvc5_info.get("ethos_passed", False))
+        rejected = bool(cvc5_info.get("ethos_rejected", False))
+        return checked, passed, rejected, trust_steps
+    if "ethos_ok" in t2:
+        checked = bool(t2.get("ethos_checked", True))
+        passed = bool(t2["ethos_ok"])
+        return checked, passed, checked and not passed, trust_steps
+    passed = bool(t2.get("ok", False))
+    return True, passed, not passed, trust_steps
+
+
+def _run_wp_vc_proofcheck(
+    *,
+    smt_files: list[pathlib.Path],
+    wp_out_dir: pathlib.Path,
+    vc_work_dir: pathlib.Path,
+    int_mem_vo: pathlib.Path,
+    float_math_vo: pathlib.Path,
+    wp_timeout: int,
+    api: dict[str, Any],
+) -> dict[str, Any]:
+    certify_t1 = api["certify_tier1_rocq"]
+    certify_t2 = api["certify_tier2_smt"]
+    t2_has_require_ethos = "require_ethos" in inspect.signature(certify_t2).parameters
+
+    tier1_ok_count = 0
+    tier2_ok_count = 0
+    uncertified_count = 0
+    ethos_checked = 0
+    ethos_passed = 0
+    ethos_rejected = 0
+    trust_step_count = 0
+    admitted_count = 0
+    unexpected_axioms_count = 0
+    vc_records: list[dict[str, Any]] = []
+
+    for smt_path in smt_files:
+        rel_vc = smt_path.relative_to(wp_out_dir)
+        vc_name = re.sub(r"[^A-Za-z0-9_]", "_", str(rel_vc.with_suffix("")))
+        smt_text = smt_path.read_text(encoding="utf-8")
+        smt_sha = sha256_bytes(smt_text.encode("utf-8"))
+
+        t1 = certify_t1(
+            smt_text,
+            vc_name,
+            vc_work_dir,
+            int_mem_vo,
+            float_math_vo,
+            max(15, wp_timeout),
+        )
+        admitted_count += int(t1.get("admitted_count", 0) or 0)
+        hyg = t1.get("hygiene_violations") or []
+        if any("admitted" in str(v).lower() for v in hyg):
+            admitted_count += 1
+        unexpected_axioms_count += len(t1.get("unexpected_axioms") or [])
+
+        vc_ethos_checked = False
+        vc_ethos_ok: bool | None = None
+        vc_trust_steps = 0
+        tier = "uncertified"
+        vc_ok = False
+
+        if bool(t1.get("ok")):
+            tier = "tier1_rocq"
+            vc_ok = True
+            tier1_ok_count += 1
+        else:
+            ae_path = _find_alt_ergo_sibling(smt_path)
+            if not t2_has_require_ethos:
+                t2: dict[str, Any] = {
+                    "ok": False,
+                    "cvc5_alf": {"ok": False, "trust_steps": 0},
+                    "ethos": {"checked": False, "ok": False, "error": "wp_tier2_ethos_unavailable"},
+                }
+            else:
+                t2 = certify_t2(
+                    smt_text,
+                    vc_name,
+                    vc_work_dir,
+                    ae_path,
+                    max(10, wp_timeout),
+                    require_ethos=True,
+                    allow_incomplete=False,
+                    allow_z3_fallback=False,
+                )
+            vc_ethos_checked, ethos_pass, ethos_rej, vc_trust_steps = _extract_ethos_outcome(t2)
+            trust_step_count += vc_trust_steps
+            if vc_ethos_checked:
+                ethos_checked += 1
+                vc_ethos_ok = ethos_pass
+                if ethos_pass:
+                    ethos_passed += 1
+            if ethos_rej:
+                ethos_rejected += 1
+            if (
+                bool(t2.get("ok"))
+                and vc_ethos_checked
+                and vc_ethos_ok is True
+                and not ethos_rej
+                and vc_trust_steps == 0
+            ):
+                tier = "tier2_ethos"
+                vc_ok = True
+                tier2_ok_count += 1
+            else:
+                uncertified_count += 1
+
+        vc_records.append(
+            {
+                "vc_name": vc_name,
+                "smt2_sha256": smt_sha,
+                "tier": tier,
+                "ok": vc_ok,
+                "tier1_stage": t1.get("stage"),
+                "tier1_error": str(t1.get("error", "")),
+                "ethos_checked": vc_ethos_checked,
+                "ethos_ok": vc_ethos_ok,
+                "trust_steps": vc_trust_steps,
+            }
+        )
+
+    return {
+        "tier1_rocq_certified": tier1_ok_count,
+        "tier2_ethos_certified": tier2_ok_count,
+        "uncertified_vcs": uncertified_count,
+        "ethos_checked": ethos_checked,
+        "ethos_passed": ethos_passed,
+        "ethos_rejected": ethos_rejected,
+        "trust_step_count": trust_step_count,
+        "admitted_count": admitted_count,
+        "unexpected_axioms_count": unexpected_axioms_count,
+        "vcs": vc_records,
+    }
+
+
+def _reject_wp_proofcheck(
+    *,
+    cert: dict[str, Any],
+    wp_proofcheck: dict[str, Any],
+    message: str,
+    args: argparse.Namespace,
+    properties: list[dict[str, Any]] | None = None,
+) -> tuple[None, int]:
+    cert["framac_verification"]["wp_proofcheck"] = wp_proofcheck
+    _, ub_summary = evaluate_ub_and_spec_gate(
+        properties if properties is not None else [],
+        wp_enabled=True,
+        wp_proofcheck_result=wp_proofcheck,
+    )
+    cert["framac_verification"]["ub_and_spec_gate"] = ub_summary
+    return None, reject_gate(cert, "ub_and_spec_gate", f"REJECTED at ub_and_spec_gate ({message})", 11, args)
+
+
 def run_framac_ub_gate(
     *,
     framac_bin: str,
@@ -752,15 +1129,111 @@ def run_framac_ub_gate(
         ]
     if args.main_fn:
         fc_cmd += ["-main", args.main_fn]
+
+    wp_api: dict[str, Any] | None = None
+    wp_root: pathlib.Path | None = None
+    wp_work_dir: pathlib.Path | None = None
+    wp_out_dir: pathlib.Path | None = None
+    wp_proofcheck: dict[str, Any] | None = None
+    wp_timeout = int(getattr(args, "wp_timeout", 15))
+
     if args.wp:
-        fc_cmd += ["-wp", "-wp-prover", "alt-ergo", "-wp-timeout", "15"]
-    fc_cmd += [*args.framac_extra, "-load-module", str(exporter_cmxs), *(str(p) for p in input_paths)]
+        wp_proofcheck = _empty_wp_proofcheck_report()
+        cert["framac_verification"]["wp_proofcheck"] = wp_proofcheck
+
+        bad_wp_flags = _find_forbidden_wp_extra_flags(args.framac_extra)
+        if bad_wp_flags:
+            wp_proofcheck["errors"] = [f"forbidden_wp_framac_extra:{','.join(bad_wp_flags)}"]
+            return _reject_wp_proofcheck(
+                cert=cert,
+                wp_proofcheck=wp_proofcheck,
+                message=f"forbidden_wp_framac_extra:{','.join(bad_wp_flags)}",
+                args=args,
+            )
+
+        script_dir = pathlib.Path(__file__).resolve().parent
+        wp_root = locate_wp_proofcheck_root(getattr(args, "wp_proofcheck_root", None), script_dir)
+        if wp_root is None:
+            wp_proofcheck["errors"] = ["wp_proofcheck_unavailable"]
+            return _reject_wp_proofcheck(
+                cert=cert, wp_proofcheck=wp_proofcheck, message="wp_proofcheck_unavailable", args=args
+            )
+        try:
+            wp_api = _import_wp_proofcheck_api(wp_root)
+        except Exception as exc:
+            wp_proofcheck["errors"] = ["wp_proofcheck_unavailable", str(exc)]
+            return _reject_wp_proofcheck(
+                cert=cert, wp_proofcheck=wp_proofcheck, message="wp_proofcheck_unavailable", args=args
+            )
+
+        raw_mlw_dir = getattr(args, "wp_mlw_dir", None)
+        mlw_dir = (
+            pathlib.Path(raw_mlw_dir).resolve() if raw_mlw_dir is not None else (wp_root / "mlw_sync" / "canonical_mlw")
+        )
+        manifest_path = wp_root / "mlw_sync" / "mlw_manifest.json"
+        rocq_root = wp_root / "rocq"
+        preflight = wp_api["run_preflight_mlw_gate"](mlw_dir, rocq_root, manifest_path=manifest_path)
+        wp_proofcheck["preflight_mlw_gate"] = preflight.to_dict()
+        wp_proofcheck["mlw_preflight_passed"] = bool(preflight.ok)
+        if not preflight.ok:
+            wp_proofcheck["errors"] = list(preflight.errors) or ["mlw_preflight_failed"]
+            return _reject_wp_proofcheck(
+                cert=cert, wp_proofcheck=wp_proofcheck, message="mlw_preflight_failed", args=args
+            )
+
+        wp_work_dir = cwd / "wp_proofcheck"
+        if wp_work_dir.exists():
+            shutil.rmtree(wp_work_dir)
+        wp_work_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            patched_wp_share = _prepare_wp_share_dir(
+                mlw_dir, wp_work_dir, framac_bin, wp_api["prepare_patched_wp_share"]
+            )
+        except Exception as exc:
+            wp_proofcheck["errors"] = [f"prepare_wp_share_failed:{exc}"]
+            return _reject_wp_proofcheck(
+                cert=cert, wp_proofcheck=wp_proofcheck, message="prepare_wp_share_failed", args=args
+            )
+
+        share_preflight = wp_api["run_preflight_mlw_gate"](
+            patched_wp_share / "why3" / "frama_c_wp", rocq_root, manifest_path=manifest_path
+        )
+        if not share_preflight.ok:
+            wp_proofcheck["mlw_preflight_passed"] = False
+            wp_proofcheck["preflight_mlw_gate"] = share_preflight.to_dict()
+            wp_proofcheck["errors"] = list(share_preflight.errors) or ["patched_wp_share_preflight_failed"]
+            return _reject_wp_proofcheck(
+                cert=cert, wp_proofcheck=wp_proofcheck, message="patched_wp_share_preflight_failed", args=args
+            )
+
+        wp_out_dir = wp_work_dir / "wp_out"
+        wp_out_dir.mkdir(parents=True, exist_ok=True)
+        # Pass 1 evaluates Eva + canonical-MLW WP property statuses for export_cil_sexp.
+        # User --framac-extra flags precede mandatory -wp* flags so they cannot override them.
+        fc_cmd += [
+            *args.framac_extra,
+            "-wp",
+            "-wp-share",
+            str(patched_wp_share),
+            "-wp-prover",
+            "cvc5,z3,alt-ergo",
+            "-wp-timeout",
+            str(wp_timeout),
+        ]
+    else:
+        cert["framac_verification"]["wp_proofcheck"] = None
+        fc_cmd += [*args.framac_extra]
+
+    fc_cmd += ["-load-module", str(exporter_cmxs), *(str(p) for p in input_paths)]
 
     fc_env = os.environ.copy()
     fc_env["FC_CERTC_EXPORT_JSON"] = str(cil_json_path)
     fc_res = run_cmd(fc_cmd, cwd=cwd, env=fc_env, timeout=args.timeout)
     if fc_res.returncode != 0 or not cil_json_path.is_file():
         raw_diag = "\n".join(part for part in (fc_res.stderr, fc_res.stdout) if part) or f"{label} failed"
+        if wp_proofcheck is not None:
+            wp_proofcheck["ok"] = False
+            wp_proofcheck["errors"].append(f"framac_wp_failed:rc={fc_res.returncode}")
         export_err = extract_export_cil_error(fc_res.stderr, fc_res.stdout)
         if export_err is not None:
             mode = "multi_tu" if len(input_paths) > 1 else "single_tu"
@@ -773,14 +1246,148 @@ def run_framac_ub_gate(
         )
 
     cil_data = json.loads(cil_json_path.read_text(encoding="utf-8"))
-    ub_ok, ub_summary = evaluate_ub_and_spec_gate(cil_data.get("properties", []), wp_enabled=bool(args.wp))
+    properties = cil_data.get("properties", [])
+
+    if args.wp:
+        assert wp_proofcheck is not None and wp_api is not None and wp_root is not None
+        assert wp_work_dir is not None and wp_out_dir is not None
+        # Pass 2 runs standalone WP without Eva pre-discharge or -rte \initialized bloat,
+        # forcing all non-trivial WP obligations to emit .smt2 VCs for Rocq/Ethos certification.
+        wp_vc_cmd = [
+            framac_bin,
+            "-machdep",
+            machdep,
+            *_framac_enum_flags(args.framac_extra),
+            *_framac_keep_unused_flags(args.framac_extra),
+            *_framac_undef_gnuc_flags(args.framac_extra),
+            *(["-main", args.main_fn] if args.main_fn else []),
+            *args.framac_extra,
+            "-wp",
+            "-wp-share",
+            str(patched_wp_share),
+            "-wp-no-qed",
+            "-wp-prover",
+            "cvc5,z3,alt-ergo",
+            "-wp-run-all-provers",
+            "-wp-timeout",
+            str(wp_timeout),
+            "-wp-cache",
+            "none",
+            "-wp-out",
+            str(wp_out_dir),
+            *(str(p) for p in input_paths),
+        ]
+        wp_vc_res = run_cmd(wp_vc_cmd, cwd=cwd, timeout=args.timeout)
+        wp_log = (wp_vc_res.stdout or "") + "\n" + (wp_vc_res.stderr or "")
+        if wp_vc_res.returncode != 0:
+            wp_proofcheck["errors"].append(f"framac_wp_vc_pass_failed:rc={wp_vc_res.returncode}")
+            return _reject_wp_proofcheck(
+                cert=cert,
+                wp_proofcheck=wp_proofcheck,
+                message=f"framac_wp_vc_pass_failed:rc={wp_vc_res.returncode}",
+                args=args,
+                properties=properties,
+            )
+        wp_sum = wp_api["parse_wp_summary"](wp_log)
+        unsound_diags = wp_api["scan_wp_unsound_diagnostics"](wp_log)
+        disallowed_diags = _disallowed_wp_unsound_diagnostics(unsound_diags)
+
+        total_goals = int(wp_sum.get("total", 0))
+        proved_goals = int(wp_sum.get("proved", 0))
+        trivial_qed = int(wp_sum.get("qed", 0)) + int(wp_sum.get("terminating", 0)) + int(wp_sum.get("unreachable", 0))
+        non_trivial_expected = max(0, total_goals - trivial_qed)
+        smt_files = sorted(wp_out_dir.rglob("*CVC5*.smt2"))
+
+        wp_proofcheck["wp_goals_total"] = total_goals
+        wp_proofcheck["wp_trivial_qed_goals"] = trivial_qed
+        wp_proofcheck["non_trivial_expected"] = non_trivial_expected
+        wp_proofcheck["vcs_emitted"] = len(smt_files)
+        wp_proofcheck["unsound_diagnostics"] = list(unsound_diags)
+
+        if disallowed_diags:
+            wp_proofcheck["errors"].append(
+                f"wp_unsound_diagnostics:{len(disallowed_diags)}:{disallowed_diags[0][:120]}"
+            )
+            return _reject_wp_proofcheck(
+                cert=cert,
+                wp_proofcheck=wp_proofcheck,
+                message="; ".join(wp_proofcheck["errors"]),
+                args=args,
+                properties=properties,
+            )
+
+        if (total_goals > 0 and proved_goals < total_goals) or (len(smt_files) < non_trivial_expected):
+            if total_goals > 0 and proved_goals < total_goals:
+                wp_proofcheck["errors"].append(f"wp_goals_unproved:{proved_goals}/{total_goals}")
+            if len(smt_files) < non_trivial_expected:
+                wp_proofcheck["errors"].append(f"wp_missing_emitted_vcs:{len(smt_files)}<{non_trivial_expected}")
+            return _reject_wp_proofcheck(
+                cert=cert,
+                wp_proofcheck=wp_proofcheck,
+                message="; ".join(wp_proofcheck["errors"]),
+                args=args,
+                properties=properties,
+            )
+
+        try:
+            int_mem_vo, float_math_vo = _resolve_wave1_vo_dirs(
+                wp_root, wp_work_dir, wp_api["precompile_wave1_rocq_libs"]
+            )
+            vc_work_dir = wp_work_dir / "vc_work"
+            vc_work_dir.mkdir(parents=True, exist_ok=True)
+            vc_agg = _run_wp_vc_proofcheck(
+                smt_files=smt_files,
+                wp_out_dir=wp_out_dir,
+                vc_work_dir=vc_work_dir,
+                int_mem_vo=int_mem_vo,
+                float_math_vo=float_math_vo,
+                wp_timeout=wp_timeout,
+                api=wp_api,
+            )
+        except Exception as exc:
+            wp_proofcheck["errors"].append(f"wp_vc_proofcheck_error:{exc}")
+            return _reject_wp_proofcheck(
+                cert=cert,
+                wp_proofcheck=wp_proofcheck,
+                message="wp_vc_proofcheck_error",
+                args=args,
+                properties=properties,
+            )
+
+        wp_proofcheck.update(vc_agg)
+        wp_proofcheck["ok"] = (
+            int(wp_proofcheck["uncertified_vcs"]) == 0
+            and int(wp_proofcheck["ethos_rejected"]) == 0
+            and int(wp_proofcheck["trust_step_count"]) == 0
+            and int(wp_proofcheck["admitted_count"]) == 0
+            and int(wp_proofcheck["unexpected_axioms_count"]) == 0
+            and len(disallowed_diags) == 0
+        )
+        if not wp_proofcheck["ok"]:
+            if int(wp_proofcheck["uncertified_vcs"]) > 0:
+                wp_proofcheck["errors"].append(f"uncertified_vcs:{wp_proofcheck['uncertified_vcs']}")
+            if int(wp_proofcheck["ethos_rejected"]) > 0:
+                wp_proofcheck["errors"].append(f"ethos_rejected:{wp_proofcheck['ethos_rejected']}")
+            if int(wp_proofcheck["trust_step_count"]) > 0:
+                wp_proofcheck["errors"].append(f"trust_step_count:{wp_proofcheck['trust_step_count']}")
+            if int(wp_proofcheck["admitted_count"]) > 0:
+                wp_proofcheck["errors"].append(f"admitted_count:{wp_proofcheck['admitted_count']}")
+            if int(wp_proofcheck["unexpected_axioms_count"]) > 0:
+                wp_proofcheck["errors"].append(f"unexpected_axioms_count:{wp_proofcheck['unexpected_axioms_count']}")
+
+    ub_ok, ub_summary = evaluate_ub_and_spec_gate(
+        properties,
+        wp_enabled=bool(args.wp),
+        wp_proofcheck_result=wp_proofcheck,
+    )
     cert["framac_verification"]["ub_and_spec_gate"] = ub_summary
     if not ub_ok:
         return None, reject_gate(
             cert,
             "ub_and_spec_gate",
             f"REJECTED at ub_and_spec_gate (alarms_unproved={ub_summary['alarms_unproved']}, "
-            f"acsl_unproved={ub_summary['acsl_unproved']})",
+            f"acsl_unproved={ub_summary['acsl_unproved']}, "
+            f"wp_proofcheck_ok={ub_summary['wp_proofcheck_ok']})",
             11,
             args,
         )
@@ -956,7 +1563,29 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("-o", "--output", type=pathlib.Path, required=True, help="Output target ELF binary path")
     parser.add_argument("--target", default="x86_64-linux", choices=sorted(TARGET_SPECS.keys()))
     parser.add_argument("--machdep", default=None, help="Override Frama-C -machdep")
-    parser.add_argument("--wp", action="store_true", help="Run Frama-C WP with Alt-Ergo alongside RTE and Eva")
+    parser.add_argument(
+        "--wp",
+        action="store_true",
+        help="Run proof-checked Frama-C WP (mlw_sync preflight + Rocq/Ethos VC certification) alongside RTE and Eva",
+    )
+    parser.add_argument(
+        "--wp-proofcheck-root",
+        type=pathlib.Path,
+        default=None,
+        help="Path to wp-why3-proofcheck root (overrides WP_WHY3_PROOFCHECK_ROOT and /opt/wp-why3-proofcheck)",
+    )
+    parser.add_argument(
+        "--wp-mlw-dir",
+        type=pathlib.Path,
+        default=None,
+        help="Override canonical .mlw directory audited and injected for --wp",
+    )
+    parser.add_argument(
+        "--wp-timeout",
+        type=int,
+        default=15,
+        help="Per-VC WP/SMT prover timeout in seconds (default: 15)",
+    )
     parser.add_argument("--cert-eva", action="store_true", help="Run Rocq CertifiedEvaChecker post-fixpoint verifier")
     parser.add_argument("--qemu-digest", action="store_true", help="Execute cross binary under QEMU user-mode")
     parser.add_argument("--slevel", type=int, default=64, help="Eva -eva-slevel parameter (default: 64)")
@@ -1035,6 +1664,10 @@ def main(argv: list[str] | None = None) -> int:
     else:
         certification_mode = "compile_only_bridge"
 
+    if args.wp and certification_mode == "compile_only_bridge":
+        print("fc-certc: --wp with --compile-only requires an entry function (-main <fn>)", file=sys.stderr)
+        return 2
+
     tu_shas = [sha256_file(p) for p in input_paths]
     combined_source_sha = tu_shas[0] if not is_multi_tu else sha256_bytes("\n".join(tu_shas).encode("utf-8"))
     source_label = input_paths[0].name if not is_multi_tu else ", ".join(p.name for p in input_paths)
@@ -1075,6 +1708,7 @@ def main(argv: list[str] | None = None) -> int:
             "main_function": args.main_fn,
             "eva_analyzed": certification_mode != "compile_only_bridge",
             "ub_and_spec_gate": {"gate_passed": False},
+            "wp_proofcheck": None,
         },
         "rocq_bridge_core": load_rocq_metadata(rocq_report_path),
         "bridge_validation": {"status": "not_run"},

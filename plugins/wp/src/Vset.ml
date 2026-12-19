@@ -352,6 +352,41 @@ let bound_sub a b =
   | None,_ | _,None -> None
   | Some x , Some y -> Some (e_sub x y)
 
+let non_empty_range a b =
+  match a,b with
+  | Some x , Some y -> p_leq x y
+  | _ -> p_true
+
+let classify_non_empty_range a b =
+  match F.is_ptrue (non_empty_range a b) with
+  | Qed.Logic.Yes -> Some true
+  | Qed.Logic.No -> Some false
+  | Qed.Logic.Maybe -> None
+
+let is_non_empty_range a b =
+  F.is_ptrue (non_empty_range a b) = Qed.Logic.Yes
+
+let range_comb_action a b c d =
+  Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_range_comb_action
+    (classify_non_empty_range a b)
+    (classify_non_empty_range c d)
+
+let empty_range = Range(Some e_one, Some e_zero)
+
+let range_comb a b c d lo hi =
+  match range_comb_action a b c d with
+  | Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.RC_Empty ->
+    empty_range
+  | Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.RC_Direct ->
+    Range(lo, hi)
+  | Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.RC_GuardedDescr ->
+    let k = Lang.freshvar ~basename:"k" Logic.Int in
+    let tk = e_var k in
+    Descr([k], tk,
+          p_conj [ non_empty_range a b ;
+                   non_empty_range c d ;
+                   in_range tk lo hi ])
+
 let lift_add xs ys =
   cartesian
     (fun x y ->
@@ -360,7 +395,7 @@ let lift_add xs ys =
        | Singleton u , Range(a,b) | Range(a,b) , Singleton u ->
          Range(map_opt (e_add u) a, map_opt (e_add u) b)
        | Range(a,b) , Range(c,d) ->
-         Range(bound_add a c,bound_add b d)
+         range_comb a b c d (bound_add a c) (bound_add b d)
        | _ -> lift_vset e_add x y
     ) xs ys
 
@@ -374,7 +409,7 @@ let lift_sub xs ys =
        | Range(a,b) , Singleton u ->
          Range(bound_sub a (Some u) , bound_sub b (Some u))
        | Range(a,b) , Range(c,d) ->
-         Range(bound_sub a d , bound_sub b c)
+         range_comb a b c d (bound_sub a d) (bound_sub b c)
        | _ -> lift_vset e_sub x y
     ) xs ys
 

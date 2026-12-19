@@ -511,21 +511,10 @@ rule token = parse
   | '0' rD+ rIS?            { at_header := false; INT_CONSTANT (lexeme lexbuf) }
   | rD+                     { at_header := false; INT_CONSTANT (lexeme lexbuf) }
   | rD+ rIS                 { at_header := false; INT_CONSTANT (lexeme lexbuf) }
-  | ('L'? "'" as prelude) (([^ '\\' '\'' '\n']|("\\"[^ '\n']))+ as content) "'"
+  | 'L'? "'" ([^ '\\' '\'' '\n']|("\\"[^ '\n']))+ "'"
       {
         at_header := false;
-        let is_wide = prelude.[0] = 'L' in
-        let lbf = Lexing.from_string content in
-        let vals = chr_vals is_wide [] lbf in
-        if is_wide then
-          let v = PC.api_acsl_char_list_value true vals in
-          INT_CONSTANT (Z.to_string v)
-        else
-          let b = Buffer.create (List.length vals + 2) in
-          Buffer.add_string b prelude;
-          List.iter (fun z -> Buffer.add_char b (Char.chr (Z.to_int z))) vals;
-          Buffer.add_char b '\'';
-          INT_CONSTANT (Buffer.contents b)
+        INT_CONSTANT (lexeme lexbuf)
       }
 (* floating-point literals, both decimal and hexadecimal *)
   | rD+ rE rFS?
@@ -752,6 +741,37 @@ and comment = parse
   | "*/" { token lexbuf}
   | eof  { lex_error lexbuf "non-terminating block-comment" }
   | _    { comment lexbuf}
+
+and chr_codes = parse
+  | hex_escape
+      { let s = lexeme lexbuf in
+        if s.[1] <> 'x' then
+          lex_error lexbuf ("invalid hexadecimal escape sequence: " ^ s);
+        let digits = bstring_of_string (String.sub s 2 (String.length s - 2)) in
+        match PC.api_lex_acsl_hex_code digits (Z.of_int64 Int64.max_int) with
+        | PC.Ok v -> Z.to_int64 v :: chr_codes lexbuf
+        | PC.Err PC.ErrHexOverflow ->
+          lex_error lexbuf
+            (Format.asprintf "hexadecimal escape sequence out of range: %s" s)
+        | PC.Err _ ->
+          lex_error lexbuf ("invalid hexadecimal escape sequence: " ^ s)
+      }
+  | oct_escape
+      { let s = lexeme lexbuf in
+        let digits = bstring_of_string (String.sub s 1 (String.length s - 1)) in
+        match PC.api_lex_acsl_oct_code digits (Z.of_int 511) with
+        | PC.Ok v -> Z.to_int64 v :: chr_codes lexbuf
+        | PC.Err _ ->
+          lex_error lexbuf ("invalid octal escape sequence: " ^ s)
+      }
+  | '\\' (_ as c)
+      { match PC.api_lex_acsl_simple_escape (Z.of_int (Char.code c)) with
+        | PC.Ok v -> Z.to_int64 v :: chr_codes lexbuf
+        | PC.Err _ ->
+          lex_error lexbuf (Printf.sprintf "invalid escape sequence \\%c" c)
+      }
+  | eof { [] }
+  | _ as c { let code = Int64.of_int (Char.code c) in code :: chr_codes lexbuf }
 
 {
   (* When Ocaml 4.11+ becomes mandatory, we can probably replace this with

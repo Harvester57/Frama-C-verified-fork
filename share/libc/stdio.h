@@ -49,13 +49,13 @@ __PUSH_FC_STDLIB
 
 __BEGIN_DECLS
 
-__FC_EXTERN_FOR_MACRO(stderr) FILE * __fc_stderr;
+/* __fc_stderr, __fc_stdin and __fc_stdout are declared in __fc_define_file.h
+   so that <wchar.h> can use them without exposing these ISO C macros. */
+
 #define stderr (__fc_stderr)
 
-__FC_EXTERN_FOR_MACRO(stdin) FILE * __fc_stdin;
 #define stdin (__fc_stdin)
 
-__FC_EXTERN_FOR_MACRO(stdout) FILE * __fc_stdout;
 #define stdout (__fc_stdout)
 
 /*
@@ -186,9 +186,12 @@ extern FILE *fopen(const char * restrict filename,
 
 /*@
   requires valid_mode: valid_read_string(mode);
-  assigns \result, __fc_fopen[fd] \from indirect:fd,
-                                        indirect:mode[0..strlen(mode)],
-                                        indirect:__fc_fopen[fd], &__fc_fopen;
+  assigns \result \from indirect:fd,
+                        indirect:mode[0..strlen(mode)],
+                        indirect:__fc_fopen[fd], &__fc_fopen;
+  assigns __fc_fopen[fd] \from indirect:fd,
+                               indirect:mode[0..strlen(mode)],
+                               indirect:__fc_fopen[fd];
   ensures result_null_or_valid_fd:
     \result == \null || (\subset(\result,&__fc_fopen[0 .. __FC_FOPEN_MAX-1])) ;
  */
@@ -198,14 +201,11 @@ extern FILE *fdopen(int fd, const char *mode);
   requires valid_filename: valid_read_string(filename);
   requires valid_mode: valid_read_string(mode);
   requires valid_stream: \valid(stream);
-  assigns \result \from indirect:filename[..], indirect:mode[..], &__fc_fopen,
-                        indirect:stream;
-  assigns *stream \from indirect:filename[..], indirect:mode[..], &__fc_fopen,
-                        indirect:stream;
-  ensures result_null_or_valid_fd:
-    \result==\null || \result \in &__fc_fopen[0 .. __FC_FOPEN_MAX-1];
-  ensures stream_opened:
-    *stream \in __fc_fopen[0 .. __FC_FOPEN_MAX-1];
+  assigns \result \from indirect:filename[..], indirect:mode[..], stream;
+  assigns *stream \from indirect:filename[..], indirect:mode[..],
+                        indirect:*stream, indirect:stream;
+  ensures result_null_or_stream:
+    \result == \null || \result == stream;
 */
 extern FILE *freopen(const char * restrict filename,
               const char * restrict mode,
@@ -225,9 +225,9 @@ extern int setvbuf(FILE * restrict stream,
   // for some functions, e.g. snprintf().
   axiomatic format_length {
     //TODO: this logic function will be extended to handle variadic formats
-    logic integer format_length{L}(char *format);
-  }
-*/
+    logic integer format_length{L}(char *format)
+      reads format[0..strlen(format)];
+  } */
 
 // Direct specifications for variadic functions are unsupported;
 // use the Variadic module instead.
@@ -609,20 +609,19 @@ extern int fputs_unlocked(const char *s, FILE *stream);
 
 extern int dprintf(int fd, const char *restrict format, ...);
 
+/*@ ghost __FC_EXTERN int __fc_pipe_status; */
 /*@ axiomatic pipe_streams {
-  predicate is_open_pipe{L}(FILE *stream); // is stream an open pipe?
-  // Logic label L is not used, but must be present because the
-  // predicate depends on the memory state
-  }
-*/
+  predicate is_open_pipe{L}(FILE *stream) reads __fc_pipe_status;
+} */
 
 /*@
   requires valid_command: valid_read_string(command);
   requires valid_mode: valid_read_string(mode);
-  assigns \result \from indirect:*command, indirect:*mode,
-    &__fc_fopen;
+  assigns \result \from indirect:*command, indirect:*mode, &__fc_fopen;
   assigns __fc_fopen[0..] \from indirect:*command, indirect:*mode,
     __fc_fopen[0..];
+  assigns __fc_pipe_status \from indirect:*command, indirect:*mode,
+    __fc_pipe_status;
   ensures result_error_or_valid_open_pipe:
     \result == \null ||
     (\subset(\result,&__fc_fopen[0 .. __FC_FOPEN_MAX-1]) &&
@@ -634,6 +633,7 @@ extern FILE *popen(const char *command, const char *mode);
   requires valid_stream: \valid(stream);
   requires open_pipe: is_open_pipe(stream);
   assigns \result \from indirect:*stream;
+  assigns __fc_pipe_status \from indirect:*stream, __fc_pipe_status;
   ensures closed_stream: !is_open_pipe(stream);
 */
 extern int pclose(FILE *stream);
