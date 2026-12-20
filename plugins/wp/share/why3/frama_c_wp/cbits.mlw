@@ -64,6 +64,10 @@ theory Cbits
     is_uint64 x -> land 18446744073709551615 x = x
   axiom land_uint64_maskbis: forall x: int [land x 18446744073709551615].
     is_uint64 x -> land x 18446744073709551615 = x
+  lemma land_nonneg_bound: forall x y:int [land x y].
+    0 <= x -> 0 <= land x y <= x
+  lemma land_nonneg_bound_bis: forall x y:int [land x y].
+    0 <= y -> 0 <= land x y <= y
 
 (** ** lor identities *)
   axiom lor_idemp: forall x:int [lor x x]. (lor x x) = x

@@ -291,6 +291,38 @@ type apred =
 | PLeQ of q
 | PIsNaN
 
+val zeq : Zarith_shim.z -> Zarith_shim.z -> bool
+
+module PTree :
+ sig
+  type 'a tree' =
+  | Node001 of 'a tree'
+  | Node010 of 'a
+  | Node011 of 'a * 'a tree'
+  | Node100 of 'a tree'
+  | Node101 of 'a tree' * 'a tree'
+  | Node110 of 'a tree' * 'a
+  | Node111 of 'a tree' * 'a * 'a tree'
+
+  type 'a tree =
+  | Empty
+  | Nodes of 'a tree'
+
+  type 'a t = 'a tree
+
+  val empty : 'a1 t
+
+  val get' : Zarith_shim.z -> 'a1 tree' -> 'a1 option
+
+  val get : Zarith_shim.z -> 'a1 tree -> 'a1 option
+
+  val set0 : Zarith_shim.z -> 'a1 -> 'a1 tree'
+
+  val set' : Zarith_shim.z -> 'a1 -> 'a1 tree' -> 'a1 tree'
+
+  val set : Zarith_shim.z -> 'a1 -> 'a1 tree -> 'a1 tree
+ end
+
 val is_true_em : emission -> bool
 
 val is_false_em : emission -> bool
@@ -317,7 +349,24 @@ val merge : bool -> (emission * hstat) list -> lstatus -> cstatus
 
 val hyp_fold_v : hstat list -> hstat
 
-val cons_v : pdb -> int -> Zarith_shim.z list -> Zarith_shim.z -> cstatus
+val pos_of_Z : Zarith_shim.z -> Zarith_shim.z
+
+val dedup_db_aux : unit PTree.t -> pdb -> pdb
+
+val dedup_db : pdb -> pdb
+
+val cstatus_eqb : cstatus -> cstatus -> bool
+
+val env_get : cstatus PTree.t -> Zarith_shim.z -> cstatus
+
+val step_entry : cstatus PTree.t -> pentry -> cstatus
+
+val step_all :
+  pdb -> cstatus PTree.t -> cstatus PTree.t -> bool -> cstatus PTree.t * bool
+
+val iter_fix : int -> pdb -> cstatus PTree.t -> cstatus PTree.t
+
+val consolidate_iter : pdb -> Zarith_shim.z -> cstatus
 
 val consolidate : pdb -> Zarith_shim.z -> cstatus
 
@@ -465,8 +514,6 @@ type binary_float =
 | B754_finite of bool * Zarith_shim.z * Zarith_shim.z
 
 val fF2B : Zarith_shim.z -> Zarith_shim.z -> full_float -> binary_float
-
-val zeq : Zarith_shim.z -> Zarith_shim.z -> bool
 
 val p_mod_two_p : Zarith_shim.z -> int -> Zarith_shim.z
 

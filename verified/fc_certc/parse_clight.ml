@@ -2800,35 +2800,58 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) ?(clightgen_v : string opti
       | other -> [ other ]
     ) inits
   in
+  let normalize_byte_array_inits (inits : cl_init list) : cl_init list =
+    let rec strip_rev acc_z = function
+      | CI_Space n :: tl when n >= 0 -> strip_rev (acc_z + n) tl
+      | CI_Int8 z :: tl when Z.equal z Z.zero -> strip_rev (acc_z + 1) tl
+      | rest -> (List.rev rest, acc_z)
+    in
+    let (prefix, trailing_z) = strip_rev 0 (List.rev inits) in
+    let expanded_prefix =
+      List.concat_map (function
+        | CI_Space n when n >= 0 -> List.init n (fun _ -> CI_Int8 Z.zero)
+        | other -> [ other ]
+      ) prefix
+    in
+    if trailing_z > 0 then expanded_prefix @ [ CI_Space trailing_z ]
+    else expanded_prefix
+  in
   List.iter (fun (nm, full_ty, is_const, init_pos_opt) ->
+    let is_byte_array =
+      match full_ty with
+      | TArray (TInt (I8, _, false), _, false) -> true
+      | _ -> false
+    in
     let is_hoisted_wstr =
       String.starts_with ~prefix:"__stringlit_" nm &&
       (match full_ty with
        | TArray (TInt (I32, _, false), _, false) -> true
        | _ -> false)
     in
+    let is_hoisted_str =
+      String.starts_with ~prefix:"__stringlit_" nm && is_byte_array
+    in
     let is_func_strlit =
       is_const &&
       (nm = "__func__" || String.starts_with ~prefix:"__func____" nm ||
        nm = "__PRETTY_FUNCTION__" || String.starts_with ~prefix:"__PRETTY_FUNCTION____" nm ||
        nm = "__FUNCTION__" || String.starts_with ~prefix:"__FUNCTION____" nm) &&
-      (match full_ty with
-       | TArray (TInt (I8, _, false), _, false) -> true
-       | _ -> false)
+      is_byte_array
     in
     let init =
       match init_pos_opt with
       | Some p ->
         st.pos <- p;
-        let res = parse_global_init ~preserve_zeros:(is_hoisted_wstr || is_func_strlit) st full_ty in
+        let res = parse_global_init ~preserve_zeros:(is_hoisted_wstr || is_hoisted_str || is_func_strlit) st full_ty in
         eat_sym st ";";
         if is_hoisted_wstr then expand_wstrlit_spaces res
-        else if is_func_strlit then expand_func_strlit_spaces res
+        else if is_hoisted_str || is_func_strlit then expand_func_strlit_spaces res
+        else if is_byte_array then normalize_byte_array_inits res
         else res
       | None ->
         let raw = [ CI_Space (sizeof_cl st full_ty) ] in
         if is_hoisted_wstr then expand_wstrlit_spaces raw
-        else if is_func_strlit then expand_func_strlit_spaces raw
+        else if is_hoisted_str || is_func_strlit then expand_func_strlit_spaces raw
         else raw
     in
     st.global_list := {

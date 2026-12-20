@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v18",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "7f6d0168c0bf8345c27c86d480dd42b32f2147985da80bed322b4b60811c0885",
+  "source_commit": "ea766b3394a2060d2fb7668620d649359cff5d619ec478b17cbe96e652698c65",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -1131,7 +1131,7 @@
     "src/kernel/services/analysis/service_graph.ml": "dfe6ab904aec5e13b3547eb99c877be8a824f99d69fda1cb6ca5d458c42ba5bc",
     "src/kernel/services/analysis/undefined_sequence.ml": "6cb4fde27bf4bf48442fc05141cac91e28b69895ff94dd74c2099935efa3c2f3",
     "src/kernel/services/ast_data/alarms.ml": "77eee6991b60d94505b128f991093261de4aca5b7ef26ef06c24b1fc6f1b895f",
-    "src/kernel/services/ast_data/property_status.ml": "a2d81e8046d266ca194cc363f114926f007d1fa07f37a73715ea8c273a9141af",
+    "src/kernel/services/ast_data/property_status.ml": "cf7e2cf706be02126a6ca766cdfe118eb044104dd32104486e4263e1f86a961b",
     "src/kernel/services/ast_data/statuses_by_call.ml": "664fdc99b720bedc1e3186f9d07c8a6b6c9696ad9314230955ff53dacd265cbc",
     "src/kernel/services/ast_printing/cil_printer.ml": "b4fc1bc12bd0d9a4de70f7ad3eb52ae8d4f0ea89299d59e83492fd4670eb45a8",
     "src/kernel/services/ast_queries/cil.ml": "10eaf21d306543b55a67d9f0d7433924f9e0a81ba09ee622c20d2fdbef1cac87",
@@ -2692,7 +2692,7 @@
       "layer": "v4",
       "stage": "kernel-spec-verified",
       "core": "KernelSpec_core",
-      "sha256": "132e324c0f3f29b1ebbf0cbc97258ac8a5fa2bdc8a2f32c283baf0512dcdbbc8"
+      "sha256": "85429d8ee2663a6b6ce0bc11406a2b45a6632c739151d86230b6f412679cfd18"
     },
     {
       "path": "src/verified_v4_cores/kernel_spec_core_rocq.mli",
@@ -2701,7 +2701,7 @@
       "layer": "v4",
       "stage": "kernel-spec-verified",
       "core": "KernelSpec_core",
-      "sha256": "fea53be93dc4ee1062cc719a2b84095614281404ecc070632fb51fc9fb8d8468"
+      "sha256": "5c4f0315ecedc19974985052e57a2dacb419e5be874d2ee2856261b4e416efef"
     },
     {
       "path": "src/verified_v4_cores/parser_core_rocq.ml",
@@ -2915,7 +2915,7 @@
       "source": "cil-clight-bridge/fc_certc/parse_clight.ml",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "9c1b8c86415fe0e7732cd4bf3d1b59dcdd4b734e9b83c308e8a91378caa8c3b6"
+      "sha256": "09f3e84caca964096cf39fc891951ef345130bf7f45ed7706e462eb46ff967ef"
     },
     {
       "path": "verified/fc_certc/rocq_report.json",

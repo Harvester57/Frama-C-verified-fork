@@ -639,6 +639,115 @@ type apred =
 | PLeQ of q
 | PIsNaN
 
+(** val zeq : Zarith_shim.z -> Zarith_shim.z -> bool **)
+
+let zeq =
+  Coq_Z.eq_dec
+
+module PTree =
+ struct
+  type 'a tree' =
+  | Node001 of 'a tree'
+  | Node010 of 'a
+  | Node011 of 'a * 'a tree'
+  | Node100 of 'a tree'
+  | Node101 of 'a tree' * 'a tree'
+  | Node110 of 'a tree' * 'a
+  | Node111 of 'a tree' * 'a * 'a tree'
+
+  type 'a tree =
+  | Empty
+  | Nodes of 'a tree'
+
+  type 'a t = 'a tree
+
+  (** val empty : 'a1 t **)
+
+  let empty =
+    Empty
+
+  (** val get' : Zarith_shim.z -> 'a1 tree' -> 'a1 option **)
+
+  let rec get' p m =
+    Zarith_shim.z_pos_case
+      (fun q0 ->
+      match m with
+      | Node001 m' -> get' q0 m'
+      | Node011 (_, m') -> get' q0 m'
+      | Node101 (_, m') -> get' q0 m'
+      | Node111 (_, _, m') -> get' q0 m'
+      | _ -> None)
+      (fun q0 ->
+      match m with
+      | Node100 m' -> get' q0 m'
+      | Node101 (m', _) -> get' q0 m'
+      | Node110 (m', _) -> get' q0 m'
+      | Node111 (m', _, _) -> get' q0 m'
+      | _ -> None)
+      (fun _ ->
+      match m with
+      | Node010 x -> Some x
+      | Node011 (x, _) -> Some x
+      | Node110 (_, x) -> Some x
+      | Node111 (_, x, _) -> Some x
+      | _ -> None)
+      p
+
+  (** val get : Zarith_shim.z -> 'a1 tree -> 'a1 option **)
+
+  let get p = function
+  | Empty -> None
+  | Nodes m' -> get' p m'
+
+  (** val set0 : Zarith_shim.z -> 'a1 -> 'a1 tree' **)
+
+  let rec set0 p x =
+    Zarith_shim.z_pos_case
+      (fun q0 -> Node001 (set0 q0 x))
+      (fun q0 -> Node100 (set0 q0 x))
+      (fun _ -> Node010 x)
+      p
+
+  (** val set' : Zarith_shim.z -> 'a1 -> 'a1 tree' -> 'a1 tree' **)
+
+  let rec set' p x m =
+    Zarith_shim.z_pos_case
+      (fun q0 ->
+      match m with
+      | Node001 r -> Node001 (set' q0 x r)
+      | Node010 y -> Node011 (y, (set0 q0 x))
+      | Node011 (y, r) -> Node011 (y, (set' q0 x r))
+      | Node100 l -> Node101 (l, (set0 q0 x))
+      | Node101 (l, r) -> Node101 (l, (set' q0 x r))
+      | Node110 (l, y) -> Node111 (l, y, (set0 q0 x))
+      | Node111 (l, y, r) -> Node111 (l, y, (set' q0 x r)))
+      (fun q0 ->
+      match m with
+      | Node001 r -> Node101 ((set0 q0 x), r)
+      | Node010 y -> Node110 ((set0 q0 x), y)
+      | Node011 (y, r) -> Node111 ((set0 q0 x), y, r)
+      | Node100 l -> Node100 (set' q0 x l)
+      | Node101 (l, r) -> Node101 ((set' q0 x l), r)
+      | Node110 (l, y) -> Node110 ((set' q0 x l), y)
+      | Node111 (l, y, r) -> Node111 ((set' q0 x l), y, r))
+      (fun _ ->
+      match m with
+      | Node001 r -> Node011 (x, r)
+      | Node010 _ -> Node010 x
+      | Node011 (_, r) -> Node011 (x, r)
+      | Node100 l -> Node110 (l, x)
+      | Node101 (l, r) -> Node111 (l, x, r)
+      | Node110 (l, _) -> Node110 (l, x)
+      | Node111 (l, _, r) -> Node111 (l, x, r))
+      p
+
+  (** val set : Zarith_shim.z -> 'a1 -> 'a1 tree -> 'a1 tree **)
+
+  let set p x = function
+  | Empty -> Nodes (set0 p x)
+  | Nodes m' -> Nodes (set' p x m')
+ end
+
 (** val is_true_em : emission -> bool **)
 
 let is_true_em e =
@@ -807,46 +916,136 @@ let merge fixd4 res l =
 let hyp_fold_v hs =
   fold_left hconj_v hs HValid
 
-(** val cons_v :
-    pdb -> int -> Zarith_shim.z list -> Zarith_shim.z -> cstatus **)
+(** val pos_of_Z : Zarith_shim.z -> Zarith_shim.z **)
 
-let rec cons_v db fuel path p =
+let pos_of_Z z0 =
+  Zarith_shim.z_case
+    (fun _ -> Zarith_shim.z_one)
+    (fun p -> Zarith_shim.z_2p p)
+    (fun p -> Zarith_shim.z_2p1 p)
+    z0
+
+(** val dedup_db_aux : unit PTree.t -> pdb -> pdb **)
+
+let rec dedup_db_aux seen = function
+| [] -> []
+| pe :: rest ->
+  let k = pos_of_Z pe.pe_id in
+  (match PTree.get k seen with
+   | Some _ -> dedup_db_aux seen rest
+   | None -> pe :: (dedup_db_aux (PTree.set k () seen) rest))
+
+(** val dedup_db : pdb -> pdb **)
+
+let dedup_db db =
+  dedup_db_aux PTree.empty db
+
+(** val cstatus_eqb : cstatus -> cstatus -> bool **)
+
+let cstatus_eqb a b =
+  match a with
+  | CNeverTried -> (match b with
+                    | CNeverTried -> true
+                    | _ -> false)
+  | CConsideredValid -> (match b with
+                         | CConsideredValid -> true
+                         | _ -> false)
+  | CValid -> (match b with
+               | CValid -> true
+               | _ -> false)
+  | CValidUnderHyp -> (match b with
+                       | CValidUnderHyp -> true
+                       | _ -> false)
+  | CUnknown -> (match b with
+                 | CUnknown -> true
+                 | _ -> false)
+  | CInvalid -> (match b with
+                 | CInvalid -> true
+                 | _ -> false)
+  | CInvalidUnderHyp -> (match b with
+                         | CInvalidUnderHyp -> true
+                         | _ -> false)
+  | CInvalidButDead -> (match b with
+                        | CInvalidButDead -> true
+                        | _ -> false)
+  | CValidButDead -> (match b with
+                      | CValidButDead -> true
+                      | _ -> false)
+  | CUnknownButDead -> (match b with
+                        | CUnknownButDead -> true
+                        | _ -> false)
+  | CInconsistent -> (match b with
+                      | CInconsistent -> true
+                      | _ -> false)
+
+(** val env_get : cstatus PTree.t -> Zarith_shim.z -> cstatus **)
+
+let env_get env p =
+  match PTree.get (pos_of_Z p) env with
+  | Some s -> s
+  | None -> CUnknown
+
+(** val step_entry : cstatus PTree.t -> pentry -> cstatus **)
+
+let step_entry env pe =
+  let l = local_status pe.pe_ems in
+  (match pe.pe_kind with
+   | KAdmitted -> CConsideredValid
+   | KUnverifiable ->
+     (match l with
+      | LNeverTried -> CConsideredValid
+      | _ ->
+        merge true
+          (map (fun e -> (e,
+            (hyp_fold_v (map (fun h -> reduce (env_get env h)) e.em_hyps))))
+            (em_list l))
+          l)
+   | _ ->
+     (match l with
+      | LNeverTried -> CNeverTried
+      | _ ->
+        merge true
+          (map (fun e -> (e,
+            (hyp_fold_v (map (fun h -> reduce (env_get env h)) e.em_hyps))))
+            (em_list l))
+          l))
+
+(** val step_all :
+    pdb -> cstatus PTree.t -> cstatus PTree.t -> bool -> cstatus
+    PTree.t * bool **)
+
+let rec step_all entries prev next changed =
+  match entries with
+  | [] -> (next, changed)
+  | pe :: rest ->
+    let s = step_entry prev pe in
+    let old = env_get prev pe.pe_id in
+    let ch = (||) changed (negb (cstatus_eqb old s)) in
+    step_all rest prev (PTree.set (pos_of_Z pe.pe_id) s next) ch
+
+(** val iter_fix : int -> pdb -> cstatus PTree.t -> cstatus PTree.t **)
+
+let rec iter_fix fuel entries env =
   (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-    (fun _ -> CUnknown)
+    (fun _ -> env)
     (fun f ->
-    if existsb (Zarith_shim.z_eqb p) path
-    then CUnknown
-    else let l = local_status (db_ems db p) in
-         (match db_kind db p with
-          | KAdmitted -> CConsideredValid
-          | KUnverifiable ->
-            (match l with
-             | LNeverTried -> CConsideredValid
-             | _ ->
-               merge true
-                 (map (fun e -> (e,
-                   (hyp_fold_v
-                     (map (fun h -> reduce (cons_v db f (p :: path) h))
-                       e.em_hyps))))
-                   (em_list l))
-                 l)
-          | _ ->
-            (match l with
-             | LNeverTried -> CNeverTried
-             | _ ->
-               merge true
-                 (map (fun e -> (e,
-                   (hyp_fold_v
-                     (map (fun h -> reduce (cons_v db f (p :: path) h))
-                       e.em_hyps))))
-                   (em_list l))
-                 l)))
+    let (next, changed) = step_all entries env PTree.empty false in
+    if changed then iter_fix f entries next else next)
     fuel
+
+(** val consolidate_iter : pdb -> Zarith_shim.z -> cstatus **)
+
+let consolidate_iter db p =
+  match db_find db p with
+  | Some _ ->
+    let entries = dedup_db db in
+    env_get (iter_fix (Stdlib.succ (length entries)) entries PTree.empty) p
+  | None -> CNeverTried
 
 (** val consolidate : pdb -> Zarith_shim.z -> cstatus **)
 
-let consolidate db p =
-  cons_v db (Stdlib.succ (length db)) [] p
+let consolidate =
+  consolidate_iter
 
 type memo = (Zarith_shim.z * cstatus) list
 
@@ -891,18 +1090,18 @@ let rec cons_up db fuel path mm p =
                    let rec go_h hs acc m0 =
                      match hs with
                      | [] -> (acc, m0)
-                     | h :: t ->
+                     | h :: t0 ->
                        let (s, m1) = cons_up db f (p :: path) m0 h in
-                       go_h t (hconj_up acc (reduce s)) m1
+                       go_h t0 (hconj_up acc (reduce s)) m1
                    in go_h
                  in
                  let go_e =
                    let rec go_e es m0 =
                      match es with
                      | [] -> ([], m0)
-                     | e :: t ->
+                     | e :: t0 ->
                        let (h, m1) = go_h e.em_hyps HValid m0 in
-                       let (r, m2) = go_e t m1 in (((e, h) :: r), m2)
+                       let (r, m2) = go_e t0 m1 in (((e, h) :: r), m2)
                    in go_e
                  in
                  let (res, m') = go_e (em_list l) mm in
@@ -912,18 +1111,18 @@ let rec cons_up db fuel path mm p =
                    let rec go_h hs acc m0 =
                      match hs with
                      | [] -> (acc, m0)
-                     | h :: t ->
+                     | h :: t0 ->
                        let (s, m1) = cons_up db f (p :: path) m0 h in
-                       go_h t (hconj_up acc (reduce s)) m1
+                       go_h t0 (hconj_up acc (reduce s)) m1
                    in go_h
                  in
                  let go_e =
                    let rec go_e es m0 =
                      match es with
                      | [] -> ([], m0)
-                     | e :: t ->
+                     | e :: t0 ->
                        let (h, m1) = go_h e.em_hyps HValid m0 in
-                       let (r, m2) = go_e t m1 in (((e, h) :: r), m2)
+                       let (r, m2) = go_e t0 m1 in (((e, h) :: r), m2)
                    in go_e
                  in
                  let (res, m') = go_e (em_list l) mm in
@@ -937,18 +1136,18 @@ let rec cons_up db fuel path mm p =
                    let rec go_h hs acc m0 =
                      match hs with
                      | [] -> (acc, m0)
-                     | h :: t ->
+                     | h :: t0 ->
                        let (s, m1) = cons_up db f (p :: path) m0 h in
-                       go_h t (hconj_up acc (reduce s)) m1
+                       go_h t0 (hconj_up acc (reduce s)) m1
                    in go_h
                  in
                  let go_e =
                    let rec go_e es m0 =
                      match es with
                      | [] -> ([], m0)
-                     | e :: t ->
+                     | e :: t0 ->
                        let (h, m1) = go_h e.em_hyps HValid m0 in
-                       let (r, m2) = go_e t m1 in (((e, h) :: r), m2)
+                       let (r, m2) = go_e t0 m1 in (((e, h) :: r), m2)
                    in go_e
                  in
                  let (res, m') = go_e (em_list l) mm in
@@ -958,18 +1157,18 @@ let rec cons_up db fuel path mm p =
                    let rec go_h hs acc m0 =
                      match hs with
                      | [] -> (acc, m0)
-                     | h :: t ->
+                     | h :: t0 ->
                        let (s, m1) = cons_up db f (p :: path) m0 h in
-                       go_h t (hconj_up acc (reduce s)) m1
+                       go_h t0 (hconj_up acc (reduce s)) m1
                    in go_h
                  in
                  let go_e =
                    let rec go_e es m0 =
                      match es with
                      | [] -> ([], m0)
-                     | e :: t ->
+                     | e :: t0 ->
                        let (h, m1) = go_h e.em_hyps HValid m0 in
-                       let (r, m2) = go_e t m1 in (((e, h) :: r), m2)
+                       let (r, m2) = go_e t0 m1 in (((e, h) :: r), m2)
                    in go_e
                  in
                  let (res, m') = go_e (em_list l) mm in
@@ -983,18 +1182,18 @@ let rec cons_up db fuel path mm p =
                    let rec go_h hs acc m0 =
                      match hs with
                      | [] -> (acc, m0)
-                     | h :: t ->
+                     | h :: t0 ->
                        let (s, m1) = cons_up db f (p :: path) m0 h in
-                       go_h t (hconj_up acc (reduce s)) m1
+                       go_h t0 (hconj_up acc (reduce s)) m1
                    in go_h
                  in
                  let go_e =
                    let rec go_e es m0 =
                      match es with
                      | [] -> ([], m0)
-                     | e :: t ->
+                     | e :: t0 ->
                        let (h, m1) = go_h e.em_hyps HValid m0 in
-                       let (r, m2) = go_e t m1 in (((e, h) :: r), m2)
+                       let (r, m2) = go_e t0 m1 in (((e, h) :: r), m2)
                    in go_e
                  in
                  let (res, m') = go_e (em_list l) mm in
@@ -1004,18 +1203,18 @@ let rec cons_up db fuel path mm p =
                    let rec go_h hs acc m0 =
                      match hs with
                      | [] -> (acc, m0)
-                     | h :: t ->
+                     | h :: t0 ->
                        let (s, m1) = cons_up db f (p :: path) m0 h in
-                       go_h t (hconj_up acc (reduce s)) m1
+                       go_h t0 (hconj_up acc (reduce s)) m1
                    in go_h
                  in
                  let go_e =
                    let rec go_e es m0 =
                      match es with
                      | [] -> ([], m0)
-                     | e :: t ->
+                     | e :: t0 ->
                        let (h, m1) = go_h e.em_hyps HValid m0 in
-                       let (r, m2) = go_e t m1 in (((e, h) :: r), m2)
+                       let (r, m2) = go_e t0 m1 in (((e, h) :: r), m2)
                    in go_e
                  in
                  let (res, m') = go_e (em_list l) mm in
@@ -1540,7 +1739,7 @@ let infer_v pr =
   Some
     (AGlobals :: (app (if pr.pr_variadic then AVarargs :: [] else [])
                    (concat
-                     (mapi_from (fun i t -> vlocs i 0 t) 0 pr.pr_params))))
+                     (mapi_from (fun i t0 -> vlocs i 0 t0) 0 pr.pr_params))))
 
 (** val populate_assigns :
     (proto -> aclause) -> gmode -> bool -> proto -> aclause **)
@@ -1642,11 +1841,6 @@ let fF2B _ _ = function
 | F754_infinity s -> B754_infinity s
 | F754_nan (b, pl) -> B754_nan (b, pl)
 | F754_finite (s, m, e) -> B754_finite (s, m, e)
-
-(** val zeq : Zarith_shim.z -> Zarith_shim.z -> bool **)
-
-let zeq =
-  Coq_Z.eq_dec
 
 (** val p_mod_two_p : Zarith_shim.z -> int -> Zarith_shim.z **)
 

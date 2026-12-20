@@ -1241,25 +1241,33 @@ module Consolidation = struct
     | Single of Usable_emitter.t
     | Several
 
-  let rec memo_consolidated e path ppt =
+  let rec memo_consolidated local_memo on_stack e path ppt =
     match Consolidated_status.find_opt ppt with
     | Some s -> s, false
     | None ->
-      if List.exists (Property.equal ppt) path then
+      if Property.Hashtbl.mem on_stack ppt then
         Unknown (singleton_pending ppt), true
-      else begin
+      else match Property.Hashtbl.find_opt local_memo ppt with
+      | Some s -> s, true
+      | None ->
+        Property.Hashtbl.add on_stack ppt ();
         let has_cycle = ref false in
         let s =
-          consolidate ppt (fun l ->
-            let st, cyc = consolidated_emitters ppt e (ppt :: path) l in
-            if cyc then has_cycle := true;
-            st)
+          try
+            consolidate ppt (fun l ->
+              let st, cyc = consolidated_emitters local_memo on_stack ppt e (ppt :: path) l in
+              if cyc then has_cycle := true;
+              st)
+          with exn ->
+            Property.Hashtbl.remove on_stack ppt;
+            raise exn
         in
-        if not !has_cycle then Consolidated_status.add ppt s;
+        Property.Hashtbl.remove on_stack ppt;
+        if not !has_cycle then Consolidated_status.add ppt s
+        else Property.Hashtbl.replace local_memo ppt s;
         s, !has_cycle
-      end
 
-  and consolidated_emitters ppt current_e path l =
+  and consolidated_emitters local_memo on_stack ppt current_e path l =
     let dkey = Kernel.dkey_prop_status_merge in
     (* [l] is the list of the best emitters of the local status of [ppt].
        As they emit the same local status, we only choose the best one according
@@ -1284,7 +1292,7 @@ module Consolidation = struct
                 with related issues *)
              List.fold_left
                (fun (status, issues) h ->
-                  let s, cyc = memo_consolidated current_e path h in
+                  let s, cyc = memo_consolidated local_memo on_stack current_e path h in
                   if cyc then any_cycle := true;
                   let s = reduce_hypothesis_status h s in
                   Kernel.feedback ~dkey "status of hypothesis %a (for %a): %a"
@@ -1332,7 +1340,9 @@ module Consolidation = struct
     final_status, !any_cycle
 
   let get ppt =
-    let s, cyc = memo_consolidated Not_yet [] ppt in
+    let local_memo = Property.Hashtbl.create 17 in
+    let on_stack = Property.Hashtbl.create 17 in
+    let s, cyc = memo_consolidated local_memo on_stack Not_yet [] ppt in
     if not cyc then s
     else
       match ks_consolidate_small ppt with
