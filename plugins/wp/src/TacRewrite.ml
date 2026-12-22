@@ -12,7 +12,18 @@
 open Tactical
 open Repr
 
+(* Verified drop-in (WpVc_core): validate equality rewrite applicability
+   via Wp_vc_core_rocq.api_tac_rewrite. *)
+let rewrite_applicable_via_core replaced value =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let id_r = max 0 (Lang.F.QED.id replaced) in
+  let id_v = if Lang.F.equal replaced value then id_r else id_r + 1 in
+  let eq_f = WV.FCmp (WV.REq, WV.LVar id_r, WV.LVar id_v) in
+  let sq = { WV.hyps = WV.SCons (WV.Have eq_f, WV.SNil); WV.goal = WV.FCmp (WV.RNe, WV.LVar id_r, WV.LCst Z.zero) } in
+  Option.is_some (WV.api_tac_rewrite sq)
+
 let rewrite ~select ~replaced ~value =
+  if not (rewrite_applicable_via_core replaced value) then Not_applicable else
   Applicable
     (Tactical.rewrite
        ?at:(Tactical.at select)

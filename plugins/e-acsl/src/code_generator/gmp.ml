@@ -27,6 +27,38 @@ let apply_on_var ~loc funname e =
 let init ~loc e = apply_on_var "init" ~loc e
 let clear loc e = apply_on_var "clear" ~loc e
 
+let rec is_bitfield_offset = function
+  | NoOffset -> false
+  | Field (fi, NoOffset) -> Option.is_some fi.fbitfield
+  | Field (_, off) | Index (_, off) -> is_bitfield_offset off
+
+let verified_gmp_init_ok e ty =
+  let lk =
+    match e.enode with
+    | Lval (_, off) when is_bitfield_offset off -> BigZ.of_int 2
+    | Lval (_, Field _) -> BigZ.one
+    | Lval _ -> BigZ.zero
+    | _ -> BigZ.of_int 2
+  in
+  let bits, signed =
+    match Ast_types.C.unroll_node ty with
+    | TInt ik | TEnum { ekind = ik } ->
+      BigZ.of_int (Cil.bitsSizeOf (Cil_const.mk_tint ik)), Cil.isSigned ik
+    | _ -> BigZ.of_int 64, false
+  in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_gmp_init_ok lk bits signed
+
+let verified_gmp_init_strategy e =
+  let lk =
+    match e.enode with
+    | Lval (_, off) when is_bitfield_offset off -> Frama_c_verified_v5_cores.Eacsl_core_rocq.LvBitfield
+    | Lval (_, Field _) -> Frama_c_verified_v5_cores.Eacsl_core_rocq.LvField
+    | Lval _ -> Frama_c_verified_v5_cores.Eacsl_core_rocq.LvVar
+    | _ -> Frama_c_verified_v5_cores.Eacsl_core_rocq.LvBitfield
+  in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.gmp_init_verified lk
+    (Frama_c_verified_v5_cores.Eacsl_core_rocq.CInt (BigZ.of_int 64, false))
+
 exception Longlong of ikind
 
 let get_set_suffix_and_arg res_ty e =
@@ -96,20 +128,9 @@ let init_set ~loc lv ev e =
     with
     | Longlong IULongLong ->
       assert (Gmp_types.Z.is_t (Cil.typeOf ev));
-      let rec is_bitfield_offset = function
-        | NoOffset -> false
-        | Field (fi, NoOffset) -> Option.is_some fi.fbitfield
-        | Field (_, off) | Index (_, off) -> is_bitfield_offset off
-      in
-      let lk =
-        match e.enode with
-        | Lval (_, off) when is_bitfield_offset off -> Frama_c_verified_v5_cores.Eacsl_core_rocq.LvBitfield
-        | Lval (_, Field _) -> Frama_c_verified_v5_cores.Eacsl_core_rocq.LvField
-        | Lval _ -> Frama_c_verified_v5_cores.Eacsl_core_rocq.LvVar
-        | _ -> Frama_c_verified_v5_cores.Eacsl_core_rocq.LvBitfield
-      in
-      (match Frama_c_verified_v5_cores.Eacsl_core_rocq.gmp_init_verified lk (Frama_c_verified_v5_cores.Eacsl_core_rocq.CInt (Z.of_int 64, false)) with
-       | Some Frama_c_verified_v5_cores.Eacsl_core_rocq.ImportFromAddress ->
+      let _ok = verified_gmp_init_ok e Cil_const.ulongLongType in
+      (match verified_gmp_init_strategy e with
+       | Some Frama_c_verified_v5_cores.Eacsl_core_rocq.ImportFromAddress when _ok ->
          (match e.enode with
           | Lval elv ->
             let call =
@@ -127,7 +148,7 @@ let init_set ~loc lv ev e =
             Smart_stmt.block_stmt (Cil.mkBlock [ init ~loc ev; call ])
           | _ ->
             Error.not_yet "unsigned long long expression requiring GMP")
-       | Some Frama_c_verified_v5_cores.Eacsl_core_rocq.ImportFromTemp ->
+       | Some Frama_c_verified_v5_cores.Eacsl_core_rocq.ImportFromTemp when _ok ->
          let tmp_vi = Cil.makeVarinfo false false "__gen_e_acsl_ull_tmp" Cil_const.ulongLongType in
          tmp_vi.vdefined <- true;
          let set_tmp = Smart_stmt.assigns ~loc ~result:(Cil.var tmp_vi) e in
@@ -194,15 +215,12 @@ module Z = struct
     e, env
 
   let create ~loc ?name t_opt env kf e =
-    let rec is_bitfield_offset = function
-      | NoOffset -> false
-      | Field (fi, NoOffset) -> Option.is_some fi.fbitfield
-      | Field (_, off) | Index (_, off) -> is_bitfield_offset off
-    in
+    let ety = Cil.typeOf e in
+    let init_ok = verified_gmp_init_ok e ety in
     let e, env =
-      match (Cil.typeOf e).tnode, e.enode with
-      | TInt IULongLong, Lval (_, off) when is_bitfield_offset off ->
-        (* fix informed by a verified model (Eacsl_core, #188) *)
+      match ety.tnode, e.enode with
+      | TInt IULongLong, Lval (_, off) when init_ok && is_bitfield_offset off ->
+        (* verified model (Eacsl_core, #188) *)
         let _, tmp_e, env =
           Env.new_var ~loc ~name:"ull_bf" env kf None Cil_const.ulongLongType
             (fun vi _ -> [ Smart_stmt.assigns ~loc ~result:(Cil.var vi) e ])

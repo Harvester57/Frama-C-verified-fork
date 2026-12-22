@@ -41,6 +41,7 @@ int main(void) {
   /*@ assert (real)d == 1.5; */
   /*@ assert 0.25 + (real)x > 10.0; */
   /*@ assert f == 0.25f; */
+  /*@ assert (f == 0.25f ? f : 0.0f) >= 0.0; */
   /*@ assert d == 1.5; */
 
   return y - 11;

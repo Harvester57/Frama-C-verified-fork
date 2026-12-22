@@ -175,7 +175,8 @@ let compute_non_linear expr =
 (* ------------------------ Operations on cvalues --------------------------- *)
 
 let can_be_subdivided cvalue =
-  Cvalue.V.is_arithmetic cvalue && not (Cvalue.V.cardinal_zero_or_one cvalue)
+  Cvalue.V.is_arithmetic cvalue
+  && Eva_v7_eval_subdiv_memexec.subdiv_can_subdivide cvalue
 
 (* All the functions below assume that their arguments are arithmetic
    (no pointer values). *)
@@ -196,8 +197,8 @@ let bounds_float v =
 
 let bounds_int v =
   try
-    let i = Cvalue.V.project_ival v in
-    match Ival.min_and_max i with
+    let _ = Cvalue.V.project_ival v in
+    match Eva_v7_eval_subdiv_memexec.subdiv_int_bounds v with
     | None, None -> let v = Cvalue.V.inject_int Z.zero in v, v
     | Some i, None | None, Some i -> let v = Cvalue.V.inject_int i in v, v
     | Some i1, Some i2 -> Cvalue.V.inject_int i1, Cvalue.V.inject_int i2
@@ -225,11 +226,9 @@ let has_greater_min_bound = compare_bound Ival.has_greater_min_bound
 let has_smaller_max_bound = compare_bound Ival.has_smaller_max_bound
 
 let subdivide size cvalue =
-  try
-    let ival = Cvalue.V.project_ival cvalue in
-    let ival1, ival2 = Ival.subdivide ~size ival in
-    Cvalue.V.inject_ival ival1, Cvalue.V.inject_ival ival2
-  with Cvalue.V.Not_based_on_null -> assert false
+  match Eva_v7_eval_subdiv_memexec.subdiv_split_one size cvalue with
+  | Some pair -> pair
+  | None -> raise Abstract_interp.Can_not_subdiv
 
 (* -------------------------- Length indexed lists -------------------------- *)
 
@@ -274,11 +273,6 @@ module Hypotheses = struct
      lvalues.*)
   type 'length subvalues = (Cvalue.V.t, 'length) llist
 
-  (* Makes a list of bottom cvalues. *)
-  let rec bottom: type l. l subvalues -> l subvalues = function
-    | Nil -> Nil
-    | Cons (_, tl) -> Cons (Cvalue.V.bottom, bottom tl)
-
   (* Pointwise comparison of two lists of subvalues. *)
   let rec compare_subvalues: type l. l subvalues -> l subvalues -> int =
     fun hyp1 hyp2 ->
@@ -287,14 +281,6 @@ module Hypotheses = struct
     | Cons (v1, tail1), Cons (v2, tail2) ->
       let n = Cvalue.V.compare v1 v2 in
       if n = 0 then compare_subvalues tail1 tail2 else n
-
-  (* Pointwise join of two lists of subvalues. *)
-  let rec join_subvalues: type l. l subvalues -> l subvalues -> l subvalues =
-    fun l1 l2 ->
-    match l1, l2 with
-    | Nil, Nil -> Nil
-    | Cons (x1, tl1), Cons (x2, tl2) ->
-      Cons (Cvalue.V.join x1 x2, join_subvalues tl1 tl2)
 
   (* Extract the extremum of each subvalue of a list. Returns a list of lists
      of values (one for each combination of extremum of the initial values). *)
@@ -313,13 +299,25 @@ module Hypotheses = struct
     | Cons (cvalue, tl) ->
       Cvalue.V.cardinal_zero_or_one cvalue && cardinal_zero_or_one tl
 
+  let rec to_list : type l. ('a, l) llist -> 'a list = function
+    | Nil -> []
+    | Cons (x, tl) -> x :: to_list tl
+
+  let rec rebuild_like : type l. ('a, l) llist -> 'b list -> ('b, l) llist =
+    fun template xs ->
+    match template, xs with
+    | Nil, [] -> Nil
+    | Cons (_, tl_t), x :: tl_x -> Cons (x, rebuild_like tl_t tl_x)
+    | _ -> assert false
+
   (* Split each subvalue of a list. Returns a list of subvalues lists.
      If n subvalues of the initial list have been split, the returned list
      contains 2^n lists of subvalues.
      Raises Can_not_subdiv if no subvalue of the initial list can be split. *)
-  let split sizes subvalues =
-    let rec split:
-      type l. (Z.t, l) llist -> l subvalues -> l subvalues list =
+  let split : type l. (Z.t, l) llist -> l subvalues -> l subvalues list =
+    fun sizes subvalues ->
+    let rec split_rec:
+      type k. (Z.t, k) llist -> k subvalues -> k subvalues list =
       fun sizes subvalues ->
       match sizes, subvalues with
       | Nil, Nil -> [ Nil ]
@@ -332,14 +330,21 @@ module Hypotheses = struct
           with Abstract_interp.Can_not_subdiv ->
           fun acc tl -> Cons (v, tl) :: acc
         in
-        let list = split tl_size tl in
+        let list = split_rec tl_size tl in
         List.fold_left append [] list
     in
-    let list = split sizes subvalues in
-    (* If the final list contains only one element, no value has been split. *)
-    if List.length list <= 1
-    then raise Abstract_interp.Can_not_subdiv
-    else list
+    match sizes, subvalues with
+    | Cons (_, Cons (_, _)), Cons (_, Cons (_, _)) ->
+      let pairs = List.combine (to_list sizes) (to_list subvalues) in
+      (match Eva_v7_eval_subdiv_memexec.subdiv_split_env_list pairs with
+       | Some rows -> List.map (rebuild_like subvalues) rows
+       | None -> raise Abstract_interp.Can_not_subdiv)
+    | _ ->
+      let list = split_rec sizes subvalues in
+      (* If the final list contains only one element, no value has been split. *)
+      if List.length list <= 1
+      then raise Abstract_interp.Can_not_subdiv
+      else list
 end
 
 module type Forward_Evaluation = sig
@@ -492,25 +497,50 @@ module Make
      with the new values.
      For the subdivided lvalues, do not include the subvalues that led to
      bottom. *)
-  let flatten (subdivision: 'l Subdivision.t) : 'l disjunct =
-    let join disjunct acc =
-      let hypotheses =
-        if disjunct.result = `Bottom
-        then acc.hypotheses
-        else Hypotheses.join_subvalues acc.hypotheses disjunct.hypotheses
-      in
-      { hypotheses;
-        result = Bottom.join Value.join acc.result disjunct.result;
-        alarms = Alarmset.union acc.alarms disjunct.alarms;
-        subresult = Bottom.join Value.join acc.subresult disjunct.subresult }
+  let float_kind_of_lval_info (info : lval_info) : bool * bool =
+    match Ast_types.C.unroll_node info.lval.typ with
+    | Cil_types.TFloat (Cil_types.FFloat | Cil_types.FFloat32) -> true, true
+    | Cil_types.TFloat _ -> true, false
+    | _ -> false, false
+
+  let flatten (variables: 'l sub_lvals) (subdivision: 'l Subdivision.t) : 'l disjunct =
+    let all_disjuncts =
+      Subdivision.fold (fun d acc -> d :: acc) subdivision []
     in
     let disjunct, subdivision = Subdivision.extract_min subdivision in
-    let disjunct =
-      if disjunct.result = `Bottom
-      then { disjunct with hypotheses = Hypotheses.bottom disjunct.hypotheses }
-      else disjunct
+    let var_kinds =
+      List.map float_kind_of_lval_info (Hypotheses.to_list variables)
     in
-    Subdivision.fold join subdivision disjunct
+    let raw_ds =
+      List.map
+        (fun d ->
+           let rv = match d.result with
+             | `Bottom -> Cvalue.V.bottom
+             | `Value v -> get_cval v
+           in
+           Hypotheses.to_list d.hypotheses, rv, not (Alarmset.is_empty d.alarms))
+        all_disjuncts
+    in
+    let flat_hyps_l, _flat_cv, has_alarms =
+      Eva_v7_eval_subdiv_memexec.subdiv_flatten_disjuncts var_kinds raw_ds
+    in
+    let flat_hypotheses =
+      Hypotheses.rebuild_like disjunct.hypotheses flat_hyps_l
+    in
+    let join disjunct acc =
+      { hypotheses = acc.hypotheses;
+        result = Bottom.join Value.join acc.result disjunct.result;
+        alarms =
+          if has_alarms then Alarmset.union acc.alarms disjunct.alarms
+          else Alarmset.none;
+        subresult = Bottom.join Value.join acc.subresult disjunct.subresult }
+    in
+    let init =
+      { disjunct with
+        hypotheses = flat_hypotheses;
+        alarms = if has_alarms then disjunct.alarms else Alarmset.none }
+    in
+    Subdivision.fold join subdivision init
 
   (* Updates the valuation with the new subvalues for the lvalues on which
      the subdivision is performed. *)
@@ -669,7 +699,7 @@ module Make
     (* Subdivision to reduce the supremum of the result value. *)
     let subdiv = do_subdiv subdivnb subdiv better_max_bound split compute in
     (* Join the resulting subdivision. *)
-    let disjunct = flatten subdiv in
+    let disjunct = flatten variables subdiv in
     let alarms = disjunct.alarms in
     (* Updates the initial valuation with the new values for [lvals], [expr]
        and [subexpr]. *)
@@ -714,17 +744,7 @@ module Make
              info.lv_record.volatile_expr
              || Ast_types.C.is_volatile info.lval.typ
            in
-           let bounds_opt =
-             try
-               let iv = Cvalue.V.project_ival (get_cval info.lv_value) in
-               if Ival.is_int iv then
-                 match Ival.min_and_max iv with
-                 | Some lo, Some hi -> Some (lo, hi)
-                 | _ -> None
-               else None
-             with Cvalue.V.Not_based_on_null | Abstract_interp.Error_Bottom -> None
-           in
-           (i, is_vol, true, bounds_opt), info)
+           (i, is_vol, true, get_cval info.lv_value), info)
         subdividable
     in
     let kept_ids =
@@ -775,9 +795,7 @@ module Make
                subvalues that are all evaluated. Limits the number of splits to
                keep the number of evaluations linear on [nb]. *)
             let subdivnb =
-              if 3 < nb && nb < 63
-              then (subdivnb * nb) / (1 lsl (nb - 1))
-              else subdivnb
+              Eva_v7_eval_subdiv_memexec.subdiv_scale_budget subdivnb nb
             in
             Self.result ~current:true ~once:true ~mkey
               "subdividing on %a"
@@ -789,7 +807,38 @@ module Make
                subdivision as soon as they can no longer improve the value
                of the final expression [expr]. *)
             if tail = []
-            then subdivide ~expr ~subexpr
+            then
+              let eval_res, alarms = subdivide ~expr ~subexpr in
+              let eval_res =
+                match eval_res with
+                | `Bottom -> `Bottom
+                | `Value (valuation, value) ->
+                  let lookup_var vid =
+                    List.find_map
+                      (fun info ->
+                         match info.lval.node with
+                         | Var vi, NoOffset when vi.Cil_types.vid = vid ->
+                           let sg =
+                             match Ast_types.C.unroll_node info.lval.typ with
+                             | Cil_types.TInt ik | Cil_types.TEnum { ekind = ik } ->
+                               Cil.isSigned ik
+                             | _ -> true
+                           in
+                           Some (sg, get_cval info.lv_value)
+                         | _ -> None)
+                      lvals_info
+                  in
+                  (match Eva_v7_eval_subdiv_memexec.subdiv_eval_mini_exp
+                           ~subdivnb expr lookup_var with
+                   | Some mini_cv ->
+                     let narrowed_cv = Cvalue.V.narrow (get_cval value) mini_cv in
+                     if Cvalue.V.is_bottom narrowed_cv then `Bottom
+                     else
+                       let value' = set_cval narrowed_cv value in
+                       `Value (update_expr valuation expr (`Value value'), value')
+                   | None -> `Value (valuation, value))
+              in
+              eval_res, alarms
             else
               (* Otherwise, later subdivisions on other sub-expressions may
                  improve the value of [expr] thanks to a reduction of [subexpr],
@@ -834,16 +883,23 @@ module Make
      reject singleton values, garbled mixes, and values pointing to too many
      bases. *)
   let is_enumerable value =
-    not (Cvalue.V.cardinal_zero_or_one value || Cvalue.V.is_imprecise value) &&
-    let bases_number = Cvalue.V.fold_bases (fun _ acc -> acc + 1) value 0 in
-    bases_number < 5 (* arbitrary limit *)
+    Eva_v7_eval_subdiv_memexec.subdiv_is_enumerable value
 
   (* split on a value if it has less than [upto] abstract values, or
      enumerate only on its bounds. *)
   let fold_enumerate upto op v acc =
     try
       ignore (Cvalue.V.cardinal_less_than v upto);
-      Cvalue.V.fold_enum op v acc
+      (try
+         let iv = Cvalue.V.project_ival v in
+         if Ival.is_int iv then
+           let parts = Eva_v7_eval_subdiv_memexec.subdiv_enumerate_ival upto iv in
+           List.fold_left (fun a iv' -> op (Cvalue.V.inject_ival iv') a) acc parts
+         else
+           Cvalue.V.fold_enum op v acc
+       with Cvalue.V.Not_based_on_null ->
+         let parts = Eva_v7_eval_subdiv_memexec.subdiv_enumerate_cval upto v in
+         List.fold_left (fun a v' -> op v' a) acc parts)
     with Abstract_interp.Not_less_than ->
       (* Enumerate on the possible bases, then on the min and max of the
          offsets *)
@@ -898,7 +954,24 @@ module Make
       get_vars_offset valuation off acc
 
   let get_influential_exprs valuation expr =
-    get_influential_vars valuation expr []
+    get_influential_vars valuation expr [] >>-: fun exprs ->
+    let indexed =
+      List.mapi
+        (fun i e ->
+           let cv =
+             match find_val valuation e with
+             | `Value v -> get_cval v
+             | `Bottom -> Cvalue.V.bottom
+           in
+           (i, false, true, cv), e)
+        exprs
+    in
+    let kept =
+      Eva_v7_eval_subdiv_memexec.filter_influential_lvals (List.map fst indexed)
+    in
+    List.filter_map
+      (fun ((i, _, _, _), e) -> if List.mem i kept then Some e else None)
+      indexed
 
   let reduce_by_cond_enumerate env valuation cond positive influentials =
     (* Test whether the condition [expr] may still be true when the
@@ -911,11 +984,14 @@ module Make
       | `Bottom -> false
       | `Value (_valuation, value) ->
         let v = get_cval value in
-        if positive
-        then Cvalue.V.contains_non_zero v
-        else if Parameters.UndefinedPointerComparisonPropagateAll.get ()
-        then Cvalue.V.contains_zero v
-        else Cvalue.V.is_included Cvalue.V.singleton_zero v
+        if positive then
+          Eva_v7_eval_subdiv_memexec.subdiv_cv_contains_non_zero v
+        else if Parameters.UndefinedPointerComparisonPropagateAll.get () then
+          Eva_v7_eval_subdiv_memexec.subdiv_cv_contains_zero v
+        else if Cvalue.V.is_arithmetic v then
+          Eva_v7_eval_subdiv_memexec.subdiv_cond_may_hold positive v
+        else
+          Cvalue.V.is_included Cvalue.V.singleton_zero v
     in
     let enumerate subexpr =
       match Valuation.find valuation subexpr with
@@ -925,14 +1001,33 @@ module Make
         let cleared_valuation =
           Clear.clear_englobing_exprs valuation ~expr:cond ~subexpr
         in
-        let process sub_cvalue acc =
-          let subvalue = set_cval sub_cvalue v in
-          if condition_may_still_be_true cleared_valuation subexpr record subvalue
-          then Bottom.join Value.join (`Value subvalue) acc else acc
-        in
         let cvalue = get_cval v in
         let upto = succ (Int_set.get_small_cardinal ()) in
-        fold_enumerate upto process cvalue `Bottom >>-: fun value ->
+        let reduced_val =
+          let use_verified_enum =
+            Cvalue.V.is_arithmetic cvalue
+            && (try ignore (Cvalue.V.cardinal_less_than cvalue upto); true
+                with Abstract_interp.Not_less_than -> false)
+            && Value.equal (set_cval cvalue v) v
+          in
+          if use_verified_enum then
+            let cond_ok sub_cv =
+              condition_may_still_be_true cleared_valuation subexpr record
+                (set_cval sub_cv v)
+            in
+            match Eva_v7_eval_subdiv_memexec.subdiv_reduce_by_enumeration
+                    upto cond_ok cvalue with
+            | None -> `Bottom
+            | Some rcv -> `Value (set_cval rcv v)
+          else
+            let process sub_cvalue acc =
+              let subvalue = set_cval sub_cvalue v in
+              if condition_may_still_be_true cleared_valuation subexpr record subvalue
+              then Bottom.join Value.join (`Value subvalue) acc else acc
+            in
+            fold_enumerate upto process cvalue `Bottom
+        in
+        reduced_val >>-: fun value ->
         if Value.equal v value
         then valuation
         else
@@ -945,7 +1040,62 @@ module Make
     in
     match influentials with
     | [] -> `Value valuation
-    | expr :: _ -> enumerate expr
+    | expr :: _ ->
+      let res = enumerate expr in
+      res >>- fun valuation ->
+      let lookup_var vid =
+        List.find_map
+          (fun e ->
+             match e.Eva_ast.node with
+             | Eva_ast.Lval { Eva_ast.node = (Eva_ast.Var vi, Eva_ast.NoOffset); typ }
+               when vi.Cil_types.vid = vid ->
+               (match find_val valuation e with
+                | `Value v ->
+                  let sg =
+                    match Ast_types.C.unroll_node typ with
+                    | Cil_types.TInt ik | Cil_types.TEnum { ekind = ik } ->
+                      Cil.isSigned ik
+                    | _ -> true
+                  in
+                  Some (sg, get_cval v)
+                | `Bottom -> None)
+             | _ -> None)
+          influentials
+      in
+      let upto = succ (Int_set.get_small_cardinal ()) in
+      match Eva_v7_eval_subdiv_memexec.subdiv_reduce_enum_mini_exp
+              ~upto ~positive cond lookup_var with
+      | None -> `Value valuation
+      | Some reduced_list ->
+        List.fold_left
+          (fun acc (vid, rcv) ->
+             acc >>- fun valuation ->
+             match List.find_opt
+                     (fun e ->
+                        match e.Eva_ast.node with
+                        | Eva_ast.Lval { Eva_ast.node = (Eva_ast.Var vi, Eva_ast.NoOffset) } ->
+                          vi.Cil_types.vid = vid
+                        | _ -> false)
+                     influentials with
+             | None -> `Value valuation
+             | Some e ->
+               match Valuation.find valuation e with
+               | `Top -> `Value valuation
+               | `Value record ->
+                 match record.value.v with
+                 | `Bottom -> `Bottom
+                 | `Value cur_v ->
+                   let narrowed = Cvalue.V.narrow (get_cval cur_v) rcv in
+                   if Cvalue.V.is_bottom narrowed then `Bottom
+                   else if Cvalue.V.equal narrowed (get_cval cur_v) then `Value valuation
+                   else
+                     let v' = set_cval narrowed cur_v in
+                     let value = { record.value with v = `Value v' } in
+                     let reductness =
+                       if record.reductness = Created then Created else Reduced
+                     in
+                     `Value (Valuation.add valuation e { record with value; reductness }))
+          (`Value valuation) reduced_list
 
   (* If the value module contains no cvalue component, this function is
      inoperative. Otherwise, it calls reduce_by_cond_enumerate with the

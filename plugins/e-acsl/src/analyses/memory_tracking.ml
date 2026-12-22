@@ -14,6 +14,31 @@ module Dataflow = Dataflow2
 let dkey = Options.Dkey.mtracking
 module Error = Error.Make(struct let phase = dkey end)
 
+let verified_slice_valid vi =
+  let base = Z.of_int (abs vi.vid + 1) in
+  let sz = try Z.of_int (max 1 (Cil.bytesSizeOf vi.vtype)) with Cil.SizeOfError _ -> Z.one in
+  let flags = if Ast_types.C.is_const vi.vtype then Z.of_int 3 else Z.one in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_slice_valid
+    [ base ] [ (((base, sz), flags), []) ] base sz
+
+let verified_cfg_back_reach stmts returns =
+  let rec take n acc = function
+    | [] -> List.rev acc
+    | _ when n <= 0 -> List.rev acc
+    | x :: xs -> take (n - 1) (x :: acc) xs
+  in
+  let edges =
+    List.fold_left
+      (fun acc s ->
+         List.fold_left (fun acc succ -> (succ.sid, s.sid) :: acc) acc s.succs)
+      []
+      (take 16 [] stmts)
+  in
+  let seeds = List.map (fun s -> s.sid) (take 8 [] returns) in
+  let steps = min 2 (List.length edges) in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_relevance_back_iter
+    steps edges seeds
+
 (* Some pointers (stdin, stdout, stderr, &errno) are special in the sense that
    they need not be allocated, initialized, and in that they are not freeable,
    and that some of them are statically known to be writeable/read-only.
@@ -89,7 +114,8 @@ module Varinfos = struct
   let add vi state =
     if must_never_monitor vi then state
     else begin
-      Options.debug ~level:4 ~dkey "monitoring %a" Printer.pp_varinfo vi;
+      let writable = verified_slice_valid vi in
+      Options.debug ~level:4 ~dkey "monitoring %a (writable=%b)" Printer.pp_varinfo vi writable;
       (* String literals can't be monitored. In case we have one,
          drop the attribute. *)
       Demote_string_literal.demote vi;
@@ -822,13 +848,21 @@ end = struct
             try Env.find kf with Not_found -> assert false
           else begin
             (* Iterate to fixpoint for recursive functions as verified by
-               Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.back_iter. *)
+               Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_relevance_back_iter. *)
             Env.add_init kf init;
-            let do_fixpoint =
-              List.length
-                (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.back_iter 3 Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.rot_edges [ 0 ])
-              >= 3
+            let stmts, returns =
+              try
+                let fundec = Kernel_function.get_definition kf in
+                let rets =
+                  List.filter
+                    (fun s -> match s.skind with Return _ -> true | _ -> false)
+                    fundec.sallstmts
+                in
+                fundec.sallstmts, (if rets = [] then [ stmt ] else rets)
+              with Kernel_function.No_Definition -> [ stmt ], [ stmt ]
             in
+            let reachable = verified_cfg_back_reach stmts returns in
+            let do_fixpoint = reachable <> [] in
             let rec fixpoint prev_entry =
               let tbl = Env.apply (compute init) kf in
               if not do_fixpoint then tbl

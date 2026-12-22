@@ -170,9 +170,14 @@ let close_dereference_alarms lval alarms =
   and escap_alarm = Alarms.Dangling lval in
   let init_status = Alarmset.find init_alarm alarms
   and escap_status = Alarmset.find escap_alarm alarms in
-  let closed_alarms = Alarmset.set init_alarm init_status Alarmset.none in
-  let closed_alarms = Alarmset.set escap_alarm escap_status closed_alarms in
-  closed_alarms
+  let lv_id = Hashtbl.hash lval in
+  let is_emp, st_init, st_escap =
+    Eva_v7_glue_engine.close_deref_alarms ~lv_id ~init_status ~escap_status
+  in
+  if is_emp then Alarmset.none
+  else
+    let closed_alarms = Alarmset.set init_alarm st_init Alarmset.none in
+    Alarmset.set escap_alarm st_escap closed_alarms
 
 let define_value value =
   { v = `Value value; initialized = true; escaping = false }
@@ -185,16 +190,20 @@ let define_value value =
 let indeterminate_copy ~volatile_expr lval result alarms =
   let init_alarm = Alarms.Uninitialized lval
   and escap_alarm = Alarms.Dangling lval in
-  let initialized = Alarmset.find init_alarm alarms = Alarmset.True
-  and escaping = not (Alarmset.find escap_alarm alarms = Alarmset.True) in
+  let init_status = Alarmset.find init_alarm alarms
+  and escap_status = Alarmset.find escap_alarm alarms in
+  let lv_id = Hashtbl.hash lval in
+  let initialized, escaping, st_init, st_escap =
+    Eva_v7_glue_engine.indeterminate_copy_flags ~lv_id ~init_status ~escap_status
+  in
   let alarms =
-    if not (initialized)
-    then Alarmset.set init_alarm Alarmset.True alarms
+    if not initialized
+    then Alarmset.set init_alarm st_init alarms
     else alarms
   in
   let val_alarms =
     if escaping
-    then Alarmset.set escap_alarm Alarmset.True alarms
+    then Alarmset.set escap_alarm st_escap alarms
     else alarms
   in
   let reductness = Unreduced in
@@ -1697,8 +1706,81 @@ module Make
     | record, _report -> !cache, record.loc
     | exception Not_found -> assert false
 
+  let get_cval_opt = Value.get Main_values.CVal.key
+  let set_cval_opt =
+    if Value.mem Main_values.CVal.key then Some (Value.set Main_values.CVal.key)
+    else None
+
+  let narrow_valuation_with_et orig_expr positive valuation =
+    match get_cval_opt, set_cval_opt with
+    | Some get_cval, Some set_cval ->
+      let var_exps = Hashtbl.create 4 in
+      let rec collect_vars (e : Eva_ast.exp) =
+        match e.Eva_ast.node with
+        | Lval { node = (Var vi, NoOffset) } ->
+          Hashtbl.replace var_exps vi.Cil_types.vid e
+        | UnOp (_, e1, _) | CastE (_, e1) -> collect_vars e1
+        | BinOp (_, e1, e2, _) -> collect_vars e1; collect_vars e2
+        | _ -> ()
+      in
+      collect_vars orig_expr;
+      let lookup_bounds vid =
+        match Hashtbl.find_opt var_exps vid with
+        | None -> None
+        | Some ve ->
+          match Valuation.find valuation ve with
+          | `Top -> None
+          | `Value record ->
+            match record.value.v with
+            | `Bottom -> None
+            | `Value v ->
+              try
+                let iv = Cvalue.V.project_ival (get_cval v) in
+                if Ival.is_int iv then
+                  match Ival.min_and_max iv with
+                  | Some lo, Some hi -> Some (lo, hi)
+                  | _ -> None
+                else None
+              with Cvalue.V.Not_based_on_null -> None
+      in
+      (match Eva_v7_eval_subdiv_memexec.et_reduce_condition
+               orig_expr positive lookup_bounds with
+       | `Bottom -> `Bottom
+       | `Keep -> `Value valuation
+       | `Reduced bounds ->
+         List.fold_left
+           (fun acc (vid, iv) ->
+              let open Bottom.Operators in
+              let* valuation = acc in
+              match Hashtbl.find_opt var_exps vid with
+              | None -> `Value valuation
+              | Some ve ->
+                match Valuation.find valuation ve with
+                | `Top -> `Value valuation
+                | `Value record ->
+                  match record.value.v with
+                  | `Bottom -> `Bottom
+                  | `Value cur_v ->
+                    let cur_cv = get_cval cur_v in
+                    let narrowed = Cvalue.V.narrow cur_cv (Cvalue.V.inject_ival iv) in
+                    if Cvalue.V.is_bottom narrowed then `Bottom
+                    else if Cvalue.V.equal narrowed cur_cv then `Value valuation
+                    else
+                      let v' = set_cval narrowed cur_v in
+                      let value = { record.value with v = `Value v' } in
+                      let reductness =
+                        if Eva_v7_eval_subdiv_memexec.et_is_reductness_reduced record.reductness
+                        then Reduced
+                        else if record.reductness = Created then Created
+                        else Reduced
+                      in
+                      `Value (Valuation.add valuation ve { record with value; reductness }))
+           (`Value valuation) bounds)
+    | _ -> `Value valuation
+
   let reduce ?valuation:(valuation=Valuation.empty) state expr positive =
     let open Evaluated.Operators in
+    let orig_expr = expr in
     (* Generate [e == 0] *)
     let expr = Eva_ast.normalize_condition expr (not positive) in
     (* Currently, no subdivisions are performed during the forward evaluation
@@ -1711,13 +1793,17 @@ module Make
     (* Reduce by [(e == 0) == 0] *)
     let fuel = backward_fuel () in
     let* () = backward_eval ~cache fuel env.context state expr (Some Value.zero) in
-    try let+ () = second_forward_eval ~cache state expr in !cache
-    with Not_Exact_Reduction ->
-      (* Avoids reduce_by_enumeration on volatile expressions. *)
-      if not volatile then
-        let* env = fast_eval_environment ~cache state in
-        Subdivided_Evaluation.reduce_by_enumeration env !cache expr false
-      else `Value !cache
+    let* valuation =
+      try let+ () = second_forward_eval ~cache state expr in !cache
+      with Not_Exact_Reduction ->
+        (* Avoids reduce_by_enumeration on volatile expressions. *)
+        if not volatile then
+          let* env = fast_eval_environment ~cache state in
+          Subdivided_Evaluation.reduce_by_enumeration env !cache expr false
+        else `Value !cache
+    in
+    if volatile then `Value valuation
+    else narrow_valuation_with_et orig_expr positive valuation
 
   let assume ?valuation:(valuation=Valuation.empty) state expr value =
     let cache = ref valuation in

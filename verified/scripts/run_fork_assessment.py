@@ -3120,6 +3120,274 @@ def check_class_a_workloads() -> dict[str, Any]:
             ],
             "require_substrings": ["constant propagation done"],
         },
+        {
+            "id": "gauges_narrow_and_top_loops",
+            "file": "gauges_narrow_and_top_loops.c",
+            "args": [
+                "-eva",
+                "-eva-domains",
+                "cvalue,verified-gauges",
+                "-eva-warn-key",
+                "assigns:missing=warning",
+                "-eva-msg-key",
+                "d-verified-gauges",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "bitwise_multidim_symlocs_hash",
+            "file": "bitwise_mthread_and_multidim_hash.c",
+            "args": [
+                "-eva",
+                "-eva-domains",
+                "cvalue,symbolic-locations,multidim,verified-bitwise",
+                "-eva-warn-key",
+                "experimental=inactive",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "mthread_native_bitwise_add_base",
+            "file": "bitwise_mthread_and_multidim_hash.c",
+            "args": [
+                "-eva",
+                "-mthread",
+                "-mt-interrupt-handlers",
+                "isr_pack",
+                "-eva-domains",
+                "cvalue,bitwise",
+                "-eva-warn-key",
+                "experimental=inactive",
+                "-machdep",
+                "x86_64",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "cvalue_bwd_and_float_ptr",
+            "file": "cvalue_bwd_and_float_ptr.c",
+            "args": [
+                "-eva",
+                "-absolute-valid-range",
+                "0-0x1000",
+                "-eva-subdivide-non-linear",
+                "8",
+                "-warn-special-float",
+                "none",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "wp_qed_f32_bool_float",
+            "file": "wp_qed_f32_bool_and_init.c",
+            "args": [
+                "-no-constfold",
+                "-wp",
+                "-wp-model",
+                "+float",
+                "-wp-prover",
+                "qed",
+                "-wp-cache",
+                "none",
+            ],
+            "require_substrings": ["Proved goals:"],
+        },
+        {
+            "id": "wp_qed_arr_init_var",
+            "file": "wp_qed_f32_bool_and_init.c",
+            "args": [
+                "-wp",
+                "-wp-model",
+                "Typed+var",
+                "-wp-prover",
+                "qed",
+                "-wp-cache",
+                "none",
+            ],
+            "require_substrings": ["Proved goals:"],
+        },
+        {
+            "id": "eacsl_v20_temporal",
+            "file": "eacsl_v20_full_coverage.c",
+            "args": [
+                "-e-acsl",
+                "-e-acsl-temporal-validity",
+                "-machdep",
+                "x86_64",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "eacsl_v20_gmp_only",
+            "file": "eacsl_v20_full_coverage.c",
+            "args": [
+                "-e-acsl",
+                "-e-acsl-O-gmp-only",
+                "-machdep",
+                "x86_64",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "eacsl_v20_interlang",
+            "file": "eacsl_v20_full_coverage.c",
+            "args": [
+                "-e-acsl",
+                "-e-acsl-interlang",
+                "-machdep",
+                "x86_64",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "wp_v20_zeroalias",
+            "file": "wp_v20_core_and_models.c",
+            "args": [
+                "-wp",
+                "-wp-model",
+                "zeroalias",
+                "-wp-fct",
+                "za_step",
+                "-wp-prover",
+                "qed",
+                "-wp-cache",
+                "none",
+            ],
+            "require_substrings": ["Proved goals:"],
+        },
+        {
+            "id": "wp_v20_core_literals_filter",
+            "file": "wp_v20_core_and_models.c",
+            "args": [
+                "-no-constfold",
+                "-wp",
+                "-wp-model",
+                "Typed+ref",
+                "-wp-literals",
+                "-wp-filter",
+                "-wp-prover",
+                "qed",
+                "-wp-cache",
+                "none",
+            ],
+            "require_substrings": ["Proved goals:"],
+        },
+        {
+            "id": "wp_v20_cache_replay",
+            "file": "wp_v20_core_and_models.c",
+            "args": [
+                "-wp",
+                "-wp-fct",
+                "pos_shl",
+                "-wp-prover",
+                "alt-ergo",
+                "-wp-timeout",
+                "5",
+            ],
+            "wp_cache_replay": True,
+            "require_substrings": ["Proved goals:"],
+        },
+        {
+            "id": "wp_v20_eva_memval",
+            "file": "wp_v20_eva_and_region.c",
+            "args": [],
+            "post_args": [
+                "-eva",
+                "-then",
+                "-wp",
+                "-wp-model",
+                "+eva",
+                "-wp-prover",
+                "qed",
+                "-wp-cache",
+                "none",
+            ],
+            "require_substrings": ["Proved goals:"],
+        },
+        {
+            "id": "wp_v20_region_included",
+            "file": "wp_v20_eva_and_region.c",
+            "args": [
+                "-wp",
+                "-wp-model",
+                "Typed+region",
+                "-wp-prover",
+                "qed",
+                "-wp-cache",
+                "none",
+            ],
+            "require_substrings": ["Proved goals:"],
+        },
+        {
+            "id": "wp_v20_auto_tactics",
+            "file": "wp_v20_auto_tactics.c",
+            "args": [
+                "-wp",
+                "-wp-auto",
+                "wp:bittestrange,wp:bitwised,wp:replace,wp:bitshift",
+                "-wp-auto-depth",
+                "2",
+                "-wp-prover",
+                "qed",
+                "-wp-cache",
+                "none",
+            ],
+            "require_substrings": ["Proved goals:"],
+        },
+        {
+            "id": "eva_engine_v20_subdiv",
+            "file": "eva_engine_v20_subdiv_modes.c",
+            "args": [
+                "-eva",
+                "-eva-subdivide-non-linear",
+                "8",
+                "-warn-special-float",
+                "none",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "eva_engine_v20_prec3",
+            "file": "eva_engine_v20_subdiv_modes.c",
+            "args": [
+                "-eva",
+                "-eva-precision",
+                "3",
+                "-eva-slevel",
+                "10",
+                "-warn-special-float",
+                "none",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "eva_engine_v20_prec2",
+            "file": "eva_engine_v20_subdiv_modes.c",
+            "args": [
+                "-eva",
+                "-eva-precision",
+                "2",
+                "-eva-widening-delay",
+                "4",
+                "-warn-special-float",
+                "none",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "eva_engine_v20_domain_modes",
+            "file": "eva_engine_v20_subdiv_modes.c",
+            "args": [
+                "-eva",
+                "-eva-domains",
+                "cvalue,sign,equality",
+                "-eva-domains-function",
+                "equality:helper+rwR,equality:helper+rw,equality:main-,equality:sw_test",
+                "-warn-special-float",
+                "none",
+            ],
+            "require_substrings": [],
+        },
     ]
 
     cases: list[dict[str, Any]] = []
@@ -3144,8 +3412,43 @@ def check_class_a_workloads() -> dict[str, Any]:
             failures.append(row)
             continue
 
-        cmd = ["frama-c", "-no-unicode", *spec["args"], str(cfile)]
-        code, out, timed_out = run_cmd(cmd, cwd=wdir, timeout=60)
+        if spec.get("wp_cache_replay"):
+            with tempfile.TemporaryDirectory() as cache_dir:
+                cmd1 = [
+                    "frama-c",
+                    "-no-unicode",
+                    *spec["args"],
+                    "-wp-cache",
+                    "update",
+                    "-wp-cache-dir",
+                    cache_dir,
+                    str(cfile),
+                ]
+                code1, out1, timed_out1 = run_cmd(cmd1, cwd=wdir, timeout=60)
+                if code1 == 0 and not has_crash(code1, out1) and not timed_out1:
+                    cmd2 = [
+                        "frama-c",
+                        "-no-unicode",
+                        *spec["args"],
+                        "-wp-cache",
+                        "replay",
+                        "-wp-cache-dir",
+                        cache_dir,
+                        str(cfile),
+                    ]
+                    code, out, timed_out = run_cmd(cmd2, cwd=wdir, timeout=60)
+                else:
+                    code, out, timed_out = code1, out1, timed_out1
+        else:
+            post_args = spec.get("post_args", [])
+            cmd = [
+                "frama-c",
+                "-no-unicode",
+                *spec["args"],
+                str(cfile),
+                *post_args,
+            ]
+            code, out, timed_out = run_cmd(cmd, cwd=wdir, timeout=60)
         crash = has_crash(code, out)
         missing = [s for s in spec["require_substrings"] if s not in out]
         ok = (code == 0) and (not crash) and (not timed_out) and (not missing)

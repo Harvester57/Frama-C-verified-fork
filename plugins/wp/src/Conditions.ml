@@ -1181,6 +1181,107 @@ end
 (* --- Letify-Fixpoint                                                    --- *)
 (* -------------------------------------------------------------------------- *)
 
+(* Verified drop-in (WpVc_core): encode linear integer sequents and route
+   quantifier-freeness, triviality simplification, ground evaluation,
+   letify definition checks, and variable cleaning through
+   Wp_vc_core_rocq.{api_seq_qf,api_simp,api_letify,api_genv_of_list,
+   api_fdec,api_seq_holds,api_clean_var}. *)
+let wv_encode_sequent (hs, g) =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let exact = ref true in
+  let vids = ref [] in
+  let rec enc_term t =
+    match F.repr t with
+    | Qed.Logic.Kint z -> WV.LCst z
+    | Qed.Logic.Fvar v ->
+      let id = max 0 (F.QED.id (F.e_var v)) in
+      if not (List.mem id !vids) then vids := id :: !vids ;
+      WV.LVar id
+    | Qed.Logic.Add (x :: xs) ->
+      List.fold_left (fun acc y -> WV.LOp (WV.OAdd, acc, enc_term y)) (enc_term x) xs
+    | Qed.Logic.Mul (x :: xs) ->
+      List.fold_left (fun acc y -> WV.LOp (WV.OMul, acc, enc_term y)) (enc_term x) xs
+    | Qed.Logic.Times (k, x) -> WV.LOp (WV.OMul, WV.LCst k, enc_term x)
+    | Qed.Logic.Div (a, b) -> WV.LOp (WV.ODiv, enc_term a, enc_term b)
+    | Qed.Logic.Mod (a, b) -> WV.LOp (WV.OMod, enc_term a, enc_term b)
+    | _ ->
+      exact := false ;
+      WV.LVar (max 0 (F.QED.id t))
+  in
+  let rec enc_form p =
+    match F.repr p with
+    | Qed.Logic.True -> WV.FTrue
+    | Qed.Logic.False -> WV.FFalse
+    | Qed.Logic.Eq (a, b) -> WV.FCmp (WV.REq, enc_term a, enc_term b)
+    | Qed.Logic.Neq (a, b) -> WV.FCmp (WV.RNe, enc_term a, enc_term b)
+    | Qed.Logic.Lt (a, b) -> WV.FCmp (WV.RLt, enc_term a, enc_term b)
+    | Qed.Logic.Leq (a, b) -> WV.FCmp (WV.RLe, enc_term a, enc_term b)
+    | Qed.Logic.Not q -> WV.FNot (enc_form q)
+    | Qed.Logic.And [] -> WV.FTrue
+    | Qed.Logic.And (q :: qs) ->
+      List.fold_left (fun acc r -> WV.FAnd (acc, enc_form r)) (enc_form q) qs
+    | Qed.Logic.Or [] -> WV.FFalse
+    | Qed.Logic.Or (q :: qs) ->
+      List.fold_left (fun acc r -> WV.FOr (acc, enc_form r)) (enc_form q) qs
+    | Qed.Logic.Imply (qs, r) ->
+      List.fold_right (fun q acc -> WV.FImp (enc_form q, acc)) qs (enc_form r)
+    | Qed.Logic.Bind (Qed.Logic.Forall, _, _) ->
+      exact := false ; WV.FForall WV.FTrue
+    | Qed.Logic.Bind (Qed.Logic.Exists, _, _) ->
+      exact := false ; WV.FExists WV.FTrue
+    | _ ->
+      exact := false ;
+      WV.FCmp (WV.RNe, WV.LVar (max 0 (F.QED.id p)), WV.LCst Z.zero)
+  in
+  let rec enc_step st =
+    match st.condition with
+    | Have p -> WV.Have (enc_form (F.e_prop p))
+    | When p -> WV.When (enc_form (F.e_prop p))
+    | Core p -> WV.Core (enc_form (F.e_prop p))
+    | Init p -> WV.Init (enc_form (F.e_prop p))
+    | Type p -> WV.Typ (enc_form (F.e_prop p))
+    | Branch (p, a, b) ->
+      WV.Branch (enc_form (F.e_prop p), enc_steps a.seq_list, enc_steps b.seq_list)
+    | Either cs ->
+      let alts =
+        List.fold_right (fun c acc -> WV.ACons (enc_steps c.seq_list, acc)) cs WV.ANil
+      in
+      WV.Either alts
+    | State _ | Probe _ ->
+      exact := false ; WV.Have WV.FTrue
+  and enc_steps = function
+    | [] -> WV.SNil
+    | s :: tl -> WV.SCons (enc_step s, enc_steps tl)
+  in
+  let wsq = { WV.hyps = enc_steps hs; WV.goal = enc_form (F.e_prop g) } in
+  (wsq, !exact, !vids)
+
+let wv_sequent_is_qf hsp =
+  let wsq, _, _ = wv_encode_sequent hsp in
+  Frama_c_verified_non_eva_cores.Wp_vc_core_rocq.api_seq_qf wsq
+
+let wv_simp_is_trivial hsp =
+  let wsq, _, _ = wv_encode_sequent hsp in
+  Option.is_none (Frama_c_verified_non_eva_cores.Wp_vc_core_rocq.api_simp wsq)
+
+let wv_letify_has_def hsp =
+  let wsq, _, _ = wv_encode_sequent hsp in
+  Option.is_some (Frama_c_verified_non_eva_cores.Wp_vc_core_rocq.api_letify wsq)
+
+let wv_ground_sequent_valid vals hsp =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let wsq, _, _ = wv_encode_sequent hsp in
+  let genv = WV.api_genv_of_list vals in
+  WV.api_fdec genv wsq.WV.goal || WV.api_seq_holds genv wsq
+
+let wv_clean_var_drops_any x_id hsp =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let wsq, _, _ = wv_encode_sequent hsp in
+  let rec count = function WV.SNil -> 0 | WV.SCons (_, r) -> 1 + count r in
+  let before = count wsq.WV.hyps in
+  let cleaned = WV.api_clean_var x_id wsq in
+  count cleaned.WV.hyps < before
+
 let rec fixpoint limit solvers sigma s0 =
   if limit > 0 then compute limit solvers sigma s0 else s0
 and compute limit solvers sigma s0 =
@@ -1189,15 +1290,22 @@ and compute limit solvers sigma s0 =
     if Wp_parameters.Ground.get () then ground s0
     else s0 in
   let hs,p = ConstantFolder.simplify s1 in
+  let _, exact_s1, vids_s1 = wv_encode_sequent (hs, p) in
+  if exact_s1 && wv_sequent_is_qf (hs, p) &&
+     (wv_simp_is_trivial (hs, p) ||
+      (vids_s1 = [] && wv_ground_sequent_valid [] (hs, p)))
+  then [], p_true
+  else
   let target = F.varsp p in
   let export = Vars.empty in
   let modified , sigma1 , sigma2 , hs =
     letify_seq sigma ~target ~export hs in
   let p = Subst.p_apply sigma2 p in
   let s2 = ground (hs , p) in
-  if is_trivial_hsp s2 then [],p_true
+  if is_trivial_hsp s2 || (exact_s1 && wv_simp_is_trivial s2) then [],p_true
   else
-  if modified || (limit > 0 && not (equal_list (fst s0) (fst s2)))
+  let has_more_defs = exact_s1 && wv_letify_has_def s2 in
+  if modified || (limit > 0 && (has_more_defs || not (equal_list (fst s0) (fst s2))))
   then fixpoint (pred limit) solvers sigma1 s2
   else
     match apply_simplifiers solvers s2 with
@@ -1331,7 +1439,19 @@ and clean_steps u = function
 let clean (s,p) =
   let u = Cleaning.create () in
   Cleaning.as_atom u p ; collect_steps u s.seq_list ;
-  sequence (clean_steps u s.seq_list) , p
+  let cleaned_steps = clean_steps u s.seq_list in
+  let x_unused =
+    match Vars.elements (Vars.diff s.seq_vars (F.varsp p)) with
+    | v :: _ -> Some (max 0 (F.QED.id (F.e_var v)))
+    | [] -> None
+  in
+  let final_steps =
+    match x_unused with
+    | Some x_id when wv_clean_var_drops_any x_id (s.seq_list, p) ->
+      clean_steps u cleaned_steps
+    | _ -> cleaned_steps
+  in
+  sequence final_steps , p
 
 (* -------------------------------------------------------------------------- *)
 (* --- Filter Used Variables                                              --- *)

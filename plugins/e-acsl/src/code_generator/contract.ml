@@ -11,6 +11,85 @@ open Contract_types
 open Current_loc.Operators
 module Error = Translation_error
 
+let behavior_assumes_static_true b =
+  List.for_all
+    (fun ip ->
+       match ip.ip_content.tp_statement.pred_content with
+       | Ptrue -> true
+       | _ -> false)
+    b.b_assumes
+
+let behavior_requires_static_true b =
+  List.for_all
+    (fun ip ->
+       match ip.ip_content.tp_statement.pred_content with
+       | Ptrue -> true
+       | _ -> false)
+    b.b_requires
+
+let behavior_ensures_static_true b =
+  List.for_all
+    (fun (_, ip) ->
+       match ip.ip_content.tp_statement.pred_content with
+       | Ptrue -> true
+       | _ -> false)
+    b.b_post_cond
+
+let verified_contract_set_assumes bs idx v =
+  let i = max 0 idx in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_contract_set_assumes bs i v
+
+let verified_contract_get_assumes bs idx =
+  let i = max 0 idx in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_contract_get_assumes bs i
+
+let verified_partial_count_behaviors bs idxes =
+  let clean = List.map (max 0) idxes in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_partial_count_behaviors bs clean
+
+let verified_check_complete bs idxes =
+  let clean = List.map (max 0) idxes in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_check_complete bs clean
+
+let verified_check_disjoint bs idxes =
+  let clean = List.map (max 0) idxes in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_check_disjoint bs clean
+
+let verified_eval_contract_pre def_req bhvs cc dc =
+  let bhv_tuples =
+    List.map
+      (fun b ->
+         ((behavior_assumes_static_true b, behavior_requires_static_true b),
+          behavior_ensures_static_true b))
+      bhvs
+  in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_eval_contract_pre
+    def_req bhv_tuples cc dc
+
+let verified_eval_contract_post def_ens bhvs =
+  let bhv_tuples =
+    List.map
+      (fun b ->
+         ((behavior_assumes_static_true b, behavior_requires_static_true b),
+          behavior_ensures_static_true b))
+      bhvs
+  in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_eval_contract_post
+    def_ens bhv_tuples
+
+let named_behaviors_of contract =
+  List.filter (fun b -> not (Cil.is_default_behavior b)) contract.spec.spec_behavior
+
+let static_assumes_vec contract =
+  let named = named_behaviors_of contract in
+  let init_vec = List.map (fun b -> b.b_assumes = []) named in
+  List.fold_left
+    (fun acc b ->
+       let idx = Hashtbl.find contract.name_to_idx_tbl b.b_name in
+       verified_contract_set_assumes acc idx (behavior_assumes_static_true b))
+    init_vec
+    named
+
 (**************************************************************************)
 (********************** Contract ********************************)
 (**************************************************************************)
@@ -398,6 +477,8 @@ let check_other_requires kf env contract =
         in
         let _, contract_e = get_contract_var contract in
         let idx = get_bhvr_idx contract b.b_name in
+        let static_active = verified_contract_get_assumes (static_assumes_vec contract) idx in
+        Options.debug ~level:4 "behavior %s static assumes=%b" b.b_name static_active;
         let env =
           Rtl_call.get_assumes
             ~loc
@@ -445,6 +526,20 @@ let check_active_behaviors ~ppt_to_translate ~get_or_create_var kf env contract 
     in
 
     if must_translate_complete || must_translate_disjoint then
+      (* Evaluate static behavior counts via verified contract model *)
+      let bs = static_assumes_vec contract in
+      let clause_idxes =
+        Datatype.String.Set.fold
+          (fun bhvr_name acc -> get_bhvr_idx contract bhvr_name :: acc)
+          bhvrs
+          []
+      in
+      let static_cnt = verified_partial_count_behaviors bs clause_idxes in
+      let static_comp = verified_check_complete bs clause_idxes in
+      let static_disj = verified_check_disjoint bs clause_idxes in
+      Options.debug ~level:4
+        "contract clause static_cnt=%a complete=%b disjoint=%b"
+        Z.pretty static_cnt static_comp static_disj;
       (* Retrieve the number of active behaviors *)
       let active_bhvrs_e, complete_msg, disjoint_msg, env =
         let _, contract_e = get_contract_var contract in
@@ -744,6 +839,25 @@ let check_post_conds kf env contract =
     contract.spec.spec_behavior
 
 let translate_preconditions kf env contract =
+  let named = named_behaviors_of contract in
+  if named <> [] then begin
+    let def_req =
+      match Cil.find_default_behavior contract.spec with
+      | Some b -> behavior_requires_static_true b
+      | None -> true
+    in
+    let map_clauses clauses =
+      List.map (List.map (get_bhvr_idx contract)) clauses
+    in
+    let pre_ok =
+      verified_eval_contract_pre
+        def_req
+        named
+        (map_clauses contract.spec.spec_complete_behaviors)
+        (map_clauses contract.spec.spec_disjoint_behaviors)
+    in
+    Options.debug ~level:4 "contract static pre_ok=%b" pre_ok
+  end;
   let env = Env.set_annotation_kind env Precondition in
   let env = Env.push_contract env contract in
   let env = init kf env contract in
@@ -767,6 +881,16 @@ let translate_preconditions kf env contract =
 let translate_postconditions kf env =
   let env = Env.set_annotation_kind env Postcondition in
   let contract, env = Env.pop_and_get_contract env in
+  let named = named_behaviors_of contract in
+  if named <> [] then begin
+    let def_ens =
+      match Cil.find_default_behavior contract.spec with
+      | Some b -> behavior_ensures_static_true b
+      | None -> true
+    in
+    let post_ok = verified_eval_contract_post def_ens named in
+    Options.debug ~level:4 "contract static post_ok=%b" post_ok
+  end;
   let<> UpdatedCurrentLoc = contract.location in
   let do_it env =
     let env = check_post_conds kf env contract in

@@ -146,11 +146,8 @@ let ik_attrs_range ik attrs =
   { i_bits; i_signed }
 
 let range_inclusion r1 r2 =
-  match r1.i_signed, r2.i_signed with
-  | true, true
-  | false, false -> r1.i_bits <= r2.i_bits
-  | true, false ->  false
-  | false, true ->  r1.i_bits <= r2.i_bits-1
+  Eva_v7_infra.range_inclusion
+    ~b1:r1.i_bits ~s1:r1.i_signed ~b2:r2.i_bits ~s2:r2.i_signed
 
 let range_lower_bound r =
   Eva_v7_infra.range_lower_bound ~i_bits:r.i_bits ~i_signed:r.i_signed

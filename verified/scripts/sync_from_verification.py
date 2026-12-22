@@ -271,6 +271,12 @@ CLASS_A_WAVE1_V19_SUBPATCHES = (
     "v19_wp_eacsl_plugins_b",
 )
 
+CLASS_A_WAVE2_V20_SUBPATCHES = (
+    "v20_eacsl",
+    "v20_eva_engine",
+    "v20_wp",
+)
+
 FC_CERTC_FILES = [
     ("cil-clight-bridge/rocq/zarith_shim.ml", "zarith_shim.ml", "audited_shim"),
     (
@@ -1260,6 +1266,17 @@ def apply_v19_patches(
     )
 
 
+def apply_v20_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
+    di = ver_root / "dropin-integration" / "class_a_wave2_v20_patch"
+    apply_patch_list(
+        [di / sub / f"{sub}.patch" for sub in CLASS_A_WAVE2_V20_SUBPATCHES],
+        root,
+        failures,
+    )
+
+
 def apply_upstream_patches(
     ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
 ) -> None:
@@ -1294,6 +1311,7 @@ def apply_upstream_patches(
     apply_v17_patches(ver_root, root, failures)
     apply_v18_patches(ver_root, root, failures)
     apply_v19_patches(ver_root, root, failures)
+    apply_v20_patches(ver_root, root, failures)
 
 
 def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
@@ -1390,6 +1408,10 @@ def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
     for sub in CLASS_A_WAVE1_V19_SUBPATCHES:
         patched_by_layer[f"v19_{sub}"] = extract_patch_files(
             di / "class_a_wave1_v19_patch" / sub / f"{sub}.patch"
+        )
+    for sub in CLASS_A_WAVE2_V20_SUBPATCHES:
+        patched_by_layer[f"v20_{sub}"] = extract_patch_files(
+            di / "class_a_wave2_v20_patch" / sub / f"{sub}.patch"
         )
     return patched_by_layer
 
@@ -1679,6 +1701,11 @@ def main() -> int:
         help="Apply the 3 Drop-In v19 (class_a_wave1_v19_patch) Layer 24 sub-patches onto an already v18-patched fork.",
     )
     parser.add_argument(
+        "--apply-v20-patches",
+        action="store_true",
+        help="Apply the 3 Drop-In v20 (class_a_wave2_v20_patch) Layer 25 sub-patches onto an already v19-patched fork.",
+    )
+    parser.add_argument(
         "--check-patched-files",
         action="store_true",
         help=(
@@ -1743,6 +1770,8 @@ def main() -> int:
         apply_v18_patches(ver_root)
     elif args.apply_v19_patches:
         apply_v19_patches(ver_root)
+    elif args.apply_v20_patches:
+        apply_v20_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -2176,7 +2205,7 @@ def main() -> int:
 
     manifest: dict[str, Any] = {
         "schema_version": 1,
-        "dropin_version": "v19",
+        "dropin_version": "v20",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",

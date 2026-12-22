@@ -55,15 +55,26 @@ let interference_accesses_included ~l_read ~l_write ~r_read ~r_write =
   && Memory_zone.is_included l_write r_write
   && Memory_zone.is_included l_read r_read
 
+let zset_contains_id kept id =
+  MT.zset_memb (Z.of_int id) kept
+
+let mk_tba_for_bases base_ids tid =
+  MT.api_tba_make (Z.of_int tid) [] base_ids
+
+let shared_bases_for_writers tr base_ids writer_tids =
+  let tbas = List.map (mk_tba_for_bases base_ids) writer_tids in
+  MT.api_compute_shared_bases tr tbas
+
 let is_shared_write_write ~zone ~writer_tids =
   match Memory_zone.get_bases zone with
   | Base.SetLattice.Top -> writer_tids <> []
   | Base.SetLattice.Set bases ->
-    let base_ids =
-      Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) bases []
+    let raw_ids =
+      Base.Hptset.fold (fun b acc -> Base.id b :: acc) bases []
     in
-    if base_ids = [] || writer_tids = [] then false
+    if raw_ids = [] || writer_tids = [] then false
     else
+      let base_ids = List.map Z.of_int raw_ids in
       let tr =
         List.map
           (fun tid ->
@@ -76,13 +87,8 @@ let is_shared_write_write ~zone ~writer_tids =
                ts_mult = mult })
           writer_tids
       in
-      let tbas =
-        List.map
-          (fun tid -> MT.api_tba_make (Z.of_int tid) [] base_ids)
-          writer_tids
-      in
-      let shared = MT.api_compute_shared_bases tr tbas in
-      List.exists (fun bid -> MT.zset_memb bid shared) base_ids
+      let shared = shared_bases_for_writers tr base_ids writer_tids in
+      List.exists (zset_contains_id shared) raw_ids
 
 let keep_shared_base b =
   (* Mthread_core (#100) upgraded via EvaGap_core api_glue_fix_100:
@@ -102,7 +108,7 @@ let keep_shared_base b =
   EG.api_glue_fix_100 is_null is_fun is_ro is_local && addr_ok
 
 let filter_ids_by_zset pre_ids kept =
-  List.filter (fun id -> MT.zset_memb (Z.of_int id) kept) pre_ids
+  List.filter (zset_contains_id kept) pre_ids
 
 let cfg_context_pre_locks ~pre_ids ~post_ids =
   let pre_z = List.map Z.of_int pre_ids in

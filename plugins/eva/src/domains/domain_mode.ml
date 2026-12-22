@@ -17,12 +17,11 @@ module Mode = struct
 
   let default = { current = all_permission; calls = no_permission; }
   let all = { current = all_permission; calls = all_permission; }
-  let none = { current = no_permission; calls = no_permission; }
 
   let to_string t =
-    let string_if c b = if b then c else "" in
-    string_if "r" t.current.read ^ string_if "w" t.current.write ^
-    string_if "R" t.calls.read ^ string_if "W" t.calls.write
+    Eva_v7_domain_product.mode_to_string
+      ~read:t.current.read ~write:t.current.write
+      ~call_read:t.calls.read ~call_write:t.calls.write
 
   let to_core_mode t =
     let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
@@ -67,23 +66,11 @@ module Mode = struct
                (EG.api_domain_mode_pretty (to_core_mode t)))
       end)
 
-  let check str =
-    String.iter
-      (fun c ->
-         if Char.lowercase_ascii c <> 'r' && Char.lowercase_ascii c <> 'w'
-         then raise (Invalid_argument ("invalid mode " ^ str)))
-      str
-
   let of_string str =
-    check str;
-    let calls =
-      { read = String.contains str 'R';
-        write = String.contains str 'W'; }
-    and current =
-      { read = String.contains str 'r';
-        write = String.contains str 'w'; }
-    in
-    { current; calls; }
+    match Eva_v7_domain_product.mode_of_string_opt str with
+    | None -> raise (Invalid_argument ("invalid mode " ^ str))
+    | Some (read, write, call_read, call_write) ->
+      { current = { read; write }; calls = { read = call_read; write = call_write } }
 end
 
 module Function_Mode = struct
@@ -94,12 +81,18 @@ module Function_Mode = struct
       try Globals.Functions.find_by_name str
       with Not_found -> raise (Invalid_argument ("no function " ^ str))
     in
+    let parse_mode suffix =
+      match Eva_v7_domain_product.fmode_parse_suffix suffix with
+      | None -> raise (Invalid_argument ("invalid mode " ^ str))
+      | Some (read, write, call_read, call_write) ->
+        { current = { read; write }; calls = { read = call_read; write = call_write } }
+    in
     match String.split_on_char '-' str with
-    | [ kf; "" ] -> get_function kf, Mode.none
+    | [ kf; "" ] -> get_function kf, parse_mode `Minus
     | _ ->
       match String.split_on_char '+' str with
-      | [ kf ]       -> get_function kf, Mode.default
-      | [ kf; "" ]   -> get_function kf, Mode.all
+      | [ kf ]       -> get_function kf, parse_mode `Bare
+      | [ kf; "" ]   -> get_function kf, parse_mode (`Plus "")
       | [ kf; mode ] -> get_function kf, Mode.of_string mode
       | _ -> raise (Invalid_argument ("invalid argument " ^ str))
 

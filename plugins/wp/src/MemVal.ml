@@ -567,22 +567,45 @@ struct
       vset_of_rocq_vset (WR.vset_of_validity_fixed (WR.BKnown (Z.zero, mx)))
     | Base.Unknown (_, None, _) -> Vset.empty
 
+  (* Verified drop-in (WpRegionWhy3_core): evaluate concrete base validity
+     offsets via Wp_region_why3_core_rocq.api_memval_valid_base. *)
+  let eval_memval_valid_base validity zo zn =
+    let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+    let bv = match validity with
+      | Base.Empty -> WR.BEmpty
+      | Base.Invalid -> WR.BInvalid
+      | Base.Known (min_valid, max_valid)
+      | Base.Unknown (min_valid, Some max_valid, _) ->
+        WR.BKnown (Z.(ediv min_valid (of_int 8)), Z.(ediv max_valid (of_int 8)))
+      | Base.Variable { Base.min_alloc = min_valid } ->
+        WR.BKnown (Z.zero, Z.(ediv min_valid (of_int 8)))
+      | Base.Unknown (_, None, _) -> WR.BInvalid
+    in
+    F.p_bool (F.e_bool (WR.api_memval_valid_base bv zo zn))
+
   let valid_range acs r =
     let for_writing = match acs with RW -> true | RD -> false
                                    | OBJ -> true (* TODO:  *) in
-    let l, base_offset = match r with
+    let l, base_offset, concrete_loc = match r with
       | LOC (l, n) ->
         let a = MemAddr.offset l.loc_t in
         let b = F.e_add a (F.e_sub n F.e_one) in
-        l, Vset.range (Some a) (Some b)
-      | RANGE (l, r) -> l, Vset.lift_add (Vset.singleton l.loc_t) r
+        let c = match F.repr a, F.repr n with
+          | Logic.Kint zo, Logic.Kint zn -> Some (zo, zn)
+          | _ -> None
+        in
+        l, Vset.range (Some a) (Some b), c
+      | RANGE (l, r) -> l, Vset.lift_add (Vset.singleton l.loc_t) r, None
     in
     let valid_base set base =
       if for_writing && (Base.is_read_only base) then
         F.p_false
       else
-        let base_vset = vset_from_validity (Base.validity base) in
-        Vset.subset set base_vset
+        match concrete_loc with
+        | Some (zo, zn) -> eval_memval_valid_base (Base.validity base) zo zn
+        | None ->
+          let base_vset = vset_from_validity (Base.validity base) in
+          Vset.subset set base_vset
     in
     fold_ite_pred (valid_base base_offset) l
 
@@ -645,8 +668,17 @@ struct
       l, Vset.range (Some a) (Some b)
     | RANGE (l, r) -> l, Vset.lift_add (Vset.singleton l.loc_t) r
 
+  let eval_memval_included zb1 zo1 zn1 zb2 zo2 zn2 =
+    F.p_bool (F.e_bool
+      (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_included
+         zb1 zo1 zn1 zb2 zo2 zn2))
+
+  let eval_memval_separated zb1 zo1 zn1 zb2 zo2 zn2 =
+    F.p_bool (F.e_bool
+      (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_separated
+         zb1 zo1 zn1 zb2 zo2 zn2))
+
   let included : segment -> segment -> F.pred = fun s1 s2 ->
-    let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
     let r1 = range_of_rloc s1 in
     let r2 = range_of_rloc s2 in
     match r1, r2 with
@@ -656,7 +688,7 @@ struct
       begin match F.repr b1, F.repr o1, F.repr n1, F.repr b2, F.repr o2, F.repr n2 with
       | Logic.Kint zb1, Logic.Kint zo1, Logic.Kint zn1,
         Logic.Kint zb2, Logic.Kint zo2, Logic.Kint zn2 ->
-        if WR.api_included zb1 zo1 zn1 zb2 zo2 zn2 then F.p_true else F.p_false
+        eval_memval_included zb1 zo1 zn1 zb2 zo2 zn2
       | _ ->
         let _, vs1 = range_to_base_offset r1 in
         let _, vs2 = range_to_base_offset r2 in
@@ -670,7 +702,6 @@ struct
         (Vset.is_empty vs1)
 
   let separated : segment -> segment -> F.pred = fun s1 s2 ->
-    let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
     let r1 = range_of_rloc s1 in
     let r2 = range_of_rloc s2 in
     match r1, r2 with
@@ -680,7 +711,7 @@ struct
       begin match F.repr b1, F.repr o1, F.repr n1, F.repr b2, F.repr o2, F.repr n2 with
       | Logic.Kint zb1, Logic.Kint zo1, Logic.Kint zn1,
         Logic.Kint zb2, Logic.Kint zo2, Logic.Kint zn2 ->
-        if WR.api_separated zb1 zo1 zn1 zb2 zo2 zn2 then F.p_true else F.p_false
+        eval_memval_separated zb1 zo1 zn1 zb2 zo2 zn2
       | _ ->
         let _, vs1 = range_to_base_offset r1 in
         let _, vs2 = range_to_base_offset r2 in
@@ -715,14 +746,32 @@ struct
           d_lfun
       end)
 
+  (* Verified drop-in (WpRegionWhy3_core, #289c): check initialized status
+     of concrete locations via Wp_region_why3_core_rocq.api_memval_init and
+     return uninterpreted predicate when unconfirmed. *)
+  let check_memval_init_const b o inited zb zo =
+    let decode ok =
+      if ok then F.p_true else F.p_call (MEMVAL_INIT.get ()) [b; o]
+    in
+    decode (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_memval_init inited zb zo)
+
   let initialized _sigma seg =
-    (* fix informed by a verified model (WpRegionWhy3_core, #289c):
-       return an uninterpreted predicate rather than hardcoded F.p_true so
-       uninitialized locations cannot be unsoundly proved \initialized. *)
     let l = match seg with Rloc (_, l) | Rrange (l, _, _, _) -> l in
     let b = MemAddr.base l.loc_t in
     let o = MemAddr.offset l.loc_t in
-    F.p_call (MEMVAL_INIT.get ()) [b; o]
+    let inited =
+      List.filter_map (fun base ->
+        match base with
+        | Base.Var (vi, _) when Cvalues.always_initialized vi ->
+          Some (Z.of_int vi.vid, Z.zero)
+        | _ -> None
+      ) (V.domain l.loc_v)
+    in
+    match F.repr b, F.repr o with
+    | Logic.Kint zb, Logic.Kint zo ->
+      check_memval_init_const b o inited zb zo
+    | _ ->
+      F.p_call (MEMVAL_INIT.get ()) [b; o]
   let is_well_formed _ = F.p_true (* todo *)
   let base_offset _loc = assert false (* TODO *)
   let no_binder = { bind = fun _ f v -> f v }

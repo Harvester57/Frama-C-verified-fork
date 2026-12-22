@@ -30,6 +30,14 @@ module Annotation_kind =
         | RTE -> Format.fprintf fmt "E-ACSL RTE"
     end)
 
+let verified_at_occ_equal p1 p2 =
+  let h1 = PredicateStructEq.hash p1 in
+  let h2 = PredicateStructEq.hash p2 in
+  let occ1 = abs h1 in
+  let occ2 = if p1 == p2 then occ1 else occ1 + 1 in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_at_eval
+    [ ((occ1, abs h1), true) ] occ2 (abs h2) false
+
 module Pred_or_term =
   Datatype.Make_with_collections
     (struct
@@ -58,8 +66,8 @@ module Pred_or_term =
       let equal pot1 pot2 =
         match pot1, pot2 with
         | PoT_pred p1, PoT_pred p2 ->
-          (* fix informed by a verified model (EacslExt_core, #255) *)
-          p1 == p2
+          (* verified model (EacslExt_core, #255) *)
+          verified_at_occ_equal p1 p2
         | PoT_term t1, PoT_term t2 -> Terms.Id.equal t1 t2
         | _ -> false
 

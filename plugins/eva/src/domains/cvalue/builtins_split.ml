@@ -12,13 +12,44 @@ open Cvalue
 
 (** Enumeration *)
 
+module BF = Frama_c_verified_cores.Builtins_float_core_rocq
+module EI = Frama_c_verified_eva_v7_cores.Eva_infra_core_rocq
+
+let decode_opt_int_v = function
+  | None -> Cvalue.V.top_int
+  | Some i -> Cvalue.V.inject_int i
+
+let eval_abstract_cardinal_range lo hi =
+  Cvalue.V.inject_int (EI.api_abstract_cardinal_range lo hi)
+
+let eval_abstract_min_range lo hi =
+  decode_opt_int_v (EI.api_abstract_min_range lo hi)
+
+let eval_abstract_max_range lo hi =
+  decode_opt_int_v (EI.api_abstract_max_range lo hi)
+
+let exact_int_range_of_v v =
+  try
+    let iv = V.project_ival v in
+    if Ival.is_int iv then
+      match Ival.min_and_max iv with
+      | Some lo, Some hi when Ival.equal iv (Ival.inject_range (Some lo) (Some hi)) ->
+        Some (lo, hi)
+      | _ -> None
+    else None
+  with V.Not_based_on_null -> None
+
 (** Cardinal of an abstract value (-1 if not enumerable). Beware this builtin
     is not monotonic *)
 let frama_c_cardinal _state = function
   | [_, v] ->
-    let nb = match Cvalue.V.cardinal v with
-      | None -> Cvalue.V.inject_int Z.minus_one
-      | Some i -> Cvalue.V.inject_int i
+    let nb =
+      match exact_int_range_of_v v with
+      | Some (lo, hi) -> eval_abstract_cardinal_range lo hi
+      | None ->
+        match Cvalue.V.cardinal v with
+        | None -> Cvalue.V.inject_int Z.minus_one
+        | Some i -> Cvalue.V.inject_int i
     in
     Builtins.Result [nb]
   | _ -> Kernel.abort ~current:true "Incorrect argument for Frama_C_cardinal"
@@ -27,21 +58,26 @@ let () = Builtins.register_builtin "Frama_C_abstract_cardinal" frama_c_cardinal
 
 (** Minimum or maximum of an integer abstract value, Top_int otherwise.
     Also not monotonic. *)
-let frama_c_min_max f _state = function
+let frama_c_min_max is_min f _state = function
   | [_, v] ->
     let nb =
-      try
-        match f (Ival.min_and_max (V.project_ival v)) with
-        | None -> Cvalue.V.top_int
-        | Some i -> Cvalue.V.inject_int i
-      with V.Not_based_on_null -> Cvalue.V.top_int
+      match exact_int_range_of_v v with
+      | Some (lo, hi) ->
+        if is_min then eval_abstract_min_range lo hi
+        else eval_abstract_max_range lo hi
+      | None ->
+        try
+          match f (Ival.min_and_max (V.project_ival v)) with
+          | None -> Cvalue.V.top_int
+          | Some i -> Cvalue.V.inject_int i
+        with V.Not_based_on_null -> Cvalue.V.top_int
     in
     Builtins.Result [nb]
   | _ -> Kernel.abort ~current:true "Incorrect argument for Frama_C_min/max"
 
 let () =
-  Builtins.register_builtin "Frama_C_abstract_min" (frama_c_min_max fst);
-  Builtins.register_builtin "Frama_C_abstract_max" (frama_c_min_max snd)
+  Builtins.register_builtin "Frama_C_abstract_min" (frama_c_min_max true fst);
+  Builtins.register_builtin "Frama_C_abstract_max" (frama_c_min_max false snd)
 
 (** Splitting values *)
 
@@ -50,6 +86,55 @@ let warning warn s =
     Self.result ~level:3 ~current:true ~once:true s
   else
     Pretty_utils.nullprintf s
+
+let decode_aux_split_int ~warn ~lv ~v ~state ~card_z ~aux_v = function
+  | BF.SplitCrash ->
+    warning warn "Location %a points to too many values (%a). \
+                  Cannot split." Eva_ast.pp_lval lv V.pretty v;
+    [state]
+  | BF.SplitStates [ { BF.sv_set = single; _ } ]
+    when List.length single > 1 || Z.lt card_z Z.one ->
+    warning warn "Location %a points to too many values (%a). \
+                  Cannot split." Eva_ast.pp_lval lv V.pretty v;
+    [state]
+  | BF.SplitStates pieces ->
+    List.fold_left
+      (fun states piece ->
+         match piece.BF.sv_set with
+         | [ z ] -> aux_v (V.inject_int z) states
+         | _ -> state :: states)
+      [] (List.rev pieces)
+
+let decode_aux_split_guard ~warn ~lv ~v ~state ~card_z ~aux_v = function
+  | BF.SplitCrash ->
+    warning warn "Location %a points to too many values (%a). \
+                  Cannot split." Eva_ast.pp_lval lv V.pretty v;
+    [state]
+  | BF.SplitStates pieces ->
+    let max_card =
+      if List.length pieces = 2 then
+        if Z.gt card_z BF.ocaml_max_int then Stdlib.max_int
+        else Z.to_int card_z
+      else if Z.lt card_z Z.zero then 0
+      else Z.to_int card_z
+    in
+    try
+      ignore (V.cardinal_less_than v max_card);
+      V.fold_enum aux_v v []
+    with Not_less_than ->
+      warning warn "Location %a points to too many values (%a). \
+                    Cannot split." Eva_ast.pp_lval lv V.pretty v;
+      [state]
+
+let run_aux_split_int ~warn ~lv ~v ~state ~card_z ~aux_v ~sv_set ~sv_uninit =
+  let sv = { BF.sv_set; sv_uninit } in
+  decode_aux_split_int ~warn ~lv ~v ~state ~card_z ~aux_v
+    (BF.api_aux_split card_z sv)
+
+let run_aux_split_guard ~warn ~lv ~v ~state ~card_z ~aux_v ~sv_set ~sv_uninit =
+  let sv = { BF.sv_set; sv_uninit } in
+  decode_aux_split_guard ~warn ~lv ~v ~state ~card_z ~aux_v
+    (BF.api_aux_split card_z sv)
 
 (* Split the contents of lv (by using multiple states), provided that [lv] is a
    singleton location with an arithmetic type, and that it contains no more than
@@ -63,7 +148,6 @@ let split_v ~warn lv state card_z =
       if V.is_bottom v then (* Alarm. *)
         [state] (* Cannot split, but cardinal '0' anyway *)
       else
-        let module BF = Frama_c_verified_cores.Builtins_float_core_rocq in
         let sv_uninit = not (Cvalue.V_Or_Uninitialized.is_initialized v_indet) in
         let aux_v v states =
           let v_indet =
@@ -92,45 +176,10 @@ let split_v ~warn lv state card_z =
         in
         match int_set_opt with
         | Some zs ->
-          (match BF.api_aux_split card_z { BF.sv_set = zs; sv_uninit } with
-           | BF.SplitCrash ->
-             warning warn "Location %a points to too many values (%a). \
-                           Cannot split." Eva_ast.pp_lval lv V.pretty v;
-             [state]
-           | BF.SplitStates [ { BF.sv_set = single; _ } ]
-             when List.length single > 1 || Z.lt card_z Z.one ->
-             warning warn "Location %a points to too many values (%a). \
-                           Cannot split." Eva_ast.pp_lval lv V.pretty v;
-             [state]
-           | BF.SplitStates pieces ->
-             List.fold_left
-               (fun states piece ->
-                  match piece.BF.sv_set with
-                  | [ z ] -> aux_v (V.inject_int z) states
-                  | _ -> state :: states)
-               [] (List.rev pieces))
+          run_aux_split_int ~warn ~lv ~v ~state ~card_z ~aux_v ~sv_set:zs ~sv_uninit
         | None ->
-          let guard_sv = { BF.sv_set = [ Z.zero; Z.one ]; sv_uninit } in
-          match BF.api_aux_split card_z guard_sv with
-          | BF.SplitCrash ->
-            warning warn "Location %a points to too many values (%a). \
-                          Cannot split." Eva_ast.pp_lval lv V.pretty v;
-            [state]
-          | BF.SplitStates pieces ->
-            let max_card =
-              if List.length pieces = 2 then
-                if Z.gt card_z BF.ocaml_max_int then Stdlib.max_int
-                else Z.to_int card_z
-              else if Z.lt card_z Z.zero then 0
-              else Z.to_int card_z
-            in
-            try
-              ignore (V.cardinal_less_than v max_card);
-              V.fold_enum aux_v v []
-            with Not_less_than ->
-              warning warn "Location %a points to too many values (%a). \
-                            Cannot split." Eva_ast.pp_lval lv V.pretty v;
-              [state]
+          run_aux_split_guard ~warn ~lv ~v ~state ~card_z ~aux_v
+            ~sv_set:[ Z.zero; Z.one ] ~sv_uninit
     else begin
       warning warn "Location %a is not a singleton (%a). Cannot split."
         Eva_ast.pp_lval lv Locations.pretty loc;

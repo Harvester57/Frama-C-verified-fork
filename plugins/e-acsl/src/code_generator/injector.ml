@@ -12,6 +12,17 @@ module Error = Translation_error
 
 let dkey = Options.Dkey.translation
 
+let verified_call_init_post lv =
+  let already_init =
+    match lv with
+    | Var vi, NoOffset -> vi.vglob || vi.vformal || vi.vtemp
+    | _ -> false
+  in
+  let _callee_sees, after_init =
+    Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_call_init already_init
+  in
+  after_init
+
 (* ************************************************************************** *)
 (* Expressions *)
 (* ************************************************************************** *)
@@ -210,8 +221,9 @@ let inject_in_instr env kf stmt = function
     let env =
       match result with
       | Some lv when not (Functions.RTL.is_generated_kf kf) ->
-        (* fix informed by a verified model (EacslExt_core, #259) *)
-        add_initializer loc lv ~post:true stmt env kf
+        (* verified model (EacslExt_core, #259) *)
+        let post = verified_call_init_post lv in
+        add_initializer loc lv ~post stmt env kf
       | _ ->
         env
     in

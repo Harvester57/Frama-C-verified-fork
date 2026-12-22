@@ -143,25 +143,112 @@ end
 
 exception No_opt
 
+let verified_eval_binop op z1 z2 =
+  let core_op =
+    match op with
+    | Plus -> Frama_c_verified_v5_cores.Eacsl_core_rocq.OAdd
+    | Minus -> Frama_c_verified_v5_cores.Eacsl_core_rocq.OSub
+    | Mult -> Frama_c_verified_v5_cores.Eacsl_core_rocq.OMul
+    | Div -> Frama_c_verified_v5_cores.Eacsl_core_rocq.ODiv
+    | Mod -> Frama_c_verified_v5_cores.Eacsl_core_rocq.OMod
+    | _ -> assert false
+  in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_eval_binop core_op z1 z2
+
+let verified_c_div_overflow ik op z1 z2 =
+  let bits = Z.of_int (Cil.bitsSizeOf (Cil_const.mk_tint ik)) in
+  let signed = Cil.isSigned ik in
+  let core_op =
+    match op with
+    | Div -> Frama_c_verified_v5_cores.Eacsl_core_rocq.ODiv
+    | Mod -> Frama_c_verified_v5_cores.Eacsl_core_rocq.OMod
+    | _ -> Frama_c_verified_v5_cores.Eacsl_core_rocq.OAdd
+  in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_c_div_overflow bits signed core_op z1 z2
+
+let verified_eval_neg z =
+  let t = Frama_c_verified_v5_cores.Eacsl_core_rocq.TNeg
+      (Frama_c_verified_v5_cores.Eacsl_core_rocq.TVar 0) in
+  match Frama_c_verified_v5_cores.Eacsl_core_rocq.api_eval_term [ z ] [] [] [] t with
+  | Some v -> v
+  | None -> assert false
+
+let verified_machine_eval_cint ik z =
+  let bits = Z.of_int (Cil.bitsSizeOf (Cil_const.mk_tint ik)) in
+  let signed = Cil.isSigned ik in
+  let t = Frama_c_verified_v5_cores.Eacsl_core_rocq.TVar 0 in
+  match Frama_c_verified_v5_cores.Eacsl_core_rocq.api_machine_eval bits signed [ z ] [] [] [] t with
+  | Some v -> v
+  | None -> assert false
+
+let verified_eval_rel r z1 z2 =
+  let core_r =
+    match r with
+    | Lt -> Frama_c_verified_v5_cores.Eacsl_core_rocq.RLt
+    | Gt -> Frama_c_verified_v5_cores.Eacsl_core_rocq.RGt
+    | Le -> Frama_c_verified_v5_cores.Eacsl_core_rocq.RLe
+    | Ge -> Frama_c_verified_v5_cores.Eacsl_core_rocq.RGe
+    | Eq -> Frama_c_verified_v5_cores.Eacsl_core_rocq.REq
+    | Ne -> Frama_c_verified_v5_cores.Eacsl_core_rocq.RNe
+    | _ -> assert false
+  in
+  let p = Frama_c_verified_v5_cores.Eacsl_core_rocq.PRel
+      (core_r,
+       Frama_c_verified_v5_cores.Eacsl_core_rocq.TVar 0,
+       Frama_c_verified_v5_cores.Eacsl_core_rocq.TVar 1) in
+  Z.equal
+    (Frama_c_verified_v5_cores.Eacsl_core_rocq.api_eval_pred [ z1; z2 ] [] [] [] p)
+    Z.one
+
+let verified_rac_lnot n =
+  let p = Frama_c_verified_v5_cores.Eacsl_core_rocq.PNot
+      (Frama_c_verified_v5_cores.Eacsl_core_rocq.PRel
+         (Frama_c_verified_v5_cores.Eacsl_core_rocq.RNe,
+          Frama_c_verified_v5_cores.Eacsl_core_rocq.TVar 0,
+          Frama_c_verified_v5_cores.Eacsl_core_rocq.TInt Z.zero)) in
+  Z.equal
+    (Frama_c_verified_v5_cores.Eacsl_core_rocq.api_rac_exec [ n ] [] [] [] p)
+    Z.zero
+
+let verified_rac_truthy_typed n =
+  let p = Frama_c_verified_v5_cores.Eacsl_core_rocq.PRel
+      (Frama_c_verified_v5_cores.Eacsl_core_rocq.RNe,
+       Frama_c_verified_v5_cores.Eacsl_core_rocq.TVar 0,
+       Frama_c_verified_v5_cores.Eacsl_core_rocq.TInt Z.zero) in
+  Z.equal
+    (Frama_c_verified_v5_cores.Eacsl_core_rocq.api_rac_exec_typed
+       [ (n, n) ] [] [ n ] [] [] [] p)
+    Z.zero
+
+let verified_interlang_if_preserve_coerce c_val x_val other_val =
+  let u_val = if Z.is_zero c_val then other_val else x_val in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_interlang_if_eq
+    c_val x_val other_val u_val
+
 module Optimisation = struct
   open Aux
 
   let sizeof ~origin ~ity ty =
-    try integer ~origin ~rtes:[] ~ity (Z.of_int @@ Cil.bytesSizeOf ty)
+    try
+      let sz = Z.of_int @@ Cil.bytesSizeOf ty in
+      let sz =
+        match ity with
+        | Analyses_types.C_integer ik -> verified_machine_eval_cint ik sz
+        | _ -> sz
+      in
+      integer ~origin ~rtes:[] ~ity sz
     with Cil.SizeOfError _ -> raise No_opt
 
   let neg ~origin ~ity e =
     match e.enode with
     | Integer {n} ->
-      of_exp_node ~origin ~rtes:e.rtes (Integer {n = Z.neg n; ity})
+      of_exp_node ~origin ~rtes:e.rtes (Integer {n = verified_eval_neg n; ity})
     | _ -> raise No_opt
 
   let lnot ~origin e =
     match e.enode with
-    | Integer {n} when not @@ Z.is_zero n ->
-      of_exp_node ~origin ~rtes:e.rtes (of_bool false)
-    | Integer {n} when Z.is_zero n ->
-      of_exp_node ~origin ~rtes:e.rtes (of_bool true)
+    | Integer {n} ->
+      of_exp_node ~origin ~rtes:e.rtes (of_bool (verified_rac_lnot n))
     | _ -> raise No_opt
 
   let plus ~origin ~ity e1 e2 =
@@ -171,17 +258,21 @@ module Optimisation = struct
     | _, Integer {n = z2} when Z.is_zero z2 ->
       of_exp_node ~origin ~rtes:(e1.rtes @ e2.rtes) e1.enode
     | Integer {n = z1}, Integer {n = z2} ->
-      integer ~origin ~rtes:(e1.rtes @ e2.rtes) ~ity (Z.add z1 z2)
+      (match verified_eval_binop Plus z1 z2 with
+       | Some v -> integer ~origin ~rtes:(e1.rtes @ e2.rtes) ~ity v
+       | None -> raise No_opt)
     | _ -> raise No_opt
 
   let minus ~origin ~ity e1 e2 =
     match e1.enode, e2.enode with
     | Integer {n = z1}, Integer {n = z2} when Z.is_zero z1 ->
-      integer ~origin ~rtes:(e1.rtes @ e2.rtes) ~ity (Z.neg z2)
+      integer ~origin ~rtes:(e1.rtes @ e2.rtes) ~ity (verified_eval_neg z2)
     | _, Integer {n = z2} when Z.is_zero z2 ->
       of_exp_node ~origin ~rtes:(e1.rtes @ e2.rtes) e1.enode
     | Integer {n = z1}, Integer {n = z2} ->
-      integer ~origin ~rtes:(e1.rtes @ e2.rtes) ~ity (Z.sub z1 z2)
+      (match verified_eval_binop Minus z1 z2 with
+       | Some v -> integer ~origin ~rtes:(e1.rtes @ e2.rtes) ~ity v
+       | None -> raise No_opt)
     | _ -> raise No_opt
 
   let mult ~origin ~ity e1 e2 =
@@ -195,7 +286,9 @@ module Optimisation = struct
     | _, Integer {n = z2} when Z.is_one z2 ->
       of_exp_node ~origin ~rtes:(e1.rtes @ e2.rtes) e1.enode
     | Integer {n = z1}, Integer {n = z2} ->
-      integer ~origin ~rtes:(e1.rtes @ e2.rtes) ~ity (Z.mul z1 z2)
+      (match verified_eval_binop Mult z1 z2 with
+       | Some v -> integer ~origin ~rtes:(e1.rtes @ e2.rtes) ~ity v
+       | None -> raise No_opt)
     | _ -> raise No_opt
 
 
@@ -204,7 +297,16 @@ module Optimisation = struct
     | Integer {n = z1}, _ when Z.is_zero z1 ->
       integer ~origin ~rtes:(e1.rtes @ e2.rtes) ~ity (Z.zero)
     | Integer {n = z1}, Integer {n = z2} when not (Z.is_zero z2) ->
-      integer ~origin ~rtes:(e1.rtes @ e2.rtes) ~ity (Z.div z1 z2)
+      let ovf =
+        match ity with
+        | Analyses_types.C_integer ik -> verified_c_div_overflow ik Div z1 z2
+        | _ -> false
+      in
+      if ovf then raise No_opt
+      else
+        (match verified_eval_binop Div z1 z2 with
+         | Some v -> integer ~origin ~rtes:(e1.rtes @ e2.rtes) ~ity v
+         | None -> raise No_opt)
     | _ -> raise No_opt
 
   let modulo ~origin ~ity e1 e2 =
@@ -212,65 +314,76 @@ module Optimisation = struct
     | Integer {n = z1}, _ when Z.is_zero z1 ->
       integer ~origin ~rtes:(e1.rtes @ e2.rtes) ~ity (Z.zero)
     | Integer {n = z1}, Integer {n = z2} when not (Z.is_zero z2) ->
-      integer ~origin ~rtes:(e1.rtes @ e2.rtes) ~ity (Z.rem z1 z2)
+      let ovf =
+        match ity with
+        | Analyses_types.C_integer ik -> verified_c_div_overflow ik Mod z1 z2
+        | _ -> false
+      in
+      if ovf then raise No_opt
+      else
+        (match verified_eval_binop Mod z1 z2 with
+         | Some v -> integer ~origin ~rtes:(e1.rtes @ e2.rtes) ~ity v
+         | None -> raise No_opt)
     | _ -> raise No_opt
 
   let lt ~origin e1 e2 =
     match e1.enode, e2.enode with
     | Integer {n = z1}, Integer {n = z2} ->
       of_exp_node ~origin ~rtes:(e1.rtes @ e2.rtes)
-        (of_bool @@ Z.lt z1 z2)
+        (of_bool @@ verified_eval_rel Lt z1 z2)
     | _ -> raise No_opt
 
   let gt ~origin e1 e2 =
     match e1.enode, e2.enode with
     | Integer {n = z1}, Integer {n = z2} ->
       of_exp_node ~origin ~rtes:(e1.rtes @ e2.rtes)
-        (of_bool @@ Z.gt z1 z2)
+        (of_bool @@ verified_eval_rel Gt z1 z2)
     | _ -> raise No_opt
 
   let le ~origin e1 e2 =
     match e1.enode, e2.enode with
     | Integer {n = z1}, Integer {n = z2} ->
       of_exp_node ~origin ~rtes:(e1.rtes @ e2.rtes)
-        (of_bool @@ Z.leq z1 z2)
+        (of_bool @@ verified_eval_rel Le z1 z2)
     | _ -> raise No_opt
 
   let ge ~origin e1 e2 =
     match e1.enode, e2.enode with
     | Integer {n = z1}, Integer {n = z2} ->
       of_exp_node ~origin ~rtes:(e1.rtes @ e2.rtes)
-        (of_bool @@ Z.geq z1 z2)
+        (of_bool @@ verified_eval_rel Ge z1 z2)
     | _ -> raise No_opt
 
   let eq ~origin e1 e2 =
     match e1.enode, e2.enode with
     | Integer {n = z1}, Integer {n = z2} ->
       of_exp_node ~origin ~rtes:(e1.rtes @ e2.rtes)
-        (of_bool @@ Z.equal z1 z2)
+        (of_bool @@ verified_eval_rel Eq z1 z2)
     | _ -> raise No_opt
 
   let ne ~origin e1 e2 =
     match e1.enode, e2.enode with
     | Integer {n = z1}, Integer {n = z2} ->
       of_exp_node ~origin ~rtes:(e1.rtes @ e2.rtes)
-        (of_bool @@ not @@ Z.equal z1 z2)
+        (of_bool @@ verified_eval_rel Ne z1 z2)
     | _ -> raise No_opt
 
   let lconj ~origin e1 e2 =
     match e1.enode, e2.enode with
-    | Integer {n}, _ when Z.is_zero n ->
-      of_exp_node ~origin ~rtes:(under_coerce e1).rtes (of_bool false)
-    | Integer {n}, _ when not @@ Z.is_zero n ->
-      of_exp_node ~origin ~rtes:(e1.rtes @ e2.rtes) e2.enode
+    | Integer {n}, _ ->
+      if verified_rac_truthy_typed n then
+        of_exp_node ~origin ~rtes:(e1.rtes @ e2.rtes) e2.enode
+      else
+        of_exp_node ~origin ~rtes:(under_coerce e1).rtes (of_bool false)
     | _ -> raise No_opt
 
   let ldisj ~origin e1 e2 =
     match e1.enode, e2.enode with
-    | Integer {n}, _ when not @@ Z.is_zero n ->
-      of_exp_node ~origin ~rtes:(under_coerce e1).rtes (of_bool true)
-    | Integer {n}, _ when Z.is_zero n ->
-      of_exp_node ~origin ~rtes:(e1.rtes @ e2.rtes) e2.enode
+    | Integer {n}, _ ->
+      if verified_rac_truthy_typed n then
+        of_exp_node ~origin ~rtes:(under_coerce e1).rtes (of_bool true)
+      else
+        of_exp_node ~origin ~rtes:(e1.rtes @ e2.rtes) e2.enode
     | _ -> raise No_opt
 
   let conditional ~origin e1 e2 e3 =
@@ -304,15 +417,23 @@ module Optimisation = struct
     | And -> lconj ~origin e1 e2
     | Or -> ldisj ~origin e1 e2
 
-  (* fix informed by a verified model (EacslExt_core, #265) *)
+  (* verified model (EacslExt_core, #265) *)
   let conditional ~origin ~ity e1 e2 e3 =
     let e1 = under_coerce e1 in
     let res = conditional ~origin e1 e2 e3 in
+    let preserve_coerce =
+      match e1.enode with
+      | Integer {n = c} ->
+        let v2 = match (under_coerce e2).enode with Integer {n} -> n | _ -> Z.one in
+        let v3 = match (under_coerce e3).enode with Integer {n} -> n | _ -> Z.zero in
+        verified_interlang_if_preserve_coerce c v2 v3
+      | _ -> true
+    in
     match ity with
-    | Analyses_types.C_integer ik ->
+    | Analyses_types.C_integer ik when preserve_coerce ->
       of_exp_node ~origin ~rtes:res.rtes
         (Coerce { coerce_to = Cil_const.mk_tint ik; coerced = { res with rtes = [] } })
-    | Analyses_types.C_float fk ->
+    | Analyses_types.C_float fk when preserve_coerce ->
       of_exp_node ~origin ~rtes:res.rtes
         (Coerce { coerce_to = Cil_const.mk_tfloat fk; coerced = { res with rtes = [] } })
     | _ -> res

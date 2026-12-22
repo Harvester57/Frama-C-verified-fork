@@ -318,25 +318,25 @@ module Restrict
   module Mode = struct
     include Mode
 
-    let merge f m1 m2 =
-      let merge_perm p1 p2 =
-        { read = f p1.read p2.read;
-          write = f p1.write p2.write; }
-      in
-      { current = merge_perm m1.current m2.current;
-        calls = merge_perm m1.calls m2.calls; }
+    let to_tuple m =
+      m.current.read, m.current.write, m.calls.read, m.calls.write
 
-    let join = merge (&&)
-    let narrow = merge (||)
+    let of_tuple (read, write, call_read, call_write) =
+      { current = { read; write }; calls = { read = call_read; write = call_write } }
+
+    let join m1 m2 =
+      of_tuple (Eva_v7_domain_product.mode_join (to_tuple m1) (to_tuple m2))
+
+    let narrow m1 m2 =
+      of_tuple (Eva_v7_domain_product.mode_narrow (to_tuple m1) (to_tuple m2))
 
     let key = Abstract.Domain.create_key "mode"
   end
 
-  (* Map that binds functions to their analysis mode. *)
-  let functions_map =
-    List.fold_left
-      (fun map (kf, mode) -> Kernel_function.Map.add kf mode map)
-      Kernel_function.Map.empty Scope.functions
+  let scope_mode_entries =
+    List.map
+      (fun (kf, mode) -> Kernel_function.get_id kf, Mode.to_tuple mode)
+      Scope.functions
 
   (* This module propagates states of type [(state * mode) option]:
      - None is propagated as long as no functions from [Scope.functions]
@@ -513,7 +513,11 @@ module Restrict
     (* If an analysis mode is defined for the called function in [Scope],
        then this mode becomes the new current mode. Otherwise, use the [calls]
        field of the previous mode. *)
-    let called_mode = Kernel_function.Map.find_opt call.kf functions_map in
+    let called_mode =
+      Option.map Mode.of_tuple
+        (Eva_v7_domain_product.mode_lookup
+           scope_mode_entries (Kernel_function.get_id call.kf))
+    in
     match state, called_mode with
     | Some (state, previous_mode), Some new_mode ->
       start_call_with_mode ~previous_mode ~new_mode state
@@ -584,7 +588,9 @@ module Restrict
   (* Uses the mode of the 'main' function to start the analysis. *)
   let empty () =
     let main_kf = fst (Globals.entry_point ()) in
-    match Kernel_function.Map.find_opt main_kf functions_map with
+    match Option.map Mode.of_tuple
+            (Eva_v7_domain_product.mode_lookup
+               scope_mode_entries (Kernel_function.get_id main_kf)) with
     | None -> None
     | Some mode -> Some (Domain.empty (), mode)
 

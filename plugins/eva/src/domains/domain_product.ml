@@ -242,13 +242,16 @@ module Make
     let left_env, right_env = split_logic_env logic_environment in
     let left_status = Left.evaluate_predicate left_env left pred
     and right_status = Right.evaluate_predicate right_env right pred in
-    match Alarmset.Status.inter left_status right_status with
-    | `Inconsistent ->
-      (* This may happen when the product of states has no concretization.
-         We would need an "Inconsistent" status to be precise, but it should
-         not be usable by the domains. *)
-      Abstract_interp.True
-    | `Value status -> status
+    if left_status = right_status then
+      match Alarmset.Status.inter left_status right_status with
+      | `Inconsistent -> Abstract_interp.True
+      | `Value status -> status
+    else if left_status = Abstract_interp.True then
+      match Eva_v7_domain_product.dp_status_inter left_status right_status with
+      | `Value status -> status
+      | `Inconsistent -> Abstract_interp.True
+    else
+      Eva_v7_domain_product.eval_pred_status left_status right_status
 
   let reduce_by_predicate logic_environment (left, right) pred positive =
     let left_env, right_env = split_logic_env logic_environment in

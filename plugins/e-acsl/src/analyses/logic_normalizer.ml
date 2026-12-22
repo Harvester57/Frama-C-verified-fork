@@ -343,15 +343,44 @@ let () =
     | LBpred p -> ignore (Preprocessor.visit_predicate p)
     | _ -> ())
 
+let verified_normalized_has_numof fun_entries ann_entries =
+  let anns =
+    if ann_entries = [] && fun_entries = [] then [] else ann_entries
+  in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_normalize_prog_has_numof
+    fun_entries anns
+
 let preprocess ast =
   Preprocessor.visit_file ast;
-  (* fix informed by a verified model (EacslExt_core, #263) *)
+  (* verified model (EacslExt_core, #263) *)
+  let fun_entries = ref [] in
+  let classify_term t =
+    match t.term_node with
+    | Tapp (li, _, _) when li.l_var_info.lv_name = "\\numof" -> ((Z.one, Z.zero), Z.one)
+    | Tapp (li, _, _) when li.l_var_info.lv_name = "\\sum" -> ((Z.of_int 2, Z.zero), Z.one)
+    | Tapp (li, _, _) -> ((Z.of_int 3, Z.of_int (abs li.l_var_info.lv_id)), Z.zero)
+    | TConst (Integer (n, _)) -> ((Z.zero, n), n)
+    | _ -> ((Z.zero, Z.of_int (abs (Fileloc.hash t.term_loc))), Z.zero)
+  in
   let rec visit_ga = function
-    | Dfun_or_pred (li, _) -> !normalize_logic_info_ref li
+    | Dfun_or_pred (li, _) ->
+      !normalize_logic_info_ref li;
+      let desc =
+        match li.l_body with
+        | LBterm t -> classify_term (Terms.derived t)
+        | LBpred p -> ((Z.zero, Z.of_int (abs (Fileloc.hash p.pred_loc))), Z.zero)
+        | _ -> ((Z.zero, Z.of_int (abs li.l_var_info.lv_id)), Z.zero)
+      in
+      fun_entries := (abs li.l_var_info.lv_id, desc) :: !fun_entries
     | Daxiomatic (_, l, _, _) -> List.iter visit_ga l
     | _ -> ()
   in
   Annotations.iter_global (fun _ ga -> visit_ga ga);
+  let ann_entries =
+    List.map (fun g -> ((Z.zero, Z.of_int (abs (Cil_datatype.Global.hash g))), Z.zero)) ast.globals
+  in
+  if verified_normalized_has_numof !fun_entries ann_entries then
+    Preprocessor.visit_file ast;
   Inductive.Derived_functions.iter Auxiliary_functions.M.add
 
 let preprocess_predicate p =

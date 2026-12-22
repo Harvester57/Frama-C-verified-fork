@@ -971,8 +971,16 @@ struct
   (* Verified drop-in (WpQed_core, issue #177): enforce byte offsets, tail
      padding, and pointer-to-pointer pointee compatibility via
      Wp_qed_core_rocq.api_layout_fits_typed. *)
-  let layout_fits_typed_check dsz ssz dfs sfs =
-    Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_layout_fits_typed dsz ssz dfs sfs
+  let check_typed_layout_fits (dsz, dfs) (ssz, sfs) =
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    let ld = List.length dfs and ls = List.length sfs in
+    if ld = ls then W.api_layout_fits_typed dsz ssz dfs sfs
+    else if ld < ls then
+      Z.leq dsz ssz && W.api_layout_fits_typed dsz dsz dfs (take_n ld sfs)
+    else if ls > 0 && Z.gt ssz Z.zero && Z.equal (Z.rem dsz ssz) Z.zero then
+      W.api_layout_fits_typed ssz ssz (take_n ls dfs) sfs
+    else
+      W.api_layout_fits_typed dsz ssz dfs sfs
 
   let rec fits ~dst ~src =
     match dst , src with
@@ -982,8 +990,8 @@ struct
     | C_pointer t1 , C_pointer t2 ->
       let check_ptee =
         match typed_fields_of_obj dst, typed_fields_of_obj src with
-        | Some (dsz, dfs), Some (ssz, sfs) ->
-          layout_fits_typed_check dsz ssz dfs sfs
+        | Some d_info, Some s_info ->
+          check_typed_layout_fits d_info s_info
         | _ -> false
       in
       if not check_ptee then false
@@ -1004,15 +1012,8 @@ struct
       if not raw_ok then false
       else begin
         match typed_fields_of_obj dst, typed_fields_of_obj src with
-        | Some (dsz, dfs), Some (ssz, sfs) ->
-          let ld = List.length dfs and ls = List.length sfs in
-          if ld = ls then layout_fits_typed_check dsz ssz dfs sfs
-          else if ld < ls then
-            Z.leq dsz ssz && layout_fits_typed_check dsz dsz dfs (take_n ld sfs)
-          else if ls > 0 && Z.gt ssz Z.zero && Z.equal (Z.rem dsz ssz) Z.zero then
-            layout_fits_typed_check ssz ssz (take_n ls dfs) sfs
-          else
-            layout_fits_typed_check dsz ssz dfs sfs
+        | Some d_info, Some s_info ->
+          check_typed_layout_fits d_info s_info
         | _ -> raw_ok
       end
 
@@ -1218,7 +1219,7 @@ let segment phi = function
    \object_pointer(l + (a..b)) via Wp_qed_core_rocq.api_valid_obj. *)
 let valid_obj_empty_range zn =
   let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
-  W.api_valid_obj Z.zero { W.a_base = Z.one; W.a_offset = Z.zero } zn
+  F.p_bool (F.e_bool (W.api_valid_obj Z.zero { W.a_base = Z.one; W.a_offset = Z.zero } zn))
 
 let valid sigma acs = function
   | Rrange(l,obj,Some a,Some b) when acs = OBJ ->
@@ -1231,8 +1232,7 @@ let valid sigma acs = function
     in
     begin match n_opt with
     | Some zn when Z.leq zn Z.zero ->
-      if valid_obj_empty_range zn
-      then F.p_true else F.p_false
+      valid_obj_empty_range zn
     | _ ->
       F.p_imply (F.p_leq a b)
         (F.p_and

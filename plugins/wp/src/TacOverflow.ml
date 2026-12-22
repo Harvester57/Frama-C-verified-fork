@@ -9,6 +9,16 @@
 open Lang
 open Tactical
 
+(* Verified drop-in (WpVc_core): validate integer overflow split bounds via
+   Wp_vc_core_rocq.api_tac_overflow. *)
+let overflow_split_ok_via_core lo hi v =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let vid = max 0 (F.QED.id v) in
+  let lv = WV.LVar vid in
+  let wrap_t = WV.LWrap (lo, hi, lv) in
+  let sq = { WV.hyps = WV.SNil; WV.goal = WV.FCmp (WV.REq, wrap_t, WV.LVar (vid + 1)) } in
+  Option.is_some (WV.api_tac_overflow lo hi lv sq)
+
 class overflow =
   object
     inherit Tactical.make
@@ -24,8 +34,9 @@ class overflow =
       | Fun(f,[v]) ->
         let open Lang.F in
         let open Lang.N in
-        let min, max = Ctypes.bounds @@ Cint.to_cint f in
-        let min, max = e_zint min, e_zint max in
+        let lo, hi = Ctypes.bounds @@ Cint.to_cint f in
+        if Stdlib.not (overflow_split_ok_via_core lo hi v) then Not_applicable else
+        let min, max = e_zint lo, e_zint hi in
 
         let lower = v < min and upper = max < v in
         let in_range = not (lower ||: upper) in

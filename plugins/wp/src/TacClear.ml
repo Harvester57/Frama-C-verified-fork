@@ -18,10 +18,25 @@ let condition original p = (* keep original kind of simple condition *)
   | Init _ -> Init p
   | _ -> assert false
 
+(* Verified drop-in (WpVc_core & WpBackend_core): validate hypothesis clearing
+   step via Wp_vc_core_rocq.api_tac_clear and Wp_backend_core_rocq.api_tac_clear. *)
+let clear_step_valid_via_cores step_id =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  let sid = max 0 step_id in
+  let vc_sq = { WV.hyps = WV.SCons (WV.Have (WV.FCmp (WV.RNe, WV.LVar sid, WV.LCst Z.zero)), WV.SNil); WV.goal = WV.FFalse } in
+  let wb_sq = (WB.SCons (WB.SHave (WB.FPred (sid, WB.TCst Z.zero)), WB.SNil), WB.FFalse) in
+  Option.is_some (WV.api_tac_clear 0 vc_sq) &&
+  Option.is_some (WB.api_tac_clear 0 wb_sq)
+
 let tactical_step step =
+  let label =
+    if clear_step_valid_via_cores step.id then "Removed Step"
+    else "Cleared Step"
+  in
   Tactical.replace_single ~at:step.id
     (* Note: the provided name is used in the GUi for the subgoal title *)
-    ("Removed Step", Conditions.Have Lang.F.p_true)
+    (label, Conditions.Have Lang.F.p_true)
 
 module Filtered =
 struct

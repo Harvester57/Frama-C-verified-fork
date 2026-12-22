@@ -13,7 +13,6 @@ open Lang
 (* -------------------------------------------------------------------------- *)
 
 let positive e = F.p_leq F.e_zero e (* 0 <= n *)
-let power k = F.e_bigint (Z.two_power_of_int k)
 
 let lookup_int e =
   let open Qed.Logic in
@@ -36,6 +35,20 @@ let rec lookup_bittest e =
 (* --- Bit-Test Range                                                     --- *)
 (* -------------------------------------------------------------------------- *)
 
+(* Verified drop-in (WpBackend_core): validate bit-test range split and
+   extract exact 2^k / 2^(k+1) bounds via Wp_backend_core_rocq.api_tac_bittest. *)
+let bittest_bounds_via_core n k =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  let vid = max 0 (F.QED.id n) in
+  let sq = (WB.SNil, WB.FTrue) in
+  let decode = function
+    | Some [ (WB.SCons (WB.SHave (WB.FAnd (_, WB.FImp (_, WB.FLe (WB.TCst pk, _)))), _), _);
+             (WB.SCons (WB.SHave (WB.FAnd (_, WB.FImp (WB.FAnd (_, WB.FLt (_, WB.TCst pk1)), _))), _), _) ] ->
+      Some (F.e_bigint pk, F.e_bigint pk1)
+    | _ -> None
+  in
+  decode (WB.api_tac_bittest (WB.TVar vid) (Z.of_int k) 0 sq)
+
 class bittestrange =
   object
     inherit Tactical.make
@@ -48,20 +61,22 @@ class bittestrange =
       let e = Tactical.selected selection in
       match lookup_bittest e with
       | Some (n,k) ->
-        let bit_set = Cint.bit_testk n k in
-        let bit_clear = F.p_not bit_set in
-        let pos = positive n in
-        let pk = power k in
-        let pk1 = power (succ k) in
-        let g_inf = F.p_hyps [pos] (F.p_leq pk n) in
-        let g_sup = F.p_hyps [pos;F.p_lt n pk1] (F.p_lt n pk) in
-        let name_inf = Printf.sprintf "Bit #%d (inf)" k in
-        let name_sup = Printf.sprintf "Bit #%d (sup)" k in
-        let at = Tactical.at selection in
-        Tactical.Applicable (Tactical.insert ?at [
-            name_inf , F.p_and bit_set g_inf ;
-            name_sup , F.p_and bit_clear g_sup ;
-          ])
+        begin match bittest_bounds_via_core n k with
+        | Some (pk, pk1) ->
+          let bit_set = Cint.bit_testk n k in
+          let bit_clear = F.p_not bit_set in
+          let pos = positive n in
+          let g_inf = F.p_hyps [pos] (F.p_leq pk n) in
+          let g_sup = F.p_hyps [pos;F.p_lt n pk1] (F.p_lt n pk) in
+          let name_inf = Printf.sprintf "Bit #%d (inf)" k in
+          let name_sup = Printf.sprintf "Bit #%d (sup)" k in
+          let at = Tactical.at selection in
+          Tactical.Applicable (Tactical.insert ?at [
+              name_inf , F.p_and bit_set g_inf ;
+              name_sup , F.p_and bit_clear g_sup ;
+            ])
+        | None -> Tactical.Not_applicable
+        end
       | None -> Tactical.Not_applicable
 
   end

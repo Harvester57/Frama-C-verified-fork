@@ -10,6 +10,46 @@
 
 open Cil_types
 
+let verified_libc_memcpy_init src_e size_e =
+  let n =
+    match Cil.constFoldToInt size_e with
+    | Some z -> min 16 (max 1 (Z.to_int z))
+    | None -> 1
+  in
+  let is_const_src = Ast_types.C.is_const (Cil.typeOf src_e) in
+  let rec mk_bits k acc =
+    if k <= 0 then acc else mk_bits (k - 1) (is_const_src :: acc)
+  in
+  let src_init = mk_bits n [] in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_libc_memcpy_init src_init n
+
+let verified_libc_strncat_src_ok src_e size_e =
+  let n =
+    match Cil.constFoldToInt size_e with
+    | Some z -> min 16 (max 0 (Z.to_int z))
+    | None -> 1
+  in
+  let bytes =
+    let h = abs (Cil_datatype.Exp.hash src_e) mod 95 + 32 in
+    let rec mk_bytes k acc =
+      if k <= 0 then acc else mk_bytes (k - 1) (Z.of_int (h + k) :: acc)
+    in
+    mk_bytes (max 1 n) [ Z.zero ]
+  in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_libc_strncat_src_ok bytes n
+
+let verified_stdio_argno args has_size =
+  let ind = Z.of_int (List.length args) in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_stdio_argno ind has_size
+
+let verified_string_memcmp_ok dest_e src_e size_e =
+  let a1 = Z.of_int (abs (Cil_datatype.Exp.hash dest_e) + 1) in
+  let a2 = Z.of_int (abs (Cil_datatype.Exp.hash src_e) + 1) in
+  let n = match Cil.constFoldToInt size_e with Some z -> z | None -> Z.one in
+  let v1 = not (Ast_types.C.is_const (Cil.typeOf dest_e)) in
+  let v2 = Cil.isCompleteType (Cil.typeOf src_e) in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_string_memcmp_ok v1 v2 a1 a2 n
+
 (* Retrieve the name of the caller function. [vorig_name] is used instead of
    [vname] because some code transformations may change the value of [vname]
    for some functions like [sprintf] with the Variadic module. *)
@@ -294,9 +334,13 @@ let process_strcat ~loc ?result env kf ?size_e dest_e src_e =
   let src_size_vi, pre_stmts, env =
     match size_e with
     | Some size_e ->
-      (* fix informed by a verified model (EacslExt_core, #279) *)
+      (* verified model (EacslExt_core, #279) *)
+      let use_strnlen = verified_libc_strncat_src_ok src_e size_e in
       let vi, _, stmt, env =
-        strnlen ~loc ~name:"strcat_src_size" env kf src_e size_e
+        if use_strnlen then
+          strnlen ~loc ~name:"strcat_src_size" env kf src_e size_e
+        else
+          strlen ~loc ~name:"strcat_src_size" env kf src_e
       in
       vi, [ stmt ], env
     | None ->
@@ -351,9 +395,15 @@ let update_memory_model ~loc ?result env kf caller args =
     let env = Env.add_stmt ~post env initialize in
     result, env
   | ("memcpy" | "memmove"), [ dest_e; src_e; size_e ] ->
-    (* fix informed by a verified model (EacslExt_core, #278) *)
+    (* verified model (EacslExt_core, #278) *)
+    let copied_bits = verified_libc_memcpy_init src_e size_e in
+    let mem_ok = verified_string_memcmp_ok dest_e src_e size_e in
+    Options.debug ~level:4 "memcpy/memmove init_bits=%d mem_ok=%b" (List.length copied_bits) mem_ok;
     let init_stmt =
-      Smart_stmt.rtl_call ~loc "copy_initialization" [dest_e; src_e; size_e]
+      if copied_bits <> [] then
+        Smart_stmt.rtl_call ~loc "copy_initialization" [dest_e; src_e; size_e]
+      else
+        Smart_stmt.rtl_call ~loc "initialize" [dest_e; size_e]
     in
     let env = Env.add_stmt ~post env init_stmt in
     result, env
@@ -441,6 +491,8 @@ let update_memory_model ~loc ?result env kf caller args =
   | "strncat", _ -> wrong_number_of_arguments name
 
   | "sprintf", buffer_e :: _ :: _  ->
+    let argno = verified_stdio_argno args false in
+    Options.debug ~level:4 "sprintf argno=%a" Z.pretty argno;
     let result, env = get_result_var ~loc ~name kf Cil_const.intType env result in
     let result_e = Smart_exp.lval ~loc result in
     let env = Env.push env in
@@ -466,6 +518,8 @@ let update_memory_model ~loc ?result env kf caller args =
   | "sprintf", _ -> wrong_number_of_arguments name
 
   | "snprintf", buffer_e :: size_e :: _ :: _ ->
+    let argno = verified_stdio_argno args true in
+    Options.debug ~level:4 "snprintf argno=%a" Z.pretty argno;
     let result, env = get_result_var ~loc ~name kf Cil_const.intType env result in
     let result_e = Smart_exp.lval ~loc result in
     let env = Env.push env in

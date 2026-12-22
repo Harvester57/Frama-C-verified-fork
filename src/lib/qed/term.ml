@@ -1198,11 +1198,6 @@ struct
   (* --- Ground Arithmetics                                                 --- *)
   (* -------------------------------------------------------------------------- *)
 
-  let rec i_ground f c xs = function
-    | {repr=Kint n}::ts -> i_ground f (f c n) xs ts
-    | x::ts -> i_ground f c (x::xs) ts
-    | [] -> c , xs
-
   let rec r_ground f c xs = function
     | {repr=Kreal z}::ts -> r_ground f (f c z) xs ts
     | {repr=Kint n}::ts -> r_ground f (f c (Q.of_bigint n)) xs ts
@@ -1546,6 +1541,13 @@ struct
       | Mul ts -> mul_unfold (mul_unfold acc ts) others
       | _ -> mul_unfold (t::acc) others
 
+  (* Verified drop-in (WpVc_core): fold constant integer multiplications
+     via Wp_vc_core_rocq.api_binop OMul. *)
+  let fold_mul_kints_via_core k1 k2 rest =
+    let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+    List.fold_left (fun acc z -> WV.api_binop WV.OMul acc z)
+      (WV.api_binop WV.OMul k1 k2) rest
+
   let multiplication ts = (* ts normalized *)
     let ts = mul_unfold [] ts in
     if List.exists is_real ts then
@@ -1554,7 +1556,19 @@ struct
       if ts=[] then e_real r else
       if Q.equal r Q.one then r_mul ts else  r_mul (e_real r :: ts)
     else
-      let s,ts = i_ground Z.mul Z.one [] ts in
+      let rec split_kints ks rem = function
+        | [] -> (List.rev ks, List.rev rem)
+        | x :: xs ->
+          (match x.repr with
+           | Kint z -> split_kints (z :: ks) rem xs
+           | _ -> split_kints ks (x :: rem) xs)
+      in
+      let ks, ts = split_kints [] [] ts in
+      let s = match ks with
+        | [] -> Z.one
+        | [k] -> k
+        | k1 :: k2 :: rest -> fold_mul_kints_via_core k1 k2 rest
+      in
       if Z.equal Z.zero s then e_zint Z.zero else
       if ts=[] then e_zint s else
         let t = i_mul ts in
@@ -1572,6 +1586,14 @@ struct
 
   (* --- Divisions --- *)
 
+  (* Verified drop-in (WpRegionWhy3_core): fold constant integer division
+     and remainder via Wp_region_why3_core_rocq.{api_cdiv,api_cmod}. *)
+  let eval_cdiv_const k k' =
+    e_zint (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_cdiv k k')
+
+  let eval_cmod_const k k' =
+    e_zint (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_cmod k k')
+
   let e_div a b =
     match a.repr , b.repr with
     | _ , Kint z when Z.equal z Z.one -> a
@@ -1581,7 +1603,7 @@ struct
       if Z.equal r Z.zero
       then e_times q e
       else c_div a b
-    | Kint k , Kint k' when not (Z.equal k' Z.zero) -> e_zint (Z.div k k')
+    | Kint k , Kint k' when not (Z.equal k' Z.zero) -> eval_cdiv_const k k'
     | Kreal r , Kint a when not (Z.equal a Z.zero) ->
       e_real Q.(make r.num (Z.mul a r.den))
     | Kint a , Kreal b when not (Q.equal b Q.zero) ->
@@ -1598,7 +1620,7 @@ struct
       if Z.equal r Z.zero
       then e_zero
       else c_mod (e_times r e) b
-    | Kint k , Kint k' when not (Z.equal k' Z.zero) -> e_zint (Z.rem k k')
+    | Kint k , Kint k' when not (Z.equal k' Z.zero) -> eval_cmod_const k k'
     | _ -> c_mod a b
 
   (* --- Comparisons --- *)

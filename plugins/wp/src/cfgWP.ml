@@ -957,6 +957,35 @@ struct
   (* --- WP RULE : switch                                                   --- *)
   (* -------------------------------------------------------------------------- *)
 
+  (* Verified drop-in (WpVc_core, issue #221): validate switch case value
+     lists via Wp_vc_core_rocq.api_case_values (and guard individual values
+     via Wp_vc_core_rocq.to_int64) and dispatch constant switch discriminants
+     via Wp_vc_core_rocq.api_select. *)
+  let validate_case_values_list zs =
+    Option.is_some
+      (Frama_c_verified_non_eva_cores.Wp_vc_core_rocq.api_case_values zs)
+
+  let select_const_switch_index z case_z_lists =
+    let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+    let wcases =
+      List.fold_right
+        (fun (idx, zs) acc ->
+           List.fold_right
+             (fun zv cacc -> WV.CCase (Some zv, WV.SAssign (idx, WV.EConst Z.zero), cacc))
+             zs acc)
+        case_z_lists
+        (WV.CCase (None, WV.SAssign (-1, WV.EConst Z.zero), WV.CNil))
+    in
+    let decode = function
+      | WV.CCase (_, WV.SAssign (idx, _), _) -> idx
+      | _ -> -1
+    in
+    decode (WV.api_select z wcases)
+
+  let checked_int64_of_z z =
+    Option.map Z.to_int64
+      (Frama_c_verified_non_eva_cores.Wp_vc_core_rocq.to_int64 z)
+
   let rec cc_case_values ks vs sigma = function
     | [] -> List.rev ks , List.rev vs
     | e::es ->
@@ -965,7 +994,7 @@ struct
       let k_opt =
         match Cil.constFoldToInt e with
         | Some z ->
-          (match Frama_c_verified_non_eva_cores.Wp_vc_core_rocq.to_int64 z with
+          (match checked_int64_of_z z with
            | Some _ -> Ctypes.get_int64 e
            | None -> None)
         | None -> Ctypes.get_int64 e
@@ -975,6 +1004,18 @@ struct
         cc_case_values (k::ks) (F.e_int64 k::vs) sigma es
       | None ->
         cc_case_values ks (C.val_of_exp sigma e::vs) sigma es
+
+  let cc_case_values_checked sigma es =
+    let const_zs = List.filter_map Cil.constFoldToInt es in
+    if List.length const_zs = List.length es && const_zs <> [] &&
+       validate_case_values_list const_zs then
+      let ks = List.filter_map checked_int64_of_z const_zs in
+      if List.length ks = List.length es then
+        (ks, List.map F.e_int64 ks)
+      else
+        cc_case_values [] [] sigma es
+    else
+      cc_case_values [] [] sigma es
 
   let cc_group_case stmt warn descr tag pa cond vcs : vc Splitter.t Gmap.t =
     let split =
@@ -990,7 +1031,7 @@ struct
       ) vcs
 
   let cc_case stmt warn sigma v (es,wp) =
-    let ks,vs = cc_case_values [] [] sigma es in
+    let ks,vs = cc_case_values_checked sigma es in
     let pa = join_with sigma wp.sigma in
     let eq = p_any (p_equal v) vs in
     let msg = match ks with
@@ -1026,7 +1067,28 @@ struct
          let vcs_cases = List.map (cc_case stmt warn sigma value) cases in
          let neq = List.map (fun (vs,_) -> p_all (p_neq value) vs) vcs_cases in
          let vcs_default = cc_default stmt sigma neq default in
-         let vcs = merge_all_vcs ( vcs_default :: List.rev_map snd vcs_cases ) in
+         let all_const_cases =
+           List.fold_right
+             (fun (idx, (es, _)) acc ->
+                match acc with
+                | None -> None
+                | Some l ->
+                  let zs = List.filter_map Cil.constFoldToInt es in
+                  if List.length zs = List.length es then Some ((idx, zs) :: l)
+                  else None)
+             (List.mapi (fun i c -> (i, c)) cases) (Some [])
+         in
+         let vcs =
+           match Cil.constFoldToInt exp, all_const_cases with
+           | Some z, Some czs when not (Wp_parameters.SmokeTests.get ()) ->
+             let selected = select_const_switch_index z czs in
+             if selected >= 0 && selected < List.length vcs_cases then
+               snd (List.nth vcs_cases selected)
+             else
+               vcs_default
+           | _ ->
+             merge_all_vcs ( vcs_default :: List.rev_map snd vcs_cases )
+         in
          let effects = List.fold_left
              (fun es (_,wp) -> Eset.union es wp.effects)
              default.effects cases in

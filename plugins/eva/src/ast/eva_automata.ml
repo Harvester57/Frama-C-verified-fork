@@ -175,12 +175,12 @@ module Automaton = Datatype.Make
 (* A vertex should be chosen as a widening point depending on its priority :
    high priority vertices are start of statements and loop heads. *)
 let wto_priority v =
-  match v.vertex_info with
-  | LoopHead _ -> 1
-  | NoneInfo ->
-    match v.vertex_start_of with
-    | Some _stmt -> 1
-    | None -> 0
+  let is_loop_head = match v.vertex_info with
+    | LoopHead _ -> true
+    | NoneInfo -> false
+  in
+  let has_stmt = Option.is_some v.vertex_start_of in
+  Eva_v7_infra.wto_priority ~is_loop_head ~has_stmt
 
 let wto_pref v1 v2 =
   wto_priority v1 - wto_priority v2
@@ -308,17 +308,13 @@ let output_to_dot out automaton =
 
 let wto_index_diff v1 v2 =
   let index1 = v1.vertex_wto_index and index2 = v2.vertex_wto_index in
-  let rec remove_common_prefix l1 l2 =
-    match l1, l2 with
-    | x :: l1, y :: l2 when Vertex.equal x y ->
-      remove_common_prefix l1 l2
-    | l1, l2 -> l1, l2
-  in
-  let l1 = List.rev index1
-  and l2 = List.rev index2
-  in
-  let left, entered = remove_common_prefix l1 l2 in
-  List.rev left, entered
+  let tbl = Hashtbl.create (List.length index1 + List.length index2 + 1) in
+  List.iter (fun v -> Hashtbl.replace tbl v.vertex_key v) index1;
+  List.iter (fun v -> Hashtbl.replace tbl v.vertex_key v) index2;
+  let k1 = List.map (fun v -> v.vertex_key) index1 in
+  let k2 = List.map (fun v -> v.vertex_key) index2 in
+  let left_k, entered_k = Eva_v7_infra.wto_index_diff k1 k2 in
+  List.map (Hashtbl.find tbl) left_k, List.map (Hashtbl.find tbl) entered_k
 
 let is_wto_head v =
   match v.vertex_wto_index with
@@ -326,7 +322,9 @@ let is_wto_head v =
   | [] -> false
 
 let is_back_edge (v1,v2) =
-  List.exists (Vertex.equal v2) (v1.vertex_wto_index)
+  let src_idx = List.map (fun v -> v.vertex_key) v1.vertex_wto_index in
+  let dst_idx = List.map (fun v -> v.vertex_key) v2.vertex_wto_index in
+  Eva_v7_infra.is_back_edge ~src_idx ~dst_key:v2.vertex_key ~dst_idx
 
 
 (* Loop identification *)
@@ -339,9 +337,17 @@ type loop = {
 }
 
 let loop_stmt head =
-  match head.vertex_info with
-  | LoopHead { stmt } -> stmt
-  | NoneInfo -> Option.get head.vertex_start_of
+  let is_loop_head, loop_sid, loop_s = match head.vertex_info with
+    | LoopHead { stmt } -> true, stmt.sid, Some stmt
+    | NoneInfo -> false, 0, None
+  in
+  let start_of = Option.map (fun s -> s.sid) head.vertex_start_of in
+  match Eva_v7_infra.loop_stmt_sid ~is_loop_head ~loop_sid ~start_of with
+  | Some sid ->
+    (match loop_s with
+     | Some s when s.sid = sid -> s
+     | _ -> Option.get head.vertex_start_of)
+  | None -> Option.get head.vertex_start_of
 
 let find_loop (automaton: automaton) vertex =
   let graph = automaton.graph in

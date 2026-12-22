@@ -46,7 +46,9 @@ let narrow v1 v2 =
 
 let top_int = top
 
-let inject_int _ = inject_int
+let inject_int _ i =
+  let neg, zero, pos = Eva_v7_domain_product.sign_of_int i in
+  { neg; zero; pos }
 
 let constant _context _expr = function
   | Eva_ast.CInt64 (i, _, _) -> inject_int () i

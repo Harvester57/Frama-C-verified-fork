@@ -68,8 +68,45 @@ module Name = WpContext.Generator(R)
 let kind = Kind.get
 let name = Name.get
 let points_to region = Region.points_to region
-let separated r1 r2 = Region.separated r1 r2
-let included r1 r2 = Region.included r1 r2
+(* Verified drop-in (WpRegionWhy3_core): compute region graph inclusion and
+   separation via Wp_region_why3_core_rocq.{api_region_included,
+   api_region_separated}. *)
+let region_graph_of_map () =
+  let map = get_map () in
+  let parents_tbl : (int, int list) Hashtbl.t = Hashtbl.create 32 in
+  Region.iter (fun n ->
+    Hashtbl.replace parents_tbl (Region.id n) (List.map Region.id (Region.parents n))
+  ) map ;
+  let depth_tbl : (int, int) Hashtbl.t = Hashtbl.create 32 in
+  let rec depth_of visited id =
+    match Hashtbl.find_opt depth_tbl id with
+    | Some d -> d
+    | None ->
+      if List.mem id visited then 0
+      else
+        let ps = match Hashtbl.find_opt parents_tbl id with Some l -> l | None -> [] in
+        let d =
+          match ps with
+          | [] -> 0
+          | _ -> 1 + List.fold_left (fun acc p -> max acc (depth_of (id :: visited) p)) 0 ps
+        in
+        Hashtbl.replace depth_tbl id d ;
+        d
+  in
+  Hashtbl.fold (fun id ps acc -> (id, (ps, depth_of [] id)) :: acc) parents_tbl []
+
+let check_region_included r1 r2 =
+  let g = region_graph_of_map () in
+  Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_region_included
+    g (Region.id r1) (Region.id r2)
+
+let check_region_separated r1 r2 =
+  let g = region_graph_of_map () in
+  Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_region_separated
+    g (Region.id r1) (Region.id r2)
+
+let separated r1 r2 = check_region_separated r1 r2
+let included r1 r2 = check_region_included r1 r2
 
 let cvar var =
   try Some (Region.cvar (get_map ()) var)

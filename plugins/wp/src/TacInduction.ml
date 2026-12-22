@@ -72,6 +72,15 @@ let process value n0 sequent =
 let vbase,pbase = Tactical.composer ~id:"base"
     ~title:"Base" ~descr:"Value of base case." ()
 
+(* Verified drop-in (WpVc_core): validate integer induction subgoal split
+   (Base, Induction sup, Induction inf) via Wp_vc_core_rocq.api_tac_induction. *)
+let induction_valid_via_core value base =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let vid = max 0 (F.QED.id value) in
+  let b0 = match F.repr base with Qed.Logic.Kint z -> z | _ -> Z.zero in
+  let sq = { WV.hyps = WV.SNil; WV.goal = WV.FCmp (WV.RNe, WV.LVar vid, WV.LCst b0) } in
+  Option.is_some (WV.api_tac_induction vid (vid + 1) b0 sq)
+
 class induction =
   object(self)
     inherit Tactical.make
@@ -100,7 +109,9 @@ class induction =
       let value = Tactical.selected s in
       if F.is_int value then
         match self#get_base () with
-        | Some base -> Tactical.Applicable(process value base)
+        | Some base when induction_valid_via_core value base ->
+          Tactical.Applicable(process value base)
+        | Some _ -> Not_applicable
         | None -> Not_configured
       else Not_applicable
 

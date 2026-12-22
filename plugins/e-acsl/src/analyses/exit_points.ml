@@ -87,9 +87,39 @@ let clear () =
 let is_empty () =
   SLocals.is_empty () && Exits.is_empty () && LJumps.is_empty ()
 
+let verified_continue_delete_vars sw_set loop_set =
+  let by_vid = Hashtbl.create 8 in
+  let add_set s =
+    Varinfo.Set.fold
+      (fun vi acc ->
+         Hashtbl.replace by_vid vi.vid vi;
+         vi.vid :: acc)
+      s []
+  in
+  let sw_vids = add_set sw_set in
+  let loop_vids = add_set loop_set in
+  let del_vids =
+    Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_continue_delete_vars
+      sw_vids loop_vids
+  in
+  List.fold_left
+    (fun acc vid ->
+       match Hashtbl.find_opt by_vid vid with
+       | Some vi -> Varinfo.Set.add vi acc
+       | None -> acc)
+    Varinfo.Set.empty
+    del_vids
+
 let delete_vars stmt =
   match stmt.skind with
-  | Goto _ | Break _ | Continue _ ->
+  | Continue _ ->
+    (try
+       let cur = SLocals.find stmt in
+       let tgt = SLocals.find (Exits.find stmt) in
+       let diff = Varinfo.Set.diff cur tgt in
+       verified_continue_delete_vars Varinfo.Set.empty diff
+     with Not_found -> Varinfo.Set.empty)
+  | Goto _ | Break _ ->
     (try Varinfo.Set.diff (SLocals.find stmt) (SLocals.find (Exits.find stmt))
      with Not_found -> Varinfo.Set.empty)
   | _ ->

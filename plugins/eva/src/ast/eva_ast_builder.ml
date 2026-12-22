@@ -114,14 +114,8 @@ let translate_init_or_str : Cil_types.init_or_str -> Eva_ast_types.init_or_str =
 
 (* --- Relations --- *)
 
-let invert_relation : binop -> binop = function
-  | Gt -> Le
-  | Lt -> Ge
-  | Le -> Gt
-  | Ge -> Lt
-  | Eq -> Ne
-  | Ne -> Eq
-  | _ -> invalid_arg "invert_relation: must be given a comparison operator"
+let invert_relation : binop -> binop =
+  Eva_v7_infra.invert_relation_binop
 
 let conv_relation : binop -> Cil_types.relation = function
   | Eq -> Req

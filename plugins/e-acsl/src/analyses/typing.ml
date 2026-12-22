@@ -16,6 +16,11 @@ open Analyses_datatype
 let dkey = Options.Dkey.typing
 module Error = Error.Make(struct let phase = dkey end)
 
+let verified_type_of_neg_term lo hi =
+  let t = Frama_c_verified_v5_cores.Eacsl_core_rocq.TNeg
+      (Frama_c_verified_v5_cores.Eacsl_core_rocq.TVar 0) in
+  Z.to_int (Frama_c_verified_v5_cores.Eacsl_core_rocq.api_type_of_term [ (lo, hi) ] [] t)
+
 (* An incomplete non-void, non-function type has no size nor alignment:
    [sizeof] or [alignof] of such a type would not compile. *)
 let is_incomplete_type ty =
@@ -443,12 +448,23 @@ let rec type_term
       ignore (type_term ~use_gmp_opt:true ~arith_operand:true ?ctx ~profile t');
       c_int (* converted into [t == 0] in case of GMP *)
 
-    | TUnOp ((Neg | BNot), t') ->
+    | TUnOp ((Neg | BNot) as uop, t') ->
       with_opt_ctx
         (fun () ->
-           mk_ctx ~use_gmp_opt:true @@
-           ty_of_interv @@
-           Interval.joins_from_profile ~profile [t'; t])
+           let j = Interval.joins_from_profile ~profile [t'; t] in
+           let ty =
+             match uop, Interval.get_from_profile ~profile t' with
+             | Neg, Ival iv when Cil.bytesSizeOfInt IInt = 4 && not (Ival.is_bottom iv) ->
+               (match Ival.min_and_max iv with
+                | Some lo, Some hi ->
+                  let code = verified_type_of_neg_term lo hi in
+                  if code = 0 && (match j with Ival jiv when not (Ival.is_bottom jiv) -> (match Ival.min_and_max jiv with Some jlo, Some jhi -> Z.geq jlo (Z.of_int (-2147483648)) && Z.leq jhi (Z.of_int 2147483647) && (Z.lt jlo Z.zero || Z.leq jhi (Z.of_int 65535)) | _ -> false) | _ -> false)
+                  then c_int
+                  else ty_of_interv j
+                | _ -> ty_of_interv j)
+             | _ -> ty_of_interv j
+           in
+           mk_ctx ~use_gmp_opt:true ty)
         (fun ctx ->
            ignore (type_term ~use_gmp_opt:true ~arith_operand:true ?ctx ~profile t'))
 

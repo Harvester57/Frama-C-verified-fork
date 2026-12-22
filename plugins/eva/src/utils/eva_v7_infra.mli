@@ -9,8 +9,25 @@
 (** Live-data bridge from Frama-C Eva infrastructure to the Rocq-verified
     [Eva_infra_core_rocq] core (#140..#153). *)
 
+val invert_relation_binop : Eva_ast_types.binop -> Eva_ast_types.binop
+
 val should_invert_condition :
   Eva_ast_types.binop -> Cil_types.typ -> Cil_types.typ -> bool
+
+val range_inclusion : b1:int -> s1:bool -> b2:int -> s2:bool -> bool
+
+val wto_priority : is_loop_head:bool -> has_stmt:bool -> int
+
+val is_back_edge : src_idx:int list -> dst_key:int -> dst_idx:int list -> bool
+
+val wto_index_diff : int list -> int list -> int list * int list
+
+val loop_stmt_sid :
+  is_loop_head:bool -> loop_sid:int -> start_of:int option -> int option
+
+val sort_thresholds : Z.t list -> Z.t list
+
+val next_upper_threshold_opt : Z.t -> Z.t list -> Z.t option
 
 val const_fold_land_lor_choice :
   Eva_ast_types.binop -> Z.t option -> Z.t option ->

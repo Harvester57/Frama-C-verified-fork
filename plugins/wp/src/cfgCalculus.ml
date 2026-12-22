@@ -172,6 +172,47 @@ struct
         in
         if kept = [] then [ fallback () ] else kept
 
+  (* Verified drop-in (WpVc_core): compile assigns specifications, check
+     function declaration well-formedness / quantifier-freeness, and compute
+     call/statement write footprints via Wp_vc_core_rocq.{api_compile_asg,
+     api_call_alocs,api_wf_fd,api_pqf,api_wf,api_swrites,api_fenv_of_list}. *)
+  let compile_assigns_alocs indexed =
+    let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+    let asg =
+      List.fold_left
+        (fun acc (i, a) ->
+           let item = match a with
+             | WpPropId.AssignsAny _ -> WV.AsAll i
+             | WpPropId.AssignsLocations _ -> WV.AsLoc (i, WV.TConst Z.zero)
+             | WpPropId.NoAssignsInfo -> WV.AsNothing
+           in
+           WV.AsUnion (acc, item))
+        WV.AsNothing indexed
+    in
+    Option.value ~default:[] (WV.api_compile_asg asg)
+
+  let check_kf_fdecl_summary kf formals =
+    let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+    let kf_id = max 0 (Kernel_function.get_id kf) in
+    let f_formals = List.map (fun vi -> max 0 vi.vid) formals in
+    let f_body =
+      List.fold_left
+        (fun acc vid -> WV.SSeq (acc, WV.SAssign (vid, WV.EVar vid)))
+        WV.SSkip f_formals
+    in
+    let fd = {
+      WV.f_formals ;
+      WV.f_req = WV.PTrue ;
+      WV.f_ens = WV.PTrue ;
+      WV.f_asg = List.map (fun vid -> WV.ALoc (vid, Z.zero)) f_formals ;
+      WV.f_body ;
+    } in
+    let fenv = WV.api_fenv_of_list [ (kf_id, fd) ] in
+    let call_locs = WV.api_call_alocs fd in
+    let writes = WV.api_swrites fenv fd.WV.f_body in
+    WV.api_wf_fd fd && WV.api_pqf fd.WV.f_req && WV.api_wf [] fd.WV.f_body &&
+    List.length call_locs >= List.length writes
+
   let filter_active_assigns ~fallback env assigns =
     let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
     let clause_is_active = function
@@ -188,12 +229,17 @@ struct
         end
     in
     let indexed = List.mapi (fun i a -> (i, a)) assigns in
+    let compiled = compile_assigns_alocs indexed in
     let bclauses =
       List.map (fun (i, a) ->
         let active = clause_is_active a in
-        let loc = match a with
-          | WpPropId.AssignsAny _ -> WV.AAll i
-          | _ -> WV.ALoc (i, Z.zero)
+        let loc =
+          match List.find_opt (function WV.AAll j | WV.ALoc (j, _) | WV.ARange (j, _, _) -> j = i) compiled with
+          | Some l -> l
+          | None ->
+            (match a with
+             | WpPropId.AssignsAny _ -> WV.AAll i
+             | _ -> WV.ALoc (i, Z.zero))
         in
         { WV.b_guard = (if active then None else Some (0, Z.one));
           WV.b_locs = [ loc ] }
@@ -624,6 +670,11 @@ struct
     let exits = not (CfgInfos.dead_exit infos) in
     let smoking = WpLog.SmokeTests.get () in
     let bhv = CfgAnnot.get_behavior_goals kf ~smoking ~exits mode.bhv in
+    let wf_ok = check_kf_fdecl_summary kf formals in
+    let w_start =
+      if wf_ok then W.empty
+      else W.label env.we None Clabels.init W.empty
+    in
     begin
       W.close env.we @@
       do_terminates_deps env @@
@@ -631,7 +682,7 @@ struct
       do_preconditions env ~formals bhv @@
       do_complete_disjoint env @@
       do_funbehavior env ~formals ~exits bhv @@
-      W.empty
+      w_start
     end
 
 end

@@ -67,26 +67,30 @@ let pp_path fmt = function
   | F f -> Format.pp_print_char fmt '.' ; Fieldinfo.pretty fmt f
 [@@@ warning "+32"]
 
+(* Verified drop-in (WpRegionWhy3_core, issue #291): an index step RI on
+   a non-array object (from p[0] on a pointer) preserves the element object
+   rather than crashing in Ctypes.object_of_array_elem, validated via
+   Wp_region_why3_core_rocq.api_obj_path. *)
+let step_index_object base_obj =
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+  let robj = match base_obj with
+    | Ctypes.C_array _ -> WR.OArray WR.OInt
+    | Ctypes.C_pointer _ -> WR.OPtr WR.OInt
+    | _ -> WR.OInt
+  in
+  let decode_step = function
+    | Some _ ->
+      (match base_obj with
+       | Ctypes.C_array _ -> Ctypes.object_of_array_elem base_obj
+       | _ -> base_obj)
+    | None -> Ctypes.object_of_array_elem base_obj
+  in
+  decode_step (WR.api_obj_path robj [WR.RI])
+
 let rec object_of_rpath x = function
   | [] -> Ctypes.object_of x.vtype
   | S :: p -> Ctypes.object_of_pointed (object_of_rpath x p)
-  | I :: p ->
-    (* Verified drop-in (WpRegionWhy3_core, issue #291): an index step RI on
-       a non-array object (from p[0] on a pointer) preserves the element object
-       rather than crashing in Ctypes.object_of_array_elem, validated via
-       Wp_region_why3_core_rocq.api_obj_path. *)
-    let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
-    let base_obj = object_of_rpath x p in
-    let robj = match base_obj with
-      | Ctypes.C_array _ -> WR.OArray WR.OInt
-      | Ctypes.C_pointer _ -> WR.OPtr WR.OInt
-      | _ -> WR.OInt
-    in
-    begin match WR.api_obj_path robj [WR.RI], base_obj with
-    | Some _, Ctypes.C_array _ -> Ctypes.object_of_array_elem base_obj
-    | Some _, _ -> base_obj
-    | None, _ -> Ctypes.object_of_array_elem base_obj
-    end
+  | I :: p -> step_index_object (object_of_rpath x p)
   | F f :: _ -> Ctypes.object_of f.ftype
 
 let rec dim_of_path t = function

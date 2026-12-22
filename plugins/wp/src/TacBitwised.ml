@@ -22,8 +22,36 @@ let rec bitwise_eqs a b n =
     bitwise_eqs a b (n-1)
   else []
 
-(* bitwise eq on n bits *)
-let bitwise_eq a b n = F.e_and (bitwise_eqs a b (n-1))
+(* Verified drop-in (WpBackend_core): construct exact arbitrary-precision
+   bit masks and range/bitwise subgoals via Wp_backend_core_rocq.api_tac_bitwised
+   so n >= 62 never overflows 63-bit OCaml int shift (1 lsl k). *)
+let bitwised_masks_via_core ~neq a b n =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  let id_a = max 0 (F.QED.id a) in
+  let id_b = id_a + 1 in
+  let eq_f = WB.FEq (WB.TVar id_a, WB.TVar id_b) in
+  let goal_f = if neq then WB.FNot eq_f else eq_f in
+  let rec collect_masks acc = function
+    | WB.FAnd (WB.FEq (WB.TLand (_, WB.TCst m), _), rest) ->
+      collect_masks (m :: acc) rest
+    | WB.FNot f -> collect_masks acc f
+    | _ -> List.rev acc
+  in
+  let decode = function
+    | Some [ _; (_, bits_f) ] ->
+      let masks = collect_masks [] bits_f in
+      Some (List.map (fun m ->
+        let tm = F.e_zint m in
+        F.e_eq (Cint.l_and a tm) (Cint.l_and b tm)
+      ) masks)
+    | _ -> None
+  in
+  decode (WB.api_tac_bitwised (Z.of_int n) (WB.SNil, goal_f))
+
+let bitwise_eq a b n =
+  match bitwised_masks_via_core ~neq:false a b n with
+  | Some eqs -> F.e_and eqs
+  | None -> F.e_and (bitwise_eqs a b (n-1))
 
 let rewrite descr u v = Tactical.rewrite [ descr , F.p_true , u , v ]
 

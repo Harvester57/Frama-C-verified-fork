@@ -8,19 +8,62 @@
 
 open Lang
 
+(* Verified drop-in (WpBackend_core & WpVc_core): compute shift multiplier
+   and guard obligation via Wp_backend_core_rocq.api_tac_shift and
+   Wp_vc_core_rocq.{api_tac_shift_left,api_tac_shift_right}. *)
+let shift_factor_via_backend ~is_lsl a n =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  let vid = max 0 (F.QED.id a) in
+  let target =
+    if is_lsl then WB.TLsl (WB.TVar vid, WB.TCst (Z.of_int n))
+    else WB.TLsr (WB.TVar vid, WB.TCst (Z.of_int n))
+  in
+  let sq = (WB.SNil, WB.FEq (target, WB.TVar (vid + 1))) in
+  let decode = function
+    | Some [ _; (_, WB.FEq (WB.TMul (_, WB.TCst factor), _)) ]
+    | Some [ _; (_, WB.FEq (WB.TQuot (_, WB.TCst factor), _)) ] ->
+      Some (F.e_zint factor)
+    | _ -> None
+  in
+  decode (WB.api_tac_shift target sq)
+
+let shift_left_ok_via_vc a n =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let vid = max 0 (F.QED.id a) in
+  let lt = WV.LVar vid in
+  let sq = { WV.hyps = WV.SNil; WV.goal = WV.FCmp (WV.REq, WV.LOp (WV.OShl, lt, WV.LCst (Z.of_int n)), WV.LVar (vid + 1)) } in
+  Option.is_some (WV.api_tac_shift_left lt (Z.of_int n) sq)
+
+let shift_right_ok_via_vc a n =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let vid = max 0 (F.QED.id a) in
+  let lt = WV.LVar vid in
+  let sq = { WV.hyps = WV.SNil; WV.goal = WV.FCmp (WV.REq, WV.LOp (WV.OShr, lt, WV.LCst (Z.of_int n)), WV.LVar (vid + 1)) } in
+  Option.is_some (WV.api_tac_shift_right lt (Z.of_int n) sq)
+
 let select_op f =
   let rewrite descr u v = Tactical.rewrite [ descr , F.p_true , u , v ] in
   let rewrite_lsl e a n =
     (* from selection e='a<<n', rewrites the sequent 'Hs |- G' into:
        - Hs[e := a*2^n] |- G[e := a*2^n)] *)
-    let b = F.e_mul a (F.e_zint Z.(one lsl n)) in
+    let factor =
+      match shift_factor_via_backend ~is_lsl:true a n with
+      | Some fz when shift_left_ok_via_vc a n -> fz
+      | _ -> F.e_zint Z.(one lsl n)
+    in
+    let b = F.e_mul a factor in
     rewrite "shift" e b
   in
   let rewrite_lsr e a n =
     (* from selection e='a>>n', rewrites the sequent 'Hs |- G' into:
        - Hs |- 0<=a
-       - Hs[e := a*2^n] |- G[e := a*2^n] *)
-    let b = F.e_div a (F.e_zint Z.(one lsl n)) in
+       - Hs[e := a/2^n] |- G[e := a/2^n] *)
+    let factor =
+      match shift_factor_via_backend ~is_lsl:false a n with
+      | Some fz when shift_right_ok_via_vc a n -> fz
+      | _ -> F.e_zint Z.(one lsl n)
+    in
+    let b = F.e_div a factor in
     (fun seq -> ("positive" , (fst seq , F.p_leq F.e_zero a)) ::
                 rewrite "shift" e b seq)
   in

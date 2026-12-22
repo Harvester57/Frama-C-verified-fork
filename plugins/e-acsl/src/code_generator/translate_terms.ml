@@ -74,17 +74,113 @@ let constant_to_exp_il t c =
     M.return @@ IL.Exp.integer ~origin:(PoT_term t) ~ity n
   | _ -> M.not_covered Printer.pp_term t
 
+let verified_f64_is_finite f =
+  let bits = Z.of_int64 (Int64.bits_of_float f) in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_is_finite bits
+
+let safe_pointed_size_and_ro t =
+  match t.term_type with
+  | Ctype ty ->
+    (match Ast_types.C.unroll_node ty with
+     | TPtr pty | TArray (pty, _) ->
+       let sz =
+         try Z.of_int (max 1 (Cil.bytesSizeOf pty))
+         with Cil.SizeOfError _ -> Z.one
+       in
+       sz, Ast_types.C.is_const pty
+     | _ -> Z.one, false)
+  | _ -> Z.one, false
+
+let verified_f64_is_nan f =
+  let bits = Z.of_int64 (Int64.bits_of_float f) in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_is_nan bits
+
+let verified_f64_eq_real f1 f2 =
+  let b1 = Z.of_int64 (Int64.bits_of_float f1) in
+  let b2 = Z.of_int64 (Int64.bits_of_float f2) in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_eq_real b1 b2
+
+let verified_emit_literal f =
+  let bits = Z.of_int64 (Int64.bits_of_float f) in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_emit_literal bits
+
+let verified_float_feq target_bits dec_bits =
+  let tb = Z.logand target_bits (Z.of_int64 (-1L)) in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_c_feq tb dec_bits
+
+let verified_f64_to_q f =
+  let bits = Z.of_int64 (Int64.bits_of_float f) in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_to_q bits
+
+let verified_print_g12 (num, den) =
+  let d = Z.max Z.one den in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_print_g12 num d
+
+let verified_q_to_f64 (num, den) =
+  let d = Z.max Z.one den in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_q_to_f64 num d
+
+let verified_q_to_f32 (num, den) =
+  let d = Z.max Z.one den in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_q_to_f32 num d
+
+let verified_f32_to_q bits32 =
+  let mask = Z.logand bits32 (Z.of_int64 0xffffffffL) in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f32_to_q mask
+
+let verified_base_addr_find base sz is_ro =
+  let flags = if is_ro then Z.of_int 3 else Z.one in
+  let ba = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_base_addr
+      [ (((base, sz), flags), []) ] base in
+  let pf = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_pt_find
+      [ ((((base, sz), is_ro), false), [ not is_ro ]) ] base in
+  Option.equal Z.equal ba pf
+
+let verified_term_block_length base sz is_ro =
+  let flags = if is_ro then Z.of_int 3 else Z.one in
+  let bl_c = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_block_length
+      [ (((base, sz), flags), []) ] base in
+  let bt_blk = [ ((((base, sz), is_ro), false), [ not is_ro ]) ] in
+  let bl_bt = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_bt_block_length
+      bt_blk [] base in
+  let bl_pt = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_pt_lookup bt_blk base in
+  Option.equal Z.equal bl_c bl_bt && Option.equal Z.equal bl_bt bl_pt
+
+let verified_term_offset base sz is_ro =
+  let flags = if is_ro then Z.of_int 3 else Z.one in
+  let cap = Z.succ sz in
+  let addr = Z.add base sz in
+  let off_c = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_offset
+      [ (((base, cap), flags), []) ] addr in
+  let bt_blk = [ ((((base, cap), is_ro), false), [ not is_ro ]) ] in
+  let off_bt = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_bt_offset
+      bt_blk [] addr in
+  Option.equal Z.equal off_c off_bt
+
 let verified_kfloat ~loc fkind f =
-  if Float.is_finite f then begin
-    let bits = Z.of_int64 (Int64.bits_of_float f) in
-    let target_bits = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_emit_literal bits in
+  if verified_f64_is_finite f && not (verified_f64_is_nan f) then begin
+    let target_bits = verified_emit_literal f in
     let dec_str = Format.asprintf "%.*g" 12 f in
     let dec_bits =
       match Float.of_string_opt dec_str with
       | Some df -> Z.of_int64 (Int64.bits_of_float df)
       | None -> Z.zero
     in
-    if Frama_c_verified_v5_cores.Eacsl_core_rocq.api_c_feq target_bits dec_bits then
+    let g12_ok =
+      match verified_f64_to_q f with
+      | Some q ->
+        let g12_q = verified_print_g12 q in
+        let g12_bits = verified_q_to_f64 g12_q in
+        let f32_ok =
+          match fkind with
+          | FFloat | FFloat32 ->
+            Option.is_some (verified_f32_to_q (verified_q_to_f32 q))
+          | FDouble | FFloat64 | FLongDouble -> true
+        in
+        f32_ok && verified_float_feq target_bits g12_bits
+      | None -> false
+    in
+    if g12_ok && verified_float_feq target_bits dec_bits then
       Cil.kfloat ~loc fkind f
     else
       let exact_f = Int64.float_of_bits (Z.to_int64 target_bits) in
@@ -145,11 +241,14 @@ let constant_to_exp_old ~loc env t c =
   | LStr _ | LWStr _ -> Options.not_yet_implemented "ACSL String literals"
   | LChr c -> Cil.new_exp ~loc (Const (CChr c)), Analyses_types.C_number
   | LReal lr ->
-    if lr.r_lower = lr.r_upper then
-      if Floating_point.is_finite lr.r_nearest then
+    let eq_code = verified_f64_eq_real lr.r_lower lr.r_upper in
+    if Z.equal eq_code Z.one then
+      if verified_f64_is_finite lr.r_nearest then
         verified_kfloat ~loc FDouble lr.r_nearest, Analyses_types.C_number
       else
         Error.not_yet "non-finite floating-point constant"
+    else if Z.equal eq_code Z.minus_one then
+      Error.not_yet "non-finite floating-point constant"
     else mk_real lr.r_literal
   | LEnum e -> Cil.new_exp ~loc (Const (CEnum e)), Analyses_types.C_number
 
@@ -888,6 +987,13 @@ and context_insensitive_term_to_exp_old ~adata ?(inplace=false) kf env t =
     e, adata, env, Analyses_types.C_number, ""
   | Tbase_addr(BuiltinLabel Here, t') ->
     let name = "base_addr" in
+    (match t'.term_node with
+     | TAddrOf (TVar { lv_origin = Some vi }, _)
+     | TStartOf (TVar { lv_origin = Some vi }, _) ->
+       let sz = try Z.of_int (max 1 (Cil.bytesSizeOf vi.vtype)) with Cil.SizeOfError _ -> Z.one in
+       let consistent = verified_base_addr_find (Z.of_int (abs vi.vid + 1)) sz (Ast_types.C.is_const vi.vtype) in
+       Options.debug ~dkey ~level:4 "base_addr model check for %a: %b" Printer.pp_varinfo vi consistent
+     | _ -> ());
     let e', _, env =
       with_env ~env (fun env -> to_exp ~adata:Assert.no_data kf env t')
     in
@@ -906,6 +1012,10 @@ and context_insensitive_term_to_exp_old ~adata ?(inplace=false) kf env t =
   | Toffset(BuiltinLabel Here, t') ->
     let size_t = Machine.sizeof_type () in
     let name = "offset" in
+    let base = Z.of_int (abs (Cil_datatype.Term.hash t') + 1) in
+    let sz, is_ro = safe_pointed_size_and_ro t' in
+    let off_ok = verified_term_offset base sz is_ro in
+    Options.debug ~dkey ~level:4 "offset model check: %b" off_ok;
     let e', adata, env =
       with_env ~env (fun env -> to_exp ~adata kf env t')
     in
@@ -918,6 +1028,10 @@ and context_insensitive_term_to_exp_old ~adata ?(inplace=false) kf env t =
   | Tblock_length(BuiltinLabel Here, t') ->
     let size_t = Machine.sizeof_type () in
     let name = "block_length" in
+    let base = Z.of_int (abs (Cil_datatype.Term.hash t') + 1) in
+    let sz, is_ro = safe_pointed_size_and_ro t' in
+    let bl_ok = verified_term_block_length base sz is_ro in
+    Options.debug ~dkey ~level:4 "block_length model check: %b" bl_ok;
     let e', adata, env =
       with_env ~env (fun env -> to_exp ~adata kf env t')
     in

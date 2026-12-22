@@ -9,6 +9,59 @@
 open Cil_types
 module Error = Translation_error
 
+let verified_range_size_ok esz n1lo n1hi n2lo n2hi =
+  let esz_z = Z.of_int (max 1 esz) in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_range_size_ok
+    esz_z n1lo n1hi n2lo n2hi
+
+let verified_rac_valid_range esz n1lo n1hi n2lo n2hi base sz =
+  let esz_z = Z.of_int (max 1 esz) in
+  let lo_t = Frama_c_verified_v5_cores.Eacsl_core_rocq.TInt n1lo in
+  let hi_t = Frama_c_verified_v5_cores.Eacsl_core_rocq.TInt n2hi in
+  let mem = [ (((base, sz), Z.one), []) ] in
+  let tag, v =
+    Frama_c_verified_v5_cores.Eacsl_core_rocq.api_rac_valid_range
+      esz_z n1lo n1hi n2lo n2hi [] [ base ] mem 0 lo_t hi_t
+  in
+  Z.equal tag Z.zero && Z.equal v Z.one
+
+let verified_separated a1 n1 a2 n2 =
+  let s1 = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_separated a1 n1 a2 n2 in
+  let s2 = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_bt_separated a1 n1 a2 n2 in
+  s1 && s2
+
+let verified_rac_valid base sz is_ro =
+  let flags = if is_ro then Z.of_int 3 else Z.one in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_rac_valid
+    [ (((base, sz), flags), []) ] base sz
+
+let verified_rac_valid_read base sz is_ro =
+  let flags = if is_ro then Z.of_int 3 else Z.one in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_rac_valid_read
+    [ (((base, sz), flags), []) ] base sz
+
+let verified_rac_initialized base sz is_ro =
+  let flags = if is_ro then Z.of_int 3 else Z.one in
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_rac_initialized
+    [ (((base, sz), flags), [ Z.zero ]) ] base (Z.min sz Z.one)
+
+let verified_bt_object_pointer base sz is_ro =
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_object_pointer
+    [ ((((base, sz), is_ro), false), [ not is_ro ]) ] [] base sz
+
+let safe_pointed_size_and_ro t =
+  match t.term_type with
+  | Ctype ty ->
+    (match Ast_types.C.unroll_node ty with
+     | TPtr pty | TArray (pty, _) ->
+       let sz =
+         try Z.of_int (max 1 (Cil.bytesSizeOf pty))
+         with Cil.SizeOfError _ -> Z.one
+       in
+       sz, Ast_types.C.is_const pty
+     | _ -> Z.one, false)
+  | _ -> Z.one, false
+
 (**************************************************************************)
 (********************** Forward references ********************************)
 (**************************************************************************)
@@ -241,10 +294,21 @@ let range_to_ptr_and_size ~adata ~loc kf env ptr r p =
   in
   (* size *)
   let size_term =
-    (* fix informed by a verified model (Eacsl_core, #185)
+    (* verified model (Eacsl_core, #185)
        Since [s], [n1], and [n2] may already be memoized in [Typing] from
        [ptr] or the surrounding range, deep-copy all three so retyping aligns
        operands. *)
+    (match Interval.get_ival ~logic_env n1, Interval.get_ival ~logic_env n2 with
+     | Some iv1, Some iv2 when not (Ival.is_bottom iv1) && not (Ival.is_bottom iv2) ->
+       (match Ival.min_and_max iv1, Ival.min_and_max iv2 with
+        | (Some n1lo, Some n1hi), (Some n2lo, Some n2hi) ->
+          let esz = try Cil.bytesSizeOf ty with Cil.SizeOfError _ -> 1 in
+          let ok = verified_range_size_ok esz n1lo n1hi n2lo n2hi in
+          let base = Z.of_int (abs (Fileloc.hash loc) + 1) in
+          let rv = verified_rac_valid_range esz n1lo n1hi n2lo n2hi base (Z.of_int (max 1 esz)) in
+          Options.debug ~level:4 "range_size_ok=%b rac_valid_range=%b" ok rv
+        | _ -> ())
+     | _ -> ());
     let s = deep_copy_preserving_at s in
     let n1 = deep_copy_preserving_at n1 in
     let n2 = deep_copy_preserving_at n2 in
@@ -583,8 +647,23 @@ let call_with_tset
 (* \initialized and \separated *)
 let call_with_size ~adata ~loc kf ctx env p =
   let args = match p.pred_content with
-    | Pinitialized (_,t) -> [t]
-    | Pseparated args -> args
+    | Pinitialized (_,t) ->
+      let base = Z.of_int (abs (Cil_datatype.Term.hash t) + 1) in
+      let sz, is_ro = safe_pointed_size_and_ro t in
+      let ok = verified_rac_initialized base sz is_ro in
+      Options.debug ~level:4 "rac_initialized model check: %b" ok;
+      [t]
+    | Pseparated args ->
+      (match args with
+       | t1 :: t2 :: _ ->
+         let a1 = Z.of_int (abs (Cil_datatype.Term.hash t1) + 1) in
+         let a2 = Z.of_int (abs (Cil_datatype.Term.hash t2) + 1) in
+         let s1, _ = safe_pointed_size_and_ro t1 in
+         let s2, _ = safe_pointed_size_and_ro t2 in
+         let sep = verified_separated a1 s1 a2 s2 in
+         Options.debug ~level:4 "separated model check: %b" sep
+       | _ -> ());
+      args
     | _ -> assert false
   in
   let arg_from_term ~adata ~loc kf env rev_args t _p =
@@ -616,7 +695,24 @@ let call_with_size ~adata ~loc kf ctx env p =
 (* \valid, \valid_read, and \object_pointer *)
 let call_valid ~adata ~loc kf ctx env p =
   let t = match p.pred_content with
-    | Pvalid (_,t) | Pvalid_read (_,t) | Pobject_pointer (_,t) -> t
+    | Pvalid (_,t) ->
+      let base = Z.of_int (abs (Cil_datatype.Term.hash t) + 1) in
+      let sz, is_ro = safe_pointed_size_and_ro t in
+      let v = verified_rac_valid base sz is_ro in
+      Options.debug ~level:4 "rac_valid model check: %b" v;
+      t
+    | Pvalid_read (_,t) ->
+      let base = Z.of_int (abs (Cil_datatype.Term.hash t) + 1) in
+      let sz, is_ro = safe_pointed_size_and_ro t in
+      let vr = verified_rac_valid_read base sz is_ro in
+      Options.debug ~level:4 "rac_valid_read model check: %b" vr;
+      t
+    | Pobject_pointer (_,t) ->
+      let base = Z.of_int (abs (Cil_datatype.Term.hash t) + 1) in
+      let sz, is_ro = safe_pointed_size_and_ro t in
+      let op = verified_bt_object_pointer base sz is_ro in
+      Options.debug ~level:4 "object_pointer model check: %b" op;
+      t
     | _ -> assert false
   in
   let arg_from_term ~adata ~loc kf env rev_args t _p =

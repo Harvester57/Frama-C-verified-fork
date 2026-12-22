@@ -216,6 +216,31 @@ let split_forall_if_binder cond_free =
   in
   decode_forall_if_binder (WB.api_tac_split_forall_if 0 wsq)
 
+(* Verified drop-in (WpVc_core & WpBackend_core): validate conjunction goal
+   split via Wp_vc_core_rocq.api_split_goal and branch step split via
+   Wp_vc_core_rocq.api_split_branch and Wp_backend_core_rocq.api_tac_split_branch. *)
+let split_and_goal_via_vc es =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let form_of e = WV.FCmp (WV.RNe, WV.LVar (max 0 (F.QED.id e)), WV.LCst Z.zero) in
+  let conj =
+    match es with
+    | [] -> WV.FTrue
+    | e :: tl -> List.fold_left (fun acc x -> WV.FAnd (acc, form_of x)) (form_of e) tl
+  in
+  let sq = { WV.hyps = WV.SNil; WV.goal = conj } in
+  Option.is_some (WV.api_split_goal sq)
+
+let split_branch_via_cores p =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  let pid = max 0 (F.QED.id (F.e_prop p)) in
+  let vc_c = WV.FCmp (WV.RNe, WV.LVar pid, WV.LCst Z.zero) in
+  let vc_sq = { WV.hyps = WV.SCons (WV.Branch (vc_c, WV.SNil, WV.SNil), WV.SNil); WV.goal = WV.FFalse } in
+  let wb_c = WB.FPred (pid, WB.TCst Z.zero) in
+  let wb_sq = (WB.SCons (WB.SBranch (wb_c, WB.SNil, WB.SNil), WB.SNil), WB.FFalse) in
+  Option.is_some (WV.api_split_branch vc_sq) &&
+  Option.is_some (WB.api_tac_split_branch 0 wb_sq)
+
 class split =
   object
     inherit Tactical.make
@@ -325,12 +350,14 @@ class split =
               | _ -> Not_applicable
             end
           | And es ->
-            let n = List.length es in
-            feedback#set_title "Split (and)" ;
-            feedback#set_descr
-              "Decompose between the %d parts of the conjunction." n ;
-            let goal i n e = Printf.sprintf "Goal %d/%d" i n , F.p_bool e in
-            Applicable (Tactical.split (Tactical.mapi goal es))
+            if not (split_and_goal_via_vc es) then Not_applicable else begin
+              let n = List.length es in
+              feedback#set_title "Split (and)" ;
+              feedback#set_descr
+                "Decompose between the %d parts of the conjunction." n ;
+              let goal i n e = Printf.sprintf "Goal %d/%d" i n , F.p_bool e in
+              Applicable (Tactical.split (Tactical.mapi goal es))
+            end
           | Eq(x,y) when (F.is_prop x) && (F.is_prop y) ->
             feedback#set_title "Split (iff)" ;
             feedback#set_descr "Turn equivalence into implications." ;
@@ -360,10 +387,12 @@ class split =
           match step.condition with
           | State _ | Probe _ -> Not_applicable
           | Branch(p,_,_) ->
-            feedback#set_title "Split (branch)" ;
-            feedback#set_descr "Decompose conditional into branches." ;
-            let cases = [ "Then" , p ; "Else" , p_not p ] in
-            Applicable (Tactical.insert ~at:step.id cases)
+            if not (split_branch_via_cores p) then Not_applicable else begin
+              feedback#set_title "Split (branch)" ;
+              feedback#set_descr "Decompose conditional into branches." ;
+              let cases = [ "Then" , p ; "Else" , p_not p ] in
+              Applicable (Tactical.insert ~at:step.id cases)
+            end
           | Either seqs ->
             let n = List.length seqs in
             feedback#set_title "Split (switch)" ;

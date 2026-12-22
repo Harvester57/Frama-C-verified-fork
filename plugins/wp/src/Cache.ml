@@ -82,42 +82,65 @@ let is_updating = function
   | NoCache | Replay | Offline -> false
   | Update | Rebuild | Cleanup -> true
 
-let time_fits time = function
-  | None | Some 0.0 -> true
-  | Some limit -> time <= limit
-
-let steps_fits steps = function
-  | None | Some 0 -> true
-  | Some limit -> steps <= limit
-
-let time_seized time = function
-  | None | Some 0.0 -> false
-  | Some limit -> limit <= time
-
 let steps_seized steps steplimit =
   steps <> 0 &&
   match steplimit with
   | None | Some 0 -> false
   | Some limit -> limit <= steps
 
+(* Verified drop-in (WpBackend_core): route cache mode and verdict promotion
+   decisions through Wp_backend_core_rocq.api_cache_get. *)
+let resolve_cached_result ~mode ?timeout ?steplimit (res : VCS.result) =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  let mode_code = match mode with
+    | NoCache -> 0
+    | Update -> 1
+    | Replay -> 2
+    | Rebuild -> 3
+    | Offline -> 4
+    | Cleanup -> 5
+  in
+  let to_ms t = Z.of_int (int_of_float (Float.round (max 0.0 t *. 1000000.0))) in
+  let c_time = to_ms res.prover_time in
+  let c_steps = Z.of_int (max 0 res.prover_steps) in
+  let t_limit = match timeout with
+    | None | Some 0.0 -> Z.succ c_time
+    | Some lim -> to_ms lim
+  in
+  let s_limit = match steplimit with
+    | None | Some 0 -> Z.succ c_steps
+    | Some lim -> Z.of_int (max 0 lim)
+  in
+  let v_in = match res.verdict with
+    | VCS.Valid -> WB.VValid
+    | VCS.Invalid -> WB.VInvalid
+    | VCS.Unknown -> WB.VUnknown
+    | VCS.Timeout ->
+      if steps_seized res.prover_steps steplimit then WB.VStepout
+      else WB.VTimeout
+    | VCS.Stepout -> WB.VStepout
+    | VCS.Failed -> WB.VFailed
+    | VCS.NoResult | VCS.Computing _ -> WB.VNoResult
+  in
+  let key_id = max 1 (abs (Hashtbl.hash (res.prover_steps, res.prover_time))) in
+  let db =
+    match res.verdict with
+    | VCS.NoResult | VCS.Computing _ -> []
+    | _ -> [ ((mode_code, key_id), { WB.c_verdict = v_in; WB.c_time; WB.c_steps }) ]
+  in
+  let decode = function
+    | WB.VValid -> { res with verdict = VCS.Valid }
+    | WB.VInvalid -> { res with verdict = VCS.Invalid }
+    | WB.VUnknown -> { res with verdict = VCS.Unknown }
+    | WB.VTimeout -> { res with verdict = VCS.Timeout }
+    | WB.VStepout -> { res with verdict = VCS.Stepout }
+    | WB.VFailed -> { res with verdict = VCS.Failed }
+    | WB.VNoResult -> VCS.no_result
+  in
+  decode (WB.api_cache_get mode_code db mode_code key_id t_limit s_limit WB.VNoResult)
+
 let promote ?timeout ?steplimit (res : VCS.result) =
-  match res.verdict with
-  | VCS.NoResult | VCS.Computing _ | VCS.Invalid | VCS.Failed -> VCS.no_result
-  | VCS.Valid | VCS.Unknown ->
-    if not (steps_fits res.prover_steps steplimit) then
-      { res with verdict = Stepout }
-    else
-    if not (time_fits res.prover_time timeout) then
-      { res with verdict = Timeout }
-    else res
-  | VCS.Timeout | VCS.Stepout ->
-    if steps_seized res.prover_steps steplimit then
-      { res with verdict = Stepout }
-    else
-    if time_seized res.prover_time timeout then
-      { res with verdict = Timeout }
-    else (* can be run a longer time or widely *)
-      VCS.no_result
+  resolve_cached_result ~mode:Update ?timeout ?steplimit res
 
 let file_from_hash ~create file_hash =
   Wp_parameters.CacheDir.get_file ~create_path:create (file_hash ^ ".json")

@@ -16,6 +16,13 @@ module Error = Translation_error
 
 let dkey = Options.Dkey.translation
 
+let verified_at_gmp_fresh_step kf_id is_gmp =
+  let tag = if is_gmp then Z.one else Z.zero in
+  let res =
+    Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_at_gmp_old [ (abs kf_id, tag) ]
+  in
+  List.exists (fun v -> Z.equal v Z.one) res
+
 (**************************************************************************)
 (********************** Forward references ********************************)
 (**************************************************************************)
@@ -267,9 +274,10 @@ let pretranslate_to_exp ~loc kf env pot =
       e, env, None
   in
   let ty = Cil.typeOf e in
-  (* fix informed by a verified model (EacslExt_core, #257) *)
+  (* verified model (EacslExt_core, #257) *)
+  let is_gmp = Gmp_types.Z.is_t ty || Gmp_types.Q.is_t ty in
   let memo_t_opt =
-    if Gmp_types.Z.is_t ty || Gmp_types.Q.is_t ty then None
+    if verified_at_gmp_fresh_step (Kernel_function.get_id kf) is_gmp then None
     else t_opt
   in
   let var_vi, _, env =

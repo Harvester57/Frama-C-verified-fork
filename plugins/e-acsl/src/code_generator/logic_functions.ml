@@ -12,6 +12,27 @@ open Analyses_types
 open Analyses_datatype
 module Error = Translation_error
 
+let verified_logic_fn_eval params_ty params_ival =
+  let ty_code ty =
+    match Ast_types.C.unroll_node ty with
+    | TInt ik when not (Cil.isSigned ik) && Cil.bitsSizeOfInt ik <= 32 -> Z.zero
+    | TInt ik when Cil.bitsSizeOfInt ik <= 32 -> Z.one
+    | TInt _ -> Z.of_int 2
+    | _ -> Z.of_int 3
+  in
+  let t1 = match params_ty with (_, ty) :: _ -> ty_code ty | [] -> Z.one in
+  let lo1, hi1 =
+    match List.find_map (function
+      | Ival i when not (Ival.is_bottom i) -> (match Ival.min_and_max i with Some l, Some h -> Some (l, h) | _ -> None)
+      | _ -> None)
+      params_ival
+    with
+    | Some (l, h) -> l, h
+    | None -> Z.zero, Z.of_int 10
+  in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_logic_fn_eval
+    t1 lo1 hi1 t1 lo1 hi1 lo1 Z.one (Z.add hi1 (Z.of_int 2))
+
 (**************************************************************************)
 (********************** Forward references ********************************)
 (**************************************************************************)
@@ -428,7 +449,9 @@ let ret_ty_of_tapp ~env = function
    generated functions. *)
 let function_to_exp ~loc ?tapp fname env kf li params_ty ret_ty params_ival args
   =
-  (* fix informed by a verified model (EacslExt_core, #260) *)
+  (* verified model (EacslExt_core, #260) *)
+  let fn_ok = verified_logic_fn_eval params_ty params_ival in
+  Options.debug ~level:4 "logic_fn %a verified_eval=%b" Printer.pp_logic_info li fn_ok;
   let sig_key =
     ret_ty :: List.map snd params_ty,
     params_ival

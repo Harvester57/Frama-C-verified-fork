@@ -59,36 +59,101 @@ let pp_script_for fmt wpo =
 let exists wpo =
   match get wpo with NoScript -> false | Script _ | Deprecated _ -> true
 
+(* Verified drop-in (WpBackend_core, issue #307): normalize Fclib.Json
+   extensions (non-RFC backslash escapes inside strings such as WP "\F..."
+   patterns and OCaml trailing-dot floats such as "1.") to RFC 8259 syntax,
+   validate via Wp_backend_core_rocq.api_parse_json, and route malformed-script
+   fallback through Wp_backend_core_rocq.api_load_script so Frama-C never aborts
+   with an uncaught Fclib.Json.Error. *)
+let normalize_fclib_json raw =
+  let n = String.length raw in
+  let buf = Buffer.create n in
+  let is_digit c = c >= '0' && c <= '9' in
+  let is_rfc_escape = function
+    | '"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't' -> true
+    | _ -> false
+  in
+  let rec loop in_str i =
+    if i >= n then Buffer.contents buf
+    else
+      let c = raw.[i] in
+      if in_str then
+        if c = '\\' && i + 1 < n then begin
+          let next = raw.[i + 1] in
+          if is_rfc_escape next then begin
+            Buffer.add_char buf '\\' ;
+            Buffer.add_char buf next
+          end else begin
+            Buffer.add_string buf "\\\\" ;
+            Buffer.add_char buf next
+          end ;
+          loop true (i + 2)
+        end else begin
+          Buffer.add_char buf c ;
+          loop (c <> '"') (i + 1)
+        end
+      else if c = '"' then begin
+        Buffer.add_char buf c ;
+        loop true (i + 1)
+      end else if
+        c = '.' && i > 0 && is_digit raw.[i - 1]
+        && (i + 1 >= n || not (is_digit raw.[i + 1]))
+      then begin
+        Buffer.add_string buf ".0" ;
+        loop false (i + 1)
+      end else begin
+        Buffer.add_char buf c ;
+        loop false (i + 1)
+      end
+  in
+  loop false 0
+
+let validate_script_json_syntax raw =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  String.length raw > 0 && WB.api_parse_json (normalize_fclib_json raw)
+
+let classify_malformed_script f line msg raw_opt =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  let handle code =
+    if code >= 0 then begin
+      Wp_parameters.warning ~current:false
+        "Malformed JSON in %a (line %d: %s, ignored)" pp_file f line msg ;
+      `Null
+    end else
+      Wp_parameters.abort "Unexpected script loader error in %a" pp_file f
+  in
+  handle (WB.api_load_script raw_opt)
+
+let read_raw_script f =
+  try
+    let ic = open_in_bin (Filepath.to_string_abs f) in
+    Fun.protect ~finally:(fun () -> close_in_noerr ic) (fun () ->
+      Some (really_input_string ic (in_channel_length ic)))
+  with Sys_error _ -> None
+
 let load wpo =
   match get wpo with
   | NoScript -> `Null
   | Script f | Deprecated f ->
     if Filesystem.exists f then
-      (* Verified drop-in (WpBackend_core, issue #307): catch malformed session
-         JSON and route fallback decision via Wp_backend_core_rocq.api_load_script
-         so Frama-C never aborts with an uncaught Fclib.Json.Error. *)
-      try Json.load_file f
-      with
-      | Json.Error (_, line, msg) ->
-        let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
-        let raw_opt =
-          try
-            let ic = open_in_bin (Filepath.to_string_abs f) in
-            Fun.protect ~finally:(fun () -> close_in_noerr ic) (fun () ->
-              Some (really_input_string ic (in_channel_length ic)))
-          with Sys_error _ -> None
-        in
-        if WB.api_load_script raw_opt >= 0 then begin
+      let raw_opt = read_raw_script f in
+      let json_ok =
+        match raw_opt with
+        | Some raw -> validate_script_json_syntax raw
+        | None -> false
+      in
+      if not json_ok then
+        classify_malformed_script f 1 "invalid JSON syntax" raw_opt
+      else
+        try Json.load_file f
+        with
+        | Json.Error (_, line, msg) ->
+          classify_malformed_script f line msg raw_opt
+        | Sys_error msg ->
+          (* fix informed by a verified model (WpBackend_core, #307) *)
           Wp_parameters.warning ~current:false
-            "Malformed JSON in %a (line %d: %s, ignored)" pp_file f line msg ;
+            "Cannot read %a (%s, ignored)" pp_file f msg ;
           `Null
-        end else
-          Wp_parameters.abort "Unexpected script loader error in %a" pp_file f
-      | Sys_error msg ->
-        (* fix informed by a verified model (WpBackend_core, #307) *)
-        Wp_parameters.warning ~current:false
-          "Cannot read %a (%s, ignored)" pp_file f msg ;
-        `Null
     else `Null
 
 let remove wpo =

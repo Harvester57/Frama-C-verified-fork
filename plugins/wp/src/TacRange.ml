@@ -21,10 +21,37 @@ let rec range pool e a b =
     range ((descr,cond)::pool) e a (pred b)
   else pool
 
+(* Verified drop-in (WpVc_core): generate finite integer range case splits
+   (Lower, Value k, Upper) directly via Wp_vc_core_rocq.api_tac_range. *)
+let range_cases_via_core e a b =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let vid = max 0 (F.QED.id e) in
+  let sq = { WV.hyps = WV.SNil; WV.goal = WV.FFalse } in
+  let decode_sub sub =
+    match sub.WV.hyps with
+    | WV.SCons (WV.Have (WV.FCmp (WV.RLt, WV.LVar _, WV.LCst z)), _) ->
+      Printf.sprintf "Lower %s" (Z.to_string z) , p_lt e (e_zint z)
+    | WV.SCons (WV.Have (WV.FCmp (WV.RLt, WV.LCst z, WV.LVar _)), _) ->
+      Printf.sprintf "Upper %s" (Z.to_string z) , p_lt (e_zint z) e
+    | WV.SCons (WV.Have (WV.FCmp (WV.REq, WV.LVar _, WV.LCst z)), _) ->
+      Printf.sprintf "Value %s" (Z.to_string z) , p_equal e (e_zint z)
+    | _ -> "Case" , p_true
+  in
+  let decode = function
+    | Some subs -> Some (List.map decode_sub subs)
+    | None -> None
+  in
+  decode (WV.api_tac_range (WV.LVar vid) (Z.of_int a) (Z.of_int b) sq)
+
 let enum ?at e a b sequent =
-  let lower = Printf.sprintf "Lower %d" a , p_lt e (e_int a) in
-  let upper = Printf.sprintf "Upper %d" b , p_lt (e_int b) e in
-  let cases = lower :: range [upper] e a b in
+  let cases =
+    match range_cases_via_core e a b with
+    | Some cs -> cs
+    | None ->
+      let lower = Printf.sprintf "Lower %d" a , p_lt e (e_int a) in
+      let upper = Printf.sprintf "Upper %d" b , p_lt (e_int b) e in
+      lower :: range [upper] e a b
+  in
   Tactical.insert ?at cases sequent
 
 let vmin,pmin = Tactical.spinner ~id:"inf"

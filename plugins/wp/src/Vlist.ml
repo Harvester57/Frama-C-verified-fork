@@ -168,8 +168,41 @@ and get_nth_repeat k x n f =
   if Z.(geq ek (mul en em)) then f (k -(n*m))
   else get_nth (k mod m) x
 
+(* Verified drop-in (WpRegionWhy3_core): evaluate concrete integer list
+   indexing and repetition via Wp_region_why3_core_rocq.{api_vnth,api_vrepeat}. *)
+let rec extract_kint_list e =
+  match repr e with
+  | L.Fun (nil, []) when f_nil @= nil -> Some []
+  | L.Fun (elt, [x]) when f_elt @= elt ->
+    (match repr x with L.Kint z -> Some [z] | _ -> None)
+  | L.Fun (concat, es) when f_concat @= concat ->
+    let rec go acc = function
+      | [] -> Some (List.rev acc)
+      | h :: tl ->
+        (match extract_kint_list h with
+         | Some zs -> go (List.rev_append zs acc) tl
+         | None -> None)
+    in
+    go [] es
+  | _ -> None
+
+let eval_vlist_nth_const zs zk =
+  e_zint (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_vnth zs zk)
+
+let eval_vlist_repeat_const tau zs zn =
+  let decode = function
+    | [] -> v_nil tau
+    | res -> v_concat (List.map (fun z -> v_elt (e_zint z)) res) tau
+  in
+  decode (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_vrepeat zs zn)
+
 let rewrite_nth s k =
-  get_nth (match_natural k) s
+  let kn = match_natural k in
+  match extract_kint_list s with
+  | Some zs when kn < List.length zs ->
+    eval_vlist_nth_const zs (Z.of_int kn)
+  | _ ->
+    get_nth kn s
 
 let rewrite_repeat s n =
   if decide (e_leq n e_zero) then (* n <=0 ==> (s *^ n) == [] *)
@@ -179,12 +212,16 @@ let rewrite_repeat s n =
   else if is_nil s then (* ([] *^ n) == [] ; even if [n] is negative *)
     s
   else
-    match repr s with
-    | L.Fun( repeat , [s0 ; n0] ) (* n0>=0 && n>=0 ==> ((s0 *^ n0) *^ n) == (s0 *^ (n0 * n)) *)
-      when (f_repeat @= repeat) &&
-           (Cint.is_positive ~strict:false n) &&
-           (Cint.is_positive ~strict:false n0) -> v_repeat s0 (e_mul n0 n) (typeof s)
-    | _ -> raise Not_found
+    match extract_kint_list s, repr n with
+    | Some zs, L.Kint zn when Z.gt zn Z.zero && Z.leq zn (Z.of_int 16) && List.length zs <= 16 ->
+      eval_vlist_repeat_const (typeof s) zs zn
+    | _ ->
+      match repr s with
+      | L.Fun( repeat , [s0 ; n0] ) (* n0>=0 && n>=0 ==> ((s0 *^ n0) *^ n) == (s0 *^ (n0 * n)) *)
+        when (f_repeat @= repeat) &&
+             (Cint.is_positive ~strict:false n) &&
+             (Cint.is_positive ~strict:false n0) -> v_repeat s0 (e_mul n0 n) (typeof s)
+      | _ -> raise Not_found
 
 let rec leftmost a ms =
   match repr a with

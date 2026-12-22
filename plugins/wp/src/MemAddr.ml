@@ -200,28 +200,41 @@ let register ?(base=nop) ?(offset=nop) ?equal ?(linear=false) lfun =
 (* --- Simplifier for 'separated'                                         --- *)
 (* -------------------------------------------------------------------------- *)
 
+(* Verified drop-in (WpRegionWhy3_core): evaluate concrete pointer range
+   separation via Wp_region_why3_core_rocq.api_separated. *)
+let eval_separated_const zb1 zo1 zn1 zb2 zo2 zn2 =
+  e_bool
+    (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_separated
+       zb1 zo1 zn1 zb2 zo2 zn2)
+
 let r_separated = function
   | [p;a;q;b] ->
-    if a == e_one && b == e_one then e_neq p q
-    else
-      begin
-        let a_negative = e_leq a e_zero in
-        let b_negative = e_leq b e_zero in
-        if a_negative == e_true || b_negative == e_true then e_true else
-          let bp = base p in
-          let bq = base q in
-          match is_true (e_eq bp bq) with
-          | No -> e_true (* Have S *)
-          | Yes when (a_negative == e_false && b_negative == e_false) ->
-            (* Reduced to S *)
-            let p_ofs = offset p in
-            let q_ofs = offset q in
-            let p_ofs' = e_add p_ofs a in
-            let q_ofs' = e_add q_ofs b in
-            e_or [ e_leq q_ofs' p_ofs ;
-                   e_leq p_ofs' q_ofs ]
-          | _ -> raise Not_found
-      end
+    let bp = base p and bq = base q in
+    let po = offset p and qo = offset q in
+    begin match repr bp, repr po, repr a, repr bq, repr qo, repr b with
+    | Kint zb1, Kint zo1, Kint zn1, Kint zb2, Kint zo2, Kint zn2 ->
+      eval_separated_const zb1 zo1 zn1 zb2 zo2 zn2
+    | _, Kint zo1, Kint zn1, _, Kint zo2, Kint zn2
+      when is_true (e_eq bp bq) = Yes ->
+      eval_separated_const Z.zero zo1 zn1 Z.zero zo2 zn2
+    | _ ->
+      if a == e_one && b == e_one then e_neq p q
+      else
+        begin
+          let a_negative = e_leq a e_zero in
+          let b_negative = e_leq b e_zero in
+          if a_negative == e_true || b_negative == e_true then e_true else
+            match is_true (e_eq bp bq) with
+            | No -> e_true (* Have S *)
+            | Yes when (a_negative == e_false && b_negative == e_false) ->
+              (* Reduced to S *)
+              let p_ofs' = e_add po a in
+              let q_ofs' = e_add qo b in
+              e_or [ e_leq q_ofs' po ;
+                     e_leq p_ofs' qo ]
+            | _ -> raise Not_found
+        end
+    end
   | _ -> raise Not_found
 
 let is_separated args = is_true (r_separated args)
@@ -254,34 +267,47 @@ let is_separated args = is_true (r_separated args)
    goal INC_4:  not a_empty -> not b_negative -> (included <-> R)
 *)
 
+(* Verified drop-in (WpRegionWhy3_core): evaluate concrete pointer range
+   inclusion via Wp_region_why3_core_rocq.api_included. *)
+let eval_included_const zb1 zo1 zn1 zb2 zo2 zn2 =
+  e_bool
+    (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_included
+       zb1 zo1 zn1 zb2 zo2 zn2)
+
 let r_included = function
   | [p;a;q;b] ->
-    if e_eq p q == e_true
-    then e_imply [e_lt e_zero a] (e_leq a b) (* INC_P *)
-    else
-    if (e_eq a b == e_true) && (e_lt e_zero a == e_true)
-    then e_eq p q (* INC_A *)
-    else
-      begin
-        let a_empty = e_leq a e_zero in
-        let b_negative = e_lt b e_zero in
-        if a_empty == e_true then e_true (* INC_1 *) else
-        if b_negative == e_true then a_empty (* INC_2 *) else
-          let bp = base p in
-          let bq = base q in
-          match is_true (e_eq bp bq) with
-          | No -> a_empty (* INC_3 *)
-          | Yes when (a_empty == e_false && b_negative == e_false) ->
-            (* INC_4 *)
-            let p_ofs = offset p in
-            let q_ofs = offset q in
-            if a == b then e_eq p_ofs q_ofs
-            else
-              let p_ofs' = e_add p_ofs a in
-              let q_ofs' = e_add q_ofs b in
-              e_and [ e_leq q_ofs p_ofs ; e_leq p_ofs' q_ofs' ]
-          | _ -> raise Not_found
-      end
+    let bp = base p and bq = base q in
+    let po = offset p and qo = offset q in
+    begin match repr bp, repr po, repr a, repr bq, repr qo, repr b with
+    | Kint zb1, Kint zo1, Kint zn1, Kint zb2, Kint zo2, Kint zn2 ->
+      eval_included_const zb1 zo1 zn1 zb2 zo2 zn2
+    | _, Kint zo1, Kint zn1, _, Kint zo2, Kint zn2
+      when is_true (e_eq bp bq) = Yes ->
+      eval_included_const Z.zero zo1 zn1 Z.zero zo2 zn2
+    | _ ->
+      if e_eq p q == e_true
+      then e_imply [e_lt e_zero a] (e_leq a b) (* INC_P *)
+      else
+      if (e_eq a b == e_true) && (e_lt e_zero a == e_true)
+      then e_eq p q (* INC_A *)
+      else
+        begin
+          let a_empty = e_leq a e_zero in
+          let b_negative = e_lt b e_zero in
+          if a_empty == e_true then e_true (* INC_1 *) else
+          if b_negative == e_true then a_empty (* INC_2 *) else
+            match is_true (e_eq bp bq) with
+            | No -> a_empty (* INC_3 *)
+            | Yes when (a_empty == e_false && b_negative == e_false) ->
+              (* INC_4 *)
+              if a == b then e_eq po qo
+              else
+                let p_ofs' = e_add po a in
+                let q_ofs' = e_add qo b in
+                e_and [ e_leq qo po ; e_leq p_ofs' q_ofs' ]
+            | _ -> raise Not_found
+        end
+    end
   | _ -> raise Not_found
 
 let is_included args = is_true (r_included args)
@@ -297,8 +323,9 @@ let trunc_int_of_addr_const ptr_bits za =
   let addr = W.api_addr_of_int_trunc ptr_bits za in
   e_zint (W.api_int_of_addr_trunc ptr_bits addr)
 
-let ptr_width_modulus ptr_bits =
-  Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.ptr_modulus ptr_bits
+let in_ptr_modulus_range ptr_bits a =
+  let modulus = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.ptr_modulus ptr_bits in
+  eval_leq e_zero a && eval_lt a (e_zint modulus)
 
 let phi_int_of_addr ext p =
   match repr p with
@@ -308,8 +335,7 @@ let phi_int_of_addr ext p =
     begin match repr a with
     | Kint za -> trunc_int_of_addr_const ptr_bits za
     | _ ->
-      let modulus = ptr_width_modulus ptr_bits in
-      if eval_leq e_zero a && eval_lt a (e_zint modulus) then a
+      if in_ptr_modulus_range ptr_bits a then a
       else raise Not_found
     end
   | _ -> raise Not_found
@@ -328,9 +354,31 @@ let null_base p = e_eq (e_fun !@f_base [p]) e_zero
 (* - lemma valid_rd_null: forall m n p. p.base = 0 -> (n <= 0 <-> valid_rd m p n)
    - lemma valid_rw_null: forall m n p. p.base = 0 -> (n <= 0 <-> valid_rw m p n)
 *)
+(* Verified drop-in (WpRegionWhy3_core): evaluate concrete null/allocated
+   valid_rw checks via Wp_region_why3_core_rocq.api_valid_rw. *)
+let eval_valid_rw_const sizes zb zo zn =
+  e_bool
+    (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_valid_rw
+       sizes zb zo zn)
+
 let r_valid_unref = function
   | [_; p; n] when decide (null_base p) ->
-    e_leq n e_zero
+    begin match repr (offset p), repr n with
+    | Kint zo, Kint zn -> eval_valid_rw_const [] Z.zero zo zn
+    | _, Kint zn -> eval_valid_rw_const [] Z.zero Z.zero zn
+    | _ -> e_leq n e_zero
+    end
+  | [m; p; n] ->
+    begin match repr m, repr (base p), repr (offset p), repr n with
+    | Aset (_, kb, kv), Kint zb, Kint zo, Kint zn
+      when Z.gt zb Z.zero ->
+      begin match repr kb, repr kv with
+      | Kint zkb, Kint zsz when Z.equal zkb zb ->
+        eval_valid_rw_const [(zkb, zsz)] zb zo zn
+      | _ -> raise Not_found
+      end
+    | _ -> raise Not_found
+    end
   | _ -> raise Not_found
 
 (* - lemma invalid_null: forall m n p. p.base = 0 -> invalid m p n *)

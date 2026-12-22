@@ -55,11 +55,8 @@ module Status = struct
         let hash (s:t) = Hashtbl.hash s
       end)
 
-  let join x y = match x, y with
-    | True, True -> True
-    | False, False -> False
-    | True, False | False, True
-    | Unknown, _ | _, Unknown -> Unknown
+  let join x y =
+    Eva_v7_glue_engine.status_join x y
 
   let inter x y =
     if_consistent_status_of_ec

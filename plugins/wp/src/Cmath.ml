@@ -256,7 +256,8 @@ let builtin_log e =
   | _ -> raise Not_found
 
 (* Verified drop-in (WpQed_core, issue #157): guard pow(a,0)/pow(a,1)
-   simplification by strict positivity a > 0 via api_cmath_pow_simp_q. *)
+   simplification by strict positivity a > 0 via api_cmath_pow_simp_q
+   (and api_cmath_pow_simp on integer constants). *)
 let cmath_pow_simp_q a_pos one_val base_val e_num e_den =
   Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_cmath_pow_simp_q
     a_pos one_val base_val e_num e_den
@@ -265,8 +266,14 @@ let cmath_pow_simp_q a_pos one_val base_val e_num e_den =
 let builtin_pow a n =
   let open Qed.Logic in
   let a_pos = domain_log a in
-  match F.repr n with
-  | Kreal r ->
+  match F.repr a, F.repr n with
+  | Kreal ra, Kreal rn when Z.equal ra.Q.den Z.one && Z.equal rn.Q.den Z.one ->
+    begin match Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_cmath_pow_simp
+                  a_pos ra.Q.num rn.Q.num with
+    | Some res -> F.e_real (Q.of_bigint res)
+    | None -> raise Not_found
+    end
+  | _, Kreal r ->
     begin match cmath_pow_simp_q a_pos F.e_one_real a r.Q.num r.Q.den with
     | Some t -> t (* 0<a ==> a^0 == 1 and a^1 == a *)
     | None -> raise Not_found

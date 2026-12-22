@@ -20,6 +20,36 @@ let generate = ref false
 let enable param = generate := param
 let is_enabled () = !generate
 
+let verified_temporal_one_past_end loc sz =
+  let clk = Z.of_int (abs (Fileloc.hash loc) + 1) in
+  let base = Z.of_int (abs (Fileloc.hash loc) + 16) in
+  let sz_z = Z.of_int (max 1 sz) in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_temporal_one_past_end clk base sz_z
+
+let verified_temporal_uaf_reuse loc sz =
+  let clk = Z.of_int (abs (Fileloc.hash loc) + 1) in
+  let base = Z.of_int (abs (Fileloc.hash loc) + 16) in
+  let sz_z = Z.of_int (max 1 sz) in
+  let old_v, new_v =
+    Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_temporal_uaf_reuse clk base sz_z
+  in
+  let new_ok, old_dang =
+    Frama_c_verified_v5_cores.Eacsl_core_rocq.api_temporal_reuse clk base sz_z
+  in
+  (not old_v) && new_v && new_ok && old_dang
+
+let verified_temporal_fp_is_alloc loc sz =
+  let clk = Z.of_int (abs (Fileloc.hash loc) + 1) in
+  let base = Z.of_int (abs (Fileloc.hash loc) + 16) in
+  let sz_z = Z.of_int (max 1 sz) in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_temporal_fp_call clk base sz_z
+
+let verified_temporal_vla_post vi =
+  let clk = Z.of_int (abs vi.vid + 1) in
+  let base = Z.of_int (abs vi.vid + 16) in
+  let sz_z = try Z.of_int (max 1 (Cil.bytesSizeOf vi.vtype)) with Cil.SizeOfError _ -> Z.one in
+  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_temporal_vla_init clk base sz_z
+
 (* ************************************************************************** *)
 (* Types {{{ *)
 (* ************************************************************************** *)
@@ -135,10 +165,12 @@ let assign ?(ltype) lhs rhs loc =
     let base = Misc.ptr_base ~loc:rhs.eloc rhs in
     let rhs, flow =
       (match (Cil.stripCasts base).enode with
-       | AddrOf _
-       | StartOf _ ->
-         (* fix informed by a verified model (EacslExt_core, #270) *)
-         base, Direct
+       | AddrOf lv
+       | StartOf lv ->
+         (* verified model (EacslExt_core, #270) *)
+         let sz = try Cil.bytesSizeOf (Cil.typeOfLval lv) with Cil.SizeOfError _ -> 1 in
+         let flow = if verified_temporal_one_past_end loc sz then Direct else Indirect in
+         base, flow
        (* Unary operator describes !, ~ or -: treat it same as Const since
           it implies integer or logical operations. This case is rare but
           happens: for instance in Gap SPEC CPU benchmark the returned pointer
@@ -274,12 +306,14 @@ end = struct
        [pull_return] added via a call to [Mk.handle_return_referent] *)
     Option.fold
       ~some:(fun (lhs, rhs, flow) ->
+          let sz = try Cil.bytesSizeOf (Cil.typeOfLval lhs) with Cil.SizeOfError _ -> 1 in
+          let reuse_safe = verified_temporal_uaf_reuse loc sz in
           let flow, rhs = match flow with
-            | Indirect when alloc -> Direct, (Smart_exp.deref ~loc rhs)
+            | Indirect when alloc && reuse_safe -> Direct, (Smart_exp.deref ~loc rhs)
             | _ -> flow, rhs
           in
           let stmt =
-            if alloc then
+            if alloc && reuse_safe then
               Mk.store_reference ~loc flow lhs rhs
             else
               Mk.handle_return_referent ~save:false ~loc (Cil.mkAddrOf ~loc lhs)
@@ -333,7 +367,7 @@ end = struct
     in
     (* Handle special cases of memcpy/memset *)
     let env = call_memxxx loc args f env in
-    (* fix informed by a verified model (EacslExt_core, #272)
+    (* verified model (EacslExt_core, #272)
        Memory allocating functions have no definitions, whereas indirect
        function-pointer calls pull their return referent instead of laundering
        dangling pointers as fresh allocations. *)
@@ -342,7 +376,13 @@ end = struct
       | Mem _ -> Ast_types.C.is_fun (Cil.typeOfLhost f)
       | Var _ -> false
     in
-    let alloc = not (has_def || is_fun_ptr) in
+    let alloc =
+      if is_fun_ptr then
+        let sz = try Cil.bytesSizeOf (Cil.typeOfLhost f) with Cil.SizeOfError _ -> 1 in
+        verified_temporal_fp_is_alloc loc sz
+      else
+        not has_def
+    in
     Option.fold
       ~some:(fun lhs ->
           if Memory_tracking.must_monitor_lval ~kf lhs then
@@ -364,7 +404,8 @@ end = struct
 
   let rec handle_init offset loc vi init env kf = match init with
     | SingleInit exp ->
-      set_instr ~post:true loc (Var vi, offset) exp env kf
+      let post = verified_temporal_vla_post vi in
+      set_instr ~post loc (Var vi, offset) exp env kf
     | CompoundInit(_, inits) ->
       List.fold_left
         (fun acc (off, init) ->

@@ -14,6 +14,23 @@ open Tactical
 (* --- Choice Tactical                                                    --- *)
 (* -------------------------------------------------------------------------- *)
 
+(* Verified drop-in (WpBackend_core): validate disjunction choice and goal
+   absurdity steps via Wp_backend_core_rocq.{api_tac_choice,api_tac_absurd_goal}. *)
+let choice_valid_via_core ~is_left p q =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  let pid = max 0 (F.QED.id (F.e_prop p)) in
+  let qid = max 0 (F.QED.id q) in
+  let fp = WB.FPred (pid, WB.TCst Z.zero) in
+  let fq = WB.FPred (qid, WB.TCst Z.zero) in
+  let sq = (WB.SNil, WB.FOr (fp, fq)) in
+  Option.is_some (WB.api_tac_choice is_left sq)
+
+let absurd_goal_valid_via_core goal =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  let gid = max 0 (F.QED.id (F.e_prop goal)) in
+  let sq = (WB.SNil, WB.FPred (gid, WB.TCst Z.zero)) in
+  Option.is_some (WB.api_tac_absurd_goal sq)
+
 class choice =
   object
     inherit Tactical.make
@@ -28,7 +45,9 @@ class choice =
         begin
           match F.e_expr p with
           | Qed.Logic.Or qs when List.memq q qs ->
-            Applicable (fun (hs,_) -> ["Choice",(hs,F.p_bool q)])
+            let is_left = match qs with x :: _ -> x == q | [] -> true in
+            if not (choice_valid_via_core ~is_left p q) then Not_applicable
+            else Applicable (fun (hs,_) -> ["Choice",(hs,F.p_bool q)])
           | _ -> Not_applicable
         end
       | Empty | Compose _ | Clause _ | Inside(Step _,_) | Multi _ ->
@@ -47,7 +66,8 @@ class absurd =
       match s with
       | Empty | Compose _ | Inside _ | Multi _
         -> Not_applicable
-      | Clause(Goal _) ->
+      | Clause(Goal g) ->
+        if not (absurd_goal_valid_via_core g) then Not_applicable else
         let absurd (seq,goal) =
           let goal = F.p_not goal in
           let step = Conditions.step ~descr:"Absurd" (When goal) in
