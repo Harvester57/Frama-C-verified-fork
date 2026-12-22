@@ -183,8 +183,7 @@ let hash_state (s : C.oct_ext_state) =
 
 let is_non_top_ov (ov : C.oct_val) : bool = not (C.api_ov_is_top ov)
 
-let pp_state fmt (s : C.oct_ext_state) =
-  match C.api_oct_entries s.C.oes_core with
+let pp_oct_entries fmt = function
   | [] -> Format.pp_print_string fmt "TOP"
   | octs ->
     Format.fprintf fmt "@[<v>{%a}@]"
@@ -193,6 +192,9 @@ let pp_state fmt (s : C.oct_ext_state) =
            if is_non_top_ov d.C.d_add then Format.fprintf f "%a + %a in %a" pp_vid x pp_vid y Ival.pretty (ival_of_oct_val d.C.d_add);
            if is_non_top_ov d.C.d_sub then Format.fprintf f "%a - %a in %a" pp_vid x pp_vid y Ival.pretty (ival_of_oct_val d.C.d_sub)))
       octs
+
+let pp_state fmt (s : C.oct_ext_state) =
+  pp_oct_entries fmt (C.api_oct_entries s.C.oes_core)
 
 (* Thin Eva_ast -> C.oct_cexp projection *)
 

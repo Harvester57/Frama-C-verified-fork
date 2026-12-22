@@ -579,44 +579,42 @@ let remove s v =
       `Value r
   else `Value s
 
+let decode_complement_under = function
+  | None -> `Bottom
+  | Some (b, e) ->
+    let card = Z.succ (Z.sub e b) in
+    if Z.leq card (Z.of_int !small_cardinal)
+    then `Set (Array.init (Z.to_int card) (fun i -> Z.add b (Z.of_int i)))
+    else `Top (b, e, Z.one)
+
+let pick_wider_range (best, best_card) = function
+  | None -> best, best_card
+  | Some (b, e) as r ->
+    let card = Z.succ (Z.sub e b) in
+    if Z.gt card best_card then r, card else best, best_card
+
 let complement_under ~min ~max set =
   (* EvaGap_core (#433): clamp excluded elements to [min..max] and delegate
      every candidate complement sub-interval to verified
      api_int_set_complement_under. *)
   let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-  if Z.gt min max then `Bottom
-  else
-    let elems = Array.to_list set in
-    let clamped = List.filter (fun x -> Z.geq x min && Z.leq x max) elems in
-    let best = ref None in
-    let best_card = ref Z.zero in
-    let consider = function
-      | None -> ()
-      | Some (b, e) ->
-        let card = Z.succ (Z.sub e b) in
-        if Z.gt card !best_card then begin
-          best := Some (b, e);
-          best_card := card
-        end
-    in
-    begin match clamped with
-    | [] -> consider (EG.api_int_set_complement_under min max elems)
+  let elems = Array.to_list set in
+  let clamped = List.filter (fun x -> Z.geq x min && Z.leq x max) elems in
+  let best =
+    match clamped with
+    | [] -> EG.api_int_set_complement_under min max elems
     | _ ->
-      let rec scan cur_lo = function
-        | [] -> consider (EG.api_int_set_complement_under cur_lo max [])
-        | x :: xs ->
-          consider (EG.api_int_set_complement_under cur_lo max [ x ]);
-          scan (Z.succ x) xs
+      let last_lo, acc =
+        List.fold_left
+          (fun (cur_lo, acc) x ->
+            Z.succ x,
+            pick_wider_range acc (EG.api_int_set_complement_under cur_lo max [ x ]))
+          (min, (None, Z.zero))
+          clamped
       in
-      scan min clamped
-    end;
-    match !best with
-    | None -> `Bottom
-    | Some (b, e) ->
-      let card = !best_card in
-      if Z.leq card (Z.of_int !small_cardinal)
-      then `Set (Array.init (Z.to_int card) (fun i -> Z.add b (Z.of_int i)))
-      else `Top (b, e, Z.one)
+      fst (pick_wider_range acc (EG.api_int_set_complement_under last_lo max []))
+  in
+  decode_complement_under best
 
 (* ------------------------------ Arithmetics ------------------------------- *)
 

@@ -234,9 +234,12 @@ let eqs_is_empty (s : C.eq_domain_state) : bool = C.api_eqs_is_empty s.C.eds_eqs
 let equivalent_exps key state =
   List.filter_map eva_exp_of (C.api_eqd_find_equivalents key state)
 
+let pretty_eqs_classes fmt = function
+  | [] -> Format.pp_print_string fmt "{}"
+  | cs -> Format.fprintf fmt "@[<v>%a@]" (Format.pp_print_list pretty_class) cs
+
 let pretty_state fmt (s : C.eq_domain_state) =
-  if eqs_is_empty s then Format.pp_print_string fmt "{}"
-  else Format.fprintf fmt "@[<v>%a@]" (Format.pp_print_list pretty_class) (C.api_eqs_classes s.C.eds_eqs)
+  pretty_eqs_classes fmt (C.api_eqs_classes s.C.eds_eqs)
 
 (* Project-scoped memoized zone marshaling via Dropin_bridge + verified scope sentinels *)
 
@@ -509,9 +512,12 @@ module Make (Context : Domain.Context) (Value : Domain.Value with type context =
       B.to_value (C.api_eqd_prune_empty_deps
           (C.api_eqd_finalize_recursive_call_hc hooks mode (subst_of r) (G.zids_of_hptset r.Eval.base_withdrawal) pre post))
 
+  let show_eqs_class fmt k eqs =
+    Stdlib.Option.iter (pretty_class fmt) (C.api_eqs_find k eqs)
+
   let show_expr _valuation state fmt expr =
     if not (eqs_is_empty state) then
-      Stdlib.Option.iter (fun (k, _) -> Stdlib.Option.iter (pretty_class fmt) (C.api_eqs_find k state.C.eds_eqs)) (encode_exp no_zone expr)
+      Stdlib.Option.iter (fun (k, _) -> show_eqs_class fmt k state.C.eds_eqs) (encode_exp no_zone expr)
 
   let logic_assign _assigns loc state = kill C.KModified (B.write_zone_of_ploc loc) state
   (* The empty-partition shortcut is the core's ([api_eqd_*_scope_fast_hc]). *)

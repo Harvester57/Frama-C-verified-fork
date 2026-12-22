@@ -301,9 +301,11 @@ let compare_state a b =
   else let c = Int.compare (Map_hc.tag_of a.C.cm_map) (Map_hc.tag_of b.C.cm_map) in
        if c <> 0 then c else Int.compare (opt_ps_tag a.C.cm_tracked) (opt_ps_tag b.C.cm_tracked)
 let hash_state s = B.mix_pt (Map_hc.tag_of s.C.cm_map) (opt_ps_tag s.C.cm_tracked)
+let pp_cm_state_summary fmt is_empty card =
+  if is_empty then Format.pp_print_string fmt "TOP"
+  else Format.fprintf fmt "@[<v>{%d bases}@]" card
 let pretty_state fmt s =
-  if C.api_glue_cm_is_empty s then Format.pp_print_string fmt "TOP"
-  else Format.fprintf fmt "@[<v>{%d bases}@]" (C.api_glue_cm_cardinal s)
+  pp_cm_state_summary fmt (C.api_glue_cm_is_empty s) (C.api_glue_cm_cardinal s)
 
 let mk_bioracle s1 s2 =
   let o1 = mk_mem_oracle s1 and o2 = mk_mem_oracle s2 in

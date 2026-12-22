@@ -73,6 +73,11 @@ extern int sensor_calibrate(int x, int y, int secret, int *out);
 
 extern void clobber_everything(void);
 
+/*@ assigns *p; */
+extern void clobber_ptr(int *p);
+
+int * volatile g_volatile_ptr;
+
 extern int *get_unknown_ptr(void);
 
 static int bw_mix(int a, int b) {
@@ -109,6 +114,7 @@ int main(void) {
   /* Symbolic location alias + multi-behavior narrowing across all 5 domains */
   int *p_eq = &g_eq;
   *p_eq = g_oct;
+  Frama_C_domain_show_each(g_eq, g_oct, g_t1, secret);
   int status = sensor_calibrate(x, y, secret, &out);
 
   /* Memexec repeated helper calls */
@@ -138,16 +144,24 @@ int main(void) {
 
   /* Dump domain states inside a loop with MultipleIterations + assigns \everything
      (triggers verified_gauges.kill_ploc -> Error_Top -> api_gauges_top_preserve_loops) */
+  union {
+    unsigned short h[2];
+    unsigned int u;
+  } bw_u;
+  bw_u.h[0] = (unsigned short)(x & 0xff);
+  bw_u.h[1] = (unsigned short)(y & 0xff);
+  unsigned int bw_packed = bw_u.u;
   int *up = get_unknown_ptr();
   int acc = 0;
   /*@ loop widen_hints *up, 10; */
   for (int k = 0; k < 20; k++) {
-    acc += k;
+    acc += k + (int)(bw_packed & 1U);
     if (k == 10 && secret > 10) {
       Frama_C_dump_each();
     }
     if (nondet_sensor == 9) {
       clobber_everything();
+      clobber_ptr(g_volatile_ptr);
     }
   }
 

@@ -224,12 +224,15 @@ let compare_state a b =
     | C.BWBottom, _ -> -1 | _, C.BWBottom -> 1 | C.BWTop, _ -> 1 | _, C.BWTop -> -1
     | C.BWMap ma, C.BWMap mb -> Int.compare (Tree_hc.tag_of ma) (Tree_hc.tag_of mb)
 let hash_state = function C.BWBottom -> 11 | C.BWTop -> 23 | C.BWMap m -> 37 + Tree_hc.tag_of m * 65599
+let pretty_bw_map fmt m =
+  Format.fprintf fmt "@[<v>%a@]"
+    (Format.pp_print_list ~pp_sep:Format.pp_print_cut
+       (fun f (k, o) -> Format.fprintf f "%a -> %a" B.pretty_bijective_bid k pretty_offsm o))
+    (C.pt_to_list m)
 let pretty_state fmt = function
   | C.BWBottom -> Format.pp_print_string fmt "BOTTOM" | C.BWTop -> Format.pp_print_string fmt "TOP"
   | C.BWMap C.Empty -> Format.pp_print_string fmt "EMPTY"
-  | C.BWMap m -> Format.fprintf fmt "@[<v>%a@]"
-      (Format.pp_print_list ~pp_sep:Format.pp_print_cut
-         (fun f (k, o) -> Format.fprintf f "%a -> %a" B.pretty_bijective_bid k pretty_offsm o)) (C.pt_to_list m)
+  | C.BWMap m -> pretty_bw_map fmt m
 
 (* Physical equality of two values, the test of the core's equal-value shortcut. *)
 let ov_phys_eq (a : C.offsm_or_top) (b : C.offsm_or_top) =

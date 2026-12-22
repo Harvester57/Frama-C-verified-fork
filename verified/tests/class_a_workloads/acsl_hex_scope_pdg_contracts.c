@@ -27,7 +27,14 @@ struct pair_state {
   ensures \at(g_acc, Post) == \at(g_acc, Pre) + x;
 */
 void accumulate_contract(int x) {
-  g_acc += x;
+  /*@
+    assigns g_acc \from g_acc, x;
+    ensures \at(g_acc, Post) == \at(g_acc, Pre) + x;
+  */
+  {
+    g_acc += x;
+  }
+  /*@ assert g_acc >= 1; */
 }
 
 int pdg_loop_pair(int n) {

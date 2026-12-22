@@ -19,7 +19,12 @@ volatile int nondet_i;
 volatile float nondet_f;
 volatile double nondet_d;
 
-int g_bw_out;
+unsigned int g_bw_packed;
+
+struct bw_halves {
+  unsigned short lo;
+  unsigned short hi;
+};
 
 struct partial_word {
   signed char lo;
@@ -27,9 +32,16 @@ struct partial_word {
 };
 
 static int offsm_write_global(int a, int b) {
-  int r = ((a & 0xff) | ((b & 0xff) << 8)) >> 1;
-  g_bw_out = r;
-  return r;
+  union {
+    struct bw_halves h;
+    unsigned int u;
+  } tmp;
+  tmp.h.lo = (unsigned short)(a & 0xffff);
+  tmp.h.hi = (unsigned short)(b & 0xffff);
+  /* Multi-interval offsetmap (2 distinct 16-bit intervals) forces offsm_domain
+     to retain g_bw_packed so memexec reuse exercises Lmap_bitwise.add_base. */
+  g_bw_packed = tmp.u;
+  return (int)((tmp.u >> 1) & 0x7fffffffU);
 }
 
 int main(void) {
@@ -97,5 +109,5 @@ int main(void) {
     null_read = (int)(*up.p);
   }
 
-  return r1 + r2 + r3 + h1 + h2 + g_bw_out + cmp_branch + pun_branch + null_read;
+  return r1 + r2 + r3 + h1 + h2 + (int)g_bw_packed + cmp_branch + pun_branch + null_read;
 }

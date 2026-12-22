@@ -1877,30 +1877,27 @@ let merge_range loc base r1 r2 =
 
 let tlval lv = Logic_const.term (TLval lv) (Cil.typeOfTermLval lv)
 
+let included_concrete_range r1 r2 =
+  Frama_c_verified_v5_cores.Specialized_plugins_core_rocq.api_aorai_included_range r1 r2
+
 let included_range range1 range2 =
+  let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
   match range1, range2 with
-  | Fixed c1, Fixed c2 -> Datatype.Int.equal c1 c2
-  | Fixed c, Interval(l,h) ->
-    Datatype.Int.compare l c <= 0 && Datatype.Int.compare c h <= 0
-  | Fixed _, Bounded _ -> false
-  | Fixed c1, Unbounded c2 -> Datatype.Int.compare c1 c2 >= 0
-  | Interval (l1,h1), Interval(l2,h2) ->
-    Datatype.Int.compare l1 l2 >= 0 && Datatype.Int.compare h1 h2 <= 0
-  | Interval (l1,_), Unbounded l2 ->
-    Datatype.Int.compare l1 l2 >= 0
-  | Interval _, (Fixed _ | Bounded _ ) -> false
-  | Bounded _, (Fixed _ | Interval _) -> false
-  | Bounded(l1,h1), Bounded(l2,h2) ->
+  | Bounded (l1, h1), Bounded (l2, h2) ->
     Datatype.Int.compare l1 l2 >= 0 && Cil_datatype.Term.equal h1 h2
-  | Bounded(l1,_), Unbounded l2 ->
-    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-    SP.api_aorai_included_range (SP.RUnbounded (Z.of_int l1)) (SP.RUnbounded (Z.of_int l2))
-  | Unbounded l1, Unbounded l2 ->
-    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-    SP.api_aorai_included_range (SP.RUnbounded (Z.of_int l1)) (SP.RUnbounded (Z.of_int l2))
-  | Unbounded _, (Fixed _ | Interval _ | Bounded _) -> false
-  | _, Unknown -> true
-  | Unknown, _ -> false
+  | Bounded (l1, _), Unbounded l2 ->
+    included_concrete_range (SP.RUnbounded (Z.of_int l1)) (SP.RUnbounded (Z.of_int l2))
+  | Bounded _, Unknown -> true
+  | Bounded _, (Fixed _ | Interval _)
+  | (Fixed _ | Interval _ | Unbounded _ | Unknown), Bounded _ -> false
+  | _, _ ->
+    let to_core = function
+      | Fixed c -> SP.RFixed (Z.of_int c)
+      | Interval (l, h) -> SP.RInterval (Z.of_int l, Z.of_int h)
+      | Unbounded l -> SP.RUnbounded (Z.of_int l)
+      | Unknown | Bounded _ -> SP.RUnknown
+    in
+    included_concrete_range (to_core range1) (to_core range2)
 
 let unchanged loc =
   Cil_datatype.Term.Map.add loc (Fixed 0) Cil_datatype.Term.Map.empty

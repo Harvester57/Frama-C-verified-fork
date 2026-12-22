@@ -118,8 +118,7 @@ let zone_of_mz = ZoneMemo.memo (function
 let over z = Option.value ~default:C.api_z_top (zone_of_mz z)
 let under z = Option.value ~default:C.api_z_bottom (zone_of_mz z)
 
-let mz_of_tzone (z : C.tzone) : Memory_zone.t =
-  match C.api_tz_to_list z with
+let mz_of_tzone_opt = function
   | None -> Memory_zone.top
   | Some m ->
     List.fold_left (fun acc (id, s) ->
@@ -129,6 +128,9 @@ let mz_of_tzone (z : C.tzone) : Memory_zone.t =
         let itvs = match s with
           | C.IItvBot -> Int_Intervals.bottom | C.IItvTop -> Int_Intervals.top | C.IItvList l -> Int_Intervals.inject l
         in Memory_zone.join acc (Memory_zone.inject b itvs)) Memory_zone.bottom m
+
+let mz_of_tzone (z : C.tzone) : Memory_zone.t =
+  mz_of_tzone_opt (C.api_tz_to_list z)
 
 let model_env : C.model_env = fun id ->
   match G.base_of_zid id with
@@ -171,11 +173,13 @@ let pretty_single fmt (t : C.single_taint_state) =
 let base_set_of_core (bs : C.base_set) : Base.SetLattice.t =
   match bs with C.BSTop -> Base.SetLattice.top | C.BSFin l -> B.base_set_of_zids l
 
-let pretty_state fmt (s : state) =
-  match C.api_mt_bindings s with
+let pretty_mt_bindings fmt = function
   | None -> Format.pp_print_string fmt "TOP (everything tainted)"
   | Some m -> Format.fprintf fmt "@[<v>%a@]"
       (Format.pp_print_list (fun f (ns, t) -> Format.fprintf f "%s:@;<1 2>%a" (string_of_ns ns) pretty_single t)) m
+
+let pretty_state fmt (s : state) =
+  pretty_mt_bindings fmt (C.api_mt_bindings s)
 
 let rehash_tzone = function C.TZMap m -> C.TZMap (Tz_hc.intern_rec ~rehash_val:Itv_hc.intern m) | z -> z
 let rehash_single (t : C.single_taint_state) =
@@ -361,11 +365,13 @@ module Domain = struct
     in
     B.to_value (if auto_taint () then C.api_mt_apply_auto_taint_hc hc model_env (ns_of_string auto_ns) (auto_taint_target call) s else s)
 
-  let show_expr valuation state fmt exp =
-    let exp_zone = over (Eva_ast.PreciseDepsOf.zone_of_exp (loc_of_lval valuation) exp) in
-    match C.api_mt_bindings state with
+  let show_mt_bindings fmt exp_zone = function
     | None -> Format.fprintf fmt "top@."
     | Some m -> List.iter (fun (ns, ts) -> Format.fprintf fmt "%s@.%B" (string_of_ns ns) (C.api_ts_intersects ts exp_zone)) m
+
+  let show_expr valuation state fmt exp =
+    let exp_zone = over (Eva_ast.PreciseDepsOf.zone_of_exp (loc_of_lval valuation) exp) in
+    show_mt_bindings fmt exp_zone (C.api_mt_bindings state)
 
   let logic_assign assign location state =
     let case = match assign with

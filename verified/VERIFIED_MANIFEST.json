@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v19",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "387477fc23609707ec7190f1a9ec1b691849e22f9da1f4f81c57957c4c068b4b",
+  "source_commit": "31ddee3da8b551410c3171a72b9b7c7e25cd4cb3d61ea8e2b03d1e9926ef26a1",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -777,7 +777,8 @@
       "plugins/eva/src/utils/eva_ext_builtins_init.ml",
       "plugins/eva/src/utils/eva_ext_logic_eval.ml",
       "plugins/eva/src/utils/eva_v7_eval_subdiv_memexec.ml",
-      "plugins/eva/src/values/offsm_value.ml"
+      "plugins/eva/src/values/offsm_value.ml",
+      "src/kernel/services/abstract_interp/int_set.ml"
     ],
     "v19_v19_parser_kernel_b": [
       "src/kernel/internals/parsing/clexer.mll",
@@ -806,6 +807,7 @@
     ],
     "v19_v19_wp_eacsl_plugins_b": [
       "plugins/alias/src/abstract_state.ml",
+      "plugins/aorai/src/data_for_aorai.ml",
       "plugins/constant_propagation/src/api.ml",
       "plugins/e-acsl/src/analyses/memory_tracking.ml",
       "plugins/e-acsl/src/code_generator/gmp.ml",
@@ -850,7 +852,7 @@
     "plugins/alias/src/dune": "f9df35b8eb6141e3db5d374662d2d0fa7d93855461bd730a241ed7e4eb6806e6",
     "plugins/aorai/src/aorai_dataflow.ml": "7a1c823fab942b29659e892cce1aeced52da6a7d7b5cb4175493f9e48435057d",
     "plugins/aorai/src/aorai_utils.ml": "7b8e6ede98df3b4f91753a62c5a0f19f8c75fc4061ca25e66493c10d1b452d17",
-    "plugins/aorai/src/data_for_aorai.ml": "fc2456e97eaba5f4e465d8ace66bd87e9a3f93675a0b0c92bb0ad6e569093fb9",
+    "plugins/aorai/src/data_for_aorai.ml": "2e554d9192dd610e40952be08def50031d7fffa1de8e0ffab2e098dde3a47403",
     "plugins/aorai/src/dune": "4dca2217ed8304ad603dd2794ffe01ebfc2c631f89a9bdd8f6dedd81ef9abd42",
     "plugins/aorai/src/logic_simplification.ml": "268ab8024c7fe7ac0baea3c167d2346c222fa990a8429792cfb1fd24b7114416",
     "plugins/aorai/src/yaparser.mly": "bb5d259cdf9dcc94defc82e79e495baf99bb6b7568df2315c1b8caf1cdf682ca",
@@ -1196,7 +1198,7 @@
     "src/kernel/services/abstract_interp/float_interval.mli": "09358241b452cf6ae373a167a420362e3be3a75d67d92092bc2e3a9c1f72069a",
     "src/kernel/services/abstract_interp/fval.ml": "d55ce6a819d7648a00589ad25475bb3f7745560881366ac6e501cfd29b02cd67",
     "src/kernel/services/abstract_interp/int_interval.ml": "0fa4357a0933dec84355fdde06cf9178830a373cbd7ed87728e15d3f7508bf83",
-    "src/kernel/services/abstract_interp/int_set.ml": "c037121cde006f39c35ea2816ea49294d4b8518db2798cabc843d54793f532aa",
+    "src/kernel/services/abstract_interp/int_set.ml": "9dcb5df13bcf245c41a75cdc737025cffe4af6d21cf99250d1eb27471418829e",
     "src/kernel/services/abstract_interp/int_val.ml": "a3a9189cbca16baa5a2dcf314235c60edd9ce21a22287e8cbd8de93808acdcba",
     "src/kernel/services/abstract_interp/ival.ml": "837542d6c85e814561bf6979066dd7ec5e71ec0bdf11b826007a92e3cfdffeb6",
     "src/kernel/services/abstract_interp/lmap.ml": "ce5139497661aa5439cdb2f35c9ef156b0ba728dcfb4e0e21d30445cf3b22685",
@@ -1978,7 +1980,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "25b868f682673faa5c972fa9db064c3b9fa49c100b42a5560d40c428e3b89e3e"
+      "sha256": "b2586171035e06e781cee8ad0088693836837dabe81216fe4b3e511a8ca0500a"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_equality.ml",
@@ -1986,7 +1988,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "dbedddf6624a4af666d313144095e8728aa6a81edb4aa99469861dc8ffd0773c"
+      "sha256": "c6f0acd88d7252ba4f406b5476ffe1c5c15fb997513f31aca8ae4f4821b2543b"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_gauges.ml",
@@ -2009,7 +2011,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "ba4e747fa3c62743232700739aaec73c7afd4715de09d8a746fe454681906e3a"
+      "sha256": "4de44a006468f0260a506330c360ff9aaf9996f92c2eeaf8855565a24ee43cbb"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_octagon.ml",
@@ -2017,7 +2019,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "1c0200bb979f8493a927b3b2a6b974819d840e1e471fb1b9dd61ba7ac0144386"
+      "sha256": "62e67cd372d41e0bbc0054ceeeafd04a9e286e20ba3d4d342982998a0128e818"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_sign.ml",
@@ -2041,7 +2043,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": true,
-      "sha256": "f1ee32805f9273a3321a7da553a86ba5486192d4792e95e13f20e67e1a58d773"
+      "sha256": "0375971960301714f1e443f8a9e6fc6e29a5aa7b3b2e14ff63554b1f031663c5"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_termination.ml",
