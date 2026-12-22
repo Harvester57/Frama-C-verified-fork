@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v19",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "31ddee3da8b551410c3171a72b9b7c7e25cd4cb3d61ea8e2b03d1e9926ef26a1",
+  "source_commit": "77b1e7aac0cbb6bbdb88425155083df1f5d023aff504f1ce1afe958197202236",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -2043,7 +2043,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": true,
-      "sha256": "0375971960301714f1e443f8a9e6fc6e29a5aa7b3b2e14ff63554b1f031663c5"
+      "sha256": "58618fcccbe20f46c3d5543c83ee72280f0e573e3904e776e4a043c58f40a1ec"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_termination.ml",

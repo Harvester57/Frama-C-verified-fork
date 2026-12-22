@@ -365,9 +365,12 @@ module Domain = struct
     in
     B.to_value (if auto_taint () then C.api_mt_apply_auto_taint_hc hc model_env (ns_of_string auto_ns) (auto_taint_target call) s else s)
 
+  let show_ns_taint fmt exp_zone (ns, ts) =
+    Format.fprintf fmt "%s@.%B" (string_of_ns ns) (C.api_ts_intersects ts exp_zone)
+
   let show_mt_bindings fmt exp_zone = function
     | None -> Format.fprintf fmt "top@."
-    | Some m -> List.iter (fun (ns, ts) -> Format.fprintf fmt "%s@.%B" (string_of_ns ns) (C.api_ts_intersects ts exp_zone)) m
+    | Some m -> List.iter (show_ns_taint fmt exp_zone) m
 
   let show_expr valuation state fmt exp =
     let exp_zone = over (Eva_ast.PreciseDepsOf.zone_of_exp (loc_of_lval valuation) exp) in
