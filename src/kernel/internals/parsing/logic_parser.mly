@@ -223,6 +223,87 @@
             (loc start_pos, "Mixing \\nothing and a real location."))
       | Writes a1, a2 -> Writes (concat_froms (concat_froms [] a2) a1)
 
+  let concat_loop_assigns_allocation_verified start_pos annots bhvs2 a2 fa2 =
+    let bhv_to_z = Hashtbl.create 17 in
+    let z_to_bhv = Hashtbl.create 17 in
+    let next_id = ref 1 in
+    let intern b =
+      match Hashtbl.find_opt bhv_to_z b with
+      | Some z -> z
+      | None ->
+        let z = Z.of_int !next_id in
+        incr next_id;
+        Hashtbl.add bhv_to_z b z;
+        Hashtbl.add z_to_bhv z b;
+        z
+    in
+    let unintern zs = List.map (Hashtbl.find z_to_bhv) zs in
+    let annots_arr = Array.of_list annots in
+    let pc_annots =
+      Array.to_list
+        (Array.mapi
+           (fun i ca ->
+              let zi = Z.of_int i in
+              match ca with
+              | AAssigns (bhvs1, _) ->
+                { PC.la_bhvs = List.map intern bhvs1;
+                  PC.la_kind = PC.LCAssigns [zi] }
+              | AAllocation (bhvs1, _) ->
+                { PC.la_bhvs = List.map intern bhvs1;
+                  PC.la_kind = PC.LCAllocates [zi] }
+              | _ ->
+                { PC.la_bhvs = []; PC.la_kind = PC.LCInvariant zi })
+           annots_arr)
+    in
+    let a2_opt =
+      match a2 with WritesAny -> None | Writes _ -> Some [Z.of_int (-1)]
+    in
+    let fa2_opt =
+      match fa2 with FreeAllocAny -> None | FreeAlloc _ -> Some [Z.of_int (-1)]
+    in
+    let pc_res =
+      PC.api_concat_loop_assigns_alloc (List.map intern bhvs2) a2_opt fa2_opt pc_annots
+    in
+    List.map
+      (fun la ->
+         match la.PC.la_kind with
+         | PC.LCInvariant idx | PC.LCVariant idx ->
+           annots_arr.(Z.to_int idx)
+         | PC.LCAssigns ids ->
+           let bhvs = unintern la.PC.la_bhvs in
+           begin match ids with
+           | [idx] when Z.to_int idx >= 0 ->
+             begin match annots_arr.(Z.to_int idx) with
+             | AAssigns (_, a1) -> AAssigns (bhvs, a1)
+             | other -> other
+             end
+           | [idx1; idx2] when Z.to_int idx1 >= 0 && Z.to_int idx2 = -1 ->
+             begin match annots_arr.(Z.to_int idx1), a2 with
+             | AAssigns (_, a1), Writes l2 ->
+               AAssigns (bhvs, concat_assigns start_pos a1 l2)
+             | AAssigns (_, a1), WritesAny -> AAssigns (bhvs, a1)
+             | other, _ -> other
+             end
+           | _ -> AAssigns (bhvs, a2)
+           end
+         | PC.LCAllocates ids ->
+           let bhvs = unintern la.PC.la_bhvs in
+           begin match ids with
+           | [idx] when Z.to_int idx >= 0 ->
+             begin match annots_arr.(Z.to_int idx) with
+             | AAllocation (_, fa1) -> AAllocation (bhvs, fa1)
+             | other -> other
+             end
+           | [idx1; idx2] when Z.to_int idx1 >= 0 && Z.to_int idx2 = -1 ->
+             begin match annots_arr.(Z.to_int idx1) with
+             | AAllocation (_, fa1) ->
+               AAllocation (bhvs, concat_allocation fa1 fa2)
+             | other -> other
+             end
+           | _ -> AAllocation (bhvs, fa2)
+           end)
+      pc_res
+
   let concat_loop_assigns_allocation start_pos annots bhvs2 a2 fa2 =
     (* NB: this is supposed to merge assigns related to named behaviors, in
        case of annotation like
@@ -234,86 +315,7 @@
     assert (bhvs2 <> []);
     if fa2 == FreeAllocAny && a2 == WritesAny
     then annots
-    else
-      let bhv_to_z = Hashtbl.create 17 in
-      let z_to_bhv = Hashtbl.create 17 in
-      let next_id = ref 1 in
-      let intern b =
-        match Hashtbl.find_opt bhv_to_z b with
-        | Some z -> z
-        | None ->
-          let z = Z.of_int !next_id in
-          incr next_id;
-          Hashtbl.add bhv_to_z b z;
-          Hashtbl.add z_to_bhv z b;
-          z
-      in
-      let unintern zs = List.map (Hashtbl.find z_to_bhv) zs in
-      let annots_arr = Array.of_list annots in
-      let pc_annots =
-        Array.to_list
-          (Array.mapi
-             (fun i ca ->
-                let zi = Z.of_int i in
-                match ca with
-                | AAssigns (bhvs1, _) ->
-                  { PC.la_bhvs = List.map intern bhvs1;
-                    PC.la_kind = PC.LCAssigns [zi] }
-                | AAllocation (bhvs1, _) ->
-                  { PC.la_bhvs = List.map intern bhvs1;
-                    PC.la_kind = PC.LCAllocates [zi] }
-                | _ ->
-                  { PC.la_bhvs = []; PC.la_kind = PC.LCInvariant zi })
-             annots_arr)
-      in
-      let a2_opt =
-        match a2 with WritesAny -> None | Writes _ -> Some [Z.of_int (-1)]
-      in
-      let fa2_opt =
-        match fa2 with FreeAllocAny -> None | FreeAlloc _ -> Some [Z.of_int (-1)]
-      in
-      let pc_res =
-        PC.api_concat_loop_assigns_alloc (List.map intern bhvs2) a2_opt fa2_opt pc_annots
-      in
-      List.map
-        (fun la ->
-           match la.PC.la_kind with
-           | PC.LCInvariant idx | PC.LCVariant idx ->
-             annots_arr.(Z.to_int idx)
-           | PC.LCAssigns ids ->
-             let bhvs = unintern la.PC.la_bhvs in
-             begin match ids with
-             | [idx] when Z.to_int idx >= 0 ->
-               begin match annots_arr.(Z.to_int idx) with
-               | AAssigns (_, a1) -> AAssigns (bhvs, a1)
-               | other -> other
-               end
-             | [idx1; idx2] when Z.to_int idx1 >= 0 && Z.to_int idx2 = -1 ->
-               begin match annots_arr.(Z.to_int idx1), a2 with
-               | AAssigns (_, a1), Writes l2 ->
-                 AAssigns (bhvs, concat_assigns start_pos a1 l2)
-               | AAssigns (_, a1), WritesAny -> AAssigns (bhvs, a1)
-               | other, _ -> other
-               end
-             | _ -> AAssigns (bhvs, a2)
-             end
-           | PC.LCAllocates ids ->
-             let bhvs = unintern la.PC.la_bhvs in
-             begin match ids with
-             | [idx] when Z.to_int idx >= 0 ->
-               begin match annots_arr.(Z.to_int idx) with
-               | AAllocation (_, fa1) -> AAllocation (bhvs, fa1)
-               | other -> other
-               end
-             | [idx1; idx2] when Z.to_int idx1 >= 0 && Z.to_int idx2 = -1 ->
-               begin match annots_arr.(Z.to_int idx1) with
-               | AAllocation (_, fa1) ->
-                 AAllocation (bhvs, concat_allocation fa1 fa2)
-               | other -> other
-               end
-             | _ -> AAllocation (bhvs, fa2)
-             end)
-        pc_res
+    else concat_loop_assigns_allocation_verified start_pos annots bhvs2 a2 fa2
 
   let obsolete name ~loc ~now =
     Kernel.warning ~loc

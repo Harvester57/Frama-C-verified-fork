@@ -39,6 +39,17 @@ let f_truncate = f_builtin "\\truncate" ~link:"real.Truncate.truncate"
 let f_ceil = f_builtin "\\ceil" ~link:"real.Truncate.ceil"
 let f_floor = f_builtin "\\floor" ~link:"real.Truncate.floor"
 
+let truncate_q f r =
+  let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  let op =
+    if f == f_floor then Wg.TR_Floor
+    else if f == f_ceil then Wg.TR_Ceil
+    else Wg.TR_Truncate
+  in
+  match Wg.api_q_truncate op r.Q.num r.Q.den with
+  | Some z -> F.e_zint z
+  | None -> raise Not_found
+
 let builtin_truncate f e =
   let open Qed.Logic in
   match F.repr e with
@@ -46,17 +57,7 @@ let builtin_truncate f e =
   | Kreal r when Q.(equal r zero) -> e_zero
   (* Verified drop-in (WpGap_core, #65): exact Zarith floor/ceil/truncate via
      Wp_gap_core_rocq.api_q_truncate instead of int_of_float (Q.to_float r). *)
-  | Kreal r ->
-    let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
-    let op =
-      if f == f_floor then Wg.TR_Floor
-      else if f == f_ceil then Wg.TR_Ceil
-      else Wg.TR_Truncate
-    in
-    begin match Wg.api_q_truncate op r.Q.num r.Q.den with
-    | Some z -> F.e_zint z
-    | None -> raise Not_found
-    end
+  | Kreal r -> truncate_q f r
   | Fun( f , [e] ) when f_real_of_int @= f -> e
   | _ -> raise Not_found
 

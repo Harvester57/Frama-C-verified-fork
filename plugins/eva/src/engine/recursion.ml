@@ -30,6 +30,16 @@ let mark_unknown_requires kinstr kf funspec =
   in
   List.iter emit_behavior funspec.spec_behavior
 
+let decode_recursion_requires_unknown = function
+  | Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.ReqUnknown
+  | Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.ReqInvalid -> true
+  | Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.ReqValid -> false
+
+let should_mark_unknown_requires has_assigns =
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  decode_recursion_requires_unknown
+    (EG.api_recursion_check_spec has_assigns EG.ReqValid)
+
 let check_spec kinstr kf =
   let funspec = Annotations.funspec kf in
   let has_assigns =
@@ -57,10 +67,8 @@ let check_spec kinstr kf =
   end;
   (* EvaGap_core (#435): delegate recursive precondition status decision to
      verified api_recursion_check_spec regardless of assigns clause presence. *)
-  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-  match EG.api_recursion_check_spec has_assigns EG.ReqValid with
-  | EG.ReqUnknown | EG.ReqInvalid -> mark_unknown_requires kinstr kf funspec
-  | EG.ReqValid -> ()
+  if should_mark_unknown_requires has_assigns then
+    mark_unknown_requires kinstr kf funspec
 
 (* -------------------------------------------------------------------------- *)
 

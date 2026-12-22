@@ -141,6 +141,16 @@ let reduce_not_initialized_slices slices =
   let flags = List.map flag_of_vou slices in
   Option.is_some (LE.api_reduce_not_initialized flags)
 
+let float_to_int_range_ok ~signed ~bits zlo zhi =
+  let itv =
+    if signed then
+      LE.api_itv_range (Some zlo) (Some zhi)
+    else
+      let shift = Z.shift_left Z.one (bits - 1) in
+      LE.api_itv_range (Some (Z.sub zlo shift)) (Some (Z.sub zhi shift))
+  in
+  Option.is_some (LE.api_cast_f2i (Z.of_int bits) itv)
+
 let check_float_to_int_range ~signed ~bits v ~on_alarm =
   try
     let fv = Cvalue.V.project_float v in
@@ -153,19 +163,7 @@ let check_float_to_int_range ~signed ~bits v ~on_alarm =
       else
         let zlo = Z.of_float fl_f in
         let zhi = Z.of_float fu_f in
-        if signed then
-          let itv = LE.api_itv_range (Some zlo) (Some zhi) in
-          match LE.api_cast_f2i (Z.of_int bits) itv with
-          | Some _ -> ()
-          | None -> on_alarm ()
-        else
-          let shift = Z.shift_left Z.one (bits - 1) in
-          let itv =
-            LE.api_itv_range (Some (Z.sub zlo shift)) (Some (Z.sub zhi shift))
-          in
-          match LE.api_cast_f2i (Z.of_int bits) itv with
-          | Some _ -> ()
-          | None -> on_alarm ()
+        if not (float_to_int_range_ok ~signed ~bits zlo zhi) then on_alarm ()
   with
   | Cvalue.V.Not_based_on_null -> on_alarm ()
   | Z.Overflow -> on_alarm ()

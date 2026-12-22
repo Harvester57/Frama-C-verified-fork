@@ -260,11 +260,8 @@ let rec merge_list (f: _ -> offsm_range -> offsm_range -> offsm_range) (l1: offs
         (fun tl -> (i2, f i2 vv1 vv2) :: tl)
         (merge_list f (vv1' :: q1) q2)
 
-let bw_om_size (dom : Bw.offsetmap) : Z.t =
-  Bw.om_size dom
-
 let checked_aligned_size (bw1 : Bw.offsetmap) (bw2 : Bw.offsetmap) : Z.t option =
-  Option.map bw_om_size (Bw.ov_map2 (fun s1 _s2 -> s1) bw1 bw2)
+  Option.map (fun dom -> Bw.om_size dom) (Bw.ov_map2 (fun s1 _s2 -> s1) bw1 bw2)
 
 let map2 f o1 o2 =
   let l1 = explode o1 in

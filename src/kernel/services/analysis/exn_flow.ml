@@ -36,6 +36,13 @@ let self_fun = Exns.self
 
 let self_stmt = ExnsStmt.self
 
+let ksa_dispatch_exn_lbl handler_frames ~is_rethrow tid =
+  let active, kind =
+    if is_rethrow then tid, Ksa.ThrowRethrow
+    else Z.zero, Ksa.ThrowVal tid
+  in
+  Ksa.api_ana_exn_dispatch handler_frames active kind
+
 let purify t =
   let t = Ast_types.C.unroll_deep t in
   Ast_types.C.remove_qualifiers_deep t
@@ -567,14 +574,14 @@ class erase_exn =
 
     method private jumps_to_handler loc t =
       let tid = self#ksa_ty_id t in
-      let lbl = Ksa.api_ana_exn_dispatch handler_frames Z.zero (Ksa.ThrowVal tid) in
+      let lbl = ksa_dispatch_exn_lbl handler_frames ~is_rethrow:false tid in
       self#jumps_to_handler_lbl loc lbl
 
     method private jumps_to_rethrow loc =
       match active_catch_stack with
       | Some active_t :: _ ->
         let tid = self#ksa_ty_id active_t in
-        let lbl = Ksa.api_ana_exn_dispatch handler_frames tid Ksa.ThrowRethrow in
+        let lbl = ksa_dispatch_exn_lbl handler_frames ~is_rethrow:true tid in
         self#jumps_to_handler_lbl loc lbl
       | _ ->
         let exns = all_exn () in
@@ -582,7 +589,7 @@ class erase_exn =
           Cil_datatype.Typ.Set.fold
             (fun t acc ->
                let tid = self#ksa_ty_id t in
-               let lbl = Ksa.api_ana_exn_dispatch handler_frames tid Ksa.ThrowRethrow in
+               let lbl = ksa_dispatch_exn_lbl handler_frames ~is_rethrow:true tid in
                (purify t, lbl) :: acc)
             exns []
         in

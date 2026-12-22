@@ -16,10 +16,10 @@ let ( let* ) = Stdlib.Option.bind
 let sc () = Z.of_int (Int_set.get_small_cardinal ())
 
 (* Zero-allocation weak hash-consing over SymbolicLocs_core Patricia trees *)
-let aval_eq a b = C.aval_eqb a b
-let zone_eq a b = C.zone_eqb a b
-let bkt_val_eq (a : (C.sym_expr * C.cval) list) b = a == b || C.bkt_eqb aval_eq a b
-let bkt_zone_eq (a : (C.sym_expr * C.zone) list) b = a == b || C.bkt_eqb zone_eq a b
+let bkt_val_eq (a : (C.sym_expr * C.cval) list) b =
+  a == b || C.bkt_eqb (fun x y -> C.aval_eqb x y) a b
+let bkt_zone_eq (a : (C.sym_expr * C.zone) list) b =
+  a == b || C.bkt_eqb (fun x y -> C.zone_eqb x y) a b
 let bkt_bmap_eq (a : C.sym_expr list) b = a == b || C.klist_eqb a b
 let hash_fval = function C.FNaN -> 7 | C.FItv (lo, hi, n) -> B.mix3 (Int64.hash (Int64.bits_of_float lo)) (Int64.hash (Int64.bits_of_float hi)) (B.hash_bool n)
 let hash_ival = function C.ISet l -> B.hash_list Z.hash 11 l | C.IFloat32 f -> B.mix 12 (hash_fval f) | C.IFloat64 f -> B.mix 13 (hash_fval f) | C.ITop i -> B.hash_bounds (i.C.min, i.C.max, i.C.rem, i.C.modu)
@@ -288,9 +288,27 @@ end
 (* ------------------------------------------------------------------------ *)
 
 let lower_cexp_tagged tag_lv e = C.api_lower_cexp_tagged (raw_of_exp tag_lv e)
-let sym_expr_eq a b = C.api_sym_expr_eqb a b
-let is_interesting_exp imprecise_loc imprecise_val k = C.api_interesting_exp imprecise_loc imprecise_val k
-let make_val_entry k cv z = C.api_entry k cv z
+
+let decode_tag_lookup tags id matched =
+  if matched then Hashtbl.find_opt tags (Z.to_int id) else None
+
+let lookup_tag_match tags s (s', id) =
+  decode_tag_lookup tags id (C.api_sym_expr_eqb s s')
+
+let is_interesting_sym_entry get_locs valuation tags recs k =
+  let lookup s = List.find_map (lookup_tag_match tags s) recs in
+  let imprecise_loc s = match lookup s with
+    | Some (_, lv) -> not (Precise_locs.cardinal_zero_or_one (get_locs lv)) | None -> false in
+  let imprecise_val s = match lookup s with
+    | Some (Some e1, _) ->
+      (match valuation.Abstract_domain.find e1 with
+       | `Top -> true
+       | `Value r1 -> match r1.Eval.value.Eval.v with `Bottom -> false | `Value v1 -> not (V.cardinal_zero_or_one v1))
+    | _ -> false in
+  C.api_interesting_exp imprecise_loc imprecise_val k
+
+let build_val_entry get_locs e k cv =
+  C.api_entry k cv (zone_of_mz (Deps.zone_of_exp get_locs e))
 
 let entries (valuation : (V.t, Precise_locs.precise_location, 'o) Abstract_domain.valuation) : C.val_entry list =
   let get_locs lv = valuation.Abstract_domain.find_loc_def lv in
@@ -303,22 +321,10 @@ let entries (valuation : (V.t, Precise_locs.precise_location, 'o) Abstract_domai
       (match lower_cexp_tagged tag_lv e with
        | None -> acc
        | Some (k, recs) ->
-         let lookup s =
-           Stdlib.Option.bind (List.find_opt (fun (s', _) -> sym_expr_eq s s') recs)
-             (fun (_, id) -> Hashtbl.find_opt tags (Z.to_int id))
-         in
-         let imprecise_loc s = match lookup s with
-           | Some (_, lv) -> not (Precise_locs.cardinal_zero_or_one (get_locs lv)) | None -> false in
-         let imprecise_val s = match lookup s with
-           | Some (Some e1, _) ->
-             (match valuation.Abstract_domain.find e1 with
-              | `Top -> true
-              | `Value r1 -> match r1.Eval.value.Eval.v with `Bottom -> false | `Value v1 -> not (V.cardinal_zero_or_one v1))
-           | _ -> false in
-         if not (is_interesting_exp imprecise_loc imprecise_val k) then acc
+         if not (is_interesting_sym_entry get_locs valuation tags recs k) then acc
          else match cval_of_v (fkind_of_typ e.Eva_ast.typ) v with
            | None -> acc
-           | Some cv -> make_val_entry k cv (zone_of_mz (Deps.zone_of_exp get_locs e)) :: acc)
+           | Some cv -> build_val_entry get_locs e k cv :: acc)
     | _ -> acc
   in
   List.rev (valuation.Abstract_domain.fold aux [])

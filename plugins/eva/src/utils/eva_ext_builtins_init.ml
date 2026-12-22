@@ -319,25 +319,37 @@ let lib_entry_float kind special_float_str =
   let allows_inf = IS.api_float64_allows_inf fv in
   decode_lib_entry_fval kind allows_nan allows_inf
 
+let base_set_of_is_subst tbl = function
+  | IS.BSTop -> Base.SetLattice.top
+  | IS.BSFin ids ->
+    let result =
+      List.fold_left
+        (fun acc bid ->
+           match Hashtbl.find_opt tbl bid with
+           | Some b -> Base.Hptset.add b acc
+           | None -> acc)
+        Base.Hptset.empty ids
+    in
+    Base.SetLattice.inject result
+
 let revert_clob_bases substitution clob =
-  match clob with
-  | Base.SetLattice.Top -> Base.SetLattice.top
-  | Base.SetLattice.Set s ->
-    if Base.Hptset.is_empty s || substitution = [] then clob
-    else
-      let tbl = Hashtbl.create 16 in
-      let subst_pairs =
-        List.map
-          (fun (src_vi, dst_vi) ->
-             let src_b = Base.of_varinfo src_vi in
-             let dst_b = Base.of_varinfo dst_vi in
-             let src_id = Z.of_int (Base.id src_b) in
-             let dst_id = Z.of_int (Base.id dst_b) in
-             Hashtbl.replace tbl src_id src_b;
-             Hashtbl.replace tbl dst_id dst_b;
-             src_id, dst_id)
-          substitution
-      in
+  let tbl = Hashtbl.create 16 in
+  let subst_pairs =
+    List.map
+      (fun (src_vi, dst_vi) ->
+         let src_b = Base.of_varinfo src_vi in
+         let dst_b = Base.of_varinfo dst_vi in
+         let src_id = Z.of_int (Base.id src_b) in
+         let dst_id = Z.of_int (Base.id dst_b) in
+         Hashtbl.replace tbl src_id src_b;
+         Hashtbl.replace tbl dst_id dst_b;
+         src_id, dst_id)
+      substitution
+  in
+  let bs =
+    match clob with
+    | Base.SetLattice.Top -> IS.BSTop
+    | Base.SetLattice.Set s ->
       let clob_ids =
         Base.Hptset.fold
           (fun b acc ->
@@ -346,55 +358,47 @@ let revert_clob_bases substitution clob =
              bid :: acc)
           s []
       in
-      let bs = IS.api_bs_of_list clob_ids in
-      let bs' = IS.subst_base_set subst_pairs bs in
-      let result =
-        Hashtbl.fold
-          (fun bid b acc ->
-             if IS.bs_mem_b bid bs' then Base.Hptset.add b acc else acc)
-          tbl Base.Hptset.empty
-      in
-      Base.SetLattice.inject result
+      IS.api_bs_of_list clob_ids
+  in
+  base_set_of_is_subst tbl (IS.subst_base_set subst_pairs bs)
+
+let base_is_clobbered_in st1 b =
+  IS.api_is_clobbered st1 (Z.of_int (Base.id b))
+
+let base_set_of_clob_state st1 clob_bases =
+  match st1.IS.st_clob with
+  | IS.BSTop -> Base.SetLattice.top
+  | IS.BSFin _ -> Base.SetLattice.inject clob_bases
 
 let memset_clobbered dst v =
-  if not (Cvalue.V.contains_addresses_of_any_locals v) then
-    Base.SetLattice.bottom
-  else
+  let has_locals = Cvalue.V.contains_addresses_of_any_locals v in
+  let dst_bs, dst_bases, st0 =
     match Addresses.Bits.get_bases dst with
-    | Base.SetLattice.Top -> Base.SetLattice.top
-    | Base.SetLattice.Set dst_bases ->
-      if Base.Hptset.is_empty dst_bases then Base.SetLattice.bottom
-      else
-        let dst_ids, st0 =
-          Base.Hptset.fold
-            (fun b (ids, st) ->
-               let bid = Z.of_int (Base.id b) in
-               let gd =
-                 { IS.gd_base = bid;
-                   gd_size = Z.one;
-                   gd_type = IS.CTScalar (Z.one, false);
-                   gd_readonly = Base.is_read_only b;
-                   gd_volatile = false;
-                   gd_extern = false;
-                   gd_fc_mutable = false;
-                   gd_init = None;
-                   gd_has_explicit_init = false }
-               in
-               bid :: ids, IS.api_init_global IS.api_default_cfg gd st)
-            dst_bases ([], IS.api_empty_state)
-        in
-        let locals, st_loc = IS.api_enter_block IS.api_default_cfg [ Z.one ] st0 in
-        let local_ids = List.map fst locals in
-        let cell = IS.api_cell_garbled (IS.api_bs_of_list local_ids) in
-        let st1 =
-          IS.api_memset_bytes (IS.api_bs_of_list dst_ids) Z.zero Z.one cell true st_loc
-        in
-        let clob =
-          Base.Hptset.fold
-            (fun b acc ->
-               if IS.api_is_clobbered st1 (Z.of_int (Base.id b)) then
-                 Base.Hptset.add b acc
-               else acc)
-            dst_bases Base.Hptset.empty
-        in
-        Base.SetLattice.inject clob
+    | Base.SetLattice.Top -> IS.BSTop, Base.Hptset.empty, IS.api_empty_state
+    | Base.SetLattice.Set bases ->
+      let dst_ids, st_g =
+        Base.Hptset.fold
+          (fun b (ids, st) ->
+             let bid = Z.of_int (Base.id b) in
+             let gd =
+               { IS.gd_base = bid;
+                 gd_size = Z.one;
+                 gd_type = IS.CTScalar (Z.one, false);
+                 gd_readonly = Base.is_read_only b;
+                 gd_volatile = false;
+                 gd_extern = false;
+                 gd_fc_mutable = false;
+                 gd_init = None;
+                 gd_has_explicit_init = false }
+             in
+             bid :: ids, IS.api_init_global IS.api_default_cfg gd st)
+          bases ([], IS.api_empty_state)
+      in
+      IS.api_bs_of_list dst_ids, bases, st_g
+  in
+  let locals, st_loc = IS.api_enter_block IS.api_default_cfg [ Z.one ] st0 in
+  let local_ids = if has_locals then List.map fst locals else [] in
+  let cell = IS.api_cell_garbled (IS.api_bs_of_list local_ids) in
+  let st1 = IS.api_memset_bytes dst_bs Z.zero Z.one cell true st_loc in
+  let clob = Base.Hptset.filter (base_is_clobbered_in st1) dst_bases in
+  base_set_of_clob_state st1 clob

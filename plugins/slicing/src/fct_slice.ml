@@ -390,6 +390,18 @@ end = struct
    * @param fi_to_call is used to compute [more_inputs] only :
    *        a persistent input mark is not considered as a new input.
    * *)
+  let should_propagate_inimpl_zone z_call z_global_c z' =
+    let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+    let z_acsl_only =
+      if Memory_zone.equal Memory_zone.top z_global_c then
+        Memory_zone.bottom
+      else
+        Memory_zone.diff z' z_global_c
+    in
+    let c_flag = if Memory_zone.intersects z_call z' then [Z.zero] else [] in
+    let acsl_flag = if not (Memory_zone.is_bottom z_acsl_only) then [Z.one] else [] in
+    Fps_rocq.api_slicing_propagate_inimpl c_flag acsl_flag <> []
+
   let marks_for_caller_inputs pdg_caller old_marks call (in_info,_ as _to_prop) fi_to_call =
     assert (not (PdgTypes.Pdg.is_top pdg_caller));
     let new_input = ref false in
@@ -400,7 +412,6 @@ end = struct
       in
       let old_m = get_mark old_marks key in
       let add_mark =
-        let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
         let kf = fi_to_call.SlicingInternals.fi_kf in
         let op_inputs =
           Inout.get_precise_inout ~stmt:call kf in
@@ -409,15 +420,7 @@ end = struct
         match s with
         | PdgMarks.SelNode (_, None) -> true
         | PdgMarks.SelIn z' | PdgMarks.SelNode (_,Some z') ->
-          let z_acsl_only =
-            if Memory_zone.equal Memory_zone.top z_global_c then
-              Memory_zone.bottom
-            else
-              Memory_zone.diff z' z_global_c
-          in
-          let c_flag = if Memory_zone.intersects z_call z' then [Z.zero] else [] in
-          let acsl_flag = if not (Memory_zone.is_bottom z_acsl_only) then [Z.one] else [] in
-          Fps_rocq.api_slicing_propagate_inimpl c_flag acsl_flag <> []
+          should_propagate_inimpl_zone z_call z_global_c z'
       in
       if add_mark then
         let new_m = SlicingMarks.missing_input_mark ~call:old_m ~called:m in

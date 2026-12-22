@@ -105,6 +105,31 @@ let collect_unfold_scope (fundec: fundec) (base_name: string) =
   in
   Globals.Vars.fold (fun v _ a -> add_name v.vname a) acc
 
+let verified_unfold_var_name fundec vname proposed =
+  let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
+  let scope = collect_unfold_scope fundec vname in
+  let (_, suffix_opt) = CT.copy_name_fixed scope Z.zero (Z.of_int proposed) in
+  let suffix = Option.value ~default:(Z.of_int proposed) suffix_opt in
+  vname ^ "_unfold_" ^ Z.to_string suffix
+
+let verified_retarget_gotos ~sloop ~snew gotos copied_list =
+  let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
+  let target_of s =
+    match s.skind with
+    | Goto (sref, _) -> Z.of_int !sref.sid
+    | _ -> Z.minus_one
+  in
+  let ls : CT.lab_state =
+    { ls_labels =
+        [(Z.of_int sloop.sid, List.mapi (fun i _ -> Z.of_int i) snew.labels)];
+      ls_gotos = List.map target_of gotos }
+  in
+  let ls' =
+    CT.retarget_fixed ls (Z.of_int sloop.sid) (Z.of_int snew.sid)
+      (List.map target_of copied_list)
+  in
+  ls'.ls_gotos
+
 let copy_var =
   let counter = ref (-1) in
   (* [VP] I fail too see the purpose of this argument instead of changing
@@ -116,12 +141,8 @@ let copy_var =
     decr counter;
     let proposed = - !counter in
     fun vi ->
-      let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
       let vi' = Cil_const.copy_with_new_vid vi in
-      let scope = collect_unfold_scope fundec vi.vname in
-      let (_, suffix_opt) = CT.copy_name_fixed scope Z.zero (Z.of_int proposed) in
-      let suffix = Option.value ~default:(Z.of_int proposed) suffix_opt in
-      let name = vi.vname ^ "_unfold_" ^ Z.to_string suffix in
+      let name = verified_unfold_var_name fundec vi.vname proposed in
       Cil_const.change_varinfo_name vi' name;
       vi'
 
@@ -779,19 +800,8 @@ class do_it global_find_init ((force:bool),(times:int)) = object(self)
               sloop.labels <- [];
               let copied_list = !all_copied_gotos in
               if snew.labels <> [] && (gotos <> [] || copied_list <> []) then begin
-                let target_of s =
-                  match s.skind with
-                  | Goto (sref, _) -> Z.of_int !sref.sid
-                  | _ -> Z.minus_one
-                in
-                let ls : CT.lab_state =
-                  { ls_labels =
-                      [(Z.of_int sloop.sid, List.mapi (fun i _ -> Z.of_int i) snew.labels)];
-                    ls_gotos = List.map target_of gotos }
-                in
-                let ls' =
-                  CT.retarget_fixed ls (Z.of_int sloop.sid) (Z.of_int snew.sid)
-                    (List.map target_of copied_list)
+                let new_targets =
+                  verified_retarget_gotos ~sloop ~snew gotos copied_list
                 in
                 List.iter2
                   (fun s new_tid ->
@@ -802,7 +812,7 @@ class do_it global_find_init ((force:bool),(times:int)) = object(self)
                        sref := snew
                      | _ -> ())
                   (gotos @ copied_list)
-                  ls'.ls_gotos
+                  new_targets
               end;
               gotos <- copied_list @ gotos;
               snew

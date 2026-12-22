@@ -140,6 +140,16 @@ struct
     | ConditionalCases ->
       assert false
 
+  let step_flow_split_visit visited vertex =
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let sid =
+      match Eva_automata.Vertex.stmt vertex with
+      | Some s -> Z.of_int s.sid
+      | None -> Z.minus_one
+    in
+    let key = (Z.of_int vertex.Eva_automata.vertex_key, sid) in
+    EG.api_glue_fix_70 visited key
+
   let translate_flow_annotation vertex annotation =
     try
       match annotation with
@@ -151,15 +161,8 @@ struct
         in
         (* Find first vertex with several successors, guarding against 1-succ
            cycles (#70) via EvaGap_core api_glue_fix_70. *)
-        let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
         let rec find_next_branches visited vertex =
-          let sid =
-            match Eva_automata.Vertex.stmt vertex with
-            | Some s -> Z.of_int s.sid
-            | None -> Z.minus_one
-          in
-          let key = (Z.of_int vertex.Eva_automata.vertex_key, sid) in
-          let continue, visited = EG.api_glue_fix_70 visited key in
+          let continue, visited = step_flow_split_visit visited vertex in
           if not continue then []
           else
             match Eva_automata.G.succ_e automaton.graph vertex with

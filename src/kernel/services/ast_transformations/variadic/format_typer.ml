@@ -112,20 +112,22 @@ let ksa_ikind_is_signed = function
   | Ksa.CIKUInt | Ksa.CIKULong | Ksa.CIKULongLong | Ksa.CIKUInt128 -> false
 
 let type_int_specifier ?find_typedef lm conv =
-  match Ksa.api_var_type_int_lm (ksa_lm_of lm) (ksa_int_conv_of conv) with
-  | None -> raise Invalid_specifier
-  | Some ik ->
-    let is_signed = ksa_ikind_is_signed ik in
-    match lm with
-    | Some `j ->
-      get_typedef ?find_typedef (if is_signed then "intmax_t" else "uintmax_t")
-    | Some `z ->
-      if is_signed then signed_size_t ?find_typedef ()
-      else get_typedef ?find_typedef "size_t"
-    | Some `t ->
-      if is_signed then get_typedef ?find_typedef "ptrdiff_t"
-      else unsigned_ptrdiff_t ?find_typedef ()
-    | _ -> ksa_ikind_to_typ ik
+  let resolve = function
+    | None -> raise Invalid_specifier
+    | Some ik ->
+      let is_signed = ksa_ikind_is_signed ik in
+      match lm with
+      | Some `j ->
+        get_typedef ?find_typedef (if is_signed then "intmax_t" else "uintmax_t")
+      | Some `z ->
+        if is_signed then signed_size_t ?find_typedef ()
+        else get_typedef ?find_typedef "size_t"
+      | Some `t ->
+        if is_signed then get_typedef ?find_typedef "ptrdiff_t"
+        else unsigned_ptrdiff_t ?find_typedef ()
+      | _ -> ksa_ikind_to_typ ik
+  in
+  resolve (Ksa.api_var_type_int_lm (ksa_lm_of lm) (ksa_int_conv_of conv))
 
 let ptr = Cil_const.mk_tptr
 
@@ -180,28 +182,31 @@ let type_f_format ?find_typedef format =
   List.iter add_types format;
   List.rev !r
 
+let ksa_scanf_arg_dir s =
+  let ksa_spec : Ksa.scanf_spec =
+    {
+      Ksa.ss_suppress = s.s_assignment_suppression;
+      Ksa.ss_width =
+        (match s.s_field_width with
+         | Some (`FWInt w) -> Some (Z.of_int w)
+         | None -> None);
+      Ksa.ss_lm = ksa_lm_of s.s_length_modifier;
+      Ksa.ss_conv = ksa_s_conv_of s.s_conversion_specifier;
+    }
+  in
+  let decode = function
+    | Ksa.ArgOutArray -> `ArgOutArray
+    | _ -> `ArgOut
+  in
+  decode (Ksa.api_var_scanf_arg_dir ksa_spec)
+
 let type_s_format ?find_typedef format =
   let r = ref [] in
   let add_types spec =
     match spec with
     | Char _ -> ()
     | Specification s ->
-      let ksa_spec : Ksa.scanf_spec =
-        {
-          Ksa.ss_suppress = s.s_assignment_suppression;
-          Ksa.ss_width =
-            (match s.s_field_width with
-             | Some (`FWInt w) -> Some (Z.of_int w)
-             | None -> None);
-          Ksa.ss_lm = ksa_lm_of s.s_length_modifier;
-          Ksa.ss_conv = ksa_s_conv_of s.s_conversion_specifier;
-        }
-      in
-      let dir =
-        match Ksa.api_var_scanf_arg_dir ksa_spec with
-        | Ksa.ArgOutArray -> `ArgOutArray
-        | _ -> `ArgOut
-      in
+      let dir = ksa_scanf_arg_dir s in
       if not s.s_assignment_suppression then
         r := (type_s_specifier ?find_typedef s, dir) :: !r;
   in

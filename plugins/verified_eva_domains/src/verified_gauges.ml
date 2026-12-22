@@ -110,11 +110,12 @@ module PsetMemo = B.Make_project_ephemeron_cache (struct
     let equal = Base.Hptset.equal let hash = Base.Hptset.hash let initial_size = 1024
   end)
 
+let pset_of_hptset_uncached (bs : Base.Hptset.t) : C.pset =
+  let ids = Base.Hptset.fold (fun b acc -> if Base.is_null b then acc else B.bijective_bid b :: acc) bs [] in
+  C.api_ps_of_list_hc Pset_hc.intern ids
+
 let pset_of_hptset (bases : Base.Hptset.t) : C.pset =
-  if Base.Hptset.is_empty bases then C.api_ps_empty
-  else PsetMemo.memo (fun bs ->
-    let ids = Base.Hptset.fold (fun b acc -> if Base.is_null b then acc else B.bijective_bid b :: acc) bs [] in
-    C.api_ps_of_list_hc Pset_hc.intern ids) bases
+  PsetMemo.memo pset_of_hptset_uncached bases
 
 let intern_state = function
   | C.GSTop -> C.GSTop
@@ -262,24 +263,23 @@ let hash_state = function
 
 let pp_z_opt fmt = function None -> Format.pp_print_string fmt "--" | Some z -> Format.pp_print_string fmt (Z.to_string z)
 
-let state_loops_of (s : C.gstate) : (C.loop_id * C.iter_info) list =
-  C.api_state_loops s
+let pp_gstate fmt (s : C.gstate) =
+  let sep f () = Format.fprintf f ";@ " in
+  Format.fprintf fmt "@[<hov>values={%a}; loops=[%a]@]"
+    (Format.pp_print_list ~pp_sep:sep
+       (fun f (b, v) -> Format.fprintf f "%a=%a" B.pretty_bijective_bid b Cvalue.V.pretty (v_of_gval v)))
+    (C.api_state_values s)
+    (Format.pp_print_list ~pp_sep:sep
+       (fun f (lid, ii) ->
+          match ii with
+          | C.PreciseIteration n -> Format.fprintf f "L%s:precise(%s)" (Z.to_string lid) (Z.to_string n)
+          | C.MultipleIterations (nb, cs) ->
+            Format.fprintf f "L%s:multi([%a..%a],%d)" (Z.to_string lid) pp_z_opt nb.C.gb_lo pp_z_opt nb.C.gb_hi (C.api_mc_cardinal cs)))
+    (C.api_state_loops s)
 
 let pp_state fmt = function
   | C.GSTop -> Format.pp_print_string fmt "TOP"
-  | C.GSVal s ->
-    let sep f () = Format.fprintf f ";@ " in
-    Format.fprintf fmt "@[<hov>values={%a}; loops=[%a]@]"
-      (Format.pp_print_list ~pp_sep:sep
-         (fun f (b, v) -> Format.fprintf f "%a=%a" B.pretty_bijective_bid b Cvalue.V.pretty (v_of_gval v)))
-      (C.api_state_values s)
-      (Format.pp_print_list ~pp_sep:sep
-         (fun f (lid, ii) ->
-            match ii with
-            | C.PreciseIteration n -> Format.fprintf f "L%s:precise(%s)" (Z.to_string lid) (Z.to_string n)
-            | C.MultipleIterations (nb, cs) ->
-              Format.fprintf f "L%s:multi([%a..%a],%d)" (Z.to_string lid) pp_z_opt nb.C.gb_lo pp_z_opt nb.C.gb_hi (C.api_mc_cardinal cs)))
-      (state_loops_of s)
+  | C.GSVal s -> pp_gstate fmt s
 
 (* State & Eva Domain *)
 

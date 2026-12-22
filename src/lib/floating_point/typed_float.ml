@@ -421,6 +421,15 @@ let normalize integral fractional exponent format =
 let is_hexadecimal s =
   Stdlib.(String.length s >= 2 && s.[0] = '0' && (s.[1] = 'X' || s.[1] = 'x'))
 
+let hex_single_of_mant_exp ~neg mantissa bin_exp : float =
+  let open Stdlib in
+  let bits = Frama_c_verified_non_eva_cores.Cil_core_rocq.api_hex_single_bits mantissa bin_exp in
+  let mask = Z.pred (Z.shift_left Z.one 32) in
+  let u = Z.logand bits mask in
+  let s32 = if Z.geq u (Z.shift_left Z.one 31) then Z.sub u (Z.shift_left Z.one 32) else u in
+  let f = Int32.float_of_bits (Z.to_int32 s32) in
+  if neg then -. f else f
+
 let parse_hex_single_verified (s : string) : float option =
   (* Verified drop-in (Cil_core, issue #202): parse single-precision hex float
      directly via Cil_core_rocq.api_hex_single_bits without binary64 double rounding. *)
@@ -477,12 +486,7 @@ let parse_hex_single_verified (s : string) : float option =
           else if Z.equal !m_acc Z.zero then Some (if neg then -0.0 else 0.0)
           else
             let bin_exp = Z.of_int (exp_val - 4 * !frac_digits) in
-            let bits = Frama_c_verified_non_eva_cores.Cil_core_rocq.api_hex_single_bits !m_acc bin_exp in
-            let mask = Z.pred (Z.shift_left Z.one 32) in
-            let u = Z.logand bits mask in
-            let s32 = if Z.geq u (Z.shift_left Z.one 31) then Z.sub u (Z.shift_left Z.one 32) else u in
-            let f = Int32.float_of_bits (Z.to_int32 s32) in
-            Some (if neg then -. f else f)
+            Some (hex_single_of_mant_exp ~neg !m_acc bin_exp)
 
 let parse_hexadecimal (type f) ~(format : f format) s =
   let open Option.Operators in

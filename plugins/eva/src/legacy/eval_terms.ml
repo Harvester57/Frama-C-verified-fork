@@ -1037,6 +1037,39 @@ let forward_binop typ v1 op v2 =
     else Cvalue.V.zero_or_one
   | _ -> forward_binop_by_type typ v1 op v2
 
+let decode_block_length_type use_char_ptr =
+  if use_char_ptr then Cil_const.charPtrType
+  else Machine.sizeof_type ()
+
+let block_length_eval_type t =
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  let is_bl = match t.term_node with Tblock_length _ -> true | _ -> false in
+  decode_block_length_type (EG.api_glue_fix_88 is_bl true)
+
+let decode_comprehension_bounds r ldeps (eunder_bot, empty) =
+  let eunder = if eunder_bot then Cvalue.V.bottom else r.eunder in
+  { r with eunder; empty = empty || r.empty; ldeps }
+
+let comprehension_eval_result ~predicate ~ldeps r =
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  decode_comprehension_bounds r ldeps
+    (EG.api_glue_fix_94 (Option.is_some predicate) (not (Cvalue.V.is_bottom r.eunder)))
+
+let can_narrow_logic_var_real_cast src_typ ltyp =
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  let src_is_int = Ast_types.Acsl.is_integral src_typ in
+  let dst_is_real =
+    match Ast_types.Acsl.unroll ltyp with Lreal -> true | _ -> false
+  in
+  EG.api_glue_fix_90 src_is_int dst_is_real
+
+let quantifier_reduction_polarity positive p_content =
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  let is_exists =
+    match p_content with Pexists _ -> true | _ -> false
+  in
+  EG.api_glue_fix_83 positive is_exists
+
 let rec eval_term ~alarm_mode env t =
   match t.term_node with
   | Tat (t, lab) ->
@@ -1352,12 +1385,7 @@ let rec eval_term ~alarm_mode env t =
     let eover = V.inject_ival bl in
     (* LogicEval_core (#88) upgraded via EvaGap_core api_glue_fix_88:
        \block_length has integral type, not char*. *)
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-    let is_bl = match t.term_node with Tblock_length _ -> true | _ -> false in
-    let etype =
-      if EG.api_glue_fix_88 is_bl true then Cil_const.charPtrType
-      else Machine.sizeof_type ()
-    in
+    let etype = block_length_eval_type t in
     { etype;
       ldeps = r.ldeps;
       eover;
@@ -1395,12 +1423,7 @@ let rec eval_term ~alarm_mode env t =
     in
     (* LogicEval_core (#94) upgraded via EvaGap_core api_glue_fix_94:
        comprehension under-approx is bottom when predicate may filter elements. *)
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-    let eunder_bot, empty =
-      EG.api_glue_fix_94 (Option.is_some predicate) (not (Cvalue.V.is_bottom r.eunder))
-    in
-    let eunder = if eunder_bot then Cvalue.V.bottom else r.eunder in
-    { r with eunder; empty = empty || r.empty; ldeps }
+    comprehension_eval_result ~predicate ~ldeps r
 
   | Tlet (li, t') ->
     let env = eval_let_binding ~alarm_mode env li in
@@ -1942,12 +1965,7 @@ and eval_term_as_exact_locs ~alarm_mode env t =
       | Logic_var _ as x ->
         (* LogicEval_core (#90) upgraded via EvaGap_core api_glue_fix_90:
            do not narrow integer logic vars by real values. *)
-        let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-        let src_is_int = Ast_types.Acsl.is_integral t.term_type in
-        let dst_is_real =
-          match Ast_types.Acsl.unroll ltyp with Lreal -> true | _ -> false
-        in
-        if EG.api_glue_fix_90 src_is_int dst_is_real then x
+        if can_narrow_logic_var_real_cast t.term_type ltyp then x
         else raise Not_an_exact_loc
       | Location (_, locs) as r ->
         (* Real is not a supertype of non-finite floats because of NaN and
@@ -2468,11 +2486,7 @@ and reduce_by_predicate ~alarm_mode env positive p =
         try
           (* LogicEval_core (#83) upgraded via EvaGap_core api_glue_fix_83:
              !(\exists x; P) must not invert polarity into positive reduction. *)
-          let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-          let is_exists =
-            match p_content with Pexists _ -> true | _ -> false
-          in
-          let pol = EG.api_glue_fix_83 positive is_exists in
+          let pol = quantifier_reduction_polarity positive p_content in
           let env = bind_logic_vars env varl in
           let env_result = reduce_by_predicate ~alarm_mode env pol p in
           unbind_logic_vars env_result varl

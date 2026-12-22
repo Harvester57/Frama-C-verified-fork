@@ -491,12 +491,17 @@ struct
     | Pforall(qs,q) -> strip_forall (xs @ qs) q
     | _ -> xs , p
 
-  let polarity_of_core is_def_or_ind_case =
+  let decode_polarity =
     let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
-    match Wg.api_pred_def_polarity is_def_or_ind_case with
+    function
     | Wg.Pol_Positive -> `Positive
     | Wg.Pol_Negative -> `Negative
     | Wg.Pol_NoPolarity -> `NoPolarity
+
+  let polarity_of_core is_def_or_ind_case =
+    decode_polarity
+      (Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_pred_def_polarity
+         is_def_or_ind_case)
 
   let compile_lemma ?(polarity = polarity_of_core false) cluster name ~kind types labels lemma =
     let qs,prop = strip_forall [] lemma in
@@ -615,6 +620,10 @@ struct
   (* --- Compiling Recursive Logic Body                                     --- *)
   (* -------------------------------------------------------------------------- *)
 
+  let max_rec_sig_passes labels =
+    let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+    max 1 (List.length (WV.api_sig (List.length labels)))
+
   let compile_rec name l cc filter data =
     let tau = l.l_type in
     let types = l.l_tparams in
@@ -626,8 +635,7 @@ struct
         (* Verified drop-in (WpVc_core, issue #228): iterate recursive signature
            compilation until fixpoint bounded by Wp_vc_core_rocq.api_sig so
            label-permuting recursive calls match the final Why3 arity. *)
-        let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-        let max_passes = max 1 (List.length (WV.api_sig (List.length labels))) in
+        let max_passes = max_rec_sig_passes labels in
         let rec fixpoint pass ((_,_,_,_,_,s) as _cur) =
           Signature.update l (SIG s) ;
           let next = compile_step tau name types profile labels cc filter data in

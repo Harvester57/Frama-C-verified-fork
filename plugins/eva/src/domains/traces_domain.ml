@@ -489,6 +489,23 @@ module Loops = struct
         (Stmt.hash stmt, hash l)
 end
 
+let open_unroll_needs_bridge g s c =
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  let open_e =
+    Graph.fold
+      (fun src edges acc ->
+         let sid = Z.of_int (Node.id src) in
+         List.fold_left
+           (fun acc e -> (sid, Z.of_int (Node.id e.edge_dst)) :: acc)
+           acc edges)
+      g []
+  in
+  let bridge_pair = (Z.of_int (Node.id s), Z.of_int (Node.id c)) in
+  let merged = EG.api_glue_fix_74_join open_e [] [ bridge_pair ] in
+  List.exists
+    (fun (a, b) -> Z.equal a (fst bridge_pair) && Z.equal b (snd bridge_pair))
+    merged
+
 let rec join_loops ~all_edges_ever_created l1 l2 =
   match l1, l2 with
   | Base _, (OpenLoop _ | UnrollLoop _) | (OpenLoop _ | UnrollLoop _), Base _ ->
@@ -526,22 +543,10 @@ let rec join_loops ~all_edges_ever_created l1 l2 =
   | (UnrollLoop(_,l2), OpenLoop(stmt,s,last,c,g,l1)) ->
     (* Traces_core (#74) upgraded via EvaGap_core api_glue_fix_74_join:
        preserve unrolled entry by joining path s -> c into OpenLoop. *)
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     begin match join_loops ~all_edges_ever_created l1 l2 with
       | `Top -> `Top
       | `Value l ->
-        let open_e =
-          Graph.fold
-            (fun src edges acc ->
-               let sid = Z.of_int (Node.id src) in
-               List.fold_left
-                 (fun acc e -> (sid, Z.of_int (Node.id e.edge_dst)) :: acc)
-                 acc edges)
-            g []
-        in
-        let bridge_pair = (Z.of_int (Node.id s), Z.of_int (Node.id c)) in
-        let merged = EG.api_glue_fix_74_join open_e [] [ bridge_pair ] in
-        if List.exists (fun (a, b) -> Z.equal a (fst bridge_pair) && Z.equal b (snd bridge_pair)) merged
+        if open_unroll_needs_bridge g s c
         then
           let (c', g') = join_path ~all_edges_ever_created g s c in
           `Value (OpenLoop(stmt,s,last,c',g',l))
@@ -683,8 +688,13 @@ module Traces = struct
       let c = if c == empty then new_empty () else c in
       add_trans_aux c t
 
-  let copy_edges s old_current_node g state =
+  let seed_copy_edges_plan s cur_node =
     let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let s_id = Z.of_int (Node.id s) in
+    let cur_id = Z.of_int (Node.id cur_node) in
+    EG.api_glue_fix_78 s_id cur_id []
+
+  let copy_edges s old_current_node g state =
     let cache = Node.Hashtbl.create 10 in
     (* Traces_core (#78) upgraded via EvaGap_core api_glue_fix_78:
        seed copied-node map with (s, current_node) before DFS so empty-body
@@ -696,7 +706,7 @@ module Traces = struct
       (fun (src_id, dst_id) ->
          if Z.equal src_id s_id && Z.equal dst_id cur_id then
            Node.Hashtbl.add cache s cur_node)
-      (EG.api_glue_fix_78 s_id cur_id []);
+      (seed_copy_edges_plan s cur_node);
     let rec aux old_current_node state =
       let current_node = (fst (get_current state)) in
       let succs = Graph.succs old_current_node g in
@@ -748,6 +758,14 @@ module Traces = struct
     c1.main_formals != c2.main_formals ||
     c1.all_edges_ever_created != c2.all_edges_ever_created
 
+  let can_merge_distinct_origin_edges c1 c2 =
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let o1 = Z.of_int (Node.id c1.start) in
+    let o2 = Z.of_int (Node.id c2.start) in
+    let nxt = Z.succ (Z.max o1 o2) in
+    let _, bridges = EG.api_glue_fix_75 o1 o2 nxt in
+    bridges = []
+
   let join c1 c2 =
     if c1 == top || c2 == top then
       top
@@ -765,12 +783,7 @@ module Traces = struct
           (* Traces_core (#75) upgraded via EvaGap_core api_glue_fix_75:
              merge distinct all_edges_ever_created refs when origins match,
              or widen distinct origins to Top instead of assert false. *)
-          let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-          let o1 = Z.of_int (Node.id c1.start) in
-          let o2 = Z.of_int (Node.id c2.start) in
-          let nxt = Z.succ (Z.max o1 o2) in
-          let _, bridges = EG.api_glue_fix_75 o1 o2 nxt in
-          if bridges = [] then begin
+          if can_merge_distinct_origin_edges c1 c2 then begin
             let merged_edges =
               ref (Graph.join !(c1.all_edges_ever_created) !(c2.all_edges_ever_created))
             in
@@ -825,6 +838,17 @@ module Traces = struct
     | Base _ -> 0
     | OpenLoop (_, _, _, _, _, l) | UnrollLoop (_, l) -> 1 + loop_stack_depth l
 
+  let loop_transition_yields_top ~require_nonempty ~op_code state =
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let is_top = state == top || (match view state with `Top -> true | _ -> false) in
+    let depth = Z.of_int (loop_stack_depth state.current) in
+    let res_top, _ =
+      EG.api_glue_fix_79
+        (is_top || (require_nonempty && Z.equal depth Z.zero))
+        (Z.of_int op_code) depth
+    in
+    res_top
+
   let widen _ stmt' c1 c2 =
     if false then
       begin
@@ -856,11 +880,9 @@ module Traces = struct
         else
           Format.printf "@[<hv 2>@[widen %a@]@]@." Stmt.pretty_sid stmt'
       end;
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let c2_is_top = c2 == top || (match view c2 with `Top -> true | _ -> false) in
-    let depth = Z.of_int (loop_stack_depth c2.current) in
-    let res_top, _ =
-      EG.api_glue_fix_79 (c2_is_top || Z.equal depth Z.zero) Z.zero depth
+    let res_top =
+      loop_transition_yields_top ~require_nonempty:true ~op_code:0 c2
     in
     if c2_is_top then top
     else if c2.call_declared_function then c2
@@ -1260,6 +1282,27 @@ module D = struct
     Varinfo.Hashtbl.memo arg_temp_table formal (fun v ->
       Cil.makeVarinfo false false ("__traces_arg_" ^ v.Cil_types.vname) v.Cil_types.vtype)
 
+  let plan_recursive_arg_temps arguments =
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let formal_ids =
+      List.map (fun arg -> Z.of_int arg.Eval.formal.Cil_types.vid) arguments
+    in
+    let fresh_base =
+      Z.of_int
+        (1 + List.fold_left (fun acc arg -> max acc arg.Eval.formal.Cil_types.vid) 0 arguments)
+    in
+    let temp_plan = EG.api_glue_fix_77 formal_ids fresh_base in
+    List.filter_map
+      (fun (fid, _tid) ->
+         match
+           List.find_opt
+             (fun arg -> Z.equal (Z.of_int arg.Eval.formal.Cil_types.vid) fid)
+             arguments
+         with
+         | Some arg -> Some (arg_temp_for arg.Eval.formal, arg)
+         | None -> None)
+      temp_plan
+
   let start_call ~pos call recursion _valuation state =
     let kf = call.Eval.kf in
     if state.call_declared_function then
@@ -1273,27 +1316,7 @@ module D = struct
         (* Traces_core (#77) upgraded via EvaGap_core api_glue_fix_77:
            plan disjoint per-formal temporary IDs and evaluate actuals into
            memoized temps BEFORE EnterScope of callee formals. *)
-        let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-        let formal_ids =
-          List.map (fun arg -> Z.of_int arg.Eval.formal.Cil_types.vid) call.Eval.arguments
-        in
-        let fresh_base =
-          Z.of_int
-            (1 + List.fold_left (fun acc arg -> max acc arg.Eval.formal.Cil_types.vid) 0 call.Eval.arguments)
-        in
-        let temp_plan = EG.api_glue_fix_77 formal_ids fresh_base in
-        let pairs =
-          List.filter_map
-            (fun (fid, _tid) ->
-               match
-                 List.find_opt
-                   (fun arg -> Z.equal (Z.of_int arg.Eval.formal.Cil_types.vid) fid)
-                   call.Eval.arguments
-               with
-               | Some arg -> Some (arg_temp_for arg.Eval.formal, arg)
-               | None -> None)
-            temp_plan
-        in
+        let pairs = plan_recursive_arg_temps call.Eval.arguments in
         let tmps = List.map fst pairs in
         let state = Traces.add_trans state (EnterScope (kf, tmps)) in
         let state = List.fold_left (fun state (tmp, arg) ->
@@ -1380,10 +1403,9 @@ module D = struct
       Stmt.equal stmt s || has_open_loop_stmt stmt l
 
   let enter_loop stmt state =
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-    let is_top = state == Traces.top || (match Traces.view state with `Top -> true | _ -> false) in
-    let depth = Z.of_int (Traces.loop_stack_depth state.current) in
-    let res_top, _ = EG.api_glue_fix_79 is_top Z.one depth in
+    let res_top =
+      Traces.loop_transition_yields_top ~require_nonempty:false ~op_code:1 state
+    in
     if res_top then Traces.top
     else if state.call_declared_function then state
     else if Parameters.TracesUnifyLoop.get ()
@@ -1399,11 +1421,9 @@ module D = struct
       state
 
   let incr_loop_counter _ state =
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let is_top = state == Traces.top || (match Traces.view state with `Top -> true | _ -> false) in
-    let depth = Z.of_int (Traces.loop_stack_depth state.current) in
-    let res_top, _ =
-      EG.api_glue_fix_79 (is_top || Z.equal depth Z.zero) (Z.of_int 2) depth
+    let res_top =
+      Traces.loop_transition_yields_top ~require_nonempty:true ~op_code:2 state
     in
     if is_top then Traces.top
     else if state.call_declared_function then state
@@ -1433,10 +1453,10 @@ module D = struct
         state
 
   let leave_loop stmt' state =
-    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let is_top = state == Traces.top || (match Traces.view state with `Top -> true | _ -> false) in
-    let depth = Z.of_int (Traces.loop_stack_depth state.current) in
-    let res_top, _ = EG.api_glue_fix_79 is_top (Z.of_int 3) depth in
+    let res_top =
+      Traces.loop_transition_yields_top ~require_nonempty:false ~op_code:3 state
+    in
     if is_top then Traces.top
     else if state.call_declared_function then state
     else if res_top then Traces.top

@@ -18,13 +18,17 @@ type cl_type =
   | TArray of cl_type * Z.t * bool
   | TStruct of string * bool
   | TUnion of string * bool
-  | TFunc of cl_type list * cl_type
+  | TFunc of cl_type list * cl_type * bool
 
 type cl_field = {
   cf_name : string;
   cf_type : cl_type;
   cf_offset : int;
   cf_is_bitfield : bool;
+  cf_bf_width : int;
+  cf_bf_bit_offset : int;
+  cf_bf_padding : bool;
+  cf_alignas : int option;
 }
 
 type cl_comp = {
@@ -631,17 +635,19 @@ let parse_base_type st : cl_type * bool * bool * bool =
   in
   (ty, !is_extern, !is_const, !is_reg)
 
-let rec parse_param_list st : (string * cl_type) list =
+let rec parse_param_list st : (string * cl_type) list * bool =
   let params = ref [] in
+  let is_vararg = ref false in
   if not (is_sym st ")") then begin
     if is_kw st "void" && peek_at st 1 = TSym ")" then
       ignore (next st)
     else begin
       let more = ref true in
       while !more do
-        if try_sym st "..." then
+        if try_sym st "..." then begin
+          is_vararg := true;
           more := false
-        else begin
+        end else begin
           let (bt, _, _, _) = parse_base_type st in
           let (pnm, _, pty, _) = parse_declarator st bt in
           let pty' =
@@ -656,9 +662,9 @@ let rec parse_param_list st : (string * cl_type) list =
       done
     end
   end;
-  List.rev !params
+  (List.rev !params, !is_vararg)
 
-and parse_declarator_core st : string option * int option * (cl_type -> cl_type) * bool * (string * cl_type) list option * bool option =
+and parse_declarator_core st : string option * int option * (cl_type -> cl_type) * bool * ((string * cl_type) list * bool) option * bool option =
   let rec parse_ptrs acc added last_const =
     if try_sym st "*" then begin
       let pv = ref false and pc = ref false in
@@ -714,10 +720,10 @@ and parse_declarator_core st : string option * int option * (cl_type -> cl_type)
       let (rest_wrap, _, _) = parse_suffixes () in
       ((fun t -> TArray (rest_wrap t, len, false)), true, None)
     end else if try_sym st "(" then begin
-      let ps = parse_param_list st in
+      let (ps, is_va) = parse_param_list st in
       eat_sym st ")";
       let (rest_wrap, _, _) = parse_suffixes () in
-      ((fun t -> TFunc (List.map snd ps, rest_wrap t)), true, Some ps)
+      ((fun t -> TFunc (List.map snd ps, rest_wrap t, is_va)), true, Some (ps, is_va))
     end else
       ((fun t -> t), false, None)
   in
@@ -774,13 +780,30 @@ let set_volatile_cl = function
   | TUnion (nm, _) -> TUnion (nm, true)
   | (TVoid | TFunc _) as t -> t
 
+let cl_bitsize_intsize = function
+  | I8 -> 8 | I16 -> 16 | I32 -> 32 | IBool -> 1
+
+let cl_carrier_bits_intsize = function
+  | I8 | IBool -> 8 | I16 -> 16 | I32 -> 32
+
+let bitfield_member_type (f : cl_field) (base_vol : bool) : cl_type =
+  let raw_ty = if base_vol then set_volatile_cl f.cf_type else f.cf_type in
+  if not f.cf_is_bitfield || f.cf_bf_padding then raw_ty
+  else
+    match raw_ty with
+    | TInt (sz, sg, v) ->
+      (* Matches CompCert 3.18 Ctypes.type_member / bmember_type *)
+      let eff_sg = if f.cf_bf_width < cl_bitsize_intsize sz then Signed else sg in
+      TInt (sz, eff_sg, v)
+    | other -> other
+
 let lookup_field_type st base_ty fname =
   match base_ty with
   | TStruct (cn, base_vol) | TUnion (cn, base_vol) ->
     (match Hashtbl.find_opt st.comps cn with
      | Some comp ->
-       (match List.find_opt (fun f -> f.cf_name = fname) comp.cc_fields with
-        | Some f -> if base_vol then set_volatile_cl f.cf_type else f.cf_type
+       (match List.find_opt (fun f -> f.cf_name = fname && not f.cf_bf_padding) comp.cc_fields with
+        | Some f -> bitfield_member_type f base_vol
         | None -> failwith (Printf.sprintf "parse_clight: unknown field '%s' in composite '%s'" fname cn))
      | None -> failwith (Printf.sprintf "parse_clight: unknown composite '%s' for field '%s'" cn fname))
   | _ -> failwith (Printf.sprintf "parse_clight: field access '.%s' on non-composite type" fname)
@@ -1094,9 +1117,9 @@ and parse_primary st : cl_expr =
   | _ -> failwith (Printf.sprintf "parse_clight: unexpected token in expression at %d" st.pos)
 
 let coerce_call_args st (fn_expr : cl_expr) (args : cl_expr list) : cl_expr list =
-  let param_tys =
+  let param_tys, _is_va =
     match typeof_expr fn_expr with
-    | TFunc (ps, _) | TPtr (TFunc (ps, _), _) -> ps
+    | TFunc (ps, _, is_va) | TPtr (TFunc (ps, _, is_va), _) -> (ps, is_va)
     | _ ->
       failwith (Printf.sprintf "parse_clight: call target is not a function or function pointer at token %d" st.pos)
   in
@@ -1125,13 +1148,13 @@ let chunk_to_volatile_type = function
 
 let refine_volatile_type st (chunk_ty : cl_type) (addr : cl_expr) : cl_type =
   match chunk_ty, typeof_expr addr with
-  | TInt (I32, _, true), (TPtr (TInt (I32, sg, true), _) | TArray (TInt (I32, sg, true), _, _)) ->
+  | TInt (I32, _, true), (TPtr (TInt (I32, sg, _), _) | TArray (TInt (I32, sg, _), _, _)) ->
     TInt (I32, sg, true)
-  | TInt (I32, _, true), TPtr (TPtr (et, true), _) when not st.ptr64 ->
+  | TInt (I32, _, true), TPtr (TPtr (et, _), _) when not st.ptr64 ->
     TPtr (et, true)
-  | TLong (_, true), (TPtr (TLong (sg, true), _) | TArray (TLong (sg, true), _, _)) ->
+  | TLong (_, true), (TPtr (TLong (sg, _), _) | TArray (TLong (sg, _), _, _)) ->
     TLong (sg, true)
-  | TLong (_, true), TPtr (TPtr (et, true), _) when st.ptr64 ->
+  | TLong (_, true), TPtr (TPtr (et, _), _) when st.ptr64 ->
     TPtr (et, true)
   | _ -> chunk_ty
 
@@ -1252,8 +1275,15 @@ and parse_stmt st : cl_stmt =
                | _ -> failwith (Printf.sprintf "parse_clight: invalid negative case label at token %d" st.pos))
             | _ -> failwith (Printf.sprintf "parse_clight: expected integer case label at token %d" st.pos)
           in
+          let v_norm =
+            match typeof_expr e with
+            | TInt ((I8 | I16 | I32), Signed, _)
+              when Z.geq v (Z.shift_left Z.one 31) && Z.lt v (Z.shift_left Z.one 32) ->
+              Z.sub v (Z.shift_left Z.one 32)
+            | _ -> v
+          in
           eat_sym st ":";
-          Some v
+          Some v_norm
         end else if try_kw st "default" then begin
           eat_sym st ":";
           None
@@ -1608,20 +1638,50 @@ let rec parse_global_init ?(preserve_zeros = false) st (ty : cl_type) : cl_init 
             in
             let acc = ref [] in
             let cur_off = ref 0 in
+            let last_bf_unit : (int * int) option ref = ref None in
             List.iter (fun f ->
-              if f.cf_offset > !cur_off then begin
-                let gap = f.cf_offset - !cur_off in
-                pull_skips ();
-                if !pending_skip >= gap then
-                  pending_skip := !pending_skip - gap
-                else if !pending_skip > 0 then
-                  failwith (Printf.sprintf "parse_clight: misaligned /* skip %d */ for struct '%s' padding gap %d at token %d"
-                              !pending_skip nm gap st.pos);
-                acc := !acc @ [ CI_Space gap ];
-                cur_off := f.cf_offset
-              end;
-              acc := !acc @ consume_flat f.cf_type;
-              cur_off := f.cf_offset + sizeof_cl st f.cf_type
+              if f.cf_is_bitfield then begin
+                if f.cf_bf_width = 0 then ()
+                else begin
+                  let u_sz, u_bytes =
+                    match f.cf_type with
+                    | TInt (sz, _, _) -> (sz, cl_carrier_bits_intsize sz / 8)
+                    | _ -> failwith (Printf.sprintf "parse_clight: non-integer bitfield in struct '%s' initializer" nm)
+                  in
+                  match !last_bf_unit with
+                  | Some (lo, lb) when lo = f.cf_offset && lb = u_bytes -> ()
+                  | _ ->
+                    if f.cf_offset > !cur_off then begin
+                      let gap = f.cf_offset - !cur_off in
+                      pull_skips ();
+                      if !pending_skip >= gap then
+                        pending_skip := !pending_skip - gap
+                      else if !pending_skip > 0 then
+                        failwith (Printf.sprintf "parse_clight: misaligned /* skip %d */ for struct '%s' bitfield gap %d at token %d"
+                                    !pending_skip nm gap st.pos);
+                      acc := !acc @ [ CI_Space gap ];
+                      cur_off := f.cf_offset
+                    end;
+                    acc := !acc @ consume_flat (TInt (u_sz, Unsigned, false));
+                    last_bf_unit := Some (f.cf_offset, u_bytes);
+                    cur_off := f.cf_offset + u_bytes
+                end
+              end else begin
+                last_bf_unit := None;
+                if f.cf_offset > !cur_off then begin
+                  let gap = f.cf_offset - !cur_off in
+                  pull_skips ();
+                  if !pending_skip >= gap then
+                    pending_skip := !pending_skip - gap
+                  else if !pending_skip > 0 then
+                    failwith (Printf.sprintf "parse_clight: misaligned /* skip %d */ for struct '%s' padding gap %d at token %d"
+                                !pending_skip nm gap st.pos);
+                  acc := !acc @ [ CI_Space gap ];
+                  cur_off := f.cf_offset
+                end;
+                acc := !acc @ consume_flat f.cf_type;
+                cur_off := f.cf_offset + sizeof_cl st f.cf_type
+              end
             ) comp.cc_fields;
             if comp.cc_sizeof > !cur_off then begin
               let tail = comp.cc_sizeof - !cur_off in
@@ -1783,53 +1843,105 @@ let parse_struct_def st (is_struct : bool) (cname : string) (pre_packed : bool) 
   while not (is_sym st "}") && peek st <> TEof do
     let (bt, _, _, _) = parse_base_type st in
     let (fnm, _, fty, _) = parse_declarator st bt in
-    let is_bf =
+    let bf_width_opt =
       if try_sym st ":" then begin
-        (match next st with
-         | TIntLit (z, _, _) when Z.geq z Z.zero && Z.fits_int z -> ()
-         | _ -> failwith (Printf.sprintf "parse_clight: invalid bitfield width at token %d" st.pos));
-        true
-      end else false
+        match next st with
+        | TIntLit (z, _, _) when Z.geq z Z.zero && Z.fits_int z -> Some (Z.to_int z)
+        | _ -> failwith (Printf.sprintf "parse_clight: invalid bitfield width at token %d" st.pos)
+      end else None
     in
-    ignore (parse_attributes st);
+    let (f_packed, f_align) = parse_attributes st in
     eat_sym st ";";
+    let is_bf = bf_width_opt <> None in
+    let bf_w = Option.value ~default:0 bf_width_opt in
+    let is_pad = is_bf && (fnm = None || bf_w = 0) in
     let fname =
       match fnm with
       | Some s when s <> "" -> s
       | _ when is_bf -> ""
       | _ -> failwith (Printf.sprintf "parse_clight: unnamed field in composite '%s'" cname)
     in
-    raw_fields := (fname, fty, is_bf) :: !raw_fields
+    raw_fields := (fname, fty, is_bf, bf_w, is_pad, f_packed, f_align) :: !raw_fields
   done;
   eat_sym st "}";
   let (post_packed, post_align) = parse_attributes st in
   eat_sym st ";";
-  let packed = pre_packed || post_packed in
+  let packed = pre_packed || post_packed || List.exists (fun (_, _, _, _, _, fp, _) -> fp) !raw_fields in
   let explicit_align = match post_align with Some _ as a -> a | None -> pre_align in
-  let cur_off = ref 0 and max_align = ref 1 and max_size = ref 0 in
+  let cur_bit = ref 0 and max_align = ref 1 and max_size = ref 0 in
   let fields =
-    List.map (fun (fname, fty, is_bf) ->
-      let fa = if packed then 1 else alignof_cl st fty in
-      let fs = sizeof_cl st fty in
-      if fa > !max_align then max_align := fa;
-      let off =
+    List.map (fun (fname, fty, is_bf, bf_w, is_pad, _, f_align) ->
+      if is_bf then begin
+        let (u_bits, ua) =
+          match fty with
+          | TInt (sz, _, _) ->
+            let cb = cl_carrier_bits_intsize sz in
+            (cb, cb / 8)
+          | _ -> failwith (Printf.sprintf "parse_clight: non-integer bitfield '%s' in composite '%s'" fname cname)
+        in
+        let fa =
+          if packed then 1
+          else match f_align with Some a -> max a ua | None -> ua
+        in
+        if (not is_pad || f_align <> None) && fa > !max_align then max_align := fa;
         if is_struct then begin
-          let o = align_up !cur_off fa in
-          let next_off = Z.add (Z.of_int o) (Z.of_int fs) in
-          if not (Z.fits_int next_off) then
-            failwith (Printf.sprintf "parse_clight: struct '%s' layout size overflow" cname);
-          cur_off := Z.to_int next_off;
-          o
+          if bf_w = 0 then begin
+            let next_byte = align_up ((!cur_bit + 7) / 8) fa in
+            cur_bit := next_byte * 8;
+            { cf_name = ""; cf_type = fty; cf_offset = next_byte; cf_is_bitfield = true;
+              cf_bf_width = 0; cf_bf_bit_offset = 0; cf_bf_padding = true; cf_alignas = f_align }
+          end else begin
+            let start_bit =
+              if packed then !cur_bit
+              else if (!cur_bit mod u_bits) + bf_w <= u_bits then !cur_bit
+              else align_up !cur_bit u_bits
+            in
+            let u_byte, bit_in_u =
+              if packed then (start_bit / 8, start_bit mod 8)
+              else ((start_bit / u_bits) * (u_bits / 8), start_bit mod u_bits)
+            in
+            cur_bit := start_bit + bf_w;
+            { cf_name = (if is_pad then "" else fname); cf_type = fty; cf_offset = u_byte;
+              cf_is_bitfield = true; cf_bf_width = bf_w; cf_bf_bit_offset = bit_in_u;
+              cf_bf_padding = is_pad; cf_alignas = f_align }
+          end
         end else begin
-          if fs > !max_size then max_size := fs;
-          0
+          let ubytes = u_bits / 8 in
+          if ubytes > !max_size then max_size := ubytes;
+          { cf_name = (if is_pad then "" else fname); cf_type = fty; cf_offset = 0;
+            cf_is_bitfield = true; cf_bf_width = bf_w; cf_bf_bit_offset = 0;
+            cf_bf_padding = is_pad; cf_alignas = f_align }
         end
-      in
-      { cf_name = fname; cf_type = fty; cf_offset = off; cf_is_bitfield = is_bf }
+      end else begin
+        let base_a = alignof_cl st fty in
+        let fa =
+          if packed then 1
+          else match f_align with Some a -> max a base_a | None -> base_a
+        in
+        let fs = sizeof_cl st fty in
+        if fa > !max_align then max_align := fa;
+        let off =
+          if is_struct then begin
+            let cur_byte = (!cur_bit + 7) / 8 in
+            let o = align_up cur_byte fa in
+            let next_off = Z.add (Z.of_int o) (Z.of_int fs) in
+            if not (Z.fits_int next_off) then
+              failwith (Printf.sprintf "parse_clight: struct '%s' layout size overflow" cname);
+            cur_bit := Z.to_int next_off * 8;
+            o
+          end else begin
+            if fs > !max_size then max_size := fs;
+            0
+          end
+        in
+        { cf_name = fname; cf_type = fty; cf_offset = off; cf_is_bitfield = false;
+          cf_bf_width = 0; cf_bf_bit_offset = 0; cf_bf_padding = false; cf_alignas = f_align }
+      end
     ) (List.rev !raw_fields)
   in
   (match explicit_align with Some a when a > !max_align -> max_align := a | _ -> ());
-  let total_sz = align_up (if is_struct then !cur_off else !max_size) !max_align in
+  let total_bytes = if is_struct then (!cur_bit + 7) / 8 else !max_size in
+  let total_sz = align_up total_bytes !max_align in
   let comp = {
     cc_name = cname; cc_is_struct = is_struct; cc_packed = packed;
     cc_sizeof = total_sz; cc_alignof = !max_align; cc_fields = fields;
@@ -2356,6 +2468,16 @@ let rec cg_parse_stmt s : cg_stmt =
       CGS_Switch (e, parse_ls [])
     | _ -> failwith (Printf.sprintf "parse_clight: unexpected Clight stmt in clightgen .v at token %d" s.cgp)
 
+type cg_member =
+  | CGM_Plain of string
+  | CGM_Bitfield of string * cl_intsize * cl_signed * bool * int option * int * bool
+
+type cg_comp = {
+  cgc_name : string;
+  cgc_is_struct : bool;
+  cgc_members : cg_member list;
+}
+
 let cg_skip_to_period s =
   while cg_peek s <> CGEof && cg_peek s <> CGSym "." do
     match cg_peek s with
@@ -2365,14 +2487,91 @@ let cg_skip_to_period s =
   done;
   ignore (cg_try_sym s ".")
 
+let cg_parse_attr s : bool * int option =
+  let rec unwrap () =
+    if cg_try_sym s "(" then (let r = unwrap () in cg_eat_sym s ")"; r)
+    else if cg_try_ident s "noattr" then (false, None)
+    else if cg_try_sym s "{|" then begin
+      let vol = ref false and align = ref None in
+      while cg_peek s <> CGEof && cg_peek s <> CGSym "|}" do
+        if cg_try_ident s "attr_volatile" && cg_try_sym s ":=" then begin
+          vol := cg_try_ident s "true";
+          ignore (cg_try_ident s "false");
+          ignore (cg_try_sym s ";")
+        end else if cg_try_ident s "attr_alignas" && cg_try_sym s ":=" then begin
+          let had_p = cg_try_sym s "(" in
+          if cg_try_ident s "Some" then begin
+            let z = cg_parse_signed_z s in
+            if Z.geq z Z.zero && Z.lt z (Z.of_int 20) then
+              align := Some (1 lsl Z.to_int z)
+          end else ignore (cg_try_ident s "None");
+          if had_p then cg_eat_sym s ")";
+          ignore (cg_try_sym s ";")
+        end else ignore (cg_next s)
+      done;
+      ignore (cg_try_sym s "|}");
+      (!vol, !align)
+    end else (cg_skip_term s; (false, None))
+  in
+  unwrap ()
+
+let cg_parse_members (idents : (string, string) Hashtbl.t) s : cg_member list =
+  let had_p = cg_try_sym s "(" in
+  let acc = ref [] in
+  let cont = ref true in
+  while !cont do
+    if cg_try_ident s "nil" then cont := false
+    else begin
+      let m =
+        match cg_next s with
+        | CGIdent "Member_plain" ->
+          let id_nm = match cg_next s with CGIdent k -> k | _ -> "" in
+          cg_skip_term s;
+          let cname = Option.value ~default:id_nm (Hashtbl.find_opt idents id_nm) in
+          CGM_Plain cname
+        | CGIdent "Member_bitfield" ->
+          let id_nm = match cg_next s with CGIdent k -> k | _ -> "" in
+          let sz =
+            match cg_next s with
+            | CGIdent "I8" -> I8 | CGIdent "I16" -> I16 | CGIdent "I32" -> I32 | CGIdent "IBool" -> IBool
+            | _ -> failwith (Printf.sprintf "parse_clight: unexpected Member_bitfield intsize in clightgen .v at token %d" s.cgp)
+          in
+          let sg =
+            match cg_next s with
+            | CGIdent "Signed" -> Signed | CGIdent "Unsigned" -> Unsigned
+            | _ -> failwith (Printf.sprintf "parse_clight: unexpected Member_bitfield signedness in clightgen .v at token %d" s.cgp)
+          in
+          let (vol, align) = cg_parse_attr s in
+          let w_z = cg_parse_signed_z s in
+          let w = if Z.fits_int w_z then Z.to_int w_z else -1 in
+          let pad =
+            match cg_next s with
+            | CGIdent "true" -> true | CGIdent "false" -> false
+            | _ -> failwith (Printf.sprintf "parse_clight: unexpected Member_bitfield padding bool in clightgen .v at token %d" s.cgp)
+          in
+          let cname =
+            if pad || id_nm = "empty_ident" then ""
+            else Option.value ~default:id_nm (Hashtbl.find_opt idents id_nm)
+          in
+          CGM_Bitfield (cname, sz, sg, vol, align, w, pad)
+        | _ -> failwith (Printf.sprintf "parse_clight: unexpected composite member in clightgen .v at token %d" s.cgp)
+      in
+      acc := m :: !acc;
+      if not (cg_try_sym s "::") then cont := false
+    end
+  done;
+  if had_p then cg_eat_sym s ")";
+  List.rev !acc
+
 let parse_clightgen_v (ptr64 : bool) (src : string)
-    : (string, cg_init list) Hashtbl.t * (string, cg_stmt) Hashtbl.t =
+    : (string, cg_init list) Hashtbl.t * (string, cg_stmt) Hashtbl.t * (string, cg_comp) Hashtbl.t =
   let s = { cgt = cg_tokenize src; cgp = 0; cg_ptr_sz = (if ptr64 then 8 else 4) } in
   let idents : (string, string) Hashtbl.t = Hashtbl.create 64 in
   let raw_vars : (string, cg_init list) Hashtbl.t = Hashtbl.create 32 in
   let raw_fns : (string, cg_stmt) Hashtbl.t = Hashtbl.create 32 in
   let globals_by_cname : (string, cg_init list) Hashtbl.t = Hashtbl.create 32 in
   let fns_by_cname : (string, cg_stmt) Hashtbl.t = Hashtbl.create 32 in
+  let comps_by_cname : (string, cg_comp) Hashtbl.t = Hashtbl.create 16 in
   while cg_peek s <> CGEof do
     if cg_try_ident s "Definition" then begin
       match cg_peek s with
@@ -2384,6 +2583,32 @@ let parse_clightgen_v (ptr64 : bool) (src : string)
              | CGStr cname -> Hashtbl.replace idents def_nm cname
              | _ -> ());
           end;
+          cg_skip_to_period s
+        end else if def_nm = "composites" then begin
+          while cg_peek s <> CGEof && cg_peek s <> CGSym ":=" do ignore (cg_next s) done;
+          ignore (cg_try_sym s ":=");
+          let had_p = cg_try_sym s "(" in
+          let cont = ref true in
+          while !cont && cg_peek s <> CGEof do
+            if cg_try_ident s "nil" then cont := false
+            else if cg_try_ident s "Composite" then begin
+              let id_nm = match cg_next s with CGIdent k -> k | _ -> "" in
+              let is_struct =
+                match cg_next s with
+                | CGIdent "Struct" -> true
+                | CGIdent "Union" -> false
+                | _ -> failwith (Printf.sprintf "parse_clight: expected Struct/Union in clightgen .v at token %d" s.cgp)
+              in
+              let members = cg_parse_members idents s in
+              ignore (cg_parse_attr s);
+              (match Hashtbl.find_opt idents id_nm with
+               | Some cname -> Hashtbl.replace comps_by_cname cname { cgc_name = cname; cgc_is_struct = is_struct; cgc_members = members }
+               | None -> ());
+              if not (cg_try_sym s "::") then cont := false
+            end else
+              cont := false
+          done;
+          if had_p then ignore (cg_try_sym s ")");
           cg_skip_to_period s
         end else if def_nm = "global_definitions" then begin
           while cg_peek s <> CGEof && cg_peek s <> CGSym ":=" do ignore (cg_next s) done;
@@ -2461,7 +2686,31 @@ let parse_clightgen_v (ptr64 : bool) (src : string)
     end else
       cg_skip_to_period s
   done;
-  (globals_by_cname, fns_by_cname)
+  (globals_by_cname, fns_by_cname, comps_by_cname)
+
+let verify_clightgen_comp (c : cl_comp) (cgc : cg_comp) : cl_comp =
+  if c.cc_is_struct <> cgc.cgc_is_struct then
+    failwith (Printf.sprintf "parse_clight: clightgen struct/union mismatch on '%s'" c.cc_name);
+  if List.length c.cc_fields <> List.length cgc.cgc_members then
+    failwith (Printf.sprintf "parse_clight: clightgen field count mismatch on '%s'" c.cc_name);
+  let fields' =
+    List.map2 (fun f m ->
+      match m with
+      | CGM_Plain mnm ->
+        if f.cf_is_bitfield || f.cf_name <> mnm then
+          failwith (Printf.sprintf "parse_clight: clightgen plain member mismatch '%s' vs '%s' in '%s'" f.cf_name mnm c.cc_name);
+        f
+      | CGM_Bitfield (mnm, sz, sg, vol, align, w, pad) ->
+        if not f.cf_is_bitfield || f.cf_bf_width <> w || f.cf_bf_padding <> pad || f.cf_name <> mnm then
+          failwith (Printf.sprintf "parse_clight: clightgen bitfield member mismatch '%s' in '%s'" f.cf_name c.cc_name);
+        (match f.cf_type with
+         | TInt (fsz, fsg, fvol) when fsz = sz && fsg = sg && fvol = vol ->
+           { f with cf_alignas = (match align with Some _ -> align | None -> f.cf_alignas) }
+         | _ ->
+           failwith (Printf.sprintf "parse_clight: clightgen bitfield type mismatch '%s' in '%s'" f.cf_name c.cc_name))
+    ) c.cc_fields cgc.cgc_members
+  in
+  { c with cc_fields = fields' }
 
 let rec cg_expr_has_float = function
   | CGE_Float32 _ | CGE_Float64 _ -> true
@@ -2707,18 +2956,18 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) ?(clightgen_v : string opti
   let t_f32 = TFloat (F32, false) in
   let t_f64 = TFloat (F64, false) in
   List.iter (fun (nm, ty) -> Hashtbl.replace st.fn_sigs nm ty) [
-    ("__builtin_clz", TFunc ([ t_u32 ], t_i32s));
-    ("__builtin_clzl", TFunc ([ t_ulong ], t_i32s));
-    ("__builtin_clzll", TFunc ([ t_u64 ], t_i32s));
-    ("__builtin_ctz", TFunc ([ t_u32 ], t_i32s));
-    ("__builtin_ctzl", TFunc ([ t_ulong ], t_i32s));
-    ("__builtin_ctzll", TFunc ([ t_u64 ], t_i32s));
-    ("__builtin_bswap16", TFunc ([ t_u16 ], t_u16));
-    ("__builtin_bswap32", TFunc ([ t_u32 ], t_u32));
-    ("__builtin_bswap64", TFunc ([ t_u64 ], t_u64));
-    ("__builtin_fabs", TFunc ([ t_f64 ], t_f64));
-    ("__builtin_fabsf", TFunc ([ t_f32 ], t_f32));
-    ("__builtin_fsqrt", TFunc ([ t_f64 ], t_f64));
+    ("__builtin_clz", TFunc ([ t_u32 ], t_i32s, false));
+    ("__builtin_clzl", TFunc ([ t_ulong ], t_i32s, false));
+    ("__builtin_clzll", TFunc ([ t_u64 ], t_i32s, false));
+    ("__builtin_ctz", TFunc ([ t_u32 ], t_i32s, false));
+    ("__builtin_ctzl", TFunc ([ t_ulong ], t_i32s, false));
+    ("__builtin_ctzll", TFunc ([ t_u64 ], t_i32s, false));
+    ("__builtin_bswap16", TFunc ([ t_u16 ], t_u16, false));
+    ("__builtin_bswap32", TFunc ([ t_u32 ], t_u32, false));
+    ("__builtin_bswap64", TFunc ([ t_u64 ], t_u64, false));
+    ("__builtin_fabs", TFunc ([ t_f64 ], t_f64, false));
+    ("__builtin_fabsf", TFunc ([ t_f32 ], t_f32, false));
+    ("__builtin_fsqrt", TFunc ([ t_f64 ], t_f64, false));
   ];
   (* Pass 1: parse composites and collect all top-level global & function types
      so forward references to later globals/functions resolve cleanly. *)
@@ -2741,14 +2990,16 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) ?(clightgen_v : string opti
       in
       reject_non_comp_layout_attrs ("top-level " ^ nm) (parse_attributes st);
       match params_opt with
-      | Some params ->
+      | Some (params, is_va) ->
         let ret_ty =
           match full_ty with
-          | TFunc (_, r) -> r
+          | TFunc (_, r, _) -> r
           | _ -> failwith (Printf.sprintf "parse_clight: expected function type for '%s' at token %d" nm st.pos)
         in
         Hashtbl.replace st.fn_sigs nm full_ty;
         if is_sym st "{" then begin
+          if is_va then
+            failwith (Printf.sprintf "parse_clight: unsupported variadic function definition '%s'" nm);
           let body_pos = st.pos in
           skip_balanced_braces st;
           pending_fns := (nm, ret_ty, params, body_pos) :: !pending_fns
@@ -2884,7 +3135,7 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) ?(clightgen_v : string opti
         | None -> ()
       end
     | TArray (et, _, _) -> mark_cl_value_type et
-    | TFunc (args, ret) ->
+    | TFunc (args, ret, _) ->
       List.iter mark_cl_value_type args;
       mark_cl_value_type ret
     | TPtr (TFunc _ as ft, _) -> mark_cl_value_type ft
@@ -2911,6 +3162,11 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) ?(clightgen_v : string opti
     | SCall (_, fn, args) -> mark_cl_expr fn; List.iter mark_cl_expr args
     | SVolatileLoad (_, a, t) -> mark_cl_expr a; mark_cl_value_type t
     | SVolatileStore (a, r, t) -> mark_cl_expr a; mark_cl_expr r; mark_cl_value_type t
+    | SSeq (SSet (k, EConstInt (z, _)), SIf (ETemp (k2, _), t, e)) when k = k2 ->
+      if Z.equal z Z.zero then mark_cl_stmt e else mark_cl_stmt t
+    | SSeq (SSet (k, EConstInt (z, _)), SSeq (SIf (ETemp (k2, _), t, e), rest)) when k = k2 ->
+      (if Z.equal z Z.zero then mark_cl_stmt e else mark_cl_stmt t);
+      mark_cl_stmt rest
     | SSeq (a, b) -> mark_cl_stmt a; mark_cl_stmt b
     | SIf (c, t, e) -> mark_cl_expr c; mark_cl_stmt t; mark_cl_stmt e
     | SLoop (b, inc) -> mark_cl_stmt b; mark_cl_stmt inc
@@ -2931,11 +3187,18 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) ?(clightgen_v : string opti
   let comps_used =
     List.filter (fun c -> Hashtbl.mem referenced_comps c.cc_name) (List.rev !(st.comp_order))
   in
-  let globals_final, fns_final =
+  let comps_final, globals_final, fns_final =
     match clightgen_v with
-    | None -> (globals_rev, fns_rev)
+    | None -> (comps_used, globals_rev, fns_rev)
     | Some cg_src ->
-      let (cg_globals, cg_fns) = parse_clightgen_v ptr64 cg_src in
+      let (cg_globals, cg_fns, cg_comps) = parse_clightgen_v ptr64 cg_src in
+      let cs =
+        List.map (fun c ->
+          match Hashtbl.find_opt cg_comps c.cc_name with
+          | Some cgc -> verify_clightgen_comp c cgc
+          | None -> c
+        ) comps_used
+      in
       let gs =
         List.map (fun g ->
           match Hashtbl.find_opt cg_globals g.cg_name with
@@ -2950,10 +3213,10 @@ let parse_file ?(ptr64 = true) ?(char_signed = true) ?(clightgen_v : string opti
           | None -> f
         ) fns_rev
       in
-      (gs, fs)
+      (cs, gs, fs)
   in
   let prog = {
-    pr_composites = comps_used;
+    pr_composites = comps_final;
     pr_globals = globals_final;
     pr_functions = fns_final;
     pr_externs = externs;

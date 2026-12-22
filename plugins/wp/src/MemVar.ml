@@ -483,12 +483,14 @@ struct
 
   (* Verified drop-in (WpGap_core, #64): delegate function Val symbols in
      block_length via Wp_gap_core_rocq.api_memvar_fun_uses_mem. *)
+  let fun_val_uses_mem m x =
+    Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_memvar_fun_uses_mem
+      (Ast_types.C.is_fun (vtype m x))
+
   let block_length sigma obj = function
     | Loc l -> M.block_length sigma obj l
     | Ref x -> noref ~op:"block-length of" x
-    | Val(m,x,_) as l
-      when Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_memvar_fun_uses_mem
-             (Ast_types.C.is_fun (vtype m x)) ->
+    | Val(m,x,_) as l when fun_val_uses_mem m x ->
       M.block_length sigma obj (mloc_of_loc l)
     | Val(m,x,_) ->
       begin match Ctypes.object_of (vtype m x) with

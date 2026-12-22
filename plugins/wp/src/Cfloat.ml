@@ -140,13 +140,20 @@ let float_of_round_result =
   | Wg.IRR_Inf neg -> if neg then neg_infinity else infinity
   | Wg.IRR_NaN -> nan
 
+let is_finite_float v =
+  let bits = Z.of_int64 (Int64.bits_of_float v) in
+  Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_f64_bits_is_finite bits
+
+let is_finite_q q =
+  let num = q.Q.num and den = q.Q.den in
+  Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_q_is_finite num den
+
 let fmake ulp value =
   let v = match ulp with
     | Float32 -> rfloat value
     | Float64 -> value
   in
-  if not (Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_f64_bits_is_finite
-            (Z.of_int64 (Int64.bits_of_float v)))
+  if not (is_finite_float v)
   then raise Not_found ;
   match ulp with
   | Float32 -> F.e_fun !@fq32 [F.e_float v]
@@ -180,15 +187,12 @@ let parse_literal ~model v r =
 let acsl_lit l =
   let open Cil_types in
   let q = parse_literal ~model:(Context.get model) l.r_nearest l.r_literal in
-  if Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_q_is_finite q.Q.num q.Q.den
+  if is_finite_q q
   then F.e_real q
   else Warning.error "Unexpected constant literal %S" l.r_literal
 
 let code_lit ulp value original =
-  let is_fin =
-    Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_f64_bits_is_finite
-      (Z.of_int64 (Int64.bits_of_float value))
-  in
+  let is_fin = is_finite_float value in
   match Context.get model , ulp , original with
   | Float , Float32 , _ when is_fin ->
     F.e_fun ~result:!@f32 !@fq32 [F.e_float value]
@@ -201,7 +205,7 @@ let code_lit ulp value original =
     Warning.error "Non-finite floating-point constant"
   | Real , _ , Some r ->
     let q = parse_literal ~model:Real value r in
-    if Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_q_is_finite q.Q.num q.Q.den
+    if is_finite_q q
     then F.e_real q
     else Warning.error "Unexpected constant literal %S" r
 

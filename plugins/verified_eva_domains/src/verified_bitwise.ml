@@ -300,8 +300,14 @@ let reduced_unop_plan st v offsm =
   let cv = cval_to_core ~is_f32:(is_f32_scalar st) v in
   C.bw_cexp_reduced_unop_plan (le ()) st C.BwBNot cv is_flt f32 f64 offsm
 
-let reduced_binop_prep st bop lcv rcv lf32 lf64 rf32 rf64 lo ro =
-  C.bw_cexp_reduced_binop_prep st bop lcv rcv lf32 lf64 rf32 rf64 lo ro
+let reduced_binop_prep st bop lv rv lo ro =
+  let is_f32 = is_f32_scalar st in
+  let _, lf32, lf64 = singleton_float_bits lv and _, rf32, rf64 = singleton_float_bits rv in
+  let lcv = cval_to_core ~is_f32 lv and rcv = cval_to_core ~is_f32 rv in
+  let lo', ro' =
+    C.bw_cexp_reduced_binop_prep st bop lcv rcv lf32 lf64 rf32 rf64 lo ro
+  in
+  lcv, rcv, lo', ro'
 
 let reduced_binop_finish st bop lcv rcv cv_res lo ro =
   C.bw_cexp_reduced_binop_finish (le ()) st bop lcv rcv cv_res lo ro
@@ -351,11 +357,8 @@ let () =
         match bw_op, scalar_type_of_typ typ with
         | Some bop, Some st ->
           let is_f32 = is_f32_scalar st in
-          let lv = get_cvalue l and rv = get_cvalue r in
-          let _, lf32, lf64 = singleton_float_bits lv and _, rf32, rf64 = singleton_float_bits rv in
-          let lcv = cval_to_core ~is_f32 lv and rcv = cval_to_core ~is_f32 rv in
-          let lo, ro =
-            reduced_binop_prep st bop lcv rcv lf32 lf64 rf32 rf64 (get_offsm l) (get_offsm r)
+          let lcv, rcv, lo, ro =
+            reduced_binop_prep st bop (get_cvalue l) (get_cvalue r) (get_offsm l) (get_offsm r)
           in
           let* res = forward_binop context typ op
               (set_offsm (intern_offsm_or_top lo) l) (set_offsm (intern_offsm_or_top ro) r) in

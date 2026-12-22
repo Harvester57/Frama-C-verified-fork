@@ -477,6 +477,14 @@ module Make_Dataflow
     in
     List.iter reset_vertex vertex_list
 
+  let should_reset_wto_component ~hierarchical_convergence ~has_incoming w =
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let comp_nodes = Z.of_int (1 + List.length (Wto.flatten w)) in
+    let p_after, i_after =
+      EG.api_glue_fix_68 (hierarchical_convergence && has_incoming) comp_nodes comp_nodes
+    in
+    Z.equal p_after Z.zero && Z.equal i_after Z.zero
+
   let rec iterate_list (l : wto) =
     List.iter iterate_element l
   and iterate_element = function
@@ -486,7 +494,6 @@ module Make_Dataflow
       (* Partitioning_core (#68) upgraded via EvaGap_core api_glue_fix_68:
          under hierarchical convergence, only reset an inner component when it
          actually has incoming states to propagate. *)
-      let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
       let has_incoming =
         Eva_automata.Vertex.equal v automaton.entry_point
         || List.exists
@@ -494,11 +501,7 @@ module Make_Dataflow
                 not (Partitioning.is_empty_tank (get_edge_data e)))
              (G.pred_e graph v)
       in
-      let comp_nodes = Z.of_int (1 + List.length (Wto.flatten w)) in
-      let p_after, i_after =
-        EG.api_glue_fix_68 (hierarchical_convergence && has_incoming) comp_nodes comp_nodes
-      in
-      if Z.equal p_after Z.zero && Z.equal i_after Z.zero
+      if should_reset_wto_component ~hierarchical_convergence ~has_incoming w
       then reset_component (v :: Wto.flatten w)
       else Partitioning.reset_widening_counter (get_vertex_widening v);
       (* Iterate until convergence *)

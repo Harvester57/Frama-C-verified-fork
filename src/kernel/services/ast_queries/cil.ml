@@ -3823,6 +3823,12 @@ and bitsOffset (baset: typ) (off: offset) : int * int =
     will also compute compiler-dependent expressions such as sizeof.
     See also {!Cil.constFoldVisitor}, which will run constFold on all
     expressions in a given AST node.*)
+and constFoldBoolCast ~loc i =
+  let i' =
+    Frama_c_verified_non_eva_cores.Cil_core_rocq.api_conv_ik Z.one Z.zero i
+  in
+  kinteger64 ~loc ~kind:IBool i'
+
 and constFold (machdep: bool) (e: exp) : exp =
   let dkey = Kernel.dkey_constfold in
   Kernel.debug ~dkey "ConstFold %a@." !pp_exp_ref e;
@@ -3944,13 +3950,9 @@ and constFold (machdep: bool) (e: exp) : exp =
              nonzero to 1 via Cil_core_rocq.api_conv_ik (C99 6.3.1.2). *)
           Kernel.debug ~dkey "ConstFold to %a : %a@."
             !pp_ikind_ref nk Z.pretty i;
-          let i' =
-            match nk with
-            | IBool ->
-              Frama_c_verified_non_eva_cores.Cil_core_rocq.api_conv_ik Z.one Z.zero i
-            | _ -> i
-          in
-          kinteger64 ~loc ~kind:nk i'
+          match nk with
+          | IBool -> constFoldBoolCast ~loc i
+          | _ -> kinteger64 ~loc ~kind:nk i
         end
       | Const (CReal(f,_,_)), (TInt ik | TEnum {ekind = ik}) when t.tattr = [] ->
         (* See above *)

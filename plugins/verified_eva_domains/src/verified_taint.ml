@@ -243,7 +243,9 @@ let auto_buffer_target (arg : (Precise_locs.precise_location, Cvalue.V.t) Eval.a
 let rec drop n = function _ :: l when n > 0 -> drop (n - 1) l | l -> l
 let rec take n = function x :: r when n > 0 -> x :: take (n - 1) r | _ -> []
 
-let join_auto_target a b = C.api_join_auto_target a b
+let join_auto_buffer_arg (acc : C.auto_target)
+    (arg : (Precise_locs.precise_location, Cvalue.V.t) Eval.argument) : C.auto_target =
+  C.api_join_auto_target acc (auto_buffer_target arg)
 
 let auto_taint_target (call : (Precise_locs.precise_location, Cvalue.V.t) Eval.call) : C.auto_target =
   let vi = Kernel_function.get_vi call.Eval.kf in
@@ -259,7 +261,7 @@ let auto_taint_target (call : (Precise_locs.precise_location, Cvalue.V.t) Eval.c
        (match Globals.Vars.get_string_literal svi with
         | Cil_types.Str s ->
           let n = List.length (String.split_on_char '%' s) - 1 in
-          List.fold_left join_auto_target C.AutoNone (take n (List.map auto_buffer_target rest))
+          List.fold_left join_auto_buffer_arg C.AutoNone (take n rest)
         | Cil_types.Wstr _ -> C.AutoNone)
      | _ -> C.AutoNone)
   | None when List.mem nm auto_taint_arg_fns ->

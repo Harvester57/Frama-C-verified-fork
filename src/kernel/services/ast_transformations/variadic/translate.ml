@@ -13,6 +13,19 @@ module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
 
 (* In place visitor for translation *)
 
+let ksa_check_variadic_funptr_compat cls =
+  let decode = function
+    | Ksa.KErr _ ->
+      let kind_str =
+        match cls with
+        | Ksa.VFBuiltin -> "builtin"
+        | _ -> "function"
+      in
+      Error kind_str
+    | Ksa.KOk _ -> Ok ()
+  in
+  decode (Ksa.api_var_funptr_compat cls [] Ksa.VTVoid)
+
 let translate_variadics (file : file) =
   (* Environment filled with global symbols. *)
   let env = Environment.from_file file in
@@ -286,19 +299,14 @@ let translate_variadics (file : file) =
           in
           (match ksa_cls_opt with
            | Some cls ->
-             (match Ksa.api_var_funptr_compat cls [] Ksa.VTVoid with
-              | Ksa.KErr _ ->
-                let kind_str =
-                  match cls with
-                  | Ksa.VFBuiltin -> "builtin"
-                  | _ -> "function"
-                in
+             (match ksa_check_variadic_funptr_compat cls with
+              | Error kind_str ->
                 Kernel.not_yet_implemented
                   ~loc:exp.eloc
                   "Option %s doesn't handle calls to a pointer to the \
                    variadic %s %s."
                   Kernel.VariadicTranslation.name kind_str vi.vname
-              | Ksa.KOk _ -> Cil.DoChildren)
+              | Ok () -> Cil.DoChildren)
            | None -> Cil.DoChildren)
         | _ -> Cil.DoChildren
       end

@@ -166,19 +166,27 @@ let node_to_skip skip n =
       (Memory_zone.diff z skip)
   | _ -> false
 
+let filter_node_kind_verified n z =
+  let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+  let z_rocq = if Memory_zone.is_bottom z then [] else [Z.zero] in
+  let kind =
+    match Pdg.Api.node_key n with
+    | Key.SigKey (Signature.In Signature.InCtrl) -> Fps_rocq.INK_InCtrl Z.zero
+    | _ -> Fps_rocq.INK_Stmt Z.zero
+  in
+  Fps_rocq.api_impact_filter kind z_rocq
+
 (** Auxiliary function, used to refuse some nodes that should not go in
     the results *)
 let filter wl (n, z) =
-  let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
-  let z_rocq = if Memory_zone.is_bottom z then [] else [Z.zero] in
   match Pdg.Api.node_key n with
   | Key.SigKey (Signature.In Signature.InCtrl) ->
-    Fps_rocq.api_impact_filter (Fps_rocq.INK_InCtrl Z.zero) z_rocq
+    filter_node_kind_verified n z
   | Key.VarDecl _ -> false
   (* do not consider variable declarations. This is probably impossible
      in a forward analysis anyway. *)
   | _ ->
-    Fps_rocq.api_impact_filter (Fps_rocq.INK_Stmt Z.zero) z_rocq &&
+    filter_node_kind_verified n z &&
     if node_to_skip wl.skip n then (
       Options.debug ~once:true ~level:2 "skipping node %a as required"
         PdgTypes.Node.pretty n;
@@ -198,6 +206,21 @@ let add_to_reason wl ~nsrc ~ndst rt =
 (** Add some nodes to the [todo] field of the worklist, while enforcing some
     invariants. Some kind of pdg nodes must not appear in it, plus the nodes
     must not be in result already. *)
+let merge_todo_init_verified cur_init cur_zone init zone =
+  let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+  let cur_z = if Memory_zone.is_bottom cur_zone then [] else [Z.zero] in
+  let new_z =
+    if Memory_zone.is_included zone cur_zone then cur_z
+    else if Memory_zone.is_bottom zone then []
+    else [Z.one]
+  in
+  let tm0 = [(Z.zero, Fps_rocq.{ te_init = cur_init; te_zone = cur_z })] in
+  let tm1 = Fps_rocq.api_impact_add_todo tm0 Z.zero init new_z in
+  Option.fold
+    ~none:(cur_init && init)
+    ~some:(fun e -> e.Fps_rocq.te_init)
+    (Fps_rocq.todo_find tm1 Z.zero)
+
 let add_to_do_aux ~init wl kf pdg (pn, zone as n) =
   if filter wl n then
     let pp fmt =
@@ -212,20 +235,7 @@ let add_to_do_aux ~init wl kf pdg (pn, zone as n) =
       let cur = NM.find pn wl.todo in
       (* Node is already in the todo list. Merge init and zone via
          Fps_rocq.api_impact_add_todo instead of overwriting cur.zone. *)
-      let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
-      let cur_z = if Memory_zone.is_bottom cur.zone then [] else [Z.zero] in
-      let new_z =
-        if Memory_zone.is_included zone cur.zone then cur_z
-        else if Memory_zone.is_bottom zone then []
-        else [Z.one]
-      in
-      let tm0 = [(Z.zero, Fps_rocq.{ te_init = cur.init; te_zone = cur_z })] in
-      let tm1 = Fps_rocq.api_impact_add_todo tm0 Z.zero init new_z in
-      let merged_init =
-        match Fps_rocq.todo_find tm1 Z.zero with
-        | Some e -> e.Fps_rocq.te_init
-        | None -> cur.init && init
-      in
+      let merged_init = merge_todo_init_verified cur.init cur.zone init zone in
       let merged_zone = Memory_zone.join cur.zone zone in
       if merged_init <> cur.init || not (Memory_zone.equal merged_zone cur.zone)
       then begin

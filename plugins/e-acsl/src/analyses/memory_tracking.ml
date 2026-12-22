@@ -535,6 +535,14 @@ module rec Transfer
       ())] is set before calling this. If it returns None, then we have some
       default handling. Otherwise, the returned data is the data before the
       branch (not considering the exception handlers) *)
+  let should_seed_contract kf =
+    let is_gen = Functions.RTL.is_generated_kf kf in
+    let is_entry =
+      is_gen || Kernel_function.get_name kf = Kernel.MainFunction.get ()
+    in
+    Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.mtrack_seed_contract_verified
+      is_entry is_gen
+
   let doStmt stmt =
     let _, kf = Kernel_function.find_from_sid stmt.sid in
     let is_first = Kernel_function.is_first_stmt kf stmt in
@@ -545,11 +553,7 @@ module rec Transfer
          let state =
            if Functions.check kf then
              let state =
-               if (is_first || is_last)
-                  && Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.mtrack_seed_contract_verified
-                       (Functions.RTL.is_generated_kf kf
-                        || Kernel_function.get_name kf = Kernel.MainFunction.get ())
-                       (Functions.RTL.is_generated_kf kf)
+               if (is_first || is_last) && should_seed_contract kf
                then
                  Annotations.fold_behaviors
                    (fun bhv s ->

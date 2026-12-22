@@ -540,8 +540,16 @@ let loop_contract_pids kf stmt =
 (* Verified drop-in (WpVc_core, issue #220): compute dead_exit via
    Wp_vc_core_rocq.api_dead_exit so unannotated indirect calls do not
    discharge exits clauses as Unreachable. *)
-let compute_dead_exit call_kinds =
-  Frama_c_verified_non_eva_cores.Wp_vc_core_rocq.api_dead_exit call_kinds
+let compute_dead_exit call_records =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let call_kinds =
+    List.map
+      (function
+        | None -> WV.Indirect None
+        | Some callee -> WV.Direct (Kernel_function.get_id callee))
+      call_records
+  in
+  WV.api_dead_exit call_kinds
 
 let compile Key.{ kf ; smoking ; bhv ; prop } =
   let open Current_loc.Operators in
@@ -577,8 +585,7 @@ let compile Key.{ kf ; smoking ; bhv ; prop } =
          (List.exists (selected_bhv ~smoking ~bhv ~prop) behaviors)
       then infos.annots <- true ;
       (* Stmt Iteration *)
-      let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-      let call_kinds = ref [] in
+      let call_records = ref [] in
       Shash.iter
         (fun stmt (src,_) ->
            let missing_indirect = ref false in
@@ -602,10 +609,10 @@ let compile Key.{ kf ; smoking ; bhv ; prop } =
            else
              begin
                if !missing_indirect then
-                 call_kinds := WV.Indirect None :: !call_kinds
+                 call_records := None :: !call_records
                else if not (Fset.is_empty fs) then
                  Fset.iter (fun callee ->
-                   call_kinds := WV.Direct (Kernel_function.get_id callee) :: !call_kinds
+                   call_records := Some callee :: !call_records
                  ) fs ;
                if not infos.annots &&
                   ( List.exists (selected ~bhv ~prop) ca_pids ||
@@ -622,7 +629,7 @@ let compile Key.{ kf ; smoking ; bhv ; prop } =
       (* Dead Post Conditions — Verified drop-in (WpVc_core, issue #220):
          compute dead_exit via Wp_vc_core_rocq.api_dead_exit so unannotated
          indirect calls do not discharge exits clauses as Unreachable. *)
-      let dead_exit = compute_dead_exit !call_kinds in
+      let dead_exit = compute_dead_exit !call_records in
       infos.dead_exit_flag <- dead_exit ;
       let dead_post = unreachable infos cfg.return_point in
       let bhvs =

@@ -218,6 +218,11 @@ end = struct
       sizes (full CFG up to 2048 statements, target-bucketed O(N+E) CFG above)
       so nested loops never drop outer-loop entry edges and no function hits a
       statement-count fallback. *)
+  let preds_from_cfg sid_map cfg s =
+    let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+    let ps = Fps_rocq.api_cfg_preds cfg (Z.of_int s.sid) in
+    List.filter_map (fun z -> Hashtbl.find_opt sid_map (Z.to_int z)) ps
+
   let build_preds_tbl stmts return_stmt =
     let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
     let n_stmts = List.length stmts in
@@ -241,11 +246,7 @@ end = struct
       } in
       List.iter
         (fun s ->
-           let ps = Fps_rocq.api_cfg_preds cfg (Z.of_int s.sid) in
-           let p_stmts =
-             List.filter_map (fun z -> Hashtbl.find_opt sid_map (Z.to_int z)) ps
-           in
-           Stmt.Hashtbl.replace preds_tbl s p_stmts)
+           Stmt.Hashtbl.replace preds_tbl s (preds_from_cfg sid_map cfg s))
         stmts
     end else begin
       let in_edges = Hashtbl.create (max 17 n_stmts) in
@@ -268,11 +269,7 @@ end = struct
              cfg_exit;
              cfg_edges = local_edges;
            } in
-           let ps = Fps_rocq.api_cfg_preds local_cfg zs in
-           let p_stmts =
-             List.filter_map (fun z -> Hashtbl.find_opt sid_map (Z.to_int z)) ps
-           in
-           Stmt.Hashtbl.replace preds_tbl s p_stmts)
+           Stmt.Hashtbl.replace preds_tbl s (preds_from_cfg sid_map local_cfg s))
         stmts
     end;
     preds_tbl

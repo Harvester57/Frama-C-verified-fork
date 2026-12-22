@@ -135,17 +135,95 @@
     | _ -> assert false
 
   (* assumes is_ucn s *)
-  let unicode_char lexbuf s =
+  let decode_acsl_ucn s =
     let code = ref 0 in
     let add_digit c = code := 16 * !code + int_of_digit c in
     String.iter add_digit (String.sub s 2 (String.length s - 2));
-    match PC.api_lex_acsl_ucn (Z.of_int !code) with
-    | PC.Err _ -> lex_error lexbuf ("invalid Unicode scalar value: " ^ s)
-    | PC.Ok v ->
-      let uchar = Uchar.of_int (Z.to_int v) in
-      let buffer = Buffer.create (Uchar.utf_8_byte_length uchar) in
-      Buffer.add_utf_8_uchar buffer uchar;
-      find_utf8 (Buffer.contents buffer)
+    let decode = function
+      | PC.Err _ -> Result.Error ("invalid Unicode scalar value: " ^ s)
+      | PC.Ok v ->
+        let uchar = Uchar.of_int (Z.to_int v) in
+        let buffer = Buffer.create (Uchar.utf_8_byte_length uchar) in
+        Buffer.add_utf_8_uchar buffer uchar;
+        Result.Ok (find_utf8 (Buffer.contents buffer))
+    in
+    decode (PC.api_lex_acsl_ucn (Z.of_int !code))
+
+  let unicode_char lexbuf s =
+    match decode_acsl_ucn s with
+    | Result.Ok tok -> tok
+    | Result.Error msg -> lex_error lexbuf msg
+
+  let lex_utf8_token s =
+    let decode = function
+      | PC.Ok (tok_bs, rem_bs) ->
+        Result.Ok (find_utf8 (string_of_bstring tok_bs), List.length rem_bs)
+      | PC.Err _ -> Result.Error "invalid UTF-8 sequence"
+    in
+    decode (PC.api_lex_utf8_step (bstring_of_string s))
+
+  let decode_acsl_hex_escape s is_wide =
+    let digits = bstring_of_string (String.sub s 2 (String.length s - 2)) in
+    let decode = function
+      | PC.Ok vs -> Result.Ok vs
+      | PC.Err PC.ErrHexOverflow ->
+        Result.Error ("hex escape sequence out of range: " ^ s)
+      | PC.Err _ ->
+        Result.Error ("invalid hex escape sequence: " ^ s)
+    in
+    decode (PC.api_lex_acsl_hex_escape digits is_wide)
+
+  let decode_acsl_oct_escape s =
+    let digits = bstring_of_string (String.sub s 1 (String.length s - 1)) in
+    let decode = function
+      | PC.Ok v -> Result.Ok v
+      | PC.Err PC.ErrOctalOverflow ->
+        Result.Error ("octal escape sequence out of range: " ^ s)
+      | PC.Err _ ->
+        Result.Error ("invalid octal escape sequence: " ^ s)
+    in
+    decode (PC.api_lex_acsl_oct_escape digits)
+
+  let decode_acsl_simple_escape c =
+    let decode = function
+      | PC.Ok v -> Result.Ok v
+      | PC.Err _ -> Result.Error (Printf.sprintf "invalid escape sequence \\%c" c)
+    in
+    decode (PC.api_lex_acsl_simple_escape (Z.of_int (Char.code c)))
+
+  let decode_acsl_wide_utf8 s =
+    let decode = function
+      | PC.Ok cps -> Result.Ok cps
+      | PC.Err _ -> Result.Error "invalid UTF-8 sequence in wide char"
+    in
+    decode (PC.api_decode_utf8_codepoints (bstring_of_string s))
+
+  let scan_linedir_filename_verified rest_of_line =
+    let decode = function
+      | PC.Ok (fname_bs, _rem) -> Some (string_of_bstring fname_bs)
+      | PC.Err _ -> None
+    in
+    decode (PC.api_scan_linedir_filename (bstring_of_string rest_of_line))
+
+  let decode_acsl_hex_code s =
+    let digits = bstring_of_string (String.sub s 2 (String.length s - 2)) in
+    let decode = function
+      | PC.Ok v -> Result.Ok (Z.to_int64 v)
+      | PC.Err PC.ErrHexOverflow ->
+        Result.Error (Format.asprintf "hexadecimal escape sequence out of range: %s" s)
+      | PC.Err _ ->
+        Result.Error ("invalid hexadecimal escape sequence: " ^ s)
+    in
+    decode (PC.api_lex_acsl_hex_code digits (Z.of_int64 Int64.max_int))
+
+  let decode_acsl_oct_code s =
+    let digits = bstring_of_string (String.sub s 1 (String.length s - 1)) in
+    let decode = function
+      | PC.Ok v -> Result.Ok (Z.to_int64 v)
+      | PC.Err _ ->
+        Result.Error ("invalid octal escape sequence: " ^ s)
+    in
+    decode (PC.api_lex_acsl_oct_code digits (Z.of_int 511))
 
   let extension ~plugin name =
     try
@@ -593,17 +671,16 @@ rule token = parse
   | ">>"                    { at_header := false; GTGT }
   | utf8_char as s          {
       at_header := false;
-      match PC.api_lex_utf8_step (bstring_of_string s) with
-      | PC.Ok (tok_bs, rem_bs) ->
-        let rem_len = List.length rem_bs in
+      match lex_utf8_token s with
+      | Result.Ok (tok, rem_len) ->
         if rem_len > 0 then begin
           lexbuf.lex_curr_pos <- lexbuf.lex_curr_pos - rem_len;
           let p = lexbuf.lex_curr_p in
           lexbuf.lex_curr_p <- { p with pos_cnum = p.pos_cnum - rem_len }
         end;
-        find_utf8 (string_of_bstring tok_bs)
-      | PC.Err _ ->
-        lex_error lexbuf "invalid UTF-8 sequence"
+        tok
+      | Result.Error msg ->
+        lex_error lexbuf msg
     }
   | eof                     { EOF }
   | _   { lex_error lexbuf ("illegal character " ^ lexeme lexbuf) }
@@ -661,36 +738,27 @@ and chr_vals is_wide acc = parse
       { let s = lexeme lexbuf in
         if s.[1] <> 'x' then
           lex_error lexbuf ("invalid escape sequence " ^ s);
-        let digits = bstring_of_string (String.sub s 2 (String.length s - 2)) in
-        match PC.api_lex_acsl_hex_escape digits is_wide with
-        | PC.Ok vs -> chr_vals is_wide (List.rev_append vs acc) lexbuf
-        | PC.Err PC.ErrHexOverflow ->
-          lex_error lexbuf ("hex escape sequence out of range: " ^ s)
-        | PC.Err _ ->
-          lex_error lexbuf ("invalid hex escape sequence: " ^ s)
+        match decode_acsl_hex_escape s is_wide with
+        | Result.Ok vs -> chr_vals is_wide (List.rev_append vs acc) lexbuf
+        | Result.Error msg -> lex_error lexbuf msg
       }
   | oct_escape
       { let s = lexeme lexbuf in
-        let digits = bstring_of_string (String.sub s 1 (String.length s - 1)) in
-        match PC.api_lex_acsl_oct_escape digits with
-        | PC.Ok v -> chr_vals is_wide (v :: acc) lexbuf
-        | PC.Err PC.ErrOctalOverflow ->
-          lex_error lexbuf ("octal escape sequence out of range: " ^ s)
-        | PC.Err _ ->
-          lex_error lexbuf ("invalid octal escape sequence: " ^ s)
+        match decode_acsl_oct_escape s with
+        | Result.Ok v -> chr_vals is_wide (v :: acc) lexbuf
+        | Result.Error msg -> lex_error lexbuf msg
       }
   | '\\' (_ as c)
-      { match PC.api_lex_acsl_simple_escape (Z.of_int (Char.code c)) with
-        | PC.Ok v -> chr_vals is_wide (v :: acc) lexbuf
-        | PC.Err _ ->
-          lex_error lexbuf (Printf.sprintf "invalid escape sequence \\%c" c)
+      { match decode_acsl_simple_escape c with
+        | Result.Ok v -> chr_vals is_wide (v :: acc) lexbuf
+        | Result.Error msg -> lex_error lexbuf msg
       }
   | eof { List.rev acc }
   | [^ '\\']+ as s
       { if is_wide then
-          match PC.api_decode_utf8_codepoints (bstring_of_string s) with
-          | PC.Ok cps -> chr_vals is_wide (List.rev_append cps acc) lexbuf
-          | PC.Err _ -> lex_error lexbuf "invalid UTF-8 sequence in wide char"
+          match decode_acsl_wide_utf8 s with
+          | Result.Ok cps -> chr_vals is_wide (List.rev_append cps acc) lexbuf
+          | Result.Error msg -> lex_error lexbuf msg
         else
           chr_vals is_wide (List.rev_append (bstring_of_string s) acc) lexbuf
       }
@@ -723,9 +791,7 @@ and file =  parse
         '\n'		        { Lexing.new_line lexbuf; token lexbuf}
 |	[' ''\t''\r']			{ file lexbuf}
 |	'"' [^ '\n']* as rest_of_line {
-    (match PC.api_scan_linedir_filename (bstring_of_string rest_of_line) with
-     | PC.Ok (fname_bs, _rem) -> update_file_pos lexbuf (string_of_bstring fname_bs)
-     | PC.Err _ -> ());
+    Option.iter (update_file_pos lexbuf) (scan_linedir_filename_verified rest_of_line);
     endline lexbuf
   }
 
@@ -747,28 +813,20 @@ and chr_codes = parse
       { let s = lexeme lexbuf in
         if s.[1] <> 'x' then
           lex_error lexbuf ("invalid hexadecimal escape sequence: " ^ s);
-        let digits = bstring_of_string (String.sub s 2 (String.length s - 2)) in
-        match PC.api_lex_acsl_hex_code digits (Z.of_int64 Int64.max_int) with
-        | PC.Ok v -> Z.to_int64 v :: chr_codes lexbuf
-        | PC.Err PC.ErrHexOverflow ->
-          lex_error lexbuf
-            (Format.asprintf "hexadecimal escape sequence out of range: %s" s)
-        | PC.Err _ ->
-          lex_error lexbuf ("invalid hexadecimal escape sequence: " ^ s)
+        match decode_acsl_hex_code s with
+        | Result.Ok v -> v :: chr_codes lexbuf
+        | Result.Error msg -> lex_error lexbuf msg
       }
   | oct_escape
       { let s = lexeme lexbuf in
-        let digits = bstring_of_string (String.sub s 1 (String.length s - 1)) in
-        match PC.api_lex_acsl_oct_code digits (Z.of_int 511) with
-        | PC.Ok v -> Z.to_int64 v :: chr_codes lexbuf
-        | PC.Err _ ->
-          lex_error lexbuf ("invalid octal escape sequence: " ^ s)
+        match decode_acsl_oct_code s with
+        | Result.Ok v -> v :: chr_codes lexbuf
+        | Result.Error msg -> lex_error lexbuf msg
       }
   | '\\' (_ as c)
-      { match PC.api_lex_acsl_simple_escape (Z.of_int (Char.code c)) with
-        | PC.Ok v -> Z.to_int64 v :: chr_codes lexbuf
-        | PC.Err _ ->
-          lex_error lexbuf (Printf.sprintf "invalid escape sequence \\%c" c)
+      { match decode_acsl_simple_escape c with
+        | Result.Ok v -> Z.to_int64 v :: chr_codes lexbuf
+        | Result.Error msg -> lex_error lexbuf msg
       }
   | eof { [] }
   | _ as c { let code = Int64.of_int (Char.code c) in code :: chr_codes lexbuf }

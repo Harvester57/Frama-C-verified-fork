@@ -134,8 +134,17 @@ let collect_block_exit_succs block_stmt block =
   in
   Cil_datatype.Stmt.Hptset.elements exits, !has_return
 
-let find_location_nodes_at_stmt pdg stmt ~before loc =
+let should_use_before_state before =
   let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+  let rocq_pick =
+    Fps_rocq.api_pdg_nodes_at_stmt before
+      (Fps_rocq.PS_State ([(Z.zero, [Z.one])], []))
+      [Fps_rocq.PS_State ([(Z.zero, [Z.of_int 2])], [])]
+      Z.zero
+  in
+  List.exists (Z.equal Z.one) rocq_pick
+
+let find_location_nodes_at_stmt pdg stmt ~before loc =
   let get_nodes state = find_loc_nodes pdg state loc in
   let get_stmt_nodes stmt = get_nodes (get_stmt_state pdg stmt) in
   let get_stmts_nodes stmts =
@@ -149,13 +158,7 @@ let find_location_nodes_at_stmt pdg stmt ~before loc =
       in (acc_nodes, acc_loc)
     in List.fold_left add ([], None) stmts
   in
-  let rocq_pick =
-    Fps_rocq.api_pdg_nodes_at_stmt before
-      (Fps_rocq.PS_State ([(Z.zero, [Z.one])], []))
-      [Fps_rocq.PS_State ([(Z.zero, [Z.of_int 2])], [])]
-      Z.zero
-  in
-  let use_before = List.exists (Z.equal Z.one) rocq_pick in
+  let use_before = should_use_before_state before in
   let nodes, undef_zone =
     if use_before
     then get_stmt_nodes stmt

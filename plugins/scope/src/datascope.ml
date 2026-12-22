@@ -484,8 +484,14 @@ let add_proven_annot (ca, stmt_ca) (ca_because, stmt_because) acc =
   else
     CA_Map.add ca (stmt_ca, ca_because, stmt_because) acc, true
 
-let beh_list_implies beh_src beh_dst =
+let beh_implies_verified id_of src_opt dst_opt =
   let module Fps_rocq = Frama_c_verified_v4_cores.From_pdg_slicing_core_rocq in
+  let src_id = Option.map id_of src_opt in
+  let dst_id = Option.map id_of dst_opt in
+  Fps_rocq.api_datascope_rm_asserts (fun _ -> false) Fps_rocq.SSkip
+    src_id Z.zero Z.zero dst_id Z.zero Z.zero
+
+let beh_list_implies beh_src beh_dst =
   let ids = Hashtbl.create 7 in
   let next = ref 0 in
   let id_of name =
@@ -498,23 +504,15 @@ let beh_list_implies beh_src beh_dst =
       id
   in
   match beh_src, beh_dst with
-  | [], _ ->
-    Fps_rocq.api_datascope_rm_asserts (fun _ -> false) Fps_rocq.SSkip
-      None Z.zero Z.zero None Z.zero Z.zero
-  | _ :: _, [] ->
-    Fps_rocq.api_datascope_rm_asserts (fun _ -> false) Fps_rocq.SSkip
-      (Some Z.zero) Z.zero Z.zero None Z.zero Z.zero
+  | [], _ -> beh_implies_verified id_of None None
+  | s :: _, [] -> beh_implies_verified id_of (Some s) None
   | src_l, dst_l ->
-    let src_ids = List.map id_of src_l in
-    let dst_ids = List.map id_of dst_l in
     List.for_all
       (fun bd ->
          List.exists
-           (fun bs ->
-              Fps_rocq.api_datascope_rm_asserts (fun _ -> false) Fps_rocq.SSkip
-                (Some bs) Z.zero Z.zero (Some bd) Z.zero Z.zero)
-           src_ids)
-      dst_ids
+           (fun bs -> beh_implies_verified id_of (Some bs) (Some bd))
+           src_l)
+      dst_l
 
 (** Check if an assertion at [stmt] is identical to [ca] (itself emitted
     at [stmt_ca]). Add them to acc if any *)

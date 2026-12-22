@@ -708,6 +708,32 @@ module Make (Engine: Engine_Subset) = struct
     in
     Engine_sig.{ states; cacheable; kind }
 
+  let apply_sync_interference_ids ~pos call_result = function
+    | [] -> call_result
+    | inject_ids ->
+      let p = Position.of_local pos in
+      let states =
+        List.mapi
+          (fun i (k, s) ->
+             let zi = Z.of_int i in
+             if List.exists (Z.equal zi) inject_ids
+             then k, Interferences.inject_after_unlock ~pos:p s
+             else k, s)
+          call_result.Engine_sig.states
+      in
+      Engine_sig.{ call_result with states }
+
+  let inject_sync_interferences ~pos kf call_result =
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    let is_sync =
+      String.equal (Kernel_function.get_name kf) "Frama_C_mutex_unlock"
+    in
+    let state_ids =
+      List.mapi (fun i _ -> Z.of_int i) call_result.Engine_sig.states
+    in
+    apply_sync_interference_ids ~pos call_result
+      (EG.api_glue_fix_101 state_ids is_sync)
+
   let call ~pos lval_option func args state =
     let stmt = fst pos in
     let subdivnb = subdivide_stmt stmt in
@@ -748,29 +774,7 @@ module Make (Engine: Engine_Subset) = struct
           (* Mthread_core (#101) upgraded via EvaGap_core api_glue_fix_101:
              inject concurrent interferences into ALL active Eva domains
              (not just Cvalue) after Frama_C_mutex_unlock. *)
-          let call_result =
-            let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-            let is_sync =
-              String.equal (Kernel_function.get_name kf) "Frama_C_mutex_unlock"
-            in
-            let state_ids =
-              List.mapi (fun i _ -> Z.of_int i) call_result.Engine_sig.states
-            in
-            match EG.api_glue_fix_101 state_ids is_sync with
-            | [] -> call_result
-            | inject_ids ->
-              let p = Position.of_local pos in
-              let states =
-                List.mapi
-                  (fun i (k, s) ->
-                     let zi = Z.of_int i in
-                     if List.exists (Z.equal zi) inject_ids
-                     then k, Interferences.inject_after_unlock ~pos:p s
-                     else k, s)
-                  call_result.Engine_sig.states
-              in
-              Engine_sig.{ call_result with states }
-          in
+          let call_result = inject_sync_interferences ~pos kf call_result in
           let cacheable =
             if call_result.cacheable = NoCacheCallers then NoCacheCallers
             else Cacheable

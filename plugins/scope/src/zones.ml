@@ -238,9 +238,8 @@ module Computer (Param:sig val states : Ctx.t end) = struct
     let r_new =
       if Memory_zone.is_included new_ old then r_old else [Z.zero; Z.one]
     in
-    match Fps_rocq.api_zones_combine r_old r_new with
-    | None -> None
-    | Some _ -> Some (Data.merge old new_)
+    Option.map (fun _ -> Data.merge old new_)
+      (Fps_rocq.api_zones_combine r_old r_new)
 
   let combineSuccessors = Data.merge
 

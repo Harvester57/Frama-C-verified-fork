@@ -251,6 +251,21 @@ let addr_of_vars partition = welltyped partition.by_addr
 (* --- Computing Separation                                               --- *)
 (* -------------------------------------------------------------------------- *)
 
+let region_size_z = function
+  | [] -> Z.one
+  | (Var vi | Ptr vi | Arr vi) :: _ ->
+    Z.of_int (max 1 (try Cil.bytesSizeOf vi.vtype with _ -> 1))
+
+let caveat_should_separate ~null_base zones nullable =
+  let core_alias =
+    List.map (fun z -> ((Z.one, Z.zero), region_size_z z)) zones
+  in
+  let null_alias =
+    List.map (fun z -> ((null_base, Z.zero), region_size_z z)) nullable
+  in
+  not (Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_caveat_main_sep
+         core_alias null_alias)
+
 (* Memory regions shall be separated with each others *)
 let main_separation loc globals context nullable heaps =
   if context = [] && nullable = [] && heaps = [] then []
@@ -284,21 +299,9 @@ let main_separation loc globals context nullable heaps =
     (* Verified drop-in (WpGap_core, issue #422): always emit unguarded core
        separation for l_zones even when nullable_args is non-empty, decided via
        Wp_gap_core_rocq.api_caveat_main_sep on live zone sizes. *)
-    let region_size = function
-      | [] -> Z.one
-      | (Var vi | Ptr vi | Arr vi) :: _ ->
-        Z.of_int (max 1 (try Cil.bytesSizeOf vi.vtype with _ -> 1))
-    in
-    let null_zero =
-      List.map (fun z -> ((Z.zero, Z.zero), region_size z)) nullable
-    in
     let core_seps =
       List.filter_map (fun zones ->
-          let core_alias =
-            List.map (fun z -> ((Z.one, Z.zero), region_size z)) zones
-          in
-          if not (Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_caveat_main_sep
-                    core_alias null_zero)
+          if caveat_should_separate ~null_base:Z.zero zones nullable
           then Some (no_nullable zones)
           else None)
         l_zones
@@ -307,12 +310,8 @@ let main_separation loc globals context nullable heaps =
     | [] -> core_seps
     | nullable ->
       let t_nullable = regions_to_terms nullable in
-      let null_alias =
-        List.map (fun z -> ((Z.one, Z.zero), region_size z)) nullable
-      in
       let sep_nullable =
-        if not (Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_caveat_main_sep
-                  [] null_alias)
+        if caveat_should_separate ~null_base:Z.one [] nullable
         then nullable_inter t_nullable
         else []
       in

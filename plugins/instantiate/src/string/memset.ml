@@ -90,6 +90,19 @@ let pset_len_bytes_all_bits_to_one ?loc ptr bytes_len =
     (fun len -> punfold_all_elems_pred ?loc ptr len all_bits_to_one)
 
 
+let ptr_needs_memset_align ptr =
+  let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+  let elem_sz =
+    match ptr.term_type with
+    | Ctype t when Ast_types.C.is_ptr t ->
+      (try Cil.bytesSizeOf (Ast_types.C.direct_pointed t) with Cil.SizeOfError _ -> 1)
+    | _ -> 1
+  in
+  elem_sz > 1
+  && not (SP.api_inst_memset_aligned
+            (SP.CTArray (Z.one, Some (Z.of_int elem_sz)))
+            (Z.of_int (elem_sz + 1)))
+
 let generate_requires loc ptr value len =
   let open Cil in
   let bounds = match value with
@@ -111,16 +124,7 @@ let generate_requires loc ptr value len =
         | _ ->
           unexpected "non atomic type during value bounds generation"
       in
-      let elem_sz =
-        match ptr.term_type with
-        | Ctype t when Ast_types.C.is_ptr t ->
-          (try Cil.bytesSizeOf (Ast_types.C.direct_pointed t) with Cil.SizeOfError _ -> 1)
-        | _ -> 1
-      in
-      let needs_align =
-        let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-        elem_sz > 1 && not (SP.api_inst_memset_aligned (SP.CTArray (Z.one, Some (Z.of_int elem_sz))) (Z.of_int (elem_sz + 1)))
-      in
+      let needs_align = ptr_needs_memset_align ptr in
       (if needs_align then
          [ { (pcorrect_len_bytes ~loc ptr.term_type len)
              with pred_name = [ "aligned_end" ] } ]

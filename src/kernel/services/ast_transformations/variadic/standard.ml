@@ -386,50 +386,57 @@ let overloaded_call ~builder overload vf args =
 
 (* --- Specification building --- *)
 
+let ksa_check_static_string_var s payload =
+  let et = match Ast_types.C.unroll_node s.vtype with
+    | TArray (et, _) | TPtr et -> et
+    | _ -> s.vtype
+  in
+  let is_const =
+    Ast_info.is_string_literal s || Ast_types.C.is_const et
+  in
+  let is_volatile =
+    Ast_types.C.is_volatile et || Ast_types.C.is_volatile s.vtype
+  in
+  let gfv : Ksa.global_format_var =
+    {
+      Ksa.gfv_qual = { Ksa.cq_const = is_const; Ksa.cq_volatile = is_volatile };
+      Ksa.gfv_init = Some [];
+    }
+  in
+  let decode = function
+    | Some _ -> Some payload
+    | None -> None
+  in
+  decode (Ksa.api_var_static_string gfv)
+
+let ksa_printf_s_precond_plan opt_prec =
+  let open Format_types in
+  let ksa_prec =
+    match opt_prec with
+    | None -> Ksa.PNone
+    | Some PStar -> Ksa.PStar
+    | Some (PInt n) -> Ksa.PInt (Z.of_int n)
+  in
+  Ksa.api_var_printf_s_precond_plan ksa_prec
+
+let ksa_scanf_init_plan ~is_scanf ~ret_typ ~is_n ~out_idx =
+  let plan_opt, next_idx =
+    Ksa.api_var_scanf_init_plan
+      is_scanf
+      (Ast_types.C.is_void ret_typ)
+      is_n
+      (Z.of_int out_idx)
+  in
+  plan_opt, Z.to_int next_idx
+
 let rec static_string env a = match a.enode with
   | StartOf(Var s, NoOffset) ->
     (match Environment.find_global_init env s.vname with
      | None -> None
      | Some (StrInit (Str str)) ->
-       let et = match Ast_types.C.unroll_node s.vtype with
-         | TArray (et, _) | TPtr et -> et
-         | _ -> s.vtype
-       in
-       let is_const =
-         Ast_info.is_string_literal s || Ast_types.C.is_const et
-       in
-       let is_volatile =
-         Ast_types.C.is_volatile et || Ast_types.C.is_volatile s.vtype
-       in
-       let gfv : Ksa.global_format_var =
-         {
-           Ksa.gfv_qual = { Ksa.cq_const = is_const; Ksa.cq_volatile = is_volatile };
-           Ksa.gfv_init = Some [];
-         }
-       in
-       (match Ksa.api_var_static_string gfv with
-        | Some _ -> Some (Format_string.String str)
-        | None -> None)
+       ksa_check_static_string_var s (Format_string.String str)
      | Some (StrInit (Wstr wstr)) ->
-       let et = match Ast_types.C.unroll_node s.vtype with
-         | TArray (et, _) | TPtr et -> et
-         | _ -> s.vtype
-       in
-       let is_const =
-         Ast_info.is_string_literal s || Ast_types.C.is_const et
-       in
-       let is_volatile =
-         Ast_types.C.is_volatile et || Ast_types.C.is_volatile s.vtype
-       in
-       let gfv : Ksa.global_format_var =
-         {
-           Ksa.gfv_qual = { Ksa.cq_const = is_const; Ksa.cq_volatile = is_volatile };
-           Ksa.gfv_init = Some [];
-         }
-       in
-       (match Ksa.api_var_static_string gfv with
-        | Some _ -> Some (Format_string.WString wstr)
-        | None -> None)
+       ksa_check_static_string_var s (Format_string.WString wstr)
      | Some (CInit _) | exception Not_found -> None)
   | CastE (_, e) -> static_string env e
   | _ -> None
@@ -563,12 +570,6 @@ let build_specialized_fun ~builder env vf format_fun ~scanf_is_n tvparams =
     try match dir with
       | `ArgInArray opt_prec ->
         (* Lower Rocq-verified symbolic ACSL precondition plan (#412). *)
-        let ksa_prec =
-          match opt_prec with
-          | None -> Ksa.PNone
-          | Some PStar -> Ksa.PStar
-          | Some (PInt n) -> Ksa.PInt (Z.of_int n)
-        in
         let rec lower_printf_plan = function
           | Ksa.VPlanValidReadString ->
             Build.(app (valid_read_string ty) [here] [v])
@@ -593,7 +594,7 @@ let build_specialized_fun ~builder env vf format_fun ~scanf_is_n tvparams =
           | Ksa.VPlanTrue | Ksa.VPlanResLe _ | Ksa.VPlanInitialized ->
             Build.(app (valid_read_string ty) [here] [v])
         in
-        Build.requires (lower_printf_plan (Ksa.api_var_printf_s_precond_plan ksa_prec))
+        Build.requires (lower_printf_plan (ksa_printf_s_precond_plan opt_prec))
 
       | `ArgOut ->
         Build.(requires (valid v));
@@ -605,13 +606,13 @@ let build_specialized_fun ~builder env vf format_fun ~scanf_is_n tvparams =
         (* Lower Rocq-verified symbolic scanf \initialized postcondition plan (#412,
            C99 7.19.6.2p12: excludes %n and guards by \result > out_idx). *)
         let plan_opt, next_idx =
-          Ksa.api_var_scanf_init_plan
-            (format_fun.f_kind = ScanfLike)
-            (Ast_types.C.is_void ret_typ)
-            is_n
-            (Z.of_int !scanf_out_idx)
+          ksa_scanf_init_plan
+            ~is_scanf:(format_fun.f_kind = ScanfLike)
+            ~ret_typ
+            ~is_n
+            ~out_idx:!scanf_out_idx
         in
-        scanf_out_idx := Z.to_int next_idx;
+        scanf_out_idx := next_idx;
         let rec lower_scanf_plan = function
           | Ksa.VPlanResLe k ->
             Build.(le (cast integer result) (of_int (Z.to_int k)))
@@ -768,13 +769,21 @@ let rec ksa_vctype_of t =
   | TPtr pt -> Ksa.VTPtr (ksa_vctype_of pt)
   | _ -> Ksa.VTVoid
 
+let ksa_format_of_ikind ik =
+  let decode = function
+    | Ksa.KOk (lm, conv) ->
+      Some
+        (match ik with
+         | IBool -> Some `hh, `u
+         | _ -> lm_of_ksa lm, pconv_of_ksa conv)
+    | Ksa.KErr _ -> None
+  in
+  decode (Ksa.api_var_format_of_ikind (ksa_ikind_of ik))
+
 let format_of_ikind vf ik =
-  match Ksa.api_var_format_of_ikind (ksa_ikind_of ik) with
-  | Ksa.KOk (lm, conv) ->
-    (match ik with
-     | IBool -> Some `hh, `u
-     | _ -> lm_of_ksa lm, pconv_of_ksa conv)
-  | Ksa.KErr _ ->
+  match ksa_format_of_ikind ik with
+  | Some res -> res
+  | None ->
     Kernel.warning ~current:true ~wkey:Kernel.wkey_typing
       "128-bit integers are not supported in format specifiers; falling back.";
     raise (Translate_call_exn vf.vf_decl)
@@ -823,6 +832,14 @@ let rec format_of_type vf k t =
   | TArray _
   | TBuiltin_va_list -> raise (Translate_call_exn vf.vf_decl)
 
+let ksa_infer_scanf_arg_kind t =
+  let decode = function
+    | Ksa.KErr _ -> `Invalid
+    | Ksa.KOk (_, Ksa.ArgOutArray) -> `CharPtr
+    | Ksa.KOk _ -> `Pointed
+  in
+  decode (Ksa.api_var_infer_scanf_spec (ksa_vctype_of t))
+
 let infer_format_from_args vf format_fun args =
   let args = List.drop (format_fun.f_format_pos + 1) args in
   let f_format (l,s) =
@@ -858,11 +875,10 @@ let infer_format_from_args vf format_fun args =
           Cil_printer.pp_exp arg Cil_printer.pp_typ t;
         raise (Translate_call_exn vf.vf_decl);
       end;
-      (match Ksa.api_var_infer_scanf_spec (ksa_vctype_of t) with
-       | Ksa.KErr _ -> raise (Translate_call_exn vf.vf_decl)
-       | Ksa.KOk (_, Ksa.ArgOutArray) ->
-         (None, `s)
-       | Ksa.KOk _ ->
+      (match ksa_infer_scanf_arg_kind t with
+       | `Invalid -> raise (Translate_call_exn vf.vf_decl)
+       | `CharPtr -> (None, `s)
+       | `Pointed ->
          let pointed = Ast_types.C.direct_pointed t in
          format_of_type vf ScanfLike pointed)
   in

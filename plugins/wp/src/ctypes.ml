@@ -280,22 +280,28 @@ let is_pointer = function
 
 (* Verified drop-in (WpGap_core, #64): size TVoid and TFun objects via
    Wp_gap_core_rocq.api_void_fun_object_kind (char rather than int). *)
-let rec object_of typ =
-  let void_or_fun_obj ~is_void =
-    let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
-    match Wg.api_void_fun_object_kind is_void
-            (Z.of_int (Machine.Sizeof.void ()))
-            (Z.of_int (Machine.Sizeof.func ()))
-    with
-    | Wg.VFO_Char -> C_int (c_char ())
-    | Wg.VFO_WarnChar ->
-      WpLog.warning ~current:true "void object" ;
-      C_int (c_char ())
-    | Wg.VFO_CharArray n ->
-      let size = Cil.integer ~loc:Wp_parameters.gen_loc (Z.to_int n) in
-      object_of (Cil_const.mk_tarray Cil_const.charType (Some size))
-    | Wg.VFO_FunPtr -> C_pointer Cil_const.voidType
+let decode_void_fun_object_kind ~of_typ =
+  let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  function
+  | Wg.VFO_Char -> C_int (c_char ())
+  | Wg.VFO_WarnChar ->
+    WpLog.warning ~current:true "void object" ;
+    C_int (c_char ())
+  | Wg.VFO_CharArray n ->
+    let size = Cil.integer ~loc:Wp_parameters.gen_loc (Z.to_int n) in
+    of_typ (Cil_const.mk_tarray Cil_const.charType (Some size))
+  | Wg.VFO_FunPtr -> C_pointer Cil_const.voidType
+
+let void_or_fun_object ~of_typ ~is_void =
+  let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  let kind =
+    Wg.api_void_fun_object_kind is_void
+      (Z.of_int (Machine.Sizeof.void ()))
+      (Z.of_int (Machine.Sizeof.func ()))
   in
+  decode_void_fun_object_kind ~of_typ kind
+
+let rec object_of typ =
   match typ.tnode with
   | TInt i -> C_int (c_int i)
   | TFloat f -> C_float (c_float f)
@@ -304,7 +310,7 @@ let rec object_of typ =
       if Ast_types.C.is_void typ then Cil_const.charType else typ
     in
     C_pointer typ'
-  | TFun _ -> void_or_fun_obj ~is_void:false
+  | TFun _ -> void_or_fun_object ~of_typ:object_of ~is_void:false
   | TEnum {ekind=i} -> C_int (c_int i)
   | TComp comp -> C_comp comp
   | TArray (typ_elt,e_opt) ->
@@ -330,7 +336,7 @@ let rec object_of typ =
   | TBuiltin_va_list ->
     WpLog.warning ~current:true ~once:true "variadyc type (considered as void*)" ;
     C_pointer (Cil_const.voidType)
-  | TVoid -> void_or_fun_obj ~is_void:true
+  | TVoid -> void_or_fun_object ~of_typ:object_of ~is_void:true
   | TNamed r -> object_of r.ttype
 
 (* ------------------------------------------------------------------------ *)

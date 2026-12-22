@@ -704,6 +704,13 @@ let call_outputs  pdg state_before_call state_with_inputs stmt
     Use the state at ki (before the call)
     and returns the new state (after the call).
 *)
+let call_ctrl_edges_verified func_dpds func_decl =
+  let has_func_dpds = not (Memory_zone.is_bottom func_dpds) in
+  let has_func_decl = not (Varinfo.Set.is_empty func_decl) in
+  Fps_rocq.api_pdg_call_ctrl_edges Z.zero
+    (if has_func_dpds then [Z.one] else [])
+    (if has_func_decl then [Z.of_int 2] else [])
+
 let process_call pdg state stmt lvaloption func argl _loc =
   let state_before_call = state in
   (* add a simple node for each call in order to have something in the PDG
@@ -717,11 +724,7 @@ let process_call pdg state stmt lvaloption func argl _loc =
   let has_func_dpds = not (Memory_zone.is_bottom func_dpds) in
   let has_func_decl = not (Varinfo.Set.is_empty func_decl) in
   if has_func_dpds || has_func_decl then begin
-    let rocq_edges =
-      Fps_rocq.api_pdg_call_ctrl_edges Z.zero
-        (if has_func_dpds then [Z.one] else [])
-        (if has_func_decl then [Z.of_int 2] else [])
-    in
+    let rocq_edges = call_ctrl_edges_verified func_dpds func_decl in
     List.iter
       (fun edge ->
          let dpd_kind = match edge.Fps_rocq.pe_kind with
@@ -882,6 +885,15 @@ module Computer
   let join a b = fst (join_and_is_included a b)
   let is_included a b = snd (join_and_is_included a b)
 
+  let decode_write_range_nonempty = function
+    | Fps_rocq.PS_State (_ :: _, _) -> true
+    | _ -> false
+
+  let should_cover_compound_init exact =
+    decode_write_range_nonempty
+      (Fps_rocq.api_pdg_write_range (fun _ -> not exact) Z.one Z.zero 1
+         (Fps_rocq.PS_State ([], [])))
+
   let rec process_init current_pdg state stmt lv = function
     | SingleInit e -> process_asgn current_pdg state stmt lv e
     | CompoundInit (_,l) ->
@@ -889,19 +901,14 @@ module Computer
          first (matching Fps_rocq.api_pdg_write_range) so slicing cannot drop
          a partial initializer when only an implicitly zeroed element is read. *)
       let (l_loc, exact, l_dpds, l_decl) = get_lval_infos lv stmt in
-      let rocq_range =
-        Fps_rocq.api_pdg_write_range (fun _ -> not exact) Z.one Z.zero 1
-          (Fps_rocq.PS_State ([], []))
-      in
       let state =
-        match rocq_range with
-        | Fps_rocq.PS_State (_ :: _, _) ->
+        if should_cover_compound_init exact then
           let _, st =
             create_lval_node current_pdg state (Key.stmt_key stmt)
               ~l_loc ~exact ~l_dpds ~l_decl
           in
           st
-        | _ -> state
+        else state
       in
       List.fold_left
         (fun acc (o,i) ->

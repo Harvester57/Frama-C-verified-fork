@@ -263,8 +263,16 @@ let has_terminates_false kf =
      | _ -> false)
   | None -> false
 
-let collect_nonterminating_statements fd nonterm_stacks =
+let is_terminates_false_nonterm vi =
   let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+  let is_tf =
+    try has_terminates_false (Globals.Functions.get vi)
+    with Not_found -> false
+  in
+  is_tf
+  && SP.api_nonterm_call_status is_tf false false false false false = SP.NTCNonTerm
+
+let collect_nonterminating_statements fd nonterm_stacks =
   let kf_fd = Globals.Functions.get fd.svar in
   let ret_opt = try Some (Kernel_function.find_return kf_fd) with Kernel_function.No_Statement -> None in
   let vis = new stmt_collector in
@@ -313,14 +321,7 @@ let collect_nonterminating_statements fd nonterm_stacks =
               if in_cycle && not reaches_ret then add_stack stmt cs
             | Instr (Call (_, Var vi, _, _))
             | Instr (Local_init (_, ConsInit (vi, _, _), _)) ->
-              let is_tf =
-                try has_terminates_false (Globals.Functions.get vi)
-                with Not_found -> false
-              in
-              if is_tf then begin
-                if SP.api_nonterm_call_status is_tf false false false false false = SP.NTCNonTerm then
-                  add_stack stmt cs
-              end
+              if is_terminates_false_nonterm vi then add_stack stmt cs
             | _ -> ()
           end
         in

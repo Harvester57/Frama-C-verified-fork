@@ -443,6 +443,17 @@ let rocq_parse_literal_q (raw : string) =
           else Some (apply_sign (AT.dec_value m (Z.of_int dec_exp)))
     end
 
+let rocq_float_cast_strippable rfk ~r_suffixed ~r_lit ~r_lower ~r_nearest ~r_upper : bool =
+  let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+  let lr : AT.lreal =
+    { r_lit; r_suffixed; r_lower; r_nearest; r_upper; r_finite = true }
+  in
+  let is_real = function
+    | AT.CTReal _ -> true
+    | _ -> false
+  in
+  is_real (AT.api_numeric_coerce AT.ToReal (AT.CTCastF (rfk, lr)))
+
 let rocq_can_strip_float_cast (fk : Cil_types.fkind) (r : Cil_types.logic_real) : bool =
   let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
   let rfk =
@@ -469,12 +480,7 @@ let rocq_can_strip_float_cast (fk : Cil_types.fkind) (r : Cil_types.logic_real) 
         rocq_q_of_finite_float r_near_f,
         rocq_q_of_finite_float r_up_f with
   | Some r_lit, Some r_lower, Some r_nearest, Some r_upper ->
-    let lr : AT.lreal =
-      { r_lit; r_suffixed; r_lower; r_nearest; r_upper; r_finite = true }
-    in
-    (match AT.api_numeric_coerce AT.ToReal (AT.CTCastF (rfk, lr)) with
-     | AT.CTReal _ -> true
-     | _ -> false)
+    rocq_float_cast_strippable rfk ~r_suffixed ~r_lit ~r_lower ~r_nearest ~r_upper
   | _ -> false
 
 let rec numeric_coerce ltyp t =
@@ -2735,6 +2741,11 @@ and constFoldUnOpToInt ~machdep unop e =
     | LNot ->
       Some (if Z.is_zero i then Z.one else Z.zero)
 
+and rocq_fold_div_mod ~is_mod i1 i2 =
+  let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+  let op = if is_mod then AT.FMod else AT.FDiv in
+  AT.api_fold (AT.FBin (op, AT.FK i1, AT.FK i2))
+
 and constFoldBinOpToInt ~machdep bop e1 e2 =
   match constFoldTermToInt ~machdep e1, constFoldTermToInt ~machdep e2 with
   | Some i1, Some i2 -> begin
@@ -2751,11 +2762,9 @@ and constFoldBinOpToInt ~machdep bop e1 e2 =
       | Div ->
         (* Verified drop-in (AcslTyping_core, issue #238): C truncating div,
            total on zero divisor via Acsl_typing_core_rocq.api_fold. *)
-        let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
-        AT.api_fold (AT.FBin (AT.FDiv, AT.FK i1, AT.FK i2))
+        rocq_fold_div_mod ~is_mod:false i1 i2
       | Mod ->
-        let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
-        AT.api_fold (AT.FBin (AT.FMod, AT.FK i1, AT.FK i2))
+        rocq_fold_div_mod ~is_mod:true i1 i2
       | BAnd -> Some (Z.logand i1 i2)
       | BOr -> Some (Z.logor i1 i2)
       | BXor -> Some (Z.logxor i1 i2)

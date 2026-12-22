@@ -413,7 +413,12 @@ let shift_negative_assertion ~remove_trivial ~on_alarm exp =
 (* Verified drop-in (Rte_core, issues #196 & #197): decide constant shift
    overflow via Rte_core_rocq.api_shl_exceeds (strict > and no Z.shift_left_z
    Z.Overflow crash; returns false for negative shift counts). *)
-let const_shl_overflows lval64 rval64 max_val =
+let const_shl_overflows ~signed ~size lval64 rval64 =
+  let max_val =
+    if signed
+    then Cil.max_signed_number size
+    else Cil.max_unsigned_number size
+  in
   Frama_c_verified_non_eva_cores.Rte_core_rocq.api_shl_exceeds
     lval64 rval64 max_val
 
@@ -443,7 +448,7 @@ let shift_overflow_assertion ~signed ~remove_trivial ~on_alarm (exp, op, lexp, r
       | None,_ | _, None ->
         overflow_alarm ()
       | Some lval64, Some rval64 ->
-        if const_shl_overflows lval64 rval64 maxValResult then
+        if const_shl_overflows ~signed ~size lval64 rval64 then
           overflow_alarm ~invalid:true ()
     end
     else overflow_alarm ()

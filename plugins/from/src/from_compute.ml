@@ -621,6 +621,14 @@ struct
     let memory = Eva.Assigns.Memory.filter_base accept state.deps_table in
     Eva.Assigns.{ return; memory }
 
+  let is_callwise_return_reachable ret_id =
+    let ret_reachable = is_stmt_reachable ret_id in
+    let rocq_ret =
+      Fps_rocq.api_callwise_return ret_reachable
+        (Fps_rocq.FM_Map []) Fps_rocq.deps_bot
+    in
+    rocq_ret.Fps_rocq.fs_mem <> Fps_rocq.FM_Bottom
+
   let compute_using_cfg kf =
     match kf.fundec with
     | Declaration _ -> assert false
@@ -675,18 +683,12 @@ struct
                 (call_stack, states, Dataflow_arg.callwise_states_with_formals)
             end;
             try
-              let ret_reachable = is_stmt_reachable ret_id in
-              let rocq_ret =
-                Fps_rocq.api_callwise_return ret_reachable
-                  (Fps_rocq.FM_Map []) Fps_rocq.deps_bot
-              in
-              match rocq_ret.Fps_rocq.fs_mem with
-              | Fps_rocq.FM_Bottom -> raise Not_found
-              | _ ->
-                externalize
-                  ret_id
-                  kf
-                  Compute.before.(Fenv.to_ordered ret_id)
+              if not (is_callwise_return_reachable ret_id) then
+                raise Not_found;
+              externalize
+                ret_id
+                kf
+                Compute.before.(Fenv.to_ordered ret_id)
             with Not_found -> begin
                 From_parameters.result
                   "Non-terminating function %a (no dependencies)"

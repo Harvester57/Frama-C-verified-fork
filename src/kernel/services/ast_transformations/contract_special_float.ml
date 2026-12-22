@@ -140,8 +140,47 @@ let intersect_allocation a1 a2 =
     | Some f', Some al' -> Some (FreeAlloc (f', al'))
     | _ -> None
 
-let update_spec spec =
+let sf_build_rocq_ctr ~filter ~default ~behaviors ~cd =
   let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
+  let mk_rocq_bhv idx bhv : CT.bhv =
+    let witness = Z.of_int idx in
+    { b_assumes = (fun x -> Z.equal x witness);
+      b_requires = (if bhv.b_requires <> [] then [fun _ -> false] else []);
+      b_special = filter bhv;
+      b_assigns =
+        (match bhv.b_assigns with
+         | WritesAny -> None
+         | Writes l -> Some (List.mapi (fun i _ -> Z.of_int i) l)) }
+  in
+  ({ c_requires = [];
+     c_assigns =
+       (match default with
+        | Some { b_assigns = Writes l } -> Some (List.mapi (fun i _ -> Z.of_int i) l)
+        | _ -> None);
+     c_bhvs = List.mapi mk_rocq_bhv behaviors;
+     c_cd = cd } : CT.ctr)
+
+let sf_can_merge_default ~filter ~default ~behaviors ~cd =
+  let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
+  let rocq_ctr = sf_build_rocq_ctr ~filter ~default ~behaviors ~cd in
+  let rocq_res = CT.sf_fixed rocq_ctr in
+  rocq_res.c_bhvs = [] && rocq_res.c_cd
+
+let sf_negation_only_assumes ~filter ~default ~behaviors =
+  let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
+  let rocq_ctr = sf_build_rocq_ctr ~filter ~default ~behaviors ~cd:false in
+  let rocq_nonmerge = CT.sf_fixed rocq_ctr in
+  let disabled_indices =
+    List.filter_map
+      (fun (idx, b) -> if filter b then Some (Z.of_int idx) else None)
+      (List.mapi (fun idx b -> (idx, b)) behaviors)
+  in
+  let check_reqs reqs =
+    List.for_all (fun w -> not (CT.holds_all reqs w)) disabled_indices
+  in
+  check_reqs rocq_nonmerge.c_requires
+
+let update_spec spec =
   let default, behaviors = find_behavior Cil.default_behavior_name spec in
   let filter bhv = List.exists ensures_special_float bhv.b_post_cond in
   let disabled, normal = List.partition filter behaviors in
@@ -149,40 +188,11 @@ let update_spec spec =
     let cd = are_complete_disjoint spec behaviors in
     (* Route both the merge decision and the removed-behavior negation polarity
        through Cil_transform_core_rocq.sf_fixed (#248, #249). *)
-    let mk_rocq_bhv idx bhv : CT.bhv =
-      let witness = Z.of_int idx in
-      { b_assumes = (fun x -> Z.equal x witness);
-        b_requires = (if bhv.b_requires <> [] then [fun _ -> false] else []);
-        b_special = filter bhv;
-        b_assigns =
-          (match bhv.b_assigns with
-           | WritesAny -> None
-           | Writes l -> Some (List.mapi (fun i _ -> Z.of_int i) l)) }
-    in
-    let rocq_ctr : CT.ctr =
-      { c_requires = [];
-        c_assigns =
-          (match default with
-           | Some { b_assigns = Writes l } -> Some (List.mapi (fun i _ -> Z.of_int i) l)
-           | _ -> None);
-        c_bhvs = List.mapi mk_rocq_bhv behaviors;
-        c_cd = cd }
-    in
-    let rocq_res = CT.sf_fixed rocq_ctr in
+    let can_merge = sf_can_merge_default ~filter ~default ~behaviors ~cd in
     let do_non_merge () =
       (* Check on the live disabled behaviors whether sf_fixed forbids calling a
          disabled behavior even when its requires fails (only_assumes = true). *)
-      let rocq_nonmerge = CT.sf_fixed { rocq_ctr with c_cd = false } in
-      let only_assumes =
-        let disabled_indices =
-          List.filter_map
-            (fun (idx, b) -> if filter b then Some (Z.of_int idx) else None)
-            (List.mapi (fun idx b -> (idx, b)) behaviors)
-        in
-        List.for_all
-          (fun w -> not (CT.holds_all rocq_nonmerge.c_requires w))
-          disabled_indices
-      in
+      let only_assumes = sf_negation_only_assumes ~filter ~default ~behaviors in
       let requires = List.map (negate_behavior_preconds ~only_assumes) disabled in
       let default =
         match default with
@@ -198,7 +208,7 @@ let update_spec spec =
       spec.spec_disjoint_behaviors <- map_filter spec.spec_disjoint_behaviors
     in
     match normal with
-    | [ bhv ] when cd && rocq_res.c_bhvs = [] && rocq_res.c_cd ->
+    | [ bhv ] when cd && can_merge ->
       let requires = bhv.b_requires @ bhv.b_assumes in
       (match default with
        | None ->

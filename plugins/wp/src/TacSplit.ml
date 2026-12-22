@@ -195,6 +195,27 @@ let split_xor_via_core x y =
   let sq = { WV.hyps = WV.SNil; WV.goal = WV.FXor (ax, ay) } in
   decode_xor_split_cases id_x x y ax (WV.api_tac_split sq)
 
+let decode_forall_if_binder =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  function
+  | Some ((WB.SCons (WB.SHave (WB.FAnd (_, WB.FAll _)), _), _) :: _)
+  | Some ((WB.SCons (WB.SHave (WB.FAnd (WB.FAll _, _)), _), _) :: _) ->
+    Qed.Logic.Forall
+  | _ -> Qed.Logic.Exists
+
+let split_forall_if_binder cond_free =
+  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+  let c_form =
+    if cond_free then WB.FPred (0, WB.TCst Z.zero)
+    else WB.FPred (0, WB.TVar 0)
+  in
+  let wsq =
+    (WB.SCons (WB.SHave (WB.FAll (0, WB.FIf (c_form,
+       WB.FPred (1, WB.TVar 0), WB.FPred (2, WB.TVar 0)))), WB.SNil),
+     WB.FFalse)
+  in
+  decode_forall_if_binder (WB.api_tac_split_forall_if 0 wsq)
+
 class split =
   object
     inherit Tactical.make
@@ -361,24 +382,8 @@ class split =
                     (* Verified drop-in (WpBackend_core, issue #300): preserve
                        Forall quantifier when splitting forall x. (c ? p : q),
                        routed via Wp_backend_core_rocq.api_tac_split_forall_if. *)
-                    let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
                     let cond_free = F.Vars.is_empty (F.Vars.inter (F.vars c) vars) in
-                    let c_form =
-                      if cond_free then WB.FPred (0, WB.TCst Z.zero)
-                      else WB.FPred (0, WB.TVar 0)
-                    in
-                    let wsq =
-                      (WB.SCons (WB.SHave (WB.FAll (0, WB.FIf (c_form,
-                         WB.FPred (1, WB.TVar 0), WB.FPred (2, WB.TVar 0)))), WB.SNil),
-                       WB.FFalse)
-                    in
-                    let q_binder =
-                      match WB.api_tac_split_forall_if 0 wsq with
-                      | Some ((WB.SCons (WB.SHave (WB.FAnd (_, WB.FAll _)), _), _) :: _)
-                      | Some ((WB.SCons (WB.SHave (WB.FAnd (WB.FAll _, _)), _), _) :: _) ->
-                        Forall
-                      | _ -> Exists
-                    in
+                    let q_binder = split_forall_if_binder cond_free in
                     if cond_free then
                       begin (* unbound condition: so, the If is considered as a disjunction *)
                         feedback#set_title "Split (forall if)" ;

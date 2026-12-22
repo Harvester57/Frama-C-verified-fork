@@ -72,27 +72,20 @@ let term_iter_info_of (ii : C.iter_info) : T.iter_info =
     (* api_term_extract_iter_bound reads only nb; T.Empty avoids O(|vars|) copying. *)
     T.MultipleIterations (term_gbounds_of nb, T.Empty)
 
-let gauges_state_loops (gs : C.gstate) : (C.loop_id * C.iter_info) list =
-  C.api_state_loops gs
+let term_gstate_of (gs : C.gstate) : T.gstate =
+  let loops =
+    List.map (fun (lid, ii) -> (lid, term_iter_info_of ii))
+      (C.api_state_loops gs)
+  in
+  { T.gs_mv = T.Empty; T.gs_loops = loops }
 
 let term_gstate_ext_of (gs_ext : C.gstate_ext) : T.gstate_ext =
   match gs_ext with
   | C.GSTop -> T.GSTop
-  | C.GSVal gs ->
-    let loops =
-      List.map (fun (lid, ii) -> (lid, term_iter_info_of ii))
-        (gauges_state_loops gs)
-    in
-    T.GSVal { T.gs_mv = T.Empty; T.gs_loops = loops }
+  | C.GSVal gs -> T.GSVal (term_gstate_of gs)
 
 let extract_iter_bound (ii : C.iter_info) : Z.t option =
   T.api_term_extract_iter_bound (term_iter_info_of ii)
-
-let extract_loop_bound (lid : Z.t) (t_gs : T.gstate_ext) : Z.t option =
-  T.api_term_extract_loop_bound lid t_gs
-
-let merge_term_bound (a : Z.t option) (b : Z.t option) : Z.t option =
-  T.api_term_merge_bound a b
 
 (* ------------------------------------------------------------------------ *)
 (* Per-loop observation table (populated during Eva at incr_loop_counter)   *)
@@ -157,38 +150,62 @@ let z_opt_add a b =
   | Some x, Some y -> Some (Z.add x y)
   | _ -> None
 
+let compute_outer_loop_shift (gs : C.gstate) (target_lid : Z.t) (bid : Z.t)
+  : C.gbounds * bool =
+  List.fold_left (fun (shift, outer_dep) (lid', ii') ->
+    if not (Z.equal lid' target_lid) then
+      let ck = C.coeff_of bid ii' in
+      if is_nonzero_gbounds ck then
+        (C.gb_add shift (C.gb_mul ck (C.nb_of ii')), true)
+      else (shift, outer_dep)
+    else (shift, outer_dep)
+  ) (C.gb_zero, false) (C.api_state_loops gs)
+
 let record_var_aff (o : loop_obs) (gs : C.gstate) (target_lid : Z.t)
     (bid : Z.t) (gb : C.gbounds) : unit =
   match B.base_of_bijective_bid bid with
   | Some (Base.Var (vi, _)) ->
     (match C.am_find bid gs.C.gs_mv with
      | Some gv when Z.equal gv.C.gv_base C.base_null0 ->
-       let shift = ref C.gb_zero in
-       let outer_dep = ref false in
-       List.iter (fun (lid', ii') ->
-         if not (Z.equal lid' target_lid) then
-           let ck = C.coeff_of bid ii' in
-           if is_nonzero_gbounds ck then begin
-             outer_dep := true;
-             shift := C.gb_add !shift (C.gb_mul ck (C.nb_of ii'))
-           end
-       ) (gauges_state_loops gs);
-       let c_lo = z_opt_add gv.C.gv_itv.C.min !shift.C.gb_lo in
-       let c_hi = z_opt_add gv.C.gv_itv.C.max !shift.C.gb_hi in
+       let shift, outer_dep = compute_outer_loop_shift gs target_lid bid in
+       let c_lo = z_opt_add gv.C.gv_itv.C.min shift.C.gb_lo in
+       let c_hi = z_opt_add gv.C.gv_itv.C.max shift.C.gb_hi in
        let k_lo = gb.C.gb_lo and k_hi = gb.C.gb_hi in
        (match Hashtbl.find_opt o.obs_var_aff vi with
         | None ->
           Hashtbl.replace o.obs_var_aff vi
             { va_c_lo = c_lo; va_c_hi = c_hi; va_k_lo = k_lo; va_k_hi = k_hi;
-              va_outer_dep = !outer_dep }
+              va_outer_dep = outer_dep }
         | Some va ->
           va.va_c_lo <- join_lo_opt va.va_c_lo c_lo;
           va.va_c_hi <- join_hi_opt va.va_c_hi c_hi;
           va.va_k_lo <- join_lo_opt va.va_k_lo k_lo;
           va.va_k_hi <- join_hi_opt va.va_k_hi k_hi;
-          va.va_outer_dep <- va.va_outer_dep || !outer_dep)
+          va.va_outer_dep <- va.va_outer_dep || outer_dep)
      | _ -> ())
   | _ -> ()
+
+let back_edge_loop_info (lid : Z.t) (gs_ext : C.gstate_ext)
+  : Z.t option * (C.gstate * (Z.t * C.gbounds) list) option =
+  let t_gs = term_gstate_ext_of gs_ext in
+  let b_loop = T.api_term_extract_loop_bound lid t_gs in
+  match gs_ext with
+  | C.GSTop -> (b_loop, None)
+  | C.GSVal gs ->
+    let loops = C.api_state_loops gs in
+    match List.find_opt (fun (k, _) -> Z.equal k lid) loops with
+    | None -> (b_loop, None)
+    | Some (_, ii) ->
+      let b_iter = extract_iter_bound ii in
+      let coeffs_opt =
+        match ii with
+        | C.PreciseIteration _ -> None
+        | C.MultipleIterations (_, coeffs) -> Some (gs, C.am_to_list coeffs)
+      in
+      (T.api_term_merge_bound b_loop b_iter, coeffs_opt)
+
+let merge_obs_bound (o : loop_obs) (b_cur : Z.t option) : Z.t option =
+  T.api_term_merge_bound o.obs_merged_bound b_cur
 
 (* Observe verified-gauges counter state on every back-edge transition using
    live GaugesTerm_core operations:
@@ -199,34 +216,34 @@ let observe_back_edge (stmt : Cil_types.stmt) (gs_ext : C.gstate_ext) : unit =
   let sid = stmt.Cil_types.sid in
   let lid = Z.of_int sid in
   let o = get_or_create_obs sid in
-  let t_gs = term_gstate_ext_of gs_ext in
-  let b_loop = extract_loop_bound lid t_gs in
-  let b_cur =
-    match gs_ext with
-    | C.GSTop -> b_loop
-    | C.GSVal gs ->
-      let loops = gauges_state_loops gs in
-      match List.find_opt (fun (k, _) -> Z.equal k lid) loops with
-      | None -> b_loop
-      | Some (_, ii) ->
-        let b_iter = extract_iter_bound ii in
-        (match ii with
-         | C.PreciseIteration _ -> ()
-         | C.MultipleIterations (_, coeffs) ->
-           List.iter (fun (bid, gb) ->
-             if is_nonzero_gbounds gb then begin
-               o.obs_has_affine <- true;
-               record_var_aff o gs lid bid gb
-             end
-           ) (C.am_to_list coeffs));
-        merge_term_bound b_loop b_iter
-  in
+  let b_cur, coeffs_opt = back_edge_loop_info lid gs_ext in
+  (match coeffs_opt with
+   | None -> ()
+   | Some (gs, coeffs_list) ->
+     List.iter (fun (bid, gb) ->
+       if is_nonzero_gbounds gb then begin
+         o.obs_has_affine <- true;
+         record_var_aff o gs lid bid gb
+       end
+     ) coeffs_list);
   if o.obs_calls = 0 then begin
     o.obs_first_bound <- b_cur;
     o.obs_merged_bound <- b_cur
   end else
-    o.obs_merged_bound <- merge_term_bound o.obs_merged_bound b_cur;
+    o.obs_merged_bound <- merge_obs_bound o b_cur;
   o.obs_calls <- o.obs_calls + 1
+
+let reduced_assign_loop_bounds (sb : C.gstate) (sa : C.gstate) : (int * Z.t) list =
+  let loops_b = C.api_state_loops sb in
+  let loops_a = C.api_state_loops sa in
+  List.filter_map (fun (lid, ii_b) ->
+    if Z.fits_int lid && StdOpt.is_none (extract_iter_bound ii_b) then
+      match List.find_opt (fun (k, _) -> Z.equal k lid) loops_a with
+      | Some (_, ii_a) ->
+        StdOpt.map (fun m -> (Z.to_int lid, m)) (extract_iter_bound ii_a)
+      | None -> None
+    else None
+  ) loops_b
 
 (* Record statements where an assignment reduces a loop counter from unbounded
    to finite (using api_term_extract_iter_bound) so overflow-tainted bounds
@@ -236,21 +253,12 @@ let observe_assign_reduction (pos : Position.t) (gs_before : C.gstate_ext)
   match Position.stmt pos, gs_before, gs_after with
   | Some stmt, C.GSVal sb, C.GSVal sa ->
     let asid = stmt.Cil_types.sid in
-    let loops_b = gauges_state_loops sb in
-    let loops_a = gauges_state_loops sa in
-    List.iter (fun (lid, ii_b) ->
-      if Z.fits_int lid && StdOpt.is_none (extract_iter_bound ii_b) then
-        match List.find_opt (fun (k, _) -> Z.equal k lid) loops_a with
-        | Some (_, ii_a) ->
-          (match extract_iter_bound ii_a with
-           | Some m ->
-             let o = get_or_create_obs (Z.to_int lid) in
-             let prev = Hashtbl.find_opt o.obs_assign_bounds asid in
-             let next = match prev with None -> m | Some p -> Z.max p m in
-             Hashtbl.replace o.obs_assign_bounds asid next
-           | None -> ())
-        | None -> ()
-    ) loops_b
+    List.iter (fun (lid_int, m) ->
+      let o = get_or_create_obs lid_int in
+      let prev = Hashtbl.find_opt o.obs_assign_bounds asid in
+      let next = match prev with None -> m | Some p -> Z.max p m in
+      Hashtbl.replace o.obs_assign_bounds asid next
+    ) (reduced_assign_loop_bounds sb sa)
   | _ -> ()
 
 (* ------------------------------------------------------------------------ *)
@@ -987,24 +995,69 @@ let classify_and_join_loop
   in
   T.api_term_join_verdict v_first v_merged
 
-let join_verdict (a : T.term_verdict) (b : T.term_verdict) : T.term_verdict =
-  T.api_term_join_verdict a b
+let summarize_loop_verdict
+    ~lid ~is_rec_or_partial ~all_exits_unreachable ~overflow_tainted
+    ~eff_first_bound ~eff_merged_bound ~fallback_reason
+  : T.term_verdict * Z.t option * T.variant_expr option =
+  let verdict =
+    classify_and_join_loop
+      ~is_rec_or_partial ~all_exits_unreachable ~overflow_tainted
+      ~eff_first_bound ~eff_merged_bound ~fallback_reason
+  in
+  let bound_opt = T.api_term_verdict_bound verdict in
+  let variant_opt = T.api_term_emit_loop_variant lid verdict in
+  (verdict, bound_opt, variant_opt)
 
-let verdict_bound (v : T.term_verdict) : Z.t option =
-  T.api_term_verdict_bound v
+let eval_func_verdict_uncached
+    (cg_info : cg_info)
+    (lvs : T.term_verdict list)
+    (st_str : string)
+    (visiting : KfSet.t)
+    (eval_callee : KfSet.t -> Kernel_function.t -> T.term_verdict)
+    (kf : Kernel_function.t) : T.term_verdict =
+  let is_rec_flag, eff_lvs, callee_vs =
+    if KfSet.mem kf visiting || KfSet.mem kf cg_info.cgi_reaches_rec_or_partial then
+      (true, lvs, [])
+    else if st_str = "Builtin" || st_str = "SpecUsed" then
+      (false, [], [])
+    else if st_str <> "Complete" then
+      (true, lvs, [])
+    else
+      let visiting' = KfSet.add kf visiting in
+      let callees = cg_info.cgi_callees_of kf in
+      let cvs =
+        KfSet.fold (fun ckf acc ->
+          if Kernel_function.equal ckf kf then
+            T.TV_Unknown T.UR_Recursive :: acc
+          else
+            eval_callee visiting' ckf :: acc
+        ) callees []
+      in
+      (false, lvs, cvs)
+  in
+  T.api_term_eval_function is_rec_flag eff_lvs callee_vs
 
-let emit_loop_variant (lid : Z.t) (v : T.term_verdict) : T.variant_expr option =
-  T.api_term_emit_loop_variant lid v
-
-let eval_function_verdict (is_rec : bool) (eff_lvs : T.term_verdict list)
-    (callee_vs : T.term_verdict list) : T.term_verdict =
-  T.api_term_eval_function is_rec eff_lvs callee_vs
-
-let verdict_is_terminates (v : T.term_verdict) : bool =
-  T.api_term_verdict_is_terminates v
+let is_terminating_of (to_verdict : 'a -> T.term_verdict) (item : 'a) : bool =
+  T.api_term_verdict_is_terminates (to_verdict item)
 
 let compute_wto_max_steps (lvs : T.term_verdict list) : Z.t =
-  T.api_term_wto_max_steps (List.filter_map verdict_bound lvs)
+  T.api_term_wto_max_steps
+    (List.filter_map (fun v -> T.api_term_verdict_bound v) lvs)
+
+let decode_fn_bound_and_steps (lvs : T.term_verdict list)
+    (fn_bound : Z.t option) (is_term : bool) : Z.t option * Z.t option =
+  (fn_bound, if is_term then Some (compute_wto_max_steps lvs) else None)
+
+let summarize_func_verdict (lvs : T.term_verdict list) (fn_verdict : T.term_verdict)
+  : Z.t option * Z.t option =
+  let fn_bound = T.api_term_verdict_bound fn_verdict in
+  let is_term = T.api_term_verdict_is_terminates fn_verdict in
+  decode_fn_bound_and_steps lvs fn_bound is_term
+
+let join_verdict_nonempty (first : T.term_verdict) (rest : T.term_verdict list)
+  : T.term_verdict =
+  let init = T.api_term_join_verdict first first in
+  List.fold_left (fun acc v -> T.api_term_join_verdict acc v) init rest
 
 let run_termination_pass () =
   let cg_info = compute_callgraph_info () in
@@ -1098,15 +1151,13 @@ let run_termination_pass () =
                     else
                       (T.UR_UnreducedGuard, "unbounded counter")
                   in
-                  (* Live calls to api_term_classify_loop and api_term_join_verdict *)
-                  let verdict =
-                    classify_and_join_loop
-                      ~is_rec_or_partial ~all_exits_unreachable ~overflow_tainted
+                  (* Live calls to api_term_classify_loop, api_term_join_verdict,
+                     api_term_verdict_bound, and api_term_emit_loop_variant *)
+                  let verdict, bound_opt, variant_opt =
+                    summarize_loop_verdict
+                      ~lid ~is_rec_or_partial ~all_exits_unreachable ~overflow_tainted
                       ~eff_first_bound ~eff_merged_bound ~fallback_reason
                   in
-                  (* Live calls to api_term_verdict_bound and api_term_emit_loop_variant *)
-                  let bound_opt = verdict_bound verdict in
-                  let variant_opt = emit_loop_variant lid verdict in
                   let variant_str = StdOpt.map string_of_variant_expr variant_opt in
                   let acsl_variant =
                     if emit_acsl then
@@ -1165,27 +1216,9 @@ let run_termination_pass () =
     | None ->
       let lvs = StdOpt.value ~default:[] (Hashtbl.find_opt func_loop_verdicts kf) in
       let st_str = StdOpt.value ~default:"Unreachable" (Hashtbl.find_opt func_status_str kf) in
-      let is_rec_flag, eff_lvs, callee_vs =
-        if KfSet.mem kf visiting || KfSet.mem kf cg_info.cgi_reaches_rec_or_partial then
-          (true, lvs, [])
-        else if st_str = "Builtin" || st_str = "SpecUsed" then
-          (false, [], [])
-        else if st_str <> "Complete" then
-          (true, lvs, [])
-        else
-          let visiting' = KfSet.add kf visiting in
-          let callees = cg_info.cgi_callees_of kf in
-          let cvs =
-            KfSet.fold (fun ckf acc ->
-              if Kernel_function.equal ckf kf then
-                T.TV_Unknown T.UR_Recursive :: acc
-              else
-                eval_func_verdict visiting' ckf :: acc
-            ) callees []
-          in
-          (false, lvs, cvs)
+      let v =
+        eval_func_verdict_uncached cg_info lvs st_str visiting eval_func_verdict kf
       in
-      let v = eval_function_verdict is_rec_flag eff_lvs callee_vs in
       Hashtbl.replace func_verdict_memo kf v;
       v
   in
@@ -1196,19 +1229,15 @@ let run_termination_pass () =
     let wf = StdOpt.value ~default:true (Hashtbl.find_opt func_wto_wf kf) in
     let n_loops = List.length lvs in
     (* Live call to api_term_verdict_is_terminates *)
-    let n_term = List.length (List.filter verdict_is_terminates lvs) in
+    let n_term = List.length (List.filter (is_terminating_of (fun v -> v)) lvs) in
     let fn_verdict = eval_func_verdict KfSet.empty kf in
-    let fn_bound = verdict_bound fn_verdict in
-    (* Live call to api_term_wto_max_steps for terminating functions *)
-    let max_steps =
-      if verdict_is_terminates fn_verdict then
-        Some (compute_wto_max_steps lvs)
-      else None
-    in
+    (* Live calls to api_term_verdict_bound, api_term_verdict_is_terminates,
+       and api_term_wto_max_steps *)
+    let fn_bound, max_steps = summarize_func_verdict lvs fn_verdict in
     let worst_loop =
       match lvs with
       | [] -> None
-      | first :: rest -> Some (List.fold_left join_verdict first rest)
+      | first :: rest -> Some (join_verdict_nonempty first rest)
     in
     let reason =
       match fn_verdict with
@@ -1251,7 +1280,7 @@ let run_termination_pass () =
   let funcs = List.sort (fun a b -> String.compare a.fr_func b.fr_func) !func_records in
 
   (* Aggregate summary counts via api_term_verdict_is_terminates *)
-  let c_term = List.length (List.filter (fun l -> verdict_is_terminates l.lr_verdict) loops) in
+  let c_term = List.length (List.filter (is_terminating_of (fun l -> l.lr_verdict)) loops) in
   let count_u r =
     List.length (List.filter (fun l -> l.lr_verdict = T.TV_Unknown r) loops)
   in
@@ -1264,7 +1293,7 @@ let run_termination_pass () =
   let c_partial = count_u T.UR_PartialAnalysis in
   let c_nonterm = List.length (List.filter (fun l -> l.lr_verdict = T.TV_NonTerm) loops) in
   let c_backgoto = List.length (List.filter (fun l -> l.lr_is_backgoto) loops) in
-  let c_fn_term = List.length (List.filter (fun f -> verdict_is_terminates f.fr_verdict) funcs) in
+  let c_fn_term = List.length (List.filter (is_terminating_of (fun f -> f.fr_verdict)) funcs) in
 
   (* Clean Frama-C plugin logging *)
   Self.result

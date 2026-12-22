@@ -79,6 +79,14 @@ let compare_ratio cmp a u b v =
              F.p_hyps [pu;nv] (fcmp cmp y x) ;
              F.p_hyps [nu;nv] (fcmp cmp x y) ]
 
+let tac_congruence_for_div k =
+  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+  let seq : WV.sequent =
+    { WV.hyps = WV.SNil;
+      WV.goal = WV.FCmp (WV.RLe, WV.LOp (WV.ODiv, WV.LVar 0, WV.LCst k), WV.LVar 1) }
+  in
+  WV.api_tac_congruence seq
+
 let rec compare cmp a b =
   match a, b with
   | IMUL_K( k,a ) , Ival(_,Some n) ->
@@ -94,11 +102,7 @@ let rec compare cmp a b =
        Wp_vc_core_rocq.api_tac_congruence (requiring 0 <= a and strict < bound
        a < k * (b + 1) for LEQ, a < k * b for LT). *)
     let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-    let seq : WV.sequent =
-      { WV.hyps = WV.SNil;
-        WV.goal = WV.FCmp (WV.RLe, WV.LOp (WV.ODiv, WV.LVar 0, WV.LCst k), WV.LVar 1) }
-    in
-    begin match WV.api_tac_congruence seq with
+    begin match tac_congruence_for_div k with
     | Some [ { WV.goal = WV.FCmp (WV.RLe, WV.LCst _, WV.LVar 0); _ };
              { WV.goal = WV.FCmp (WV.RLt, WV.LVar 0, _); _ } ] ->
       begin match cmp with
@@ -114,12 +118,7 @@ let rec compare cmp a b =
   | Ival(a,_) , IDIV_K( b,k ) ->
     (* Verified drop-in (WpVc_core, issue #230): for k > 0, guard by 0 <= b
        and require k * a <= b (LEQ) or k * (a + 1) <= b (LT). *)
-    let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-    let seq : WV.sequent =
-      { WV.hyps = WV.SNil;
-        WV.goal = WV.FCmp (WV.RLe, WV.LOp (WV.ODiv, WV.LVar 0, WV.LCst k), WV.LVar 1) }
-    in
-    begin match WV.api_tac_congruence seq with
+    begin match tac_congruence_for_div k with
     | Some _ ->
       begin match cmp with
       | LEQ ->

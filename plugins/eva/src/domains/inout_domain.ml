@@ -324,6 +324,10 @@ module Transfer = struct
     let r_post = encode_io id_to_base post in
     decode_io id_to_base (IS.api_io_finalize_call r_args sub r_pre r_post)
 
+  let decode_inout_under_outputs outputs res_st =
+    let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+    if res_st.EG.io_under_out <> [] then outputs else Memory_zone.bottom
+
   (* Effects of an assignment [lv = e]. [to_z] converts the lvalues present
      in [lv] and [e] into locations. *)
   let effects_assign to_z lv e =
@@ -364,9 +368,9 @@ module Transfer = struct
       { EG.io_over_out = []; io_over_in = [];
         io_under_out = []; io_op_in = [] }
     in
-    let res_st = EG.api_inout_assign exact_outputs is_vol loc_id empty_st in
     let under_outputs =
-      if res_st.EG.io_under_out <> [] then outputs else Memory_zone.bottom
+      decode_inout_under_outputs outputs
+        (EG.api_inout_assign exact_outputs is_vol loc_id empty_st)
     in
     {
       over_outputs = outputs;

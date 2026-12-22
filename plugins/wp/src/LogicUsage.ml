@@ -138,8 +138,25 @@ let basename x = trim x.vorig_name
    via Wp_backend_core_rocq.api_why3_name (base for unique symbols, base'k
    for overloaded symbols) so they cannot collide with user ACSL identifiers
    such as base_1_. *)
-let compute_uncached_logicname db base uid =
-  Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_why3_name db base uid
+let resolve_logicnames over l =
+  let base = l.l_var_info.lv_name in
+  let symbols = LSet.elements over in
+  let db = List.map (fun s -> (base, s.l_var_info.lv_id)) symbols in
+  let entries =
+    List.map
+      (fun s ->
+        (s, Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_why3_name
+              db base s.l_var_info.lv_id))
+      symbols
+  in
+  let target =
+    match List.find_opt (fun (s, _) -> s.l_var_info.lv_id = l.l_var_info.lv_id) entries with
+    | Some (_, name) -> name
+    | None ->
+      Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_why3_name
+        db base l.l_var_info.lv_id
+  in
+  (entries, target)
 
 let compute_logicname l =
   let d = Database.get () in
@@ -150,18 +167,10 @@ let compute_logicname l =
       try SMap.find base d.clash
       with Not_found -> LSet.empty (*TODO: Undetected usage -> overloading issue *)
     in
-    let symbols = LSet.elements over in
-    let db = List.map (fun s -> (base, s.l_var_info.lv_id)) symbols in
-    List.iter (fun s ->
-      let name = compute_uncached_logicname db base s.l_var_info.lv_id in
-      d.names <- LMap.add s name d.names
-    ) symbols ;
-    match LMap.find_opt l d.names with
-    | Some name -> name
-    | None ->
-      let name = compute_uncached_logicname db base l.l_var_info.lv_id in
-      d.names <- LMap.add l name d.names ;
-      name
+    let entries, name = resolve_logicnames over l in
+    List.iter (fun (s, n) -> d.names <- LMap.add s n d.names) entries ;
+    if not (LMap.mem l d.names) then d.names <- LMap.add l name d.names ;
+    name
 
 let is_overloaded l =
   let d = Database.get () in

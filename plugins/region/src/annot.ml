@@ -47,6 +47,11 @@ let add_dpoints_to env tgt = function
     Options.warning ~wkey ~loc
       "No pointer found in assigns-\\from to pointer location(s)"
 
+let contract_may_alias_cell n taken_ids cell_id =
+  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
+  WR.api_contract_may_alias n 0 taken_ids [WR.SAssign (1, WR.EAddr cell_id)] 0 1
+  = Some true
+
 let add_points_to env tgt = function
   | FromAny ->
     let loc = Access.location env.context in
@@ -56,7 +61,6 @@ let add_points_to env tgt = function
     (* Verified drop-in (WpRegionWhy3_core, issue #288): assigns p \from \nothing
        can still assign the address of any address-taken global (e.g., gp = &x);
        check via Wp_region_why3_core_rocq.api_contract_may_alias. *)
-    let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
     let taken_vars = ref [] in
     Globals.Vars.iter
       (fun v _ ->
@@ -67,10 +71,8 @@ let add_points_to env tgt = function
       let taken_ids = List.mapi (fun i _ -> i + 2) taken_vars in
       let n = 2 + List.length taken_vars in
       List.iteri (fun i v ->
-        let cell_id = i + 2 in
-        match WR.api_contract_may_alias n 0 taken_ids [WR.SAssign (1, WR.EAddr cell_id)] 0 1 with
-        | Some true -> Memory.add_points_to tgt (Memory.add_cvar env.map v)
-        | _ -> ()
+        if contract_may_alias_cell n taken_ids (i + 2) then
+          Memory.add_points_to tgt (Memory.add_cvar env.map v)
       ) taken_vars
     end
   | From deps ->

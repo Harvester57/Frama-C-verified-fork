@@ -636,9 +636,12 @@ module BASE = WpContext.Generator(Cil_datatype.Varinfo)
           }
 
       (* Verified drop-in (WpGap_core, #64): omit fixed allocation size for functions. *)
-      let sizeof x =
+      let allow_var_alloc_sizeof x =
         let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
-        if not (Wg.api_allow_var_alloc_sizeof (Ast_types.C.is_fun x.vtype)) then None else
+        Wg.api_allow_var_alloc_sizeof (Ast_types.C.is_fun x.vtype)
+
+      let sizeof x =
+        if not (allow_var_alloc_sizeof x) then None else
           Warning.handle
             ~handler:(fun _ -> None)
             ~fallback:(Printf.sprintf "No allocation size for variable '%s'" x.vname)

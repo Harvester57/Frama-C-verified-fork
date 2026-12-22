@@ -285,16 +285,7 @@ module Q = struct
         "Operation '%a' not supported on GMP rationals"
         Printer.pp_binop bop
 
-  (* ACSL considers strings written in decimal expansion to be reals.
-     Yet GMPQ considers them to be double:
-     they MUST be converted into fractional representation. *)
-  let normalize_str str =
-    let bytes =
-      List.init (String.length str) (fun i -> BigZ.of_int (Char.code str.[i]))
-    in
-    let status, (num, den) =
-      Frama_c_verified_v5_cores.Eacsl_core_rocq.api_parse_real_constant bytes
-    in
+  let decode_real_constant (status, (num, den)) =
     if BigZ.equal status BigZ.zero then
       if BigZ.equal den BigZ.one then BigZ.to_string num
       else BigZ.to_string num ^ "/" ^ BigZ.to_string den
@@ -304,6 +295,16 @@ module Q = struct
       Error.not_yet "suffixed floating-point constant that is not a double"
     else
       Error.not_yet "number not written in decimal expansion"
+
+  (* ACSL considers strings written in decimal expansion to be reals.
+     Yet GMPQ considers them to be double:
+     they MUST be converted into fractional representation. *)
+  let normalize_str str =
+    let bytes =
+      List.init (String.length str) (fun i -> BigZ.of_int (Char.code str.[i]))
+    in
+    decode_real_constant
+      (Frama_c_verified_v5_cores.Eacsl_core_rocq.api_parse_real_constant bytes)
 
   let create ~loc ?name t_opt env kf e =
     let ty = Cil.typeOf e in
@@ -326,6 +327,16 @@ module Q = struct
     assert (Gmp_types.Q.is_t (Cil.typeOf e));
     Error.not_yet "reals: cast from R to Z"
 
+  let q_cast_target unrolled =
+    let is_float, prec =
+      match unrolled with
+      | TFloat (FFloat | FFloat32) -> true, BigZ.of_int 24
+      | TFloat (FDouble | FFloat64) -> true, BigZ.of_int 53
+      | TFloat FLongDouble -> true, BigZ.of_int 80
+      | _ -> false, BigZ.zero
+    in
+    Frama_c_verified_v5_cores.Eacsl_core_rocq.api_q_cast_decision is_float prec
+
   let add_cast ~loc ?name env kf ty e =
     assert (Gmp_types.Q.is_t (Cil.typeOf e));
     let get_float fname fty e env =
@@ -346,16 +357,7 @@ module Q = struct
       e, env
     in
     let unrolled = Ast_types.C.unroll_node ty in
-    let is_float, prec =
-      match unrolled with
-      | TFloat (FFloat | FFloat32) -> true, BigZ.of_int 24
-      | TFloat (FDouble | FFloat64) -> true, BigZ.of_int 53
-      | TFloat FLongDouble -> true, BigZ.of_int 80
-      | _ -> false, BigZ.zero
-    in
-    let decision =
-      Frama_c_verified_v5_cores.Eacsl_core_rocq.api_q_cast_decision is_float prec
-    in
+    let decision = q_cast_target unrolled in
     if BigZ.equal decision BigZ.zero then
       get_float "mpq_get_f" Cil_const.floatType e env
     else if BigZ.equal decision BigZ.one then

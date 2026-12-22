@@ -496,6 +496,21 @@ let offset_match_cell om size_elt =
 
 let minus_one_expr = Cil.mone ~loc:Kernel.gen_loc
 
+let ksa_find_comp_field_idx candidates offset =
+  let ksa_descs = List.map (fun (_, (d, _)) -> d) candidates in
+  let decode = function
+    | None -> None
+    | Some (Ksa.MField (fid, _)) | Some (Ksa.MFieldIndex (fid, _, _)) ->
+      Some (Z.to_int fid)
+  in
+  decode (Ksa.api_ana_find_offset ksa_descs offset Z.one)
+
+let ksa_check_bitfield_width desc offset req_sz =
+  let scalar_desc =
+    { desc with Ksa.bf_elem_bits = Z.zero; bf_array_len = Z.zero }
+  in
+  Option.is_some (Ksa.api_ana_find_offset [scalar_desc] offset req_sz)
+
 let rec find_offset typ ~offset om =
   (* Format.printf "Searching offset %a in %a, size %a@."
      Z.pretty offset
@@ -581,14 +596,12 @@ let rec find_offset typ ~offset om =
       let rec search_descs = function
         | [] -> raise NoMatchingOffset
         | candidates ->
-          let ksa_descs = List.map (fun (_, (d, _)) -> d) candidates in
           (* Route struct/union field interval lookup through verified
              Kernel_stdlib_aux_core_rocq.api_ana_find_offset (#392):
              rejects padding gaps (offset < bf_off) and out-of-range offsets. *)
-          match Ksa.api_ana_find_offset ksa_descs offset Z.one with
+          match ksa_find_comp_field_idx candidates offset with
           | None -> raise NoMatchingOffset
-          | Some (Ksa.MField (fid, _)) | Some (Ksa.MFieldIndex (fid, _, _)) ->
-            let matched_idx = Z.to_int fid in
+          | Some matched_idx ->
             let fi = fields_arr.(matched_idx) in
             let desc, len_fi = List.assoc matched_idx candidates in
             let rem = Z.sub offset desc.Ksa.bf_off in
@@ -602,12 +615,8 @@ let rec find_offset typ ~offset om =
                  requested access matches [fi]'s actual bit width (#392). *)
               (match fi.fbitfield, req_size_of_om len_fi with
                | Some _, Some req_sz ->
-                 let scalar_desc =
-                   { desc with Ksa.bf_elem_bits = Z.zero; bf_array_len = Z.zero }
-                 in
-                 (match Ksa.api_ana_find_offset [scalar_desc] offset req_sz with
-                  | None -> raise NoMatchingOffset
-                  | Some _ -> ())
+                 if not (ksa_check_bitfield_width desc offset req_sz) then
+                   raise NoMatchingOffset
                | _ -> ());
               let off, ftyp = find_offset fi.ftype ~offset:rem om in
               Field (fi, off), ftyp

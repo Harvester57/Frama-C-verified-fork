@@ -9,47 +9,47 @@
 open Cil_types
 module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
 
+let field_id_of f =
+  let fields = Option.value ~default:[] f.fcomp.cfields in
+  let rec idx n = function
+    | [] -> n
+    | hd :: tl -> if String.equal hd.fname f.fname then n else idx (n + 1) tl
+  in
+  Z.of_int (f.fcomp.ckey * 1024 + idx 0 fields)
+
+let union_peer_has_addrof f =
+  if f.fcomp.cstruct then false
+  else
+    List.exists
+      (fun peer -> peer.faddrof)
+      (Option.value ~default:[] f.fcomp.cfields)
+
+let rec ksa_offset_of = function
+  | NoOffset -> Ksa.ONoOffset
+  | Field (f, rest) ->
+    Ksa.OField
+      (field_id_of f, f.fcomp.cstruct, f.faddrof, union_peer_has_addrof f, ksa_offset_of rest)
+  | Index (i, rest) ->
+    let idx =
+      match Cil.constFoldToInt i with
+      | Some c -> c
+      | None -> Z.of_int (-1)
+    in
+    Ksa.OIndex (idx, ksa_offset_of rest)
+
+let ksa_lval_of (base, offs) =
+  match base with
+  | Mem _ -> Ksa.LMem (Z.zero, ksa_offset_of offs)
+  | Var v -> Ksa.LVar (Z.of_int v.vid, v.vaddrof, ksa_offset_of offs)
+
+(* checks whether two lval may overlap, routed through Kernel_stdlib_aux_core_rocq *)
+let may_overlap_lval lv1 lv2 =
+  Ksa.api_ana_may_overlap_lval (ksa_lval_of lv1) (ksa_lval_of lv2)
+
 (* Print a warning message when an undefined behavior may occurs in an
    unspecified sequence, i.e. two writes or a write and a read. See full
    doc in .mli. *)
 let check_sequences file =
-  let field_id_of f =
-    let fields = Option.value ~default:[] f.fcomp.cfields in
-    let rec idx n = function
-      | [] -> n
-      | hd :: tl -> if String.equal hd.fname f.fname then n else idx (n + 1) tl
-    in
-    Z.of_int (f.fcomp.ckey * 1024 + idx 0 fields)
-  in
-  let union_peer_has_addrof f =
-    if f.fcomp.cstruct then false
-    else
-      List.exists
-        (fun peer -> peer.faddrof)
-        (Option.value ~default:[] f.fcomp.cfields)
-  in
-  let rec ksa_offset_of = function
-    | NoOffset -> Ksa.ONoOffset
-    | Field (f, rest) ->
-      Ksa.OField
-        (field_id_of f, f.fcomp.cstruct, f.faddrof, union_peer_has_addrof f, ksa_offset_of rest)
-    | Index (i, rest) ->
-      let idx =
-        match Cil.constFoldToInt i with
-        | Some c -> c
-        | None -> Z.of_int (-1)
-      in
-      Ksa.OIndex (idx, ksa_offset_of rest)
-  in
-  let ksa_lval_of (base, offs) =
-    match base with
-    | Mem _ -> Ksa.LMem (Z.zero, ksa_offset_of offs)
-    | Var v -> Ksa.LVar (Z.of_int v.vid, v.vaddrof, ksa_offset_of offs)
-  in
-  (* checks whether two lval may overlap, routed through Kernel_stdlib_aux_core_rocq *)
-  let may_overlap_lval lv1 lv2 =
-    Ksa.api_ana_may_overlap_lval (ksa_lval_of lv1) (ksa_lval_of lv2)
-  in
   (* checks whether some element of the first list may overlap with some
      element of the second one. *)
   let may_overlap l1 l2 =

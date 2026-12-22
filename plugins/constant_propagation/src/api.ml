@@ -20,6 +20,42 @@ let plus_pi ~loc p i =
   else
     Cil.mkBinOp_exn ~loc PlusPI p (Cil.kinteger64 ~loc i)
 
+let decode_cp_float_literal ~loc fkind f =
+  let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+  function
+  | None | Some SP.CFLInvalidInf -> raise Cannot_expand
+  | Some (SP.CFLHexExact _) ->
+    let dec = Printf.sprintf "%.12g" f in
+    let roundtrips =
+      match Float.of_string_opt dec with
+      | Some f' ->
+        (match fkind with
+         | FFloat -> Int32.equal (Int32.bits_of_float f) (Int32.bits_of_float f')
+         | _ -> Int64.equal (Int64.bits_of_float f) (Int64.bits_of_float f'))
+      | None -> false
+    in
+    if roundtrips then Cil.kfloat ~loc fkind f
+    else
+      let hex = match fkind with
+        | FFloat | FFloat32 -> Printf.sprintf "%hf" f
+        | FLongDouble -> Printf.sprintf "%hL" f
+        | FDouble | FFloat64 -> Printf.sprintf "%h" f
+      in
+      Cil.new_exp ~loc (Const (CReal (f, fkind, Some hex)))
+  | Some (SP.CFLDecTrunc _) -> Cil.kfloat ~loc fkind f
+
+let const_float_verified ~loc m fkind =
+  let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+  try
+    let f = Ival.project_float m in
+    let f = Fval.(F.to_float (project_float f)) in
+    let bits = Z.of_int64 (Int64.bits_of_float f) in
+    let finite = Float.is_finite f in
+    decode_cp_float_literal ~loc fkind f
+      (SP.api_cp_format_float bits finite)
+  with Fval.Not_Singleton_Float ->
+    raise Cannot_expand
+
 (** This visitor also performs a deep copy. *)
 class propagate project fnames ~cast_intro = object(self)
   inherit Visitor.frama_c_copy project
@@ -119,7 +155,6 @@ class propagate project fnames ~cast_intro = object(self)
         | None -> raise Cannot_change
         | Some s -> s
       in
-      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
       let rec expr_has_volatile e =
         match e.enode with
         | Lval lv -> lval_has_volatile lv
@@ -285,38 +320,9 @@ class propagate project fnames ~cast_intro = object(self)
                   Printer.pp_typ typ;
               Cil.kinteger64 ~loc ~kind:ikind v
             with Ival.Not_Singleton_Int -> raise Cannot_expand
-          and const_float m fkind =
-            try
-              let f = Ival.project_float m in
-              let f = Fval.(F.to_float (project_float f)) in
-              let bits = Z.of_int64 (Int64.bits_of_float f) in
-              let finite = Float.is_finite f in
-              match SP.api_cp_format_float bits finite with
-              | None | Some SP.CFLInvalidInf -> raise Cannot_expand
-              | Some (SP.CFLHexExact _) ->
-                let dec = Printf.sprintf "%.12g" f in
-                let roundtrips =
-                  match Float.of_string_opt dec with
-                  | Some f' ->
-                    (match fkind with
-                     | FFloat -> Int32.equal (Int32.bits_of_float f) (Int32.bits_of_float f')
-                     | _ -> Int64.equal (Int64.bits_of_float f) (Int64.bits_of_float f'))
-                  | None -> false
-                in
-                if roundtrips then Cil.kfloat ~loc:expr.eloc fkind f
-                else
-                  let hex = match fkind with
-                    | FFloat | FFloat32 -> Printf.sprintf "%hf" f
-                    | FLongDouble -> Printf.sprintf "%hL" f
-                    | FDouble | FFloat64 -> Printf.sprintf "%h" f
-                  in
-                  Cil.new_exp ~loc:expr.eloc (Const (CReal (f, fkind, Some hex)))
-              | Some (SP.CFLDecTrunc _) -> Cil.kfloat ~loc:expr.eloc fkind f
-            with Fval.Not_Singleton_Float->
-              raise Cannot_expand
           in
           (match typ_e.tnode with
-           | TFloat fkind -> const_float m fkind
+           | TFloat fkind -> const_float_verified ~loc:expr.eloc m fkind
            | TInt ikind | TEnum { ekind = ikind} ->
              const_integer m ikind
            | _ -> raise Cannot_expand)

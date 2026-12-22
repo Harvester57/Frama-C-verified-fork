@@ -188,6 +188,44 @@ let is_same_label absl l =
   | AbsLabel_loop_current, BuiltinLabel LoopCurrent -> true
   | _, (StmtLabel _ | FormalLabel _ | BuiltinLabel _) -> false
 
+let ksa_resolve_contract_label_opt ~in_ensures lbl =
+  let decode = function
+    | Ksa.KOk Ksa.LHere -> Some `Here
+    | Ksa.KOk _ -> Some `Other
+    | Ksa.KErr _ -> None
+  in
+  decode (Ksa.api_ana_resolve_contract_label in_ensures lbl)
+
+let ksa_logic_app_dep_zone lbls args =
+  let ksa_label_of = function
+    | BuiltinLabel Here -> Ksa.LHere
+    | BuiltinLabel Pre -> Ksa.LPre
+    | BuiltinLabel Post -> Ksa.LPost
+    | BuiltinLabel Old -> Ksa.LOld
+    | BuiltinLabel (Init | LoopCurrent | LoopEntry) -> Ksa.LPre
+    | StmtLabel st -> Ksa.LStmt (Z.of_int !st.sid)
+    | FormalLabel _ -> Ksa.LHere
+  in
+  let rec ksa_term_of tm =
+    match tm.term_node with
+    | TConst _ -> Ksa.ATConst Z.zero
+    | TLval (TVar lv, _) -> Ksa.ATLval (Z.of_int lv.lv_id, Z.zero)
+    | TLval _ -> Ksa.ATLval (Z.zero, Z.zero)
+    | TBinOp (_, t1, t2) -> Ksa.ATAdd (ksa_term_of t1, ksa_term_of t2)
+    | Tapp (_, ls, a) -> Ksa.ATApp (List.map ksa_label_of ls, ksa_terms_of a)
+    | _ -> Ksa.ATConst Z.zero
+  and ksa_terms_of = function
+    | [] -> Ksa.ATNil
+    | h :: r -> Ksa.ATCons (ksa_term_of h, ksa_terms_of r)
+  in
+  let ksa_lbls = List.map ksa_label_of lbls in
+  let ksa_args = ksa_terms_of args in
+  let ds =
+    Ksa.api_ana_logic_deps_pred
+      (Ksa.APEq (Ksa.ATApp (ksa_lbls, ksa_args), Ksa.ATConst Z.zero))
+  in
+  ds.Ksa.ds_zone
+
 let populate_zone ctx visit cil_node current_zones =
   (* interpretation from the
      - pre-state if [before=Some true]
@@ -284,10 +322,10 @@ let populate_zone ctx visit cil_node current_zones =
         failwith "Function contract where the use of the label Post is \
                   forbidden."
       | FunctionContract, (None | Some false) ->
-        (match Ksa.api_ana_resolve_contract_label in_ensures Ksa.LPost with
-         | Ksa.KOk Ksa.LHere -> self#change_label AbsLabel_here x
-         | Ksa.KOk _ -> self#change_label AbsLabel_post x
-         | Ksa.KErr _ ->
+        (match ksa_resolve_contract_label_opt ~in_ensures Ksa.LPost with
+         | Some `Here -> self#change_label AbsLabel_here x
+         | Some `Other -> self#change_label AbsLabel_post x
+         | None ->
            failwith "Function contract where the use of the label Post is \
                      forbidden.")
       (* statement contract *)
@@ -295,10 +333,10 @@ let populate_zone ctx visit cil_node current_zones =
         failwith "Statement contract where the use of the label Post is \
                   forbidden."
       | StatementContract _stmt, (None | Some false) ->
-        (match Ksa.api_ana_resolve_contract_label in_ensures Ksa.LPost with
-         | Ksa.KOk Ksa.LHere -> self#change_label AbsLabel_here x
-         | Ksa.KOk _ -> self#change_label AbsLabel_post x
-         | Ksa.KErr _ ->
+        (match ksa_resolve_contract_label_opt ~in_ensures Ksa.LPost with
+         | Some `Here -> self#change_label AbsLabel_here x
+         | Some `Other -> self#change_label AbsLabel_post x
+         | None ->
            failwith "Statement contract where the use of the label Post is \
                      forbidden.")
       (* code annotation *)
@@ -311,9 +349,9 @@ let populate_zone ctx visit cil_node current_zones =
       match ctx.site with
       (* function contract *)
       | FunctionContract ->
-        (match Ksa.api_ana_resolve_contract_label (ctx.before = Some false) Ksa.LPre with
-         | Ksa.KOk _ -> self#change_label AbsLabel_pre x
-         | Ksa.KErr _ ->
+        (match ksa_resolve_contract_label_opt ~in_ensures:(ctx.before = Some false) Ksa.LPre with
+         | Some _ -> self#change_label AbsLabel_pre x
+         | None ->
            failwith "The use of the label Pre is forbidden inside function \
                      contracts.")
       (* statement contract *)
@@ -423,34 +461,7 @@ let populate_zone ctx visit cil_node current_zones =
          | Some lbl -> self#change_label lbl t
          | None -> failwith ("unknown logic label" ^ s))
       | Tapp (li, lbls, args) ->
-        let ksa_label_of = function
-          | BuiltinLabel Here -> Ksa.LHere
-          | BuiltinLabel Pre -> Ksa.LPre
-          | BuiltinLabel Post -> Ksa.LPost
-          | BuiltinLabel Old -> Ksa.LOld
-          | BuiltinLabel (Init | LoopCurrent | LoopEntry) -> Ksa.LPre
-          | StmtLabel st -> Ksa.LStmt (Z.of_int !st.sid)
-          | FormalLabel _ -> Ksa.LHere
-        in
-        let rec ksa_term_of tm =
-          match tm.term_node with
-          | TConst _ -> Ksa.ATConst Z.zero
-          | TLval (TVar lv, _) -> Ksa.ATLval (Z.of_int lv.lv_id, Z.zero)
-          | TLval _ -> Ksa.ATLval (Z.zero, Z.zero)
-          | TBinOp (_, t1, t2) -> Ksa.ATAdd (ksa_term_of t1, ksa_term_of t2)
-          | Tapp (_, ls, a) -> Ksa.ATApp (List.map ksa_label_of ls, ksa_terms_of a)
-          | _ -> Ksa.ATConst Z.zero
-        and ksa_terms_of = function
-          | [] -> Ksa.ATNil
-          | h :: r -> Ksa.ATCons (ksa_term_of h, ksa_terms_of r)
-        in
-        let ksa_lbls = List.map ksa_label_of lbls in
-        let ksa_args = ksa_terms_of args in
-        let ds =
-          Ksa.api_ana_logic_deps_pred
-            (Ksa.APEq (Ksa.ATApp (ksa_lbls, ksa_args), Ksa.ATConst Z.zero))
-        in
-        (match ds.Ksa.ds_zone with
+        (match ksa_logic_app_dep_zone lbls args with
          | Ksa.DepTop ->
            let resolve_actual = function
              | BuiltinLabel Here -> current_label
@@ -659,16 +670,20 @@ let get_zone_from_annot a (ki,kf) loop_body_opt results =
     end
 
 
+let ksa_loop_annot_target_stmt ki bstmts =
+  let body_sids = List.map (fun s -> Z.of_int s.sid) bstmts in
+  let decode = function
+    | Ksa.KOk target_sid ->
+      (match bstmts with
+       | body :: _ when Z.equal target_sid (Z.of_int body.sid) -> Some body
+       | _ -> Some ki)
+    | Ksa.KErr _ -> Some ki
+  in
+  decode (Ksa.api_ana_loop_annot_target (Z.of_int ki.sid) body_sids)
+
 let loop_annot_target ki =
   match ki.skind with
-  | Loop (_, { bstmts }, _, _, _) ->
-    let body_sids = List.map (fun s -> Z.of_int s.sid) bstmts in
-    (match Ksa.api_ana_loop_annot_target (Z.of_int ki.sid) body_sids with
-     | Ksa.KOk target_sid ->
-       (match bstmts with
-        | body :: _ when Z.equal target_sid (Z.of_int body.sid) -> Some body
-        | _ -> Some ki)
-     | Ksa.KErr _ -> Some ki)
+  | Loop (_, { bstmts }, _, _, _) -> ksa_loop_annot_target_stmt ki bstmts
   | _ -> None
 
 (* Used by annotations entry points. *)

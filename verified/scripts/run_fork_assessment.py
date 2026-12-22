@@ -2902,6 +2902,278 @@ def check_pipeline_compat_v18() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# 6p. Genuine C99 Class A workloads (Eva, Mthread, Taint, Bitwise, Traces,
+#     WP/Qed, Printer, E-ACSL, From/PDG/Slicing/Instantiate/Nonterm/SCF)
+# ---------------------------------------------------------------------------
+
+
+def check_class_a_workloads() -> dict[str, Any]:
+    """Run genuine C99 analysis workloads under verified/tests/class_a_workloads/
+    using stock Frama-C CLI flags (no -load-module / -load-script) to exercise
+    already-wired verified cores across Eva domains, mthread, secure-flow,
+    native bitwise, traces, WP/Qed, CIL printer, E-ACSL, and slicing/plugins."""
+    wdir = TESTS_ROOT / "class_a_workloads"
+    specs: list[dict[str, Any]] = [
+        {
+            "id": "narrow_and_dump",
+            "file": "verified_domains_narrow_and_dump.c",
+            "args": [
+                "-eva",
+                "-eva-domains",
+                FULL_VERIFIED_DOMAINS,
+                "-eva-msg-key",
+                "d-verified-sign,d-verified-symbolic-locs,d-verified-taint,d-verified-gauges",
+                "-eva-warn-key",
+                "assigns:missing=inactive",
+                "-eva-slevel",
+                "4",
+            ],
+            "require_substrings": [
+                "# verified-sign:",
+                "# verified-symbolic-locs:",
+                "# verified-taint:",
+                "==END OF DUMP==",
+            ],
+        },
+        {
+            "id": "taint_secure_flow",
+            "file": "verified_taint_secure_flow.c",
+            "args": [
+                "-eva",
+                "-eva-secure-flow",
+                "-eva-domains",
+                "cvalue,verified-taint",
+                "-eva-msg-key",
+                "d-verified-taint",
+                "-eva-warn-key",
+                "experimental=inactive",
+            ],
+            "require_substrings": [
+                "direct non-interference violation",
+                "non-interference violation on condition",
+                "indirect non-interference violation",
+                "==END OF DUMP==",
+            ],
+        },
+        {
+            "id": "mthread_overwrite_bitwise",
+            "file": "mthread_overwrite_and_bitwise.c",
+            "args": [
+                "-eva",
+                "-mthread",
+                "-mt-interrupt-handlers",
+                "isr_handler",
+                "-eva-domains",
+                "cvalue,inout,verified-sign,verified-symbolic-locs,verified-gauges,verified-bitwise",
+                "-eva-warn-key",
+                "experimental=inactive",
+                "-machdep",
+                "x86_64",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "bitwise_shift_and_cvalue_bwd",
+            "file": "bitwise_signed_shift_and_cvalue_bwd.c",
+            "args": [
+                "-eva",
+                "-eva-domains",
+                "cvalue,bitwise",
+                "-absolute-valid-range",
+                "0-0x1000",
+                "-eva-subdivide-non-linear",
+                "4",
+                "-warn-special-float",
+                "none",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "verified_bitwise_equality_hash",
+            "file": "bitwise_signed_shift_and_cvalue_bwd.c",
+            "args": [
+                "-eva",
+                "-eva-domains",
+                "cvalue,equality,verified-bitwise",
+                "-absolute-valid-range",
+                "0-0x1000",
+                "-warn-special-float",
+                "none",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "traces_open_loop",
+            "file": "traces_open_loop.c",
+            "args": [
+                "-eva",
+                "-eva-domains",
+                "traces",
+                "-eva-traces-project",
+                "-eva-msg-key",
+                "d-traces",
+                "-eva-slevel",
+                "4",
+            ],
+            "require_substrings": ["Trace domains:"],
+        },
+        {
+            "id": "wp_qed_float_addr_arr",
+            "file": "wp_qed_float_addr_arr.c",
+            "args": [
+                "-wp",
+                "-wp-model",
+                "Typed+cast",
+                "-wp-prover",
+                "qed",
+                "-wp-cache",
+                "none",
+            ],
+            "require_substrings": ["Proved goals:"],
+        },
+        {
+            "id": "wp_qed_float_ieee",
+            "file": "wp_qed_float_addr_arr.c",
+            "args": [
+                "-wp",
+                "-wp-model",
+                "+float",
+                "-wp-prover",
+                "qed",
+                "-wp-cache",
+                "none",
+            ],
+            "require_substrings": ["Proved goals:"],
+        },
+        {
+            "id": "acsl_hex_pdg_contracts",
+            "file": "acsl_hex_scope_pdg_contracts.c",
+            "args": [
+                "-eva",
+                "-deps",
+                "-pdg",
+                "-sparecode-analysis",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "scope_redundant_alarms",
+            "file": "acsl_hex_scope_pdg_contracts.c",
+            "args": [
+                "-eva",
+                "-eva-remove-redundant-alarms",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "printer_attrparam",
+            "file": "printer_attrparam.c",
+            "args": ["-print"],
+            "require_substrings": ["pair(1, 2)", "triple(10, 20, 30)"],
+        },
+        {
+            "id": "eacsl_contracts_gmp_float",
+            "file": "eacsl_contracts_gmp_float.c",
+            "args": [
+                "-e-acsl",
+                "-machdep",
+                "x86_64",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "from_pdg_slicing",
+            "file": "plugins_from_pdg_slicing_inst.c",
+            "args": [
+                "-eva",
+                "-deps",
+                "-pdg",
+                "-slice-return",
+                "main",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "instantiate_nonterm_scf",
+            "file": "plugins_from_pdg_slicing_inst.c",
+            "args": [
+                "-instantiate",
+                "-eva",
+                "-eva-unroll-recursive-calls",
+                "5",
+                "-nonterm",
+                "-scf",
+            ],
+            "require_substrings": ["constant propagation done"],
+        },
+    ]
+
+    cases: list[dict[str, Any]] = []
+    failures: list[dict[str, Any]] = []
+    crashes = 0
+    passed_count = 0
+
+    for spec in specs:
+        cfile = wdir / spec["file"]
+        if not cfile.is_file():
+            row = {
+                "id": spec["id"],
+                "file": spec["file"],
+                "passed": False,
+                "exit": -1,
+                "crash": False,
+                "timeout": False,
+                "timeout_limit_s": 60,
+                "detail": f"missing fixture {spec['file']}",
+            }
+            cases.append(row)
+            failures.append(row)
+            continue
+
+        cmd = ["frama-c", "-no-unicode", *spec["args"], str(cfile)]
+        code, out, timed_out = run_cmd(cmd, cwd=wdir, timeout=60)
+        crash = has_crash(code, out)
+        missing = [s for s in spec["require_substrings"] if s not in out]
+        ok = (code == 0) and (not crash) and (not timed_out) and (not missing)
+        if crash:
+            crashes += 1
+        if ok:
+            passed_count += 1
+        detail = ""
+        if not ok:
+            parts = [f"exit={code}"]
+            if crash:
+                parts.append("crash=true")
+            if timed_out:
+                parts.append("timeout=true")
+            if missing:
+                parts.append(f"missing={missing}")
+            detail = " ".join(parts)
+        row = {
+            "id": spec["id"],
+            "file": spec["file"],
+            "passed": ok,
+            "exit": code,
+            "crash": crash,
+            "timeout": timed_out,
+            "timeout_limit_s": 60,
+            "detail": detail,
+        }
+        cases.append(row)
+        if not ok:
+            failures.append(row)
+
+    return {
+        "passed": passed_count == len(specs) and crashes == 0,
+        "cases_passed": passed_count,
+        "cases_total": len(specs),
+        "crashes": crashes,
+        "failures": failures,
+        "cases": cases,
+    }
+
+
+# ---------------------------------------------------------------------------
 # 7. Upstream ptests across the verified subsystem suites
 # ---------------------------------------------------------------------------
 
@@ -3401,6 +3673,13 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"pairs {v18['pairs_passed']}/{v18['pairs_total']}",
     )
 
+    caw = report["class_a_workloads"]
+    row(
+        "Class A C99 Workloads (Eva, Mthread, Taint, Bitwise, Traces, WP/Qed, E-ACSL, Plugins)",
+        caw["passed"],
+        f"{caw['cases_passed']}/{caw['cases_total']} passed, {caw['crashes']} crashes",
+    )
+
     pt = report.get("ptests")
     if pt is not None:
         row(
@@ -3523,8 +3802,8 @@ def main() -> int:
         flush=True,
     )
 
-    # 6..6n. Run Non-Eva v3, v4, v5, hptmap_kernel, v6, eva_ext, eva_core_v7, v8a, v8b, v9a, v9b, v10, v10b, and v11 checkers concurrently
-    with ThreadPoolExecutor(max_workers=14) as pool:
+    # 6..6p. Run Non-Eva v3, v4, v5, hptmap_kernel, v6, eva_ext, eva_core_v7, v8a, v8b, v9a, v9b, v10, v10b, v11, v18, and class_a_workloads checkers concurrently
+    with ThreadPoolExecutor(max_workers=16) as pool:
         fut_non_eva = pool.submit(check_non_eva)
         fut_v4 = pool.submit(check_v4_subsystems, args.jobs)
         fut_v5 = pool.submit(check_v5_subsystems, args.jobs)
@@ -3540,6 +3819,7 @@ def main() -> int:
         fut_v10b = pool.submit(check_glue_v10)
         fut_v11 = pool.submit(check_kernel_v11)
         fut_v18 = pool.submit(check_pipeline_compat_v18)
+        fut_caw = pool.submit(check_class_a_workloads)
         non_eva_res = fut_non_eva.result()
         v4_res = fut_v4.result()
         v5_res = fut_v5.result()
@@ -3555,6 +3835,7 @@ def main() -> int:
         v10b_res = fut_v10b.result()
         v11_res = fut_v11.result()
         v18_res = fut_v18.result()
+        caw_res = fut_caw.result()
     print(
         f"[assess] non-eva v3: {'PASS' if non_eva_res['passed'] else 'FAIL'} "
         f"({non_eva_res['cases_passed']}/{non_eva_res['cases_total']})",
@@ -3647,6 +3928,11 @@ def main() -> int:
         f"(pairs {v18_res['pairs_passed']}/{v18_res['pairs_total']})",
         flush=True,
     )
+    print(
+        f"[assess] class_a_workloads: {'PASS' if caw_res['passed'] else 'FAIL'} "
+        f"({caw_res['cases_passed']}/{caw_res['cases_total']}, crashes={caw_res['crashes']})",
+        flush=True,
+    )
 
     # 7. Optional upstream ptests
     ptests_res = None
@@ -3700,6 +3986,7 @@ def main() -> int:
         v10b_res["passed"],
         v11_res["passed"],
         v18_res["passed"],
+        caw_res["passed"],
     ]
     if ptests_res is not None:
         checks.append(ptests_res["passed"])
@@ -3729,6 +4016,7 @@ def main() -> int:
         "glue_v10": v10b_res,
         "kernel_v11": v11_res,
         "pipeline_compat_v18": v18_res,
+        "class_a_workloads": caw_res,
         "ptests": ptests_res,
     }
 

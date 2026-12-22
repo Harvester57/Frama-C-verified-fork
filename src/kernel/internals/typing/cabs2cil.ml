@@ -2830,6 +2830,74 @@ let rec lookupPreInit this o =
   | _, Index _ -> NoInitPre
 
 (* Set an initializer *)
+let cil_core_union_override_active comp prev_idx idx =
+  let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+  let nfields =
+    max (max prev_idx idx + 1)
+      (List.length (Option.value ~default:[] comp.cfields))
+  in
+  let utype = CC.OUnion (List.init nfields (fun _ -> CC.OScalar)) in
+  let is_active = function
+    | Some (CC.VUnion (Some active, _)) -> active = idx
+    | _ -> false
+  in
+  is_active
+    (CC.initialize utype
+       [([prev_idx], CC.IExpr Z.one);
+        ([idx], CC.IExpr (Z.of_int 2))])
+
+let cil_core_sizeof_array_step elem_bytes ~is_vla n_opt =
+  let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+  let n_probe = Option.value ~default:Z.one n_opt in
+  CC.sizeof_array elem_bytes is_vla n_probe
+
+let cil_core_brace_clears_array ~len pop_idx =
+  let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+  let n = max (pop_idx + 1) (if len > 0 && len <= 4096 then len else pop_idx + 1) in
+  let ot = CC.OArr (n, CC.OScalar) in
+  let prior =
+    CC.VAgg (List.init n (fun i ->
+        CC.VScalar (if i = pop_idx then Z.one else Z.zero)))
+  in
+  let check_res = function
+    | Some res ->
+      let is_zero = function
+        | Some (CC.VScalar v) -> Z.equal v Z.zero
+        | _ -> false
+      in
+      is_zero (CC.get_at ot res [pop_idx])
+    | None -> false
+  in
+  check_res (CC.elab true false ot prior (CC.IBrace []))
+
+let cil_core_brace_clears_comp comp pop_idx =
+  let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+  let n =
+    max (pop_idx + 1)
+      (List.length (Option.value ~default:[] comp.cfields))
+  in
+  let ot =
+    if comp.cstruct then CC.OStruct (List.init n (fun _ -> CC.OScalar))
+    else CC.OUnion (List.init n (fun _ -> CC.OScalar))
+  in
+  let prior =
+    if comp.cstruct then
+      CC.VAgg (List.init n (fun i ->
+          CC.VScalar (if i = pop_idx then Z.one else Z.zero)))
+    else CC.VUnion (Some pop_idx, CC.VScalar Z.one)
+  in
+  let check_res = function
+    | Some res ->
+      let is_cleared = function
+        | Some (CC.VScalar v) -> Z.equal v Z.zero
+        | None -> not comp.cstruct
+        | _ -> false
+      in
+      is_cleared (CC.get_at ot res [pop_idx])
+    | None -> false
+  in
+  check_res (CC.elab true false ot prior (CC.IBrace []))
+
 let rec setOneInit this o preinit =
   let open Current_loc.Operators in
   let<?> UpdatedCurrentLoc =
@@ -2907,21 +2975,12 @@ let rec setOneInit this o preinit =
            in
            (match find_other 0 with
             | Some prev_idx ->
-              let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
-              let nfields =
-                max (max prev_idx idx + 1)
-                  (List.length (Option.value ~default:[] comp.cfields))
-              in
-              let utype = CC.OUnion (List.init nfields (fun _ -> CC.OScalar)) in
-              (match CC.initialize utype
-                       [([prev_idx], CC.IExpr Z.one);
-                        ([idx], CC.IExpr (Z.of_int 2))] with
-               | Some (CC.VUnion (Some active, _)) when active = idx ->
-                 for k = 0 to upper do
-                   if k <> idx then !pArray.(k) <- NoInitPre
-                 done;
-                 pMaxIdx := idx
-               | _ -> ())
+              if cil_core_union_override_active comp prev_idx idx then begin
+                for k = 0 to upper do
+                  if k <> idx then !pArray.(k) <- NoInitPre
+                done;
+                pMaxIdx := idx
+              end
             | None -> ())
          | _ -> ());
         pMaxIdx, pArray
@@ -5880,7 +5939,6 @@ and doExp local_env
                 try Z.of_int (Cil.bytesSizeOf elem_typ)
                 with Cil.SizeOfError _ -> Z.one
               in
-              let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
               let size_t = Machine.sizeof_type () in
               let size_kind = Machine.sizeof_kind () in
               let init_exp = Cil.new_exp ~loc (SizeOf elem_typ) in
@@ -5893,8 +5951,7 @@ and doExp local_env
                          Cil_printer.pp_exp e';
                      let is_vla = isNotEmpty se || not (Cil.isConstant e') in
                      let n_opt = Cil.constFoldToInt e' in
-                     let n_probe = Option.value ~default:Z.one n_opt in
-                     match CC.sizeof_array elem_bytes is_vla n_probe with
+                     match cil_core_sizeof_array_step elem_bytes ~is_vla n_opt with
                      | None ->
                        Errorloc.abort_context "Invalid VLA sizeof expression"
                      | Some (prod_bytes, eval_cnt) ->
@@ -8488,20 +8545,9 @@ and doInit local_env asconst preinit so acc initl =
             (match first_pop 0 with
              | None -> preinit
              | Some pop_idx ->
-               let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
-               let n = max (pop_idx + 1) (if len > 0 && len <= 4096 then len else pop_idx + 1) in
-               let ot = CC.OArr (n, CC.OScalar) in
-               let prior =
-                 CC.VAgg (List.init n (fun i ->
-                     CC.VScalar (if i = pop_idx then Z.one else Z.zero)))
-               in
-               (match CC.elab true false ot prior (CC.IBrace []) with
-                | Some res ->
-                  (match CC.get_at ot res [pop_idx] with
-                   | Some (CC.VScalar v) when Z.equal v Z.zero ->
-                     setOneInit preinit so'.curOff NoInitPre
-                   | _ -> preinit)
-                | None -> preinit))
+               if cil_core_brace_clears_array ~len pop_idx then
+                 setOneInit preinit so'.curOff NoInitPre
+               else preinit)
           | SinglePre _ ->
             (* fix informed by a verified model (Cil_core, #205) *)
             setOneInit preinit so'.curOff NoInitPre
@@ -8578,32 +8624,9 @@ and doInit local_env asconst preinit so acc initl =
             (match first_pop 0 with
              | None -> preinit
              | Some pop_idx ->
-               let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
-               let n =
-                 max (pop_idx + 1)
-                   (List.length (Option.value ~default:[] comp.cfields))
-               in
-               let ot =
-                 if comp.cstruct then CC.OStruct (List.init n (fun _ -> CC.OScalar))
-                 else CC.OUnion (List.init n (fun _ -> CC.OScalar))
-               in
-               let prior =
-                 if comp.cstruct then
-                   CC.VAgg (List.init n (fun i ->
-                       CC.VScalar (if i = pop_idx then Z.one else Z.zero)))
-                 else CC.VUnion (Some pop_idx, CC.VScalar Z.one)
-               in
-               (match CC.elab true false ot prior (CC.IBrace []) with
-                | Some res ->
-                  let cleared =
-                    match CC.get_at ot res [pop_idx] with
-                    | Some (CC.VScalar v) -> Z.equal v Z.zero
-                    | None when not comp.cstruct -> true
-                    | _ -> false
-                  in
-                  if cleared then setOneInit preinit so'.curOff NoInitPre
-                  else preinit
-                | None -> preinit))
+               if cil_core_brace_clears_comp comp pop_idx then
+                 setOneInit preinit so'.curOff NoInitPre
+               else preinit)
           | SinglePre _ ->
             (* fix informed by a verified model (Cil_core, #205) *)
             setOneInit preinit so'.curOff NoInitPre

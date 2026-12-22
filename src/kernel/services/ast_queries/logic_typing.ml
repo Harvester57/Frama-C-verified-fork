@@ -1164,6 +1164,72 @@ struct
     | Ltype _ | Lboolean | Linteger | Lreal | Lvar _ | Larrow _ ->
       C.error loc "not a C type"
 
+  let acsl_type_wchar_tokens tokens =
+    let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+    let signed = Cil.isSigned (Machine.wchar_kind ()) in
+    let bits = Z.of_int (Cil.bitsSizeOf (Machine.wchar_type ())) in
+    AT.api_type_acsl_wchar signed bits (List.map Z.of_int64 tokens)
+
+  let acsl_check_narrow_char_tokens tokens =
+    let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+    AT.api_check_acsl_narrow_char_codes (List.map Z.of_int64 tokens)
+
+  let acsl_ptr_sub_compatible ct1 ct2 =
+    let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+    let ik_to_at_ctype = function
+      | IBool -> AT.CInt AT.IBool | IChar -> AT.CInt AT.IChar
+      | ISChar -> AT.CInt AT.ISChar | IUChar -> AT.CInt AT.IUChar
+      | IShort -> AT.CInt AT.IShort | IUShort -> AT.CInt AT.IUShort
+      | IInt -> AT.CInt AT.IInt | IUInt -> AT.CInt AT.IUInt
+      | ILong -> AT.CInt AT.ILong | IULong -> AT.CInt AT.IULong
+      | ILongLong -> AT.CInt AT.ILongLong
+      | IULongLong -> AT.CInt AT.IULongLong
+      | IInt128 -> AT.CBitField (AT.ILongLong, Z.of_int 128)
+      | IUInt128 -> AT.CBitField (AT.IULongLong, Z.of_int 128)
+    in
+    let ek_to_at_ctype = function
+      | IBool -> AT.CEnum AT.IBool | IChar -> AT.CEnum AT.IChar
+      | ISChar -> AT.CEnum AT.ISChar | IUChar -> AT.CEnum AT.IUChar
+      | IShort -> AT.CEnum AT.IShort | IUShort -> AT.CEnum AT.IUShort
+      | IInt -> AT.CEnum AT.IInt | IUInt -> AT.CEnum AT.IUInt
+      | ILong -> AT.CEnum AT.ILong | IULong -> AT.CEnum AT.IULong
+      | ILongLong -> AT.CEnum AT.ILongLong
+      | IULongLong -> AT.CEnum AT.IULongLong
+      | IInt128 -> AT.CBitField (AT.ILongLong, Z.of_int 129)
+      | IUInt128 -> AT.CBitField (AT.IULongLong, Z.of_int 129)
+    in
+    let rec ctype_to_at (t: Cil_types.typ) : AT.ctype =
+      let t = Ast_types.C.unroll t in
+      match t.tnode with
+      | TVoid -> AT.CVoid
+      | TInt ik -> ik_to_at_ctype ik
+      | TEnum ei -> ek_to_at_ctype ei.ekind
+      | TFloat FFloat -> AT.CFloat AT.FFloat
+      | TFloat FDouble -> AT.CFloat AT.FDouble
+      | TFloat FLongDouble -> AT.CFloat AT.FLongDouble
+      | TFloat FFloat32 -> AT.CBitField (AT.IInt, Z.of_int (-2))
+      | TFloat FFloat64 -> AT.CBitField (AT.IInt, Z.of_int (-3))
+      | TPtr pt -> AT.CPtr (ctype_to_at pt)
+      | TArray (elt, len_opt) ->
+        let len_z =
+          match len_opt with
+          | None -> None
+          | Some e -> Cil.constFoldToInt e
+        in
+        AT.CArray (ctype_to_at elt, len_z)
+      | TFun (rt, args_opt, _) ->
+        let args =
+          match args_opt with
+          | None -> []
+          | Some al -> List.map (fun (_, aty, _) -> ctype_to_at aty) al
+        in
+        AT.CFun (ctype_to_at rt, args)
+      | TComp ci -> AT.CBitField (AT.IInt, Z.of_int ci.ckey)
+      | TBuiltin_va_list -> AT.CBitField (AT.IUInt, Z.minus_one)
+      | TNamed _ -> assert false
+    in
+    Option.is_some (AT.type_ptr_sub (ctype_to_at ct1) (ctype_to_at ct2))
+
   let parseInt loc s =
     let decode content =
       try Logic_lexer.chr_codes (Lexing.from_string content)
@@ -1173,16 +1239,12 @@ struct
     | 'L' -> (* L'wide_char' *)
       let content = String.sub s 2 (String.length s - 3) in
       let tokens = decode content in
-      let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
-      let signed = Cil.isSigned (Machine.wchar_kind ()) in
-      let bits = Z.of_int (Cil.bitsSizeOf (Machine.wchar_type ())) in
-      let value = AT.api_type_acsl_wchar signed bits (List.map Z.of_int64 tokens) in
+      let value = acsl_type_wchar_tokens tokens in
       term ~loc (TConst (Integer (value, None))) Linteger
     | '\'' -> (* 'char' *)
       let content = String.sub s 1 (String.length s - 2) in
       let tokens = decode content in
-      let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
-      if not (AT.api_check_acsl_narrow_char_codes (List.map Z.of_int64 tokens)) then
+      if not (acsl_check_narrow_char_tokens tokens) then
         List.iter
           (fun v ->
              if Int64.compare v 0L < 0 || Int64.compare v 255L > 0 then
@@ -2970,59 +3032,6 @@ struct
           let t2 = mk_logic_pointer_or_StartOf t2 in
           (* #242: reject pointer subtraction on incompatible pointee types via
              Acsl_typing_core_rocq.type_ptr_sub instead of silently casting. *)
-          let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
-          let ik_to_at_ctype = function
-            | IBool -> AT.CInt AT.IBool | IChar -> AT.CInt AT.IChar
-            | ISChar -> AT.CInt AT.ISChar | IUChar -> AT.CInt AT.IUChar
-            | IShort -> AT.CInt AT.IShort | IUShort -> AT.CInt AT.IUShort
-            | IInt -> AT.CInt AT.IInt | IUInt -> AT.CInt AT.IUInt
-            | ILong -> AT.CInt AT.ILong | IULong -> AT.CInt AT.IULong
-            | ILongLong -> AT.CInt AT.ILongLong
-            | IULongLong -> AT.CInt AT.IULongLong
-            | IInt128 -> AT.CBitField (AT.ILongLong, Z.of_int 128)
-            | IUInt128 -> AT.CBitField (AT.IULongLong, Z.of_int 128)
-          in
-          let ek_to_at_ctype = function
-            | IBool -> AT.CEnum AT.IBool | IChar -> AT.CEnum AT.IChar
-            | ISChar -> AT.CEnum AT.ISChar | IUChar -> AT.CEnum AT.IUChar
-            | IShort -> AT.CEnum AT.IShort | IUShort -> AT.CEnum AT.IUShort
-            | IInt -> AT.CEnum AT.IInt | IUInt -> AT.CEnum AT.IUInt
-            | ILong -> AT.CEnum AT.ILong | IULong -> AT.CEnum AT.IULong
-            | ILongLong -> AT.CEnum AT.ILongLong
-            | IULongLong -> AT.CEnum AT.IULongLong
-            | IInt128 -> AT.CBitField (AT.ILongLong, Z.of_int 129)
-            | IUInt128 -> AT.CBitField (AT.IULongLong, Z.of_int 129)
-          in
-          let rec ctype_to_at (t: Cil_types.typ) : AT.ctype =
-            let t = Ast_types.C.unroll t in
-            match t.tnode with
-            | TVoid -> AT.CVoid
-            | TInt ik -> ik_to_at_ctype ik
-            | TEnum ei -> ek_to_at_ctype ei.ekind
-            | TFloat FFloat -> AT.CFloat AT.FFloat
-            | TFloat FDouble -> AT.CFloat AT.FDouble
-            | TFloat FLongDouble -> AT.CFloat AT.FLongDouble
-            | TFloat FFloat32 -> AT.CBitField (AT.IInt, Z.of_int (-2))
-            | TFloat FFloat64 -> AT.CBitField (AT.IInt, Z.of_int (-3))
-            | TPtr pt -> AT.CPtr (ctype_to_at pt)
-            | TArray (elt, len_opt) ->
-              let len_z =
-                match len_opt with
-                | None -> None
-                | Some e -> Cil.constFoldToInt e
-              in
-              AT.CArray (ctype_to_at elt, len_z)
-            | TFun (rt, args_opt, _) ->
-              let args =
-                match args_opt with
-                | None -> []
-                | Some al -> List.map (fun (_, aty, _) -> ctype_to_at aty) al
-              in
-              AT.CFun (ctype_to_at rt, args)
-            | TComp ci -> AT.CBitField (AT.IInt, Z.of_int ci.ckey)
-            | TBuiltin_va_list -> AT.CBitField (AT.IUInt, Z.minus_one)
-            | TNamed _ -> assert false
-          in
           let unwrap_c_type lt =
             let lt = Ast_types.Acsl.unroll_ltdef lt in
             let lt =
@@ -3035,8 +3044,7 @@ struct
           in
           let ptr_sub_ok =
             match unwrap_c_type t1.term_type, unwrap_c_type t2.term_type with
-            | Some ct1, Some ct2 ->
-              Option.is_some (AT.type_ptr_sub (ctype_to_at ct1) (ctype_to_at ct2))
+            | Some ct1, Some ct2 -> acsl_ptr_sub_compatible ct1 ct2
             | _ -> false
           in
           if not ptr_sub_ok then

@@ -98,6 +98,19 @@
       "Can't preprocess annotation: %s\nSome annotations will be kept as is"
       reason
 
+  let strip_pp_line_directives raw_lines =
+    let stripped_bs =
+      PC.api_pp_strip_line_directive (List.map bstring_of_string raw_lines)
+    in
+    String.concat "\n" (List.map string_of_bstring stripped_bs)
+
+  let emit_oneline_annot pp_content =
+    string_of_bstring (PC.api_pp_emit_oneline (bstring_of_string pp_content))
+
+  let close_annot_comment_buf cbuf =
+    string_of_bstring
+      (PC.api_pp_close_annot_comment (bstring_of_string (Buffer.contents cbuf)))
+
   let next_preprocessed file =
     let rec ignore_content () =
       let s = input_line file in
@@ -120,12 +133,7 @@
     try
       ignore_content ();
       let kind, raw_lines = get_lines [] in
-      let stripped_bs =
-        PC.api_pp_strip_line_directive (List.map bstring_of_string raw_lines)
-      in
-      let content =
-        String.concat "\n" (List.map string_of_bstring stripped_bs)
-      in
+      let content = strip_pp_line_directives raw_lines in
       kind, decode_utf8 @@ replace_backslash content
     with End_of_file ->
       Kernel.fatal
@@ -139,9 +147,7 @@
           output_string outfile content;
           begin match next_preprocessed preprocessed with
           | Oneline, pp_content ->
-            let emitted =
-              string_of_bstring (PC.api_pp_emit_oneline (bstring_of_string pp_content))
-            in
+            let emitted = emit_oneline_annot pp_content in
             output_string outfile emitted
           | Block, pp_content ->
             output_string outfile "/*@";
@@ -437,19 +443,11 @@ and annot = parse
 
 and annot_comment cbuf = parse
   | '\n' { incr curr_line; is_newline:=NEWLINE;
-           let closed =
-             string_of_bstring
-               (PC.api_pp_close_annot_comment (bstring_of_string (Buffer.contents cbuf)))
-           in
-           Buffer.add_string preprocess_buffer closed;
+           Buffer.add_string preprocess_buffer (close_annot_comment_buf cbuf);
            annot lexbuf
          }
   | "*/" {
-        let closed =
-          string_of_bstring
-            (PC.api_pp_close_annot_comment (bstring_of_string (Buffer.contents cbuf)))
-        in
-        Buffer.add_string preprocess_buffer closed;
+        Buffer.add_string preprocess_buffer (close_annot_comment_buf cbuf);
         Buffer.add_string preprocess_buffer annot_end;
         Buffer.add_char preprocess_buffer '\n';
         main lexbuf }
@@ -541,11 +539,7 @@ and oneline_annot = parse
 and oneline_annot_comment cbuf = parse
     "\n"|eof {
        incr curr_line;
-       let closed =
-         string_of_bstring
-           (PC.api_pp_close_annot_comment (bstring_of_string (Buffer.contents cbuf)))
-       in
-       Buffer.add_string preprocess_buffer closed;
+       Buffer.add_string preprocess_buffer (close_annot_comment_buf cbuf);
        Buffer.add_string preprocess_buffer annot_end_oneline;
        Buffer.add_char preprocess_buffer '\n';
        main lexbuf }

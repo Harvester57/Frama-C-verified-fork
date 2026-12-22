@@ -99,13 +99,44 @@ let add key builder = H.add lexicon key builder
 let is_c_keyword s = Hashtbl.mem lexicon s
 
 (* Search for a keyword, default to variable name or typedef via Parser_core_rocq *)
+let classify_ident_token id =
+  let to_token = function
+    | PC.SymType -> NAMED_TYPE id
+    | PC.SymIdent -> IDENT id
+  in
+  to_token (PC.api_lh_classify !lh_env_ref (intern_ident id))
+
+let lh_add_type_env name env =
+  PC.api_lh_add_type (intern_ident name) env
+
+let lh_add_ident_env name env =
+  PC.api_lh_add_ident (intern_ident name) env
+
+let lh_pop_env env =
+  PC.api_lh_exit_typedef (PC.api_lh_pop env)
+
+let is_empty_annot_comment lexeme =
+  let decode = function
+    | PC.Ok ((true, []), []) -> true
+    | _ -> false
+  in
+  decode (PC.api_scan_comment_or_annot (bstring_of_string lexeme))
+
+let scan_linedir_filename_verified rest_of_line =
+  let decode = function
+    | PC.Ok (fname_bs, _rem) -> Some (string_of_bstring fname_bs)
+    | PC.Err _ -> None
+  in
+  decode (PC.api_scan_linedir_filename (bstring_of_string rest_of_line))
+
+let step_oneline_ghost_newline was_oneline_ghost =
+  let still_oneline_ghost = PC.api_step_oneline_ghost was_oneline_ghost true in
+  was_oneline_ghost && not still_oneline_ghost
+
 let scan_ident id =
   let here = currentLoc () in
   try (H.find lexicon id) here
-  with Not_found ->
-    match PC.api_lh_classify !lh_env_ref (intern_ident id) with
-    | PC.SymType -> NAMED_TYPE id
-    | PC.SymIdent -> IDENT id
+  with Not_found -> classify_ident_token id
 
 let valid key builder =
   add key builder
@@ -233,7 +264,7 @@ let init_lexicon () =
   (* Some files produced by 'GCC -E' expect this type to be defined *)
   H.clear ident_tbl ;
   ident_next := 1 ;
-  lh_env_ref := PC.api_lh_add_type (intern_ident "__builtin_va_list") PC.api_lh_empty ;
+  lh_env_ref := lh_add_type_env "__builtin_va_list" PC.api_lh_empty ;
   valid "__builtin_va_arg" (fun loc -> BUILTIN_VA_ARG loc) ;
   valid "__builtin_types_compatible_p" (fun loc -> BUILTIN_TYPES_COMPAT loc) ;
   valid "__builtin_offsetof" (fun loc -> BUILTIN_OFFSETOF loc) ;
@@ -259,7 +290,7 @@ let pop_context _ =
   | [] -> Kernel.fatal "Empty context stack"
   | con :: sub ->
     context := sub ;
-    lh_env_ref := PC.api_lh_exit_typedef (PC.api_lh_pop !lh_env_ref) ;
+    lh_env_ref := lh_pop_env !lh_env_ref ;
     List.iter Logic_env.remove_typename con
 
 (* Mark an identifier as a type name. The old mapping is preserved and will
@@ -269,7 +300,7 @@ let add_type name =
   | [] -> Kernel.fatal "Empty context stack"
   | con :: sub ->
     context := (name :: con) :: sub ;
-    lh_env_ref := PC.api_lh_add_type (intern_ident name) !lh_env_ref ;
+    lh_env_ref := lh_add_type_env name !lh_env_ref ;
     Logic_env.add_typename name
 
 (* Mark an identifier as a variable name. The old mapping is preserved and
@@ -279,7 +310,7 @@ let add_identifier name =
   | [] -> Kernel.fatal "Empty context stack"
   | con :: sub ->
     context := (name :: con) :: sub ;
-    lh_env_ref := PC.api_lh_add_ident (intern_ident name) !lh_env_ref ;
+    lh_env_ref := lh_add_ident_env name !lh_env_ref ;
     Logic_env.hide_typename name
 
 let is_typedef () = PC.api_lh_is_typedef !lh_env_ref
@@ -326,18 +357,25 @@ let scan_escape = function
   | '\\' -> int64_of_char '\\'
   | other -> parse_error "Unrecognized escape sequence: \\%c" other
 
-let scan_hex_escape ~wide str =
+let decode_c_hex_escape_verified ~wide str =
   let esc_char = Z.of_int (Char.code str.[1]) in
   let digits = bstring_of_string (String.sub str 2 (String.length str - 2)) in
   let max_val = if wide then wchar_max () else Z.of_int 255 in
-  match PC.api_decode_c_hex_escape esc_char digits max_val with
-  | PC.Ok v -> Z.to_int64 v
-  | PC.Err PC.ErrInvalidEscape ->
-    parse_error "Unrecognized escape sequence: \\%c" str.[1]
-  | PC.Err PC.ErrHexOverflow ->
-    parse_error "hex escape sequence %s too big" str
-  | PC.Err _ ->
-    parse_error "Invalid hex escape sequence: %s" str
+  let decode = function
+    | PC.Ok v -> Ok (Z.to_int64 v)
+    | PC.Err PC.ErrInvalidEscape ->
+      Error (Printf.sprintf "Unrecognized escape sequence: \\%c" str.[1])
+    | PC.Err PC.ErrHexOverflow ->
+      Error (Printf.sprintf "hex escape sequence %s too big" str)
+    | PC.Err _ ->
+      Error (Printf.sprintf "Invalid hex escape sequence: %s" str)
+  in
+  decode (PC.api_decode_c_hex_escape esc_char digits max_val)
+
+let scan_hex_escape ~wide str =
+  match decode_c_hex_escape_verified ~wide str with
+  | Ok v -> v
+  | Error msg -> parse_error "%s" msg
 
 let scan_oct_escape str =
   let radix = Int64.of_int 8 in
@@ -385,6 +423,13 @@ let normalize_ghost_sep comments =
   let re_line_cmt = Str.regexp "//[^\n]*\n" in
   let s = Str.global_replace re_bs_nl " " comments in
   Str.global_replace re_line_cmt "\n" s
+
+let is_ghost_else_verified comments =
+  let decode = function
+    | PC.Ok true -> true
+    | _ -> false
+  in
+  decode (PC.api_scan_ghost_else (bstring_of_string (normalize_ghost_sep comments ^ "else")))
 
 let do_ghost_else_comments register comments =
   let last = String.length comments in
@@ -536,13 +581,13 @@ rule initial = parse
      "/*@*" never steals the closing '*' and deletes subsequent C code (#331). *)
   | "/*@*/"
     {
-    match PC.api_scan_comment_or_annot (bstring_of_string (Lexing.lexeme lexbuf)) with
-    | PC.Ok ((true, []), []) ->
+    if is_empty_annot_comment (Lexing.lexeme lexbuf) then begin
       if Kernel.PrintComments.get () then add_comment "@";
       initial lexbuf
-    | _ ->
+    end else begin
       do_lex_comment ~first_string:"@*" comment lexbuf ;
       initial lexbuf
+    end
     }
 
   (* Skip special doxygen comments or similar cases, e.g. /*@**...*/.
@@ -833,16 +878,15 @@ and file = parse
   | '"' [^ '\n']* as rest_of_line
     {
     ignore_line_end lexbuf;
-    match PC.api_scan_linedir_filename (bstring_of_string rest_of_line) with
-    | PC.Ok (fname_bs, _rem) ->
-      let filename = string_of_bstring fname_bs in
+    match scan_linedir_filename_verified rest_of_line with
+    | Some filename ->
       if String.ends_with ~suffix:"//" filename then begin
         let d = String.sub filename 0 (String.length filename - 2) in
         E.setCurrentWorkingDirectory (Filepath.of_string d);
         None
       end else
         Some filename
-    | PC.Err _ -> None
+    | None -> None
     }
 
   | _ { ignore_line_end lexbuf; None }
@@ -928,17 +972,17 @@ and annot_first_token = parse
 
   | "ghost" ((blank| '\\'?'\n' | ghost_comments)+ as comments) "else"
     {
-    match PC.api_scan_ghost_else (bstring_of_string (normalize_ghost_sep comments ^ "else")) with
-    | PC.Ok true ->
+    if is_ghost_else_verified comments then begin
       if is_oneline_ghost () then parse_error "nested ghost code" ;
       Buffer.clear buf ;
       let loc = currentLoc () in
       do_ghost_else_comments true comments ;
       enter_ghost_code () ;
       LGHOST_ELSE (loc)
-    | _ ->
+    end else begin
       Buffer.add_string buf (Lexing.lexeme lexbuf) ;
       annot_token lexbuf
+    end
     }
 
   | "ghost" (['a'-'z' 'A'-'Z' '0'-'9' '_'] as c)
@@ -1003,15 +1047,15 @@ and annot_one_line = parse
 
   | "ghost" ((blank|"\\\n")+ as comments) "else"
     {
-    match PC.api_scan_ghost_else (bstring_of_string (normalize_ghost_sep comments ^ "else")) with
-    | PC.Ok true ->
+    if is_ghost_else_verified comments then begin
       do_ghost_else_comments false comments ;
       if is_oneline_ghost () then parse_error "nested ghost code" ;
       enter_oneline_ghost () ;
       LGHOST_ELSE (currentLoc ())
-    | _ ->
+    end else begin
       Buffer.add_string buf (Lexing.lexeme lexbuf) ;
       annot_one_line_logic lexbuf
+    end
     }
 
   | "ghost" (['a'-'z' 'A'-'Z' '0'-'9' '_'] as c)
@@ -1035,9 +1079,7 @@ and annot_one_line = parse
 and annot_one_line_logic = parse
   | '\n'
     {
-    let was_oneline_ghost = is_oneline_ghost () in
-    let still_oneline_ghost = PC.api_step_oneline_ghost was_oneline_ghost true in
-    if was_oneline_ghost && not still_oneline_ghost then begin
+    if step_oneline_ghost_newline (is_oneline_ghost ()) then begin
       lexbuf.Lexing.lex_curr_pos <- lexbuf.Lexing.lex_curr_pos - 1 ;
       make_annot ~one_line:false initial lexbuf (Buffer.contents buf)
     end else
