@@ -54,15 +54,13 @@ let tuple_of_dp_mode (m : DP.mode) : bool * bool * bool * bool =
   m.DP.m_calls.DP.p_read,
   m.DP.m_calls.DP.p_write
 
-let decode_fmode_print kf_name mode_str = function
-  | DP.FSBare -> kf_name
-  | DP.FSMinus -> kf_name ^ "-"
-  | DP.FSPlus _ -> kf_name ^ "+" ^ mode_str
-
 let format_function_mode (kf_name : string) ~mode_str
     ~read ~write ~call_read ~call_write : string =
   let mode = dp_mode_of ~read ~write ~call_read ~call_write in
-  decode_fmode_print kf_name mode_str (DP.api_fmode_print_fixed mode)
+  match DP.api_fmode_print_fixed mode with
+  | DP.FSBare -> kf_name
+  | DP.FSMinus -> kf_name ^ "-"
+  | DP.FSPlus _ -> kf_name ^ "+" ^ mode_str
 
 let mchar_of_char = function
   | 'r' -> DP.Mr
@@ -82,13 +80,9 @@ let mode_to_string ~read ~write ~call_read ~call_write : string =
   let m = dp_mode_of ~read ~write ~call_read ~call_write in
   String.concat "" (List.map string_of_mchar (DP.api_mode_to_chars m))
 
-let decode_mode_opt = function
-  | Some m -> Some (tuple_of_dp_mode m)
-  | None -> None
-
 let mode_of_string_opt (str : string) : (bool * bool * bool * bool) option =
   let cs = List.init (String.length str) (fun i -> mchar_of_char str.[i]) in
-  decode_mode_opt (DP.api_mode_of_chars cs)
+  Option.map tuple_of_dp_mode (DP.api_mode_of_chars cs)
 
 let fmode_parse_suffix (suffix : [ `Bare | `Minus | `Plus of string ]) :
     (bool * bool * bool * bool) option =
@@ -98,7 +92,7 @@ let fmode_parse_suffix (suffix : [ `Bare | `Minus | `Plus of string ]) :
     | `Plus s ->
       DP.FSPlus (List.init (String.length s) (fun i -> mchar_of_char s.[i]))
   in
-  decode_mode_opt (DP.api_fmode_parse fs)
+  Option.map tuple_of_dp_mode (DP.api_fmode_parse fs)
 
 let mode_join (r1, w1, cr1, cw1) (r2, w2, cr2, cw2) :
     bool * bool * bool * bool =
@@ -120,9 +114,9 @@ let mode_lookup (entries : (int * (bool * bool * bool * bool)) list) (kf_id : in
          Z.of_int id, dp_mode_of ~read ~write ~call_read ~call_write)
       entries
   in
-  decode_mode_opt (DP.api_mode_lookup fm (Z.of_int kf_id))
+  Option.map tuple_of_dp_mode (DP.api_mode_lookup fm (Z.of_int kf_id))
 
-(* Domain_product predicate & status & interval merging via DomainProduct_core *)
+(* Domain_product predicate, status, and sign operations via DomainProduct_core *)
 let dp_status_of = function
   | Abstract_interp.True -> DP.STrue
   | Abstract_interp.False -> DP.SFalse
@@ -137,57 +131,13 @@ let eval_pred_status (s1 : Abstract_interp.truth) (s2 : Abstract_interp.truth) :
     Abstract_interp.truth =
   status_of_dp (DP.api_eval_pred (dp_status_of s1) (dp_status_of s2))
 
-let decode_dp_status_inter = function
-  | Some s -> `Value (status_of_dp s)
-  | None -> `Inconsistent
-
 let dp_status_inter (s1 : Abstract_interp.truth) (s2 : Abstract_interp.truth) :
-    [ `Value of Abstract_interp.truth | `Inconsistent ] =
-  decode_dp_status_inter (DP.api_status_inter (dp_status_of s1) (dp_status_of s2))
-
-let reductness_of_dp = function
-  | DP.Unreduced -> `Unreduced
-  | DP.Reduced -> `Reduced
-  | DP.Created -> `Created
-
-let decode_merge_ival (val_opt, st) =
-  let v_res = match val_opt with
-    | None -> `Bottom
-    | Some (itv, (rl, rr)) ->
-      let iv =
-        Ival.inject_interval
-          ~min:itv.DP.min ~max:itv.DP.max ~rem:itv.DP.rem ~modu:itv.DP.modu
-      in
-      `Value (iv, reductness_of_dp rl, reductness_of_dp rr)
-  in
-  v_res, status_of_dp st
-
-let dp_itv_of_bounds (lo, hi) =
-  match lo, hi with
-  | Some a, Some b when Z.equal a b -> DP.api_ival_const a
-  | _ -> DP.api_ival_range lo hi
-
-let merge_int_intervals
-    (b1 : (Z.t option * Z.t option) option) (st1 : Abstract_interp.truth)
-    (b2 : (Z.t option * Z.t option) option) (st2 : Abstract_interp.truth) :
-    [ `Bottom | `Value of Ival.t * [ `Unreduced | `Reduced | `Created ] * [ `Unreduced | `Reduced | `Created ] ] * Abstract_interp.truth =
-  let i1 = Option.map dp_itv_of_bounds b1 in
-  let i2 = Option.map dp_itv_of_bounds b2 in
-  decode_merge_ival
-    (DP.api_merge_ival (i1, dp_status_of st1) (i2, dp_status_of st2))
-
-let decode_sign (s : DP.sign) : bool * bool * bool =
-  s.DP.s_neg, s.DP.s_zero, s.DP.s_pos
+    Abstract_interp.truth option =
+  Option.map status_of_dp (DP.api_status_inter (dp_status_of s1) (dp_status_of s2))
 
 let sign_of_int (z : Z.t) : bool * bool * bool =
-  decode_sign (DP.api_sign_of_z z)
-
-let reduce_cval_sign ~lo ~hi ~neg ~zero ~pos :
-    (Z.t option * Z.t option) * (bool * bool * bool) =
-  let itv = dp_itv_of_bounds (lo, hi) in
-  let sg = { DP.s_neg = neg; s_zero = zero; s_pos = pos } in
-  let itv', sg' = DP.api_reduce_cs (itv, sg) in
-  (itv'.DP.min, itv'.DP.max), decode_sign sg'
+  let s = DP.api_sign_of_z z in
+  s.DP.s_neg, s.DP.s_zero, s.DP.s_pos
 
 (* #33: Taint_domain recursive call lifecycle via MemExec_core *)
 let enc_intervals (itvs : Int_Intervals.t) : ME.int_intervals =

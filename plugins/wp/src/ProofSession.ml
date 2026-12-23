@@ -69,8 +69,11 @@ let normalize_fclib_json raw =
   let n = String.length raw in
   let buf = Buffer.create n in
   let is_digit c = c >= '0' && c <= '9' in
+  let is_hex c =
+    (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+  in
   let is_rfc_escape = function
-    | '"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't' -> true
+    | '"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't' | 'u' -> true
     | _ -> false
   in
   let rec loop in_str i =
@@ -80,14 +83,20 @@ let normalize_fclib_json raw =
       if in_str then
         if c = '\\' && i + 1 < n then begin
           let next = raw.[i + 1] in
-          if is_rfc_escape next then begin
+          if next = 'u' && i + 5 < n &&
+             is_hex raw.[i + 2] && is_hex raw.[i + 3] &&
+             is_hex raw.[i + 4] && is_hex raw.[i + 5] then begin
+            Buffer.add_char buf 'u' ;
+            loop true (i + 6)
+          end else if is_rfc_escape next then begin
             Buffer.add_char buf '\\' ;
-            Buffer.add_char buf next
+            Buffer.add_char buf next ;
+            loop true (i + 2)
           end else begin
             Buffer.add_string buf "\\\\" ;
-            Buffer.add_char buf next
-          end ;
-          loop true (i + 2)
+            Buffer.add_char buf next ;
+            loop true (i + 2)
+          end
         end else begin
           Buffer.add_char buf c ;
           loop (c <> '"') (i + 1)

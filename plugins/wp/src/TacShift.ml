@@ -18,42 +18,30 @@ let shift_factor_via_backend ~is_lsl a n =
     else WB.TLsr (WB.TVar vid, WB.TCst (Z.of_int n))
   in
   let sq = (WB.SNil, WB.FEq (target, WB.TVar (vid + 1))) in
-  let decode = function
-    | Some [ _; (_, WB.FEq (WB.TMul (_, WB.TCst factor), _)) ]
-    | Some [ _; (_, WB.FEq (WB.TQuot (_, WB.TCst factor), _)) ] ->
-      Some (F.e_zint factor)
-    | _ -> None
-  in
-  decode (WB.api_tac_shift target sq)
+  match WB.api_tac_shift target sq with
+  | Some [ (_, WB.FEq (WB.TMul (_, WB.TCst factor), _)) ]
+  | Some [ _; (_, WB.FEq (WB.TQuot (_, WB.TCst factor), _)) ] ->
+    Some (F.e_zint factor)
+  | _ -> None
 
-let select_op f =
+let rewrite_shift ~is_lsl e a factor =
   let rewrite descr u v = Tactical.rewrite [ descr , F.p_true , u , v ] in
-  let rewrite_lsl e a n =
+  if is_lsl then
     (* from selection e='a<<n', rewrites the sequent 'Hs |- G' into:
        - Hs[e := a*2^n] |- G[e := a*2^n)] *)
-    let factor =
-      match shift_factor_via_backend ~is_lsl:true a n with
-      | Some fz -> fz
-      | None -> F.e_zint Z.(one lsl n)
-    in
     let b = F.e_mul a factor in
     rewrite "shift" e b
-  in
-  let rewrite_lsr e a n =
+  else
     (* from selection e='a>>n', rewrites the sequent 'Hs |- G' into:
        - Hs |- 0<=a
        - Hs[e := a/2^n] |- G[e := a/2^n] *)
-    let factor =
-      match shift_factor_via_backend ~is_lsl:false a n with
-      | Some fz -> fz
-      | None -> F.e_zint Z.(one lsl n)
-    in
     let b = F.e_div a factor in
     (fun seq -> ("positive" , (fst seq , F.p_leq F.e_zero a)) ::
                 rewrite "shift" e b seq)
-  in
-  if E.(Cint.f_lsl @= f) then rewrite_lsl else
-  if E.(Cint.f_lsr @= f) then rewrite_lsr else
+
+let select_is_lsl f =
+  if E.(Cint.f_lsl @= f) then true else
+  if E.(Cint.f_lsr @= f) then false else
     raise Not_found
 
 let select_int n =
@@ -76,11 +64,13 @@ class shift =
       match F.repr e with
       | Fun( f , [a;n] ) ->
         begin
-          let rewrite_shift = select_op f in
+          let is_lsl = select_is_lsl f in
           let n = select_int n in
           if n > 64 then feedback#set_error "Too large shift (64 max.)" ;
           if n < 0 then feedback#set_error "Negative shift (0 min.)" ;
-          Tactical.Applicable (rewrite_shift e a n)
+          match shift_factor_via_backend ~is_lsl a n with
+          | Some factor -> Tactical.Applicable (rewrite_shift ~is_lsl e a factor)
+          | None -> Tactical.Not_applicable
         end
       | _ -> Tactical.Not_applicable
 
@@ -98,7 +88,7 @@ let is_shift e =
     let open Qed.Logic in
     match F.repr e with
     | Fun( f , [_;n] ) ->
-      let _ignore = select_op f in
+      let _ignore = select_is_lsl f in
       let _ = select_int n in
       true
     | _ -> false

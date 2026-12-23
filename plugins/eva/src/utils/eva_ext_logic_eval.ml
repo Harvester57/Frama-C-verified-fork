@@ -47,10 +47,10 @@ let base_info_of_base ~force_ro ~alive b =
     match Base.validity b with
     | Base.Empty | Base.Invalid -> LE.api_base_invalid
     | Base.Known (mn, mx) when Z.equal mn Z.zero ->
-      let _, bytes = Eva_v7_glue_engine.byte_interval mn (Z.succ mx) in
+      let bytes = Z.div (Z.succ mx) (Z.of_int 8) in
       if Z.gt bytes Z.zero then LE.api_base_valid bytes ro else LE.api_base_invalid
     | Base.Variable { Base.max_alloc; _ } ->
-      let _, bytes = Eva_v7_glue_engine.byte_interval Z.zero (Z.succ max_alloc) in
+      let bytes = Z.div (Z.succ max_alloc) (Z.of_int 8) in
       if Z.gt bytes Z.zero then LE.api_base_valid bytes ro else LE.api_base_invalid
     | _ ->
       (* Conservative fallback for Unknown/Weak/non-zero-start validity *)

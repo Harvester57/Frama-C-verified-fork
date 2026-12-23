@@ -14,25 +14,25 @@ open Cvalue
 
 module EI = Frama_c_verified_eva_v7_cores.Eva_infra_core_rocq
 
-let decode_opt_int_v = function
-  | None -> Cvalue.V.top_int
-  | Some i -> Cvalue.V.inject_int i
-
 let eval_abstract_cardinal_range lo hi =
   Cvalue.V.inject_int (EI.api_abstract_cardinal_range lo hi)
 
 let eval_abstract_min_range lo hi =
-  decode_opt_int_v (EI.api_abstract_min_range lo hi)
+  match EI.api_abstract_min_range lo hi with
+  | Some i -> Cvalue.V.inject_int i
+  | None -> invalid_arg "Builtins_split.eval_abstract_min_range: empty integer range"
 
 let eval_abstract_max_range lo hi =
-  decode_opt_int_v (EI.api_abstract_max_range lo hi)
+  match EI.api_abstract_max_range lo hi with
+  | Some i -> Cvalue.V.inject_int i
+  | None -> invalid_arg "Builtins_split.eval_abstract_max_range: empty integer range"
 
 let exact_int_range_of_v v =
   try
     let iv = V.project_ival v in
     if Ival.is_int iv then
       match Ival.min_and_max iv with
-      | Some lo, Some hi when Ival.equal iv (Ival.inject_range (Some lo) (Some hi)) ->
+      | Some lo, Some hi when Z.leq lo hi && Ival.equal iv (Ival.inject_range (Some lo) (Some hi)) ->
         Some (lo, hi)
       | _ -> None
     else None

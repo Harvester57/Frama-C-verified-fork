@@ -41,13 +41,11 @@ let bittest_bounds_via_core n k =
   let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
   let vid = max 0 (F.QED.id n) in
   let sq = (WB.SNil, WB.FTrue) in
-  let decode = function
-    | Some [ (WB.SCons (WB.SHave (WB.FAnd (_, WB.FImp (_, WB.FLe (WB.TCst pk, _)))), _), _);
-             (WB.SCons (WB.SHave (WB.FAnd (_, WB.FImp (WB.FAnd (_, WB.FLt (_, WB.TCst pk1)), _))), _), _) ] ->
-      Some (F.e_bigint pk, F.e_bigint pk1)
-    | _ -> None
-  in
-  decode (WB.api_tac_bittest (WB.TVar vid) (Z.of_int k) 0 sq)
+  match WB.api_tac_bittest (WB.TVar vid) (Z.of_int k) 0 sq with
+  | Some [ (WB.SCons (WB.SHave (WB.FAnd (_, WB.FImp (_, WB.FLe (WB.TCst pk, _)))), _), _);
+           (WB.SCons (WB.SHave (WB.FAnd (_, WB.FImp (WB.FAnd (_, WB.FLt (_, WB.TCst pk1)), _))), _), _) ] ->
+    Some (F.e_bigint pk, F.e_bigint pk1)
+  | _ -> None
 
 class bittestrange =
   object

@@ -14,13 +14,6 @@ open Tactical
 (* --- Range Tactical                                                     --- *)
 (* -------------------------------------------------------------------------- *)
 
-let rec range pool e a b =
-  if a <= b then
-    let descr = Printf.sprintf "Value %d" b in
-    let cond = p_equal e (e_int b) in
-    range ((descr,cond)::pool) e a (pred b)
-  else pool
-
 (* Verified drop-in (WpVc_core): generate finite integer range case splits
    (Lower, Value k, Upper) directly via Wp_vc_core_rocq.api_tac_range. *)
 let range_cases_via_core e a b =
@@ -37,22 +30,9 @@ let range_cases_via_core e a b =
       Printf.sprintf "Value %s" (Z.to_string z) , p_equal e (e_zint z)
     | _ -> "Case" , p_true
   in
-  let decode = function
-    | Some subs -> Some (List.map decode_sub subs)
-    | None -> None
-  in
-  decode (WV.api_tac_range (WV.LVar vid) (Z.of_int a) (Z.of_int b) sq)
-
-let enum ?at e a b sequent =
-  let cases =
-    match range_cases_via_core e a b with
-    | Some cs -> cs
-    | None ->
-      let lower = Printf.sprintf "Lower %d" a , p_lt e (e_int a) in
-      let upper = Printf.sprintf "Upper %d" b , p_lt (e_int b) e in
-      lower :: range [upper] e a b
-  in
-  Tactical.insert ?at cases sequent
+  match WV.api_tac_range (WV.LVar vid) (Z.of_int a) (Z.of_int b) sq with
+  | Some subs -> Some (List.map decode_sub subs)
+  | None -> None
 
 let vmin,pmin = Tactical.spinner ~id:"inf"
     ~title:"Inf" ~descr:"Range lower bound (inclusive)." ()
@@ -77,9 +57,12 @@ class range =
             ( feedback#set_error "Empty Range (shall have Inf <= Sup)" ;
               Not_configured )
           else
-            ( feedback#set_title "Range (%d-%d)" a b ;
+            match range_cases_via_core e a b with
+            | Some cases ->
+              feedback#set_title "Range (%d-%d)" a b ;
               feedback#set_descr "Enumerate lower, range %d-%d and upper." a b ;
-              Applicable(enum ?at e a b) )
+              Applicable (Tactical.insert ?at cases)
+            | None -> Not_applicable
         end
       else
         Not_applicable

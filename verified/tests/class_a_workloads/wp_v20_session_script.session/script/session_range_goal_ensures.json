@@ -1,0 +1,6 @@
+[ { "header": "Range (0-2)", "tactic": "Wp.range",
+    "params": { "inf": 0, "sup": 2 },
+    "select": { "select": "inside-goal", "occur": 0, "target": "k_0",
+                "pattern": "$k" },
+    "children": { "Lower 0": [], "Value 0": [], "Value 1": [], "Value 2": [],
+                  "Upper 2": [] } } ]

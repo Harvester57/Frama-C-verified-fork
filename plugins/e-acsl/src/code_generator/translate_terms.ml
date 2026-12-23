@@ -78,70 +78,39 @@ let verified_f64_is_finite f =
   let bits = Z.of_int64 (Int64.bits_of_float f) in
   Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_is_finite bits
 
-let verified_f64_is_nan f =
-  let bits = Z.of_int64 (Int64.bits_of_float f) in
-  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_is_nan bits
-
 let verified_f64_eq_real f1 f2 =
   let b1 = Z.of_int64 (Int64.bits_of_float f1) in
   let b2 = Z.of_int64 (Int64.bits_of_float f2) in
   Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_eq_real b1 b2
 
-let verified_f64_to_q f =
-  let bits = Z.of_int64 (Int64.bits_of_float f) in
-  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_to_q bits
-
-let verified_print_g12 (num, den) =
-  let d = Z.max Z.one den in
-  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_print_g12 num d
-
-let verified_q_to_f64 (num, den) =
-  let d = Z.max Z.one den in
-  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_q_to_f64 num d
-
-let verified_q_to_f32 (num, den) =
-  let d = Z.max Z.one den in
-  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_q_to_f32 num d
-
-let verified_f32_to_q bits32 =
-  let mask = Z.logand bits32 (Z.of_int64 0xffffffffL) in
-  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f32_to_q mask
+let verified_g12_roundtrip_ok bits target_bits =
+  match Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_to_q bits with
+  | Some (num, den) ->
+    let g12_num, g12_den =
+      Frama_c_verified_v5_cores.Eacsl_core_rocq.api_print_g12 num den
+    in
+    let g12_bits =
+      Frama_c_verified_v5_cores.Eacsl_core_rocq.api_q_to_f64 g12_num g12_den
+    in
+    Some (Frama_c_verified_v5_cores.Eacsl_core_rocq.api_c_feq target_bits g12_bits)
+  | None -> None
 
 let verified_kfloat ~loc fkind f =
-  if verified_f64_is_finite f && not (verified_f64_is_nan f) then begin
+  if verified_f64_is_finite f then begin
     let bits = Z.of_int64 (Int64.bits_of_float f) in
     let target_bits = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_emit_literal bits in
-    let dec_str = Format.asprintf "%.*g" 12 f in
-    let dec_bits =
-      match Float.of_string_opt dec_str with
-      | Some df -> Z.of_int64 (Int64.bits_of_float df)
-      | None -> Z.zero
-    in
-    let g12_ok =
-      match verified_f64_to_q f with
-      | Some q ->
-        let g12_q = verified_print_g12 q in
-        let g12_bits = verified_q_to_f64 g12_q in
-        let f32_ok =
-          match fkind with
-          | FFloat | FFloat32 ->
-            Option.is_some (verified_f32_to_q (verified_q_to_f32 q))
-          | FDouble | FFloat64 | FLongDouble -> true
-        in
-        f32_ok && Frama_c_verified_v5_cores.Eacsl_core_rocq.api_c_feq target_bits g12_bits
-      | None -> false
-    in
-    if g12_ok && Frama_c_verified_v5_cores.Eacsl_core_rocq.api_c_feq target_bits dec_bits then
-      Cil.kfloat ~loc fkind f
-    else
-      let exact_f = Int64.float_of_bits (Z.to_int64 target_bits) in
+    let exact_f = Int64.float_of_bits (Z.to_int64 target_bits) in
+    match verified_g12_roundtrip_ok bits target_bits with
+    | Some true ->
+      Cil.kfloat ~loc fkind exact_f
+    | Some false | None ->
       let suffix = match fkind with
         | FFloat | FFloat32 -> "f" | FDouble | FFloat64 -> "" | FLongDouble -> "L"
       in
       let hex_lit = Printf.sprintf "%h%s" exact_f suffix in
       Cil.new_exp ~loc (Const (CReal (exact_f, fkind, Some hex_lit)))
   end else
-    Cil.kfloat ~loc fkind f
+    Error.not_yet "non-finite floating-point constant"
 
 let constant_to_exp_old ~loc env t c =
   let mk_real s =
@@ -198,7 +167,8 @@ let constant_to_exp_old ~loc env t c =
         verified_kfloat ~loc FDouble lr.r_nearest, Analyses_types.C_number
       else
         Error.not_yet "non-finite floating-point constant"
-    else if Z.equal eq_code Z.minus_one then
+    else if not (verified_f64_is_finite lr.r_lower)
+            && not (verified_f64_is_finite lr.r_upper) then
       Error.not_yet "non-finite floating-point constant"
     else mk_real lr.r_literal
   | LEnum e -> Cil.new_exp ~loc (Const (CEnum e)), Analyses_types.C_number

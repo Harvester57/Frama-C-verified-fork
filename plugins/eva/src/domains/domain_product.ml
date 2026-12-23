@@ -248,8 +248,8 @@ module Make
       | `Value status -> status
     else if left_status = Abstract_interp.True then
       match Eva_v7_domain_product.dp_status_inter left_status right_status with
-      | `Value status -> status
-      | `Inconsistent -> Abstract_interp.True
+      | Some status -> status
+      | None -> Abstract_interp.True
     else
       Eva_v7_domain_product.eval_pred_status left_status right_status
 

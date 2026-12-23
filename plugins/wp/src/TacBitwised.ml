@@ -12,16 +12,6 @@ let range a n =
   let vmax = Z.two_power_of_int n in
   F.p_and (F.p_leq F.e_zero a) (F.p_lt a (F.e_zint vmax))
 
-(* starts from 0 *)
-let bit_test x k = Cint.l_and x (F.e_int (1 lsl k))
-
-(* from n downto 0 *)
-let rec bitwise_eqs a b n =
-  if n >= 0 then
-    F.e_eq (bit_test a n) (bit_test b n) ::
-    bitwise_eqs a b (n-1)
-  else []
-
 (* Verified drop-in (WpBackend_core): construct exact arbitrary-precision
    bit masks and range/bitwise subgoals via Wp_backend_core_rocq.api_tac_bitwised
    so n >= 62 never overflows 63-bit OCaml int shift (1 lsl k). *)
@@ -37,21 +27,14 @@ let bitwised_masks_via_core ~neq a b n =
     | WB.FNot f -> collect_masks acc f
     | _ -> List.rev acc
   in
-  let decode = function
-    | Some [ _; (_, bits_f) ] ->
-      let masks = collect_masks [] bits_f in
-      Some (List.map (fun m ->
-        let tm = F.e_zint m in
-        F.e_eq (Cint.l_and a tm) (Cint.l_and b tm)
-      ) masks)
-    | _ -> None
-  in
-  decode (WB.api_tac_bitwised (Z.of_int n) (WB.SNil, goal_f))
-
-let bitwise_eq a b n =
-  match bitwised_masks_via_core ~neq:false a b n with
-  | Some eqs -> F.e_and eqs
-  | None -> F.e_and (bitwise_eqs a b (n-1))
+  match WB.api_tac_bitwised (Z.of_int n) (WB.SNil, goal_f) with
+  | Some [ _; (_, bits_f) ] ->
+    let masks = collect_masks [] bits_f in
+    Some (List.map (fun m ->
+      let tm = F.e_zint m in
+      F.e_eq (Cint.l_and a tm) (Cint.l_and b tm)
+    ) masks)
+  | _ -> None
 
 let rewrite descr u v = Tactical.rewrite [ descr , F.p_true , u , v ]
 
@@ -74,15 +57,19 @@ class bitcase =
     method private process (feedback:Tactical.feedback) ~neq e a b =
       if F.is_int a && F.is_int b then
         let n = self#get_field vrange in
-        let inrange = F.p_and (range a n) (range b n) in
-        let bitwise = bitwise_eq a b n in
-        let e' = if neq then F.e_not bitwise else bitwise in
-        feedback#set_title "Bitwise %s. (%d bits)"
-          (if neq then "Neq" else "Eq") n ;
-        Tactical.Applicable
-          (fun seq ->
-             ("range" , (fst seq , inrange)) ::
-             rewrite "bitwise" e e' seq)
+        match bitwised_masks_via_core ~neq a b n with
+        | Some eqs ->
+          let inrange = F.p_and (range a n) (range b n) in
+          let bitwise = F.e_and eqs in
+          let e' = if neq then F.e_not bitwise else bitwise in
+          feedback#set_title "Bitwise %s. (%d bits)"
+            (if neq then "Neq" else "Eq") n ;
+          Tactical.Applicable
+            (fun seq ->
+               ("range" , (fst seq , inrange)) ::
+               rewrite "bitwise" e e' seq)
+        | None ->
+          Tactical.Not_applicable
       else
         Tactical.Not_applicable
 

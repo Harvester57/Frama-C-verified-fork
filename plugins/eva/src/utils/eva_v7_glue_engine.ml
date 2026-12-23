@@ -24,14 +24,6 @@ let status_join (x : Abstract_interp.truth) (y : Abstract_interp.truth) :
     Abstract_interp.truth =
   status_of_g (G.api_status_join (g_status_of x) (g_status_of y))
 
-let decode_status_inter = function
-  | Some s -> `Value (status_of_g s)
-  | None -> `Inconsistent
-
-let status_inter (x : Abstract_interp.truth) (y : Abstract_interp.truth) :
-    [ `Value of Abstract_interp.truth | `Inconsistent ] =
-  decode_status_inter (G.api_status_inter (g_status_of x) (g_status_of y))
-
 (* Dereference alarm closure & indeterminate copy flags via EvaGlue_core *)
 let close_deref_alarms ~lv_id ~init_status ~escap_status :
     bool * Abstract_interp.truth * Abstract_interp.truth =
@@ -74,21 +66,6 @@ let rec bitfield_width_of_offset = function
   | Eva_ast_types.Field (fi, Eva_ast_types.NoOffset) -> fi.Cil_types.fbitfield
   | Eva_ast_types.Field (_, sub) -> bitfield_width_of_offset sub
 
-let decode_bf_truncates lo hi out_itv =
-  match out_itv.ET.min, out_itv.ET.max with
-  | Some olo, Some ohi -> not (Z.equal olo lo && Z.equal ohi hi)
-  | _ -> true
-
-let bf_range_truncates ~ik_size ~signed ~bf_w lo hi : bool =
-  let lv : ET.lval = {
-    ET.lv_host = ET.HVar Z.zero;
-    ET.lv_off = Z.zero;
-    ET.lv_kind = { ET.ik_size; ET.ik_signed = signed };
-    ET.lv_bf = Some (Z.of_int bf_w);
-  } in
-  let in_itv = ET.inject_range (Some lo) (Some hi) in
-  decode_bf_truncates lo hi (ET.bf_abs lv in_itv)
-
 let bitfield_assign_truncates (lval : Eva_ast.lval)
     (rhs_bounds : (Z.t option * Z.t option) option) : bool =
   let bf_bits =
@@ -114,23 +91,31 @@ let bitfield_assign_truncates (lval : Eva_ast.lval)
         Z.of_int (Cil.bitsSizeOfInt ik)
       | _ -> Z.of_int 32
     in
+    let lv : ET.lval = {
+      ET.lv_host = ET.HVar Z.zero;
+      ET.lv_off = Z.zero;
+      ET.lv_kind = { ET.ik_size; ET.ik_signed = signed };
+      ET.lv_bf = Some (Z.of_int w);
+    } in
     match rhs_bounds with
     | Some (Some lo, Some hi) ->
-      bf_range_truncates ~ik_size ~signed ~bf_w:w lo hi
+      let in_itv = ET.inject_range (Some lo) (Some hi) in
+      let out_itv = ET.bf_abs lv in_itv in
+      (match out_itv.ET.min, out_itv.ET.max with
+       | Some olo, Some ohi -> not (Z.equal olo lo && Z.equal ohi hi)
+       | _ -> true)
     | _ -> true
 
 (* #216: -eva-precision domains, slevel, and user ownership tracking *)
-let decode_precision_domains (ds : G.domset) : string list =
-  let add cond name acc = if cond then name :: acc else acc in
-  []
-  |> add ds.G.d_cvalue "cvalue"
-  |> add ds.G.d_symlocs "symbolic-locations"
-  |> add ds.G.d_equality "equality"
-  |> add ds.G.d_gauges "gauges"
-  |> add ds.G.d_octagon "octagon"
-
 let precision_domains (n : int) : string list =
-  decode_precision_domains (G.api_precision_domains (Z.of_int n))
+  let ds = G.api_precision_domains (Z.of_int n) in
+  List.filter_map
+    (fun (enabled, name) -> if enabled then Some name else None)
+    [ ds.G.d_octagon, "octagon";
+      ds.G.d_gauges, "gauges";
+      ds.G.d_equality, "equality";
+      ds.G.d_symlocs, "symbolic-locations";
+      ds.G.d_cvalue, "cvalue" ]
 
 let slevel_of_precision (n : int) : int =
   Z.to_int (G.api_slevel_of_precision (Z.of_int n))
@@ -246,7 +231,3 @@ let lhs_shift_alarm_message (pos : Position.t) (lhs_exp : Cil_types.exp) : strin
     | None -> G.ShLeft
   in
   decode_lhs_shift_msg (G.api_lhs_shift_msg dir)
-
-(* Bit-to-byte interval helper via EvaGlue_core *)
-let byte_interval (lo : Z.t) (hi : Z.t) : Z.t * Z.t =
-  G.api_byte_itv lo hi

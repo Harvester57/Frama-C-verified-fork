@@ -12,10 +12,6 @@
 val status_join :
   Abstract_interp.truth -> Abstract_interp.truth -> Abstract_interp.truth
 
-val status_inter :
-  Abstract_interp.truth -> Abstract_interp.truth ->
-  [ `Value of Abstract_interp.truth | `Inconsistent ]
-
 val close_deref_alarms :
   lv_id:int ->
   init_status:Abstract_interp.truth ->
@@ -44,5 +40,3 @@ val equality_call_help_option : string -> string
 
 val lhs_shift_alarm_message :
   Position.t -> Cil_types.exp -> string
-
-val byte_interval : Z.t -> Z.t -> Z.t * Z.t

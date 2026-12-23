@@ -22,35 +22,27 @@ let verified_clamp_size n =
   let v = Z.succ n in
   Frama_c_verified_v5_cores.Eacsl_core_rocq.api_clamp_size v
 
-let verified_itv_add iv_add alo ahi blo bhi =
+let verified_itv_add alo ahi blo bhi =
   let lo, hi = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_itv_add alo ahi blo bhi in
-  Ival.meet iv_add (Ival.inject_range (Some lo) (Some hi))
+  Ival.inject_range (Some lo) (Some hi)
 
-let verified_itv_sub iv_sub alo ahi blo bhi =
+let verified_itv_sub alo ahi blo bhi =
   let lo, hi = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_itv_sub alo ahi blo bhi in
-  Ival.meet iv_sub (Ival.inject_range (Some lo) (Some hi))
+  Ival.inject_range (Some lo) (Some hi)
 
-let verified_itv_mul iv_mul alo ahi blo bhi =
+let verified_itv_mul alo ahi blo bhi =
   let lo, hi = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_itv_mul alo ahi blo bhi in
-  Ival.meet iv_mul (Ival.inject_range (Some lo) (Some hi))
+  Ival.inject_range (Some lo) (Some hi)
 
-let verified_itv_quot iv_div alo ahi =
-  let lo, hi = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_itv_quot alo ahi in
-  Ival.meet iv_div (Ival.inject_range (Some lo) (Some hi))
-
-let verified_itv_shl iv_shl alo ahi blo bhi =
+let verified_itv_shl alo ahi blo bhi =
   let lo, hi = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_itv_shl alo ahi blo bhi in
-  Ival.meet iv_shl (Ival.inject_range (Some lo) (Some hi))
+  Ival.inject_range (Some lo) (Some hi)
 
-let verified_itv_shr iv_shr alo ahi =
-  let lo, hi = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_itv_shr alo ahi in
-  Ival.meet iv_shr (Ival.inject_range (Some lo) (Some hi))
-
-let verified_neg_interval iv_neg lo hi =
+let verified_neg_interval lo hi =
   let t = Frama_c_verified_v5_cores.Eacsl_core_rocq.TNeg
       (Frama_c_verified_v5_cores.Eacsl_core_rocq.TVar 0) in
   match Frama_c_verified_v5_cores.Eacsl_core_rocq.api_interval_of_term [ (lo, hi) ] [] t with
-  | Some (rlo, rhi) -> Ival.meet iv_neg (Ival.inject_range (Some rlo) (Some rhi))
+  | Some (rlo, rhi) -> Ival.inject_range (Some rlo) (Some rhi)
   | None -> assert false
 
 let verified_rem_needs_widen lo1 hi1 lo2 hi2 rlo rhi =
@@ -59,8 +51,7 @@ let verified_rem_needs_widen lo1 hi1 lo2 hi2 rlo rhi =
   not (Z.equal cty rcty)
 
 let verified_type_of_itv lo hi =
-  let code = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_type_of_itv lo hi in
-  Z.to_int code
+  Z.to_int (Frama_c_verified_v5_cores.Eacsl_core_rocq.api_type_of_itv lo hi)
 
 let verified_wrap_cint ik n =
   let bits = Z.of_int (Cil.bitsSizeOf (Cil_const.mk_tint ik)) in
@@ -127,10 +118,15 @@ let ty_of_interv ?ctx ?(use_gmp_opt = false) = function
         if Ival.is_bottom iv then ikind_of_ival iv
         else
           match Ival.min_and_max iv with
-          | Some lo, Some hi when Cil.bytesSizeOfInt IInt = 4 ->
-            let code = verified_type_of_itv lo hi in
-            if code = 0 && (Z.lt lo Z.zero || Z.leq hi (Cil.max_unsigned_number (Cil.bitsSizeOfInt IUShort))) then IInt
-            else ikind_of_ival iv
+          | Some lo, Some hi
+            when Z.lt lo Z.zero
+                 && Cil.bytesSizeOfInt IInt = 4
+                 && Cil.bytesSizeOfInt ILong = 8
+                 && Cil.bytesSizeOfInt ILongLong = 8 ->
+            (match verified_type_of_itv lo hi with
+             | 0 -> IInt
+             | 1 -> ILong
+             | _ -> raise Interval_utils.Not_representable_ival)
           | _ -> ikind_of_ival iv
       in
       (match ctx with
@@ -443,7 +439,7 @@ let rec infer ~force ~logic_env t =
         (function
           | Ival iv when not (Ival.is_bottom iv) ->
             (match Ival.min_and_max iv with
-             | Some lo, Some hi -> Ival (verified_neg_interval (Ival.neg_int iv) lo hi)
+             | Some lo, Some hi -> Ival (verified_neg_interval lo hi)
              | _ -> Ival (Ival.neg_int iv))
           | other -> lift_unop Ival.neg_int other)
         i
@@ -465,20 +461,17 @@ let rec infer ~force ~logic_env t =
       let i2 = recurse t2 in
       let res =
         match op, i1, i2 with
-        | (PlusA | MinusA | Mult | Div | Shiftlt | Shiftrt), Ok (Ival iv1), Ok (Ival iv2)
+        | (PlusA | MinusA | Mult | Shiftlt), Ok (Ival iv1), Ok (Ival iv2)
           when not (Ival.is_bottom iv1) && not (Ival.is_bottom iv2) ->
           (match Ival.min_and_max iv1, Ival.min_and_max iv2 with
            | (Some alo, Some ahi), (Some blo, Some bhi) ->
              let iv_res =
                match op with
-               | PlusA -> verified_itv_add (Ival.add_int iv1 iv2) alo ahi blo bhi
-               | MinusA -> verified_itv_sub (Ival.sub_int iv1 iv2) alo ahi blo bhi
-               | Mult -> verified_itv_mul (Ival.mul iv1 iv2) alo ahi blo bhi
-               | Div -> verified_itv_quot (Ival.div iv1 iv2) alo ahi
+               | PlusA -> verified_itv_add alo ahi blo bhi
+               | MinusA -> verified_itv_sub alo ahi blo bhi
+               | Mult -> verified_itv_mul alo ahi blo bhi
                | Shiftlt when Z.geq blo Z.zero && Z.leq bhi (Z.of_int 64) ->
-                 verified_itv_shl (Ival.shift_left iv1 iv2) alo ahi blo bhi
-               | Shiftrt when Z.geq blo Z.zero ->
-                 verified_itv_shr (Ival.shift_right iv1 iv2) alo ahi
+                 verified_itv_shl alo ahi blo bhi
                | _ -> ival_arith_binop op iv1 iv2
              in
              Ival iv_res
@@ -518,7 +511,7 @@ let rec infer ~force ~logic_env t =
       Error.map
         (fun src ->
            match src, Ast_types.C.unroll_node ty with
-           | Ival iv, TInt ik when Ival.is_singleton_int iv && is_included src dst ->
+           | Ival iv, TInt ik when ik <> IBool && Ival.is_singleton_int iv ->
              verified_wrap_cint ik (Ival.project_int iv)
            | _ -> cast ~src ~dst)
         src
@@ -666,7 +659,8 @@ let rec infer ~force ~logic_env t =
           Float(FDouble, Some lr.r_nearest)
         else
           Error.not_yet "non-finite floating-point constant"
-      else if Z.equal eq_code Z.minus_one then
+      else if not (verified_f64_is_finite lr.r_lower)
+              && not (verified_f64_is_finite lr.r_upper) then
         Error.not_yet "non-finite floating-point constant"
       else Rational
     | Tlambda ([ _ ],lt) ->

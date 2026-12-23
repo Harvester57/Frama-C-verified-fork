@@ -50,25 +50,9 @@ val eval_pred_status :
 
 val dp_status_inter :
   Abstract_interp.truth -> Abstract_interp.truth ->
-  [ `Value of Abstract_interp.truth | `Inconsistent ]
-
-val merge_int_intervals :
-  (Z.t option * Z.t option) option ->
-  Abstract_interp.truth ->
-  (Z.t option * Z.t option) option ->
-  Abstract_interp.truth ->
-  [ `Bottom
-  | `Value of
-      Ival.t * [ `Unreduced | `Reduced | `Created ] *
-      [ `Unreduced | `Reduced | `Created ] ] *
-  Abstract_interp.truth
+  Abstract_interp.truth option
 
 val sign_of_int : Z.t -> bool * bool * bool
-
-val reduce_cval_sign :
-  lo:Z.t option -> hi:Z.t option ->
-  neg:bool -> zero:bool -> pos:bool ->
-  (Z.t option * Z.t option) * (bool * bool * bool)
 
 val rec_start_taint_zone :
   depth:int ->

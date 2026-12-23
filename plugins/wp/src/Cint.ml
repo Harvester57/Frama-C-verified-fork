@@ -528,11 +528,6 @@ let smp2_fold f fold_consts =
     end
   | _ -> raise Not_found
 
-let decode_bitk_lsl_res e = function
-  | Some (Some k') -> bitk (e_zint k') e
-  | Some None -> F.e_false
-  | None -> raise Not_found
-
 let smp_bitk_positive = function
   | [ a ; k ] -> (* Verified drop-in (WpQed_core, issue #159): keep (Kint zp, Kint zk)
                     calling api_smp_bitk_power2 directly and route all remaining
@@ -584,7 +579,10 @@ let smp_bitk_positive = function
       | Logic.Fun (f, [e; n]), Some zk when f_lsl @= f && k_nonneg ->
         begin match F.repr n with
         | Logic.Kint zn when Z.leq Z.zero zn ->
-          decode_bitk_lsl_res e (W.api_smp_bitk_lsl zk zn)
+          (match W.api_smp_bitk_lsl zk zn with
+           | Some res ->
+             Option.fold ~none:F.e_false ~some:(fun k' -> bitk (e_zint k') e) res
+           | None -> raise Not_found)
         | _ ->
           let n_nonneg = is_positive ~strict:false n in
           let n_le_k =

@@ -26,11 +26,22 @@ int slice_update(int *p) {
   return v;
 }
 
+int g_eva_buf[4] = {1, 2, 3, 4};
+
+/*@
+  assigns \nothing;
+  ensures \valid(&g_eva_buf[0]);
+*/
+int global_valid_only(void) {
+  return g_eva_buf[0];
+}
+
 int main(void) {
   int buf[4] = {1, 2, 3, 4};
   /*@ assert \valid(buf + (0..3)); */
   /*@ assert \initialized(buf + (0..3)); */
   /*@ assert \subset(buf + (0..1), buf + (0..3)); */
   int r = slice_update(buf);
-  return r + buf[0];
+  int g = global_valid_only();
+  return r + buf[0] + g;
 }

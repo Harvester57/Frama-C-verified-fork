@@ -750,10 +750,11 @@ struct
      of concrete locations via Wp_region_why3_core_rocq.api_memval_init and
      return uninterpreted predicate when unconfirmed. *)
   let check_memval_init_const b o inited zb zo =
-    let decode ok =
-      if ok then F.p_true else F.p_call (MEMVAL_INIT.get ()) [b; o]
-    in
-    decode (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_memval_init inited zb zo)
+    F.p_or
+      (F.p_bool (F.e_bool
+         (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_memval_init
+            inited zb zo)))
+      (F.p_call (MEMVAL_INIT.get ()) [b; o])
 
   let initialized _sigma seg =
     let l = match seg with Rloc (_, l) | Rrange (l, _, _, _) -> l in

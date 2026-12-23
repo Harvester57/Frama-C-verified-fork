@@ -61,23 +61,39 @@ static int test_contract(int x) {
   /*@ assert add_one(x) == x + 1; */
   /*@ assert count_pos(3) == 4; */
   /*@ assert sum_upto(3) == 6; */
+  /*@ assert \sum(0, 0, \lambda integer i; -2147483647) == -2147483647; */
+  /*@ assert \sum(1, 0, \lambda integer i; 3000000000) == 0; */
   /*@ assert even(4); */
   return y;
 }
 
-static void test_arith_and_float(int a, int b, unsigned long long ull, float fl) {
+static void test_arith_and_float(
+    int a, int b, unsigned int u, short s, unsigned short us, signed char sc,
+    unsigned long long ull, float fl) {
   /*@ assert (a + b) - (a - b) == 2 * b; */
+  /*@ assert (s + 2147450880) <= 2147483647; */
   /*@ assert (a * 3) / 1 == a * 3; */
+  /*@ assert (us * 65537) <= 4294967295; */
   /*@ assert (a % 7) >= -6; */
+  /*@ assert (u % (a > 0 ? -2147483649 : -1)) >= 0; */
   /*@ assert (1 << 3) == 8; */
+  /*@ assert (us << 1) >= 0; */
+  /*@ assert (u << 0) == u; */
   /*@ assert (16 >> 2) == 4; */
   /*@ assert -a == 0 - a; */
   /*@ assert (int)((unsigned char)65) == 65; */
+  /*@ assert (unsigned char)300 == 44; */
+  /*@ assert ((unsigned int)(0 - 1)) >= u; */
+  /*@ assert ((unsigned long)(0 - 1)) >= ull; */
+  /*@ assert ((int)(2147483646 + 1)) >= a; */
+  /*@ assert ((0 - 5) == -5) && (a == a); */
+  /*@ assert (-(2 + 3) == -5) && (a == a); */
   /*@ assert (1 + 2 == 3) && (5 - 2 == 3) && (2 * 3 == 6) && (6 / 2 == 3) && (7 % 3 == 1); */
-  /*@ assert !(0 == 1) && (1 < 2) && (2 > 1) && (2 <= 2) && (2 >= 2) && (1 != 2); */
+  /*@ assert !(0 == 1) && !(!(1 == 1)) && (1 < 2) && (2 > 1) && (2 <= 2) && (2 >= 2) && (1 != 2); */
   /*@ assert (1 ? 10 : 20) == 10; */
   /*@ assert 0.1 + 0.2 > 0.0; */
   /*@ assert 0.1234567890123456 == 0.1234567890123456; */
+  /*@ assert 0x1.0000000000001p0 == 0x1.0000000000001p0; */
   /*@ assert (double)1.5 == 1.5; */
   /*@ assert (float)1.25f == 1.25f; */
   /*@ assert (a == 1.5 ? a : 0) >= 0; */
@@ -92,6 +108,10 @@ static void test_arith_and_float(int a, int b, unsigned long long ull, float fl)
   /*@ assert \forall integer k; 5 <= k < 2 ==> k == 0; */
   (void)a;
   (void)b;
+  (void)u;
+  (void)s;
+  (void)us;
+  (void)sc;
   (void)ull;
   (void)fl;
 }
@@ -170,7 +190,7 @@ static int test_memory_and_libc(int vla_len) {
 
 int main(void) {
   int r = test_contract(5);
-  test_arith_and_float(r, 3, 100ULL, 1.25f);
+  test_arith_and_float(r, 3, 100U, 10, 20U, 5, 100ULL, 1.25f);
   int total = test_memory_and_libc(3);
   return total + g_arr[0];
 }

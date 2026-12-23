@@ -10,47 +10,8 @@ open Cil_types
 
 type label_mapping = Cil_types.logic_label -> Clabels.c_label
 
-(* Verified drop-in (WpVc_core): normalize ACSL labels and flatten nested \at
-   terms via Wp_vc_core_rocq.{api_norm_label,api_norm_label_here,
-   api_prelabel_norm,api_tflat}. *)
-let wv_label_of_logic =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  function
-  | BuiltinLabel Here -> Some WV.LHere
-  | BuiltinLabel Pre -> Some WV.LPre
-  | BuiltinLabel Old -> Some WV.LOld
-  | BuiltinLabel Post -> Some WV.LPost
-  | BuiltinLabel Init -> Some WV.LInit
-  | BuiltinLabel LoopEntry -> Some WV.LLoopEntry
-  | BuiltinLabel LoopCurrent -> Some WV.LLoopCurrent
-  | StmtLabel r -> Some (WV.LStmt (!r).sid)
-  | FormalLabel _ -> None
-
-let wv_norm_label_via_core loop_sid wl =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let res = WV.api_norm_label loop_sid wl in
-  Some res
-
-let wv_norm_label_here_via_core wl =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let res = WV.api_norm_label_here wl in
-  Some res
-
-let wv_flatten_nested_at outer_l inner_l =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let decode = function
-    | WV.TAt (_, res_l) -> Some res_l
-    | _ -> None
-  in
-  decode (WV.api_tflat (WV.TAt (WV.TAt (WV.TVar 0, inner_l), outer_l)))
-
-let wv_prelabel_norm_pred loop_sid l =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let decode = function
-    | WV.PAt (_, l') -> Some l'
-    | _ -> None
-  in
-  decode (WV.api_prelabel_norm loop_sid (WV.PAt (WV.PTrue, l)))
+(* Verified drop-in (WpVc_core): normalize function contract labels via
+   Wp_vc_core_rocq.api_norm_label_here. *)
 
 (** push the Tat down to the 'data' operations.
  * This can be useful in cases like \at (x + \at(y, Ly), Lx) because
@@ -87,18 +48,6 @@ class norm_at (mapping : label_mapping) =
 
     method! vterm t =
       match t.term_node with
-      | Tat ({ term_node = Tat (inner, l_in); _ }, l_out) ->
-        let effective_l =
-          match wv_label_of_logic l_out, wv_label_of_logic l_in with
-          | Some wo, Some wi ->
-            (match wv_flatten_nested_at wo wi with
-             | Some r when r = wi -> l_in
-             | _ -> l_out)
-          | _ -> l_in
-        in
-        let old_label = self#change_label effective_l in
-        let new_t = {t with term_node = Ttypeof inner} in
-        Cil.ChangeDoChildrenPost (new_t, self#restore_term old_label)
       | Tat (t, l) ->
         let old_label = self#change_label l in
         let new_t = {t with term_node = Ttypeof t} in
@@ -156,36 +105,14 @@ let enclosing_loop ?kf ?at l =
   | _ -> raise (LabelError l)
 
 let labels_fct ?kf ?at l =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let loop_opt =
-    match kf, at with
-    | Some kf, Some stmt ->
-      (try Some (Kernel_function.find_enclosing_loop kf stmt)
-       with Not_found -> None)
-    | _ -> None
-  in
-  let loop_sid = Option.map (fun s -> s.sid) loop_opt in
-  let normed =
-    match wv_label_of_logic l with
-    | Some wl -> wv_norm_label_via_core loop_sid wl
-    | None -> None
-  in
-  match normed with
-  | Some WV.LInit -> Clabels.init
-  | Some WV.LPre ->
-    (match l with BuiltinLabel Pre -> Clabels.pre | _ -> raise (LabelError l))
-  | Some (WV.LStmt _) ->
-    (match l with StmtLabel st -> Clabels.stmt !st | _ -> raise (LabelError l))
-  | Some (WV.LLoop _) ->
-    (match loop_opt with
-     | Some s -> Clabels.loop_entry s
-     | None -> Clabels.loop_entry (enclosing_loop ?kf ?at l))
-  | Some (WV.LIter _) ->
-    (match loop_opt with
-     | Some s -> Clabels.loop_current s
-     | None -> Clabels.loop_current (enclosing_loop ?kf ?at l))
-  | Some WV.LLoopEntry -> Clabels.loop_entry (enclosing_loop ?kf ?at l)
-  | Some WV.LLoopCurrent -> Clabels.loop_current (enclosing_loop ?kf ?at l)
+  match l with
+  | BuiltinLabel Init -> Clabels.init
+  | BuiltinLabel Pre -> Clabels.pre
+  | StmtLabel at -> Clabels.stmt !at
+  | BuiltinLabel LoopEntry -> Clabels.loop_entry (enclosing_loop ?kf ?at l)
+  (* Labels fct is not used to label invariant establishment/preservation,
+     thus, contrary to what is done in [labels_loop], Current is not Here. *)
+  | BuiltinLabel LoopCurrent -> Clabels.loop_current (enclosing_loop ?kf ?at l)
   | _ -> raise (LabelError l)
 
 (* -------------------------------------------------------------------------- *)
@@ -194,33 +121,44 @@ let labels_fct ?kf ?at l =
 
 let labels_fct_pre l =
   let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let normed =
-    match wv_label_of_logic l with
-    | Some wl -> wv_norm_label_here_via_core wl
-    | None -> None
-  in
-  match normed with
-  | Some WV.LInit -> Clabels.init
-  | Some (WV.LPre | WV.LHere) ->
-    (match l with
-     | BuiltinLabel (Pre | Here) -> Clabels.pre
+  match l with
+  | BuiltinLabel (Init | Pre | Here) ->
+    let wl = match l with
+      | BuiltinLabel Init -> WV.LInit
+      | BuiltinLabel Pre -> WV.LPre
+      | BuiltinLabel Here -> WV.LHere
+      | _ -> assert false
+    in
+    (match WV.api_norm_label_here wl with
+     | WV.LInit -> Clabels.init
+     | WV.LPre | WV.LHere -> Clabels.pre
      | _ -> raise (LabelError l))
   | _ -> raise (LabelError l)
 
 let labels_fct_post ~exit l =
   let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let normed =
-    match wv_label_of_logic l with
-    | Some wl -> wv_norm_label_here_via_core wl
-    | None -> None
-  in
-  match normed with
-  | Some WV.LInit -> Clabels.init
-  | Some WV.LPre -> Clabels.pre
-  | Some WV.LHere ->
-    (match l with
-     | BuiltinLabel (Post | Here) -> if exit then Clabels.exit else Clabels.post
-     | _ -> raise (LabelError l))
+  match l with
+  | BuiltinLabel (Init | Pre | Old | Post | Here) ->
+    let wl = match l with
+      | BuiltinLabel Init -> WV.LInit
+      | BuiltinLabel Pre -> WV.LPre
+      | BuiltinLabel Old -> WV.LOld
+      | BuiltinLabel Post -> WV.LPost
+      | BuiltinLabel Here -> WV.LHere
+      | _ -> assert false
+    in
+    if exit then
+      (match WV.api_norm_label_here wl with
+       | WV.LInit -> Clabels.init
+       | WV.LPre -> Clabels.pre
+       | WV.LHere -> Clabels.exit
+       | _ -> raise (LabelError l))
+    else
+      (match WV.api_norm_label_here wl with
+       | WV.LInit -> Clabels.init
+       | WV.LPre -> Clabels.pre
+       | WV.LHere -> Clabels.post
+       | _ -> raise (LabelError l))
   | _ -> raise (LabelError l)
 
 let labels_fct_assigns ~exit = function
@@ -293,18 +231,6 @@ let labels_axiom = function
 (** @raise LabelError if there is a label in [p] that is incompatible
  * with the [labels] translation *)
 let preproc_annot labels p =
-  let p =
-    match p.pred_content with
-    | Pat (inner, l) ->
-      (match wv_label_of_logic l with
-       | Some wl ->
-         (match wv_prelabel_norm_pred None wl with
-          | Some Frama_c_verified_non_eva_cores.Wp_vc_core_rocq.LPre ->
-            { p with pred_content = Pat (inner, BuiltinLabel Pre) }
-          | _ -> p)
-       | None -> p)
-    | _ -> p
-  in
   let visitor = new norm_at labels in
   Visitor.visitFramacPredicate visitor p
 

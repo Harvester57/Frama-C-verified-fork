@@ -171,7 +171,7 @@ let verified_eval_neg z =
       (Frama_c_verified_v5_cores.Eacsl_core_rocq.TVar 0) in
   match Frama_c_verified_v5_cores.Eacsl_core_rocq.api_eval_term [ z ] [] [] [] t with
   | Some v -> v
-  | None -> assert false
+  | None -> raise No_opt
 
 let verified_machine_eval_cint ik z =
   let bits = Z.of_int (Cil.bitsSizeOf (Cil_const.mk_tint ik)) in
@@ -179,7 +179,7 @@ let verified_machine_eval_cint ik z =
   let t = Frama_c_verified_v5_cores.Eacsl_core_rocq.TVar 0 in
   match Frama_c_verified_v5_cores.Eacsl_core_rocq.api_machine_eval bits signed [ z ] [] [] [] t with
   | Some v -> v
-  | None -> assert false
+  | None -> raise No_opt
 
 let verified_eval_rel r z1 z2 =
   let core_r =

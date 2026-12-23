@@ -131,17 +131,6 @@ let iter fn = function
   | Theory th -> fn th
   | Cluster { closed } -> Option.iter fn closed
 
-(* Verified drop-in (WpBackend_core, issue #302): check full qualified import
-   table consistency via Wp_backend_core_rocq.api_import and resolve scope
-   names via Wp_backend_core_rocq.use_qualified. *)
-let verify_qualified_imports used_qualified qual prop_name =
-  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
-  let ths =
-    (qual, [prop_name]) ::
-    List.map (fun (q, p) -> (q, [p])) used_qualified
-  in
-  WB.api_import ths
-
 let use cluster (thy : Why3.Theory.theory) =
   if not @@ Why3.Ident.Sid.mem thy.th_name cluster.uc.uc_used then
     (* Verified drop-in (WpBackend_core, issue #302): qualify scope name by
@@ -153,9 +142,8 @@ let use cluster (thy : Why3.Theory.theory) =
     let qual = String.concat "." path in
     let base = "use'" ^ String.concat "'" path in
     let th = { WB.th_name = qual; WB.th_props = [thy.th_name.id_string] } in
-    let can_use_base = verify_qualified_imports cluster.used_qualified qual thy.th_name.id_string in
     let name =
-      match (if can_use_base then WB.use_qualified cluster.used_qualified th else None) with
+      match WB.use_qualified cluster.used_qualified th with
       | Some scope' ->
         cluster.used_qualified <- scope' ;
         base

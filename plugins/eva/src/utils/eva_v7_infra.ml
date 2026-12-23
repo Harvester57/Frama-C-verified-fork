@@ -74,16 +74,14 @@ let eva_rel_equal a b =
   | C.RGt, C.RGt | C.RLt, C.RLt | C.RGe, C.RGe -> true
   | _ -> false
 
-let decode_norm_cond_inverted inv_r = function
-  | C.ENBinOp (C.BRel r', _, _, _) -> eva_rel_equal r' inv_r
-  | _ -> false
-
 let should_invert_rel r t1 t2 =
   let e1 = C.mk_exp (C.ENLval (C.LVVar (Z.one, ctyp_of_cil t1))) in
   let e2 = C.mk_exp (C.ENLval (C.LVVar (Z.of_int 2, ctyp_of_cil t2))) in
   let cmp = C.mk_exp (C.ENBinOp (C.BRel r, e1, e2, C.c_int_typ)) in
   let inv_r = invert_eva_rel_core r in
-  decode_norm_cond_inverted inv_r (C.exp_node (C.normalize_condition cmp false))
+  match C.exp_node (C.normalize_condition cmp false) with
+  | C.ENBinOp (C.BRel r', _, _, _) -> eva_rel_equal r' inv_r
+  | _ -> false
 
 let should_invert_condition (op : Eva_ast_types.binop) t1 t2 =
   match eva_rel_of_binop op with
@@ -91,16 +89,9 @@ let should_invert_condition (op : Eva_ast_types.binop) t1 t2 =
   | Some r -> should_invert_rel r t1 t2
 
 (* #141A: LAnd / LOr constant folding *)
-let decode_land_val (z, _is_int) =
-  if Z.equal z Z.zero then `Zero else `One
-
 let const_fold_land_ints i1 i2 =
-  decode_land_val (C.api_const_fold_land_val i1 i2)
-
-let decode_const_fold_node = function
-  | C.ENConst (C.ECInt (z, _)) ->
-    if Z.equal z Z.zero then `Zero else `One
-  | _ -> `Keep
+  let z, _ = C.api_const_fold_land_val i1 i2 in
+  if Z.equal z Z.zero then `Zero else `One
 
 let const_fold_land_lor_core cop v1 v2 =
   let mk_arg id = function
@@ -108,7 +99,10 @@ let const_fold_land_lor_core cop v1 v2 =
     | None -> C.mk_exp (C.ENLval (C.LVVar (Z.of_int id, C.c_int_typ)))
   in
   let res = C.const_fold_land_lor cop (mk_arg 1 v1) (mk_arg 2 v2) in
-  decode_const_fold_node (C.exp_node res)
+  match C.exp_node res with
+  | C.ENConst (C.ECInt (z, _)) ->
+    if Z.equal z Z.zero then `Zero else `One
+  | _ -> `Keep
 
 let const_fold_land_lor_choice (op : Eva_ast_types.binop) v1 v2 =
   match op, v1, v2 with
@@ -127,84 +121,65 @@ let int_to_f32_single (i : Z.t) : float =
   else -. (int_to_f32_pos (Z.neg i))
 
 (* #142A: Build.field typedef unrolling *)
-let field_belongs_comp_ckey ~typ_ckey ~field_ckey : bool =
-  C.api_build_field_typedef (Z.of_int typ_ckey) (Z.of_int field_ckey)
-
-let field_belongs_general (fi : Cil_types.fieldinfo) (typ : Cil_types.typ) : bool =
-  let fd = {
-    C.fd_id = Z.of_int fi.fcomp.ckey;
-    C.fd_comp = Z.of_int fi.fcomp.ckey;
-    C.fd_typ = C.c_int_typ;
-  } in
-  C.field_belongs fd (ctyp_of_cil typ)
-
 let field_belongs_to_typ (fi : Cil_types.fieldinfo) (typ : Cil_types.typ) : bool =
   match Ast_types.C.unroll_node typ with
   | Cil_types.TComp ci ->
-    field_belongs_comp_ckey ~typ_ckey:ci.ckey ~field_ckey:fi.fcomp.ckey
-  | _ -> field_belongs_general fi typ
+    C.api_build_field_typedef (Z.of_int ci.ckey) (Z.of_int fi.fcomp.ckey)
+  | _ ->
+    let fd = {
+      C.fd_id = Z.of_int fi.fcomp.ckey;
+      C.fd_comp = Z.of_int fi.fcomp.ckey;
+      C.fd_typ = C.c_int_typ;
+    } in
+    C.field_belongs fd (ctyp_of_cil typ)
 
 (* #142B: Build.lval qualifier stripping *)
-let apply_strip_quals typ should_strip =
-  if should_strip then Ast_types.C.remove_qualifiers typ else typ
-
 let strip_lval_qualifiers (typ : Cil_types.typ) : Cil_types.typ =
   let ct = ctyp_of_cil typ in
   let res_t = C.exp_typ (C.build_lval (C.LVVar (Z.zero, ct))) in
-  apply_strip_quals typ (C.ctyp_eqb res_t (C.remove_qualifiers ct))
+  if C.ctyp_eqb res_t (C.remove_qualifiers ct) then
+    Ast_types.C.remove_qualifiers typ
+  else typ
 
 (* #143: need_cast alignment & int->ptr preservation *)
-let need_cast_ptrs ~dst_align ~src_align : bool =
-  C.api_need_cast_ptr (Z.of_int dst_align) (Z.of_int src_align)
-
-let need_cast_ulong_to_ptr ~dst_align : bool =
-  C.api_need_cast_ulong_to_ptr (Z.of_int dst_align)
-
-let need_cast_general (t1 : Cil_types.typ) (t2 : Cil_types.typ) : bool =
-  C.need_cast (ctyp_of_cil t1) (ctyp_of_cil t2)
-
 let need_cast_scalar (t1 : Cil_types.typ) (t2 : Cil_types.typ) : bool =
   match Ast_types.C.unroll_node t1, Ast_types.C.unroll_node t2 with
   | Cil_types.TPtr p1, Cil_types.TPtr p2 ->
-    need_cast_ptrs
-      ~dst_align:(align_of_pointed p1)
-      ~src_align:(align_of_pointed p2)
+    C.api_need_cast_ptr
+      (Z.of_int (align_of_pointed p1))
+      (Z.of_int (align_of_pointed p2))
   | Cil_types.TPtr p1, (Cil_types.TInt ik | Cil_types.TEnum { ekind = ik })
     when Cil.bitsSizeOfInt ik = 64 && not (Cil.isSigned ik) ->
-    need_cast_ulong_to_ptr ~dst_align:(align_of_pointed p1)
-  | _ -> need_cast_general t1 t2
+    C.api_need_cast_ulong_to_ptr (Z.of_int (align_of_pointed p1))
+  | _ -> C.need_cast (ctyp_of_cil t1) (ctyp_of_cil t2)
 
 (* #144: ik_attrs_range, range bounds, range inclusion, refine_fun_ptr *)
-let decode_ik_bits base_bits = function
+let ik_attrs_range_bits ~base_bits ~signed (bf_opt : Z.t option) : int =
+  match C.api_ik_attrs_range (Z.of_int base_bits) signed bf_opt with
   | Some b -> Z.to_int b
   | None -> base_bits
 
-let ik_attrs_range_bits ~base_bits ~signed (bf_opt : Z.t option) : int =
-  decode_ik_bits base_bits
-    (C.api_ik_attrs_range (Z.of_int base_bits) signed bf_opt)
-
-let decode_bound_opt = function
-  | Some z -> z
-  | None -> Z.zero
-
 let range_lower_bound ~i_bits ~i_signed =
-  decode_bound_opt (C.api_range_lower_bound_opt (Z.of_int i_bits) i_signed)
+  match C.api_range_lower_bound_opt (Z.of_int i_bits) i_signed with
+  | Some z -> z
+  | None -> invalid_arg "Eva_v7_infra.range_lower_bound: non-positive bit width"
 
 let range_upper_bound ~i_bits ~i_signed =
-  decode_bound_opt (C.api_range_upper_bound_opt (Z.of_int i_bits) i_signed)
+  match C.api_range_upper_bound_opt (Z.of_int i_bits) i_signed with
+  | Some z -> z
+  | None -> invalid_arg "Eva_v7_infra.range_upper_bound: non-positive bit width"
 
 let range_inclusion ~b1 ~s1 ~b2 ~s2 =
   C.api_range_inclusion (Z.of_int b1) s1 (Z.of_int b2) s2
 
 let refine_fun_ptr_is_fun (typ : Cil_types.typ) (nargs : int) : bool =
-  Option.is_some (C.refine_fun_ptr (ctyp_of_cil typ) (Z.of_int nargs))
+  match C.refine_fun_ptr (ctyp_of_cil typ) (Z.of_int nargs) with
+  | Some _ -> true
+  | None -> false
 
 (* WTO infrastructure routed via EvaInfra_core api_wto_* / api_is_back_edge / api_loop_stmt *)
-let decode_wto_priority (p : Z.t) : int =
-  if Z.gt p Z.zero then 1 else 0
-
 let wto_priority ~is_loop_head ~has_stmt : int =
-  decode_wto_priority (C.api_wto_priority is_loop_head has_stmt)
+  Stdlib.min 1 (Z.to_int (C.api_wto_priority is_loop_head has_stmt))
 
 let is_back_edge ~src_idx ~dst_key ~dst_idx : bool =
   C.api_is_back_edge
@@ -212,19 +187,14 @@ let is_back_edge ~src_idx ~dst_key ~dst_idx : bool =
     (Z.of_int dst_key)
     (List.map Z.of_int dst_idx)
 
-let decode_wto_index_diff (left_zs, entered_zs) =
+let wto_index_diff (idx1 : int list) (idx2 : int list) : int list * int list =
+  let left_zs, entered_zs =
+    C.api_wto_index_diff (List.map Z.of_int idx1) (List.map Z.of_int idx2)
+  in
   List.map Z.to_int left_zs, List.map Z.to_int entered_zs
 
-let wto_index_diff (idx1 : int list) (idx2 : int list) : int list * int list =
-  decode_wto_index_diff
-    (C.api_wto_index_diff (List.map Z.of_int idx1) (List.map Z.of_int idx2))
-
-let decode_loop_stmt_opt = function
-  | Some z -> Some (Z.to_int z)
-  | None -> None
-
 let loop_stmt_sid ~is_loop_head ~loop_sid ~start_of : int option =
-  decode_loop_stmt_opt
+  Option.map Z.to_int
     (C.api_loop_stmt is_loop_head (Z.of_int loop_sid) (Option.map Z.of_int start_of))
 
 (* #145: dynamic_bases_of_lval on Error_Top *)
@@ -235,21 +205,17 @@ let dynamic_bases_is_empty_on_top (is_top : bool) (base_ids : int list) : int li
   List.map Z.to_int (C.dynamic_bases_of_lval abs)
 
 (* #146: SplitTermAnnotation codec *)
-let is_vext_cases = function
+let export_split_is_cases (is_cases : bool) : bool =
+  let st = if is_cases then C.STConditionalCases else C.STTermStr Z.zero in
+  match C.export_split st with
   | C.VExtCases -> true
   | _ -> false
 
-let is_st_cases = function
-  | C.STConditionalCases -> true
-  | _ -> false
-
-let export_split_is_cases (is_cases : bool) : bool =
-  let st = if is_cases then C.STConditionalCases else C.STTermStr Z.zero in
-  is_vext_cases (C.export_split st)
-
 let import_split_is_cases (is_cases_payload : bool) : bool =
   let pl = if is_cases_payload then C.VExtCases else C.VExtTermStr Z.zero in
-  is_st_cases (C.import_split pl)
+  match C.import_split pl with
+  | C.STConditionalCases -> true
+  | _ -> false
 
 (* #147: Cvalue_queries.backward_location aggregate guard *)
 let backward_is_aggregate (typ : Cil_types.typ) : bool =
@@ -261,18 +227,15 @@ let backward_is_aggregate (typ : Cil_types.typ) : bool =
   (not is_scalar) && (kept <> [])
 
 (* #148: Eva_results IPReachable preservation *)
-let decode_roundtrip_reachable expected = function
-  | [ e ] -> e.C.pe_reachable = expected
-  | _ -> false
-
 let preserve_reachable_status (is_unreachable : bool) : bool =
-  let expected = not is_unreachable in
   let entry = {
     C.pe_id = Z.zero;
     C.pe_status = C.PETrue;
-    C.pe_reachable = expected;
+    C.pe_reachable = not is_unreachable;
   } in
-  decode_roundtrip_reachable expected (C.eva_results_roundtrip [ entry ])
+  match C.eva_results_roundtrip [ entry ] with
+  | [ e ] -> e.C.pe_reachable = entry.C.pe_reachable
+  | _ -> false
 
 (* #149: Results queries *)
 (* fix informed by a verified model (EvaInfra_core, #149) *)
@@ -308,27 +271,25 @@ let results_eval_is_bottom r =
   in
   C.res_is_bottom resp
 
-let decode_res_callee_keep fid = function
-  | Some ids -> List.exists (Z.equal fid) ids
-  | None -> false
-
-let res_callee_compatible ~nargs ~fid ~req_args : bool =
-  let fid_z = Z.of_int fid in
-  decode_res_callee_keep fid_z
-    (C.api_res_callee (Z.of_int nargs) fid_z (Z.of_int req_args))
-
 let results_filter_callees (nargs : int)
     (cands : (Kernel_function.t * int option) list) : Kernel_function.t list =
   let fixed, flexible =
     List.partition (fun (_, ar) -> Option.is_some ar) cands
   in
+  let indexed =
+    List.mapi (fun i (kf, ar) -> (Z.of_int i, Z.of_int (Option.get ar)), kf) fixed
+  in
+  let pairs = List.map fst indexed in
+  let kept_ids =
+    match C.callee_verified (Z.of_int nargs) (C.Inl pairs) with
+    | C.Inl ids -> ids
+    | C.Inr _ -> []
+  in
   let kept_fixed =
     List.filter_map
-      (fun (kf, ar_opt) ->
-         let fid = Kernel_function.get_id kf in
-         let req_args = Option.get ar_opt in
-         if res_callee_compatible ~nargs ~fid ~req_args then Some kf else None)
-      fixed
+      (fun ((id, _), kf) ->
+         if List.exists (Z.equal id) kept_ids then Some kf else None)
+      indexed
   in
   kept_fixed @ List.map fst flexible
 
@@ -380,42 +341,23 @@ let inconsistent_builtin_is_fun (typ : Cil_types.typ) (expected_arity : int)
   } in
   not (C.inconsistent_builtin_typ ct bsig)
 
-let decode_dispatch_outcome = function
+let dispatch_extra_args_trim ~expected ~variadic n_args n_rest =
+  let args = List.init n_args Z.of_int in
+  let rest = List.init n_rest (fun i -> Z.of_int (n_args + i)) in
+  match C.dispatch_args (Z.of_int expected) variadic args rest with
   | C.DOk kept -> Some (List.length kept)
   | C.DAbortInvalidArgs _ -> None
 
-let decode_dispatch_extra_ok n_args ok =
-  if ok then Some n_args else None
-
-let dispatch_extra_args_check ~expected ~n_args ~n_rest =
-  let args = List.init n_args Z.of_int in
-  let rest = List.init n_rest (fun i -> Z.of_int (n_args + i)) in
-  decode_dispatch_extra_ok n_args
-    (C.api_dispatch_extra_args_ok (Z.of_int expected) args rest)
-
-let dispatch_args_general ~expected ~variadic n_args n_rest =
-  let args = List.init n_args Z.of_int in
-  let rest = List.init n_rest (fun i -> Z.of_int (n_args + i)) in
-  decode_dispatch_outcome (C.dispatch_args (Z.of_int expected) variadic args rest)
-
-let dispatch_extra_args_trim ~expected ~variadic n_args n_rest =
-  if not variadic then
-    dispatch_extra_args_check ~expected ~n_args ~n_rest
-  else
-    dispatch_args_general ~expected ~variadic n_args n_rest
-
 (* #153: Frama_C_assert scalar + bottom guard *)
-let decode_assert_verdict_code code =
-  if Z.equal code Z.zero then `True
-  else if Z.equal code Z.one then `Unknown
-  else if Z.equal code (Z.of_int 2) then `FalseBottom
-  else `TypeError
-
 let frama_c_assert_verdict ~is_scalar arg =
-  let arg_code = match arg with
-    | `Bottom -> Z.zero
-    | `Zero -> Z.one
-    | `MayZero _ -> Z.of_int 2
-    | `NonZero -> Z.of_int 3
+  let carg = match arg with
+    | `Bottom -> C.AABottom
+    | `Zero -> C.AAZero
+    | `MayZero b -> C.AAMayZero b
+    | `NonZero -> C.AANonZero
   in
-  decode_assert_verdict_code (C.api_frama_c_assert is_scalar arg_code)
+  match C.frama_c_assert is_scalar carg with
+  | C.AVTrue -> `True
+  | C.AVUnknown -> `Unknown
+  | C.AVFalseBottom -> `FalseBottom
+  | C.AVTypeError | C.AVFatalCrash -> `TypeError

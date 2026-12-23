@@ -50,11 +50,9 @@ module LIT = WpContext.Generator(STR)
          bytes via Wp_region_why3_core_rocq.api_encode. *)
       let encode_char_byte ch =
         let z = Z.of_int (Char.code ch) in
-        let decode = function
-          | b :: _ -> F.e_zint b
-          | [] -> F.e_zero
-        in
-        decode (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_encode 1 z)
+        F.e_zint
+          (List.fold_left (fun _ b -> b) Z.zero
+             (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_encode 1 z))
 
       let export_literal prefix lfun str =
         let chars = ref [] in

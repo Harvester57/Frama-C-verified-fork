@@ -87,8 +87,8 @@ let pretty_behaviors_errors fmt l =
   | [] -> Format.fprintf fmt ""
   | l -> Format.fprintf fmt "%a" (Pretty_utils.pp_list pp_bhv_error) l
 
-(* Verified drop-in (WpBackend_core): validate static result/write assigns
-   coverage via Wp_backend_core_rocq.{api_assigns_ok,api_exec_writes}. *)
+(* Verified drop-in (WpBackend_core): validate static result assigns
+   coverage via Wp_backend_core_rocq.api_assigns_ok. *)
 let assigns_covers_result froms =
   let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
   let declared =
@@ -100,22 +100,6 @@ let assigns_covers_result froms =
     ) froms
   in
   WB.api_assigns_ok declared [ (0, Z.one) ]
-
-let check_from_target_written target_id froms =
-  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
-  let writes =
-    List.filter_map (fun ({ it_content = t }, deps) ->
-      let id =
-        if Logic_utils.is_result t then Some 0
-        else match t.term_node with
-          | TLval (TVar { lv_id; _ }, _) -> Some (max 1 lv_id)
-          | _ -> None
-      in
-      let flag = match deps with FromAny -> Z.zero | From _ -> Z.one in
-      Option.map (fun i -> (i, flag)) id
-    ) froms
-  in
-  Z.equal (WB.api_exec_writes [ (target_id, Z.zero) ] writes target_id) Z.one
 
 let check_assigns kf assigns =
   let complete = (true, fun _ -> ()) in
@@ -143,12 +127,6 @@ let check_assigns kf assigns =
     in
     let vfrom acc = function
       | t, FromAny when Ast_types.Acsl.is_ptr t.it_content.term_type ->
-        let tid =
-          match t.it_content.term_node with
-          | TLval (TVar { lv_id; _ }, _) -> max 1 lv_id
-          | _ -> 0
-        in
-        if check_from_target_written tid froms then acc else
         incomplete acc
           begin fun _kf ->
             Wp_parameters.warning ~wkey:wkey_pedantic

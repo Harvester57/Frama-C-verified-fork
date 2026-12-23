@@ -957,14 +957,9 @@ struct
   (* --- WP RULE : switch                                                   --- *)
   (* -------------------------------------------------------------------------- *)
 
-  (* Verified drop-in (WpVc_core, issue #221): validate switch case value
-     lists via Wp_vc_core_rocq.api_case_values (and guard individual values
-     via Wp_vc_core_rocq.to_int64) and dispatch constant switch discriminants
-     via Wp_vc_core_rocq.api_select. *)
-  let validate_case_values_list zs =
-    Option.is_some
-      (Frama_c_verified_non_eva_cores.Wp_vc_core_rocq.api_case_values zs)
-
+  (* Verified drop-in (WpVc_core, issue #221): guard individual switch case
+     values via Wp_vc_core_rocq.to_int64 and dispatch constant switch
+     discriminants via Wp_vc_core_rocq.api_select. *)
   let select_const_switch_index z case_z_lists =
     let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
     let wcases =
@@ -976,11 +971,9 @@ struct
         case_z_lists
         (WV.CCase (None, WV.SAssign (-1, WV.EConst Z.zero), WV.CNil))
     in
-    let decode = function
-      | WV.CCase (_, WV.SAssign (idx, _), _) -> idx
-      | _ -> -1
-    in
-    decode (WV.api_select z wcases)
+    match WV.api_select z wcases with
+    | WV.CCase (_, WV.SAssign (idx, _), _) -> idx
+    | _ -> -1
 
   let checked_int64_of_z z =
     Option.map Z.to_int64
@@ -1003,18 +996,6 @@ struct
       | None ->
         cc_case_values ks (C.val_of_exp sigma e::vs) sigma es
 
-  let cc_case_values_checked sigma es =
-    let const_zs = List.filter_map Cil.constFoldToInt es in
-    if List.length const_zs = List.length es && const_zs <> [] &&
-       validate_case_values_list const_zs then
-      let ks = List.filter_map checked_int64_of_z const_zs in
-      if List.length ks = List.length es then
-        (ks, List.map F.e_int64 ks)
-      else
-        cc_case_values [] [] sigma es
-    else
-      cc_case_values [] [] sigma es
-
   let cc_group_case stmt warn descr tag pa cond vcs : vc Splitter.t Gmap.t =
     let split =
       Wp_parameters.SplitSwitch.get () &&
@@ -1029,7 +1010,7 @@ struct
       ) vcs
 
   let cc_case stmt warn sigma v (es,wp) =
-    let ks,vs = cc_case_values_checked sigma es in
+    let ks,vs = cc_case_values [] [] sigma es in
     let pa = join_with sigma wp.sigma in
     let eq = p_any (p_equal v) vs in
     let msg = match ks with

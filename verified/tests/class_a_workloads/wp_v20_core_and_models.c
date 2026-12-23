@@ -1,9 +1,11 @@
 /* Genuine C99 + ACSL WP v20 workload exercising:
      - Wp_region_why3_core_rocq.api_obj_path (MemZeroAlias under -wp-model zeroalias)
-     - Wp_region_why3_core_rocq.api_lsr, api_bit_test, api_encode, api_vnth
+     - Wp_region_why3_core_rocq.api_lsr, api_bit_test, api_encode, api_vnth,
+       api_vrepeat, api_cdiv, api_cmod, api_separated, api_included, api_valid_rw
      - Wp_qed_core_rocq.sign_gt_zero, api_memvar_loc_lt, api_cmath_pow_simp
-     - Wp_vc_core_rocq.api_tflat, api_select, api_filter_var
-     - Wp_backend_core_rocq.api_cache_get (-wp-cache update + replay)
+     - Wp_vc_core_rocq.api_norm_label_here, api_select, api_filter_var
+     - Wp_backend_core_rocq.api_cache_get (-wp-cache update + replay),
+       Wp_backend_core_rocq.api_assigns_ok (-wp-model Typed+ref)
 
    Target CLI:
      (1) frama-c -no-unicode -wp -wp-model zeroalias -wp-prover qed -wp-cache none \
@@ -38,7 +40,10 @@ int pos_shl(int x, int unused_b) {
   (void)unused_b;
   /*@ assert (16U >> 2) == 4U; */
   /*@ assert (12 & (1 << 2)) != 0; */
+  /*@ assert (17 / 5) == 3; */
+  /*@ assert (17 % 5) == 2; */
   /*@ assert \nth([| 10, 20, 30 |], 1) == 20; */
+  /*@ assert \nth([| 1, 2 |] *^ 2, 2) == 1; */
   return x << 1;
 }
 
@@ -91,4 +96,62 @@ int field_order_check(void) {
 */
 double pow_simp_check(double x) {
   return x;
+}
+
+int g_mem_arr[8];
+int *g_mem_ptr = &g_mem_arr[0];
+
+/*@
+  assigns \nothing;
+  ensures \separated(&g_mem_arr[0] + (0..2), &g_mem_arr[4] + (0..2));
+  ensures \subset(&g_mem_arr[1] + (0..2), &g_mem_arr[0] + (0..7));
+  ensures \separated((int *)0 + (0..2), (int *)0 + (4..6));
+  ensures \subset((int *)0 + (1..2), (int *)0 + (0..5));
+  ensures !\valid((int *)0 + (0..1));
+  ensures \valid((int *)0 + (0..-1));
+*/
+int addr_range_checks(void) {
+  return *g_mem_ptr;
+}
+
+/*@
+  assigns ((int *)0)[1..2];
+*/
+extern void write_null_sub(void);
+
+/*@
+  assigns ((int *)0)[0..5];
+*/
+void write_super_slice(void) {
+  write_null_sub();
+}
+
+/*@
+  requires x == 5;
+  assigns \nothing;
+  ensures x + 1 == 6;
+*/
+int lin_letify_ground_check(int x) {
+  /*@ check x + 1 == 7; */
+  return x + 1;
+}
+
+/*@
+  requires \valid(p);
+  assigns \result \from p;
+  ensures \result == p;
+*/
+int *ptr_id_assigns(int *p) {
+  return p;
+}
+
+/*@
+  requires \valid(p);
+  assigns *p;
+  ensures *p == \old(*p) + 1;
+*/
+int call_ptr_id_assigns(int *p) {
+  int *q = ptr_id_assigns(p);
+  *q = *q + 1;
+  return *q;
 }

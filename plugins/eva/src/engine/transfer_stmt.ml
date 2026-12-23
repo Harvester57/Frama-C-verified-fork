@@ -184,74 +184,18 @@ module Make (Engine: Engine_Subset) = struct
       if Eval_typ.need_cast typ e.typ then None else find_lval e
     | _ -> None
 
-  let get_cval_opt = Value.get Main_values.CVal.key
-  let set_cval_opt =
-    if Value.mem Main_values.CVal.key then Some (Value.set Main_values.CVal.key)
-    else None
-
-  let lookup_bounds_in_valuation valuation (e : Eva_ast.exp) =
-    match get_cval_opt with
-    | None -> fun _ -> None
-    | Some get_cval ->
-      let var_exps = Hashtbl.create 4 in
-      let rec collect (ex : Eva_ast.exp) =
-        match ex.Eva_ast.node with
-        | Lval { node = (Var vi, NoOffset) } ->
-          Hashtbl.replace var_exps vi.Cil_types.vid ex
-        | UnOp (_, e1, _) | CastE (_, e1) -> collect e1
-        | BinOp (_, e1, e2, _) -> collect e1; collect e2
-        | _ -> ()
-      in
-      collect e;
-      fun vid ->
-        match Hashtbl.find_opt var_exps vid with
-        | None -> None
-        | Some ve ->
-          match Eval.Valuation.find valuation ve with
-          | `Top -> None
-          | `Value record ->
-            match record.value.v with
-            | `Bottom -> None
-            | `Value v ->
-              try
-                let iv = Cvalue.V.project_ival (get_cval v) in
-                if Ival.is_int iv then
-                  match Ival.min_and_max iv with
-                  | Some lo, Some hi -> Some (lo, hi)
-                  | _ -> None
-                else None
-              with Cvalue.V.Not_based_on_null -> None
-
   (* Emits an alarm if the left and right locations of a struct or union copy
      overlap. *)
   let check_overlap typ (lval, loc) (right_lval, right_loc) =
     if Ast_types.C.is_struct_or_union typ
     then
+      let truth = Location.assume_no_overlap ~partial:true loc right_loc in
       let alarm () =
         let cil_lval = Eva_ast.to_cil_lval lval in
         let cil_right_lval = Eva_ast.to_cil_lval right_lval in
         Alarms.Overlap (cil_lval, cil_right_lval)
       in
-      let verified_no_overlap =
-        match lval.Eva_ast.node, right_lval.Eva_ast.node, Location.size loc with
-        | (Eva_ast_types.Var v1, Eva_ast_types.NoOffset),
-          (Eva_ast_types.Var v2, Eva_ast_types.NoOffset),
-          `Value bits ->
-          let n_bytes = Z.max Z.one (Z.div bits (Z.of_int 8)) in
-          let max_cells = max 1 (try Z.to_int n_bytes with Z.Overflow -> 1) in
-          (match Eva_v7_eval_subdiv_memexec.et_check_struct_copy_overlap
-                   ~overlap_alarm:(alarm ())
-                   ~dst_id:v1.Cil_types.vid ~src_id:v2.Cil_types.vid
-                   ~doff:Z.zero ~soff:Z.zero ~n_bytes ~max_cells with
-           | `NoOverlap -> true
-           | `Overlap | `Unknown -> false)
-        | _ -> false
-      in
-      if verified_no_overlap then
-        `Value (loc, right_loc), Alarmset.none
-      else
-        let truth = Location.assume_no_overlap ~partial:true loc right_loc in
-        Eval.interpret_truth ~alarm (loc, right_loc) truth
+      Eval.interpret_truth ~alarm (loc, right_loc) truth
     else `Value (loc, right_loc), Alarmset.none
 
   (* Checks the compatibility between the left and right locations of a copy. *)
@@ -300,20 +244,6 @@ module Make (Engine: Engine_Subset) = struct
       if is_ret then assert (Alarmset.is_empty alarms);
       Alarmset.emit ~pos alarms;
       let* assigned, valuation = eval in
-      let* assigned =
-        match assigned, get_cval_opt, set_cval_opt with
-        | Assign value, Some get_cval, Some set_cval ->
-          let lookup = lookup_bounds_in_valuation valuation expr in
-          (match Eva_v7_eval_subdiv_memexec.et_verify_scalar_assign
-                   lval expr ~do_copy:(do_copy_at ~pos) lookup with
-           | `Bottom -> `Bottom
-           | `Keep -> `Value (Assign value)
-           | `Value iv ->
-             let narrowed = Cvalue.V.narrow (get_cval value) (Cvalue.V.inject_ival iv) in
-             if Cvalue.V.is_bottom narrowed then `Bottom
-             else `Value (Assign (set_cval narrowed value)))
-        | _ -> `Value assigned
-      in
       let access =
         Engine.Transfer_inout.register_assign_lval pos valuation lval expr
       in
@@ -331,53 +261,17 @@ module Make (Engine: Engine_Subset) = struct
   (*                               Assumption                                 *)
   (* ------------------------------------------------------------------------ *)
 
-  let switch_guard_is_live ~pos valuation expr positive =
-    match Position.stmt pos with
-    | Some { Cil_types.skind = Cil_types.Switch (cil_sw, _, case_stmts, _) } ->
-      let case_vals =
-        List.concat_map
-          (fun s ->
-             List.filter_map
-               (function
-                 | Cil_types.Case (ce, _) -> Cil.constFoldToInt ce
-                 | _ -> None)
-               s.Cil_types.labels)
-          case_stmts
-      in
-      if case_vals = [] then true
-      else
-        let sw_exp = Eva_ast.translate_exp cil_sw in
-        let lookup = lookup_bounds_in_valuation valuation sw_exp in
-        (match Eva_v7_eval_subdiv_memexec.et_check_switch sw_exp case_vals lookup with
-         | None -> true
-         | Some (live_cases, live_default) ->
-           match expr.Eva_ast.node, positive with
-           | Eva_ast_types.BinOp (Eva_ast_types.Eq, e1, { Eva_ast.node = Eva_ast_types.Const (Eva_ast_types.CInt64 (c, _, _)) }, _), true
-             when Eva_ast.Exp.equal e1 sw_exp ->
-             let rec find_case cs ls = match cs, ls with
-               | cv :: cr, lv :: lr ->
-                 if Z.equal cv c then lv else find_case cr lr
-               | _ -> true
-             in
-             find_case case_vals live_cases
-           | _, false ->
-             live_default || List.exists Fun.id live_cases
-           | _ -> true)
-    | _ -> true
-
   (* Assumption. *)
   let assume ~pos state expr positive =
     let eval, alarms = Eval.reduce state expr positive in
     (* TODO: check not comparable. *)
     Alarmset.emit ~pos alarms;
     let* valuation = eval in
-    if not (switch_guard_is_live ~pos valuation expr positive) then `Bottom
-    else
-      let access = Engine.Transfer_inout.register_read_exp pos valuation expr in
-      let+ state =
-        Domain.assume ~pos expr positive (Eval.to_domain_valuation valuation) state
-      in
-      Interferences.inject_after_change ~pos access state
+    let access = Engine.Transfer_inout.register_read_exp pos valuation expr in
+    let+ state =
+      Domain.assume ~pos expr positive (Eval.to_domain_valuation valuation) state
+    in
+    Interferences.inject_after_change ~pos access state
 
 
   (* ------------------------------------------------------------------------ *)

@@ -197,8 +197,8 @@ let bounds_float v =
 
 let bounds_int v =
   try
-    let _ = Cvalue.V.project_ival v in
-    match Eva_v7_eval_subdiv_memexec.subdiv_int_bounds v with
+    let i = Cvalue.V.project_ival v in
+    match Ival.min_and_max i with
     | None, None -> let v = Cvalue.V.inject_int Z.zero in v, v
     | Some i, None | None, Some i -> let v = Cvalue.V.inject_int i in v, v
     | Some i1, Some i2 -> Cvalue.V.inject_int i1, Cvalue.V.inject_int i2
@@ -521,7 +521,7 @@ module Make
            Hypotheses.to_list d.hypotheses, rv, not (Alarmset.is_empty d.alarms))
         all_disjuncts
     in
-    let flat_hyps_l, _flat_cv, has_alarms =
+    let flat_hyps_l, has_alarms =
       Eva_v7_eval_subdiv_memexec.subdiv_flatten_disjuncts var_kinds raw_ds
     in
     let flat_hypotheses =
@@ -807,38 +807,7 @@ module Make
                subdivision as soon as they can no longer improve the value
                of the final expression [expr]. *)
             if tail = []
-            then
-              let eval_res, alarms = subdivide ~expr ~subexpr in
-              let eval_res =
-                match eval_res with
-                | `Bottom -> `Bottom
-                | `Value (valuation, value) ->
-                  let lookup_var vid =
-                    List.find_map
-                      (fun info ->
-                         match info.lval.node with
-                         | Var vi, NoOffset when vi.Cil_types.vid = vid ->
-                           let sg =
-                             match Ast_types.C.unroll_node info.lval.typ with
-                             | Cil_types.TInt ik | Cil_types.TEnum { ekind = ik } ->
-                               Cil.isSigned ik
-                             | _ -> true
-                           in
-                           Some (sg, get_cval info.lv_value)
-                         | _ -> None)
-                      lvals_info
-                  in
-                  (match Eva_v7_eval_subdiv_memexec.subdiv_eval_mini_exp
-                           ~subdivnb expr lookup_var with
-                   | Some mini_cv ->
-                     let narrowed_cv = Cvalue.V.narrow (get_cval value) mini_cv in
-                     if Cvalue.V.is_bottom narrowed_cv then `Bottom
-                     else
-                       let value' = set_cval narrowed_cv value in
-                       `Value (update_expr valuation expr (`Value value'), value')
-                   | None -> `Value (valuation, value))
-              in
-              eval_res, alarms
+            then subdivide ~expr ~subexpr
             else
               (* Otherwise, later subdivisions on other sub-expressions may
                  improve the value of [expr] thanks to a reduction of [subexpr],
@@ -963,7 +932,7 @@ module Make
              | `Value v -> get_cval v
              | `Bottom -> Cvalue.V.bottom
            in
-           (i, false, true, cv), e)
+           (i, Ast_types.C.is_volatile e.Eva_ast.typ, true, cv), e)
         exprs
     in
     let kept =
@@ -987,7 +956,7 @@ module Make
         if positive then
           Eva_v7_eval_subdiv_memexec.subdiv_cv_contains_non_zero v
         else if Parameters.UndefinedPointerComparisonPropagateAll.get () then
-          Eva_v7_eval_subdiv_memexec.subdiv_cv_contains_zero v
+          Cvalue.V.contains_zero v
         else if Cvalue.V.is_arithmetic v then
           Eva_v7_eval_subdiv_memexec.subdiv_cond_may_hold positive v
         else
@@ -1001,33 +970,14 @@ module Make
         let cleared_valuation =
           Clear.clear_englobing_exprs valuation ~expr:cond ~subexpr
         in
+        let process sub_cvalue acc =
+          let subvalue = set_cval sub_cvalue v in
+          if condition_may_still_be_true cleared_valuation subexpr record subvalue
+          then Bottom.join Value.join (`Value subvalue) acc else acc
+        in
         let cvalue = get_cval v in
         let upto = succ (Int_set.get_small_cardinal ()) in
-        let reduced_val =
-          let use_verified_enum =
-            Cvalue.V.is_arithmetic cvalue
-            && (try ignore (Cvalue.V.cardinal_less_than cvalue upto); true
-                with Abstract_interp.Not_less_than -> false)
-            && Value.equal (set_cval cvalue v) v
-          in
-          if use_verified_enum then
-            let cond_ok sub_cv =
-              condition_may_still_be_true cleared_valuation subexpr record
-                (set_cval sub_cv v)
-            in
-            match Eva_v7_eval_subdiv_memexec.subdiv_reduce_by_enumeration
-                    upto cond_ok cvalue with
-            | None -> `Bottom
-            | Some rcv -> `Value (set_cval rcv v)
-          else
-            let process sub_cvalue acc =
-              let subvalue = set_cval sub_cvalue v in
-              if condition_may_still_be_true cleared_valuation subexpr record subvalue
-              then Bottom.join Value.join (`Value subvalue) acc else acc
-            in
-            fold_enumerate upto process cvalue `Bottom
-        in
-        reduced_val >>-: fun value ->
+        fold_enumerate upto process cvalue `Bottom >>-: fun value ->
         if Value.equal v value
         then valuation
         else
@@ -1040,62 +990,7 @@ module Make
     in
     match influentials with
     | [] -> `Value valuation
-    | expr :: _ ->
-      let res = enumerate expr in
-      res >>- fun valuation ->
-      let lookup_var vid =
-        List.find_map
-          (fun e ->
-             match e.Eva_ast.node with
-             | Eva_ast.Lval { Eva_ast.node = (Eva_ast.Var vi, Eva_ast.NoOffset); typ }
-               when vi.Cil_types.vid = vid ->
-               (match find_val valuation e with
-                | `Value v ->
-                  let sg =
-                    match Ast_types.C.unroll_node typ with
-                    | Cil_types.TInt ik | Cil_types.TEnum { ekind = ik } ->
-                      Cil.isSigned ik
-                    | _ -> true
-                  in
-                  Some (sg, get_cval v)
-                | `Bottom -> None)
-             | _ -> None)
-          influentials
-      in
-      let upto = succ (Int_set.get_small_cardinal ()) in
-      match Eva_v7_eval_subdiv_memexec.subdiv_reduce_enum_mini_exp
-              ~upto ~positive cond lookup_var with
-      | None -> `Value valuation
-      | Some reduced_list ->
-        List.fold_left
-          (fun acc (vid, rcv) ->
-             acc >>- fun valuation ->
-             match List.find_opt
-                     (fun e ->
-                        match e.Eva_ast.node with
-                        | Eva_ast.Lval { Eva_ast.node = (Eva_ast.Var vi, Eva_ast.NoOffset) } ->
-                          vi.Cil_types.vid = vid
-                        | _ -> false)
-                     influentials with
-             | None -> `Value valuation
-             | Some e ->
-               match Valuation.find valuation e with
-               | `Top -> `Value valuation
-               | `Value record ->
-                 match record.value.v with
-                 | `Bottom -> `Bottom
-                 | `Value cur_v ->
-                   let narrowed = Cvalue.V.narrow (get_cval cur_v) rcv in
-                   if Cvalue.V.is_bottom narrowed then `Bottom
-                   else if Cvalue.V.equal narrowed (get_cval cur_v) then `Value valuation
-                   else
-                     let v' = set_cval narrowed cur_v in
-                     let value = { record.value with v = `Value v' } in
-                     let reductness =
-                       if record.reductness = Created then Created else Reduced
-                     in
-                     `Value (Valuation.add valuation e { record with value; reductness }))
-          (`Value valuation) reduced_list
+    | expr :: _ -> enumerate expr
 
   (* If the value module contains no cvalue component, this function is
      inoperative. Otherwise, it calls reduce_by_cond_enumerate with the

@@ -672,13 +672,6 @@ struct
     | Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.MCA_CmpOffset ->
       icmp op_t oq_t
 
-  let decode_loc_lt_res fallback =
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
-    function
-    | W.CmpTrue -> F.p_true
-    | W.CmpFalse -> F.p_false
-    | W.CmpUnknown -> fallback ()
-
   let loc_compare op lcmp icmp a b =
     let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
     let kind_of = function
@@ -697,10 +690,12 @@ struct
     in
     match op, a, b, o1, o2 with
     | W.MC_Lt, Val _, Val _, Some z1, Some z2 ->
-      decode_loc_lt_res (fun () ->
-        let act = W.api_memvar_loc_compare op (kind_of a) (kind_of b) same_var o1 o2 in
-        apply_loc_cmp_action lcmp icmp a b op_t oq_t act
-      ) (W.api_memvar_loc_lt same_var z1 z2)
+      (match W.api_memvar_loc_lt same_var z1 z2 with
+       | W.CmpTrue -> F.p_true
+       | W.CmpFalse -> F.p_false
+       | W.CmpUnknown ->
+         let act = W.api_memvar_loc_compare op (kind_of a) (kind_of b) same_var o1 o2 in
+         apply_loc_cmp_action lcmp icmp a b op_t oq_t act)
     | _ ->
       let act = W.api_memvar_loc_compare op (kind_of a) (kind_of b) same_var o1 o2 in
       apply_loc_cmp_action lcmp icmp a b op_t oq_t act

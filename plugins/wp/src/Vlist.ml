@@ -190,11 +190,10 @@ let eval_vlist_nth_const zs zk =
   e_zint (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_vnth zs zk)
 
 let eval_vlist_repeat_const tau zs zn =
-  let decode = function
-    | [] -> v_nil tau
-    | res -> v_concat (List.map (fun z -> v_elt (e_zint z)) res) tau
-  in
-  decode (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_vrepeat zs zn)
+  v_concat
+    (List.map (fun z -> v_elt (e_zint z))
+       (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_vrepeat zs zn))
+    tau
 
 let rewrite_nth s k =
   let kn = match_natural k in
