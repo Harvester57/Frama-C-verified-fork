@@ -50,10 +50,14 @@ let decode_compute_ite_cases id_c id_a id_b e c a b =
 
 let compute_ite_split_cases e c a b =
   let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let id_c = F.hash c land 3 in
-  let id_a = id_c + 1 in
-  let id_b = id_c + 2 in
-  let id_g = id_c + 3 in
+  let id_c = 0 in
+  let id_a = if F.equal a c then id_c else 1 in
+  let id_b =
+    if F.equal b c then id_c
+    else if F.equal b a then id_a
+    else id_a + 1
+  in
+  let id_g = max id_a id_b + 1 in
   let mk_lt idx t = if F.lc_closed t then WV.LVar idx else WV.LBnd idx in
   let tc = mk_lt id_c c in
   let ta = mk_lt id_a a in

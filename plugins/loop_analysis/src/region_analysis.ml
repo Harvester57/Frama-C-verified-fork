@@ -156,12 +156,6 @@ struct
        eventually called only once per node. *)
     let visited = ref N.Set.empty in
     let visiting = ref N.Set.empty in
-    let check_pred =
-      let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-      let dg = { SP.dg_nodes = [ Z.zero; Z.one ]; dg_edges = [ (Z.zero, Z.one) ] } in
-      SP.api_region_compile_preds dg [ Z.one ] (fun _ _ -> false) Z.one = []
-      && Option.is_some (SP.api_region_compile_fuel (fun _ -> []) 4 Z.one)
-    in
     let rec do_node n =
       if N.Set.mem n !visited || N.Set.mem n !visiting then ()
       else begin
@@ -171,8 +165,8 @@ struct
           else
             let inputs = ref [] in
             N.Graph.iter_preds n (fun pred ->
-                let in_region = if check_pred then N.Set.mem pred tset else N.Set.mem n tset in
-                if in_region && (not (is_back_edge pred n)) && (not (N.Set.mem pred !visiting))
+                (* fix informed by a verified model (SpecializedPlugins_core, #368) *)
+                if (N.Set.mem pred tset) && (not (is_back_edge pred n)) && (not (N.Set.mem pred !visiting))
                 then
                   match get_edge pred n with
                   | Some input -> inputs := input::!inputs

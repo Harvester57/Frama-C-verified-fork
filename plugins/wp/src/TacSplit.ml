@@ -182,8 +182,8 @@ let decode_xor_split_cases id_x x y ax =
 
 let split_xor_via_core x y =
   let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let id_x = F.hash x land 3 in
-  let id_y = id_x + 1 in
+  let id_x = 0 in
+  let id_y = if F.equal x y then 0 else 1 in
   let encode_prop idx t =
     match Lang.F.repr t with
     | Qed.Logic.True -> WV.FTrue

@@ -95,7 +95,9 @@ let reduce_aligned_value ~positive align v =
              let itv = le_itv_of_ival iv in
              match LE.api_reduce_aligned false itv align_z with
              | None -> acc
-             | Some _ -> Cvalue.V.join acc (Cvalue.V.inject b iv))
+             | Some res_itv ->
+               let rlo, rhi = LE.api_itv_bounds res_itv in
+               Cvalue.V.join acc (Cvalue.V.inject b (Ival.narrow iv (Ival.inject_range rlo rhi))))
         m Cvalue.V.bottom
 
 let try_int_itv_opt v =

@@ -1228,7 +1228,9 @@ struct
       | TBuiltin_va_list -> AT.CBitField (AT.IUInt, Z.minus_one)
       | TNamed _ -> assert false
     in
-    Option.is_some (AT.type_ptr_sub (ctype_to_at ct1) (ctype_to_at ct2))
+    Option.fold ~none:false
+      ~some:(function AT.LInteger -> true | _ -> false)
+      (AT.type_ptr_sub (ctype_to_at ct1) (ctype_to_at ct2))
 
   let parseInt loc s =
     let decode content =
@@ -1762,13 +1764,24 @@ struct
          Acsl_typing_core_rocq.occurs prevents cyclic type-var bindings. *)
       let check_occurs v t =
         let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+        let names = ref [] in
+        let next_id = ref 0 in
+        let intern_name name =
+          match List.assoc_opt name !names with
+          | Some id -> id
+          | None ->
+            let id = !next_id in
+            incr next_id;
+            names := (name, id) :: !names;
+            id
+        in
         let rec to_lt = function
           | Lvar s -> AT.LVar (if s = v then 0 else 1)
           | Linteger -> AT.LInteger
           | Lreal -> AT.LReal
           | Lboolean -> AT.LBoolean
           | Ctype _ -> AT.LBoolean
-          | Ltype (ti, args) -> AT.LApp (Hashtbl.hash ti.lt_name, List.map to_lt args)
+          | Ltype (ti, args) -> AT.LApp (intern_name ti.lt_name, List.map to_lt args)
           | Larrow (args, ret) ->
             AT.LArrow (List.map to_lt args, to_lt ret)
         in
@@ -1790,13 +1803,24 @@ struct
     | _, Lvar s2 when generated_var s2 ->
       let check_occurs v t =
         let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
+        let names = ref [] in
+        let next_id = ref 0 in
+        let intern_name name =
+          match List.assoc_opt name !names with
+          | Some id -> id
+          | None ->
+            let id = !next_id in
+            incr next_id;
+            names := (name, id) :: !names;
+            id
+        in
         let rec to_lt = function
           | Lvar s -> AT.LVar (if s = v then 0 else 1)
           | Linteger -> AT.LInteger
           | Lreal -> AT.LReal
           | Lboolean -> AT.LBoolean
           | Ctype _ -> AT.LBoolean
-          | Ltype (ti, args) -> AT.LApp (Hashtbl.hash ti.lt_name, List.map to_lt args)
+          | Ltype (ti, args) -> AT.LApp (intern_name ti.lt_name, List.map to_lt args)
           | Larrow (args, ret) ->
             AT.LArrow (List.map to_lt args, to_lt ret)
         in

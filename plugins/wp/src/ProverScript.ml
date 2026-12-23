@@ -48,31 +48,14 @@ end
 (* Verified drop-in (WpBackend_core, issue #299): reject applying global-lifting
    tactics (Wp.TacRewrite.Left/Right, Wp.absurd, Wp.contrapose) to hypotheses
    nested inside Branch/Either steps, routed via Wp_backend_core_rocq. *)
-let wb_sequent_of (sequent : Conditions.sequent) =
-  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
-  let rec of_seq s =
-    List.fold_right (fun st acc -> WB.SCons (of_step st, acc))
-      (Conditions.list s) WB.SNil
-  and of_step st =
-    match st.Conditions.condition with
-    | Conditions.Branch (_, a, b) -> WB.SBranch (WB.FTrue, of_seq a, of_seq b)
-    | Conditions.Either cs ->
-      WB.SEither (List.fold_right (fun c acc -> WB.CCons (of_seq c, acc)) cs WB.CNil)
-    | _ -> WB.SHave (WB.FEq (WB.TVar 0, WB.TVar 1))
-  in
-  (of_seq (fst sequent), WB.FFalse)
-
-let wb_absurd_allowed k wsq =
-  Option.is_some
-    (Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_tac_absurd k wsq)
-
-let wb_contrapose_allowed k wsq =
-  Option.is_some
-    (Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_tac_contrapose k wsq)
-
-let wb_rewrite_allowed dir k wsq =
-  Option.is_some
-    (Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_tac_rewrite dir k wsq)
+let wb_is_top_level_step (sequent : Conditions.sequent) (k : int) : bool =
+  List.exists
+    (fun st ->
+       st.Conditions.id = k &&
+       match st.Conditions.condition with
+       | Conditions.Branch _ | Conditions.Either _ -> false
+       | _ -> true)
+    (Conditions.list (fst sequent))
 
 let jconfigure (console : #Tactical.feedback) jtactic goal =
   let _ , sequent = Wpo.compute goal in
@@ -85,10 +68,8 @@ let jconfigure (console : #Tactical.feedback) jtactic goal =
       | Tactical.Clause (Tactical.Step s) | Tactical.Inside (Tactical.Step s, _) ->
         let k = s.Conditions.id in
         begin match tactical#id with
-        | "Wp.TacRewrite.Left" -> wb_rewrite_allowed true k (wb_sequent_of sequent)
-        | "Wp.TacRewrite.Right" -> wb_rewrite_allowed false k (wb_sequent_of sequent)
-        | "Wp.absurd" -> wb_absurd_allowed k (wb_sequent_of sequent)
-        | "Wp.contrapose" -> wb_contrapose_allowed k (wb_sequent_of sequent)
+        | "Wp.TacRewrite.Left" | "Wp.TacRewrite.Right"
+        | "Wp.absurd" | "Wp.contrapose" -> wb_is_top_level_step sequent k
         | _ -> true
         end
       | _ -> true

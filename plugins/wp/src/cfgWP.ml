@@ -966,7 +966,7 @@ struct
         match Cil.constFoldToInt e with
         | Some z ->
           (match Frama_c_verified_non_eva_cores.Wp_vc_core_rocq.to_int64 z with
-           | Some _ -> Ctypes.get_int64 e
+           | Some v -> Some (Z.to_int64 v)
            | None -> None)
         | None -> Ctypes.get_int64 e
       in
