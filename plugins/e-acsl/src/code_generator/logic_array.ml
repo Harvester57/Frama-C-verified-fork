@@ -8,18 +8,6 @@
 
 open Cil_types
 
-let c_arith_ty_code_of_typ ty =
-  match Ast_types.C.unroll_node ty with
-  | TInt ik when not (Cil.isSigned ik) && Cil.bitsSizeOfInt ik <= 32 -> Z.zero
-  | TInt ik when Cil.bitsSizeOfInt ik <= 32 -> Z.one
-  | TInt _ -> Z.of_int 2
-  | _ -> Z.of_int 3
-
-let verified_array_cmp_safe gmp_only ty1 ty2 =
-  let c1 = c_arith_ty_code_of_typ ty1 in
-  let c2 = c_arith_ty_code_of_typ ty2 in
-  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_array_cmp_safe gmp_only c1 c2
-
 (* Forward references *)
 
 module Translate_utils = struct
@@ -192,15 +180,15 @@ let comparison_to_exp ~loc kf env ~name bop array1 array2 =
       let ty2 = Typing.number_ty_of_typ ~post:true ty_array2_iter in
       Typing.join ty1 ty2
     in
-    let cmp_safe =
-      verified_array_cmp_safe
+    let (e1_plan, _), cmp_plan =
+      Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.array_cmp_plan_verified
         (Options.Optimisations.Gmp_only.get ())
-        ty_array1_iter
-        ty_array2_iter
+        Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyI32
+        Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyI32
     in
     let array1_iter_e, array2_iter_e, env =
-      match ity with
-      | Gmpz when cmp_safe ->
+      match ity, cmp_plan, e1_plan with
+      | Gmpz, Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyGmp, Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.TyGmp ->
         let e1, env =
           if Gmp_types.Z.is_t ty_array1_iter then array1_iter_e, env
           else Gmp.Z.create ~loc ~name:"arr_elt1" None env kf array1_iter_e

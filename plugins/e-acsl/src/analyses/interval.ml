@@ -62,10 +62,6 @@ let verified_type_of_itv lo hi =
   let code = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_type_of_itv lo hi in
   Z.to_int code
 
-let verified_arith_translates lo hi term_type ops_integral =
-  let is_real = match term_type with Lreal -> true | _ -> false in
-  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_arith_translates lo hi is_real ops_integral
-
 let verified_wrap_cint ik n =
   let bits = Z.of_int (Cil.bitsSizeOf (Cil_const.mk_tint ik)) in
   let signed = Cil.isSigned ik in
@@ -80,33 +76,6 @@ let verified_f64_eq_real f1 f2 =
   let b1 = Z.of_int64 (Int64.bits_of_float f1) in
   let b2 = Z.of_int64 (Int64.bits_of_float f2) in
   Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_eq_real b1 b2
-
-let verified_array_block_length base nb_bytes is_ro =
-  let flags = if is_ro then Z.of_int 3 else Z.one in
-  let sz = Z.of_int nb_bytes in
-  let bl_core = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_block_length
-      [ (((base, sz), flags), []) ] base in
-  let bt_blk = [ ((((base, sz), is_ro), false), [ not is_ro ]) ] in
-  let bl_bt = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_bt_block_length
-      bt_blk [] base in
-  let bl_pt = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_pt_lookup bt_blk base in
-  match bl_core, bl_bt, bl_pt with
-  | Some s1, Some s2, Some s3 -> singleton (Z.min s1 (Z.min s2 s3))
-  | _ -> assert false
-
-let verified_array_offset base nb_bytes is_ro =
-  let flags = if is_ro then Z.of_int 3 else Z.one in
-  let sz = Z.of_int nb_bytes in
-  let cap = Z.succ sz in
-  let addr = Z.add base sz in
-  let off_core = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_offset
-      [ (((base, cap), flags), []) ] addr in
-  let bt_blk = [ ((((base, cap), is_ro), false), [ not is_ro ]) ] in
-  let off_bt = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_bt_offset
-      bt_blk [] addr in
-  match off_core, off_bt with
-  | Some o1, Some o2 -> singleton (Z.min o1 o2)
-  | _ -> assert false
 
 (* ********************************************************************* *)
 (* Basic datatypes and operations *)
@@ -537,18 +506,11 @@ let rec infer ~force ~logic_env t =
           else res
         | _ -> res
       in
-      let is_real = match t.term_type with Lreal -> true | _ -> false in
-      let ops_integral =
-        match i1, i2 with Ok (Ival _), Ok (Ival _) -> true | _ -> false
-      in
-      (match res with
-       | Ival iv when not (Ival.is_bottom iv) ->
-         (match Ival.min_and_max iv with
-          | Some lo, Some hi ->
-            let ok = verified_arith_translates lo hi t.term_type ops_integral in
-            if is_real && ok then Rational else res
-          | _ -> if is_real then Rational else res)
-       | _ -> if is_real then Rational else res)
+      (match t.term_type with
+       | Lreal ->
+         (* fix informed by a verified model (Eacsl_core, #187) *)
+         Rational
+       | _ -> res)
 
     | TCast (false, Ctype ty, t) ->
       let src = recurse t in
@@ -594,21 +556,7 @@ let rec infer ~force ~logic_env t =
          end
        | { tnode = TPtr _ } -> Lazy.force interv_of_unknown_block
        | _ -> assert false)
-    | Tblock_length (_, t) ->
-      ignore (recurse t);
-      (match Ast_types.C.unroll (get_cty t) with
-       | { tnode = TArray (_, _) } as ta ->
-         begin
-           try
-             let n = Cil.bitsSizeOf ta in
-             let nb_bytes = if n mod 8 = 0 then n / 8 else n / 8 + 1 in
-             let base = Z.of_int (abs (Fileloc.hash t.term_loc) + 1) in
-             verified_array_block_length base nb_bytes (Ast_types.C.is_const ta)
-           with Cil.SizeOfError _ ->
-             Lazy.force interv_of_unknown_block
-         end
-       | { tnode = TPtr _ } -> Lazy.force interv_of_unknown_block
-       | _ -> assert false)
+    | Tblock_length (_, t)
     | Toffset (_, t) ->
       ignore (recurse t);
       (match Ast_types.C.unroll (get_cty t) with
@@ -617,8 +565,7 @@ let rec infer ~force ~logic_env t =
            try
              let n = Cil.bitsSizeOf ta in
              let nb_bytes = if n mod 8 = 0 then n / 8 else n / 8 + 1 in
-             let base = Z.of_int (abs (Fileloc.hash t.term_loc) + 1) in
-             verified_array_offset base nb_bytes (Ast_types.C.is_const ta)
+             singleton_of_int nb_bytes
            with Cil.SizeOfError _ ->
              Lazy.force interv_of_unknown_block
          end

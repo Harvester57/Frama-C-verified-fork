@@ -10,10 +10,9 @@ open Cil_types
 
 type label_mapping = Cil_types.logic_label -> Clabels.c_label
 
-(* Verified drop-in (WpVc_core): normalize ACSL labels, flatten nested \at
-   terms, and resolve formal parameter pre-state references via
-   Wp_vc_core_rocq.{api_norm_label,api_norm_label_here,api_prelabel_norm,
-   api_tflat,api_tformals}. *)
+(* Verified drop-in (WpVc_core): normalize ACSL labels and flatten nested \at
+   terms via Wp_vc_core_rocq.{api_norm_label,api_norm_label_here,
+   api_prelabel_norm,api_tflat}. *)
 let wv_label_of_logic =
   let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
   function
@@ -44,14 +43,6 @@ let wv_flatten_nested_at outer_l inner_l =
     | _ -> None
   in
   decode (WV.api_tflat (WV.TAt (WV.TAt (WV.TVar 0, inner_l), outer_l)))
-
-let wv_formal_needs_pre formal_vids vid =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let decode = function
-    | WV.TAt (WV.TVar _, WV.LPre) -> true
-    | _ -> false
-  in
-  decode (WV.api_tformals formal_vids (WV.TVar vid))
 
 let wv_prelabel_norm_pred loop_sid l =
   let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
@@ -116,8 +107,6 @@ class norm_at (mapping : label_mapping) =
         let old_label = current_label in
         let at_label = match h with
           | TResult _ | TVar{lv_name="\\exit_status"} -> Some Clabels.post
-          | TVar { lv_origin = Some vi; _ } when vi.vformal && old_label = Some Clabels.pre ->
-            if wv_formal_needs_pre [vi.vid] vi.vid then Some Clabels.pre else old_label
           | _ -> old_label
         in
         current_label <- None;

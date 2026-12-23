@@ -136,18 +136,8 @@ let basename x = trim x.vorig_name
 
 (* Verified drop-in (WpBackend_core, issue #301): format logic symbol names
    via Wp_backend_core_rocq.api_why3_name (base for unique symbols, base'k
-   for overloaded symbols) and verify unique export dispatch via
-   Wp_backend_core_rocq.{api_export_call,api_defs}. *)
-let verify_exported_symbol_disjoint db base uid =
-  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
-  let x = Z.of_int uid in
-  let expected = WB.api_defs { WB.lname = base; WB.luid = uid } x in
-  let decode = function
-    | Some actual -> Z.equal actual expected
-    | None -> false
-  in
-  decode (WB.api_export_call db base uid x)
-
+   for overloaded symbols) so they cannot collide with user ACSL identifiers
+   such as base_1_. *)
 let resolve_logicnames over l =
   let base = l.l_var_info.lv_name in
   let symbols = LSet.elements over in
@@ -155,12 +145,8 @@ let resolve_logicnames over l =
   let entries =
     List.map
       (fun s ->
-        let name =
-          Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_why3_name
-            db base s.l_var_info.lv_id
-        in
-        let unique = verify_exported_symbol_disjoint db base s.l_var_info.lv_id in
-        (s, if unique then name else Printf.sprintf "%s'%d" name s.l_var_info.lv_id))
+        (s, Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_why3_name
+              db base s.l_var_info.lv_id))
       symbols
   in
   let target =

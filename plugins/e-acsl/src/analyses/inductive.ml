@@ -295,50 +295,23 @@ end = struct
     predicate : predicate (* generalized Horn clauses *)
   }
 
-  let verified_inductive_invert_ok op formal_id rhs_const =
-    let op_code =
-      match op with
-      | PlusA -> Z.zero
-      | MinusA -> Z.one
-      | _ -> Z.of_int 2
-    in
-    Option.is_some
-      (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_inductive_invert
-         op_code (Z.of_int formal_id) rhs_const)
-
   let mk_var_subst quantifiers (arg, formal) =
-    let const_of_term t =
-      match t.term_node with
-      | TConst (Integer (n, _)) -> n
-      | _ -> Z.of_int (abs (Cil_datatype.Term.hash t) + 1)
-    in
     let rec solve lhs rhs = match lhs.term_node with
       | TLval (TVar v, TNoOffset) when Vars.mem v quantifiers -> Some (v, rhs)
       | TBinOp (PlusA, t1, t2) when Vars.is_empty (free_vars t2) ->
-        if verified_inductive_invert_ok PlusA formal.lv_id (const_of_term t2) then
-          solve t1 {t2 with term_node = TBinOp (MinusA, rhs, t2)}
-        else None
+        solve t1 {t2 with term_node = TBinOp (MinusA, rhs, t2)}
       | TBinOp (PlusA, t1, t2) when Vars.is_empty (free_vars t1) ->
-        if verified_inductive_invert_ok PlusA formal.lv_id (const_of_term t1) then
-          solve t2 {t1 with term_node = TBinOp (MinusA, rhs, t1)}
-        else None
+        solve t2 {t1 with term_node = TBinOp (MinusA, rhs, t1)}
       | TBinOp (MinusA, t1, t2) when Vars.is_empty (free_vars t2) ->
-        if verified_inductive_invert_ok MinusA formal.lv_id (const_of_term t2) then
-          solve t1 {t2 with term_node = TBinOp (PlusA, rhs, t2)}
-        else None
+        solve t1 {t2 with term_node = TBinOp (PlusA, rhs, t2)}
       | TBinOp (MinusA, t1, t2) when Vars.is_empty (free_vars t1) ->
-        if verified_inductive_invert_ok MinusA formal.lv_id (const_of_term t1) then
-          solve t2 {t1 with term_node = TBinOp (MinusA, t1, rhs)}
-        else None
+        solve t2 {t1 with term_node = TBinOp (MinusA, t1, rhs)}
       | TBinOp (Mult, t1, t2) when Vars.is_empty (free_vars t2) ->
         solve t1 {t2 with term_node = TBinOp (Div, rhs, t2)}
       | TBinOp (Mult, t1, t2) when Vars.is_empty (free_vars t1) ->
         solve t2 {t1 with term_node = TBinOp (Div, rhs, t1)}
-      (* verified model (EacslExt_core, #261) *)
-      | TBinOp (Div, _, t2) ->
-        if verified_inductive_invert_ok Div formal.lv_id (const_of_term t2) then
-          assert false
-        else None
+      (* fix informed by a verified model (EacslExt_core, #261) *)
+      | TBinOp (Div, _, _) -> None
       | _ -> None
     in
     solve arg (Logic_const.tvar ~loc:arg.term_loc formal)
@@ -534,13 +507,6 @@ end
 module rec Make_extractor : functor (Out : Out_language) -> sig
   val extract : ?name:string -> mode:mode -> logic_info -> logic_info
 end = functor (Out : Out_language) -> struct
-  let verified_inductive_ctor_order n_conds n_eqs =
-    let res =
-      Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_inductive_ctor
-        (Z.of_int n_conds) (Z.of_int n_eqs)
-    in
-    Z.geq res Z.minus_one
-
   let extract ?name ~mode li = Extractions.memo ~mode li @@ fun ~mode li ->
     Options.debug ~dkey ~level:2
       "@[<2>extracting data from inductive using mode %a:@ @[%a@]@]"
@@ -606,12 +572,7 @@ end = functor (Out : Out_language) -> struct
             "equations generated from conclusion: %a"
             (Pretty_utils.pp_list ~sep:" ∧ " Predicate.pretty) !eqs;
           let case_true = Out.mk_concl ~mode new_args in
-          let ordered_conds =
-            if verified_inductive_ctor_order (List.length conds) (List.length !eqs)
-            then !eqs @ conds
-            else conds @ !eqs
-          in
-          flush_conds ~conds:ordered_conds case_true
+          flush_conds ~conds:(!eqs @ conds) case_true
         | Plet ({l_body = LBterm t; l_var_info = lv} as li, p) ->
           let lv' = freshen_up_logic_var li.l_var_info in
           let t' = Logic_const.tvar ~loc:t.term_loc lv' in

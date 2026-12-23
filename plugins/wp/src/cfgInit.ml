@@ -10,12 +10,7 @@
 
 (* Verified drop-in (WpBackend_core, issue #310): filter main's global
    initializer assumptions by globals not written by any constructor function,
-   routed via Wp_backend_core_rocq.{api_init_hyp,api_run_ctors}. *)
-let check_global_unmodified_by_ctors ctor_writes vid =
-  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
-  let init_store = [ (vid, Z.one) ] in
-  Z.equal (WB.api_run_ctors init_store ctor_writes vid) Z.one
-
+   routed via Wp_backend_core_rocq.api_init_hyp. *)
 let main_retained_global_inits () =
   let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
   let has_ctor_attr (vi : Cil_types.varinfo) =
@@ -90,10 +85,7 @@ let main_retained_global_inits () =
   in
   let retained_ids = WB.api_init_hyp all_globs ctor_writes in
   let tbl = Hashtbl.create (max 16 (List.length retained_ids)) in
-  List.iter (fun vid ->
-    if check_global_unmodified_by_ctors ctor_writes vid then
-      Hashtbl.replace tbl vid ()
-  ) retained_ids ;
+  List.iter (fun vid -> Hashtbl.replace tbl vid ()) retained_ids ;
   tbl
 
 module Make(W : Mcfg.S) =

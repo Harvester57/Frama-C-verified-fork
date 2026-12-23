@@ -132,14 +132,8 @@ class widen_visitor init_widen_hints init_enclosing_loops = object(self)
       | _ -> Cil.DoChildren
     and comparison_visit add1 add2 e1 e2 =
       let add base set =
-        let sorted = Eva_v7_infra.sort_thresholds set in
-        let set_with_hull =
-          match Eva_v7_glue_engine.hull_of_ints sorted with
-          | Some (lo, hi) -> lo :: hi :: sorted
-          | None -> sorted
-        in
         let int_thresholds =
-          List.fold_right IntSet.add set_with_hull IntSet.empty
+          List.fold_right IntSet.add set IntSet.empty
         in
         self#add_int_thresholds ~base int_thresholds
       in
@@ -178,12 +172,7 @@ class widen_visitor init_widen_hints init_enclosing_loops = object(self)
     let add_hint vidx size shift =
       let bound1 = Z.sub size shift in
       let bound2 = Z.(sub bound1 one) in
-      let sorted = Eva_v7_infra.sort_thresholds [bound1; bound2] in
-      let int_thresholds =
-        match Eva_v7_infra.next_upper_threshold_opt bound1 sorted with
-        | Some hi -> IntSet.of_list (hi :: sorted)
-        | None -> IntSet.of_list sorted
-      in
+      let int_thresholds = IntSet.of_list [bound1; bound2] in
       self#add_int_thresholds ~base:(Base.of_varinfo vidx) int_thresholds
     in
     (* Find inside [idx] a variable on which we will add hints. [shift] is an

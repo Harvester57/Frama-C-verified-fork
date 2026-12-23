@@ -220,11 +220,6 @@ let verified_rac_truthy_typed n =
        [ (n, n) ] [] [ n ] [] [] [] p)
     Z.zero
 
-let verified_interlang_if_preserve_coerce c_val x_val other_val =
-  let u_val = if Z.is_zero c_val then other_val else x_val in
-  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_interlang_if_eq
-    c_val x_val other_val u_val
-
 module Optimisation = struct
   open Aux
 
@@ -417,23 +412,15 @@ module Optimisation = struct
     | And -> lconj ~origin e1 e2
     | Or -> ldisj ~origin e1 e2
 
-  (* verified model (EacslExt_core, #265) *)
+  (* fix informed by a verified model (EacslExt_core, #265) *)
   let conditional ~origin ~ity e1 e2 e3 =
     let e1 = under_coerce e1 in
     let res = conditional ~origin e1 e2 e3 in
-    let preserve_coerce =
-      match e1.enode with
-      | Integer {n = c} ->
-        let v2 = match (under_coerce e2).enode with Integer {n} -> n | _ -> Z.one in
-        let v3 = match (under_coerce e3).enode with Integer {n} -> n | _ -> Z.zero in
-        verified_interlang_if_preserve_coerce c v2 v3
-      | _ -> true
-    in
     match ity with
-    | Analyses_types.C_integer ik when preserve_coerce ->
+    | Analyses_types.C_integer ik ->
       of_exp_node ~origin ~rtes:res.rtes
         (Coerce { coerce_to = Cil_const.mk_tint ik; coerced = { res with rtes = [] } })
-    | Analyses_types.C_float fk when preserve_coerce ->
+    | Analyses_types.C_float fk ->
       of_exp_node ~origin ~rtes:res.rtes
         (Coerce { coerce_to = Cil_const.mk_tfloat fk; coerced = { res with rtes = [] } })
     | _ -> res

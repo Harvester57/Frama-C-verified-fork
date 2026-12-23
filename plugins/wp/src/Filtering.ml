@@ -312,25 +312,6 @@ end
 (* --- Calculus                                                           --- *)
 (* -------------------------------------------------------------------------- *)
 
-(* Verified drop-in (WpVc_core): check single-variable hypothesis filtering
-   via Wp_vc_core_rocq.api_filter_var. *)
-let wv_filter_var_accepts x_id hyp_vars =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let hyp_form =
-    List.fold_left
-      (fun acc vid ->
-         let atom = WV.FCmp (WV.REq, WV.LVar vid, WV.LCst Z.zero) in
-         match acc with WV.FTrue -> atom | _ -> WV.FAnd (acc, atom))
-      WV.FTrue hyp_vars
-  in
-  let sq = { WV.hyps = WV.SCons (WV.Have hyp_form, WV.SNil); WV.goal = WV.FFalse } in
-  let decode res =
-    match res.WV.hyps with
-    | WV.SCons (WV.Have WV.FTrue, _) -> false
-    | _ -> true
-  in
-  decode (WV.api_filter_var x_id sq)
-
 let compute ?(anti=false) sequent =
   let usage,target = Fixpoint.target sequent in
   let d_accept =
@@ -340,23 +321,7 @@ let compute ?(anti=false) sequent =
     | false , false -> fun d -> not (Domain.is_empty d) && Domain.leq d target
     | false , true -> fun d -> Domain.is_empty d || not (Domain.leq d target)
   in
-  let excluded_var =
-    if not anti then
-      let all_v = Vars.diff (Conditions.vars_hyp (fst sequent)) (F.varsp (snd sequent)) in
-      match Vars.elements all_v with
-      | v :: _ when not (Vmap.mem v target.vars) -> Some (F.QED.id (F.e_var v))
-      | _ -> None
-    else None
-  in
-  let accept p =
-    let d = Value.domain usage (F.e_prop p) in
-    let base_ok = d_accept d in
-    match excluded_var with
-    | Some x_id when base_ok ->
-      let p_vids = List.map (fun v -> F.QED.id (F.e_var v)) (Vars.elements (F.varsp p)) in
-      if p_vids = [] then base_ok else wv_filter_var_accepts x_id p_vids
-    | _ -> base_ok
-  in
+  let accept p = d_accept (Value.domain usage (F.e_prop p)) in
   Conditions.map_sequence_filter accept (filter ~polarity:false accept) (fst sequent) ,
   filter ~polarity:true accept (snd sequent)
 

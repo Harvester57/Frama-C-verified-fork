@@ -42,31 +42,7 @@ let nf_disj_args e = match F.repr e with
   | Qed.Logic.Or xs -> xs
   | _ -> [e]
 
-(* Verified drop-in (WpVc_core): validate XOR normal-form decomposition via
-   Wp_vc_core_rocq.api_tac_nf_xor. *)
-let nf_xor_cases_via_core x y =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let idx = max 0 (F.QED.id x) in
-  let idy = idx + 1 in
-  let ax = WV.FCmp (WV.RNe, WV.LVar idx, WV.LCst Z.zero) in
-  let ay = WV.FCmp (WV.RNe, WV.LVar idy, WV.LCst Z.zero) in
-  let sq = { WV.hyps = WV.SNil; WV.goal = WV.FXor (ax, ay) } in
-  let decode = function
-    | Some [ _; _ ] -> Some [ F.e_or [x; y]; F.e_or [F.e_not x; F.e_not y] ]
-    | _ -> None
-  in
-  decode (WV.api_tac_nf_xor sq)
-
-let f_nf_goal e   ~depth =
-  let cases =
-    match F.repr e with
-    | Qed.Logic.Neq (x, y) when F.is_prop x && F.is_prop y ->
-      (match nf_xor_cases_via_core x y with
-       | Some cs -> cs
-       | None -> nf_conj_args (WpTac.e_cnf ~depth e))
-    | _ -> nf_conj_args (WpTac.e_cnf ~depth e)
-  in
-  f_replace_goal ["CNF"] cases
+let f_nf_goal e   ~depth = f_replace_goal  ["CNF"] (nf_conj_args (WpTac.e_cnf ~depth e))
 let f_nf_hyp  s e ~depth = f_replace_hyp s ["DNF"] (nf_disj_args (WpTac.e_dnf ~depth e))
 
 let match_selection = function

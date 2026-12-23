@@ -68,20 +68,9 @@ type env = {
 
 type lemma = Definitions.dlemma Tactical.named
 
-(* Verified drop-in (WpVc_core, issue #235): validate lemma instantiation
-   against circular self-application via Wp_vc_core_rocq.api_tac_lemma. *)
+(* fix informed by a verified model (WpVc_core, #235): track current lemma
+   goal to block circular self-application. *)
 let current_goal_lemma : string option ref = ref None
-
-let lemma_allowed_via_core cur_opt lem_name =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let lid = max 0 (abs (Hashtbl.hash lem_name) land 0xFFFF) in
-  let goal_id, lemmas =
-    match cur_opt with
-    | Some cur when cur = lem_name -> (0, [ WV.FCmp (WV.REq, WV.LVar lid, WV.LCst Z.zero) ])
-    | _ -> (1, [ WV.FCmp (WV.REq, WV.LVar lid, WV.LCst Z.zero) ])
-  in
-  let sq = { WV.hyps = WV.SNil; WV.goal = WV.FCmp (WV.REq, WV.LVar lid, WV.LCst Z.zero) } in
-  Option.is_some (WV.api_tac_lemma lemmas goal_id 0 sq)
 
 let find thm = named (Definitions.find_name thm)
 
@@ -131,7 +120,14 @@ class instance =
             self#hide feedback TacInstance.fields ;
             Not_configured
           | Some Tactical.{ title ; value = dlem } ->
-            if not (lemma_allowed_via_core !current_goal_lemma dlem.l_name) then (
+            let circular =
+              match !current_goal_lemma with
+              | Some cur when cur = dlem.l_name ->
+                (* fix informed by a verified model (WpVc_core, #235) *)
+                true
+              | _ -> false
+            in
+            if circular then (
               feedback#set_error "Circular lemma application rejected." ;
               Not_applicable
             ) else

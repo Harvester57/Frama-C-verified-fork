@@ -122,17 +122,15 @@ let vou_of_bw (bv : Bw.v_or_uninit) : V_Or_Uninitialized.t =
     ~escaping:bv.Bw.vou_flags.Bw.v_esc
     v
 
-let adjust_non_isotropic_vou (bv : Bw.v_or_uninit) (iso : bool) : Bw.v_or_uninit =
-  if iso then { bv with Bw.vou_val = Bw.VInt (Some Z.zero, Some Z.one, Z.zero, Z.one) }
-  else bv
-
-let bw_vou_for_non_isotropic (bv : Bw.v_or_uninit) : Bw.v_or_uninit =
-  adjust_non_isotropic_vou bv (Bw.vou_is_isotropic bv)
+let is_bw_vou_isotropic (bv : Bw.v_or_uninit) : bool =
+  Bw.vou_is_isotropic bv
 
 let bw_vou_for_slice (v : V_Or_Uninitialized.t) : Bw.v_or_uninit =
   let bv = vou_to_bw v in
   if V_Or_Uninitialized.is_isotropic v then bv
-  else bw_vou_for_non_isotropic bv
+  else if is_bw_vou_isotropic bv then
+    { bv with Bw.vou_val = Bw.VInt (Some Z.zero, Some Z.one, Z.zero, Z.one) }
+  else bv
 
 
 (** Reading a given bit *)

@@ -25,10 +25,6 @@ val wto_index_diff : int list -> int list -> int list * int list
 val loop_stmt_sid :
   is_loop_head:bool -> loop_sid:int -> start_of:int option -> int option
 
-val sort_thresholds : Z.t list -> Z.t list
-
-val next_upper_threshold_opt : Z.t -> Z.t list -> Z.t option
-
 val const_fold_land_lor_choice :
   Eva_ast_types.binop -> Z.t option -> Z.t option ->
   [ `Zero | `One | `Keep ]

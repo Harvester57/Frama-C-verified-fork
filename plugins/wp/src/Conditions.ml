@@ -1182,10 +1182,10 @@ end
 (* -------------------------------------------------------------------------- *)
 
 (* Verified drop-in (WpVc_core): encode linear integer sequents and route
-   quantifier-freeness, triviality simplification, ground evaluation,
-   letify definition checks, and variable cleaning through
+   quantifier-freeness, triviality simplification, ground evaluation, and
+   letify definition checks through
    Wp_vc_core_rocq.{api_seq_qf,api_simp,api_letify,api_genv_of_list,
-   api_fdec,api_seq_holds,api_clean_var}. *)
+   api_fdec,api_seq_holds}. *)
 let wv_encode_sequent (hs, g) =
   let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
   let exact = ref true in
@@ -1273,14 +1273,6 @@ let wv_ground_sequent_valid vals hsp =
   let wsq, _, _ = wv_encode_sequent hsp in
   let genv = WV.api_genv_of_list vals in
   WV.api_fdec genv wsq.WV.goal || WV.api_seq_holds genv wsq
-
-let wv_clean_var_drops_any x_id hsp =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let wsq, _, _ = wv_encode_sequent hsp in
-  let rec count = function WV.SNil -> 0 | WV.SCons (_, r) -> 1 + count r in
-  let before = count wsq.WV.hyps in
-  let cleaned = WV.api_clean_var x_id wsq in
-  count cleaned.WV.hyps < before
 
 let rec fixpoint limit solvers sigma s0 =
   if limit > 0 then compute limit solvers sigma s0 else s0
@@ -1439,19 +1431,7 @@ and clean_steps u = function
 let clean (s,p) =
   let u = Cleaning.create () in
   Cleaning.as_atom u p ; collect_steps u s.seq_list ;
-  let cleaned_steps = clean_steps u s.seq_list in
-  let x_unused =
-    match Vars.elements (Vars.diff s.seq_vars (F.varsp p)) with
-    | v :: _ -> Some (max 0 (F.QED.id (F.e_var v)))
-    | [] -> None
-  in
-  let final_steps =
-    match x_unused with
-    | Some x_id when wv_clean_var_drops_any x_id (s.seq_list, p) ->
-      clean_steps u cleaned_steps
-    | _ -> cleaned_steps
-  in
-  sequence final_steps , p
+  sequence (clean_steps u s.seq_list) , p
 
 (* -------------------------------------------------------------------------- *)
 (* --- Filter Used Variables                                              --- *)

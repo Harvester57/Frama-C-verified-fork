@@ -112,18 +112,6 @@ let validate_script_json_syntax raw =
   let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
   String.length raw > 0 && WB.api_parse_json (normalize_fclib_json raw)
 
-let classify_malformed_script f line msg raw_opt =
-  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
-  let handle code =
-    if code >= 0 then begin
-      Wp_parameters.warning ~current:false
-        "Malformed JSON in %a (line %d: %s, ignored)" pp_file f line msg ;
-      `Null
-    end else
-      Wp_parameters.abort "Unexpected script loader error in %a" pp_file f
-  in
-  handle (WB.api_load_script raw_opt)
-
 let read_raw_script f =
   try
     let ic = open_in_bin (Filepath.to_string_abs f) in
@@ -136,19 +124,35 @@ let load wpo =
   | NoScript -> `Null
   | Script f | Deprecated f ->
     if Filesystem.exists f then
+      (* Verified drop-in (WpBackend_core, issue #307): pre-validate session
+         JSON via Wp_backend_core_rocq.api_parse_json and route malformed-script
+         fallback through Wp_backend_core_rocq.api_load_script so Frama-C never
+         aborts with an uncaught Fclib.Json.Error. *)
       let raw_opt = read_raw_script f in
       let json_ok =
         match raw_opt with
         | Some raw -> validate_script_json_syntax raw
         | None -> false
       in
-      if not json_ok then
-        classify_malformed_script f 1 "invalid JSON syntax" raw_opt
-      else
+      if not json_ok then begin
+        let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+        if WB.api_load_script raw_opt >= 0 then begin
+          Wp_parameters.warning ~current:false
+            "Malformed JSON in %a (line 1: invalid JSON syntax, ignored)" pp_file f ;
+          `Null
+        end else
+          Wp_parameters.abort "Unexpected script loader error in %a" pp_file f
+      end else
         try Json.load_file f
         with
         | Json.Error (_, line, msg) ->
-          classify_malformed_script f line msg raw_opt
+          let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
+          if WB.api_load_script raw_opt >= 0 then begin
+            Wp_parameters.warning ~current:false
+              "Malformed JSON in %a (line %d: %s, ignored)" pp_file f line msg ;
+            `Null
+          end else
+            Wp_parameters.abort "Unexpected script loader error in %a" pp_file f
         | Sys_error msg ->
           (* fix informed by a verified model (WpBackend_core, #307) *)
           Wp_parameters.warning ~current:false

@@ -8,23 +8,6 @@
 
 open Tactical
 
-(* Verified drop-in (WpVc_core & WpBackend_core): validate power-of-two
-   modulo/bitmask equivalence via Wp_vc_core_rocq.api_tac_modmask and
-   Wp_backend_core_rocq.api_tac_modmask. *)
-let modmask_pow2_valid_via_cores a m_val =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
-  let vid = max 0 (Lang.F.QED.id a) in
-  let k_z = Z.of_int (Z.log2 m_val) in
-  let vc_sq =
-    { WV.hyps = WV.SNil;
-      WV.goal = WV.FCmp (WV.REq, WV.LOp (WV.OMod, WV.LVar vid, WV.LCst m_val), WV.LVar (vid + 1)) }
-  in
-  let wb_target = WB.TRem (WB.TVar vid, WB.TCst m_val) in
-  let wb_sq = (WB.SNil, WB.FEq (wb_target, WB.TVar (vid + 1))) in
-  Option.is_some (WV.api_tac_modmask (WV.LVar vid) k_z vc_sq) &&
-  Option.is_some (WB.api_tac_modmask wb_target wb_sq)
-
 let title_no_revert = "Revert (current: a & m -> a % m+1)"
 let title_revert = "Revert (current: m & a -> a % m+1)"
 
@@ -71,10 +54,6 @@ class modmask =
         begin
           try
             let m = Cint.l_lsl e_one @@ Cint.match_power2 m in
-            (match Lang.F.repr m with
-             | Kint mz when Z.gt mz Z.zero && Stdlib.not (modmask_pow2_valid_via_cores a mz) ->
-               raise Not_found
-             | _ -> ()) ;
             let n = Cint.l_and a (m - e_one) in
             let cond = a >= e_zero in
 

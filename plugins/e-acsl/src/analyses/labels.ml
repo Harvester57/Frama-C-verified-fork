@@ -15,11 +15,6 @@ open Analyses_datatype
 let dkey = Options.Dkey.labels
 module Error = Error.Make(struct let phase = dkey end)
 
-let verified_at_multivar_ok n_vars =
-  let m = Z.of_int (min 4 (max 1 n_vars)) in
-  let n = Z.of_int (min 4 (max 1 (n_vars + 1))) in
-  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_at_multivar_ok m n
-
 (**************************************************************************)
 (********************** Forward references ********************************)
 (**************************************************************************)
@@ -453,18 +448,14 @@ end = struct
                result, the [lscope] is first built with a [fold_right] on the
                [bound_vars], then once the [lscope] is entirely built, the terms
                of the bounds and the predicate of the goal are analyzed. *)
-            (* verified model (EacslExt_core, #256) *)
-            let use_left_order = verified_at_multivar_ok (List.length bound_vars) in
-            let ordered_bounds =
-              if use_left_order then bound_vars else List.rev bound_vars
-            in
+            (* fix informed by a verified model (EacslExt_core, #256) *)
             let env =
               List.fold_left
                 (fun env (t1, lv, t2) ->
                    let lvs = Lvs_quantif (t1, Rle, lv, Rlt, t2) in
                    { env with Env.lscope = Lscope.add lvs env.Env.lscope })
                 env
-                ordered_bounds
+                bound_vars
             in
             let do_it ?error env (t1, _, t2) =
               let error = do_term ?error env t1 in

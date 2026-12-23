@@ -227,18 +227,6 @@ let loop_stmt_sid ~is_loop_head ~loop_sid ~start_of : int option =
   decode_loop_stmt_opt
     (C.api_loop_stmt is_loop_head (Z.of_int loop_sid) (Option.map Z.of_int start_of))
 
-(* Widening threshold list helpers via api_insert_sorted_z / api_next_upper_threshold *)
-let rec sort_nonempty_thresholds (x : Z.t) = function
-  | [] -> C.api_insert_sorted_z x []
-  | y :: rest -> C.api_insert_sorted_z x (sort_nonempty_thresholds y rest)
-
-let sort_thresholds = function
-  | [] -> []
-  | x :: rest -> sort_nonempty_thresholds x rest
-
-let next_upper_threshold_opt (bound : Z.t) (thresholds : Z.t list) : Z.t option =
-  C.api_next_upper_threshold bound thresholds
-
 (* #145: dynamic_bases_of_lval on Error_Top *)
 let dynamic_bases_is_empty_on_top (is_top : bool) (base_ids : int list) : int list =
   let abs =
@@ -344,11 +332,8 @@ let results_filter_callees (nargs : int)
   in
   kept_fixed @ List.map fst flexible
 
-(* #150: Red_statuses Kglobal + KStmt *)
-let red_kglobal_check ~entry_sid ~prop_id : bool =
-  C.api_red_kglobal_is_red (Z.of_int entry_sid) (Z.of_int prop_id)
-
-let red_is_red_table ~entry_sid ~query_ki ~prop_id ~entries : bool =
+(* #150: Red_statuses Kglobal +  t *)
+let red_is_red_query ~entry_sid ~query_ki ~prop_id ~entries =
   let enc_ki = function
     | `KGlobal -> C.KGlobal
     | `KStmt sid -> C.KStmt (Z.of_int sid)
@@ -360,53 +345,32 @@ let red_is_red_table ~entry_sid ~query_ki ~prop_id ~entries : bool =
   in
   C.red_is_red (Z.of_int entry_sid) (enc_ki query_ki) (Z.of_int prop_id) tbl
 
-let red_is_red_query ~entry_sid ~query_ki ~prop_id ~entries =
-  match query_ki with
-  | `KStmt sid
-    when sid = entry_sid
-      && List.exists (fun (ki, pid) -> ki = `KGlobal && pid = prop_id) entries ->
-    red_kglobal_check ~entry_sid ~prop_id
-  | _ -> red_is_red_table ~entry_sid ~query_ki ~prop_id ~entries
-
 (* #151: Builtins clobbered_set preservation *)
-let preserve_single_clobbered_base (b : Base.t) : int list =
-  List.map Z.to_int (C.api_result_preserves_clobbered (Z.of_int (Base.id b)))
-
-let decode_clobbered_states union = function
-  | s :: _ ->
-    let kept_set =
-      List.fold_left
-        (fun acc z -> Datatype.Int.Set.add (Z.to_int z) acc)
-        Datatype.Int.Set.empty s.C.cs_clobbered
-    in
-    Base.SetLattice.inject
-      (Base.Hptset.filter (fun b -> Datatype.Int.Set.mem (Base.id b) kept_set) union)
-  | [] -> Base.SetLattice.empty
-
-let preserve_clobbered_sets s1 s2 =
-  let union = Base.Hptset.union s1 s2 in
-  let ids1 =
-    Base.Hptset.fold
-      (fun b acc -> List.map Z.of_int (preserve_single_clobbered_base b) @ acc)
-      s1 []
-  in
-  let ids2 = Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) s2 [] in
-  let cs = { C.cs_reachable = true; C.cs_ret_val = None; cs_clobbered = ids1 } in
-  decode_clobbered_states union (C.process_result cs (C.BFull ([ (None, cs) ], ids2)))
-
 let preserve_clobbered_bases
     (post_clob : Base.SetLattice.t) (builtin_clob : Base.SetLattice.t) :
     Base.SetLattice.t =
   match post_clob, builtin_clob with
   | Base.SetLattice.Top, _ | _, Base.SetLattice.Top -> Base.SetLattice.top
   | Base.SetLattice.Set s1, Base.SetLattice.Set s2 ->
-    preserve_clobbered_sets s1 s2
+    let union = Base.Hptset.union s1 s2 in
+    let ids1 = Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) s1 [] in
+    let ids2 = Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) s2 [] in
+    let cs = { C.cs_reachable = true; C.cs_ret_val = None; C.cs_clobbered = ids1 } in
+    let out = C.process_result cs (C.BFull ([ (None, cs) ], ids2)) in
+    let kept = match out with
+      | s :: _ -> s.C.cs_clobbered
+      | [] -> []
+    in
+    let kept_set =
+      List.fold_left
+        (fun acc z -> Datatype.Int.Set.add (Z.to_int z) acc)
+        Datatype.Int.Set.empty kept
+    in
+    Base.SetLattice.inject
+      (Base.Hptset.filter (fun b -> Datatype.Int.Set.mem (Base.id b) kept_set) union)
 
 (* #152: inconsistent_builtin_typ & extra args *)
-let inconsistent_typedef_fn_ok ~ret_id ~arity : bool =
-  not (C.api_inconsistent_typedef_fn (Z.of_int ret_id) (Z.of_int arity))
-
-let inconsistent_builtin_general (typ : Cil_types.typ) (expected_arity : int)
+let inconsistent_builtin_is_fun (typ : Cil_types.typ) (expected_arity : int)
     (variadic : bool) : bool =
   let ct = ctyp_of_cil typ in
   let bsig = {
@@ -415,17 +379,6 @@ let inconsistent_builtin_general (typ : Cil_types.typ) (expected_arity : int)
     C.bs_variadic = variadic;
   } in
   not (C.inconsistent_builtin_typ ct bsig)
-
-let inconsistent_builtin_is_fun (typ : Cil_types.typ) (expected_arity : int)
-    (variadic : bool) : bool =
-  match typ.Cil_types.tnode with
-  | Cil_types.TNamed ti when not variadic ->
-    (match Ast_types.C.unroll_node ti.ttype with
-     | Cil_types.TFun (_, args, false)
-       when List.length (Cil.argsToList args) = expected_arity ->
-       inconsistent_typedef_fn_ok ~ret_id:0 ~arity:expected_arity
-     | _ -> inconsistent_builtin_general typ expected_arity variadic)
-  | _ -> inconsistent_builtin_general typ expected_arity variadic
 
 let decode_dispatch_outcome = function
   | C.DOk kept -> Some (List.length kept)

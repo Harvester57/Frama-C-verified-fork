@@ -12,13 +12,6 @@ open Cil_datatype
 let function_init_name = Functions.RTL.mk_api_name "globals_init"
 let function_clean_name = Functions.RTL.mk_api_name "globals_clean"
 
-let verified_global_mark_ro_use_addr vi =
-  let g_addr = Z.of_int (abs vi.vid + 1) in
-  let g_val = try Z.of_int (Cil.bytesSizeOf vi.vtype) with Cil.SizeOfError _ -> Z.zero in
-  Z.equal
-    (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_global_mark_ro g_addr g_val)
-    g_addr
-
 (* Hashtable mapping global variables (as Cil_type.varinfo) to their
    initializers (if any).
 
@@ -131,14 +124,10 @@ let mk_init_function () =
                (* the array decays to its address *)
                Smart_stmt.mark_readonly ~loc @@ Cil.evar ~loc vi
              | _ ->
-               (* verified model (EacslExt_core, #268):
+               (* fix informed by a verified model (EacslExt_core, #268):
                   scalars, pointers, unions and structs: the runtime expects
                   the base address of the global block *)
-               let arg =
-                 if verified_global_mark_ro_use_addr vi then Cil.mkAddrOfVi vi
-                 else Cil.evar ~loc vi
-               in
-               Smart_stmt.mark_readonly ~loc arg
+               Smart_stmt.mark_readonly ~loc @@ Cil.mkAddrOfVi vi
            in
            let stmts =
              if Ast_types.C.is_const vi.vtype then

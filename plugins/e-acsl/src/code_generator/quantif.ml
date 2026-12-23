@@ -9,48 +9,6 @@
 open Cil_types
 open Analyses_types
 
-let verified_quantif_range_empty lv_ty lower_bound upper_bound =
-  let bits, signed, has_binder =
-    match lv_ty with
-    | Ctype ty ->
-      (match Ast_types.C.unroll_node ty with
-       | TInt ik | TEnum { ekind = ik } ->
-         Z.of_int (Cil.bitsSizeOf (Cil_const.mk_tint ik)), Cil.isSigned ik, true
-       | _ -> Z.of_int 32, true, false)
-    | _ -> Z.of_int 32, true, false
-  in
-  let hi_eff = Z.min (Z.pred upper_bound) lower_bound in
-  let lo_t = Frama_c_verified_v5_cores.Eacsl_core_rocq.TInt lower_bound in
-  let hi_t = Frama_c_verified_v5_cores.Eacsl_core_rocq.TInt hi_eff in
-  let _, f_val =
-    Frama_c_verified_v5_cores.Eacsl_core_rocq.api_rac_forall
-      bits signed has_binder lower_bound lower_bound hi_eff hi_eff []
-      lo_t hi_t Frama_c_verified_v5_cores.Eacsl_core_rocq.PFalse
-  in
-  let _, e_val =
-    Frama_c_verified_v5_cores.Eacsl_core_rocq.api_rac_exists_conj
-      [] lo_t hi_t [ Frama_c_verified_v5_cores.Eacsl_core_rocq.PTrue ]
-  in
-  let ast_p =
-    Frama_c_verified_v5_cores.Eacsl_core_rocq.PAnd
-      (Frama_c_verified_v5_cores.Eacsl_core_rocq.PAnd
-         (Frama_c_verified_v5_cores.Eacsl_core_rocq.PRel
-            (Frama_c_verified_v5_cores.Eacsl_core_rocq.RLe,
-             lo_t,
-             Frama_c_verified_v5_cores.Eacsl_core_rocq.TBound 0),
-          Frama_c_verified_v5_cores.Eacsl_core_rocq.PRel
-            (Frama_c_verified_v5_cores.Eacsl_core_rocq.RLe,
-             Frama_c_verified_v5_cores.Eacsl_core_rocq.TBound 0,
-             hi_t)),
-       Frama_c_verified_v5_cores.Eacsl_core_rocq.PTrue)
-  in
-  let ea_opt =
-    Frama_c_verified_v5_cores.Eacsl_core_rocq.api_rac_exists_ast [] ast_p
-  in
-  Z.equal f_val Z.one
-  && Z.equal e_val Z.zero
-  && Option.equal (fun (_, a) (_, b) -> Z.equal a b) ea_opt (Some (Z.zero, Z.zero))
-
 (**************************************************************************)
 (********************** Forward references ********************************)
 (**************************************************************************)
@@ -80,7 +38,7 @@ let rec has_empty_quantif_with_false_negative ~logic_env = function
   | [] ->
     (* case 2 *)
     false
-  | (t1, lv, t2) :: guards ->
+  | (t1, _, t2) :: guards ->
     let bounds =
       let open Option.Operators in
       let* ival1 = Interval.get_ival ~logic_env t1 in
@@ -91,7 +49,7 @@ let rec has_empty_quantif_with_false_negative ~logic_env = function
     in
     match bounds with
     | Some (lower_bound, upper_bound) ->
-      let res = verified_quantif_range_empty lv.lv_type lower_bound upper_bound in
+      let res  = lower_bound >= upper_bound in
       res (* case 1 *) ||
       has_empty_quantif_with_false_negative guards ~logic_env
     | None ->

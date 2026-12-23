@@ -9,19 +9,6 @@
 open Cil_types
 open Analyses_types
 
-let verified_quantif_guard_ok lv_ty llo lhi hlo hhi =
-  let bits, signed, has_binder =
-    match lv_ty with
-    | Ctype ty ->
-      (match Ast_types.C.unroll_node ty with
-       | TInt ik | TEnum { ekind = ik } ->
-         Z.of_int (Cil.bitsSizeOf (Cil_const.mk_tint ik)), Cil.isSigned ik, true
-       | _ -> Z.of_int 32, true, false)
-    | _ -> Z.of_int 32, true, false
-  in
-  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_quantif_guard_ok
-    bits signed has_binder llo lhi hlo hhi
-
 (**************************************************************************)
 (********************** Forward references ********************************)
 (**************************************************************************)
@@ -361,17 +348,8 @@ let rec mk_nested_loops ~loc mk_innermost_block kf env lscope_vars =
         Lt, deep_copy_preserving_at t2
     in
     let tlv_guard = deep_copy_preserving_at tlv in
-    (* verified model (Eacsl_core, #186) *)
-    let guard_ok =
-      match Interval.get_ival ~logic_env t1, Interval.get_ival ~logic_env t2 with
-      | Some iv1, Some iv2 when not (Ival.is_bottom iv1) && not (Ival.is_bottom iv2) ->
-        (match Ival.min_and_max iv1, Ival.min_and_max iv2 with
-         | (Some llo, Some lhi), (Some hlo, Some hhi) ->
-           verified_quantif_guard_ok logic_x.lv_type llo lhi hlo hhi
-         | _ -> true)
-      | _ -> true
-    in
-    if ctx = Gmpz && guard_ok then begin
+    (* fix informed by a verified model (Eacsl_core, #186) *)
+    if ctx = Gmpz then begin
       Typing.unsafe_set ~logic_env tlv_guard ctx;
       Typing.preprocess_term ~use_gmp_opt:false ~ctx ~logic_env bound_term
     end;

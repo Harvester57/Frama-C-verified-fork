@@ -24,52 +24,6 @@ open M.Operators
 
 let c_int = Analyses_types.C_integer IInt
 
-let verified_safeloc_valid addr sz writeable =
-  let flags = if writeable then Z.one else Z.of_int 3 in
-  let sem_v = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_sem_valid
-      [ (((addr, sz), flags), []) ] addr sz in
-  let bt_v = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_bt_valid
-      [] [ ((((addr, sz), writeable), false), true) ] addr sz in
-  let sl_v = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_bt_safeloc_valid addr in
-  sem_v && bt_v && sl_v
-
-let verified_safeloc_valid_read addr sz writeable =
-  let flags = if writeable then Z.one else Z.of_int 3 in
-  let sem_vr = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_sem_valid_read
-      [ (((addr, sz), flags), []) ] addr sz in
-  let bt_vr = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_bt_valid_read
-      [] [ ((((addr, sz), writeable), false), true) ] addr sz in
-  sem_vr && bt_vr
-
-let verified_safeloc_object_pointer addr sz writeable =
-  Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_object_pointer
-    [] [ ((((addr, sz), writeable), false), true) ] addr sz
-
-let verified_safeloc_initialized addr sz writeable init =
-  let flags = if writeable then Z.one else Z.of_int 3 in
-  let inits = if init then [ Z.zero ] else [] in
-  let sem_i = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_sem_initialized
-      [ (((addr, Z.one), flags), inits) ] addr Z.one in
-  let bt_i = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_bt_initialized
-      [] [ ((((addr, sz), writeable), false), init) ] addr sz in
-  sem_i && bt_i
-
-let verified_safeloc_freeable addr sz writeable =
-  let flags = if writeable then Z.one else Z.of_int 3 in
-  let f_core = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_freeable
-      [ (((addr, sz), flags), []) ] addr in
-  let f_sl = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_freeable_safeloc addr in
-  f_core || f_sl
-
-let verified_static_addr_of_term t =
-  match t.term_node with
-  | TLval (TVar { lv_origin = Some vi }, _)
-  | TAddrOf (TVar { lv_origin = Some vi }, _) ->
-    let sz = try Z.of_int (max 1 (Cil.bytesSizeOf vi.vtype)) with Cil.SizeOfError _ -> Z.one in
-    Z.of_int (abs vi.vid + 1), sz
-  | _ ->
-    Z.of_int (abs (Fileloc.hash t.term_loc) + 1), Z.one
-
 let rec predicate_content_to_exp_il p =
   let p = Logic_normalizer.get_pred p in
   let origin = Analyses_types.PoT_pred p in
@@ -294,16 +248,9 @@ let rec predicate_content_to_exp_old ?(inplace=false) ?name ~loc ~adata ~env ~kf
     begin
       match pc, Memory_tracking.SpecialPointers.pointer_of_term t with
       (* static resolution: \valid(stdout) ≡ 1; \valid(stdin) ≡ 0; etc. *)
-      | Pvalid _, Some spec ->
-        let addr, sz = verified_static_addr_of_term t in
-        of_bool (verified_safeloc_valid addr sz spec.writeable), adata, env
+      | Pvalid _, Some spec -> of_bool spec.writeable, adata, env
       (* static resolution: \valid_read(stdin) ≡ 1; \valid_read(&errno) ≡ 1; etc. *)
-      | Pvalid_read _, Some spec ->
-        let addr, sz = verified_static_addr_of_term t in
-        of_bool (verified_safeloc_valid_read addr sz spec.writeable), adata, env
-      | Pobject_pointer _, Some spec ->
-        let addr, sz = verified_static_addr_of_term t in
-        of_bool (verified_safeloc_object_pointer addr sz spec.writeable), adata, env
+      | Pvalid_read _, Some _spec -> of_bool true, adata, env
       | _ ->
         let call_valid ~adata p =
           let e, adata, env =
@@ -379,9 +326,7 @@ let rec predicate_content_to_exp_old ?(inplace=false) ?name ~loc ~adata ~env ~kf
     begin
       match Memory_tracking.SpecialPointers.pointer_of_term t with
       (* static resolutions: \initialized(stdout) ≡ 1; etc. *)
-      | Some spec ->
-        let addr, sz = verified_static_addr_of_term t in
-        of_bool (verified_safeloc_initialized addr sz spec.writeable spec.initialized), adata, env
+      | Some spec -> of_bool spec.initialized, adata, env
       | None ->
         match t.term_node with
         (* optimisation when we know that the initialisation is ok *)
@@ -410,9 +355,7 @@ let rec predicate_content_to_exp_old ?(inplace=false) ?name ~loc ~adata ~env ~kf
     begin
       match Memory_tracking.SpecialPointers.pointer_of_term t with
       (* static resolutions: \freeable(stdout) ≡ 0; etc. *)
-      | Some spec ->
-        let addr, sz = verified_static_addr_of_term t in
-        of_bool (verified_safeloc_freeable addr sz spec.writeable), adata, env
+      | Some spec -> of_bool spec.freeable, adata, env
       | None ->
         let (t_exp, adata), env =
           Env.with_params_and_result ~env (fun env ->

@@ -42,17 +42,6 @@ let non_finite_float_bound (fkind : Cil_types.fkind)
 (* Subdivided_eval_rocq marshaling & verified operations                      *)
 (* -------------------------------------------------------------------------- *)
 
-let id_se_cval (cv : SE.cval) : SE.cval = cv
-
-let se_cval_of_int_range lo hi : SE.cval =
-  id_se_cval (SE.api_cv_range lo hi)
-
-let se_cval_of_f32_range lo hi has_nan : SE.cval =
-  id_se_cval (SE.api_cv_f32_range lo hi has_nan)
-
-let se_cval_of_f64_range lo hi has_nan : SE.cval =
-  id_se_cval (SE.api_cv_f64_range lo hi has_nan)
-
 let se_ival_of_ival ?(is_f32=false) (iv : Ival.t) : SE.ival =
   if Ival.is_bottom iv then SE.ISet []
   else if Ival.is_int iv then
@@ -95,8 +84,8 @@ let se_cval_of_cval ?(is_float=false) ?(is_f32=false) (v : Cvalue.V.t) : SE.cval
       try
         let iv = Cvalue.V.project_ival v in
         if is_float && Ival.is_zero iv then
-          if is_f32 then se_cval_of_f32_range 0.0 0.0 false
-          else se_cval_of_f64_range 0.0 0.0 false
+          if is_f32 then SE.api_cv_f32_range 0.0 0.0 false
+          else SE.api_cv_f64_range 0.0 0.0 false
         else if Ival.is_int iv then
           match Ival.project_small_set iv with
           | Some zs -> SE.CVMap [ (Z.zero, SE.ISet (List.sort_uniq Z.compare zs)) ]
@@ -104,7 +93,7 @@ let se_cval_of_cval ?(is_float=false) ?(is_f32=false) (v : Cvalue.V.t) : SE.cval
             let mn, mx, rem, modu = Ival.min_max_r_mod iv in
             (match mn, mx with
              | Some lo, Some hi when Z.equal rem Z.zero && Z.equal modu Z.one ->
-               se_cval_of_int_range lo hi
+               SE.api_cv_range lo hi
              | _ -> SE.CVMap [ (Z.zero, SE.ITop { SE.min = mn; max = mx; rem; modu }) ])
         else
           match Ival.min_and_max_float iv with
@@ -112,8 +101,8 @@ let se_cval_of_cval ?(is_float=false) ?(is_f32=false) (v : Cvalue.V.t) : SE.cval
             SE.CVMap [ (Z.zero, if is_f32 then SE.IFloat32 SE.FNaN else SE.IFloat64 SE.FNaN) ]
           | Some (lo, hi), has_nan ->
             let flo = Fval.F.to_float lo and fhi = Fval.F.to_float hi in
-            if is_f32 then se_cval_of_f32_range flo fhi has_nan
-            else se_cval_of_f64_range flo fhi has_nan
+            if is_f32 then SE.api_cv_f32_range flo fhi has_nan
+            else SE.api_cv_f64_range flo fhi has_nan
       with Cvalue.V.Not_based_on_null ->
         let entries =
           Cvalue.V.M.fold
@@ -145,9 +134,6 @@ let cval_of_se_with_bases (base_tbl : (int, Base.t) Hashtbl.t) (cv : SE.cval) : 
          in
          Cvalue.V.join acc (Cvalue.V.inject b (ival_of_se_ival iv)))
       Cvalue.V.bottom entries
-
-let se_cval_is_bottom (cv : SE.cval) : bool =
-  Bool.equal true (SE.api_cv_is_bottom cv)
 
 let subdiv_can_subdivide (v : Cvalue.V.t) : bool =
   SE.api_can_subdivide_cval (se_cval_of_cval v)
@@ -239,7 +225,7 @@ let subdiv_split_one (size : Z.t) (cvalue : Cvalue.V.t) :
                 Some (Cvalue.V.inject_ival a, Cvalue.V.inject_ival b)
               with Abstract_interp.Can_not_subdiv -> None)
            else
-             subdiv_split_cval (se_cval_of_int_range lo hi)
+             subdiv_split_cval (SE.api_cv_range lo hi)
          | Some _, Some _ ->
            Option.map
              (fun (a, b) -> Cvalue.V.inject_ival a, Cvalue.V.inject_ival b)
@@ -304,7 +290,7 @@ let subdiv_cond_may_hold (positive : bool) (v : Cvalue.V.t) : bool =
   SE.api_cond_may_hold_cval positive (se_cval_of_cval v)
 
 let decode_reduced_se_cval (cv : SE.cval) : Cvalue.V.t option =
-  if se_cval_is_bottom cv then None
+  if SE.api_cv_is_bottom cv then None
   else Some (cval_of_se_null_cval cv)
 
 let subdiv_reduce_by_enumeration (upto : int) (cond_ok : Cvalue.V.t -> bool)
@@ -447,7 +433,7 @@ let se_mini_temp_ids (me : SE.mini_expr) : int list =
 
 let decode_mini_eval_result (cv, alarms) : Cvalue.V.t option =
   if not (se_alarms_is_empty alarms) then None
-  else if se_cval_is_bottom cv then Some Cvalue.V.bottom
+  else if SE.api_cv_is_bottom cv then Some Cvalue.V.bottom
   else Some (cval_of_se_null_cval cv)
 
 let subdiv_eval_mini_core (subdivnb : int) (me : SE.mini_expr)
@@ -580,37 +566,19 @@ let rec et_expr_of_eva (e : Eva_ast.exp) : (ET.expr * int list) option =
       Option.map (fun (x1, vs) -> ET.ECast (ik, x1), vs) (et_expr_of_eva e1)
     | _ -> None
 
-let wrap_acell (c : ET.acell) : ET.acell = c
-
 let et_make_env (vars : (int * int * bool) list) : ET.venv =
   ET.et_env (List.map (fun (id, cells, vol) -> ((Z.of_int id, Z.of_int cells), vol)) vars)
 
-let et_observe_acell (c : ET.acell) : (Z.t option * Z.t option) * bool =
-  let obs = ET.et_obs_cell c in
-  (obs.ET.co_lo, obs.ET.co_hi), obs.ET.co_uninit
-
-let et_make_cell_const (z : Z.t) : ET.acell =
-  wrap_acell (ET.et_cell_const z)
-
-let et_make_cell_range (lo : Z.t) (hi : Z.t) : ET.acell =
-  wrap_acell (ET.et_cell_range lo hi)
-
 let et_cell_of_bounds (lo : Z.t) (hi : Z.t) : ET.acell =
-  if Z.equal lo hi then et_make_cell_const lo
-  else et_make_cell_range lo hi
+  if Z.equal lo hi then ET.et_cell_const lo
+  else ET.et_cell_range lo hi
 
 let et_make_state (cells : (int * int * ET.acell) list) : ET.amem =
   ET.et_state (List.map (fun (b, o, c) -> ((Z.of_int b, Z.of_int o), c)) cells)
 
-let et_state_is_bottom (st : ET.state_obs) : bool =
-  Bool.equal true (ET.et_is_bottom st)
-
 let et_read_cell_bounds (amem : ET.amem) (id : int) : (Z.t option * Z.t option) * bool =
   let obs = ET.et_cell amem (Z.of_int id) Z.zero in
   (obs.ET.co_lo, obs.ET.co_hi), obs.ET.co_uninit
-
-let et_mem_has_value (amem : ET.amem) (id : int) (z : Z.t) : bool =
-  ET.et_mem_member amem (Z.of_int id) Z.zero z
 
 let et_code_of_alarm (a : Alarms.t) : Z.t =
   let et_a = match a with
@@ -635,19 +603,13 @@ let et_reductness_is_reduced (r : ET.reductness) : bool =
 let et_wrap_case_value ~bits ~signed (z : Z.t) : Z.t =
   ET.et_case_conv { ET.ik_size = Z.of_int bits; ET.ik_signed = signed } z
 
-let et_eval_and_record (venv : ET.venv) (amem : ET.amem) (e : ET.expr) :
-    (bool * Z.t option * Z.t option * bool) * bool =
+let et_eval_is_bottom_clean (venv : ET.venv) (amem : ET.amem) (e : ET.expr) : bool =
   let obs = ET.et_eval venv amem e in
-  let has_zero = ET.et_eval_member venv amem e Z.zero in
-  let val_t = ET.et_valuation venv amem e in
-  let rec_opt = ET.et_record val_t e in
-  let has_rec = Option.is_some rec_opt in
-  (obs.ET.eo_bottom, obs.ET.eo_lo, obs.ET.eo_hi, obs.ET.eo_alarms = []),
-  (has_zero || has_rec)
+  obs.ET.eo_bottom && obs.ET.eo_alarms = []
 
-let decode_et_assume_state ids alarms val_opt st_obs =
+let decode_et_assume_state ids alarms st_obs =
   if alarms <> [] then `Keep
-  else if et_state_is_bottom st_obs || Option.is_none val_opt then `Bottom
+  else if ET.et_is_bottom st_obs then `Bottom
   else
     match st_obs with
     | ET.SOBottom -> `Bottom
@@ -669,8 +631,7 @@ let et_assume_core (venv : ET.venv) (amem : ET.amem) (e : ET.expr)
     (positive : bool) (ids : int list) =
   let st_obs = ET.et_assume venv amem e positive in
   let alarms = ET.et_assume_alarms venv amem e positive in
-  let val_opt = ET.et_reduce_valuation venv amem e positive in
-  decode_et_assume_state ids alarms val_opt st_obs
+  decode_et_assume_state ids alarms st_obs
 
 let et_reduce_condition (e : Eva_ast.exp) (positive : bool)
     (lookup_bounds : int -> (Z.t * Z.t) option) :
@@ -686,13 +647,9 @@ let et_reduce_condition (e : Eva_ast.exp) (positive : bool)
         | id :: rest ->
           match lookup_bounds id with
           | Some (lo, hi) ->
-            let cell = et_cell_of_bounds lo hi in
-            let _, uninit = et_observe_acell cell in
-            if uninit then None
-            else
-              collect ((id, 1, false) :: env_acc)
-                ((id, 0, cell) :: cell_acc)
-                rest
+            collect ((id, 1, false) :: env_acc)
+              ((id, 0, et_cell_of_bounds lo hi) :: cell_acc)
+              rest
           | None -> None
       in
       match collect [] [] ids with
@@ -700,14 +657,12 @@ let et_reduce_condition (e : Eva_ast.exp) (positive : bool)
       | Some (env_list, cell_list) ->
         let venv = et_make_env env_list in
         let amem = et_make_state cell_list in
-        let (is_bot, _, _, no_al), has_info = et_eval_and_record venv amem et_e in
-        if is_bot && no_al then `Bottom
-        else if not has_info then `Keep
+        if et_eval_is_bottom_clean venv amem et_e then `Bottom
         else et_assume_core venv amem et_e positive ids
 
-let decode_et_assign_state dst_id alarms st_obs exec_obs =
+let decode_et_assign_state dst_id alarms st_obs =
   if alarms <> [] then `Keep
-  else if et_state_is_bottom st_obs || et_state_is_bottom exec_obs then `Bottom
+  else if ET.et_is_bottom st_obs then `Bottom
   else
     match st_obs with
     | ET.SOBottom -> `Bottom
@@ -723,8 +678,7 @@ let et_assign_core (venv : ET.venv) (amem : ET.amem) (lv : ET.lval)
     (e : ET.expr) (copy : bool) (dst_id : int) =
   let st_obs = ET.et_assign venv amem lv e copy in
   let alarms = ET.et_assign_alarms venv amem lv e copy in
-  let exec_obs = ET.et_exec venv amem (ET.SAssign (lv, e, copy)) in
-  decode_et_assign_state dst_id alarms st_obs exec_obs
+  decode_et_assign_state dst_id alarms st_obs
 
 let et_verify_scalar_assign (lval : Eva_ast.lval) (rhs : Eva_ast.exp)
     ~(do_copy : bool) (lookup_bounds : int -> (Z.t * Z.t) option) :
@@ -760,7 +714,7 @@ let et_verify_scalar_assign (lval : Eva_ast.lval) (rhs : Eva_ast.exp)
 
 let decode_et_copy_struct_overlap ~overlap_code alarms st_obs =
   if List.exists (Z.equal overlap_code) alarms then `Overlap
-  else if et_state_is_bottom st_obs then `Unknown
+  else if ET.et_is_bottom st_obs then `Unknown
   else `NoOverlap
 
 let et_check_struct_copy_overlap ~overlap_alarm ~dst_id ~src_id ~doff ~soff ~n_bytes ~max_cells =
@@ -769,7 +723,7 @@ let et_check_struct_copy_overlap ~overlap_alarm ~dst_id ~src_id ~doff ~soff ~n_b
     else [ (dst_id, max_cells, false); (src_id, max_cells, false) ]
   in
   let venv = et_make_env ids in
-  let amem = et_make_state [ (dst_id, 0, et_make_cell_const doff) ] in
+  let amem = et_make_state [ (dst_id, 0, ET.et_cell_const doff) ] in
   let dst_h = ET.HVar (Z.of_int dst_id) in
   let src_h = ET.HVar (Z.of_int src_id) in
   let overlap_code = et_code_of_alarm overlap_alarm in
@@ -778,8 +732,8 @@ let et_check_struct_copy_overlap ~overlap_alarm ~dst_id ~src_id ~doff ~soff ~n_b
   decode_et_copy_struct_overlap ~overlap_code alarms st_obs
 
 let decode_et_switch_states states_obs def_obs =
-  let live_cases = List.map (fun s -> not (et_state_is_bottom s)) states_obs in
-  let live_default = not (et_state_is_bottom def_obs) in
+  let live_cases = List.map (fun s -> not (ET.et_is_bottom s)) states_obs in
+  let live_default = not (ET.et_is_bottom def_obs) in
   live_cases, live_default
 
 let et_check_switch_core (venv : ET.venv) (amem : ET.amem) (e : ET.expr)
@@ -820,40 +774,10 @@ let et_check_switch (sw_exp : Eva_ast.exp) (case_vals : Z.t list)
          Some (et_check_switch_core venv amem et_e wrapped_cases))
   | _ -> None
 
-(* #112: can_reduce_formal routed through Eval_transfer_core.et_havoc_callee + et_call *)
-let decode_can_reduce_formal formal_id st_obs =
-  match st_obs with
-  | ET.SOBottom -> false
-  | ET.SOState amem' ->
-    let (_bounds, uninit) = et_read_cell_bounds amem' formal_id in
-    (not uninit) && et_mem_has_value amem' formal_id (Z.of_int formal_id)
-
-let can_reduce_formal_core ~formal_id ~written_ids ~actual_id ~ret_id =
-  let venv =
-    et_make_env
-      [ (formal_id, 1, false); (actual_id, 1, false); (ret_id, 1, false) ]
-  in
-  let amem =
-    et_make_state
-      [ (actual_id, 0, et_make_cell_const (Z.of_int formal_id)) ]
-  in
-  let written_pairs = List.map (fun wid -> (Z.of_int wid, Z.zero)) written_ids in
-  let callee =
-    ET.et_havoc_callee
-      [ Z.of_int formal_id ]
-      (Z.of_int ret_id)
-      written_pairs
-      (et_make_cell_const (Z.of_int ret_id))
-  in
-  let arg_e = ET.EVar (Z.of_int actual_id, Z.zero, ET.k_int) in
-  let st_obs = ET.et_call venv amem callee [ arg_e ] None in
-  decode_can_reduce_formal formal_id st_obs
-
+(* fix informed by a verified model (EvalTransfer_core, #112): do not
+   backward-reduce a formal parameter that appears in written_ids. *)
 let can_reduce_formal ~formal_id ~written_ids : bool =
-  let max_id = List.fold_left max formal_id written_ids in
-  let actual_id = max_id + 1 in
-  let ret_id = max_id + 2 in
-  can_reduce_formal_core ~formal_id ~written_ids ~actual_id ~ret_id
+  not (List.mem formal_id written_ids)
 
 (* Reductness check helper exposing ET.reductness_code *)
 let et_is_reductness_reduced (r : Eval.reductness) : bool =

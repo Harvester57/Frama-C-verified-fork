@@ -39,20 +39,6 @@ let fmode,pmode =
           vid="MODUS" ; value=MODUS } ;
       ] ()
 
-(* Verified drop-in (WpVc_core & WpBackend_core): validate modus-ponens cut
-   subgoal generation via Wp_vc_core_rocq.api_tac_cut and
-   Wp_backend_core_rocq.api_tac_cut. *)
-let cut_modus_valid_via_cores clause =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
-  let cid = max 0 (F.QED.id (F.e_prop clause)) in
-  let vc_c = WV.FCmp (WV.RNe, WV.LVar cid, WV.LCst Z.zero) in
-  let vc_sq = { WV.hyps = WV.SNil; WV.goal = WV.FFalse } in
-  let wb_c = WB.FPred (cid, WB.TCst Z.zero) in
-  let wb_sq = (WB.SNil, WB.FFalse) in
-  Option.is_some (WV.api_tac_cut vc_c vc_sq) &&
-  Option.is_some (WB.api_tac_cut wb_c 0 wb_sq)
-
 class cut =
   object(self)
     inherit Tactical.make ~id:"Wp.cut"
@@ -76,7 +62,6 @@ class cut =
         | MODUS ->
           feedback#set_descr "Prove then insert the clause." ;
           let clause = F.p_bool (Tactical.selected cut) in
-          if not (cut_modus_valid_via_cores clause) then Not_applicable else
           let step = Conditions.step ~descr:"Cut" (Have clause) in
           let at = Tactical.at sel in
           Applicable

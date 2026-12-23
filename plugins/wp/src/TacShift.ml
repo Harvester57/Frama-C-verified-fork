@@ -8,9 +8,8 @@
 
 open Lang
 
-(* Verified drop-in (WpBackend_core & WpVc_core): compute shift multiplier
-   and guard obligation via Wp_backend_core_rocq.api_tac_shift and
-   Wp_vc_core_rocq.{api_tac_shift_left,api_tac_shift_right}. *)
+(* Verified drop-in (WpBackend_core): compute shift multiplier
+   via Wp_backend_core_rocq.api_tac_shift. *)
 let shift_factor_via_backend ~is_lsl a n =
   let module WB = Frama_c_verified_v4_cores.Wp_backend_core_rocq in
   let vid = max 0 (F.QED.id a) in
@@ -27,20 +26,6 @@ let shift_factor_via_backend ~is_lsl a n =
   in
   decode (WB.api_tac_shift target sq)
 
-let shift_left_ok_via_vc a n =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let vid = max 0 (F.QED.id a) in
-  let lt = WV.LVar vid in
-  let sq = { WV.hyps = WV.SNil; WV.goal = WV.FCmp (WV.REq, WV.LOp (WV.OShl, lt, WV.LCst (Z.of_int n)), WV.LVar (vid + 1)) } in
-  Option.is_some (WV.api_tac_shift_left lt (Z.of_int n) sq)
-
-let shift_right_ok_via_vc a n =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let vid = max 0 (F.QED.id a) in
-  let lt = WV.LVar vid in
-  let sq = { WV.hyps = WV.SNil; WV.goal = WV.FCmp (WV.REq, WV.LOp (WV.OShr, lt, WV.LCst (Z.of_int n)), WV.LVar (vid + 1)) } in
-  Option.is_some (WV.api_tac_shift_right lt (Z.of_int n) sq)
-
 let select_op f =
   let rewrite descr u v = Tactical.rewrite [ descr , F.p_true , u , v ] in
   let rewrite_lsl e a n =
@@ -48,8 +33,8 @@ let select_op f =
        - Hs[e := a*2^n] |- G[e := a*2^n)] *)
     let factor =
       match shift_factor_via_backend ~is_lsl:true a n with
-      | Some fz when shift_left_ok_via_vc a n -> fz
-      | _ -> F.e_zint Z.(one lsl n)
+      | Some fz -> fz
+      | None -> F.e_zint Z.(one lsl n)
     in
     let b = F.e_mul a factor in
     rewrite "shift" e b
@@ -60,8 +45,8 @@ let select_op f =
        - Hs[e := a/2^n] |- G[e := a/2^n] *)
     let factor =
       match shift_factor_via_backend ~is_lsl:false a n with
-      | Some fz when shift_right_ok_via_vc a n -> fz
-      | _ -> F.e_zint Z.(one lsl n)
+      | Some fz -> fz
+      | None -> F.e_zint Z.(one lsl n)
     in
     let b = F.e_div a factor in
     (fun seq -> ("positive" , (fst seq , F.p_leq F.e_zero a)) ::

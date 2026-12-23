@@ -46,5 +46,3 @@ val lhs_shift_alarm_message :
   Position.t -> Cil_types.exp -> string
 
 val byte_interval : Z.t -> Z.t -> Z.t * Z.t
-
-val hull_of_ints : Z.t list -> (Z.t * Z.t) option

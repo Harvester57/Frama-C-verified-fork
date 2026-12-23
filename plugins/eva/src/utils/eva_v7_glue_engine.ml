@@ -146,11 +146,7 @@ let precision_option_step ~user_set ~owned ~reset_default =
   should_apply, next.G.v_owned
 
 (* #218: -eva-equality-through-calls-function help text *)
-let option_is_registered (opt : G.cli_opt) : bool =
-  Bool.equal true (G.api_registered opt)
-
-let decode_help_refers opt_name refs =
-  match List.filter option_is_registered refs with
+let decode_help_refers opt_name = function
   | G.OEqualityThroughCalls :: _ -> "-eva-equality-through-calls"
   | G.OEqualityThroughCallsFunction :: _ -> "-eva-equality-through-calls-function"
   | G.OEqualityCall :: _ -> "-eva-equality-call"
@@ -251,9 +247,6 @@ let lhs_shift_alarm_message (pos : Position.t) (lhs_exp : Cil_types.exp) : strin
   in
   decode_lhs_shift_msg (G.api_lhs_shift_msg dir)
 
-(* Bit-to-byte interval & hull helpers via EvaGlue_core *)
+(* Bit-to-byte interval helper via EvaGlue_core *)
 let byte_interval (lo : Z.t) (hi : Z.t) : Z.t * Z.t =
   G.api_byte_itv lo hi
-
-let hull_of_ints (zs : Z.t list) : (Z.t * Z.t) option =
-  G.api_hull zs

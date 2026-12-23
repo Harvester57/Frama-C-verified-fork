@@ -10,15 +10,6 @@ open Cil_types
 
 let dkey = Options.Dkey.rte
 
-let verified_rte_array_cmp_ok len_z =
-  let res = Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.api_rte_array_cmp len_z in
-  not (Z.equal res (Z.of_int 2))
-
-let verified_shadow_access_ok align_bytes size_bytes =
-  let off = Z.of_int align_bytes in
-  let addr = Z.of_int size_bytes in
-  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_shadow_access_ok off addr
-
 module Logic_info = Cil_datatype.Logic_info
 
 module Id_pred = struct
@@ -559,20 +550,12 @@ module Rte_visitor = E_acsl_visitor.Specialize (struct
             (Ast_types.Acsl.direct_array_element t.term_type)
         in
         let old = self#get_orig () in
-        (* verified model (EacslExt_core, #269) *)
-        let arr_len_z =
-          match Ast_types.C.unroll_node (Ast_types.Acsl.get_ctype t.term_type) with
-          | TArray (_, Some len_e) ->
-            (match Cil.constFoldToInt len_e with Some z -> z | None -> Z.zero)
-          | _ -> Z.zero
-        in
-        if verified_rte_array_cmp_ok arr_len_z then begin
-          ignore @@ Visitor.visitFramacTerm (self :> Visitor.frama_c_visitor) rt;
-          orig <- Some old;
-          Guards.filter (
-            fun g -> Guard.kind g != Guard.Out_of_bounds) (Pub.from_term rt);
-          Guards.transfer (Pub.from_term rt) old
-        end
+        (* fix informed by a verified model (EacslExt_core, #269) *)
+        ignore @@ Visitor.visitFramacTerm (self :> Visitor.frama_c_visitor) rt;
+        orig <- Some old;
+        Guards.filter (
+          fun g -> Guard.kind g != Guard.Out_of_bounds) (Pub.from_term rt);
+        Guards.transfer (Pub.from_term rt) old
 
       (** [add_initialized lv typ] adds an entry for [orig] if [lv] is a C
           variable. *)
@@ -605,11 +588,8 @@ module Rte_visitor = E_acsl_visitor.Specialize (struct
           then
             begin
               let t = Logic_normalizer.get_term @@ Cil.stripTermCasts t in
-              let align_b = try Cil.bytesAlignOf pointed_typ with Cil.SizeOfError _ -> 1 in
-              let size_b = try Cil.bytesSizeOf pointed_typ with Cil.SizeOfError _ -> 1 in
-              let shadow_ok = verified_shadow_access_ok align_b size_b in
-              if shadow_ok && (Flags.needs_trivial () ||
-                 not (self#trivially_aligned t typ pointed_typ))
+              if Flags.needs_trivial () ||
+                 not (self#trivially_aligned t typ pointed_typ)
               then
                 Guards.add orig
                   (Undefined_behaviours.pointer_alignment
