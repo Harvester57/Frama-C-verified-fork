@@ -92,16 +92,18 @@ let pset_len_bytes_all_bits_to_one ?loc ptr bytes_len =
 
 let ptr_needs_memset_align ptr =
   let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-  let elem_sz =
+  let cty =
     match ptr.term_type with
     | Ctype t when Ast_types.C.is_ptr t ->
-      (try Cil.bytesSizeOf (Ast_types.C.direct_pointed t) with Cil.SizeOfError _ -> 1)
-    | _ -> 1
+      let pt = Ast_types.C.unroll (Ast_types.C.direct_pointed t) in
+      (match pt.tnode with
+       | TInt (IChar | ISChar | IUChar) -> SP.CTChar
+       | _ ->
+         let sz = try Cil.bytesSizeOf pt with Cil.SizeOfError _ -> 1 in
+         SP.CTArray (Z.one, Some (Z.of_int sz)))
+    | _ -> SP.CTChar
   in
-  elem_sz > 1
-  && not (SP.api_inst_memset_aligned
-            (SP.CTArray (Z.one, Some (Z.of_int elem_sz)))
-            (Z.of_int (elem_sz + 1)))
+  not (SP.api_inst_memset_aligned cty Z.one)
 
 let generate_requires loc ptr value len =
   let open Cil in

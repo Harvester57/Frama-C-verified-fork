@@ -994,9 +994,7 @@ struct
       let k_opt =
         match Cil.constFoldToInt e with
         | Some z ->
-          (match checked_int64_of_z z with
-           | Some _ -> Ctypes.get_int64 e
-           | None -> None)
+          checked_int64_of_z z
         | None -> Ctypes.get_int64 e
       in
       match k_opt with

@@ -509,7 +509,11 @@ let ksa_check_bitfield_width desc offset req_sz =
   let scalar_desc =
     { desc with Ksa.bf_elem_bits = Z.zero; bf_array_len = Z.zero }
   in
-  Option.is_some (Ksa.api_ana_find_offset [scalar_desc] offset req_sz)
+  Option.fold ~none:false
+    ~some:(function
+      | Ksa.MField (fid, _) | Ksa.MFieldIndex (fid, _, _) ->
+        Z.equal fid desc.Ksa.bf_id)
+    (Ksa.api_ana_find_offset [scalar_desc] offset req_sz)
 
 let rec find_offset typ ~offset om =
   (* Format.printf "Searching offset %a in %a, size %a@."
