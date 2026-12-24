@@ -175,12 +175,12 @@ module Automaton = Datatype.Make
 (* A vertex should be chosen as a widening point depending on its priority :
    high priority vertices are start of statements and loop heads. *)
 let wto_priority v =
-  let is_loop_head = match v.vertex_info with
-    | LoopHead _ -> true
-    | NoneInfo -> false
-  in
-  let has_stmt = Option.is_some v.vertex_start_of in
-  Eva_v7_infra.wto_priority ~is_loop_head ~has_stmt
+  match v.vertex_info with
+  | LoopHead _ -> 1
+  | NoneInfo ->
+    match v.vertex_start_of with
+    | Some _stmt -> 1
+    | None -> 0
 
 let wto_pref v1 v2 =
   wto_priority v1 - wto_priority v2

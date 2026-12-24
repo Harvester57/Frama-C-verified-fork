@@ -22,17 +22,39 @@ let verified_clamp_size n =
   let v = Z.succ n in
   Frama_c_verified_v5_cores.Eacsl_core_rocq.api_clamp_size v
 
-let verified_itv_add alo ahi blo bhi =
+let verified_itv_add iv1 iv2 alo ahi blo bhi =
   let lo, hi = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_itv_add alo ahi blo bhi in
-  Ival.inject_range (Some lo) (Some hi)
+  let _, _, _, m1 = Ival.min_max_r_mod iv1 in
+  let _, _, _, m2 = Ival.min_max_r_mod iv2 in
+  let modu = Z.gcd m1 m2 in
+  if Z.gt modu Z.one && Z.equal (Z.erem lo modu) (Z.erem hi modu) then
+    Ival.inject_interval ~min:(Some lo) ~max:(Some hi) ~rem:(Z.erem lo modu) ~modu
+  else
+    Ival.inject_range (Some lo) (Some hi)
 
-let verified_itv_sub alo ahi blo bhi =
+let verified_itv_sub iv1 iv2 alo ahi blo bhi =
   let lo, hi = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_itv_sub alo ahi blo bhi in
-  Ival.inject_range (Some lo) (Some hi)
+  let _, _, _, m1 = Ival.min_max_r_mod iv1 in
+  let _, _, _, m2 = Ival.min_max_r_mod iv2 in
+  let modu = Z.gcd m1 m2 in
+  if Z.gt modu Z.one && Z.equal (Z.erem lo modu) (Z.erem hi modu) then
+    Ival.inject_interval ~min:(Some lo) ~max:(Some hi) ~rem:(Z.erem lo modu) ~modu
+  else
+    Ival.inject_range (Some lo) (Some hi)
 
-let verified_itv_mul alo ahi blo bhi =
+let verified_itv_mul iv1 iv2 alo ahi blo bhi =
   let lo, hi = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_itv_mul alo ahi blo bhi in
-  Ival.inject_range (Some lo) (Some hi)
+  let _, _, r1, m1 = Ival.min_max_r_mod iv1 in
+  let _, _, r2, m2 = Ival.min_max_r_mod iv2 in
+  let modu =
+    if Z.equal alo ahi then Z.mul (Z.abs alo) m2
+    else if Z.equal blo bhi then Z.mul (Z.abs blo) m1
+    else Z.gcd (Z.gcd (Z.mul m1 m2) (Z.mul r1 m2)) (Z.mul r2 m1)
+  in
+  if Z.gt modu Z.one && Z.equal (Z.erem lo modu) (Z.erem hi modu) then
+    Ival.inject_interval ~min:(Some lo) ~max:(Some hi) ~rem:(Z.erem lo modu) ~modu
+  else
+    Ival.inject_range (Some lo) (Some hi)
 
 let verified_itv_shl alo ahi blo bhi =
   let lo, hi = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_itv_shl alo ahi blo bhi in
@@ -467,9 +489,9 @@ let rec infer ~force ~logic_env t =
            | (Some alo, Some ahi), (Some blo, Some bhi) ->
              let iv_res =
                match op with
-               | PlusA -> verified_itv_add alo ahi blo bhi
-               | MinusA -> verified_itv_sub alo ahi blo bhi
-               | Mult -> verified_itv_mul alo ahi blo bhi
+               | PlusA -> verified_itv_add iv1 iv2 alo ahi blo bhi
+               | MinusA -> verified_itv_sub iv1 iv2 alo ahi blo bhi
+               | Mult -> verified_itv_mul iv1 iv2 alo ahi blo bhi
                | Shiftlt when Z.geq blo Z.zero && Z.leq bhi (Z.of_int 64) ->
                  verified_itv_shl alo ahi blo bhi
                | _ -> ival_arith_binop op iv1 iv2

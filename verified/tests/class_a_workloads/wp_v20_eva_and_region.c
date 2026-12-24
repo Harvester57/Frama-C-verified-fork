@@ -26,13 +26,16 @@ int slice_update(int *p) {
   return v;
 }
 
+volatile int g_eva_vol;
 int g_eva_buf[4] = {1, 2, 3, 4};
 
 /*@
   assigns \nothing;
-  ensures \valid(&g_eva_buf[0]);
+  ensures \valid(&g_eva_buf[0]) && (x >= 0 || x < 0);
+  ensures \initialized(&g_eva_buf[0]) && (x >= 0 || x < 0);
 */
-int global_valid_only(void) {
+int global_valid_only(int x) {
+  (void)x;
   return g_eva_buf[0];
 }
 
@@ -42,6 +45,7 @@ int main(void) {
   /*@ assert \initialized(buf + (0..3)); */
   /*@ assert \subset(buf + (0..1), buf + (0..3)); */
   int r = slice_update(buf);
-  int g = global_valid_only();
+  int x = g_eva_vol;
+  int g = global_valid_only(x);
   return r + buf[0] + g;
 }

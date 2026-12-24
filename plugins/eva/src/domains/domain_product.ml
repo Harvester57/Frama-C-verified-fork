@@ -246,7 +246,7 @@ module Make
       match Alarmset.Status.inter left_status right_status with
       | `Inconsistent -> Abstract_interp.True
       | `Value status -> status
-    else if left_status = Abstract_interp.True then
+    else if left_status = Abstract_interp.False then
       match Eva_v7_domain_product.dp_status_inter left_status right_status with
       | Some status -> status
       | None -> Abstract_interp.True

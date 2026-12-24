@@ -123,6 +123,10 @@ static int subdiv_nonlinear(void) {
   int nl = even * even - 4 * even;
   /*@ check nl >= -4; */
 
+  int m = Frama_C_interval(0, 20);
+  int mr = m * m - 10 * m;
+  /*@ check mr >= -50; */
+
   int u = Frama_C_interval(0, 4);
   int v = Frama_C_interval(0, 4);
   int uv = (u - v) * (u - v);
@@ -143,12 +147,12 @@ static int subdiv_nonlinear(void) {
   int pb = 2;
   int *pp = Frama_C_interval(0, 1) ? &pa : &pb;
   int p_hit = 0;
-  if (*pp == 1) {
+  if (*pp * *pp - 2 * (*pp) == -1) {
     /*@ check pp == &pa; */
     p_hit = *pp;
   }
 
-  return (fr >= -2.0f) + (dr >= -2.0) + (nl >= -4) + (uv >= 0) + nz + k_red + p_hit;
+  return (fr >= -2.0f) + (dr >= -2.0) + (nl >= -4) + (mr >= -50) + (uv >= 0) + nz + k_red + p_hit;
 }
 
 int main(void) {

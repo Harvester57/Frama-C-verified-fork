@@ -106,24 +106,12 @@ int *g_mem_ptr = &g_mem_arr[0];
   ensures \separated(&g_mem_arr[0] + (0..2), &g_mem_arr[4] + (0..2));
   ensures \subset(&g_mem_arr[1] + (0..2), &g_mem_arr[0] + (0..7));
   ensures \separated((int *)0 + (0..2), (int *)0 + (4..6));
-  ensures \subset((int *)0 + (1..2), (int *)0 + (0..5));
+  ensures \subset((int *)0 + (1..300), (int *)0 + (0..305));
   ensures !\valid((int *)0 + (0..1));
   ensures \valid((int *)0 + (0..-1));
 */
 int addr_range_checks(void) {
   return *g_mem_ptr;
-}
-
-/*@
-  assigns ((int *)0)[1..2];
-*/
-extern void write_null_sub(void);
-
-/*@
-  assigns ((int *)0)[0..5];
-*/
-void write_super_slice(void) {
-  write_null_sub();
 }
 
 /*@

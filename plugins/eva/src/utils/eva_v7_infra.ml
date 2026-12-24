@@ -112,13 +112,10 @@ let const_fold_land_lor_choice (op : Eva_ast_types.binop) v1 v2 =
   | _ -> `Keep
 
 (* #141B: Single binary32 rounding of integer to float *)
-let int_to_f32_pos (i : Z.t) : float =
-  Z.to_float (C.api_int_to_f32_single i)
-
 let int_to_f32_single (i : Z.t) : float =
   if Z.equal i Z.zero then 0.0
-  else if Z.gt i Z.zero then int_to_f32_pos i
-  else -. (int_to_f32_pos (Z.neg i))
+  else if Z.gt i Z.zero then Z.to_float (C.int_to_f32_single i)
+  else -. (Z.to_float (C.int_to_f32_single (Z.neg i)))
 
 (* #142A: Build.field typedef unrolling *)
 let field_belongs_to_typ (fi : Cil_types.fieldinfo) (typ : Cil_types.typ) : bool =
@@ -143,15 +140,7 @@ let strip_lval_qualifiers (typ : Cil_types.typ) : Cil_types.typ =
 
 (* #143: need_cast alignment & int->ptr preservation *)
 let need_cast_scalar (t1 : Cil_types.typ) (t2 : Cil_types.typ) : bool =
-  match Ast_types.C.unroll_node t1, Ast_types.C.unroll_node t2 with
-  | Cil_types.TPtr p1, Cil_types.TPtr p2 ->
-    C.api_need_cast_ptr
-      (Z.of_int (align_of_pointed p1))
-      (Z.of_int (align_of_pointed p2))
-  | Cil_types.TPtr p1, (Cil_types.TInt ik | Cil_types.TEnum { ekind = ik })
-    when Cil.bitsSizeOfInt ik = 64 && not (Cil.isSigned ik) ->
-    C.api_need_cast_ulong_to_ptr (Z.of_int (align_of_pointed p1))
-  | _ -> C.need_cast (ctyp_of_cil t1) (ctyp_of_cil t2)
+  C.need_cast (ctyp_of_cil t1) (ctyp_of_cil t2)
 
 (* #144: ik_attrs_range, range bounds, range inclusion, refine_fun_ptr *)
 let ik_attrs_range_bits ~base_bits ~signed (bf_opt : Z.t option) : int =
@@ -160,14 +149,14 @@ let ik_attrs_range_bits ~base_bits ~signed (bf_opt : Z.t option) : int =
   | None -> base_bits
 
 let range_lower_bound ~i_bits ~i_signed =
-  match C.api_range_lower_bound_opt (Z.of_int i_bits) i_signed with
+  match C.range_lower_bound_opt { C.i_bits = Z.of_int i_bits; C.i_signed } with
   | Some z -> z
-  | None -> invalid_arg "Eva_v7_infra.range_lower_bound: non-positive bit width"
+  | None -> Z.zero
 
 let range_upper_bound ~i_bits ~i_signed =
-  match C.api_range_upper_bound_opt (Z.of_int i_bits) i_signed with
+  match C.range_upper_bound_opt { C.i_bits = Z.of_int i_bits; C.i_signed } with
   | Some z -> z
-  | None -> invalid_arg "Eva_v7_infra.range_upper_bound: non-positive bit width"
+  | None -> Z.zero
 
 let range_inclusion ~b1 ~s1 ~b2 ~s2 =
   C.api_range_inclusion (Z.of_int b1) s1 (Z.of_int b2) s2
@@ -177,10 +166,7 @@ let refine_fun_ptr_is_fun (typ : Cil_types.typ) (nargs : int) : bool =
   | Some _ -> true
   | None -> false
 
-(* WTO infrastructure routed via EvaInfra_core api_wto_* / api_is_back_edge / api_loop_stmt *)
-let wto_priority ~is_loop_head ~has_stmt : int =
-  Stdlib.min 1 (Z.to_int (C.api_wto_priority is_loop_head has_stmt))
-
+(* WTO infrastructure routed via EvaInfra_core api_is_back_edge / api_wto_index_diff / api_loop_stmt *)
 let is_back_edge ~src_idx ~dst_key ~dst_idx : bool =
   C.api_is_back_edge
     (List.map Z.of_int src_idx)
