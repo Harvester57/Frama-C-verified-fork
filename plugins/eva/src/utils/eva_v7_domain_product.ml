@@ -20,14 +20,6 @@ let taint_havoc_should_taint (bases : Base.t list) : bool =
   DP.taint_mem st' b_id
 
 (* #105: -eva-domains-function cvalue guard routed through DomainProduct_core *)
-let decode_domain_function_config entries = function
-  | Some _ -> None
-  | None ->
-    List.find_map
-      (fun (name, _, _, has_modes, absent_top) ->
-         if has_modes && not absent_top then Some name else None)
-      entries
-
 let validate_domain_function_config ~main_id
     (entries : (string * int * bool * bool * bool) list) : string option =
   let regs =
@@ -41,7 +33,18 @@ let validate_domain_function_config ~main_id
          })
       entries
   in
-  decode_domain_function_config entries (DP.api_cfg_fixed (Z.of_int main_id) regs)
+  Option.fold
+    ~none:(
+      match
+        List.find_map
+          (fun (name, _, _, has_modes, absent_top) ->
+             if has_modes && not absent_top then Some name else None)
+          entries
+      with
+      | Some _ as found -> found
+      | None -> Some "<invalid>")
+    ~some:(fun _ -> None)
+    (DP.api_cfg_fixed (Z.of_int main_id) regs)
 
 (* Domain_mode operations routed through DomainProduct_core *)
 let dp_mode_of ~read ~write ~call_read ~call_write : DP.mode =
@@ -54,13 +57,17 @@ let tuple_of_dp_mode (m : DP.mode) : bool * bool * bool * bool =
   m.DP.m_calls.DP.p_read,
   m.DP.m_calls.DP.p_write
 
-let format_function_mode (kf_name : string) ~mode_str
+let format_function_mode_suffix ~mode_str
     ~read ~write ~call_read ~call_write : string =
   let mode = dp_mode_of ~read ~write ~call_read ~call_write in
   match DP.api_fmode_print_fixed mode with
-  | DP.FSBare -> kf_name
-  | DP.FSMinus -> kf_name ^ "-"
-  | DP.FSPlus _ -> kf_name ^ "+" ^ mode_str
+  | DP.FSBare -> ""
+  | DP.FSMinus -> "-"
+  | DP.FSPlus _ -> "+" ^ mode_str
+
+let format_function_mode (kf_name : string) ~mode_str
+    ~read ~write ~call_read ~call_write : string =
+  kf_name ^ format_function_mode_suffix ~mode_str ~read ~write ~call_read ~call_write
 
 let mchar_of_char = function
   | 'r' -> DP.Mr

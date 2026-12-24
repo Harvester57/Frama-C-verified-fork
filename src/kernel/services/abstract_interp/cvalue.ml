@@ -316,13 +316,12 @@ module V = struct
     CV_v.CV.api_cv_intersects_v2 (CV_v.to_cv_ro v1) (CV_v.to_cv_ro v2)
 
   let diff_if_one v1 v2 =
-    if not (cardinal_zero_or_one v2) then v1
-    else
-      let bases = ref [] in
-      let c1, orig1 = CV_v.to_cv_track bases Z.one v1 in
-      let c2, orig2 = CV_v.to_cv_track bases (Z.of_int 2) v2 in
-      CV_v.of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2
-        (CV_v.CV.api_cv_diff_if_one (CV_v.sc ()) c1 c2)
+    let bases = ref [] in
+    let c1, orig1 = CV_v.to_cv_track bases Z.one v1 in
+    let c2, orig2 = CV_v.to_cv_track bases (Z.of_int 2) v2 in
+    let c2 = if has_weak_base v2 then CV_v.multi_witness else c2 in
+    CV_v.of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2
+      (CV_v.CV.api_cv_diff_if_one (CV_v.sc ()) c1 c2)
 
   let contains_zero loc =
     let bases = ref [] in

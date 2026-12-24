@@ -55,6 +55,30 @@ let interference_accesses_included ~l_read ~l_write ~r_read ~r_write =
   && Memory_zone.is_included l_write r_write
   && Memory_zone.is_included l_read r_read
 
+let zset_has_z (zs : MT.zset) (z : Z.t) : bool =
+  MT.api_zset_memb z zs
+
+let shared_write_write_bases ~writer_tids base_ids =
+  let tr =
+    List.map
+      (fun tid ->
+         let mult =
+           if is_thread_replicated tid then MT.MReplicated else MT.MUnique
+         in
+         Z.of_int tid,
+         { MT.ts_running = MT.TTrue;
+           ts_canceled = MT.TFalse;
+           ts_mult = mult })
+      writer_tids
+  in
+  let tbas =
+    List.map
+      (fun tid -> MT.api_tba_make (Z.of_int tid) [] base_ids)
+      writer_tids
+  in
+  let shared = MT.api_compute_shared_bases tr tbas in
+  List.exists (zset_has_z shared) base_ids
+
 let is_shared_write_write ~zone ~writer_tids =
   match Memory_zone.get_bases zone with
   | Base.SetLattice.Top -> writer_tids <> []
@@ -62,27 +86,7 @@ let is_shared_write_write ~zone ~writer_tids =
     let base_ids =
       Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) bases []
     in
-    if base_ids = [] || writer_tids = [] then false
-    else
-      let tr =
-        List.map
-          (fun tid ->
-             let mult =
-               if is_thread_replicated tid then MT.MReplicated else MT.MUnique
-             in
-             Z.of_int tid,
-             { MT.ts_running = MT.TTrue;
-               ts_canceled = MT.TFalse;
-               ts_mult = mult })
-          writer_tids
-      in
-      let tbas =
-        List.map
-          (fun tid -> MT.api_tba_make (Z.of_int tid) [] base_ids)
-          writer_tids
-      in
-      let shared = MT.api_compute_shared_bases tr tbas in
-      List.exists (fun bid -> MT.zset_memb bid shared) base_ids
+    shared_write_write_bases ~writer_tids base_ids
 
 let keep_shared_base b =
   (* Mthread_core (#100) upgraded via EvaGap_core api_glue_fix_100:
@@ -101,10 +105,11 @@ let keep_shared_base b =
   in
   EG.api_glue_fix_100 is_null is_fun is_ro is_local && addr_ok
 
-let filter_ids_by_zset pre_ids kept =
-  List.filter (fun id -> MT.zset_memb (Z.of_int id) kept) pre_ids
+let zset_has_int_id (kept : MT.zset) (id : int) : bool =
+  MT.api_zset_memb (Z.of_int id) kept
 
 let cfg_context_pre_locks ~pre_ids ~post_ids =
   let pre_z = List.map Z.of_int pre_ids in
   let post_z = List.map Z.of_int post_ids in
-  filter_ids_by_zset pre_ids (MT.api_cfg_locks_pre pre_z post_z)
+  let kept = MT.api_cfg_locks_pre pre_z post_z in
+  List.filter (zset_has_int_id kept) pre_ids

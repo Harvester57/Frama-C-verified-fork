@@ -58,18 +58,20 @@ let fval_to_core (is_f32 : bool) (fv : Fval.t) : C.fval =
   | Some (b, e), nan ->
     fval_itv_to_core is_f32 (Fval.F.to_float b) (Fval.F.to_float e) nan
 
+let fval_itv_of_core (is_f32 : bool) (b : C.flt) (e : C.flt) (nan : bool) : Fval.t =
+  let prec = if is_f32 then Fval.Single else Fval.Double in
+  let fb, fe =
+    if is_f32 then
+      B.float_of_f32_bits (C.flt32_to_bits b), B.float_of_f32_bits (C.flt32_to_bits e)
+    else
+      B.float_of_f64_bits_u (C.flt64_to_bits b), B.float_of_f64_bits_u (C.flt64_to_bits e)
+  in
+  Fval.inject ~nan prec (Fval.F.of_float fb) (Fval.F.of_float fe)
+
 let fval_of_core (is_f32 : bool) (cf : C.fval) : Fval.t =
   match cf with
   | C.FNaN -> Fval.nan
-  | C.FItv (b, e, nan) ->
-    let prec = if is_f32 then Fval.Single else Fval.Double in
-    let fb, fe =
-      if is_f32 then
-        B.float_of_f32_bits (C.flt32_to_bits b), B.float_of_f32_bits (C.flt32_to_bits e)
-      else
-        B.float_of_f64_bits_u (C.flt64_to_bits b), B.float_of_f64_bits_u (C.flt64_to_bits e)
-    in
-    Fval.inject ~nan prec (Fval.F.of_float fb) (Fval.F.of_float fe)
+  | C.FItv (b, e, nan) -> fval_itv_of_core is_f32 b e nan
 
 let ival_to_core ?(is_f32 = false) (i : Ival.t) : C.ival =
   if Ival.is_bottom i then C.ISet []

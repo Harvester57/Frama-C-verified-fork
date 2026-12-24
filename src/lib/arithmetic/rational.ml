@@ -46,16 +46,9 @@ let parse_sign = function
 let opt_group n s =
   try Str.matched_group n s with Not_found -> ""
 
-let decode_rational_of_string lit neg = function
-  | Some q ->
-    Q.make
-      q.Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.qnum
-      q.Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.qden
-  | None ->
-    match lit with
-    | Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.RSLDecHugeExp _ ->
-      if neg then neg_inf else pos_inf
-    | _ -> raise (Failure "Invalid rational number")
+let parse_finite_rational_via_core lit =
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  Option.map (fun q -> Q.make q.EG.qnum q.EG.qden) (EG.api_rational_of_string lit)
 
 let of_string str =
   (* EvaGap_core (#439): delegate hexadecimal and decimal float literal parsing
@@ -109,7 +102,12 @@ let of_string str =
     end else
       EG.RSLInvalid, false
   in
-  decode_rational_of_string lit neg (EG.api_rational_of_string lit)
+  match parse_finite_rational_via_core lit with
+  | Some q -> q
+  | None ->
+    match lit with
+    | EG.RSLDecHugeExp _ -> if neg then neg_inf else pos_inf
+    | _ -> raise (Failure "Invalid rational number")
 
 
 

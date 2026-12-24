@@ -1141,27 +1141,6 @@ type tzone =
 | TZTop of base_set0 * origin0
 | TZMap of int_intervals ptree
 
-(** val itv_memb : Zarith_shim.z -> int_intervals -> bool **)
-
-let itv_memb p = function
-| IItvBot -> false
-| IItvTop -> true
-| IItvList l ->
-  existsb (fun r ->
-    (&&) (Zarith_shim.z_leb (fst r) p) (Zarith_shim.z_leb p (snd r))) l
-
-(** val tzone_memb : tzone -> base_id0 -> Zarith_shim.z -> bool **)
-
-let tzone_memb z0 b p =
-  match z0 with
-  | TZTop (bs, _) ->
-    (match bs with
-     | BSTop -> Zarith_shim.z_leb Zarith_shim.z_zero b
-     | BSFin l -> existsb (Zarith_shim.z_eqb b) l)
-  | TZMap m -> (match pt_find b m with
-                | Some s -> itv_memb p s
-                | None -> false)
-
 (** val zone_to_tzone_hc :
     (int_intervals ptree -> int_intervals ptree) -> zone -> tzone **)
 
@@ -1198,11 +1177,6 @@ let tz_is_bottom = function
 
 let tz_inject_hc intern b s =
   if itv_is_bottom s then tz_bottom else TZMap (pt_singleton_hc intern b s)
-
-(** val tz_inject : base_id0 -> int_intervals -> tzone **)
-
-let tz_inject b s =
-  tz_inject_hc (fun x -> x) b s
 
 (** val tz_add_hc :
     (int_intervals ptree -> int_intervals ptree) -> base_id0 -> int_intervals
@@ -1273,11 +1247,6 @@ let tz_join_hc intern feq veq z1 z2 =
      | TZTop (bs, o) -> TZTop ((bs_union bs (bs_of_ptree m1)), o)
      | TZMap m2 ->
        TZMap (pt_join_hc intern feq veq (fun _ -> itv_join_op) m1 m2))
-
-(** val tz_join : tzone -> tzone -> tzone **)
-
-let tz_join z1 z2 =
-  tz_join_hc (fun x -> x) (fun _ _ -> false) (fun _ _ -> false) z1 z2
 
 (** val tz_narrow_hc :
     (int_intervals ptree -> int_intervals ptree) -> (int_intervals ptree ->
@@ -1389,22 +1358,6 @@ let tz_intersects_hc feq veq z1 z2 =
 
 let tz_intersects z1 z2 =
   tz_intersects_hc (fun _ _ -> false) (fun _ _ -> false) z1 z2
-
-(** val tz_filter_base_hc :
-    (int_intervals ptree -> int_intervals ptree) -> (base_id0 -> bool) ->
-    tzone -> tzone **)
-
-let tz_filter_base_hc intern fb z0 = match z0 with
-| TZTop (bs, o) ->
-  (match bs with
-   | BSTop -> z0
-   | BSFin l -> TZTop ((BSFin (ls_filter fb l)), o))
-| TZMap m -> TZMap (pt_filter_hc intern (fun b _ -> fb b) m)
-
-(** val tz_filter_base : (base_id0 -> bool) -> tzone -> tzone **)
-
-let tz_filter_base fb z0 =
-  tz_filter_base_hc (fun x -> x) fb z0
 
 (** val tz_filter_pset_hc :
     (int_intervals ptree -> int_intervals ptree) -> pset -> tzone -> tzone **)
@@ -1649,15 +1602,6 @@ let ts_remove_bases_hc h bases st =
   (tz_remove_pset_hc h.thc_intern_tz ps st.ts_control); ts_assumes =
   st.ts_assumes; ts_tainted_call = st.ts_tainted_call }
 
-(** val ts_remove_bases :
-    base_id0 list -> single_taint_state -> single_taint_state **)
-
-let ts_remove_bases bases st =
-  let keep = fun b -> negb (base_in_list bases b) in
-  { ts_data = (tz_filter_base keep st.ts_data); ts_control =
-  (tz_filter_base keep st.ts_control); ts_assumes = st.ts_assumes;
-  ts_tainted_call = st.ts_tainted_call }
-
 (** val ts_filter_memexec_hc :
     taint_hc_hooks -> base_id0 list -> single_taint_state ->
     single_taint_state **)
@@ -1667,15 +1611,6 @@ let ts_filter_memexec_hc h bases st =
   { ts_data = (tz_filter_pset_hc h.thc_intern_tz ps st.ts_data); ts_control =
   (tz_filter_pset_hc h.thc_intern_tz ps st.ts_control); ts_assumes =
   st.ts_assumes; ts_tainted_call = st.ts_tainted_call }
-
-(** val ts_filter_memexec :
-    base_id0 list -> single_taint_state -> single_taint_state **)
-
-let ts_filter_memexec bases st =
-  let keep = fun b -> base_in_list bases b in
-  { ts_data = (tz_filter_base keep st.ts_data); ts_control =
-  (tz_filter_base keep st.ts_control); ts_assumes = st.ts_assumes;
-  ts_tainted_call = st.ts_tainted_call }
 
 (** val ts_reuse_memexec_hc :
     taint_hc_hooks -> base_id0 list -> single_taint_state ->
@@ -1690,16 +1625,6 @@ let ts_reuse_memexec_hc h bases cur_in prev_out =
   (tz_join_hc h.thc_intern_tz h.thc_fast_eq_tz h.thc_val_eq_itv
     kept.ts_control prev_out.ts_control);
   ts_assumes = cur_in.ts_assumes; ts_tainted_call = cur_in.ts_tainted_call }
-
-(** val ts_reuse_memexec :
-    base_id0 list -> single_taint_state -> single_taint_state ->
-    single_taint_state **)
-
-let ts_reuse_memexec bases cur_in prev_out =
-  let kept = ts_remove_bases bases cur_in in
-  { ts_data = (tz_join kept.ts_data prev_out.ts_data); ts_control =
-  (tz_join kept.ts_control prev_out.ts_control); ts_assumes =
-  cur_in.ts_assumes; ts_tainted_call = cur_in.ts_tainted_call }
 
 (** val mt_empty : multi_taint_state **)
 
@@ -2509,16 +2434,6 @@ let api_z_bottom =
 let api_z_top =
   tz_top
 
-(** val api_z_inject : base_id0 -> int_intervals -> tzone **)
-
-let api_z_inject =
-  tz_inject
-
-(** val api_zone_memb : tzone -> base_id0 -> Zarith_shim.z -> bool **)
-
-let api_zone_memb =
-  tzone_memb
-
 (** val api_ss_empty : stmt_set **)
 
 let api_ss_empty =
@@ -2533,19 +2448,6 @@ let api_ts_empty =
 
 let api_ts_intersects =
   ts_intersects
-
-(** val api_ts_filter_memexec :
-    base_id0 list -> single_taint_state -> single_taint_state **)
-
-let api_ts_filter_memexec =
-  ts_filter_memexec
-
-(** val api_ts_reuse_memexec :
-    base_id0 list -> single_taint_state -> single_taint_state ->
-    single_taint_state **)
-
-let api_ts_reuse_memexec =
-  ts_reuse_memexec
 
 (** val api_mt_empty : multi_taint_state **)
 

@@ -456,21 +456,18 @@ let ctype_of_typ_bwd t =
   | TInt ik | TEnum { ekind = ik; _ } ->
     CV.CTInt { CV.ik_size = Z.of_int (Cil.bitsSizeOfInt ik);
                ik_signed = Cil.isSigned ik }
-  | TFloat FFloat -> CV.CTFloat CV.Single
-  | TFloat (FDouble | FLongDouble) -> CV.CTFloat CV.Double
+  | TFloat (FFloat | FFloat32) -> CV.CTFloat CV.Single
+  | TFloat (FDouble | FFloat64 | FLongDouble) -> CV.CTFloat CV.Double
   | TPtr _ ->
     let ik = Machine.uintptr_kind () in
     CV.CTPtr (Z.of_int (Cil.bitsSizeOfInt ik))
   | _ ->
     CV.CTInt { CV.ik_size = Z.of_int 32; ik_signed = true }
 
-(* Cvalue_core (cvalue_backward.ml:351): delegate type-punned Ival.Float and
-   disjoint-from-{0;1} backward_binop cases to verified api_backward_binop
-   instead of crashing with Assert_failure. *)
-let decode_bwd_binop_res tbl = function
-  | None -> Some (V.bottom, V.bottom)
-  | Some (r1, r2) -> Some (cval_to_fc_bwd tbl r1, cval_to_fc_bwd tbl r2)
-
+(* Cvalue_core (cvalue_backward.ml:351): delegate backward float addition and
+   subtraction (Single), type-punned Ival.Float, and disjoint-from-{0;1}
+   backward_binop cases to verified api_backward_binop. Returns [None] on
+   contradiction/bottom and [Some (v1', v2')] on reduced operands. *)
 let backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value =
   let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
   match binop_to_cv_bwd binop with
@@ -485,24 +482,47 @@ let backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value =
     let cv1, tbl = cval_of_fc_bwd ~fprec [] v1 in
     let cv2, tbl = cval_of_fc_bwd ~fprec tbl v2 in
     let cvr, tbl = cval_of_fc_bwd ~fprec tbl res_value in
-    decode_bwd_binop_res tbl (CV.api_backward_binop cv_op cv_ty cv1 cv2 cvr)
+    match CV.api_backward_binop cv_op cv_ty cv1 cv2 cvr with
+    | None -> None
+    | Some (r1, r2) -> Some (cval_to_fc_bwd tbl r1, cval_to_fc_bwd tbl r2)
+
+let or_bottom_pair = function
+  | None -> Some (V.bottom, V.bottom)
+  | Some pair -> Some pair
+
+let is_float_only_null v =
+  match V.project_ival v with
+  | exception V.Not_based_on_null -> false
+  | iv -> not (Ival.is_bottom iv) && Ival.is_float iv
 
 let backward_binop ~typ_res ~res_value ~typ_e1 v1 binop v2 =
   let typ = Ast_types.C.unroll typ_res in
   match binop, typ.tnode with
   | Eva_ast.PlusA, TInt _ ->
     if has_float_null res_value || has_float_null v1 || has_float_null v2 then
-      backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value
+      or_bottom_pair (backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value)
     else
       backward_add_int typ ~res_value ~v1 ~v2 true
   | MinusA, TInt _ ->
     if has_float_null res_value || has_float_null v1 || has_float_null v2 then
-      backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value
+      or_bottom_pair (backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value)
     else
       backward_add_int typ ~res_value ~v1 ~v2 false
 
-  | PlusA, TFloat fk ->  backward_add_float (Fval.kind fk) ~res_value ~v1 ~v2 `Add
-  | MinusA, TFloat fk -> backward_add_float (Fval.kind fk) ~res_value ~v1 ~v2 `Sub
+  | PlusA, TFloat fk ->
+    begin match Fval.kind fk with
+    | Fval.Single
+      when is_float_only_null v1 && is_float_only_null v2 && is_float_only_null res_value ->
+      or_bottom_pair (backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value)
+    | k -> backward_add_float k ~res_value ~v1 ~v2 `Add
+    end
+  | MinusA, TFloat fk ->
+    begin match Fval.kind fk with
+    | Fval.Single
+      when is_float_only_null v1 && is_float_only_null v2 && is_float_only_null res_value ->
+      or_bottom_pair (backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value)
+    | k -> backward_add_float k ~res_value ~v1 ~v2 `Sub
+    end
 
   | PlusPI, TPtr _ -> backward_add_ptr typ ~res_value ~v1 ~v2 true
   | MinusPI, TPtr _ -> backward_add_ptr typ ~res_value ~v1 ~v2 false
@@ -528,7 +548,7 @@ let backward_binop ~typ_res ~res_value ~typ_e1 v1 binop v2 =
         (* comparison relation does not hold *)
         backward_relation (Ast_types.C.unroll typ_e1) ~positive:false rel v1 v2
       | false, false ->
-        backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value
+        or_bottom_pair (backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value)
     end
 
   | (Shiftrt | Shiftlt), TFloat _ -> None
@@ -538,7 +558,7 @@ let backward_binop ~typ_res ~res_value ~typ_e1 v1 binop v2 =
 
   | Mod, TInt _ ->
     if has_float_null res_value || has_float_null v1 || has_float_null v2 then
-      backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value
+      or_bottom_pair (backward_binop_via_core ~typ_e1 ~typ_res v1 binop v2 res_value)
     else
       (* the following equality only holds when v1 does not change sign, which
          is why we split its range: v1 == (v1 / v2) * v2 + res *)

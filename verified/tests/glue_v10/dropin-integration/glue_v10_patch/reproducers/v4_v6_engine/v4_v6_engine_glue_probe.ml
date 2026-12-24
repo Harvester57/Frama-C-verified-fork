@@ -107,28 +107,62 @@ let () =
   let ext_bases = TC.api_memexec_extend_bases [] [ Z.one ] in
   check "#34_extend_bases_includes_logic_written"
     (List.exists (Z.equal Z.one) ext_bases);
-  let cur_in =
-    { TC.ts_data = TC.api_z_inject Z.one (TC.IItvList [ (Z.zero, Z.of_int 31) ]);
-      ts_control = TC.api_z_bottom;
-      ts_assumes = TC.api_ss_empty;
-      ts_tainted_call = false }
+  let hc : TC.taint_hc_hooks =
+    { TC.thc_intern_tz = Fun.id;
+      thc_fast_eq_tz = ( == );
+      thc_val_eq_itv = ( = );
+      thc_intern_ss = Fun.id;
+      thc_fast_eq_ss = ( == );
+      thc_intern_mt = Fun.id;
+      thc_fast_eq_mt = ( == );
+      thc_val_eq_ts = ( = ) }
   in
-  let prev_in = TC.api_ts_empty in
+  let z_lo =
+    TC.api_tz_add_hc hc Z.one (TC.IItvList [ (Z.zero, Z.of_int 31) ]) TC.api_z_bottom
+  in
+  let z_hi =
+    TC.api_tz_add_hc hc Z.one (TC.IItvList [ (Z.of_int 32, Z.of_int 63) ]) TC.api_z_bottom
+  in
+  let cur_in =
+    TC.api_mt_acsl_taint_hc hc [ Z.zero ] TC.ATDirect z_lo TC.api_mt_empty
+  in
+  let prev_in = TC.api_mt_empty in
   let prev_out =
-    { TC.ts_data = TC.api_z_inject Z.one (TC.IItvList [ (Z.of_int 32, Z.of_int 63) ]);
-      ts_control = TC.api_z_bottom;
-      ts_assumes = TC.api_ss_empty;
-      ts_tainted_call = false }
+    TC.api_mt_acsl_taint_hc hc [ Z.zero ] TC.ATDirect z_hi TC.api_mt_empty
+  in
+  let zone_has_bit tz base bit =
+    match TC.api_tz_to_list tz with
+    | None -> true
+    | Some entries ->
+      List.exists
+        (fun (b, itv) ->
+          Z.equal b base
+          &&
+          match itv with
+          | TC.IItvBot -> false
+          | TC.IItvTop -> true
+          | TC.IItvList spans ->
+            List.exists (fun (lo, hi) -> Z.leq lo bit && Z.leq bit hi) spans)
+        entries
+  in
+  let reused = TC.api_mt_reuse_hc hc ext_bases cur_in prev_out in
+  let reused_has_bit0 =
+    match TC.api_mt_bindings reused with
+    | None -> true
+    | Some ns_list ->
+      List.exists (fun (_ns, ts) -> zone_has_bit ts.TC.ts_data Z.one Z.zero) ns_list
+  in
+  let mt_equiv a b =
+    TC.api_mt_is_included_hc hc a b && TC.api_mt_is_included_hc hc b a
   in
   check "#34_unextended_key_collides_and_drops_partial_taint"
-    (TC.api_ts_filter_memexec [] cur_in = TC.api_ts_filter_memexec [] prev_in
-     && not
-          (TC.api_zone_memb
-             (TC.api_ts_reuse_memexec ext_bases cur_in prev_out).TC.ts_data
-             Z.one Z.zero));
+    (mt_equiv (TC.api_mt_filter_hc hc [] cur_in) (TC.api_mt_filter_hc hc [] prev_in)
+     && not reused_has_bit0);
   check "#34_extended_key_distinguishes_partial_array"
-    (TC.api_ts_filter_memexec ext_bases cur_in
-     <> TC.api_ts_filter_memexec ext_bases prev_in);
+    (not
+       (mt_equiv
+          (TC.api_mt_filter_hc hc ext_bases cur_in)
+          (TC.api_mt_filter_hc hc ext_bases prev_in)));
   let postdom_conservative _cur s =
     (* Models hardened Engine_taint_hooks.must_merge returning true on Not_found *)
     Z.equal s (Z.of_int 999999)

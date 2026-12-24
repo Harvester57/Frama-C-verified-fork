@@ -389,7 +389,13 @@ let ks_cstatus_of_status = function
   | Unknown_but_dead _ -> KS.CUnknownButDead
   | Inconsistent _ -> KS.CInconsistent
 
-let decode_report_class s = function
+let classify_core_status s =
+  let cs = ks_cstatus_of_status s in
+  KS.api_classify cs []
+
+let status ip =
+  let s = Status.get ip in
+  match classify_core_status s with
   | KS.RSkip -> `UNTRIED
   | KS.RReview -> `UNKNOWN
   | KS.RProved -> `PROVED
@@ -399,10 +405,6 @@ let decode_report_class s = function
      | Status.Valid_under_hyp pending
      | Status.Invalid_under_hyp pending -> `PENDING pending
      | _ -> `UNKNOWN)
-
-let status ip =
-  let s = Status.get ip in
-  decode_report_class s (KS.api_classify (ks_cstatus_of_status s) [])
 
 let pending f pending =
   E.Map.iter

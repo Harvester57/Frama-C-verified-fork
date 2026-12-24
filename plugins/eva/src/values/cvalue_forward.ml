@@ -284,18 +284,13 @@ let lookup_null_ival m =
   Option.fold ~none:Ival.bottom ~some:ival_of_cv_fwd
     (CV.map_lookup CV.base_null m)
 
-let decode_assume_pointer_null ival =
-  let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
-  function
-  | CV.TTrue -> ival, true
-  | CV.TFalse -> Ival.bottom, false
-  | CV.TUnknown (CV.CVMap m) -> lookup_null_ival m, false
-  | CV.TUnknown (CV.CVTop _) -> ival, false
-
 let assume_pointer_null_via_core ival =
   let module CV = Frama_c_verified_cores.Cvalue_core_rocq in
-  decode_assume_pointer_null ival
-    (CV.api_assume_pointer (CV.CVMap [ (CV.base_null, ival_to_cv_fwd ival) ]))
+  match CV.api_assume_pointer (CV.CVMap [ (CV.base_null, ival_to_cv_fwd ival) ]) with
+  | CV.TTrue -> Ival.zero, true
+  | CV.TFalse -> Ival.bottom, false
+  | CV.TUnknown (CV.CVMap m) -> lookup_null_ival m, false
+  | CV.TUnknown (CV.CVTop _) -> assert false
 
 (* Reduces [ival] to nearly valid offsets (pointing in or one past the object),
    expressed in bits, for [base]. Also returns a boolean which is [true] if

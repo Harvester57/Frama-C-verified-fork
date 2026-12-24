@@ -295,13 +295,6 @@ let lib_entry_strinit_is_mutable ~typ ~fc_mutable =
   let st = IS.api_lib_entry_global IS.api_default_cfg gd IS.api_empty_state in
   IS.api_cell_is_top_byte (IS.api_read_raw st Z.one Z.zero)
 
-let decode_lib_entry_fval kind allows_nan allows_inf =
-  if allows_nan && allows_inf then Fval.top
-  else if allows_inf then
-    Fval.inject ~nan:false kind (Fval.F.of_float neg_infinity) (Fval.F.of_float infinity)
-  else
-    Fval.top_finite kind
-
 let lib_entry_float kind special_float_str =
   let mode =
     match special_float_str with
@@ -317,7 +310,14 @@ let lib_entry_float kind special_float_str =
   in
   let allows_nan = IS.api_float64_allows_nan fv in
   let allows_inf = IS.api_float64_allows_inf fv in
-  decode_lib_entry_fval kind allows_nan allows_inf
+  let lo, hi =
+    if allows_inf then Fval.F.of_float neg_infinity, Fval.F.of_float infinity
+    else
+      match Fval.min_and_max (Fval.top_finite kind) with
+      | Some bounds, _ -> bounds
+      | None, _ -> assert false
+  in
+  Fval.inject ~nan:allows_nan kind lo hi
 
 let base_set_of_is_subst tbl = function
   | IS.BSTop -> Base.SetLattice.top

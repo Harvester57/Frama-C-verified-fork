@@ -202,6 +202,9 @@ let mval_of_flagged (fv : Cvalue.V.t Eval.flagged_value) =
   { C.mv_v = (match fv.Eval.v with `Bottom -> C.SBot | `Value v -> sval_of_cvalue v);
     mv_init = if fv.Eval.initialized then C.SurelyInit else C.MaybeUninit }
 
+let bit_of_flagged (fv : Cvalue.V.t Eval.flagged_value) : C.bit =
+  C.api_mv_to_bit (mval_of_flagged fv)
+
 (* Bound expressions & raw offset lowering -> MultidimGlueCexp *)
 let vars_of_eva_exp (e : Eva_ast.exp) =
   Cil_datatype.Varinfo.Set.fold (fun vi acc -> B.bijective_bid_vi vi :: acc) (Eva_ast.vars_in_exp e) []
@@ -404,7 +407,7 @@ module Domain :
     | Eval.Assign v -> C.DAssign (mval_of_cvalue v)
     | Eval.Copy (right, fv) ->
       match cloc_of_eva_lval eval_exp o right.Eval.lval with
-      | Some src_cl -> C.DCopy src_cl | None -> C.DErase (C.api_mv_to_bit (mval_of_flagged fv))
+      | Some src_cl -> C.DCopy src_cl | None -> C.DErase (bit_of_flagged fv)
 
   (* A zero-size lvalue keeps the state (decided by the core); otherwise the valuation is
      assumed first and [mk] reads the arguments of the assignment from the resulting state. *)

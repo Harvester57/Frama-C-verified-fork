@@ -977,6 +977,26 @@ struct
   (* --- Subset                                                             --- *)
   (* -------------------------------------------------------------------------- *)
 
+  (* Verified drop-in (WpGap_core, issue #423): decide concrete bounded
+     pointer-set inclusion via Wp_gap_core_rocq.api_ptr_subset. *)
+  let concrete_ptr_subset sa sb =
+    let bases = ref [] in
+    let next_id = ref 1 in
+    let id_of b =
+      match List.find_opt (fun (b0, _) -> F.equal b0 b) !bases with
+      | Some (_, id) -> id
+      | None ->
+        let id = Z.of_int !next_id in
+        incr next_id ;
+        bases := (b, id) :: !bases ;
+        id
+    in
+    let to_triples = List.map (fun (b, lo, hi) -> ((id_of b, lo), hi)) in
+    let ta_t = to_triples sa in
+    let tb_t = to_triples sb in
+    let ok = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_ptr_subset ta_t tb_t in
+    (ok, !next_id <= 2)
+
   let subset ta la tb lb =
     match la , lb with
     | Vexp x , Vexp y -> F.p_equal x y
@@ -1061,23 +1081,9 @@ struct
       let concrete_res =
         match extract_all ra, extract_all rb with
         | Some sa, Some sb ->
-          let bases = ref [] in
-          let next_id = ref 1 in
-          let id_of b =
-            match List.find_opt (fun (b0, _) -> F.equal b0 b) !bases with
-            | Some (_, id) -> id
-            | None ->
-              let id = Z.of_int !next_id in
-              incr next_id ;
-              bases := (b, id) :: !bases ;
-              id
-          in
-          let to_triples = List.map (fun (b, lo, hi) -> ((id_of b, lo), hi)) in
-          let ta_t = to_triples sa in
-          let tb_t = to_triples sb in
-          let ok = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_ptr_subset ta_t tb_t in
+          let ok, single_base = concrete_ptr_subset sa sb in
           if ok then Some F.p_true
-          else if !next_id <= 2 then Some F.p_false
+          else if single_base then Some F.p_false
           else None
         | _ -> None
       in

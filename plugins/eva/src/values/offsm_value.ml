@@ -16,10 +16,6 @@ let store_redundant = false
 
 (** Auxiliary functions *)
 
-let default size =
-  let default_v = V_Or_Uninitialized.initialized V.singleton_zero in
-  V_Offsetmap.create_isotropic ~size default_v
-
 (* This function creates a dummy validity, sufficient to read [size]
    bits starting from [start] *)
 let enough_validity ~start ~size =
@@ -122,15 +118,19 @@ let vou_of_bw (bv : Bw.v_or_uninit) : V_Or_Uninitialized.t =
     ~escaping:bv.Bw.vou_flags.Bw.v_esc
     v
 
-let is_bw_vou_isotropic (bv : Bw.v_or_uninit) : bool =
-  Bw.vou_is_isotropic bv
+let default size =
+  match Bw.om_create_isotropic size Bw.vou_zero with
+  | [] -> assert false
+  | s :: _ -> V_Offsetmap.create_isotropic ~size (vou_of_bw s.Bw.sl_val)
 
 let bw_vou_for_slice (v : V_Or_Uninitialized.t) : Bw.v_or_uninit =
   let bv = vou_to_bw v in
   if V_Or_Uninitialized.is_isotropic v then bv
-  else if is_bw_vou_isotropic bv then
-    { bv with Bw.vou_val = Bw.VInt (Some Z.zero, Some Z.one, Z.zero, Z.one) }
-  else bv
+  else
+    match bv.Bw.vou_val with
+    | Bw.VInt _ -> bv
+    | Bw.VBot | Bw.VZero | Bw.VTop ->
+      { bv with Bw.vou_val = Bw.VInt (Some Z.zero, Some Z.one, Z.zero, Z.one) }
 
 
 (** Reading a given bit *)
@@ -385,20 +385,17 @@ let sign_bit size offsm =
    BitwiseOffsm_core (#37): routes through verified Bw.ov_sign_bit and
    Bw.ov_signed_default so indeterminate/uninitialized/bottom sign bits yield
    sound V_Or_Uninitialized.top instead of synthesizing initialized BOTVALUE. *)
-let decode_signed_default ~size = function
-  | [] -> default size
-  | s :: _ ->
-    let vou = vou_of_bw s.Bw.sl_val in
-    if V_Or_Uninitialized.is_isotropic vou then
-      V_Offsetmap.create_isotropic ~size vou
-    else
-      V_Offsetmap.create ~size ~size_v:s.Bw.sl_modu vou
-
 let signed_default ~size ~size_offsm offsm =
   let le = Machine.little_endian () in
   let sb_vou = sign_bit size_offsm offsm in
-  decode_signed_default ~size
-    (Bw.ov_signed_default le size Z.one (Bw.api_ov_inject Z.one sb_vou))
+  match Bw.ov_signed_default le size Z.one (Bw.api_ov_inject Z.one sb_vou) with
+  | [] -> assert false
+  | s :: _ ->
+    let vou = vou_of_bw s.Bw.sl_val in
+    if Bw.vou_is_isotropic s.Bw.sl_val then
+      V_Offsetmap.create_isotropic ~size vou
+    else
+      V_Offsetmap.create ~size ~size_v:s.Bw.sl_modu vou
 
 let shift ~size ~signed offsm shift_direction n =
   let result =

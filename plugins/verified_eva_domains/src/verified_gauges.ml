@@ -320,7 +320,7 @@ module Domain = struct
   let join a b = Caches.Join.merge_idempotent_with Fun.id (C.api_gauges_join_checked_hc_fast hooks ( == )) a b
   let widen _kf (stmt : Cil_types.stmt) a b =
     C.api_gauges_widen_checked_hc_fast hooks ( == ) (Z.of_int stmt.Cil_types.sid) a b
-  let narrow a b = B.to_value (Caches.Narrow.merge_idempotent_with Fun.id C.api_gauges_narrow_checked a b)
+  let narrow a b = B.to_value (C.api_gauges_narrow_checked a b)
 
   let enter_loop (stmt : Cil_types.stmt) state =
     let s', dup = C.api_gauges_enter_loop_checked (Z.of_int stmt.Cil_types.sid) state in

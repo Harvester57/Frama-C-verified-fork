@@ -102,9 +102,6 @@ module D : Abstract_domain.Leaf
   let leave_scope _kf vars state =
     Memory.remove_variables vars state
 
-  let kill loc state =
-    Memory.add_binding ~exact:true state loc V_Or_Uninitialized.top
-
   let update _valuation st = `Value st (* TODO? *)
 
   let ival_in_of_ival (i : Ival.t) : Bw.ival_in =
@@ -149,7 +146,7 @@ module D : Abstract_domain.Leaf
     in
     { Bw.bi_kind; Bw.bi_validity; Bw.bi_read_only = Base.is_read_only b }
 
-  let store_via_bw (loc : Locations.t) (state : state) (o : V_Offsetmap.t) : state =
+  let store_via_bw (loc : Locations.t) (state : state) (o_opt : V_Offsetmap.t option) : state =
     let bid_of_base b =
       if Base.is_null b then Z.zero else Z.of_int (Base.id b)
     in
@@ -217,12 +214,41 @@ module D : Abstract_domain.Leaf
         in
         Bw.BWMap pt
     in
-    let bw_v = Bw.O (bw_offsm_shape o) in
+    let bw_v =
+      match o_opt with
+      | None -> Bw.Top
+      | Some o -> Bw.O (bw_offsm_shape o)
+    in
     match Bw.api_bw_store env (Machine.little_endian ()) true bw_loc bw_v bw_st with
     | Bw.BWBottom -> Memory.bottom
     | Bw.BWTop -> Memory.top
     | Bw.BWMap pt' ->
-      Memory.filter_base (fun b -> Option.is_some (Bw.pt_find (bid_of_base b) pt')) state
+      let rec rebuild pt acc = function
+        | [] -> acc
+        | (b, om) :: rest ->
+          let acc' =
+            match Bw.pt_find (bid_of_base b) pt with
+            | None -> acc
+            | Some _ -> Memory.add_base b om acc
+          in
+          rebuild pt acc' rest
+      in
+      let entries =
+        match state with
+        | Memory.Bottom | Memory.Top -> []
+        | Memory.Map m -> Memory.fold (fun b om acc -> (b, om) :: acc) m []
+      in
+      rebuild pt' Memory.empty_map entries
+
+  let kill loc state =
+    match loc.Locations.size with
+    | `Top when not (Addresses.Bits.is_bottom loc.Locations.addr) ->
+      store_via_bw loc state None
+    | `Value sz
+      when Z.leq sz Z.zero && not (Addresses.Bits.is_bottom loc.Locations.addr) ->
+      store_via_bw loc state None
+    | _ ->
+      Memory.add_binding ~exact:true state loc V_Or_Uninitialized.top
 
   let store loc state v =
     let state' =
@@ -237,10 +263,10 @@ module D : Abstract_domain.Leaf
             (* BitwiseOffsm_core (#40): route Top-size stores through verified
                Bw.api_bw_store to soundly topify affected bases instead of
                raising Assert_failure. *)
-            store_via_bw loc state o
+            store_via_bw loc state (Some o)
           | `Value size ->
             if Z.leq size Z.zero then
-              store_via_bw loc state o
+              store_via_bw loc state (Some o)
             else
               Memory.paste_offsetmap
                 ~from:o ~dst_addr:loc.addr ~size ~exact:true state

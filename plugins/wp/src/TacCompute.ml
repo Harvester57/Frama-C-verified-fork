@@ -26,28 +26,6 @@ let head e =
 (* Verified drop-in (WpVc_core, issue #231): delegate Split(c,a,b) ITE
    case-split guard and branch rewrite construction directly to
    Wp_vc_core_rocq.api_tac_compute_ite. *)
-let decode_compute_ite_cases id_c id_a id_b e c a b =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let resolve_slot = function
-    | WV.LVar idx when idx = id_c -> c
-    | WV.LVar idx when idx = id_a -> a
-    | WV.LVar idx when idx = id_b -> b
-    | _ -> e
-  in
-  let decode_branch sub =
-    match sub.WV.hyps, sub.WV.goal with
-    | WV.SCons (WV.Have (WV.FCmp (WV.RNe, cond_t, _)), _),
-      WV.FCmp (WV.REq, repl_t, _) ->
-      Some ("If-Then", F.p_bool (resolve_slot cond_t), e, resolve_slot repl_t)
-    | WV.SCons (WV.Have (WV.FCmp (WV.REq, cond_t, _)), _),
-      WV.FCmp (WV.REq, repl_t, _) ->
-      Some ("If-Else", F.p_not (F.p_bool (resolve_slot cond_t)), e, resolve_slot repl_t)
-    | _ -> None
-  in
-  function
-  | Some subs -> List.filter_map decode_branch subs
-  | None -> []
-
 let compute_ite_split_cases e c a b =
   let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
   let id_c = 0 in
@@ -66,8 +44,23 @@ let compute_ite_split_cases e c a b =
     { WV.hyps = WV.SNil;
       WV.goal = WV.FCmp (WV.REq, WV.LIte (tc, ta, tb), WV.LVar id_g) }
   in
-  decode_compute_ite_cases id_c id_a id_b e c a b
-    (WV.api_tac_compute_ite tc ta tb sq)
+  let resolve_slot = function
+    | WV.LVar idx when idx = id_c -> c
+    | WV.LVar idx when idx = id_a -> a
+    | WV.LVar idx when idx = id_b -> b
+    | _ -> e
+  in
+  let decode_branch sub =
+    match sub.WV.hyps, sub.WV.goal with
+    | WV.SCons (WV.Have (WV.FCmp (WV.RNe, cond_t, _)), _),
+      WV.FCmp (WV.REq, repl_t, _) ->
+      Some ("If-Then", F.p_bool (resolve_slot cond_t), e, resolve_slot repl_t)
+    | WV.SCons (WV.Have (WV.FCmp (WV.REq, cond_t, _)), _),
+      WV.FCmp (WV.REq, repl_t, _) ->
+      Some ("If-Else", F.p_not (F.p_bool (resolve_slot cond_t)), e, resolve_slot repl_t)
+    | _ -> None
+  in
+  Option.map (List.filter_map decode_branch) (WV.api_tac_compute_ite tc ta tb sq)
 
 let process (fd : Tactical.feedback) ?at e =
   try
@@ -87,8 +80,8 @@ let process (fd : Tactical.feedback) ?at e =
   with
   | Split(c,a,b) ->
     (match compute_ite_split_cases e c a b with
-     | [] -> Not_applicable
-     | cases ->
+     | None | Some [] -> Not_applicable
+     | Some cases ->
        fd#set_title "Compute (split)" ;
        fd#set_descr "Split on if-then-else condition." ;
        Applicable (Tactical.rewrite ?at cases))

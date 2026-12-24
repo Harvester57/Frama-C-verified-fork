@@ -335,15 +335,18 @@ module Domain = struct
     ev, fun v -> vdep_of_ovar ~eval_loc:valuation.Abstract_domain.find_loc_def v
 
   let decode_oct_eval expr = function
-    | None -> top_value
-    | Some C.OBot -> `Bottom, Alarmset.all
-    | Some (C.OVal ov) ->
-      let iv = ival_of_oct_val ov in
-      if Ival.equal iv Ival.top then top_value
-      else if Ival.is_bottom iv then `Bottom, Alarmset.all
-      else
-        let alarms = match expr.Eva_ast.node with Eva_ast.BinOp ((Eva_ast.PlusA | Eva_ast.MinusA), _, _, typ) -> B.overflow_alarms typ expr iv | _ -> Alarmset.all in
-        `Value (Cvalue.V.inject_ival iv, None), alarms
+    | None -> None
+    | Some res ->
+      match res with
+      | C.OBot -> Some (`Bottom, Alarmset.all)
+      | C.OVal ov ->
+        let iv = ival_of_oct_val ov in
+        let alarms =
+          match expr.Eva_ast.node with
+          | Eva_ast.BinOp ((Eva_ast.PlusA | Eva_ast.MinusA), _, _, typ) -> B.overflow_alarms typ expr iv
+          | _ -> Alarmset.all
+        in
+        Some (`Value (Cvalue.V.inject_ival iv, None), alarms)
 
   let eval_oct_cexp state expr oracle =
     let ce, _ = proj_cexp (eval_of_oracle oracle) expr in
@@ -353,7 +356,7 @@ module Domain = struct
     if state.C.oes_core.C.os_octs == C.Empty then top_value
     else match expr.Eva_ast.node with
       | Eva_ast.BinOp ((Eva_ast.PlusA | Eva_ast.MinusA | Eva_ast.Lt | Eva_ast.Gt | Eva_ast.Le | Eva_ast.Ge | Eva_ast.Eq | Eva_ast.Ne), _, _, _) ->
-        eval_oct_cexp state expr oracle
+        Stdlib.Option.value ~default:top_value (eval_oct_cexp state expr oracle)
       | _ -> top_value
 
   let extract_lval ~oracle:_ _ctx _state _lval _loc = top_value

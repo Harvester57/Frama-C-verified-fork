@@ -89,9 +89,9 @@ let should_invert_condition (op : Eva_ast_types.binop) t1 t2 =
   | Some r -> should_invert_rel r t1 t2
 
 (* #141A: LAnd / LOr constant folding *)
-let const_fold_land_ints i1 i2 =
+let const_fold_land_nonzero i1 i2 =
   let z, _ = C.api_const_fold_land_val i1 i2 in
-  if Z.equal z Z.zero then `Zero else `One
+  not (Z.equal z Z.zero)
 
 let const_fold_land_lor_core cop v1 v2 =
   let mk_arg id = function
@@ -106,16 +106,16 @@ let const_fold_land_lor_core cop v1 v2 =
 
 let const_fold_land_lor_choice (op : Eva_ast_types.binop) v1 v2 =
   match op, v1, v2 with
-  | Eva_ast_types.LAnd, Some i1, Some i2 -> const_fold_land_ints i1 i2
+  | Eva_ast_types.LAnd, Some i1, Some i2 ->
+    if const_fold_land_nonzero i1 i2 then `One else `Zero
   | Eva_ast_types.LAnd, _, _ -> const_fold_land_lor_core C.BLAnd v1 v2
   | Eva_ast_types.LOr, _, _ -> const_fold_land_lor_core C.BLOr v1 v2
   | _ -> `Keep
 
 (* #141B: Single binary32 rounding of integer to float *)
 let int_to_f32_single (i : Z.t) : float =
-  if Z.equal i Z.zero then 0.0
-  else if Z.gt i Z.zero then Z.to_float (C.int_to_f32_single i)
-  else -. (Z.to_float (C.int_to_f32_single (Z.neg i)))
+  if Z.geq i Z.zero then Z.to_float (C.api_int_to_f32_single i)
+  else -. (Z.to_float (C.api_int_to_f32_single (Z.neg i)))
 
 (* #142A: Build.field typedef unrolling *)
 let field_belongs_to_typ (fi : Cil_types.fieldinfo) (typ : Cil_types.typ) : bool =
@@ -144,9 +144,10 @@ let need_cast_scalar (t1 : Cil_types.typ) (t2 : Cil_types.typ) : bool =
 
 (* #144: ik_attrs_range, range bounds, range inclusion, refine_fun_ptr *)
 let ik_attrs_range_bits ~base_bits ~signed (bf_opt : Z.t option) : int =
-  match C.api_ik_attrs_range (Z.of_int base_bits) signed bf_opt with
-  | Some b -> Z.to_int b
-  | None -> base_bits
+  Option.fold
+    ~none:base_bits
+    ~some:Z.to_int
+    (C.api_ik_attrs_range (Z.of_int base_bits) signed bf_opt)
 
 let range_lower_bound ~i_bits ~i_signed =
   match C.range_lower_bound_opt { C.i_bits = Z.of_int i_bits; C.i_signed } with

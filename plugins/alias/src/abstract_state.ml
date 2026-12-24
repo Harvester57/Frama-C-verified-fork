@@ -491,18 +491,18 @@ let rec first_member_chain depth src_ci target_ci =
       end
     | _ -> None
 
-let decode_const_addr_mem s e = function
-  | Some _ -> create_empty_vertex s
-  | None -> Options.fatal "unexpected result: Lval.from (%a) = None" Exp.pretty e
-
 let handle_const_addr_mem s e =
   let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
   let addr_z = match e.enode with
     | Const (CInt64 (z, _, _)) -> z
     | _ -> Z.of_int e.eid
   in
-  decode_const_addr_mem s e
-    (WR.api_alias_lhost_mem !node_counter (WR.MConstAddr addr_z))
+  match WR.api_alias_lhost_mem (fresh_node_id ()) (WR.MConstAddr addr_z) with
+  | Some new_v ->
+    new_v, { graph = G.add_vertex s.graph new_v;
+             varmap = s.varmap;
+             vmap = VMap.add new_v VarSet.empty s.vmap }
+  | None -> Options.fatal "unexpected result: Lval.from (%a) = None" Exp.pretty e
 
 let rec find_or_create_lval_vertex ((lhost, offset) : lval) s : V.t * state =
   let find_or_create_psucc v s =
@@ -1011,27 +1011,21 @@ end
    - unify the two graphs dropping all the variables from the summary
    - pair arguments with formals assigning the formal's successor as the argument's successor
 *)
-let decode_arity_compatible = function
-  | Some (_ :: _) -> true
-  | Some [] -> false
-  | None -> assert false
-
 let is_arity_compatible n_args n_formals =
   (* Verified drop-in (WpRegionWhy3_core, issue #292a): check callee arity via
      api_bind_targets instead of crashing on mixed-arity indirect calls or
      variadic extra arguments. *)
   let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
-  decode_arity_compatible (WR.api_bind_targets n_args [n_formals])
-
-let decode_remapped_vertex u r =
-  if r = u + 1000 then r - 1000 else r
+  match WR.api_bind_targets n_args [n_formals] with
+  | Some xs -> xs <> []
+  | None -> assert false
 
 let remap_summary_vertex global_ids summary_gmap caller_gmap u =
   (* Verified drop-in (WpRegionWhy3_core, issue #295): remap summary global
      vertices unconditionally via api_alias_inst_summary. *)
   let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
-  decode_remapped_vertex u
-    (WR.api_alias_inst_summary global_ids summary_gmap caller_gmap u)
+  let r = WR.api_alias_inst_summary global_ids summary_gmap caller_gmap u in
+  if r = u + 1000 then r - 1000 else r
 
 let call s (res : lval option) (args : exp list) (summary : Summary.t) : state =
   assert_invariants s;

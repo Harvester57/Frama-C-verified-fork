@@ -486,21 +486,16 @@ let merge_pointed = Domain.pointed merge_node
 type field_layout_class =
   | Field_range
   | Field_unbounded
-  | Field_invalid
-
-let decode_field_layout layout =
-  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
-  match layout with
-  | Some (WR.RLRange _) -> Field_range
-  | Some (WR.RLUnbounded | WR.RLUnknownPtr) -> Field_unbounded
-  | None -> Field_invalid
 
 let classify_field_layout offset length =
   (* Verified drop-in (WpRegionWhy3_core, issue #290b): classify field layout
      via api_region_node so zero-length flexible array member fields yield
      Field_unbounded instead of crashing in Ranges.singleton. *)
   let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
-  decode_field_layout
+  Option.map
+    (function
+      | WR.RLRange _ -> Field_range
+      | WR.RLUnbounded | WR.RLUnknownPtr -> Field_unbounded)
     (WR.api_region_node (WR.RField (Z.of_int offset, Z.of_int length)))
 
 let add_field (r:node) (fd:fieldinfo) : node =
@@ -510,11 +505,11 @@ let add_field (r:node) (fd:fieldinfo) : node =
     let size = Fields.bitsSizeOf (Cil_const.mk_tcomp ci) in
     let offset, length = Cil.fieldBitsOffset fd in
     match classify_field_layout offset length with
-    | Field_unbounded ->
+    | Some Field_unbounded ->
       let data = new_chunk store ~parent:r () in
       merge r data ; data
-    | Field_invalid -> invalid_arg "Region.Memory.add_field"
-    | Field_range ->
+    | None -> invalid_arg "Region.Memory.add_field"
+    | Some Field_range ->
       if offset = 0 && size = length then r else
         let data = new_chunk store ~parent:r () in
         let ranges = Ranges.singleton { offset ; length ; data } in
@@ -535,11 +530,11 @@ let add_field_range (r:node) (f:fieldinfo) (g:fieldinfo) : node =
   let offset = min a b in
   let length = max (a+p) (b+q) - offset in
   match classify_field_layout offset length with
-  | Field_unbounded ->
+  | Some Field_unbounded ->
     let data = new_chunk store ~parent:r () in
     merge r data ; data
-  | Field_invalid -> invalid_arg "Region.Memory.add_field_range"
-  | Field_range ->
+  | None -> invalid_arg "Region.Memory.add_field_range"
+  | Some Field_range ->
     let data = new_chunk store ~parent:r () in
     let ranges = Ranges.singleton { offset ; length ; data } in
     let fields = Fields.(union (singleton f) (singleton g)) in

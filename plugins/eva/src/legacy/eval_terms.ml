@@ -1037,14 +1037,13 @@ let forward_binop typ v1 op v2 =
     else Cvalue.V.zero_or_one
   | _ -> forward_binop_by_type typ v1 op v2
 
-let decode_block_length_type use_char_ptr =
-  if use_char_ptr then Cil_const.charPtrType
-  else Machine.sizeof_type ()
-
-let block_length_eval_type t =
+let block_length_uses_char_ptr t =
   let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
   let is_bl = match t.term_node with Tblock_length _ -> true | _ -> false in
-  decode_block_length_type (EG.api_glue_fix_88 is_bl true)
+  let fallback_is_ctype =
+    match t.term_type with Ctype _ -> true | _ -> false
+  in
+  EG.api_glue_fix_88 is_bl fallback_is_ctype
 
 let decode_comprehension_bounds r ldeps (eunder_bot, empty) =
   let eunder = if eunder_bot then Cvalue.V.bottom else r.eunder in
@@ -1385,7 +1384,10 @@ let rec eval_term ~alarm_mode env t =
     let eover = V.inject_ival bl in
     (* LogicEval_core (#88) upgraded via EvaGap_core api_glue_fix_88:
        \block_length has integral type, not char*. *)
-    let etype = block_length_eval_type t in
+    let etype =
+      if block_length_uses_char_ptr t then Cil_const.charPtrType
+      else Machine.sizeof_type ()
+    in
     { etype;
       ldeps = r.ldeps;
       eover;

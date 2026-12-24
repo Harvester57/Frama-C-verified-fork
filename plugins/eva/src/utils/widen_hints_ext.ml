@@ -83,59 +83,43 @@ let terms_of_parsed_widen_hints typing_context loc args =
 
 exception Invalid_hint
 
-let decode_widen_hint_filter parsed = function
-  | _ :: _ -> parsed
-  | [] -> None
-
 (* given a list of terms [var_term :: hint_terms], returns
    Some (var_string, hint_terms) or None in case of an error. *)
 let widen_hint_terms_of_terms terms =
-  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-  let parsed =
-    try
-      match terms with
-      | lval_term :: hint_thresholds ->
-        begin
-          match lval_term with
-          | {term_name; term_node = TConst (LStr s)} when s = all_vars_str ->
-            let named_lval =
-              {names = term_name; loc = lval_term.term_loc; vars = HintAllVars}
-            in
-            Some (named_lval, hint_thresholds)
-          | {term_node = TLval tlv} ->
-            let (lhost, offset) =
-              Logic_to_c.term_lval_to_lval tlv
-            in
-            let hint_vars = match lhost with
-              | Mem e -> HintMem (e, offset)
-              | Var vi -> HintVar vi
-            in
-            let hint_lval =
-              { names = lval_term.term_name; loc = lval_term.term_loc;
-                vars = hint_vars }
-            in
-            Some (hint_lval, hint_thresholds)
-          | _ ->
-            Self.debug ~loc:lval_term.term_loc ~dkey:Log_key.debug_widen_hints
-              "invalid var_term: %a@." Printer.pp_term lval_term;
-            raise Invalid_hint
-        end
-      | _ ->
-        Self.debug ~dkey:Log_key.debug_widen_hints "invalid terms: %a@."
-          (Pretty_utils.pp_list ~sep:", " Printer.pp_term) terms;
-        raise Invalid_hint
-    with
-    | Invalid_hint | Logic_to_c.No_conversion -> None
-  in
-  (* Partitioning_core (#71) upgraded via EvaGap_core api_glue_fix_71:
-     drop non-C logic lval widen hints cleanly. *)
-  let tag_opt =
-    match parsed with
-    | Some ({ vars = HintVar vi; _ }, _) -> Some (Z.of_int vi.vid)
-    | Some _ -> Some Z.zero
-    | None -> None
-  in
-  decode_widen_hint_filter parsed (EG.api_glue_fix_71 [ tag_opt ])
+  try
+    match terms with
+    | lval_term :: hint_thresholds ->
+      begin
+        match lval_term with
+        | {term_name; term_node = TConst (LStr s)} when s = all_vars_str ->
+          let named_lval =
+            {names = term_name; loc = lval_term.term_loc; vars = HintAllVars}
+          in
+          Some (named_lval, hint_thresholds)
+        | {term_node = TLval tlv} ->
+          let (lhost, offset) =
+            Logic_to_c.term_lval_to_lval tlv
+          in
+          let hint_vars = match lhost with
+            | Mem e -> HintMem (e, offset)
+            | Var vi -> HintVar vi
+          in
+          let hint_lval =
+            { names = lval_term.term_name; loc = lval_term.term_loc;
+              vars = hint_vars }
+          in
+          Some (hint_lval, hint_thresholds)
+        | _ ->
+          Self.debug ~loc:lval_term.term_loc ~dkey:Log_key.debug_widen_hints
+            "invalid var_term: %a@." Printer.pp_term lval_term;
+          raise Invalid_hint
+      end
+    | _ ->
+      Self.debug ~dkey:Log_key.debug_widen_hints "invalid terms: %a@."
+        (Pretty_utils.pp_list ~sep:", " Printer.pp_term) terms;
+      raise Invalid_hint
+  with
+  | Invalid_hint | Logic_to_c.No_conversion -> None
 
 let typer typing_context loc args =
   let var_term, hint_terms =
@@ -174,15 +158,26 @@ let get_widen_hints_annots stmt =
        | _ -> acc
     ) stmt []
 
-let get_stmt_widen_hint_terms s =
-  let terms = get_widen_hints_annots s in
-  let filter_opt l =
-    List.fold_left (fun acc o -> match o with
-        | None -> acc
-        | Some e -> e :: acc
-      ) [] l
+(* Partitioning_core (#71) upgraded via EvaGap_core api_glue_fix_71:
+   drop non-C logic lval widen hints cleanly across statement annotations. *)
+let filter_valid_widen_hints parsed_arr parsed_opts =
+  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
+  let idx_opts =
+    List.mapi
+      (fun i o -> match o with Some _ -> Some (Z.of_int i) | None -> None)
+      parsed_opts
   in
-  filter_opt (List.map widen_hint_terms_of_terms terms)
+  List.rev_map
+    (fun zi -> Option.get parsed_arr.(Z.to_int zi))
+    (EG.api_glue_fix_71 idx_opts)
+
+let get_stmt_widen_hint_terms s =
+  match get_widen_hints_annots s with
+  | [] -> []
+  | terms ->
+    let parsed_opts = List.map widen_hint_terms_of_terms terms in
+    let parsed_arr = Array.of_list parsed_opts in
+    filter_valid_widen_hints parsed_arr parsed_opts
 
 let is_global (hlv, _wh) =
   List.mem "global" hlv.names

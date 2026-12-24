@@ -1,0 +1,13 @@
+[
+  {
+    "header": "Bit Range",
+    "tactic": "Wp.bitrange",
+    "params": { "positive-land": false },
+    "select": {
+      "select": "clause-goal",
+      "target": "(x_0 land y_0)<=(-5)",
+      "pattern": "<=land-5$x$y"
+    },
+    "children": {}
+  }
+]

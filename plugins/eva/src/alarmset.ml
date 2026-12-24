@@ -37,10 +37,6 @@ let status_of_ec = function
   | EC.STFalse -> False
   | EC.STUnknown -> Unknown
 
-let if_consistent_status_of_ec = function
-  | Some s -> `Value (status_of_ec s)
-  | None -> `Inconsistent
-
 module Status = struct
   include Datatype.Make_with_collections
       (struct
@@ -59,7 +55,9 @@ module Status = struct
     Eva_v7_glue_engine.status_join x y
 
   let inter x y =
-    if_consistent_status_of_ec
+    Option.fold
+      ~none:`Inconsistent
+      ~some:(fun s -> `Value (status_of_ec s))
       (EC.api_as_status_narrow (ec_status_of x) (ec_status_of y))
 end
 
@@ -94,10 +92,6 @@ let decode_with_keys (keys : alarm array) = function
         M.empty entries
     in
     AllBut m
-
-let decode_opt_with_keys keys = function
-  | Some as_res -> `Value (decode_with_keys keys as_res)
-  | None -> `Inconsistent
 
 let encode_with_alarm a t =
   let rec go i a_idx acc_k acc_e = function
@@ -198,7 +192,10 @@ let union s1 s2 =
 
 let inter s1 s2 =
   let keys, c1, c2 = encode_pair s1 s2 in
-  decode_opt_with_keys keys (EC.api_as_inter c1 c2)
+  Option.fold
+    ~none:`Inconsistent
+    ~some:(fun as_res -> `Value (decode_with_keys keys as_res))
+    (EC.api_as_inter c1 c2)
 
 let combine s1 s2 =
   let keys, c1, c2 = encode_pair s1 s2 in

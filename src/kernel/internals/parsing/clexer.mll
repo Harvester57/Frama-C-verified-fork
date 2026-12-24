@@ -36,6 +36,11 @@ let string_of_bstring bs =
   List.iter (fun z -> Buffer.add_char buf (Char.chr (Z.to_int z))) bs;
   Buffer.contents buf
 
+let wide_utf8_codepoints_opt s =
+  match PC.api_decode_utf8_codepoints (bstring_of_string s) with
+  | PC.Ok cps -> Some (List.map Z.to_int64 cps)
+  | PC.Err _ -> None
+
 let ident_tbl : (string, Z.t) H.t = H.create 257
 let ident_next = ref 1
 
@@ -930,9 +935,9 @@ and wstr = parse
   | eof         { parse_error "unterminated string" }
   | [^ '"' '\\']+ as s
     {
-    match PC.api_decode_utf8_codepoints (bstring_of_string s) with
-    | PC.Ok cps -> List.map Z.to_int64 cps @ wstr lexbuf
-    | PC.Err _ ->
+    match wide_utf8_codepoints_opt s with
+    | Some cps -> cps @ wstr lexbuf
+    | None ->
       let n = String.length s in
       let rec raw i acc =
         if i < 0 then acc else raw (i - 1) (int64_of_char s.[i] :: acc)
@@ -949,9 +954,9 @@ and wchr = parse
   | eof         { parse_error "unterminated char" }
   | [^ '\'' '\\']+ as s
     {
-    match PC.api_decode_utf8_codepoints (bstring_of_string s) with
-    | PC.Ok cps -> List.map Z.to_int64 cps @ wchr lexbuf
-    | PC.Err _ ->
+    match wide_utf8_codepoints_opt s with
+    | Some cps -> cps @ wchr lexbuf
+    | None ->
       let n = String.length s in
       let rec raw i acc =
         if i < 0 then acc else raw (i - 1) (int64_of_char s.[i] :: acc)

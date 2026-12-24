@@ -278,11 +278,17 @@ let is_pointer = function
   | C_pointer _ -> true
   | C_int _ | C_float _ | C_array _ | C_comp _ -> false
 
-(* Verified drop-in (WpGap_core, #64): size TVoid and TFun objects via
+(* Verified drop-in (WpGap_core, #64): classify TVoid and TFun objects via
    Wp_gap_core_rocq.api_void_fun_object_kind (char rather than int). *)
-let decode_void_fun_object_kind ~of_typ =
+let classify_void_or_fun_object ~is_void =
   let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
-  function
+  let sizeof_void = Z.of_int (Machine.Sizeof.void ()) in
+  let sizeof_fun = Z.of_int (Machine.Sizeof.func ()) in
+  Wg.api_void_fun_object_kind is_void sizeof_void sizeof_fun
+
+let void_or_fun_object ~of_typ ~is_void =
+  let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  match classify_void_or_fun_object ~is_void with
   | Wg.VFO_Char -> C_int (c_char ())
   | Wg.VFO_WarnChar ->
     WpLog.warning ~current:true "void object" ;
@@ -291,15 +297,6 @@ let decode_void_fun_object_kind ~of_typ =
     let size = Cil.integer ~loc:Wp_parameters.gen_loc (Z.to_int n) in
     of_typ (Cil_const.mk_tarray Cil_const.charType (Some size))
   | Wg.VFO_FunPtr -> C_pointer Cil_const.voidType
-
-let void_or_fun_object ~of_typ ~is_void =
-  let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
-  let kind =
-    Wg.api_void_fun_object_kind is_void
-      (Z.of_int (Machine.Sizeof.void ()))
-      (Z.of_int (Machine.Sizeof.func ()))
-  in
-  decode_void_fun_object_kind ~of_typ kind
 
 let rec object_of typ =
   match typ.tnode with

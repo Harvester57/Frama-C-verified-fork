@@ -13,18 +13,48 @@ module Ksa = Frama_c_verified_v6_cores.Kernel_stdlib_aux_core_rocq
 
 (* In place visitor for translation *)
 
-let ksa_check_variadic_funptr_compat cls =
-  let decode = function
-    | Ksa.KErr _ ->
-      let kind_str =
-        match cls with
-        | Ksa.VFBuiltin -> "builtin"
-        | _ -> "function"
-      in
-      Error kind_str
-    | Ksa.KOk _ -> Ok ()
+let rec ksa_var_ctype_of_typ (t : typ) : Ksa.var_ctype =
+  match Ast_types.C.unroll_node t with
+  | TVoid -> Ksa.VTVoid
+  | TInt ik | TEnum { ekind = ik } ->
+    let k = match ik with
+      | IBool -> Ksa.CIKBool
+      | IChar -> Ksa.CIKChar
+      | ISChar -> Ksa.CIKSChar
+      | IUChar -> Ksa.CIKUChar
+      | IShort -> Ksa.CIKShort
+      | IUShort -> Ksa.CIKUShort
+      | IInt -> Ksa.CIKInt
+      | IUInt -> Ksa.CIKUInt
+      | ILong -> Ksa.CIKLong
+      | IULong -> Ksa.CIKULong
+      | ILongLong -> Ksa.CIKLongLong
+      | IULongLong -> Ksa.CIKULongLong
+      | IInt128 -> Ksa.CIKInt128
+      | IUInt128 -> Ksa.CIKUInt128
+    in
+    Ksa.VTInt k
+  | TFloat fk ->
+    let k = match fk with
+      | FFloat | FFloat32 -> Ksa.CFKFloat
+      | FDouble | FFloat64 -> Ksa.CFKDouble
+      | FLongDouble -> Ksa.CFKLongDouble
+    in
+    Ksa.VTFloat k
+  | TPtr inner | TArray (inner, _) -> Ksa.VTPtr (ksa_var_ctype_of_typ inner)
+  | TFun _ | TComp _ | TBuiltin_va_list | TNamed _ -> Ksa.VTVoid
+
+let ksa_check_variadic_funptr_compat cls vtype =
+  let ret_typ, params_opt, _, _ = Cil.splitFunctionType vtype in
+  let fixed_tys =
+    match params_opt with
+    | Some params -> List.map (fun (_, t, _) -> ksa_var_ctype_of_typ t) params
+    | None -> []
   in
-  decode (Ksa.api_var_funptr_compat cls [] Ksa.VTVoid)
+  let ret_ty = ksa_var_ctype_of_typ ret_typ in
+  match Ksa.api_var_funptr_compat cls fixed_tys ret_ty with
+  | Ksa.KOk _ -> true
+  | Ksa.KErr _ -> false
 
 let translate_variadics (file : file) =
   (* Environment filled with global symbols. *)
@@ -299,14 +329,18 @@ let translate_variadics (file : file) =
           in
           (match ksa_cls_opt with
            | Some cls ->
-             (match ksa_check_variadic_funptr_compat cls with
-              | Error kind_str ->
-                Kernel.not_yet_implemented
-                  ~loc:exp.eloc
-                  "Option %s doesn't handle calls to a pointer to the \
-                   variadic %s %s."
-                  Kernel.VariadicTranslation.name kind_str vi.vname
-              | Ok () -> Cil.DoChildren)
+             if not (ksa_check_variadic_funptr_compat cls vi.vtype) then
+               let kind_str =
+                 match cls with
+                 | Ksa.VFBuiltin -> "builtin"
+                 | _ -> "function"
+               in
+               Kernel.not_yet_implemented
+                 ~loc:exp.eloc
+                 "Option %s doesn't handle calls to a pointer to the \
+                  variadic %s %s."
+                 Kernel.VariadicTranslation.name kind_str vi.vname
+             else Cil.DoChildren
            | None -> Cil.DoChildren)
         | _ -> Cil.DoChildren
       end

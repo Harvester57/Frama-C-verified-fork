@@ -971,8 +971,16 @@ struct
   (* Verified drop-in (WpQed_core, issue #177): enforce byte offsets, tail
      padding, and pointer-to-pointer pointee compatibility via
      Wp_qed_core_rocq.api_layout_fits_typed. *)
-  let layout_fits_typed_check dsz ssz dfs sfs =
-    Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_layout_fits_typed dsz ssz dfs sfs
+  let check_typed_field_layouts (dsz, dfs) (ssz, sfs) =
+    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
+    let ld = List.length dfs and ls = List.length sfs in
+    if ld = ls then W.api_layout_fits_typed dsz ssz dfs sfs
+    else if ld < ls then
+      Z.leq dsz ssz && W.api_layout_fits_typed dsz dsz dfs (take_n ld sfs)
+    else if ls > 0 && Z.gt ssz Z.zero && Z.equal (Z.rem dsz ssz) Z.zero then
+      W.api_layout_fits_typed ssz ssz (take_n ls dfs) sfs
+    else
+      W.api_layout_fits_typed dsz ssz dfs sfs
 
   let rec fits ~dst ~src =
     match dst , src with
@@ -982,8 +990,7 @@ struct
     | C_pointer t1 , C_pointer t2 ->
       let check_ptee =
         match typed_fields_of_obj dst, typed_fields_of_obj src with
-        | Some (dsz, dfs), Some (ssz, sfs) ->
-          layout_fits_typed_check dsz ssz dfs sfs
+        | Some dl, Some sl -> check_typed_field_layouts dl sl
         | _ -> false
       in
       if not check_ptee then false
@@ -1004,15 +1011,7 @@ struct
       if not raw_ok then false
       else begin
         match typed_fields_of_obj dst, typed_fields_of_obj src with
-        | Some (dsz, dfs), Some (ssz, sfs) ->
-          let ld = List.length dfs and ls = List.length sfs in
-          if ld = ls then layout_fits_typed_check dsz ssz dfs sfs
-          else if ld < ls then
-            Z.leq dsz ssz && layout_fits_typed_check dsz dsz dfs (take_n ld sfs)
-          else if ls > 0 && Z.gt ssz Z.zero && Z.equal (Z.rem dsz ssz) Z.zero then
-            layout_fits_typed_check ssz ssz (take_n ls dfs) sfs
-          else
-            layout_fits_typed_check dsz ssz dfs sfs
+        | Some dl, Some sl -> check_typed_field_layouts dl sl
         | _ -> raw_ok
       end
 

@@ -60,24 +60,33 @@ let base_info_of_base ~force_ro ~alive b =
 (* LogicEval_core hooks (#82, #84, #85, #86, #89, #91, #92, #93)              *)
 (* -------------------------------------------------------------------------- *)
 
+let eval_bnot_ival iv =
+  let lo, hi = Ival.min_and_max iv in
+  let env =
+    LE.api_env_make
+      (fun _ -> LE.api_base_invalid)
+      LE.api_state_empty
+      LE.api_state_empty
+      [ LE.api_itv_range lo hi ]
+  in
+  match LE.api_eval_term env (LE.TUnop (LE.UBNot, LE.TVar 0)) with
+  | Some (LE.AInt res_itv) ->
+    let rlo, rhi = LE.api_itv_bounds res_itv in
+    Cvalue.V.inject_ival (Ival.inject_range rlo rhi)
+  | _ -> assert false
+
 let eval_bnot_integer v =
-  try
-    let iv = Cvalue.V.project_ival v in
-    let lo, hi = Ival.min_and_max iv in
-    let env =
-      LE.api_env_make
-        (fun _ -> LE.api_base_invalid)
-        LE.api_state_empty
-        LE.api_state_empty
-        [ LE.api_itv_range lo hi ]
-    in
-    match LE.api_eval_term env (LE.TUnop (LE.UBNot, LE.TVar 0)) with
-    | Some (LE.AInt res_itv) ->
-      let rlo, rhi = LE.api_itv_bounds res_itv in
-      Cvalue.V.inject_ival (Ival.inject_range rlo rhi)
-    | _ -> Cvalue.V.top_int
-  with Cvalue.V.Not_based_on_null ->
-    Cvalue.V.top_int
+  match Cvalue.V.project_ival v with
+  | iv -> eval_bnot_ival iv
+  | exception Cvalue.V.Not_based_on_null -> Cvalue.V.top_int
+
+let reduce_aligned_int_ival ~positive iv align_z =
+  let itv = le_itv_of_ival iv in
+  Option.map
+    (fun res_itv ->
+       let rlo, rhi = LE.api_itv_bounds res_itv in
+       Ival.narrow iv (Ival.inject_range rlo rhi))
+    (LE.api_reduce_aligned positive itv align_z)
 
 let reduce_aligned_value ~positive align v =
   if positive then
@@ -92,12 +101,9 @@ let reduce_aligned_value ~positive align v =
            if Ival.is_bottom iv then acc
            else if Ival.is_float iv then Cvalue.V.join acc (Cvalue.V.inject b iv)
            else
-             let itv = le_itv_of_ival iv in
-             match LE.api_reduce_aligned false itv align_z with
+             match reduce_aligned_int_ival ~positive iv align_z with
              | None -> acc
-             | Some res_itv ->
-               let rlo, rhi = LE.api_itv_bounds res_itv in
-               Cvalue.V.join acc (Cvalue.V.inject b (Ival.narrow iv (Ival.inject_range rlo rhi))))
+             | Some iv' -> Cvalue.V.join acc (Cvalue.V.inject b iv'))
         m Cvalue.V.bottom
 
 let try_int_itv_opt v =
@@ -109,9 +115,14 @@ let try_int_itv_opt v =
       else
         let lo, hi = Ival.min_and_max iv in
         if Ival.equal iv (Ival.inject_range lo hi) then
-          Some (Some (LE.api_itv_range lo hi))
+          Some (Some (le_itv_of_ival iv))
         else None
     with Cvalue.V.Not_based_on_null -> None
+
+let eval_int_subset ~l_over ~l_under ~l_empty ~r_over ~r_under ~r_empty =
+  let sr_l = LE.api_set_make l_over l_under l_empty in
+  let sr_r = LE.api_set_make r_over r_under r_empty in
+  alarmset_of_le_status (LE.api_subset sr_l sr_r)
 
 let eval_subset ~l_over ~l_under ~l_empty ~r_over ~r_under ~r_empty =
   match
@@ -120,9 +131,7 @@ let eval_subset ~l_over ~l_under ~l_empty ~r_over ~r_under ~r_empty =
   with
   | Some lo, Some lu, Some ro, Some ru ->
     (* Direct real-interval delegation to LogicEval_core.api_subset. *)
-    let sr_l = LE.api_set_make lo lu l_empty in
-    let sr_r = LE.api_set_make ro ru r_empty in
-    alarmset_of_le_status (LE.api_subset sr_l sr_r)
+    eval_int_subset ~l_over:lo ~l_under:lu ~l_empty ~r_over:ro ~r_under:ru ~r_empty
   | _ ->
     (* Pointer/mixed sets: standard sound set-inclusion rules. *)
     if Cvalue.V.is_bottom l_over then Alarmset.True
@@ -170,6 +179,26 @@ let check_float_to_int_range ~signed ~bits v ~on_alarm =
   | Cvalue.V.Not_based_on_null -> on_alarm ()
   | Z.Overflow -> on_alarm ()
 
+let eval_valid_const_map ~elem_bytes ~empty m =
+  let tbl = Hashtbl.create 8 in
+  let ptrs =
+    Cvalue.V.M.fold
+      (fun b iv acc ->
+         let bid = Z.of_int (Base.id b) in
+         Hashtbl.replace tbl bid (base_info_of_base ~force_ro:true ~alive:true b);
+         (bid, le_itv_of_ival iv) :: acc)
+      m []
+  in
+  let env bid =
+    Option.value ~default:LE.api_base_invalid (Hashtbl.find_opt tbl bid)
+  in
+  let il, ih =
+    if ptrs = [] && empty then le_itv_single Z.one, le_itv_single Z.zero
+    else le_itv_single Z.zero, le_itv_single Z.zero
+  in
+  alarmset_of_le_status
+    (LE.api_valid_const true env true elem_bytes ptrs il ih)
+
 let eval_valid_const ~is_write ~is_const ~size ~over ~empty ~base_status =
   if not (is_write && is_const) then base_status
   else
@@ -182,29 +211,21 @@ let eval_valid_const ~is_write ~is_const ~size ~over ~empty ~base_status =
     | Cvalue.V.Top _ ->
       if empty then Alarmset.Unknown else Alarmset.False
     | Cvalue.V.Map m ->
-      let tbl = Hashtbl.create 8 in
-      let ptrs =
-        Cvalue.V.M.fold
-          (fun b iv acc ->
-             let bid = Z.of_int (Base.id b) in
-             Hashtbl.replace tbl bid (base_info_of_base ~force_ro:true ~alive:true b);
-             (bid, le_itv_of_ival iv) :: acc)
-          m []
-      in
-      let env bid =
-        Option.value ~default:LE.api_base_invalid (Hashtbl.find_opt tbl bid)
-      in
-      let il, ih =
-        if ptrs = [] && empty then le_itv_single Z.one, le_itv_single Z.zero
-        else le_itv_single Z.zero, le_itv_single Z.zero
-      in
-      let st =
-        alarmset_of_le_status
-          (LE.valid_const true env true elem_bytes ptrs il ih)
-      in
-      if ptrs = [] && empty then st
-      else if empty then Alarmset.Unknown
-      else st
+      let st = eval_valid_const_map ~elem_bytes ~empty m in
+      if empty && not (Cvalue.V.is_bottom over) then Alarmset.Unknown else st
+
+let eval_valid_at_map ~is_write ~elem_bytes ~here_tbl ~lbl_tbl ptrs =
+  let env_here bid =
+    Option.value ~default:LE.api_base_invalid (Hashtbl.find_opt here_tbl bid)
+  in
+  let env_lbl bid =
+    Option.value ~default:LE.api_base_invalid (Hashtbl.find_opt lbl_tbl bid)
+  in
+  let st =
+    LE.api_valid_at env_here env_lbl is_write elem_bytes ptrs
+      (le_itv_single Z.zero) (le_itv_single Z.zero)
+  in
+  alarmset_of_le_status st
 
 let eval_valid_at_label ~base_alive_at_label ~kind ~size ~over ~under =
   let make_loc l = Locations.make (Addresses.Bits.of_bytes l) size in
@@ -244,17 +265,10 @@ let eval_valid_at_label ~base_alive_at_label ~kind ~size ~over ~under =
     in
     if !all_live then std_status
     else
-      let env_here bid =
-        Option.value ~default:LE.api_base_invalid (Hashtbl.find_opt here_tbl bid)
+      let rocq_st =
+        eval_valid_at_map ~is_write:(kind = Locations.Write)
+          ~elem_bytes ~here_tbl ~lbl_tbl ptrs
       in
-      let env_lbl bid =
-        Option.value ~default:LE.api_base_invalid (Hashtbl.find_opt lbl_tbl bid)
-      in
-      let st =
-        LE.valid_at env_here env_lbl (kind = Locations.Write) elem_bytes ptrs
-          (le_itv_single Z.zero) (le_itv_single Z.zero)
-      in
-      let rocq_st = alarmset_of_le_status st in
       if std_status = Alarmset.False then Alarmset.False else rocq_st
 
 let decode_behavior_clause_pair s1 s2 =
@@ -304,60 +318,62 @@ let for_behavior_status ~in_behavior status =
   in
   alarmset_of_lx_status (LX.api_for_behavior b_st (lx_status_of_alarmset status))
 
-let eval_freeable ~state ~base_status v =
-  if Cvalue.V.is_bottom v then Alarmset.True
-  else
-    match v with
-    | Cvalue.V.Top _ -> Alarmset.Unknown
-    | Cvalue.V.Map m ->
-      let alloc_ids = ref [] in
-      let kind_tbl = Hashtbl.create 8 in
-      let life_tbl = Hashtbl.create 8 in
-      let aptr =
-        Cvalue.V.M.fold
-          (fun b iv acc ->
-             let bid = Z.of_int (Base.id b) in
-             let is_dyn_malloc =
-               match base_status b with
-               | Alarmset.True -> true
-               | Alarmset.False | Alarmset.Unknown -> false
-             in
-             if is_dyn_malloc then begin
-               alloc_ids := bid :: !alloc_ids;
-               Hashtbl.replace kind_tbl bid LX.KHeap;
-               let alive =
-                 match Cvalue.Model.find_base b state with
-                 | `Value _ | `Top -> true
-                 | `Bottom -> false
-                 | exception Not_found -> false
-               in
-               let life =
-                 if not alive then { LX.may_alive = false; may_dead = true }
-                 else if Base.is_weak b then { LX.may_alive = true; may_dead = true }
-                 else { LX.may_alive = true; may_dead = false }
-               in
-               Hashtbl.replace life_tbl bid life
-             end else begin
-               Hashtbl.replace kind_tbl bid LX.KGlobal;
-               Hashtbl.replace life_tbl bid { LX.may_alive = true; may_dead = false }
-             end;
-             let lo, hi = Ival.min_and_max iv in
-             (bid, LX.api_itv_range lo hi) :: acc)
-          m []
-      in
-      let st =
-        { LX.a_kind = (fun bid -> Option.value ~default:LX.KGlobal (Hashtbl.find_opt kind_tbl bid));
-          a_life = (fun bid -> Option.value ~default:{ LX.may_alive = false; may_dead = true } (Hashtbl.find_opt life_tbl bid));
-          a_alloc = !alloc_ids }
-      in
-      alarmset_of_lx_status (LX.api_freeable st aptr)
+let eval_freeable_map ~state ~base_status m =
+  let alloc_ids = ref [] in
+  let kind_tbl = Hashtbl.create 8 in
+  let life_tbl = Hashtbl.create 8 in
+  let aptr =
+    Cvalue.V.M.fold
+      (fun b iv acc ->
+         let bid = Z.of_int (Base.id b) in
+         let is_dyn_malloc =
+           match base_status b with
+           | Alarmset.True -> true
+           | Alarmset.False | Alarmset.Unknown -> false
+         in
+         if is_dyn_malloc then begin
+           alloc_ids := bid :: !alloc_ids;
+           Hashtbl.replace kind_tbl bid LX.KHeap;
+           let alive =
+             match Cvalue.Model.find_base b state with
+             | `Value _ | `Top -> true
+             | `Bottom -> false
+             | exception Not_found -> false
+           in
+           let life =
+             if not alive then { LX.may_alive = false; may_dead = true }
+             else if Base.is_weak b then { LX.may_alive = true; may_dead = true }
+             else { LX.may_alive = true; may_dead = false }
+           in
+           Hashtbl.replace life_tbl bid life
+         end else begin
+           Hashtbl.replace kind_tbl bid LX.KGlobal;
+           Hashtbl.replace life_tbl bid { LX.may_alive = true; may_dead = false }
+         end;
+         let lo, hi = Ival.min_and_max iv in
+         (bid, LX.api_itv_range lo hi) :: acc)
+      m []
+  in
+  let st =
+    { LX.a_kind = (fun bid -> Option.value ~default:LX.KGlobal (Hashtbl.find_opt kind_tbl bid));
+      a_life = (fun bid -> Option.value ~default:{ LX.may_alive = false; may_dead = true } (Hashtbl.find_opt life_tbl bid));
+      a_alloc = !alloc_ids }
+  in
+  alarmset_of_lx_status (LX.api_freeable st aptr)
+
+let eval_freeable ~state ~base_status = function
+  | Cvalue.V.Top _ -> Alarmset.Unknown
+  | Cvalue.V.Map m -> eval_freeable_map ~state ~base_status m
+
+let extremum_bounded_range_nonempty a b =
+  Option.fold
+    ~none:false
+    ~some:(function LX.NBot -> false | LX.NReal _ | LX.NTop -> true)
+    (LX.api_extremum a b LX.EVar)
 
 let extremum_range_nonempty lo hi =
   match lo, hi with
-  | Some a, Some b ->
-    (match LX.api_extremum a b LX.EVar with
-     | Some LX.NBot | None -> false
-     | Some _ -> true)
+  | Some a, Some b -> extremum_bounded_range_nonempty a b
   | _ -> true
 
 let offsm_under_binding_ok ~b_start ~b_stop ~b_vsize ~b_voffset ~min ~max ~modu ~size =

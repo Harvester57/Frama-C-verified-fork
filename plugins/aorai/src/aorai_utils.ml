@@ -86,6 +86,18 @@ let find_enum, set_enum =
 
 (* ************************************************************************* *)
 
+let bool3_not_verified b =
+  let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+  let sb = match b with
+    | Bool3.True -> SP.B3True
+    | Bool3.False -> SP.B3False
+    | Bool3.Undefined -> SP.B3Undef
+  in
+  match SP.api_b3_not sb with
+  | SP.B3True -> Bool3.True
+  | SP.B3False -> Bool3.False
+  | SP.B3Undef -> Bool3.Undefined
+
 (** Given a transition a function name and a function status (call or return)
     it returns if the cross condition can be satisfied with only
     function status. *)
@@ -136,14 +148,7 @@ let isCrossableAtInit tr func =
              } in
              { t with term_node = TConst(LReal r) }
            | LNot, t1 ->
-             let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-             let b = match is_true t1 with
-               | Bool3.True -> SP.B3True | Bool3.False -> SP.B3False | Bool3.Undefined -> SP.B3Undef
-             in
-             let nb = match SP.api_b3_not b with
-               | SP.B3True -> Bool3.True | SP.B3False -> Bool3.False | SP.B3Undef -> Bool3.Undefined
-             in
-             bool3_res t nb
+             bool3_res t (bool3_not_verified (is_true t1))
            | _ -> t)
         | TBinOp(op,t1,t2) ->
           let t1 = aux t1 in

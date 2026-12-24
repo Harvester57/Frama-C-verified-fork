@@ -165,24 +165,19 @@ let qmake ulp q =
 (* Verified drop-in (WpBackend_core, issue #305 + #42): parse both C99
    hexadecimal and decimal floating constants (including f32/f64 suffixes)
    exactly via Wp_backend_core_rocq.api_parse_literal. *)
-let decode_rat_opt = function
-  | Some (num, den) -> Q.make num den
-  | None -> raise Not_found
-
-let parse_real_literal r =
-  decode_rat_opt
-    (Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_parse_literal r)
+let parse_exact_real_literal r =
+  try
+    match Frama_c_verified_v4_cores.Wp_backend_core_rocq.api_parse_literal r with
+    | Some (num, den) -> Q.make num den
+    | None -> Warning.error "Unexpected constant literal %S" r
+  with Failure _ | Invalid_argument _ ->
+    Warning.error "Unexpected constant literal %S" r
 
 let parse_literal ~model v r =
-  try
-    let suffix = match Floating_point.extract_suffix r with
-      | Some (_, suffix, _) -> suffix
-      | None -> raise Not_found
-    in
-    if model = Float && suffix <> "" then Q.of_float v
-    else parse_real_literal r
-  with Failure _ | Not_found | Invalid_argument _ ->
-    Warning.error "Unexpected constant literal %S" r
+  match Floating_point.extract_suffix r with
+  | Some (_, suffix, _) when model = Float && suffix <> "" -> Q.of_float v
+  | Some _ -> parse_exact_real_literal r
+  | None -> Warning.error "Unexpected constant literal %S" r
 
 let acsl_lit l =
   let open Cil_types in

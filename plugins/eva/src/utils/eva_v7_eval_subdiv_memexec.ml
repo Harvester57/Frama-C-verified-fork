@@ -71,43 +71,40 @@ let ival_of_se_ival = function
 
 let se_cval_of_cval ?(is_float=false) ?(is_f32=false) (v : Cvalue.V.t) : SE.cval =
   match v with
-  | Cvalue.V.Top _ -> SE.CVTop (SE.BSTop, Z.zero)
+  | Cvalue.V.Top _ -> SE.cv_top
   | Cvalue.V.Map m ->
-    if Cvalue.V.is_bottom v then SE.CVMap []
+    if Cvalue.V.is_bottom v then SE.cv_bottom
     else
       try
         let iv = Cvalue.V.project_ival v in
         if is_float && Ival.is_zero iv then
-          SE.CVMap
-            [ (Z.zero,
-               if is_f32 then SE.IFloat32 (SE.FItv (0.0, 0.0, false))
-               else SE.IFloat64 (SE.FItv (0.0, 0.0, false))) ]
+          SE.cv_inject_ival
+            (if is_f32 then SE.IFloat32 (SE.FItv (0.0, 0.0, false))
+             else SE.IFloat64 (SE.FItv (0.0, 0.0, false)))
         else if Ival.is_int iv then
           match Ival.project_small_set iv with
-          | Some zs -> SE.CVMap [ (Z.zero, SE.ISet (List.sort_uniq Z.compare zs)) ]
+          | Some zs -> SE.cv_inject_ival (SE.ISet (List.sort_uniq Z.compare zs))
           | None ->
             let mn, mx, rem, modu = Ival.min_max_r_mod iv in
             (match mn, mx with
              | Some lo, Some hi when Z.equal rem Z.zero && Z.equal modu Z.one ->
                SE.api_cv_range lo hi
-             | _ -> SE.CVMap [ (Z.zero, SE.ITop { SE.min = mn; max = mx; rem; modu }) ])
+             | _ -> SE.cv_inject_ival (SE.ITop { SE.min = mn; max = mx; rem; modu }))
         else
           match Ival.min_and_max_float iv with
           | None, _ ->
-            SE.CVMap [ (Z.zero, if is_f32 then SE.IFloat32 SE.FNaN else SE.IFloat64 SE.FNaN) ]
+            SE.cv_inject_ival
+              (if is_f32 then SE.IFloat32 SE.FNaN else SE.IFloat64 SE.FNaN)
           | Some (lo, hi), has_nan ->
             let flo = Fval.F.to_float lo and fhi = Fval.F.to_float hi in
             if is_f32 then SE.api_cv_f32_range flo fhi has_nan
             else SE.api_cv_f64_range flo fhi has_nan
       with Cvalue.V.Not_based_on_null ->
-        let entries =
-          Cvalue.V.M.fold
-            (fun b iv acc ->
-               let bid = if Base.is_null b then Z.zero else Z.of_int (Base.id b) in
-               (bid, se_ival_of_ival ~is_f32 iv) :: acc)
-            m []
-        in
-        SE.CVMap entries
+        Cvalue.V.M.fold
+          (fun b iv acc ->
+             let bid = if Base.is_null b then SE.base_null else Z.of_int (Base.id b) in
+             SE.cv_join SE.subdiv_sc acc (SE.cv_inject_ptr bid (se_ival_of_ival ~is_f32 iv)))
+          m SE.cv_bottom
 
 let cval_of_se_null_cval (cv : SE.cval) : Cvalue.V.t =
   match cv with
@@ -170,10 +167,10 @@ let subdiv_split_ival (iv : SE.ival) : (Ival.t * Ival.t) option =
     (fun (iv1, iv2) -> ival_of_se_ival iv1, ival_of_se_ival iv2)
     (SE.api_split_ival iv)
 
-let subdiv_split_cval (cv : SE.cval) : (Cvalue.V.t * Cvalue.V.t) option =
+let subdiv_split_range (lo : Z.t) (hi : Z.t) : (Cvalue.V.t * Cvalue.V.t) option =
   Option.map
     (fun (c1, c2) -> cval_of_se_null_cval c1, cval_of_se_null_cval c2)
-    (SE.api_split_cval cv)
+    (SE.api_split_cval (SE.api_cv_range lo hi))
 
 let subdiv_split_env_list (sizes_and_vals : (Z.t * Cvalue.V.t) list) :
     Cvalue.V.t list list option =
@@ -205,7 +202,7 @@ let subdiv_split_one (size : Z.t) (cvalue : Cvalue.V.t) :
                 Some (Cvalue.V.inject_ival a, Cvalue.V.inject_ival b)
               with Abstract_interp.Can_not_subdiv -> None)
            else
-             subdiv_split_cval (SE.api_cv_range lo hi)
+             subdiv_split_range lo hi
          | Some _, Some _ ->
            Option.map
              (fun (a, b) -> Cvalue.V.inject_ival a, Cvalue.V.inject_ival b)

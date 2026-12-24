@@ -110,13 +110,15 @@ let fail min max r modu =
   Kernel.fatal "Ival: broken interval, min=%a max=%a r=%a modu=%a"
     bound min bound max Z.pretty r Z.pretty modu
 
-let is_well_formed ~min ~max ~rem ~modu =
-  Verified.wf_bool { Verified.min; max; rem; modu }
-
 (* Sanity check via verified well-formedness reflection (wf_bool). *)
 let check ~min ~max ~rem ~modu =
-  if not (is_well_formed ~min ~max ~rem ~modu)
-  then fail min max rem modu
+  if not (Verified.wf_bool { Verified.min; max; rem; modu }) then
+    let bound fmt = function
+      | None -> Format.fprintf fmt "--"
+      | Some x -> Z.pretty fmt x
+    in
+    Kernel.fatal "Ival: broken interval, min=%a max=%a r=%a modu=%a"
+      bound min bound max Z.pretty rem Z.pretty modu
 
 let unwrap_or_fail min max rem modu = function
   | Verified.Value v -> of_v v

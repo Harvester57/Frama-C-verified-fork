@@ -823,18 +823,21 @@ module Consolidation = struct
   let flatten_set init h set =
     Usable_emitter.Set.fold (fun e map -> merge_property e h map) set init
 
-  let ks_cstatus_of_consolidated = function
-    | Never_tried -> KS.CNeverTried
-    | Considered_valid -> KS.CConsideredValid
-    | Valid _ -> KS.CValid
-    | Valid_under_hyp _ -> KS.CValidUnderHyp
-    | Unknown _ -> KS.CUnknown
-    | Invalid _ -> KS.CInvalid
-    | Invalid_under_hyp _ -> KS.CInvalidUnderHyp
-    | Invalid_but_dead _ -> KS.CInvalidButDead
-    | Valid_but_dead _ -> KS.CValidButDead
-    | Unknown_but_dead _ -> KS.CUnknownButDead
-    | Inconsistent _ -> KS.CInconsistent
+  let reduce_to_core_hstat s =
+    let cs = match s with
+      | Never_tried -> KS.CNeverTried
+      | Considered_valid -> KS.CConsideredValid
+      | Valid _ -> KS.CValid
+      | Valid_under_hyp _ -> KS.CValidUnderHyp
+      | Unknown _ -> KS.CUnknown
+      | Invalid _ -> KS.CInvalid
+      | Invalid_under_hyp _ -> KS.CInvalidUnderHyp
+      | Invalid_but_dead _ -> KS.CInvalidButDead
+      | Valid_but_dead _ -> KS.CValidButDead
+      | Unknown_but_dead _ -> KS.CUnknownButDead
+      | Inconsistent _ -> KS.CInconsistent
+    in
+    KS.api_reduce cs
 
   let ks_hstat_of_reduced = function
     | Valid _ -> KS.HValid
@@ -849,7 +852,8 @@ module Consolidation = struct
     in
     singleton_map (singleton_map (Property.Set.singleton ppt))
 
-  let decode_hstat ppt s = function
+  let reduce_hypothesis_status ppt s =
+    match reduce_to_core_hstat s with
     | KS.HValid -> Valid Emitter.Usable_emitter.Set.empty
     | KS.HInvalid -> s
     | KS.HDead ->
@@ -861,9 +865,6 @@ module Consolidation = struct
       (match s with
        | Invalid_under_hyp m | Valid_under_hyp m | Unknown m -> Unknown m
        | _ -> Unknown (singleton_pending ppt))
-
-  let reduce_hypothesis_status ppt s =
-    decode_hstat ppt s (KS.api_reduce (ks_cstatus_of_consolidated s))
 
   (* s1 = consolidated status of previous hypotheses;
      s2 = consolidated status of hypothesis h;

@@ -735,13 +735,6 @@ let pt_comp_prefixes t1 t2 =
                  then Prefix_Branch (p1, b1)
                  else Prefix_Empty)
 
-(** val pt_prefix_match : Zarith_shim.z -> pt_prefix -> bool **)
-
-let pt_prefix_match k = function
-| Prefix_Empty -> false
-| Prefix_Leaf k0 -> Zarith_shim.z_eqb k k0
-| Prefix_Branch (p, b) -> match_prefix (encode_key k) p b
-
 (** val pt_find_prefix_leaf :
     Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree -> 'a1 ptree option **)
 

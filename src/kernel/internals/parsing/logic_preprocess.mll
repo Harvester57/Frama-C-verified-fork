@@ -68,12 +68,13 @@
   let re_backslash = Str.regexp_string backslash
   let re_annot_content = Str.regexp_string annot_content
 
-  let decode_pp_utf8 fallback = function
-    | PC.Ok bs -> string_of_bstring bs
-    | PC.Err _ -> fallback
+  let pp_utf8_to_string_opt s =
+    match PC.api_pp_decode_utf8 (bstring_of_string s) with
+    | PC.Ok bs -> Some (string_of_bstring bs)
+    | PC.Err _ -> None
 
   let decode_utf8 s =
-    decode_pp_utf8 s (PC.api_pp_decode_utf8 (bstring_of_string s))
+    Option.value ~default:s (pp_utf8_to_string_opt s)
 
   (* Delimiters for the various annotations in the preprocessing buffer.
      We have one delimiter for the beginning of an annotation (to discard

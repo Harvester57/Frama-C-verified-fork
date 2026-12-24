@@ -670,20 +670,21 @@ let get_zone_from_annot a (ki,kf) loop_body_opt results =
     end
 
 
-let ksa_loop_annot_target_stmt ki bstmts =
+let ksa_loop_annot_target_sid ki bstmts =
   let body_sids = List.map (fun s -> Z.of_int s.sid) bstmts in
-  let decode = function
-    | Ksa.KOk target_sid ->
-      (match bstmts with
-       | body :: _ when Z.equal target_sid (Z.of_int body.sid) -> Some body
-       | _ -> Some ki)
-    | Ksa.KErr _ -> Some ki
-  in
-  decode (Ksa.api_ana_loop_annot_target (Z.of_int ki.sid) body_sids)
+  match Ksa.api_ana_loop_annot_target (Z.of_int ki.sid) body_sids with
+  | Ksa.KOk target_sid -> Some target_sid
+  | Ksa.KErr _ -> None
 
 let loop_annot_target ki =
   match ki.skind with
-  | Loop (_, { bstmts }, _, _, _) -> ksa_loop_annot_target_stmt ki bstmts
+  | Loop (_, { bstmts }, _, _, _) ->
+    (match ksa_loop_annot_target_sid ki bstmts with
+     | Some target_sid ->
+       (match bstmts with
+        | body :: _ when Z.equal target_sid (Z.of_int body.sid) -> Some body
+        | _ -> Some ki)
+     | None -> Some ki)
   | _ -> None
 
 (* Used by annotations entry points. *)

@@ -150,29 +150,11 @@ struct
   let is_selected_callpre { props } (pid,_) =
     is_selected_props props pid
 
-  (* Verified drop-in (WpVc_core, issue #219): filter loop/stmt assigns clauses
-     through Wp_vc_core_rocq.api_frame so behavior-guarded or assumes-guarded
+  (* Verified drop-in (WpVc_core, issue #219): compute active loop/stmt assigns
+     frame through Wp_vc_core_rocq.api_frame so behavior-guarded or assumes-guarded
      assigns never restrict havoc on inactive paths; fall back to AssignsAny
      when no active unguarded clause applies. *)
-  let decode_active_assigns ~fallback indexed =
-    let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-    function
-    | None -> [ fallback () ]
-    | Some active_locs ->
-      if List.exists (function WV.AAll _ -> true | _ -> false) active_locs then
-        List.map snd indexed
-      else
-        let active_ids =
-          List.filter_map (function WV.ALoc (i, _) -> Some i | _ -> None) active_locs
-        in
-        let kept =
-          List.filter_map (fun (i, a) ->
-            if List.mem i active_ids then Some a else None
-          ) indexed
-        in
-        if kept = [] then [ fallback () ] else kept
-
-  let filter_active_assigns ~fallback env assigns =
+  let compute_active_assigns_frame env indexed =
     let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
     let clause_is_active = function
       | WpPropId.NoAssignsInfo -> false
@@ -187,7 +169,6 @@ struct
         | _ -> is_active_mode ~mode:env.mode ~goal:false pi
         end
     in
-    let indexed = List.mapi (fun i a -> (i, a)) assigns in
     let bclauses =
       List.map (fun (i, a) ->
         let active = clause_is_active a in
@@ -199,7 +180,26 @@ struct
           WV.b_locs = [ loc ] }
       ) indexed
     in
-    decode_active_assigns ~fallback indexed (WV.api_frame WV.mem0 bclauses)
+    WV.api_frame WV.mem0 bclauses
+
+  let filter_active_assigns ~fallback env assigns =
+    let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
+    let indexed = List.mapi (fun i a -> (i, a)) assigns in
+    match compute_active_assigns_frame env indexed with
+    | None -> [ fallback () ]
+    | Some active_locs ->
+      if List.exists (function WV.AAll _ -> true | _ -> false) active_locs then
+        List.map snd indexed
+      else
+        let active_ids =
+          List.filter_map (function WV.ALoc (i, _) -> Some i | _ -> None) active_locs
+        in
+        let kept =
+          List.filter_map (fun (i, a) ->
+            if List.mem i active_ids then Some a else None
+          ) indexed
+        in
+        if kept = [] then [ fallback () ] else kept
 
   let use_assigns env (a : WpPropId.assigns_full_info) w =
     match a with

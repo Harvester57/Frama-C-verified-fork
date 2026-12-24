@@ -386,6 +386,10 @@ let overloaded_call ~builder overload vf args =
 
 (* --- Specification building --- *)
 
+let string_of_bstring bs =
+  let a = Array.of_list bs in
+  String.init (Array.length a) (fun i -> Char.chr (Z.to_int a.(i) land 0xff))
+
 let ksa_check_static_string_var s payload =
   let et = match Ast_types.C.unroll_node s.vtype with
     | TArray (et, _) | TPtr et -> et
@@ -397,17 +401,25 @@ let ksa_check_static_string_var s payload =
   let is_volatile =
     Ast_types.C.is_volatile et || Ast_types.C.is_volatile s.vtype
   in
+  let init_bs =
+    match payload with
+    | Format_string.String str ->
+      List.init (String.length str) (fun i -> Z.of_int (Char.code str.[i]))
+    | Format_string.WString wstr ->
+      List.map Z.of_int64 wstr
+  in
   let gfv : Ksa.global_format_var =
     {
       Ksa.gfv_qual = { Ksa.cq_const = is_const; Ksa.cq_volatile = is_volatile };
-      Ksa.gfv_init = Some [];
+      Ksa.gfv_init = Some init_bs;
     }
   in
-  let decode = function
-    | Some _ -> Some payload
-    | None -> None
-  in
-  decode (Ksa.api_var_static_string gfv)
+  match Ksa.api_var_static_string gfv with
+  | Some bs ->
+    (match payload with
+     | Format_string.String _ -> Some (Format_string.String (string_of_bstring bs))
+     | Format_string.WString _ -> Some (Format_string.WString (List.map Z.to_int64 bs)))
+  | None -> None
 
 let ksa_printf_s_precond_plan opt_prec =
   let open Format_types in

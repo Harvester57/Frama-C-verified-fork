@@ -43,9 +43,19 @@ and log2d i j n =
    -2^p <= land(e_1,...,e_n) <= e_i <= n < 0
 *)
 
-let decode_land_leq_cond es cond =
+(* Verified drop-in (WpGap_core, issue #425): plan constant and symbolic
+   sufficient-condition shape via Wp_gap_core_rocq.api_bitrange_land_leq_cond
+   so negative bounds require F.p_all is_negative rather than F.p_any. *)
+let plan_land_leq ~positive es n =
   let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
-  match cond with
+  let const_opts =
+    List.map (fun e -> match F.repr e with Kint z -> Some z | _ -> None) es
+  in
+  W.api_bitrange_land_leq_cond positive const_opts n
+
+let land_leq ~positive es n = (* land(e_1,...,e_n) <= n *)
+  let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  match plan_land_leq ~positive es n with
   | W.LAndTrue -> F.p_true
   | W.LAndFalse -> F.p_false
   | W.LAndNotFound -> raise Not_found
@@ -60,17 +70,6 @@ let decode_land_leq_cond es cond =
   | W.LAndAllNegAndAnyLeq bound ->
     let a = F.e_zint bound in
     F.p_and (F.p_all is_negative es) (F.p_any (fun e -> F.p_leq e a) es)
-
-let land_leq ~positive es n = (* land(e_1,...,e_n) <= n *)
-  (* Verified drop-in (WpGap_core, issue #425): delegate constant and symbolic
-     sufficient-condition AST construction to
-     Wp_gap_core_rocq.api_bitrange_land_leq_cond so negative bounds require
-     F.p_all is_negative rather than F.p_any. *)
-  let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
-  let const_opts =
-    List.map (fun e -> match F.repr e with Kint z -> Some z | _ -> None) es
-  in
-  decode_land_leq_cond es (W.api_bitrange_land_leq_cond positive const_opts n)
 
 let leq_land ~positive n es = (* n <= land(e_1,...,e_n) *)
   if Z.(leq n zero) then

@@ -202,8 +202,6 @@ type pt_prefix =
 
 val pt_comp_prefixes : 'a1 ptree -> 'a1 ptree -> pt_prefix
 
-val pt_prefix_match : Zarith_shim.z -> pt_prefix -> bool
-
 val pt_find_prefix_leaf :
   Zarith_shim.z -> Zarith_shim.z -> 'a1 ptree -> 'a1 ptree option
 

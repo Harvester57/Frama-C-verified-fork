@@ -157,17 +157,19 @@ let bits_sizeof v =
     Bit_utils.sizeof_vid v
   | CLogic_Var (_, ty, _) -> Bit_utils.sizeof ty
 
+(* EvaGap_core (#430): Absolute.start is stored in bits; delegate byte
+   alignment computation to verified api_base_alignof_abs. *)
+let alignof_absolute_start start =
+  let al =
+    Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_base_alignof_abs start
+  in
+  Z.to_int_opt al |> Option.value ~default:1
+
 let alignof base =
   try
     match base with
     | Null -> 0 (* Address of null is 0. *)
-    | Absolute { start } ->
-      (* EvaGap_core (#430): Absolute.start is stored in bits; delegate byte
-         alignment computation to verified api_base_alignof_abs. *)
-      let al =
-        Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq.api_base_alignof_abs start
-      in
-      Z.to_int_opt al |> Option.value ~default:1
+    | Absolute { start } -> alignof_absolute_start start
     | CLogic_Var (_, typ, _) -> Cil.bytesAlignOf typ
     | Var (vi, _) | Allocated (vi, _, _) -> Cil.bytesAlignOfVarinfo vi
   with Cil.SizeOfError (msg, _) ->

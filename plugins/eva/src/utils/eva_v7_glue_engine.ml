@@ -114,12 +114,6 @@ let precision_option_step ~user_set ~owned ~reset_default =
   should_apply, next.G.v_owned
 
 (* #218: -eva-equality-through-calls-function help text *)
-let decode_help_refers opt_name = function
-  | G.OEqualityThroughCalls :: _ -> "-eva-equality-through-calls"
-  | G.OEqualityThroughCallsFunction :: _ -> "-eva-equality-through-calls-function"
-  | G.OEqualityCall :: _ -> "-eva-equality-call"
-  | [] -> opt_name
-
 let equality_call_help_option (opt_name : string) =
   let opt =
     if String.equal opt_name "-eva-equality-through-calls-function"
@@ -128,7 +122,13 @@ let equality_call_help_option (opt_name : string) =
     then G.OEqualityThroughCalls
     else G.OEqualityCall
   in
-  decode_help_refers opt_name (G.api_help_refers opt)
+  Option.fold
+    ~none:opt_name
+    ~some:(function
+      | G.OEqualityThroughCalls -> "-eva-equality-through-calls"
+      | G.OEqualityThroughCallsFunction -> "-eva-equality-through-calls-function"
+      | G.OEqualityCall -> "-eva-equality-call")
+    (List.nth_opt (G.api_help_refers opt) 0)
 
 (* #217: Invalid_shift LHS message direction *)
 let rec find_shift_in_exp ~exact (target : Cil_types.exp) (e : Cil_types.exp) :
@@ -201,11 +201,6 @@ let find_shift_in_stmt (stmt : Cil_types.stmt) (target : Cil_types.exp) :
   | Some _ as r -> r
   | None -> run false
 
-let decode_lhs_shift_msg = function
-  | Some G.ShRight -> "invalid LHS operand for right shift"
-  | Some G.ShLeft -> "invalid LHS operand for left shift"
-  | None -> "invalid LHS operand for shift"
-
 let lhs_shift_alarm_message (pos : Position.t) (lhs_exp : Cil_types.exp) : string =
   let dir =
     match Position.stmt pos with
@@ -213,4 +208,9 @@ let lhs_shift_alarm_message (pos : Position.t) (lhs_exp : Cil_types.exp) : strin
       Option.value ~default:G.ShLeft (find_shift_in_stmt stmt lhs_exp)
     | None -> G.ShLeft
   in
-  decode_lhs_shift_msg (G.api_lhs_shift_msg dir)
+  Option.fold
+    ~none:"invalid LHS operand for shift"
+    ~some:(function
+      | G.ShRight -> "invalid LHS operand for right shift"
+      | G.ShLeft -> "invalid LHS operand for left shift")
+    (G.api_lhs_shift_msg dir)

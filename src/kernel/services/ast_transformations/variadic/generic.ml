@@ -55,8 +55,7 @@ let add_vpar vi =
 
 (* Translation of va_* builtins  *)
 
-let ksa_find_va_start_vpar formals =
-  let formals_arr = Array.of_list formals in
+let ksa_find_va_start_vpar_idx formals =
   let rec encode_idx n =
     if n <= 0 then Ksa.VTVoid else Ksa.VTPtr (encode_idx (n - 1))
   in
@@ -75,16 +74,9 @@ let ksa_find_va_start_vpar formals =
       })
       formals
   in
-  let decode = function
-    | Ksa.KOk found ->
-      let idx = decode_idx found.Ksa.vf_ty in
-      if idx >= 0 && idx < Array.length formals_arr then
-        Some formals_arr.(idx)
-      else
-        None
-    | Ksa.KErr _ -> None
-  in
-  decode (Ksa.api_var_va_start_find_vpar ksa_formals)
+  match Ksa.api_var_va_start_find_vpar ksa_formals with
+  | Ksa.KOk found -> Some (decode_idx found.Ksa.vf_ty)
+  | Ksa.KErr _ -> None
 
 let translate_va_builtin caller inst =
   let vi, args, loc = match inst with
@@ -97,9 +89,10 @@ let translate_va_builtin caller inst =
       | [{enode=Lval va_list}] -> va_list
       | _ -> Kernel.abort "Unexpected arguments to va_start"
     and varg =
-      match ksa_find_va_start_vpar (Cil.getFormalsDecl caller.svar) with
-      | Some v -> v
-      | None ->
+      let formals = Cil.getFormalsDecl caller.svar in
+      match ksa_find_va_start_vpar_idx formals with
+      | Some idx when idx >= 0 && idx < List.length formals -> List.nth formals idx
+      | _ ->
         Kernel.abort "Using va_start macro in a function which is not variadic."
     in
     [ Set (va_list, Cil.evar ~loc varg, loc) ]

@@ -418,7 +418,7 @@ module Bits = struct
     (* EvaGap_core (#432): delegate full absolute-range address conversion
        to verified api_bits_convert_absolute. *)
     let decode_abs_cv = function
-      | EG.CVTop (EG.BSTop, _) -> top_with_origin Origin.unknown
+      | EG.CVTop (EG.BSTop, _) -> Top (Base.SetLattice.top, Origin.unknown)
       | EG.CVTop (EG.BSFin ids, _) ->
         let bset =
           List.fold_left

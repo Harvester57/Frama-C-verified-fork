@@ -360,10 +360,6 @@ type tzone =
 | TZTop of base_set0 * origin0
 | TZMap of int_intervals ptree
 
-val itv_memb : Zarith_shim.z -> int_intervals -> bool
-
-val tzone_memb : tzone -> base_id0 -> Zarith_shim.z -> bool
-
 val zone_to_tzone_hc :
   (int_intervals ptree -> int_intervals ptree) -> zone -> tzone
 
@@ -376,8 +372,6 @@ val tz_is_bottom : tzone -> bool
 val tz_inject_hc :
   (int_intervals ptree -> int_intervals ptree) -> base_id0 -> int_intervals ->
   tzone
-
-val tz_inject : base_id0 -> int_intervals -> tzone
 
 val tz_add_hc :
   (int_intervals ptree -> int_intervals ptree) -> base_id0 -> int_intervals ->
@@ -398,8 +392,6 @@ val tz_join_hc :
   int_intervals ptree -> bool) -> (int_intervals -> int_intervals -> bool) ->
   tzone -> tzone -> tzone
 
-val tz_join : tzone -> tzone -> tzone
-
 val tz_narrow_hc :
   (int_intervals ptree -> int_intervals ptree) -> (int_intervals ptree ->
   int_intervals ptree -> bool) -> (int_intervals -> int_intervals -> bool) ->
@@ -419,12 +411,6 @@ val tz_intersects_hc :
   int_intervals -> bool) -> tzone -> tzone -> bool
 
 val tz_intersects : tzone -> tzone -> bool
-
-val tz_filter_base_hc :
-  (int_intervals ptree -> int_intervals ptree) -> (base_id0 -> bool) -> tzone
-  -> tzone
-
-val tz_filter_base : (base_id0 -> bool) -> tzone -> tzone
 
 val tz_filter_pset_hc :
   (int_intervals ptree -> int_intervals ptree) -> pset -> tzone -> tzone
@@ -527,22 +513,12 @@ val base_in_list : base_id0 list -> base_id0 -> bool
 val ts_remove_bases_hc :
   taint_hc_hooks -> base_id0 list -> single_taint_state -> single_taint_state
 
-val ts_remove_bases :
-  base_id0 list -> single_taint_state -> single_taint_state
-
 val ts_filter_memexec_hc :
   taint_hc_hooks -> base_id0 list -> single_taint_state -> single_taint_state
-
-val ts_filter_memexec :
-  base_id0 list -> single_taint_state -> single_taint_state
 
 val ts_reuse_memexec_hc :
   taint_hc_hooks -> base_id0 list -> single_taint_state -> single_taint_state
   -> single_taint_state
-
-val ts_reuse_memexec :
-  base_id0 list -> single_taint_state -> single_taint_state ->
-  single_taint_state
 
 val mt_empty : multi_taint_state
 
@@ -785,22 +761,11 @@ val api_z_bottom : tzone
 
 val api_z_top : tzone
 
-val api_z_inject : base_id0 -> int_intervals -> tzone
-
-val api_zone_memb : tzone -> base_id0 -> Zarith_shim.z -> bool
-
 val api_ss_empty : stmt_set
 
 val api_ts_empty : single_taint_state
 
 val api_ts_intersects : single_taint_state -> tzone -> bool
-
-val api_ts_filter_memexec :
-  base_id0 list -> single_taint_state -> single_taint_state
-
-val api_ts_reuse_memexec :
-  base_id0 list -> single_taint_state -> single_taint_state ->
-  single_taint_state
 
 val api_mt_empty : multi_taint_state
 

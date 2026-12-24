@@ -3323,6 +3323,16 @@ let foldAlignasToInt = function
     | Some v when Z.equal Z.zero v -> None
     | Some v -> Some (Z.to_int v)
 
+(* Verified drop-in (Cil_core, issue #201): single rounding via
+   Cil_core_rocq.api_long_to_single_bits for signed 64-bit ints. *)
+let const_fold_int64_to_single i =
+  let bits = Frama_c_verified_non_eva_cores.Cil_core_rocq.api_long_to_single_bits i in
+  let two31 = Z.shift_left Z.one 31 in
+  let two32 = Z.shift_left Z.one 32 in
+  let u = Z.erem bits two32 in
+  let s32 = if Z.geq u two31 then Z.sub u two32 else u in
+  Int32.float_of_bits (Z.to_int32 s32)
+
 (* Get the minimum alignment in bytes for a given type *)
 let rec bytesAlignOf ~standard_or_gcc t =
   let open Machine in
@@ -3970,17 +3980,9 @@ and constFold (machdep: bool) (e: exp) : exp =
       (* We don't treat cast to long double, as we don't really know
          how to handle this type anyway. *)
       | Const (CInt64(i,_,_)), TFloat FFloat when t.tattr = [] ->
-        (* Verified drop-in (Cil_core, issue #201): single rounding via
-           Cil_core_rocq.api_long_to_single_bits for signed 64-bit ints. *)
         let f =
-          if Z.fits_int64 i then
-            let bits = Frama_c_verified_non_eva_cores.Cil_core_rocq.api_long_to_single_bits i in
-            let mask = Z.pred (Z.shift_left Z.one 32) in
-            let u = Z.logand bits mask in
-            let s32 = if Z.geq u (Z.shift_left Z.one 31) then Z.sub u (Z.shift_left Z.one 32) else u in
-            Int32.float_of_bits (Z.to_int32 s32)
-          else
-            Floating_point.round_to_single_precision (Z.to_float i)
+          if Z.fits_int64 i then const_fold_int64_to_single i
+          else Floating_point.round_to_single_precision (Z.to_float i)
         in
         new_exp ~loc (Const (CReal (f,FFloat,None)))
       | Const (CInt64(i,_,_)), TFloat FDouble when t.tattr = [] ->

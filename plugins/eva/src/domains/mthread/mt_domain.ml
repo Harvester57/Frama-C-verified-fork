@@ -256,15 +256,16 @@ module Transfer = struct
     let f v = match f v with `Value v -> v | `Bottom -> raise Bottom in
     try `Value (List.map f xs) with Bottom -> `Bottom
 
-  let decode_builtin_error_state post next_st =
-    if Z.equal next_st (Z.of_int 3)
-    then { post with mutexes = Mt_register.Mutex.top }
-    else post
-
-  let builtin_error_mutex_state name post =
+  let builtin_error_should_topify_mutexes name params =
     let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-    decode_builtin_error_state post
-      (EG.api_glue_fix_96 (String.equal name "Frama_C_mutex_unlock") false Z.one)
+    let unlock_error = String.equal name "Frama_C_mutex_unlock" in
+    let imprecise_target =
+      unlock_error &&
+      match params with
+      | (v, _) :: _ -> not (Value.cardinal_zero_or_one v)
+      | [] -> false
+    in
+    Z.equal (EG.api_glue_fix_96 unlock_error imprecise_target Z.one) (Z.of_int 3)
 
   let finalize_call ~pos call _ ~pre:_ ~post =
     let name = Kernel_function.get_name call.kf in
@@ -279,7 +280,11 @@ module Transfer = struct
       (* Mthread_core (#96) upgraded via EvaGap_core api_glue_fix_96:
          on error/imprecise mutex_unlock, weaken mutexes to MaybeLocked (3 = top)
          instead of keeping stale Locked entries in post. *)
-      let error_state = builtin_error_mutex_state name post in
+      let error_state =
+        if builtin_error_should_topify_mutexes name params
+        then { post with mutexes = Mt_register.Mutex.top }
+        else post
+      in
       let error = (error_state, Value.top) in
       let (state, ret) = f ~pos post params |> Result.log ~error in
       let results = BuiltinsResults.write call.return ret state.results in

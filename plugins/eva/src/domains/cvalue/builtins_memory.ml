@@ -267,18 +267,19 @@ let () =
 (* -------------------------------------------------------------------------- *)
 
 (*  Implementation of [memset] that accepts imprecise arguments. *)
-let decode_memset_tail_merge state state' loc = function
-  | Some mask when Z.testbit mask 1 ->
-    let written_zone = Locations.enumerate_valid_bits Write loc in
-    state', written_zone
-  | Some _ -> state, Memory_zone.bottom
-  | None -> Cvalue.Model.bottom, Memory_zone.bottom
-
 let merge_memset_tail_state state state' loc =
   let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
   let in_b = if Cvalue.Model.is_reachable state then Some Z.one else None in
   let oob_t = if Cvalue.Model.is_reachable state' then Some (Z.of_int 2) else None in
-  decode_memset_tail_merge state state' loc (EG.api_glue_fix_49 in_b oob_t)
+  Option.fold
+    ~none:(Cvalue.Model.bottom, Memory_zone.bottom)
+    ~some:(fun mask ->
+       if Z.testbit mask 1 then
+         let written_zone = Locations.enumerate_valid_bits Write loc in
+         state', written_zone
+       else
+         state, Memory_zone.bottom)
+    (EG.api_glue_fix_49 in_b oob_t)
 
 let frama_c_memset_imprecise state dst_expr dst v size =
   let size_min, size_max = min_max_size size in

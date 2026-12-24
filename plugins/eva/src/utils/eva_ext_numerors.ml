@@ -129,15 +129,17 @@ let double_interval_bounds ~l_exact ~l_abs ~r_exact ~r_abs =
   let rv = nc_repr F64 r_exact r_abs in
   decode_double_interval_v (NC.double_interval_v lv rv)
 
+let finite_constant_error_bounds fm nq =
+  match NC.api_value_constant (nc_fmt fm) nq with
+  | NC.VRepr r ->
+    bounds_of_nc_itv r.NC.absolute, bounds_of_nc_itv r.NC.relative
+  | NC.VFalse -> (Q.zero, Q.zero), (Q.zero, Q.zero)
+  | NC.VTop -> (Q.minus_inf, Q.inf), (Q.minus_inf, Q.inf)
+
 let constant_error_bounds fm q =
   match nc_q_of_q q with
   | None -> (Q.minus_inf, Q.inf), (Q.minus_inf, Q.inf)
-  | Some nq ->
-    match NC.constant_v (nc_fmt fm) nq with
-    | NC.VRepr r ->
-      bounds_of_nc_itv r.NC.absolute, bounds_of_nc_itv r.NC.relative
-    | NC.VFalse -> (Q.zero, Q.zero), (Q.zero, Q.zero)
-    | NC.VTop -> (Q.minus_inf, Q.inf), (Q.minus_inf, Q.inf)
+  | Some nq -> finite_constant_error_bounds fm nq
 
 let decode_cast_v = function
   | NC.VRepr r ->
