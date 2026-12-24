@@ -1,6 +1,5 @@
 /* Genuine C99 + ACSL WP v20 workload exercising MemVal (+eva) and RegionAnalysis:
      - Wp_region_why3_core_rocq.api_memval_valid_base
-     - Wp_region_why3_core_rocq.api_memval_init
      - Wp_region_why3_core_rocq.api_included
      - Wp_region_why3_core_rocq.api_region_included
 
@@ -32,7 +31,6 @@ int g_eva_buf[4] = {1, 2, 3, 4};
 /*@
   assigns \nothing;
   ensures \valid(&g_eva_buf[0]) && (x >= 0 || x < 0);
-  ensures \initialized(&g_eva_buf[0]) && (x >= 0 || x < 0);
 */
 int global_valid_only(int x) {
   (void)x;

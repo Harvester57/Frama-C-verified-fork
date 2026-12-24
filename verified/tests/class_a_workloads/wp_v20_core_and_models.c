@@ -1,10 +1,10 @@
 /* Genuine C99 + ACSL WP v20 workload exercising:
      - Wp_region_why3_core_rocq.api_obj_path (MemZeroAlias under -wp-model zeroalias)
-     - Wp_region_why3_core_rocq.api_lsr, api_bit_test, api_encode, api_vnth,
+     - Wp_region_why3_core_rocq.api_lsr, api_bit_test, api_vnth,
        api_vrepeat, api_cdiv, api_cmod, api_separated, api_included, api_valid_rw
      - Wp_qed_core_rocq.sign_gt_zero, api_memvar_loc_lt, api_cmath_pow_simp
      - Wp_vc_core_rocq.api_norm_label_here, api_select, api_filter_var
-     - Wp_backend_core_rocq.api_cache_get (-wp-cache update + replay),
+     - Wp_backend_core_rocq.api_cache_get (-wp-cache update + replay on cache_alt_ergo_goal),
        Wp_backend_core_rocq.api_assigns_ok (-wp-model Typed+ref)
 
    Target CLI:
@@ -12,8 +12,8 @@
            wp_v20_core_and_models.c
      (2) frama-c -no-unicode -no-constfold -wp -wp-model Typed+ref -wp-literals \
            -wp-filter -wp-prover qed -wp-cache none wp_v20_core_and_models.c
-     (3) frama-c -no-unicode -wp -wp-fct pos_shl -wp-prover alt-ergo -wp-timeout 5 \
-           -wp-cache update/replay -wp-cache-dir DIR wp_v20_core_and_models.c
+     (3) frama-c -no-unicode -wp -wp-fct cache_alt_ergo_goal -wp-prover alt-ergo \
+           -wp-timeout 5 -wp-cache update/replay -wp-cache-dir DIR wp_v20_core_and_models.c
 */
 
 struct za_pair {
@@ -142,4 +142,13 @@ int call_ptr_id_assigns(int *p) {
   int *q = ptr_id_assigns(p);
   *q = *q + 1;
   return *q;
+}
+
+/*@
+  requires 0 <= a <= 100 && 0 <= b <= 100;
+  assigns \nothing;
+  ensures (a + b) * (a + b) >= a * a + b * b;
+*/
+int cache_alt_ergo_goal(int a, int b) {
+  return a + b;
 }

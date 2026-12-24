@@ -161,11 +161,6 @@ let rec signed_counterpart typ =
 
 let return t = `Value t, Alarmset.none
 
-let lval_semantic_id (host, _off) =
-  match host with
-  | Cil_types.Var vi -> vi.Cil_types.vid
-  | Cil_types.Mem e -> e.Cil_types.eid
-
 (* Intersects [alarms] with the only possible alarms from the dereference of
    the left-value [lval] of type [typ].
    Useful if the abstract domain returns a non-closed AllBut alarmset for
@@ -175,17 +170,17 @@ let close_dereference_alarms lval alarms =
   and escap_alarm = Alarms.Dangling lval in
   let init_status = Alarmset.find init_alarm alarms
   and escap_status = Alarmset.find escap_alarm alarms in
-  let lv_id = lval_semantic_id lval in
-  let is_emp, st_init, st_escap =
-    Eva_v7_glue_engine.close_deref_alarms ~lv_id ~init_status ~escap_status
-  in
-  if is_emp then Alarmset.none
-  else
-    let closed_alarms = Alarmset.set init_alarm st_init Alarmset.none in
-    Alarmset.set escap_alarm st_escap closed_alarms
+  let closed_alarms = Alarmset.set init_alarm init_status Alarmset.none in
+  let closed_alarms = Alarmset.set escap_alarm escap_status closed_alarms in
+  closed_alarms
 
 let define_value value =
   { v = `Value value; initialized = true; escaping = false }
+
+let lval_semantic_id (host, _off) =
+  match host with
+  | Cil_types.Var vi -> vi.Cil_types.vid
+  | Cil_types.Mem e -> e.Cil_types.eid
 
 (* [record] and [alarms] must be the value and the alarms resulting from the
    evaluation of the lvalue [lval].

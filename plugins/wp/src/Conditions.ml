@@ -1312,10 +1312,11 @@ let wv_seq_is_ground wsq =
   in
   steps_ground wsq.WV.hyps && form_ground wsq.WV.goal
 
-let wv_simplify_sequent hsp =
+let wv_simplify_sequent wsq =
   let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  let wsq, _ = wv_encode_sequent hsp in
-  WV.api_simp wsq
+  match WV.api_simp wsq with
+  | None -> None
+  | Some wsq_s -> Some (wsq_s, wv_seq_is_ground wsq_s)
 
 let wv_eval_ground_sequent wsq =
   let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
@@ -1329,13 +1330,12 @@ and compute limit solvers sigma s0 =
   let s1 =
     if Wp_parameters.Ground.get () then ground s0
     else s0 in
-  let _, exact_s1 = wv_encode_sequent s1 in
+  let wsq1, exact_s1 = wv_encode_sequent s1 in
   let wv_discharged =
     if exact_s1 then
-      match wv_simplify_sequent s1 with
+      match wv_simplify_sequent wsq1 with
       | None -> true
-      | Some wsq_s ->
-        wv_seq_is_ground wsq_s && wv_eval_ground_sequent wsq_s
+      | Some (wsq_s, is_ground) -> is_ground && wv_eval_ground_sequent wsq_s
     else false
   in
   if wv_discharged then [], p_true
@@ -1347,13 +1347,13 @@ and compute limit solvers sigma s0 =
     letify_seq sigma ~target ~export hs in
   let p = Subst.p_apply sigma2 p in
   let s2 = ground (hs , p) in
-  let _, exact_s2 = wv_encode_sequent s2 in
+  let wsq2, exact_s2 = wv_encode_sequent s2 in
   let s2_trivial =
     is_trivial_hsp s2 ||
     (exact_s2 &&
-     match wv_simplify_sequent s2 with
+     match wv_simplify_sequent wsq2 with
      | None -> true
-     | Some wsq_s2 -> wv_seq_is_ground wsq_s2 && wv_eval_ground_sequent wsq_s2)
+     | Some (wsq_s2, is_ground) -> is_ground && wv_eval_ground_sequent wsq_s2)
   in
   if s2_trivial then [],p_true
   else

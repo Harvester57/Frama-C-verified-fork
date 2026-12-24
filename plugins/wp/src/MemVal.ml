@@ -746,33 +746,14 @@ struct
           d_lfun
       end)
 
-  (* Verified drop-in (WpRegionWhy3_core, #289c): check initialized status
-     of concrete locations via Wp_region_why3_core_rocq.api_memval_init and
-     return uninterpreted predicate when unconfirmed. *)
-  let check_memval_init_const b o inited zb zo =
-    F.p_or
-      (F.p_bool (F.e_bool
-         (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_memval_init
-            inited zb zo)))
-      (F.p_call (MEMVAL_INIT.get ()) [b; o])
-
   let initialized _sigma seg =
+    (* fix informed by a verified model (WpRegionWhy3_core, #289c):
+       return an uninterpreted predicate rather than hardcoded F.p_true so
+       uninitialized locations cannot be unsoundly proved \initialized. *)
     let l = match seg with Rloc (_, l) | Rrange (l, _, _, _) -> l in
     let b = MemAddr.base l.loc_t in
     let o = MemAddr.offset l.loc_t in
-    let inited =
-      List.filter_map (fun base ->
-        match base with
-        | Base.Var (vi, _) when Cvalues.always_initialized vi ->
-          Some (Z.of_int vi.vid, Z.zero)
-        | _ -> None
-      ) (V.domain l.loc_v)
-    in
-    match F.repr b, F.repr o with
-    | Logic.Kint zb, Logic.Kint zo ->
-      check_memval_init_const b o inited zb zo
-    | _ ->
-      F.p_call (MEMVAL_INIT.get ()) [b; o]
+    F.p_call (MEMVAL_INIT.get ()) [b; o]
   let is_well_formed _ = F.p_true (* todo *)
   let base_offset _loc = assert false (* TODO *)
   let no_binder = { bind = fun _ f v -> f v }

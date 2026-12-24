@@ -3278,7 +3278,7 @@ def check_class_a_workloads() -> dict[str, Any]:
             "args": [
                 "-wp",
                 "-wp-fct",
-                "pos_shl",
+                "cache_alt_ergo_goal",
                 "-wp-prover",
                 "alt-ergo",
                 "-wp-timeout",

@@ -46,14 +46,6 @@ module LIT = WpContext.Generator(STR)
         then lookup (succ id)
         else (Hashtbl.add hid id () ; id)
 
-      (* Verified drop-in (WpRegionWhy3_core): encode string literal character
-         bytes via Wp_region_why3_core_rocq.api_encode. *)
-      let encode_char_byte ch =
-        let z = Z.of_int (Char.code ch) in
-        F.e_zint
-          (List.fold_left (fun _ b -> b) Z.zero
-             (Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq.api_encode 1 z))
-
       let export_literal prefix lfun str =
         let chars = ref [] in
         let array = F.e_fun lfun [] in
@@ -63,7 +55,7 @@ module LIT = WpContext.Generator(STR)
           let c =
             if i = n
             then F.e_zero
-            else encode_char_byte str.[i]
+            else F.e_int (int_of_char str.[i])
           in
           chars := (F.p_equal a c) :: !chars ;
         done ;

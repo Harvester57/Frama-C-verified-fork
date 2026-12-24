@@ -119,21 +119,10 @@ let labels_fct ?kf ?at l =
 (* --- Function Contracts                                                 --- *)
 (* -------------------------------------------------------------------------- *)
 
-let labels_fct_pre l =
-  let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
-  match l with
-  | BuiltinLabel (Init | Pre | Here) ->
-    let wl = match l with
-      | BuiltinLabel Init -> WV.LInit
-      | BuiltinLabel Pre -> WV.LPre
-      | BuiltinLabel Here -> WV.LHere
-      | _ -> assert false
-    in
-    (match WV.api_norm_label_here wl with
-     | WV.LInit -> Clabels.init
-     | WV.LPre | WV.LHere -> Clabels.pre
-     | _ -> raise (LabelError l))
-  | _ -> raise (LabelError l)
+let labels_fct_pre = function
+  | BuiltinLabel Init -> Clabels.init
+  | BuiltinLabel (Pre|Here) -> Clabels.pre
+  | l -> raise (LabelError l)
 
 let labels_fct_post ~exit l =
   let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in

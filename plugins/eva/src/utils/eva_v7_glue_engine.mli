@@ -12,12 +12,6 @@
 val status_join :
   Abstract_interp.truth -> Abstract_interp.truth -> Abstract_interp.truth
 
-val close_deref_alarms :
-  lv_id:int ->
-  init_status:Abstract_interp.truth ->
-  escap_status:Abstract_interp.truth ->
-  bool * Abstract_interp.truth * Abstract_interp.truth
-
 val indeterminate_copy_flags :
   lv_id:int ->
   init_status:Abstract_interp.truth ->

@@ -24,20 +24,7 @@ let status_join (x : Abstract_interp.truth) (y : Abstract_interp.truth) :
     Abstract_interp.truth =
   status_of_g (G.api_status_join (g_status_of x) (g_status_of y))
 
-(* Dereference alarm closure & indeterminate copy flags via EvaGlue_core *)
-let close_deref_alarms ~lv_id ~init_status ~escap_status :
-    bool * Abstract_interp.truth * Abstract_interp.truth =
-  let id_z = Z.of_int lv_id in
-  let a_init = G.api_uninit id_z in
-  let a_dang = G.api_dangling id_z in
-  let s1 = G.api_singleton (g_status_of init_status) a_init in
-  let s2 = G.api_set a_dang (g_status_of escap_status) s1 in
-  let closed = G.api_close_deref id_z s2 in
-  let is_emp = G.api_is_empty closed in
-  let st_init = status_of_g (G.api_find a_init closed) in
-  let st_dang = status_of_g (G.api_find a_dang closed) in
-  is_emp, st_init, st_dang
-
+(* Indeterminate copy flags via EvaGlue_core *)
 let indeterminate_copy_flags ~lv_id ~init_status ~escap_status :
     bool * bool * Abstract_interp.truth * Abstract_interp.truth =
   let id_z = Z.of_int lv_id in
@@ -121,13 +108,9 @@ let slevel_of_precision (n : int) : int =
   Z.to_int (G.api_slevel_of_precision (Z.of_int n))
 
 let precision_option_step ~user_set ~owned ~reset_default =
-  let base_vopt = { G.v_val = Z.zero; G.v_is_set = user_set; G.v_owned = owned } in
-  let cur =
-    if user_set && not owned then G.api_user_set Z.one base_vopt
-    else base_vopt
-  in
+  let cur = { G.v_val = Z.zero; G.v_is_set = user_set; G.v_owned = owned } in
   let next = G.api_prec_set reset_default Z.one cur in
-  let should_apply = not (cur.G.v_is_set && not cur.G.v_owned) in
+  let should_apply = not (user_set && not owned) in
   should_apply, next.G.v_owned
 
 (* #218: -eva-equality-through-calls-function help text *)
