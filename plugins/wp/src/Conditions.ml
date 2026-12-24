@@ -1182,8 +1182,8 @@ end
 (* -------------------------------------------------------------------------- *)
 
 (* Verified drop-in (WpVc_core): encode linear integer sequents and route
-   triviality simplification, letify substitution, and ground evaluation
-   through Wp_vc_core_rocq.{api_simp,api_letify,api_seq_holds}. *)
+   triviality simplification and ground evaluation through
+   Wp_vc_core_rocq.{api_simp,api_seq_holds}. *)
 let wv_encode_sequent (hs, g) =
   let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
   let enc_form_exact p =
@@ -1315,12 +1315,7 @@ let wv_seq_is_ground wsq =
 let wv_simplify_sequent hsp =
   let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
   let wsq, _ = wv_encode_sequent hsp in
-  match WV.api_simp wsq with
-  | None -> None
-  | Some wsq1 ->
-    (match WV.api_letify wsq1 with
-     | None -> Some wsq1
-     | Some wsq2 -> WV.api_simp wsq2)
+  WV.api_simp wsq
 
 let wv_eval_ground_sequent wsq =
   let module WV = Frama_c_verified_non_eva_cores.Wp_vc_core_rocq in
