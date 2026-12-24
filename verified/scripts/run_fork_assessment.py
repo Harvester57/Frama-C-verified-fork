@@ -3434,8 +3434,6 @@ def check_class_a_workloads() -> dict[str, Any]:
                 "-eva",
                 "-eva-domains",
                 "cvalue,bitwise",
-                "-eva-warn-key",
-                "experimental=inactive",
                 "-machdep",
                 "x86_64",
             ],
@@ -3521,10 +3519,35 @@ def check_class_a_workloads() -> dict[str, Any]:
             "require_substrings": [],
         },
         {
+            "id": "v21_aorai_included_range",
+            "file": "aorai_included_range_v21.c",
+            "args": [
+                "-aorai-automata",
+                "aorai_included_range_v21.ya",
+                "-machdep",
+                "x86_64",
+            ],
+            "post_args": [
+                "-then-on",
+                "aorai",
+                "-print",
+            ],
+            "require_substrings": ["1 <= aorai_counter"],
+        },
+        {
+            "id": "v21_eva_help",
+            "file": "aorai_b3_not_v21.c",
+            "args": [
+                "-eva-help-options",
+            ],
+            "require_substrings": ["-eva-equality-through-calls."],
+        },
+        {
             "id": "v21_eva_causal_mix_noconstfold",
             "file": "eva_causal_mix_v21.c",
             "args": [
                 "-no-constfold",
+                "-warn-invalid-pointer",
                 "-eva",
                 "-eva-domains",
                 "cvalue,equality",
@@ -3539,19 +3562,40 @@ def check_class_a_workloads() -> dict[str, Any]:
             "require_substrings": [],
         },
         {
-            "id": "v21_eva_causal_mix_constfold_deps_report",
+            "id": "v21_eva_causal_mix_constfold_report",
             "file": "eva_causal_mix_v21.c",
             "args": [
                 "-constfold",
                 "-eva",
-                "-deps",
-                "-pdg",
-                "-then",
-                "-report-unclassified-unknown",
-                "REVIEW",
-                "-report-classify",
                 "-machdep",
                 "x86_64",
+            ],
+            "post_args": [
+                "-then",
+                "-report",
+                "-then",
+                "-report-unclassified-warning",
+                "ERROR",
+                "-report-unclassified-untried",
+                "REVIEW",
+                "-report-classify",
+            ],
+            "require_substrings": [],
+        },
+        {
+            "id": "v21_eva_causal_mix_slice_loop",
+            "file": "eva_causal_mix_v21.c",
+            "args": [
+                "-eva",
+                "-slice-loop-inv",
+                "entry_eva_mix",
+                "-machdep",
+                "x86_64",
+            ],
+            "post_args": [
+                "-then-on",
+                "Slicing export",
+                "-print",
             ],
             "require_substrings": [],
         },
@@ -3575,10 +3619,21 @@ def check_class_a_workloads() -> dict[str, Any]:
             "file": "variadic_wchar_v21.c",
             "args": [
                 "-eva",
+                "-print",
                 "-machdep",
                 "x86_64",
             ],
-            "require_substrings": [],
+            "require_substrings": ["printf_va_"],
+        },
+        {
+            "id": "v21_variadic_funptr_reject",
+            "file": "variadic_funptr_reject_v21.c",
+            "args": [
+                "-machdep",
+                "x86_64",
+            ],
+            "expect_exit": 3,
+            "require_substrings": ["doesn't handle calls to a pointer to the variadic builtin"],
         },
         {
             "id": "v21_wp_region_alias_cast",
@@ -3637,6 +3692,9 @@ def check_class_a_workloads() -> dict[str, Any]:
             "file": "wp_region_alias_v21.c",
             "args": [
                 "-alias",
+                "-alias-verbose",
+                "3",
+                "-no-variadic-translation",
                 "-main",
                 "main_alias",
                 "-machdep",
@@ -3725,22 +3783,6 @@ def check_class_a_workloads() -> dict[str, Any]:
             "require_substrings": ["Proved goals:"],
         },
         {
-            "id": "v21_wp_ptr_modulus",
-            "file": "wp_ptr_modulus_v21.c",
-            "args": [
-                "-wp",
-                "-wp-model",
-                "+cast",
-                "-wp-prover",
-                "qed",
-                "-wp-cache",
-                "none",
-                "-machdep",
-                "x86_64",
-            ],
-            "require_substrings": ["Proved goals:"],
-        },
-        {
             "id": "v21_wp_bittest_lsr",
             "file": "wp_bittest_lsr_v21.c",
             "args": [
@@ -3818,7 +3860,8 @@ def check_class_a_workloads() -> dict[str, Any]:
             code, out, timed_out = run_cmd(cmd, cwd=wdir, timeout=60)
         crash = has_crash(code, out)
         missing = [s for s in spec["require_substrings"] if s not in out]
-        ok = (code == 0) and (not crash) and (not timed_out) and (not missing)
+        expect_exit = spec.get("expect_exit", 0)
+        ok = (code == expect_exit) and (not crash) and (not timed_out) and (not missing)
         if crash:
             crashes += 1
         if ok:

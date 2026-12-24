@@ -14,14 +14,18 @@ int entry_eva_mix(void) {
     acc += i;
   }
 
-  /* Hits Eva_infra_core_rocq.api_int_to_f32_single under equality domain (-no-constfold)
-     and Cil_core_rocq.api_long_to_single_bits under -constfold. */
+  /* Hits Eva_infra_core_rocq.api_int_to_f32_single under equality domain (-no-constfold). */
   float u = Frama_C_float_interval(0.0f, 200.0f);
   float v = u + (float)100;
   float w = u + 100.0f;
-  /*@ check eq_f32_fold: v == w; */
-  float fbig = (float)1000000000000LL;
-  /*@ check fbig_pos: fbig > 0.0f; */
+  int eq_f32 = (v == w);
+  float diff_f32 = v - w;
+  Frama_C_show_each_f32(eq_f32, diff_f32);
+  /*@ check eq_f32_fold: eq_f32 == 1; */
+
+  /* Hits Cil_core_rocq.api_long_to_single_bits under -constfold (#201). */
+  long long x201 = (long long)(float)18014399583223809LL;
+  /*@ check x201_exact: x201 == 18014400656965632LL; */
 
   /* Hits Builtins_float_core_rocq.api_aux_split. */
   int sp = Frama_C_interval(0, 3);
@@ -32,12 +36,13 @@ int entry_eva_mix(void) {
   int hi = Frama_C_interval(4, 6);
   /*@ check extremum_imprecise: \max(lo, hi, \lambda integer i; i) == 4; */
 
-  /* Hits Cvalue_core_rocq.api_assume_pointer on Base.null. */
+  /* Hits Cvalue_core_rocq.api_assume_pointer on Base.null (Empty validity). */
   int *p = (int *)0;
   if (nondet_mix) {
     p = &g_int;
   }
-  if (p < &g_int) {
+  int *q = p + 1;
+  if (q == &g_int + 1) {
     acc += 1;
   }
 
@@ -46,7 +51,7 @@ int entry_eva_mix(void) {
   float fb = fa + 0.2f;
   /*@ check num_f32: fb > 0.0f; */
 
-  return acc + sp + (int)v + (int)fbig + (int)(g_f32 > 0.0f) + (int)fb;
+  return acc + sp + eq_f32 + (int)diff_f32 + (int)(x201 > 0) + (int)(g_f32 > 0.0f) + (int)fb;
 }
 
 int main(void) {

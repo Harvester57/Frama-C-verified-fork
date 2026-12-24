@@ -29,22 +29,17 @@ int f_layout_cast(struct S1 *p) {
   return q->x;
 }
 
-/*@ assigns *p;
-    behavior b_pos:
-      assumes x > 0;
-      assigns *p;
-    behavior b_neg:
-      assumes x <= 0;
-      assigns \nothing;
-    complete behaviors b_pos, b_neg;
-    disjoint behaviors b_pos, b_neg; */
-extern void ext_write(int *p, int x);
-
 /*@ requires \valid(p) && \valid(q) && \separated(p, q);
+    requires 0 <= n <= 10;
     assigns *p;
     ensures *q == \old(*q); */
-void f_frame_test(int *p, int *q, int x) {
-  ext_write(p, x);
+void f_frame_test(int *p, int *q, int n) {
+  /*@ loop invariant 0 <= i <= n;
+      loop assigns i, *p;
+      loop variant n - i; */
+  for (int i = 0; i < n; i++) {
+    *p = i;
+  }
 }
 
 /*@ requires \valid(s);
@@ -63,6 +58,6 @@ int main_alias(void) {
   int v = 42;
   int *p = 0;
   set_alias_ptr(&p, &v);
-  int mv = *(int *)(uintptr_t)0x1000u;
-  return *p + mv;
+  *(int *)0x2000 = 1;
+  return *p;
 }
