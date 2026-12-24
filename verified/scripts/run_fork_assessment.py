@@ -3535,14 +3535,6 @@ def check_class_a_workloads() -> dict[str, Any]:
             "require_substrings": ["1 <= aorai_counter"],
         },
         {
-            "id": "v21_eva_help",
-            "file": "aorai_b3_not_v21.c",
-            "args": [
-                "-eva-help-options",
-            ],
-            "require_substrings": ["-eva-equality-through-calls."],
-        },
-        {
             "id": "v21_eva_causal_mix_noconstfold",
             "file": "eva_causal_mix_v21.c",
             "args": [

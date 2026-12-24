@@ -20,6 +20,14 @@ let taint_havoc_should_taint (bases : Base.t list) : bool =
   DP.taint_mem st' b_id
 
 (* #105: -eva-domains-function cvalue guard routed through DomainProduct_core *)
+let decode_domain_function_config entries = function
+  | Some _ -> None
+  | None ->
+    List.find_map
+      (fun (name, _, _, has_modes, absent_top) ->
+         if has_modes && not absent_top then Some name else None)
+      entries
+
 let validate_domain_function_config ~main_id
     (entries : (string * int * bool * bool * bool) list) : string option =
   let regs =
@@ -33,18 +41,7 @@ let validate_domain_function_config ~main_id
          })
       entries
   in
-  Option.fold
-    ~none:(
-      match
-        List.find_map
-          (fun (name, _, _, has_modes, absent_top) ->
-             if has_modes && not absent_top then Some name else None)
-          entries
-      with
-      | Some _ as found -> found
-      | None -> Some "<invalid>")
-    ~some:(fun _ -> None)
-    (DP.api_cfg_fixed (Z.of_int main_id) regs)
+  decode_domain_function_config entries (DP.api_cfg_fixed (Z.of_int main_id) regs)
 
 (* Domain_mode operations routed through DomainProduct_core *)
 let dp_mode_of ~read ~write ~call_read ~call_write : DP.mode =

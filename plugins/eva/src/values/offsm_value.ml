@@ -16,6 +16,10 @@ let store_redundant = false
 
 (** Auxiliary functions *)
 
+let default size =
+  let default_v = V_Or_Uninitialized.initialized V.singleton_zero in
+  V_Offsetmap.create_isotropic ~size default_v
+
 (* This function creates a dummy validity, sufficient to read [size]
    bits starting from [start] *)
 let enough_validity ~start ~size =
@@ -117,11 +121,6 @@ let vou_of_bw (bv : Bw.v_or_uninit) : V_Or_Uninitialized.t =
     ~initialized:bv.Bw.vou_flags.Bw.v_init
     ~escaping:bv.Bw.vou_flags.Bw.v_esc
     v
-
-let default size =
-  match Bw.om_create_isotropic size Bw.vou_zero with
-  | [] -> assert false
-  | s :: _ -> V_Offsetmap.create_isotropic ~size (vou_of_bw s.Bw.sl_val)
 
 let bw_vou_for_slice (v : V_Or_Uninitialized.t) : Bw.v_or_uninit =
   let bv = vou_to_bw v in
@@ -385,7 +384,8 @@ let sign_bit size offsm =
    BitwiseOffsm_core (#37): routes through verified Bw.ov_sign_bit and
    Bw.ov_signed_default so indeterminate/uninitialized/bottom sign bits yield
    sound V_Or_Uninitialized.top instead of synthesizing initialized BOTVALUE. *)
-let signed_default ~size ~size_offsm offsm =
+let signed_default_pos ~size ~size_offsm offsm =
+  assert (Z.gt size Z.zero);
   let le = Machine.little_endian () in
   let sb_vou = sign_bit size_offsm offsm in
   match Bw.ov_signed_default le size Z.one (Bw.api_ov_inject Z.one sb_vou) with
@@ -396,6 +396,10 @@ let signed_default ~size ~size_offsm offsm =
       V_Offsetmap.create_isotropic ~size vou
     else
       V_Offsetmap.create ~size ~size_v:s.Bw.sl_modu vou
+
+let signed_default ~size ~size_offsm offsm =
+  if Z.leq size Z.zero then default size
+  else signed_default_pos ~size ~size_offsm offsm
 
 let shift ~size ~signed offsm shift_direction n =
   let result =

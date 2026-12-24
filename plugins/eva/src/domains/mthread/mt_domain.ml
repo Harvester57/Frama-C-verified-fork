@@ -260,7 +260,6 @@ module Transfer = struct
     let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
     let unlock_error = String.equal name "Frama_C_mutex_unlock" in
     let imprecise_target =
-      unlock_error &&
       match params with
       | (v, _) :: _ -> not (Value.cardinal_zero_or_one v)
       | [] -> false

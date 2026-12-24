@@ -491,18 +491,18 @@ let rec first_member_chain depth src_ci target_ci =
       end
     | _ -> None
 
+let decode_const_addr_mem s e = function
+  | Some _ -> create_empty_vertex s
+  | None -> Options.fatal "unexpected result: Lval.from (%a) = None" Exp.pretty e
+
 let handle_const_addr_mem s e =
   let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
   let addr_z = match e.enode with
     | Const (CInt64 (z, _, _)) -> z
     | _ -> Z.of_int e.eid
   in
-  match WR.api_alias_lhost_mem (fresh_node_id ()) (WR.MConstAddr addr_z) with
-  | Some new_v ->
-    new_v, { graph = G.add_vertex s.graph new_v;
-             varmap = s.varmap;
-             vmap = VMap.add new_v VarSet.empty s.vmap }
-  | None -> Options.fatal "unexpected result: Lval.from (%a) = None" Exp.pretty e
+  decode_const_addr_mem s e
+    (WR.api_alias_lhost_mem !node_counter (WR.MConstAddr addr_z))
 
 let rec find_or_create_lval_vertex ((lhost, offset) : lval) s : V.t * state =
   let find_or_create_psucc v s =

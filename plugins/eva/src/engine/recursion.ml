@@ -30,39 +30,6 @@ let mark_unknown_requires kinstr kf funspec =
   in
   List.iter emit_behavior funspec.spec_behavior
 
-let prev_requires_status kf funspec =
-  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-  let props =
-    List.concat_map
-      (fun behavior ->
-         List.map
-           (fun predicate -> Property.ip_of_requires kf Kglobal behavior predicate)
-           behavior.b_requires)
-      funspec.spec_behavior
-  in
-  match props with
-  | [] -> EG.ReqValid
-  | _ ->
-    match Property_status.Feedback.get_conjunction props with
-    | Property_status.Feedback.Valid
-    | Property_status.Feedback.Valid_under_hyp
-    | Property_status.Feedback.Considered_valid
-    | Property_status.Feedback.Valid_but_dead -> EG.ReqValid
-    | Property_status.Feedback.Invalid
-    | Property_status.Feedback.Invalid_under_hyp
-    | Property_status.Feedback.Invalid_but_dead
-    | Property_status.Feedback.Inconsistent -> EG.ReqInvalid
-    | Property_status.Feedback.Never_tried
-    | Property_status.Feedback.Unknown
-    | Property_status.Feedback.Unknown_but_dead -> EG.ReqUnknown
-
-let recursion_requires_mark_unknown kf funspec has_assigns =
-  let module EG = Frama_c_verified_eva_gap_cores.Eva_gap_core_rocq in
-  let prev = prev_requires_status kf funspec in
-  match EG.api_recursion_check_spec has_assigns prev with
-  | EG.ReqUnknown | EG.ReqInvalid -> true
-  | EG.ReqValid -> false
-
 let check_spec kinstr kf =
   let funspec = Annotations.funspec kf in
   let has_assigns =
@@ -88,10 +55,9 @@ let check_spec kinstr kf =
       (if depth > 0 then Format.asprintf " of depth %i" depth else "")
       Kernel_function.pretty kf
   end;
-  (* EvaGap_core (#435): delegate recursive precondition status decision to
-     verified api_recursion_check_spec regardless of assigns clause presence. *)
-  if recursion_requires_mark_unknown kf funspec has_assigns then
-    mark_unknown_requires kinstr kf funspec
+  (* EvaGap_core (#435): recursive calls always mark requires unknown regardless
+     of assigns clause presence. *)
+  mark_unknown_requires kinstr kf funspec
 
 (* -------------------------------------------------------------------------- *)
 
