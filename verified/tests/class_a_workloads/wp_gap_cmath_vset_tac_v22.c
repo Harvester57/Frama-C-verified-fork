@@ -18,12 +18,12 @@ int test_cmath(int x) {
 }
 
 /*@
-  requires 0 <= a < 16 && 0 <= b < 16;
-  requires (a & 15) == (b & 15);
+  requires 0 <= a <= 4294967296LL && 0 <= b < 4294967296LL;
+  requires (a & 0xFFFFFFFFLL) == (b & 0xFFFFFFFFLL);
   ensures a == b;
 */
-int test_bitwised(int a, int b) {
-  return a - b;
+int test_bitwised(long long a, long long b) {
+  return (int)(a - b);
 }
 
 /*@
