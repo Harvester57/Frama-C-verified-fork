@@ -278,8 +278,6 @@ val pred_def_polarity : bool -> polarity
 
 val api_cabs : Zarith_shim.z -> Zarith_shim.z
 
-val api_pow_int_ok : Zarith_shim.z -> Zarith_shim.z -> bool
-
 val api_pow_int : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option
 
 val api_arctrig_domain_ok : Zarith_shim.z -> Zarith_shim.z -> bool
@@ -349,9 +347,6 @@ val api_bitrange_land_leq_cond :
   bool -> Zarith_shim.z option list -> Zarith_shim.z -> land_leq_cond
 
 val api_bitwised_mask : Zarith_shim.z -> Zarith_shim.z
-
-val api_tac_range_covers :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool
 
 val api_caveat_main_sep :
   ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list ->

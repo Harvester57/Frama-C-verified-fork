@@ -279,7 +279,7 @@ let builtin_pow a n =
     | Some res -> F.e_real (Q.of_bigint res)
     | None ->
       let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
-      if Z.leq rn.Q.num (Z.of_int 64) && Wg.api_pow_int_ok ra.Q.num rn.Q.num then
+      if Z.leq rn.Q.num (Z.of_int 64) then
         match Wg.api_pow_int ra.Q.num rn.Q.num with
         | Some res -> F.e_real (Q.of_bigint res)
         | None -> raise Not_found

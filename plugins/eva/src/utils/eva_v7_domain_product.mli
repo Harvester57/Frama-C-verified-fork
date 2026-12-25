@@ -13,7 +13,7 @@ val taint_havoc_should_taint : Base.t list -> bool
 
 val configure_domains :
   main_id:int ->
-  (int * bool * (int * (bool * bool * bool * bool)) list option * bool) list ->
+  (string * int * bool * (int * (bool * bool * bool * bool)) list option * bool) list ->
   (int * (int * (bool * bool * bool * bool)) list option) list
 
 val format_function_mode :

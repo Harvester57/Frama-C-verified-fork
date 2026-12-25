@@ -451,8 +451,6 @@ val sF2B : Zarith_shim.z -> Zarith_shim.z -> spec_float -> binary_float
 
 val b2SF : Zarith_shim.z -> Zarith_shim.z -> binary_float -> spec_float
 
-val is_nan : Zarith_shim.z -> Zarith_shim.z -> binary_float -> bool
-
 val bcompare :
   Zarith_shim.z -> Zarith_shim.z -> binary_float -> binary_float -> int option
 
@@ -681,15 +679,9 @@ val api_itv_mul :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
   Zarith_shim.z * Zarith_shim.z
 
-val api_itv_quot :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
-
 val api_itv_shl :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
   Zarith_shim.z * Zarith_shim.z
-
-val api_itv_shr :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
 
 val api_type_of_itv : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 
@@ -742,8 +734,6 @@ val api_f64_eq_real : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 val api_f64_lt_real : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 
 val api_f64_is_finite : Zarith_shim.z -> bool
-
-val api_f64_is_nan : Zarith_shim.z -> bool
 
 val api_print_g12 :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z

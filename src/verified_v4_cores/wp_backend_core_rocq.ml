@@ -275,15 +275,38 @@ let ascii_of_N n0 =
 (** val ascii_of_nat : int -> char **)
 
 let ascii_of_nat a =
-  ascii_of_N (N.of_nat a)
+  ascii_of_N
+    ((fun fO fS n -> if n <= 0 then fO () else fS (n - 1))
+       (fun _ -> Zarith_shim.z_zero)
+       (fun n' ->
+       ((fun n -> let rec go k = if k <= 1 then Zarith_shim.z_one else if k land 1 = 0 then Zarith_shim.z_double (go (k lsr 1)) else Zarith_shim.z_succ_double (go (k lsr 1)) in go (Stdlib.max 0 n + 1))
+         n'))
+       a)
 
 (** val n_of_digits : bool list -> Zarith_shim.z **)
 
 let rec n_of_digits = function
 | [] -> Zarith_shim.z_zero
 | b :: l' ->
-  N.add (if b then Zarith_shim.z_one else Zarith_shim.z_zero)
-    (N.mul (Zarith_shim.z_2p Zarith_shim.z_one) (n_of_digits l'))
+  let n0 = if b then Zarith_shim.z_one else Zarith_shim.z_zero in
+  (Zarith_shim.z_n_case
+     (fun _ ->
+     let p = Zarith_shim.z_2p Zarith_shim.z_one in
+     (Zarith_shim.z_n_case
+        (fun _ -> Zarith_shim.z_zero)
+        (fun q0 -> (Zarith_shim.z_mul p q0))
+        (n_of_digits l')))
+     (fun p ->
+     Zarith_shim.z_n_case
+       (fun _ -> n0)
+       (fun q0 ->
+       (Zarith_shim.z_add p q0))
+       (let p0 = Zarith_shim.z_2p Zarith_shim.z_one in
+        Zarith_shim.z_n_case
+          (fun _ -> Zarith_shim.z_zero)
+          (fun q0 -> (Zarith_shim.z_mul p0 q0))
+          (n_of_digits l')))
+     n0)
 
 (** val n_of_ascii : char -> Zarith_shim.z **)
 
@@ -301,7 +324,10 @@ let n_of_ascii a =
 (** val nat_of_ascii : char -> int **)
 
 let nat_of_ascii a =
-  N.to_nat (n_of_ascii a)
+  Zarith_shim.z_n_case
+    (fun _ -> 0)
+    (fun p -> Pos.to_nat p)
+    (n_of_ascii a)
 
 (** val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list **)
 

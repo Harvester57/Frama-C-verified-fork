@@ -327,6 +327,11 @@ let backward_comp_left op l r =
 let create_all_values ~signed ~size =
   of_cv_val (CV.api_iv_create_all_values (cv_sc ()) signed (Z.of_int size))
 
+let cast_int_to_int ~size ~signed value =
+  (* Preserve physical sharing expected by Cvalue.V.to_int (cvalue.ml:427, Trap #13). *)
+  share_if_equal value
+    (of_cv_val (CV.iv_cast_int_to_int (cv_sc ()) size signed (to_cv value)))
+
 let all_values ~size = function
   | Itv i ->
     let min, max, _, modu = Int_interval.min_max_rem_modu i in
@@ -336,15 +341,11 @@ let all_values ~size = function
         Z.is_one modu && Z.leq (Z.two_power size) (Z.length mn mx)
     end
   | Set s as v ->
+    Z.leq (Z.two_power size) (Z.of_int (Int_set.cardinal s)) &&
     let siz = Z.to_int size in
-    Int_set.cardinal s >= 1 lsl siz &&
-    (equal (create_all_values ~signed:true ~size:siz) v ||
-     equal (create_all_values ~signed:false ~size:siz) v)
-
-let cast_int_to_int ~size ~signed value =
-  (* Preserve physical sharing expected by Cvalue.V.to_int (cvalue.ml:427, Trap #13). *)
-  share_if_equal value
-    (of_cv_val (CV.iv_cast_int_to_int (cv_sc ()) size signed (to_cv value)))
+    equal
+      (cast_int_to_int ~size ~signed:false v)
+      (create_all_values ~size:siz ~signed:false)
 
 let subdivide v =
   match CV.api_iv_subdivide (cv_sc ()) (to_cv v) with

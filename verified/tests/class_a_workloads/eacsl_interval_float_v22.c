@@ -1,5 +1,5 @@
-/* Workload exercising Eacsl_core_rocq (api_itv_quot, api_itv_shr,
-   api_f64_is_nan, api_f64_lt_real) in plugins/e-acsl/src/analyses/interval.ml.
+/* Workload exercising Eacsl_core_rocq (api_itv_add, api_f64_is_finite,
+   api_f64_eq_real) in plugins/e-acsl/src/analyses/interval.ml.
    Run: frama-c -no-unicode -e-acsl eacsl_interval_float.c */
 
 int main(void) {

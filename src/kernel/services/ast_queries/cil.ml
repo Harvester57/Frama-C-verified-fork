@@ -2389,26 +2389,26 @@ let cil_core_machdep_code ?longlong_size ?longlong_align ~standard_or_gcc () =
   in
   let char_signed = not (Machine.char_is_unsigned ()) in
   let little_endian = Machine.little_endian () in
-  if char_signed && little_endian && ss = 2 && si = 4 && sll = 8 && als = 2 && ali = 4 then
-    if sl = 8 && all = 8 && alll = 8 then Z.zero
-    else if sl = 4 && all = 4 && alll = 4 then Z.one
-    else
-      let pack v sh acc = Z.logor acc (Z.shift_left (Z.of_int (v land 31)) sh) in
-      let p =
-        Z.zero
-        |> pack ss 0 |> pack si 5 |> pack sl 10 |> pack sll 15
-        |> pack als 20 |> pack ali 25 |> pack all 30 |> pack alll 35
-        |> pack 1 40 |> pack 1 41
-      in
-      Z.add (Z.of_int 2) p
+  if char_signed && little_endian && ss = 2 && si = 4 && sll = 8 && als = 2 && ali = 4
+     && sl = 8 && all = 8 && alll = 8 then
+    Z.zero
+  else if char_signed && little_endian && ss = 2 && si = 4 && sll = 8 && als = 2 && ali = 4
+          && sl = 4 && all = 4 && alll = 4 then
+    Z.one
   else
-    let pack v sh acc = Z.logor acc (Z.shift_left (Z.of_int (v land 31)) sh) in
+    let pack v sh acc =
+      assert (v >= 1 && v <= 31);
+      Z.logor acc (Z.shift_left (Z.of_int v) sh)
+    in
+    let pack_bool b sh acc =
+      if b then Z.logor acc (Z.shift_left Z.one sh) else acc
+    in
     let p =
       Z.zero
       |> pack ss 0 |> pack si 5 |> pack sl 10 |> pack sll 15
       |> pack als 20 |> pack ali 25 |> pack all 30 |> pack alll 35
-      |> pack (if char_signed then 1 else 0) 40
-      |> pack (if little_endian then 1 else 0) 41
+      |> pack_bool char_signed 40
+      |> pack_bool little_endian 41
     in
     Z.add (Z.of_int 2) p
 
@@ -3515,12 +3515,12 @@ and gcc_union_size_bits ~alignof fields =
       (fun fi ->
          let ftype = Ast_types.C.unroll fi.ftype in
          let ftypeBits = bitsSizeOf ftype in
-         let al = Z.of_int (bytesAlignOfField ~standard_or_gcc:`Standard fi) in
+         let al = Z.one in
          let bf = Option.fold ~none:Z.minus_one ~some:Z.of_int fi.fbitfield in
          (((Z.of_int (ftypeBits / 8), al), bf), Z.zero))
       fields
   in
-  8 * Z.to_int (CC.api_union_size false (Z.of_int alignof) fds)
+  8 * Z.to_int (CC.api_union_size true (Z.of_int alignof) fds)
 
 and bytesAlignOfField ~standard_or_gcc (fi: fieldinfo) =
   let fieldIsPacked =

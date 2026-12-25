@@ -132,30 +132,37 @@ val radix2 : radix
 
 val iter_nat : ('a1 -> 'a1) -> int -> 'a1 -> 'a1
 
+type binary_float =
+| B754_zero of bool
+| B754_infinity of bool
+| B754_nan
+| B754_finite of bool * Zarith_shim.z * Zarith_shim.z
+
 type full_float =
 | F754_zero of bool
 | F754_infinity of bool
 | F754_nan of bool * Zarith_shim.z
 | F754_finite of bool * Zarith_shim.z * Zarith_shim.z
 
-type binary_float =
-| B754_zero of bool
-| B754_infinity of bool
-| B754_nan of bool * Zarith_shim.z
-| B754_finite of bool * Zarith_shim.z * Zarith_shim.z
+type binary_float0 =
+| B754_zero0 of bool
+| B754_infinity0 of bool
+| B754_nan0 of bool * Zarith_shim.z
+| B754_finite0 of bool * Zarith_shim.z * Zarith_shim.z
 
-val fF2B : Zarith_shim.z -> Zarith_shim.z -> full_float -> binary_float
+val fF2B : Zarith_shim.z -> Zarith_shim.z -> full_float -> binary_float0
 
-val bsign : Zarith_shim.z -> Zarith_shim.z -> binary_float -> bool
+val bsign : Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> bool
 
 val get_nan_pl :
-  Zarith_shim.z -> Zarith_shim.z -> binary_float -> Zarith_shim.z
+  Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> Zarith_shim.z
 
-val build_nan : Zarith_shim.z -> Zarith_shim.z -> binary_float -> binary_float
+val build_nan :
+  Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> binary_float0
 
 val bopp :
-  Zarith_shim.z -> Zarith_shim.z -> (binary_float -> binary_float) ->
-  binary_float -> binary_float
+  Zarith_shim.z -> Zarith_shim.z -> (binary_float0 -> binary_float0) ->
+  binary_float0 -> binary_float0
 
 val split_bits :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
@@ -165,13 +172,13 @@ val binary_float_of_bits_aux :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> full_float
 
 val binary_float_of_bits :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> binary_float
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> binary_float0
 
-type binary32 = binary_float
+type binary32 = binary_float0
 
 val b32_of_bits : Zarith_shim.z -> binary32
 
-type binary64 = binary_float
+type binary64 = binary_float0
 
 val b64_of_bits : Zarith_shim.z -> binary64
 
@@ -489,7 +496,7 @@ module Int64 :
  end
 
 val zofB :
-  Zarith_shim.z -> Zarith_shim.z -> binary_float -> Zarith_shim.z option
+  Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> Zarith_shim.z option
 
 type float = binary64
 

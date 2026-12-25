@@ -1,8 +1,8 @@
-/* Workload exercising Builtins_float_core_rocq (api_remove_special,
-   api_builtin_arity1_double, api_builtin_arity1_float,
-   api_builtin_arity2_double, api_builtin_arity2_float,
-   api_sqrt, api_floor, api_ceil, api_trunc, api_round) and preserving
-   Fval_core_rocq (sqrtf, floorf, ceilf, truncf, roundf).
+/* Workload exercising Builtins_float_core_rocq (api_builtin_arity1_double,
+   api_builtin_arity1_float, api_builtin_arity2_double,
+   api_builtin_arity2_float, api_sqrt, api_floor, api_ceil, api_trunc,
+   api_round) and preserving Fval_core_rocq (sqrtf, floorf, ceilf, truncf,
+   roundf).
    Run: frama-c -no-unicode -eva -eva-builtins-auto builtins_float_math.c */
 
 #include <math.h>

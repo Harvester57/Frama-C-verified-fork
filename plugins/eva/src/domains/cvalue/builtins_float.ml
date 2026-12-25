@@ -37,26 +37,22 @@ let bf_cval_of_arg fk (arg : Cvalue.V.t) : BF.cval =
   else
     try
       let i = Cvalue.V.project_ival arg in
-      let f = Ival.project_float i in
-      let fv = bf_fval_of_fval f in
-      let iv = match fk with
-        | Cil_types.FFloat | Cil_types.FFloat32 -> BF.IFloat32 fv
-        | _ -> BF.IFloat64 fv
+      let iv =
+        if Ival.is_int i then
+          match Ival.project_small_set i with
+          | Some l -> BF.ISet l
+          | None ->
+            let min, max, rem, modu = Ival.min_max_r_mod i in
+            BF.ITop { BF.min; max; rem; modu }
+        else
+          let fv = bf_fval_of_fval (Ival.project_float i) in
+          match fk with
+          | Cil_types.FFloat | Cil_types.FFloat32 -> BF.IFloat32 fv
+          | _ -> BF.IFloat64 fv
       in
       BF.CVMap [ (BF.base_null, iv) ]
     with Cvalue.V.Not_based_on_null ->
       BF.CVTop (BF.BSTop, Z.zero)
-
-(* Alarms should be handled by the preconditions of the builtin. This function
-   only removes the forbidden floating-point values via
-   Builtins_float_core_rocq.api_remove_special. *)
-let remove_special_float fk value =
-  let prec = bf_prec_of_fkind fk in
-  let mode = special_float_mode () in
-  let f = Ival.project_float (Cvalue.V.project_ival value) in
-  Option.fold ~none:Cvalue.V.bottom
-    ~some:(fun fv -> Cvalue.V.inject_float (fval_of_bf_fval fk fv))
-    (BF.api_remove_special prec mode (bf_fval_of_fval f))
 
 let arity2 fk caml_fun _state actuals =
   match actuals with
@@ -67,20 +63,20 @@ let arity2 fk caml_fun _state actuals =
     in
     let a1 = bf_cval_of_arg fk arg1 in
     let a2 = bf_cval_of_arg fk arg2 in
+    let mode = special_float_mode () in
     let out =
       match fk with
       | Cil_types.FFloat | Cil_types.FFloat32 ->
-        BF.api_builtin_arity2_float BF.SF_None f_bf a1 a2
+        BF.api_builtin_arity2_float mode f_bf a1 a2
       | _ ->
-        BF.api_builtin_arity2_double BF.SF_None f_bf a1 a2
+        BF.api_builtin_arity2_double mode f_bf a1 a2
     in
     let result =
       List.filter_map
         (fun cv ->
            match cv with
            | BF.CVMap [ (_, (BF.IFloat64 fv | BF.IFloat32 fv)) ] ->
-             let r = remove_special_float fk (Cvalue.V.inject_float (fval_of_bf_fval fk fv)) in
-             if V.is_bottom r then None else Some r
+             Some (Cvalue.V.inject_float (fval_of_bf_fval fk fv))
            | BF.CVTop _ ->
              Some (Cvalue.V.topify Origin.Arith (V.join arg1 arg2))
            | _ -> None)
@@ -124,20 +120,20 @@ let arity1_core name fk f_bf _state actuals =
   match actuals with
   | [_, arg] ->
     let a = bf_cval_of_arg fk arg in
+    let mode = special_float_mode () in
     let out =
       match fk with
       | Cil_types.FFloat | Cil_types.FFloat32 ->
-        BF.api_builtin_arity1_float BF.SF_None f_bf a
+        BF.api_builtin_arity1_float mode f_bf a
       | _ ->
-        BF.api_builtin_arity1_double BF.SF_None f_bf a
+        BF.api_builtin_arity1_double mode f_bf a
     in
     let result =
       List.filter_map
         (fun cv ->
            match cv with
            | BF.CVMap [ (_, (BF.IFloat64 fv | BF.IFloat32 fv)) ] ->
-             let r = remove_special_float fk (Cvalue.V.inject_float (fval_of_bf_fval fk fv)) in
-             if V.is_bottom r then None else Some r
+             Some (Cvalue.V.inject_float (fval_of_bf_fval fk fv))
            | BF.CVTop _ ->
              Self.result ~level:3 ~once:true ~current:true
                "function %s applied to address" name;

@@ -908,11 +908,6 @@ let pred_def_polarity = function
 let api_cabs =
   wg_cabs
 
-(** val api_pow_int_ok : Zarith_shim.z -> Zarith_shim.z -> bool **)
-
-let api_pow_int_ok =
-  wg_pow_int_ok
-
 (** val api_pow_int :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option **)
 
@@ -1128,16 +1123,6 @@ let api_bitrange_land_leq_cond positive0 xs n0 =
 
 let api_bitwised_mask k =
   Zarith_shim.z_shiftl Zarith_shim.z_one k
-
-(** val api_tac_range_covers :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool **)
-
-let api_tac_range_covers v a b =
-  (&&) (Zarith_shim.z_leb a b)
-    ((||)
-      ((||) (Zarith_shim.z_ltb v a)
-        ((&&) (Zarith_shim.z_leb a v) (Zarith_shim.z_leb v b)))
-      (Zarith_shim.z_ltb b v))
 
 (** val api_caveat_main_sep :
     ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) list ->

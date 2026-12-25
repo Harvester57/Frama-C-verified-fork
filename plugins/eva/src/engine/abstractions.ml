@@ -813,12 +813,12 @@ module Config = struct
                   (find name)
               in
               let absent_top = not (String.equal name "cvalue") in
-              (i, enabled, modes_opt, absent_top))
+              (name, i, enabled, modes_opt, absent_top))
            domains)
     in
     let needs_main =
       List.exists
-        (fun (_, enabled, mo, absent_top) -> enabled && absent_top && Option.is_some mo)
+        (fun (_, _, enabled, mo, absent_top) -> enabled && absent_top && Option.is_some mo)
         cfg_entries
     in
     let main_id =

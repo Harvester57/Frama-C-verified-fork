@@ -1,6 +1,5 @@
-/* Workload exercising Wp_gap_core_rocq (api_cabs, api_pow_int_ok,
-   api_pow_int, api_arctrig_domain_ok, api_vset_descr_is_empty,
-   api_bitwised_mask, api_tac_range_covers).
+/* Workload exercising Wp_gap_core_rocq (api_cabs, api_pow_int,
+   api_arctrig_domain_ok, api_bitwised_mask).
    Run: frama-c -no-unicode -wp -wp-prover none -wp-auto wp:bitwised wp_gap_cmath_vset_tac.c */
 
 /*@

@@ -1,6 +1,6 @@
 /* Workload exercising Eva_gap_core_rocq.api_base_alignof_abs (base.ml:162)
    and Eva_infra_core_rocq (api_range_lower_bound_opt,
-   api_range_upper_bound_opt, api_need_cast_ptr, api_need_cast_ulong_to_ptr).
+   api_range_upper_bound_opt, api_need_cast_ptr).
    Run: frama-c -no-unicode -eva -warn-unaligned-pointer -absolute-valid-range 0x1000-0x2000 eva_abs_align.c */
 
 #include <stdint.h>
@@ -37,7 +37,7 @@ int main(void) {
   short s = *sp;
 
   /* Uninitialized pointer bit-copies exercising Eval_typ.need_cast
-     (api_need_cast_ptr and api_need_cast_ulong_to_ptr): exact copy avoids
+     (api_need_cast_ptr): exact copy avoids
      initialization alarms whereas forcing a cast emits initialization alarms. */
   int *p_uninit;
   void *vp;

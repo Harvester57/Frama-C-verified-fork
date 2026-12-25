@@ -1494,8 +1494,8 @@ module Fc_verified = struct
       else
         let split x y =
           match Fc_float.is_negative x, Fc_float.is_negative y with
-          | false, false -> (x +. y) /. 2.
-          | true, true -> -. (y +. (x -. y) /. 2.)
+          | false, false -> x +. (y -. x) /. 2.
+          | true, true -> y +. (x -. y) /. 2.
           | true, false -> -0.
           | false, true -> assert false
         in

@@ -561,57 +561,63 @@ let rec iter_nat f n0 x =
     (fun n' -> iter_nat f n' (f x))
     n0
 
+type binary_float =
+| B754_zero of bool
+| B754_infinity of bool
+| B754_nan
+| B754_finite of bool * Zarith_shim.z * Zarith_shim.z
+
 type full_float =
 | F754_zero of bool
 | F754_infinity of bool
 | F754_nan of bool * Zarith_shim.z
 | F754_finite of bool * Zarith_shim.z * Zarith_shim.z
 
-type binary_float =
-| B754_zero of bool
-| B754_infinity of bool
-| B754_nan of bool * Zarith_shim.z
-| B754_finite of bool * Zarith_shim.z * Zarith_shim.z
+type binary_float0 =
+| B754_zero0 of bool
+| B754_infinity0 of bool
+| B754_nan0 of bool * Zarith_shim.z
+| B754_finite0 of bool * Zarith_shim.z * Zarith_shim.z
 
 (** val fF2B :
-    Zarith_shim.z -> Zarith_shim.z -> full_float -> binary_float **)
+    Zarith_shim.z -> Zarith_shim.z -> full_float -> binary_float0 **)
 
 let fF2B _ _ = function
-| F754_zero s -> B754_zero s
-| F754_infinity s -> B754_infinity s
-| F754_nan (b, pl) -> B754_nan (b, pl)
-| F754_finite (s, m, e) -> B754_finite (s, m, e)
+| F754_zero s -> B754_zero0 s
+| F754_infinity s -> B754_infinity0 s
+| F754_nan (b, pl) -> B754_nan0 (b, pl)
+| F754_finite (s, m, e) -> B754_finite0 (s, m, e)
 
-(** val bsign : Zarith_shim.z -> Zarith_shim.z -> binary_float -> bool **)
+(** val bsign : Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> bool **)
 
 let bsign _ _ = function
-| B754_zero s -> s
-| B754_infinity s -> s
-| B754_nan (s, _) -> s
-| B754_finite (s, _, _) -> s
+| B754_zero0 s -> s
+| B754_infinity0 s -> s
+| B754_nan0 (s, _) -> s
+| B754_finite0 (s, _, _) -> s
 
 (** val get_nan_pl :
-    Zarith_shim.z -> Zarith_shim.z -> binary_float -> Zarith_shim.z **)
+    Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> Zarith_shim.z **)
 
 let get_nan_pl _ _ = function
-| B754_nan (_, pl) -> pl
+| B754_nan0 (_, pl) -> pl
 | _ -> Zarith_shim.z_one
 
 (** val build_nan :
-    Zarith_shim.z -> Zarith_shim.z -> binary_float -> binary_float **)
+    Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> binary_float0 **)
 
 let build_nan prec emax x =
-  B754_nan ((bsign prec emax x), (get_nan_pl prec emax x))
+  B754_nan0 ((bsign prec emax x), (get_nan_pl prec emax x))
 
 (** val bopp :
-    Zarith_shim.z -> Zarith_shim.z -> (binary_float -> binary_float) ->
-    binary_float -> binary_float **)
+    Zarith_shim.z -> Zarith_shim.z -> (binary_float0 -> binary_float0) ->
+    binary_float0 -> binary_float0 **)
 
 let bopp prec emax opp_nan x = match x with
-| B754_zero sx -> B754_zero (negb sx)
-| B754_infinity sx -> B754_infinity (negb sx)
-| B754_nan (_, _) -> build_nan prec emax (opp_nan x)
-| B754_finite (sx, mx, ex) -> B754_finite ((negb sx), mx, ex)
+| B754_zero0 sx -> B754_zero0 (negb sx)
+| B754_infinity0 sx -> B754_infinity0 (negb sx)
+| B754_nan0 (_, _) -> build_nan prec emax (opp_nan x)
+| B754_finite0 (sx, mx, ex) -> B754_finite0 ((negb sx), mx, ex)
 
 (** val split_bits :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
@@ -662,7 +668,7 @@ let binary_float_of_bits_aux mw ew =
                  (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) mw))))
 
 (** val binary_float_of_bits :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> binary_float **)
+    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> binary_float0 **)
 
 let binary_float_of_bits mw ew x =
   let prec = Zarith_shim.z_add mw Zarith_shim.z_one in
@@ -672,7 +678,7 @@ let binary_float_of_bits mw ew x =
   in
   fF2B prec emax (binary_float_of_bits_aux mw ew x)
 
-type binary32 = binary_float
+type binary32 = binary_float0
 
 (** val b32_of_bits : Zarith_shim.z -> binary32 **)
 
@@ -681,7 +687,7 @@ let b32_of_bits =
     (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one))))
     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))
 
-type binary64 = binary_float
+type binary64 = binary_float0
 
 (** val b64_of_bits : Zarith_shim.z -> binary64 **)
 
@@ -1237,11 +1243,11 @@ module Int64 =
  end
 
 (** val zofB :
-    Zarith_shim.z -> Zarith_shim.z -> binary_float -> Zarith_shim.z option **)
+    Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> Zarith_shim.z option **)
 
 let zofB _ _ = function
-| B754_zero _ -> Some Zarith_shim.z_zero
-| B754_finite (s, m, e0) ->
+| B754_zero0 _ -> Some Zarith_shim.z_zero
+| B754_finite0 (s, m, e0) ->
   (Zarith_shim.z_case
      (fun _ -> Some (cond_Zopp s m))
      (fun e -> Some
@@ -1290,7 +1296,7 @@ let quiet_nan_64_payload p =
 (** val quiet_nan_64 : (bool * Zarith_shim.z) -> float **)
 
 let quiet_nan_64 = function
-| (s, p) -> B754_nan (s, (quiet_nan_64_payload p))
+| (s, p) -> B754_nan0 (s, (quiet_nan_64_payload p))
 
 (** val default_nan_0 : float **)
 
@@ -1318,7 +1324,7 @@ let quiet_nan_32_payload p =
 (** val quiet_nan_32 : (bool * Zarith_shim.z) -> float32 **)
 
 let quiet_nan_32 = function
-| (s, p) -> B754_nan (s, (quiet_nan_32_payload p))
+| (s, p) -> B754_nan0 (s, (quiet_nan_32_payload p))
 
 (** val default_nan_1 : float32 **)
 
@@ -1330,7 +1336,7 @@ module Float =
   (** val neg_nan : float -> float **)
 
   let neg_nan = function
-  | B754_nan (s, p) -> B754_nan ((negb s), p)
+  | B754_nan0 (s, p) -> B754_nan0 ((negb s), p)
   | _ -> default_nan_0
 
   (** val neg : float -> float **)
@@ -1353,7 +1359,7 @@ module Float32 =
   (** val neg_nan : float32 -> float32 **)
 
   let neg_nan = function
-  | B754_nan (s, p) -> B754_nan ((negb s), p)
+  | B754_nan0 (s, p) -> B754_nan0 ((negb s), p)
   | _ -> default_nan_1
 
   (** val neg : float32 -> float32 **)

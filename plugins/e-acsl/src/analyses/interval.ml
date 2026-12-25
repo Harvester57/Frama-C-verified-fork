@@ -60,14 +60,6 @@ let verified_itv_shl alo ahi blo bhi =
   let lo, hi = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_itv_shl alo ahi blo bhi in
   Ival.inject_range (Some lo) (Some hi)
 
-let verified_itv_quot alo ahi =
-  let lo, hi = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_itv_quot alo ahi in
-  Ival.inject_range (Some lo) (Some hi)
-
-let verified_itv_shr alo ahi =
-  let lo, hi = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_itv_shr alo ahi in
-  Ival.inject_range (Some lo) (Some hi)
-
 let verified_neg_interval lo hi =
   let t = Frama_c_verified_v5_cores.Eacsl_core_rocq.TNeg
       (Frama_c_verified_v5_cores.Eacsl_core_rocq.TVar 0) in
@@ -89,18 +81,16 @@ let verified_wrap_cint ik n =
   let w = Frama_c_verified_v5_cores.Eacsl_core_rocq.api_wrap bits signed n in
   singleton w
 
+let u64_of_float f =
+  let z = Z.of_int64 (Int64.bits_of_float f) in
+  if Z.sign z < 0 then Z.add z (Z.shift_left Z.one 64) else z
+
 let verified_f64_is_finite f =
-  let bits = Z.of_int64 (Int64.bits_of_float f) in
-  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_is_finite bits
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_is_finite (u64_of_float f)
 
 let verified_f64_eq_real f1 f2 =
-  let b1 = Z.of_int64 (Int64.bits_of_float f1) in
-  let b2 = Z.of_int64 (Int64.bits_of_float f2) in
-  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_eq_real b1 b2
-
-let verified_f64_is_nan f =
-  let bits = Z.of_int64 (Int64.bits_of_float f) in
-  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_is_nan bits
+  Frama_c_verified_v5_cores.Eacsl_core_rocq.api_f64_eq_real
+    (u64_of_float f1) (u64_of_float f2)
 
 (* ********************************************************************* *)
 (* Basic datatypes and operations *)
@@ -495,7 +485,7 @@ let rec infer ~force ~logic_env t =
       let i2 = recurse t2 in
       let res =
         match op, i1, i2 with
-        | (PlusA | MinusA | Mult | Div | Shiftlt | Shiftrt), Ok (Ival iv1), Ok (Ival iv2)
+        | (PlusA | MinusA | Mult | Shiftlt), Ok (Ival iv1), Ok (Ival iv2)
           when not (Ival.is_bottom iv1) && not (Ival.is_bottom iv2) ->
           (match Ival.min_and_max iv1, Ival.min_and_max iv2 with
            | (Some alo, Some ahi), (Some blo, Some bhi) ->
@@ -504,10 +494,8 @@ let rec infer ~force ~logic_env t =
                | PlusA -> verified_itv_add iv1 iv2 alo ahi blo bhi
                | MinusA -> verified_itv_sub iv1 iv2 alo ahi blo bhi
                | Mult -> verified_itv_mul iv1 iv2 alo ahi blo bhi
-               | Div when not (Ival.is_zero iv2) -> verified_itv_quot alo ahi
                | Shiftlt when Z.geq blo Z.zero && Z.leq bhi (Z.of_int 64) ->
                  verified_itv_shl alo ahi blo bhi
-               | Shiftrt when Z.geq blo Z.zero -> verified_itv_shr alo ahi
                | _ -> ival_arith_binop op iv1 iv2
              in
              Ival iv_res
@@ -695,9 +683,6 @@ let rec infer ~force ~logic_env t =
           Float(FDouble, Some lr.r_nearest)
         else
           Error.not_yet "non-finite floating-point constant"
-      else if verified_f64_is_nan lr.r_lower
-              || verified_f64_is_nan lr.r_upper then
-        Error.not_yet "non-finite floating-point constant"
       else if not (verified_f64_is_finite lr.r_lower)
               && not (verified_f64_is_finite lr.r_upper) then
         Error.not_yet "non-finite floating-point constant"

@@ -445,6 +445,10 @@ let rec filter f = function
 type itv = { min : Zarith_shim.z option; max : Zarith_shim.z option;
              rem : Zarith_shim.z; modu : Zarith_shim.z }
 
+type 'a or_bottom =
+| Bottom
+| Value of 'a
+
 (** val min_le_elt : Zarith_shim.z option -> Zarith_shim.z -> bool **)
 
 let min_le_elt mn elt =
@@ -572,20 +576,20 @@ type fval =
 | FNaN
 | FItv of flt * flt * bool
 
-type 'a or_bottom =
-| Bottom
-| Value of 'a
+type 'a or_bottom0 =
+| Bottom0
+| Value0 of 'a
 
 (** val inject :
-    Zarith_shim.z -> Zarith_shim.z -> bool -> flt -> flt -> fval or_bottom **)
+    Zarith_shim.z -> Zarith_shim.z -> bool -> flt -> flt -> fval or_bottom0 **)
 
 let inject prec emax has_nan lo hi =
   if (||) ((fun _ _ -> Float_shim.f_is_nan) prec emax lo)
        ((fun _ _ -> Float_shim.f_is_nan) prec emax hi)
-  then Bottom
+  then Bottom0
   else if flt_leb prec emax lo hi
-       then Value (FItv (lo, hi, has_nan))
-       else Bottom
+       then Value0 (FItv (lo, hi, has_nan))
+       else Bottom0
 
 (** val contains_pos_zero : Zarith_shim.z -> Zarith_shim.z -> fval -> bool **)
 
@@ -1500,18 +1504,18 @@ let iv_contains_non_zero = function
         z0)
    | None -> true)
 
-(** val cv_contains_zero : cval -> bool **)
+(** val subdiv_cv_contains_zero : cval -> bool **)
 
-let cv_contains_zero = function
+let subdiv_cv_contains_zero = function
 | CVTop (_, _) -> true
 | CVMap m ->
   (match map_lookup base_null m with
    | Some iv -> iv_contains_zero iv
    | None -> false)
 
-(** val cv_contains_non_zero : cval -> bool **)
+(** val subdiv_cv_contains_non_zero : cval -> bool **)
 
-let cv_contains_non_zero = function
+let subdiv_cv_contains_non_zero = function
 | CVTop (_, _) -> true
 | CVMap m ->
   existsb (fun kv ->
@@ -1522,7 +1526,9 @@ let cv_contains_non_zero = function
 (** val cond_may_hold_cval : bool -> cval -> bool **)
 
 let cond_may_hold_cval positive0 v =
-  if positive0 then cv_contains_non_zero v else cv_contains_zero v
+  if positive0
+  then subdiv_cv_contains_non_zero v
+  else subdiv_cv_contains_zero v
 
 (** val subdiv_sc : Zarith_shim.z **)
 
@@ -1617,7 +1623,7 @@ let api_flatten_disjuncts n ds =
 (** val api_cv_contains_non_zero : cval -> bool **)
 
 let api_cv_contains_non_zero =
-  cv_contains_non_zero
+  subdiv_cv_contains_non_zero
 
 (** val api_cond_may_hold_cval : bool -> cval -> bool **)
 
@@ -1640,8 +1646,8 @@ let api_cv_f64_range lo hi has_nan =
           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
           (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) has_nan lo hi with
-  | Bottom -> cv_bottom
-  | Value fv -> cv_inject_float64 fv
+  | Bottom0 -> cv_bottom
+  | Value0 fv -> cv_inject_float64 fv
 
 (** val api_cv_f32_range : flt -> flt -> bool -> cval **)
 
@@ -1651,8 +1657,8 @@ let api_cv_f32_range lo hi has_nan =
           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
           Zarith_shim.z_one))))))) has_nan lo hi with
-  | Bottom -> cv_bottom
-  | Value fv -> cv_inject_float32 fv
+  | Bottom0 -> cv_bottom
+  | Value0 fv -> cv_inject_float32 fv
 
 (** val api_disjunct_alarms : subdiv_disjunct -> alarmset **)
 

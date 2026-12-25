@@ -33,11 +33,11 @@ let tuple_of_dp_mode (m : DP.mode) : bool * bool * bool * bool =
 (* #105: -eva-domains-function configuration routed through DomainProduct_core *)
 let configure_domains ~main_id
     (entries :
-       (int * bool * (int * (bool * bool * bool * bool)) list option * bool) list) :
+       (string * int * bool * (int * (bool * bool * bool * bool)) list option * bool) list) :
     (int * (int * (bool * bool * bool * bool)) list option) list =
   let regs =
     List.map
-      (fun (id, enabled, modes_opt, absent_top) ->
+      (fun (_name, id, enabled, modes_opt, absent_top) ->
          {
            DP.r_name = Z.of_int id;
            DP.r_enabled = enabled;
@@ -60,8 +60,19 @@ let configure_domains ~main_id
            modes_opt)
       cfg
   | None ->
+    let bad_name =
+      match
+        List.find_opt
+          (fun (_, _, _, modes_opt, absent_top) ->
+             Option.is_some modes_opt && not absent_top)
+          entries
+      with
+      | Some (name, _, _, _, _) -> name
+      | None -> "<unknown>"
+    in
     Self.abort
-      "Domain cannot be restricted per function via -eva-domains-function."
+      "Domain '%s' cannot be restricted per function via -eva-domains-function."
+      bad_name
 
 let format_function_mode_suffix ~mode_str
     ~read ~write ~call_read ~call_write : string =

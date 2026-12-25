@@ -1886,12 +1886,6 @@ let b2SF _ _ = function
 | B754_nan -> S754_nan
 | B754_finite (s, m, e) -> S754_finite (s, m, e)
 
-(** val is_nan : Zarith_shim.z -> Zarith_shim.z -> binary_float -> bool **)
-
-let is_nan _ _ = function
-| B754_nan -> true
-| _ -> false
-
 (** val bcompare :
     Zarith_shim.z -> Zarith_shim.z -> binary_float -> binary_float -> int
     option **)
@@ -70003,24 +69997,12 @@ let api_itv_sub alo ahi blo bhi =
 let api_itv_mul alo ahi blo bhi =
   itv_pair (itv_mul { ilo = alo; ihi = ahi } { ilo = blo; ihi = bhi })
 
-(** val api_itv_quot :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z **)
-
-let api_itv_quot alo ahi =
-  itv_pair (itv_quot { ilo = alo; ihi = ahi })
-
 (** val api_itv_shl :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
     Zarith_shim.z * Zarith_shim.z **)
 
 let api_itv_shl alo ahi blo bhi =
   itv_pair (itv_shl { ilo = alo; ihi = ahi } { ilo = blo; ihi = bhi })
-
-(** val api_itv_shr :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z **)
-
-let api_itv_shr alo ahi =
-  itv_pair (itv_shr { ilo = alo; ihi = ahi })
 
 (** val api_type_of_itv : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
 
@@ -70162,16 +70144,6 @@ let api_f64_lt_real a b =
 
 let api_f64_is_finite a =
   is_finite_q (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
-    (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
-    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-    (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-    (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
-    (f64_of_bits a)
-
-(** val api_f64_is_nan : Zarith_shim.z -> bool **)
-
-let api_f64_is_nan a =
-  is_nan (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
     (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p

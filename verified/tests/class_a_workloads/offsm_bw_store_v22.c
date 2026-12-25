@@ -1,6 +1,5 @@
 /* Genuine C99 workload exercising offsm_domain.ml:store_via_bw (BitwiseOffsm_core):
      - api_bw_store
-     - om_create_isotropic
      - pt_add
      - pt_find
 
@@ -9,7 +8,7 @@
    and ext_empty(&e1)) enter offsm_domain.ml:246 -> store_via_bw on two distinct
    non-empty Memory.Map states (before and after killing keep2). The return
    value ((keep1 >> 8) & 0xffU) evaluates to {0} strictly because keep1's
-   bitwise offsetmap survives store_via_bw (om_create_isotropic -> pt_add ->
+   bitwise offsetmap survives store_via_bw (pt_add ->
    api_bw_store -> pt_find).
 
    Target CLI:

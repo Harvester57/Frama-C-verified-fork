@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v22",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "e1c204d21617028409626673aaa7c8c5d19c880dfce5c04fa5cb6bea61cffea4",
+  "source_commit": "6a5af07b9a089ef7b88829931027b6fa4dbee6110b446e465cea402245f680a0",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -988,7 +988,6 @@
       "plugins/eva/src/utils/eval_typ.ml",
       "plugins/wp/src/Cmath.ml",
       "plugins/wp/src/TacBitwised.ml",
-      "plugins/wp/src/TacRange.ml",
       "plugins/wp/src/Vset.ml",
       "src/kernel/services/abstract_interp/int_set.ml",
       "src/kernel/services/ast_queries/cil.ml"
@@ -1036,7 +1035,7 @@
     "plugins/e-acsl/src/analyses/bound_variables.ml": "a436f4ae11ab3cb2c1e4e5d703f2763eb956373b110184dde323df357af6b2f7",
     "plugins/e-acsl/src/analyses/exit_points.ml": "c11797d9cf80e9f069ec024be3f32f918ec8c134323561ff0c00f7733126001b",
     "plugins/e-acsl/src/analyses/inductive.ml": "aff0e5c7dcd874f478ca304ed84bc002de07b67aa93fd69f3fb0375d883a68b3",
-    "plugins/e-acsl/src/analyses/interval.ml": "8bbfbb1b63e7f0d1da8ab6f8d7ff9d366452d60755cb1fd22c66815e544dbb5f",
+    "plugins/e-acsl/src/analyses/interval.ml": "1edf0a1479ece8a9aee3a730c6deb33cd6e543a029bc2804f87c7e5fca1b1998",
     "plugins/e-acsl/src/analyses/labels.ml": "cf8d861c813ebdcb3a12f747c1d58113ea90649e25a2f368a62c4a793c437fc8",
     "plugins/e-acsl/src/analyses/logic_normalizer.ml": "8cfd8b7859d9c0fd7b65657d0eedc307911abe3a83647000894b548609c3e1cf",
     "plugins/e-acsl/src/analyses/memory_tracking.ml": "3c44dc29df419a254e5285f0b579ed09dd8af89218d6e20c914f9054c6a0ee33",
@@ -1076,7 +1075,7 @@
     "plugins/eva/src/domains/apron/eva_v7_apron_glue.ml": "add2347031fec639800b0e64232e73c9101a29e7c5c1f3d56ad6afa5534b5222",
     "plugins/eva/src/domains/apron/eva_v7_apron_glue.mli": "eebd8a275bdfbe74013f706a2756a85f8df83c5615031627a587ce4015defd07",
     "plugins/eva/src/domains/cvalue/builtins.ml": "3ad37960b834ef091997ad01d9cfa8d22c161632e01a937484c7b75f7928d1dc",
-    "plugins/eva/src/domains/cvalue/builtins_float.ml": "ff9013f7acec39fb143c2866e532b22e3926a618e0c964f6b76e748cb0795427",
+    "plugins/eva/src/domains/cvalue/builtins_float.ml": "7a4c7101397784eab44cca6bedd312b0f08f8ac8684dc55cc497fac1c04b95fd",
     "plugins/eva/src/domains/cvalue/builtins_malloc.ml": "7bb29fb8ee96d9337cfed305de66554d7aa3c9f182b0abfc32b608b5fe7fd778",
     "plugins/eva/src/domains/cvalue/builtins_memory.ml": "4e96e64ec4759b6f156587544f6f25a4cc3447aba9903f42c2d43e426f71352b",
     "plugins/eva/src/domains/cvalue/builtins_misc.ml": "7e60e928803afbfa5340f8cc248f7022fb27d46c726375118292e035ad64d87d",
@@ -1104,7 +1103,7 @@
     "plugins/eva/src/domains/traces_domain.ml": "e5f0a6dc19bb71ebdc2d0d1cd8ff3c55b276f41a899b96737f9c6470299b79a3",
     "plugins/eva/src/domains/traces_domain.mli": "c81aff42ef5ff2ab2485abb75c900147ebd37647cc6c0041a6552fa59e423ace",
     "plugins/eva/src/dune": "a8697bd86968dce35855fc7b03d8fd12edbec279c76f9f0e4e0d2efda3be1765",
-    "plugins/eva/src/engine/abstractions.ml": "2ac2c73e5bf23e1b15318f0db3b72edd428466ebc571d9e5db7fd970a44d8730",
+    "plugins/eva/src/engine/abstractions.ml": "dff1b3082cb3f566a10fa2b17abde57e582e8840018890339d5081d6c3777389",
     "plugins/eva/src/engine/compute_functions.ml": "ee7ac12dbdebf6484fd74ab393919362b856c090bfe9506769a04a558bd965fd",
     "plugins/eva/src/engine/concurrency/interferences.ml": "61239747d49243161ba96c1091911893c270d1660280ec63e35e6d88047e55ad",
     "plugins/eva/src/engine/engine_sig.ml": "b6c75c6ba3d1ffe013800865a0b2ffd89e2e3daf1de262ac2eea70b593e7f5f0",
@@ -1152,8 +1151,8 @@
     "plugins/eva/src/utils/eva_ext_traces.ml": "521670d230613a31ea6897604c9e038bc5fc267632b36a6168cfbc559da1191a",
     "plugins/eva/src/utils/eva_ext_traces.mli": "f47020b477bd1f4349f2cfb8fc20e4df848cb98673fb15e465841c9218a664c5",
     "plugins/eva/src/utils/eva_results.ml": "afa0d1e502047ee471cb5a7bc452c67568256602ba59907acc1f3244712c4b31",
-    "plugins/eva/src/utils/eva_v7_domain_product.ml": "cddbe20b2e43064860acb6f6e40e528ec41cf380cf6dd2668d47efd41593bcd3",
-    "plugins/eva/src/utils/eva_v7_domain_product.mli": "e3bf4f3935f5129b6b1a1ac300015067c2eff7d64ce2c13326c4fe3c51e03248",
+    "plugins/eva/src/utils/eva_v7_domain_product.ml": "155e4468322827ed11fa1db8495a7293a07d192c6bb63e96453e11feee9ec43c",
+    "plugins/eva/src/utils/eva_v7_domain_product.mli": "22f5cddebe26cca45671dc50caf61cfcfec5e4148832478fd43ec1c1acaf68e7",
     "plugins/eva/src/utils/eva_v7_eval_subdiv_memexec.ml": "0826b5b6f1c09bf0fefbc51c3c32cd52e078ed9e157235ab2037def7ce4a7404",
     "plugins/eva/src/utils/eva_v7_eval_subdiv_memexec.mli": "e8c512ee7922462b02280ef765fe23442c7c4965ce14d7b4dcad23222716bee1",
     "plugins/eva/src/utils/eva_v7_glue_engine.ml": "4f76c2177bd23a1498eda0ff01f57e43c330df0bc4c9999dded87674509ffc6a",
@@ -1239,7 +1238,7 @@
     "plugins/wp/src/Cache.ml": "86d3f5263cfc6b67c68ecd7a25e9661eef44e9bc4b2b140b3b7779f90d2446e1",
     "plugins/wp/src/Cfloat.ml": "42101d2f55a8a00de73f8e3dd5617de55d058993aa08857f6f69e5f9f01a00da",
     "plugins/wp/src/Cint.ml": "b56aabe9727734967a5dff570a4f6cb92b02c9891a368fc077a3ee1b7ca4a7fc",
-    "plugins/wp/src/Cmath.ml": "d98a53b15fb7eb640a13f777924e62c1a9409f6befa814efb6b38c3e7f7843de",
+    "plugins/wp/src/Cmath.ml": "49cb243b3553b7723452e41aea5a874268d2cf9d584bba06e1f10ab3894365b8",
     "plugins/wp/src/CodeSemantics.ml": "47501e4e4b646bd5bd8be8810dcec1ec69a3294d9192436d24ace438a2ccd81d",
     "plugins/wp/src/Conditions.ml": "7823d42bf71372e1e2bce2017f8d3e2aade654cf579a9e5e2ea5c3b2e7118199",
     "plugins/wp/src/Conditions.mli": "252452d9cadb796d9c60db7faff4078359a44994bc3faecc2d4f69743fd705ab",
@@ -1274,7 +1273,7 @@
     "plugins/wp/src/TacHavoc.ml": "f807469c3fe16db2bb0ae5bcc4e6e06d76a544ccc6d5f56dffc3579b4c94ec3f",
     "plugins/wp/src/TacLemma.ml": "362a8e7530a1d5fe39169215de6ff4511fc1634d3e6584e632434a392f873ef4",
     "plugins/wp/src/TacLemma.mli": "e1b566ae07726c4c194e9dff355ea69b012f3df5e44e79cbb5f38d31c372f381",
-    "plugins/wp/src/TacRange.ml": "f4ec1e90de16b6a9089dad064e9ba2de63f7a6114fb5ea7a6830fdb7d0a1d925",
+    "plugins/wp/src/TacRange.ml": "3595fedbba5aeb876b960dae67069fd333cda1696a688f60636c953a08417115",
     "plugins/wp/src/TacShift.ml": "aceec219a8378988151047c3274c81b82253edb44147fa058b262a14a52a5c40",
     "plugins/wp/src/TacSplit.ml": "2d8de10eecdf5830863161ab4334876b389af6f1b1a5c523ed2f2fc6fbdd5e4c",
     "plugins/wp/src/Vlist.ml": "46bbae377b1812ff34bbfcb0b22a529cb21bfb927b578c3d6d40efd28f6fcbf7",
@@ -1360,12 +1359,12 @@
     "src/kernel/services/abstract_interp/addresses.ml": "64e6457c59d1b944d2431c6b33c04a57303305249ed783f4cec1de14f6035c4b",
     "src/kernel/services/abstract_interp/base.ml": "8c92307c5fe26fd754e0a722f60eeda5d4eee0af1f8518f7d44f874c5b9edb2e",
     "src/kernel/services/abstract_interp/cvalue.ml": "083c9e517797de1caf21e9138e542ab71fa5333a6afc653cccd5bcded82acba0",
-    "src/kernel/services/abstract_interp/float_interval.ml": "eae4ffb889e22f39742cbb15388cb1aeca2cd2bda73b189058173122e821388e",
+    "src/kernel/services/abstract_interp/float_interval.ml": "e465b346c8496922bc05af5067d55f38e30b25d7858378dee25dd1756fa05ebf",
     "src/kernel/services/abstract_interp/float_interval.mli": "09358241b452cf6ae373a167a420362e3be3a75d67d92092bc2e3a9c1f72069a",
     "src/kernel/services/abstract_interp/fval.ml": "d55ce6a819d7648a00589ad25475bb3f7745560881366ac6e501cfd29b02cd67",
     "src/kernel/services/abstract_interp/int_interval.ml": "c07f6c0a81d1a76fddb4be4a57387799ab078c40fc11a80eb5fe0d8d4413179d",
     "src/kernel/services/abstract_interp/int_set.ml": "ad573ea8c954c3af8c3cc80eea1b5cfa6594ab909af4a7812aa204f761c1d978",
-    "src/kernel/services/abstract_interp/int_val.ml": "6dbc3225f6a67b16514984d3c2eb2995973e2c5e757baa1e2c53c03a63632460",
+    "src/kernel/services/abstract_interp/int_val.ml": "8e233517c556a6f2bb40b7e60cc0c4d1690d1f8d7eb80b0899124169ad5f8a1e",
     "src/kernel/services/abstract_interp/ival.ml": "d3b2dfa3d58896a65b7a723d7ed0d66bc3dd83c9cf1cd56d857620872cc985ca",
     "src/kernel/services/abstract_interp/lmap.ml": "20f50daf104e78621e61cfcafb2ffadf79609a3112102c6a6e834be7a2d64d4a",
     "src/kernel/services/abstract_interp/lmap_bitwise.ml": "cdb23966c8043144e1fba6bebd80a6d1c3a3e3d86de1d3c520f4e687c05ce387",
@@ -1381,7 +1380,7 @@
     "src/kernel/services/ast_data/property_status.ml": "ddd9c01a884716a035cfb939a23f3df9c76a0e8d959ba799994fe88bdd07966d",
     "src/kernel/services/ast_data/statuses_by_call.ml": "664fdc99b720bedc1e3186f9d07c8a6b6c9696ad9314230955ff53dacd265cbc",
     "src/kernel/services/ast_printing/cil_printer.ml": "13a921e220e9c7d9848a8c36b79ad2cf61e62d9c9ee4b1bf0ded9636654ee642",
-    "src/kernel/services/ast_queries/cil.ml": "c8d16acded0a9ce6b9b8db5463ade23499ed5b7f202a7ab51be45c92c02c3009",
+    "src/kernel/services/ast_queries/cil.ml": "4a27a61afd92da83fa2f5d87b33404c02ddd7319d74ea07deeb100f2e9b921ea",
     "src/kernel/services/ast_queries/logic_const.ml": "3a0df4e5a7aad8fdd2b0613f287bf4cf4c39b09639ee60d720f953e19b4d9586",
     "src/kernel/services/ast_queries/logic_typing.ml": "ea421c192cd4a441d621ed1b209c53495e9322d84497c1ba97f87b2a42111c62",
     "src/kernel/services/ast_queries/logic_utils.ml": "17305cd306fe2c36fb317d32957990960e734b0674d765a8a5a866ea2bd2f7f6",
@@ -2763,7 +2762,7 @@
       "layer": "eva_v7",
       "stage": "subdivided-eval-verified",
       "core": "SubdividedEval_core",
-      "sha256": "ae9f45b7a91378c4c89a65c66488dab024c8c4090fd859eeb3827ab1f9659323"
+      "sha256": "f5ec2ca82deb590c093ad3d427faf0eaced33d9cdf94c3a0376ef4d2ac80868a"
     },
     {
       "path": "src/verified_eva_v7_cores/subdivided_eval_rocq.mli",
@@ -2772,7 +2771,7 @@
       "layer": "eva_v7",
       "stage": "subdivided-eval-verified",
       "core": "SubdividedEval_core",
-      "sha256": "30360dcd33241cd3a63466d3ae49860573b3fb6fa9ea411f8bc81908a3691236"
+      "sha256": "99c88f75a43f83c6f0a7b6d9d90354829018c44dc2b75b3e9d06ddfeb58e85b2"
     },
     {
       "path": "src/verified_eva_v7_cores/zarith_shim.ml",
@@ -2842,7 +2841,7 @@
       "layer": "non_eva",
       "stage": "rte-verified",
       "core": "Rte_core",
-      "sha256": "a50dd3de7d0ab521d0f92573b2aad7b04920b221ae0b60cd5992280fb3fb74ff"
+      "sha256": "947e78bba6d73abf679b88dbe95fbb6d3c90010e303a83f3152631b420c109fc"
     },
     {
       "path": "src/verified_non_eva_cores/rte_core_rocq.mli",
@@ -2851,7 +2850,7 @@
       "layer": "non_eva",
       "stage": "rte-verified",
       "core": "Rte_core",
-      "sha256": "5c799290f9585dc02ccbe1c34a53dab2092bdd9bf337d39139ede970185ca0a7"
+      "sha256": "7fbf2aa938870dfb983db283798287fe7986f3e8c069b2cbf70b906c3ed29545"
     },
     {
       "path": "src/verified_non_eva_cores/wp_qed_core_rocq.ml",
@@ -2975,7 +2974,7 @@
       "layer": "v4",
       "stage": "wp-backend-verified",
       "core": "WpBackend_core",
-      "sha256": "31d04ef45e0da15a5a4eb8d8e4882a2f96c5a142092bca5927e2433110f8f8e2"
+      "sha256": "6797d4c44fce49518600fc2751879893a0db96637316b0162b2be6f9a68384f2"
     },
     {
       "path": "src/verified_v4_cores/wp_backend_core_rocq.mli",
@@ -3000,7 +2999,7 @@
       "layer": "v5",
       "stage": "eacsl-verified",
       "core": "Eacsl_core",
-      "sha256": "4bf9db2c69f00049c1a826d59f065d25937dba5197ecb9b2a7d5c9b3906bd29a"
+      "sha256": "b76744cb5843eb4bfb0601e56c36124d48b68eee842b21cc8a06531c375c400a"
     },
     {
       "path": "src/verified_v5_cores/eacsl_core_rocq.mli",
@@ -3009,7 +3008,7 @@
       "layer": "v5",
       "stage": "eacsl-verified",
       "core": "Eacsl_core",
-      "sha256": "3628ff6f5a9a75c7a5a41cc4b5f08a99e03926ac565016bcf6c38a7583c87db3"
+      "sha256": "01081e254f5317cf48d112498adece87ee7f91d64e857838f4116473c9fa644c"
     },
     {
       "path": "src/verified_v5_cores/eacsl_ext_core_rocq.ml",
@@ -3086,7 +3085,7 @@
       "layer": "wp_gap_v9",
       "stage": "wp-gap-verified",
       "core": "WpGap_core",
-      "sha256": "8a89c39feeaf0ad7cf7d3d0c47f38845dcf64edad2893011476cd3aca02c811a"
+      "sha256": "af1b87518deb9ffbe636a7365e1b95b152281085f2ea3cff66543347d22ea04d"
     },
     {
       "path": "src/verified_wp_gap_cores/wp_gap_core_rocq.mli",
@@ -3095,7 +3094,7 @@
       "layer": "wp_gap_v9",
       "stage": "wp-gap-verified",
       "core": "WpGap_core",
-      "sha256": "c1ad1903874281a75ae0a735d56794db0e1d89087c7405ce203b43f8b6857e28"
+      "sha256": "4efadaec1116c1a32e15fa7a33c16003457dfa8cab330870ac48c7a603ac7305"
     },
     {
       "path": "src/verified_wp_gap_cores/zarith_shim.ml",
