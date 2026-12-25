@@ -150,6 +150,8 @@ type binary_float0 =
 | B754_nan0 of bool * Zarith_shim.z
 | B754_finite0 of bool * Zarith_shim.z * Zarith_shim.z
 
+val b2BSN : Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> binary_float
+
 val fF2B : Zarith_shim.z -> Zarith_shim.z -> full_float -> binary_float0
 
 val bsign : Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> bool

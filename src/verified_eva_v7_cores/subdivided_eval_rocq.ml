@@ -445,10 +445,6 @@ let rec filter f = function
 type itv = { min : Zarith_shim.z option; max : Zarith_shim.z option;
              rem : Zarith_shim.z; modu : Zarith_shim.z }
 
-type 'a or_bottom =
-| Bottom
-| Value of 'a
-
 (** val min_le_elt : Zarith_shim.z option -> Zarith_shim.z -> bool **)
 
 let min_le_elt mn elt =
@@ -575,21 +571,6 @@ let flt_max prec emax x y =
 type fval =
 | FNaN
 | FItv of flt * flt * bool
-
-type 'a or_bottom0 =
-| Bottom0
-| Value0 of 'a
-
-(** val inject :
-    Zarith_shim.z -> Zarith_shim.z -> bool -> flt -> flt -> fval or_bottom0 **)
-
-let inject prec emax has_nan lo hi =
-  if (||) ((fun _ _ -> Float_shim.f_is_nan) prec emax lo)
-       ((fun _ _ -> Float_shim.f_is_nan) prec emax hi)
-  then Bottom0
-  else if flt_leb prec emax lo hi
-       then Value0 (FItv (lo, hi, has_nan))
-       else Bottom0
 
 (** val contains_pos_zero : Zarith_shim.z -> Zarith_shim.z -> fval -> bool **)
 
@@ -1640,25 +1621,51 @@ let api_cv_range lo hi =
 (** val api_cv_f64_range : flt -> flt -> bool -> cval **)
 
 let api_cv_f64_range lo hi has_nan =
-  match inject (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
-          (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
-          (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-          (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-          (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-          (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) has_nan lo hi with
-  | Bottom0 -> cv_bottom
-  | Value0 fv -> cv_inject_float64 fv
+  if (||)
+       ((fun _ _ -> Float_shim.f_is_nan) (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         Zarith_shim.z_one))))) (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) lo)
+       ((fun _ _ -> Float_shim.f_is_nan) (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+         (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+         Zarith_shim.z_one))))) (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) hi)
+  then cv_bottom
+  else if flt_leb (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+            (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+            (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+            (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+            (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+            (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) lo hi
+       then cv_inject_float64 (FItv (lo, hi, has_nan))
+       else cv_bottom
 
 (** val api_cv_f32_range : flt -> flt -> bool -> cval **)
 
 let api_cv_f32_range lo hi has_nan =
-  match inject (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-          (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
-          (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-          (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-          Zarith_shim.z_one))))))) has_nan lo hi with
-  | Bottom0 -> cv_bottom
-  | Value0 fv -> cv_inject_float32 fv
+  if (||)
+       ((fun _ _ -> Float_shim.f_is_nan) (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one))))))) lo)
+       ((fun _ _ -> Float_shim.f_is_nan) (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one))))
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+         (Zarith_shim.z_2p Zarith_shim.z_one))))))) hi)
+  then cv_bottom
+  else if flt_leb (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+            (Zarith_shim.z_2p1 Zarith_shim.z_one)))) (Zarith_shim.z_2p
+            (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+            (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+            Zarith_shim.z_one))))))) lo hi
+       then cv_inject_float32 (FItv (lo, hi, has_nan))
+       else cv_bottom
 
 (** val api_disjunct_alarms : subdiv_disjunct -> alarmset **)
 

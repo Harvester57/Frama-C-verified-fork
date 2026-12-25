@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v22",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "6a5af07b9a089ef7b88829931027b6fa4dbee6110b446e465cea402245f680a0",
+  "source_commit": "69c51bd02d6efc170089c9d79875dbbc6f1e8fa2edabb435f905d75c134db014",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -2762,7 +2762,7 @@
       "layer": "eva_v7",
       "stage": "subdivided-eval-verified",
       "core": "SubdividedEval_core",
-      "sha256": "f5ec2ca82deb590c093ad3d427faf0eaced33d9cdf94c3a0376ef4d2ac80868a"
+      "sha256": "5ad07e9fa719a5d2608eb3f0cfe059a103da9b74e1157348bfd1f912a01be84a"
     },
     {
       "path": "src/verified_eva_v7_cores/subdivided_eval_rocq.mli",
@@ -2771,7 +2771,7 @@
       "layer": "eva_v7",
       "stage": "subdivided-eval-verified",
       "core": "SubdividedEval_core",
-      "sha256": "99c88f75a43f83c6f0a7b6d9d90354829018c44dc2b75b3e9d06ddfeb58e85b2"
+      "sha256": "e0e65be66de7768d9e7e5009c521ff6e6fcdc35b5ec9377f8d358fdeca9a32db"
     },
     {
       "path": "src/verified_eva_v7_cores/zarith_shim.ml",
@@ -2841,7 +2841,7 @@
       "layer": "non_eva",
       "stage": "rte-verified",
       "core": "Rte_core",
-      "sha256": "947e78bba6d73abf679b88dbe95fbb6d3c90010e303a83f3152631b420c109fc"
+      "sha256": "0da99ae136038069b94ddabded5e7307df2dda95d427eda68d141a41efa81d14"
     },
     {
       "path": "src/verified_non_eva_cores/rte_core_rocq.mli",
@@ -2850,7 +2850,7 @@
       "layer": "non_eva",
       "stage": "rte-verified",
       "core": "Rte_core",
-      "sha256": "7fbf2aa938870dfb983db283798287fe7986f3e8c069b2cbf70b906c3ed29545"
+      "sha256": "a32f6f5609b89ba966a7a684b0b471cd95be72315390a5da47446dfcf00903d3"
     },
     {
       "path": "src/verified_non_eva_cores/wp_qed_core_rocq.ml",

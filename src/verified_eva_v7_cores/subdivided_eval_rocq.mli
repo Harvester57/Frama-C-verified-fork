@@ -103,10 +103,6 @@ val filter : ('a1 -> bool) -> 'a1 list -> 'a1 list
 type itv = { min : Zarith_shim.z option; max : Zarith_shim.z option;
              rem : Zarith_shim.z; modu : Zarith_shim.z }
 
-type 'a or_bottom =
-| Bottom
-| Value of 'a
-
 val min_le_elt : Zarith_shim.z option -> Zarith_shim.z -> bool
 
 val max_ge_elt : Zarith_shim.z option -> Zarith_shim.z -> bool
@@ -151,13 +147,6 @@ val flt_max : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt
 type fval =
 | FNaN
 | FItv of flt * flt * bool
-
-type 'a or_bottom0 =
-| Bottom0
-| Value0 of 'a
-
-val inject :
-  Zarith_shim.z -> Zarith_shim.z -> bool -> flt -> flt -> fval or_bottom0
 
 val contains_pos_zero : Zarith_shim.z -> Zarith_shim.z -> fval -> bool
 

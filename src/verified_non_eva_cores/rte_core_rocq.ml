@@ -579,6 +579,15 @@ type binary_float0 =
 | B754_nan0 of bool * Zarith_shim.z
 | B754_finite0 of bool * Zarith_shim.z * Zarith_shim.z
 
+(** val b2BSN :
+    Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> binary_float **)
+
+let b2BSN _ _ = function
+| B754_zero0 s -> B754_zero s
+| B754_infinity0 s -> B754_infinity s
+| B754_nan0 (_, _) -> B754_nan
+| B754_finite0 (s, m, e) -> B754_finite (s, m, e)
+
 (** val fF2B :
     Zarith_shim.z -> Zarith_shim.z -> full_float -> binary_float0 **)
 
@@ -2591,7 +2600,17 @@ let api_create_pred a =
 (** val api_f64_of_bits : Zarith_shim.z -> float **)
 
 let api_f64_of_bits z0 =
-  Float.of_bits (Int64.repr z0)
+  let x = Float.of_bits (Int64.repr z0) in
+  (match b2BSN (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+           (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+           (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) x with
+   | B754_zero s -> B754_zero0 s
+   | B754_infinity s -> B754_infinity0 s
+   | B754_nan -> x
+   | B754_finite (s, m, e) -> B754_finite0 (s, m, e))
 
 (** val api_f32_of_bits : Zarith_shim.z -> float32 **)
 
