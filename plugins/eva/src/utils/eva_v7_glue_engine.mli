@@ -30,7 +30,5 @@ val slevel_of_precision : int -> int
 val precision_option_step :
   user_set:bool -> owned:bool -> reset_default:bool -> bool * bool
 
-val equality_call_help_option : string -> string
-
 val lhs_shift_alarm_message :
   Position.t -> Cil_types.exp -> string

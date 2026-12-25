@@ -15,12 +15,6 @@ let fst = function
 let snd = function
 | (_, y) -> y
 
-(** val length : 'a1 list -> int **)
-
-let rec length = function
-| [] -> 0
-| _ :: l' -> Stdlib.succ (length l')
-
 (** val app : 'a1 list -> 'a1 list -> 'a1 list **)
 
 let rec app l m =
@@ -29,21 +23,6 @@ let rec app l m =
   | a :: l1 -> a :: (app l1 m)
 
 
-
-module Nat =
- struct
-  (** val leb : int -> int -> bool **)
-
-  let rec leb n m =
-    (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-      (fun _ -> true)
-      (fun n' ->
-      (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-        (fun _ -> false)
-        (fun m' -> leb n' m')
-        m)
-      n
- end
 
 module Pos =
  struct
@@ -1264,38 +1243,6 @@ let loc_cardinal_zero_or_one_ext env l =
   | SValue _ -> ab_cardinal_zero_or_one_ext env l.loc_ext_addr
   | STop -> false
 
-(** val loc_valid_cardinal_zero_or_one_ext :
-    model_env -> bool -> location_ext -> bool **)
-
-let loc_valid_cardinal_zero_or_one_ext env for_writing l =
-  match l.loc_ext_addr with
-  | ABExtTop (_, _) -> false
-  | ABExtMap m ->
-    (match m with
-     | [] -> true
-     | _ :: _ ->
-       (match l.loc_ext_size with
-        | SValue n ->
-          let ak = if for_writing then AKWrite else AKRead in
-          (&&)
-            (forallb (fun kv ->
-              (&&) (negb (bi_is_weak (env (fst kv))))
-                ((||)
-                  (ii_ext_is_bottom
-                    (vp_ival_ext env ak true n (fst kv) (snd kv)))
-                  (ii_ext_card01
-                    (vp_ival_ext env ak true n (fst kv) (snd kv)))))
-              m)
-            (Nat.leb
-              (length
-                (filter (fun kv ->
-                  negb
-                    (ii_ext_is_bottom
-                      (vp_ival_ext env ak true n (fst kv) (snd kv))))
-                  m))
-              (Stdlib.succ 0))
-        | STop -> false))
-
 (** val loc_filter_base_ext :
     (base_id0 -> bool) -> location_ext -> location_ext **)
 
@@ -2091,13 +2038,6 @@ let lmb_top_bot_is_included m_is_included s1 s2 =
      | LMTop -> true
      | LMMap m2 -> m_is_included m1 m2)
 
-(** val lmb_top_bot_add_base :
-    ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
-
-let lmb_top_bot_add_base m_add_base = function
-| LMMap m -> LMMap (m_add_base m)
-| x -> x
-
 (** val lmb_top_bot_remove_base :
     ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
 
@@ -2192,19 +2132,6 @@ let api_bo_create =
 let api_bo_map =
   bo_map
 
-(** val api_bo_find_itv :
-    'a1 lat_ops -> Zarith_shim.z -> Zarith_shim.z -> 'a1 bit_offsetmap -> 'a1
-    option **)
-
-let api_bo_find_itv =
-  bo_find_itv
-
-(** val api_bo_find_iset :
-    'a1 lat_ops -> int_intervals -> 'a1 bit_offsetmap -> 'a1 option **)
-
-let api_bo_find_iset =
-  bo_find_iset
-
 (** val api_bo_add_iset :
     'a1 lat_ops -> bool -> base_validity -> int_intervals -> 'a1 -> 'a1
     bit_offsetmap -> 'a1 bit_offsetmap or_bottom **)
@@ -2217,12 +2144,6 @@ let api_bo_add_iset =
 
 let api_bo_join =
   bo_join
-
-(** val api_bo_is_included :
-    'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap -> bool **)
-
-let api_bo_is_included =
-  bo_is_included
 
 (** val api_lmb_loc_exact : model_env -> location -> bool **)
 
@@ -2246,12 +2167,6 @@ let api_loc_valid_part_ext =
 
 let api_loc_cardinal_zero_or_one_ext =
   loc_cardinal_zero_or_one_ext
-
-(** val api_loc_valid_cardinal_zero_or_one_ext :
-    model_env -> bool -> location_ext -> bool **)
-
-let api_loc_valid_cardinal_zero_or_one_ext =
-  loc_valid_cardinal_zero_or_one_ext
 
 (** val api_loc_filter_base_ext :
     (base_id0 -> bool) -> location_ext -> location_ext **)
@@ -2297,11 +2212,6 @@ let api_lm_is_top =
 
 let api_lm_is_reachable =
   lm_is_reachable
-
-(** val api_lm_is_empty_map : ('a1 -> bool) -> 'a1 lmap_state -> bool **)
-
-let api_lm_is_empty_map =
-  lm_is_empty_map
 
 (** val api_lm_join_top_bot :
     ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1
@@ -2493,12 +2403,6 @@ let api_lmb_top_bot_join =
 
 let api_lmb_top_bot_is_included =
   lmb_top_bot_is_included
-
-(** val api_lmb_top_bot_add_base :
-    ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)
-
-let api_lmb_top_bot_add_base =
-  lmb_top_bot_add_base
 
 (** val api_lmb_top_bot_remove_base :
     ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state **)

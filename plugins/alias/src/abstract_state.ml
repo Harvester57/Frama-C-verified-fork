@@ -491,19 +491,6 @@ let rec first_member_chain depth src_ci target_ci =
       end
     | _ -> None
 
-let decode_const_addr_mem s e = function
-  | Some _ -> create_empty_vertex s
-  | None -> Options.fatal "unexpected result: Lval.from (%a) = None" Exp.pretty e
-
-let handle_const_addr_mem s e =
-  let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
-  let addr_z = match e.enode with
-    | Const (CInt64 (z, _, _)) -> z
-    | _ -> Z.of_int e.eid
-  in
-  decode_const_addr_mem s e
-    (WR.api_alias_lhost_mem !node_counter (WR.MConstAddr addr_z))
-
 let rec find_or_create_lval_vertex ((lhost, offset) : lval) s : V.t * state =
   let find_or_create_psucc v s =
     match G.psucc_opt s.graph v with
@@ -580,9 +567,8 @@ let rec find_or_create_lval_vertex ((lhost, offset) : lval) s : V.t * state =
     | Mem e ->
       match LvalOrRef.from_exp e with
       | None ->
-        (* Verified drop-in (WpRegionWhy3_core, issue #292c): handle constant
-           address dereferences via api_alias_lhost_mem instead of crashing. *)
-        handle_const_addr_mem s e
+        (* Issue #292c: handle constant address dereferences without crashing. *)
+        create_empty_vertex s
       | Some (LvalOrRef.Ref lv1) -> find_or_create_lval_vertex lv1 s
       | Some (LvalOrRef.Lval lv1) ->
         let v1, s = find_or_create_lval_vertex lv1 s in

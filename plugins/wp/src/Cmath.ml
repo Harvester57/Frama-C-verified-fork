@@ -172,11 +172,17 @@ let () =
 
 let domain_abs _x = true
 
+let builtin_iabs_const k =
+  F.e_zint (Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_cabs k)
+
+let builtin_iabs_times f k a =
+  e_times (Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_cabs k) (e_fun f [a])
+
 let builtin_abs f z e =
   let open Qed.Logic in
   match F.repr e with
-  | Times(k,a) -> e_times (Z.abs k) (e_fun f [a])
-  | Kint k -> e_zint (Z.abs k)
+  | Times(k,a) -> builtin_iabs_times f k a
+  | Kint k -> builtin_iabs_const k
   | Kreal r when Q.lt r Q.zero -> e_real (Q.neg r)
   | _ ->
     match is_true (e_leq z e) with
@@ -271,7 +277,13 @@ let builtin_pow a n =
     begin match Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_cmath_pow_simp
                   a_pos ra.Q.num rn.Q.num with
     | Some res -> F.e_real (Q.of_bigint res)
-    | None -> raise Not_found
+    | None ->
+      let module Wg = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+      if Z.leq rn.Q.num (Z.of_int 64) && Wg.api_pow_int_ok ra.Q.num rn.Q.num then
+        match Wg.api_pow_int ra.Q.num rn.Q.num with
+        | Some res -> F.e_real (Q.of_bigint res)
+        | None -> raise Not_found
+      else raise Not_found
     end
   | _, Kreal r ->
     begin match cmath_pow_simp_q a_pos F.e_one_real a r.Q.num r.Q.den with
@@ -298,9 +310,16 @@ let f_asin = f_builtin "\\asin" ~link:"frama_c_wp.cmath.ArcTrigo.asin"
 let f_acos = f_builtin "\\acos" ~link:"frama_c_wp.cmath.ArcTrigo.acos"
 let f_atan = f_builtin "\\atan" ~link:"frama_c_wp.cmath.ArcTrigo.atan"
 
+let arctrig_const_in_domain (r : Q.t) : bool =
+  Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_arctrig_domain_ok
+    r.Q.num r.Q.den
+
 let domain_asin_acos x =
-  QED.eval_leq x e_one_real &&
-  QED.eval_leq e_minus_one_real x
+  match F.repr x with
+  | Qed.Logic.Kreal r -> arctrig_const_in_domain r
+  | _ ->
+    QED.eval_leq x e_one_real &&
+    QED.eval_leq e_minus_one_real x
 
 let domain_atan _x = true
 

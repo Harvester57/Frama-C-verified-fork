@@ -1253,7 +1253,8 @@ def _empty_wp_proofcheck_report() -> dict[str, Any]:
         "trust_step_count": 0,
         "admitted_count": 0,
         "unexpected_axioms_count": 0,
-        "strategy_policy": "rules",
+        "strategy_policy": "off",
+        "run_telemetry_solvers": False,
         "selector_overhead_ms_total": 0.0,
         "tier1_skipped_unsupported": 0,
         "winning_strategy_counts": {},
@@ -1419,7 +1420,8 @@ def _run_wp_vc_proofcheck(
     wp_timeout: int,
     api: dict[str, Any],
     rocq_proofs_dir: pathlib.Path | None = None,
-    strategy_policy: str = "rules",
+    strategy_policy: str = "off",
+    run_telemetry_solvers: bool = False,
 ) -> dict[str, Any]:
     certify_t1 = api["certify_tier1_rocq"]
     certify_t2 = api["certify_tier2_smt"]
@@ -1428,7 +1430,11 @@ def _run_wp_vc_proofcheck(
     try_external_fn = api.get("try_external_rocq_proofs")
     verify_external_fn = api.get("verify_external_rocq_proof")
     canonical_vc_name_fn = api.get("canonical_vc_name") or _canonical_vc_name_fallback
-    t2_has_require_ethos = "require_ethos" in inspect.signature(certify_t2).parameters
+    t2_params = inspect.signature(certify_t2).parameters
+    t2_has_require_ethos = "require_ethos" in t2_params
+    t2_accepts_telemetry = "run_telemetry_solvers" in t2_params or any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in t2_params.values()
+    )
 
     proof_index: dict[str, list[dict[str, Any]]] = {}
     if rocq_proofs_dir is not None and load_index_fn is not None:
@@ -1563,15 +1569,20 @@ def _run_wp_vc_proofcheck(
                     "ethos": {"checked": False, "ok": False, "error": "wp_tier2_ethos_unavailable"},
                 }
             else:
+                t2_kwargs: dict[str, Any] = {
+                    "require_ethos": True,
+                    "allow_incomplete": False,
+                    "allow_z3_fallback": False,
+                }
+                if t2_accepts_telemetry:
+                    t2_kwargs["run_telemetry_solvers"] = run_telemetry_solvers
                 t2 = certify_t2(
                     smt_text,
                     vc_name,
                     vc_work_dir,
                     ae_path,
                     smt_budget,
-                    require_ethos=True,
-                    allow_incomplete=False,
-                    allow_z3_fallback=False,
+                    **t2_kwargs,
                 )
             vc_ethos_checked, ethos_pass, ethos_rej, vc_trust_steps = _extract_ethos_outcome(t2)
             trust_step_count += vc_trust_steps
@@ -1629,6 +1640,7 @@ def _run_wp_vc_proofcheck(
         "admitted_count": admitted_count,
         "unexpected_axioms_count": unexpected_axioms_count,
         "strategy_policy": strategy_policy,
+        "run_telemetry_solvers": run_telemetry_solvers,
         "selector_overhead_ms_total": round(selector_overhead_ms_total, 4),
         "tier1_skipped_unsupported": tier1_skipped_unsupported,
         "winning_strategy_counts": dict(sorted(winning_strategy_counts.items())),
@@ -1876,7 +1888,8 @@ def run_framac_ub_gate(
 
         raw_rocq_proofs_dir = getattr(args, "rocq_proofs_dir", None)
         rocq_proofs_dir = pathlib.Path(raw_rocq_proofs_dir).resolve() if raw_rocq_proofs_dir is not None else None
-        strategy_policy = str(getattr(args, "strategy_policy", "rules") or "rules")
+        strategy_policy = str(getattr(args, "strategy_policy", "off") or "off")
+        run_telemetry_solvers = bool(getattr(args, "tier2_telemetry", False))
 
         wp_proofcheck["wp_goals_total"] = total_goals
         wp_proofcheck["wp_trivial_qed_goals"] = trivial_qed
@@ -1885,6 +1898,7 @@ def run_framac_ub_gate(
         wp_proofcheck["unsound_diagnostics"] = list(unsound_diags)
         wp_proofcheck["rocq_proofs_dir"] = str(rocq_proofs_dir) if rocq_proofs_dir is not None else None
         wp_proofcheck["strategy_policy"] = strategy_policy
+        wp_proofcheck["run_telemetry_solvers"] = run_telemetry_solvers
 
         if disallowed_diags:
             wp_proofcheck["errors"].append(
@@ -1938,6 +1952,7 @@ def run_framac_ub_gate(
                 api=wp_api,
                 rocq_proofs_dir=rocq_proofs_dir,
                 strategy_policy=strategy_policy,
+                run_telemetry_solvers=run_telemetry_solvers,
             )
         except Exception as exc:
             wp_proofcheck["errors"].append(f"wp_vc_proofcheck_error:{exc}")
@@ -2204,8 +2219,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--strategy-policy",
         choices=["off", "rules", "learned"],
-        default="rules",
-        help="WP VC certification strategy selector policy (default: rules)",
+        default="off",
+        help="WP VC certification strategy selector policy (default: off)",
+    )
+    parser.add_argument(
+        "--tier2-telemetry",
+        action="store_true",
+        help="Run telemetry-only Z3/Alt-Ergo solvers in Tier-2 WP fallback (default: off)",
     )
     parser.add_argument("--cert-eva", action="store_true", help="Run Rocq CertifiedEvaChecker post-fixpoint verifier")
     parser.add_argument("--qemu-digest", action="store_true", help="Execute cross binary under QEMU user-mode")

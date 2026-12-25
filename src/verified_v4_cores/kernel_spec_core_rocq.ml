@@ -39,7 +39,7 @@ module Nat =
  struct
   (** val eqb : int -> int -> bool **)
 
-  let rec eqb n0 m =
+  let rec eqb n m =
     (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
       (fun _ ->
       (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
@@ -51,90 +51,19 @@ module Nat =
         (fun _ -> false)
         (fun m' -> eqb n' m')
         m)
-      n0
+      n
  end
 
 module Pos =
  struct
-  type mask =
-  | IsNul
-  | IsPos of Zarith_shim.z
-  | IsNeg
-
-  (** val succ_double_mask : mask -> mask **)
-
-  let succ_double_mask = function
-  | IsNul -> IsPos Zarith_shim.z_one
-  | IsPos p -> IsPos (Zarith_shim.z_2p1 p)
-  | IsNeg -> IsNeg
-
-  (** val double_mask : mask -> mask **)
-
-  let double_mask = function
-  | IsPos p -> IsPos (Zarith_shim.z_2p p)
-  | x0 -> x0
-
-  (** val double_pred_mask : Zarith_shim.z -> mask **)
-
-  let double_pred_mask x =
-    Zarith_shim.z_pos_case
-      (fun p -> IsPos (Zarith_shim.z_2p (Zarith_shim.z_2p p)))
-      (fun p -> IsPos (Zarith_shim.z_2p
-      (Zarith_shim.z_pred_double p)))
-      (fun _ -> IsNul)
-      x
-
-  (** val sub_mask : Zarith_shim.z -> Zarith_shim.z -> mask **)
-
-  let rec sub_mask x y =
-    Zarith_shim.z_pos_case
-      (fun p ->
-      Zarith_shim.z_pos_case
-        (fun q0 -> double_mask (sub_mask p q0))
-        (fun q0 -> succ_double_mask (sub_mask p q0))
-        (fun _ -> IsPos (Zarith_shim.z_2p p))
-        y)
-      (fun p ->
-      Zarith_shim.z_pos_case
-        (fun q0 -> succ_double_mask (sub_mask_carry p q0))
-        (fun q0 -> double_mask (sub_mask p q0))
-        (fun _ -> IsPos (Zarith_shim.z_pred_double p))
-        y)
-      (fun _ ->
-      Zarith_shim.z_pos_case
-        (fun _ -> IsNeg)
-        (fun _ -> IsNeg)
-        (fun _ -> IsNul)
-        y)
-      x
-
-  (** val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask **)
-
-  and sub_mask_carry x y =
-    Zarith_shim.z_pos_case
-      (fun p ->
-      Zarith_shim.z_pos_case
-        (fun q0 -> succ_double_mask (sub_mask_carry p q0))
-        (fun q0 -> double_mask (sub_mask p q0))
-        (fun _ -> IsPos (Zarith_shim.z_pred_double p))
-        y)
-      (fun p ->
-      Zarith_shim.z_pos_case
-        (fun q0 -> double_mask (sub_mask_carry p q0))
-        (fun q0 -> succ_double_mask (sub_mask_carry p q0))
-        (fun _ -> double_pred_mask p)
-        y)
-      (fun _ -> IsNeg)
-      x
-
   (** val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1 **)
 
-  let rec iter f x n0 =
+  let rec iter f x n =
     Zarith_shim.z_pos_case
       (fun n' -> f (iter f (iter f x n') n'))
       (fun n' -> iter f (iter f x n') n')
       (fun _ -> f x)
-      n0
+      n
 
   (** val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int **)
 
@@ -159,20 +88,6 @@ module Pos =
         (fun _ -> r)
         y)
       x
-
-  (** val iter_op : ('a1 -> 'a1 -> 'a1) -> Zarith_shim.z -> 'a1 -> 'a1 **)
-
-  let rec iter_op op p a =
-    Zarith_shim.z_pos_case
-      (fun p0 -> op a (iter_op op p0 (op a a)))
-      (fun p0 -> iter_op op p0 (op a a))
-      (fun _ -> a)
-      p
-
-  (** val to_nat : Zarith_shim.z -> int **)
-
-  let to_nat x =
-    iter_op (+) x (Stdlib.succ 0)
  end
 
 module Coq_Pos =
@@ -202,57 +117,12 @@ module Coq_Pos =
       p
  end
 
-module N =
- struct
-  (** val pos_div_eucl :
-      Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z **)
-
-  let rec pos_div_eucl a b =
-    Zarith_shim.z_pos_case
-      (fun a' ->
-      let (q0, r) = pos_div_eucl a' b in
-      let r' = Zarith_shim.z_succ_double r in
-      if Zarith_shim.z_leb b r'
-      then ((Zarith_shim.z_succ_double q0),
-             ((fun a b -> Zarith_shim.z_max Zarith_shim.z_zero (Zarith_shim.z_sub a b))
-               r' b))
-      else ((Zarith_shim.z_double q0), r'))
-      (fun a' ->
-      let (q0, r) = pos_div_eucl a' b in
-      let r' = Zarith_shim.z_double r in
-      if Zarith_shim.z_leb b r'
-      then ((Zarith_shim.z_succ_double q0),
-             ((fun a b -> Zarith_shim.z_max Zarith_shim.z_zero (Zarith_shim.z_sub a b))
-               r' b))
-      else ((Zarith_shim.z_double q0), r'))
-      (fun _ ->
-      Zarith_shim.z_n_case
-        (fun _ -> (Zarith_shim.z_zero, Zarith_shim.z_one))
-        (fun p ->
-        Zarith_shim.z_pos_case
-          (fun _ -> (Zarith_shim.z_zero, Zarith_shim.z_one))
-          (fun _ -> (Zarith_shim.z_zero, Zarith_shim.z_one))
-          (fun _ -> (Zarith_shim.z_one, Zarith_shim.z_zero))
-          p)
-        b)
-      a
- end
-
 module Z =
  struct
  end
 
 module Coq_Z =
  struct
-  (** val to_nat : Zarith_shim.z -> int **)
-
-  let to_nat z0 =
-    Zarith_shim.z_case
-      (fun _ -> 0)
-      (fun p -> Pos.to_nat p)
-      (fun _ -> 0)
-      z0
-
   (** val pos_div_eucl :
       Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z **)
 
@@ -317,12 +187,6 @@ let rec map f = function
 | [] -> []
 | a :: l0 -> (f a) :: (map f l0)
 
-(** val concat : 'a1 list list -> 'a1 list **)
-
-let rec concat = function
-| [] -> []
-| x :: l0 -> app x (concat l0)
-
 (** val flat_map : ('a1 -> 'a2 list) -> 'a1 list -> 'a2 list **)
 
 let rec flat_map f = function
@@ -362,16 +226,16 @@ let rec filter f = function
 
 (** val shift_nat : int -> Zarith_shim.z -> Zarith_shim.z **)
 
-let rec shift_nat n0 z0 =
+let rec shift_nat n z0 =
   (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
     (fun _ -> z0)
-    (fun n1 -> Zarith_shim.z_2p (shift_nat n1 z0))
-    n0
+    (fun n0 -> Zarith_shim.z_2p (shift_nat n0 z0))
+    n
 
 (** val two_power_nat : int -> Zarith_shim.z **)
 
-let two_power_nat n0 =
-  (shift_nat n0 Zarith_shim.z_one)
+let two_power_nat n =
+  (shift_nat n Zarith_shim.z_one)
 
 type q = { qnum : Zarith_shim.z; qden : Zarith_shim.z }
 
@@ -379,48 +243,6 @@ type q = { qnum : Zarith_shim.z; qden : Zarith_shim.z }
 
 let inject_Z x =
   { qnum = x; qden = Zarith_shim.z_one }
-
-(** val qcompare : q -> q -> int **)
-
-let qcompare p q0 =
-  Zarith_shim.z_compare (Zarith_shim.z_mul p.qnum q0.qden)
-    (Zarith_shim.z_mul q0.qnum p.qden)
-
-(** val qeq_bool : q -> q -> bool **)
-
-let qeq_bool x y =
-  Zarith_shim.z_eqb (Zarith_shim.z_mul x.qnum y.qden)
-    (Zarith_shim.z_mul y.qnum x.qden)
-
-(** val qle_bool : q -> q -> bool **)
-
-let qle_bool x y =
-  Zarith_shim.z_leb (Zarith_shim.z_mul x.qnum y.qden)
-    (Zarith_shim.z_mul y.qnum x.qden)
-
-(** val qplus : q -> q -> q **)
-
-let qplus x y =
-  { qnum =
-    (Zarith_shim.z_add (Zarith_shim.z_mul x.qnum y.qden)
-      (Zarith_shim.z_mul y.qnum x.qden));
-    qden = (Zarith_shim.z_mul x.qden y.qden) }
-
-(** val qmult : q -> q -> q **)
-
-let qmult x y =
-  { qnum = (Zarith_shim.z_mul x.qnum y.qnum); qden =
-    (Zarith_shim.z_mul x.qden y.qden) }
-
-(** val qopp : q -> q **)
-
-let qopp x =
-  { qnum = (Zarith_shim.z_opp x.qnum); qden = x.qden }
-
-(** val qminus : q -> q -> q **)
-
-let qminus x y =
-  qplus x (qopp y)
 
 type emitted =
 | ETrue
@@ -478,30 +300,6 @@ let rec db_find db p =
   | [] -> None
   | e :: r -> if Zarith_shim.z_eqb e.pe_id p then Some e else db_find r p
 
-(** val db_kind : pdb -> Zarith_shim.z -> pkind **)
-
-let db_kind db p =
-  match db_find db p with
-  | Some e -> e.pe_kind
-  | None -> KNormal
-
-(** val db_ems : pdb -> Zarith_shim.z -> emission list **)
-
-let db_ems db p =
-  match db_find db p with
-  | Some e -> e.pe_ems
-  | None -> []
-
-type rtext =
-| TDash
-| TExtern
-| TValid
-| TBug
-| TPartial
-| TAlarm
-| TDead
-| TUnsound
-
 type rcat =
 | RProved
 | RPending
@@ -519,8 +317,6 @@ let rsev = function
 | RInvalid -> (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))
 
 type callsite = { cs_direct : bool; cs_status : cstatus }
-
-type gmem = Zarith_shim.z -> Zarith_shim.z
 
 type ginfo = { gi_ghost : (Zarith_shim.z -> bool);
                gi_ptr : (Zarith_shim.z -> bool);
@@ -573,48 +369,6 @@ let rec gtf_find tfe f =
   match tfe with
   | [] -> None
   | e :: r -> if Zarith_shim.z_eqb e.gft_id f then Some e else gtf_find r f
-
-type cty =
-| CInt
-| CChar
-| CVoid
-| CPtr of bool * cty
-| CStruct of bool
-
-type proto = { pr_params : cty list; pr_variadic : bool }
-
-type aloc =
-| ADeref of int * int
-| AElem of int
-| ARange of int
-| AField of int * int
-| AVarargs
-| AGlobals
-| AAll
-
-type aclause = aloc list option
-
-type gmode =
-| GMAcsl
-| GMFramac
-| GMSafe
-
-type asm_in =
-| AInPtr of int
-| AInAddrOf of int
-| AInScalar
-
-type asm_stmt = { asm_outs : int list; asm_ins : asm_in list;
-                  asm_memory : bool }
-
-type asmloc =
-| ALObj of int
-| ALThrough of int
-| ALAll
-
-type cval =
-| VZ of Zarith_shim.z
-| VF of Zarith_shim.z
 
 type ival =
 | ISmall of Zarith_shim.z list
@@ -1047,207 +801,6 @@ let consolidate_iter db p =
 let consolidate =
   consolidate_iter
 
-type memo = (Zarith_shim.z * cstatus) list
-
-(** val mfind : memo -> Zarith_shim.z -> cstatus option **)
-
-let rec mfind m p =
-  match m with
-  | [] -> None
-  | p0 :: r ->
-    let (q0, s) = p0 in if Zarith_shim.z_eqb q0 p then Some s else mfind r p
-
-(** val cycle_status : pdb -> Zarith_shim.z -> cstatus **)
-
-let cycle_status db p =
-  match local_status (db_ems db p) with
-  | LNeverTried -> CNeverTried
-  | LBest (s, _) -> (match s with
-                     | ETrue -> CConsideredValid
-                     | _ -> CUnknown)
-  | LInconsistent (_, _) -> CUnknown
-
-(** val cons_up :
-    pdb -> int -> Zarith_shim.z list -> memo -> Zarith_shim.z ->
-    cstatus * memo **)
-
-let rec cons_up db fuel path mm p =
-  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-    (fun _ -> (CUnknown, mm))
-    (fun f ->
-    match mfind mm p with
-    | Some s -> (s, mm)
-    | None ->
-      if existsb (Zarith_shim.z_eqb p) path
-      then ((cycle_status db p), ((p, (cycle_status db p)) :: mm))
-      else let l = local_status (db_ems db p) in
-           (match db_kind db p with
-            | KNormal ->
-              (match l with
-               | LNeverTried -> (CNeverTried, ((p, CNeverTried) :: mm))
-               | LBest (_, _) ->
-                 let go_h =
-                   let rec go_h hs acc m0 =
-                     match hs with
-                     | [] -> (acc, m0)
-                     | h :: t0 ->
-                       let (s, m1) = cons_up db f (p :: path) m0 h in
-                       go_h t0 (hconj_up acc (reduce s)) m1
-                   in go_h
-                 in
-                 let go_e =
-                   let rec go_e es m0 =
-                     match es with
-                     | [] -> ([], m0)
-                     | e :: t0 ->
-                       let (h, m1) = go_h e.em_hyps HValid m0 in
-                       let (r, m2) = go_e t0 m1 in (((e, h) :: r), m2)
-                   in go_e
-                 in
-                 let (res, m') = go_e (em_list l) mm in
-                 let s = merge false res l in (s, ((p, s) :: m'))
-               | LInconsistent (_, _) ->
-                 let go_h =
-                   let rec go_h hs acc m0 =
-                     match hs with
-                     | [] -> (acc, m0)
-                     | h :: t0 ->
-                       let (s, m1) = cons_up db f (p :: path) m0 h in
-                       go_h t0 (hconj_up acc (reduce s)) m1
-                   in go_h
-                 in
-                 let go_e =
-                   let rec go_e es m0 =
-                     match es with
-                     | [] -> ([], m0)
-                     | e :: t0 ->
-                       let (h, m1) = go_h e.em_hyps HValid m0 in
-                       let (r, m2) = go_e t0 m1 in (((e, h) :: r), m2)
-                   in go_e
-                 in
-                 let (res, m') = go_e (em_list l) mm in
-                 let s = merge false res l in (s, ((p, s) :: m')))
-            | KAdmitted -> (CConsideredValid, ((p, CConsideredValid) :: mm))
-            | KCheck ->
-              (match l with
-               | LNeverTried -> (CNeverTried, ((p, CNeverTried) :: mm))
-               | LBest (_, _) ->
-                 let go_h =
-                   let rec go_h hs acc m0 =
-                     match hs with
-                     | [] -> (acc, m0)
-                     | h :: t0 ->
-                       let (s, m1) = cons_up db f (p :: path) m0 h in
-                       go_h t0 (hconj_up acc (reduce s)) m1
-                   in go_h
-                 in
-                 let go_e =
-                   let rec go_e es m0 =
-                     match es with
-                     | [] -> ([], m0)
-                     | e :: t0 ->
-                       let (h, m1) = go_h e.em_hyps HValid m0 in
-                       let (r, m2) = go_e t0 m1 in (((e, h) :: r), m2)
-                   in go_e
-                 in
-                 let (res, m') = go_e (em_list l) mm in
-                 let s = merge false res l in (s, ((p, s) :: m'))
-               | LInconsistent (_, _) ->
-                 let go_h =
-                   let rec go_h hs acc m0 =
-                     match hs with
-                     | [] -> (acc, m0)
-                     | h :: t0 ->
-                       let (s, m1) = cons_up db f (p :: path) m0 h in
-                       go_h t0 (hconj_up acc (reduce s)) m1
-                   in go_h
-                 in
-                 let go_e =
-                   let rec go_e es m0 =
-                     match es with
-                     | [] -> ([], m0)
-                     | e :: t0 ->
-                       let (h, m1) = go_h e.em_hyps HValid m0 in
-                       let (r, m2) = go_e t0 m1 in (((e, h) :: r), m2)
-                   in go_e
-                 in
-                 let (res, m') = go_e (em_list l) mm in
-                 let s = merge false res l in (s, ((p, s) :: m')))
-            | KUnverifiable ->
-              (match l with
-               | LNeverTried ->
-                 (CConsideredValid, ((p, CConsideredValid) :: mm))
-               | LBest (_, _) ->
-                 let go_h =
-                   let rec go_h hs acc m0 =
-                     match hs with
-                     | [] -> (acc, m0)
-                     | h :: t0 ->
-                       let (s, m1) = cons_up db f (p :: path) m0 h in
-                       go_h t0 (hconj_up acc (reduce s)) m1
-                   in go_h
-                 in
-                 let go_e =
-                   let rec go_e es m0 =
-                     match es with
-                     | [] -> ([], m0)
-                     | e :: t0 ->
-                       let (h, m1) = go_h e.em_hyps HValid m0 in
-                       let (r, m2) = go_e t0 m1 in (((e, h) :: r), m2)
-                   in go_e
-                 in
-                 let (res, m') = go_e (em_list l) mm in
-                 let s = merge false res l in (s, ((p, s) :: m'))
-               | LInconsistent (_, _) ->
-                 let go_h =
-                   let rec go_h hs acc m0 =
-                     match hs with
-                     | [] -> (acc, m0)
-                     | h :: t0 ->
-                       let (s, m1) = cons_up db f (p :: path) m0 h in
-                       go_h t0 (hconj_up acc (reduce s)) m1
-                   in go_h
-                 in
-                 let go_e =
-                   let rec go_e es m0 =
-                     match es with
-                     | [] -> ([], m0)
-                     | e :: t0 ->
-                       let (h, m1) = go_h e.em_hyps HValid m0 in
-                       let (r, m2) = go_e t0 m1 in (((e, h) :: r), m2)
-                   in go_e
-                 in
-                 let (res, m') = go_e (em_list l) mm in
-                 let s = merge false res l in (s, ((p, s) :: m')))))
-    fuel
-
-(** val query_up : pdb -> int -> Zarith_shim.z list -> memo -> memo **)
-
-let rec query_up db fuel order mm =
-  match order with
-  | [] -> mm
-  | q0 :: r -> query_up db fuel r (snd (cons_up db fuel [] mm q0))
-
-(** val consolidate_upstream :
-    pdb -> Zarith_shim.z list -> Zarith_shim.z -> cstatus **)
-
-let consolidate_upstream db order p =
-  let fuel = Stdlib.succ (length db) in
-  fst (cons_up db fuel [] (query_up db fuel order []) p)
-
-(** val dump : cstatus -> rtext **)
-
-let dump = function
-| CNeverTried -> TDash
-| CConsideredValid -> TExtern
-| CValid -> TValid
-| CValidUnderHyp -> TPartial
-| CUnknown -> TDash
-| CInvalid -> TBug
-| CInvalidUnderHyp -> TAlarm
-| CInconsistent -> TUnsound
-| _ -> TDead
-
 (** val max_cat : rcat list -> rcat **)
 
 let max_cat l =
@@ -1294,85 +847,10 @@ let proxy all_sites sites =
       | HInvalid -> CInvalid
       | _ -> CUnknown))
 
-(** val proxy_up : callsite list -> cstatus **)
-
-let proxy_up =
-  proxy false
-
 (** val proxy_v : callsite list -> cstatus **)
 
 let proxy_v =
   proxy true
-
-(** val upd : gmem -> Zarith_shim.z -> Zarith_shim.z -> gmem **)
-
-let upd m l v x =
-  if Zarith_shim.z_eqb x l then v else m x
-
-(** val geval : gmem -> gexpr -> Zarith_shim.z **)
-
-let rec geval m = function
-| GConst z0 -> z0
-| GVar x -> m x
-| GDeref p -> m (m p)
-| GAdd (a, b) -> Zarith_shim.z_add (geval m a) (geval m b)
-
-(** val gloc : gmem -> glval -> Zarith_shim.z **)
-
-let gloc m = function
-| LVar x -> x
-| LDeref p -> m p
-
-(** val gexec : gfenv -> int -> gstmt -> gmem -> gmem option **)
-
-let rec gexec fe fuel s m =
-  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-    (fun _ -> None)
-    (fun f ->
-    match s with
-    | SSkip -> Some m
-    | SInstr i ->
-      (match i with
-       | ISet (lv, e) -> Some (upd m (gloc m lv) (geval m e))
-       | IAddr (p, x) -> Some (upd m p x)
-       | IBuiltin (lv, e) -> Some (upd m (gloc m lv) (geval m e))
-       | IAsm (lv, e) -> Some (upd m (gloc m lv) (geval m e))
-       | ICall g ->
-         (match gf_find fe g with
-          | Some b -> gexec fe f b m
-          | None -> Some m))
-    | SGhost a -> gexec fe f a m
-    | SSeq (a, b) ->
-      (match gexec fe f a m with
-       | Some m1 -> gexec fe f b m1
-       | None -> None)
-    | SIf (e, a, b) ->
-      if Zarith_shim.z_eqb (geval m e) Zarith_shim.z_zero
-      then gexec fe f b m
-      else gexec fe f a m
-    | SWhile (e, b) ->
-      if Zarith_shim.z_eqb (geval m e) Zarith_shim.z_zero
-      then Some m
-      else (match gexec fe f b m with
-            | Some m1 -> gexec fe f (SWhile (e, b)) m1
-            | None -> None)
-    | SWhileVar (vid, e, b) ->
-      if Zarith_shim.z_eqb (geval m e) Zarith_shim.z_zero
-      then Some m
-      else (match gexec fe f b m with
-            | Some m1 -> gexec fe f (SWhileVar (vid, e, b)) m1
-            | None -> None))
-    fuel
-
-(** val erase : gstmt -> gstmt **)
-
-let rec erase s = match s with
-| SGhost _ -> SSkip
-| SSeq (a, b) -> SSeq ((erase a), (erase b))
-| SIf (e, a, b) -> SIf (e, (erase a), (erase b))
-| SWhile (e, b) -> SWhile (e, (erase b))
-| SWhileVar (vid, e, b) -> SWhileVar (vid, e, (erase b))
-| _ -> s
 
 (** val reads_ghost : ginfo -> gexpr -> bool **)
 
@@ -1513,11 +991,6 @@ let rec chk gi fe q0 = function
 let ghost_check gi fe =
   chk gi fe false
 
-(** val ghost_check_upstream : ginfo -> gfenv -> gstmt -> bool **)
-
-let ghost_check_upstream gi fe =
-  chk gi fe true
-
 (** val stmt_calls : gstmt -> Zarith_shim.z list **)
 
 let rec stmt_calls = function
@@ -1641,180 +1114,6 @@ let ghost_check_term gi tfe s =
   (&&) ((&&) (chk_mixed_term gi tfe s) (closed_under_calls tfe vis))
     (forallb (gfun_ok gi tfe) vis)
 
-(** val aloc_eqb : aloc -> aloc -> bool **)
-
-let aloc_eqb a b =
-  match a with
-  | ADeref (i, d) ->
-    (match b with
-     | ADeref (j, e) -> (&&) (Nat.eqb i j) (Nat.eqb d e)
-     | _ -> false)
-  | AElem i -> (match b with
-                | AElem j -> Nat.eqb i j
-                | _ -> false)
-  | ARange i -> (match b with
-                 | ARange j -> Nat.eqb i j
-                 | _ -> false)
-  | AField (i, d) ->
-    (match b with
-     | AField (j, e) -> (&&) (Nat.eqb i j) (Nat.eqb d e)
-     | _ -> false)
-  | AVarargs -> (match b with
-                 | AVarargs -> true
-                 | _ -> false)
-  | AGlobals -> (match b with
-                 | AGlobals -> true
-                 | _ -> false)
-  | AAll -> (match b with
-             | AAll -> true
-             | _ -> false)
-
-(** val aloc_covers : aloc -> aloc -> bool **)
-
-let aloc_covers a l =
-  match a with
-  | ARange i ->
-    (match l with
-     | ADeref (j, d) ->
-       ((fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-          (fun _ -> aloc_eqb a l)
-          (fun n0 ->
-          (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-            (fun _ -> Nat.eqb i j)
-            (fun _ -> aloc_eqb a l)
-            n0)
-          d)
-     | _ -> aloc_eqb a l)
-  | AAll -> true
-  | _ -> aloc_eqb a l
-
-(** val covers : aclause -> aloc -> bool **)
-
-let covers c l =
-  match c with
-  | Some ls -> existsb (fun a -> aloc_covers a l) ls
-  | None -> true
-
-(** val mapi_from : (int -> 'a1 -> 'a2) -> int -> 'a1 list -> 'a2 list **)
-
-let rec mapi_from f k = function
-| [] -> []
-| x :: r -> (f k x) :: (mapi_from f (Stdlib.succ k) r)
-
-(** val is_ptr_ty : cty -> bool **)
-
-let is_ptr_ty = function
-| CPtr (_, _) -> true
-| _ -> false
-
-(** val up_param : int -> cty -> aloc list **)
-
-let up_param i = function
-| CPtr (c, u) ->
-  if (||) (is_ptr_ty u) c
-  then []
-  else (match u with
-        | CChar -> (ARange i) :: []
-        | CVoid -> (ARange i) :: []
-        | _ -> (AElem i) :: [])
-| _ -> []
-
-(** val infer_up : proto -> aclause **)
-
-let infer_up pr =
-  Some (concat (mapi_from up_param 0 pr.pr_params))
-
-(** val vlocs : int -> int -> cty -> aloc list **)
-
-let rec vlocs i d = function
-| CPtr (c, u) ->
-  app (if c then [] else (ADeref (i, (Stdlib.succ d))) :: [])
-    (vlocs i (Stdlib.succ d) u)
-| CStruct ptr_fields -> if ptr_fields then (AField (i, d)) :: [] else []
-| _ -> []
-
-(** val infer_v : proto -> aclause **)
-
-let infer_v pr =
-  Some
-    (AGlobals :: (app (if pr.pr_variadic then AVarargs :: [] else [])
-                   (concat
-                     (mapi_from (fun i t0 -> vlocs i 0 t0) 0 pr.pr_params))))
-
-(** val populate_assigns :
-    (proto -> aclause) -> gmode -> bool -> proto -> aclause **)
-
-let populate_assigns infer m has_body pr =
-  match m with
-  | GMAcsl -> None
-  | GMFramac -> infer pr
-  | GMSafe -> if has_body then Some [] else None
-
-(** val populate_assigns_up : gmode -> bool -> proto -> aclause **)
-
-let populate_assigns_up =
-  populate_assigns infer_up
-
-(** val populate_assigns_v : gmode -> bool -> proto -> aclause **)
-
-let populate_assigns_v =
-  populate_assigns infer_v
-
-(** val populate_allocates_up : gmode -> bool -> aloc list option **)
-
-let populate_allocates_up m has_body =
-  match m with
-  | GMSafe -> if has_body then Some [] else None
-  | _ -> Some []
-
-(** val populate_allocates_v : gmode -> bool -> aloc list option **)
-
-let populate_allocates_v m has_body = match has_body with
-| true -> populate_allocates_up m has_body
-| false -> None
-
-(** val asm_assigns_up : asm_stmt -> asmloc list **)
-
-let asm_assigns_up a =
-  app (map (fun x -> ALObj x) a.asm_outs)
-    (concat
-      (map (fun i -> match i with
-                     | AInPtr k -> (ALThrough k) :: []
-                     | _ -> [])
-        a.asm_ins))
-
-(** val asm_assigns_v : asm_stmt -> asmloc list **)
-
-let asm_assigns_v a =
-  if a.asm_memory then ALAll :: [] else asm_assigns_up a
-
-(** val asmloc_eqb : asmloc -> asmloc -> bool **)
-
-let asmloc_eqb a b =
-  match a with
-  | ALObj x -> (match b with
-                | ALObj y -> Nat.eqb x y
-                | _ -> false)
-  | ALThrough x -> (match b with
-                    | ALThrough y -> Nat.eqb x y
-                    | _ -> false)
-  | ALAll -> (match b with
-              | ALAll -> true
-              | _ -> false)
-
-(** val asm_covers : asmloc list -> asmloc -> bool **)
-
-let asm_covers ls l =
-  existsb (fun a -> match a with
-                    | ALAll -> true
-                    | _ -> asmloc_eqb a l) ls
-
-(** val qabs : q -> q **)
-
-let qabs x =
-  let { qnum = n0; qden = d } = x in
-  { qnum = (Zarith_shim.z_abs n0); qden = d }
-
 (** val emin : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
 
 let emin prec emax =
@@ -1844,7 +1143,7 @@ let fF2B _ _ = function
 
 (** val p_mod_two_p : Zarith_shim.z -> int -> Zarith_shim.z **)
 
-let rec p_mod_two_p p n0 =
+let rec p_mod_two_p p n =
   (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
     (fun _ -> Zarith_shim.z_zero)
     (fun m ->
@@ -1853,7 +1152,7 @@ let rec p_mod_two_p p n0 =
       (fun q0 -> Zarith_shim.z_double (p_mod_two_p q0 m))
       (fun _ -> Zarith_shim.z_one)
       p)
-    n0
+    n
 
 (** val split_bits :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
@@ -1981,8 +1280,8 @@ module Int64 =
 
   (** val unsigned : int -> Zarith_shim.z **)
 
-  let unsigned n0 =
-    n0
+  let unsigned n =
+    n
 
   (** val repr : Zarith_shim.z -> int **)
 
@@ -2036,198 +1335,6 @@ let ext_of = function
 let ext_bits bits =
   ext_of (b64 bits)
 
-(** val pow10 : Zarith_shim.z -> q **)
-
-let pow10 z0 =
-  if Zarith_shim.z_leb Zarith_shim.z_zero z0
-  then inject_Z
-         (Zarith_shim.z_pow (Zarith_shim.z_2p (Zarith_shim.z_2p1
-           (Zarith_shim.z_2p Zarith_shim.z_one))) z0)
-  else { qnum = Zarith_shim.z_one; qden =
-         ((fun x -> Zarith_shim.z_max Zarith_shim.z_one x)
-           (Zarith_shim.z_pow (Zarith_shim.z_2p (Zarith_shim.z_2p1
-             (Zarith_shim.z_2p Zarith_shim.z_one))) (Zarith_shim.z_opp z0))) }
-
-(** val round_ne : q -> Zarith_shim.z **)
-
-let round_ne x =
-  let fl = Zarith_shim.z_fdiv x.qnum x.qden in
-  let r = qminus x (inject_Z fl) in
-  ((fun fEq fLt fGt c -> if c = 0 then fEq () else if c < 0 then fLt () else fGt ())
-     (fun _ ->
-     if (fun a -> Zarith_shim.z_eqb (Zarith_shim.z_land a Zarith_shim.z_one) Zarith_shim.z_zero)
-          fl
-     then fl
-     else Zarith_shim.z_add fl Zarith_shim.z_one)
-     (fun _ -> fl)
-     (fun _ ->
-     Zarith_shim.z_add fl Zarith_shim.z_one)
-     (qcompare r { qnum = Zarith_shim.z_one; qden = (Zarith_shim.z_2p
-       Zarith_shim.z_one) }))
-
-(** val qltb : q -> q -> bool **)
-
-let qltb x y =
-  negb (qle_bool y x)
-
-(** val log10_aux : int -> Zarith_shim.z -> Zarith_shim.z **)
-
-let rec log10_aux fuel n0 =
-  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-    (fun _ -> Zarith_shim.z_zero)
-    (fun f ->
-    if Zarith_shim.z_ltb n0 (Zarith_shim.z_2p (Zarith_shim.z_2p1
-         (Zarith_shim.z_2p Zarith_shim.z_one)))
-    then Zarith_shim.z_zero
-    else Zarith_shim.z_add Zarith_shim.z_one
-           (log10_aux f
-             (Zarith_shim.z_fdiv n0 (Zarith_shim.z_2p (Zarith_shim.z_2p1
-               (Zarith_shim.z_2p Zarith_shim.z_one))))))
-    fuel
-
-(** val zlog10 : Zarith_shim.z -> Zarith_shim.z **)
-
-let zlog10 n0 =
-  log10_aux
-    (Coq_Z.to_nat
-      (Zarith_shim.z_add (Zarith_shim.z_log2 n0) Zarith_shim.z_one))
-    n0
-
-(** val q12 : q -> q **)
-
-let q12 q0 =
-  if qeq_bool q0 { qnum = Zarith_shim.z_zero; qden = Zarith_shim.z_one }
-  then { qnum = Zarith_shim.z_zero; qden = Zarith_shim.z_one }
-  else let a = qabs q0 in
-       let l =
-         Zarith_shim.z_sub (zlog10 (Zarith_shim.z_abs q0.qnum))
-           (zlog10 q0.qden)
-       in
-       let k =
-         if qltb a (pow10 l) then Zarith_shim.z_sub l Zarith_shim.z_one else l
-       in
-       let s =
-         Zarith_shim.z_sub (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
-           (Zarith_shim.z_2p Zarith_shim.z_one))) k
-       in
-       let r = round_ne (qmult a (pow10 s)) in
-       let v = qmult (inject_Z r) (pow10 (Zarith_shim.z_opp s)) in
-       if qltb q0 { qnum = Zarith_shim.z_zero; qden = Zarith_shim.z_one }
-       then qopp v
-       else v
-
-(** val ext_le : ext -> ext -> bool **)
-
-let ext_le a b =
-  match a with
-  | XNaN -> false
-  | XNegInf -> (match b with
-                | XNaN -> false
-                | _ -> true)
-  | XPosInf -> (match b with
-                | XPosInf -> true
-                | _ -> false)
-  | XFin x ->
-    (match b with
-     | XPosInf -> true
-     | XFin y -> qle_bool x y
-     | _ -> false)
-
-(** val opt_lo_ok : Zarith_shim.z option -> Zarith_shim.z -> bool **)
-
-let opt_lo_ok lo z0 =
-  match lo with
-  | Some k -> Zarith_shim.z_leb k z0
-  | None -> true
-
-(** val opt_hi_ok : Zarith_shim.z option -> Zarith_shim.z -> bool **)
-
-let opt_hi_ok hi z0 =
-  match hi with
-  | Some k -> Zarith_shim.z_leb z0 k
-  | None -> true
-
-(** val in_gamma : ival -> cval -> bool **)
-
-let in_gamma a v =
-  match a with
-  | ISmall l ->
-    (match v with
-     | VZ z0 -> existsb (Zarith_shim.z_eqb z0) l
-     | VF _ -> false)
-  | IItv (lo, hi, r, m) ->
-    (match v with
-     | VZ z0 ->
-       (&&) ((&&) (Zarith_shim.z_leb lo z0) (Zarith_shim.z_leb z0 hi))
-         ((||) (Zarith_shim.z_leb m Zarith_shim.z_one)
-           (Zarith_shim.z_eqb (Zarith_shim.z_fmod (Zarith_shim.z_sub z0 r) m)
-             Zarith_shim.z_zero))
-     | VF _ -> false)
-  | IFloat (lo, hi, nan) ->
-    (match v with
-     | VZ _ -> false
-     | VF b ->
-       (match ext_bits b with
-        | XNaN -> nan
-        | x -> (&&) (ext_le (ext_bits lo) x) (ext_le x (ext_bits hi))))
-  | IItvOpt (lo, hi, r, m) ->
-    (match v with
-     | VZ z0 ->
-       (&&) ((&&) (opt_lo_ok lo z0) (opt_hi_ok hi z0))
-         ((||) (Zarith_shim.z_leb m Zarith_shim.z_one)
-           (Zarith_shim.z_eqb (Zarith_shim.z_fmod (Zarith_shim.z_sub z0 r) m)
-             Zarith_shim.z_zero))
-     | VF _ -> false)
-  | IFloatEmpty nan ->
-    (match v with
-     | VZ _ -> false
-     | VF b -> (match ext_bits b with
-                | XNaN -> nan
-                | _ -> false))
-  | IEmpty -> false
-
-(** val eval_pred : apred -> cval -> bool **)
-
-let rec eval_pred p v =
-  match p with
-  | PTrue -> true
-  | PFalse -> false
-  | PAnd (a, b) -> (&&) (eval_pred a v) (eval_pred b v)
-  | POr (a, b) -> (||) (eval_pred a v) (eval_pred b v)
-  | PEqZ k -> (match v with
-               | VZ z0 -> Zarith_shim.z_eqb z0 k
-               | VF _ -> false)
-  | PGeZ k -> (match v with
-               | VZ z0 -> Zarith_shim.z_leb k z0
-               | VF _ -> false)
-  | PLeZ k -> (match v with
-               | VZ z0 -> Zarith_shim.z_leb z0 k
-               | VF _ -> false)
-  | PTruncModEq (m, r) ->
-    (match v with
-     | VZ z0 -> Zarith_shim.z_eqb (Zarith_shim.z_rem z0 m) r
-     | VF _ -> false)
-  | PFloorModEq (m, r) ->
-    (match v with
-     | VZ z0 ->
-       Zarith_shim.z_eqb (Zarith_shim.z_rem (Zarith_shim.z_sub z0 r) m)
-         Zarith_shim.z_zero
-     | VF _ -> false)
-  | PGeQ q0 ->
-    (match v with
-     | VZ z0 -> qle_bool q0 (inject_Z z0)
-     | VF b -> ext_le (XFin q0) (ext_bits b))
-  | PLeQ q0 ->
-    (match v with
-     | VZ z0 -> qle_bool (inject_Z z0) q0
-     | VF b -> ext_le (ext_bits b) (XFin q0))
-  | PIsNaN ->
-    (match v with
-     | VZ _ -> false
-     | VF b -> (match ext_bits b with
-                | XNaN -> true
-                | _ -> false))
-
 (** val small_pred : Zarith_shim.z list -> apred **)
 
 let small_pred l =
@@ -2259,25 +1366,6 @@ let opt_hi_pred = function
 | Some k -> PLeZ k
 | None -> PTrue
 
-(** val value2acsl_up : ival -> apred **)
-
-let value2acsl_up = function
-| ISmall l -> small_pred l
-| IItv (lo, hi, r, m) ->
-  PAnd ((PGeZ lo), (PAnd ((PLeZ hi),
-    (if Zarith_shim.z_leb m Zarith_shim.z_one
-     then PTrue
-     else PTruncModEq (m, r)))))
-| IFloat (lo, hi, nan) ->
-  if nan then PFalse else PAnd ((lo_pred q12 lo), (hi_pred q12 hi))
-| IItvOpt (lo, hi, r, m) ->
-  PAnd ((opt_lo_pred lo), (PAnd ((opt_hi_pred hi),
-    (if Zarith_shim.z_leb m Zarith_shim.z_one
-     then PTrue
-     else PTruncModEq (m, r)))))
-| IFloatEmpty nan -> if nan then PFalse else PTrue
-| IEmpty -> PTrue
-
 (** val value2acsl_v : ival -> apred **)
 
 let value2acsl_v = function
@@ -2299,11 +1387,6 @@ let value2acsl_v = function
 | IFloatEmpty nan -> if nan then PIsNaN else PTrue
 | IEmpty -> PTrue
 
-(** val api_local_status : emission list -> lstatus **)
-
-let api_local_status =
-  local_status
-
 (** val api_reduce : cstatus -> hstat **)
 
 let api_reduce =
@@ -2314,166 +1397,37 @@ let api_reduce =
 let api_merge res l =
   merge true res l
 
-(** val api_merge_upstream : (emission * hstat) list -> lstatus -> cstatus **)
-
-let api_merge_upstream res l =
-  merge false res l
-
 (** val api_consolidate : pdb -> Zarith_shim.z -> cstatus **)
 
 let api_consolidate =
   consolidate
-
-(** val api_consolidate_upstream :
-    pdb -> Zarith_shim.z list -> Zarith_shim.z -> cstatus **)
-
-let api_consolidate_upstream =
-  consolidate_upstream
-
-(** val api_dump : cstatus -> rtext **)
-
-let api_dump =
-  dump
 
 (** val api_classify : cstatus -> rcat list -> rcat **)
 
 let api_classify =
   classify_v
 
-(** val api_classify_upstream : cstatus -> rcat list -> rcat **)
-
-let api_classify_upstream =
-  classify_up
-
-(** val api_rsev : rcat -> Zarith_shim.z **)
-
-let api_rsev =
-  rsev
-
 (** val api_proxy : callsite list -> cstatus **)
 
 let api_proxy =
   proxy_v
-
-(** val api_proxy_upstream : callsite list -> cstatus **)
-
-let api_proxy_upstream =
-  proxy_up
 
 (** val api_ghost_check : ginfo -> gfenv -> gstmt -> bool **)
 
 let api_ghost_check =
   ghost_check
 
-(** val api_ghost_check_upstream : ginfo -> gfenv -> gstmt -> bool **)
-
-let api_ghost_check_upstream =
-  ghost_check_upstream
-
 (** val api_ghost_check_term : ginfo -> gtfenv -> gstmt -> bool **)
 
 let api_ghost_check_term =
   ghost_check_term
-
-(** val api_ghost_exec : gfenv -> int -> gstmt -> gmem -> gmem option **)
-
-let api_ghost_exec =
-  gexec
-
-(** val api_ghost_erase : gstmt -> gstmt **)
-
-let api_ghost_erase =
-  erase
-
-(** val api_ghost_eval : gmem -> gexpr -> Zarith_shim.z **)
-
-let api_ghost_eval =
-  geval
-
-(** val api_ghost_agree_on :
-    ginfo -> Zarith_shim.z list -> gmem -> gmem -> bool **)
-
-let api_ghost_agree_on gi locs m1 m2 =
-  forallb (fun l -> (||) (gi.gi_ghost l) (Zarith_shim.z_eqb (m1 l) (m2 l)))
-    locs
-
-(** val api_infer_assigns : proto -> aclause **)
-
-let api_infer_assigns =
-  infer_v
-
-(** val api_infer_assigns_upstream : proto -> aclause **)
-
-let api_infer_assigns_upstream =
-  infer_up
-
-(** val api_populate_assigns : gmode -> bool -> proto -> aclause **)
-
-let api_populate_assigns =
-  populate_assigns_v
-
-(** val api_populate_assigns_upstream : gmode -> bool -> proto -> aclause **)
-
-let api_populate_assigns_upstream =
-  populate_assigns_up
-
-(** val api_populate_allocates : gmode -> bool -> aloc list option **)
-
-let api_populate_allocates =
-  populate_allocates_v
-
-(** val api_populate_allocates_upstream :
-    gmode -> bool -> aloc list option **)
-
-let api_populate_allocates_upstream =
-  populate_allocates_up
-
-(** val api_covers : aclause -> aloc -> bool **)
-
-let api_covers =
-  covers
-
-(** val api_asm_assigns : asm_stmt -> asmloc list **)
-
-let api_asm_assigns =
-  asm_assigns_v
-
-(** val api_asm_assigns_upstream : asm_stmt -> asmloc list **)
-
-let api_asm_assigns_upstream =
-  asm_assigns_up
-
-(** val api_asm_covers : asmloc list -> asmloc -> bool **)
-
-let api_asm_covers =
-  asm_covers
 
 (** val api_value2acsl : ival -> apred **)
 
 let api_value2acsl =
   value2acsl_v
 
-(** val api_value2acsl_upstream : ival -> apred **)
-
-let api_value2acsl_upstream =
-  value2acsl_up
-
-(** val api_eval_pred : apred -> cval -> bool **)
-
-let api_eval_pred =
-  eval_pred
-
-(** val api_in_gamma : ival -> cval -> bool **)
-
-let api_in_gamma =
-  in_gamma
-
 (** val api_ext_bits : Zarith_shim.z -> ext **)
 
 let api_ext_bits =
   ext_bits
-
-(** val api_q12 : q -> q **)
-
-let api_q12 =
-  q12

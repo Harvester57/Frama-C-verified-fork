@@ -381,21 +381,23 @@ struct
 
   (* Verified drop-in (WpGap_core, issue #288): dispatch scalar vs heap variable
      placement through Wp_gap_core_rocq.place_of_access. *)
-  let cvar x =
+  let place_of_param p =
     let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+    let ra = match p with
+      | NotUsed -> W.RANone
+      | ByValue -> W.RAValue
+      | ByShift -> W.RAArray
+      | ByAddr -> W.RAAddr
+      | InContext _ | InArray _ | ByRef -> W.RARef
+    in
+    match W.place_of_access ra with
+    | W.VP_HEAP -> HEAP
+    | W.VP_CVAL -> CVAL
+
+  let cvar x =
     match V.param x with
     | InContext _ | InArray _ | ByRef -> Ref x
-    | p ->
-      let ra = match p with
-        | NotUsed -> W.RANone
-        | ByValue -> W.RAValue
-        | ByShift -> W.RAArray
-        | ByAddr -> W.RAAddr
-        | InContext _ | InArray _ | ByRef -> W.RARef
-      in
-      match W.place_of_access ra with
-      | W.VP_HEAP -> Val(HEAP,x,[])
-      | W.VP_CVAL -> Val(CVAL,x,[])
+    | p -> Val(place_of_param p, x, [])
 
   (* -------------------------------------------------------------------------- *)
   (* ---  Nullable locations                                                --- *)
@@ -761,9 +763,20 @@ struct
 
   (* Verified drop-in (WpQed_core, issue #172): validate concrete 2D array
      ranges via Wp_qed_core_rocq.api_memvar_range_check_2d. *)
-  let check_range_2d n m zk za zb =
+  let check_range_2d outer_obj inner_obj k a b =
+    let outer_dim = match Ctypes.get_array outer_obj with
+      | Some (_, Some n) -> Z.of_int n
+      | _ -> Z.zero
+    in
+    let inner_dim = match Ctypes.get_array inner_obj with
+      | Some (_, Some m) -> Z.of_int m
+      | _ -> Z.zero
+    in
+    let k_z = match F.repr k with Qed.Logic.Kint z -> z | _ -> Z.minus_one in
+    let a_z = match F.repr a with Qed.Logic.Kint z -> z | _ -> Z.minus_one in
+    let b_z = match F.repr b with Qed.Logic.Kint z -> z | _ -> Z.minus_one in
     Frama_c_verified_non_eva_cores.Wp_qed_core_rocq.api_memvar_range_check_2d
-      (Z.of_int n) (Z.of_int m) zk za zb
+      outer_dim inner_dim k_z a_z b_z
 
   (* Append conditions to [cond] for [range=(elt,a,b)], starting at [offset],
      consisting of [a..b] elements with type [elt] to fits inside the block,
@@ -782,9 +795,9 @@ struct
           let checked_2d =
             if fitting == fits_inside && ofs = [] then
               match Ctypes.get_array e, F.repr k, F.repr a, F.repr b with
-              | Some (e_in, Some m), Qed.Logic.Kint zk, Qed.Logic.Kint za, Qed.Logic.Kint zb
+              | Some (e_in, Some _), Qed.Logic.Kint _, Qed.Logic.Kint _, Qed.Logic.Kint _
                 when Ctypes.equal e_in elt ->
-                Some (check_range_2d n m zk za zb)
+                Some (check_range_2d (fst alloc) e k a b)
               | _ -> None
             else None
           in

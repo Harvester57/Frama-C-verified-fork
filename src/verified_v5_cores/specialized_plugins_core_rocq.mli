@@ -374,10 +374,6 @@ type aorai_automaton = { aa_states : state_id list; aa_reject : state_id;
                          aa_bhv_reads : (bhv_id * zone) list;
                          aa_trans : aorai_trans list }
 
-val lookup_bhv_reads : (bhv_id * zone) list -> bhv_id -> zone
-
-val aorai_cond_read_locs : (bhv_id * zone) list -> aorai_cond -> zone
-
 val aorai_cond_read_locs_upstream : aorai_cond -> zone
 
 val find_enabled_trans :
@@ -387,20 +383,11 @@ val shift_history : loc list -> Zarith_shim.z -> store -> store
 
 val aorai_all_action_writes : aorai_automaton -> zone
 
-val aorai_all_trans_reads : aorai_automaton -> zone
-
 val aorai_all_trans_reads_upstream : aorai_automaton -> zone
-
-val aorai_sync_assigns : aorai_automaton -> zone
 
 val aorai_sync_assigns_upstream : aorai_automaton -> zone
 
-val aorai_sync_from : aorai_automaton -> zone
-
 val aorai_sync_from_upstream : aorai_automaton -> zone
-
-val effective_reach :
-  aorai_automaton -> bool -> state_id list -> state_id list
 
 val effective_reach_upstream : bool -> state_id list -> state_id list
 
@@ -408,10 +395,6 @@ val filter_reach_trans : state_id list -> aorai_trans list -> aorai_trans list
 
 type sync_result = { sr_state : state_id; sr_store : store; sr_assigns : 
                      zone; sr_from : zone }
-
-val aorai_sync_step :
-  aorai_automaton -> bool -> state_id list -> state_id -> aorai_event -> store
-  -> sync_result
 
 val aorai_sync_step_upstream :
   aorai_automaton -> bool -> state_id list -> state_id -> aorai_event -> store
@@ -1053,10 +1036,6 @@ val api_aorai_default_trans :
   state_id -> state_id -> aorai_cond list -> aorai_action list -> aorai_trans
 
 val api_aorai_parse_sub_left : aorai_term -> aorai_term list -> aorai_term
-
-val api_aorai_sync_step :
-  aorai_automaton -> bool -> state_id list -> state_id -> aorai_event -> store
-  -> sync_result
 
 val api_inst_memmove_post :
   bmem -> bmem -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->

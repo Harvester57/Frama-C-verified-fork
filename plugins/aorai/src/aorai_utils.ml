@@ -2125,18 +2125,7 @@ let mkIfStmt loc exp1 block1 block2 =
 let mk_deterministic_stmt
     generated_kf loc auto f fst status ret state
     (other_stmts, other_funcs, other_vars, trans_stmts as res) =
-  let spec_off_all_reachable =
-    let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-    let auto_m = { SP.aa_states = [ Z.zero; Z.one ];
-                   aa_reject = Z.of_int 2;
-                   aa_cur_state_loc = Z.zero;
-                   aa_history_locs = [];
-                   aa_bhv_reads = [];
-                   aa_trans = [ { SP.tr_src = Z.zero; tr_dst = Z.one; tr_guard = SP.ACTrue; tr_actions = [] } ] } in
-    let sr = SP.api_aorai_sync_step auto_m (not (Aorai_option.Axiomatization.get ())) [] Z.zero (SP.EvCall (Z.zero, [])) (fun _ -> Z.zero) in
-    Z.equal sr.SP.sr_state Z.one
-  in
-  if (not (Aorai_option.Axiomatization.get ()) && spec_off_all_reachable)
+  if not (Aorai_option.Axiomatization.get ())
      || is_reachable state status then begin
     let trans = get_accessible_transitions auto state status in
     let aux_stmts, aux_vars, aux_funcs, _, stmt_from_action =

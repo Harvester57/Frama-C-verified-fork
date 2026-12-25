@@ -429,8 +429,9 @@ struct
     | _, Map m ->
       Map (Addresses.Bits.fold_topset_ok aux_base_offset loc.addr m)
 
-  let add_base b offsm m =
-    of_lm (MC.api_lmb_top_bot_add_base (LBase.add b offsm) (to_lm m))
+  let add_base b offsm = function
+    | Bottom | Top as m -> m
+    | Map m -> Map (LBase.add b offsm m)
 
   let remove_base b m =
     of_lm (MC.api_lmb_top_bot_remove_base (LBase.remove b) (to_lm m))

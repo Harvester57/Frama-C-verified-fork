@@ -7604,11 +7604,6 @@ let iv_diff_if_one sc val0 rem0 =
      | _ -> val0)
   | None -> val0
 
-(** val iv_diff : Zarith_shim.z -> ival -> ival -> ival **)
-
-let iv_diff =
-  iv_diff_if_one
-
 (** val iv_backward_comp_int_left_full :
     Zarith_shim.z -> crel -> ival -> ival -> ival **)
 
@@ -10468,11 +10463,6 @@ let api_iv_join_v2 =
 let api_iv_diff_if_one =
   iv_diff_if_one
 
-(** val api_iv_diff : Zarith_shim.z -> ival -> ival -> ival **)
-
-let api_iv_diff =
-  iv_diff
-
 (** val api_iv_backward_comp_int_left_full :
     Zarith_shim.z -> crel -> ival -> ival -> ival **)
 
@@ -10490,11 +10480,6 @@ let api_iv_widen_full =
 
 let api_iv_cardinal =
   iv_cardinal
-
-(** val api_iv_intersects : ival -> ival -> bool **)
-
-let api_iv_intersects =
-  iv_intersects
 
 (** val api_iv_link : Zarith_shim.z -> ival -> ival -> ival **)
 
@@ -10550,22 +10535,11 @@ let api_iv_scale_rem =
 let api_iv_subdivide =
   iv_subdivide
 
-(** val api_iv_extract_bits :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> ival -> ival **)
-
-let api_iv_extract_bits =
-  iv_extract_bits
-
 (** val api_iv_create_all_values :
     Zarith_shim.z -> bool -> Zarith_shim.z -> ival **)
 
 let api_iv_create_all_values =
   iv_create_all_values
-
-(** val api_iv_all_values : Zarith_shim.z -> Zarith_shim.z -> ival -> bool **)
-
-let api_iv_all_values =
-  iv_all_values
 
 (** val api_iv_complement_under :
     Zarith_shim.z -> Zarith_shim.z -> bool -> ival -> ival **)
@@ -10592,11 +10566,6 @@ let api_iv_mul_v2 =
 
 let api_iv_div_v2 =
   iv_div_v2
-
-(** val api_iv_ediv_v2 : Zarith_shim.z -> ival -> ival -> ival **)
-
-let api_iv_ediv_v2 =
-  iv_ediv_v2
 
 (** val api_iv_c_rem_v2 : Zarith_shim.z -> ival -> ival -> ival **)
 
@@ -10643,13 +10612,6 @@ let api_ival_intersects_v2 =
 
 let api_ival_reinterpret_as_int_v2 =
   ival_reinterpret_as_int_v2
-
-(** val api_ival_extract_bits_v2 :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> ival
-    -> ival **)
-
-let api_ival_extract_bits_v2 =
-  ival_extract_bits_v2
 
 (** val api_ival_subdivide : Zarith_shim.z -> ival -> (ival * ival) option **)
 
@@ -10767,12 +10729,6 @@ let api_cv_shift_bits_v2 =
 
 let api_cv_merge_distinct_bits_v2 =
   cv_merge_distinct_bits_v2
-
-(** val api_cv_all_values_v2 :
-    Zarith_shim.z -> Zarith_shim.z -> cval -> bool **)
-
-let api_cv_all_values_v2 =
-  cv_all_values_v2
 
 (** val api_cv_anisotropic_cast_v2 :
     Zarith_shim.z -> Zarith_shim.z -> cval -> cval **)

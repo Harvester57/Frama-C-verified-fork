@@ -3,18 +3,11 @@ val xorb : bool -> bool -> bool
 
 val negb : bool -> bool
 
-val fst : ('a1 * 'a2) -> 'a1
-
 val snd : ('a1 * 'a2) -> 'a2
 
 val length : 'a1 list -> int
 
 val compOpp : int -> int
-
-type 'a sig0 = 'a
-  (* singleton inductive, whose constructor was exist *)
-
-
 
 val eqb : bool -> bool -> bool
 
@@ -61,13 +54,7 @@ module Coq_Pos :
 
   val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
 
-  val div2 : Zarith_shim.z -> Zarith_shim.z
-
-  val coq_lor : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
-
   val square : Zarith_shim.z -> Zarith_shim.z
-
-  val shiftr_nat : Zarith_shim.z -> int -> Zarith_shim.z
 
   val testbit : Zarith_shim.z -> Zarith_shim.z -> bool
 
@@ -153,8 +140,6 @@ type fkind =
 
 val ikind_eqb : ikind -> ikind -> bool
 
-val fkind_eqb : fkind -> fkind -> bool
-
 val all_ikinds : ikind list
 
 type machdep = { md_size_short : Zarith_shim.z; md_size_int : Zarith_shim.z;
@@ -204,14 +189,6 @@ type atype =
 | ABit of ikind * Zarith_shim.z
 | AFloat of fkind
 
-val atype_eqb : atype -> atype -> bool
-
-val is_integral : atype -> bool
-
-val at_min : machdep -> atype -> Zarith_shim.z
-
-val at_max : machdep -> atype -> Zarith_shim.z
-
 val int_bits : machdep -> Zarith_shim.z
 
 val promote_ik : machdep -> ikind -> ikind
@@ -223,25 +200,6 @@ val promoted_kind : machdep -> atype -> ikind
 val uac_kinds : machdep -> ikind -> ikind -> ikind
 
 val usual_arith_conv : machdep -> atype -> atype -> atype
-
-val arith_conv_upstream : machdep -> ikind -> ikind -> ikind
-
-val literal_candidates : bool -> bool -> Zarith_shim.z -> ikind list
-
-val first_fit : machdep -> Zarith_shim.z -> ikind list -> ikind option
-
-val literal_type :
-  machdep -> Zarith_shim.z -> bool -> bool -> Zarith_shim.z -> ikind option
-
-val need_cast_upstream : atype -> atype -> bool
-
-val conv_at : machdep -> atype -> Zarith_shim.z -> Zarith_shim.z
-
-val range_included : machdep -> atype -> atype -> bool
-
-val need_cast : machdep -> atype -> atype -> bool
-
-val ternary_type : machdep -> atype -> atype -> atype
 
 type unop =
 | ONeg
@@ -276,8 +234,6 @@ type expr =
 | ECast of ikind * expr
 | ECond of expr * expr * expr * ikind
 
-type env = int -> Zarith_shim.z
-
 val bool_z : bool -> Zarith_shim.z
 
 val arith_result : machdep -> ikind -> Zarith_shim.z -> Zarith_shim.z option
@@ -290,8 +246,6 @@ val shift_ok : machdep -> ikind -> Zarith_shim.z -> bool
 val eval_binop :
   machdep -> binop -> ikind -> ikind -> Zarith_shim.z -> Zarith_shim.z ->
   Zarith_shim.z option
-
-val eval : machdep -> env -> expr -> Zarith_shim.z option
 
 val never_ub : expr -> bool
 
@@ -307,32 +261,6 @@ val fold_bin : machdep -> binop -> expr -> expr -> ikind -> ikind -> expr
 
 val const_fold : machdep -> expr -> expr
 
-val shift_in_bounds : machdep -> ikind -> Zarith_shim.z -> bool
-
-val kint_up : machdep -> ikind -> Zarith_shim.z -> expr
-
-val is_zero_e : expr -> bool
-
-val is_one_e : expr -> bool
-
-val is_const_e : expr -> bool
-
-val same_kind_consts : expr -> expr -> (Zarith_shim.z * Zarith_shim.z) option
-
-val cmp_consts :
-  machdep -> expr -> expr -> (Zarith_shim.z * Zarith_shim.z) option
-
-val shift_consts :
-  expr -> expr -> ((Zarith_shim.z * ikind) * Zarith_shim.z) option
-
-val div_consts :
-  machdep -> expr -> expr -> (Zarith_shim.z * Zarith_shim.z) option
-
-val fold_bin_upstream :
-  machdep -> binop -> expr -> expr -> ikind -> ikind -> expr
-
-val const_fold_upstream : machdep -> expr -> expr
-
 type cexp =
 | CLit of Zarith_shim.z
 | CNot of cexp
@@ -342,15 +270,6 @@ type cexp =
 val cval : cexp -> Zarith_shim.z
 
 val cond_const : cexp -> Zarith_shim.z option
-
-type cshape =
-| SConst of Zarith_shim.z
-| SPure
-| STemp
-
-val cshape_upstream : cexp -> cshape
-
-val cond_const_upstream : cexp -> Zarith_shim.z option
 
 type spec_float =
 | S754_zero of bool
@@ -410,8 +329,6 @@ type radix =
   (* singleton inductive, whose constructor was Build_radix *)
 
 val radix2 : radix
-
-val iter_nat : ('a1 -> 'a1) -> int -> 'a1 -> 'a1
 
 val cond_incr : bool -> Zarith_shim.z -> Zarith_shim.z
 
@@ -484,14 +401,6 @@ val b2BSN : Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> binary_float
 
 val fF2B : Zarith_shim.z -> Zarith_shim.z -> full_float -> binary_float0
 
-val bsign : Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> bool
-
-val get_nan_pl :
-  Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> Zarith_shim.z
-
-val build_nan :
-  Zarith_shim.z -> Zarith_shim.z -> binary_float0 -> binary_float0
-
 val bSN2B' : Zarith_shim.z -> Zarith_shim.z -> binary_float -> binary_float0
 
 val bcompare0 :
@@ -554,10 +463,6 @@ val p_is_power2 : Zarith_shim.z -> bool
 val z_is_power2 : Zarith_shim.z -> Zarith_shim.z option
 
 val zsize : Zarith_shim.z -> Zarith_shim.z
-
-val default_nan_32 : bool * Zarith_shim.z
-
-val float_conversion_default_nan : bool
 
 type comparison0 =
 | Ceq
@@ -887,43 +792,23 @@ val bparse :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
   Zarith_shim.z -> binary_float0
 
-val bconv :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
-  (binary_float0 -> binary_float0) -> mode -> binary_float0 -> binary_float0
-
 type float = binary64
 
 type float32 = binary32
 
 val cmp_of_comparison : comparison0 -> int option -> bool
 
-val quiet_nan_64_payload : Zarith_shim.z -> Zarith_shim.z
-
-val quiet_nan_32_payload : Zarith_shim.z -> Zarith_shim.z
-
-val quiet_nan_32 : (bool * Zarith_shim.z) -> float32
-
-val default_nan_0 : float32
-
 module Float :
  sig
-  val reduce_nan_payload : Zarith_shim.z -> Zarith_shim.z
-
-  val to_single_nan : float -> float32
-
   val zero : float
 
   val compare : float -> float -> int option
 
   val cmp : comparison0 -> float -> float -> bool
 
-  val to_single : float -> float32
-
   val to_int : float -> Int.int option
 
   val of_long : Int64.int -> float
-
-  val from_parsed : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> float
 
   val to_bits : float -> Int64.int
 
@@ -932,8 +817,6 @@ module Float :
 
 module Float32 :
  sig
-  val of_double : float -> float32
-
   val of_long : Int64.int -> float32
 
   val from_parsed : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> float32
@@ -943,8 +826,6 @@ module Float32 :
 
 val fold_long_to_single : Zarith_shim.z -> float32
 
-val fold_long_to_single_upstream : Zarith_shim.z -> float32
-
 val fold_long_to_double : Zarith_shim.z -> float
 
 val single_bits : float32 -> Zarith_shim.z
@@ -952,10 +833,6 @@ val single_bits : float32 -> Zarith_shim.z
 val double_bits : float -> Zarith_shim.z
 
 val parse_hex_single : Zarith_shim.z -> Zarith_shim.z -> float32
-
-val parse_hex_single_upstream : Zarith_shim.z -> Zarith_shim.z -> float32
-
-val parse_hex_double : Zarith_shim.z -> Zarith_shim.z -> float
 
 val bool_of_double : float -> Zarith_shim.z
 
@@ -982,24 +859,9 @@ val struct_end_bits : bool -> fdesc list -> Zarith_shim.z
 
 val struct_size : bool -> Zarith_shim.z -> fdesc list -> Zarith_shim.z
 
-val field_offsets : bool -> fdesc list -> (Zarith_shim.z * Zarith_shim.z) list
-
 val member_bytes : fdesc -> Zarith_shim.z
 
 val union_size : bool -> Zarith_shim.z -> fdesc list -> Zarith_shim.z
-
-val place_upstream :
-  bool -> Zarith_shim.z -> fdesc -> Zarith_shim.z * Zarith_shim.z
-
-val layout_from_upstream :
-  bool -> Zarith_shim.z -> fdesc list -> (Zarith_shim.z * Zarith_shim.z)
-  list * Zarith_shim.z
-
-val struct_size_upstream :
-  bool -> Zarith_shim.z -> fdesc list -> Zarith_shim.z
-
-val field_offsets_upstream :
-  bool -> fdesc list -> (Zarith_shim.z * Zarith_shim.z) list
 
 type otype =
 | OScalar
@@ -1032,8 +894,6 @@ val elab : bool -> bool -> otype -> oval -> init -> oval option
 
 val initialize : otype -> (int list * init) list -> oval option
 
-val initialize_upstream : otype -> (int list * init) list -> oval option
-
 type cglobal = { cg_const : bool; cg_volatile : bool;
                  cg_init : Zarith_shim.z list }
 
@@ -1043,20 +903,12 @@ type rexp =
 | RRead of int * rexp
 | RAdd of rexp * rexp
 
-val eval_r :
-  cglobal list -> (int -> Zarith_shim.z) -> (int -> Zarith_shim.z) -> rexp ->
-  Zarith_shim.z option
-
 val subst : cglobal list -> rexp -> rexp
-
-val subst_upstream : cglobal list -> rexp -> rexp
 
 val sizeof_array :
   Zarith_shim.z -> bool -> Zarith_shim.z -> (Zarith_shim.z * int) option
 
-val sizeof_array_upstream :
-  Zarith_shim.z -> bool -> bool -> Zarith_shim.z -> (Zarith_shim.z * int)
-  option
+val unpack_pos5 : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 
 val md_of : Zarith_shim.z -> machdep
 
@@ -1070,16 +922,6 @@ val at_of : Zarith_shim.z -> Zarith_shim.z -> atype
 
 val at_code : atype -> Zarith_shim.z * Zarith_shim.z
 
-val all_unops : unop list
-
-val all_binops : binop list
-
-val unop_of : Zarith_shim.z -> unop
-
-val binop_of : Zarith_shim.z -> binop
-
-val env_of : Zarith_shim.z list -> env
-
 val fd_of :
   (((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * Zarith_shim.z) -> fdesc
 
@@ -1089,16 +931,10 @@ val api_ik_align : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 
 val api_ik_signed : Zarith_shim.z -> Zarith_shim.z -> bool
 
-val api_ik_min : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
-
-val api_ik_max : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
-
 val api_rank : Zarith_shim.z -> Zarith_shim.z
 
 val api_conv_ik :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
-
-val api_in_ik : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool
 
 val api_integer_promotion :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
@@ -1108,57 +944,13 @@ val api_usual_arith_conv :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
   Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
 
-val api_arith_conv_upstream :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
-
-val api_literal_type :
-  Zarith_shim.z -> Zarith_shim.z -> bool -> bool -> Zarith_shim.z ->
-  Zarith_shim.z option
-
-val api_need_cast :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
-  Zarith_shim.z -> bool
-
-val api_need_cast_upstream :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool
-
-val api_conv_at :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
-  Zarith_shim.z
-
-val api_ternary_type :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
-  Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
-
-val api_eval_unop :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
-  Zarith_shim.z option
-
-val api_eval_binop :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option
-
-val api_eval :
-  Zarith_shim.z -> Zarith_shim.z list -> expr -> Zarith_shim.z option
-
 val api_const_fold : Zarith_shim.z -> expr -> expr
 
-val api_const_fold_upstream : Zarith_shim.z -> expr -> expr
-
-val api_const_value : expr -> Zarith_shim.z option
-
 val api_long_to_single_bits : Zarith_shim.z -> Zarith_shim.z
-
-val api_long_to_single_bits_upstream : Zarith_shim.z -> Zarith_shim.z
 
 val api_long_to_double_bits : Zarith_shim.z -> Zarith_shim.z
 
 val api_hex_single_bits : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
-
-val api_hex_single_bits_upstream :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
-
-val api_hex_double_bits : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 
 val api_bool_of_double_bits : Zarith_shim.z -> Zarith_shim.z
 
@@ -1174,52 +966,20 @@ val api_struct_align :
   (((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * Zarith_shim.z) list ->
   Zarith_shim.z
 
-val api_field_offsets :
-  bool -> (((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * Zarith_shim.z)
-  list -> (Zarith_shim.z * Zarith_shim.z) list
-
 val api_union_size :
   bool -> Zarith_shim.z ->
   (((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * Zarith_shim.z) list ->
   Zarith_shim.z
 
-val api_scalar_fd :
-  Zarith_shim.z -> Zarith_shim.z ->
-  ((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * Zarith_shim.z
-
 val api_initialize : otype -> (int list * init) list -> oval option
-
-val api_initialize_upstream : otype -> (int list * init) list -> oval option
 
 val api_get_at : otype -> oval -> int list -> oval option
 
 val cg_of : ((bool * bool) * Zarith_shim.z list) -> cglobal
 
-val api_eval_r :
-  ((bool * bool) * Zarith_shim.z list) list -> Zarith_shim.z list ->
-  Zarith_shim.z list -> rexp -> Zarith_shim.z option
-
 val api_subst : ((bool * bool) * Zarith_shim.z list) list -> rexp -> rexp
-
-val api_subst_upstream :
-  ((bool * bool) * Zarith_shim.z list) list -> rexp -> rexp
 
 val api_sizeof_array :
   Zarith_shim.z -> bool -> Zarith_shim.z -> (Zarith_shim.z * int) option
 
-val api_sizeof_array_upstream :
-  Zarith_shim.z -> bool -> bool -> Zarith_shim.z -> (Zarith_shim.z * int)
-  option
-
 val api_cond_const : cexp -> Zarith_shim.z option
-
-val api_cond_const_upstream : cexp -> Zarith_shim.z option
-
-val api_struct_size_upstream :
-  bool -> Zarith_shim.z ->
-  (((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * Zarith_shim.z) list ->
-  Zarith_shim.z
-
-val api_field_offsets_upstream :
-  bool -> (((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * Zarith_shim.z)
-  list -> (Zarith_shim.z * Zarith_shim.z) list

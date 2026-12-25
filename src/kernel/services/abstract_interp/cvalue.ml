@@ -768,7 +768,13 @@ module V = struct
     CV_v.of_cv_arith CV_v.CV.api_cv_merge_neutral_element
 
   let all_values ~size v =
-    CV_v.CV.api_cv_all_values_v2 (CV_v.sc ()) size (CV_v.to_cv_ro v)
+    if Z.is_zero size then true
+    else
+      try
+        let i = project_ival v in
+        Ival.all_values ~size i
+      with Not_based_on_null ->
+        false
 
   let anisotropic_cast ~size v =
     if is_isotropic v then v
@@ -877,8 +883,8 @@ module V_Or_Uninitialized = struct
       (V.link (get_v t1) (get_v t2))
 
   let meet t1 t2 =
-    of_om_flags
-      (OM_vou.vou_flags_meet (flags_to_om t1) (flags_to_om t2))
+    create
+      ((get_flags t1) lor (get_flags t2))
       (V.meet (get_v t1) (get_v t2))
 
   let map f v = create (get_flags v) (f (get_v v))
@@ -1028,8 +1034,9 @@ module V_Or_Uninitialized = struct
     let fl = OM_vou.vou_flags_reduce_by_danglingness pos (flags_to_om v) in
     of_om_flags fl (if pos then V.bottom else get_v v)
 
-  let remove_indeterminateness v =
-    of_om_flags (OM_vou.vou_flags_remove_indeterminateness (flags_to_om v)) (get_v v)
+  let remove_indeterminateness = function
+    | C_init_noesc _ as v -> v
+    | C_uninit_noesc v | C_uninit_esc v | C_init_esc v -> C_init_noesc v
 
   let cardinal_estimate v ~size =
     let vcard v = V.cardinal_estimate v ~size in

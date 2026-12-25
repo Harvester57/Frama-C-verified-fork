@@ -112,12 +112,6 @@ module Z =
       a
  end
 
-(** val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list **)
-
-let rec map f = function
-| [] -> []
-| a :: l0 -> (f a) :: (map f l0)
-
 (** val existsb : ('a1 -> bool) -> 'a1 list -> bool **)
 
 let rec existsb f = function
@@ -388,19 +382,6 @@ let itv_project_singleton = function
                  | _ :: _ -> None))
 | _ -> None
 
-(** val enum_strided :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> int ->
-    (Zarith_shim.z * Zarith_shim.z) list **)
-
-let rec enum_strided cur step sz n0 =
-  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-    (fun _ -> (cur,
-    (Zarith_shim.z_sub (Zarith_shim.z_add cur sz) Zarith_shim.z_one)) :: [])
-    (fun n' -> (cur,
-    (Zarith_shim.z_sub (Zarith_shim.z_add cur sz) Zarith_shim.z_one)) :: 
-    (enum_strided (Zarith_shim.z_add cur step) step sz n'))
-    n0
-
 type base_validity =
 | VInvalid
 | VEmpty
@@ -566,11 +547,6 @@ let vou_flags_narrow f1 f2 =
 let vou_flags_link f1 f2 =
   { v_init = ((&&) f1.v_init f2.v_init); v_esc = ((||) f1.v_esc f2.v_esc) }
 
-(** val vou_flags_meet : v_flags -> v_flags -> v_flags **)
-
-let vou_flags_meet f1 f2 =
-  { v_init = ((||) f1.v_init f2.v_init); v_esc = ((&&) f1.v_esc f2.v_esc) }
-
 (** val vou_flags_widen : v_flags -> v_flags -> v_flags **)
 
 let vou_flags_widen f1 f2 =
@@ -589,11 +565,6 @@ let vou_flags_reduce_by_danglingness pos f =
   if pos
   then { v_init = true; v_esc = f.v_esc }
   else { v_init = f.v_init; v_esc = false }
-
-(** val vou_flags_remove_indeterminateness : v_flags -> v_flags **)
-
-let vou_flags_remove_indeterminateness _ =
-  { v_init = true; v_esc = false }
 
 (** val vou_flags_extract_bits : v_flags -> v_flags **)
 
@@ -641,88 +612,6 @@ let itv_link =
 
 let itv_meet =
   itv_narrow
-
-(** val itv_from_ival_size_ext :
-    Zarith_shim.z -> ival_in_ext -> Zarith_shim.z -> int_intervals **)
-
-let itv_from_ival_size_ext plevel iv size =
-  if Zarith_shim.z_leb size Zarith_shim.z_zero
-  then IItvBot
-  else (match iv with
-        | IExtBot -> IItvBot
-        | IExtSet l ->
-          itv_inject_list
-            (map (fun o -> (o,
-              (Zarith_shim.z_sub (Zarith_shim.z_add o size) Zarith_shim.z_one)))
-              l)
-        | IExtItv (lo0, hi0, _, modu) ->
-          (match lo0 with
-           | Some lo ->
-             (match hi0 with
-              | Some hi ->
-                if Zarith_shim.z_leb modu Zarith_shim.z_zero
-                then IItvTop
-                else if Zarith_shim.z_ltb hi lo
-                     then IItvBot
-                     else if Zarith_shim.z_leb modu size
-                          then IItvList ((lo,
-                                 (Zarith_shim.z_sub
-                                   (Zarith_shim.z_add hi size)
-                                   Zarith_shim.z_one)) :: [])
-                          else let count =
-                                 Zarith_shim.z_fdiv (Zarith_shim.z_sub hi lo)
-                                   modu
-                               in
-                               if Zarith_shim.z_leb
-                                    (Zarith_shim.z_add count
-                                      Zarith_shim.z_one)
-                                    plevel
-                               then IItvList
-                                      (enum_strided lo modu size
-                                        (Z.to_nat count))
-                               else IItvList ((lo,
-                                      (Zarith_shim.z_sub
-                                        (Zarith_shim.z_add hi size)
-                                        Zarith_shim.z_one)) :: [])
-              | None -> IItvTop)
-           | None -> IItvTop))
-
-(** val itv_from_ival_size_under_ext :
-    Zarith_shim.z -> ival_in_ext -> Zarith_shim.z -> int_intervals **)
-
-let itv_from_ival_size_under_ext plevel iv size =
-  if Zarith_shim.z_leb size Zarith_shim.z_zero
-  then IItvBot
-  else (match iv with
-        | IExtBot -> IItvBot
-        | IExtSet l ->
-          itv_inject_list
-            (map (fun o -> (o,
-              (Zarith_shim.z_sub (Zarith_shim.z_add o size) Zarith_shim.z_one)))
-              l)
-        | IExtItv (lo0, hi0, _, modu) ->
-          (match lo0 with
-           | Some lo ->
-             (match hi0 with
-              | Some hi ->
-                if (||) (Zarith_shim.z_leb modu Zarith_shim.z_zero)
-                     (Zarith_shim.z_ltb hi lo)
-                then IItvBot
-                else if Zarith_shim.z_leb modu size
-                     then IItvList ((lo,
-                            (Zarith_shim.z_sub (Zarith_shim.z_add hi size)
-                              Zarith_shim.z_one)) :: [])
-                     else let count =
-                            Zarith_shim.z_fdiv (Zarith_shim.z_sub hi lo) modu
-                          in
-                          if Zarith_shim.z_leb
-                               (Zarith_shim.z_add count Zarith_shim.z_one)
-                               plevel
-                          then IItvList
-                                 (enum_strided lo modu size (Z.to_nat count))
-                          else IItvBot
-              | None -> IItvBot)
-           | None -> IItvBot))
 
 (** val trim_by_validity_ext :
     ival_in_ext -> Zarith_shim.z -> base_validity -> tr_offset **)
@@ -1170,25 +1059,6 @@ let om_weak_update_node_step ops once offset abs_max rem size v node_off node_ma
                  let new_v = ops.vop_topify joined_value in
                  let (new_r, new_m) = p0 in
                  ((((new_offset, write_max), new_r), new_m), new_v)
-
-(** val om_tr_offset_approximates :
-    Zarith_shim.z -> tr_offset -> Zarith_shim.z -> bool **)
-
-let om_tr_offset_approximates plevel tr size =
-  match tr with
-  | TrInterval (mn, mx, period) ->
-    if Zarith_shim.z_leb period Zarith_shim.z_zero
-    then true
-    else let number =
-           Zarith_shim.z_add
-             (Zarith_shim.z_fdiv (Zarith_shim.z_sub mx mn) period)
-             Zarith_shim.z_one
-         in
-         negb
-           ((||) (Zarith_shim.z_leb number plevel)
-             (Zarith_shim.z_eqb period size))
-  | TrOverlap (_, _) -> true
-  | _ -> false
 
 (** val om_update_under_approx : base_validity -> tr_offset_plan -> bool **)
 

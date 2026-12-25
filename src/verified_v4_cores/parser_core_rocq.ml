@@ -2344,12 +2344,6 @@ let attach_decl_spec_upstream dk = function
                | _ -> Ok None)
 | None -> Ok None
 
-(** val attach_ghost_spec :
-    Zarith_shim.z -> c_stmt_item list -> c_stmt_item **)
-
-let attach_ghost_spec spec_id stmts =
-  StmtContract (spec_id, (StmtBlock stmts))
-
 (** val attach_ghost_spec_upstream :
     Zarith_shim.z -> c_stmt_item list -> c_stmt_item **)
 
@@ -4561,22 +4555,6 @@ let check_case_tvars env used =
 let check_all_cases_tvars env cases_used =
   forallb (check_case_tvars env) cases_used
 
-(** val parse_inductive_cases_in_env :
-    tvar_env -> Zarith_shim.z list -> Zarith_shim.z list list -> Zarith_shim.z
-    list res * tvar_env **)
-
-let parse_inductive_cases_in_env outer tvars cases_used_tvars =
-  let inner = tvars :: outer in
-  if check_all_cases_tvars inner cases_used_tvars
-  then ((Ok tvars), outer)
-  else ((Err ErrSyntax), outer)
-
-(** val parse_inductive_cases :
-    Zarith_shim.z list -> Zarith_shim.z list list -> Zarith_shim.z list res **)
-
-let parse_inductive_cases tvars cases_used_tvars =
-  fst (parse_inductive_cases_in_env [] tvars cases_used_tvars)
-
 (** val parse_inductive_cases_upstream_in_env :
     tvar_env -> Zarith_shim.z list -> Zarith_shim.z list list -> Zarith_shim.z
     list res * tvar_env **)
@@ -4841,12 +4819,6 @@ let api_attach_decl_spec =
 
 let api_attach_decl_spec_upstream =
   attach_decl_spec_upstream
-
-(** val api_attach_ghost_spec :
-    Zarith_shim.z -> c_stmt_item list -> c_stmt_item **)
-
-let api_attach_ghost_spec =
-  attach_ghost_spec
 
 (** val api_attach_ghost_spec_upstream :
     Zarith_shim.z -> c_stmt_item list -> c_stmt_item **)
@@ -5130,12 +5102,6 @@ let api_escape_acsl_label =
 
 let api_escape_acsl_label_upstream =
   escape_acsl_label_upstream
-
-(** val api_parse_inductive_cases :
-    Zarith_shim.z list -> Zarith_shim.z list list -> Zarith_shim.z list res **)
-
-let api_parse_inductive_cases =
-  parse_inductive_cases
 
 (** val api_parse_inductive_cases_upstream :
     Zarith_shim.z list -> Zarith_shim.z list list -> Zarith_shim.z list res **)

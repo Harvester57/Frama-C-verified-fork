@@ -1,6 +1,4 @@
 
-val implb : bool -> bool -> bool
-
 val xorb : bool -> bool -> bool
 
 val negb : bool -> bool
@@ -10,8 +8,6 @@ val fst : ('a1 * 'a2) -> 'a1
 val snd : ('a1 * 'a2) -> 'a2
 
 
-
-val eqb : bool -> bool -> bool
 
 module Nat :
  sig
@@ -66,14 +62,10 @@ module Coq_Z :
   val pos_div_eucl :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
 
-  val sgn : Zarith_shim.z -> Zarith_shim.z
-
   val log2_up : Zarith_shim.z -> Zarith_shim.z
  end
 
 val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
-
-val nth : int -> 'a1 list -> 'a1 -> 'a1
 
 val fold_right : ('a2 -> 'a1 -> 'a1) -> 'a1 -> 'a2 list -> 'a1
 
@@ -114,8 +106,6 @@ val ik_max : ikind -> Zarith_shim.z
 
 val in_range : ikind -> Zarith_shim.z -> bool
 
-val wrap : ikind -> Zarith_shim.z -> Zarith_shim.z
-
 type ctype =
 | CVoid
 | CInt of ikind
@@ -136,22 +126,6 @@ type ltype =
 | LSet of ltype
 | LArrow of ltype list * ltype
 
-val is_c_integral : ctype -> bool
-
-val is_c_float : ctype -> bool
-
-val is_integral_ltype : ltype -> bool
-
-val is_real_ltype : ltype -> bool
-
-val is_arith_ltype : ltype -> bool
-
-val ckind : ctype -> ikind option
-
-val c_min : ctype -> Zarith_shim.z option
-
-val c_max : ctype -> Zarith_shim.z option
-
 val ctype_eqb : ctype -> ctype -> bool
 
 val ltype_eqb : ltype -> ltype -> bool
@@ -171,76 +145,6 @@ val bind : subst -> int -> ltype -> subst
 val unify_fuel : int -> subst -> ltype -> ltype -> subst option
 
 val unify : ltype -> ltype -> subst option
-
-val is_instance : ltype -> ltype -> bool
-
-type binop =
-| OAdd
-| OSub
-| OMul
-| ODiv
-| OMod
-
-type term =
-| TK of Zarith_shim.z
-| TV of int
-| TNeg of term
-| TBin of binop * term * term
-
-type env = int -> Zarith_shim.z
-
-val sem_binop : binop -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
-
-val teval : env -> term -> Zarith_shim.z
-
-type rel =
-| REq
-| RNe
-| RLt
-| RLe
-| RGt
-| RGe
-
-val sem_rel : rel -> Zarith_shim.z -> Zarith_shim.z -> bool
-
-type pred =
-| PT
-| PF
-| PRel of rel * term * term
-| PAnd of pred * pred
-| POr of pred * pred
-| PXor of pred * pred
-| PNot of pred
-| PImp of pred * pred
-| PIff of pred * pred
-| PIf of pred * pred * pred
-| PForall of int list * pred
-| PExists of int list * pred
-| PLet of int * term * pred
-
-val upd : env -> int -> Zarith_shim.z -> env
-
-val pand : pred -> pred -> pred
-
-val por : pred -> pred -> pred
-
-val pnot : pred -> pred
-
-val pxor_upstream : pred -> pred -> pred
-
-val pxor : pred -> pred -> pred
-
-val pimplies : pred -> pred -> pred
-
-val pif : pred -> pred -> pred -> pred
-
-val piff : pred -> pred -> pred
-
-val pforall : int list -> pred -> pred
-
-val pexists : int list -> pred -> pred
-
-val peval : env -> pred -> bool option
 
 type fbop =
 | FAdd
@@ -278,20 +182,6 @@ val b2z : bool -> Zarith_shim.z
 val sem_fbop : fbop -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 
 val sem_fuop : fuop -> Zarith_shim.z -> Zarith_shim.z
-
-val fsem : (int -> Zarith_shim.z) -> fterm -> Zarith_shim.z
-
-val zediv : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
-
-val zerem : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
-
-type fres =
-| FCrash
-| FVal of Zarith_shim.z option
-
-val fold_bop_upstream : fbop -> Zarith_shim.z -> Zarith_shim.z -> fres
-
-val fold_upstream : fterm -> fres
 
 val fold_bop : fbop -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option
 
@@ -459,8 +349,6 @@ val dec_value : Zarith_shim.z -> Zarith_shim.z -> q
 
 val c_literal : fkind -> Zarith_shim.z -> Zarith_shim.z -> lreal
 
-val acsl_suffixed_literal : fkind -> Zarith_shim.z -> Zarith_shim.z -> lreal
-
 type cterm =
 | CTInt of Zarith_shim.z
 | CTReal of lreal
@@ -468,17 +356,11 @@ type cterm =
 | CTCastF of fkind * lreal
 | CTCoerce of cterm
 
-val denote : cterm -> q
-
 type ltarget =
 | ToInteger
 | ToReal
 
-val fits_in_int_upstream : ikind -> Zarith_shim.z -> bool
-
 val is_exact_float_upstream : lreal -> bool
-
-val numeric_coerce_upstream : ltarget -> cterm -> cterm
 
 val fits_in_int : ikind -> Zarith_shim.z -> bool
 
@@ -491,23 +373,13 @@ val fits_in_width : bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool
 val truncate_int_width :
   bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool
 
-val fits_in_width_upstream :
-  bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool
-
-val truncate_int_width_upstream :
-  bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool
-
 val multichar_reduce_go :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z
 
 val type_acsl_wchar :
   bool -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z
 
-val type_acsl_wchar_upstream : Zarith_shim.z list -> Zarith_shim.z
-
 val check_acsl_narrow_char_codes : Zarith_shim.z list -> bool
-
-val check_acsl_narrow_char_codes_upstream : Zarith_shim.z list -> bool
 
 type allocation =
 | AllocAny
@@ -532,21 +404,6 @@ val is_same_allocation : allocation -> allocation -> bool
 val is_same_behavior_upstream : behavior -> behavior -> bool
 
 val is_same_behavior : behavior -> behavior -> bool
-
-val merge_ip_list : int list -> int list -> int list
-
-val merge_post_cond : (int * int) list -> (int * int) list -> (int * int) list
-
-val merge_assigns : assigns -> assigns -> assigns
-
-val merge_allocation : allocation -> allocation -> allocation * bool
-
-val merge_behavior_with :
-  (behavior -> behavior -> bool) -> behavior -> behavior -> behavior * bool
-
-val merge_behavior_upstream : behavior -> behavior -> behavior * bool
-
-val merge_behavior : behavior -> behavior -> behavior * bool
 
 type arg =
 | AX of Zarith_shim.z
@@ -579,209 +436,39 @@ val invert : polarity -> polarity
 
 val var_ok : polarity -> bool
 
-val check_hyp_upstream : polarity -> hyp -> bool
-
-val check_main_hyp_upstream : hyp -> bool
-
-val check_concl_upstream : concl -> bool
-
-val check_def_upstream : concl list -> bool
-
 val check_hyp : polarity -> hyp -> bool
 
 val check_concl : concl -> bool
 
 val check_def : concl list -> bool
 
-val c_bits : ctype -> Zarith_shim.z option
-
-val c_signed : ctype -> bool
-
-val implicit_int_upstream : ctype -> ctype -> bool
-
-val implicit_int : ctype -> ctype -> bool
-
-val arith_promotion : ltype -> ltype option
-
-val arith_join : ltype -> ltype -> ltype option
-
-val arith_binop_type : ltype -> ltype -> ltype option
-
-type cast_elab =
-| ENoop
-| ENeZero
-| ETruncate
-| EWrap of ikind
-| EError
-
-val elab_cast : bool -> ltype -> ltype -> cast_elab
-
-type lval =
-| VInt of Zarith_shim.z
-| VBool of bool
-
-val run_cast : cast_elab -> lval -> lval option
-
-val is_ptr_or_array : ctype -> bool
-
 val pointee : ctype -> ctype option
-
-val type_ptr_sub_upstream : ctype -> ctype -> ltype option
 
 val type_ptr_sub : ctype -> ctype -> ltype option
 
-type binding =
-| BLogic of int
-| BC of int
-
-type scope = { locals : (int * int) list; cvars : (int * int) list }
-
-val assoc : int -> (int * int) list -> int option
-
-val lookup0 : scope -> int -> binding option
-
-val tsubst : int -> term -> term -> term
-
-val psubst : int -> term -> pred -> pred
-
-type label =
-| LHere
-| LOld
-| LPre
-| LPost
-| LLoopEntry
-| LLoopCurrent
-| LInit
-
-type clause_kind =
-| KRequires
-| KAssumes
-| KEnsures
-| KAssigns
-| KExits
-| KAssert
-| KLoopInvariant
-| KLemma
-
-val label_ok : clause_kind -> label -> bool
-
-val default_label : clause_kind -> label
-
-val api_ik_min : ikind -> Zarith_shim.z
-
-val api_ik_max : ikind -> Zarith_shim.z
-
-val api_wrap : ikind -> Zarith_shim.z -> Zarith_shim.z
-
-val api_in_range : ikind -> Zarith_shim.z -> bool
-
 val api_unify : ltype -> ltype -> subst option
-
-val api_is_instance : ltype -> ltype -> bool
-
-val api_apply_subst : subst -> ltype -> ltype
-
-val api_env_of_list : Zarith_shim.z list -> env
-
-val api_teval : env -> term -> Zarith_shim.z
-
-val api_peval : env -> pred -> bool option
-
-val api_pand : pred -> pred -> pred
-
-val api_por : pred -> pred -> pred
-
-val api_pnot : pred -> pred
-
-val api_pxor : pred -> pred -> pred
-
-val api_pxor_upstream : pred -> pred -> pred
-
-val api_pimplies : pred -> pred -> pred
-
-val api_pif : pred -> pred -> pred -> pred
-
-val api_piff : pred -> pred -> pred
-
-val api_pforall : int list -> pred -> pred
-
-val api_pexists : int list -> pred -> pred
 
 val api_fold : fterm -> Zarith_shim.z option
 
-val api_fold_upstream : fterm -> fres
-
-val api_fsem : (int -> Zarith_shim.z) -> fterm -> Zarith_shim.z
-
 val api_c_literal : fkind -> Zarith_shim.z -> Zarith_shim.z -> lreal
-
-val api_suffixed_literal : fkind -> Zarith_shim.z -> Zarith_shim.z -> lreal
-
-val api_denote : cterm -> q
 
 val api_numeric_coerce : ltarget -> cterm -> cterm
 
-val api_numeric_coerce_upstream : ltarget -> cterm -> cterm
-
-val api_qeq : q -> q -> bool
-
 val api_is_exact_float : lreal -> bool
 
-val api_is_exact_float_upstream : lreal -> bool
-
 val api_fits_in_int_width :
-  bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool
-
-val api_fits_in_int_width_upstream :
   bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool
 
 val api_truncate_int_width :
   bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool
 
-val api_truncate_int_width_upstream :
-  bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool
-
 val api_type_acsl_wchar :
   bool -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z
 
-val api_type_acsl_wchar_upstream : Zarith_shim.z list -> Zarith_shim.z
-
 val api_check_acsl_narrow_char_codes : Zarith_shim.z list -> bool
-
-val api_check_acsl_narrow_char_codes_upstream : Zarith_shim.z list -> bool
 
 val api_is_same_behavior : behavior -> behavior -> bool
 
-val api_is_same_behavior_upstream : behavior -> behavior -> bool
-
-val api_merge_behavior : behavior -> behavior -> behavior * bool
-
-val api_merge_behavior_upstream : behavior -> behavior -> behavior * bool
-
-val api_merge_allocation : allocation -> allocation -> allocation * bool
-
 val api_check_def : concl list -> bool
 
-val api_check_def_upstream : concl list -> bool
-
-val api_implicit_int : ctype -> ctype -> bool
-
-val api_implicit_int_upstream : ctype -> ctype -> bool
-
-val api_arith_binop_type : ltype -> ltype -> ltype option
-
-val api_elab_cast : bool -> ltype -> ltype -> cast_elab
-
-val api_run_cast : cast_elab -> lval -> lval option
-
 val api_type_ptr_sub : ctype -> ctype -> ltype option
-
-val api_type_ptr_sub_upstream : ctype -> ctype -> ltype option
-
-val api_lookup : scope -> int -> binding option
-
-val api_psubst : int -> term -> pred -> pred
-
-val api_label_ok : clause_kind -> label -> bool
-
-val api_default_label : clause_kind -> label

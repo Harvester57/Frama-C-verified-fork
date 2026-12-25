@@ -288,28 +288,6 @@ let behavior_clause_status ~assumes ~clause =
 (* LogicEvalExt_core hooks (#123, #125, #126, #127, #128, #129)               *)
 (* -------------------------------------------------------------------------- *)
 
-let base_ids_of_zone z =
-  match Memory_zone.get_bases z with
-  | Base.SetLattice.Top -> None
-  | Base.SetLattice.Set s ->
-    Some (Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) s [])
-
-let check_from_verified ~found_direct ~found_indirect ~stated_direct ~stated_indirect =
-  let check_pair found stated =
-    let zone_incl = Memory_zone.is_included found stated in
-    match base_ids_of_zone found, base_ids_of_zone stated with
-    | Some f_ids, Some s_ids ->
-      let st = LX.api_check_from [] [ Z.one ] s_ids (fun _ -> f_ids) in
-      (st = LX.STrue) && zone_incl
-    | _ -> zone_incl
-  in
-  let dir_ok = check_pair found_direct stated_direct in
-  let ind_ok = check_pair found_indirect stated_indirect in
-  let st =
-    if dir_ok && ind_ok then Alarmset.True else Alarmset.Unknown
-  in
-  st, dir_ok, ind_ok
-
 let for_behavior_status ~in_behavior status =
   let b_st =
     match in_behavior with

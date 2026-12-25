@@ -34,6 +34,11 @@ let range_cases_via_core e a b =
   | Some subs -> Some (List.map decode_sub subs)
   | None -> None
 
+let tac_range_covers_via_core e a b =
+  let probe = match F.repr e with Qed.Logic.Kint k -> k | _ -> Z.of_int a in
+  Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_tac_range_covers
+    probe (Z.of_int a) (Z.of_int b)
+
 let vmin,pmin = Tactical.spinner ~id:"inf"
     ~title:"Inf" ~descr:"Range lower bound (inclusive)." ()
 let vmax,pmax = Tactical.spinner ~id:"sup"
@@ -53,7 +58,7 @@ class range =
         begin
           let a = self#get_field vmin in
           let b = self#get_field vmax in
-          if not (a <= b) then
+          if not (tac_range_covers_via_core e a b) then
             ( feedback#set_error "Empty Range (shall have Inf <= Sup)" ;
               Not_configured )
           else

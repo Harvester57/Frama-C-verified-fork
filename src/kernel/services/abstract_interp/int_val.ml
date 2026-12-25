@@ -244,14 +244,19 @@ let narrow t1 t2 =
     (of_cv_or_bottom (CV.iv_narrow (cv_sc ()) (to_cv t1) (to_cv t2)))
 let meet = narrow
 
-let intersects t1 t2 = CV.api_iv_intersects (to_cv t1) (to_cv t2)
+let intersects v1 v2 =
+  match v1, v2 with
+  | Itv _, Itv _ -> not (meet v1 v2 = `Bottom)
+  | Set s1, Set s2 -> Int_set.intersects s1 s2
+  | Set s, Itv itv | Itv itv, Set s ->
+    Int_set.exists (fun i -> Int_interval.mem i itv) s
 
 (* Diff / diff_if_one with Itv -> Set demotion when card = sc + 1 (Trap #7). *)
 let diff_if_one value rem =
   of_cv_or_bottom (CV.api_iv_diff_if_one (cv_sc ()) (to_cv value) (to_cv rem))
 
 let diff value rem =
-  of_cv_or_bottom (CV.api_iv_diff (cv_sc ()) (to_cv value) (to_cv rem))
+  diff_if_one value rem
 
 let widen ?size ?hint t1 t2 =
   let hints = match hint with None -> [] | Some s -> Z.Set.elements s in
@@ -301,9 +306,6 @@ let mul v1 v2 =
 let div v1 v2 =
   of_cv_or_bottom (CV.api_iv_div_v2 (cv_sc ()) (to_cv v1) (to_cv v2))
 
-let[@warning "-32"] ediv v1 v2 =
-  of_cv_or_bottom (CV.api_iv_ediv_v2 (cv_sc ()) (to_cv v1) (to_cv v2))
-
 let c_rem v1 v2 =
   of_cv_or_bottom (CV.api_iv_c_rem_v2 (cv_sc ()) (to_cv v1) (to_cv v2))
 
@@ -325,8 +327,19 @@ let backward_comp_left op l r =
 let create_all_values ~signed ~size =
   of_cv_val (CV.api_iv_create_all_values (cv_sc ()) signed (Z.of_int size))
 
-let all_values ~size v =
-  CV.api_iv_all_values (cv_sc ()) size (to_cv v)
+let all_values ~size = function
+  | Itv i ->
+    let min, max, _, modu = Int_interval.min_max_rem_modu i in
+    begin match min, max with
+      | None, _ | _, None -> Z.is_one modu
+      | Some mn, Some mx ->
+        Z.is_one modu && Z.leq (Z.two_power size) (Z.length mn mx)
+    end
+  | Set s as v ->
+    let siz = Z.to_int size in
+    Int_set.cardinal s >= 1 lsl siz &&
+    (equal (create_all_values ~signed:true ~size:siz) v ||
+     equal (create_all_values ~signed:false ~size:siz) v)
 
 let cast_int_to_int ~size ~signed value =
   (* Preserve physical sharing expected by Cvalue.V.to_int (cvalue.ml:427, Trap #13). *)
@@ -338,8 +351,14 @@ let subdivide v =
   | None -> raise Can_not_subdiv
   | Some (v1, v2) -> of_cv_val v1, of_cv_val v2
 
-let extract_bits ~start ~stop v =
-  of_cv_val (CV.api_iv_extract_bits (cv_sc ()) start stop (to_cv v))
+let extract_bits ~start ~stop = function
+  | Set s -> Set (Int_set.map (Z.extract_bits ~start ~stop) s)
+  | Itv _ as d ->
+    try
+      let dived = scale_div ~pos:true (Z.two_power start) d in
+      let factor = Z.two_power (Z.length start stop) in
+      scale_rem ~pos:true factor dived
+    with Z.Overflow -> top
 
 (* Verified precise MSB-to-LSB bitwise operations (Trap #8). *)
 let bitwise_and v1 v2 =

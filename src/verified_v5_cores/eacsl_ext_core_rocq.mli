@@ -525,8 +525,6 @@ val api_interlang_if_eq :
 val api_interlang_if_eq_upstream :
   Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool
 
-val api_relevance_back_iter : int -> (int * int) list -> int list -> int list
-
 val api_mtrack_rec : int -> bool
 
 val api_mtrack_rec_upstream : int -> bool

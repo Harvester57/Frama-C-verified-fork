@@ -1036,33 +1036,32 @@ let get ?kf ?(init=false) vi =
 
 let get_verified ?kf ?(init=false) ~context vi =
   let cur = get ?kf ~init vi in
-  if cur = NoAccess || not vi.vglob then cur
-  else
-    let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
-    let prog = tu_prog () in
-    if prog = [] then cur
+  let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
+  let extra =
+    if cur = NoAccess || not vi.vglob then W.RANone
     else
-      let ra =
-        if context then
-          (* Caveat separates globals from context via MemoryContext; only
-             promote &x taken in kf's own reachable callees so callers taking
-             &g do not hide g from MemoryContext.main_separation. *)
-          match kf with
-          | None -> ra_of_access cur
-          | Some kf ->
-            let sub = reachable_subprog prog (Kernel_function.get_id kf + 1) in
-            W.ra_cup (ra_of_access cur) (W.tu_global_addrof sub vi.vid)
-        else
-          match kf with
-          | Some kf when is_acyclic_small prog ->
-            W.ra_cup (ra_of_access cur)
-              (W.refusage_fixed prog (Kernel_function.get_id kf + 1) vi.vid)
-          | _ ->
-            W.ra_cup (ra_of_access cur) (W.tu_global_addrof prog vi.vid)
-      in
-      match W.place_of_access ra with
-      | W.VP_HEAP -> ByAddr
-      | W.VP_CVAL -> Access.cup cur (access_of_ra ra)
+      let prog = tu_prog () in
+      if prog = [] then W.RANone
+      else if context then
+        (* Caveat separates globals from context via MemoryContext; only
+           promote &x taken in kf's own reachable callees so callers taking
+           &g do not hide g from MemoryContext.main_separation. *)
+        match kf with
+        | None -> W.RANone
+        | Some kf ->
+          let sub = reachable_subprog prog (Kernel_function.get_id kf + 1) in
+          W.tu_global_addrof sub vi.vid
+      else
+        match kf with
+        | Some kf when is_acyclic_small prog ->
+          W.refusage_fixed prog (Kernel_function.get_id kf + 1) vi.vid
+        | _ ->
+          W.tu_global_addrof prog vi.vid
+  in
+  let ra = W.ra_cup (ra_of_access cur) extra in
+  match W.place_of_access ra with
+  | W.VP_HEAP -> ByAddr
+  | W.VP_CVAL -> Access.cup cur (access_of_ra ra)
 
 let compute () = ignore (usage ())
 

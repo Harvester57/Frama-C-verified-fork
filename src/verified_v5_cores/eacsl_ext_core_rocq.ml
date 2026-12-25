@@ -1916,12 +1916,6 @@ let api_interlang_if_eq_upstream c x_val other_val u_val =
   in
   il_eval_eq (il_opt_upstream e) (ILVar (TyU32, u_val))
 
-(** val api_relevance_back_iter :
-    int -> (int * int) list -> int list -> int list **)
-
-let api_relevance_back_iter =
-  back_iter
-
 (** val api_mtrack_rec : int -> bool **)
 
 let api_mtrack_rec =

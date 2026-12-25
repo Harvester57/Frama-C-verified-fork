@@ -821,24 +821,16 @@ end = struct
           if Env.mem_init kf init then
             try Env.find kf with Not_found -> assert false
           else begin
-            (* Iterate to fixpoint for recursive functions as verified by
-               Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.back_iter. *)
+            (* Iterate to fixpoint for recursive functions. *)
             Env.add_init kf init;
-            let do_fixpoint =
-              List.length
-                (Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.back_iter 3 Frama_c_verified_v5_cores.Eacsl_ext_core_rocq.rot_edges [ 0 ])
-              >= 3
-            in
             let rec fixpoint prev_entry =
               let tbl = Env.apply (compute init) kf in
-              if not do_fixpoint then tbl
-              else
-                let cur_entry =
-                  try Env.default_varinfos (Stmt.Hashtbl.find tbl stmt)
-                  with Not_found -> Varinfos.empty
-                in
-                if Varinfos.equal prev_entry cur_entry then tbl
-                else fixpoint cur_entry
+              let cur_entry =
+                try Env.default_varinfos (Stmt.Hashtbl.find tbl stmt)
+                with Not_found -> Varinfos.empty
+              in
+              if Varinfos.equal prev_entry cur_entry then tbl
+              else fixpoint cur_entry
             in
             fixpoint Varinfos.empty
           end

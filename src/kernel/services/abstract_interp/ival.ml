@@ -700,11 +700,22 @@ let backward_comp_float_left_false op fkind f1 f2  =
 
 
 
-let extract_bits ~start ~stop ~size v =
-  CV_ival.of_cv
-    (CV_ival.CV.api_ival_extract_bits_v2
-       (CV_ival.sc ()) start stop size
-       (CV_ival.to_cv ~single:(Z.equal size big_int_32) v))
+let rec extract_bits ~start ~stop ~size v =
+  match v with
+  | Bottom -> bottom
+  | Int i -> inject_int (Int_val.extract_bits ~start ~stop i)
+  | Float f ->
+    let inject (b, e) = inject_range (Some b) (Some e) in
+    let itvs =
+      if Z.equal size big_int_64 then
+        List.map inject (Fval.bits_of_float64_list f)
+      else if Z.equal size big_int_32 then
+        List.map inject (Fval.bits_of_float32_list f)
+      else (* long double *)
+        [top]
+    in
+    let bits = List.map (extract_bits ~start ~stop ~size) itvs in
+    List.fold_left join bottom bits
 
 let all_values ~size v =
   if Z.lt big_int_64 size then false

@@ -706,13 +706,7 @@ struct
                 ignore (run_pass ~fire_callbacks:true);
               next_sum
             end else if iter <= 0 then begin
-              let rocq_fb =
-                Fps_rocq.api_from_recursive true
-                  Fps_rocq.{ fs_mem = FM_Map []; fs_ret = deps_bot }
-              in
-              match rocq_fb.Fps_rocq.fs_mem with
-              | Fps_rocq.FM_Top -> Eva.Assigns.top
-              | _ -> next_sum
+              Eva.Assigns.top
             end else begin
               Kernel_function.Hashtbl.replace rec_summaries kf next_sum;
               fixpoint (iter - 1) next_sum
@@ -731,16 +725,8 @@ struct
                    && Eva.Assigns.Memory.is_bottom first_res.Eva.Assigns.memory then begin
                 (* Base case was not reached in Eva (e.g. -eva-unroll-recursive-calls 0):
                    returning Memory.bottom would falsely report NON TERMINATING - NO EFFECTS.
-                   Fall back to Eva.Assigns.top via Fps_rocq.api_from_recursive. *)
-                let rocq_fb =
-                  Fps_rocq.api_from_recursive true
-                    Fps_rocq.{ fs_mem = FM_Map []; fs_ret = deps_bot }
-                in
-                let fallback_sum =
-                  match rocq_fb.Fps_rocq.fs_mem with
-                  | Fps_rocq.FM_Top -> Eva.Assigns.top
-                  | _ -> first_res
-                in
+                   Fall back to Eva.Assigns.top. *)
+                let fallback_sum = Eva.Assigns.top in
                 Kernel_function.Hashtbl.replace rec_summaries kf fallback_sum;
                 let res = run_pass ~fire_callbacks:(Record_From_Callbacks.is_empty () |> not) in
                 To_Use.cleanup_and_save kf res

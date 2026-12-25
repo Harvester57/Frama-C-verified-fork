@@ -1,9 +1,4 @@
 
-(** val implb : bool -> bool -> bool **)
-
-let implb b1 b2 =
-  if b1 then b2 else true
-
 (** val xorb : bool -> bool -> bool **)
 
 let xorb b1 b2 =
@@ -26,11 +21,6 @@ let snd = function
 | (_, y) -> y
 
 
-
-(** val eqb : bool -> bool -> bool **)
-
-let eqb b1 b2 =
-  if b1 then b2 else if b2 then false else true
 
 module Nat =
  struct
@@ -292,15 +282,6 @@ module Coq_Z =
       else (Zarith_shim.z_one, Zarith_shim.z_zero))
       a
 
-  (** val sgn : Zarith_shim.z -> Zarith_shim.z **)
-
-  let sgn z0 =
-    Zarith_shim.z_case
-      (fun _ -> Zarith_shim.z_zero)
-      (fun _ -> Zarith_shim.z_one)
-      (fun _ -> Zarith_shim.z_opp Zarith_shim.z_one)
-      z0
-
   (** val log2_up : Zarith_shim.z -> Zarith_shim.z **)
 
   let log2_up a =
@@ -317,18 +298,6 @@ module Coq_Z =
 let rec map f = function
 | [] -> []
 | a :: l0 -> (f a) :: (map f l0)
-
-(** val nth : int -> 'a1 list -> 'a1 -> 'a1 **)
-
-let rec nth n0 l default =
-  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
-    (fun _ -> match l with
-              | [] -> default
-              | x :: _ -> x)
-    (fun m -> match l with
-              | [] -> default
-              | _ :: l' -> nth m l' default)
-    n0
 
 (** val fold_right : ('a2 -> 'a1 -> 'a1) -> 'a1 -> 'a2 list -> 'a1 **)
 
@@ -490,22 +459,6 @@ let ik_max k = match k with
 let in_range k z0 =
   (&&) (Zarith_shim.z_leb (ik_min k) z0) (Zarith_shim.z_leb z0 (ik_max k))
 
-(** val wrap : ikind -> Zarith_shim.z -> Zarith_shim.z **)
-
-let wrap k z0 =
-  match k with
-  | IBool ->
-    if Zarith_shim.z_eqb z0 Zarith_shim.z_zero
-    then Zarith_shim.z_zero
-    else Zarith_shim.z_one
-  | _ ->
-    let m = Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) (ik_bits k)
-    in
-    let r = Zarith_shim.z_fmod z0 m in
-    if ik_signed k
-    then if Zarith_shim.z_leb r (ik_max k) then r else Zarith_shim.z_sub r m
-    else r
-
 type ctype =
 | CVoid
 | CInt of ikind
@@ -525,79 +478,6 @@ type ltype =
 | LApp of int * ltype list
 | LSet of ltype
 | LArrow of ltype list * ltype
-
-(** val is_c_integral : ctype -> bool **)
-
-let is_c_integral = function
-| CInt _ -> true
-| CBitField (_, _) -> true
-| CEnum _ -> true
-| _ -> false
-
-(** val is_c_float : ctype -> bool **)
-
-let is_c_float = function
-| CFloat _ -> true
-| _ -> false
-
-(** val is_integral_ltype : ltype -> bool **)
-
-let is_integral_ltype = function
-| LInteger -> true
-| LC c -> is_c_integral c
-| _ -> false
-
-(** val is_real_ltype : ltype -> bool **)
-
-let is_real_ltype = function
-| LReal -> true
-| LC c -> is_c_float c
-| _ -> false
-
-(** val is_arith_ltype : ltype -> bool **)
-
-let is_arith_ltype t =
-  (||) (is_integral_ltype t) (is_real_ltype t)
-
-(** val ckind : ctype -> ikind option **)
-
-let ckind = function
-| CInt k -> Some k
-| CBitField (k, _) -> Some k
-| CEnum k -> Some k
-| _ -> None
-
-(** val c_min : ctype -> Zarith_shim.z option **)
-
-let c_min = function
-| CInt k -> Some (ik_min k)
-| CBitField (k, w) ->
-  if ik_signed k
-  then Some
-         (Zarith_shim.z_opp
-           (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one)
-             (Zarith_shim.z_sub w Zarith_shim.z_one)))
-  else Some Zarith_shim.z_zero
-| CEnum k -> Some (ik_min k)
-| _ -> None
-
-(** val c_max : ctype -> Zarith_shim.z option **)
-
-let c_max = function
-| CInt k -> Some (ik_max k)
-| CBitField (k, w) ->
-  if ik_signed k
-  then Some
-         (Zarith_shim.z_sub
-           (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one)
-             (Zarith_shim.z_sub w Zarith_shim.z_one))
-           Zarith_shim.z_one)
-  else Some
-         (Zarith_shim.z_sub
-           (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) w)
-           Zarith_shim.z_one)
-| CEnum k -> Some (ik_max k)
-| _ -> None
 
 (** val ctype_eqb : ctype -> ctype -> bool **)
 
@@ -825,255 +705,6 @@ let unify a b =
   | Some s -> if ltype_eqb (apply s a) (apply s b) then Some s else None
   | None -> None
 
-(** val is_instance : ltype -> ltype -> bool **)
-
-let is_instance a b =
-  match unify a b with
-  | Some _ -> true
-  | None -> false
-
-type binop =
-| OAdd
-| OSub
-| OMul
-| ODiv
-| OMod
-
-type term =
-| TK of Zarith_shim.z
-| TV of int
-| TNeg of term
-| TBin of binop * term * term
-
-type env = int -> Zarith_shim.z
-
-(** val sem_binop :
-    binop -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
-
-let sem_binop op a b =
-  match op with
-  | OAdd -> Zarith_shim.z_add a b
-  | OSub -> Zarith_shim.z_sub a b
-  | OMul -> Zarith_shim.z_mul a b
-  | ODiv -> Zarith_shim.z_quot a b
-  | OMod -> Zarith_shim.z_rem a b
-
-(** val teval : env -> term -> Zarith_shim.z **)
-
-let rec teval e = function
-| TK z0 -> z0
-| TV n0 -> e n0
-| TNeg u -> Zarith_shim.z_opp (teval e u)
-| TBin (op, a, b) -> sem_binop op (teval e a) (teval e b)
-
-type rel =
-| REq
-| RNe
-| RLt
-| RLe
-| RGt
-| RGe
-
-(** val sem_rel : rel -> Zarith_shim.z -> Zarith_shim.z -> bool **)
-
-let sem_rel r a b =
-  match r with
-  | REq -> Zarith_shim.z_eqb a b
-  | RNe -> negb (Zarith_shim.z_eqb a b)
-  | RLt -> Zarith_shim.z_ltb a b
-  | RLe -> Zarith_shim.z_leb a b
-  | RGt -> Zarith_shim.z_gtb a b
-  | RGe -> Zarith_shim.z_geb a b
-
-type pred =
-| PT
-| PF
-| PRel of rel * term * term
-| PAnd of pred * pred
-| POr of pred * pred
-| PXor of pred * pred
-| PNot of pred
-| PImp of pred * pred
-| PIff of pred * pred
-| PIf of pred * pred * pred
-| PForall of int list * pred
-| PExists of int list * pred
-| PLet of int * term * pred
-
-(** val upd : env -> int -> Zarith_shim.z -> env **)
-
-let upd e n0 z0 m =
-  if Nat.eqb m n0 then z0 else e m
-
-(** val pand : pred -> pred -> pred **)
-
-let pand p1 p2 =
-  match p1 with
-  | PT -> p2
-  | PF -> p1
-  | _ -> (match p2 with
-          | PT -> p1
-          | PF -> p2
-          | _ -> PAnd (p1, p2))
-
-(** val por : pred -> pred -> pred **)
-
-let por p1 p2 =
-  match p1 with
-  | PT -> p1
-  | PF -> p2
-  | _ -> (match p2 with
-          | PT -> p2
-          | PF -> p1
-          | _ -> POr (p1, p2))
-
-(** val pnot : pred -> pred **)
-
-let pnot p = match p with
-| PT -> PF
-| PF -> PT
-| PNot q0 -> q0
-| _ -> PNot p
-
-(** val pxor_upstream : pred -> pred -> pred **)
-
-let pxor_upstream p1 p2 =
-  match p1 with
-  | PT -> (match p2 with
-           | PT -> PF
-           | _ -> p1)
-  | PF -> p2
-  | _ -> (match p2 with
-          | PT -> p2
-          | PF -> p1
-          | _ -> PXor (p1, p2))
-
-(** val pxor : pred -> pred -> pred **)
-
-let pxor p1 p2 =
-  match p1 with
-  | PT -> (match p2 with
-           | PT -> PF
-           | _ -> pnot p2)
-  | PF -> (match p2 with
-           | PT -> pnot p1
-           | _ -> p2)
-  | _ -> (match p2 with
-          | PT -> pnot p1
-          | PF -> p1
-          | _ -> PXor (p1, p2))
-
-(** val pimplies : pred -> pred -> pred **)
-
-let pimplies p1 p2 =
-  match p1 with
-  | PT -> p2
-  | PF -> (match p2 with
-           | PT -> p2
-           | _ -> PT)
-  | _ -> (match p2 with
-          | PT -> p2
-          | _ -> PImp (p1, p2))
-
-(** val pif : pred -> pred -> pred -> pred **)
-
-let pif c p2 p3 =
-  match p2 with
-  | PT -> (match p3 with
-           | PT -> PT
-           | _ -> PIf (c, p2, p3))
-  | PF -> (match p3 with
-           | PF -> PF
-           | _ -> PIf (c, p2, p3))
-  | _ -> PIf (c, p2, p3)
-
-(** val piff : pred -> pred -> pred **)
-
-let piff p2 p3 =
-  match p2 with
-  | PT -> p3
-  | PF -> (match p3 with
-           | PT -> p2
-           | PF -> PT
-           | _ -> PIff (p2, p3))
-  | _ -> (match p3 with
-          | PT -> p2
-          | _ -> PIff (p2, p3))
-
-(** val pforall : int list -> pred -> pred **)
-
-let pforall vs p =
-  match vs with
-  | [] -> p
-  | _ :: _ -> (match p with
-               | PT -> p
-               | _ -> PForall (vs, p))
-
-(** val pexists : int list -> pred -> pred **)
-
-let pexists vs p =
-  match vs with
-  | [] -> p
-  | _ :: _ -> (match p with
-               | PF -> p
-               | _ -> PExists (vs, p))
-
-(** val peval : env -> pred -> bool option **)
-
-let rec peval e = function
-| PT -> Some true
-| PF -> Some false
-| PRel (r, a, b) -> Some (sem_rel r (teval e a) (teval e b))
-| PAnd (p0, q0) ->
-  (match peval e p0 with
-   | Some a ->
-     (match peval e q0 with
-      | Some b -> Some ((&&) a b)
-      | None -> None)
-   | None -> None)
-| POr (p0, q0) ->
-  (match peval e p0 with
-   | Some a ->
-     (match peval e q0 with
-      | Some b -> Some ((||) a b)
-      | None -> None)
-   | None -> None)
-| PXor (p0, q0) ->
-  (match peval e p0 with
-   | Some a ->
-     (match peval e q0 with
-      | Some b -> Some (xorb a b)
-      | None -> None)
-   | None -> None)
-| PNot p0 -> (match peval e p0 with
-              | Some a -> Some (negb a)
-              | None -> None)
-| PImp (p0, q0) ->
-  (match peval e p0 with
-   | Some a ->
-     (match peval e q0 with
-      | Some b -> Some (implb a b)
-      | None -> None)
-   | None -> None)
-| PIff (p0, q0) ->
-  (match peval e p0 with
-   | Some a -> (match peval e q0 with
-                | Some b -> Some (eqb a b)
-                | None -> None)
-   | None -> None)
-| PIf (c, p0, q0) ->
-  (match peval e c with
-   | Some c' ->
-     (match peval e p0 with
-      | Some a ->
-        (match peval e q0 with
-         | Some b -> Some (if c' then a else b)
-         | None -> None)
-      | None -> None)
-   | None -> None)
-| PLet (v, t, p0) -> peval (upd e v (teval e t)) p0
-| _ -> None
-
 type fbop =
 | FAdd
 | FSub
@@ -1147,85 +778,6 @@ let sem_fuop op a =
   | FNeg -> Zarith_shim.z_opp a
   | FBNot -> Zarith_shim.z_lnot a
   | FLNot -> b2z (Zarith_shim.z_eqb a Zarith_shim.z_zero)
-
-(** val fsem : (int -> Zarith_shim.z) -> fterm -> Zarith_shim.z **)
-
-let rec fsem e = function
-| FK z0 -> z0
-| FVar n0 -> e n0
-| FUn (op, u) -> sem_fuop op (fsem e u)
-| FBin (op, a, b) -> sem_fbop op (fsem e a) (fsem e b)
-
-(** val zediv : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
-
-let zediv a b =
-  Zarith_shim.z_mul (Coq_Z.sgn b) (Zarith_shim.z_fdiv a (Zarith_shim.z_abs b))
-
-(** val zerem : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z **)
-
-let zerem a b =
-  Zarith_shim.z_fmod a (Zarith_shim.z_abs b)
-
-type fres =
-| FCrash
-| FVal of Zarith_shim.z option
-
-(** val fold_bop_upstream : fbop -> Zarith_shim.z -> Zarith_shim.z -> fres **)
-
-let fold_bop_upstream op i1 i2 =
-  match op with
-  | FAdd -> FVal (Some (Zarith_shim.z_add i1 i2))
-  | FSub -> FVal (Some (Zarith_shim.z_sub i1 i2))
-  | FMul -> FVal (Some (Zarith_shim.z_mul i1 i2))
-  | FDiv ->
-    if Zarith_shim.z_eqb i2 Zarith_shim.z_zero
-    then FCrash
-    else FVal (Some (zediv i1 i2))
-  | FMod ->
-    if Zarith_shim.z_eqb i2 Zarith_shim.z_zero
-    then FVal None
-    else FVal (Some (zerem i1 i2))
-  | FBAnd -> FVal (Some (Zarith_shim.z_land i1 i2))
-  | FBOr -> FVal (Some (Zarith_shim.z_lor i1 i2))
-  | FBXor -> FVal (Some (Zarith_shim.z_lxor i1 i2))
-  | FShl ->
-    if Zarith_shim.z_geb i2 Zarith_shim.z_zero
-    then FVal (Some (Zarith_shim.z_shiftl i1 i2))
-    else FVal None
-  | FShr ->
-    if Zarith_shim.z_geb i2 Zarith_shim.z_zero
-    then FVal (Some (Zarith_shim.z_shiftr i1 i2))
-    else FVal None
-  | _ -> FVal (Some (sem_fbop op i1 i2))
-
-(** val fold_upstream : fterm -> fres **)
-
-let rec fold_upstream = function
-| FK z0 -> FVal (Some z0)
-| FVar _ -> FVal None
-| FUn (op, u) ->
-  (match fold_upstream u with
-   | FCrash -> FCrash
-   | FVal v ->
-     (match v with
-      | Some i -> FVal (Some (sem_fuop op i))
-      | None -> FVal None))
-| FBin (op, a, b) ->
-  (match fold_upstream a with
-   | FCrash -> FCrash
-   | FVal v ->
-     (match v with
-      | Some i1 ->
-        (match fold_upstream b with
-         | FCrash -> FCrash
-         | FVal v0 ->
-           (match v0 with
-            | Some i2 -> fold_bop_upstream op i1 i2
-            | None -> FVal None))
-      | None ->
-        (match fold_upstream b with
-         | FCrash -> FCrash
-         | FVal _ -> FVal None)))
 
 (** val fold_bop :
     fbop -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option **)
@@ -1791,20 +1343,6 @@ let c_literal fk m e =
       Zarith_shim.z_zero; qden = Zarith_shim.z_one }; r_upper = { qnum =
       Zarith_shim.z_zero; qden = Zarith_shim.z_one }; r_finite = false }
 
-(** val acsl_suffixed_literal :
-    fkind -> Zarith_shim.z -> Zarith_shim.z -> lreal **)
-
-let acsl_suffixed_literal fk m e =
-  match round_literal fk m e with
-  | Some v ->
-    { r_lit = (dec_value m e); r_suffixed = true; r_lower = v; r_nearest = v;
-      r_upper = v; r_finite = true }
-  | None ->
-    { r_lit = (dec_value m e); r_suffixed = true; r_lower = { qnum =
-      Zarith_shim.z_zero; qden = Zarith_shim.z_one }; r_nearest = { qnum =
-      Zarith_shim.z_zero; qden = Zarith_shim.z_one }; r_upper = { qnum =
-      Zarith_shim.z_zero; qden = Zarith_shim.z_one }; r_finite = false }
-
 type cterm =
 | CTInt of Zarith_shim.z
 | CTReal of lreal
@@ -1812,53 +1350,14 @@ type cterm =
 | CTCastF of fkind * lreal
 | CTCoerce of cterm
 
-(** val denote : cterm -> q **)
-
-let rec denote = function
-| CTInt v -> inject_Z v
-| CTReal r -> lit_denote r
-| CTCastI (k, v) -> inject_Z (wrap k v)
-| CTCastF (_, r) -> r.r_nearest
-| CTCoerce u -> denote u
-
 type ltarget =
 | ToInteger
 | ToReal
-
-(** val fits_in_int_upstream : ikind -> Zarith_shim.z -> bool **)
-
-let fits_in_int_upstream k v =
-  match k with
-  | IBool ->
-    (&&) (Zarith_shim.z_leb Zarith_shim.z_zero v)
-      (Zarith_shim.z_leb v (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
-        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
-        (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))))))
-  | _ -> in_range k v
 
 (** val is_exact_float_upstream : lreal -> bool **)
 
 let is_exact_float_upstream r =
   (&&) (qeq_bool r.r_upper r.r_lower) r.r_finite
-
-(** val numeric_coerce_upstream : ltarget -> cterm -> cterm **)
-
-let numeric_coerce_upstream lt t =
-  match lt with
-  | ToInteger ->
-    (match t with
-     | CTInt _ -> t
-     | CTCastI (k, v) ->
-       if fits_in_int_upstream k v then CTInt v else CTCoerce t
-     | CTCoerce _ -> t
-     | _ -> CTCoerce t)
-  | ToReal ->
-    (match t with
-     | CTInt _ -> CTCoerce t
-     | CTCastI (_, _) -> CTCoerce t
-     | CTCastF (_, r) ->
-       if is_exact_float_upstream r then CTReal r else CTCoerce t
-     | _ -> t)
 
 (** val fits_in_int : ikind -> Zarith_shim.z -> bool **)
 
@@ -1943,45 +1442,6 @@ let truncate_int_width is_bool signed bits v =
                  (v', true)
             else (Zarith_shim.z_zero, true)
 
-(** val fits_in_width_upstream :
-    bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool **)
-
-let fits_in_width_upstream is_bool signed bits v =
-  if is_bool
-  then (&&) (Zarith_shim.z_leb Zarith_shim.z_zero v)
-         (Zarith_shim.z_leb v (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
-           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
-           (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))))))
-  else fits_in_width false signed bits v
-
-(** val truncate_int_width_upstream :
-    bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool **)
-
-let truncate_int_width_upstream is_bool signed bits v =
-  if fits_in_width_upstream is_bool signed bits v
-  then (v, false)
-  else if Zarith_shim.z_ltb Zarith_shim.z_zero bits
-       then let m =
-              Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) bits
-            in
-            let r = Zarith_shim.z_fmod v m in
-            let v' =
-              if is_bool
-              then r
-              else if signed
-                   then if Zarith_shim.z_leb r
-                             (Zarith_shim.z_sub
-                               (Zarith_shim.z_pow (Zarith_shim.z_2p
-                                 Zarith_shim.z_one)
-                                 (Zarith_shim.z_sub bits Zarith_shim.z_one))
-                               Zarith_shim.z_one)
-                        then r
-                        else Zarith_shim.z_sub r m
-                   else r
-            in
-            (v', true)
-       else (Zarith_shim.z_zero, true)
-
 (** val multichar_reduce_go :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z **)
 
@@ -2004,15 +1464,6 @@ let type_acsl_wchar signed bits codes =
   in
   fst (truncate_int_width false signed bits raw)
 
-(** val type_acsl_wchar_upstream : Zarith_shim.z list -> Zarith_shim.z **)
-
-let type_acsl_wchar_upstream codes =
-  multichar_reduce_go
-    (Zarith_shim.z_pow (Zarith_shim.z_2p Zarith_shim.z_one) (Zarith_shim.z_2p
-      (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
-      Zarith_shim.z_one))))))
-    Zarith_shim.z_zero codes
-
 (** val check_acsl_narrow_char_codes : Zarith_shim.z list -> bool **)
 
 let check_acsl_narrow_char_codes codes =
@@ -2022,11 +1473,6 @@ let check_acsl_narrow_char_codes codes =
         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
         (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))))
     codes
-
-(** val check_acsl_narrow_char_codes_upstream : Zarith_shim.z list -> bool **)
-
-let check_acsl_narrow_char_codes_upstream _ =
-  true
 
 type allocation =
 | AllocAny
@@ -2100,97 +1546,6 @@ let is_same_behavior b1 b2 =
   (&&) (is_same_behavior_upstream b1 b2)
     (is_same_allocation b1.b_alloc b2.b_alloc)
 
-(** val merge_ip_list : int list -> int list -> int list **)
-
-let merge_ip_list l1 l2 =
-  fold_right (fun p acc -> if existsb (Nat.eqb p) acc then acc else p :: acc)
-    l2 l1
-
-(** val merge_post_cond :
-    (int * int) list -> (int * int) list -> (int * int) list **)
-
-let merge_post_cond l1 l2 =
-  fold_right (fun pc acc ->
-    if existsb (pair_eqb pc) acc then acc else pc :: acc) l2 l1
-
-(** val merge_assigns : assigns -> assigns -> assigns **)
-
-let merge_assigns a1 a2 =
-  match a1 with
-  | WritesAny -> a2
-  | Writes l1 ->
-    (match a2 with
-     | WritesAny -> a1
-     | Writes l2 -> Writes (merge_ip_list l1 l2))
-
-(** val merge_allocation : allocation -> allocation -> allocation * bool **)
-
-let merge_allocation fa1 fa2 =
-  if is_same_allocation fa1 fa2
-  then (fa1, false)
-  else (match fa1 with
-        | AllocAny -> (fa2, false)
-        | Alloc (f, a) ->
-          (match f with
-           | [] ->
-             (match a with
-              | [] ->
-                (match fa2 with
-                 | AllocAny -> (fa1, false)
-                 | Alloc (f0, a0) ->
-                   (match f0 with
-                    | [] ->
-                      (match a0 with
-                       | [] -> ((Alloc (f0, a)), false)
-                       | _ :: _ -> ((Alloc (f, a0)), false))
-                    | _ :: _ ->
-                      (match a0 with
-                       | [] -> ((Alloc (f0, a)), false)
-                       | _ :: _ -> (fa1, true))))
-              | _ :: _ ->
-                (match fa2 with
-                 | AllocAny -> (fa1, false)
-                 | Alloc (f0, allocs) ->
-                   (match allocs with
-                    | [] -> ((Alloc (f0, a)), false)
-                    | _ :: _ -> (fa1, true))))
-           | _ :: _ ->
-             (match a with
-              | [] ->
-                (match fa2 with
-                 | AllocAny -> (fa1, false)
-                 | Alloc (frees, a0) ->
-                   (match frees with
-                    | [] -> ((Alloc (f, a0)), false)
-                    | _ :: _ -> (fa1, true)))
-              | _ :: _ ->
-                (match fa2 with
-                 | AllocAny -> (fa1, false)
-                 | Alloc (_, _) -> (fa1, true)))))
-
-(** val merge_behavior_with :
-    (behavior -> behavior -> bool) -> behavior -> behavior -> behavior * bool **)
-
-let merge_behavior_with same old fresh =
-  if same fresh old
-  then (old, false)
-  else let (al, lost) = merge_allocation old.b_alloc fresh.b_alloc in
-       ({ b_name = old.b_name; b_assumes =
-       (merge_ip_list old.b_assumes fresh.b_assumes); b_requires =
-       (merge_ip_list old.b_requires fresh.b_requires); b_post =
-       (merge_post_cond old.b_post fresh.b_post); b_assigns =
-       (merge_assigns old.b_assigns fresh.b_assigns); b_alloc = al }, lost)
-
-(** val merge_behavior_upstream : behavior -> behavior -> behavior * bool **)
-
-let merge_behavior_upstream =
-  merge_behavior_with is_same_behavior_upstream
-
-(** val merge_behavior : behavior -> behavior -> behavior * bool **)
-
-let merge_behavior =
-  merge_behavior_with is_same_behavior
-
 type arg =
 | AX of Zarith_shim.z
 | AK of Zarith_shim.z
@@ -2231,48 +1586,6 @@ let var_ok = function
 | Pos -> true
 | _ -> false
 
-(** val check_hyp_upstream : polarity -> hyp -> bool **)
-
-let rec check_hyp_upstream p = function
-| HP _ -> var_ok p
-| HAnd (h1, h2) -> (&&) (check_hyp_upstream p h1) (check_hyp_upstream p h2)
-| HOr (h1, h2) -> (&&) (check_hyp_upstream p h1) (check_hyp_upstream p h2)
-| HXor (h1, h2) -> (&&) (check_hyp_upstream p h1) (check_hyp_upstream p h2)
-| HNot h0 -> check_hyp_upstream (invert p) h0
-| HImp (h1, h2) ->
-  (&&) (check_hyp_upstream (invert p) h1) (check_hyp_upstream p h2)
-| HIff (h1, h2) ->
-  (&&) (check_hyp_upstream Both h1) (check_hyp_upstream Both h2)
-| HIf (c, h1, h2) ->
-  (&&) ((&&) (check_hyp_upstream p c) (check_hyp_upstream p h1))
-    (check_hyp_upstream p h2)
-| _ -> true
-
-(** val check_main_hyp_upstream : hyp -> bool **)
-
-let rec check_main_hyp_upstream = function
-| HP _ -> true
-| HImp (h1, h2) ->
-  (&&) (check_hyp_upstream Pos h1) (check_main_hyp_upstream h2)
-| HIf (c, h1, h2) ->
-  (&&) ((&&) (check_main_hyp_upstream c) (check_main_hyp_upstream h1))
-    (check_main_hyp_upstream h2)
-| _ -> false
-
-(** val check_concl_upstream : concl -> bool **)
-
-let rec check_concl_upstream = function
-| CP _ -> true
-| CImp (h, c0) -> (&&) (check_hyp_upstream Pos h) (check_concl_upstream c0)
-| CIf (cond, c1, c2) ->
-  (&&) ((&&) (check_main_hyp_upstream cond) (check_concl_upstream c1))
-    (check_concl_upstream c2)
-
-(** val check_def_upstream : concl list -> bool **)
-
-let check_def_upstream cases =
-  forallb check_concl_upstream cases
-
 (** val check_hyp : polarity -> hyp -> bool **)
 
 let rec check_hyp p = function
@@ -2300,215 +1613,12 @@ let rec check_concl = function
 let check_def cases =
   forallb check_concl cases
 
-(** val c_bits : ctype -> Zarith_shim.z option **)
-
-let c_bits = function
-| CInt k -> Some (ik_bits k)
-| CBitField (_, w) -> Some w
-| CEnum k -> Some (ik_bits k)
-| _ -> None
-
-(** val c_signed : ctype -> bool **)
-
-let c_signed t =
-  match ckind t with
-  | Some k -> ik_signed k
-  | None -> false
-
-(** val implicit_int_upstream : ctype -> ctype -> bool **)
-
-let implicit_int_upstream t1 t2 =
-  if ctype_eqb t1 t2
-  then true
-  else (match c_bits t1 with
-        | Some s1 ->
-          (match c_bits t2 with
-           | Some s2 ->
-             (&&) ((&&) (is_c_integral t1) (is_c_integral t2))
-               ((||) (Zarith_shim.z_ltb s1 s2)
-                 ((&&) (Zarith_shim.z_eqb s1 s2)
-                   (eqb (c_signed t1) (c_signed t2))))
-           | None -> false)
-        | None -> false)
-
-(** val implicit_int : ctype -> ctype -> bool **)
-
-let implicit_int t1 t2 =
-  match c_min t1 with
-  | Some lo1 ->
-    (match c_max t1 with
-     | Some hi1 ->
-       (match c_min t2 with
-        | Some lo2 ->
-          (match c_max t2 with
-           | Some hi2 ->
-             (&&) (Zarith_shim.z_leb lo2 lo1) (Zarith_shim.z_leb hi1 hi2)
-           | None -> false)
-        | None -> false)
-     | None -> false)
-  | None -> false
-
-(** val arith_promotion : ltype -> ltype option **)
-
-let rec arith_promotion = function
-| LInteger -> Some LInteger
-| LReal -> Some LReal
-| LC c ->
-  if is_c_integral c
-  then Some LInteger
-  else if is_c_float c then Some LReal else None
-| LSet u ->
-  (match arith_promotion u with
-   | Some v -> Some (LSet v)
-   | None -> None)
-| _ -> None
-
-(** val arith_join : ltype -> ltype -> ltype option **)
-
-let arith_join a b =
-  match a with
-  | LInteger ->
-    (match b with
-     | LInteger -> Some LInteger
-     | LReal -> Some LReal
-     | _ -> None)
-  | LReal ->
-    (match b with
-     | LInteger -> Some LReal
-     | LReal -> Some LReal
-     | _ -> None)
-  | _ -> None
-
-(** val arith_binop_type : ltype -> ltype -> ltype option **)
-
-let arith_binop_type t1 t2 =
-  match arith_promotion t1 with
-  | Some a ->
-    (match arith_promotion t2 with
-     | Some b -> arith_join a b
-     | None -> None)
-  | None -> None
-
-type cast_elab =
-| ENoop
-| ENeZero
-| ETruncate
-| EWrap of ikind
-| EError
-
-(** val elab_cast : bool -> ltype -> ltype -> cast_elab **)
-
-let elab_cast explicit src dst =
-  match src with
-  | LBoolean ->
-    (match dst with
-     | LInteger -> if explicit then ENoop else EError
-     | LReal -> if is_arith_ltype src then ENoop else EError
-     | LBoolean -> ENoop
-     | LC t ->
-       (match t with
-        | CInt k ->
-          if is_integral_ltype src
-          then if explicit then EWrap k else EError
-          else EError
-        | _ -> EError)
-     | _ -> EError)
-  | LC _ ->
-    (match dst with
-     | LInteger ->
-       if is_integral_ltype src
-       then ENoop
-       else if is_real_ltype src
-            then if explicit then ETruncate else EError
-            else EError
-     | LReal -> if is_arith_ltype src then ENoop else EError
-     | LBoolean -> if is_integral_ltype src then ENeZero else EError
-     | LC t0 ->
-       (match t0 with
-        | CInt k ->
-          if is_integral_ltype src
-          then if explicit then EWrap k else EError
-          else EError
-        | _ -> EError)
-     | _ -> EError)
-  | LSet _ ->
-    (match dst with
-     | LInteger ->
-       if is_integral_ltype src
-       then ENoop
-       else if is_real_ltype src
-            then if explicit then ETruncate else EError
-            else EError
-     | LReal -> if is_arith_ltype src then ENoop else EError
-     | LBoolean -> if is_integral_ltype src then ENeZero else EError
-     | LC t0 ->
-       (match t0 with
-        | CInt k ->
-          if is_integral_ltype src
-          then if explicit then EWrap k else EError
-          else EError
-        | _ -> EError)
-     | _ -> EError)
-  | _ ->
-    (match dst with
-     | LInteger ->
-       if is_integral_ltype src
-       then ENoop
-       else if is_real_ltype src
-            then if explicit then ETruncate else EError
-            else EError
-     | LReal -> if is_arith_ltype src then ENoop else EError
-     | LBoolean -> if is_integral_ltype src then ENeZero else EError
-     | LC t ->
-       (match t with
-        | CInt k ->
-          if is_integral_ltype src
-          then if explicit then EWrap k else EError
-          else EError
-        | _ -> EError)
-     | _ -> EError)
-
-type lval =
-| VInt of Zarith_shim.z
-| VBool of bool
-
-(** val run_cast : cast_elab -> lval -> lval option **)
-
-let run_cast c v =
-  match c with
-  | ENoop -> Some v
-  | ENeZero ->
-    (match v with
-     | VInt z0 ->
-       Some (VBool (negb (Zarith_shim.z_eqb z0 Zarith_shim.z_zero)))
-     | VBool _ -> None)
-  | EWrap k ->
-    (match v with
-     | VInt z0 -> Some (VInt (wrap k z0))
-     | VBool b ->
-       Some (VInt (if b then Zarith_shim.z_one else Zarith_shim.z_zero)))
-  | _ -> None
-
-(** val is_ptr_or_array : ctype -> bool **)
-
-let is_ptr_or_array = function
-| CPtr _ -> true
-| CArray (_, _) -> true
-| _ -> false
-
 (** val pointee : ctype -> ctype option **)
 
 let pointee = function
 | CPtr u -> Some u
 | CArray (u, _) -> Some u
 | _ -> None
-
-(** val type_ptr_sub_upstream : ctype -> ctype -> ltype option **)
-
-let type_ptr_sub_upstream t1 t2 =
-  if (&&) (is_ptr_or_array t1) (is_ptr_or_array t2)
-  then Some LInteger
-  else None
 
 (** val type_ptr_sub : ctype -> ctype -> ltype option **)
 
@@ -2520,264 +1630,30 @@ let type_ptr_sub t1 t2 =
      | None -> None)
   | None -> None
 
-type binding =
-| BLogic of int
-| BC of int
-
-type scope = { locals : (int * int) list; cvars : (int * int) list }
-
-(** val assoc : int -> (int * int) list -> int option **)
-
-let rec assoc n0 = function
-| [] -> None
-| p :: r -> let (m, i) = p in if Nat.eqb m n0 then Some i else assoc n0 r
-
-(** val lookup0 : scope -> int -> binding option **)
-
-let lookup0 s n0 =
-  match assoc n0 s.locals with
-  | Some i -> Some (BLogic i)
-  | None -> (match assoc n0 s.cvars with
-             | Some i -> Some (BC i)
-             | None -> None)
-
-(** val tsubst : int -> term -> term -> term **)
-
-let rec tsubst v u = function
-| TK z0 -> TK z0
-| TV n0 -> if Nat.eqb n0 v then u else TV n0
-| TNeg a -> TNeg (tsubst v u a)
-| TBin (op, a, b) -> TBin (op, (tsubst v u a), (tsubst v u b))
-
-(** val psubst : int -> term -> pred -> pred **)
-
-let rec psubst v u p = match p with
-| PT -> PT
-| PF -> PF
-| PRel (r, a, b) -> PRel (r, (tsubst v u a), (tsubst v u b))
-| PAnd (p0, q0) -> PAnd ((psubst v u p0), (psubst v u q0))
-| POr (p0, q0) -> POr ((psubst v u p0), (psubst v u q0))
-| PXor (p0, q0) -> PXor ((psubst v u p0), (psubst v u q0))
-| PNot p0 -> PNot (psubst v u p0)
-| PImp (p0, q0) -> PImp ((psubst v u p0), (psubst v u q0))
-| PIff (p0, q0) -> PIff ((psubst v u p0), (psubst v u q0))
-| PIf (c, p0, q0) -> PIf ((psubst v u c), (psubst v u p0), (psubst v u q0))
-| _ -> p
-
-type label =
-| LHere
-| LOld
-| LPre
-| LPost
-| LLoopEntry
-| LLoopCurrent
-| LInit
-
-type clause_kind =
-| KRequires
-| KAssumes
-| KEnsures
-| KAssigns
-| KExits
-| KAssert
-| KLoopInvariant
-| KLemma
-
-(** val label_ok : clause_kind -> label -> bool **)
-
-let label_ok k l =
-  match k with
-  | KRequires ->
-    (match l with
-     | LHere -> true
-     | LPre -> true
-     | LInit -> true
-     | _ -> false)
-  | KAssumes ->
-    (match l with
-     | LHere -> true
-     | LPre -> true
-     | LInit -> true
-     | _ -> false)
-  | KAssert -> (match l with
-                | LOld -> false
-                | LPost -> false
-                | _ -> true)
-  | KLoopInvariant -> (match l with
-                       | LOld -> false
-                       | LPost -> false
-                       | _ -> true)
-  | KLemma -> (match l with
-               | LInit -> true
-               | _ -> false)
-  | _ -> (match l with
-          | LLoopEntry -> false
-          | LLoopCurrent -> false
-          | _ -> true)
-
-(** val default_label : clause_kind -> label **)
-
-let default_label = function
-| KEnsures -> LPost
-| KAssigns -> LPost
-| KExits -> LPost
-| _ -> LHere
-
-(** val api_ik_min : ikind -> Zarith_shim.z **)
-
-let api_ik_min =
-  ik_min
-
-(** val api_ik_max : ikind -> Zarith_shim.z **)
-
-let api_ik_max =
-  ik_max
-
-(** val api_wrap : ikind -> Zarith_shim.z -> Zarith_shim.z **)
-
-let api_wrap =
-  wrap
-
-(** val api_in_range : ikind -> Zarith_shim.z -> bool **)
-
-let api_in_range =
-  in_range
-
 (** val api_unify : ltype -> ltype -> subst option **)
 
 let api_unify =
   unify
-
-(** val api_is_instance : ltype -> ltype -> bool **)
-
-let api_is_instance =
-  is_instance
-
-(** val api_apply_subst : subst -> ltype -> ltype **)
-
-let api_apply_subst =
-  apply
-
-(** val api_env_of_list : Zarith_shim.z list -> env **)
-
-let api_env_of_list l n0 =
-  nth n0 l Zarith_shim.z_zero
-
-(** val api_teval : env -> term -> Zarith_shim.z **)
-
-let api_teval =
-  teval
-
-(** val api_peval : env -> pred -> bool option **)
-
-let api_peval =
-  peval
-
-(** val api_pand : pred -> pred -> pred **)
-
-let api_pand =
-  pand
-
-(** val api_por : pred -> pred -> pred **)
-
-let api_por =
-  por
-
-(** val api_pnot : pred -> pred **)
-
-let api_pnot =
-  pnot
-
-(** val api_pxor : pred -> pred -> pred **)
-
-let api_pxor =
-  pxor
-
-(** val api_pxor_upstream : pred -> pred -> pred **)
-
-let api_pxor_upstream =
-  pxor_upstream
-
-(** val api_pimplies : pred -> pred -> pred **)
-
-let api_pimplies =
-  pimplies
-
-(** val api_pif : pred -> pred -> pred -> pred **)
-
-let api_pif =
-  pif
-
-(** val api_piff : pred -> pred -> pred **)
-
-let api_piff =
-  piff
-
-(** val api_pforall : int list -> pred -> pred **)
-
-let api_pforall =
-  pforall
-
-(** val api_pexists : int list -> pred -> pred **)
-
-let api_pexists =
-  pexists
 
 (** val api_fold : fterm -> Zarith_shim.z option **)
 
 let api_fold =
   fold
 
-(** val api_fold_upstream : fterm -> fres **)
-
-let api_fold_upstream =
-  fold_upstream
-
-(** val api_fsem : (int -> Zarith_shim.z) -> fterm -> Zarith_shim.z **)
-
-let api_fsem =
-  fsem
-
 (** val api_c_literal : fkind -> Zarith_shim.z -> Zarith_shim.z -> lreal **)
 
 let api_c_literal =
   c_literal
-
-(** val api_suffixed_literal :
-    fkind -> Zarith_shim.z -> Zarith_shim.z -> lreal **)
-
-let api_suffixed_literal =
-  acsl_suffixed_literal
-
-(** val api_denote : cterm -> q **)
-
-let api_denote =
-  denote
 
 (** val api_numeric_coerce : ltarget -> cterm -> cterm **)
 
 let api_numeric_coerce =
   numeric_coerce
 
-(** val api_numeric_coerce_upstream : ltarget -> cterm -> cterm **)
-
-let api_numeric_coerce_upstream =
-  numeric_coerce_upstream
-
-(** val api_qeq : q -> q -> bool **)
-
-let api_qeq =
-  qeq_bool
-
 (** val api_is_exact_float : lreal -> bool **)
 
 let api_is_exact_float =
   is_exact_float
-
-(** val api_is_exact_float_upstream : lreal -> bool **)
-
-let api_is_exact_float_upstream =
-  is_exact_float_upstream
 
 (** val api_fits_in_int_width :
     bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool **)
@@ -2785,23 +1661,11 @@ let api_is_exact_float_upstream =
 let api_fits_in_int_width =
   fits_in_width
 
-(** val api_fits_in_int_width_upstream :
-    bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> bool **)
-
-let api_fits_in_int_width_upstream =
-  fits_in_width_upstream
-
 (** val api_truncate_int_width :
     bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool **)
 
 let api_truncate_int_width =
   truncate_int_width
-
-(** val api_truncate_int_width_upstream :
-    bool -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * bool **)
-
-let api_truncate_int_width_upstream =
-  truncate_int_width_upstream
 
 (** val api_type_acsl_wchar :
     bool -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z **)
@@ -2809,110 +1673,22 @@ let api_truncate_int_width_upstream =
 let api_type_acsl_wchar =
   type_acsl_wchar
 
-(** val api_type_acsl_wchar_upstream : Zarith_shim.z list -> Zarith_shim.z **)
-
-let api_type_acsl_wchar_upstream =
-  type_acsl_wchar_upstream
-
 (** val api_check_acsl_narrow_char_codes : Zarith_shim.z list -> bool **)
 
 let api_check_acsl_narrow_char_codes =
   check_acsl_narrow_char_codes
-
-(** val api_check_acsl_narrow_char_codes_upstream :
-    Zarith_shim.z list -> bool **)
-
-let api_check_acsl_narrow_char_codes_upstream =
-  check_acsl_narrow_char_codes_upstream
 
 (** val api_is_same_behavior : behavior -> behavior -> bool **)
 
 let api_is_same_behavior =
   is_same_behavior
 
-(** val api_is_same_behavior_upstream : behavior -> behavior -> bool **)
-
-let api_is_same_behavior_upstream =
-  is_same_behavior_upstream
-
-(** val api_merge_behavior : behavior -> behavior -> behavior * bool **)
-
-let api_merge_behavior =
-  merge_behavior
-
-(** val api_merge_behavior_upstream :
-    behavior -> behavior -> behavior * bool **)
-
-let api_merge_behavior_upstream =
-  merge_behavior_upstream
-
-(** val api_merge_allocation :
-    allocation -> allocation -> allocation * bool **)
-
-let api_merge_allocation =
-  merge_allocation
-
 (** val api_check_def : concl list -> bool **)
 
 let api_check_def =
   check_def
 
-(** val api_check_def_upstream : concl list -> bool **)
-
-let api_check_def_upstream =
-  check_def_upstream
-
-(** val api_implicit_int : ctype -> ctype -> bool **)
-
-let api_implicit_int =
-  implicit_int
-
-(** val api_implicit_int_upstream : ctype -> ctype -> bool **)
-
-let api_implicit_int_upstream =
-  implicit_int_upstream
-
-(** val api_arith_binop_type : ltype -> ltype -> ltype option **)
-
-let api_arith_binop_type =
-  arith_binop_type
-
-(** val api_elab_cast : bool -> ltype -> ltype -> cast_elab **)
-
-let api_elab_cast =
-  elab_cast
-
-(** val api_run_cast : cast_elab -> lval -> lval option **)
-
-let api_run_cast =
-  run_cast
-
 (** val api_type_ptr_sub : ctype -> ctype -> ltype option **)
 
 let api_type_ptr_sub =
   type_ptr_sub
-
-(** val api_type_ptr_sub_upstream : ctype -> ctype -> ltype option **)
-
-let api_type_ptr_sub_upstream =
-  type_ptr_sub_upstream
-
-(** val api_lookup : scope -> int -> binding option **)
-
-let api_lookup =
-  lookup0
-
-(** val api_psubst : int -> term -> pred -> pred **)
-
-let api_psubst =
-  psubst
-
-(** val api_label_ok : clause_kind -> label -> bool **)
-
-let api_label_ok =
-  label_ok
-
-(** val api_default_label : clause_kind -> label **)
-
-let api_default_label =
-  default_label

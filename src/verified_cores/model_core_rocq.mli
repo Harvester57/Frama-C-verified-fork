@@ -5,16 +5,9 @@ val fst : ('a1 * 'a2) -> 'a1
 
 val snd : ('a1 * 'a2) -> 'a2
 
-val length : 'a1 list -> int
-
 val app : 'a1 list -> 'a1 list -> 'a1 list
 
 
-
-module Nat :
- sig
-  val leb : int -> int -> bool
- end
 
 module Pos :
  sig
@@ -366,9 +359,6 @@ val loc_valid_part_ext :
 
 val loc_cardinal_zero_or_one_ext : model_env -> location_ext -> bool
 
-val loc_valid_cardinal_zero_or_one_ext :
-  model_env -> bool -> location_ext -> bool
-
 val loc_filter_base_ext : (base_id0 -> bool) -> location_ext -> location_ext
 
 val loc_overlaps_ext : bool -> location_ext -> location_ext -> bool
@@ -573,8 +563,6 @@ val lmb_top_bot_join :
 val lmb_top_bot_is_included :
   ('a1 -> 'a1 -> bool) -> 'a1 lmap_state -> 'a1 lmap_state -> bool
 
-val lmb_top_bot_add_base : ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
-
 val lmb_top_bot_remove_base : ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
 
 val lmb_top_bot_filter_base : ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
@@ -604,22 +592,12 @@ val api_bo_create : Zarith_shim.z -> 'a1 -> 'a1 bit_offsetmap
 
 val api_bo_map : ('a1 -> 'a1) -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap
 
-val api_bo_find_itv :
-  'a1 lat_ops -> Zarith_shim.z -> Zarith_shim.z -> 'a1 bit_offsetmap -> 'a1
-  option
-
-val api_bo_find_iset :
-  'a1 lat_ops -> int_intervals -> 'a1 bit_offsetmap -> 'a1 option
-
 val api_bo_add_iset :
   'a1 lat_ops -> bool -> base_validity -> int_intervals -> 'a1 -> 'a1
   bit_offsetmap -> 'a1 bit_offsetmap or_bottom
 
 val api_bo_join :
   'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap
-
-val api_bo_is_included :
-  'a1 lat_ops -> 'a1 bit_offsetmap -> 'a1 bit_offsetmap -> bool
 
 val api_lmb_loc_exact : model_env -> location -> bool
 
@@ -629,9 +607,6 @@ val api_loc_valid_part_ext :
   model_env -> access_kind -> bool -> location_ext -> location_ext
 
 val api_loc_cardinal_zero_or_one_ext : model_env -> location_ext -> bool
-
-val api_loc_valid_cardinal_zero_or_one_ext :
-  model_env -> bool -> location_ext -> bool
 
 val api_loc_filter_base_ext :
   (base_id0 -> bool) -> location_ext -> location_ext
@@ -652,8 +627,6 @@ val api_loc_enumerate_valid_bits_under_ext :
 val api_lm_is_top : 'a1 lmap_state -> bool
 
 val api_lm_is_reachable : 'a1 lmap_state -> bool
-
-val api_lm_is_empty_map : ('a1 -> bool) -> 'a1 lmap_state -> bool
 
 val api_lm_join_top_bot :
   ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> 'a1) -> 'a1 lmap_state -> 'a1
@@ -752,9 +725,6 @@ val api_lmb_top_bot_join :
 
 val api_lmb_top_bot_is_included :
   ('a1 -> 'a1 -> bool) -> 'a1 lmap_state -> 'a1 lmap_state -> bool
-
-val api_lmb_top_bot_add_base :
-  ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
 
 val api_lmb_top_bot_remove_base :
   ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state

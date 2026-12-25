@@ -42,8 +42,7 @@ let () =
   let c192 = RT.api_cast_node fl_all td_int d_exp in
   check "#192_cast_node_typedef" (has_f2i c192 && List.length c192 = 2);
   let f192 = RT.api_f2i fl_rt td_int d_exp in
-  let f192_up = RT.api_f2i_upstream fl_rt td_int d_exp in
-  check "#192_f2i_typedef_vs_upstream" (List.length f192 = 2 && f192_up = []);
+  check "#192_f2i_typedef_alarms" (List.length f192 = 2);
   let f192_safe = RT.api_f2i fl_rt td_int (RT.EFConst64 (f64_of_float 1.5)) in
   check "#192_f2i_safe_const" (f192_safe = []);
   let f192_ovf = RT.api_f2i fl_rt td_int (RT.EFConst64 (f64_of_float 1.5e255)) in
@@ -59,14 +58,12 @@ let () =
   check "#193_cast_node_enum" (has_f2i (RT.api_cast_node fl_all enum_u32 d_exp));
   check "#193_cast_node_typedef_enum" (has_f2i (RT.api_cast_node fl_all td_enum d_exp));
   let f193 = RT.api_f2i fl_rt enum_u32 d_exp in
-  let f193_up = RT.api_f2i_upstream fl_rt enum_u32 d_exp in
-  check "#193_f2i_enum_vs_upstream"
-    (f193_up = []
-     && match f193 with
-        | [ (RT.AFloatToInt (_, hi, RT.Upper), false);
-            (RT.AFloatToInt (_, lo, RT.Lower), false) ] ->
-          Z.equal hi (Z.of_string "4294967295") && Z.equal lo Z.zero
-        | _ -> false);
+  check "#193_f2i_enum_alarms"
+    (match f193 with
+     | [ (RT.AFloatToInt (_, hi, RT.Upper), false);
+         (RT.AFloatToInt (_, lo, RT.Lower), false) ] ->
+       Z.equal hi (Z.of_string "4294967295") && Z.equal lo Z.zero
+     | _ -> false);
   check "#193_f2i_enum_in_range"
     (RT.api_f2i fl_rt enum_u32 (RT.EFConst64 (f64_of_float 42.0)) = []);
   check "#193_f2i_enum_neg_oob"
@@ -80,13 +77,10 @@ let () =
     RT.EBinOp (RT.PlusA, a_f32, RT.EFConst32 (f32_of_float 64.0), RT.TFloat RT.FFloat)
   in
   let p194_hi = RT.api_create_pred (RT.AFloatToInt (sum_f32, Z.of_string "2147483647", RT.Upper)) in
-  let p194_hi_up =
-    RT.api_create_pred_upstream (RT.AFloatToInt (sum_f32, Z.of_string "2147483647", RT.Upper))
-  in
   check "#194_create_pred_upper_tmc"
-    (match p194_hi, p194_hi_up with
-     | RT.PRel (RT.RLt, RT.TmC _, RT.TmZ z1), RT.PRel (RT.RLt, RT.TmMath _, RT.TmZ z2) ->
-       Z.equal z1 (Z.of_string "2147483648") && Z.equal z2 (Z.of_string "2147483648")
+    (match p194_hi with
+     | RT.PRel (RT.RLt, RT.TmC _, RT.TmZ z1) ->
+       Z.equal z1 (Z.of_string "2147483648")
      | _ -> false);
   let p194_lo =
     RT.api_create_pred (RT.AFloatToInt (sum_f32, Z.of_string "-2147483648", RT.Lower))
@@ -117,8 +111,7 @@ let () =
   let fl_safe = { RT.api_flags_default with RT.f_safe_arrays = true } in
   let fl_unsafe = { RT.api_flags_default with RT.f_safe_arrays = false } in
   check "#195_zero_len_mem_access"
-    (has_mem_access (RT.api_lval_assertion fl_safe lv_zero)
-     && not (has_mem_access (RT.api_lval_assertion_upstream fl_safe lv_zero)));
+    (has_mem_access (RT.api_lval_assertion fl_safe lv_zero));
   check "#195_sized_safe_no_mem_access"
     (not (has_mem_access (RT.api_lval_assertion fl_safe lv_sized)));
   check "#195_sized_unsafe_mem_access"
@@ -142,9 +135,8 @@ let () =
   let sq231_witness =
     { WV.hyps = WV.SNil; WV.goal = WV.FCmp (WV.REq, WV.LIte (tc, tc, tb), tc) }
   in
-  check "#231_compute_ite_refutes_upstream"
-    (not (WV.api_refuted_at (WV.api_tac_compute_ite tc tc tb sq231_witness) g231 sq231_witness)
-     && WV.api_refuted_at (WV.api_tac_compute_ite_upstream tc tc tb sq231_witness) g231 sq231_witness);
+  check "#231_compute_ite_verified_not_refuted"
+    (not (WV.api_refuted_at (WV.api_tac_compute_ite tc tc tb sq231_witness) g231 sq231_witness));
   check "#231_compute_ite_unclosed_none"
     (WV.api_tac_compute_ite (WV.LBnd 0) ta tb sq231 = None);
 
@@ -160,9 +152,8 @@ let () =
        && s3.WV.goal = WV.FImp (ay, WV.FNot ax)
      | _ -> false);
   let g232 = WV.api_genv_of_list [ Z.zero; Z.zero ] in
-  check "#232_split_xor_refutes_upstream"
-    (not (WV.api_refuted_at (WV.api_tac_split sq232) g232 sq232)
-     && WV.api_refuted_at (WV.api_tac_split_upstream sq232) g232 sq232);
+  check "#232_split_xor_verified_not_refuted"
+    (not (WV.api_refuted_at (WV.api_tac_split sq232) g232 sq232));
   check "#232_split_non_applicable"
     (WV.api_tac_split { WV.hyps = WV.SNil; WV.goal = WV.FTrue } = None);
 
@@ -175,9 +166,8 @@ let () =
        && s2.WV.goal = WV.FOr (WV.FNot ax, WV.FNot ay)
      | _ -> false);
   let g233 = WV.api_genv_of_list [ Z.one; Z.one ] in
-  check "#233_nf_xor_refutes_upstream"
-    (not (WV.api_refuted_at (WV.api_tac_nf_xor sq233) g233 sq233)
-     && WV.api_refuted_at (WV.api_tac_nf_xor_upstream sq233) g233 sq233);
+  check "#233_nf_xor_verified_not_refuted"
+    (not (WV.api_refuted_at (WV.api_tac_nf_xor sq233) g233 sq233));
   check "#233_nf_xor_non_applicable"
     (WV.api_tac_nf_xor { WV.hyps = WV.SNil; WV.goal = WV.FFalse } = None);
 

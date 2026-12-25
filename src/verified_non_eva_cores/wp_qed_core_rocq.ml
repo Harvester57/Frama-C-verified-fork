@@ -466,83 +466,6 @@ let qed_eq_acst_aset m k v v0 =
         | _ -> QBAeq ((QAAset (m, k, v)), (QAAcst v0)))
      | _ -> QBAeq ((QAAset (m, k, v)), (QAAcst v0)))
 
-(** val qed_subst_int_gen : bool -> Zarith_shim.z -> qint -> qint -> qint **)
-
-let rec qed_subst_int_gen rec_acst x s = function
-| QIKint z0 -> QIKint z0
-| QIVar y -> if Zarith_shim.z_eqb y x then s else QIVar y
-| QIAdd (a, b) ->
-  QIAdd ((qed_subst_int_gen rec_acst x s a),
-    (qed_subst_int_gen rec_acst x s b))
-| QISub (a, b) ->
-  QISub ((qed_subst_int_gen rec_acst x s a),
-    (qed_subst_int_gen rec_acst x s b))
-| QIMul (a, b) ->
-  QIMul ((qed_subst_int_gen rec_acst x s a),
-    (qed_subst_int_gen rec_acst x s b))
-| QITimes (k, a) -> QITimes (k, (qed_subst_int_gen rec_acst x s a))
-| QIDiv (a, b) ->
-  QIDiv ((qed_subst_int_gen rec_acst x s a),
-    (qed_subst_int_gen rec_acst x s b))
-| QIMod (a, b) ->
-  QIMod ((qed_subst_int_gen rec_acst x s a),
-    (qed_subst_int_gen rec_acst x s b))
-| QIIf (c, a, b) ->
-  QIIf ((qed_subst_bool_gen rec_acst x s c),
-    (qed_subst_int_gen rec_acst x s a), (qed_subst_int_gen rec_acst x s b))
-| QIAget (m, k) ->
-  QIAget ((qed_subst_arr_gen rec_acst x s m),
-    (qed_subst_int_gen rec_acst x s k))
-
-(** val qed_subst_arr_gen : bool -> Zarith_shim.z -> qint -> qarr -> qarr **)
-
-and qed_subst_arr_gen rec_acst x s = function
-| QAVar y -> QAVar y
-| QAAcst v ->
-  QAAcst (if rec_acst then qed_subst_int_gen rec_acst x s v else v)
-| QAAset (m', k, v) ->
-  QAAset ((qed_subst_arr_gen rec_acst x s m'),
-    (qed_subst_int_gen rec_acst x s k), (qed_subst_int_gen rec_acst x s v))
-
-(** val qed_subst_bool_gen :
-    bool -> Zarith_shim.z -> qint -> qbool -> qbool **)
-
-and qed_subst_bool_gen rec_acst x s = function
-| QBNot a -> QBNot (qed_subst_bool_gen rec_acst x s a)
-| QBAnd (a, b) ->
-  QBAnd ((qed_subst_bool_gen rec_acst x s a),
-    (qed_subst_bool_gen rec_acst x s b))
-| QBOr (a, b) ->
-  QBOr ((qed_subst_bool_gen rec_acst x s a),
-    (qed_subst_bool_gen rec_acst x s b))
-| QBImply (a, b) ->
-  QBImply ((qed_subst_bool_gen rec_acst x s a),
-    (qed_subst_bool_gen rec_acst x s b))
-| QBIf (c, a, b) ->
-  QBIf ((qed_subst_bool_gen rec_acst x s c),
-    (qed_subst_bool_gen rec_acst x s a), (qed_subst_bool_gen rec_acst x s b))
-| QBEq (a, b) ->
-  QBEq ((qed_subst_int_gen rec_acst x s a),
-    (qed_subst_int_gen rec_acst x s b))
-| QBNeq (a, b) ->
-  QBNeq ((qed_subst_int_gen rec_acst x s a),
-    (qed_subst_int_gen rec_acst x s b))
-| QBLt (a, b) ->
-  QBLt ((qed_subst_int_gen rec_acst x s a),
-    (qed_subst_int_gen rec_acst x s b))
-| QBLeq (a, b) ->
-  QBLeq ((qed_subst_int_gen rec_acst x s a),
-    (qed_subst_int_gen rec_acst x s b))
-| QBAeq (m1, m2) ->
-  QBAeq ((qed_subst_arr_gen rec_acst x s m1),
-    (qed_subst_arr_gen rec_acst x s m2))
-| x0 -> x0
-
-(** val qed_subst_arr : Zarith_shim.z -> qint -> qarr -> qarr **)
-
-let qed_subst_arr x s m =
-  qed_subst_arr_gen true x s m
-
 type cint =
 | CBool
 | UInt8
@@ -1557,11 +1480,6 @@ let api_qed_consequence =
 
 let api_qed_eq_acst_aset =
   qed_eq_acst_aset
-
-(** val api_qed_subst_arr : Zarith_shim.z -> qint -> qarr -> qarr **)
-
-let api_qed_subst_arr =
-  qed_subst_arr
 
 (** val api_cmath_pow_simp :
     bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option **)

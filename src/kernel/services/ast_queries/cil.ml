@@ -2338,14 +2338,94 @@ and childrenGlobal (vis: cilVisitor) (g: global) : global =
     if a' != a then GAnnot(a',l) else g
   | GText _ | GAsm _ -> g
 
+let cil_core_ikind_code = function
+  | IBool -> Z.zero
+  | IChar -> Z.one
+  | ISChar -> Z.of_int 2
+  | IUChar -> Z.of_int 3
+  | IShort -> Z.of_int 4
+  | IUShort -> Z.of_int 5
+  | IInt -> Z.of_int 6
+  | IUInt -> Z.of_int 7
+  | ILong -> Z.of_int 8
+  | IULong -> Z.of_int 9
+  | ILongLong -> Z.of_int 10
+  | IULongLong -> Z.of_int 11
+  | IInt128 -> Z.of_int 10
+  | IUInt128 -> Z.of_int 11
+
+let cil_core_ikind_of_code = function
+  | 0 -> IBool
+  | 1 -> IChar
+  | 2 -> ISChar
+  | 3 -> IUChar
+  | 4 -> IShort
+  | 5 -> IUShort
+  | 6 -> IInt
+  | 7 -> IUInt
+  | 8 -> ILong
+  | 9 -> IULong
+  | 10 -> ILongLong
+  | 11 -> IULongLong
+  | _ -> IInt
+
+let cil_core_machdep_code ?longlong_size ?longlong_align ~standard_or_gcc () =
+  let ss = Machine.Sizeof.short () in
+  let si = Machine.Sizeof.int () in
+  let sl = Machine.Sizeof.long () in
+  let sll = Option.value ~default:(Machine.Sizeof.longlong ()) longlong_size in
+  let als, ali, all, alll =
+    match standard_or_gcc with
+    | `Standard ->
+      Machine.Alignof.short (),
+      Machine.Alignof.int (),
+      Machine.Alignof.long (),
+      Option.value ~default:(Machine.Alignof.longlong ()) longlong_align
+    | `GCC ->
+      Machine.GCCAlignof.short (),
+      Machine.GCCAlignof.int (),
+      Machine.GCCAlignof.long (),
+      Option.value ~default:(Machine.GCCAlignof.longlong ()) longlong_align
+  in
+  let char_signed = not (Machine.char_is_unsigned ()) in
+  let little_endian = Machine.little_endian () in
+  if char_signed && little_endian && ss = 2 && si = 4 && sll = 8 && als = 2 && ali = 4 then
+    if sl = 8 && all = 8 && alll = 8 then Z.zero
+    else if sl = 4 && all = 4 && alll = 4 then Z.one
+    else
+      let pack v sh acc = Z.logor acc (Z.shift_left (Z.of_int (v land 31)) sh) in
+      let p =
+        Z.zero
+        |> pack ss 0 |> pack si 5 |> pack sl 10 |> pack sll 15
+        |> pack als 20 |> pack ali 25 |> pack all 30 |> pack alll 35
+        |> pack 1 40 |> pack 1 41
+      in
+      Z.add (Z.of_int 2) p
+  else
+    let pack v sh acc = Z.logor acc (Z.shift_left (Z.of_int (v land 31)) sh) in
+    let p =
+      Z.zero
+      |> pack ss 0 |> pack si 5 |> pack sl 10 |> pack sll 15
+      |> pack als 20 |> pack ali 25 |> pack all 30 |> pack alll 35
+      |> pack (if char_signed then 1 else 0) 40
+      |> pack (if little_endian then 1 else 0) 41
+    in
+    Z.add (Z.of_int 2) p
+
+(* Verified drop-in (Cil_core): delegate integer kind byte size to
+   Cil_core_rocq.api_ik_size across all machdeps. *)
 let bytesSizeOfInt (ik: ikind): int =
-  match ik with
-  | IChar | ISChar | IUChar | IBool -> 1
-  | IInt | IUInt -> Machine.Sizeof.int ()
-  | IShort | IUShort -> Machine.Sizeof.short ()
-  | ILong | IULong -> Machine.Sizeof.long ()
-  | ILongLong | IULongLong -> Machine.Sizeof.longlong ()
-  | IInt128 | IUInt128 -> 16
+  let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+  let md, k =
+    match ik with
+    | IInt128 | IUInt128 ->
+      cil_core_machdep_code ~longlong_size:16 ~standard_or_gcc:`Standard (),
+      Z.of_int 10
+    | _ ->
+      cil_core_machdep_code ~standard_or_gcc:`Standard (),
+      cil_core_ikind_code ik
+  in
+  Z.to_int (CC.api_ik_size md k)
 
 let bitsSizeOfInt ik = 8 * bytesSizeOfInt ik
 
@@ -2386,23 +2466,12 @@ let floatKindForSize (s:int) =
   else raise Not_found
 
 (** Returns true if and only if the given integer type is signed. *)
-let isSigned = function
-  | IUChar | IBool
-  | IUShort
-  | IUInt
-  | IULong
-  | IULongLong
-  | IUInt128 ->
-    false
-  | ISChar
-  | IShort
-  | IInt
-  | ILong
-  | ILongLong
-  | IInt128 ->
-    true
-  | IChar ->
-    not (Machine.char_is_unsigned ())
+(* Verified drop-in (Cil_core): delegate integer signedness to
+   Cil_core_rocq.api_ik_signed across all machdeps. *)
+let isSigned (ik : ikind) : bool =
+  let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+  let md = cil_core_machdep_code ~standard_or_gcc:`Standard () in
+  CC.api_ik_signed md (cil_core_ikind_code ik)
 
 let max_signed_number nrBits =
   let n = nrBits-1 in
@@ -3333,6 +3402,35 @@ let const_fold_int64_to_single i =
   let s32 = if Z.geq u two31 then Z.sub u two32 else u in
   Int32.float_of_bits (Z.to_int32 s32)
 
+(* Verified drop-in (Cil_core): exact IEEE-754 binary64 conversion of signed
+   64-bit ints via Cil_core_rocq.api_long_to_double_bits. *)
+let const_fold_int64_to_double i =
+  let bits = Frama_c_verified_non_eva_cores.Cil_core_rocq.api_long_to_double_bits i in
+  let two63 = Z.shift_left Z.one 63 in
+  let two64 = Z.shift_left Z.one 64 in
+  let u = Z.erem bits two64 in
+  let s64 = if Z.geq u two63 then Z.sub u two64 else u in
+  Int64.float_of_bits (Z.to_int64 s64)
+
+let u64_bits_of_float f =
+  let s = Z.of_int64 (Int64.bits_of_float f) in
+  if Z.lt s Z.zero then Z.add s (Z.shift_left Z.one 64) else s
+
+(* Verified drop-in (Cil_core): delegate integer kind byte alignment to
+   Cil_core_rocq.api_ik_align across all machdeps. *)
+let bytesAlignOfInt ~standard_or_gcc (ik : ikind) : int =
+  let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+  let md, k =
+    match ik with
+    | IInt128 | IUInt128 ->
+      cil_core_machdep_code ~longlong_align:16 ~standard_or_gcc (),
+      Z.of_int 10
+    | _ ->
+      cil_core_machdep_code ~standard_or_gcc (),
+      cil_core_ikind_code ik
+  in
+  Z.to_int (CC.api_ik_align md k)
+
 (* Get the minimum alignment in bytes for a given type *)
 let rec bytesAlignOf ~standard_or_gcc t =
   let open Machine in
@@ -3344,17 +3442,7 @@ let rec bytesAlignOf ~standard_or_gcc t =
     in
     let module Alignof = (val get_alignof) in
     match t.tnode with
-    | TInt (IChar|ISChar|IUChar|IBool) -> 1
-    | TInt (IShort|IUShort)->
-      Alignof.short ()
-    | TInt (IInt|IUInt) ->
-      Alignof.int ()
-    | TInt (ILong|IULong) ->
-      Alignof.long ()
-    | TInt (ILongLong|IULongLong) ->
-      Alignof.longlong ()
-    | TInt (IInt128|IUInt128) ->
-      16
+    | TInt ik -> bytesAlignOfInt ~standard_or_gcc ik
     | TEnum ei ->  bytesAlignOf ~standard_or_gcc (Cil_const.mk_tint ei.ekind)
     | TFloat (FFloat|FFloat32) ->
       Alignof.float ()
@@ -3380,12 +3468,12 @@ let rec bytesAlignOf ~standard_or_gcc t =
         | [] -> []
       in
       let fields = dropZeros false (Option.value ~default:[] c.cfields) in
-      List.fold_left
-        (fun sofar f ->
-           (* Bitfields with zero width do not contribute to the alignment in
-            * GCC *)
-           if not (msvcMode ()) && f.fbitfield = Some 0 then sofar else
-             max sofar (bytesAlignOfField ~standard_or_gcc f)) 1 fields
+      if not (msvcMode ()) then
+        gcc_comp_align ~standard_or_gcc fields
+      else
+        List.fold_left
+          (fun sofar f -> max sofar (bytesAlignOfField ~standard_or_gcc f))
+          1 fields
     (* These are some error cases *)
     | TFun _ when Alignof.func () > 0 ->
       Alignof.func ()
@@ -3405,6 +3493,35 @@ let rec bytesAlignOf ~standard_or_gcc t =
    Note that is not the case for the aligned attribute, which behaves
    differently when put into a struct, or in each of its fields.
 *)
+and gcc_comp_align ~standard_or_gcc fields =
+  let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+  let fds =
+    List.map
+      (fun f ->
+         let al =
+           if f.fbitfield = Some 0 then Z.one
+           else Z.of_int (bytesAlignOfField ~standard_or_gcc f)
+         in
+         let bf = Option.fold ~none:Z.minus_one ~some:Z.of_int f.fbitfield in
+         (((Z.zero, al), bf), Z.zero))
+      fields
+  in
+  Z.to_int (CC.api_struct_align false Z.zero fds)
+
+and gcc_union_size_bits ~alignof fields =
+  let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+  let fds =
+    List.map
+      (fun fi ->
+         let ftype = Ast_types.C.unroll fi.ftype in
+         let ftypeBits = bitsSizeOf ftype in
+         let al = Z.of_int (bytesAlignOfField ~standard_or_gcc:`Standard fi) in
+         let bf = Option.fold ~none:Z.minus_one ~some:Z.of_int fi.fbitfield in
+         (((Z.of_int (ftypeBits / 8), al), bf), Z.zero))
+      fields
+  in
+  8 * Z.to_int (CC.api_union_size false (Z.of_int alignof) fds)
+
 and bytesAlignOfField ~standard_or_gcc (fi: fieldinfo) =
   let fieldIsPacked =
     Ast_attributes.(contains "packed" fi.fattr || contains "packed" fi.fcomp.cattr)
@@ -3712,25 +3829,26 @@ and bitsSizeOf t =
   | TComp comp -> (* Union *)
     find_sizeof t
       (fun () ->
-         (* Get the maximum of all fields *)
-         let startAcc =
-           { oaFirstFree = 0;
-             oaLastFieldStart = 0;
-             oaLastFieldWidth = 0;
-             oaPrevBitPack = None;
-           } in
-         let fold acc fi =
-           let lastoff = offsetOfFieldAcc ~last:false ~fi ~sofar:startAcc in
-           if lastoff.oaFirstFree > acc
-           then lastoff.oaFirstFree
-           else acc
-         in
-         (* Note: we treat None above *)
-         let max = List.fold_left fold 0 (Option.get comp.cfields) in
-         (* Add trailing by simulating adding an extra field *)
+         let fields = Option.get comp.cfields in
          let union_typ = Cil_const.mk_tcomp comp in
          let alignof = bytesAlignOf ~standard_or_gcc:`Standard union_typ in
-         t, addTrailing max (8 * alignof))
+         if not (Machine.msvcMode ()) then
+           t, gcc_union_size_bits ~alignof fields
+         else
+           let startAcc =
+             { oaFirstFree = 0;
+               oaLastFieldStart = 0;
+               oaLastFieldWidth = 0;
+               oaPrevBitPack = None;
+             } in
+           let fold acc fi =
+             let lastoff = offsetOfFieldAcc ~last:false ~fi ~sofar:startAcc in
+             if lastoff.oaFirstFree > acc
+             then lastoff.oaFirstFree
+             else acc
+           in
+           let max = List.fold_left fold 0 fields in
+           t, addTrailing max (8 * alignof))
 
   | TArray(bt, Some len) ->
     find_sizeof t
@@ -3838,6 +3956,20 @@ and constFoldBoolCast ~loc i =
     Frama_c_verified_non_eva_cores.Cil_core_rocq.api_conv_ik Z.one Z.zero i
   in
   kinteger64 ~loc ~kind:IBool i'
+
+and constFoldDoubleToBool ~loc f =
+  let b =
+    Frama_c_verified_non_eva_cores.Cil_core_rocq.api_bool_of_double_bits
+      (u64_bits_of_float f)
+  in
+  kinteger64 ~loc ~kind:IBool b
+
+and constFoldDoubleToInt32 ~loc ~cast_typ ~src_exp ~kind f =
+  Option.fold
+    ~none:(new_exp ~loc (CastE (cast_typ, src_exp)))
+    ~some:(kinteger64 ~loc ~kind)
+    (Frama_c_verified_non_eva_cores.Cil_core_rocq.api_double_to_int
+       (u64_bits_of_float f))
 
 and constFold (machdep: bool) (e: exp) : exp =
   let dkey = Kernel.dkey_constfold in
@@ -3965,12 +4097,18 @@ and constFold (machdep: bool) (e: exp) : exp =
           | _ -> kinteger64 ~loc ~kind:nk i
         end
       | Const (CReal(f,_,_)), (TInt ik | TEnum {ekind = ik}) when t.tattr = [] ->
-        (* See above *)
-        let truncated i = truncateInteger64 ik i |> snd in
-        begin match Floating_point.truncate_to_integer f with
-          | Underflow | Overflow -> new_exp ~loc (CastE (t, e))
-          | Integer i when truncated i -> new_exp ~loc (CastE (t, e))
-          | Integer i -> kinteger64 ~loc ~kind:ik i
+        begin match ik with
+        | IBool -> constFoldDoubleToBool ~loc f
+        | IInt when bytesSizeOfInt IInt = 4 ->
+          constFoldDoubleToInt32 ~loc ~cast_typ:t ~src_exp:e ~kind:ik f
+        | _ ->
+          (* See above *)
+          let truncated i = truncateInteger64 ik i |> snd in
+          begin match Floating_point.truncate_to_integer f with
+            | Underflow | Overflow -> new_exp ~loc (CastE (t, e))
+            | Integer i when truncated i -> new_exp ~loc (CastE (t, e))
+            | Integer i -> kinteger64 ~loc ~kind:ik i
+          end
         end
       | Const (CReal(f,_,_)), TFloat FFloat when t.tattr = [] ->
         let f = Floating_point.round_to_single_precision f in
@@ -3986,7 +4124,10 @@ and constFold (machdep: bool) (e: exp) : exp =
         in
         new_exp ~loc (Const (CReal (f,FFloat,None)))
       | Const (CInt64(i,_,_)), TFloat FDouble when t.tattr = [] ->
-        let f = Z.to_float i in
+        let f =
+          if Z.fits_int64 i then const_fold_int64_to_double i
+          else Z.to_float i
+        in
         new_exp ~loc (Const (CReal (f,FDouble,None)))
       | _, _ -> new_exp ~loc (CastE (t, e))
     end
@@ -5369,35 +5510,48 @@ let remove_attributes_for_integral_promotion a =
   in
   Ast_attributes.drop_list to_remove a
 
+(* Verified drop-in (Cil_core): delegate C99 6.3.1.1p2 integer promotion to
+   Cil_core_rocq.api_integer_promotion across all machdeps. *)
+let cil_core_promote_ik md k bf_width =
+  let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+  let k_code, restore_128 =
+    match k with
+    | IInt128 -> Z.of_int 10, Some IInt128
+    | IUInt128 -> Z.of_int 11, Some IUInt128
+    | _ -> cil_core_ikind_code k, None
+  in
+  let pk_code, _ = CC.api_integer_promotion md k_code bf_width in
+  match restore_128, Z.to_int pk_code with
+  | Some ik128, (10 | 11) -> ik128
+  | _, c -> cil_core_ikind_of_code c
+
+(* Verified drop-in (Cil_core): delegate C99 6.3.1.8 usual arithmetic
+   conversions to Cil_core_rocq.api_usual_arith_conv across all machdeps. *)
+let cil_core_uac_ikind md k1 k2 =
+  let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
+  let rk_code, _ =
+    CC.api_usual_arith_conv md
+      (cil_core_ikind_code k1) Z.minus_one
+      (cil_core_ikind_code k2) Z.minus_one
+  in
+  cil_core_ikind_of_code (Z.to_int rk_code)
+
 let rec integralPromotion t = (* c.f. ISO 6.3.1.1 *)
   let open Cil_const in
   match Ast_types.C.unroll t with
-  | { tnode = TInt (IShort|ISChar|IBool); tattr } ->
-    let tattr = remove_attributes_for_integral_promotion tattr in
-    mk_tint ~tattr IInt
-  | { tnode = TInt (IUChar|IUShort as k); tattr } ->
-    let tattr = remove_attributes_for_integral_promotion tattr in
-    let ik = if bitsSizeOfInt k < bitsSizeOf intType then IInt else IUInt in
-    mk_tint ~tattr ik
-  | { tnode = TInt IChar; tattr } ->
-    let k = if isSigned IChar then ISChar else IUChar in
-    integralPromotion (mk_tint ~tattr k)
   | { tnode = TInt k; tattr } ->
+    let md = cil_core_machdep_code ~standard_or_gcc:`Standard () in
     begin match Ast_attributes.(find_params bitfield_attribute_name tattr) with
       | [AInt size] ->
-        (* This attribute always fits in int. *)
-        let size = Z.to_int size in
-        let sizeofint = bitsSizeOf intType in
         let tattr = remove_attributes_for_integral_promotion tattr in
-        let kind =
-          if size < sizeofint then IInt
-          else if size = sizeofint then
-            if isSigned k then IInt
-            else IUInt
-          else k
-        in
-        mk_tint ~tattr kind
-      | [] -> t
+        let pk = cil_core_promote_ik md k size in
+        mk_tint ~tattr pk
+      | [] ->
+        let pk = cil_core_promote_ik md k Z.minus_one in
+        if pk = k then t
+        else
+          let tattr = remove_attributes_for_integral_promotion tattr in
+          mk_tint ~tattr pk
       | _ -> assert false
     end
   | { tnode = TEnum ei; tattr } -> (* gcc packed enums can be < int *)
@@ -5419,7 +5573,7 @@ let arithmeticConversion t1 t2 = (* c.f. ISO 6.3.1.8 *)
       let t2' = integralPromotion t2 in
       match Ast_types.C.unroll_skel t1', Ast_types.C.unroll_skel t2' with
 
-      (* 128-bit ints: copied from 'long long'-based lines below *)
+      (* 128-bit ints: GNU extension beyond C99 12 standard ikinds *)
       | TInt IUInt128, _ -> checkToInt t2'; t1'
       | _, TInt IUInt128 -> checkToInt t1'; t2'
 
@@ -5433,35 +5587,12 @@ let arithmeticConversion t1 t2 = (* c.f. ISO 6.3.1.8 *)
       | TInt IInt128, _ -> checkToInt t2'; t1'
       | _, TInt IInt128 -> checkToInt t1'; t2'
 
-      | TInt IULongLong, _ -> checkToInt t2'; t1'
-      | _, TInt IULongLong -> checkToInt t1'; t2'
-
-      | TInt ILongLong, _
-        when bitsSizeOf t1' <= bitsSizeOf t2' &&
-             (not (isSignedInteger t2')) -> Cil_const.ulongLongType
-      | _, TInt ILongLong
-        when bitsSizeOf t2' <= bitsSizeOf t1' &&
-             (not (isSignedInteger t1')) -> Cil_const.ulongLongType
-
-      | TInt ILongLong, _ -> checkToInt t2'; t1'
-      | _, TInt ILongLong -> checkToInt t1'; t2'
-
-      | TInt IULong, _ -> checkToInt t2'; t1'
-      | _, TInt IULong -> checkToInt t1'; t2'
-
-
-      | TInt ILong, TInt IUInt
-        when bitsSizeOf t1' <= bitsSizeOf t2' -> Cil_const.ulongType
-      | TInt IUInt, TInt ILong
-        when bitsSizeOf t2' <= bitsSizeOf t1' -> Cil_const.ulongType
-
-      | TInt ILong, _ -> checkToInt t2'; t1'
-      | _, TInt ILong -> checkToInt t1'; t2'
-
-      | TInt IUInt, _ -> checkToInt t2'; t1'
-      | _, TInt IUInt -> checkToInt t1'; t2'
-
-      | TInt IInt, TInt IInt -> t1'
+      | TInt k1, TInt k2 ->
+        let md = cil_core_machdep_code ~standard_or_gcc:`Standard () in
+        let rk = cil_core_uac_ikind md k1 k2 in
+        if rk = k1 then t1'
+        else if rk = k2 then t2'
+        else Cil_const.mk_tint rk
 
       | n1, n2 ->
         Kernel.fatal ~current:true "arithmeticConversion %a -> %a@."

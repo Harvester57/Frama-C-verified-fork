@@ -205,19 +205,13 @@ let check_from pre_state asgn assigns_zone from found_assigns =
     "unknown (cannot validate "^txt^" dependencies)",
     Alarmset.Unknown
   in
-  let status, dir_ok, ind_ok =
-    Eva_ext_logic_eval.check_from_verified
-      ~found_direct:found_direct_deps
-      ~found_indirect:found_indirect_deps
-      ~stated_direct:stated_direct_deps
-      ~stated_indirect:stated_indirect_deps
-  in
-  match status, dir_ok, ind_ok with
-  | Alarmset.True, _, _ -> "valid", Alarmset.True
-  | _, false, true -> res_for_unknown "direct"
-  | _, false, false -> res_for_unknown "direct and indirect"
-  | _, true, false -> res_for_unknown "indirect"
-  | _, true, true -> res_for_unknown "direct and indirect"
+  let dir_ok = Memory_zone.is_included found_direct_deps stated_direct_deps in
+  let ind_ok = Memory_zone.is_included found_indirect_deps stated_indirect_deps in
+  match dir_ok, ind_ok with
+  | true, true -> "valid", Alarmset.True
+  | false, true -> res_for_unknown "direct"
+  | false, false -> res_for_unknown "direct and indirect"
+  | true, false -> res_for_unknown "indirect"
 
 
 (* Display the message as result/warning depending on [status] *)

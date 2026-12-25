@@ -19,30 +19,6 @@ let taint_havoc_should_taint (bases : Base.t list) : bool =
   let st' = DP.api_taint_havoc_fixed b_id st in
   DP.taint_mem st' b_id
 
-(* #105: -eva-domains-function cvalue guard routed through DomainProduct_core *)
-let decode_domain_function_config entries = function
-  | Some _ -> None
-  | None ->
-    List.find_map
-      (fun (name, _, _, has_modes, absent_top) ->
-         if has_modes && not absent_top then Some name else None)
-      entries
-
-let validate_domain_function_config ~main_id
-    (entries : (string * int * bool * bool * bool) list) : string option =
-  let regs =
-    List.map
-      (fun (_name, id, enabled, has_modes, absent_top) ->
-         {
-           DP.r_name = Z.of_int id;
-           DP.r_enabled = enabled;
-           DP.r_modes = if has_modes then Some [ (Z.of_int main_id, DP.mode_all) ] else None;
-           DP.r_absent_top = absent_top;
-         })
-      entries
-  in
-  decode_domain_function_config entries (DP.api_cfg_fixed (Z.of_int main_id) regs)
-
 (* Domain_mode operations routed through DomainProduct_core *)
 let dp_mode_of ~read ~write ~call_read ~call_write : DP.mode =
   { DP.m_current = { DP.p_read = read; DP.p_write = write };
@@ -53,6 +29,39 @@ let tuple_of_dp_mode (m : DP.mode) : bool * bool * bool * bool =
   m.DP.m_current.DP.p_write,
   m.DP.m_calls.DP.p_read,
   m.DP.m_calls.DP.p_write
+
+(* #105: -eva-domains-function configuration routed through DomainProduct_core *)
+let configure_domains ~main_id
+    (entries :
+       (int * bool * (int * (bool * bool * bool * bool)) list option * bool) list) :
+    (int * (int * (bool * bool * bool * bool)) list option) list =
+  let regs =
+    List.map
+      (fun (id, enabled, modes_opt, absent_top) ->
+         {
+           DP.r_name = Z.of_int id;
+           DP.r_enabled = enabled;
+           DP.r_modes =
+             Option.map
+               (List.map (fun (kf_id, (read, write, call_read, call_write)) ->
+                  Z.of_int kf_id, dp_mode_of ~read ~write ~call_read ~call_write))
+               modes_opt;
+           DP.r_absent_top = absent_top;
+         })
+      entries
+  in
+  match DP.api_cfg_fixed (Z.of_int main_id) regs with
+  | Some cfg ->
+    List.map
+      (fun (id_z, modes_opt) ->
+         Z.to_int id_z,
+         Option.map
+           (List.map (fun (kf_z, m) -> Z.to_int kf_z, tuple_of_dp_mode m))
+           modes_opt)
+      cfg
+  | None ->
+    Self.abort
+      "Domain cannot be restricted per function via -eva-domains-function."
 
 let format_function_mode_suffix ~mode_str
     ~read ~write ~call_read ~call_write : string =

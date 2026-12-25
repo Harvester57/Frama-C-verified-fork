@@ -261,6 +261,7 @@ def main() -> int:
     v17_seen: dict[str, str] = {}
     v19_seen: dict[str, str] = {}
     v21_seen: dict[str, str] = {}
+    v22_seen: dict[str, str] = {}
     strict_seen: dict[str, str] = {}
     engine_eva_ext_allowed = {
         "plugins/eva/src/dune",
@@ -328,6 +329,17 @@ def main() -> int:
         "src/kernel/services/abstract_interp/base.ml",
         "src/kernel/services/abstract_interp/cvalue.ml",
         "src/kernel/services/abstract_interp/int_interval.ml",
+    }
+    kernel_v22_allowed = {
+        "src/kernel/services/abstract_interp/cvalue.ml",
+        "src/kernel/services/abstract_interp/float_interval.ml",
+        "src/kernel/services/abstract_interp/int_interval.ml",
+        "src/kernel/services/abstract_interp/int_val.ml",
+        "src/kernel/services/abstract_interp/ival.ml",
+        "src/kernel/services/abstract_interp/lmap.ml",
+        "src/kernel/services/abstract_interp/lmap_bitwise.ml",
+        "src/kernel/services/abstract_interp/locations.ml",
+        "src/kernel/services/abstract_interp/offsetmap.ml",
     }
     for layer, plist in patched.items():
         for rel in plist:
@@ -448,6 +460,12 @@ def main() -> int:
                         f"Overlapping v21 sub-patch file across {v21_seen[rel]} and {layer}: {rel}"
                     )
                 v21_seen[rel] = layer
+            elif layer.startswith("v22_"):
+                if rel in v22_seen:
+                    errors.append(
+                        f"Overlapping v22 sub-patch file across {v22_seen[rel]} and {layer}: {rel}"
+                    )
+                v22_seen[rel] = layer
     for layer, plist in patched.items():
         if layer not in ("kernel", "engine"):
             for rel in plist:
@@ -534,6 +552,12 @@ def main() -> int:
                         strict_seen[rel] == "kernel"
                         and layer.startswith("v21_")
                         and rel in kernel_v21_allowed
+                    ):
+                        continue
+                    if (
+                        strict_seen[rel] == "kernel"
+                        and layer.startswith("v22_")
+                        and rel in kernel_v22_allowed
                     ):
                         continue
                     errors.append(

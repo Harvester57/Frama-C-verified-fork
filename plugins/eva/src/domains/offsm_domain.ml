@@ -200,7 +200,13 @@ module D : Abstract_domain.Leaf
     let bw_loc = { Bw.loc_addr = bw_loc_addr; Bw.loc_size = bw_loc_size } in
     let bw_offsm_shape (om : V_Offsetmap.t) : Bw.offsetmap =
       let sz = V_Offsetmap.fold (fun (_, hi) _ _ -> Z.succ hi) om Z.zero in
-      Bw.om_create_isotropic sz Bw.vou_top
+      if Z.leq sz Z.zero then []
+      else
+        [ { Bw.sl_lo = Z.zero;
+            sl_hi = Z.pred sz;
+            sl_rem = Z.zero;
+            sl_modu = Z.one;
+            sl_val = Bw.vou_top } ]
     in
     let bw_st =
       match state with

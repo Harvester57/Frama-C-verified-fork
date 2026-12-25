@@ -20,39 +20,14 @@ module Nat :
 
 module Pos :
  sig
-  type mask =
-  | IsNul
-  | IsPos of Zarith_shim.z
-  | IsNeg
-
-  val succ_double_mask : mask -> mask
-
-  val double_mask : mask -> mask
-
-  val double_pred_mask : Zarith_shim.z -> mask
-
-  val sub_mask : Zarith_shim.z -> Zarith_shim.z -> mask
-
-  val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask
-
   val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
 
   val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
-
-  val iter_op : ('a1 -> 'a1 -> 'a1) -> Zarith_shim.z -> 'a1 -> 'a1
-
-  val to_nat : Zarith_shim.z -> int
  end
 
 module Coq_Pos :
  sig
   val eq_dec : Zarith_shim.z -> Zarith_shim.z -> bool
- end
-
-module N :
- sig
-  val pos_div_eucl :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 module Z :
@@ -61,8 +36,6 @@ module Z :
 
 module Coq_Z :
  sig
-  val to_nat : Zarith_shim.z -> int
-
   val pos_div_eucl :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
 
@@ -70,8 +43,6 @@ module Coq_Z :
  end
 
 val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
-
-val concat : 'a1 list list -> 'a1 list
 
 val flat_map : ('a1 -> 'a2 list) -> 'a1 list -> 'a2 list
 
@@ -92,20 +63,6 @@ val two_power_nat : int -> Zarith_shim.z
 type q = { qnum : Zarith_shim.z; qden : Zarith_shim.z }
 
 val inject_Z : Zarith_shim.z -> q
-
-val qcompare : q -> q -> int
-
-val qeq_bool : q -> q -> bool
-
-val qle_bool : q -> q -> bool
-
-val qplus : q -> q -> q
-
-val qmult : q -> q -> q
-
-val qopp : q -> q
-
-val qminus : q -> q -> q
 
 type emitted =
 | ETrue
@@ -158,20 +115,6 @@ type pdb = pentry list
 
 val db_find : pdb -> Zarith_shim.z -> pentry option
 
-val db_kind : pdb -> Zarith_shim.z -> pkind
-
-val db_ems : pdb -> Zarith_shim.z -> emission list
-
-type rtext =
-| TDash
-| TExtern
-| TValid
-| TBug
-| TPartial
-| TAlarm
-| TDead
-| TUnsound
-
 type rcat =
 | RProved
 | RPending
@@ -182,8 +125,6 @@ type rcat =
 val rsev : rcat -> Zarith_shim.z
 
 type callsite = { cs_direct : bool; cs_status : cstatus }
-
-type gmem = Zarith_shim.z -> Zarith_shim.z
 
 type ginfo = { gi_ghost : (Zarith_shim.z -> bool);
                gi_ptr : (Zarith_shim.z -> bool);
@@ -225,48 +166,6 @@ type gfun_term = { gft_id : Zarith_shim.z; gft_body : gstmt;
 type gtfenv = gfun_term list
 
 val gtf_find : gtfenv -> Zarith_shim.z -> gfun_term option
-
-type cty =
-| CInt
-| CChar
-| CVoid
-| CPtr of bool * cty
-| CStruct of bool
-
-type proto = { pr_params : cty list; pr_variadic : bool }
-
-type aloc =
-| ADeref of int * int
-| AElem of int
-| ARange of int
-| AField of int * int
-| AVarargs
-| AGlobals
-| AAll
-
-type aclause = aloc list option
-
-type gmode =
-| GMAcsl
-| GMFramac
-| GMSafe
-
-type asm_in =
-| AInPtr of int
-| AInAddrOf of int
-| AInScalar
-
-type asm_stmt = { asm_outs : int list; asm_ins : asm_in list;
-                  asm_memory : bool }
-
-type asmloc =
-| ALObj of int
-| ALThrough of int
-| ALAll
-
-type cval =
-| VZ of Zarith_shim.z
-| VF of Zarith_shim.z
 
 type ival =
 | ISmall of Zarith_shim.z list
@@ -370,22 +269,6 @@ val consolidate_iter : pdb -> Zarith_shim.z -> cstatus
 
 val consolidate : pdb -> Zarith_shim.z -> cstatus
 
-type memo = (Zarith_shim.z * cstatus) list
-
-val mfind : memo -> Zarith_shim.z -> cstatus option
-
-val cycle_status : pdb -> Zarith_shim.z -> cstatus
-
-val cons_up :
-  pdb -> int -> Zarith_shim.z list -> memo -> Zarith_shim.z -> cstatus * memo
-
-val query_up : pdb -> int -> Zarith_shim.z list -> memo -> memo
-
-val consolidate_upstream :
-  pdb -> Zarith_shim.z list -> Zarith_shim.z -> cstatus
-
-val dump : cstatus -> rtext
-
 val max_cat : rcat list -> rcat
 
 val classify_base : cstatus -> rcat
@@ -396,19 +279,7 @@ val classify_v : cstatus -> rcat list -> rcat
 
 val proxy : bool -> callsite list -> cstatus
 
-val proxy_up : callsite list -> cstatus
-
 val proxy_v : callsite list -> cstatus
-
-val upd : gmem -> Zarith_shim.z -> Zarith_shim.z -> gmem
-
-val geval : gmem -> gexpr -> Zarith_shim.z
-
-val gloc : gmem -> glval -> Zarith_shim.z
-
-val gexec : gfenv -> int -> gstmt -> gmem -> gmem option
-
-val erase : gstmt -> gstmt
 
 val reads_ghost : ginfo -> gexpr -> bool
 
@@ -431,8 +302,6 @@ val chk_g : ginfo -> gfenv -> bool -> gstmt -> bool
 val chk : ginfo -> gfenv -> bool -> gstmt -> bool
 
 val ghost_check : ginfo -> gfenv -> gstmt -> bool
-
-val ghost_check_upstream : ginfo -> gfenv -> gstmt -> bool
 
 val stmt_calls : gstmt -> Zarith_shim.z list
 
@@ -460,44 +329,6 @@ val chk_mixed_term : ginfo -> gtfenv -> gstmt -> bool
 val gfun_ok : ginfo -> gtfenv -> Zarith_shim.z -> bool
 
 val ghost_check_term : ginfo -> gtfenv -> gstmt -> bool
-
-val aloc_eqb : aloc -> aloc -> bool
-
-val aloc_covers : aloc -> aloc -> bool
-
-val covers : aclause -> aloc -> bool
-
-val mapi_from : (int -> 'a1 -> 'a2) -> int -> 'a1 list -> 'a2 list
-
-val is_ptr_ty : cty -> bool
-
-val up_param : int -> cty -> aloc list
-
-val infer_up : proto -> aclause
-
-val vlocs : int -> int -> cty -> aloc list
-
-val infer_v : proto -> aclause
-
-val populate_assigns : (proto -> aclause) -> gmode -> bool -> proto -> aclause
-
-val populate_assigns_up : gmode -> bool -> proto -> aclause
-
-val populate_assigns_v : gmode -> bool -> proto -> aclause
-
-val populate_allocates_up : gmode -> bool -> aloc list option
-
-val populate_allocates_v : gmode -> bool -> aloc list option
-
-val asm_assigns_up : asm_stmt -> asmloc list
-
-val asm_assigns_v : asm_stmt -> asmloc list
-
-val asmloc_eqb : asmloc -> asmloc -> bool
-
-val asm_covers : asmloc list -> asmloc -> bool
-
-val qabs : q -> q
 
 val emin : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 
@@ -576,28 +407,6 @@ val ext_of : float -> ext
 
 val ext_bits : Zarith_shim.z -> ext
 
-val pow10 : Zarith_shim.z -> q
-
-val round_ne : q -> Zarith_shim.z
-
-val qltb : q -> q -> bool
-
-val log10_aux : int -> Zarith_shim.z -> Zarith_shim.z
-
-val zlog10 : Zarith_shim.z -> Zarith_shim.z
-
-val q12 : q -> q
-
-val ext_le : ext -> ext -> bool
-
-val opt_lo_ok : Zarith_shim.z option -> Zarith_shim.z -> bool
-
-val opt_hi_ok : Zarith_shim.z option -> Zarith_shim.z -> bool
-
-val in_gamma : ival -> cval -> bool
-
-val eval_pred : apred -> cval -> bool
-
 val small_pred : Zarith_shim.z list -> apred
 
 val lo_pred : (q -> q) -> Zarith_shim.z -> apred
@@ -608,77 +417,22 @@ val opt_lo_pred : Zarith_shim.z option -> apred
 
 val opt_hi_pred : Zarith_shim.z option -> apred
 
-val value2acsl_up : ival -> apred
-
 val value2acsl_v : ival -> apred
-
-val api_local_status : emission list -> lstatus
 
 val api_reduce : cstatus -> hstat
 
 val api_merge : (emission * hstat) list -> lstatus -> cstatus
 
-val api_merge_upstream : (emission * hstat) list -> lstatus -> cstatus
-
 val api_consolidate : pdb -> Zarith_shim.z -> cstatus
-
-val api_consolidate_upstream :
-  pdb -> Zarith_shim.z list -> Zarith_shim.z -> cstatus
-
-val api_dump : cstatus -> rtext
 
 val api_classify : cstatus -> rcat list -> rcat
 
-val api_classify_upstream : cstatus -> rcat list -> rcat
-
-val api_rsev : rcat -> Zarith_shim.z
-
 val api_proxy : callsite list -> cstatus
-
-val api_proxy_upstream : callsite list -> cstatus
 
 val api_ghost_check : ginfo -> gfenv -> gstmt -> bool
 
-val api_ghost_check_upstream : ginfo -> gfenv -> gstmt -> bool
-
 val api_ghost_check_term : ginfo -> gtfenv -> gstmt -> bool
-
-val api_ghost_exec : gfenv -> int -> gstmt -> gmem -> gmem option
-
-val api_ghost_erase : gstmt -> gstmt
-
-val api_ghost_eval : gmem -> gexpr -> Zarith_shim.z
-
-val api_ghost_agree_on : ginfo -> Zarith_shim.z list -> gmem -> gmem -> bool
-
-val api_infer_assigns : proto -> aclause
-
-val api_infer_assigns_upstream : proto -> aclause
-
-val api_populate_assigns : gmode -> bool -> proto -> aclause
-
-val api_populate_assigns_upstream : gmode -> bool -> proto -> aclause
-
-val api_populate_allocates : gmode -> bool -> aloc list option
-
-val api_populate_allocates_upstream : gmode -> bool -> aloc list option
-
-val api_covers : aclause -> aloc -> bool
-
-val api_asm_assigns : asm_stmt -> asmloc list
-
-val api_asm_assigns_upstream : asm_stmt -> asmloc list
-
-val api_asm_covers : asmloc list -> asmloc -> bool
 
 val api_value2acsl : ival -> apred
 
-val api_value2acsl_upstream : ival -> apred
-
-val api_eval_pred : apred -> cval -> bool
-
-val api_in_gamma : ival -> cval -> bool
-
 val api_ext_bits : Zarith_shim.z -> ext
-
-val api_q12 : q -> q

@@ -1405,30 +1405,6 @@ type aorai_automaton = { aa_states : state_id list; aa_reject : state_id;
                          aa_bhv_reads : (bhv_id * zone) list;
                          aa_trans : aorai_trans list }
 
-(** val lookup_bhv_reads : (bhv_id * zone) list -> bhv_id -> zone **)
-
-let rec lookup_bhv_reads tbl b =
-  match tbl with
-  | [] -> []
-  | p :: tl ->
-    let (b', z0) = p in
-    if Zarith_shim.z_eqb b b' then z0 else lookup_bhv_reads tl b
-
-(** val aorai_cond_read_locs : (bhv_id * zone) list -> aorai_cond -> zone **)
-
-let rec aorai_cond_read_locs bhv_tbl = function
-| ACCall (_, bhv) ->
-  (match bhv with
-   | Some b -> lookup_bhv_reads bhv_tbl b
-   | None -> [])
-| ACRel (_, t1, t2) -> z_union (aorai_term_vars t1) (aorai_term_vars t2)
-| ACNot c1 -> aorai_cond_read_locs bhv_tbl c1
-| ACAnd (c1, c2) ->
-  z_union (aorai_cond_read_locs bhv_tbl c1) (aorai_cond_read_locs bhv_tbl c2)
-| ACOr (c1, c2) ->
-  z_union (aorai_cond_read_locs bhv_tbl c1) (aorai_cond_read_locs bhv_tbl c2)
-| _ -> []
-
 (** val aorai_cond_read_locs_upstream : aorai_cond -> zone **)
 
 let rec aorai_cond_read_locs_upstream = function
@@ -1468,14 +1444,6 @@ let aorai_all_action_writes a =
   fold_right (fun tr acc -> z_union (action_written_locs tr.tr_actions) acc)
     [] a.aa_trans
 
-(** val aorai_all_trans_reads : aorai_automaton -> zone **)
-
-let aorai_all_trans_reads a =
-  fold_right (fun tr acc ->
-    z_union (aorai_cond_read_locs a.aa_bhv_reads tr.tr_guard)
-      (z_union (action_read_locs tr.tr_actions) acc))
-    [] a.aa_trans
-
 (** val aorai_all_trans_reads_upstream : aorai_automaton -> zone **)
 
 let aorai_all_trans_reads_upstream a =
@@ -1484,32 +1452,15 @@ let aorai_all_trans_reads_upstream a =
       (z_union (action_read_locs tr.tr_actions) acc))
     [] a.aa_trans
 
-(** val aorai_sync_assigns : aorai_automaton -> zone **)
-
-let aorai_sync_assigns a =
-  z_add a.aa_cur_state_loc
-    (z_union a.aa_history_locs (aorai_all_action_writes a))
-
 (** val aorai_sync_assigns_upstream : aorai_automaton -> zone **)
 
 let aorai_sync_assigns_upstream a =
   z_add a.aa_cur_state_loc (aorai_all_action_writes a)
 
-(** val aorai_sync_from : aorai_automaton -> zone **)
-
-let aorai_sync_from a =
-  z_union (aorai_sync_assigns a) (aorai_all_trans_reads a)
-
 (** val aorai_sync_from_upstream : aorai_automaton -> zone **)
 
 let aorai_sync_from_upstream a =
   z_union (aorai_sync_assigns_upstream a) (aorai_all_trans_reads_upstream a)
-
-(** val effective_reach :
-    aorai_automaton -> bool -> state_id list -> state_id list **)
-
-let effective_reach a spec_off reach =
-  if spec_off then a.aa_states else reach
 
 (** val effective_reach_upstream : bool -> state_id list -> state_id list **)
 
@@ -1524,28 +1475,6 @@ let filter_reach_trans eff_reach trs =
 
 type sync_result = { sr_state : state_id; sr_store : store; sr_assigns : 
                      zone; sr_from : zone }
-
-(** val aorai_sync_step :
-    aorai_automaton -> bool -> state_id list -> state_id -> aorai_event ->
-    store -> sync_result **)
-
-let aorai_sync_step a spec_off reach st ev s =
-  let eff = effective_reach a spec_off reach in
-  let trs = filter_reach_trans eff a.aa_trans in
-  (match find_enabled_trans trs st ev s with
-   | Some tr ->
-     let st' = tr.tr_dst in
-     let s_act = exec_aorai_actions s tr.tr_actions in
-     let s_hist = shift_history a.aa_history_locs st s_act in
-     let s_out = store_upd s_hist a.aa_cur_state_loc st' in
-     { sr_state = st'; sr_store = s_out; sr_assigns = (aorai_sync_assigns a);
-     sr_from = (aorai_sync_from a) }
-   | None ->
-     let st' = a.aa_reject in
-     let s_hist = shift_history a.aa_history_locs st s in
-     let s_out = store_upd s_hist a.aa_cur_state_loc st' in
-     { sr_state = st'; sr_store = s_out; sr_assigns = (aorai_sync_assigns a);
-     sr_from = (aorai_sync_from a) })
 
 (** val aorai_sync_step_upstream :
     aorai_automaton -> bool -> state_id list -> state_id -> aorai_event ->
@@ -3789,13 +3718,6 @@ let api_aorai_default_trans =
 
 let api_aorai_parse_sub_left =
   aorai_parse_sub_left
-
-(** val api_aorai_sync_step :
-    aorai_automaton -> bool -> state_id list -> state_id -> aorai_event ->
-    store -> sync_result **)
-
-let api_aorai_sync_step =
-  aorai_sync_step
 
 (** val api_inst_memmove_post :
     bmem -> bmem -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->

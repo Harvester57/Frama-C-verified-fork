@@ -1248,6 +1248,7 @@ end
 module Fc_verified = struct
   module C = Frama_c_verified_cores.Fval_core_rocq
   module B = Frama_c_verified_cores.Builtins_float_core_rocq
+  module CV = Frama_c_verified_cores.Cvalue_core_rocq
 
   (* Invariants for intervals Itv (b, e, nan):
      - b and e are not NaN;
@@ -1323,19 +1324,11 @@ module Fc_verified = struct
   let of_c_pair_bottom = function
     | C.Bottom -> `Bottom
     | C.Value (l, r) -> `Value (of_c l, of_c r)
-  let of_c_subdiv = function
-    | None -> raise Abstract_interp.Can_not_subdiv
-    | Some (i1, i2) -> of_c i1, of_c i2
   let unwrap_fval_or_fatal b e = function
     | C.Value v -> of_c v
     | C.Bottom ->
       Kernel.fatal "Invalid bounds for float interval:@ %a .. %a@."
         Fc_float.pretty b Fc_float.pretty e
-  let unwrap_singleton_or_fatal x = function
-    | C.FItv (b, e, n) -> Itv (b, e, n)
-    | C.FNaN ->
-      Kernel.fatal "Invalid bounds for float interval:@ %a .. %a@."
-        Fc_float.pretty x Fc_float.pretty x
   let to_b : t -> B.fval = function
     | Itv (b, e, n) -> B.FItv (b, e, n)
     | NaN -> B.FNaN
@@ -1382,7 +1375,11 @@ module Fc_verified = struct
   let pos_infinity prec = of_c (C.pos_infinity (prec_c prec))
   let neg_infinity prec = of_c (C.neg_infinity (prec_c prec))
   let inject ?(nan=false) b e = unwrap_fval_or_fatal b e (C.inject C.Double nan b e)
-  let singleton x = unwrap_singleton_or_fatal x (C.singleton C.Double x)
+  let singleton x =
+    if Float.is_nan x then
+      Kernel.fatal "Invalid bounds for float interval:@ %a .. %a@."
+        Fc_float.pretty x Fc_float.pretty x
+    else Itv (x, x, false)
   let top prec = of_c (C.top (prec_c prec))
   let top_finite prec = of_c (C.top_finite (prec_c prec))
 
@@ -1393,13 +1390,26 @@ module Fc_verified = struct
   let widen ?hint prec f1 f2 =
     assert (is_included f1 f2);
     of_c (C.widen_hints (prec_c prec) (hints_of_opt hint) (to_c f1) (to_c f2))
-  let contains_a_zero a = C.contains_a_zero (to_c a)
+  let contains_a_zero = function
+    | Itv (b, e, _) -> b <= 0. && e >= 0.
+    | NaN -> false
   let contains_pos_zero a = C.contains_pos_zero (to_c a)
-  let contains_neg_zero a = C.contains_neg_zero (to_c a)
-  let contains_non_zero a = C.contains_non_zero (to_c a)
-  let contains_pos_infinity a = C.contains_pos_infinity (to_c a)
-  let contains_neg_infinity a = C.contains_neg_infinity (to_c a)
-  let contains_nan a = C.contains_nan (to_c a)
+  let contains_neg_zero = function
+    | Itv (b, e, _) ->
+      Fc_float.compare b (-0.) <= 0 && Fc_float.compare (-0.) e <= 0
+    | NaN -> false
+  let contains_non_zero = function
+    | Itv (b, e, nan) -> nan || b < 0. || e > 0.
+    | NaN -> true
+  let contains_pos_infinity = function
+    | Itv (_, e, _) -> e = Float.infinity
+    | NaN -> false
+  let contains_neg_infinity = function
+    | Itv (b, _, _) -> b = Float.neg_infinity
+    | NaN -> false
+  let contains_nan = function
+    | NaN -> true
+    | Itv (_, _, nan) -> nan
   let is_singleton a = C.is_singleton (to_c a)
   let is_negative a = truth_of (C.is_negative (to_c a))
   let is_finite a = truth_of (C.is_finite (to_c a))
@@ -1450,15 +1460,64 @@ module Fc_verified = struct
   let backward_cast ~src ~dst a =
     of_c_bottom (C.backward_cast (prec_c src) (prec_c dst) (to_c a))
 
-  (* Exact single-rounding integer-to-float conversion (fixes #440 double
-     rounding on Single precision; outward-rounded on Long_Double/Real). *)
+  let fkind_cv : Float_sig.prec -> CV.fkind_ext = function
+    | Float_sig.Single -> CV.FKSingle
+    | Float_sig.Double -> CV.FKDouble
+    | Float_sig.Long_Double -> CV.FKLongDouble
+    | Float_sig.Real -> CV.FKReal
+
+  let of_cv_fval : CV.fval -> t = function
+    | CV.FItv (b, e, n) -> Itv (b, e, n)
+    | CV.FNaN -> NaN
+
+  let unwrap_cv_float = function
+    | CV.IFloat32 fv | CV.IFloat64 fv -> of_cv_fval fv
+    | CV.ISet _ | CV.ITop _ -> raise Abstract_interp.Error_Bottom
+
+  (* Exact single-rounding integer-to-float conversion via Cvalue_core_rocq
+     (preserves #440 double-rounding fix on Single precision). *)
   let cast_int_to_float prec min max =
-    of_c (C.cast_int_to_float (prec_c prec) min max)
+    unwrap_cv_float
+      (CV.iv_cast_int_to_float (fkind_cv prec)
+         (CV.ITop { CV.min; max; rem = Z.zero; modu = Z.one }))
 
   let bits_of_float32_list a = C.bits_of_float32_list (to_c a)
   let bits_of_float64_list a = C.bits_of_float64_list (to_c a)
 
-  let subdivide prec a = of_c_subdiv (C.subdivide (prec_c prec) (to_c a))
+  let subdivide prec t =
+    assert (prec = Float_sig.Single || prec = Float_sig.Double);
+    match t with
+    | NaN -> raise Abstract_interp.Can_not_subdiv
+    | Itv (b, e, has_nan) ->
+      if has_nan then Itv (b, e, false), NaN
+      else if Fc_float.compare b e = 0 then raise Abstract_interp.Can_not_subdiv
+      else
+        let split x y =
+          match Fc_float.is_negative x, Fc_float.is_negative y with
+          | false, false -> (x +. y) /. 2.
+          | true, true -> -. (y +. (x -. y) /. 2.)
+          | true, false -> -0.
+          | false, true -> assert false
+        in
+        let midpoint, smidpoint =
+          if b = Float.neg_infinity then
+            let ni = Float.neg_infinity in
+            ni, Fc_float.next_float prec ni
+          else if e = Float.infinity then
+            let pi = Float.infinity in
+            Fc_float.prev_float prec pi, pi
+          else if Fc_float.compare (Fc_float.next_float prec b) e = 0 then
+            b, e
+          else
+            let m = Fc_float.of_float Float_sig.Down prec (split b e) in
+            let sm =
+              if Fc_float.is_exact prec then Fc_float.next_float prec m else m
+            in
+            if Fc_float.compare sm e <= 0 then m, sm else m, e
+        in
+        if Fc_float.compare smidpoint b <= 0 || Fc_float.compare e midpoint <= 0
+        then raise Abstract_interp.Can_not_subdiv;
+        Itv (b, midpoint, false), Itv (smidpoint, e, false)
 
   (* BuiltinsFloat_core across all 4 precisions (eta-expanded). The host
      libm function of the matching precision is passed via Fc_float. *)

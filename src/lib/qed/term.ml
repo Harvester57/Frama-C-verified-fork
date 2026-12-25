@@ -2252,21 +2252,6 @@ struct
      Never re-compute simplifications, only renormalize with
      respect to hash-consing.
   *)
-  (* Verified drop-in (WpQed_core, issue #156): recurse into Acst payload
-     guided by Wp_qed_core_rocq.api_qed_subst_arr so alpha-conversion and
-     substitution traverse Acst without leaving dangling variables. *)
-  let qed_subst_acst_arr vid v'id =
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
-    W.api_qed_subst_arr vid (W.QIVar v'id) (W.QAAcst (W.QIVar vid))
-
-  let subst_acst_val f v =
-    let module W = Frama_c_verified_non_eva_cores.Wp_qed_core_rocq in
-    let v' = f v in
-    let vid = Z.of_int v.id and v'id = Z.of_int v'.id in
-    match qed_subst_acst_arr vid v'id with
-    | W.QAAcst (W.QIVar z) when Z.equal z v'id -> v'
-    | _ -> v
-
   let lc_alpha f e0 =
     match e0.repr with
     | Kint _ | Kreal _ | Fvar _ | Bvar _ | True | False -> e0
@@ -2285,7 +2270,7 @@ struct
     | If(e,a,b) -> c_if (f e) (f a) (f b)
     | Imply(hs,p) -> c_imply (List.map f hs) (f p)
     | Fun(g,xs) -> c_fun g (List.map f xs) e0.tau
-    | Acst(t,v) -> c_const t (subst_acst_val f v)
+    | Acst(t,v) -> c_const t (f v)
     | Aget(x,y) -> c_get (f x) (f y)
     | Aset(x,y,z) -> c_set (f x) (f y) (f z)
     | Rget(x,g) -> c_getfield (f x) g
@@ -2371,7 +2356,7 @@ struct
     | If(e,a,b) -> e_if (f e) (f a) (f b)
     | Imply(hs,p) -> e_imply (List.map f hs) (f p)
     | Fun(g,xs) -> e_fungen g (List.map f xs) e0.tau
-    | Acst(t,v) -> e_const t (subst_acst_val f v)
+    | Acst(t,v) -> e_const t (f v)
     | Aget(x,y) -> e_get (f x) (f y)
     | Aset(x,y,z) -> e_set (f x) (f y) (f z)
     | Rget(x,g) -> e_getfield (f x) g

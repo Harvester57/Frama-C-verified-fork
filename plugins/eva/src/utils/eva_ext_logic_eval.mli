@@ -46,14 +46,6 @@ val eval_valid_at_label :
 val behavior_clause_status :
   assumes:Alarmset.status -> clause:Alarmset.status -> Alarmset.status
 
-(** LogicEvalExt_core (#123): verified [\from] dependency check over real base sets. *)
-val check_from_verified :
-  found_direct:Memory_zone.t ->
-  found_indirect:Memory_zone.t ->
-  stated_direct:Memory_zone.t ->
-  stated_indirect:Memory_zone.t ->
-  Alarmset.status * bool * bool
-
 (** LogicEvalExt_core (#126): status of [for b:] annotation under Unknown behavior. *)
 val for_behavior_status :
   in_behavior:[ `True | `Unknown ] -> Alarmset.status -> Alarmset.status

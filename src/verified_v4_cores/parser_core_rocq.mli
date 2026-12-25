@@ -619,8 +619,6 @@ val attach_decl_spec :
 val attach_decl_spec_upstream :
   c_decl_kind -> Zarith_shim.z option -> Zarith_shim.z option res
 
-val attach_ghost_spec : Zarith_shim.z -> c_stmt_item list -> c_stmt_item
-
 val attach_ghost_spec_upstream :
   Zarith_shim.z -> c_stmt_item list -> c_stmt_item
 
@@ -944,13 +942,6 @@ val check_case_tvars : tvar_env -> Zarith_shim.z list -> bool
 
 val check_all_cases_tvars : tvar_env -> Zarith_shim.z list list -> bool
 
-val parse_inductive_cases_in_env :
-  tvar_env -> Zarith_shim.z list -> Zarith_shim.z list list -> Zarith_shim.z
-  list res * tvar_env
-
-val parse_inductive_cases :
-  Zarith_shim.z list -> Zarith_shim.z list list -> Zarith_shim.z list res
-
 val parse_inductive_cases_upstream_in_env :
   tvar_env -> Zarith_shim.z list -> Zarith_shim.z list list -> Zarith_shim.z
   list res * tvar_env
@@ -1062,8 +1053,6 @@ val api_attach_decl_spec :
 
 val api_attach_decl_spec_upstream :
   c_decl_kind -> Zarith_shim.z option -> Zarith_shim.z option res
-
-val api_attach_ghost_spec : Zarith_shim.z -> c_stmt_item list -> c_stmt_item
 
 val api_attach_ghost_spec_upstream :
   Zarith_shim.z -> c_stmt_item list -> c_stmt_item
@@ -1184,9 +1173,6 @@ val api_classify_acsl_annot_upstream : spec_clause list -> acsl_annot_kind
 val api_escape_acsl_label : bstring -> bstring
 
 val api_escape_acsl_label_upstream : bstring -> bstring
-
-val api_parse_inductive_cases :
-  Zarith_shim.z list -> Zarith_shim.z list list -> Zarith_shim.z list res
 
 val api_parse_inductive_cases_upstream :
   Zarith_shim.z list -> Zarith_shim.z list list -> Zarith_shim.z list res

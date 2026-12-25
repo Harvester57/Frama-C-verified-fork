@@ -2717,11 +2717,6 @@ and eq_encode_offset addr = function
 let eq_register_deps_hc h ds s =
   fold_left (fun st p -> eqd_add_dep_hc h (fst p) (snd p) st) ds s
 
-(** val api_sym_expr_cmp : sym_expr -> sym_expr -> int **)
-
-let api_sym_expr_cmp =
-  sym_expr_cmp
-
 (** val api_sym_expr_eqb : sym_expr -> sym_expr -> bool **)
 
 let api_sym_expr_eqb =

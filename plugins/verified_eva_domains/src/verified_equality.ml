@@ -202,12 +202,12 @@ let rec pretty_sym_raw fmt = function
   | C.EUnOp (_, a, _) | C.ECast (_, a) -> Format.fprintf fmt "op(%a)" pretty_sym_raw a
   | C.EBinOp (_, a, b, _) -> Format.fprintf fmt "op(%a, %a)" pretty_sym_raw a pretty_sym_raw b
 
-module Sym_key = Datatype.Make_with_collections (struct
+module Sym_key = Datatype.Make_with_hashtbl (struct
   include Datatype.Serializable_undefined
   type t = C.sym_expr
   let name = "Verified_equality.Sym_key"
   let reprs = [ C.EConstInt (Z.zero, Z.one, false) ]
-  let equal = sym_fast_eq and compare = C.api_sym_expr_cmp and hash = hash_sym
+  let equal = sym_fast_eq and compare = Datatype.undefined and hash = hash_sym
   let copy = Datatype.identity and pretty = pretty_sym_raw
 end)
 

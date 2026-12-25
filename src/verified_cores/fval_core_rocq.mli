@@ -298,17 +298,11 @@ val backward_cast_inexact_s : fval -> fval or_bottom
 
 val backward_cast_inexact_d : fval -> fval or_bottom
 
-val cast_int_to_float_outward :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option -> Zarith_shim.z
-  option -> fval
-
 val widen_down_bound_d2s : flt list -> flt -> flt
 
 val widen_up_bound_d2s : flt list -> flt -> flt
 
 val widen_hints_single : flt list -> fval -> fval -> fval
-
-val subdiv_avg_candidate : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt
 
 val fb32_sign_bit : Zarith_shim.z
 
@@ -358,8 +352,6 @@ val pos_infinity : fprec -> fval
 
 val neg_infinity : fprec -> fval
 
-val singleton : fprec -> flt -> fval
-
 val inject : fprec -> bool -> flt -> flt -> fval or_bottom
 
 val top : fprec -> fval
@@ -380,19 +372,7 @@ val is_not_nan : fval -> truth
 
 val is_negative : fval -> truth
 
-val contains_a_zero : fval -> bool
-
 val contains_pos_zero : fval -> bool
-
-val contains_neg_zero : fval -> bool
-
-val contains_non_zero : fval -> bool
-
-val contains_pos_infinity : fval -> bool
-
-val contains_neg_infinity : fval -> bool
-
-val contains_nan : fval -> bool
 
 val neg : fval -> fval
 
@@ -436,9 +416,6 @@ val backward_sub : fprec -> fval -> fval -> fval -> (fval * fval) or_bottom
 
 val backward_cast : fprec -> fprec -> fval -> fval or_bottom
 
-val cast_int_to_float :
-  fprec -> Zarith_shim.z option -> Zarith_shim.z option -> fval
-
 val is_singleton : fval -> bool
 
 val has_greater_min_bound : fval -> fval -> int
@@ -450,8 +427,6 @@ val next_float_frama : fprec -> flt -> flt
 val prev_float_frama : fprec -> flt -> flt
 
 val widen_hints : fprec -> flt list -> fval -> fval -> fval
-
-val subdivide : fprec -> fval -> (fval * fval) option
 
 val bits_of_float32_list : fval -> (Zarith_shim.z * Zarith_shim.z) list
 

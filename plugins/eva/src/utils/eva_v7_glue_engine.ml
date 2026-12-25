@@ -113,23 +113,6 @@ let precision_option_step ~user_set ~owned ~reset_default =
   let should_apply = not (user_set && not owned) in
   should_apply, next.G.v_owned
 
-(* #218: -eva-equality-through-calls-function help text *)
-let decode_help_refers opt_name = function
-  | G.OEqualityThroughCalls :: _ -> "-eva-equality-through-calls"
-  | G.OEqualityThroughCallsFunction :: _ -> "-eva-equality-through-calls-function"
-  | G.OEqualityCall :: _ -> "-eva-equality-call"
-  | [] -> opt_name
-
-let equality_call_help_option (opt_name : string) =
-  let opt =
-    if String.equal opt_name "-eva-equality-through-calls-function"
-    then G.OEqualityThroughCallsFunction
-    else if String.equal opt_name "-eva-equality-through-calls"
-    then G.OEqualityThroughCalls
-    else G.OEqualityCall
-  in
-  decode_help_refers opt_name (G.api_help_refers opt)
-
 (* #217: Invalid_shift LHS message direction *)
 let rec find_shift_in_exp ~exact (target : Cil_types.exp) (e : Cil_types.exp) :
     G.shift_dir option =

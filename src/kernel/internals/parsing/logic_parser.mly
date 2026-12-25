@@ -1884,19 +1884,11 @@ logic_def:
     LBRACE cases = indcases RBRACE
     { let (id,labels,tvars) = pred in
       exit_type_variables_scope ();
-      let tvar_ids = List.mapi (fun i _ -> Z.of_int i) tvars in
-      let cases_used = List.map (fun _ -> tvar_ids) cases in
-      let checked_tvars =
-        match PC.api_parse_inductive_cases tvar_ids cases_used with
-        | PC.Ok ok_ids ->
-          List.filter_map (fun z -> List.nth_opt tvars (Z.to_int z)) ok_ids
-        | PC.Err _ -> []
-      in
       let cases =
         List.map
           (fun (cid, clabels, ctvars, cexpr) ->
              let inherited =
-               List.filter (fun v -> not (List.mem v ctvars)) checked_tvars
+               List.filter (fun v -> not (List.mem v ctvars)) tvars
              in
              (cid, clabels, inherited @ ctvars, cexpr))
           cases

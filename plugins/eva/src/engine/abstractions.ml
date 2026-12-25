@@ -780,45 +780,72 @@ module Config = struct
     let find = Parameters.DomainsFunction.find in
     let find name = try Some (find name) with Not_found -> None in
     let main () = Globals.entry_point () |> fst in
-    let add_main_mode modes = (main (), Domain_mode.Mode.all) :: modes in
-    let add config (registered : Domain.registered) =
-      let name = registered.info.name in
-      let add_name = Datatype.String.Set.add name in
-      if not (Parameters.Domains.mem name) && registered.auto_enable () then
-        (* Add the auto-enabled domain to the -eva-domains parameter so that
-           it is consistent with the domains actually used by the analysis,
-           but do not clear dependencies as this does not really change the
-           parameter (the domain is already enabled). *)
-        Parameters.Domains.(get () |> add_name |> unsafe_set);
-      let enabled = Parameters.Domains.mem name in
-      let enable modes = if enabled then add_main_mode modes else modes in
-      match find name with
-      | None -> if enabled then add (registered, None) config else config
-      | Some modes -> add (registered, Some (enable modes)) config
+    let domains = Array.of_list !Domain.domains_list in
+    let auto_enabled = Array.make (Array.length domains) false in
+    let kf_tbl = Hashtbl.create 16 in
+    let record_kf kf =
+      let id = Kernel_function.get_id kf in
+      Hashtbl.replace kf_tbl id kf;
+      id
+    in
+    let encode_mode (m : Domain_mode.mode) =
+      m.Domain_mode.current.Domain_mode.read,
+      m.Domain_mode.current.Domain_mode.write,
+      m.Domain_mode.calls.Domain_mode.read,
+      m.Domain_mode.calls.Domain_mode.write
+    in
+    let decode_mode (read, write, call_read, call_write) : Domain_mode.mode =
+      { Domain_mode.current = { Domain_mode.read; write };
+        Domain_mode.calls = { Domain_mode.read = call_read; write = call_write } }
     in
     let cfg_entries =
-      List.mapi
-        (fun i (registered : Domain.registered) ->
-           let name = registered.info.name in
-           let enabled = Parameters.Domains.mem name || registered.auto_enable () in
-           let has_modes = Option.is_some (find name) in
-           let absent_top = not (String.equal name "cvalue") in
-           (name, i, enabled, has_modes, absent_top))
-        !Domain.domains_list
+      Array.to_list
+        (Array.mapi
+           (fun i (registered : Domain.registered) ->
+              let name = registered.info.name in
+              let in_param = Parameters.Domains.mem name in
+              let auto = (not in_param) && registered.auto_enable () in
+              auto_enabled.(i) <- auto;
+              let enabled = in_param || auto in
+              let modes_opt =
+                Option.map
+                  (List.map (fun (kf, m) -> record_kf kf, encode_mode m))
+                  (find name)
+              in
+              let absent_top = not (String.equal name "cvalue") in
+              (i, enabled, modes_opt, absent_top))
+           domains)
+    in
+    let needs_main =
+      List.exists
+        (fun (_, enabled, mo, absent_top) -> enabled && absent_top && Option.is_some mo)
+        cfg_entries
     in
     let main_id =
-      if Ast.is_computed () && List.exists (fun (_, _, _, hm, _) -> hm) cfg_entries then
-        try Kernel_function.get_id (main ())
-        with Globals.No_such_entry_point _ -> 0
+      if needs_main then record_kf (main ())
       else 0
     in
-    (match Eva_v7_domain_product.validate_domain_function_config ~main_id cfg_entries with
-     | None -> ()
-     | Some bad_name ->
-       Self.abort
-         "Domain '%s' cannot be restricted per function via -eva-domains-function."
-         bad_name);
-    List.fold_left add empty !Domain.domains_list
+    let selected = Eva_v7_domain_product.configure_domains ~main_id cfg_entries in
+    Array.iteri
+      (fun i (registered : Domain.registered) ->
+         if auto_enabled.(i) then
+           (* Add the auto-enabled domain to the -eva-domains parameter so that
+              it is consistent with the domains actually used by the analysis,
+              but do not clear dependencies as this does not really change the
+              parameter (the domain is already enabled). *)
+           let add_name = Datatype.String.Set.add registered.info.name in
+           Parameters.Domains.(get () |> add_name |> unsafe_set))
+      domains;
+    List.fold_left
+      (fun config (idx, modes_opt) ->
+         let registered = domains.(idx) in
+         let modes_opt =
+           Option.map
+             (List.map (fun (kf_id, m) -> Hashtbl.find kf_tbl kf_id, decode_mode m))
+             modes_opt
+         in
+         add (registered, modes_opt) config)
+      empty selected
 end
 
 

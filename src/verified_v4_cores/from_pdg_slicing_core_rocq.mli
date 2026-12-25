@@ -210,8 +210,6 @@ val from_stmt_clean :
 
 type fun_summary = { fs_mem : from_mem; fs_ret : deps }
 
-val from_recursive_summary : bool -> fun_summary -> fun_summary
-
 val substitute_formals_deps : (loc * deps) list -> deps -> deps
 
 val callwise_indirect_merge : ((loc * deps) list * deps) list -> deps
@@ -359,8 +357,6 @@ type rw_stmt_kind =
 | RW_Assign of zone * zone
 | RW_Return of zone option
 | RW_Other
-
-val slice_rd_zone : rw_stmt_kind -> zone
 
 val postcond_visible : node_set option -> (node_id -> bool) -> bool
 
@@ -519,8 +515,6 @@ val api_from_substitute : (loc -> bool) -> from_mem -> deps -> deps option
 val api_from_bind :
   (loc -> bool) -> bool -> from_mem -> zone -> deps -> from_mem
 
-val api_from_recursive : bool -> fun_summary -> fun_summary
-
 val api_callwise_indirect_merge : ((loc * deps) list * deps) list -> deps
 
 val api_callwise_return : bool -> from_mem -> deps -> fun_summary
@@ -571,8 +565,6 @@ val api_prune_globals : zone -> zone -> zone -> zone
 val api_sparecode_annot_visible : bool -> bool -> bool -> bool
 
 val api_slicing_propagate_inimpl : zone -> zone -> zone
-
-val api_slice_rd_zone : rw_stmt_kind -> zone
 
 val api_postcond_visible : node_set option -> (node_id -> bool) -> bool
 

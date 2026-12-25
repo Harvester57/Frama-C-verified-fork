@@ -101,14 +101,6 @@ val qed_consequence : qbool -> qbool -> qbool
 
 val qed_eq_acst_aset : qarr -> qint -> qint -> qint -> qbool
 
-val qed_subst_int_gen : bool -> Zarith_shim.z -> qint -> qint -> qint
-
-val qed_subst_arr_gen : bool -> Zarith_shim.z -> qint -> qarr -> qarr
-
-val qed_subst_bool_gen : bool -> Zarith_shim.z -> qint -> qbool -> qbool
-
-val qed_subst_arr : Zarith_shim.z -> qint -> qarr -> qarr
-
 type cint =
 | CBool
 | UInt8
@@ -420,8 +412,6 @@ val typed_cast_sound : chunk_kind -> chunk_kind -> bool
 val api_qed_consequence : qbool -> qbool -> qbool
 
 val api_qed_eq_acst_aset : qarr -> qint -> qint -> qint -> qbool
-
-val api_qed_subst_arr : Zarith_shim.z -> qint -> qarr -> qarr
 
 val api_cmath_pow_simp :
   bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option

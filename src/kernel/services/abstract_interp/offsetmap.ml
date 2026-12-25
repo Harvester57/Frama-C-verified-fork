@@ -1084,24 +1084,6 @@ module Make
   let vops_merge = make_vops Origin.Merge
   let vops_read = make_vops Origin.Misalign_read
 
-  let extract_bits ~topify ~start ~stop ~modu v =
-    assert (start <=~ stop && stop <=~ modu);
-    let start, stop =
-      OM_core.om_extract_bits_bounds (Machine.little_endian ()) start stop modu
-    in
-    V.extract_bits ~topify ~start ~stop ~size:modu v
-  ;;
-
-  let merge_bits ~topify ~conflate_bottom ~offset ~length ~value ~total_length acc =
-    assert (length +~ offset <=~ total_length);
-    let offset =
-      OM_core.om_merge_bits_offset
-        (Machine.little_endian ()) offset length total_length
-    in
-    let value = V.shift_bits ~topify ~size:length ~offset value in
-    V.merge_distinct_bits ~topify ~conflate_bottom value acc
-  ;;
-
   let extract_bits_and_stitch ~topify ~conflate_bottom ~offset ~size curr_off (rem, modu, v) max acc =
     let ops =
       if topify == Origin.Misalign_read then vops_read
@@ -1757,15 +1739,6 @@ module Make
         ) (curr_off, t) s
     | OM_core.TrPlanInvalid ->
       raise Update_Result_is_bottom
-
-  let update_aux_tr_offsets_approximates offsets size =
-    let tr_om = match offsets with
-      | Tr_offset.Invalid -> OM_core.TrInvalid
-      | Tr_offset.Set s -> OM_core.TrSet s
-      | Tr_offset.Interval (mn, mx, p) -> OM_core.TrInterval (mn, mx, p)
-      | Tr_offset.Overlap (mn, mx, _) -> OM_core.TrOverlap (mn, mx)
-    in
-    OM_core.om_tr_offset_approximates (Z.of_int !plevel) tr_om size
 
   let trim_plan ~validity ~offsets ~size =
     OM_core.om_trim_by_validity_ext
@@ -2510,11 +2483,27 @@ module Int_Intervals = struct
     let module Cache = Binary_cache.Arity_Two(Arg1)(Arg2)(Result) in
     Int_Intervals_Map.(clear_caches_ref := Cache.clear :: !clear_caches_ref);
     add_plevel_hook Cache.clear;
-    (* Uncached version via Offsetmap_core_rocq.itv_from_ival_size_ext with
-       dynamic !plevel and exact IExtSet precision. *)
+    (* Uncached version *)
     let from_ival_size_aux ival size =
-      of_om_itvs
-        (OM_core.itv_from_ival_size_ext (Z.of_int !plevel) (ival_to_om_ext ival) size)
+      let aux_min_max min start_max =
+        if Z.is_zero size then Bottom else
+          let max = Z.pred (start_max +~ size) in
+          let curr_off, ifalse = aux_create_interval ~min ~max false in
+          let validity = Base.Known (min, max) in
+          let curr_off', i =
+            try
+              Int_Intervals_Map.update_aux
+                ~validity ~exact:true ~offsets:ival ~size true curr_off ifalse
+            with Int_Intervals_Map.Update_Result_is_bottom ->
+              assert false (* in bounds by construction *)
+          in
+          Intervals (curr_off', i, min, max)
+      in
+      try
+        match Ival.min_and_max ival with
+        | None, _ | _, None -> top
+        | Some min, Some max -> aux_min_max min max
+      with Error_Bottom -> bottom
     in
     Cache.merge from_ival_size_aux
 
@@ -2525,15 +2514,31 @@ module Int_Intervals = struct
     | `Top -> top
     | `Value size -> from_ival_size_over_cached ival size
 
-  (* Under-approximation via Offsetmap_core_rocq.itv_from_ival_size_under_ext
-     with dynamic !plevel and exact IExtSet precision. *)
+  (* Under-approximation of the conversion of an ival+size to a set of
+     intervals. *)
   let from_ival_size_under ival size =
     match size with
-    | `Top -> Bottom
+    | `Top -> Bottom (* imprecise *)
     | `Value size ->
-      of_om_itvs
-        (OM_core.itv_from_ival_size_under_ext
-           (Z.of_int !plevel) (ival_to_om_ext ival) size)
+      if Ival.is_small_set ival
+      then from_ival_size_over_cached ival size (* precise *)
+      else
+        match Ival.min_and_max ival with
+        | None, _ | _, None -> Bottom (* imprecise *)
+        | Some min, Some start_max ->
+          let max = Z.pred (start_max +~ size) in
+          let validity = Base.Known (min, max) in
+          let offsets = Tr_offset.trim_by_validity ival size validity in
+          let approximates =
+            match offsets with
+            | Tr_offset.Interval (mn, mx, period) ->
+              let number = Z.succ ((mx -~ mn) /~ period) in
+              not (number <=~ Z.of_int !plevel || period =~ size)
+            | Tr_offset.Overlap _ | Tr_offset.Set _ | Tr_offset.Invalid -> false
+          in
+          if approximates
+          then bottom (* imprecise *)
+          else from_ival_size_over_cached ival size (* precise *)
 
   let range_covers_whole_type typ itvs =
     match project_singleton itvs with
@@ -2658,13 +2663,6 @@ module Make_bitwise(V: sig
     share_if_equal m1
       (of_bo (MC_core.api_bo_join bo_lat_ops (to_bo m1) (to_bo m2)))
 
-  let is_included m1 m2 =
-    equal m1 m2 || MC_core.api_bo_is_included bo_lat_ops (to_bo m1) (to_bo m2)
-
-  let of_mc_opt = function
-    | None -> `Bottom
-    | Some v -> `Value v
-
   let of_mc_ob = function
     | MC_core.Bottom -> `Bottom
     | MC_core.Value bo' -> `Value (of_bo bo')
@@ -2686,18 +2684,13 @@ module Make_bitwise(V: sig
     let f' itv (v, _, _) acc = f itv v acc in
     fold_between ?direction ~entire itv f' m acc
 
-  let find (lo, hi) m =
-    of_mc_opt (MC_core.api_bo_find_itv bo_lat_ops lo hi (to_bo m))
+  let find = find_imprecise_between
 
   let find_iset ~validity itvs m =
-    let itvs_mc =
-      if Int_Intervals.is_top itvs then
-        match Base.valid_range validity with
-        | Base.Invalid_range | Base.Valid_range None -> MC_core.IItvBot
-        | Base.Valid_range (Some (lo, hi)) -> MC_core.IItvList [ (lo, hi) ]
-      else to_mc_itvs itvs
-    in
-    of_mc_opt (MC_core.api_bo_find_iset bo_lat_ops itvs_mc (to_bo m))
+    try
+      let aux_itv i acc = Bottom.join V.join acc (find i m) in
+      Int_Intervals.fold aux_itv itvs `Bottom
+    with Error_Top -> find_imprecise ~validity m
 
   module V_Hashtbl = Hashtbl.Make(V)
 

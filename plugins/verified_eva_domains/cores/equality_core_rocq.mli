@@ -673,8 +673,6 @@ val eq_encode_offset :
 val eq_register_deps_hc :
   eq_hc_hooks -> (sym_expr * zone) list -> eq_domain_state -> eq_domain_state
 
-val api_sym_expr_cmp : sym_expr -> sym_expr -> int
-
 val api_sym_expr_eqb : sym_expr -> sym_expr -> bool
 
 val api_zone_eqb : zone -> zone -> bool

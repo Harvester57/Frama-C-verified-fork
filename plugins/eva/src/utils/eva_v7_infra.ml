@@ -142,6 +142,24 @@ let strip_lval_qualifiers (typ : Cil_types.typ) : Cil_types.typ =
 let need_cast_scalar (t1 : Cil_types.typ) (t2 : Cil_types.typ) : bool =
   C.need_cast (ctyp_of_cil t1) (ctyp_of_cil t2)
 
+let need_cast_ptr (t1 : Cil_types.typ) (t2 : Cil_types.typ) : bool =
+  let al1 = match Ast_types.C.unroll_node t1 with
+    | Cil_types.TPtr p -> align_of_pointed p
+    | _ -> 1
+  in
+  let al2 = match Ast_types.C.unroll_node t2 with
+    | Cil_types.TPtr p -> align_of_pointed p
+    | _ -> 1
+  in
+  C.api_need_cast_ptr (Z.of_int al1) (Z.of_int al2)
+
+let need_cast_int_ptr (t1 : Cil_types.typ) (t2 : Cil_types.typ) : bool =
+  let al = match Ast_types.C.unroll_node t1, Ast_types.C.unroll_node t2 with
+    | Cil_types.TPtr p, _ | _, Cil_types.TPtr p -> align_of_pointed p
+    | _ -> 1
+  in
+  C.api_need_cast_ulong_to_ptr (Z.of_int al)
+
 (* #144: ik_attrs_range, range bounds, range inclusion, refine_fun_ptr *)
 let ik_attrs_range_bits ~base_bits ~signed (bf_opt : Z.t option) : int =
   Option.fold
@@ -150,14 +168,12 @@ let ik_attrs_range_bits ~base_bits ~signed (bf_opt : Z.t option) : int =
     (C.api_ik_attrs_range (Z.of_int base_bits) signed bf_opt)
 
 let range_lower_bound ~i_bits ~i_signed =
-  match C.range_lower_bound_opt { C.i_bits = Z.of_int i_bits; C.i_signed } with
-  | Some z -> z
-  | None -> Z.zero
+  Option.value ~default:Z.zero
+    (C.api_range_lower_bound_opt (Z.of_int i_bits) i_signed)
 
 let range_upper_bound ~i_bits ~i_signed =
-  match C.range_upper_bound_opt { C.i_bits = Z.of_int i_bits; C.i_signed } with
-  | Some z -> z
-  | None -> Z.zero
+  Option.value ~default:Z.zero
+    (C.api_range_upper_bound_opt (Z.of_int i_bits) i_signed)
 
 let range_inclusion ~b1 ~s1 ~b2 ~s2 =
   C.api_range_inclusion (Z.of_int b1) s1 (Z.of_int b2) s2
@@ -167,7 +183,10 @@ let refine_fun_ptr_is_fun (typ : Cil_types.typ) (nargs : int) : bool =
   | Some _ -> true
   | None -> false
 
-(* WTO infrastructure routed via EvaInfra_core api_is_back_edge / api_wto_index_diff / api_loop_stmt *)
+(* WTO infrastructure routed via EvaInfra_core api_wto_priority / api_is_back_edge / api_wto_index_diff / api_loop_stmt *)
+let wto_priority ~is_loop_head ~has_stmt : int =
+  Z.to_int (C.api_wto_priority is_loop_head has_stmt)
+
 let is_back_edge ~src_idx ~dst_key ~dst_idx : bool =
   C.api_is_back_edge
     (List.map Z.of_int src_idx)

@@ -1,6 +1,4 @@
 
-val implb : bool -> bool -> bool
-
 val negb : bool -> bool
 
 val option_map : ('a1 -> 'a2) -> 'a1 option -> 'a2 option
@@ -52,21 +50,6 @@ module Nat :
 
 module Pos :
  sig
-  type mask =
-  | IsNul
-  | IsPos of Zarith_shim.z
-  | IsNeg
-
-  val succ_double_mask : mask -> mask
-
-  val double_mask : mask -> mask
-
-  val double_pred_mask : Zarith_shim.z -> mask
-
-  val sub_mask : Zarith_shim.z -> Zarith_shim.z -> mask
-
-  val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask
-
   val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
 
   val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
@@ -78,24 +61,13 @@ module Pos :
 
 module Coq_Pos :
  sig
-  val pred_N : Zarith_shim.z -> Zarith_shim.z
-
-  val testbit : Zarith_shim.z -> Zarith_shim.z -> bool
  end
 
 module N :
  sig
-  val pos_div_eucl :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
- end
-
-module Coq_N :
- sig
   val add : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
 
   val mul : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
-
-  val testbit : Zarith_shim.z -> Zarith_shim.z -> bool
 
   val to_nat : Zarith_shim.z -> int
 
@@ -124,13 +96,9 @@ val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
 
 val nth_error : 'a1 list -> int -> 'a1 option
 
-val last : 'a1 list -> 'a1 -> 'a1
-
 val rev0 : 'a1 list -> 'a1 list
 
 val flat_map : ('a1 -> 'a2 list) -> 'a1 list -> 'a2 list
-
-val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1
 
 val fold_right : ('a2 -> 'a1 -> 'a1) -> 'a1 -> 'a2 list -> 'a1
 
@@ -145,9 +113,6 @@ val find : ('a1 -> bool) -> 'a1 list -> 'a1 option
 module Z :
  sig
   val to_nat : Zarith_shim.z -> int
-
-  val pos_div_eucl :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
 type term =
@@ -196,27 +161,6 @@ and cases =
 
 type sequent = seq * form
 
-type model = { mv : (int -> Zarith_shim.z);
-               mf : (int -> Zarith_shim.z -> Zarith_shim.z);
-               mp : (int -> Zarith_shim.z -> bool);
-               ma : (int -> Zarith_shim.z -> Zarith_shim.z) }
-
-val upd : model -> int -> Zarith_shim.z -> model
-
-val teval : model -> term -> Zarith_shim.z
-
-val aeval : model -> aterm -> Zarith_shim.z -> Zarith_shim.z
-
-val feval : Zarith_shim.z list -> model -> form -> bool
-
-val step_eval : Zarith_shim.z list -> model -> step -> bool
-
-val seq_eval : Zarith_shim.z list -> model -> seq -> bool
-
-val cases_eval : Zarith_shim.z list -> model -> cases -> bool
-
-val refutes : Zarith_shim.z list -> model -> sequent -> bool
-
 type tactic = sequent -> sequent list option
 
 val term_eqb : term -> term -> bool
@@ -255,8 +199,6 @@ val q_at : seq -> int -> step option
 
 val c_at : cases -> int -> step option
 
-val q_top : seq -> int -> step option
-
 val s_rep : step -> int -> step -> step
 
 val q_rep : seq -> int -> step -> seq
@@ -269,39 +211,7 @@ val q_ins : seq -> int -> step -> seq
 
 val c_ins : cases -> int -> step -> cases
 
-type lookup = seq -> int -> step option
-
-val rewrite_core : lookup -> bool -> int -> tactic
-
-val tac_rewrite_upstream : bool -> int -> tactic
-
-val tac_rewrite : bool -> int -> tactic
-
-val absurd_core : lookup -> int -> tactic
-
-val tac_absurd_upstream : int -> tactic
-
-val tac_absurd : int -> tactic
-
-val contrapose_core : lookup -> int -> tactic
-
-val tac_contrapose_upstream : int -> tactic
-
-val tac_contrapose : int -> tactic
-
-val tac_absurd_goal : tactic
-
-val tac_choice : bool -> tactic
-
-val tac_split_branch : int -> tactic
-
-val tac_cut : form -> int -> tactic
-
-val tac_clear : int -> tactic
-
 val split_forall_if_core : bool -> int -> tactic
-
-val tac_split_forall_if_upstream : int -> tactic
 
 val tac_split_forall_if : int -> tactic
 
@@ -311,10 +221,6 @@ val bittest_sup : term -> Zarith_shim.z -> form
 
 val tac_bittest : term -> Zarith_shim.z -> int -> tactic
 
-val wrap63 : Zarith_shim.z -> Zarith_shim.z
-
-val mask_upstream : int -> Zarith_shim.z
-
 val mask_exact : int -> Zarith_shim.z
 
 val bits_conj : (int -> Zarith_shim.z) -> term -> term -> int -> form
@@ -323,21 +229,11 @@ val range_form : term -> int -> form
 
 val bitwised_core : (int -> Zarith_shim.z) -> Zarith_shim.z -> tactic
 
-val tac_bitwised_upstream : Zarith_shim.z -> tactic
-
 val tac_bitwised : Zarith_shim.z -> tactic
 
 val guarded_rewrite : form -> term -> term -> tactic
 
 val tac_shift : term -> tactic
-
-val is_pow2 : Zarith_shim.z -> bool
-
-val tac_modmask : term -> tactic
-
-val case_rewrite : int -> term -> (form * term) list -> tactic
-
-val tac_array : int -> term -> tactic
 
 type q = { qnum : Zarith_shim.z; qden : Zarith_shim.z }
 
@@ -366,31 +262,9 @@ type wid =
 
 val logic_wid : lsym list -> lsym -> wid
 
-val print_upstream : wid -> string
-
 val print_fixed : wid -> string
 
-val export_index :
-  (wid -> string) -> lsym list -> (lsym -> Zarith_shim.z -> Zarith_shim.z) ->
-  (string * (Zarith_shim.z -> Zarith_shim.z)) list
-
-val assoc_str : string -> (string * 'a1) list -> 'a1 option
-
-val export_call :
-  (wid -> string) -> lsym list -> (lsym -> Zarith_shim.z -> Zarith_shim.z) ->
-  lsym -> Zarith_shim.z -> Zarith_shim.z option
-
 type theory = { th_name : string; th_props : string list }
-
-val suffix_after_dot_aux : char list -> char list -> char list
-
-val th_basename : string -> string
-
-val use_unqualified_scope :
-  (string * string) list -> theory -> (string * string) list option
-
-val import_upstream :
-  (string * string) list -> theory list -> (string * string) list option
 
 val use_qualified :
   (string * string) list -> theory -> (string * string) list option
@@ -411,8 +285,6 @@ type wterm =
 | WApp2 of string * wterm * wterm
 | WApp3 of string * wterm * wterm * wterm
 
-val set_symbol_upstream : string
-
 val set_symbol_fixed : string
 
 val get_symbol : string
@@ -426,9 +298,6 @@ val tg_vars : trigger -> int list
 val tg_any : trigger -> bool
 
 val scoped : int list -> trigger -> bool
-
-val export_triggers_upstream :
-  string list -> int list -> trigger list -> wterm list option
 
 val export_triggers_fixed :
   string list -> int list -> trigger list -> wterm list option
@@ -459,13 +328,9 @@ val qpow10 : Zarith_shim.z -> q
 
 val is_suffix : char -> bool
 
-val suffix_ok : char list -> bool
-
 val float_suffix_ok : char list -> bool
 
 val sign_of : char list -> Zarith_shim.z * char list
-
-val parse_upstream : char list -> q option
 
 val split_frac_hex : char list -> char list * char list
 
@@ -478,8 +343,6 @@ val parse_dec_fixed : Zarith_shim.z -> char list -> q option
 val parse_fixed : char list -> q option
 
 type goal = { g_pid : int; g_bhv : int; g_valid : bool }
-
-val status_upstream : int -> goal list -> bool
 
 val covered : int -> int -> goal list -> bool
 
@@ -533,8 +396,6 @@ type outcome =
 
 val script_of : json -> outcome
 
-val load_upstream : char list option -> outcome
-
 val load_fixed : char list option -> outcome
 
 type nkind =
@@ -549,8 +410,6 @@ type cfg = node list
 
 val succ_fixed : cfg -> int -> int list
 
-val succ_upstream : cfg -> int -> int list
-
 val mem : int -> int list -> bool
 
 val add_new : int list -> int list -> int list
@@ -563,27 +422,13 @@ val reachable : (int -> int list) -> int -> int -> int -> bool
 
 val dead_fixed : cfg -> int -> int -> bool
 
-val dead_upstream : cfg -> int -> int -> bool
-
-val terminates_upstream : cfg -> bool
-
 val frontier : (int -> int list) -> int -> int list -> int list
 
 val terminates_fixed : cfg -> int -> bool
 
-type store = int -> Zarith_shim.z
-
-val write : store -> int -> Zarith_shim.z -> store
-
 type ctor = (int * Zarith_shim.z) list
 
-val run_ctor : store -> ctor -> store
-
-val run_ctors : store -> ctor list -> store
-
 val written : ctor list -> int -> bool
-
-val init_hyp_upstream : int list -> ctor list -> int list
 
 val init_hyp_fixed : int list -> ctor list -> int list
 
@@ -603,7 +448,7 @@ type ckey = int * int
 
 val key_eqb : ckey -> ckey -> bool
 
-val lookup0 : (ckey * centry) list -> ckey -> centry option
+val lookup : (ckey * centry) list -> ckey -> centry option
 
 val promote : centry -> Zarith_shim.z -> Zarith_shim.z -> verdict
 
@@ -619,118 +464,39 @@ val get_result :
   cmode -> (ckey * centry) list -> ckey -> Zarith_shim.z -> Zarith_shim.z ->
   verdict -> verdict
 
-type heap = int -> Zarith_shim.z
-
-val hwrite : heap -> int -> Zarith_shim.z -> heap
-
-val exec_writes : heap -> (int * Zarith_shim.z) list -> heap
-
 val assigns_ok : int list -> (int * Zarith_shim.z) list -> bool
-
-type amodel = { am_vars : (int * Zarith_shim.z) list;
-                am_funs : ((int * Zarith_shim.z) * Zarith_shim.z) list;
-                am_preds : (int * Zarith_shim.z) list;
-                am_arrays : ((int * Zarith_shim.z) * Zarith_shim.z) list }
-
-val lookup_z : (int * Zarith_shim.z) list -> int -> Zarith_shim.z
-
-val lookup_z2 :
-  ((int * Zarith_shim.z) * Zarith_shim.z) list -> int -> Zarith_shim.z ->
-  Zarith_shim.z
-
-val model_of : amodel -> model
-
-val api_refutes : Zarith_shim.z list -> amodel -> sequent -> bool
-
-val api_local_check :
-  Zarith_shim.z list -> amodel -> sequent -> sequent list option -> bool
-
-val api_tac_rewrite : bool -> int -> sequent -> sequent list option
-
-val api_tac_rewrite_upstream : bool -> int -> sequent -> sequent list option
-
-val api_tac_absurd : int -> sequent -> sequent list option
-
-val api_tac_absurd_upstream : int -> sequent -> sequent list option
-
-val api_tac_contrapose : int -> sequent -> sequent list option
-
-val api_tac_contrapose_upstream : int -> sequent -> sequent list option
 
 val api_tac_split_forall_if : int -> sequent -> sequent list option
 
-val api_tac_split_forall_if_upstream : int -> sequent -> sequent list option
-
 val api_tac_bitwised : Zarith_shim.z -> sequent -> sequent list option
 
-val api_tac_bitwised_upstream :
-  Zarith_shim.z -> sequent -> sequent list option
-
 val api_tac_shift : term -> sequent -> sequent list option
-
-val api_tac_modmask : term -> sequent -> sequent list option
 
 val api_tac_bittest :
   term -> Zarith_shim.z -> int -> sequent -> sequent list option
 
-val api_tac_array : int -> term -> sequent -> sequent list option
-
-val api_tac_cut : form -> int -> sequent -> sequent list option
-
-val api_tac_clear : int -> sequent -> sequent list option
-
-val api_tac_choice : bool -> sequent -> sequent list option
-
-val api_tac_split_branch : int -> sequent -> sequent list option
-
-val api_tac_absurd_goal : sequent -> sequent list option
-
 val db_of : (string * int) list -> lsym list
 
-val api_defs : lsym -> Zarith_shim.z -> Zarith_shim.z
-
 val api_why3_name : (string * int) list -> string -> int -> string
-
-val api_why3_name_upstream : (string * int) list -> string -> int -> string
-
-val api_export_call :
-  (string * int) list -> string -> int -> Zarith_shim.z -> Zarith_shim.z
-  option
-
-val api_export_call_upstream :
-  (string * int) list -> string -> int -> Zarith_shim.z -> Zarith_shim.z
-  option
 
 val ths_of : (string * string list) list -> theory list
 
 val api_import : (string * string list) list -> bool
 
-val api_import_upstream : (string * string list) list -> bool
-
 val api_export_triggers :
-  string list -> int list -> trigger list -> wterm list option
-
-val api_export_triggers_upstream :
   string list -> int list -> trigger list -> wterm list option
 
 val qpair : q -> Zarith_shim.z * Zarith_shim.z
 
 val api_parse_literal : string -> (Zarith_shim.z * Zarith_shim.z) option
 
-val api_parse_literal_upstream :
-  string -> (Zarith_shim.z * Zarith_shim.z) option
-
 val goals_of : ((int * int) * bool) list -> goal list
 
 val api_status : int -> int list -> ((int * int) * bool) list -> bool
 
-val api_status_upstream : int -> int list -> ((int * int) * bool) list -> bool
-
 val outcome_code : outcome -> int
 
 val api_load_script : string option -> int
-
-val api_load_script_upstream : string option -> int
 
 val api_parse_json : string -> bool
 
@@ -738,20 +504,9 @@ val cfg_of : (nkind * int list) list -> cfg
 
 val api_dead : (nkind * int list) list -> int -> int -> bool
 
-val api_dead_upstream : (nkind * int list) list -> int -> int -> bool
-
 val api_terminates : (nkind * int list) list -> int -> bool
 
-val api_terminates_upstream : (nkind * int list) list -> int -> bool
-
 val api_init_hyp : int list -> (int * Zarith_shim.z) list list -> int list
-
-val api_init_hyp_upstream :
-  int list -> (int * Zarith_shim.z) list list -> int list
-
-val api_run_ctors :
-  (int * Zarith_shim.z) list -> (int * Zarith_shim.z) list list -> int ->
-  Zarith_shim.z
 
 val cmode_of : int -> cmode
 
@@ -760,7 +515,3 @@ val api_cache_get :
   -> verdict -> verdict
 
 val api_assigns_ok : int list -> (int * Zarith_shim.z) list -> bool
-
-val api_exec_writes :
-  (int * Zarith_shim.z) list -> (int * Zarith_shim.z) list -> int ->
-  Zarith_shim.z

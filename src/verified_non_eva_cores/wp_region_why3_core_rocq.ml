@@ -1067,20 +1067,6 @@ let rec obj_of_path_upstream o = function
             | OArray t -> obj_of_path_upstream t tl
             | _ -> None))
 
-(** val obj_of_path_fixed : robj -> rstep list -> robj option **)
-
-let rec obj_of_path_fixed o = function
-| [] -> Some o
-| r :: tl ->
-  (match r with
-   | RS -> (match o with
-            | OPtr t -> obj_of_path_fixed t tl
-            | _ -> None)
-   | RI ->
-     (match o with
-      | OArray t -> obj_of_path_fixed t tl
-      | _ -> obj_of_path_fixed o tl))
-
 (** val may_alias : sol -> cell -> cell -> bool **)
 
 let may_alias s p q =
@@ -1658,13 +1644,6 @@ let lhost_mem_upstream _ = function
 | MRef v -> Some v
 | MConstAddr _ -> None
 
-(** val lhost_mem_fixed : int -> mem_exp -> int option **)
-
-let lhost_mem_fixed fallback = function
-| MLval v -> Some v
-| MRef v -> Some v
-| MConstAddr _ -> Some fallback
-
 (** val edge_label_eqb : edge_label -> edge_label -> bool **)
 
 let edge_label_eqb l1 l2 =
@@ -2142,11 +2121,6 @@ let api_region_node =
 let api_region_node_upstream =
   region_node_upstream
 
-(** val api_obj_path : robj -> rstep list -> robj option **)
-
-let api_obj_path =
-  obj_of_path_fixed
-
 (** val api_obj_path_upstream : robj -> rstep list -> robj option **)
 
 let api_obj_path_upstream =
@@ -2173,11 +2147,6 @@ let api_alias_fsucc =
 
 let api_alias_fsucc_upstream =
   fsucc_opt_upstream
-
-(** val api_alias_lhost_mem : int -> mem_exp -> int option **)
-
-let api_alias_lhost_mem =
-  lhost_mem_fixed
 
 (** val api_alias_lhost_mem_upstream : int -> mem_exp -> int option **)
 

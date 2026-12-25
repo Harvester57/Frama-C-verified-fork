@@ -1060,8 +1060,6 @@ val iv_project_singleton_int : ival -> Zarith_shim.z option
 
 val iv_diff_if_one : Zarith_shim.z -> ival -> ival -> ival
 
-val iv_diff : Zarith_shim.z -> ival -> ival -> ival
-
 val iv_backward_comp_int_left_full :
   Zarith_shim.z -> crel -> ival -> ival -> ival
 
@@ -1359,8 +1357,6 @@ val api_iv_join_v2 : Zarith_shim.z -> ival -> ival -> ival option
 
 val api_iv_diff_if_one : Zarith_shim.z -> ival -> ival -> ival
 
-val api_iv_diff : Zarith_shim.z -> ival -> ival -> ival
-
 val api_iv_backward_comp_int_left_full :
   Zarith_shim.z -> crel -> ival -> ival -> ival
 
@@ -1369,8 +1365,6 @@ val api_iv_widen_full :
   -> ival option
 
 val api_iv_cardinal : ival -> Zarith_shim.z option
-
-val api_iv_intersects : ival -> ival -> bool
 
 val api_iv_link : Zarith_shim.z -> ival -> ival -> ival
 
@@ -1393,12 +1387,7 @@ val api_iv_scale_rem : Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival
 
 val api_iv_subdivide : Zarith_shim.z -> ival -> (ival * ival) option
 
-val api_iv_extract_bits :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> ival -> ival
-
 val api_iv_create_all_values : Zarith_shim.z -> bool -> Zarith_shim.z -> ival
-
-val api_iv_all_values : Zarith_shim.z -> Zarith_shim.z -> ival -> bool
 
 val api_iv_complement_under :
   Zarith_shim.z -> Zarith_shim.z -> bool -> ival -> ival
@@ -1410,8 +1399,6 @@ val api_iv_sub_int_v2 : Zarith_shim.z -> ival -> ival -> ival
 val api_iv_mul_v2 : Zarith_shim.z -> ival -> ival -> ival
 
 val api_iv_div_v2 : Zarith_shim.z -> ival -> ival -> ival
-
-val api_iv_ediv_v2 : Zarith_shim.z -> ival -> ival -> ival
 
 val api_iv_c_rem_v2 : Zarith_shim.z -> ival -> ival -> ival
 
@@ -1431,10 +1418,6 @@ val api_ival_intersects_v2 : ival -> ival -> bool
 
 val api_ival_reinterpret_as_int_v2 :
   Zarith_shim.z -> bool -> Zarith_shim.z -> ival -> ival
-
-val api_ival_extract_bits_v2 :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> ival ->
-  ival
 
 val api_ival_subdivide : Zarith_shim.z -> ival -> (ival * ival) option
 
@@ -1487,8 +1470,6 @@ val api_cv_shift_bits_v2 :
 
 val api_cv_merge_distinct_bits_v2 :
   Zarith_shim.z -> origin -> bool -> cval -> cval -> cval
-
-val api_cv_all_values_v2 : Zarith_shim.z -> Zarith_shim.z -> cval -> bool
 
 val api_cv_anisotropic_cast_v2 :
   Zarith_shim.z -> Zarith_shim.z -> cval -> cval

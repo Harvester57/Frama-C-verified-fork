@@ -195,11 +195,39 @@ module MC_loc = struct
         Memory_zone.bottom entries
 end
 
-let valid_cardinal_zero_or_one ~for_writing loc =
-  let bases = ref [] in
-  let l_ext, _ = MC_loc.loc_to_mc_ext bases loc in
-  let env = MC_loc.env_of_bases !bases in
-  MC_loc.MC.api_loc_valid_cardinal_zero_or_one_ext env for_writing l_ext
+exception Found_two
+
+let valid_cardinal_zero_or_one ~for_writing { addr; size } =
+  Addresses.Bits.equal Addresses.Bits.bottom addr ||
+  let found_one =
+    let already = ref false in
+    function () ->
+      if !already then raise Found_two;
+      already := true
+  in
+  try
+    match addr, size with
+    | Addresses.Bits.Top _, _ -> false
+    | _, `Top -> false
+    | Addresses.Bits.Map m, `Value size ->
+      Addresses.Bits.M.iter
+        (fun base offsets ->
+           if Base.is_weak base then raise Found_two;
+           let access =
+             if for_writing then Base.Write size else Base.Read size
+           in
+           let valid_offsets =
+             Ival.narrow offsets (Base.valid_offset access base)
+           in
+           if Ival.cardinal_zero_or_one valid_offsets
+           then begin
+             if not (Ival.is_bottom valid_offsets)
+             then found_one ()
+           end
+           else raise Found_two
+        ) m;
+      true
+  with Found_two -> false
 
 
 let addr_bytes { addr } = Addresses.Bits.to_bytes addr

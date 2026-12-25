@@ -674,7 +674,10 @@ struct
     | Bottom -> Bottom
     | Top -> Top
 
-  let is_empty_map x = MC.api_lm_is_empty_map M.is_empty (to_lm x)
+  let is_empty_map = function
+    | Bottom -> false
+    | Top -> false
+    | Map m -> M.is_empty m
 
   let filter_base f x =
     of_lm (MC.api_lm_filter_base_step (M.filter_base f) (to_lm x))

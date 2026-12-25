@@ -308,8 +308,6 @@ type robj =
 
 val obj_of_path_upstream : robj -> rstep list -> robj option
 
-val obj_of_path_fixed : robj -> rstep list -> robj option
-
 val may_alias : sol -> cell -> cell -> bool
 
 val st_zero : state
@@ -372,8 +370,6 @@ type mem_exp =
 | MConstAddr of Zarith_shim.z
 
 val lhost_mem_upstream : int -> mem_exp -> int option
-
-val lhost_mem_fixed : int -> mem_exp -> int option
 
 val edge_label_eqb : edge_label -> edge_label -> bool
 
@@ -550,8 +546,6 @@ val api_region_node : rinput -> rlayout option
 
 val api_region_node_upstream : rinput -> rlayout option
 
-val api_obj_path : robj -> rstep list -> robj option
-
 val api_obj_path_upstream : robj -> rstep list -> robj option
 
 val api_bind_targets : int -> int list -> int list option
@@ -562,7 +556,5 @@ val api_alias_fsucc : (edge_label * int) list -> int -> int option option
 
 val api_alias_fsucc_upstream :
   (edge_label * int) list -> int -> int option option
-
-val api_alias_lhost_mem : int -> mem_exp -> int option
 
 val api_alias_lhost_mem_upstream : int -> mem_exp -> int option

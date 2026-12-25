@@ -827,12 +827,6 @@ let help_refers_upstream = function
 | OEqualityThroughCallsFunction -> OEqualityCall :: []
 | _ -> []
 
-(** val help_refers_fixed : cli_opt -> cli_opt list **)
-
-let help_refers_fixed = function
-| OEqualityThroughCallsFunction -> OEqualityThroughCalls :: []
-| _ -> []
-
 type offs =
 | OSet of Zarith_shim.z list
 | OItv of Zarith_shim.z * Zarith_shim.z
@@ -1215,11 +1209,6 @@ let api_lhs_shift_msg =
 
 let api_lhs_shift_msg_upstream =
   lhs_shift_msg_upstream
-
-(** val api_help_refers : cli_opt -> cli_opt list **)
-
-let api_help_refers =
-  help_refers_fixed
 
 (** val api_help_refers_upstream : cli_opt -> cli_opt list **)
 

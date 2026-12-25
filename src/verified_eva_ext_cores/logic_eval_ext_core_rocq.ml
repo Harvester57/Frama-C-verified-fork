@@ -358,6 +358,8 @@ let qdiv x y =
 type fprec =
 | Single
 | Double
+| Long_Double
+| Real
 
 (** val prec_of : fprec -> Zarith_shim.z **)
 
@@ -365,7 +367,7 @@ let prec_of = function
 | Single ->
   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
     Zarith_shim.z_one))))
-| Double ->
+| _ ->
   (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
     (Zarith_shim.z_2p1 Zarith_shim.z_one)))))
 
@@ -376,7 +378,7 @@ let emax_of = function
   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
     Zarith_shim.z_one)))))))
-| Double ->
+| _ ->
   (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
     (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
     (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))))
@@ -1713,13 +1715,6 @@ let found_deps =
 let check_from_upstream under _ stated deps =
   if incl_b (found_deps deps under) stated then STrue else SUnknown
 
-(** val check_from :
-    Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list ->
-    (Zarith_shim.z -> Zarith_shim.z list) -> status **)
-
-let check_from _ over stated deps =
-  if incl_b (found_deps deps over) stated then STrue else SUnknown
-
 type rtype =
 | RInt
 | RFloat
@@ -2045,13 +2040,6 @@ let api_use_spec_post e assigns_verified =
 
 let api_use_spec_post_upstream e assigns_verified =
   consolidate (use_spec_post_upstream e assigns_verified)
-
-(** val api_check_from :
-    Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list ->
-    (Zarith_shim.z -> Zarith_shim.z list) -> status **)
-
-let api_check_from =
-  check_from
 
 (** val api_check_from_upstream :
     Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list ->

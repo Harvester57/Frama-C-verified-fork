@@ -11,10 +11,10 @@
 
 val taint_havoc_should_taint : Base.t list -> bool
 
-val validate_domain_function_config :
+val configure_domains :
   main_id:int ->
-  (string * int * bool * bool * bool) list ->
-  string option
+  (int * bool * (int * (bool * bool * bool * bool)) list option * bool) list ->
+  (int * (int * (bool * bool * bool * bool)) list option) list
 
 val format_function_mode :
   string ->

@@ -208,7 +208,7 @@ module EqualityCallFunction =
     (struct
       let option_name = "-eva-equality-through-calls-function"
       let help = "Propagate equalities through calls to specific functions. \
-                  Overrides " ^ Eva_v7_glue_engine.equality_call_help_option "-eva-equality-through-calls-function" ^ "."
+                  Overrides -eva-equality-through-calls."
       let default = Kernel_function.Map.empty
       let arg_name = "f:none|formals|all"
     end)

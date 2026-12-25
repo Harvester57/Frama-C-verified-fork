@@ -1536,23 +1536,6 @@ let backward_cast_inexact_d = function
   in
   Value (FItv (lo', hi', hn))
 
-(** val cast_int_to_float_outward :
-    Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z option -> Zarith_shim.z
-    option -> fval **)
-
-let cast_int_to_float_outward prec emax lo_opt hi_opt =
-  let lo =
-    match lo_opt with
-    | Some z0 -> Float_shim.f_of_Z prec emax Float_shim.DN z0
-    | None -> flt_neg_inf prec emax
-  in
-  let hi =
-    match hi_opt with
-    | Some z0 -> Float_shim.f_of_Z prec emax Float_shim.UP z0
-    | None -> flt_pos_inf prec emax
-  in
-  FItv (lo, hi, false)
-
 (** val widen_down_bound_d2s : flt list -> flt -> flt **)
 
 let widen_down_bound_d2s hints b =
@@ -1618,26 +1601,6 @@ let widen_hints_single hints v1 v2 =
          else widen_up_bound_d2s hints hi_base
        in
        FItv (lo, hi, ((||) n1 n2)))
-
-(** val subdiv_avg_candidate :
-    Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt **)
-
-let subdiv_avg_candidate prec emax b e =
-  let sb = (fun _ _ -> Float_shim.f_sign) prec emax b in
-  let se = (fun _ _ -> Float_shim.f_sign) prec emax e in
-  if (&&) sb (negb se)
-  then flt_neg_zero prec emax
-  else let two =
-         Float_shim.f_of_Z prec emax Float_shim.NE (Zarith_shim.z_2p
-           Zarith_shim.z_one)
-       in
-       if (&&) sb se
-       then let diff = Float_shim.f_sub prec emax Float_shim.DN b e in
-            let half = Float_shim.f_div prec emax Float_shim.DN diff two in
-            Float_shim.f_add prec emax Float_shim.DN e half
-       else let diff = Float_shim.f_sub prec emax Float_shim.DN e b in
-            let half = Float_shim.f_div prec emax Float_shim.DN diff two in
-            Float_shim.f_add prec emax Float_shim.DN b half
 
 (** val fb32_sign_bit : Zarith_shim.z **)
 
@@ -1907,13 +1870,6 @@ let neg_infinity p =
   let emax = emax_of p in
   FItv ((flt_neg_inf prec emax), (flt_neg_inf prec emax), false)
 
-(** val singleton : fprec -> flt -> fval **)
-
-let singleton p x =
-  if (fun _ _ -> Float_shim.f_is_nan) (prec_of p) (emax_of p) x
-  then FNaN
-  else FItv (x, x, false)
-
 (** val inject : fprec -> bool -> flt -> flt -> fval or_bottom **)
 
 let inject p has_nan lo hi =
@@ -2045,27 +2001,6 @@ let is_negative = function
             then False
             else Unknown
 
-(** val contains_a_zero : fval -> bool **)
-
-let contains_a_zero v =
-  (||)
-    (match v with
-     | FNaN -> false
-     | FItv (lo, hi, _) ->
-       (&&)
-         (flt_leb default_prec default_emax lo
-           (flt_neg_zero default_prec default_emax))
-         (flt_leb default_prec default_emax
-           (flt_neg_zero default_prec default_emax) hi))
-    (match v with
-     | FNaN -> false
-     | FItv (lo, hi, _) ->
-       (&&)
-         (flt_leb default_prec default_emax lo
-           (flt_pos_zero default_prec default_emax))
-         (flt_leb default_prec default_emax
-           (flt_pos_zero default_prec default_emax) hi))
-
 (** val contains_pos_zero : fval -> bool **)
 
 let contains_pos_zero = function
@@ -2076,49 +2011,6 @@ let contains_pos_zero = function
       (flt_pos_zero default_prec default_emax))
     (flt_leb default_prec default_emax
       (flt_pos_zero default_prec default_emax) hi)
-
-(** val contains_neg_zero : fval -> bool **)
-
-let contains_neg_zero = function
-| FNaN -> false
-| FItv (lo, hi, _) ->
-  (&&)
-    (flt_leb default_prec default_emax lo
-      (flt_neg_zero default_prec default_emax))
-    (flt_leb default_prec default_emax
-      (flt_neg_zero default_prec default_emax) hi)
-
-(** val contains_non_zero : fval -> bool **)
-
-let contains_non_zero = function
-| FNaN -> true
-| FItv (lo, hi, has_nan) ->
-  (||)
-    ((||) has_nan
-      (flt_ltb default_prec default_emax lo
-        (flt_neg_zero default_prec default_emax)))
-    (flt_ltb default_prec default_emax
-      (flt_pos_zero default_prec default_emax) hi)
-
-(** val contains_pos_infinity : fval -> bool **)
-
-let contains_pos_infinity = function
-| FNaN -> false
-| FItv (_, hi, _) ->
-  flt_eqb default_prec default_emax hi (flt_pos_inf default_prec default_emax)
-
-(** val contains_neg_infinity : fval -> bool **)
-
-let contains_neg_infinity = function
-| FNaN -> false
-| FItv (lo, _, _) ->
-  flt_eqb default_prec default_emax lo (flt_neg_inf default_prec default_emax)
-
-(** val contains_nan : fval -> bool **)
-
-let contains_nan = function
-| FNaN -> true
-| FItv (_, _, has_nan) -> has_nan
 
 (** val neg : fval -> fval **)
 
@@ -2558,26 +2450,6 @@ let backward_cast src dst v =
          (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
          (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) v)
 
-(** val cast_int_to_float :
-    fprec -> Zarith_shim.z option -> Zarith_shim.z option -> fval **)
-
-let cast_int_to_float p lo_opt hi_opt =
-  if is_exact_prec p
-  then let prec = prec_of p in
-       let emax = emax_of p in
-       let lo =
-         match lo_opt with
-         | Some z0 -> Float_shim.f_of_Z prec emax Float_shim.NE z0
-         | None -> flt_neg_inf prec emax
-       in
-       let hi =
-         match hi_opt with
-         | Some z0 -> Float_shim.f_of_Z prec emax Float_shim.NE z0
-         | None -> flt_pos_inf prec emax
-       in
-       FItv (lo, hi, false)
-  else cast_int_to_float_outward (prec_of p) (emax_of p) lo_opt hi_opt
-
 (** val is_singleton : fval -> bool **)
 
 let is_singleton = function
@@ -2669,51 +2541,6 @@ let widen_hints p hints v1 v2 =
             else widen_up_bound prec emax hints hi_base
           in
           FItv (lo, hi, ((||) n1 n2))))
-
-(** val subdivide : fprec -> fval -> (fval * fval) option **)
-
-let subdivide p v =
-  if is_exact_prec p
-  then let prec = prec_of p in
-       let emax = emax_of p in
-       (match v with
-        | FNaN -> None
-        | FItv (b, e, b0) ->
-          if b0
-          then Some ((FItv (b, e, false)), FNaN)
-          else if flt_eqb prec emax b e
-               then None
-               else if flt_eqb prec emax b (flt_neg_inf prec emax)
-                    then Some ((FItv ((flt_neg_inf prec emax),
-                           (flt_neg_inf prec emax), false)), (FItv
-                           ((flt_min_fin prec emax), e, false)))
-                    else if flt_eqb prec emax e (flt_pos_inf prec emax)
-                         then Some ((FItv (b,
-                                (Float_shim.f_max_fin prec emax), false)),
-                                (FItv ((flt_pos_inf prec emax),
-                                (flt_pos_inf prec emax), false)))
-                         else let nb = Float_shim.f_next prec emax b in
-                              if flt_eqb prec emax nb e
-                              then Some ((FItv (b, b, false)), (FItv (e, e,
-                                     false)))
-                              else let m0 = subdiv_avg_candidate prec emax b e
-                                   in
-                                   let mid =
-                                     if (&&)
-                                          ((&&)
-                                            (negb
-                                              ((fun _ _ -> Float_shim.f_is_nan)
-                                                prec emax m0))
-                                            (flt_leb prec emax b m0))
-                                          (flt_ltb prec emax m0 e)
-                                     then m0
-                                     else b
-                                   in
-                                   let smid = Float_shim.f_next prec emax mid
-                                   in
-                                   Some ((FItv (b, mid, false)), (FItv (smid,
-                                   e, false))))
-  else None
 
 (** val bits_of_float32_list :
     fval -> (Zarith_shim.z * Zarith_shim.z) list **)

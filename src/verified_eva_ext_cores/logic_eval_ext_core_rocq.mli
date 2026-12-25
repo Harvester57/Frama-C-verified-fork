@@ -92,6 +92,8 @@ val qdiv : q -> q -> q
 type fprec =
 | Single
 | Double
+| Long_Double
+| Real
 
 val prec_of : fprec -> Zarith_shim.z
 
@@ -463,10 +465,6 @@ val check_from_upstream :
   Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list ->
   (Zarith_shim.z -> Zarith_shim.z list) -> status
 
-val check_from :
-  Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list ->
-  (Zarith_shim.z -> Zarith_shim.z list) -> status
-
 type rtype =
 | RInt
 | RFloat
@@ -598,10 +596,6 @@ val api_for_behavior_upstream : status -> status -> status
 val api_use_spec_post : status -> bool -> consolidated
 
 val api_use_spec_post_upstream : status -> bool -> consolidated
-
-val api_check_from :
-  Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list ->
-  (Zarith_shim.z -> Zarith_shim.z list) -> status
 
 val api_check_from_upstream :
   Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list ->

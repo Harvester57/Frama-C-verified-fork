@@ -261,8 +261,6 @@ val registered : cli_opt -> bool
 
 val help_refers_upstream : cli_opt -> cli_opt list
 
-val help_refers_fixed : cli_opt -> cli_opt list
-
 type offs =
 | OSet of Zarith_shim.z list
 | OItv of Zarith_shim.z * Zarith_shim.z
@@ -430,8 +428,6 @@ val api_user_set_upstream :
 val api_lhs_shift_msg : shift_dir -> shift_dir option
 
 val api_lhs_shift_msg_upstream : shift_dir -> shift_dir option
-
-val api_help_refers : cli_opt -> cli_opt list
 
 val api_help_refers_upstream : cli_opt -> cli_opt list
 

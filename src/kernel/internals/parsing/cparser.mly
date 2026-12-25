@@ -328,15 +328,6 @@ let in_ghost_block ?(battrs=[]) l =
                      get_statementloc (List.hd l),
                      get_statementloc (List.last l)))
 
-let attach_ghost_spec_verified spec_stmt ghosts rest bs =
-  let items = List.mapi (fun i _ -> PC.StmtAssign (Z.of_int i)) ghosts in
-  let decode = function
-    | PC.StmtContract (_, PC.StmtBlock _) ->
-      spec_stmt :: in_ghost_block ghosts :: rest
-    | _ -> spec_stmt :: bs
-  in
-  decode (PC.api_attach_ghost_spec Z.one items)
-
 let type_to_expr_for_builtin ~loc ~builtin specifier decl_type =
   (* Prefix the builtin name with __fc_ to avoid collisions with real
      world code. *)
@@ -1008,7 +999,7 @@ non_block_statement:
       let spec_stmt = no_ghost_stmt (Cabs.CODE_SPEC (spec, loc)) in
       let ghosts, rest = split_leading_ghosts bs in
       if List.length ghosts >= 2 then
-        attach_ghost_spec_verified spec_stmt ghosts rest bs
+        spec_stmt :: in_ghost_block ghosts :: rest
       else
         spec_stmt :: bs
     | None -> bs

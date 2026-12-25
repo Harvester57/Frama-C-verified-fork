@@ -30,8 +30,6 @@ module Z :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
  end
 
-val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
-
 val existsb : ('a1 -> bool) -> 'a1 list -> bool
 
 val forallb : ('a1 -> bool) -> 'a1 list -> bool
@@ -119,10 +117,6 @@ val itv_diff : int_intervals -> int_intervals -> int_intervals
 val itv_project_singleton :
   int_intervals -> (Zarith_shim.z * Zarith_shim.z) option
 
-val enum_strided :
-  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> int ->
-  (Zarith_shim.z * Zarith_shim.z) list
-
 type base_validity =
 | VInvalid
 | VEmpty
@@ -172,15 +166,11 @@ val vou_flags_narrow : v_flags -> v_flags -> v_flags
 
 val vou_flags_link : v_flags -> v_flags -> v_flags
 
-val vou_flags_meet : v_flags -> v_flags -> v_flags
-
 val vou_flags_widen : v_flags -> v_flags -> v_flags
 
 val vou_flags_reduce_by_initializedness : bool -> v_flags -> v_flags
 
 val vou_flags_reduce_by_danglingness : bool -> v_flags -> v_flags
-
-val vou_flags_remove_indeterminateness : v_flags -> v_flags
 
 val vou_flags_extract_bits : v_flags -> v_flags
 
@@ -204,12 +194,6 @@ val itv_inject_itv : (Zarith_shim.z * Zarith_shim.z) -> int_intervals
 val itv_link : int_intervals -> int_intervals -> int_intervals
 
 val itv_meet : int_intervals -> int_intervals -> int_intervals
-
-val itv_from_ival_size_ext :
-  Zarith_shim.z -> ival_in_ext -> Zarith_shim.z -> int_intervals
-
-val itv_from_ival_size_under_ext :
-  Zarith_shim.z -> ival_in_ext -> Zarith_shim.z -> int_intervals
 
 val trim_by_validity_ext :
   ival_in_ext -> Zarith_shim.z -> base_validity -> tr_offset
@@ -317,9 +301,6 @@ val om_weak_update_node_step :
   Zarith_shim.z -> 'a1 -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z ->
   Zarith_shim.z -> 'a1 ->
   (((Zarith_shim.z * Zarith_shim.z) * Zarith_shim.z) * Zarith_shim.z) * 'a1
-
-val om_tr_offset_approximates :
-  Zarith_shim.z -> tr_offset -> Zarith_shim.z -> bool
 
 val om_update_under_approx : base_validity -> tr_offset_plan -> bool
 

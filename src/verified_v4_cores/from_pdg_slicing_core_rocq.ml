@@ -757,11 +757,6 @@ let rec from_stmt_clean fuel is_vol ctrl st fm = match fm with
 
 type fun_summary = { fs_mem : from_mem; fs_ret : deps }
 
-(** val from_recursive_summary : bool -> fun_summary -> fun_summary **)
-
-let from_recursive_summary in_cycle body_sum =
-  if in_cycle then { fs_mem = FM_Top; fs_ret = body_sum.fs_ret } else body_sum
-
 (** val substitute_formals_deps : (loc * deps) list -> deps -> deps **)
 
 let substitute_formals_deps bindings d =
@@ -1299,15 +1294,6 @@ type rw_stmt_kind =
 | RW_Return of zone option
 | RW_Other
 
-(** val slice_rd_zone : rw_stmt_kind -> zone **)
-
-let slice_rd_zone = function
-| RW_Assign (rd, _) -> rd
-| RW_Return rd0 -> (match rd0 with
-                    | Some rd -> rd
-                    | None -> z_empty)
-| RW_Other -> z_empty
-
 (** val postcond_visible : node_set option -> (node_id -> bool) -> bool **)
 
 let postcond_visible data_nodes is_marked =
@@ -1790,11 +1776,6 @@ let api_from_substitute =
 let api_from_bind =
   fm_bind
 
-(** val api_from_recursive : bool -> fun_summary -> fun_summary **)
-
-let api_from_recursive =
-  from_recursive_summary
-
 (** val api_callwise_indirect_merge :
     ((loc * deps) list * deps) list -> deps **)
 
@@ -1920,11 +1901,6 @@ let api_sparecode_annot_visible =
 
 let api_slicing_propagate_inimpl =
   slicing_propagate_inimpl
-
-(** val api_slice_rd_zone : rw_stmt_kind -> zone **)
-
-let api_slice_rd_zone =
-  slice_rd_zone
 
 (** val api_postcond_visible :
     node_set option -> (node_id -> bool) -> bool **)

@@ -9,7 +9,9 @@
 open Lang
 
 let range a n =
-  let vmax = Z.two_power_of_int n in
+  let vmax =
+    Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_bitwised_mask (Z.of_int n)
+  in
   F.p_and (F.p_leq F.e_zero a) (F.p_lt a (F.e_zint vmax))
 
 (* Verified drop-in (WpBackend_core): construct exact arbitrary-precision
