@@ -153,13 +153,6 @@ let need_cast_ptr (t1 : Cil_types.typ) (t2 : Cil_types.typ) : bool =
   in
   C.api_need_cast_ptr (Z.of_int al1) (Z.of_int al2)
 
-let need_cast_int_ptr (t1 : Cil_types.typ) (t2 : Cil_types.typ) : bool =
-  let al = match Ast_types.C.unroll_node t1, Ast_types.C.unroll_node t2 with
-    | Cil_types.TPtr p, _ | _, Cil_types.TPtr p -> align_of_pointed p
-    | _ -> 1
-  in
-  C.api_need_cast_ulong_to_ptr (Z.of_int al)
-
 (* #144: ik_attrs_range, range bounds, range inclusion, refine_fun_ptr *)
 let ik_attrs_range_bits ~base_bits ~signed (bf_opt : Z.t option) : int =
   Option.fold
@@ -183,10 +176,7 @@ let refine_fun_ptr_is_fun (typ : Cil_types.typ) (nargs : int) : bool =
   | Some _ -> true
   | None -> false
 
-(* WTO infrastructure routed via EvaInfra_core api_wto_priority / api_is_back_edge / api_wto_index_diff / api_loop_stmt *)
-let wto_priority ~is_loop_head ~has_stmt : int =
-  Z.to_int (C.api_wto_priority is_loop_head has_stmt)
-
+(* WTO infrastructure routed via EvaInfra_core api_is_back_edge / api_wto_index_diff / api_loop_stmt *)
 let is_back_edge ~src_idx ~dst_key ~dst_idx : bool =
   C.api_is_back_edge
     (List.map Z.of_int src_idx)

@@ -190,6 +190,6 @@ let need_cast t1 t2 =
     | TSPtr ir1, TSPtr ir2 ->
       ir1 <> ir2 || Eva_v7_infra.need_cast_ptr t1 t2
     | (TSInt _, TSPtr _) | (TSPtr _, TSInt _) ->
-      Eva_v7_infra.need_cast_int_ptr t1 t2
+      Eva_v7_infra.need_cast_scalar t1 t2
     | TSFloat fk1, TSFloat fk2 -> fk1 <> fk2
     | (TSInt _ | TSPtr _ | TSFloat _), (TSInt _ | TSPtr _ | TSFloat _) -> true

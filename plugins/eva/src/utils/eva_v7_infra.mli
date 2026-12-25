@@ -16,8 +16,6 @@ val should_invert_condition :
 
 val range_inclusion : b1:int -> s1:bool -> b2:int -> s2:bool -> bool
 
-val wto_priority : is_loop_head:bool -> has_stmt:bool -> int
-
 val is_back_edge : src_idx:int list -> dst_key:int -> dst_idx:int list -> bool
 
 val wto_index_diff : int list -> int list -> int list * int list
@@ -38,8 +36,6 @@ val strip_lval_qualifiers : Cil_types.typ -> Cil_types.typ
 val need_cast_scalar : Cil_types.typ -> Cil_types.typ -> bool
 
 val need_cast_ptr : Cil_types.typ -> Cil_types.typ -> bool
-
-val need_cast_int_ptr : Cil_types.typ -> Cil_types.typ -> bool
 
 val ik_attrs_range_bits :
   base_bits:int -> signed:bool -> Z.t option -> int

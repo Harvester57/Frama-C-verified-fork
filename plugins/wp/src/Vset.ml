@@ -173,29 +173,13 @@ let inter xs ys = F.e_fun !@f_inter [xs;ys]
 
 let p_empty s = p_equal s (F.e_fun !@f_empty [])
 
-let vset_descr_is_empty_via_core t p =
-  let key =
-    match F.repr t with
-    | Qed.Logic.Kint k -> k
-    | _ -> Z.of_int (F.QED.id t)
-  in
-  let guard =
-    match F.is_ptrue p with
-    | Qed.Logic.No -> false
-    | Qed.Logic.Yes | Qed.Logic.Maybe -> true
-  in
-  Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq.api_vset_descr_is_empty
-    [ (key, guard) ]
-
 let is_empty xs =
   p_all (function
       | Set(_,s) -> p_empty s
       | Singleton _ -> p_false
       | Range(Some a,Some b) -> p_lt b a
       | Range _ -> p_false
-      | Descr(xs,t,p) ->
-        if vset_descr_is_empty_via_core t p then p_true
-        else p_forall xs (p_not p)
+      | Descr(xs,_t,p) -> p_forall xs (p_not p)
     ) xs
 
 (* -------------------------------------------------------------------------- *)
