@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v22",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "1b4bab711acfc1cdfee9b42aa193075350c058ff5050eb4445019e52d0da5bfc",
+  "source_commit": "751621d19a5c45b9469ae534558ec67caea318678754ac21bd616db4bc0c92d6",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -2283,7 +2283,7 @@
       "source": "fval-verified/rocq/float_shim.ml",
       "kind": "audited_shim",
       "layer": "kernel",
-      "sha256": "caee97fa1ed22cb2f037526c9631eea6ab8f7f01ad39753520649c5a1370a4bf"
+      "sha256": "565d56e4aca81dfb96a4b985c60154bdbfb64beb177d327a36e4b0313d2d1b9b"
     },
     {
       "path": "src/verified_cores/float_shim_stubs.c",
@@ -2419,7 +2419,7 @@
       "source": "fval-verified/rocq/float_shim.ml",
       "kind": "audited_shim",
       "layer": "eva_ext",
-      "sha256": "caee97fa1ed22cb2f037526c9631eea6ab8f7f01ad39753520649c5a1370a4bf"
+      "sha256": "565d56e4aca81dfb96a4b985c60154bdbfb64beb177d327a36e4b0313d2d1b9b"
     },
     {
       "path": "src/verified_eva_ext_cores/init_scoping_core_rocq.ml",
@@ -2735,7 +2735,7 @@
       "source": "fval-verified/rocq/float_shim.ml",
       "kind": "audited_shim",
       "layer": "eva_v7",
-      "sha256": "caee97fa1ed22cb2f037526c9631eea6ab8f7f01ad39753520649c5a1370a4bf"
+      "sha256": "565d56e4aca81dfb96a4b985c60154bdbfb64beb177d327a36e4b0313d2d1b9b"
     },
     {
       "path": "src/verified_eva_v7_cores/memexec_core_rocq.ml",

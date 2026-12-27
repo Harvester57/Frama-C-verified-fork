@@ -50,7 +50,7 @@ let f_is_finite (x : t) : bool =
   | FP_nan | FP_infinite -> false
   | FP_normal | FP_subnormal | FP_zero -> true
 
-let f_sign (x : t) : bool = Int64.compare (Int64.bits_of_float x) 0L < 0
+let f_sign (x : t) : bool = if f_is_nan x then false else Int64.compare (Int64.bits_of_float x) 0L < 0
 
 let total_order_key (x : t) : int64 =
   let b = Int64.bits_of_float x in
