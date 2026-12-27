@@ -512,6 +512,7 @@ module Make_binary_cache (C : sig
   type key type res val name : string val equal : key -> key -> bool val hash : key -> int val symmetric : bool val size : int
 end) = struct
   type slot = Empty | Entry of C.key * C.key * C.res
+  let () = assert (C.size > 0 && C.size land (C.size - 1) = 0)
   let mask = C.size - 1
   module Ref = Make_ephemeral_project_ref (struct
     type t = slot array let name = C.name and label = "Arr"

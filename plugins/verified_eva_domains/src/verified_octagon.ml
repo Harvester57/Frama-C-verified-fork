@@ -162,10 +162,11 @@ let rec offset_to_coeff eval base_type = function
     Stdlib.Option.bind (offset_to_coeff eval fi.Cil_types.ftype sub) (fun sc ->
       Stdlib.Option.map (fun bytes -> ov_add_byte_offset bytes sc) (B.field_byte_offset_opt fi))
   | Eva_ast.Index (exp, sub) ->
-    let elt = Ast_types.C.direct_array_element base_type in
-    match project_ov C.VKInt (eval exp), offset_to_coeff eval elt sub with
-    | Some idx, Some sc -> Stdlib.Option.map (fun stride -> ov_add_scaled_offset stride idx sc) (B.typ_bytes_size_opt elt)
-    | _ -> None
+    (* Fail closed on non-array base types via B.array_elem_typ_opt. *)
+    Stdlib.Option.bind (B.array_elem_typ_opt base_type) (fun elt ->
+      match project_ov C.VKInt (eval exp), offset_to_coeff eval elt sub with
+      | Some idx, Some sc -> Stdlib.Option.map (fun stride -> ov_add_scaled_offset stride idx sc) (B.typ_bytes_size_opt elt)
+      | _ -> None)
 
 let mk_var eval (e : Eva_ast.exp) =
   let is_single = match eval e with `Value v -> Cvalue.V.cardinal_zero_or_one v | `Top -> false in

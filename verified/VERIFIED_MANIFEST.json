@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v22",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "343ca3deec88c4884d8a0fb62307b62041026b6b521c5e78f6fbd9287a50d980",
+  "source_commit": "1b4bab711acfc1cdfee9b42aa193075350c058ff5050eb4445019e52d0da5bfc",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -1138,7 +1138,7 @@
     "plugins/eva/src/utils/engine_taint_hooks.ml": "442967474e45f25ca48d54d6740fc48c9f2a618d72c401611f0b7d202bb68265",
     "plugins/eva/src/utils/engine_taint_hooks.mli": "cdccd047fa3f8f35c035e7ed92a0ab0ae0da912dae7c4101ed29f7c53d4818ce",
     "plugins/eva/src/utils/eva_annotations.ml": "c5a5e42c78c9d9eafafd0b5d987326c368f6d009bb9f68fa5860e6f645fb3e13",
-    "plugins/eva/src/utils/eva_ext_builtins_init.ml": "4314ceae1fb626945776b8c8e5d2766293085fadb635bef255af9fedf234a97f",
+    "plugins/eva/src/utils/eva_ext_builtins_init.ml": "32c4dc7372075be4bff17e6b070432083eddede54a047d6bb9300f195e18586f",
     "plugins/eva/src/utils/eva_ext_builtins_init.mli": "4d4c53127a6d226f5df65be0ec8c34a38bf79d452fa0c30f07ebd2e35dc1f1f7",
     "plugins/eva/src/utils/eva_ext_logic_eval.ml": "9720568f94566798832023d814dbf6615bda8f1f6c99c72405e95b034a191c02",
     "plugins/eva/src/utils/eva_ext_logic_eval.mli": "e6b72e62146dee5415dfaf0f0b96639e1710e082e044be9d52b58141274b6409",
@@ -1229,7 +1229,7 @@
     "plugins/slicing/src/slicingCmds.ml": "de5898908283a9ed8049bb531f71f8abba2ff5b8d580c22244bb752827ee0bc1",
     "plugins/slicing/src/slicingTransform.ml": "1545d78cb836ffe5fbf84db56492d37b1535a02f200189a039d233d5b1fbc5f9",
     "plugins/sparecode/src/dune": "9b3efb769fd306a9bd2ab34a5d12781717f2b128029f28081160224df09aec57",
-    "plugins/sparecode/src/transform.ml": "49193e11fff9f3c37bf65f66838d288467acdc7449643edb22941eee40c9df23",
+    "plugins/sparecode/src/transform.ml": "b2d35de6bda84b3d826ce93022b8659b0e2cf550578784567ac55d27f720996e",
     "plugins/volatile/src/dune": "0260422db771b28bab4a50f4802bcdb606c4743d86b85ebcd24124917619875f",
     "plugins/volatile/src/register.ml": "03b2efcd1900ad7d4b3513786a0dc78ba0d37148799073f27c72791c62d56f0f",
     "plugins/wp/share/why3/frama_c_wp/cfloat.mlw": "46540d6bbd44bd511f25264789a9d8b917d6701faf51d7a179a392cb731b42df",
@@ -1384,7 +1384,7 @@
     "src/kernel/services/ast_queries/logic_const.ml": "3a0df4e5a7aad8fdd2b0613f287bf4cf4c39b09639ee60d720f953e19b4d9586",
     "src/kernel/services/ast_queries/logic_typing.ml": "ea421c192cd4a441d621ed1b209c53495e9322d84497c1ba97f87b2a42111c62",
     "src/kernel/services/ast_queries/logic_utils.ml": "761ba9ad301b25fe147a6aedca75f95dba15ad94b04af2cfcb69b9ab986d7cf9",
-    "src/kernel/services/ast_transformations/contract_special_float.ml": "d9b1f185546c7d4d7fac197ee29bac5e3598f83827529959190889a692450ae2",
+    "src/kernel/services/ast_transformations/contract_special_float.ml": "df38d753800684d7f405f80cae797df5b03eb48ac9c601b5182b913e7ff26f43",
     "src/kernel/services/ast_transformations/demote_string_literal.ml": "d7a7b55bc3e5cf0e28ffce1f449f8dcac15df2b790bc6339560c5b55a90adf21",
     "src/kernel/services/ast_transformations/demote_string_literal.mli": "e91974bebca134e3f434615b2209840e27cf07dfaed1e30590f1130688a82033",
     "src/kernel/services/ast_transformations/inline.ml": "ea383563bdd4e4371c160ce23d794d31f354098d19a0fa1fd70db1de6c5c3376",
@@ -2123,7 +2123,7 @@
       "source": "dropin-integration/eva_plugins/common/dropin_bridge.ml",
       "kind": "adapter",
       "layer": "eva_domains",
-      "sha256": "43abc1cacfb4da1b251b5cf1224d4c219b8b411568a55aea2ff868e1fca89a3f"
+      "sha256": "33f3b5c8b3e471731bae768e02adf9a5d10a2f84132e9fa1877514f6cb898dbe"
     },
     {
       "path": "plugins/verified_eva_domains/src/dropin_glue.ml",
@@ -2184,7 +2184,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "e4f0e00be65e20a008408100582aa4e14434e3b566c268b080a1aab37cc5cb0a"
+      "sha256": "be22ffdc14b058a17341f4346f8fe4cca5a751218832c2dc446a072b6eba729d"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_sign.ml",
