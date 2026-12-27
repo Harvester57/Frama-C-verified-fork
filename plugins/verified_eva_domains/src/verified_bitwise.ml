@@ -106,7 +106,7 @@ let location_of_fc (loc : Locations.t) : C.location =
   { C.loc_addr; loc_size }
 
 (* Weak hash-consing via Dropin_bridge *)
-module Pt = B.Make_ptree_family (struct
+module Pt = B.Make_ptree_hc_family (struct
   type 'a t = 'a C.ptree
   let empty = C.Empty and is_empty = function C.Empty -> true | _ -> false
   let leaf k v = C.Leaf (k, v) and branch p m l r = C.Branch (p, m, l, r)
@@ -120,7 +120,7 @@ let intern_offsm = function [] -> [] | o -> Tree_hc.Val_hc.intern o
 let intern_offsm_or_top = function C.Top -> C.Top | C.O o -> C.O (intern_offsm o)
 
 module Pset_hc = B.Make_pset_cache (struct
-  type pset = C.pset let name = "Verified_bitwise.Pset_hc" and empty = C.ps_empty and add = C.ps_add and base_id = B.bijective_bid and initial_size = 1024
+  type pset = C.pset let name = "Verified_bitwise.Pset_hc" and empty = C.ps_empty and add k s = C.ps_add k s and base_id = B.bijective_bid and initial_size = 1024
 end)
 
 let pretty_offsm fmt (o : C.offsetmap) =
@@ -150,7 +150,7 @@ module Verified_Offsm : Abstract_value.Leaf with type t = C.offsm_or_top and typ
   include Datatype.Make_with_collections (struct
     type t = C.offsm_or_top
     let name = "Verified_bitwise.offsm_or_top" and rehash = intern_offsm_or_top and structural_descr = Structural_descr.t_abstract
-    let reprs = [ C.Top; C.O [] ] and compare = C.bw_cmp_offsm_or_top and equal a b = a == b || C.bw_cmp_offsm_or_top a b = 0
+    let reprs = [ C.Top; C.O [] ] and compare a b = C.bw_cmp_offsm_or_top a b and equal a b = a == b || C.bw_cmp_offsm_or_top a b = 0
     let hash v = Z.to_int (C.bw_hash_offsm_or_top v) and copy = Datatype.identity and pretty = pretty_offsm_or_top and mem_project = Datatype.never_any_project
   end)
   type context = unit
@@ -249,7 +249,7 @@ module Memory = struct
     type t = C.bw_state
     let datatype_name = "Verified_bitwise.state" and domain_name = "verified-bitwise" and top = C.api_bw_top
     let reprs = [ C.api_bw_empty; C.api_bw_top; C.api_bw_bottom ]
-    let compare = compare_state and equal = equal_state and hash = hash_state and pretty = pretty_state
+    let compare = compare_state and equal = equal_state and hash = hash_state and copy = Datatype.identity and pretty = pretty_state
     let rehash = function C.BWMap m -> C.BWMap (Tree_hc.intern_rec ~rehash_val:intern_offsm m) | s -> s
   end)
   let is_included a b = Caches.Inc.merge (C.bw_is_included_hc Tree_hc.phys_eq ( == ) model_env) a b

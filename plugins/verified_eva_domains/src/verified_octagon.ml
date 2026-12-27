@@ -66,7 +66,7 @@ let ival_of_oct_val = function
   | C.OVFloat (C.FItv (lo, hi, nan)) -> Ival.inject_float (B.fval_of_floats_checked ~is_f32:false ~nan lo hi)
 
 (* Weak hash-consing for HptmapVerified Patricia tree nodes via Dropin_bridge *)
-module Pt = B.Make_ptree_family (struct
+module Pt = B.Make_ptree_hc_family (struct
   type 'a t = 'a C.ptree
   let empty = C.Empty and is_empty = function C.Empty -> true | _ -> false
   let leaf k v = C.Leaf (k, v) and branch p m l r = C.Branch (p, m, l, r)
@@ -225,7 +225,7 @@ module State = struct
     type t = C.oct_ext_state
     let datatype_name = "Verified_octagon.State" and domain_name = "verified-octagon"
     let top = C.api_oct_ext_top and reprs = [ C.api_oct_ext_top; C.api_oct_ext_empty ]
-    let compare = cmp_state and equal = eq_state and hash = hash_state and pretty = pp_state and rehash = rehash_state
+    let compare = cmp_state and equal = eq_state and hash = hash_state and copy = Datatype.identity and pretty = pp_state and rehash = rehash_state
   end)
   let empty () = C.api_oct_ext_empty
   let is_included a b = Caches.Inc.merge_reflexive true (C.api_oct_ext_is_included_hc hooks) a b

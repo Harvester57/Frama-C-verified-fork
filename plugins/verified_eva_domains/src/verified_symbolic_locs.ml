@@ -16,7 +16,7 @@ let ( let* ) = Stdlib.Option.bind
 let sc () = Z.of_int (Int_set.get_small_cardinal ())
 
 (* Weak hash-consing over SymbolicLocs_core Patricia trees via Dropin_bridge *)
-module Pt = B.Make_ptree_family (struct
+module Pt = B.Make_ptree_hc_family (struct
   type 'a t = 'a C.ptree
   let empty = C.Empty and is_empty = function C.Empty -> true | _ -> false
   let leaf k v = C.Leaf (k, v) and branch p m l r = C.Branch (p, m, l, r)
@@ -24,8 +24,8 @@ module Pt = B.Make_ptree_family (struct
     | C.Empty -> on_empty () | C.Leaf (k, v) -> on_leaf k v | C.Branch (p, m, l, r) -> on_branch p m l r
 end)
 
-let bkt_val_eq (a : (C.sym_expr * C.cval) list) b = a == b || C.bkt_eqb C.aval_eqb a b
-let bkt_zone_eq (a : (C.sym_expr * C.zone) list) b = a == b || C.bkt_eqb C.zone_eqb a b
+let bkt_val_eq (a : (C.sym_expr * C.cval) list) b = a == b || C.bkt_eqb (fun x y -> C.aval_eqb x y) a b
+let bkt_zone_eq (a : (C.sym_expr * C.zone) list) b = a == b || C.bkt_eqb (fun x y -> C.zone_eqb x y) a b
 let bkt_bmap_eq (a : C.sym_expr list) b = a == b || C.klist_eqb a b
 let hash_fval = function C.FNaN -> 7 | C.FItv (lo, hi, n) -> B.hash_fval_floats lo hi n
 let hash_ival = function
@@ -159,7 +159,7 @@ let rehash_state (s : C.sl_state) =
 module State = B.Make_domain_state (struct
   type t = C.sl_state
   let datatype_name = "Verified_symbolic_locs.State" and domain_name = "verified-symbolic-locs" and top = C.api_top and reprs = [ C.api_top ]
-  let compare = compare_state and equal = equal_state and hash = hash_state and rehash = rehash_state
+  let compare = compare_state and equal = equal_state and hash = hash_state and copy = Datatype.identity and rehash = rehash_state
   let pretty fmt s = Format.fprintf fmt "@[<v>%a@]"
     (Format.pp_print_list (fun f (k, cv) ->
        let pp_v f cv = match v_back cv with Some v -> V.pretty f v | None -> Format.pp_print_string f "<top>" in

@@ -685,12 +685,12 @@ let eval_func_verdict_uncached cg_info lvs st_str visiting eval_callee kf : T.te
   T.api_term_eval_function is_rec_flag eff_lvs callee_vs
 
 let is_terminating_of to_verdict item = T.api_term_verdict_is_terminates (to_verdict item)
-let compute_wto_max_steps lvs = T.api_term_wto_max_steps (List.filter_map T.api_term_verdict_bound lvs)
+let compute_wto_max_steps lvs = T.api_term_wto_max_steps (List.filter_map (fun v -> T.api_term_verdict_bound v) lvs)
 let decode_fn_bound_and_steps lvs fn_bound is_term = (fn_bound, if is_term then Some (compute_wto_max_steps lvs) else None)
 let summarize_func_verdict lvs fn_verdict =
   decode_fn_bound_and_steps lvs (T.api_term_verdict_bound fn_verdict) (T.api_term_verdict_is_terminates fn_verdict)
 let join_verdict_nonempty first rest =
-  List.fold_left T.api_term_join_verdict (T.api_term_join_verdict first first) rest
+  List.fold_left (fun acc v -> T.api_term_join_verdict acc v) (T.api_term_join_verdict first first) rest
 
 let write_json_report out_path cg_info loops funcs ~unreachable_loops ~emitted_acsl_count ~c_term ~c_fn_term =
   let count_u r = List.length (List.filter (fun l -> l.lr_verdict = T.TV_Unknown r) loops) in

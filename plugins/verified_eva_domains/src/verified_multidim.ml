@@ -13,7 +13,7 @@ module Abstractions = Eva__Abstractions
 module Evaluation = Eva__Evaluation
 
 (* Weak hash-consing over Multidim_glue_rocq ptree / pset / mem via Dropin_bridge *)
-module Pt = B.Make_ptree_family (struct
+module Pt = B.Make_ptree_hc_family (struct
   type 'a t = 'a C.ptree
   let empty = C.Empty and is_empty = function C.Empty -> true | _ -> false
   let leaf k v = C.Leaf (k, v) and branch p m l r = C.Branch (p, m, l, r)
@@ -49,7 +49,7 @@ module Map_hc = Pt.Make_weak (struct
 end)
 module Pset_cache = B.Make_pset_cache (struct
   type pset = C.pset let name = "Verified_multidim.Pset_cache" and empty = C.api_glue_ps_empty
-  let add = C.api_glue_ps_add_hc Ps_hc.intern and base_id = B.bijective_bid and initial_size = 256
+  let add k s = C.api_glue_ps_add_hc Ps_hc.intern k s and base_id = B.bijective_bid and initial_size = 256
 end)
 
 let hc : C.cm_hc =
@@ -216,7 +216,7 @@ module Lattice = struct
   include B.Make_domain_state (struct
     type t = C.cm_state
     let datatype_name = "Verified_multidim.state" and domain_name = "verified-multidim" and top = C.api_glue_cm_top and reprs = [ C.api_glue_cm_top ]
-    let compare = compare_state and equal = equal_state and hash = hash_state and pretty = pretty_state and rehash = rehash_state
+    let compare = compare_state and equal = equal_state and hash = hash_state and copy = Datatype.identity and pretty = pretty_state and rehash = rehash_state
   end)
   let is_included a b = Caches.Inc.merge_reflexive true (C.api_glue_cm_is_included_hc hc) a b
   let join a b = C.api_glue_cm_join_fast_hc hc equal_state (current_cfg ()) (mk_bioracle a b) a b

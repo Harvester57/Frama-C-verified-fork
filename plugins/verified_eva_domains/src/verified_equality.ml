@@ -52,7 +52,7 @@ let zone_fast_eq (a : C.zone) (b : C.zone) = a == b || C.api_zone_eqb a b
 module Zone_hc = B.Make_tagged_weak (struct type t = C.zone let equal = zone_fast_eq and hash = hash_zone and initial_size = 4096 end)
 let z_bottom_hc = Zone_hc.intern C.z_bottom and z_top_hc = Zone_hc.intern C.z_top
 
-module Pt = B.Make_ptree_family (struct
+module Pt = B.Make_ptree_hc_family (struct
   type 'a t = 'a C.ptree
   let empty = C.Empty and is_empty = function C.Empty -> true | _ -> false
   let leaf k v = C.Leaf (k, v) and branch p m l r = C.Branch (p, m, l, r)
@@ -218,7 +218,7 @@ module Internal = struct
   include B.Make_domain_state (struct
     type t = C.eq_domain_state
     let datatype_name = "Verified_equality.State" and domain_name = "verified-equality" and top = top_state and reprs = [ top_state ]
-    let compare = cmp_state and equal = equal_state and hash = hash_state and pretty = pretty_state and rehash = rehash_state
+    let compare = cmp_state and equal = equal_state and hash = hash_state and copy = Datatype.identity and pretty = pretty_state and rehash = rehash_state
   end)
   type state = t
   let is_included a b = Caches.Inc.merge_reflexive true (C.api_eqd_is_included_hc hooks) a b

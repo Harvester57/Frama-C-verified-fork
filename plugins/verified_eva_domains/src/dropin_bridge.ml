@@ -443,13 +443,13 @@ end
 module Make_domain_state (S : sig
   type t val datatype_name : string val domain_name : string val top : t val reprs : t list
   val equal : t -> t -> bool val compare : t -> t -> int val hash : t -> int
-  val pretty : Format.formatter -> t -> unit val rehash : t -> t
+  val copy : t -> t val pretty : Format.formatter -> t -> unit val rehash : t -> t
 end) = struct
   include Datatype.Make_with_collections (struct
     include Datatype.Serializable_undefined
     type t = S.t
     let name = S.datatype_name and reprs = S.reprs and equal = S.equal and compare = S.compare
-    let hash = S.hash and copy = Datatype.identity and rehash = S.rehash and pretty = S.pretty
+    let hash = S.hash and copy = S.copy and rehash = S.rehash and pretty = S.pretty
     let mem_project = Datatype.never_any_project
   end)
   let name = S.domain_name and top = S.top
@@ -634,7 +634,7 @@ end) = struct
   let phys_eq = W.phys_eq
 end
 
-module Make_ptree_family (P : sig
+module Make_ptree_hc_family (P : sig
   type 'a t
   val empty : 'a t
   val is_empty : 'a t -> bool

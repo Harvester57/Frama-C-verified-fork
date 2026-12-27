@@ -14,7 +14,7 @@ module Eval_typ = Eva__Eval_typ
 module Self = Eva__Self
 
 (* Weak hash-consing for HptmapVerified Patricia tree nodes via Dropin_bridge *)
-module Pt = B.Make_ptree_family (struct
+module Pt = B.Make_ptree_hc_family (struct
   type 'a t = 'a C.ptree
   let empty = C.Empty and is_empty = function C.Empty -> true | _ -> false
   let leaf k v = C.Leaf (k, v) and branch p m l r = C.Branch (p, m, l, r)
@@ -120,7 +120,7 @@ module State = B.Make_domain_state (struct
   type t = C.gstate_ext
   let datatype_name = "Verified_gauges.State" and domain_name = "verified-gauges"
   let top = C.api_gauges_ext_top and reprs = [ C.api_gauges_ext_top; C.api_gauges_ext_empty ]
-  let compare = cmp_state and equal = equal_state and hash = hash_state and pretty = pp_state and rehash = intern_state
+  let compare = cmp_state and equal = equal_state and hash = hash_state and copy = Datatype.identity and pretty = pp_state and rehash = intern_state
 end)
 module Caches = B.Make_domain_caches (struct type t = C.gstate_ext let name = "Verified_gauges" and equal = equal_state and hash = hash_state end)
 
@@ -150,7 +150,7 @@ module Domain = struct
     let loc = Precise_locs.imprecise_location ploc in
     match loc_to_base loc typ with
     | Some b -> C.api_dest_var (B.bijective_bid b)
-    | None -> Stdlib.Option.fold ~none:C.api_dest_top ~some:C.api_dest_bases (B.non_null_bijective_bids_opt loc)
+    | None -> Stdlib.Option.fold ~none:C.api_dest_top ~some:(fun bids -> C.api_dest_bases bids) (B.non_null_bijective_bids_opt loc)
 
   let extract_expr ~oracle:_ _ctx _state _exp = B.top_cval_query
   let v_of_gval_opt = Stdlib.Option.fold ~none:Cvalue.V.top ~some:v_of_gval

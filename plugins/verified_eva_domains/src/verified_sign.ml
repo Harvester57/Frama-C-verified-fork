@@ -42,8 +42,8 @@ module Value = struct
     include Datatype.Serializable_undefined
     type t = C.sign
     let name = "Verified_sign.Value" and reprs = [ sign_top ]
-    let compare = C.api_sc_sign_cmp and equal a b = a == b || C.sign_eqb a b
-    let hash = C.api_sc_sign_code and copy = Datatype.identity and rehash = intern_sign and pretty = sign_pretty
+    let compare a b = C.api_sc_sign_cmp a b and equal a b = a == b || C.sign_eqb a b
+    let hash a = C.api_sc_sign_code a and copy = Datatype.identity and rehash = intern_sign and pretty = sign_pretty
   end)
   let pretty_typ _ = pretty
   type context = unit
@@ -65,7 +65,7 @@ end
 
 (* Weak hash-consing via Dropin_bridge *)
 type state = C.sign C.state
-module Pt = B.Make_ptree_family (struct
+module Pt = B.Make_ptree_hc_family (struct
   type 'a t = 'a C.ptree
   let empty = C.Empty and is_empty = function C.Empty -> true | _ -> false
   let leaf k v = C.Leaf (k, v) and branch p m l r = C.Branch (p, m, l, r)
@@ -76,14 +76,14 @@ end)
 let sign_leaf_hash (v : C.sign) = (if v.C.s_pos then 4 else 0) lor (if v.C.s_zero then 2 else 0) lor (if v.C.s_neg then 1 else 0)
 module Tree_hc = Pt.Make (struct type t = C.sign let eq = ( == ) and hash = sign_leaf_hash and intern_val = intern_sign and size = 8192 end)
 module Pset_hc = B.Make_pset_cache (struct
-  type pset = C.pset let name = "Verified_sign.Pset_hc" and empty = C.api_ps_empty and add = C.api_ps_add and base_id = G.zid and initial_size = 1024
+  type pset = C.pset let name = "Verified_sign.Pset_hc" and empty = C.api_ps_empty and add b s = C.api_ps_add b s and base_id = G.zid and initial_size = 1024
 end)
 
 module State = B.Make_domain_state (struct
   type t = state
   let datatype_name = "Verified_sign.State" and domain_name = "verified-sign" and top = C.api_sm_top and reprs = [ C.api_sm_top ]
   let equal a b = a == b and compare a b = if a == b then 0 else Int.compare (Tree_hc.tag_of a) (Tree_hc.tag_of b)
-  let hash = Tree_hc.tag_of and rehash = Tree_hc.rehash_tree
+  let hash = Tree_hc.tag_of and copy = Datatype.identity and rehash = Tree_hc.rehash_tree
   let pretty fmt s = Format.fprintf fmt "@[<v>%a@]"
     (Format.pp_print_list (fun f (k, v) -> Format.fprintf f "%a -> %a" G.pretty_zid k sign_pretty v)) (C.api_sm_bindings s)
 end)

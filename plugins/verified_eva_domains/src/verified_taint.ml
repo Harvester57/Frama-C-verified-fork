@@ -32,7 +32,7 @@ let string_of_ns z =
   else if Z.fits_int z then Option.value ~default:(Z.to_string z) (Ns_names.find_opt (Z.to_int z)) else Z.to_string z
 
 (* Weak hash-consing over Taint_core's HptmapVerified Patricia trees via Dropin_bridge *)
-module Pt = B.Make_ptree_family (struct
+module Pt = B.Make_ptree_hc_family (struct
   type 'a t = 'a C.ptree
   let empty = C.Empty and is_empty = function C.Empty -> true | _ -> false
   let leaf k v = C.Leaf (k, v) and branch p m l r = C.Branch (p, m, l, r)
@@ -153,7 +153,7 @@ let rehash_state = function C.MTTop -> C.MTTop | C.MTMap m -> C.MTMap (Mt_hc.int
 module State = B.Make_domain_state (struct
   type t = state
   let datatype_name = "Verified_taint.State" and domain_name = "verified-taint" and top = C.api_mt_top and reprs = [ C.api_mt_empty ]
-  let compare = cmp_state and equal = equal_state and hash = hash_state and pretty = pretty_state and rehash = rehash_state
+  let compare = cmp_state and equal = equal_state and hash = hash_state and copy = Datatype.identity and pretty = pretty_state and rehash = rehash_state
 end)
 
 (* Eva valuation / auto-taint / callee-zone / recursion plumbing *)
