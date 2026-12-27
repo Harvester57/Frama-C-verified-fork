@@ -1,20 +1,15 @@
 (* Shared, unverified glue between Frama-C's Eva and the extracted verified
-   cores. Everything in this file is part of the trusted adapter boundary and
-   is audited in ../../TCB_AUDIT.md (section "Shared glue").
+   cores. Audited in ../../TCB_AUDIT.md (section "Shared glue").
 
-   It only converts identifiers: Frama-C bases become their [Base.id] as a
-   mathematical integer, C types are interned to integers, and precise
-   locations are flattened to (base id, offset list) maps. It holds no
-   abstract value and performs no lattice operation. *)
+   Converts identifiers only: Frama-C bases become their [Base.id] as Z.t,
+   C types are interned to Z.t, and precise locations are flattened to
+   (base id, offset list) maps. Holds no abstract value and performs no
+   lattice operation. *)
 
 open Frama_c_kernel
 
-(* ------------------------------------------------------------------------ *)
-(* Bases                                                                    *)
-(* ------------------------------------------------------------------------ *)
+(* Bases: project-scoped reverse table from Base.id to Base.t *)
 
-(* Copyable, serializable Datatype wrapper for Base.t values stored in
-   project-scoped reverse-interning tables (Base.copy is Datatype.undefined). *)
 module Base_entry = Datatype.Make (struct
   include Datatype.Serializable_undefined
   type t = Base.t
@@ -27,10 +22,6 @@ module Base_entry = Datatype.Make (struct
   let pretty = Base.pretty
 end)
 
-(* Project-scoped reverse table from base identifiers to bases, used only for
-   printing and for queries (relate) that must give bases back to Eva. Base
-   ids are unique within a project; scoping via State_builder prevents cross-
-   project leakage and preserves bindings across Project.copy/save/load. *)
 module Base_table = State_builder.Int_hashtbl (Base_entry) (struct
   let name = "Dropin_glue.Base_table"
   let dependencies = [ Ast.self ]
@@ -48,9 +39,7 @@ let base_of_zid (z : Z.t) : Base.t option =
   if Z.fits_int z then Base_table.find_opt (Z.to_int z) else None
 
 let zid_of_varinfo (vi : Cil_types.varinfo) : Z.t = zid (Base.of_varinfo vi)
-
-let zids_of_varinfos (l : Cil_types.varinfo list) : Z.t list =
-  List.map zid_of_varinfo l
+let zids_of_varinfos (l : Cil_types.varinfo list) : Z.t list = List.map zid_of_varinfo l
 
 let zids_of_hptset (s : Base.Hptset.t) : Z.t list =
   Base.Hptset.fold (fun b acc -> zid b :: acc) s []
@@ -60,13 +49,8 @@ let pretty_zid fmt (z : Z.t) =
   | Some b -> Base.pretty fmt b
   | None -> Format.fprintf fmt "#%s" (Z.to_string z)
 
-(* ------------------------------------------------------------------------ *)
-(* Types                                                                    *)
-(* ------------------------------------------------------------------------ *)
+(* Types: project-scoped interning modulo Cil_datatype.Typ.equal *)
 
-(* Project-scoped C type interning: two types get the same integer iff
-   [Cil_datatype.Typ.equal] holds, which is the test the native
-   Simple_memory performs. *)
 module Typ_table = State_builder.Hashtbl (Cil_datatype.Typ.Hashtbl) (Datatype.Int) (struct
   let name = "Dropin_glue.Typ_table"
   let dependencies = [ Ast.self ]
@@ -91,38 +75,26 @@ let typ_id (t : Cil_types.typ) : Z.t =
     Typ_table.replace t i;
     Z.of_int i
 
-(* ------------------------------------------------------------------------ *)
-(* Locations                                                                *)
-(* ------------------------------------------------------------------------ *)
+(* Locations *)
 
 type addr_view =
   | View_top_all
   | View_top_bases of Z.t list
   | View_map of (Z.t * Z.t list option) list
-(* offsets: [Some l] when the offsets form a small finite set [l],
-   [None] when they do not (intervals, congruences, top). *)
 
 let offsets_of_ival (i : Ival.t) : Z.t list option = Ival.project_small_set i
 
 let view_of_bits (a : Addresses.Bits.t) : addr_view =
   match a with
   | Addresses.Bits.Top (Base.SetLattice.Top, _) -> View_top_all
-  | Addresses.Bits.Top (Base.SetLattice.Set s, _) ->
-    View_top_bases (zids_of_hptset s)
+  | Addresses.Bits.Top (Base.SetLattice.Set s, _) -> View_top_bases (zids_of_hptset s)
   | Addresses.Bits.Map _ ->
-    View_map
-      (Addresses.Bits.fold_topset_ok
-         (fun b o acc -> (zid b, offsets_of_ival o) :: acc) a [])
+    View_map (Addresses.Bits.fold_topset_ok (fun b o acc -> (zid b, offsets_of_ival o) :: acc) a [])
 
-let size_of_int_base (s : Z_or_top.t) : Z.t option =
-  match s with
+let size_of_int_base : Z_or_top.t -> Z.t option = function
   | `Value z -> Some z
   | `Top -> None
 
-(* Bases of a location, as Frama-C bases (used to build per-call
-   environments describing variables). *)
-let bases_of_bits (a : Addresses.Bits.t) : Base.t list =
-  match a with
+let bases_of_bits : Addresses.Bits.t -> Base.t list = function
   | Addresses.Bits.Top _ -> []
-  | Addresses.Bits.Map _ ->
-    Addresses.Bits.fold_topset_ok (fun b _ acc -> b :: acc) a []
+  | Addresses.Bits.Map _ as a -> Addresses.Bits.fold_topset_ok (fun b _ acc -> b :: acc) a []

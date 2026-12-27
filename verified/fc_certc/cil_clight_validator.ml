@@ -981,12 +981,20 @@ let kfn_of_cl (tbl : id_tables) (cl_sym_name : string -> string)
          let cur = Option.value ~default:[] (Hashtbl.find_opt tbl_g base) in
          Hashtbl.replace tbl_g base (cur @ [ item ])
        in
+       let is_cil_compound nm = String.starts_with ~prefix:"__constr_expr_" nm in
+       let is_cl_compound nm = nm = "__compound" || String.starts_with ~prefix:"__compound__" nm in
        List.iter (fun (cnm, cty) ->
-         let base = match parse_cil_shadow_name cnm with Some (b, _) -> b | None -> cnm in
+         let base =
+           if is_cil_compound cnm then "\000compound_lit"
+           else match parse_cil_shadow_name cnm with Some (b, _) -> b | None -> cnm
+         in
          add_grp cil_by_base base (cnm, cty)
        ) rem_cil;
        List.iter (fun (knm, kbty) ->
-         let base = match parse_cl_shadow_name knm with Some (b, _) -> b | None -> knm in
+         let base =
+           if is_cl_compound knm then "\000compound_lit"
+           else match parse_cl_shadow_name knm with Some (b, _) -> b | None -> knm
+         in
          add_grp cl_by_base base (knm, kbty)
        ) rem_cl;
        Hashtbl.iter (fun base cl_grp ->
@@ -2985,7 +2993,9 @@ let prepare_tu ?(clightgen_v : string option) tbl target_cfg ptr64 char_signed
            (match List.rev bs with
             | 0 :: rev_prefix ->
               let prefix = List.rev rev_prefix in
-              let s = String.init (List.length prefix) (fun i -> Char.chr ((List.nth prefix i) land 0xff)) in
+              let buf = Bytes.create (List.length prefix) in
+              List.iteri (fun i b -> Bytes.set buf i (Char.chr (b land 0xff))) prefix;
+              let s = Bytes.unsafe_to_string buf in
               Some ("__fc_strlit_" ^ Digest.to_hex (Digest.string s))
             | _ -> None)
          | _ -> None)

@@ -549,23 +549,22 @@ struct
     | WR.VAll -> Vset.range None None
     | WR.VUnion _ | WR.VInter _ -> Vset.empty
 
-  let vset_from_validity =
+  let vset_from_validity validity =
     let module WR = Frama_c_verified_non_eva_cores.Wp_region_why3_core_rocq in
-    function
     (* fix informed by a verified model (WpRegionWhy3_core, #289) *)
-    | Base.Empty -> Vset.empty
-    | Base.Invalid -> Vset.empty
-    | Base.Known (min_valid, max_valid)
-    | Base.Unknown (min_valid, Some max_valid, _) ->
-      (* valid between min_valid .. max_valid inclusive *)
-      let mn = Z.(ediv min_valid (of_int 8)) in
-      let mx = Z.(ediv max_valid (of_int 8)) in
-      vset_of_rocq_vset (WR.vset_of_validity_fixed (WR.BKnown (mn, mx)))
-    | Base.Variable { Base.min_alloc = min_valid } ->
-      (* valid between 0 .. min_valid inclusive *)
-      let mx = Z.(ediv min_valid (of_int 8)) in
-      vset_of_rocq_vset (WR.vset_of_validity_fixed (WR.BKnown (Z.zero, mx)))
-    | Base.Unknown (_, None, _) -> Vset.empty
+    let bv = match validity with
+      | Base.Empty -> WR.BEmpty
+      | Base.Invalid -> WR.BInvalid
+      | Base.Known (min_valid, max_valid)
+      | Base.Unknown (min_valid, Some max_valid, _) ->
+        (* valid between min_valid .. max_valid inclusive *)
+        WR.BKnown (Z.(ediv min_valid (of_int 8)), Z.(ediv max_valid (of_int 8)))
+      | Base.Variable { Base.min_alloc = min_valid } ->
+        (* valid between 0 .. min_valid inclusive *)
+        WR.BKnown (Z.zero, Z.(ediv min_valid (of_int 8)))
+      | Base.Unknown (_, None, _) -> WR.BInvalid
+    in
+    vset_of_rocq_vset (WR.vset_of_validity_fixed bv)
 
   (* Verified drop-in (WpRegionWhy3_core): evaluate concrete base validity
      offsets via Wp_region_why3_core_rocq.api_memval_valid_base. *)

@@ -53,28 +53,72 @@ let ident input = match token input with
   | _ -> failwith "missing identifier"
 
 let kind input =
-  (* Verified drop-in (WpGap_core, issue #429): delegate ACSL type-token kind
-     resolution to Wp_gap_core_rocq.driver_kind_fixed so BOOLEAN maps to B. *)
+  (* Verified drop-in (WpGap_core, issue #429): delegate all driver type-token
+     kind resolution to Wp_gap_core_rocq.driver_kind_fixed so BOOLEAN maps to B
+     and C integer/float/kind tokens round-trip through W.KI / W.KF. *)
   let module W = Frama_c_verified_wp_gap_cores.Wp_gap_core_rocq in
-  let map_acsl at =
-    match W.driver_kind_fixed at with
-    | W.KB -> LogicBuiltins.B
-    | W.KZ -> LogicBuiltins.Z
-    | W.KR -> LogicBuiltins.R
-    | W.KA | W.KI _ | W.KF _ -> LogicBuiltins.A
+  let z_of_c_int = function
+    | Ctypes.CBool -> Z.zero
+    | Ctypes.UInt8 -> Z.of_int 8
+    | Ctypes.SInt8 -> Z.of_int (-8)
+    | Ctypes.UInt16 -> Z.of_int 16
+    | Ctypes.SInt16 -> Z.of_int (-16)
+    | Ctypes.UInt32 -> Z.of_int 32
+    | Ctypes.SInt32 -> Z.of_int (-32)
+    | Ctypes.UInt64 -> Z.of_int 64
+    | Ctypes.SInt64 -> Z.of_int (-64)
+    | Ctypes.UInt128 -> Z.of_int 128
+    | Ctypes.SInt128 -> Z.of_int (-128)
   in
-  let kd =
-    let open LogicBuiltins in
-    match token input with
-    | INTEGER -> map_acsl W.ATInt
-    | REAL -> map_acsl W.ATReal
-    | BOOLEAN -> map_acsl W.ATBool
-    | INT i -> I (Ctypes.c_int i)
-    | FLT f -> F (Ctypes.c_float f)
-    | KIND x -> x
-    | ID _ -> map_acsl W.ATOther
+  let c_int_of_z z =
+    match Z.to_int z with
+    | 0 -> Ctypes.CBool
+    | 8 -> Ctypes.UInt8
+    | -8 -> Ctypes.SInt8
+    | 16 -> Ctypes.UInt16
+    | -16 -> Ctypes.SInt16
+    | 32 -> Ctypes.UInt32
+    | -32 -> Ctypes.SInt32
+    | 64 -> Ctypes.UInt64
+    | -64 -> Ctypes.SInt64
+    | 128 -> Ctypes.UInt128
+    | -128 -> Ctypes.SInt128
     | _ -> failwith "<type> expected"
-  in skip input ; kd
+  in
+  let z_of_c_float = function
+    | Ctypes.Float32 -> Z.of_int 32
+    | Ctypes.Float64 -> Z.of_int 64
+  in
+  let c_float_of_z z =
+    match Z.to_int z with
+    | 32 -> Ctypes.Float32
+    | 64 -> Ctypes.Float64
+    | _ -> failwith "<type> expected"
+  in
+  let at =
+    match token input with
+    | INTEGER -> W.ATInt
+    | REAL -> W.ATReal
+    | BOOLEAN -> W.ATBool
+    | INT i -> W.ATCInt (z_of_c_int (Ctypes.c_int i))
+    | FLT f -> W.ATCFloat (z_of_c_float (Ctypes.c_float f))
+    | KIND LogicBuiltins.B -> W.ATBool
+    | KIND LogicBuiltins.Z -> W.ATInt
+    | KIND LogicBuiltins.R -> W.ATReal
+    | KIND LogicBuiltins.A -> W.ATOther
+    | KIND (LogicBuiltins.I ci) -> W.ATCInt (z_of_c_int ci)
+    | KIND (LogicBuiltins.F cf) -> W.ATCFloat (z_of_c_float cf)
+    | ID _ -> W.ATOther
+    | _ -> failwith "<type> expected"
+  in
+  skip input ;
+  match W.driver_kind_fixed at with
+  | W.KB -> LogicBuiltins.B
+  | W.KZ -> LogicBuiltins.Z
+  | W.KR -> LogicBuiltins.R
+  | W.KA -> LogicBuiltins.A
+  | W.KI w -> LogicBuiltins.I (c_int_of_z w)
+  | W.KF w -> LogicBuiltins.F (c_float_of_z w)
 
 let parameter input =
   let k = kind input in

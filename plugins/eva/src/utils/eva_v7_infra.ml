@@ -100,8 +100,8 @@ let const_fold_land_lor_core cop v1 v2 =
   in
   let res = C.const_fold_land_lor cop (mk_arg 1 v1) (mk_arg 2 v2) in
   match C.exp_node res with
-  | C.ENConst (C.ECInt (z, _)) ->
-    if Z.equal z Z.zero then `Zero else `One
+  | C.ENConst (C.ECInt (z, _)) when Z.equal z Z.zero -> `Zero
+  | C.ENConst (C.ECInt _) -> `One
   | _ -> `Keep
 
 let const_fold_land_lor_choice (op : Eva_ast_types.binop) v1 v2 =
@@ -172,9 +172,7 @@ let range_inclusion ~b1 ~s1 ~b2 ~s2 =
   C.api_range_inclusion (Z.of_int b1) s1 (Z.of_int b2) s2
 
 let refine_fun_ptr_is_fun (typ : Cil_types.typ) (nargs : int) : bool =
-  match C.refine_fun_ptr (ctyp_of_cil typ) (Z.of_int nargs) with
-  | Some _ -> true
-  | None -> false
+  Option.is_some (C.refine_fun_ptr (ctyp_of_cil typ) (Z.of_int nargs))
 
 (* WTO infrastructure routed via EvaInfra_core api_is_back_edge / api_wto_index_diff / api_loop_stmt *)
 let is_back_edge ~src_idx ~dst_key ~dst_idx : bool =
@@ -229,9 +227,9 @@ let preserve_reachable_status (is_unreachable : bool) : bool =
     C.pe_status = C.PETrue;
     C.pe_reachable = not is_unreachable;
   } in
-  match C.eva_results_roundtrip [ entry ] with
-  | [ e ] -> e.C.pe_reachable = entry.C.pe_reachable
-  | _ -> false
+  let res = C.eva_results_roundtrip [ entry ] in
+  List.length res = 1
+  && List.for_all (fun e -> e.C.pe_reachable = entry.C.pe_reachable) res
 
 (* #149: Results queries *)
 (* fix informed by a verified model (EvaInfra_core, #149) *)
@@ -272,20 +270,21 @@ let results_filter_callees (nargs : int)
   let fixed, flexible =
     List.partition (fun (_, ar) -> Option.is_some ar) cands
   in
-  let indexed =
-    List.mapi (fun i (kf, ar) -> (Z.of_int i, Z.of_int (Option.get ar)), kf) fixed
+  let id_to_kf = Hashtbl.create (List.length fixed) in
+  let pairs =
+    List.mapi
+      (fun i (kf, ar) ->
+         Hashtbl.replace id_to_kf i kf;
+         (Z.of_int i, Z.of_int (Option.get ar)))
+      fixed
   in
-  let pairs = List.map fst indexed in
   let kept_ids =
     match C.callee_verified (Z.of_int nargs) (C.Inl pairs) with
     | C.Inl ids -> ids
     | C.Inr _ -> []
   in
   let kept_fixed =
-    List.filter_map
-      (fun ((id, _), kf) ->
-         if List.exists (Z.equal id) kept_ids then Some kf else None)
-      indexed
+    List.filter_map (fun id -> Hashtbl.find_opt id_to_kf (Z.to_int id)) kept_ids
   in
   kept_fixed @ List.map fst flexible
 
@@ -309,22 +308,27 @@ let preserve_clobbered_bases
   match post_clob, builtin_clob with
   | Base.SetLattice.Top, _ | _, Base.SetLattice.Top -> Base.SetLattice.top
   | Base.SetLattice.Set s1, Base.SetLattice.Set s2 ->
-    let union = Base.Hptset.union s1 s2 in
-    let ids1 = Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) s1 [] in
-    let ids2 = Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) s2 [] in
+    let id_to_base = Hashtbl.create 16 in
+    let add_base b acc =
+      let bid = Base.id b in
+      Hashtbl.replace id_to_base bid b;
+      Z.of_int bid :: acc
+    in
+    let ids1 = Base.Hptset.fold add_base s1 [] in
+    let ids2 = Base.Hptset.fold add_base s2 [] in
     let cs = { C.cs_reachable = true; C.cs_ret_val = None; C.cs_clobbered = ids1 } in
     let out = C.process_result cs (C.BFull ([ (None, cs) ], ids2)) in
     let kept = match out with
       | s :: _ -> s.C.cs_clobbered
       | [] -> []
     in
-    let kept_set =
-      List.fold_left
-        (fun acc z -> Datatype.Int.Set.add (Z.to_int z) acc)
-        Datatype.Int.Set.empty kept
-    in
     Base.SetLattice.inject
-      (Base.Hptset.filter (fun b -> Datatype.Int.Set.mem (Base.id b) kept_set) union)
+      (List.fold_left
+         (fun acc z ->
+            match Hashtbl.find_opt id_to_base (Z.to_int z) with
+            | Some b -> Base.Hptset.add b acc
+            | None -> acc)
+         Base.Hptset.empty kept)
 
 (* #152: inconsistent_builtin_typ & extra args *)
 let inconsistent_builtin_is_fun (typ : Cil_types.typ) (expected_arity : int)

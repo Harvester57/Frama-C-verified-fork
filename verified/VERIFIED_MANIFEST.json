@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v22",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "69c51bd02d6efc170089c9d79875dbbc6f1e8fa2edabb435f905d75c134db014",
+  "source_commit": "1a2674449f12935623e9fc3eb69e677a9e0a89f4d1767a22299227cf8801b5d9",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -1138,7 +1138,7 @@
     "plugins/eva/src/utils/engine_taint_hooks.ml": "442967474e45f25ca48d54d6740fc48c9f2a618d72c401611f0b7d202bb68265",
     "plugins/eva/src/utils/engine_taint_hooks.mli": "cdccd047fa3f8f35c035e7ed92a0ab0ae0da912dae7c4101ed29f7c53d4818ce",
     "plugins/eva/src/utils/eva_annotations.ml": "c5a5e42c78c9d9eafafd0b5d987326c368f6d009bb9f68fa5860e6f645fb3e13",
-    "plugins/eva/src/utils/eva_ext_builtins_init.ml": "32c4dc7372075be4bff17e6b070432083eddede54a047d6bb9300f195e18586f",
+    "plugins/eva/src/utils/eva_ext_builtins_init.ml": "4314ceae1fb626945776b8c8e5d2766293085fadb635bef255af9fedf234a97f",
     "plugins/eva/src/utils/eva_ext_builtins_init.mli": "4d4c53127a6d226f5df65be0ec8c34a38bf79d452fa0c30f07ebd2e35dc1f1f7",
     "plugins/eva/src/utils/eva_ext_logic_eval.ml": "9720568f94566798832023d814dbf6615bda8f1f6c99c72405e95b034a191c02",
     "plugins/eva/src/utils/eva_ext_logic_eval.mli": "e6b72e62146dee5415dfaf0f0b96639e1710e082e044be9d52b58141274b6409",
@@ -1153,11 +1153,11 @@
     "plugins/eva/src/utils/eva_results.ml": "afa0d1e502047ee471cb5a7bc452c67568256602ba59907acc1f3244712c4b31",
     "plugins/eva/src/utils/eva_v7_domain_product.ml": "155e4468322827ed11fa1db8495a7293a07d192c6bb63e96453e11feee9ec43c",
     "plugins/eva/src/utils/eva_v7_domain_product.mli": "22f5cddebe26cca45671dc50caf61cfcfec5e4148832478fd43ec1c1acaf68e7",
-    "plugins/eva/src/utils/eva_v7_eval_subdiv_memexec.ml": "0826b5b6f1c09bf0fefbc51c3c32cd52e078ed9e157235ab2037def7ce4a7404",
+    "plugins/eva/src/utils/eva_v7_eval_subdiv_memexec.ml": "cedd6f6ff07b3ecfd9d5b99040af7921a58abdb00826965e8193e09f32b2e71d",
     "plugins/eva/src/utils/eva_v7_eval_subdiv_memexec.mli": "e8c512ee7922462b02280ef765fe23442c7c4965ce14d7b4dcad23222716bee1",
-    "plugins/eva/src/utils/eva_v7_glue_engine.ml": "4f76c2177bd23a1498eda0ff01f57e43c330df0bc4c9999dded87674509ffc6a",
+    "plugins/eva/src/utils/eva_v7_glue_engine.ml": "c6f47792faebad8365d0772f1dfc2e4ae1ef828466ba91f003961a7d5daa51da",
     "plugins/eva/src/utils/eva_v7_glue_engine.mli": "e30f55d1088aaabdc78f70c78020c0e08484d1e5dde1f13fd8f389d8c1b4d95a",
-    "plugins/eva/src/utils/eva_v7_infra.ml": "0e15925449cd9e5738e1b0b28b74073a104b69a2147f06f514a76b709c53c23e",
+    "plugins/eva/src/utils/eva_v7_infra.ml": "11c6e7832756168a2448f72f9acb0b49969fa24c03904fb8f360c9da6ad01ca3",
     "plugins/eva/src/utils/eva_v7_infra.mli": "532e5ce18408cdc78a79233e4c3b270969e9f1bec4f6992925de986902a43072",
     "plugins/eva/src/utils/eval_typ.ml": "091ae480febb46885f30db610eb2cd0c67e8320b34e754f49e9a52fcdf77572b",
     "plugins/eva/src/utils/red_statuses.ml": "4a59cbfbd67de8f7bdb5924339dc10d89e157b92ff0b9f6230ce86ac38fb5fc4",
@@ -1223,13 +1223,13 @@
     "plugins/scope/src/zones.ml": "4dffa4b3b4ecb60cccad0fb6e92ba64adf15f0eff3171d365dd893519e61ba00",
     "plugins/security_slicing/src/components.ml": "ae261b2991c1666cfd12126e8ec5e2fae96d90892902d435be17dc51188600bb",
     "plugins/security_slicing/src/dune": "d9563d0da8fd362227c34df7271dbbb030a698ac252b3b9424f1444020ca4ad4",
-    "plugins/slicing/src/api.ml": "a1db9deee311adda95b11743a3b12978c8af30f24af1860af01b6bb0b1491561",
+    "plugins/slicing/src/api.ml": "766d8d23da38fe83e533f6ea2c3052c1026ad2dab851d1f63a0a548481f49e4e",
     "plugins/slicing/src/dune": "a20045f89cebaba8b940e4f084cc583d4d1994167354676bfd6e48758c190bc1",
     "plugins/slicing/src/fct_slice.ml": "c49a4189ad4c858101e30cfdb268055ad6e8252275f50044aeae6f4a756412dd",
     "plugins/slicing/src/slicingCmds.ml": "de5898908283a9ed8049bb531f71f8abba2ff5b8d580c22244bb752827ee0bc1",
     "plugins/slicing/src/slicingTransform.ml": "1545d78cb836ffe5fbf84db56492d37b1535a02f200189a039d233d5b1fbc5f9",
     "plugins/sparecode/src/dune": "9b3efb769fd306a9bd2ab34a5d12781717f2b128029f28081160224df09aec57",
-    "plugins/sparecode/src/transform.ml": "b2d35de6bda84b3d826ce93022b8659b0e2cf550578784567ac55d27f720996e",
+    "plugins/sparecode/src/transform.ml": "49193e11fff9f3c37bf65f66838d288467acdc7449643edb22941eee40c9df23",
     "plugins/volatile/src/dune": "0260422db771b28bab4a50f4802bcdb606c4743d86b85ebcd24124917619875f",
     "plugins/volatile/src/register.ml": "03b2efcd1900ad7d4b3513786a0dc78ba0d37148799073f27c72791c62d56f0f",
     "plugins/wp/share/why3/frama_c_wp/cfloat.mlw": "46540d6bbd44bd511f25264789a9d8b917d6701faf51d7a179a392cb731b42df",
@@ -1255,7 +1255,7 @@
     "plugins/wp/src/MemRegion.ml": "14f0ae9c8d2e77743044cf1a78fb1b6d1d4596aed4d0d25e935b2004a85aa036",
     "plugins/wp/src/MemRegion.mli": "e3407b3993d4e93be9859f2ee334fc9d3e1bbae8cdbb259d570f1613f97a701d",
     "plugins/wp/src/MemTyped.ml": "fb0a85522b3cb813ad3bcb5e5d683eaf1d925c4598e0510dcbed13b155df4337",
-    "plugins/wp/src/MemVal.ml": "b240ed52dc3de404116031859a938fd36cb4bac202d35e310b66b3f6a198b5f5",
+    "plugins/wp/src/MemVal.ml": "d252335776fc83d8fbcd1220d9bc8c972a34231ae88e2b429970d9b0f8bd6074",
     "plugins/wp/src/MemVar.ml": "ded5efdd67e718d6504989891cf29d9a73558fb3d7bca2c43b4c00c64a070b11",
     "plugins/wp/src/MemZeroAlias.ml": "f7f988572a61109927ddd7135d26cf2783970d83725b97ca578098a44aaa5554",
     "plugins/wp/src/MemoryContext.ml": "59f9db904e2f6032e916e05cc090b441e509de20a2a63fc230f7a2fb2bfb2d32",
@@ -1288,7 +1288,7 @@
     "plugins/wp/src/cfgInit.mli": "33164260c1aad03faebbdd97118be6f4223f4173ebae2fedf500a024a33fb5b5",
     "plugins/wp/src/cfgWP.ml": "bcd3d10bbeb4ea217d4958aefa7534e071dfadc932e4d2b1d264d35bab07445b",
     "plugins/wp/src/ctypes.ml": "c2635fdb95f59f651bb6026a22411a4d4fa145186b9d68097a42714577cd7bcc",
-    "plugins/wp/src/driver.ml": "998be7ffe6684e925c4e1dcd4401f6ea46462e9adfb3ada0af288f64e3c384f9",
+    "plugins/wp/src/driver.ml": "1f8c27d00693d83f46dac1be0315665e611f705fecce65d74b6a67022d713d5c",
     "plugins/wp/src/dune": "f5c57b97a24b713d88297de2d2f92885e2aee087b5b45947129e26c9ad85636b",
     "plugins/wp/src/normAtLabels.ml": "370dcd4c37a5f50641e91a3905f1d9399cb2e1999070684aa614fc11d5852cd5",
     "plugins/wp/src/wpRTE.ml": "79e97be7fc5192a7169d4fde73c0ff26c05164e057b36ad4c460e5d86d0570a4",
@@ -1353,7 +1353,7 @@
     "src/kernel/internals/typing/cfg.ml": "37e69c0d233f3abe20614af409f55c6b754fd8d0c7cff9bb96f9f1913d2306b9",
     "src/kernel/internals/typing/ghost_accesses.ml": "9046a7bca4aa5b8c3075037c921fe51a67e0f70ed04520d9da8cf77bf933a845",
     "src/kernel/internals/typing/ghost_cfg.ml": "67fd79b76d740b07177de990a90b52e9a19199f89a8196218778dac58085df98",
-    "src/kernel/internals/typing/substitute_const_globals.ml": "5ca05d7f0ceb0ab0020b1cca813d71f71af13a5cf49e425152732447d44a18ef",
+    "src/kernel/internals/typing/substitute_const_globals.ml": "90d3c40a9fb516c6519377a0bb145ea81ba6f5da07dd8b65cc9d6c698140f8eb",
     "src/kernel/internals/typing/translate_lightweight.ml": "5af285bcad80aed548332009145112e1b7b7ef791fdc4167e0c5b7693a02540b",
     "src/kernel/internals/typing/unfold_loops.ml": "fe9a2dcfaca7e58c14ba0a635c30e0e94980447dd9ee6ab97d65a7e4bb0ac7ca",
     "src/kernel/services/abstract_interp/addresses.ml": "64e6457c59d1b944d2431c6b33c04a57303305249ed783f4cec1de14f6035c4b",
@@ -1383,8 +1383,8 @@
     "src/kernel/services/ast_queries/cil.ml": "4a27a61afd92da83fa2f5d87b33404c02ddd7319d74ea07deeb100f2e9b921ea",
     "src/kernel/services/ast_queries/logic_const.ml": "3a0df4e5a7aad8fdd2b0613f287bf4cf4c39b09639ee60d720f953e19b4d9586",
     "src/kernel/services/ast_queries/logic_typing.ml": "ea421c192cd4a441d621ed1b209c53495e9322d84497c1ba97f87b2a42111c62",
-    "src/kernel/services/ast_queries/logic_utils.ml": "17305cd306fe2c36fb317d32957990960e734b0674d765a8a5a866ea2bd2f7f6",
-    "src/kernel/services/ast_transformations/contract_special_float.ml": "df38d753800684d7f405f80cae797df5b03eb48ac9c601b5182b913e7ff26f43",
+    "src/kernel/services/ast_queries/logic_utils.ml": "761ba9ad301b25fe147a6aedca75f95dba15ad94b04af2cfcb69b9ab986d7cf9",
+    "src/kernel/services/ast_transformations/contract_special_float.ml": "d9b1f185546c7d4d7fac197ee29bac5e3598f83827529959190889a692450ae2",
     "src/kernel/services/ast_transformations/demote_string_literal.ml": "d7a7b55bc3e5cf0e28ffce1f449f8dcac15df2b790bc6339560c5b55a90adf21",
     "src/kernel/services/ast_transformations/demote_string_literal.mli": "e91974bebca134e3f434615b2209840e27cf07dfaed1e30590f1130688a82033",
     "src/kernel/services/ast_transformations/inline.ml": "ea383563bdd4e4371c160ce23d794d31f354098d19a0fa1fd70db1de6c5c3376",
@@ -2123,14 +2123,14 @@
       "source": "dropin-integration/eva_plugins/common/dropin_bridge.ml",
       "kind": "adapter",
       "layer": "eva_domains",
-      "sha256": "cf9a0919ee57a28a68f7854ddbde3d04a0a0a2f55f673458b598d51088146671"
+      "sha256": "41d060120a688f34eb67963d670a85817549228927c8cd8f361b86395f992bea"
     },
     {
       "path": "plugins/verified_eva_domains/src/dropin_glue.ml",
       "source": "dropin-integration/eva_plugins/common/dropin_glue.ml",
       "kind": "adapter",
       "layer": "eva_domains",
-      "sha256": "943ee4fb74cdac89eef5bf31fa6ddf3fc0817cef534615e51709495af36ff234"
+      "sha256": "62263f876b65a8511c493dae376f173e88692fc60c1fcadd72b084a6e6566402"
     },
     {
       "path": "plugins/verified_eva_domains/src/heuristic_model.ml",
@@ -2145,7 +2145,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "488ae9660fe8117b5ac88c7eebd7496822d5963b08ac111b25c0798b7435cb5c"
+      "sha256": "08fb088fdddda3c3f0512c68a37205f41e397de4d5e64a236741791cd1e7402f"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_equality.ml",
@@ -2153,7 +2153,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "29e88a00c33519a33b234a942fa51fc41325581d212373007fbe698c78900b4e"
+      "sha256": "71fd52b1c10c4d956169004d6df18f78e36d95bb656d84f8b994bb7dc6858091"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_gauges.ml",
@@ -2161,7 +2161,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "ab8d7646f354723f013fdb1316bb38472e892042f6f74543abf1ef34df707485"
+      "sha256": "a72fe806e1d7552264f5ff88ea80d706771e9a1a60506aee8ad9d36adaa80aaa"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_heuristics.ml",
@@ -2176,7 +2176,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "39238ffee6d343ad4aeaba696fc0a3624cdf5aebb5c1d7f000eda135f10adf33"
+      "sha256": "9a1547985207733e60aa2f8a98151e41be541bf038854ef28f1d53c5e417795d"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_octagon.ml",
@@ -2184,7 +2184,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "dfb2245405a5ab4318859b5faabc0f34b3b1127857ea32c81f164453978efca8"
+      "sha256": "f645b0ae7add1eb1de91a78ac007491ced5cdfe53139ce312538506f4b8d4ade"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_sign.ml",
@@ -2192,7 +2192,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "63feb8397620042f900939fbc7f2de89540d690d0638a50b5b7ee35458994037"
+      "sha256": "d15105d06bfc0c92c36ecfd2447ef7809cd2f28cfa05610a125835785fe35407"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_symbolic_locs.ml",
@@ -2200,7 +2200,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "ae9115b471d6f849f504ff54cbcb4a8a4e603d29adb6c4de885281503e21b1bc"
+      "sha256": "e8bf65a5175dd91558b16e90d6a88e050e9f844dd3ce414227158544800964ac"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_taint.ml",
@@ -2208,14 +2208,14 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": true,
-      "sha256": "58618fcccbe20f46c3d5543c83ee72280f0e573e3904e776e4a043c58f40a1ec"
+      "sha256": "98c0577d0bfced7a2640beaf2d5ddd733120eebd108a91f6355d2eaeeab1512a"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_termination.ml",
       "source": "dropin-integration/eva_plugins/verified_termination/verified_termination.ml",
       "kind": "adapter",
       "layer": "eva_domains",
-      "sha256": "3dd8cf66bc87a70720b561ab622437bca03afce797d838695b963705527c7863"
+      "sha256": "2b5f4815d7c7f54e76bf1d2e522902c795d0d494e8917ae32ac27768a4f79ab2"
     },
     {
       "path": "src/lib/utils/verified_hptmap_kernel/hptmap_core_rocq.ml",
@@ -3115,7 +3115,7 @@
       "source": "cil-clight-bridge/rocq/extracted/cil_clight_bridge_core_rocq.ml",
       "kind": "extracted_core",
       "layer": "fc_certc",
-      "sha256": "4db9d7fa878ec784dfe9d4df7cb1973530ec50cbbc383818461e51433a01f6fa",
+      "sha256": "6dd0582dd89d7ad0e06c2c849610a2cd4fbfa8402a44bbefa2fd11907ee55ce5",
       "stage": "cil-clight-bridge",
       "core": "CilClightBridge_core"
     },
@@ -3124,7 +3124,7 @@
       "source": "cil-clight-bridge/rocq/extracted/cil_clight_bridge_core_rocq.mli",
       "kind": "extracted_core",
       "layer": "fc_certc",
-      "sha256": "dd3c22211ce4da34f5aea3ed01251ec4a4058a9cfc5932feed1866141c36ba25",
+      "sha256": "dffd7eeea41131b55b45f7ad1841ade4172d0ca2ba005bac2960bd9a0ee2110c",
       "stage": "cil-clight-bridge",
       "core": "CilClightBridge_core"
     },
@@ -3133,14 +3133,14 @@
       "source": "cil-clight-bridge/fc_certc/cil_clight_validator.ml",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "d2f053de5e38884fa64ef0db9d5e790eee835f3349646b3b1d9e015d4e51cfbd"
+      "sha256": "0062a70f8f7e10363a63b471d9fcedc30d09ef2d9e4f7563b71c406adc9bf012"
     },
     {
       "path": "verified/fc_certc/export_cil_sexp.ml",
       "source": "cil-clight-bridge/fc_certc/export_cil_sexp.ml",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "480d247085404ebc8aef5f7288ece6dd189faf6e498fa22339ca99bd1ad63f9e"
+      "sha256": "1575e3046257fcfc256036f1a9d615e7b89373fa3bfb4f0f31185e9c4a317995"
     },
     {
       "path": "verified/fc_certc/fc-certc",
@@ -3168,7 +3168,7 @@
       "source": "cil-clight-bridge/rocq/rocq_report.json",
       "kind": "fc_certc_tool",
       "layer": "fc_certc",
-      "sha256": "5f2120bdf9bc8305df446d7f68b7f8c54b98f8703486558439b30edf54ef68a8"
+      "sha256": "165b5cad1e18699e36b112764d605bf193b09cec7f6d133d577780a57b7e3a69"
     },
     {
       "path": "verified/fc_certc/zarith_shim.ml",

@@ -63,35 +63,34 @@ let bitfield_assign_truncates (lval : Eva_ast.lval)
       | [ Cil_types.AInt z ] -> Some (Z.to_int z)
       | _ -> None
   in
-  match bf_bits with
-  | None -> false
-  | Some w when w <= 0 -> true
-  | Some w ->
-    let signed =
-      match Ast_types.C.unroll_node lval.Eva_ast.typ with
-      | Cil_types.TInt ik | Cil_types.TEnum { ekind = ik } -> Cil.isSigned ik
-      | _ -> false
-    in
-    let ik_size =
-      match Ast_types.C.unroll_node lval.Eva_ast.typ with
-      | Cil_types.TInt ik | Cil_types.TEnum { ekind = ik } ->
-        Z.of_int (Cil.bitsSizeOfInt ik)
-      | _ -> Z.of_int 32
-    in
-    let lv : ET.lval = {
-      ET.lv_host = ET.HVar Z.zero;
-      ET.lv_off = Z.zero;
-      ET.lv_kind = { ET.ik_size; ET.ik_signed = signed };
-      ET.lv_bf = Some (Z.of_int w);
-    } in
+  let signed =
+    match Ast_types.C.unroll_node lval.Eva_ast.typ with
+    | Cil_types.TInt ik | Cil_types.TEnum { ekind = ik } -> Cil.isSigned ik
+    | _ -> false
+  in
+  let ik_size =
+    match Ast_types.C.unroll_node lval.Eva_ast.typ with
+    | Cil_types.TInt ik | Cil_types.TEnum { ekind = ik } ->
+      Z.of_int (Cil.bitsSizeOfInt ik)
+    | _ -> Z.of_int 32
+  in
+  let lv : ET.lval = {
+    ET.lv_host = ET.HVar Z.zero;
+    ET.lv_off = Z.zero;
+    ET.lv_kind = { ET.ik_size; ET.ik_signed = signed };
+    ET.lv_bf = Option.map Z.of_int bf_bits;
+  } in
+  let lo_opt, hi_opt =
     match rhs_bounds with
-    | Some (Some lo, Some hi) ->
-      let in_itv = ET.inject_range (Some lo) (Some hi) in
-      let out_itv = ET.bf_abs lv in_itv in
-      (match out_itv.ET.min, out_itv.ET.max with
-       | Some olo, Some ohi -> not (Z.equal olo lo && Z.equal ohi hi)
-       | _ -> true)
-    | _ -> true
+    | Some (lo, hi) -> lo, hi
+    | None -> None, None
+  in
+  let in_itv = ET.inject_range lo_opt hi_opt in
+  let out_itv = ET.bf_abs lv in_itv in
+  let opt_eq = Option.equal Z.equal in
+  not (opt_eq out_itv.ET.min in_itv.ET.min && opt_eq out_itv.ET.max in_itv.ET.max)
+  || (Option.is_some bf_bits
+      && (Option.is_none out_itv.ET.min || Option.is_none out_itv.ET.max))
 
 (* #216: -eva-precision domains, slevel, and user ownership tracking *)
 let precision_domains (n : int) : string list =

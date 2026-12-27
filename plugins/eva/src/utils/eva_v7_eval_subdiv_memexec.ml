@@ -415,8 +415,14 @@ let memexec_filter_uncertain_bases (output_bases : Base.Hptset.t)
 
 let memexec_extend_output_bases (c_bases : Base.Hptset.t)
     (logic_bases : Base.Hptset.t) : Base.Hptset.t =
-  let c_ids = Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) c_bases [] in
-  let l_ids = Base.Hptset.fold (fun b acc -> Z.of_int (Base.id b) :: acc) logic_bases [] in
+  let id_to_base = Hashtbl.create 16 in
+  let add_base b acc =
+    let bid = Base.id b in
+    Hashtbl.replace id_to_base bid b;
+    Z.of_int bid :: acc
+  in
+  let c_ids = Base.Hptset.fold add_base c_bases [] in
+  let l_ids = Base.Hptset.fold add_base logic_bases [] in
   let ts = {
     ME.ts_data = ME.ZMap [];
     ME.ts_ctrl = ME.ZMap [];
@@ -424,11 +430,9 @@ let memexec_extend_output_bases (c_bases : Base.Hptset.t)
     ME.ts_acsl_written = l_ids;
   } in
   let kept = ME.taint_memexec_output_bases_fixed c_ids ts in
-  let kept_set =
-    List.fold_left
-      (fun acc z -> Datatype.Int.Set.add (Z.to_int z) acc)
-      Datatype.Int.Set.empty kept
-  in
-  Base.Hptset.filter
-    (fun b -> Datatype.Int.Set.mem (Base.id b) kept_set)
-    (Base.Hptset.union c_bases logic_bases)
+  List.fold_left
+    (fun acc z ->
+       match Hashtbl.find_opt id_to_base (Z.to_int z) with
+       | Some b -> Base.Hptset.add b acc
+       | None -> acc)
+    Base.Hptset.empty kept

@@ -250,10 +250,7 @@ let rec cil_type_contains_union ?(depth = 0) (typ : Cil_types.typ) =
     | _ -> false
 
 let type_has_volatile_union typ =
-  if not (cil_type_contains_union typ) then false
-  else
-    let ct = c_type_of_cil_typ typ in
-    IS.c_type_has_volatile ct
+  cil_type_contains_union typ && IS.c_type_has_volatile (c_type_of_cil_typ typ)
 
 let union_const_init_allowed typ =
   let ct = c_type_of_cil_typ typ in

@@ -75,36 +75,48 @@ let find_behavior name spec =
    incomparable non-empty locations so merging would risk unsoundness. *)
 let intersect_from_lists a1 a2 =
   let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
-  match a1, a2 with
-  | WritesAny, _ -> Some a2
-  | _, WritesAny -> Some a1
-  | Writes l1, Writes l2 ->
-    let terms = ref [] in
-    let intern t =
-      let rec find = function
-        | [] ->
-          let id = Z.of_int (List.length !terms) in
-          terms := (id, t) :: !terms;
-          id
-        | (id, t') :: rest ->
-          if Logic_utils.is_same_identified_term t t' then id else find rest
-      in
-      find !terms
+  let terms = ref [] in
+  let intern t =
+    let rec find = function
+      | [] ->
+        let id = Z.of_int (List.length !terms) in
+        terms := (id, t) :: !terms;
+        id
+      | (id, t') :: rest ->
+        if Logic_utils.is_same_identified_term t t' then id else find rest
     in
-    let ids1 = List.map (fun (t, _) -> intern t) l1 in
-    let ids2 = List.map (fun (t, _) -> intern t) l2 in
-    let is_subset xs ys = List.for_all (fun x -> List.exists (Z.equal x) ys) xs in
-    if not (is_subset ids1 ids2 || is_subset ids2 ids1) then None
-    else
-      match CT.intersect_assigns (Some ids1) (Some ids2) with
-      | None -> Some WritesAny
-      | Some kept_ids ->
-        let pick_from id =
-          match List.find_opt (fun (t, _) -> Z.equal (intern t) id) l2 with
-          | Some entry -> entry
-          | None -> List.find (fun (t, _) -> Z.equal (intern t) id) l1
-        in
-        Some (Writes (List.map pick_from kept_ids))
+    find !terms
+  in
+  let l1, opt1 =
+    match a1 with
+    | WritesAny -> [], None
+    | Writes l -> l, Some (List.map (fun (t, _) -> intern t) l)
+  in
+  let l2, opt2 =
+    match a2 with
+    | WritesAny -> [], None
+    | Writes l -> l, Some (List.map (fun (t, _) -> intern t) l)
+  in
+  let pick_from id =
+    match List.find_opt (fun (t, _) -> Z.equal (intern t) id) l2 with
+    | Some entry -> entry
+    | None -> List.find (fun (t, _) -> Z.equal (intern t) id) l1
+  in
+  Stdlib.Option.fold
+    ~none:(Some WritesAny)
+    ~some:(fun kept_ids ->
+      let exact =
+        match opt1, opt2 with
+        | Some ids1, Some ids2 ->
+          let is_subset xs =
+            List.for_all (fun x -> List.exists (Z.equal x) kept_ids) xs
+          in
+          is_subset ids1 || is_subset ids2
+        | _ -> true
+      in
+      if exact then Some (Writes (List.map pick_from kept_ids))
+      else None)
+    (CT.intersect_assigns opt1 opt2)
 
 let intersect_alloc_lists f1 f2 =
   let module CT = Frama_c_verified_non_eva_cores.Cil_transform_core_rocq in
@@ -122,14 +134,16 @@ let intersect_alloc_lists f1 f2 =
   in
   let ids1 = List.map intern f1 in
   let ids2 = List.map intern f2 in
-  let is_subset xs ys = List.for_all (fun x -> List.exists (Z.equal x) ys) xs in
-  if not (is_subset ids1 ids2 || is_subset ids2 ids1) then None
-  else
-    match CT.intersect_assigns (Some ids1) (Some ids2) with
-    | None -> Some f1
-    | Some kept_ids ->
-      let lookup id = snd (List.find (fun (id', _) -> Z.equal id' id) !terms) in
-      Some (List.map lookup kept_ids)
+  Stdlib.Option.bind
+    (CT.intersect_assigns (Some ids1) (Some ids2))
+    (fun kept_ids ->
+      let is_subset xs =
+        List.for_all (fun x -> List.exists (Z.equal x) kept_ids) xs
+      in
+      if is_subset ids1 || is_subset ids2 then
+        let lookup id = snd (List.find (fun (id', _) -> Z.equal id' id) !terms) in
+        Some (List.map lookup kept_ids)
+      else None)
 
 let intersect_allocation a1 a2 =
   match a1, a2 with

@@ -36,33 +36,25 @@ let can_substitute_global_read (typ: typ) (offset: offset) : bool =
   let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
   let is_const = Ast_types.C.is_const typ in
   let is_vol = is_volatile_deep typ in
-  let check_dim dim_len_opt idx_rexp =
-    let cg_init, idx_rexp' =
-      match dim_len_opt, idx_rexp with
-      | Some n, CC.RConst iv when Z.gt n Z.zero ->
-        if Z.leq n (Z.of_int 4096) then
-          List.init (Z.to_int n) (fun _ -> Z.zero), CC.RConst iv
-        else
-          let scaled =
-            if Z.lt iv Z.zero then iv
-            else if Z.lt iv n then Z.zero
-            else Z.one
-          in
-          [Z.zero], CC.RConst scaled
-      | Some _, CC.RVar _ -> [Z.zero], idx_rexp
-      | _, _ -> [], idx_rexp
-    in
-    let gl : CC.cglobal =
-      { cg_const = is_const; cg_volatile = is_vol; cg_init }
-    in
-    match CC.subst [gl] (CC.RRead (0, idx_rexp')) with
-    | CC.RConst _ -> true
-    | _ -> false
+  let normalize_dim dim_len_opt idx_rexp =
+    match dim_len_opt, idx_rexp with
+    | Some n, CC.RConst iv when Z.gt n Z.zero ->
+      if Z.leq n (Z.of_int 4096) then
+        Z.to_int n, CC.RConst iv
+      else
+        let scaled =
+          if Z.lt iv Z.zero then iv
+          else if Z.lt iv n then Z.zero
+          else Z.one
+        in
+        1, CC.RConst scaled
+    | Some _, CC.RVar _ -> 1, idx_rexp
+    | _, _ -> 0, idx_rexp
   in
-  let rec walk cur_typ cur_off =
+  let rec collect_dims cur_typ cur_off =
     let cur_typ = Ast_types.C.unroll cur_typ in
     match cur_off with
-    | NoOffset -> check_dim (Some Z.one) (CC.RConst Z.zero)
+    | NoOffset -> [ normalize_dim (Some Z.one) (CC.RConst Z.zero) ]
     | Index (idx_exp, rest_off) ->
       (match cur_typ.tnode with
        | TArray (elt_typ, len_opt) ->
@@ -76,11 +68,47 @@ let can_substitute_global_read (typ: typ) (offset: offset) : bool =
            | Some iv -> CC.RConst iv
            | None -> CC.RVar 0
          in
-         check_dim dim_len_opt idx_rexp && walk elt_typ rest_off
-       | _ -> false)
-    | Field _ -> false
+         normalize_dim dim_len_opt idx_rexp :: collect_dims elt_typ rest_off
+       | _ -> [ (0, CC.RVar 0) ])
+    | Field _ -> [ (0, CC.RVar 0) ]
   in
-  walk typ offset
+  let dims = collect_dims typ offset in
+  let rec build idx gs_acc prev_expr = function
+    | [] -> List.rev gs_acc, Option.value ~default:(CC.RVar 0) prev_expr
+    | [ (len, idx_rexp) ] ->
+      let gl : CC.cglobal =
+        { cg_const = is_const; cg_volatile = is_vol;
+          cg_init = List.init len (fun _ -> Z.zero) }
+      in
+      let expr =
+        match prev_expr, idx_rexp with
+        | None, _ -> CC.RRead (idx, idx_rexp)
+        | Some pe, CC.RConst _ -> CC.RRead (idx, pe)
+        | Some _, _ -> CC.RRead (idx, idx_rexp)
+      in
+      List.rev (gl :: gs_acc), expr
+    | (len, idx_rexp) :: ((_, next_rexp) :: _ as rest) ->
+      let next_val =
+        match next_rexp with
+        | CC.RConst v -> v
+        | _ -> Z.zero
+      in
+      let gl : CC.cglobal =
+        { cg_const = is_const; cg_volatile = is_vol;
+          cg_init = List.init len (fun _ -> next_val) }
+      in
+      let expr =
+        match prev_expr, idx_rexp with
+        | None, _ -> CC.RRead (idx, idx_rexp)
+        | Some pe, CC.RConst _ -> CC.RRead (idx, pe)
+        | Some _, _ -> CC.RRead (idx, idx_rexp)
+      in
+      build (idx + 1) (gl :: gs_acc) (Some expr) rest
+  in
+  let gs, expr = build 0 [] None dims in
+  match CC.subst gs expr with
+  | CC.RConst _ -> true
+  | _ -> false
 
 class constGlobSubstVisitorClass : Cil.cilVisitor = object
   inherit Cil.nopCilVisitor

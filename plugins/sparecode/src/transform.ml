@@ -54,10 +54,8 @@ module BoolInfo = struct
     visible
 
   let param_visible (fm, kf) n =
-    if not (Fps_rocq.can_prune_params (fun_sig_flags kf)) then true
-    else
-      let key = PdgIndex.Key.param_key n in
-      key_visible "param_visible" fm key
+    not (Fps_rocq.can_prune_params (fun_sig_flags kf))
+    || key_visible "param_visible" fm (PdgIndex.Key.param_key n)
 
   let loc_var_visible (fm,_) var =
     let key = PdgIndex.Key.decl_var_key var in
@@ -177,10 +175,9 @@ module BoolInfo = struct
   let fct_name v _fm = v.Cil_types.vname
 
   let result_visible kf fm_kf =
-    if not (Fps_rocq.can_prune_params (fun_sig_flags kf)) then true
-    else
-      try inst_visible fm_kf (Kernel_function.find_return kf)
-      with Kernel_function.No_Statement -> true
+    not (Fps_rocq.can_prune_params (fun_sig_flags kf))
+    || (try inst_visible fm_kf (Kernel_function.find_return kf)
+        with Kernel_function.No_Statement -> true)
 
   let cond_edge_visible _ s =
     Eva.Results.condition_truth_value s

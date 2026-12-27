@@ -419,8 +419,6 @@ type init_datum =
 
 val init_datum_eqb : init_datum -> init_datum -> bool
 
-val init_list_eqb : init_datum list -> init_datum list -> bool
-
 type global_var_desc =
 | Mk_global_var_desc of Zarith_shim.z * btype * bool * bool * init_datum list
 
@@ -492,7 +490,9 @@ val ptr_max_unsigned : bool -> Zarith_shim.z
 
 val init_datum_size : bool -> init_datum -> Zarith_shim.z
 
-val init_list_size : bool -> init_datum list -> Zarith_shim.z
+val init_list_size_acc : bool -> init_datum list -> Zarith_shim.z -> Zarith_shim.z
+
+val init_list_size_tr : bool -> init_datum list -> Zarith_shim.z
 
 val init_datum_wf : bool -> init_datum -> bool
 
@@ -506,13 +506,11 @@ val btype_return_ok : btype -> bool
 
 val byte_in_char_range : bsignedness -> Zarith_shim.z -> bool
 
-val last_byte_is_zero : Zarith_shim.z list -> bool
-
-val strlit_bytes_of_init : init_datum list -> Zarith_shim.z list option
-
 val wchar_in_i32s_range : Zarith_shim.z -> bool
 
-val wstrlit_words_of_init : init_datum list -> Zarith_shim.z list option
+val scan_strlit_inits : bsignedness -> init_datum list -> init_datum list -> Zarith_shim.z -> bool -> bool -> bool -> (((Zarith_shim.z * bool) * bool) * bool) option
+
+val scan_wstrlit_inits : init_datum list -> init_datum list -> Zarith_shim.z -> bool -> bool -> bool -> (((Zarith_shim.z * bool) * bool) * bool) option
 
 type strlit_desc =
 | Mk_strlit_desc of Zarith_shim.z * bool * Zarith_shim.z list * bool * bool * bool
@@ -836,6 +834,8 @@ val split_sret_locals : Zarith_shim.z list -> (Zarith_shim.z * btype) list -> (Z
 val lookup_sret_slot : (Zarith_shim.z * btype) list -> Zarith_shim.z -> btype option
 
 val validate_sret_slots : comp_desc list -> comp_desc list -> (Zarith_shim.z * btype) list -> unit validation_result
+
+val check_sret_slots_disjoint : Zarith_shim.z list -> (Zarith_shim.z * btype) list -> unit validation_result
 
 val validate_call_target : temp_map -> cil_expr -> clight_expr -> unit validation_result
 

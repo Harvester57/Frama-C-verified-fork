@@ -18,9 +18,17 @@ let f32_ubits f =
 let f64_ubits f =
   Z.logand (Z.of_int64 (Int64.bits_of_float f)) (Z.sub (Z.shift_left Z.one 64) Z.one)
 
+let is_aggregate_type (t : typ) : bool =
+  match (Ast_types.C.unroll t).tnode with
+  | TComp _ | TArray _ -> true
+  | _ -> false
+
 let is_cil_temp (vi : varinfo) : bool =
-  vi.vtemp || vi.vdescr <> None || vi.vname = "__retres" ||
-  String.starts_with ~prefix:"__constr_expr_" vi.vname
+  if String.starts_with ~prefix:"__constr_expr_" vi.vname && is_aggregate_type vi.vtype then
+    false
+  else
+    vi.vtemp || vi.vdescr <> None || vi.vname = "__retres" ||
+    String.starts_with ~prefix:"__constr_expr_" vi.vname
 
 let is_volatile_attrs attrs = Ast_attributes.contains "volatile" attrs
 let is_const_attrs attrs = Ast_attributes.contains "const" attrs
@@ -951,6 +959,20 @@ let is_safe_chained_const_assign items : bool =
     in
     pairwise_disjoint !mem_dsts
 
+let is_cil_compound_var (vi : varinfo) : bool =
+  String.starts_with ~prefix:"__constr_expr_" vi.vname && not (is_type_volatile vi.vtype)
+
+let stmt_compound_init_vid (s : stmt) : int option =
+  match s.skind with
+  | Instr (Set ((Var vi, _), rhs, _)) when is_cil_compound_var vi && not (exp_has_volatile rhs) ->
+    Some vi.vid
+  | Instr (Local_init (vi, AssignInit (SingleInit rhs), _))
+    when is_cil_compound_var vi && not (exp_has_volatile rhs) ->
+    Some vi.vid
+  | Instr (Local_init (vi, AssignInit (CompoundInit _), _)) when is_cil_compound_var vi ->
+    Some vi.vid
+  | _ -> None
+
 let has_unsequenced_conflict items : bool =
   let has_any_volatile =
     List.exists (fun (st, _, _, _, _) ->
@@ -988,7 +1010,14 @@ let has_unsequenced_conflict items : bool =
         let wr = List.exists (fun a -> List.exists (lval_tag_conflicts a) rj) wi in
         let i_dep_j = List.exists (fun t -> List.mem t tpj) tri in
         let seq_pre = i < j && is_sequenced_preincdec_deref sti stj in
-        ww || (wr && not i_dep_j && not (is_pure_temp_snapshot stj) && not seq_pre)
+        let seq_compound =
+          i < j && not has_any_volatile &&
+          match stmt_compound_init_vid sti with
+          | Some cvid ->
+            List.for_all (function LVVar (v, _) -> v = cvid | LVMem _ -> false) wi
+          | None -> false
+        in
+        ww || (wr && not i_dep_j && not (is_pure_temp_snapshot stj) && not seq_pre && not seq_compound)
       ) indexed
     ) indexed
 
@@ -1041,11 +1070,22 @@ let split_loop_cont (stmts : stmt list) : (int * stmt list * stmt list) option =
   in
   go [] stmts
 
-let collect_synth_sc_targets (stmts : stmt list) : (int, stmt list) Hashtbl.t =
+let rec stmt_node_count (s : stmt) : int =
+  match s.skind with
+  | If (_, tb, eb, _) -> 1 + stmt_list_node_count tb.bstmts + stmt_list_node_count eb.bstmts
+  | Switch (_, blk, _, _) | Loop (_, blk, _, _, _) | Block blk -> 1 + stmt_list_node_count blk.bstmts
+  | UnspecifiedSequence items ->
+    1 + List.fold_left (fun acc (st, _, _, _, _) -> acc + stmt_node_count st) 0 items
+  | _ -> 1
+
+and stmt_list_node_count (stmts : stmt list) : int =
+  List.fold_left (fun acc st -> acc + stmt_node_count st) 0 stmts
+
+let collect_synth_sc_targets (stmts : stmt list) : (int, stmt list * int) Hashtbl.t =
   let tbl = Hashtbl.create 8 in
   let check_branch = function
     | (s :: _) as bs when List.exists is_synth_sc_label s.labels && not (List.exists stmt_has_user_label bs) ->
-      Hashtbl.replace tbl s.sid bs
+      Hashtbl.replace tbl s.sid (bs, stmt_list_node_count bs)
     | _ -> ()
   in
   let rec visit (s : stmt) =
@@ -1064,10 +1104,26 @@ let collect_synth_sc_targets (stmts : stmt list) : (int, stmt list) Hashtbl.t =
   List.iter visit stmts;
   tbl
 
-let rec export_stmt_list ?(sc_targets = Hashtbl.create 1) ?(cont_sids = []) ?(inlining = []) (stmts : stmt list) : J.t =
-  seq_json (List.concat_map (export_stmt ~sc_targets ~cont_sids ~inlining) stmts)
+let max_sc_inline_depth = 6
+let max_sc_per_target = 12
+let default_sc_inline_budget = 96
+let default_sc_node_budget = 3072
 
-and export_stmt ?(sc_targets = Hashtbl.create 1) ?(cont_sids = []) ?(inlining = []) (s : stmt) : J.t list =
+let rec export_stmt_list ?(sc_targets = Hashtbl.create 1)
+    ?(sc_target_uses = Hashtbl.create 1)
+    ?(sc_inline_budget = ref default_sc_inline_budget)
+    ?(sc_node_budget = ref default_sc_node_budget)
+    ?(cont_sids = []) ?(inlining = []) (stmts : stmt list) : J.t =
+  seq_json
+    (List.concat_map
+       (export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining)
+       stmts)
+
+and export_stmt ?(sc_targets = Hashtbl.create 1)
+    ?(sc_target_uses = Hashtbl.create 1)
+    ?(sc_inline_budget = ref default_sc_inline_budget)
+    ?(sc_node_budget = ref default_sc_node_budget)
+    ?(cont_sids = []) ?(inlining = []) (s : stmt) : J.t list =
   if s.ghost then []
   else
   let user_labels =
@@ -1088,9 +1144,21 @@ and export_stmt ?(sc_targets = Hashtbl.create 1) ?(cont_sids = []) ?(inlining = 
          | Return (e_opt, _) when is_synth ->
            [ `Assoc [ ("kind", str "return"); ("expr", Option.fold ~none:`Null ~some:export_exp e_opt) ] ]
          | _ ->
+           let used = Option.value ~default:0 (Hashtbl.find_opt sc_target_uses target.sid) in
            (match Hashtbl.find_opt sc_targets target.sid with
-            | Some sc_stmts when not (List.mem target.sid inlining) ->
-              List.concat_map (export_stmt ~sc_targets ~cont_sids ~inlining:(target.sid :: inlining)) sc_stmts
+            | Some (sc_stmts, sz)
+              when not (List.mem target.sid inlining)
+                   && List.length inlining < max_sc_inline_depth
+                   && used < max_sc_per_target
+                   && !sc_inline_budget > 0
+                   && !sc_node_budget >= sz ->
+              Hashtbl.replace sc_target_uses target.sid (used + 1);
+              decr sc_inline_budget;
+              sc_node_budget := !sc_node_budget - sz;
+              List.concat_map
+                (export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids
+                   ~inlining:(target.sid :: inlining))
+                sc_stmts
             | _ ->
               (match List.find_map (function Label (nm, _, true) -> Some nm | _ -> None) target.labels with
                | Some nm -> [ `Assoc [ ("kind", str "goto"); ("label", str nm) ] ]
@@ -1100,8 +1168,8 @@ and export_stmt ?(sc_targets = Hashtbl.create 1) ?(cont_sids = []) ?(inlining = 
     | If (cond, tb, eb, _) ->
       [ `Assoc [
           ("kind", str "if"); ("cond", export_exp cond);
-          ("then", export_stmt_list ~sc_targets ~cont_sids ~inlining tb.bstmts);
-          ("else", export_stmt_list ~sc_targets ~cont_sids ~inlining eb.bstmts);
+          ("then", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining tb.bstmts);
+          ("else", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining eb.bstmts);
         ] ]
     | Switch (e, blk, _, _) ->
       let has_switch_label st =
@@ -1130,15 +1198,17 @@ and export_stmt ?(sc_targets = Hashtbl.create 1) ?(cont_sids = []) ?(inlining = 
           match lbl_vals with
           | [] ->
             (match acc with
-             | (k, body) :: rest -> (k, body @ export_stmt ~sc_targets ~cont_sids ~inlining st) :: rest
+             | (k, body) :: rest ->
+               (k, body @ export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining st) :: rest
              | [] ->
-               let st_j = export_stmt ~sc_targets ~cont_sids ~inlining st in
+               let st_j = export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining st in
                if st_j <> [] then
                  failwith "export_cil: non-empty statement before first case/default label in switch"
                else acc)
-          | [ k ] -> (k, export_stmt ~sc_targets ~cont_sids ~inlining st) :: acc
+          | [ k ] ->
+            (k, export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining st) :: acc
           | ks ->
-            let b = export_stmt ~sc_targets ~cont_sids ~inlining st in
+            let b = export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining st in
             let rec add_ks a = function
               | [] -> a
               | [ k ] -> (k, b) :: a
@@ -1155,21 +1225,25 @@ and export_stmt ?(sc_targets = Hashtbl.create 1) ?(cont_sids = []) ?(inlining = 
        | Some (csid, body_stmts, incr_stmts) ->
          [ `Assoc [
              ("kind", str "loop");
-             ("body", export_stmt_list ~sc_targets ~cont_sids:(csid :: cont_sids) ~inlining body_stmts);
-             ("incr", export_stmt_list ~sc_targets ~cont_sids ~inlining incr_stmts);
+             ("body", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids:(csid :: cont_sids) ~inlining body_stmts);
+             ("incr", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining incr_stmts);
            ] ]
        | None ->
          [ `Assoc [
              ("kind", str "loop");
-             ("body", export_stmt_list ~sc_targets ~cont_sids ~inlining blk.bstmts);
+             ("body", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining blk.bstmts);
              ("incr", `Assoc [ ("kind", str "skip") ]);
            ] ])
-    | Block blk -> List.concat_map (export_stmt ~sc_targets ~cont_sids ~inlining) blk.bstmts
+    | Block blk ->
+      List.concat_map (export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining) blk.bstmts
     | UnspecifiedSequence items ->
       if has_unsequenced_conflict items then
         [ `Assoc [ ("kind", str "side_effect_hazard"); ("id", int_j s.sid) ] ]
       else
-        List.concat_map (fun (st, _, _, _, _) -> export_stmt ~sc_targets ~cont_sids ~inlining st) items
+        List.concat_map
+          (fun (st, _, _, _, _) ->
+            export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining st)
+          items
     | Throw _ | TryCatch _ | TryFinally _ | TryExcept _ ->
       [ `Assoc [ ("kind", str "gnu_ext"); ("id", int_j s.sid) ] ]
   in
@@ -2449,11 +2523,14 @@ let export_all (out_path : string) =
           failwith (Printf.sprintf "export_cil: non-function type on function definition %s" fd.svar.vname)
       in
       let sc_targets = collect_synth_sc_targets fd.sbody.bstmts in
+      let sc_target_uses = Hashtbl.create 16 in
+      let sc_inline_budget = ref default_sc_inline_budget in
+      let sc_node_budget = ref default_sc_node_budget in
       functions := (`Assoc [
         ("name", str fn_out_name); ("return_type", export_type ret_ty);
         ("params", `List (List.map mk_var_json non_ghost_formals));
         ("locals", `List (List.map mk_var_json non_ghost_locals));
-        ("body", export_stmt_list ~sc_targets fd.sbody.bstmts);
+        ("body", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget fd.sbody.bstmts);
       ]) :: !functions;
       if fd.svar.vstorage <> Static then
         exports := (`Assoc [

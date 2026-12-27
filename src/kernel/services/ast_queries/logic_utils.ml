@@ -321,20 +321,24 @@ let mk_coerce ltyp t =
    via Acsl_typing_core_rocq.api_numeric_coerce. *)
 let rocq_q_of_finite_float (x : float) =
   let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
-  if not (Float.is_finite x) then None
-  else
-    let bits = Int64.bits_of_float x in
-    let sign = Int64.shift_right_logical bits 63 <> 0L in
-    let exp_bits =
-      Int64.to_int (Int64.logand (Int64.shift_right_logical bits 52) 0x7ffL)
-    in
-    let frac_bits = Int64.logand bits 0xfffffffffffffL in
-    if exp_bits = 0 then
-      if frac_bits = 0L then Some { AT.qnum = Z.zero; qden = Z.one }
-      else Some (AT.q_of_mant_exp sign (Z.of_int64 frac_bits) (Z.of_int (-1074)))
+  let bits = Int64.bits_of_float x in
+  let sign = Int64.shift_right_logical bits 63 <> 0L in
+  let exp_bits =
+    Int64.to_int (Int64.logand (Int64.shift_right_logical bits 52) 0x7ffL)
+  in
+  let frac_bits = Int64.logand bits 0xfffffffffffffL in
+  let bf =
+    if exp_bits = 0x7ff then
+      if frac_bits = 0L then AT.B754_infinity0 sign
+      else AT.B754_nan0 (sign, Z.of_int64 frac_bits)
+    else if exp_bits = 0 then
+      if frac_bits = 0L then AT.B754_zero0 sign
+      else AT.B754_finite0 (sign, Z.of_int64 frac_bits, Z.of_int (-1074))
     else
       let mant = Z.of_int64 (Int64.logor frac_bits 0x10000000000000L) in
-      Some (AT.q_of_mant_exp sign mant (Z.of_int (exp_bits - 1075)))
+      AT.B754_finite0 (sign, mant, Z.of_int (exp_bits - 1075))
+  in
+  AT.q_of_double bf
 
 let rocq_parse_literal_q (raw : string) =
   let module AT = Frama_c_verified_non_eva_cores.Acsl_typing_core_rocq in
