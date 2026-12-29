@@ -607,17 +607,85 @@ val option_map : __ -> __ -> ('a1 -> 'a2) -> 'a1 option -> 'a2 option
 
 val split_bits : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> (bool * Zarith_shim.z) * Zarith_shim.z
 
-val ptr64 : bool
-
-val big_endian : bool
-
-val align_int64 : Zarith_shim.z
-
-val align_float64 : Zarith_shim.z
-
 type ident = Zarith_shim.z
 
 val pos_of_z : Zarith_shim.z -> Zarith_shim.z
+
+type compcert_abi_kind =
+| AbiSysV64
+| AbiWin64
+| AbiAAPCS64
+| AbiAppleAArch64
+| AbiRV64LP64D
+| AbiOther of Zarith_shim.z
+
+type compcert_nan_choice =
+| NanFirst
+| NanFirstSignalingElseFirst
+| NanAlwaysDefault
+
+type compcert_fma_order =
+| FmaXYZ
+| FmaZXY
+
+val compcert_abi_kind_eqb : compcert_abi_kind -> compcert_abi_kind -> bool
+
+val compcert_nan_choice_eqb : compcert_nan_choice -> compcert_nan_choice -> bool
+
+val compcert_fma_order_eqb : compcert_fma_order -> compcert_fma_order -> bool
+
+type compcert_archi_spec =
+| Mk_compcert_archi_spec of bool * bool * bool * bool * Zarith_shim.z * Zarith_shim.z * bool * bool * compcert_abi_kind * bool * bool * bool * Zarith_shim.z * bool * Zarith_shim.z * compcert_nan_choice * compcert_fma_order * bool * bool * bool
+
+val as_ptr64 : compcert_archi_spec -> bool
+
+val as_big_endian : compcert_archi_spec -> bool
+
+val as_char_signed : compcert_archi_spec -> bool
+
+val as_wchar_signed : compcert_archi_spec -> bool
+
+val as_align_int64 : compcert_archi_spec -> Zarith_shim.z
+
+val as_align_float64 : compcert_archi_spec -> Zarith_shim.z
+
+val as_splitlong : compcert_archi_spec -> bool
+
+val as_win64 : compcert_archi_spec -> bool
+
+val as_abi : compcert_archi_spec -> compcert_abi_kind
+
+val as_struct_passing : compcert_archi_spec -> bool
+
+val as_struct_return : compcert_archi_spec -> bool
+
+val as_default_nan_64_sign : compcert_archi_spec -> bool
+
+val as_default_nan_64_payload : compcert_archi_spec -> Zarith_shim.z
+
+val as_default_nan_32_sign : compcert_archi_spec -> bool
+
+val as_default_nan_32_payload : compcert_archi_spec -> Zarith_shim.z
+
+val as_choose_nan : compcert_archi_spec -> compcert_nan_choice
+
+val as_fma_order : compcert_archi_spec -> compcert_fma_order
+
+val as_fma_invalid_mul_is_nan : compcert_archi_spec -> bool
+
+val as_float_of_single_preserves_sNaN : compcert_archi_spec -> bool
+
+val as_float_conversion_default_nan : compcert_archi_spec -> bool
+
+val archi_spec_to_target_cfg : compcert_archi_spec -> compcert_target_cfg
+
+val x86_64_linux_archi_spec : compcert_archi_spec
+
+val aarch64_linux_archi_spec : compcert_archi_spec
+
+val riscv64_linux_archi_spec : compcert_archi_spec
+
+val check_archi_spec : compcert_archi_spec -> compcert_archi_spec -> unit validation_result
 
 val x86_64_linux_compcert_cfg : compcert_target_cfg
 
@@ -746,6 +814,8 @@ val tm_clight_free : temp_map -> Zarith_shim.z -> bool
 val tm_bind : temp_map -> Zarith_shim.z -> Zarith_shim.z -> temp_map validation_result
 
 val expr_has_clight_temp : Zarith_shim.z -> clight_expr -> bool
+
+val expr_substitutes_temp : Zarith_shim.z -> btype -> clight_expr -> bool
 
 val inline_clight_temp : Zarith_shim.z -> clight_expr -> clight_expr -> clight_expr
 
@@ -2630,7 +2700,11 @@ val lookup_callee_summary : callee_summary list -> Zarith_shim.z -> callee_summa
 
 val av_uses_base : Zarith_shim.z -> abs_val -> bool
 
+val av_base_list : abs_val -> Zarith_shim.z list
+
 val ae_base_fresh : abs_env -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val ae_used_bases : abs_env -> Zarith_shim.z -> Zarith_shim.z list
 
 val slots_base_fresh : mem_slot_inv list -> Zarith_shim.z -> bool
 
@@ -3147,6 +3221,22 @@ val dlist_phase_le : dlist_phase -> dlist_phase -> bool
 
 val dlist_state_le : dlist_state -> dlist_state -> bool
 
+val narrow_av_ok : abs_env -> Zarith_shim.z -> btype -> bool
+
+val narrow_temp_opt : abs_env -> clight_expr -> (Zarith_shim.z * btype) option
+
+val narrow_av_back : abs_val -> btype -> abs_val -> abs_val
+
+val rel_refine_env_cmp : abs_env -> bbinop -> clight_expr -> clight_expr -> abs_env
+
+val narrow_temp_eq_repr : abs_env -> clight_expr -> (Zarith_shim.z * int_repr) option
+
+val rel_transfer_branch_cmp_narrow : abs_env -> rel_bundle -> bbinop -> clight_expr -> clight_expr -> rel_bundle
+
+val refine_ptr_null_cmp : bbinop -> abs_val -> abs_val -> abs_val
+
+val rel_refine_ptr_null_cmp : abs_env -> bbinop -> clight_expr -> clight_expr -> abs_env
+
 type rel_state =
 | Mk_rel_state of abs_env * flow_slot list * rel_bundle * dlist_state
 
@@ -3339,6 +3429,14 @@ val check_dcs_mod_only_dlists : rel_callee_summary list -> rel_inv_map -> dlist_
 
 val check_mod_params_ok : abs_env -> Zarith_shim.z list -> rel_callee_summary list -> rel_inv_map -> Zarith_shim.z list -> cfg_node list -> bool
 
+val param_av_bids : abs_env -> Zarith_shim.z list -> Zarith_shim.z list
+
+val entry_allocs_disjoint_params : abs_env -> Zarith_shim.z list -> cfg_node list -> bool
+
+val av_ptr_in_bids_b : Zarith_shim.z list -> abs_val -> bool
+
+val summary_ptrs_in_params : abs_env -> Zarith_shim.z list -> rel_callee_summary -> bool
+
 val check_cfg_module_rel_aux : rel_callee_summary list -> cfg_rel_module_entry list -> unit validation_result
 
 val check_cfg_module_rel : cfg_rel_module_entry list -> unit validation_result
@@ -3449,6 +3547,168 @@ val lower_stmt : lower_config -> Zarith_shim.z list -> Zarith_shim.z -> Zarith_s
 
 val lower_clight_function : lower_config -> abs_env -> clight_function -> cfg_func validation_result
 
+val ae_keys_aux : Zarith_shim.z list -> abs_env -> Zarith_shim.z list
+
+val ae_canonical_rocq : abs_env -> abs_env
+
+val av_max_base : abs_val -> Zarith_shim.z
+
+val ae_max_base : abs_env -> Zarith_shim.z
+
+val hints_max_base : (Zarith_shim.z * Zarith_shim.z) list -> Zarith_shim.z
+
+val nodup_z_b : Zarith_shim.z list -> bool
+
+val is_list_item_comp_b : comp_desc list -> Zarith_shim.z -> bool
+
+val is_list_comp_b : comp_desc list -> Zarith_shim.z -> bool
+
+val insert_z_sorted : Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z list
+
+val sort_z_asc : Zarith_shim.z list -> Zarith_shim.z list
+
+val embedded_list_offsets_fn : comp_desc list -> Zarith_shim.z -> Zarith_shim.z list
+
+val is_dlist_struct_b : comp_desc list -> btype -> bool
+
+val is_agg_struct_or_union : btype -> bool
+
+val collect_alloc_vars : Zarith_shim.z list -> (Zarith_shim.z * btype) list -> (Zarith_shim.z * btype) list
+
+val lookup_base_hint : (Zarith_shim.z * Zarith_shim.z) list -> Zarith_shim.z -> Zarith_shim.z option
+
+val build_embedded_parts : Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z -> ((Zarith_shim.z * Zarith_shim.z) * dlist_alloc_part) list * Zarith_shim.z
+
+val build_var_alloc_parts : comp_desc list -> bool -> btype -> Zarith_shim.z -> Zarith_shim.z -> ((Zarith_shim.z * Zarith_shim.z) * dlist_alloc_part) list * Zarith_shim.z
+
+val max_pc_nodes : Zarith_shim.z -> cfg_node list -> Zarith_shim.z
+
+val build_prologue_aux : cil_machdep -> comp_desc list -> (Zarith_shim.z * Zarith_shim.z) list -> Zarith_shim.z list -> bool -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * btype) list -> ((Zarith_shim.z * cfg_node list) * alloc_plan_map) validation_result
+
+val lower_clight_function_with_prologue : lower_config -> abs_env -> (Zarith_shim.z * Zarith_shim.z) list -> Zarith_shim.z -> clight_function -> (cfg_func * alloc_plan_map) validation_result
+
+val av_wf_b : abs_val -> bool
+
+val ae_wf_b : abs_env -> bool
+
+val flow_slot_entry_wf_b : flow_slot -> bool
+
+val ptr_rel_entry_wf_b : ptr_rel -> bool
+
+val rel_bundle_entry_wf_b : rel_bundle -> bool
+
+val dlist_entry_wf_b : dlist_state -> bool
+
+val check_alloc_nodes_fresh_aux : abs_env -> flow_slot list -> Zarith_shim.z list -> cfg_node list -> bool
+
+val check_alloc_nodes_fresh : abs_env -> flow_slot list -> cfg_node list -> bool
+
+val node_pc_exists_b : Zarith_shim.z -> cfg_node list -> bool
+
+val build_init_state : Zarith_shim.z -> cfg_node list -> abs_env -> flow_slot list -> rel_bundle -> dlist_state -> (cfg_func * rel_state) validation_result
+
+type eo_var_meta =
+| Mk_eo_var_meta of Zarith_shim.z * bool * bool * bool * bool
+
+val eov_id : eo_var_meta -> Zarith_shim.z
+
+val eov_is_global : eo_var_meta -> bool
+
+val eov_addr_taken : eo_var_meta -> bool
+
+val eov_is_temp : eo_var_meta -> bool
+
+val eov_volatile : eo_var_meta -> bool
+
+val eo_lookup_var : eo_var_meta list -> Zarith_shim.z -> eo_var_meta option
+
+val eo_is_unaliased_local : eo_var_meta list -> Zarith_shim.z -> bool
+
+val eo_is_cil_temp : eo_var_meta list -> Zarith_shim.z -> bool
+
+val eo_in_zlist : Zarith_shim.z -> Zarith_shim.z list -> bool
+
+val eo_expr_has_volatile : clight_expr -> bool
+
+val eo_strip_casts : clight_expr -> clight_expr
+
+val eo_is_const_int_like : clight_expr -> bool
+
+val eo_const_int_val : clight_expr -> Zarith_shim.z option
+
+val eo_expr_uses_var_or_temp : Zarith_shim.z -> clight_expr -> bool
+
+val eo_expr_uses_temp : Zarith_shim.z -> clight_expr -> bool
+
+val eo_expr_is_pure_local : eo_var_meta list -> clight_expr -> bool
+
+val eo_is_nonvol_struct_btype : btype -> bool
+
+val eo_struct_field_path : clight_expr -> (clight_expr * Zarith_shim.z list) option
+
+val eo_field_paths_disjoint : Zarith_shim.z list -> Zarith_shim.z list -> bool
+
+val eo_is_local_struct_cell : eo_var_meta list -> clight_expr -> bool
+
+val eo_is_mem_struct_cell : eo_var_meta list -> clight_expr -> bool
+
+val eo_cell_root_id : clight_expr -> (Zarith_shim.z * Zarith_shim.z list) option
+
+val eo_mem_cell_root : clight_expr -> (clight_expr * Zarith_shim.z list) option
+
+val eo_is_ptr_scalar_btype : btype -> bool
+
+val eo_is_inc_or_dec_op : bbinop -> bool
+
+val eo_is_incdec_assign : clight_expr -> clight_expr -> bool
+
+val eo_cell_root_typed : clight_expr -> ((Zarith_shim.z * btype) * Zarith_shim.z list) option
+
+val eo_local_cells_disjoint : eo_var_meta list -> clight_expr -> clight_expr -> bool
+
+val eo_cells_disjoint_uncond : eo_var_meta list -> clight_expr -> clight_expr -> bool
+
+val eo_expr_disjoint_from_cell : eo_var_meta list -> clight_expr -> clight_expr -> bool
+
+val eo_pairwise_disjoint_uncond : eo_var_meta list -> clight_expr list -> bool
+
+type eo_rule_tag =
+| EORuleNone
+| EORuleSinglePostInc
+| EORuleSinglePreInc
+| EORuleDualPostIncUncond
+| EORuleDualPostIncCondSep
+| EORuleChainedConstDisjoint
+| EORulePureCallPair
+| EORulePreIncAssignCondSep
+| EORulePreIncCallArgCondSep
+
+val eo_rule_tag_eqb : eo_rule_tag -> eo_rule_tag -> bool
+
+val check_eo_single_postinc : eo_var_meta list -> clight_stmt list -> bool
+
+val check_eo_single_preinc : eo_var_meta list -> clight_stmt list -> bool
+
+val eo_match_postinc_ptr : eo_var_meta list -> clight_stmt -> clight_stmt -> (Zarith_shim.z * clight_expr) option
+
+val check_eo_dual_postinc_uncond : eo_var_meta list -> clight_stmt list -> bool
+
+val check_eo_dual_postinc_cond_sep : eo_var_meta list -> clight_stmt list -> bool
+
+val eo_collect_same_const_dsts : eo_var_meta list -> Zarith_shim.z -> clight_stmt list -> clight_expr list option
+
+val check_eo_chained_const_disjoint : eo_var_meta list -> clight_stmt list -> bool
+
+val check_eo_pure_call_pair : eo_var_meta list -> Zarith_shim.z list -> clight_stmt list -> bool
+
+val check_eo_preinc_assign_cond_sep : eo_var_meta list -> clight_stmt list -> bool
+
+val check_eo_preinc_call_arg_cond_sep : eo_var_meta list -> clight_stmt list -> bool
+
+val classify_eval_order_seq : eo_var_meta list -> Zarith_shim.z list -> bool -> clight_stmt list -> eo_rule_tag
+
+val check_eval_order_seq_uncond : eo_var_meta list -> Zarith_shim.z list -> clight_stmt list -> bool
+
 val api_x86_64_cil_machdep : cil_machdep
 
 val api_x86_64_compcert_cfg : compcert_target_cfg
@@ -3534,6 +3794,26 @@ val api_check_cfg_module_rel : cfg_rel_module_entry list -> unit validation_resu
 val api_collect_addr_taken_stmt : clight_stmt -> Zarith_shim.z list
 
 val api_lower_clight_function : lower_config -> abs_env -> clight_function -> cfg_func validation_result
+
+val api_is_list_item_comp : comp_desc list -> Zarith_shim.z -> bool
+
+val api_is_list_comp : comp_desc list -> Zarith_shim.z -> bool
+
+val api_embedded_list_offsets : comp_desc list -> Zarith_shim.z -> Zarith_shim.z list
+
+val api_lower_clight_function_with_prologue : lower_config -> abs_env -> (Zarith_shim.z * Zarith_shim.z) list -> Zarith_shim.z -> clight_function -> (cfg_func * alloc_plan_map) validation_result
+
+val api_build_init_state : Zarith_shim.z -> cfg_node list -> abs_env -> flow_slot list -> rel_bundle -> dlist_state -> (cfg_func * rel_state) validation_result
+
+val api_x86_64_archi_spec : compcert_archi_spec
+
+val api_aarch64_archi_spec : compcert_archi_spec
+
+val api_riscv64_archi_spec : compcert_archi_spec
+
+val api_check_archi_spec : compcert_archi_spec -> compcert_archi_spec -> unit validation_result
+
+val api_check_eval_order_seq_uncond : eo_var_meta list -> Zarith_shim.z list -> clight_stmt list -> bool
 
 val api_validate_strlit : strlit_desc -> strlit_desc -> unit validation_result
 

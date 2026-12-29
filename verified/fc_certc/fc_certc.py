@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """fc-certc v3: Certified Multi-TU & Cross-Architecture C99 verification-and-compilation driver.
 
-Connects the verified Frama-C 35.0~~dev stack (`frama-c-verified`, 50-core image)
+Connects the verified Frama-C 35.0~~dev stack (`frama-c-verified`, Drop-In v22 49-core manifest)
 directly to stock CompCert 3.18 (`ccomp`, `ccomp-aarch64`, `ccomp-riscv64`)
 through the Rocq 9.2 machine-checked CIL <-> Clight translation and Multi-TU
 linking validator (`CilClightBridge_core`) with fail-closed `.light.c` parsing,
@@ -68,8 +68,8 @@ TARGET_SPECS: dict[str, dict[str, Any]] = {
 
 TARGET_DEFAULT_MACHDEP: dict[str, str] = {k: str(v["machdep"]) for k, v in TARGET_SPECS.items()}
 VALID_PROP_STATUSES: frozenset[str] = frozenset({"valid", "valid_but_dead", "considered_valid"})
-VERIFIED_FRAMAC_CORES: int = 50
-VERIFIED_FRAMAC_STACK: str = "50-Core Verified Frama-C Stack"
+VERIFIED_FRAMAC_CORES: int = 49
+VERIFIED_FRAMAC_STACK: str = "49-Core Verified Frama-C Stack"
 
 KEY_ROCQ_THEOREMS: list[str] = [
     "MachdepLockstep.check_machdep_x86_64_ok",
@@ -664,11 +664,16 @@ def evaluate_ub_and_spec_gate(
             wp_proofcheck_result is not None
             and bool(wp_proofcheck_result.get("ok"))
             and bool(wp_proofcheck_result.get("mlw_preflight_passed", True))
-            and int(wp_proofcheck_result.get("uncertified_vcs", 0)) == 0
-            and int(wp_proofcheck_result.get("ethos_rejected", 0)) == 0
-            and int(wp_proofcheck_result.get("trust_step_count", 0)) == 0
-            and int(wp_proofcheck_result.get("admitted_count", 0)) == 0
-            and int(wp_proofcheck_result.get("unexpected_axioms_count", 0)) == 0
+            and all(
+                int(wp_proofcheck_result.get(k, 0)) == 0
+                for k in (
+                    "uncertified_vcs",
+                    "ethos_rejected",
+                    "trust_step_count",
+                    "admitted_count",
+                    "unexpected_axioms_count",
+                )
+            )
             and len(_disallowed_wp_unsound_diagnostics(wp_proofcheck_result.get("unsound_diagnostics"))) == 0
         )
 
@@ -781,6 +786,12 @@ def render_html_certificate(cert: dict[str, Any]) -> str:
     def pill(cls: str, text: str) -> str:
         return f"<span class='pill {cls}'>{esc(text)}</span>"
 
+    def tr(label: str, body: str) -> str:
+        return f"<tr><th>{label}</th><td>{body}</td></tr>"
+
+    def ev(obj: Any, key: str, default: Any = "") -> str:
+        return esc(str(obj.get(key, default)))
+
     tu_rows = [
         f"<tr><td><code>{esc(str(tu.get('path', '')))}</code></td>"
         f"<td><code>{esc(str(tu.get('sha256', '')))}</code></td>"
@@ -888,17 +899,14 @@ def render_html_certificate(cert: dict[str, Any]) -> str:
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>fc-certc v3 Assurance Certificate - {esc(str(src.get("path", "")))}</title>
+<title>fc-certc v4 Assurance Certificate - {ev(src, "path")}</title>
 <style>
-  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-         max-width: 1020px; margin: 24px auto; padding: 0 20px; color: #1b2430; background: #f7f9fc; }}
+  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 1020px; margin: 24px auto; padding: 0 20px; color: #1b2430; background: #f7f9fc; }}
   h1 {{ font-size: 1.6rem; margin-bottom: 4px; }}
   h2 {{ font-size: 1.15rem; margin-top: 24px; border-bottom: 1px solid #d0d7de; padding-bottom: 4px; }}
-  .card {{ background: #ffffff; border: 1px solid #d0d7de; border-radius: 6px; padding: 16px 20px; margin: 14px 0; }}
+  .card {{ background: #fff; border: 1px solid #d0d7de; border-radius: 6px; padding: 16px 20px; margin: 14px 0; }}
   .pill {{ display: inline-block; padding: 2px 9px; border-radius: 12px; font-weight: 600; font-size: 0.85rem; }}
-  .ok {{ background: #dafbe1; color: #116329; }}
-  .err {{ background: #ffebe9; color: #cf222e; }}
-  .warn {{ background: #fff8c5; color: #9a6700; }}
+  .ok {{ background: #dafbe1; color: #116329; }} .err {{ background: #ffebe9; color: #cf222e; }} .warn {{ background: #fff8c5; color: #9a6700; }}
   table {{ width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.92rem; }}
   th, td {{ text-align: left; padding: 6px 10px; border-bottom: 1px solid #e6ebf1; vertical-align: top; }}
   th {{ background: #f3f6fa; font-weight: 600; }}
@@ -907,72 +915,44 @@ def render_html_certificate(cert: dict[str, Any]) -> str:
 </style>
 </head>
 <body>
-  <div class="card">
-    <h1>fc-certc v2 Full-Stack C99 Assurance Certificate</h1>
-    <div class="meta">
-      Status: {pill("ok" if status == "certified" else "err", status.upper())}
-      &nbsp;|&nbsp; Driver: <code>v{esc(str(cert.get("fc_certc_version", "3.0")))}</code>
-      &nbsp;|&nbsp; Target: <code>{esc(str(cert.get("target", "")))}</code>
-      &nbsp;|&nbsp; Machdep: <code>{esc(str(cert.get("machdep", "")))}</code>
-      &nbsp;|&nbsp; TUs: <code>{esc(str(src.get("tu_count", 1)))}</code>
-      &nbsp;|&nbsp; Generated: <code>{esc(str(cert.get("timestamp_utc", "")))}</code>
-    </div>
-  </div>
-  <div class="card">
-    <h2>1. Traceability Chain (Source to Binary)</h2>
-    <table><tbody>
-      <tr><th>Source Entry</th><td><code>{esc(str(src.get("path", "")))}</code></td></tr>
-      <tr><th>Combined Source SHA-256</th><td><code>{esc(str(src.get("sha256", "")))}</code></td></tr>
-      <tr><th>Preprocessed SHA-256</th><td><code>{esc(str(src.get("preprocessed_sha256", "")))}</code></td></tr>
-      <tr><th>Failed Gate (if any)</th><td><code>{esc(str(cert.get("failed_gate") or "none"))}</code></td></tr>
-      <tr><th>Output Binary</th><td><code>{esc(str(cc.get("output_path") or "NONE (compilation blocked)"))}</code></td></tr>
-      <tr><th>Binary SHA-256</th><td><code>{esc(str(cc.get("binary_sha256") or "NONE"))}</code></td></tr>
-      <tr><th>Target ELF Machine</th><td><code>{esc(str(cc.get("elf_machine_observed") or "NONE"))}</code> (expected <code>{esc(str(cc.get("elf_machine_expected") or ""))}</code>; verified: <code>{esc(str(cc.get("elf_arch_verified", False)))}</code>; type: <code>{esc(str(cc.get("elf_type_observed") or "NONE"))}</code>)</td></tr>
-      <tr><th>Certification Mode</th><td><code>{esc(str(cert.get("certification_mode", "full_executable")))}</code> (compile_only=<code>{esc(str(cert.get("compile_only", False)))}</code>)</td></tr>
-      {qemu_row}
-    </tbody></table>
-    {tu_section}
-  </div>
-  <div class="card">
-    <h2>2. Verified Frama-C Gate ({esc(str(fc.get("dropin_version", VERIFIED_FRAMAC_STACK)))})</h2>
-    <table><tbody>
-      <tr><th>Analyzer</th><td><code>{esc(str(fc.get("tool", "")))}</code> ({esc(str(fc.get("version", "")))}; {esc(str(fc.get("verified_cores", VERIFIED_FRAMAC_CORES)))} Rocq-verified cores)</td></tr>
-      <tr><th>Eva Domains &amp; Heuristics</th><td><code>{esc(str(fc.get("eva_domains", "cvalue")))}</code> (heuristics=<code>{esc(str(fc.get("use_heuristics", False)))}</code>; eva_analyzed=<code>{esc(str(fc.get("eva_analyzed", True)))}</code>)</td></tr>
-      <tr><th>WP Enabled</th><td><code>{esc(str(fc.get("wp_enabled", False)))}</code></td></tr>
-      <tr><th>UB &amp; Spec Gate</th><td>{pill("ok" if ub.get("gate_passed") else "err", "PASSED" if ub.get("gate_passed") else "REJECTED")}</td></tr>
-      <tr><th>RTE / Eva Alarms</th><td>{esc(str(ub.get("alarms_valid", 0)))} / {esc(str(ub.get("alarms_total", 0)))} Valid</td></tr>
-      <tr><th>ACSL Contracts &amp; Assertions</th><td>{esc(str(ub.get("acsl_valid", 0)))} / {esc(str(ub.get("acsl_total", 0)))} Valid</td></tr>
-    </tbody></table>
-    {wp_pc_section}
-    {fail_section}
-  </div>
-  <div class="card">
-    <h2>3. Machine-Checked CIL &lt;-&gt; CompCert Clight &amp; Multi-TU Bridge (Rocq 9.2)</h2>
-    <table><tbody>
-      <tr><th>Rocq Core Module</th><td><code>{esc(str(rocq.get("module", "CilClightBridge_core")))}</code> ({esc(str(rocq.get("rocq_version", "unknown")))})</td></tr>
-      <tr><th>Proved Statements</th><td>{esc(str(rocq.get("theorem_count", "?")))} Theorems + {esc(str(rocq.get("lemma_count", "?")))} Lemmas = {esc(str(rocq.get("total_proved_statements", "?")))} (Admitted: {esc(str(rocq.get("admitted_count", "?")))} | Custom axioms: 0)</td></tr>
-      <tr><th>Print Assumptions Audit</th><td>{esc(str(rocq.get("closed_under_global_context_count", "?")))} Closed, {esc(str(rocq.get("stdlib_reals_only_count", "?")))} Stdlib.Reals-only, {esc(str(rocq.get("stdlib_reals_and_compcert_count", "?")))} Stdlib.Reals + CompCert Events</td></tr>
-      <tr><th>Machdep Lockstep</th><td>{pill("ok" if md_st == "ok" else "err", md_st)}</td></tr>
-      <tr><th>Composite Layout Check</th><td>{pill("ok" if cp_st == "ok" else "err", cp_st)} ({esc(str(br.get("composites_checked", 0)))} composites)</td></tr>
-      <tr><th>Program Translation Validation</th><td>{pill("ok" if pv_st == "ok" else "err", pv_st)} {esc(str(br.get("error_kind", "")))}{br_detail_html}</td></tr>
-      {multi_tu_row}
-    </tbody></table>
-    <h3>Per-Function Validation Verdicts</h3>
-    <table><thead><tr><th>Function</th><th>Verdict</th><th>Diagnostic</th></tr></thead><tbody>{"".join(fn_rows)}</tbody></table>
-    <h3>CertifiedEvaChecker Post-Fixpoint Verification (TCB Reduction)</h3>
-    <table><thead><tr><th>Function</th><th>Status</th><th>CFG Nodes / Note</th></tr></thead><tbody>{"".join(eva_rows)}</tbody></table>
-    <h3>Machine-Checked Bridge Theorems</h3>
-    <ul>{thm_items}</ul>
-  </div>
-  <div class="card">
-    <h2>4. Stock CompCert 3.18 Compilation</h2>
-    <table><tbody>
-      <tr><th>Compiler</th><td><code>{esc(str(cc.get("compiler", "ccomp")))}</code> ({esc(str(cc.get("opam_package", "coq-compcert.3.18")))}; banner: {esc(str(cc.get("banner_version", "unknown")))})</td></tr>
-      <tr><th>Flags</th><td><code>{esc(" ".join(cc.get("flags", [])))}</code></td></tr>
-      <tr><th>Compilation Status</th><td>{pill("ok" if cc.get("compiled") else "err", "COMPILED" if cc.get("compiled") else "NOT COMPILED")}</td></tr>
-      <tr><th>ELF Description</th><td><code>{esc(str(cc.get("file_description") or "NONE"))}</code></td></tr>
-    </tbody></table>
-  </div>
+  <div class="card"><h1>fc-certc v4 Full-Stack C99 Assurance Certificate</h1><div class="meta">Status: {pill("ok" if status == "certified" else "err", status.upper())} &nbsp;|&nbsp; Driver: <code>v{ev(cert, "fc_certc_version", "4.0")}</code> &nbsp;|&nbsp; Target: <code>{ev(cert, "target")}</code> &nbsp;|&nbsp; Machdep: <code>{ev(cert, "machdep")}</code> &nbsp;|&nbsp; TUs: <code>{ev(src, "tu_count", 1)}</code> &nbsp;|&nbsp; Generated: <code>{ev(cert, "timestamp_utc")}</code></div></div>
+  <div class="card"><h2>1. Traceability Chain (Source to Binary)</h2><table><tbody>
+    {tr("Source Entry", f"<code>{ev(src, 'path')}</code>")}
+    {tr("Combined Source SHA-256", f"<code>{ev(src, 'sha256')}</code>")}
+    {tr("Preprocessed SHA-256", f"<code>{ev(src, 'preprocessed_sha256')}</code>")}
+    {tr("Failed Gate (if any)", f"<code>{esc(str(cert.get('failed_gate') or 'none'))}</code>")}
+    {tr("Output Binary", f"<code>{esc(str(cc.get('output_path') or 'NONE (compilation blocked)'))}</code>")}
+    {tr("Binary SHA-256", f"<code>{esc(str(cc.get('binary_sha256') or 'NONE'))}</code>")}
+    {tr("Target ELF Machine", f"<code>{esc(str(cc.get('elf_machine_observed') or 'NONE'))}</code> (expected <code>{ev(cc, 'elf_machine_expected')}</code>; verified: <code>{ev(cc, 'elf_arch_verified', False)}</code>; type: <code>{esc(str(cc.get('elf_type_observed') or 'NONE'))}</code>)")}
+    {tr("Certification Mode", f"<code>{ev(cert, 'certification_mode', 'full_executable')}</code> (compile_only=<code>{ev(cert, 'compile_only', False)}</code>)")}
+    {qemu_row}
+  </tbody></table>{tu_section}</div>
+  <div class="card"><h2>2. Verified Frama-C Gate ({ev(fc, "dropin_version", VERIFIED_FRAMAC_STACK)})</h2><table><tbody>
+    {tr("Analyzer", f"<code>{ev(fc, 'tool')}</code> ({ev(fc, 'version')}; {ev(fc, 'verified_cores', VERIFIED_FRAMAC_CORES)} Rocq-verified cores)")}
+    {tr("Eva Domains &amp; Heuristics", f"<code>{ev(fc, 'eva_domains', 'cvalue')}</code> (heuristics=<code>{ev(fc, 'use_heuristics', False)}</code>; eva_analyzed=<code>{ev(fc, 'eva_analyzed', True)}</code>)")}
+    {tr("WP Enabled", f"<code>{ev(fc, 'wp_enabled', False)}</code>")}
+    {tr("UB &amp; Spec Gate", pill("ok" if ub.get("gate_passed") else "err", "PASSED" if ub.get("gate_passed") else "REJECTED"))}
+    {tr("RTE / Eva Alarms", f"{ev(ub, 'alarms_valid', 0)} / {ev(ub, 'alarms_total', 0)} Valid")}
+    {tr("ACSL Contracts &amp; Assertions", f"{ev(ub, 'acsl_valid', 0)} / {ev(ub, 'acsl_total', 0)} Valid")}
+  </tbody></table>{wp_pc_section}{fail_section}</div>
+  <div class="card"><h2>3. Machine-Checked CIL &lt;-&gt; CompCert Clight &amp; Multi-TU Bridge (Rocq 9.2)</h2><table><tbody>
+    {tr("Rocq Core Module", f"<code>{ev(rocq, 'module', 'CilClightBridge_core')}</code> ({ev(rocq, 'rocq_version', 'unknown')})")}
+    {tr("Proved Statements", f"{ev(rocq, 'theorem_count', '?')} Theorems + {ev(rocq, 'lemma_count', '?')} Lemmas = {ev(rocq, 'total_proved_statements', '?')} (Admitted: {ev(rocq, 'admitted_count', '?')} | Custom axioms: 0)")}
+    {tr("Print Assumptions Audit", f"{ev(rocq, 'closed_under_global_context_count', '?')} Closed, {ev(rocq, 'stdlib_reals_only_count', '?')} Stdlib.Reals-only, {ev(rocq, 'stdlib_reals_and_compcert_count', '?')} Stdlib.Reals + CompCert Events")}
+    {tr("Machdep Lockstep", pill("ok" if md_st == "ok" else "err", md_st))}
+    {tr("Composite Layout Check", f"{pill('ok' if cp_st == 'ok' else 'err', cp_st)} ({ev(br, 'composites_checked', 0)} composites)")}
+    {tr("Program Translation Validation", f"{pill('ok' if pv_st == 'ok' else 'err', pv_st)} {ev(br, 'error_kind')}{br_detail_html}")}
+    {multi_tu_row}
+  </tbody></table>
+    <h3>Per-Function Validation Verdicts</h3><table><thead><tr><th>Function</th><th>Verdict</th><th>Diagnostic</th></tr></thead><tbody>{"".join(fn_rows)}</tbody></table>
+    <h3>CertifiedEvaChecker Post-Fixpoint Verification (TCB Reduction)</h3><table><thead><tr><th>Function</th><th>Status</th><th>CFG Nodes / Note</th></tr></thead><tbody>{"".join(eva_rows)}</tbody></table>
+    <h3>Machine-Checked Bridge Theorems</h3><ul>{thm_items}</ul></div>
+  <div class="card"><h2>4. Stock CompCert 3.18 Compilation</h2><table><tbody>
+    {tr("Compiler", f"<code>{ev(cc, 'compiler', 'ccomp')}</code> ({ev(cc, 'opam_package', 'coq-compcert.3.18')}; banner: {ev(cc, 'banner_version', 'unknown')})")}
+    {tr("Flags", f"<code>{esc(' '.join(cc.get('flags', [])))}</code>")}
+    {tr("Compilation Status", pill("ok" if cc.get("compiled") else "err", "COMPILED" if cc.get("compiled") else "NOT COMPILED"))}
+    {tr("ELF Description", f"<code>{esc(str(cc.get('file_description') or 'NONE'))}</code>")}
+  </tbody></table></div>
 </body>
 </html>
 """
@@ -1226,37 +1206,71 @@ def run_clightgen(
     return None
 
 
+def _framac_common_flags(
+    framac_bin: str, machdep: str, framac_extra: list[str], *, no_stdlib: bool = False
+) -> list[str]:
+    return [
+        framac_bin,
+        "-machdep",
+        machdep,
+        *_framac_enum_flags(framac_extra),
+        *_framac_no_variadic_flags(framac_extra),
+        *_framac_keep_unused_flags(framac_extra),
+        *_framac_undef_gnuc_flags(framac_extra, no_stdlib=no_stdlib),
+    ]
+
+
+def _maybe_enable_struct_passing(used_sp: bool, current: bool, cc_flags: list[str], cert: dict[str, Any]) -> bool:
+    if used_sp and not current:
+        if "-fstruct-passing" not in cc_flags:
+            cc_flags.append("-fstruct-passing")
+        cert["compcert_compilation"]["flags"] = cc_flags
+        cert["compcert_compilation"]["struct_passing_enabled"] = True
+        return True
+    return current
+
+
+def _reject_bridge_error(cert: dict[str, Any], verdict: dict[str, Any], args: argparse.Namespace, label: str) -> int:
+    diag_kind = verdict.get("error_kind", "unknown")
+    diag_detail = verdict.get("glue_error") or verdict.get("parser_error")
+    diag_msg = f"{diag_kind}: {diag_detail}" if diag_detail else str(diag_kind)
+    return reject_gate(cert, "bridge_gate", f"REJECTED at bridge_gate ({label}={diag_msg})", 21, args)
+
+
 def _framac_parse_only_extra(framac_extra: list[str]) -> list[str]:
     """Drop analysis-only flags (e.g. -from-verify-assigns) during per-TU parse-only export."""
     return [tok for tok in framac_extra if tok not in _ANALYSIS_ONLY_FRAMAC_FLAGS]
 
 
 def _empty_wp_proofcheck_report() -> dict[str, Any]:
+    zero_keys = (
+        "wp_goals_total",
+        "wp_trivial_qed_goals",
+        "non_trivial_expected",
+        "vcs_emitted",
+        "tier1_rocq_certified",
+        "vcs_tier1_rocq",
+        "vcs_tier1_rocq_manual",
+        "tier2_ethos_certified",
+        "vcs_tier2_smt",
+        "uncertified_vcs",
+        "ethos_checked",
+        "ethos_passed",
+        "ethos_rejected",
+        "trust_step_count",
+        "admitted_count",
+        "unexpected_axioms_count",
+        "tier1_skipped_unsupported",
+    )
     return {
+        **{k: 0 for k in zero_keys},
         "enabled": True,
         "ok": False,
         "mlw_preflight_passed": False,
         "preflight_mlw_gate": None,
-        "wp_goals_total": 0,
-        "wp_trivial_qed_goals": 0,
-        "non_trivial_expected": 0,
-        "vcs_emitted": 0,
-        "tier1_rocq_certified": 0,
-        "vcs_tier1_rocq": 0,
-        "vcs_tier1_rocq_manual": 0,
-        "tier2_ethos_certified": 0,
-        "vcs_tier2_smt": 0,
-        "uncertified_vcs": 0,
-        "ethos_checked": 0,
-        "ethos_passed": 0,
-        "ethos_rejected": 0,
-        "trust_step_count": 0,
-        "admitted_count": 0,
-        "unexpected_axioms_count": 0,
         "strategy_policy": "off",
         "run_telemetry_solvers": False,
         "selector_overhead_ms_total": 0.0,
-        "tier1_skipped_unsupported": 0,
         "winning_strategy_counts": {},
         "rocq_proofs_dir": None,
         "manual_rocq_proofs": [],
@@ -1684,13 +1698,7 @@ def run_framac_ub_gate(
     stdlib_flags = list(extra_stdlib_flags) if extra_stdlib_flags else []
     no_stdlib = "-no-frama-c-stdlib" in stdlib_flags
     fc_cmd = [
-        framac_bin,
-        "-machdep",
-        machdep,
-        *_framac_enum_flags(args.framac_extra),
-        *_framac_no_variadic_flags(args.framac_extra),
-        *_framac_keep_unused_flags(args.framac_extra),
-        *_framac_undef_gnuc_flags(args.framac_extra, no_stdlib=no_stdlib),
+        *_framac_common_flags(framac_bin, machdep, args.framac_extra, no_stdlib=no_stdlib),
         *stdlib_flags,
         "-rte",
         "-eva",
@@ -1839,13 +1847,7 @@ def run_framac_ub_gate(
         # forcing all non-trivial WP obligations to emit .smt2 VCs for Rocq/Ethos certification.
         wp_report_json_path = wp_work_dir / "wp_report.json"
         wp_vc_cmd = [
-            framac_bin,
-            "-machdep",
-            machdep,
-            *_framac_enum_flags(args.framac_extra),
-            *_framac_no_variadic_flags(args.framac_extra),
-            *_framac_keep_unused_flags(args.framac_extra),
-            *_framac_undef_gnuc_flags(args.framac_extra),
+            *_framac_common_flags(framac_bin, machdep, args.framac_extra),
             *(["-main", args.main_fn] if args.main_fn else []),
             *args.framac_extra,
             "-wp",
@@ -2033,13 +2035,7 @@ def run_framac_parse_only_gate(
     stdlib_flags = list(extra_stdlib_flags) if extra_stdlib_flags else []
     no_stdlib = "-no-frama-c-stdlib" in stdlib_flags
     fc_cmd = [
-        framac_bin,
-        "-machdep",
-        machdep,
-        *_framac_enum_flags(args.framac_extra),
-        *_framac_no_variadic_flags(args.framac_extra),
-        *_framac_keep_unused_flags(args.framac_extra),
-        *_framac_undef_gnuc_flags(args.framac_extra, no_stdlib=no_stdlib),
+        *_framac_common_flags(framac_bin, machdep, args.framac_extra, no_stdlib=no_stdlib),
         *stdlib_flags,
         *args.framac_extra,
         "-load-module",
@@ -2238,7 +2234,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--use-heuristics",
         action="store_true",
-        help="Enable 50-core verified Eva heuristics (-verified-heuristic-mode combine)",
+        help="Enable verified Eva heuristics (-verified-heuristic-mode combine)",
     )
     parser.add_argument(
         "-main",
@@ -2474,12 +2470,7 @@ def main(argv: list[str] | None = None) -> int:
                 mode="single_tu",
                 struct_passing=struct_passing_enabled,
             )
-            if used_sp and not struct_passing_enabled:
-                struct_passing_enabled = True
-                if "-fstruct-passing" not in cc_flags:
-                    cc_flags.append("-fstruct-passing")
-                cert["compcert_compilation"]["flags"] = cc_flags
-                cert["compcert_compilation"]["struct_passing_enabled"] = True
+            struct_passing_enabled = _maybe_enable_struct_passing(used_sp, struct_passing_enabled, cc_flags, cert)
             if rc != 0 or light_c_path is None:
                 return rc
 
@@ -2514,80 +2505,56 @@ def main(argv: list[str] | None = None) -> int:
                 res = run_cmd(v_cmd, cwd=tmp, timeout=args.timeout)
                 return res.returncode, parse_validator_verdict(v_path, res, mode="single_tu")
 
-            val_rc, verdict = _run_single_validator(cil_json_path, verdict_path)
-            if (
-                (val_rc != 0 or verdict.get("status") != "ok")
-                and certification_mode == "compile_only_bridge"
-                and verdict.get("error_kind") == "ControlFlowMismatch"
-                and not any("-keep-unused-functions" in tok for tok in args.framac_extra)
-            ):
-                alt_cil_json = tmp / "cil_export_keep_unused.json"
-                alt_verdict_path = tmp / "bridge_verdict_keep_unused.json"
-                keep_flags = (["-no-frama-c-stdlib"] if used_no_stdlib else []) + ["-keep-unused-functions=all"]
+            def _try_parse_only_variant(
+                tag: str, extra_flags: list[str]
+            ) -> tuple[int, dict[str, Any], dict[str, Any]] | None:
+                alt_cil = tmp / f"cil_export_{tag}.json"
+                alt_verdict_p = tmp / f"bridge_verdict_{tag}.json"
                 alt_ub, alt_rc = run_framac_parse_only_gate(
                     framac_bin=framac_bin,
                     machdep=machdep,
                     input_path=input_path,
                     exporter_cmxs=exporter_cmxs,
-                    cil_json_path=alt_cil_json,
+                    cil_json_path=alt_cil,
                     args=args,
                     cwd=tmp,
                     cert=cert,
-                    extra_stdlib_flags=keep_flags,
+                    extra_stdlib_flags=extra_flags,
                     emit_rejection=False,
                 )
-                if alt_rc == 0 and alt_ub is not None:
-                    alt_val_rc, alt_verdict = _run_single_validator(alt_cil_json, alt_verdict_path)
-                    if alt_val_rc == 0 and alt_verdict.get("status") == "ok":
-                        val_rc, verdict = alt_val_rc, alt_verdict
-                        ub_summary = alt_ub
+                if alt_rc != 0 or alt_ub is None:
+                    return None
+                alt_vrc, alt_v = _run_single_validator(alt_cil, alt_verdict_p)
+                return (alt_vrc, alt_v, alt_ub)
+
+            has_keep_unused = any("-keep-unused-functions" in tok for tok in args.framac_extra)
+            val_rc, verdict = _run_single_validator(cil_json_path, verdict_path)
+            if (
+                (val_rc != 0 or verdict.get("status") != "ok")
+                and certification_mode == "compile_only_bridge"
+                and verdict.get("error_kind") == "ControlFlowMismatch"
+                and not has_keep_unused
+            ):
+                keep_flags = (["-no-frama-c-stdlib"] if used_no_stdlib else []) + ["-keep-unused-functions=all"]
+                alt = _try_parse_only_variant("keep_unused", keep_flags)
+                if alt is not None and alt[0] == 0 and alt[1].get("status") == "ok":
+                    val_rc, verdict, ub_summary = alt
             if (
                 (val_rc != 0 or verdict.get("status") != "ok")
                 and can_try_no_stdlib_bridge
                 and not used_no_stdlib
                 and verdict.get("error_kind") not in ("ParseClightError", "ValidateGlueError")
             ):
-                alt_cil_json = tmp / "cil_export_nostdlib.json"
-                alt_verdict_path = tmp / "bridge_verdict_nostdlib.json"
-                alt_ub, alt_rc = run_framac_parse_only_gate(
-                    framac_bin=framac_bin,
-                    machdep=machdep,
-                    input_path=input_path,
-                    exporter_cmxs=exporter_cmxs,
-                    cil_json_path=alt_cil_json,
-                    args=args,
-                    cwd=tmp,
-                    cert=cert,
-                    extra_stdlib_flags=["-no-frama-c-stdlib"],
-                    emit_rejection=False,
-                )
-                if alt_rc == 0 and alt_ub is not None:
-                    alt_val_rc, alt_verdict = _run_single_validator(alt_cil_json, alt_verdict_path)
-                    if alt_val_rc == 0 and alt_verdict.get("status") == "ok":
-                        val_rc, verdict = alt_val_rc, alt_verdict
-                        ub_summary = alt_ub
-                    elif alt_verdict.get("error_kind") == "ControlFlowMismatch" and not any(
-                        "-keep-unused-functions" in tok for tok in args.framac_extra
-                    ):
-                        alt2_cil_json = tmp / "cil_export_nostdlib_keep_unused.json"
-                        alt2_verdict_path = tmp / "bridge_verdict_nostdlib_keep_unused.json"
-                        alt2_ub, alt2_rc = run_framac_parse_only_gate(
-                            framac_bin=framac_bin,
-                            machdep=machdep,
-                            input_path=input_path,
-                            exporter_cmxs=exporter_cmxs,
-                            cil_json_path=alt2_cil_json,
-                            args=args,
-                            cwd=tmp,
-                            cert=cert,
-                            extra_stdlib_flags=["-no-frama-c-stdlib", "-keep-unused-functions=all"],
-                            emit_rejection=False,
+                alt = _try_parse_only_variant("nostdlib", ["-no-frama-c-stdlib"])
+                if alt is not None:
+                    if alt[0] == 0 and alt[1].get("status") == "ok":
+                        val_rc, verdict, ub_summary = alt
+                    elif alt[1].get("error_kind") == "ControlFlowMismatch" and not has_keep_unused:
+                        alt2 = _try_parse_only_variant(
+                            "nostdlib_keep_unused", ["-no-frama-c-stdlib", "-keep-unused-functions=all"]
                         )
-                        if alt2_rc == 0 and alt2_ub is not None:
-                            alt2_val_rc, alt2_verdict = _run_single_validator(alt2_cil_json, alt2_verdict_path)
-                            if alt2_val_rc == 0 and alt2_verdict.get("status") == "ok":
-                                val_rc, verdict = alt2_val_rc, alt2_verdict
-                                ub_summary = alt2_ub
+                        if alt2 is not None and alt2[0] == 0 and alt2[1].get("status") == "ok":
+                            val_rc, verdict, ub_summary = alt2
             if (
                 (val_rc != 0 or verdict.get("status") != "ok")
                 and can_try_no_stdlib_full
@@ -2625,16 +2592,7 @@ def main(argv: list[str] | None = None) -> int:
             verdict["struct_passing_enabled"] = struct_passing_enabled
             cert["bridge_validation"] = verdict
             if val_rc != 0 or verdict.get("status") != "ok":
-                diag_kind = verdict.get("error_kind", "unknown")
-                diag_detail = verdict.get("glue_error") or verdict.get("parser_error")
-                diag_msg = f"{diag_kind}: {diag_detail}" if diag_detail else str(diag_kind)
-                return reject_gate(
-                    cert,
-                    "bridge_gate",
-                    f"REJECTED at bridge_gate (diagnostic={diag_msg})",
-                    21,
-                    args,
-                )
+                return _reject_bridge_error(cert, verdict, args, "diagnostic")
 
             compile_inputs = [str(input_path)]
         else:
@@ -2648,13 +2606,7 @@ def main(argv: list[str] | None = None) -> int:
                 fc_env["FC_CERTC_EXPORT_JSON"] = str(tu_cil_json)
                 fc_tu_res = run_cmd(
                     [
-                        framac_bin,
-                        "-machdep",
-                        machdep,
-                        *_framac_enum_flags(args.framac_extra),
-                        *_framac_no_variadic_flags(args.framac_extra),
-                        *_framac_keep_unused_flags(args.framac_extra),
-                        *_framac_undef_gnuc_flags(args.framac_extra),
+                        *_framac_common_flags(framac_bin, machdep, args.framac_extra),
                         *_framac_parse_only_extra(args.framac_extra),
                         "-load-module",
                         str(exporter_cmxs),
@@ -2702,12 +2654,7 @@ def main(argv: list[str] | None = None) -> int:
                     mode="multi_tu",
                     struct_passing=struct_passing_enabled,
                 )
-                if used_sp and not struct_passing_enabled:
-                    struct_passing_enabled = True
-                    if "-fstruct-passing" not in cc_flags:
-                        cc_flags.append("-fstruct-passing")
-                    cert["compcert_compilation"]["flags"] = cc_flags
-                    cert["compcert_compilation"]["struct_passing_enabled"] = True
+                struct_passing_enabled = _maybe_enable_struct_passing(used_sp, struct_passing_enabled, cc_flags, cert)
                 if rc != 0 or light_c_path is None:
                     return rc
                 tu_cg_v = run_clightgen(
@@ -2732,16 +2679,7 @@ def main(argv: list[str] | None = None) -> int:
             verdict["struct_passing_enabled"] = struct_passing_enabled
             cert["bridge_validation"] = verdict
             if val_res.returncode != 0 or verdict.get("status") != "ok":
-                diag_kind = verdict.get("error_kind", "unknown")
-                diag_detail = verdict.get("glue_error") or verdict.get("parser_error")
-                diag_msg = f"{diag_kind}: {diag_detail}" if diag_detail else str(diag_kind)
-                return reject_gate(
-                    cert,
-                    "bridge_gate",
-                    f"REJECTED at bridge_gate (multi-tu diagnostic={diag_msg})",
-                    21,
-                    args,
-                )
+                return _reject_bridge_error(cert, verdict, args, "multi-tu diagnostic")
 
             combined_cil_json = tmp / "combined_cil_export.json"
             ub_summary, rc = run_framac_ub_gate(
