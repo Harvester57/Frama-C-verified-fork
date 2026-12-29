@@ -16,13 +16,14 @@ external c_conv_f64_to_f32 : int -> float -> float = "fval_shim_conv_f64_to_f32"
 external c_round_int : int -> float -> float = "fval_shim_round_int"
 
 let z_24 = Z.of_int 24
+let z_128 = Z.of_int 128
 let neg_zero_f : t = Int64.float_of_bits Int64.min_int
 let flt_max_f : t = Int32.float_of_bits 0x7f7fffffl
 let flt_min_sub_f : t = Int32.float_of_bits 0x00000001l
 let dbl_max_f : t = Int64.float_of_bits 0x7fefffffffffffffL
 let dbl_min_sub_f : t = Int64.float_of_bits 0x0000000000000001L
 
-let is_single (prec : Z.t) (_emax : Z.t) : bool = Z.equal prec z_24
+let is_single (prec : Z.t) (emax : Z.t) : bool = Z.equal prec z_24 && Z.equal emax z_128
 
 let mode_code (m : rmode) : int =
   match m with

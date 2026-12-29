@@ -1,15 +1,26 @@
 /* Audited C99 IEEE-754 directed-rounding stubs for Float_shim.
    Compile with: -O2 -fPIC -frounding-math -Wall -Wextra -Werror
-   Uses volatile float/double barriers and saves/restores fegetround()
-   around every directed-rounding operation so GCC/Clang cannot constant-fold
-   or reorder floating-point instructions across fesetround().
-   Binary32 (prec=24) operations execute in native C float to avoid
-   double-rounding on subnormals, division, and square root. */
+   Enables #pragma STDC FENV_ACCESS ON on Clang (and #pragma fenv_access (on)
+   on MSVC); GCC emits -Wunknown-pragmas for STDC FENV_ACCESS, so GCC relies
+   on -frounding-math plus the volatile float/double barriers below. Saves and
+   restores fegetround() around every directed-rounding operation so the
+   compiler cannot constant-fold or reorder floating-point instructions across
+   fesetround(). Binary32 (prec=24, emax=128) operations execute in native C
+   float to avoid double-rounding on subnormals, division, and square root. */
 
 #include <fenv.h>
 #include <math.h>
 #include <caml/alloc.h>
 #include <caml/mlvalues.h>
+
+#if defined(__clang__)
+#pragma STDC FENV_ACCESS ON
+#elif defined(_MSC_VER)
+#pragma fenv_access (on)
+#endif
+#ifdef __FAST_MATH__
+#error "float_shim_stubs.c must not be compiled with -ffast-math"
+#endif
 
 static int mode_to_fe(int m) {
   switch (m) {

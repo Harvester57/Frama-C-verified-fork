@@ -45,6 +45,25 @@ let eqb b1 b2 =
 
 module Nat =
  struct
+  (** val add : int -> int -> int **)
+
+  let rec add n0 m =
+    (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+      (fun _ -> m)
+      (fun p -> Stdlib.succ (add p m))
+      n0
+
+  (** val sub : int -> int -> int **)
+
+  let rec sub n0 m =
+    (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+      (fun _ -> n0)
+      (fun k -> (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+                  (fun _ -> n0)
+                  (fun l -> sub k l)
+                  m)
+      n0
+
   (** val eqb : int -> int -> bool **)
 
   let rec eqb n0 m =
@@ -69,6 +88,11 @@ module Nat =
                    (fun m' -> leb n' m')
                    m)
       n0
+
+  (** val ltb : int -> int -> bool **)
+
+  let ltb n0 m =
+    leb (Stdlib.succ n0) m
  end
 
 module Pos =
@@ -4823,7 +4847,9 @@ let alt_effect = function
 (** val stage48_audited_libc_catalogue : bool -> bool -> Zarith_shim.z -> audited_libc_template list **)
 
 let stage48_audited_libc_catalogue ptr65 char_signed file_cid =
+  let t_u16 = BTint (BI16, BUnsigned, false) in
   let t_i32s = BTint (BI32, BSigned, false) in
+  let t_u32 = BTint (BI32, BUnsigned, false) in
   let t_long_s = if ptr65 then BTlong (BSigned, false) else t_i32s in
   let t_long_u = if ptr65 then BTlong (BUnsigned, false) else BTint (BI32, BUnsigned, false) in
   let t_llong_s = BTlong (BSigned, false) in
@@ -4860,27 +4886,31 @@ let stage48_audited_libc_catalogue ptr65 char_signed file_cid =
   (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))), (BTfunction ((t_f64 :: (t_f64 :: [])), t_f64)), ExtPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))), (BTfunction ((t_f32 :: []), t_f32)), ExtPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p
   (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))), (BTfunction
   ((t_i32s :: []), t_i32s)), ExtPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
-  (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))), (BTfunction ((t_i32s :: []), t_i32s)), ExtPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction
-  ((t_char_p :: (t_i32s :: [])), t_char_p)), ExtReadOnlyMem)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
-  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))), (BTfunction ((t_char_p :: (t_i32s :: [])), t_char_p)), ExtReadOnlyMem)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
-  Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_char_p :: (t_char_p :: [])), t_char_p)), ExtReadOnlyMem)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))), (BTfunction ((t_char_p :: []), t_i32s)), ExtReadOnlyMem)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
-  (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_char_p :: (t_char_pp :: (t_i32s :: []))), t_long_s)), ExtReadOnlyMem)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
-  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))), (BTfunction ((t_char_p :: (t_char_pp :: (t_i32s :: []))), t_long_u)), ExtReadOnlyMem)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
-  (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_void_p :: (t_i32s :: (t_long_u :: []))), t_void_p)), ExtReadOnlyMem)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
-  Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_char_p :: (t_char_p :: [])), t_char_p)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
-  Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))), (BTfunction ((t_char_p :: (t_char_p :: (t_long_u :: []))), t_char_p)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template
-  (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_char_p :: (t_char_p :: [])), t_char_p)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1
-  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))), (BTfunction
-  ((t_char_p :: (t_char_p :: (t_long_u :: []))), t_char_p)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_long_u :: []),
-  t_void_p)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_long_u :: (t_long_u :: [])), t_void_p)),
-  ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
-  Zarith_shim.z_one)))))) :: []))))))), (BTfunction ((t_void_p :: (t_long_u :: [])), t_void_p)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))), (BTfunction ((t_void_p :: []), BTvoid)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
-  (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))), (BTfunction ((t_void_p :: (t_long_u :: (t_long_u :: (t_file_p :: [])))), t_long_u)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
-  (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))), (BTfunction ((t_i32s :: []), BTvoid)), ExtIoPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))),
-  (BTfunction ([], BTvoid)), ExtIoPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))), (BTfunction ((t_char_p :: (t_file_p :: [])), t_i32s)), ExtIoPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
-  Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_void_p :: (t_long_u :: (t_long_u :: (t_file_p :: [])))), t_long_u)), ExtIoPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
-  Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_file_p :: []), t_i32s)), ExtIoPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p
-  (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))), (BTfunction ((t_char_p :: []), t_i32s)), ExtIoPure)) :: [])))))))))))))))))))))))))))))))))))))))))))))))))))))
+  (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))), (BTfunction ((t_i32s :: []), t_i32s)), ExtPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))), (BTfunction ((t_u32 :: []), t_u32)), ExtPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+  (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))), (BTfunction ((t_u32 :: []), t_u32)), ExtPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+  Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))), (BTfunction ((t_u16 :: []), t_u16)), ExtPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))), (BTfunction ((t_u16 :: []), t_u16)), ExtPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+  Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ([], t_i32s)), ExtIoPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+  (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_char_p :: (t_i32s :: [])), t_char_p)), ExtReadOnlyMem)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+  (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))), (BTfunction ((t_char_p :: (t_i32s :: [])), t_char_p)), ExtReadOnlyMem)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+  Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_char_p :: (t_char_p :: [])), t_char_p)), ExtReadOnlyMem)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))), (BTfunction ((t_char_p :: []), t_i32s)), ExtReadOnlyMem)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+  (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_char_p :: (t_char_pp :: (t_i32s :: []))), t_long_s)), ExtReadOnlyMem)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))), (BTfunction ((t_char_p :: (t_char_pp :: (t_i32s :: []))), t_long_u)),
+  ExtReadOnlyMem)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_void_p :: (t_i32s :: (t_long_u :: []))), t_void_p)),
+  ExtReadOnlyMem)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_char_p :: (t_char_p :: [])), t_char_p)),
+  ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+  (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))), (BTfunction ((t_char_p :: (t_char_p :: (t_long_u :: []))), t_char_p)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+  Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_char_p :: (t_char_p :: [])), t_char_p)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+  Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))), (BTfunction ((t_char_p :: (t_char_p :: (t_long_u :: []))), t_char_p)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1
+  Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_long_u :: []), t_void_p)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_long_u :: (t_long_u :: [])), t_void_p)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))), (BTfunction ((t_void_p :: (t_long_u :: [])), t_void_p)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))), (BTfunction ((t_void_p :: []), BTvoid)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template
+  (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))), (BTfunction ((t_void_p :: (t_long_u :: (t_long_u :: (t_file_p :: [])))), t_long_u)), ExtBoundedWriteDst)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p
+  (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))), (BTfunction ((t_i32s :: []), BTvoid)), ExtIoPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+  (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))), (BTfunction ([], BTvoid)), ExtIoPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))), (BTfunction
+  ((t_char_p :: (t_file_p :: [])), t_i32s)), ExtIoPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction
+  ((t_void_p :: (t_long_u :: (t_long_u :: (t_file_p :: [])))), t_long_u)), ExtIoPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (BTfunction ((t_file_p :: []),
+  t_i32s)), ExtIoPure)) :: ((Mk_audited_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))), (BTfunction ((t_char_p :: []), t_i32s)), ExtIoPure)) :: []))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 (** val lookup_audited_template_list : audited_libc_template list -> Zarith_shim.z list -> audited_libc_template option **)
 
@@ -4965,14 +4995,16 @@ let vararg_funsig_wf s =
   | Some n0 -> (&&) ((&&) ((&&) (Zarith_shim.z_gtb n0 Zarith_shim.z_zero) (Zarith_shim.z_eqb n0 (Z.of_nat (length __ (bfs_args s))))) (forallb __ extern_arg_type_ok (bfs_args s))) (extern_ret_type_ok (bfs_res s))
   | None -> false
 
-(** val tierd_audited_vararg_libc_catalogue : bool -> bool -> Zarith_shim.z -> audited_vararg_libc_template list **)
+(** val tierd_audited_vararg_libc_catalogue : bool -> bool -> bool -> Zarith_shim.z -> audited_vararg_libc_template list **)
 
-let tierd_audited_vararg_libc_catalogue ptr65 char_signed file_cid =
+let tierd_audited_vararg_libc_catalogue ptr65 char_signed wchar_signed file_cid =
   let t_i32s = BTint (BI32, BSigned, false) in
   let t_long_u = if ptr65 then BTlong (BUnsigned, false) else BTint (BI32, BUnsigned, false) in
   let t_char = BTint (BI8, (if char_signed then BSigned else BUnsigned), false) in
+  let t_wchar = BTint (BI32, (if wchar_signed then BSigned else BUnsigned), false) in
   let t_void_p = BTpointer (BTvoid, false) in
   let t_char_p = BTpointer (t_char, false) in
+  let t_wchar_p = BTpointer (t_wchar, false) in
   let t_file_p = if Zarith_shim.z_gtb file_cid Zarith_shim.z_zero then BTpointer ((BTstruct (file_cid, false)), false) else t_void_p in
   (Mk_audited_vararg_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (Mk_bfunsig (Zarith_shim.z_zero, (t_char_p :: []), t_i32s, (Some Zarith_shim.z_one))),
   ExtIoPure)) :: ((Mk_audited_vararg_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
@@ -4983,7 +5015,18 @@ let tierd_audited_vararg_libc_catalogue ptr65 char_signed file_cid =
   (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))), (Mk_bfunsig (Zarith_shim.z_zero, (t_char_p :: (t_i32s :: [])), t_i32s, (Some (Zarith_shim.z_2p Zarith_shim.z_one)))), ExtIoPure)) :: ((Mk_audited_vararg_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
   (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))), (Mk_bfunsig (Zarith_shim.z_zero, (t_i32s :: (t_i32s :: [])), t_i32s, (Some (Zarith_shim.z_2p Zarith_shim.z_one)))), ExtIoPure)) :: ((Mk_audited_vararg_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))), (Mk_bfunsig (Zarith_shim.z_zero,
   (t_i32s :: (t_long_u :: [])), t_i32s, (Some (Zarith_shim.z_2p Zarith_shim.z_one)))), ExtIoPure)) :: ((Mk_audited_vararg_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))), (Mk_bfunsig
-  (Zarith_shim.z_zero, (t_i32s :: (t_char_p :: (t_i32s :: []))), t_i32s, (Some (Zarith_shim.z_2p1 Zarith_shim.z_one)))), ExtIoPure)) :: []))))))))
+  (Zarith_shim.z_zero, (t_i32s :: (t_char_p :: (t_i32s :: []))), t_i32s, (Some (Zarith_shim.z_2p1 Zarith_shim.z_one)))), ExtIoPure)) :: ((Mk_audited_vararg_libc_template (((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+  Zarith_shim.z_one)))))) :: [])))))), (Mk_bfunsig (Zarith_shim.z_zero, (t_file_p :: (t_char_p :: [])), t_i32s, (Some (Zarith_shim.z_2p Zarith_shim.z_one)))), ExtBoundedWriteDst)) :: ((Mk_audited_vararg_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+  (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1
+  Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))))))))))), (Mk_bfunsig (Zarith_shim.z_zero, (t_file_p :: (t_char_p :: [])), t_i32s, (Some (Zarith_shim.z_2p Zarith_shim.z_one)))), ExtBoundedWriteDst)) :: ((Mk_audited_vararg_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p
+  (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+  Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))))))))))), (Mk_bfunsig (Zarith_shim.z_zero, (t_char_p :: (t_char_p :: [])), t_i32s, (Some (Zarith_shim.z_2p Zarith_shim.z_one)))), ExtBoundedWriteDst)) :: ((Mk_audited_vararg_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))), (Mk_bfunsig (Zarith_shim.z_zero, (t_wchar_p :: []), t_i32s, (Some Zarith_shim.z_one))), ExtIoPure)) :: ((Mk_audited_vararg_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p
+  (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))))), (Mk_bfunsig (Zarith_shim.z_zero, (t_wchar_p :: (t_long_u :: (t_wchar_p :: []))), t_i32s, (Some (Zarith_shim.z_2p1 Zarith_shim.z_one)))), ExtBoundedWriteDst)) :: ((Mk_audited_vararg_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: []))))))), (Mk_bfunsig (Zarith_shim.z_zero, (t_wchar_p :: (t_wchar_p :: [])), t_i32s, (Some (Zarith_shim.z_2p Zarith_shim.z_one)))), ExtBoundedWriteDst)) :: ((Mk_audited_vararg_libc_template (((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1
+  Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1
+  (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: ((Zarith_shim.z_2p (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p1 Zarith_shim.z_one)))))) :: [])))))))))))))))), (Mk_bfunsig (Zarith_shim.z_zero, (t_wchar_p :: (t_wchar_p :: [])), t_i32s, (Some (Zarith_shim.z_2p Zarith_shim.z_one)))), ExtBoundedWriteDst)) :: [])))))))))))))))
 
 (** val lookup_audited_vararg_template_list : audited_vararg_libc_template list -> Zarith_shim.z list -> audited_vararg_libc_template option **)
 
@@ -4992,10 +5035,10 @@ let rec lookup_audited_vararg_template_list ts nm =
   | [] -> None
   | t :: tl -> if name_eqb (avt_name t) nm then Some t else lookup_audited_vararg_template_list tl nm
 
-(** val lookup_audited_vararg_libc_template : bool -> bool -> Zarith_shim.z -> Zarith_shim.z list -> audited_vararg_libc_template option **)
+(** val lookup_audited_vararg_libc_template : bool -> bool -> bool -> Zarith_shim.z -> Zarith_shim.z list -> audited_vararg_libc_template option **)
 
-let lookup_audited_vararg_libc_template ptr65 char_signed file_cid nm =
-  lookup_audited_vararg_template_list (tierd_audited_vararg_libc_catalogue ptr65 char_signed file_cid) nm
+let lookup_audited_vararg_libc_template ptr65 char_signed wchar_signed file_cid nm =
+  lookup_audited_vararg_template_list (tierd_audited_vararg_libc_catalogue ptr65 char_signed wchar_signed file_cid) nm
 
 (** val lookup_vararg_extern_spec : vararg_extern_spec_entry list -> Zarith_shim.z -> vararg_extern_spec_entry option **)
 
@@ -5023,23 +5066,23 @@ let rec check_vararg_extern_spec_entries global_syms = function
                                                                                   | Some _ -> VErr (DuplicateStrongSymbol (bfs_id (ves_sig e)))
                                                                                   | None -> check_vararg_extern_spec_entries global_syms tl)
 
-(** val check_vararg_extern_spec_in_catalogue : bool -> bool -> Zarith_shim.z -> vararg_extern_spec_entry -> unit validation_result **)
+(** val check_vararg_extern_spec_in_catalogue : bool -> bool -> bool -> Zarith_shim.z -> vararg_extern_spec_entry -> unit validation_result **)
 
-let check_vararg_extern_spec_in_catalogue ptr65 char_signed file_cid e =
-  if ves_is_vararg_def e then VErr (UnsupportedAsmOrGnuExt (bfs_id (ves_sig e))) else (match lookup_audited_vararg_libc_template ptr65 char_signed file_cid (ves_name e) with
+let check_vararg_extern_spec_in_catalogue ptr65 char_signed wchar_signed file_cid e =
+  if ves_is_vararg_def e then VErr (UnsupportedAsmOrGnuExt (bfs_id (ves_sig e))) else (match lookup_audited_vararg_libc_template ptr65 char_signed wchar_signed file_cid (ves_name e) with
                                                                                        | Some tpl -> if (&&) (bfunsig_proto_eqb (ves_sig e) (avt_sig tpl)) (extern_effect_class_eqb (ves_effect e) (avt_effect tpl)) then VOk () else VErr (CrossTuInterfaceMismatch (bfs_id (ves_sig e)))
                                                                                        | None -> VErr (UnresolvedExtern (bfs_id (ves_sig e))))
 
-(** val check_vararg_extern_specs_in_catalogue : bool -> bool -> Zarith_shim.z -> vararg_extern_spec_entry list -> unit validation_result **)
+(** val check_vararg_extern_specs_in_catalogue : bool -> bool -> bool -> Zarith_shim.z -> vararg_extern_spec_entry list -> unit validation_result **)
 
-let rec check_vararg_extern_specs_in_catalogue ptr65 char_signed file_cid = function
+let rec check_vararg_extern_specs_in_catalogue ptr65 char_signed wchar_signed file_cid = function
 | [] -> VOk ()
-| e :: tl -> vbind __ __ (check_vararg_extern_spec_in_catalogue ptr65 char_signed file_cid e) (fun _ -> check_vararg_extern_specs_in_catalogue ptr65 char_signed file_cid tl)
+| e :: tl -> vbind __ __ (check_vararg_extern_spec_in_catalogue ptr65 char_signed wchar_signed file_cid e) (fun _ -> check_vararg_extern_specs_in_catalogue ptr65 char_signed wchar_signed file_cid tl)
 
-(** val validate_vararg_extern_table_audited : bool -> bool -> Zarith_shim.z -> id_binding list -> vararg_extern_spec_entry list -> bfunsig list validation_result **)
+(** val validate_vararg_extern_table_audited : bool -> bool -> bool -> Zarith_shim.z -> id_binding list -> vararg_extern_spec_entry list -> bfunsig list validation_result **)
 
-let validate_vararg_extern_table_audited ptr65 char_signed file_cid global_syms specs =
-  vbind __ __ (check_vararg_extern_spec_entries global_syms specs) (fun _ -> vbind __ __ (check_vararg_extern_specs_in_catalogue ptr65 char_signed file_cid specs) (fun _ -> VOk (map __ __ ves_sig specs)))
+let validate_vararg_extern_table_audited ptr65 char_signed wchar_signed file_cid global_syms specs =
+  vbind __ __ (check_vararg_extern_spec_entries global_syms specs) (fun _ -> vbind __ __ (check_vararg_extern_specs_in_catalogue ptr65 char_signed wchar_signed file_cid specs) (fun _ -> VOk (map __ __ ves_sig specs)))
 
 (** val lookup_cil_func : cil_function list -> Zarith_shim.z -> cil_function option **)
 
@@ -5154,10 +5197,10 @@ let validate_multi_tu whitelist tus = match tus with
 let vararg_spec_to_sym_sig e =
   let s = ves_sig e in Mk_sym_sig ((bfs_id s), true, (BTfunction ((bfs_args s), (bfs_res s))), false, false)
 
-(** val validate_multi_tu_checked_vararg : bool -> bool -> Zarith_shim.z -> id_binding list -> id_binding list -> id_binding list list -> id_binding list list -> extern_spec_entry list -> vararg_extern_spec_entry list -> tu_unit list -> bfunsig list validation_result **)
+(** val validate_multi_tu_checked_vararg : bool -> bool -> bool -> Zarith_shim.z -> id_binding list -> id_binding list -> id_binding list list -> id_binding list list -> extern_spec_entry list -> vararg_extern_spec_entry list -> tu_unit list -> bfunsig list validation_result **)
 
-let validate_multi_tu_checked_vararg ptr65 char_signed file_cid global_syms global_comps tu_sym_tbls tu_comp_tbls extern_specs vararg_specs tus =
-  vbind __ __ (check_id_bijection (fun x -> CrossTuInterfaceMismatch x) global_syms) (fun _ -> vbind __ __ (check_id_bijection (fun x -> CrossTuCompositeMismatch x) global_comps) (fun _ -> vbind __ __ (check_tu_id_tables (fun x -> CrossTuInterfaceMismatch x) global_syms tu_sym_tbls tus) (fun _ -> vbind __ __ (check_tu_id_tables (fun x -> CrossTuCompositeMismatch x) global_comps tu_comp_tbls tus) (fun _ -> vbind __ __ (check_tu_ids_covered global_syms global_comps tus) (fun _ -> vbind __ __ (validate_extern_spec_table global_syms extern_specs) (fun wl -> vbind __ __ (validate_vararg_extern_table_audited ptr65 char_signed file_cid global_syms vararg_specs) (fun va_sigs -> vbind __ __ (validate_multi_tu (app __ wl (map __ __ vararg_spec_to_sym_sig vararg_specs)) tus) (fun _ -> VOk va_sigs))))))))
+let validate_multi_tu_checked_vararg ptr65 char_signed wchar_signed file_cid global_syms global_comps tu_sym_tbls tu_comp_tbls extern_specs vararg_specs tus =
+  vbind __ __ (check_id_bijection (fun x -> CrossTuInterfaceMismatch x) global_syms) (fun _ -> vbind __ __ (check_id_bijection (fun x -> CrossTuCompositeMismatch x) global_comps) (fun _ -> vbind __ __ (check_tu_id_tables (fun x -> CrossTuInterfaceMismatch x) global_syms tu_sym_tbls tus) (fun _ -> vbind __ __ (check_tu_id_tables (fun x -> CrossTuCompositeMismatch x) global_comps tu_comp_tbls tus) (fun _ -> vbind __ __ (check_tu_ids_covered global_syms global_comps tus) (fun _ -> vbind __ __ (validate_extern_spec_table global_syms extern_specs) (fun wl -> vbind __ __ (validate_vararg_extern_table_audited ptr65 char_signed wchar_signed file_cid global_syms vararg_specs) (fun va_sigs -> vbind __ __ (validate_multi_tu (app __ wl (map __ __ vararg_spec_to_sym_sig vararg_specs)) tus) (fun _ -> VOk va_sigs))))))))
 
 (** val is_nonvol_scalar_btype0 : btype -> bool **)
 
@@ -7252,13 +7295,70 @@ let extract_if_temp_cond = function
                           | _ -> None)
 | _ -> None
 
+(** val kstmt_size_cap : Zarith_shim.z -> clight_stmt -> Zarith_shim.z **)
+
+let rec kstmt_size_cap cap s =
+  if Zarith_shim.z_leb cap Zarith_shim.z_zero then Zarith_shim.z_zero else let c = Zarith_shim.z_sub cap Zarith_shim.z_one in (match s with
+                                                                                                                               | KSSeq (a, b) -> let r1 = kstmt_size_cap c a in if Zarith_shim.z_leb r1 Zarith_shim.z_zero then Zarith_shim.z_zero else kstmt_size_cap r1 b
+                                                                                                                               | KSIf (_, a, b) -> let r1 = kstmt_size_cap c a in if Zarith_shim.z_leb r1 Zarith_shim.z_zero then Zarith_shim.z_zero else kstmt_size_cap r1 b
+                                                                                                                               | KSLoop (a, b) -> let r1 = kstmt_size_cap c a in if Zarith_shim.z_leb r1 Zarith_shim.z_zero then Zarith_shim.z_zero else kstmt_size_cap r1 b
+                                                                                                                               | KSSwitch (_, cs) -> let rec go rem l =
+                                                                                                                                                       if Zarith_shim.z_leb rem Zarith_shim.z_zero then Zarith_shim.z_zero else (match l with
+                                                                                                                                                                                                                                 | [] -> rem
+                                                                                                                                                                                                                                 | y :: tl -> let (_, b) = y in go (kstmt_size_cap rem b) tl)
+                                                                                                                                                     in go c cs
+                                                                                                                               | KSLabel (_, b) -> kstmt_size_cap c b
+                                                                                                                               | _ -> c)
+
+(** val kstmt_fits : Zarith_shim.z -> clight_stmt -> bool **)
+
+let kstmt_fits cap s =
+  Zarith_shim.z_ltb Zarith_shim.z_zero (kstmt_size_cap (Zarith_shim.z_add cap Zarith_shim.z_one) s)
+
+(** val count_bool_if_uses : Zarith_shim.z -> clight_stmt -> int * int **)
+
+let rec count_bool_if_uses t = function
+| KSSet (_, rhs) -> (match rhs with
+                     | KEConstInt (v, _) -> if Zarith_shim.z_eqb v Zarith_shim.z_zero then (0, (Stdlib.succ 0)) else ((Stdlib.succ 0), 0)
+                     | KECast (e, ty) -> (match e with
+                                          | KEConstInt (v, ty0) -> (match ty0 with
+                                                                    | BTint (sz, _, vol) -> (match sz with
+                                                                                             | BI32 -> if vol then ((Stdlib.succ 0), (Stdlib.succ 0)) else (match ty with
+                                                                                                                                                            | BTint (sz0, sg0, vol0) -> (match sz0 with
+                                                                                                                                                                                         | BIBool -> (match sg0 with
+                                                                                                                                                                                                      | BSigned -> ((Stdlib.succ 0), (Stdlib.succ 0))
+                                                                                                                                                                                                      | BUnsigned -> if vol0 then ((Stdlib.succ 0), (Stdlib.succ 0)) else if Zarith_shim.z_eqb v Zarith_shim.z_zero then (0, (Stdlib.succ 0)) else ((Stdlib.succ 0), 0))
+                                                                                                                                                                                         | _ -> ((Stdlib.succ 0), (Stdlib.succ 0)))
+                                                                                                                                                            | _ -> ((Stdlib.succ 0), (Stdlib.succ 0)))
+                                                                                             | _ -> ((Stdlib.succ 0), (Stdlib.succ 0)))
+                                                                    | _ -> ((Stdlib.succ 0), (Stdlib.succ 0)))
+                                          | _ -> ((Stdlib.succ 0), (Stdlib.succ 0)))
+                     | _ -> ((Stdlib.succ 0), (Stdlib.succ 0)))
+| KSSeq (_, b) -> count_bool_if_uses t b
+| KSIf (_, s1, s2) -> let (t1, f1) = count_bool_if_uses t s1 in let (t2, f2) = count_bool_if_uses t s2 in (((+) t1 t2), ((+) f1 f2))
+| _ -> (0, 0)
+
+(** val nested_sc_arm_ok : int -> clight_stmt -> bool **)
+
+let nested_sc_arm_ok n0 arm =
+  (||)
+    ((||) ((||) ((||) ((||) ((||) (Nat.leb n0 (Stdlib.succ 0)) (kstmt_fits Zarith_shim.z_one arm)) ((&&) (Nat.leb n0 (Stdlib.succ (Stdlib.succ 0))) (kstmt_fits (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))))) arm))) ((&&) (Nat.leb n0 (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ 0))))) (kstmt_fits (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))) arm))) ((&&) (Nat.leb n0 (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ 0))))))))) (kstmt_fits (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))) arm)))
+      ((&&) (Nat.leb n0 (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ 0))))))))))))))))) (kstmt_fits (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))) arm)))
+    ((&&) (Nat.leb n0 (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ 0)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+      (kstmt_fits (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))) arm))
+
+(** val nested_sc_duplication_ok : Zarith_shim.z -> clight_stmt -> clight_stmt -> clight_stmt -> bool **)
+
+let nested_sc_duplication_ok t s1 tb fb =
+  let (nt, nf) = count_bool_if_uses t s1 in (&&) (nested_sc_arm_ok nt tb) (nested_sc_arm_ok nf fb)
+
 (** val rewrite_nested_sc_pair : clight_stmt -> clight_stmt -> (ident * clight_stmt) option **)
 
 let rewrite_nested_sc_pair s1 s2 =
   match extract_if_temp_cond s2 with
-  | Some p -> let (p0, fb) = p in let (p1, tb) = p0 in let (t, _) = p1 in let tid = pos_of_z t in if (&&) (negb (sc_stmt_reads_id tid tb)) (negb (sc_stmt_reads_id tid fb)) then (match subst_bool_if t tb fb s1 with
-                                                                                                                                                                                  | Some merged -> if negb (sc_stmt_reads_id tid merged) then Some (tid, merged) else None
-                                                                                                                                                                                  | None -> None) else None
+  | Some p -> let (p0, fb) = p in let (p1, tb) = p0 in let (t, _) = p1 in let tid = pos_of_z t in if (&&) ((&&) (negb (sc_stmt_reads_id tid tb)) (negb (sc_stmt_reads_id tid fb))) (nested_sc_duplication_ok t s1 tb fb) then (match subst_bool_if t tb fb s1 with
+                                                                                                                                                                                                                               | Some merged -> if negb (sc_stmt_reads_id tid merged) then Some (tid, merged) else None
+                                                                                                                                                                                                                               | None -> None) else None
   | None -> None
 
 (** val rewrite_nested_sc_triple : clight_stmt -> clight_stmt -> clight_stmt -> (ident * clight_stmt) option **)
@@ -7272,9 +7372,9 @@ let rewrite_nested_sc_triple s1 s2 s3 =
                                                                                               | BIBool -> (match sg with
                                                                                                            | BSigned -> None
                                                                                                            | BUnsigned -> if vol then None else (match extract_if_temp_cond s3 with
-                                                                                                                                                 | Some p -> let (p0, fb) = p in let (p1, tb) = p0 in let (t3, _) = p1 in let tid = pos_of_z t1 in if (&&) ((&&) ((&&) ((&&) ((&&) (Zarith_shim.z_gtb t1 Zarith_shim.z_zero) (Zarith_shim.z_eqb t1 t2)) (Zarith_shim.z_eqb t1 t3)) (is_i32_or_bool_nv ty1)) (negb (sc_stmt_reads_id tid tb))) (negb (sc_stmt_reads_id tid fb)) then (match subst_bool_if t1 tb fb s1 with
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Some merged -> if negb (sc_stmt_reads_id tid merged) then Some (tid, merged) else None
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | None -> None) else None
+                                                                                                                                                 | Some p -> let (p0, fb) = p in let (p1, tb) = p0 in let (t3, _) = p1 in let tid = pos_of_z t1 in if (&&) ((&&) ((&&) ((&&) ((&&) ((&&) (Zarith_shim.z_gtb t1 Zarith_shim.z_zero) (Zarith_shim.z_eqb t1 t2)) (Zarith_shim.z_eqb t1 t3)) (is_i32_or_bool_nv ty1)) (negb (sc_stmt_reads_id tid tb))) (negb (sc_stmt_reads_id tid fb))) (nested_sc_duplication_ok t1 s1 tb fb) then (match subst_bool_if t1 tb fb s1 with
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Some merged -> if negb (sc_stmt_reads_id tid merged) then Some (tid, merged) else None
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | None -> None) else None
                                                                                                                                                  | None -> None))
                                                                                               | _ -> None)
                                                                     | _ -> None)
@@ -7865,24 +7965,6 @@ let try_inline_cil_seq do_if_assign ret_ty an ab ac a b =
      | _ -> CSSeq (a, b))
   | _ -> CSSeq (a, b)
 
-(** val norm_inline_temp_cil_aux : bool -> btype -> (ident -> bool) -> (ident -> bool) -> (ident -> bool) -> cil_stmt -> cil_stmt **)
-
-let rec norm_inline_temp_cil_aux do_if_assign ret_ty an ab ac s = match s with
-| CSSeq (a, b) -> let b' = norm_inline_temp_cil_aux do_if_assign ret_ty an ab ac b in let la = fun id -> cil_stmt_live_in2 id (an id) (ab id) (ac id) b in let a' = norm_inline_temp_cil_aux do_if_assign ret_ty la ab ac a in try_inline_cil_seq do_if_assign ret_ty an ab ac a' b'
-| CSIf (c, t, f) -> CSIf (c, (norm_inline_temp_cil_aux do_if_assign ret_ty an ab ac t), (norm_inline_temp_cil_aux do_if_assign ret_ty an ab ac f))
-| CSLoop (b, inc) -> let l = fun id -> cil_loop_live_in2 id (an id) b inc in let inc_L = fun id -> cil_stmt_live_in2 id (l id) (an id) (an id) inc in CSLoop ((norm_inline_temp_cil_aux do_if_assign ret_ty inc_L an inc_L b), (norm_inline_temp_cil_aux do_if_assign ret_ty l an an inc))
-| CSSwitch (c, cs) -> let la = fun id -> (||) ((||) (cil_cases_reads_id id cs) (an id)) (ac id) in CSSwitch (c, (let rec go = function
-                                                                                                                 | [] -> []
-                                                                                                                 | y :: tl -> let (k, b) = y in (k, (norm_inline_temp_cil_aux do_if_assign ret_ty la an ac b)) :: (go tl)
-                                                                                                                 in go cs))
-| CSLabel (l, b) -> CSLabel (l, (norm_inline_temp_cil_aux do_if_assign ret_ty an ab ac b))
-| _ -> s
-
-(** val norm_tierb_cil_polish : btype -> cil_stmt -> cil_stmt **)
-
-let norm_tierb_cil_polish ret_ty s =
-  let dead = fun _ -> false in norm_reassoc_cil (norm_inline_temp_cil_aux true ret_ty dead dead dead (norm_reassoc_cil (norm_bool_if_cil (norm_inline_temp_cil_aux false ret_ty dead dead dead (norm_reassoc_cil s)))))
-
 (** val norm_clight_stmt_tierb2_core : btype -> clight_stmt -> clight_stmt **)
 
 let norm_clight_stmt_tierb2_core ret_ty s =
@@ -8105,6 +8187,24 @@ let rec norm_bool_if_clight s = match s with
                                     in go cs))
 | KSLabel (l, b) -> KSLabel (l, (norm_bool_if_clight b))
 | _ -> s
+
+(** val norm_inline_temp_cil_ctx : bool -> btype -> (ident -> (bool * bool) * bool) -> cil_stmt -> cil_stmt **)
+
+let rec norm_inline_temp_cil_ctx do_if_assign ret_ty ctx s = match s with
+| CSSeq (a, b) -> let b' = norm_inline_temp_cil_ctx do_if_assign ret_ty ctx b in let ctx_a = fun id -> let (p, vc) = ctx id in let (vn, vb) = p in (((cil_stmt_live_in2 id vn vb vc b), vb), vc) in let a' = norm_inline_temp_cil_ctx do_if_assign ret_ty ctx_a a in try_inline_cil_seq do_if_assign ret_ty (fun id -> fst __ __ (fst __ __ (ctx id))) (fun id -> snd __ __ (fst __ __ (ctx id))) (fun id -> snd __ __ (ctx id)) a' b'
+| CSIf (c, t, f) -> CSIf (c, (norm_inline_temp_cil_ctx do_if_assign ret_ty ctx t), (norm_inline_temp_cil_ctx do_if_assign ret_ty ctx f))
+| CSLoop (b, inc) -> let ctx_b = fun id -> let (p, _) = ctx id in let (vn, _) = p in let l = cil_loop_live_in2 id vn b inc in let il = cil_stmt_live_in2 id l vn vn inc in ((il, vn), il) in let ctx_i = fun id -> let (p, _) = ctx id in let (vn, _) = p in (((cil_loop_live_in2 id vn b inc), vn), vn) in CSLoop ((norm_inline_temp_cil_ctx do_if_assign ret_ty ctx_b b), (norm_inline_temp_cil_ctx do_if_assign ret_ty ctx_i inc))
+| CSSwitch (c, cs) -> let ctx_sw = fun id -> let (p, vc) = ctx id in let (vn, _) = p in ((((||) ((||) (cil_cases_reads_id id cs) vn) vc), vn), vc) in CSSwitch (c, (let rec go = function
+                                                                                                                                                                    | [] -> []
+                                                                                                                                                                    | y :: tl -> let (k, b) = y in (k, (norm_inline_temp_cil_ctx do_if_assign ret_ty ctx_sw b)) :: (go tl)
+                                                                                                                                                                    in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_inline_temp_cil_ctx do_if_assign ret_ty ctx b))
+| _ -> s
+
+(** val norm_tierb_cil_polish_fast : btype -> cil_stmt -> cil_stmt **)
+
+let norm_tierb_cil_polish_fast ret_ty s =
+  let dead = fun _ -> ((false, false), false) in norm_reassoc_cil (norm_inline_temp_cil_ctx true ret_ty dead (norm_reassoc_cil (norm_bool_if_cil (norm_inline_temp_cil_ctx false ret_ty dead (norm_reassoc_cil s)))))
 
 (** val norm_clight_expr_tierb3 : clight_expr -> clight_expr **)
 
@@ -12018,7 +12118,7 @@ let norm_clight_expr_tierc e =
 (** val norm_cil_stmt_tierc_uncond : btype -> cil_stmt -> cil_stmt **)
 
 let norm_cil_stmt_tierc_uncond ret_ty s =
-  norm_reassoc_cil (norm_tierc6_postinc_lval_cil (norm_reassoc_cil (norm_tierc6_const_fold_cil (norm_reassoc_cil (norm_tierc3_const_temp_inline_cil (norm_reassoc_cil (norm_tierc_cil_assign_if (norm_reassoc_cil (norm_tierc5_loop_ternary_assign_cil (norm_reassoc_cil (norm_tierc2_ternary_assign_cil (norm_reassoc_cil (norm_tierc3_strip_assign_cast_cil (norm_tierc5_loop_nested_ternary_cil (norm_reassoc_cil (norm_tierc5_loop_nested_ternary_cil (norm_reassoc_cil (norm_tierc5_loop_nested_ternary_cil (norm_reassoc_cil (norm_tierc5_loop_nested_ternary_cil (norm_reassoc_cil (norm_tierb_cil_polish ret_ty (norm_reassoc_cil (norm_tierc2_dead_skip_if_cil (norm_tierc_safe_const_if_cil (norm_tierc_cfg_cil (norm_tierc2_deref_arr0_stmt_cil (norm_tierc_stmt_expr_cil ret_ty (norm_reassoc_cil (norm_tierc_safe_const_if_cil (norm_tierb_cil_polish ret_ty (norm_reassoc_cil (norm_tierc_safe_const_if_cil (norm_cil_stmt_tierb ret_ty s))))))))))))))))))))))))))))))))))
+  norm_reassoc_cil (norm_tierc6_postinc_lval_cil (norm_reassoc_cil (norm_tierc6_const_fold_cil (norm_reassoc_cil (norm_tierc3_const_temp_inline_cil (norm_reassoc_cil (norm_tierc_cil_assign_if (norm_reassoc_cil (norm_tierc5_loop_ternary_assign_cil (norm_reassoc_cil (norm_tierc2_ternary_assign_cil (norm_reassoc_cil (norm_tierc3_strip_assign_cast_cil (norm_tierc5_loop_nested_ternary_cil (norm_reassoc_cil (norm_tierc5_loop_nested_ternary_cil (norm_reassoc_cil (norm_tierc5_loop_nested_ternary_cil (norm_reassoc_cil (norm_tierc5_loop_nested_ternary_cil (norm_reassoc_cil (norm_tierb_cil_polish_fast ret_ty (norm_reassoc_cil (norm_tierc2_dead_skip_if_cil (norm_tierc_safe_const_if_cil (norm_tierc_cfg_cil (norm_tierc2_deref_arr0_stmt_cil (norm_tierc_stmt_expr_cil ret_ty (norm_reassoc_cil (norm_tierc_safe_const_if_cil (norm_tierb_cil_polish_fast ret_ty (norm_reassoc_cil (norm_tierc_safe_const_if_cil (norm_cil_stmt_tierb ret_ty s))))))))))))))))))))))))))))))))))
 
 (** val norm_cil_stmt_tierc : btype -> cil_stmt -> cil_stmt **)
 
@@ -13183,6 +13283,29 @@ let validate_function_bf_va bf_ce1 bf_ce2 va1 va2 ce_cil ce_clight cf kf =
            if negb (btype_return_ok (cf_return cf))
            then VErr (TypeOrSignednessMismatch (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))
            else vbind __ __ (validate_struct_param_opt ce_cil ce_clight (cf_return cf)) (fun _ -> vbind __ __ (validate_var_list (cf_params cf) (kf_params kf)) (fun _ -> vbind __ __ (validate_params_struct_byval ce_cil ce_clight (cf_params cf)) (fun _ -> let (kvars_matched, sret_slots) = split_sret_locals (map __ __ (fst __ __) (cf_vars cf)) (kf_vars kf) in vbind __ __ (validate_var_list (cf_vars cf) kvars_matched) (fun _ -> vbind __ __ (check_sret_slots_disjoint (app __ (map __ __ (fst __ __) (cf_params cf)) (map __ __ (fst __ __) (cf_vars cf))) sret_slots) (fun _ -> vbind __ __ (validate_sret_slots ce_cil ce_clight sret_slots) (fun _ -> let cs_norm = norm_reassoc_cil (cf_body cf) in let ks_norm = norm_reassoc_clight (kf_body kf) in vbind __ __ (check_labels_ok cs_norm ks_norm) (fun decl_lbls -> vbind __ __ (validate_stmt_bf bf_ce1 bf_ce2 va1 va2 ce_cil ce_clight decl_lbls None sret_slots [] cs_norm ks_norm) (fun _ -> VOk ())))))))))
+
+(** val check_bf_composites_pair_compat : bf_comp_desc list -> bf_comp_desc list -> unit validation_result **)
+
+let rec check_bf_composites_pair_compat ce1 ce2 =
+  match ce1 with
+  | [] -> VOk ()
+  | c1 :: tl -> (match lookup_bf_comp ce2 (bcd_id c1) with
+                 | Some c2 -> (match check_bf_comp_pair c1 c2 with
+                               | VOk _ -> check_bf_composites_pair_compat tl ce2
+                               | VErr _ -> VErr (CrossTuCompositeMismatch (bcd_id c1)))
+                 | None -> check_bf_composites_pair_compat tl ce2)
+
+(** val check_bf_composites_against_rest : bf_comp_desc list -> bf_comp_desc list list -> unit validation_result **)
+
+let rec check_bf_composites_against_rest ce = function
+| [] -> VOk ()
+| ce2 :: tl -> vbind __ __ (check_bf_composites_pair_compat ce ce2) (fun _ -> check_bf_composites_against_rest ce tl)
+
+(** val check_all_bf_composites_compat : bf_comp_desc list list -> unit validation_result **)
+
+let rec check_all_bf_composites_compat = function
+| [] -> VOk ()
+| ce :: tl -> vbind __ __ (check_bf_composites_against_rest ce tl) (fun _ -> check_all_bf_composites_compat tl)
 
 (** val subst_ktemp_stmt_rec : Zarith_shim.z -> clight_expr -> clight_stmt -> clight_stmt **)
 
@@ -14555,34 +14678,48 @@ let is_pure_const_cexpr = function
                                                   (fun _ -> false)
                                                   (fun _ -> false)
                                                   v)
+                      | CEConstLong (v, ty0) -> (Zarith_shim.z_case
+                                                   (fun _ -> match ty0 with
+                                                             | BTlong (_, vol) -> if vol then false else (match ty with
+                                                                                                          | BTpointer (_, vol0) -> if vol0 then false else true
+                                                                                                          | _ -> false)
+                                                             | _ -> false)
+                                                   (fun _ -> false)
+                                                   (fun _ -> false)
+                                                   v)
                       | _ -> false)
+| _ -> false
+
+(** val is_local_comp_chain_base_cil : cil_lval -> bool **)
+
+let rec is_local_comp_chain_base_cil = function
+| CLVar (_, ty) -> (match ty with
+                    | BTstruct (_, vol) -> if vol then false else true
+                    | BTunion (_, vol) -> if vol then false else true
+                    | _ -> false)
+| CLField (b, _, ty) -> (match ty with
+                         | BTstruct (_, vol) -> if vol then false else is_local_comp_chain_base_cil b
+                         | BTunion (_, vol) -> if vol then false else is_local_comp_chain_base_cil b
+                         | _ -> false)
 | _ -> false
 
 (** val is_chain_lval_cil : cil_lval -> bool **)
 
 let is_chain_lval_cil = function
 | CLVar (_, ty) -> is_store_load_exact_tierd ty
-| CLField (base, _, ty) -> (match base with
-                            | CLVar (_, ty0) -> (match ty0 with
-                                                 | BTstruct (_, vol) -> if vol then false else is_nonint_exact_tierd ty
-                                                 | _ -> false)
-                            | _ -> false)
+| CLField (b, _, ty) -> (&&) (is_local_comp_chain_base_cil b) (is_nonint_exact_tierd ty)
 | _ -> false
 
 (** val cil_chain_lval_expr_match : cil_lval -> cil_expr -> bool **)
 
-let cil_chain_lval_expr_match lv e =
+let rec cil_chain_lval_expr_match lv e =
   match lv with
   | CLVar (x1, ty1) -> (match e with
                         | CEVar (x2, ty2) -> (&&) (Zarith_shim.z_eqb x1 x2) (btype_eqb ty1 ty2)
                         | _ -> false)
-  | CLField (base, f1, ty1) -> (match base with
-                                | CLVar (s1, sty1) -> (match e with
-                                                       | CEField (e0, f2, ty2) -> (match e0 with
-                                                                                   | CEVar (s2, sty2) -> (&&) ((&&) ((&&) (Zarith_shim.z_eqb s1 s2) (btype_eqb sty1 sty2)) (Zarith_shim.z_eqb f1 f2)) (btype_eqb ty1 ty2)
-                                                                                   | _ -> false)
-                                                       | _ -> false)
-                                | _ -> false)
+  | CLField (b1, f1, ty1) -> (match e with
+                              | CEField (e2, f2, ty2) -> (&&) ((&&) (Zarith_shim.z_eqb f1 f2) (btype_eqb ty1 ty2)) (cil_chain_lval_expr_match b1 e2)
+                              | _ -> false)
   | _ -> false
 
 (** val prop_const_chain_cil : cil_lval -> cil_expr -> cil_stmt -> cil_stmt **)
@@ -14854,6 +14991,1022 @@ let rec norm_tierd_if_set_copy_cil_aux after s = match s with
 let norm_tierd_if_set_copy_cil s =
   norm_tierd_if_set_copy_cil_aux (fun _ -> false) s
 
+(** val in_i32s_range : Zarith_shim.z -> bool **)
+
+let in_i32s_range v =
+  (&&) (Zarith_shim.z_leb (Zarith_shim.z_opp (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))))))))))))))))))))))))))) v)
+    (Zarith_shim.z_leb v (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one)))))))))))))))))))))))))))))))
+
+(** val in_i32u_range : Zarith_shim.z -> bool **)
+
+let in_i32u_range v =
+  (&&) (Zarith_shim.z_leb Zarith_shim.z_zero v) (Zarith_shim.z_leb v (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))))))))))))))))))))))))))))))
+
+(** val eval_const_cmp_z : bbinop -> Zarith_shim.z -> Zarith_shim.z -> bool option **)
+
+let eval_const_cmp_z op v1 v2 =
+  match op with
+  | BEq -> Some (Zarith_shim.z_eqb v1 v2)
+  | BNe -> Some (negb (Zarith_shim.z_eqb v1 v2))
+  | BLt -> Some (Zarith_shim.z_ltb v1 v2)
+  | BGt -> Some (Zarith_shim.z_gtb v1 v2)
+  | BLe -> Some (Zarith_shim.z_leb v1 v2)
+  | BGe -> Some (Zarith_shim.z_geb v1 v2)
+  | _ -> None
+
+(** val const_cond_cil_branch : cil_expr -> bool option **)
+
+let const_cond_cil_branch = function
+| CEConstInt (v, ty) -> (match ty with
+                         | BTint (_, _, vol) -> if vol then None else Some (negb (Zarith_shim.z_eqb (Zarith_shim.z_fmod v (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))))))))))))))))))))))))))) Zarith_shim.z_zero))
+                         | _ -> None)
+| CEBinop (op, e1, e2, ty) ->
+  (match e1 with
+   | CEConstInt (v1, ty0) ->
+     (match ty0 with
+      | BTint (sz, sg, vol) ->
+        (match sz with
+         | BI32 ->
+           (match sg with
+            | BSigned -> if vol then None else (match e2 with
+                                                | CEConstInt (v2, ty1) -> (match ty1 with
+                                                                           | BTint (sz0, sg0, vol0) -> (match sz0 with
+                                                                                                        | BI32 -> (match sg0 with
+                                                                                                                   | BSigned -> if vol0 then None else (match ty with
+                                                                                                                                                        | BTint (sz1, sg1, vol1) -> (match sz1 with
+                                                                                                                                                                                     | BI32 -> (match sg1 with
+                                                                                                                                                                                                | BSigned -> if vol1 then None else if (&&) (in_i32s_range v1) (in_i32s_range v2) then eval_const_cmp_z op v1 v2 else None
+                                                                                                                                                                                                | BUnsigned -> None)
+                                                                                                                                                                                     | _ -> None)
+                                                                                                                                                        | _ -> None)
+                                                                                                                   | BUnsigned -> None)
+                                                                                                        | _ -> None)
+                                                                           | _ -> None)
+                                                | _ -> None)
+            | BUnsigned -> if vol then None else (match e2 with
+                                                  | CEConstInt (v2, ty1) -> (match ty1 with
+                                                                             | BTint (sz0, sg0, vol0) -> (match sz0 with
+                                                                                                          | BI32 -> (match sg0 with
+                                                                                                                     | BSigned -> None
+                                                                                                                     | BUnsigned -> if vol0 then None else (match ty with
+                                                                                                                                                            | BTint (sz1, sg1, vol1) -> (match sz1 with
+                                                                                                                                                                                         | BI32 -> (match sg1 with
+                                                                                                                                                                                                    | BSigned -> if vol1 then None else if (&&) (in_i32u_range v1) (in_i32u_range v2) then eval_const_cmp_z op v1 v2 else None
+                                                                                                                                                                                                    | BUnsigned -> None)
+                                                                                                                                                                                         | _ -> None)
+                                                                                                                                                            | _ -> None))
+                                                                                                          | _ -> None)
+                                                                             | _ -> None)
+                                                  | _ -> None))
+         | _ -> None)
+      | _ -> None)
+   | _ -> None)
+| _ -> None
+
+(** val cil_stmt_has_goto : cil_stmt -> bool **)
+
+let rec cil_stmt_has_goto = function
+| CSSeq (a, b) -> (||) (cil_stmt_has_goto a) (cil_stmt_has_goto b)
+| CSIf (_, a, b) -> (||) (cil_stmt_has_goto a) (cil_stmt_has_goto b)
+| CSLoop (a, b) -> (||) (cil_stmt_has_goto a) (cil_stmt_has_goto b)
+| CSSwitch (_, cs) -> let rec go = function
+                      | [] -> false
+                      | y :: tl -> let (_, b) = y in (||) (cil_stmt_has_goto b) (go tl)
+                      in go cs
+| CSGoto _ -> true
+| CSLabel (_, b) -> cil_stmt_has_goto b
+| _ -> false
+
+(** val clight_stmt_has_goto : clight_stmt -> bool **)
+
+let rec clight_stmt_has_goto = function
+| KSSeq (a, b) -> (||) (clight_stmt_has_goto a) (clight_stmt_has_goto b)
+| KSIf (_, a, b) -> (||) (clight_stmt_has_goto a) (clight_stmt_has_goto b)
+| KSLoop (a, b) -> (||) (clight_stmt_has_goto a) (clight_stmt_has_goto b)
+| KSSwitch (_, cs) -> let rec go = function
+                      | [] -> false
+                      | y :: tl -> let (_, b) = y in (||) (clight_stmt_has_goto b) (go tl)
+                      in go cs
+| KSGoto _ -> true
+| KSLabel (_, b) -> clight_stmt_has_goto b
+| _ -> false
+
+(** val norm_tierd_const_if_cil : cil_stmt -> cil_stmt **)
+
+let rec norm_tierd_const_if_cil s = match s with
+| CSSeq (a, b) -> CSSeq ((norm_tierd_const_if_cil a), (norm_tierd_const_if_cil b))
+| CSIf (c, t, f) -> (match const_cond_cil_branch c with
+                     | Some b -> if b then if negb (cil_stmt_has_label0 f) then norm_tierd_const_if_cil t else CSIf (c, (norm_tierd_const_if_cil t), (norm_tierd_const_if_cil f)) else if negb (cil_stmt_has_label0 t) then norm_tierd_const_if_cil f else CSIf (c, (norm_tierd_const_if_cil t), (norm_tierd_const_if_cil f))
+                     | None -> CSIf (c, (norm_tierd_const_if_cil t), (norm_tierd_const_if_cil f)))
+| CSLoop (b, i) -> CSLoop ((norm_tierd_const_if_cil b), (norm_tierd_const_if_cil i))
+| CSSwitch (c, cs) -> CSSwitch (c, (let rec go = function
+                                    | [] -> []
+                                    | y :: tl -> let (k, b) = y in (k, (norm_tierd_const_if_cil b)) :: (go tl)
+                                    in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_tierd_const_if_cil b))
+| _ -> s
+
+(** val norm_tierd_temp_copy_cil_aux : (ident -> bool) -> cil_stmt -> cil_stmt **)
+
+let rec norm_tierd_temp_copy_cil_aux after s = match s with
+| CSSeq (a, b) ->
+  (match a with
+   | CSSetTemp (k1, e) ->
+     let rest' = norm_tierd_temp_copy_cil_aux after b in
+     if (&&) (Zarith_shim.z_gtb k1 Zarith_shim.z_zero) (negb (after (pos_of_z k1))) then (match rest' with
+                                                                                          | CSSetTemp (k2, rhs) -> (match rhs with
+                                                                                                                    | CETemp (k1', _) -> if (&&) ((&&) (Zarith_shim.z_gtb k2 Zarith_shim.z_zero) (Coq_Pos.eqb (pos_of_z k1) (pos_of_z k1'))) (negb (Coq_Pos.eqb (pos_of_z k1) (pos_of_z k2))) then CSSetTemp (k2, e) else CSSeq ((CSSetTemp (k1, e)), rest')
+                                                                                                                    | _ -> CSSeq ((CSSetTemp (k1, e)), rest'))
+                                                                                          | CSSeq (s1, tl) -> (match s1 with
+                                                                                                               | CSSetTemp (k2, rhs) -> (match rhs with
+                                                                                                                                         | CETemp (k1', _) -> if (&&) ((&&) ((&&) (Zarith_shim.z_gtb k2 Zarith_shim.z_zero) (Coq_Pos.eqb (pos_of_z k1) (pos_of_z k1'))) (negb (Coq_Pos.eqb (pos_of_z k1) (pos_of_z k2)))) (negb (cil_stmt_reads_id0 (pos_of_z k1) tl)) then CSSeq ((CSSetTemp (k2, e)), tl) else CSSeq ((CSSetTemp (k1, e)), rest')
+                                                                                                                                         | _ -> CSSeq ((CSSetTemp (k1, e)), rest'))
+                                                                                                               | _ -> CSSeq ((CSSetTemp (k1, e)), rest'))
+                                                                                          | _ -> CSSeq ((CSSetTemp (k1, e)), rest')) else CSSeq ((CSSetTemp (k1, e)), rest')
+   | _ -> let b' = norm_tierd_temp_copy_cil_aux after b in let la = fun id -> (||) (cil_stmt_reads_id0 id b') (after id) in CSSeq ((norm_tierd_temp_copy_cil_aux la a), b'))
+| CSIf (c, t, f) -> CSIf (c, (norm_tierd_temp_copy_cil_aux after t), (norm_tierd_temp_copy_cil_aux after f))
+| CSLoop (b, i) -> let la = fun id -> (||) ((||) (cil_stmt_reads_id0 id b) (cil_stmt_reads_id0 id i)) (after id) in CSLoop ((norm_tierd_temp_copy_cil_aux la b), (norm_tierd_temp_copy_cil_aux la i))
+| CSSwitch (c, cs) -> let la = fun id -> (||) (cil_cases_reads_id0 id cs) (after id) in CSSwitch (c, (let rec go = function
+                                                                                                      | [] -> []
+                                                                                                      | y :: tl -> let (k, b) = y in (k, (norm_tierd_temp_copy_cil_aux la b)) :: (go tl)
+                                                                                                      in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_tierd_temp_copy_cil_aux after b))
+| _ -> s
+
+(** val norm_tierd_temp_copy_cil_fuel : int -> cil_stmt -> cil_stmt **)
+
+let rec norm_tierd_temp_copy_cil_fuel fuel s =
+  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+    (fun _ -> s)
+    (fun n0 -> norm_tierd_temp_copy_cil_fuel n0 (norm_reassoc_cil (norm_tierd_temp_copy_cil_aux (fun _ -> false) (norm_reassoc_cil s))))
+    fuel
+
+(** val norm_tierd_temp_copy_cil : cil_stmt -> cil_stmt **)
+
+let norm_tierd_temp_copy_cil s =
+  if cil_stmt_has_goto s then s else norm_tierd_temp_copy_cil_fuel (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ 0)))) s
+
+(** val cil_expr_has_volatile : cil_expr -> bool **)
+
+let rec cil_expr_has_volatile = function
+| CEConstInt (_, ty) -> btype_volatile ty
+| CEConstLong (_, ty) -> btype_volatile ty
+| CEConstFloat32 (_, ty) -> btype_volatile ty
+| CEConstFloat64 (_, ty) -> btype_volatile ty
+| CEVar (_, ty) -> btype_volatile ty
+| CETemp (_, ty) -> btype_volatile ty
+| CEDeref (a, ty) -> (||) (btype_volatile ty) (cil_expr_has_volatile a)
+| CEAddrof (a, ty) -> (||) (btype_volatile ty) (cil_expr_has_volatile a)
+| CEUnop (_, a, ty) -> (||) (btype_volatile ty) (cil_expr_has_volatile a)
+| CEBinop (_, a, b, ty) -> (||) ((||) (btype_volatile ty) (cil_expr_has_volatile a)) (cil_expr_has_volatile b)
+| CECast (a, ty) -> (||) (btype_volatile ty) (cil_expr_has_volatile a)
+| CEField (a, _, ty) -> (||) (btype_volatile ty) (cil_expr_has_volatile a)
+| CESizeof (_, ty) -> btype_volatile ty
+| CEAlignof (_, ty) -> btype_volatile ty
+| _ -> true
+
+(** val is_pure_if_set_cil : cil_stmt -> (((Zarith_shim.z * cil_expr) * cil_expr) * cil_expr) option **)
+
+let is_pure_if_set_cil = function
+| CSIf (c, s_then, s_else) -> (match s_then with
+                               | CSSetTemp (t1, a) -> (match s_else with
+                                                       | CSSetTemp (t2, b) -> if (&&) ((&&) ((&&) ((&&) (Zarith_shim.z_gtb t1 Zarith_shim.z_zero) (Coq_Pos.eqb (pos_of_z t1) (pos_of_z t2))) (negb (cil_expr_has_volatile c))) (negb (cil_expr_has_volatile a))) (negb (cil_expr_has_volatile b)) then Some (((t1, c), a), b) else None
+                                                       | _ -> None)
+                               | _ -> None)
+| _ -> None
+
+(** val can_swap_pure_if_cil : cil_stmt -> cil_stmt -> bool **)
+
+let can_swap_pure_if_cil s1 s2 =
+  match is_pure_if_set_cil s1 with
+  | Some p -> let (p0, b1) = p in let (p1, a1) = p0 in let (t1, c1) = p1 in (match is_pure_if_set_cil s2 with
+                                                                             | Some p2 -> let (p3, b2) = p2 in let (p4, a2) = p3 in let (t2, c2) = p4 in (&&) ((&&) ((&&) ((&&) ((&&) ((&&) (negb (Coq_Pos.eqb (pos_of_z t1) (pos_of_z t2))) (negb (cil_expr_reads_id0 (pos_of_z t1) c2))) (negb (cil_expr_reads_id0 (pos_of_z t1) a2))) (negb (cil_expr_reads_id0 (pos_of_z t1) b2))) (negb (cil_expr_reads_id0 (pos_of_z t2) c1))) (negb (cil_expr_reads_id0 (pos_of_z t2) a1))) (negb (cil_expr_reads_id0 (pos_of_z t2) b1))
+                                                                             | None -> false)
+  | None -> false
+
+(** val first_arg_idx_reading_aux : ident -> int -> cil_expr list -> int option **)
+
+let rec first_arg_idx_reading_aux id idx = function
+| [] -> None
+| e :: tl -> if cil_expr_reads_id0 id e then Some idx else first_arg_idx_reading_aux id (Stdlib.succ idx) tl
+
+(** val first_arg_idx_reading : ident -> cil_expr list -> int option **)
+
+let first_arg_idx_reading id es =
+  first_arg_idx_reading_aux id 0 es
+
+(** val cil_expr_temp_order : ident -> ident -> cil_expr -> bool option **)
+
+let rec cil_expr_temp_order id1 id2 = function
+| CETemp (tid, _) -> if Coq_Pos.eqb (pos_of_z tid) id2 then Some true else if Coq_Pos.eqb (pos_of_z tid) id1 then Some false else None
+| CEDeref (a, _) -> cil_expr_temp_order id1 id2 a
+| CEAddrof (a, _) -> cil_expr_temp_order id1 id2 a
+| CEUnop (_, a, _) -> cil_expr_temp_order id1 id2 a
+| CEBinop (_, a, b, _) -> (match cil_expr_temp_order id1 id2 a with
+                           | Some r -> Some r
+                           | None -> cil_expr_temp_order id1 id2 b)
+| CECast (a, _) -> cil_expr_temp_order id1 id2 a
+| CEField (a, _, _) -> cil_expr_temp_order id1 id2 a
+| _ -> None
+
+(** val should_swap_for_rest_cil : Zarith_shim.z -> Zarith_shim.z -> cil_stmt -> bool **)
+
+let rec should_swap_for_rest_cil t1 t2 rest =
+  let id1 = pos_of_z t1 in
+  let id2 = pos_of_z t2 in
+  (match rest with
+   | CSAssign (_, rhs) -> if (&&) (cil_expr_reads_id0 id1 rhs) (cil_expr_reads_id0 id2 rhs) then (match cil_expr_temp_order id1 id2 rhs with
+                                                                                                  | Some b -> b
+                                                                                                  | None -> false) else false
+   | CSSetTemp (_, rhs) -> if (&&) (cil_expr_reads_id0 id1 rhs) (cil_expr_reads_id0 id2 rhs) then (match cil_expr_temp_order id1 id2 rhs with
+                                                                                                   | Some b -> b
+                                                                                                   | None -> false) else false
+   | CSCall (_, fn, args) -> (match first_arg_idx_reading id1 (fn :: args) with
+                              | Some i1 -> (match first_arg_idx_reading id2 (fn :: args) with
+                                            | Some i2 -> Nat.ltb i2 i1
+                                            | None -> false)
+                              | None -> false)
+   | CSSeq (s_mid, tl) ->
+     (match s_mid with
+      | CSAssign (_, rhs) -> if (&&) (cil_expr_reads_id0 id1 rhs) (cil_expr_reads_id0 id2 rhs) then (match cil_expr_temp_order id1 id2 rhs with
+                                                                                                     | Some b -> b
+                                                                                                     | None -> false) else false
+      | CSSetTemp (_, rhs) -> if (&&) (cil_expr_reads_id0 id1 rhs) (cil_expr_reads_id0 id2 rhs) then (match cil_expr_temp_order id1 id2 rhs with
+                                                                                                      | Some b -> b
+                                                                                                      | None -> false) else false
+      | CSCall (_, fn, args) -> (match first_arg_idx_reading id1 (fn :: args) with
+                                 | Some i1 -> (match first_arg_idx_reading id2 (fn :: args) with
+                                               | Some i2 -> Nat.ltb i2 i1
+                                               | None -> false)
+                                 | None -> false)
+      | CSReturn e -> (match e with
+                       | Some rhs -> if (&&) (cil_expr_reads_id0 id1 rhs) (cil_expr_reads_id0 id2 rhs) then (match cil_expr_temp_order id1 id2 rhs with
+                                                                                                             | Some b -> b
+                                                                                                             | None -> false) else false
+                       | None -> (match is_pure_if_set_cil s_mid with
+                                  | Some _ -> should_swap_for_rest_cil t1 t2 tl
+                                  | None -> false))
+      | _ -> (match is_pure_if_set_cil s_mid with
+              | Some _ -> should_swap_for_rest_cil t1 t2 tl
+              | None -> false))
+   | CSReturn e -> (match e with
+                    | Some rhs -> if (&&) (cil_expr_reads_id0 id1 rhs) (cil_expr_reads_id0 id2 rhs) then (match cil_expr_temp_order id1 id2 rhs with
+                                                                                                          | Some b -> b
+                                                                                                          | None -> false) else false
+                    | None -> false)
+   | _ -> false)
+
+(** val norm_tierd_swap_pure_if_step_cil : cil_stmt -> cil_stmt **)
+
+let rec norm_tierd_swap_pure_if_step_cil s = match s with
+| CSSeq (s1, s2) -> let s1' = norm_tierd_swap_pure_if_step_cil s1 in let s2' = norm_tierd_swap_pure_if_step_cil s2 in (match s2' with
+                                                                                                                       | CSSeq (s2a, rest') -> if can_swap_pure_if_cil s1' s2a then (match is_pure_if_set_cil s1' with
+                                                                                                                                                                                     | Some p -> let (p0, _) = p in let (p1, _) = p0 in let (t1, _) = p1 in (match is_pure_if_set_cil s2a with
+                                                                                                                                                                                                                                                             | Some p2 -> let (p3, _) = p2 in let (p4, _) = p3 in let (t2, _) = p4 in if should_swap_for_rest_cil t1 t2 rest' then CSSeq (s2a, (CSSeq (s1', rest'))) else CSSeq (s1', s2')
+                                                                                                                                                                                                                                                             | None -> CSSeq (s1', s2'))
+                                                                                                                                                                                     | None -> CSSeq (s1', s2')) else CSSeq (s1', s2')
+                                                                                                                       | _ -> CSSeq (s1', s2'))
+| CSIf (c, t, f) -> CSIf (c, (norm_tierd_swap_pure_if_step_cil t), (norm_tierd_swap_pure_if_step_cil f))
+| CSLoop (b, i) -> CSLoop ((norm_tierd_swap_pure_if_step_cil b), (norm_tierd_swap_pure_if_step_cil i))
+| CSSwitch (c, cs) -> CSSwitch (c, (let rec go = function
+                                    | [] -> []
+                                    | y :: tl -> let (k, b) = y in (k, (norm_tierd_swap_pure_if_step_cil b)) :: (go tl)
+                                    in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_tierd_swap_pure_if_step_cil b))
+| _ -> s
+
+(** val norm_tierd_swap_pure_if_fuel : int -> cil_stmt -> cil_stmt **)
+
+let rec norm_tierd_swap_pure_if_fuel fuel s =
+  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+    (fun _ -> s)
+    (fun n0 -> norm_tierd_swap_pure_if_fuel n0 (norm_reassoc_cil (norm_tierd_swap_pure_if_step_cil (norm_reassoc_cil s))))
+    fuel
+
+(** val norm_tierd_swap_pure_if_args_cil : cil_stmt -> cil_stmt **)
+
+let norm_tierd_swap_pure_if_args_cil s =
+  norm_tierd_swap_pure_if_fuel (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ 0)))))) s
+
+type cil_temp_consumer =
+| CTAssign of cil_lval
+| CTReturn
+
+(** val cil_consumer_stmt : cil_temp_consumer -> cil_expr -> cil_stmt **)
+
+let cil_consumer_stmt cons e =
+  match cons with
+  | CTAssign lv -> CSAssign (lv, e)
+  | CTReturn -> CSReturn (Some e)
+
+(** val push_temp_consumer_cil : Zarith_shim.z -> btype -> cil_temp_consumer -> cil_stmt -> cil_stmt option **)
+
+let rec push_temp_consumer_cil tid ty1 cons = function
+| CSSetTemp (tid', e) -> if (&&) ((&&) (Coq_Pos.eqb (pos_of_z tid') (pos_of_z tid)) (btype_eqb (cil_typeof e) ty1)) (negb (cil_expr_reads_id0 (pos_of_z tid) e)) then Some (cil_consumer_stmt cons e) else None
+| CSCall (ret, fn, args) -> (match ret with
+                             | Some tid' -> if (&&) ((&&) (Coq_Pos.eqb (pos_of_z tid') (pos_of_z tid)) (negb (cil_expr_reads_id0 (pos_of_z tid) fn))) (negb (existsb __ (cil_expr_reads_id0 (pos_of_z tid)) args)) then Some (CSSeq ((CSCall ((Some tid'), fn, args)), (cil_consumer_stmt cons (CETemp (tid, ty1))))) else None
+                             | None -> None)
+| CSSeq (a, b) -> if negb (cil_stmt_reads_id0 (pos_of_z tid) a) then (match push_temp_consumer_cil tid ty1 cons b with
+                                                                      | Some b' -> Some (CSSeq (a, b'))
+                                                                      | None -> None) else None
+| CSIf (c, t, f) -> if negb (cil_expr_reads_id0 (pos_of_z tid) c) then (match push_temp_consumer_cil tid ty1 cons t with
+                                                                        | Some t' -> (match push_temp_consumer_cil tid ty1 cons f with
+                                                                                      | Some f' -> Some (CSIf (c, t', f'))
+                                                                                      | None -> None)
+                                                                        | None -> None) else None
+| _ -> None
+
+(** val norm_tierd_sink_if_temp_cil_aux : (ident -> bool) -> cil_stmt -> cil_stmt **)
+
+let rec norm_tierd_sink_if_temp_cil_aux after s = match s with
+| CSSeq (a, b) ->
+  (match a with
+   | CSIf (c, t, f) ->
+     let rest' = norm_tierd_sink_if_temp_cil_aux after b in
+     let la_if = fun id -> (||) (cil_stmt_reads_id0 id rest') (after id) in
+     let t' = norm_tierd_sink_if_temp_cil_aux la_if t in
+     let f' = norm_tierd_sink_if_temp_cil_aux la_if f in
+     (match rest' with
+      | CSAssign (lv, rhs) -> (match rhs with
+                               | CETemp (tid, ty1) -> if (&&) ((&&) ((&&) ((&&) (Zarith_shim.z_gtb tid Zarith_shim.z_zero) (negb (after (pos_of_z tid)))) (negb (btype_volatile (cil_lval_typeof lv)))) (negb (btype_volatile ty1))) (negb (cil_lval_reads_id0 (pos_of_z tid) lv)) then (match push_temp_consumer_cil tid ty1 (CTAssign lv) (CSIf (c, t', f')) with
+                                                                                                                                                                                                                                                                                         | Some pushed -> pushed
+                                                                                                                                                                                                                                                                                         | None -> CSSeq ((CSIf (c, t', f')), rest')) else CSSeq ((CSIf (c, t', f')), rest')
+                               | _ -> CSSeq ((CSIf (c, t', f')), rest'))
+      | CSSeq (s1, tl) ->
+        (match s1 with
+         | CSAssign (lv, rhs) -> (match rhs with
+                                  | CETemp (tid, ty1) -> if (&&) ((&&) ((&&) ((&&) ((&&) (Zarith_shim.z_gtb tid Zarith_shim.z_zero) (negb (after (pos_of_z tid)))) (negb (cil_stmt_reads_id0 (pos_of_z tid) tl))) (negb (btype_volatile (cil_lval_typeof lv)))) (negb (btype_volatile ty1))) (negb (cil_lval_reads_id0 (pos_of_z tid) lv)) then (match push_temp_consumer_cil tid ty1 (CTAssign lv) (CSIf (c, t', f')) with
+                                                                                                                                                                                                                                                                                                                                                 | Some pushed -> CSSeq (pushed, tl)
+                                                                                                                                                                                                                                                                                                                                                 | None -> CSSeq ((CSIf (c, t', f')), rest')) else CSSeq ((CSIf (c, t', f')), rest')
+                                  | _ -> CSSeq ((CSIf (c, t', f')), rest'))
+         | CSReturn e -> (match e with
+                          | Some c0 -> (match c0 with
+                                        | CETemp (tid, ty1) -> if (&&) ((&&) ((&&) (Zarith_shim.z_gtb tid Zarith_shim.z_zero) (negb (after (pos_of_z tid)))) (negb (cil_stmt_reads_id0 (pos_of_z tid) tl))) (negb (btype_volatile ty1)) then (match push_temp_consumer_cil tid ty1 CTReturn (CSIf (c, t', f')) with
+                                                                                                                                                                                                                                              | Some pushed -> CSSeq (pushed, tl)
+                                                                                                                                                                                                                                              | None -> CSSeq ((CSIf (c, t', f')), rest')) else CSSeq ((CSIf (c, t', f')), rest')
+                                        | _ -> CSSeq ((CSIf (c, t', f')), rest'))
+                          | None -> CSSeq ((CSIf (c, t', f')), rest'))
+         | _ -> CSSeq ((CSIf (c, t', f')), rest'))
+      | CSReturn e -> (match e with
+                       | Some c0 -> (match c0 with
+                                     | CETemp (tid, ty1) -> if (&&) ((&&) (Zarith_shim.z_gtb tid Zarith_shim.z_zero) (negb (after (pos_of_z tid)))) (negb (btype_volatile ty1)) then (match push_temp_consumer_cil tid ty1 CTReturn (CSIf (c, t', f')) with
+                                                                                                                                                                                      | Some pushed -> pushed
+                                                                                                                                                                                      | None -> CSSeq ((CSIf (c, t', f')), rest')) else CSSeq ((CSIf (c, t', f')), rest')
+                                     | _ -> CSSeq ((CSIf (c, t', f')), rest'))
+                       | None -> CSSeq ((CSIf (c, t', f')), rest'))
+      | _ -> CSSeq ((CSIf (c, t', f')), rest'))
+   | _ -> let b' = norm_tierd_sink_if_temp_cil_aux after b in let la = fun id -> (||) (cil_stmt_reads_id0 id b') (after id) in CSSeq ((norm_tierd_sink_if_temp_cil_aux la a), b'))
+| CSIf (c, t, f) -> CSIf (c, (norm_tierd_sink_if_temp_cil_aux after t), (norm_tierd_sink_if_temp_cil_aux after f))
+| CSLoop (b, i) -> let la = fun id -> (||) ((||) (cil_stmt_reads_id0 id b) (cil_stmt_reads_id0 id i)) (after id) in CSLoop ((norm_tierd_sink_if_temp_cil_aux la b), (norm_tierd_sink_if_temp_cil_aux la i))
+| CSSwitch (c, cs) -> let la = fun id -> (||) (cil_cases_reads_id0 id cs) (after id) in CSSwitch (c, (let rec go = function
+                                                                                                      | [] -> []
+                                                                                                      | y :: tl -> let (k, b) = y in (k, (norm_tierd_sink_if_temp_cil_aux la b)) :: (go tl)
+                                                                                                      in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_tierd_sink_if_temp_cil_aux after b))
+| _ -> s
+
+(** val norm_tierd_sink_if_temp_cil : cil_stmt -> cil_stmt **)
+
+let norm_tierd_sink_if_temp_cil s =
+  if cil_stmt_has_goto s then s else norm_tierd_sink_if_temp_cil_aux (fun _ -> false) s
+
+(** val is_lossless_id_cast_btype : btype -> btype -> bool **)
+
+let is_lossless_id_cast_btype t1 t2 =
+  match t1 with
+  | BTint (sz, sg1, vol) -> (match sz with
+                             | BI32 -> if vol then false else (match t2 with
+                                                               | BTint (sz0, sg2, vol0) -> (match sz0 with
+                                                                                            | BI32 -> if vol0 then false else bsignedness_eqb sg1 sg2
+                                                                                            | _ -> false)
+                                                               | _ -> false)
+                             | _ -> false)
+  | BTlong (sg1, vol) -> if vol then false else (match t2 with
+                                                 | BTlong (sg2, vol0) -> if vol0 then false else bsignedness_eqb sg1 sg2
+                                                 | _ -> false)
+  | BTfloat (fsz, vol) -> (match fsz with
+                           | BF32 -> if vol then false else (match t2 with
+                                                             | BTfloat (fsz0, vol0) -> (match fsz0 with
+                                                                                        | BF32 -> if vol0 then false else true
+                                                                                        | BF64 -> false)
+                                                             | _ -> false)
+                           | BF64 -> if vol then false else (match t2 with
+                                                             | BTfloat (fsz0, vol0) -> (match fsz0 with
+                                                                                        | BF32 -> false
+                                                                                        | BF64 -> if vol0 then false else true)
+                                                             | _ -> false))
+  | BTpointer (_, vol) -> if vol then false else (match t2 with
+                                                  | BTpointer (_, vol0) -> if vol0 then false else true
+                                                  | _ -> false)
+  | _ -> false
+
+(** val norm_tierd_call_cast_copy_cil_aux : (ident -> bool) -> cil_stmt -> cil_stmt **)
+
+let rec norm_tierd_call_cast_copy_cil_aux after s = match s with
+| CSSeq (a, b) ->
+  (match a with
+   | CSCall (ret, fn, args) ->
+     (match ret with
+      | Some k1 ->
+        let rest' = norm_tierd_call_cast_copy_cil_aux after b in
+        if (&&) (Zarith_shim.z_gtb k1 Zarith_shim.z_zero) (negb (after (pos_of_z k1)))
+        then (match rest' with
+              | CSSetTemp (k2, rhs) -> (match rhs with
+                                        | CECast (e, ty2) -> (match e with
+                                                              | CETemp (k1', ty1) -> if (&&) ((&&) ((&&) (Zarith_shim.z_gtb k2 Zarith_shim.z_zero) (Coq_Pos.eqb (pos_of_z k1) (pos_of_z k1'))) (negb (Coq_Pos.eqb (pos_of_z k1) (pos_of_z k2)))) (is_lossless_id_cast_btype ty1 ty2) then CSCall ((Some k2), fn, args) else CSSeq ((CSCall ((Some k1), fn, args)), rest')
+                                                              | _ -> CSSeq ((CSCall ((Some k1), fn, args)), rest'))
+                                        | _ -> CSSeq ((CSCall ((Some k1), fn, args)), rest'))
+              | CSSeq (s1, tl) -> (match s1 with
+                                   | CSSetTemp (k2, rhs) -> (match rhs with
+                                                             | CECast (e, ty2) -> (match e with
+                                                                                   | CETemp (k1', ty1) -> if (&&) ((&&) ((&&) ((&&) (Zarith_shim.z_gtb k2 Zarith_shim.z_zero) (Coq_Pos.eqb (pos_of_z k1) (pos_of_z k1'))) (negb (Coq_Pos.eqb (pos_of_z k1) (pos_of_z k2)))) (is_lossless_id_cast_btype ty1 ty2)) (negb (cil_stmt_reads_id0 (pos_of_z k1) tl)) then CSSeq ((CSCall ((Some k2), fn, args)), tl) else CSSeq ((CSCall ((Some k1), fn, args)), rest')
+                                                                                   | _ -> CSSeq ((CSCall ((Some k1), fn, args)), rest'))
+                                                             | _ -> CSSeq ((CSCall ((Some k1), fn, args)), rest'))
+                                   | _ -> CSSeq ((CSCall ((Some k1), fn, args)), rest'))
+              | _ -> CSSeq ((CSCall ((Some k1), fn, args)), rest'))
+        else CSSeq ((CSCall ((Some k1), fn, args)), rest')
+      | None -> let b' = norm_tierd_call_cast_copy_cil_aux after b in let la = fun id -> (||) (cil_stmt_reads_id0 id b') (after id) in CSSeq ((norm_tierd_call_cast_copy_cil_aux la a), b'))
+   | _ -> let b' = norm_tierd_call_cast_copy_cil_aux after b in let la = fun id -> (||) (cil_stmt_reads_id0 id b') (after id) in CSSeq ((norm_tierd_call_cast_copy_cil_aux la a), b'))
+| CSIf (c, t, f) -> CSIf (c, (norm_tierd_call_cast_copy_cil_aux after t), (norm_tierd_call_cast_copy_cil_aux after f))
+| CSLoop (b, i) -> let la = fun id -> (||) ((||) (cil_stmt_reads_id0 id b) (cil_stmt_reads_id0 id i)) (after id) in CSLoop ((norm_tierd_call_cast_copy_cil_aux la b), (norm_tierd_call_cast_copy_cil_aux la i))
+| CSSwitch (c, cs) -> let la = fun id -> (||) (cil_cases_reads_id0 id cs) (after id) in CSSwitch (c, (let rec go = function
+                                                                                                      | [] -> []
+                                                                                                      | y :: tl -> let (k, b) = y in (k, (norm_tierd_call_cast_copy_cil_aux la b)) :: (go tl)
+                                                                                                      in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_tierd_call_cast_copy_cil_aux after b))
+| _ -> s
+
+(** val norm_tierd_call_cast_copy_cil : cil_stmt -> cil_stmt **)
+
+let norm_tierd_call_cast_copy_cil s =
+  if cil_stmt_has_goto s then s else norm_tierd_call_cast_copy_cil_aux (fun _ -> false) s
+
+(** val is_nonvol_ptr_btype : btype -> bool **)
+
+let is_nonvol_ptr_btype = function
+| BTpointer (_, vol) -> if vol then false else true
+| _ -> false
+
+(** val strip_ptr_cast_cond_clight : clight_expr -> clight_expr **)
+
+let rec strip_ptr_cast_cond_clight e = match e with
+| KEUnop (op, inner, ty) -> (match op with
+                             | BNotbool -> KEUnop (BNotbool, (strip_ptr_cast_cond_clight inner), ty)
+                             | _ -> e)
+| KECast (inner, ty) -> (match ty with
+                         | BTpointer (_, vol) -> if vol then e else if is_nonvol_ptr_btype (clight_typeof inner) then strip_ptr_cast_cond_clight inner else e
+                         | _ -> e)
+| _ -> e
+
+(** val norm_tierd_if_ptr_cast_clight : clight_stmt -> clight_stmt **)
+
+let rec norm_tierd_if_ptr_cast_clight s = match s with
+| KSSeq (a, b) -> KSSeq ((norm_tierd_if_ptr_cast_clight a), (norm_tierd_if_ptr_cast_clight b))
+| KSIf (c, t, f) -> KSIf ((strip_ptr_cast_cond_clight c), (norm_tierd_if_ptr_cast_clight t), (norm_tierd_if_ptr_cast_clight f))
+| KSLoop (b, i) -> KSLoop ((norm_tierd_if_ptr_cast_clight b), (norm_tierd_if_ptr_cast_clight i))
+| KSSwitch (c, cs) -> KSSwitch (c, (let rec go = function
+                                    | [] -> []
+                                    | y :: tl -> let (k, b) = y in (k, (norm_tierd_if_ptr_cast_clight b)) :: (go tl)
+                                    in go cs))
+| KSLabel (l, b) -> KSLabel (l, (norm_tierd_if_ptr_cast_clight b))
+| _ -> s
+
+(** val is_uac_i32_i64_binop : bbinop -> bool **)
+
+let is_uac_i32_i64_binop = function
+| BDiv -> false
+| BMod -> false
+| BShl -> false
+| BShr -> false
+| _ -> true
+
+(** val promote_i32_const_to_long_cil : bsignedness -> cil_expr -> cil_expr **)
+
+let promote_i32_const_to_long_cil dst_sg e =
+  match dst_sg with
+  | BSigned -> (match e with
+                | CEConstInt (v, ty) -> (match ty with
+                                         | BTint (sz, sg, vol) -> (match sz with
+                                                                   | BI32 -> (match sg with
+                                                                              | BSigned -> if vol then e else if in_i32s_range v then CEConstLong (v, (BTlong (BSigned, false))) else e
+                                                                              | BUnsigned -> e)
+                                                                   | _ -> e)
+                                         | _ -> e)
+                | _ -> e)
+  | BUnsigned ->
+    (match e with
+     | CEConstInt (v, ty) ->
+       (match ty with
+        | BTint (sz, sg, vol) -> (match sz with
+                                  | BI32 -> (match sg with
+                                             | BSigned -> if vol then e else if (&&) (Zarith_shim.z_leb Zarith_shim.z_zero v) (Zarith_shim.z_leb v (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 (Zarith_shim.z_2p1 Zarith_shim.z_one))))))))))))))))))))))))))))))) then CEConstLong (v, (BTlong (BUnsigned, false))) else e
+                                             | BUnsigned -> if vol then e else if in_i32u_range v then CEConstLong (v, (BTlong (BUnsigned, false))) else e)
+                                  | _ -> e)
+        | _ -> e)
+     | _ -> e)
+
+(** val norm_tierd_uac_i32_i64_expr_cil : cil_expr -> cil_expr **)
+
+let rec norm_tierd_uac_i32_i64_expr_cil e = match e with
+| CEDeref (a, ty) -> CEDeref ((norm_tierd_uac_i32_i64_expr_cil a), ty)
+| CEAddrof (a, ty) -> CEAddrof ((norm_tierd_uac_i32_i64_expr_cil a), ty)
+| CEUnop (op, a, ty) -> CEUnop (op, (norm_tierd_uac_i32_i64_expr_cil a), ty)
+| CEBinop (op, a, b, ty) -> let a' = norm_tierd_uac_i32_i64_expr_cil a in let b' = norm_tierd_uac_i32_i64_expr_cil b in if is_uac_i32_i64_binop op then (match cil_typeof a' with
+                                                                                                                                                         | BTint (sz, _, vol) -> (match sz with
+                                                                                                                                                                                  | BI32 -> if vol then CEBinop (op, a', b', ty) else (match cil_typeof b' with
+                                                                                                                                                                                                                                       | BTlong (sg, vol0) -> if vol0 then CEBinop (op, a', b', ty) else CEBinop (op, (promote_i32_const_to_long_cil sg a'), b', ty)
+                                                                                                                                                                                                                                       | _ -> CEBinop (op, a', b', ty))
+                                                                                                                                                                                  | _ -> CEBinop (op, a', b', ty))
+                                                                                                                                                         | BTlong (sg, vol) -> if vol then CEBinop (op, a', b', ty) else (match cil_typeof b' with
+                                                                                                                                                                                                                          | BTint (sz, _, vol0) -> (match sz with
+                                                                                                                                                                                                                                                    | BI32 -> if vol0 then CEBinop (op, a', b', ty) else CEBinop (op, a', (promote_i32_const_to_long_cil sg b'), ty)
+                                                                                                                                                                                                                                                    | _ -> CEBinop (op, a', b', ty))
+                                                                                                                                                                                                                          | _ -> CEBinop (op, a', b', ty))
+                                                                                                                                                         | _ -> CEBinop (op, a', b', ty)) else CEBinop (op, a', b', ty)
+| CECast (a, ty) -> CECast ((norm_tierd_uac_i32_i64_expr_cil a), ty)
+| CEField (a, fid, ty) -> CEField ((norm_tierd_uac_i32_i64_expr_cil a), fid, ty)
+| CECond (c, a, b, ty) -> CECond ((norm_tierd_uac_i32_i64_expr_cil c), (norm_tierd_uac_i32_i64_expr_cil a), (norm_tierd_uac_i32_i64_expr_cil b), ty)
+| CEBitfield (a, fid, ty) -> CEBitfield ((norm_tierd_uac_i32_i64_expr_cil a), fid, ty)
+| _ -> e
+
+(** val norm_tierd_uac_i32_i64_lval_cil : cil_lval -> cil_lval **)
+
+let rec norm_tierd_uac_i32_i64_lval_cil = function
+| CLVar (id, ty) -> CLVar (id, ty)
+| CLDeref (a, ty) -> CLDeref ((norm_tierd_uac_i32_i64_expr_cil a), ty)
+| CLField (b, fid, ty) -> CLField ((norm_tierd_uac_i32_i64_lval_cil b), fid, ty)
+| CLBitfield (b, fid, ty) -> CLBitfield ((norm_tierd_uac_i32_i64_lval_cil b), fid, ty)
+
+(** val norm_tierd_uac_i32_i64_cil : cil_stmt -> cil_stmt **)
+
+let rec norm_tierd_uac_i32_i64_cil s = match s with
+| CSAssign (lv, rhs) -> CSAssign ((norm_tierd_uac_i32_i64_lval_cil lv), (norm_tierd_uac_i32_i64_expr_cil rhs))
+| CSSetTemp (tid, rhs) -> CSSetTemp (tid, (norm_tierd_uac_i32_i64_expr_cil rhs))
+| CSCall (ret, fn, args) -> CSCall (ret, (norm_tierd_uac_i32_i64_expr_cil fn), (map __ __ norm_tierd_uac_i32_i64_expr_cil args))
+| CSVolatileLoad (r, addr, ty) -> CSVolatileLoad (r, (norm_tierd_uac_i32_i64_expr_cil addr), ty)
+| CSVolatileStore (addr, rhs, ty) -> CSVolatileStore ((norm_tierd_uac_i32_i64_expr_cil addr), (norm_tierd_uac_i32_i64_expr_cil rhs), ty)
+| CSSeq (a, b) -> CSSeq ((norm_tierd_uac_i32_i64_cil a), (norm_tierd_uac_i32_i64_cil b))
+| CSIf (c, t, f) -> CSIf ((norm_tierd_uac_i32_i64_expr_cil c), (norm_tierd_uac_i32_i64_cil t), (norm_tierd_uac_i32_i64_cil f))
+| CSLoop (b, i) -> CSLoop ((norm_tierd_uac_i32_i64_cil b), (norm_tierd_uac_i32_i64_cil i))
+| CSSwitch (c, cs) -> CSSwitch ((norm_tierd_uac_i32_i64_expr_cil c), (let rec go = function
+                                                                      | [] -> []
+                                                                      | y :: tl -> let (k, b) = y in (k, (norm_tierd_uac_i32_i64_cil b)) :: (go tl)
+                                                                      in go cs))
+| CSReturn e0 -> (match e0 with
+                  | Some e -> CSReturn (Some (norm_tierd_uac_i32_i64_expr_cil e))
+                  | None -> s)
+| CSLabel (l, b) -> CSLabel (l, (norm_tierd_uac_i32_i64_cil b))
+| _ -> s
+
+(** val norm_tierd_set_assign_any_aux : (ident -> bool) -> clight_stmt -> clight_stmt **)
+
+let rec norm_tierd_set_assign_any_aux after s = match s with
+| KSSeq (a, b) ->
+  (match a with
+   | KSSet (kid, rhs) ->
+     let rest' = norm_tierd_set_assign_any_aux after b in
+     let k = pos_of_z kid in if (&&) (Zarith_shim.z_gtb kid Zarith_shim.z_zero) (negb (after k)) then (match rest' with
+                                                                                                       | KSAssign (lhs, rhs0) -> (match rhs0 with
+                                                                                                                                  | KETemp (kid', ty) -> if (&&) ((&&) ((&&) (Coq_Pos.eqb (pos_of_z kid') k) (btype_eqb (clight_typeof rhs) ty)) (negb (btype_volatile ty))) (negb (sc_expr_reads_id k lhs)) then KSAssign (lhs, rhs) else KSSeq ((KSSet (kid, rhs)), rest')
+                                                                                                                                  | _ -> KSSeq ((KSSet (kid, rhs)), rest'))
+                                                                                                       | KSSeq (s1, tl) -> (match s1 with
+                                                                                                                            | KSAssign (lhs, rhs0) -> (match rhs0 with
+                                                                                                                                                       | KETemp (kid', ty) -> if (&&) ((&&) ((&&) ((&&) (Coq_Pos.eqb (pos_of_z kid') k) (btype_eqb (clight_typeof rhs) ty)) (negb (btype_volatile ty))) (negb (sc_expr_reads_id k lhs))) (negb (sc_stmt_reads_id k tl)) then KSSeq ((KSAssign (lhs, rhs)), tl) else KSSeq ((KSSet (kid, rhs)), rest')
+                                                                                                                                                       | _ -> KSSeq ((KSSet (kid, rhs)), rest'))
+                                                                                                                            | _ -> KSSeq ((KSSet (kid, rhs)), rest'))
+                                                                                                       | _ -> KSSeq ((KSSet (kid, rhs)), rest')) else KSSeq ((KSSet (kid, rhs)), rest')
+   | _ -> let b' = norm_tierd_set_assign_any_aux after b in let la = fun id -> (||) (sc_stmt_reads_id id b') (after id) in KSSeq ((norm_tierd_set_assign_any_aux la a), b'))
+| KSIf (c, t, f) -> KSIf (c, (norm_tierd_set_assign_any_aux after t), (norm_tierd_set_assign_any_aux after f))
+| KSLoop (b, i) -> let la = fun id -> (||) ((||) (sc_stmt_reads_id id b) (sc_stmt_reads_id id i)) (after id) in KSLoop ((norm_tierd_set_assign_any_aux la b), (norm_tierd_set_assign_any_aux la i))
+| KSSwitch (c, cs) -> let la = fun id -> (||) (sc_cases_reads_id id cs) (after id) in KSSwitch (c, (let rec go = function
+                                                                                                    | [] -> []
+                                                                                                    | y :: tl -> let (k, b) = y in (k, (norm_tierd_set_assign_any_aux la b)) :: (go tl)
+                                                                                                    in go cs))
+| KSLabel (l, b) -> KSLabel (l, (norm_tierd_set_assign_any_aux after b))
+| _ -> s
+
+(** val norm_tierd_set_assign_any_clight : clight_stmt -> clight_stmt **)
+
+let norm_tierd_set_assign_any_clight s =
+  if clight_stmt_has_goto s then s else norm_tierd_set_assign_any_aux (fun _ -> false) s
+
+(** val cil_stmt_is_skip : cil_stmt -> bool **)
+
+let cil_stmt_is_skip = function
+| CSSkip -> true
+| _ -> false
+
+(** val cil_stmt_size_cap : int -> cil_stmt -> int **)
+
+let rec cil_stmt_size_cap cap s =
+  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+    (fun _ -> 0)
+    (fun cap' -> match s with
+                 | CSSeq (a, b) -> let sa = cil_stmt_size_cap cap' a in let rem = Nat.sub cap' sa in Stdlib.succ (Nat.add sa (cil_stmt_size_cap rem b))
+                 | CSIf (_, a, b) -> let sa = cil_stmt_size_cap cap' a in let rem = Nat.sub cap' sa in Stdlib.succ (Nat.add sa (cil_stmt_size_cap rem b))
+                 | CSLoop (a, b) -> let sa = cil_stmt_size_cap cap' a in let rem = Nat.sub cap' sa in Stdlib.succ (Nat.add sa (cil_stmt_size_cap rem b))
+                 | CSSwitch (_, cs) -> Stdlib.succ (let rec go r l =
+                                                      (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+                                                        (fun _ -> 0)
+                                                        (fun _ -> match l with
+                                                                  | [] -> 0
+                                                                  | y :: tl -> let (_, b) = y in let sb = cil_stmt_size_cap r b in Nat.add sb (go (Nat.sub r sb) tl))
+                                                        r
+                                                    in go cap' cs)
+                 | CSLabel (_, b) -> Stdlib.succ (cil_stmt_size_cap cap' b)
+                 | _ -> Stdlib.succ 0)
+    cap
+
+(** val cil_stmt_fits : int -> cil_stmt -> bool **)
+
+let cil_stmt_fits limit s =
+  Nat.leb (cil_stmt_size_cap (Stdlib.succ limit) s) limit
+
+(** val push_bool_if_cil : Zarith_shim.z -> cil_stmt -> cil_stmt -> cil_stmt -> cil_stmt option **)
+
+let rec push_bool_if_cil tid st sf = function
+| CSSetTemp (tid', rhs) ->
+  (match rhs with
+   | CEConstInt (v, ty) -> (match ty with
+                            | BTint (sz, sg, vol) -> (match sz with
+                                                      | BI32 -> (match sg with
+                                                                 | BSigned -> if vol then None else if Coq_Pos.eqb (pos_of_z tid') (pos_of_z tid) then if negb (Zarith_shim.z_eqb (Zarith_shim.z_fmod v (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))))))))))))))))))))))))))) Zarith_shim.z_zero) then Some st else Some sf else None
+                                                                 | BUnsigned -> None)
+                                                      | _ -> None)
+                            | _ -> None)
+   | _ -> None)
+| CSSeq (a, b) -> if negb (cil_stmt_reads_id0 (pos_of_z tid) a) then (match push_bool_if_cil tid st sf b with
+                                                                      | Some b' -> (match b' with
+                                                                                    | CSSkip -> Some a
+                                                                                    | _ -> Some (CSSeq (a, b')))
+                                                                      | None -> None) else None
+| CSIf (c, t, f) -> if negb (cil_expr_reads_id0 (pos_of_z tid) c) then (match push_bool_if_cil tid st sf t with
+                                                                        | Some t' -> (match push_bool_if_cil tid st sf f with
+                                                                                      | Some f' -> Some (CSIf (c, t', f'))
+                                                                                      | None -> None)
+                                                                        | None -> None) else None
+| _ -> None
+
+(** val match_bool_temp_if_cil : cil_stmt -> ((Zarith_shim.z * cil_stmt) * cil_stmt) option **)
+
+let match_bool_temp_if_cil = function
+| CSIf (cond, st, sf) -> (match cond with
+                          | CETemp (tid, ty) -> (match ty with
+                                                 | BTint (sz, sg, vol) -> (match sz with
+                                                                           | BI32 -> (match sg with
+                                                                                      | BSigned -> if vol then None else Some ((tid, st), sf)
+                                                                                      | BUnsigned -> None)
+                                                                           | _ -> None)
+                                                 | _ -> None)
+                          | CEUnop (op, e, ty) -> (match op with
+                                                   | BNotbool -> (match e with
+                                                                  | CETemp (tid, ty0) -> (match ty0 with
+                                                                                          | BTint (sz, sg, vol) -> (match sz with
+                                                                                                                    | BI32 -> (match sg with
+                                                                                                                               | BSigned -> if vol then None else (match ty with
+                                                                                                                                                                   | BTint (sz0, sg0, vol0) -> (match sz0 with
+                                                                                                                                                                                                | BI32 -> (match sg0 with
+                                                                                                                                                                                                           | BSigned -> if vol0 then None else Some ((tid, sf), st)
+                                                                                                                                                                                                           | BUnsigned -> None)
+                                                                                                                                                                                                | _ -> None)
+                                                                                                                                                                   | _ -> None)
+                                                                                                                               | BUnsigned -> None)
+                                                                                                                    | _ -> None)
+                                                                                          | _ -> None)
+                                                                  | _ -> None)
+                                                   | _ -> None)
+                          | _ -> None)
+| _ -> None
+
+(** val bool_if_arms_small : cil_stmt -> cil_stmt -> bool **)
+
+let bool_if_arms_small st sf =
+  (&&) ((&&) (negb (cil_stmt_has_label0 st)) (negb (cil_stmt_has_label0 sf)))
+    ((||) ((&&) (cil_stmt_is_skip st) (cil_stmt_fits (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ 0)))))))))))))))))))))))))))))))) sf))
+      ((&&) (cil_stmt_is_skip sf) (cil_stmt_fits (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ (Stdlib.succ 0)))))))))))))))))))))))))))))))) st)))
+
+(** val cil_stmt_never_normal_raw : cil_stmt -> bool **)
+
+let rec cil_stmt_never_normal_raw = function
+| CSSeq (a, b) -> (||) (cil_stmt_never_normal_raw a) (cil_stmt_never_normal_raw b)
+| CSIf (_, t, f) -> (&&) (cil_stmt_never_normal_raw t) (cil_stmt_never_normal_raw f)
+| CSBreak -> true
+| CSContinue -> true
+| CSReturn _ -> true
+| CSLabel (_, b) -> cil_stmt_never_normal_raw b
+| _ -> false
+
+(** val cil_stmt_never_normal : cil_stmt -> bool **)
+
+let cil_stmt_never_normal s =
+  (&&) (cil_stmt_never_normal_raw s) (negb (cil_stmt_has_goto s))
+
+(** val norm_tierd_bool_if_sink_aux : (ident -> bool) -> cil_stmt -> cil_stmt **)
+
+let rec norm_tierd_bool_if_sink_aux after s = match s with
+| CSSeq (a, b) ->
+  (match a with
+   | CSIf (c, t, f) ->
+     let rest' = norm_tierd_bool_if_sink_aux after b in
+     let la_if = fun id -> (||) (cil_stmt_reads_id0 id rest') (after id) in
+     let t' = norm_tierd_bool_if_sink_aux la_if t in
+     let f' = norm_tierd_bool_if_sink_aux la_if f in
+     let s_if = CSIf (c, t', f') in
+     (match rest' with
+      | CSSeq (r1, tl) -> (match match_bool_temp_if_cil r1 with
+                           | Some p -> let (p0, sf) = p in let (tid, st) = p0 in if (&&) ((&&) ((&&) ((&&) ((&&) (Zarith_shim.z_gtb tid Zarith_shim.z_zero) (negb (after (pos_of_z tid)))) (negb (cil_stmt_reads_id0 (pos_of_z tid) st))) (negb (cil_stmt_reads_id0 (pos_of_z tid) sf))) (negb (cil_stmt_reads_id0 (pos_of_z tid) tl))) (bool_if_arms_small st sf) then (match push_bool_if_cil tid st sf s_if with
+                                                                                                                                                                                                                                                                                                                                                                         | Some pushed -> CSSeq (pushed, tl)
+                                                                                                                                                                                                                                                                                                                                                                         | None -> CSSeq (s_if, rest')) else CSSeq (s_if, rest')
+                           | None -> CSSeq (s_if, rest'))
+      | _ -> (match match_bool_temp_if_cil rest' with
+              | Some p -> let (p0, sf) = p in let (tid, st) = p0 in if (&&) ((&&) ((&&) ((&&) (Zarith_shim.z_gtb tid Zarith_shim.z_zero) (negb (after (pos_of_z tid)))) (negb (cil_stmt_reads_id0 (pos_of_z tid) st))) (negb (cil_stmt_reads_id0 (pos_of_z tid) sf))) (bool_if_arms_small st sf) then (match push_bool_if_cil tid st sf s_if with
+                                                                                                                                                                                                                                                                                                       | Some pushed -> pushed
+                                                                                                                                                                                                                                                                                                       | None -> CSSeq (s_if, rest')) else CSSeq (s_if, rest')
+              | None -> CSSeq (s_if, rest')))
+   | _ -> let b' = norm_tierd_bool_if_sink_aux after b in let la = fun id -> (||) (cil_stmt_reads_id0 id b') (after id) in CSSeq ((norm_tierd_bool_if_sink_aux la a), b'))
+| CSIf (c, t, f) -> CSIf (c, (norm_tierd_bool_if_sink_aux after t), (norm_tierd_bool_if_sink_aux after f))
+| CSLoop (b, i) -> let la = fun id -> (||) ((||) (cil_stmt_reads_id0 id b) (cil_stmt_reads_id0 id i)) (after id) in CSLoop ((norm_tierd_bool_if_sink_aux la b), (norm_tierd_bool_if_sink_aux la i))
+| CSSwitch (c, cs) -> CSSwitch (c, (let rec go = function
+                                    | [] -> []
+                                    | y :: tl -> let (k, b) = y in let tl' = go tl in let la = if cil_stmt_never_normal b then after else (fun id -> (||) (cil_cases_reads_id0 id tl') (after id)) in (k, (norm_tierd_bool_if_sink_aux la b)) :: tl'
+                                    in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_tierd_bool_if_sink_aux after b))
+| _ -> s
+
+(** val norm_tierd_bool_if_sink_fuel : int -> cil_stmt -> cil_stmt **)
+
+let rec norm_tierd_bool_if_sink_fuel fuel s =
+  (fun fO fS n -> if n = 0 then fO () else fS (n - 1))
+    (fun _ -> s)
+    (fun n0 -> norm_tierd_bool_if_sink_fuel n0 (norm_reassoc_cil (norm_tierd_bool_if_sink_aux (fun _ -> false) (norm_reassoc_cil s))))
+    fuel
+
+(** val norm_tierd_bool_if_sink_cil : cil_stmt -> cil_stmt **)
+
+let norm_tierd_bool_if_sink_cil s =
+  if cil_stmt_has_goto s then s else norm_tierd_bool_if_sink_fuel (Stdlib.succ (Stdlib.succ (Stdlib.succ 0))) s
+
+(** val is_null_ptr_const_cil : cil_expr -> bool **)
+
+let is_null_ptr_const_cil = function
+| CECast (e0, ty) -> (match e0 with
+                      | CEConstInt (v, ty0) -> (match ty0 with
+                                                | BTint (sz, sg, vol) -> (match sz with
+                                                                          | BI32 -> (match sg with
+                                                                                     | BSigned -> if vol then false else (match ty with
+                                                                                                                          | BTpointer (_, vol0) -> if vol0 then false else Zarith_shim.z_eqb v Zarith_shim.z_zero
+                                                                                                                          | _ -> false)
+                                                                                     | BUnsigned -> false)
+                                                                          | _ -> false)
+                                                | _ -> false)
+                      | CEConstLong (v, ty0) -> (match ty0 with
+                                                 | BTlong (_, vol) -> if vol then false else (match ty with
+                                                                                              | BTpointer (_, vol0) -> if vol0 then false else Zarith_shim.z_eqb v Zarith_shim.z_zero
+                                                                                              | _ -> false)
+                                                 | _ -> false)
+                      | _ -> false)
+| _ -> false
+
+(** val propagate_null_ptr_prefix_cil : Zarith_shim.z -> btype -> cil_expr -> cil_stmt -> cil_stmt option **)
+
+let rec propagate_null_ptr_prefix_cil t ty rep s =
+  let tid = pos_of_z t in (match s with
+                           | CSAssign (lv, rhs) -> (match rhs with
+                                                    | CETemp (t', ty') -> if (&&) ((&&) (Coq_Pos.eqb (pos_of_z t') tid) (btype_eqb ty' ty)) (negb (cil_lval_reads_id0 tid lv)) then Some (CSAssign (lv, rep)) else None
+                                                    | _ -> None)
+                           | CSSeq (s1, rest) -> (match s1 with
+                                                  | CSAssign (lv, rhs) -> (match rhs with
+                                                                           | CETemp (t', ty') -> if (&&) ((&&) (Coq_Pos.eqb (pos_of_z t') tid) (btype_eqb ty' ty)) (negb (cil_lval_reads_id0 tid lv)) then (match propagate_null_ptr_prefix_cil t ty rep rest with
+                                                                                                                                                                                                            | Some rest' -> Some (CSSeq ((CSAssign (lv, rep)), rest'))
+                                                                                                                                                                                                            | None -> if negb (cil_stmt_reads_id0 tid rest) then Some (CSSeq ((CSAssign (lv, rep)), rest)) else None) else None
+                                                                           | _ -> None)
+                                                  | _ -> None)
+                           | _ -> None)
+
+(** val norm_tierd_null_ptr_temp_aux : (ident -> bool) -> cil_stmt -> cil_stmt **)
+
+let rec norm_tierd_null_ptr_temp_aux after s = match s with
+| CSSeq (a, b) -> (match a with
+                   | CSSetTemp (t, rhs) -> let rest' = norm_tierd_null_ptr_temp_aux after b in if (&&) ((&&) (Zarith_shim.z_gtb t Zarith_shim.z_zero) (negb (after (pos_of_z t)))) (is_null_ptr_const_cil rhs) then (match propagate_null_ptr_prefix_cil t (cil_typeof rhs) rhs rest' with
+                                                                                                                                                                                                                     | Some col -> col
+                                                                                                                                                                                                                     | None -> CSSeq ((CSSetTemp (t, rhs)), rest')) else CSSeq ((CSSetTemp (t, rhs)), rest')
+                   | _ -> let b' = norm_tierd_null_ptr_temp_aux after b in let la = fun id -> (||) (cil_stmt_reads_id0 id b') (after id) in CSSeq ((norm_tierd_null_ptr_temp_aux la a), b'))
+| CSIf (c, t, f) -> CSIf (c, (norm_tierd_null_ptr_temp_aux after t), (norm_tierd_null_ptr_temp_aux after f))
+| CSLoop (b, i) -> let la = fun id -> (||) ((||) (cil_stmt_reads_id0 id b) (cil_stmt_reads_id0 id i)) (after id) in CSLoop ((norm_tierd_null_ptr_temp_aux la b), (norm_tierd_null_ptr_temp_aux la i))
+| CSSwitch (c, cs) -> let la = fun id -> (||) (cil_cases_reads_id0 id cs) (after id) in CSSwitch (c, (let rec go = function
+                                                                                                      | [] -> []
+                                                                                                      | y :: tl -> let (k, b) = y in (k, (norm_tierd_null_ptr_temp_aux la b)) :: (go tl)
+                                                                                                      in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_tierd_null_ptr_temp_aux after b))
+| _ -> s
+
+(** val norm_tierd_null_ptr_temp_cil : cil_stmt -> cil_stmt **)
+
+let norm_tierd_null_ptr_temp_cil s =
+  if cil_stmt_has_goto s then s else norm_tierd_null_ptr_temp_aux (fun _ -> false) s
+
+(** val is_ptr_deref_struct_base_clight : clight_expr -> bool **)
+
+let rec is_ptr_deref_struct_base_clight = function
+| KEDeref (e0, ty) -> (match e0 with
+                       | KEVar (p, ty0) -> (match ty0 with
+                                            | BTpointer (pointee, vol) -> (match pointee with
+                                                                           | BTstruct (cid, vol0) -> if vol0 then false else if vol then false else (match ty with
+                                                                                                                                                     | BTstruct (cid', vol1) -> if vol1 then false else (&&) (Zarith_shim.z_gtb p Zarith_shim.z_zero) (Zarith_shim.z_eqb cid cid')
+                                                                                                                                                     | _ -> false)
+                                                                           | _ -> false)
+                                            | _ -> false)
+                       | _ -> false)
+| KEField (b, _, ty) -> (match ty with
+                         | BTstruct (_, vol) -> if vol then false else is_ptr_deref_struct_base_clight b
+                         | _ -> false)
+| _ -> false
+
+(** val is_nested_ptr_field_lv : (Zarith_shim.z -> Zarith_shim.z -> bool) -> clight_expr -> bool **)
+
+let is_nested_ptr_field_lv field_ok = function
+| KEField (b, f, ty) -> (match clight_typeof b with
+                         | BTstruct (cid, vol) -> if vol then false else (&&) ((&&) (is_ptr_deref_struct_base_clight b) (is_store_load_exact_tierd ty)) (field_ok cid f)
+                         | _ -> false)
+| _ -> false
+
+(** val subst_ktemp_no_addrof : Zarith_shim.z -> clight_expr -> clight_expr -> clight_expr **)
+
+let rec subst_ktemp_no_addrof k rep e = match e with
+| KETemp (k', ty') -> if (&&) (Coq_Pos.eqb (pos_of_z k') (pos_of_z k)) (btype_eqb ty' (clight_typeof rep)) then rep else e
+| KEDeref (a, ty) -> KEDeref ((subst_ktemp_no_addrof k rep a), ty)
+| KEUnop (op, a, ty) -> KEUnop (op, (subst_ktemp_no_addrof k rep a), ty)
+| KEBinop (op, a, b, ty) -> KEBinop (op, (subst_ktemp_no_addrof k rep a), (subst_ktemp_no_addrof k rep b), ty)
+| KECast (a, ty) -> KECast ((subst_ktemp_no_addrof k rep a), ty)
+| KEField (a, f, ty) -> KEField ((subst_ktemp_no_addrof k rep a), f, ty)
+| _ -> e
+
+(** val norm_tierd_ptr_field_call_aux : (Zarith_shim.z -> Zarith_shim.z -> bool) -> (ident -> bool) -> clight_stmt -> clight_stmt **)
+
+let rec norm_tierd_ptr_field_call_aux field_ok after s = match s with
+| KSSeq (a, b) ->
+  (match a with
+   | KSSet (k, rhs) ->
+     let rest' = norm_tierd_ptr_field_call_aux field_ok after b in
+     let kid = pos_of_z k in
+     let ty = clight_typeof rhs in
+     if (&&) ((&&) (Zarith_shim.z_gtb k Zarith_shim.z_zero) (negb (after kid))) (negb (sc_expr_reads_id kid rhs))
+     then (match rest' with
+           | KSSeq (s1, s2) ->
+             (match s1 with
+              | KSAssign (lv, rhs0) ->
+                (match rhs0 with
+                 | KETemp (k1, ty1) ->
+                   (match s2 with
+                    | KSAssign (dst, rhs2) -> let rhs2' = subst_ktemp_no_addrof k lv rhs2 in if (&&) ((&&) ((&&) ((&&) ((&&) ((&&) (Coq_Pos.eqb (pos_of_z k1) kid) (btype_eqb ty1 ty)) (btype_eqb (clight_typeof lv) ty)) (is_nested_ptr_field_lv field_ok lv)) (negb (sc_expr_reads_id kid dst))) (clight_expr_no_addrof rhs2)) (negb (sc_expr_reads_id kid rhs2')) then KSSeq ((KSAssign (lv, rhs)), (KSAssign (dst, rhs2'))) else KSSeq ((KSSet (k, rhs)), rest')
+                    | KSCall (ret, fn, args) -> let args' = map __ __ (subst_ktemp_no_addrof k lv) args in if (&&) ((&&) ((&&) ((&&) ((&&) ((&&) (Coq_Pos.eqb (pos_of_z k1) kid) (btype_eqb ty1 ty)) (btype_eqb (clight_typeof lv) ty)) (is_nested_ptr_field_lv field_ok lv)) (negb (sc_expr_reads_id kid fn))) (forallb __ clight_expr_no_addrof args)) (negb (sc_expr_list_reads_id kid args')) then KSSeq ((KSAssign (lv, rhs)), (KSCall (ret, fn, args'))) else KSSeq ((KSSet (k, rhs)), rest')
+                    | KSSeq (s0, tl) ->
+                      (match s0 with
+                       | KSAssign (dst, rhs2) -> let rhs2' = subst_ktemp_no_addrof k lv rhs2 in if (&&) ((&&) ((&&) ((&&) ((&&) ((&&) ((&&) (Coq_Pos.eqb (pos_of_z k1) kid) (btype_eqb ty1 ty)) (btype_eqb (clight_typeof lv) ty)) (is_nested_ptr_field_lv field_ok lv)) (negb (sc_expr_reads_id kid dst))) (clight_expr_no_addrof rhs2)) (negb (sc_expr_reads_id kid rhs2'))) (negb (sc_stmt_reads_id kid tl)) then KSSeq ((KSAssign (lv, rhs)), (KSSeq ((KSAssign (dst, rhs2')), tl))) else KSSeq ((KSSet (k, rhs)), rest')
+                       | KSCall (ret, fn, args) -> let args' = map __ __ (subst_ktemp_no_addrof k lv) args in if (&&) ((&&) ((&&) ((&&) ((&&) ((&&) ((&&) (Coq_Pos.eqb (pos_of_z k1) kid) (btype_eqb ty1 ty)) (btype_eqb (clight_typeof lv) ty)) (is_nested_ptr_field_lv field_ok lv)) (negb (sc_expr_reads_id kid fn))) (forallb __ clight_expr_no_addrof args)) (negb (sc_expr_list_reads_id kid args'))) (negb (sc_stmt_reads_id kid tl)) then KSSeq ((KSAssign (lv, rhs)), (KSSeq ((KSCall (ret, fn, args')), tl))) else KSSeq ((KSSet (k, rhs)), rest')
+                       | _ -> KSSeq ((KSSet (k, rhs)), rest'))
+                    | _ -> KSSeq ((KSSet (k, rhs)), rest'))
+                 | _ -> KSSeq ((KSSet (k, rhs)), rest'))
+              | _ -> KSSeq ((KSSet (k, rhs)), rest'))
+           | _ -> KSSeq ((KSSet (k, rhs)), rest'))
+     else KSSeq ((KSSet (k, rhs)), rest')
+   | _ -> let b' = norm_tierd_ptr_field_call_aux field_ok after b in let la = fun id -> (||) (sc_stmt_live_in id b') (after id) in KSSeq ((norm_tierd_ptr_field_call_aux field_ok la a), b'))
+| KSIf (c, t, f) -> KSIf (c, (norm_tierd_ptr_field_call_aux field_ok after t), (norm_tierd_ptr_field_call_aux field_ok after f))
+| KSLoop (b, i) -> let la = fun id -> (||) ((||) (sc_stmt_live_in id b) (sc_stmt_live_in id i)) (after id) in KSLoop ((norm_tierd_ptr_field_call_aux field_ok la b), (norm_tierd_ptr_field_call_aux field_ok la i))
+| KSSwitch (c, cs) -> let la = fun id -> (||) (sc_cases_live_in id cs) (after id) in KSSwitch (c, (let rec go = function
+                                                                                                   | [] -> []
+                                                                                                   | y :: tl -> let (k, b) = y in (k, (norm_tierd_ptr_field_call_aux field_ok la b)) :: (go tl)
+                                                                                                   in go cs))
+| KSLabel (l, b) -> KSLabel (l, (norm_tierd_ptr_field_call_aux field_ok after b))
+| _ -> s
+
+(** val norm_tierd_ptr_field_call_clight : (Zarith_shim.z -> Zarith_shim.z -> bool) -> clight_stmt -> clight_stmt **)
+
+let norm_tierd_ptr_field_call_clight field_ok s =
+  if clight_stmt_has_goto s then s else norm_tierd_ptr_field_call_aux field_ok (fun _ -> false) s
+
+(** val norm_tierd_dead_nonvol_temp_aux : (ident -> bool) -> cil_stmt -> cil_stmt **)
+
+let rec norm_tierd_dead_nonvol_temp_aux after s = match s with
+| CSSetTemp (tid, e) -> if (&&) (negb (after (pos_of_z tid))) (negb (cil_expr_has_volatile e)) then CSSkip else CSSetTemp (tid, e)
+| CSSeq (a, b) -> let b' = norm_tierd_dead_nonvol_temp_aux after b in let a' = norm_tierd_dead_nonvol_temp_aux (fun id -> (||) (cil_stmt_reads_id0 id b') (after id)) a in (match a' with
+                                                                                                                                                                            | CSSkip -> b'
+                                                                                                                                                                            | _ -> CSSeq (a', b'))
+| CSIf (c, t, f) -> CSIf (c, (norm_tierd_dead_nonvol_temp_aux after t), (norm_tierd_dead_nonvol_temp_aux after f))
+| CSLoop (b, i) -> let la = fun id -> (||) ((||) (cil_stmt_reads_id0 id b) (cil_stmt_reads_id0 id i)) (after id) in CSLoop ((norm_tierd_dead_nonvol_temp_aux la b), (norm_tierd_dead_nonvol_temp_aux la i))
+| CSSwitch (c, cs) -> CSSwitch (c, (let rec go = function
+                                    | [] -> []
+                                    | y :: tl -> let (k, b) = y in let tl' = go tl in let la = if cil_stmt_never_normal b then after else (fun id -> (||) (cil_cases_reads_id0 id tl') (after id)) in (k, (norm_tierd_dead_nonvol_temp_aux la b)) :: tl'
+                                    in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_tierd_dead_nonvol_temp_aux after b))
+| _ -> s
+
+(** val norm_tierd_dead_nonvol_temp_cil : cil_stmt -> cil_stmt **)
+
+let norm_tierd_dead_nonvol_temp_cil s =
+  let after0 = fun id -> if cil_stmt_has_goto s then cil_stmt_reads_id0 id s else false in norm_tierd_dead_nonvol_temp_aux after0 s
+
+(** val norm_tierd_cast_u8_const_expr_clight : clight_expr -> clight_expr **)
+
+let rec norm_tierd_cast_u8_const_expr_clight e = match e with
+| KEDeref (a, ty) -> KEDeref ((norm_tierd_cast_u8_const_expr_clight a), ty)
+| KEAddrof (a, ty) -> KEAddrof ((norm_tierd_cast_u8_const_expr_clight a), ty)
+| KEUnop (op, a, ty) -> KEUnop (op, (norm_tierd_cast_u8_const_expr_clight a), ty)
+| KEBinop (op, a, b, ty) -> KEBinop (op, (norm_tierd_cast_u8_const_expr_clight a), (norm_tierd_cast_u8_const_expr_clight b), ty)
+| KECast (a, ty) ->
+  (match a with
+   | KEConstInt (v, ty0) ->
+     (match ty0 with
+      | BTint (sz, sg, vol) ->
+        (match sz with
+         | BI32 ->
+           (match sg with
+            | BSigned ->
+              if vol
+              then KECast ((norm_tierd_cast_u8_const_expr_clight a), ty)
+              else (match ty with
+                    | BTint (sz0, sg0, vol0) ->
+                      (match sz0 with
+                       | BI8 -> (match sg0 with
+                                 | BSigned -> KECast ((norm_tierd_cast_u8_const_expr_clight a), ty)
+                                 | BUnsigned -> if vol0 then KECast ((norm_tierd_cast_u8_const_expr_clight a), ty) else if (&&) (Zarith_shim.z_leb (Zarith_shim.z_opp (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one)))))))) v) (Zarith_shim.z_ltb v (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))) then KEConstInt ((Zarith_shim.z_fmod v (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p (Zarith_shim.z_2p Zarith_shim.z_one))))))))), (BTint (BI8, BUnsigned, false))) else KECast ((KEConstInt (v, (BTint (BI32, BSigned, false)))), (BTint (BI8, BUnsigned, false))))
+                       | _ -> KECast ((norm_tierd_cast_u8_const_expr_clight a), ty))
+                    | _ -> KECast ((norm_tierd_cast_u8_const_expr_clight a), ty))
+            | BUnsigned -> KECast ((norm_tierd_cast_u8_const_expr_clight a), ty))
+         | _ -> KECast ((norm_tierd_cast_u8_const_expr_clight a), ty))
+      | _ -> KECast ((norm_tierd_cast_u8_const_expr_clight a), ty))
+   | _ -> KECast ((norm_tierd_cast_u8_const_expr_clight a), ty))
+| KEField (a, f, ty) -> KEField ((norm_tierd_cast_u8_const_expr_clight a), f, ty)
+| _ -> e
+
+(** val norm_tierd_cast_u8_const_clight : clight_stmt -> clight_stmt **)
+
+let rec norm_tierd_cast_u8_const_clight s = match s with
+| KSAssign (lhs, rhs) -> KSAssign ((norm_tierd_cast_u8_const_expr_clight lhs), (norm_tierd_cast_u8_const_expr_clight rhs))
+| KSSet (tid, rhs) -> KSSet (tid, (norm_tierd_cast_u8_const_expr_clight rhs))
+| KSCall (ret, fn, args) -> KSCall (ret, (norm_tierd_cast_u8_const_expr_clight fn), (map __ __ norm_tierd_cast_u8_const_expr_clight args))
+| KSVolatileLoad (r, addr, ty) -> KSVolatileLoad (r, (norm_tierd_cast_u8_const_expr_clight addr), ty)
+| KSVolatileStore (addr, rhs, ty) -> KSVolatileStore ((norm_tierd_cast_u8_const_expr_clight addr), (norm_tierd_cast_u8_const_expr_clight rhs), ty)
+| KSSeq (a, b) -> KSSeq ((norm_tierd_cast_u8_const_clight a), (norm_tierd_cast_u8_const_clight b))
+| KSIf (c, t, f) -> KSIf ((norm_tierd_cast_u8_const_expr_clight c), (norm_tierd_cast_u8_const_clight t), (norm_tierd_cast_u8_const_clight f))
+| KSLoop (b, i) -> KSLoop ((norm_tierd_cast_u8_const_clight b), (norm_tierd_cast_u8_const_clight i))
+| KSSwitch (c, cs) -> KSSwitch ((norm_tierd_cast_u8_const_expr_clight c), (let rec go = function
+                                                                           | [] -> []
+                                                                           | y :: tl -> let (k, b) = y in (k, (norm_tierd_cast_u8_const_clight b)) :: (go tl)
+                                                                           in go cs))
+| KSReturn e0 -> (match e0 with
+                  | Some e -> KSReturn (Some (norm_tierd_cast_u8_const_expr_clight e))
+                  | None -> s)
+| KSLabel (l, b) -> KSLabel (l, (norm_tierd_cast_u8_const_clight b))
+| _ -> s
+
+(** val retype_voidptr_cond_cil : Zarith_shim.z -> cil_expr -> cil_expr **)
+
+let rec retype_voidptr_cond_cil tid c = match c with
+| CETemp (t2, ty) -> (match ty with
+                      | BTpointer (_, vol) -> if vol then c else if Coq_Pos.eqb (pos_of_z t2) (pos_of_z tid) then CETemp (t2, (BTpointer (BTvoid, false))) else c
+                      | _ -> c)
+| CEUnop (op, a, ty) -> (match op with
+                         | BNotbool -> CEUnop (BNotbool, (retype_voidptr_cond_cil tid a), ty)
+                         | _ -> c)
+| _ -> c
+
+(** val retype_voidptr_if_head_cil : Zarith_shim.z -> cil_stmt -> cil_stmt **)
+
+let retype_voidptr_if_head_cil tid s = match s with
+| CSSeq (s1, tl) -> (match s1 with
+                     | CSIf (c, t, f) -> CSSeq ((CSIf ((retype_voidptr_cond_cil tid c), t, f)), tl)
+                     | _ -> s)
+| CSIf (c, t, f) -> CSIf ((retype_voidptr_cond_cil tid c), t, f)
+| _ -> s
+
+(** val norm_tierd_if_voidptr_cil : cil_stmt -> cil_stmt **)
+
+let rec norm_tierd_if_voidptr_cil s = match s with
+| CSSeq (a, b) -> (match a with
+                   | CSCall (ret, fn, args) -> (match ret with
+                                                | Some tid -> let rest' = norm_tierd_if_voidptr_cil b in (match ret_ty_of_fn_btype (cil_typeof fn) with
+                                                                                                          | Some b0 -> (match b0 with
+                                                                                                                        | BTpointer (pointee, vol) -> (match pointee with
+                                                                                                                                                       | BTvoid -> if vol then CSSeq ((CSCall ((Some tid), fn, args)), rest') else let rest'' = match rest' with
+                                                                                                                                                                                                                                                | CSSeq (s1, tl) -> (match s1 with
+                                                                                                                                                                                                                                                                     | CSAssign (lv, r) -> CSSeq ((CSAssign (lv, r)), (retype_voidptr_if_head_cil tid tl))
+                                                                                                                                                                                                                                                                     | _ -> retype_voidptr_if_head_cil tid rest')
+                                                                                                                                                                                                                                                | _ -> retype_voidptr_if_head_cil tid rest' in CSSeq ((CSCall ((Some tid), fn, args)), rest'')
+                                                                                                                                                       | _ -> CSSeq ((CSCall ((Some tid), fn, args)), rest'))
+                                                                                                                        | _ -> CSSeq ((CSCall ((Some tid), fn, args)), rest'))
+                                                                                                          | None -> CSSeq ((CSCall ((Some tid), fn, args)), rest'))
+                                                | None -> CSSeq ((norm_tierd_if_voidptr_cil a), (norm_tierd_if_voidptr_cil b)))
+                   | _ -> CSSeq ((norm_tierd_if_voidptr_cil a), (norm_tierd_if_voidptr_cil b)))
+| CSIf (c, t, f) -> CSIf (c, (norm_tierd_if_voidptr_cil t), (norm_tierd_if_voidptr_cil f))
+| CSLoop (b, i) -> CSLoop ((norm_tierd_if_voidptr_cil b), (norm_tierd_if_voidptr_cil i))
+| CSSwitch (c, cs) -> CSSwitch (c, (let rec go = function
+                                    | [] -> []
+                                    | y :: tl -> let (k, b) = y in (k, (norm_tierd_if_voidptr_cil b)) :: (go tl)
+                                    in go cs))
+| CSLabel (l, b) -> CSLabel (l, (norm_tierd_if_voidptr_cil b))
+| _ -> s
+
 (** val bf_member_is_bitfield : bf_member_desc -> bool **)
 
 let bf_member_is_bitfield m =
@@ -14889,7 +16042,12 @@ let rec bf_field_is_plain bf_ce cid f =
 (** val norm_cil_stmt_tierd_post : global_var_desc list -> cil_stmt -> cil_stmt **)
 
 let norm_cil_stmt_tierd_post gs s =
-  norm_reassoc_cil (norm_tierd_if_set_copy_cil (norm_reassoc_cil (norm_tierd_uac_strip_int_cast_cil (norm_tierd_bool_const_assign_cil (norm_tierd_const_chain_cil (norm_reassoc_cil (norm_tierd_sink_if_vload_cil (norm_reassoc_cil (norm_tierd_vload_copy_cil (norm_reassoc_cil (norm_tierd_call_null_cil (norm_tierd_trivial_loop_cil (norm_reassoc_cil (norm_tierd_local_strlit_init_cil gs s))))))))))))))
+  norm_reassoc_cil (norm_tierd_swap_pure_if_args_cil (norm_reassoc_cil (norm_tierd_sink_if_temp_cil (norm_reassoc_cil (norm_tierd_call_cast_copy_cil (norm_reassoc_cil (norm_tierc6_const_fold_cil (norm_reassoc_cil (norm_tierc3_const_temp_inline_cil (norm_reassoc_cil (norm_tierd_temp_copy_cil (norm_reassoc_cil (norm_tierd_const_if_cil (norm_reassoc_cil (norm_tierd_if_set_copy_cil (norm_reassoc_cil (norm_tierd_uac_strip_int_cast_cil (norm_tierd_bool_const_assign_cil (norm_tierd_const_chain_cil (norm_reassoc_cil (norm_tierd_sink_if_vload_cil (norm_reassoc_cil (norm_tierd_vload_copy_cil (norm_reassoc_cil (norm_tierd_call_null_cil (norm_tierd_trivial_loop_cil (norm_reassoc_cil (norm_tierd_local_strlit_init_cil gs s))))))))))))))))))))))))))))
+
+(** val norm_cil_stmt_tierd_post9 : global_var_desc list -> cil_stmt -> cil_stmt **)
+
+let norm_cil_stmt_tierd_post9 gs s =
+  norm_reassoc_cil (norm_tierd_dead_nonvol_temp_cil (norm_tierd_if_voidptr_cil (norm_reassoc_cil (norm_tierd_bool_if_sink_cil (norm_reassoc_cil (norm_tierd_null_ptr_temp_cil (norm_reassoc_cil (norm_tierd_uac_i32_i64_cil (norm_cil_stmt_tierd_post gs s)))))))))
 
 (** val norm_cil_stmt_tierd_uncond : global_var_desc list -> btype -> cil_stmt -> cil_stmt **)
 
@@ -14906,15 +16064,30 @@ let norm_cil_stmt_tierd gs ret_ty s =
 let norm_clight_stmt_tierd_round s =
   norm_reassoc_clight (norm_tierd_const_temp_if_clight (norm_reassoc_clight (norm_tierd_trivial_loop_clight (norm_tierd_notnot_if_clight (norm_tierb_const_if_clight (norm_tierd_assign_ptr_clight (norm_tierd_call_null_clight (norm_tierd_bool_const_assign_clight (norm_tierd_stmt_expr_clight (norm_tierd_expr_fold_clight (norm_tierd_uac_const_clight (norm_reassoc_clight (norm_tierd_multiuse_temp_clight (norm_reassoc_clight (norm_tierd_sink_if_assign_clight (norm_reassoc_clight (norm_tierd_self_set_clight (norm_reassoc_clight (norm_tierd_call_copy_clight (norm_reassoc_clight (norm_tierd_chained_struct_clight (norm_reassoc_clight (norm_tierd_chained_assign_clight (norm_reassoc_clight (norm_tierd_vload_copy_clight (norm_reassoc_clight (norm_tierd_stmt_expr_clight (norm_tierd_self_cast_set_clight (norm_reassoc_clight s)))))))))))))))))))))))))))))
 
+(** val norm_clight_stmt_tierd_round9 : clight_stmt -> clight_stmt **)
+
+let norm_clight_stmt_tierd_round9 s =
+  norm_reassoc_clight (norm_tierd_set_assign_any_clight (norm_reassoc_clight (norm_tierd_cast_u8_const_clight (norm_tierd_if_ptr_cast_clight (norm_clight_stmt_tierd_round s)))))
+
 (** val norm_clight_stmt_tierd_post : clight_stmt -> clight_stmt **)
 
 let norm_clight_stmt_tierd_post s =
   norm_reassoc_clight (norm_tierc2_ptr_assign_cast_clight (norm_clight_stmt_tierd_round (norm_clight_stmt_tierd_round s)))
 
+(** val norm_clight_stmt_tierd_post9 : clight_stmt -> clight_stmt **)
+
+let norm_clight_stmt_tierd_post9 s =
+  norm_reassoc_clight (norm_tierc2_ptr_assign_cast_clight (norm_clight_stmt_tierd_round9 (norm_clight_stmt_tierd_round9 s)))
+
 (** val norm_clight_stmt_tierd_post_pf : (Zarith_shim.z -> Zarith_shim.z -> bool) -> clight_stmt -> clight_stmt **)
 
 let norm_clight_stmt_tierd_post_pf field_ok s =
   norm_reassoc_clight (norm_tierc2_ptr_assign_cast_clight (norm_clight_stmt_tierd_round (norm_tierd_chained_ptr_field_clight field_ok (norm_reassoc_clight (norm_clight_stmt_tierd_round (norm_tierd_chained_ptr_field_clight field_ok (norm_reassoc_clight (norm_tierd_chained_assign_const_clight (norm_reassoc_clight (norm_tierd_expr_fold_clight (norm_tierd_self_cast_set_clight (norm_reassoc_clight s))))))))))))
+
+(** val norm_clight_stmt_tierd_post9_pf : (Zarith_shim.z -> Zarith_shim.z -> bool) -> clight_stmt -> clight_stmt **)
+
+let norm_clight_stmt_tierd_post9_pf field_ok s =
+  norm_reassoc_clight (norm_tierc2_ptr_assign_cast_clight (norm_clight_stmt_tierd_round9 (norm_tierd_ptr_field_call_clight field_ok (norm_reassoc_clight (norm_tierd_chained_ptr_field_clight field_ok (norm_reassoc_clight (norm_clight_stmt_tierd_round9 (norm_tierd_ptr_field_call_clight field_ok (norm_reassoc_clight (norm_tierd_chained_ptr_field_clight field_ok (norm_reassoc_clight (norm_tierd_chained_assign_const_clight (norm_reassoc_clight (norm_tierd_expr_fold_clight (norm_tierd_self_cast_set_clight (norm_reassoc_clight s))))))))))))))))
 
 (** val norm_clight_stmt_tierc_uncond_keep_ret : btype -> clight_stmt -> clight_stmt **)
 
@@ -14998,20 +16171,49 @@ let norm_clight_fn_for_cil_tierc_uncond cf kf =
 (** val norm_clight_fn_for_cil_tierd_pf : bool -> bf_comp_desc list -> cil_function -> clight_function -> clight_function **)
 
 let norm_clight_fn_for_cil_tierd_pf has_bf bf_ce cf kf =
-  let field_ok = if has_bf then bf_field_is_plain bf_ce else (fun _ _ -> true) in let body0 = match cf_return cf with
-                                                                                              | BTstruct (_, vol) -> if vol then if has_bf then norm_clight_stmt_tierc_uncond (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc (kf_return kf) (kf_body kf) else (match kf_return kf with
-                                                                                                                                                                                                                                                                        | BTvoid -> if has_bf then norm_clight_stmt_tierc_uncond_keep_ret (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc_keep_ret (kf_return kf) (kf_body kf)
-                                                                                                                                                                                                                                                                        | _ -> if has_bf then norm_clight_stmt_tierc_uncond (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc (kf_return kf) (kf_body kf))
-                                                                                              | _ -> if has_bf then norm_clight_stmt_tierc_uncond (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc (kf_return kf) (kf_body kf) in Mk_clight_function ((kf_id kf), (kf_return kf), (kf_params kf), (kf_vars kf), (kf_temps kf), (norm_clight_stmt_tierd_post_pf field_ok body0))
+  let field_ok = bf_field_is_plain bf_ce in let body0 = match cf_return cf with
+                                                        | BTstruct (_, vol) -> if vol then if has_bf then norm_clight_stmt_tierc_uncond (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc (kf_return kf) (kf_body kf) else (match kf_return kf with
+                                                                                                                                                                                                                                  | BTvoid -> if has_bf then norm_clight_stmt_tierc_uncond_keep_ret (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc_keep_ret (kf_return kf) (kf_body kf)
+                                                                                                                                                                                                                                  | _ -> if has_bf then norm_clight_stmt_tierc_uncond (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc (kf_return kf) (kf_body kf))
+                                                        | _ -> if has_bf then norm_clight_stmt_tierc_uncond (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc (kf_return kf) (kf_body kf) in Mk_clight_function ((kf_id kf), (kf_return kf), (kf_params kf), (kf_vars kf), (kf_temps kf), (norm_clight_stmt_tierd_post_pf field_ok body0))
+
+(** val norm_cil_function_tierd9 : bool -> global_var_desc list -> cil_function -> cil_function **)
+
+let norm_cil_function_tierd9 has_bf gs cf =
+  let body0 = if has_bf then norm_cil_stmt_tierc_uncond (cf_return cf) (cf_body cf) else norm_cil_stmt_tierc (cf_return cf) (cf_body cf) in Mk_cil_function ((cf_id cf), (cf_return cf), (cf_params cf), (cf_vars cf), (norm_cil_stmt_tierd_post9 gs body0))
+
+(** val norm_clight_fn_for_cil_tierd9 : bool -> cil_function -> clight_function -> clight_function **)
+
+let norm_clight_fn_for_cil_tierd9 has_bf cf kf =
+  let body0 = match cf_return cf with
+              | BTstruct (_, vol) -> if vol then if has_bf then norm_clight_stmt_tierc_uncond (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc (kf_return kf) (kf_body kf) else (match kf_return kf with
+                                                                                                                                                                                        | BTvoid -> if has_bf then norm_clight_stmt_tierc_uncond_keep_ret (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc_keep_ret (kf_return kf) (kf_body kf)
+                                                                                                                                                                                        | _ -> if has_bf then norm_clight_stmt_tierc_uncond (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc (kf_return kf) (kf_body kf))
+              | _ -> if has_bf then norm_clight_stmt_tierc_uncond (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc (kf_return kf) (kf_body kf) in Mk_clight_function ((kf_id kf), (kf_return kf), (kf_params kf), (kf_vars kf), (kf_temps kf), (norm_clight_stmt_tierd_post9 body0))
+
+(** val norm_clight_fn_for_cil_tierd9_pf : bool -> bf_comp_desc list -> cil_function -> clight_function -> clight_function **)
+
+let norm_clight_fn_for_cil_tierd9_pf has_bf bf_ce cf kf =
+  let field_ok = bf_field_is_plain bf_ce in let body0 = match cf_return cf with
+                                                        | BTstruct (_, vol) -> if vol then if has_bf then norm_clight_stmt_tierc_uncond (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc (kf_return kf) (kf_body kf) else (match kf_return kf with
+                                                                                                                                                                                                                                  | BTvoid -> if has_bf then norm_clight_stmt_tierc_uncond_keep_ret (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc_keep_ret (kf_return kf) (kf_body kf)
+                                                                                                                                                                                                                                  | _ -> if has_bf then norm_clight_stmt_tierc_uncond (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc (kf_return kf) (kf_body kf))
+                                                        | _ -> if has_bf then norm_clight_stmt_tierc_uncond (kf_return kf) (kf_body kf) else norm_clight_stmt_tierc (kf_return kf) (kf_body kf) in Mk_clight_function ((kf_id kf), (kf_return kf), (kf_params kf), (kf_vars kf), (kf_temps kf), (norm_clight_stmt_tierd_post9_pf field_ok body0))
 
 (** val validate_function_tierd_pair : bool -> global_var_desc list -> bf_comp_desc list -> bf_comp_desc list -> bfunsig list -> bfunsig list -> comp_desc list -> comp_desc list -> cil_function -> clight_function -> (cil_function * clight_function) validation_result **)
 
 let validate_function_tierd_pair has_bf gs bf_ce1 bf_ce2 va1 va2 ce1 ce2 cf kf =
-  let cf_c = if has_bf then norm_cil_function_tierc_uncond cf else norm_cil_function_tierc cf in let kf_c = if has_bf then norm_clight_fn_for_cil_tierc_uncond cf kf else norm_clight_fn_for_cil_tierc cf kf in (match validate_function_bf_va bf_ce1 bf_ce2 va1 va2 ce1 ce2 cf_c kf_c with
-                                                                                                                                                                                                                 | VOk _ -> VOk (cf_c, kf_c)
-                                                                                                                                                                                                                 | VErr _ -> let cf_d = norm_cil_function_tierd has_bf gs cf in let kf_d = norm_clight_fn_for_cil_tierd has_bf cf kf in (match validate_function_bf_va bf_ce1 bf_ce2 va1 va2 ce1 ce2 cf_d kf_d with
-                                                                                                                                                                                                                                                                                                                                         | VOk _ -> VOk (cf_d, kf_d)
-                                                                                                                                                                                                                                                                                                                                         | VErr _ -> let kf_pf = norm_clight_fn_for_cil_tierd_pf has_bf bf_ce1 cf kf in vbind __ __ (validate_function_bf_va bf_ce1 bf_ce2 va1 va2 ce1 ce2 cf_d kf_pf) (fun _ -> VOk (cf_d, kf_pf))))
+  let cf_c = if has_bf then norm_cil_function_tierc_uncond cf else norm_cil_function_tierc cf in
+  let kf_c = if has_bf then norm_clight_fn_for_cil_tierc_uncond cf kf else norm_clight_fn_for_cil_tierc cf kf in
+  (match validate_function_bf_va bf_ce1 bf_ce2 va1 va2 ce1 ce2 cf_c kf_c with
+   | VOk _ -> VOk (cf_c, kf_c)
+   | VErr _ -> let cf_d = norm_cil_function_tierd has_bf gs cf in let kf_d = norm_clight_fn_for_cil_tierd has_bf cf kf in (match validate_function_bf_va bf_ce1 bf_ce2 va1 va2 ce1 ce2 cf_d kf_d with
+                                                                                                                           | VOk _ -> VOk (cf_d, kf_d)
+                                                                                                                           | VErr _ -> let kf_pf = norm_clight_fn_for_cil_tierd_pf has_bf bf_ce1 cf kf in (match validate_function_bf_va bf_ce1 bf_ce2 va1 va2 ce1 ce2 cf_d kf_pf with
+                                                                                                                                                                                                           | VOk _ -> VOk (cf_d, kf_pf)
+                                                                                                                                                                                                           | VErr _ -> let cf_d9 = norm_cil_function_tierd9 has_bf gs cf in let kf_d9 = norm_clight_fn_for_cil_tierd9 has_bf cf kf in (match validate_function_bf_va bf_ce1 bf_ce2 va1 va2 ce1 ce2 cf_d9 kf_d9 with
+                                                                                                                                                                                                                                                                                                                                       | VOk _ -> VOk (cf_d9, kf_d9)
+                                                                                                                                                                                                                                                                                                                                       | VErr _ -> let kf_pf9 = norm_clight_fn_for_cil_tierd9_pf has_bf bf_ce1 cf kf in vbind __ __ (validate_function_bf_va bf_ce1 bf_ce2 va1 va2 ce1 ce2 cf_d9 kf_pf9) (fun _ -> VOk (cf_d9, kf_pf9))))))
 
 (** val validate_matched_functions_tierd : bool -> global_var_desc list -> bf_comp_desc list -> bf_comp_desc list -> bfunsig list -> bfunsig list -> comp_desc list -> comp_desc list -> (cil_function * clight_function) list -> (cil_function * clight_function) list validation_result **)
 
@@ -35450,17 +36652,17 @@ let api_validate_expr_bf =
 let api_validate_lval_bf =
   validate_lval_bf
 
-(** val api_tierd_audited_vararg_libc_catalogue : bool -> bool -> Zarith_shim.z -> audited_vararg_libc_template list **)
+(** val api_tierd_audited_vararg_libc_catalogue : bool -> bool -> bool -> Zarith_shim.z -> audited_vararg_libc_template list **)
 
 let api_tierd_audited_vararg_libc_catalogue =
   tierd_audited_vararg_libc_catalogue
 
-(** val api_lookup_audited_vararg_libc_template : bool -> bool -> Zarith_shim.z -> Zarith_shim.z list -> audited_vararg_libc_template option **)
+(** val api_lookup_audited_vararg_libc_template : bool -> bool -> bool -> Zarith_shim.z -> Zarith_shim.z list -> audited_vararg_libc_template option **)
 
 let api_lookup_audited_vararg_libc_template =
   lookup_audited_vararg_libc_template
 
-(** val api_validate_vararg_extern_table_audited : bool -> bool -> Zarith_shim.z -> id_binding list -> vararg_extern_spec_entry list -> bfunsig list validation_result **)
+(** val api_validate_vararg_extern_table_audited : bool -> bool -> bool -> Zarith_shim.z -> id_binding list -> vararg_extern_spec_entry list -> bfunsig list validation_result **)
 
 let api_validate_vararg_extern_table_audited =
   validate_vararg_extern_table_audited
@@ -35480,12 +36682,22 @@ let api_validate_vararg_call_bf =
 let api_validate_function_bf_va =
   validate_function_bf_va
 
+(** val api_validate_function_tierd_pair : bool -> global_var_desc list -> bf_comp_desc list -> bf_comp_desc list -> bfunsig list -> bfunsig list -> comp_desc list -> comp_desc list -> cil_function -> clight_function -> unit validation_result **)
+
+let api_validate_function_tierd_pair has_bf gs bf_ce1 bf_ce2 va1 va2 ce1 ce2 cf kf =
+  vbind __ __ (validate_function_tierd_pair has_bf gs bf_ce1 bf_ce2 va1 va2 ce1 ce2 cf kf) (fun _ -> VOk ())
+
+(** val api_check_all_bf_composites_compat : bf_comp_desc list list -> unit validation_result **)
+
+let api_check_all_bf_composites_compat =
+  check_all_bf_composites_compat
+
 (** val api_validate_program_tierd : Zarith_shim.z list -> bf_comp_desc list -> bf_comp_desc list -> bfunsig list -> bfunsig list -> cil_program -> clight_program -> unit validation_result **)
 
 let api_validate_program_tierd =
   validate_program_tierd
 
-(** val api_validate_multi_tu_checked_vararg : bool -> bool -> Zarith_shim.z -> id_binding list -> id_binding list -> id_binding list list -> id_binding list list -> extern_spec_entry list -> vararg_extern_spec_entry list -> tu_unit list -> bfunsig list validation_result **)
+(** val api_validate_multi_tu_checked_vararg : bool -> bool -> bool -> Zarith_shim.z -> id_binding list -> id_binding list -> id_binding list list -> id_binding list list -> extern_spec_entry list -> vararg_extern_spec_entry list -> tu_unit list -> bfunsig list validation_result **)
 
 let api_validate_multi_tu_checked_vararg =
   validate_multi_tu_checked_vararg

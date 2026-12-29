@@ -2592,7 +2592,7 @@ def main(argv: list[str] | None = None) -> int:
                 (val_rc != 0 or verdict.get("status") != "ok")
                 and can_try_no_stdlib_full
                 and verdict.get("error_kind")
-                in ("MachdepMismatch", "TypeOrSignednessMismatch", "CrossTuInterfaceMismatch")
+                in ("MachdepMismatch", "TypeOrSignednessMismatch", "CrossTuInterfaceMismatch", "UnresolvedExtern")
             ):
                 # Sound full-mode retry against system glibc headers: re-runs the FULL
                 # Eva + RTE + ACSL ub_and_spec_gate (never parse-only) and adopts the

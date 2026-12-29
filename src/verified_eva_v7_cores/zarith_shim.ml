@@ -87,10 +87,19 @@ let z_lcm (a : z) (b : z) : z =
   if Z.equal a Z.zero || Z.equal b Z.zero then Z.zero
   else Z.abs (Z.lcm a b)
 
-(* Rocq Z.pow: returns 0 for negative exponents, a^b for b >= 0. *)
+(* Rocq Z.pow: returns 0 for negative exponents, 1 for b = 0 (incl. 0^0),
+   exact results for a in {-1, 0, 1} even when b exceeds native int range,
+   and Z.pow a (Z.to_int b) otherwise (guarded by Z.fits_int). *)
 let z_pow (a : z) (b : z) : z =
-  if Z.lt b Z.zero then Z.zero
-  else Z.pow a (Z.to_int b)
+  let sb = Z.sign b in
+  if sb < 0 then Z.zero
+  else if sb = 0 then Z.one
+  else if Z.equal a Z.zero then Z.zero
+  else if Z.equal a Z.one then Z.one
+  else if Z.equal a Z.minus_one then
+    if Z.is_odd b then Z.minus_one else Z.one
+  else if Z.fits_int b then Z.pow a (Z.to_int b)
+  else raise Z.Overflow
 
 (* Rocq Z bitwise and shift operations (total over all Z). *)
 let z_land (a : z) (b : z) : z = Z.logand a b
@@ -103,19 +112,25 @@ let z_log2 (a : z) : z =
   if Z.leq a Z.one then Z.zero else Z.of_int (Z.log2 a)
 
 (* Rocq Z.shiftr: arithmetic shift right floor(a / 2^b) for b >= 0;
-   safe for arbitrarily large b without Z.Overflow. *)
+   safe for a = 0 and arbitrarily large positive b without Z.Overflow. *)
 let z_shiftr (a : z) (b : z) : z =
   let s = Z.sign b in
-  if s = 0 then a
+  if s = 0 || Z.equal a Z.zero then a
   else if s > 0 then
     if Z.fits_int b then Z.shift_right a (Z.to_int b)
     else if Z.lt a Z.zero then Z.minus_one
     else Z.zero
   else
-    Z.shift_left a (Z.to_int (Z.neg b))
+    let nb = Z.neg b in
+    if Z.fits_int nb then Z.shift_left a (Z.to_int nb)
+    else raise Z.Overflow
 
+(* Rocq Z.shiftl: shift left for b >= 0, arithmetic shift right for b < 0;
+   safe for a = 0 and arbitrarily large negative b without Z.Overflow. *)
 let z_shiftl (a : z) (b : z) : z =
   let s = Z.sign b in
-  if s = 0 then a
-  else if s > 0 then Z.shift_left a (Z.to_int b)
+  if s = 0 || Z.equal a Z.zero then a
+  else if s > 0 then
+    if Z.fits_int b then Z.shift_left a (Z.to_int b)
+    else raise Z.Overflow
   else z_shiftr a (Z.neg b)
