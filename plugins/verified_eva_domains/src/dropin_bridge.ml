@@ -456,9 +456,10 @@ end) = struct
 end
 
 (* Shared non-marshaled project-scoped mutable cache state (swaps on Project.set_current,
-   clears on Project.clear / Ast.mark_as_changed, fresh empty copy on Project.copy/load). *)
-module Make_ephemeral_project_ref (R : sig
-  type t val name : string val label : string val create : unit -> t val clear : t -> unit
+   clears on Project.clear / Ast.mark_as_changed / deps, fresh empty copy on Project.copy/load). *)
+module Make_ephemeral_project_ref_deps (R : sig
+  type t val name : string val label : string val dependencies : State.t list
+  val create : unit -> t val clear : t -> unit
 end) = struct
   let cell : R.t ref = ref (R.create ())
   module D = Datatype.Make (struct
@@ -472,9 +473,17 @@ end) = struct
     type t = R.t
     let create = R.create and clear = R.clear and get () = !cell and set x = cell := x
     let clear_some_projects _ _ = false
-  end) (struct let name = R.name and unique_name = R.name and dependencies = [ Ast.self ] end)
+  end) (struct let name = R.name and unique_name = R.name and dependencies = R.dependencies end)
   let () = Ast.add_monotonic_state State.self
 end
+
+module Make_ephemeral_project_ref (R : sig
+  type t val name : string val label : string val create : unit -> t val clear : t -> unit
+end) = Make_ephemeral_project_ref_deps (struct include R let dependencies = [ Ast.self ] end)
+
+let fresh_hook_id =
+  let c = Atomic.make 0 in
+  fun () -> Atomic.fetch_and_add c 1 + 1
 
 module Make_project_ephemeron_cache (C : sig
   type key type value val name : string val equal : key -> key -> bool val hash : key -> int val initial_size : int
@@ -508,14 +517,15 @@ module Zone_to_core_cache = Make_zone_cache (struct
 end)
 let () = zone_to_core_default_ref := Zone_to_core_cache.memo (fun z -> zone_to_core_uncached z)
 
-module Make_binary_cache (C : sig
-  type key type res val name : string val equal : key -> key -> bool val hash : key -> int val symmetric : bool val size : int
+module Make_binary_cache_deps (C : sig
+  type key type res val name : string val dependencies : State.t list
+  val equal : key -> key -> bool val hash : key -> int val symmetric : bool val size : int
 end) = struct
   type slot = Empty | Entry of C.key * C.key * C.res
   let () = assert (C.size > 0 && C.size land (C.size - 1) = 0)
   let mask = C.size - 1
-  module Ref = Make_ephemeral_project_ref (struct
-    type t = slot array let name = C.name and label = "Arr"
+  module Ref = Make_ephemeral_project_ref_deps (struct
+    type t = slot array let name = C.name and label = "Arr" and dependencies = C.dependencies
     let create () = Array.make C.size Empty and clear a = Array.fill a 0 (Array.length a) Empty
   end)
   module State = Ref.State
@@ -534,6 +544,10 @@ end) = struct
   let merge_reflexive_or pred on_true f a b = if C.equal a b || pred a b then on_true else merge f a b
   let clear () = let arr = !Ref.cell in Array.fill arr 0 (Array.length arr) Empty
 end
+
+module Make_binary_cache (C : sig
+  type key type res val name : string val equal : key -> key -> bool val hash : key -> int val symmetric : bool val size : int
+end) = Make_binary_cache_deps (struct include C let dependencies = [ Ast.self ] end)
 
 module Make_domain_caches_narrow (S : sig
   type t type narrow_res val name : string val equal : t -> t -> bool val hash : t -> int
@@ -609,32 +623,35 @@ module Make_ptree_node_hc (N : sig
   val intern_val : value -> value
   val size : int
 end) = struct
-  let u_tag = ref 0
-  let u_k = ref Z.zero
-  let u_p = ref Z.zero
-  let u_h = ref 0
-  let u_v : N.value option ref = ref None
-  let u_l = ref N.empty
-  let u_r = ref N.empty
+  type pt_scratch = {
+    mutable u_tag : int;
+    mutable u_k : Z.t;
+    mutable u_p : Z.t;
+    mutable u_h : int;
+    mutable u_v : N.value option;
+    mutable u_l : N.node;
+    mutable u_r : N.node;
+  }
+  let sc = { u_tag = 0; u_k = Z.zero; u_p = Z.zero; u_h = 0; u_v = None; u_l = N.empty; u_r = N.empty }
   let clear_pt_refs () =
-    u_v := None; u_l := N.empty; u_r := N.empty; u_k := Z.zero; u_p := Z.zero
-  let set_empty () = u_tag := 0
-  let set_leaf_val k v = u_tag := 1; u_k := k; u_v := Some v
+    sc.u_v <- None; sc.u_l <- N.empty; sc.u_r <- N.empty; sc.u_k <- Z.zero; sc.u_p <- Z.zero
+  let set_empty () = sc.u_tag <- 0
+  let set_leaf_val k v = sc.u_tag <- 1; sc.u_k <- k; sc.u_v <- Some v
   let set_leaf_hash k v =
     let hk = Z.hash k in
     let hv = N.hash v in
-    u_h := mix_pt hk hv;
-    u_tag := 1
-  let set_branch p m l r = u_tag := 2; u_p := p; u_k := m; u_l := l; u_r := r
-  let set_branch_tag _p _m _l _r = u_tag := 2
+    sc.u_h <- mix_pt hk hv;
+    sc.u_tag <- 1
+  let set_branch p m l r = sc.u_tag <- 2; sc.u_p <- p; sc.u_k <- m; sc.u_l <- l; sc.u_r <- r
+  let set_branch_tag _p _m _l _r = sc.u_tag <- 2
   let rec sample_balanced b acc n =
     N.case n ~on_empty:set_empty ~on_leaf:set_leaf_hash ~on_branch:set_branch;
-    match !u_tag with
+    match sc.u_tag with
     | 0 -> acc
-    | 1 -> mix_pt acc !u_h
+    | 1 -> mix_pt acc sc.u_h
     | _ ->
-      let p = !u_p and m = !u_k and l = !u_l and r = !u_r in
-      u_l := N.empty; u_r := N.empty; u_k := Z.zero; u_p := Z.zero;
+      let p = sc.u_p and m = sc.u_k and l = sc.u_l and r = sc.u_r in
+      sc.u_l <- N.empty; sc.u_r <- N.empty; sc.u_k <- Z.zero; sc.u_p <- Z.zero;
       let hp = Z.hash p and hm = Z.hash m in
       let acc0 = mix_pt (mix_pt acc hp) hm in
       if b <= 1 then
@@ -644,12 +661,12 @@ end) = struct
         sample_balanced (b - h) (sample_balanced h acc0 l) r
   let mk_hash b n =
     N.case n ~on_empty:set_empty ~on_leaf:set_leaf_hash ~on_branch:set_branch;
-    match !u_tag with
+    match sc.u_tag with
     | 0 -> 0x13579bdf
-    | 1 -> fmix (mix_pt 1 !u_h)
+    | 1 -> fmix (mix_pt 1 sc.u_h)
     | _ ->
-      let p = !u_p and m = !u_k and l = !u_l and r = !u_r in
-      u_l := N.empty; u_r := N.empty; u_k := Z.zero; u_p := Z.zero;
+      let p = sc.u_p and m = sc.u_k and l = sc.u_l and r = sc.u_r in
+      sc.u_l <- N.empty; sc.u_r <- N.empty; sc.u_k <- Z.zero; sc.u_p <- Z.zero;
       let hp = Z.hash p and hm = Z.hash m in
       let acc0 = mix_pt (mix_pt 2 hp) hm in
       let acc1 =
@@ -664,38 +681,38 @@ end) = struct
   let equal_node a b =
     a == b || (
       N.case a ~on_empty:set_empty ~on_leaf:set_leaf_val ~on_branch:set_branch;
-      match !u_tag with
+      match sc.u_tag with
       | 0 -> N.is_empty b
       | 1 ->
-        let k1 = !u_k and ov1 = !u_v in
-        u_v := None; u_k := Z.zero;
+        let k1 = sc.u_k and ov1 = sc.u_v in
+        sc.u_v <- None; sc.u_k <- Z.zero;
         N.case b ~on_empty:set_empty ~on_leaf:set_leaf_val ~on_branch:set_branch;
-        if !u_tag <> 1 then (clear_pt_refs (); false)
+        if sc.u_tag <> 1 then (clear_pt_refs (); false)
         else
-          let k2 = !u_k and ov2 = !u_v in
-          u_v := None; u_k := Z.zero;
+          let k2 = sc.u_k and ov2 = sc.u_v in
+          sc.u_v <- None; sc.u_k <- Z.zero;
           (match ov1, ov2 with
            | Some v1, Some v2 -> Z.equal k1 k2 && (v1 == v2 || N.eq v1 v2)
            | _ -> false)
       | _ ->
-        let p1 = !u_p and m1 = !u_k and l1 = !u_l and r1 = !u_r in
-        u_l := N.empty; u_r := N.empty; u_k := Z.zero; u_p := Z.zero;
+        let p1 = sc.u_p and m1 = sc.u_k and l1 = sc.u_l and r1 = sc.u_r in
+        sc.u_l <- N.empty; sc.u_r <- N.empty; sc.u_k <- Z.zero; sc.u_p <- Z.zero;
         N.case b ~on_empty:set_empty ~on_leaf:set_leaf_val ~on_branch:set_branch;
-        if !u_tag <> 2 then (clear_pt_refs (); false)
+        if sc.u_tag <> 2 then (clear_pt_refs (); false)
         else
-          let p2 = !u_p and m2 = !u_k and l2 = !u_l and r2 = !u_r in
-          u_l := N.empty; u_r := N.empty; u_k := Z.zero; u_p := Z.zero;
+          let p2 = sc.u_p and m2 = sc.u_k and l2 = sc.u_l and r2 = sc.u_r in
+          sc.u_l <- N.empty; sc.u_r <- N.empty; sc.u_k <- Z.zero; sc.u_p <- Z.zero;
           l1 == l2 && r1 == r2 && Z.equal m1 m2 && Z.equal p1 p2)
   module W = Make_tagged_weak (struct type t = N.node let equal = equal_node and hash = node_hash and initial_size = N.size end)
   let intern n =
     if N.is_empty n then N.empty
     else (
       N.case n ~on_empty:set_empty ~on_leaf:set_leaf_val ~on_branch:set_branch_tag;
-      match !u_tag with
+      match sc.u_tag with
       | 0 -> N.empty
       | 1 ->
-        let k = !u_k and ov = !u_v in
-        u_v := None; u_k := Z.zero;
+        let k = sc.u_k and ov = sc.u_v in
+        sc.u_v <- None; sc.u_k <- Z.zero;
         (match ov with
          | Some v ->
            let v' = N.intern_val v in
@@ -704,19 +721,19 @@ end) = struct
       | _ -> W.merge n)
   let rec intern_rec ?(rehash_val = N.intern_val) n =
     N.case n ~on_empty:set_empty ~on_leaf:set_leaf_val ~on_branch:set_branch;
-    match !u_tag with
+    match sc.u_tag with
     | 0 -> N.empty
     | 1 ->
-      let k = !u_k and ov = !u_v in
-      u_v := None; u_k := Z.zero;
+      let k = sc.u_k and ov = sc.u_v in
+      sc.u_v <- None; sc.u_k <- Z.zero;
       (match ov with
        | Some v ->
          let v' = rehash_val v in
          W.merge (if v' == v then n else N.leaf k v')
        | None -> W.merge n)
     | _ ->
-      let p = !u_p and m = !u_k and l = !u_l and r = !u_r in
-      u_l := N.empty; u_r := N.empty; u_k := Z.zero; u_p := Z.zero;
+      let p = sc.u_p and m = sc.u_k and l = sc.u_l and r = sc.u_r in
+      sc.u_l <- N.empty; sc.u_r <- N.empty; sc.u_k <- Z.zero; sc.u_p <- Z.zero;
       let l' = intern_rec ~rehash_val l and r' = intern_rec ~rehash_val r in
       W.merge (if l' == l && r' == r then n else N.branch p m l' r')
   let rehash_tree n = intern_rec ~rehash_val:N.intern_val n

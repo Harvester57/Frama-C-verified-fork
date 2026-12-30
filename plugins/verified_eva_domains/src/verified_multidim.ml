@@ -12,61 +12,15 @@ module Parameters = Eva__Parameters
 module Abstractions = Eva__Abstractions
 module Evaluation = Eva__Evaluation
 
-(* Zero-closure weak hash-consing over Multidim_glue_rocq ptree / pset / mem
-   (avoids Dropin_bridge CPS case closure allocations in Weak.Make.find_aux).
-   Uses balanced bounded leaf sampling (descending to a leaf when b <= 1). *)
-module Make_ptree_hc_fast (V : sig type t val eq : t -> t -> bool val hash : t -> int val val_size : int val size : int val budget : int end) = struct
-  module Val_hc = B.Make_weak_val (struct type t = V.t let equal = V.eq and hash = V.hash and initial_size = V.val_size end)
-  let rec descend_leaf acc = function
-    | C.Empty -> acc
-    | C.Leaf (k, v) -> B.mix_pt (B.mix_pt acc (Z.hash k)) (V.hash v)
-    | C.Branch (p, m, l, r) ->
-      let hp = Z.hash p and hm = Z.hash m in
-      let acc' = B.mix_pt (B.mix_pt acc hp) hm in
-      descend_leaf acc' (if (hp lxor hm) land 1 = 0 then l else r)
-  let rec sample_balanced b acc = function
-    | C.Empty -> acc
-    | C.Leaf (k, v) -> B.mix_pt (B.mix_pt acc (Z.hash k)) (V.hash v)
-    | C.Branch (p, m, l, r) ->
-      let hp = Z.hash p and hm = Z.hash m in
-      let acc' = B.mix_pt (B.mix_pt acc hp) hm in
-      if b <= 1 then descend_leaf acc' (if (hp lxor hm) land 1 = 0 then l else r)
-      else let h = b lsr 1 in sample_balanced (b - h) (sample_balanced h acc' l) r
-  let shallow_hash = function
-    | C.Empty -> 0x13579bdf
-    | C.Leaf (k, v) -> B.fmix (B.mix_pt (B.mix_pt 1 (Z.hash k)) (V.hash v))
-    | C.Branch (p, m, l, r) ->
-      let hp = Z.hash p and hm = Z.hash m in
-      B.fmix (descend_leaf (B.mix_pt (B.mix_pt 2 hp) hm) (if (hp lxor hm) land 1 = 0 then l else r))
-  let node_hash = function
-    | C.Empty -> 0x13579bdf
-    | C.Leaf (k, v) -> B.fmix (B.mix_pt (B.mix_pt 1 (Z.hash k)) (V.hash v))
-    | C.Branch (p, m, l, r) ->
-      let acc0 = B.mix_pt (B.mix_pt 2 (Z.hash p)) (Z.hash m) in
-      let h = V.budget lsr 1 in
-      B.fmix (sample_balanced (V.budget - h) (sample_balanced h acc0 l) r)
-  let equal_node a b =
-    a == b || match a, b with
-    | C.Empty, C.Empty -> true
-    | C.Leaf (k1, v1), C.Leaf (k2, v2) -> v1 == v2 && Z.equal k1 k2
-    | C.Branch (p1, m1, l1, r1), C.Branch (p2, m2, l2, r2) -> l1 == l2 && r1 == r2 && Z.equal m1 m2 && Z.equal p1 p2
-    | _ -> false
-  module W = B.Make_tagged_weak (struct type t = V.t C.ptree let equal = equal_node and hash = node_hash and initial_size = V.size end)
-  let intern n = match n with
-    | C.Empty -> C.Empty
-    | C.Leaf (k, v) -> let v' = Val_hc.intern v in W.merge (if v' == v then n else C.Leaf (k, v'))
-    | C.Branch _ -> W.merge n
-  let rec intern_rec ?(rehash_val = Val_hc.intern) n = match n with
-    | C.Empty -> C.Empty
-    | C.Leaf (k, v) -> let v' = rehash_val v in W.merge (if v' == v then n else C.Leaf (k, v'))
-    | C.Branch (p, m, l, r) ->
-      let l' = intern_rec ~rehash_val l and r' = intern_rec ~rehash_val r in
-      W.merge (if l' == l && r' == r then n else C.Branch (p, m, l', r'))
-  let tag_of n = match n with C.Empty -> 0 | _ -> W.tag_of_nonempty intern n
-  let phys_eq = W.phys_eq
-end
-
-module Ps_hc = Make_ptree_hc_fast (struct type t = unit let eq () () = true and hash () = 1 and val_size = 16 and size = 1024 and budget = 4 end)
+(* Weak hash-consing over Multidim_glue_rocq ptree / pset / mem via Dropin_bridge. *)
+module Ptree_hc = B.Make_ptree_hc_family (struct
+  type 'a t = 'a C.ptree
+  let empty = C.Empty and is_empty = function C.Empty -> true | _ -> false
+  let leaf k v = C.Leaf (k, v) and branch p m l r = C.Branch (p, m, l, r)
+  let case t ~on_empty ~on_leaf ~on_branch = match t with
+    | C.Empty -> on_empty () | C.Leaf (k, v) -> on_leaf k v | C.Branch (p, m, l, r) -> on_branch p m l r
+end)
+module Ps_hc = Ptree_hc.Make_unit (struct let size = 1024 end)
 
 let hash_init = function C.SurelyInit -> 1 | C.MaybeUninit -> 2
 let hash_bases = function C.BasesTop -> 3 | C.BasesSet l -> B.hash_list Z.hash 5 l
@@ -122,8 +76,8 @@ let rec mem_fast_eq (a : C.mem) (b : C.mem) = a == b || match a, b with
   | _ -> false
 module Mem_hc = B.Make_weak_val (struct type t = C.mem let equal = mem_fast_eq and hash = hash_mem and initial_size = 16384 end)
 let entry_hash ((m, r) : C.cm_entry) = B.mix_pt (hash_mem m) (Ps_hc.shallow_hash r)
-module Map_hc = Make_ptree_hc_fast (struct
-  type t = C.cm_entry let eq a b = a == b || (fst a == fst b && snd a == snd b) and hash = entry_hash and val_size = 16384 and size = 65536 and budget = 8
+module Map_hc = Ptree_hc.Make_weak (struct
+  type t = C.cm_entry let eq a b = a == b || (fst a == fst b && snd a == snd b) and hash = entry_hash and val_size = 16384 and size = 65536
 end)
 module Pset_cache = B.Make_pset_cache (struct
   type pset = C.pset let name = "Verified_multidim.Pset_cache" and empty = C.api_glue_ps_empty
@@ -156,27 +110,6 @@ module Comp_keys_tbl = B.Make_project_int_tbl (struct type t = C.field_id list l
 module Comp_env_data = B.Make_serializable_data (struct type t = C.comp_env let name = "Verified_multidim.comp_env" and repr = [] end)
 module Comp_env_cache = State_builder.Option_ref (Comp_env_data) (struct let name = "Verified_multidim.Comp_env_cache" and dependencies = [ Ast.self ] end)
 module Bid_mtyp_tbl = B.Make_project_int_tbl (struct type t = C.mtyp let name = "Verified_multidim.Bid_mtyp" and repr = C.TVoid and size = 257 end)
-(* Non-marshaled project-scoped mutable cache state with explicit dependencies. *)
-module Make_ephemeral_project_ref_deps (R : sig
-  type t val name : string val label : string val dependencies : State.t list
-  val create : unit -> t val clear : t -> unit
-end) = struct
-  let cell : R.t ref = ref (R.create ())
-  module D = Datatype.Make (struct
-    include Datatype.Undefined
-    type t = R.t
-    let name = R.name ^ "." ^ R.label and reprs = [ R.create () ]
-    let copy _ = R.create () and pretty fmt _ = Format.pp_print_string fmt ("<" ^ R.label ^ ">")
-    let mem_project = Datatype.never_any_project
-  end)
-  module State = State_builder.Register (D) (struct
-    type t = R.t
-    let create = R.create and clear = R.clear and get () = !cell and set x = cell := x
-    let clear_some_projects _ _ = false
-  end) (struct let name = R.name and unique_name = R.name and dependencies = R.dependencies end)
-  let () = Ast.add_monotonic_state State.self
-end
-
 (* Cached per-project cfg with direct invalidation hooks (no global epoch refs). *)
 type cfg_slot = { mutable cs_disj : bool; mutable cs_limit : int; mutable cs_gen : int; mutable cs_cfg : C.cfg option }
 let cfg_clear_hooks : (unit -> unit) list ref = ref []
@@ -189,17 +122,14 @@ module Cfg_cache = struct
     let clear s = s.cs_gen <- s.cs_gen + 1; s.cs_cfg <- None; clear_cfg_caches ()
   end)
   let get_or_build mk disj limit =
-    let s = !cell in
-    match s.cs_cfg with
+    let s = !cell in match s.cs_cfg with
     | Some cfg when s.cs_disj = disj && s.cs_limit = limit -> cfg
     | _ ->
       let cfg = mk disj limit in
       if s.cs_disj <> disj || s.cs_limit <> limit then clear_cfg_caches ();
       s.cs_disj <- disj; s.cs_limit <- limit; s.cs_cfg <- Some cfg; cfg
 end
-let bump_cfg_cache () =
-  let s = !Cfg_cache.cell in s.cs_gen <- s.cs_gen + 1; s.cs_cfg <- None; clear_cfg_caches ()
-
+let bump_cfg_cache () = let s = !Cfg_cache.cell in s.cs_gen <- s.cs_gen + 1; s.cs_cfg <- None; clear_cfg_caches ()
 let () = Ast.add_monotonic_state Comp_env_cache.self
 
 let rec mtyp_of_typ (ty : Cil_types.typ) : C.mtyp = match Ast_types.C.unroll_node ty with
@@ -361,79 +291,50 @@ let rehash_entry ((m, r) : C.cm_entry) = Map_hc.Val_hc.intern (Mem_hc.intern m, 
 let rehash_state (s : C.cm_state) =
   { C.cm_map = Map_hc.intern_rec ~rehash_val:rehash_entry s.C.cm_map; cm_tracked = Option.map (fun ps -> Ps_hc.intern_rec ps) s.C.cm_tracked }
 
-(* Bounded project-scoped binary caches.
-   - Inc_cache keys only on cm_map (cm_is_included_hc ignores cm_tracked).
-   - Join_map_cache is NON-symmetric (TypedMemory keeps left operand's type) and
-     keys on ordered (a, b) with equal_state (so cm_tracked is merged inside
-     Rocq on misses), cleared directly by Cfg_cache/deps.
-   - Widen_cache keys on (kf_id, stmt_sid, a, b) with equal_state AND validates
-     exact per-base int widen hints from Eva__Widen.getWidenHints so
-     mid-analysis dynamic widen-hint updates never return stale outputs.
-   - Narrow_cache is non-symmetric (cm_narrow_hc favors its first non-top operand). *)
-let cfg_deps =
-  [ Ast.self; Parameters.MultidimDisjunctiveInvariants.self; Parameters.MultidimSegmentLimit.self ]
+(* Bounded project-scoped binary caches (Inc keys cm_map; Join/Narrow non-symmetric;
+   Widen validates per-base dynamic widen hints from Eva__Widen.getWidenHints). *)
+let cfg_deps = [ Ast.self; Parameters.MultidimDisjunctiveInvariants.self; Parameters.MultidimSegmentLimit.self ]
 let eval_deps =
-  Ast.self :: Parameters.MultidimDisjunctiveInvariants.self :: Parameters.MultidimSegmentLimit.self
-  :: Parameters.OracleDepth.self :: Parameters.ReductionDepth.self :: Parameters.WarnPointerComparison.self
-  :: Parameters.UndefinedPointerComparisonPropagateAll.self :: Parameters.WarnSignedConvertedDowncast.self
-  :: Parameters.SubdivideNonLinear.self :: Parameters.SubdivideNonLinearFunction.self
-  :: Parameters.SLevel.self :: Parameters.SlevelFunction.self :: []
+  cfg_deps @ [ Parameters.OracleDepth.self; Parameters.ReductionDepth.self; Parameters.WarnPointerComparison.self;
+    Parameters.UndefinedPointerComparisonPropagateAll.self; Parameters.WarnSignedConvertedDowncast.self;
+    Parameters.SubdivideNonLinear.self; Parameters.SubdivideNonLinearFunction.self;
+    Parameters.SLevel.self; Parameters.SlevelFunction.self ]
 
 module Inc_cache = B.Make_binary_cache (struct
   type key = C.cm_state type res = bool
   let name = "Verified_multidim.Inc" and equal a b = a.C.cm_map == b.C.cm_map and hash a = Map_hc.node_hash a.C.cm_map and symmetric = false and size = 16384
 end)
-module Join_map_cache = struct
-  type slot = JEmpty | JEntry of C.cm_state * C.cm_state * C.cm_state
-  let size = 16384 and mask = 16383
-  module Ref = Make_ephemeral_project_ref_deps (struct
-    type t = slot array let name = "Verified_multidim.Join_map" and label = "Arr"
-    let dependencies = cfg_deps
-    let create () = Array.make size JEmpty and clear a = Array.fill a 0 size JEmpty
-  end)
-  let () = register_cfg_clear_hook (fun () -> let a = !Ref.cell in Array.fill a 0 size JEmpty)
-  let slot_idx ha hb = ((ha * 65599) lxor (hb * 17) lxor (hb lsr 12)) land mask
-  let merge_idempotent_bioracle mk_bo f (a : C.cm_state) (b : C.cm_state) =
-    if equal_state a b then a
-    else
-      let arr = !Ref.cell and idx = slot_idx (hash_state a) (hash_state b) in
-      match Array.unsafe_get arr idx with
-      | JEntry (a', b', r) when equal_state a a' && equal_state b b' -> r
-      | _ -> let r = f (mk_bo a b) a b in Array.unsafe_set arr idx (JEntry (a, b, r)); r
-end
+module Join_map_cache = B.Make_binary_cache_deps (struct
+  type key = C.cm_state type res = C.cm_state
+  let name = "Verified_multidim.Join_map" and dependencies = cfg_deps and equal = equal_state and hash = hash_state and symmetric = false and size = 16384
+end)
+let () = register_cfg_clear_hook Join_map_cache.clear
 module Widen_cache = struct
   type slot = WEmpty | WEntry of int * int * C.cm_state * C.cm_state * (Base.t * Z.Set.t) list * C.cm_state
   let size = 4096 and mask = 4095
-  module Ref = Make_ephemeral_project_ref_deps (struct
-    type t = slot array let name = "Verified_multidim.Widen" and label = "Arr"
-    let dependencies = cfg_deps
+  module Ref = B.Make_ephemeral_project_ref_deps (struct
+    type t = slot array let name = "Verified_multidim.Widen" and label = "Arr" and dependencies = cfg_deps
     let create () = Array.make size WEmpty and clear a = Array.fill a 0 size WEmpty
   end)
-  let () = register_cfg_clear_hook (fun () -> let a = !Ref.cell in Array.fill a 0 size WEmpty)
+  let () = register_cfg_clear_hook (fun () -> Array.fill !Ref.cell 0 size WEmpty)
   let slot_idx kf_id sid ha hb = (((kf_id * 131 + sid) * 65599) lxor (ha * 17) lxor hb) land mask
   let rec collect_bases acc = function
     | C.Empty -> acc
-    | C.Leaf (k, _) ->
-      (match B.base_of_bijective_bid k with Some b_fc -> Base.Set.add b_fc acc | None -> acc)
+    | C.Leaf (k, _) -> (match B.base_of_bijective_bid k with Some b_fc -> Base.Set.add b_fc acc | None -> acc)
     | C.Branch (_, _, l, r) -> collect_bases (collect_bases acc l) r
-  let hints_snap hint_fn m1 m2 =
-    Base.Set.fold (fun b acc -> (b, fst (hint_fn b)) :: acc) (collect_bases (collect_bases Base.Set.empty m1) m2) []
-  let snap_matches hint_fn snap =
-    List.for_all (fun (b, s) -> let cur = fst (hint_fn b) in cur == s || Z.Set.equal cur s) snap
+  let hints_snap hint_fn m1 m2 = Base.Set.fold (fun b acc -> (b, fst (hint_fn b)) :: acc) (collect_bases (collect_bases Base.Set.empty m1) m2) []
+  let snap_matches hint_fn = List.for_all (fun (b, s) -> let cur = fst (hint_fn b) in cur == s || Z.Set.equal cur s)
   let merge_widen kf stmt mk_bo f (a : C.cm_state) (b : C.cm_state) =
     if equal_state a b then a
     else
       let kf_id = Kernel_function.get_id kf and sid = stmt.Cil_types.sid in
-      let _, hint_fn = Eva__Widen.getWidenHints kf stmt in
-      let arr = !Ref.cell in
+      let _, hint_fn = Eva__Widen.getWidenHints kf stmt and arr = !Ref.cell in
       let idx = slot_idx kf_id sid (hash_state a) (hash_state b) in
       match Array.unsafe_get arr idx with
-      | WEntry (k', s', a', b', snap, r)
-        when k' = kf_id && s' = sid && equal_state a a' && equal_state b b' && snap_matches hint_fn snap -> r
+      | WEntry (k', s', a', b', snap, r) when k' = kf_id && s' = sid && equal_state a a' && equal_state b b' && snap_matches hint_fn snap -> r
       | _ ->
         let hints z = match B.base_of_bijective_bid z with Some b_fc -> Z.Set.elements (fst (hint_fn b_fc)) | None -> [] in
-        let r = f (mk_bo a b) hints a b in
-        let snap = hints_snap hint_fn a.C.cm_map b.C.cm_map in
+        let r = f (mk_bo a b) hints a b and snap = hints_snap hint_fn a.C.cm_map b.C.cm_map in
         Array.unsafe_set arr idx (WEntry (kf_id, sid, a, b, snap, r)); r
 end
 module Narrow_cache = B.Make_binary_cache (struct
@@ -447,14 +348,11 @@ module Lattice = struct
     let datatype_name = "Verified_multidim.state" and domain_name = "verified-multidim" and top = C.api_glue_cm_top and reprs = [ C.api_glue_cm_top ]
     let compare = compare_state and equal = equal_state and hash = hash_state and copy = Datatype.identity and pretty = pretty_state and rehash = rehash_state
   end)
-  let is_included a b =
-    Inc_cache.merge_reflexive_or (fun _ b -> b.C.cm_map == C.Empty) true (C.api_glue_cm_is_included_hc hc) a b
+  let is_included a b = Inc_cache.merge_reflexive_or (fun _ b -> b.C.cm_map == C.Empty) true (C.api_glue_cm_is_included_hc hc) a b
   let join a b =
     let cfg = current_cfg () in
-    Join_map_cache.merge_idempotent_bioracle mk_bioracle (C.api_glue_cm_join_fast_hc hc equal_state cfg) a b
-  let widen kf stmt a b =
-    let cfg = current_cfg () in
-    Widen_cache.merge_widen kf stmt mk_bioracle (C.api_glue_cm_widen_fast_hc hc equal_state cfg) a b
+    Join_map_cache.merge_idempotent_with Fun.id (fun x y -> C.api_glue_cm_join_fast_hc hc equal_state cfg (mk_bioracle x y) x y) a b
+  let widen kf stmt a b = Widen_cache.merge_widen kf stmt mk_bioracle (C.api_glue_cm_widen_fast_hc hc equal_state (current_cfg ())) a b
   let narrow a b = B.to_value (Narrow_cache.merge_idempotent_with Fun.id (C.api_glue_cm_narrow_fast_hc hc equal_state) a b)
 end
 
@@ -479,22 +377,16 @@ module Domain :
 
   let extract_lval ~oracle _context state lv _loc =
     let is_sc = Ast_types.C.is_scalar lv.Eva_ast.typ and is_vol = Ast_types.C.is_volatile lv.Eva_ast.typ in
+    let absent_var = match lv.Eva_ast.node with Eva_ast.Var vi, _ -> not (pt_mem_z (B.bijective_bid_vi vi) state.C.cm_map) | _ -> false in
     let o, cl_opt =
-      if state.C.cm_map == C.Empty || not is_sc || is_vol then top_oracle, None
+      if state.C.cm_map == C.Empty || not is_sc || is_vol || absent_var then top_oracle, None
       else
-        let absent_var = match lv.Eva_ast.node with
-          | Eva_ast.Var vi, _ -> not (pt_mem_z (B.bijective_bid_vi vi) state.C.cm_map)
-          | _ -> false
-        in
-        if absent_var then top_oracle, None
-        else
-          let eval_exp exp = match oracle exp with `Value v, a when Alarmset.is_empty a -> v | _ -> Cvalue.V.top in
-          let o = mk_exp_oracle eval_exp state in
-          match cloc_of_eva_lval eval_exp o lv with
-          | Some ((_ :: _) as cl) when List.for_all (fun (b, _) -> not (pt_mem_z b state.C.cm_map)) cl -> o, None
-          | cl_opt -> o, cl_opt
-    in
-    extract_result lv (C.api_glue_cexp_extract_lval is_sc is_vol o state cl_opt)
+        let eval_exp exp = match oracle exp with `Value v, a when Alarmset.is_empty a -> v | _ -> Cvalue.V.top in
+        let o = mk_exp_oracle eval_exp state in
+        match cloc_of_eva_lval eval_exp o lv with
+        | Some ((_ :: _) as cl) when List.for_all (fun (b, _) -> not (pt_mem_z b state.C.cm_map)) cl -> o, None
+        | cl_opt -> o, cl_opt
+    in extract_result lv (C.api_glue_cexp_extract_lval is_sc is_vol o state cl_opt)
 
   let var_no_off_cloc vi = C.api_glue_cloc_of_var (B.bijective_bid_vi vi) (mtyp_of_typ vi.Cil_types.vtype)
   let assume_steps valuation =
@@ -579,19 +471,16 @@ let join_states_with_oracles oa ob sa sb =
 
 type 'd prod_join_slot = PEmpty | PEntry of 'd * 'd * C.cm_state
 type pure_join_slot = QEmpty | QEntry of C.cm_state * C.cm_state * C.cm_state
-type 'd prod_join_state = {
-  mutable pe_od : int;
-  mutable pe_rd : int;
-  mutable pe_wpc : [ `All | `Pointer | `None ];
-  mutable pe_upcp : bool;
-  mutable pe_wscd : bool;
-  mutable pe_sub : int;
-  mutable pe_subf : Parameters.SubdivideNonLinearFunction.t;
-  mutable pe_sl : int;
-  mutable pe_slf : Parameters.SlevelFunction.t;
-  pe_arr : 'd prod_join_slot array;
-}
-let hook_counter = ref 0
+type pj_params_t =
+  int * int * [ `All | `Pointer | `None ] * bool * bool * int * Parameters.SubdivideNonLinearFunction.t * int * Parameters.SlevelFunction.t
+type 'd prod_join_state = { mutable pe_params : pj_params_t; pe_arr : 'd prod_join_slot array }
+let pj_params () : pj_params_t =
+  (Parameters.OracleDepth.get (), Parameters.ReductionDepth.get (), Parameters.WarnPointerComparison.get (),
+   Parameters.UndefinedPointerComparisonPropagateAll.get (), Parameters.WarnSignedConvertedDowncast.get (),
+   Parameters.SubdivideNonLinear.get (), Parameters.SubdivideNonLinearFunction.get (),
+   Parameters.SLevel.get (), Parameters.SlevelFunction.get ())
+let pj_params_eq (a1, a2, a3, a4, a5, a6, a7, a8, a9) (b1, b2, b3, b4, b5, b6, b7, b8, b9) =
+  a1 = b1 && a2 = b2 && a3 = b3 && a4 = b4 && a5 = b5 && a6 = b6 && a7 == b7 && a8 = b8 && a9 == b9
 
 let () =
   Abstractions.Hooks.register @@ fun (module Abstract : Abstractions.S) ->
@@ -599,58 +488,22 @@ let () =
   | None, _ | _, None -> (module Abstract)
   | Some get_cval, Some get_state ->
     let module Eval_mod = Evaluation.Make (Abstract.Ctx) (Abstract.Val) (Abstract.Loc) (Abstract.Dom) in
-    incr hook_counter;
-    let hook_id = !hook_counter in
-    let pure_size = 16384 and pure_mask = 16383 in
-    let pj_size = 4096 and pj_mask = 4095 in
-    let mk_pj_state () = {
-      pe_od = Parameters.OracleDepth.get ();
-      pe_rd = Parameters.ReductionDepth.get ();
-      pe_wpc = Parameters.WarnPointerComparison.get ();
-      pe_upcp = Parameters.UndefinedPointerComparisonPropagateAll.get ();
-      pe_wscd = Parameters.WarnSignedConvertedDowncast.get ();
-      pe_sub = Parameters.SubdivideNonLinear.get ();
-      pe_subf = Parameters.SubdivideNonLinearFunction.get ();
-      pe_sl = Parameters.SLevel.get ();
-      pe_slf = Parameters.SlevelFunction.get ();
-      pe_arr = Array.make pj_size PEmpty;
-    } in
-    let module Pure_join_ref = Make_ephemeral_project_ref_deps (struct
+    let hook_id = B.fresh_hook_id () and pure_size = 16384 and pure_mask = 16383 and pj_size = 4096 and pj_mask = 4095 in
+    let module Pure_join_ref = B.Make_ephemeral_project_ref_deps (struct
       type t = pure_join_slot array
-      let name = Printf.sprintf "Verified_multidim.Pure_join_%d" hook_id and label = "Arr"
-      let dependencies = cfg_deps
-      let create () = Array.make pure_size QEmpty
-      let clear a = Array.fill a 0 pure_size QEmpty
+      let name = Printf.sprintf "Verified_multidim.Pure_join_%d" hook_id and label = "Arr" and dependencies = cfg_deps
+      let create () = Array.make pure_size QEmpty and clear a = Array.fill a 0 pure_size QEmpty
     end) in
-    let module Prod_join_ref = Make_ephemeral_project_ref_deps (struct
+    let module Prod_join_ref = B.Make_ephemeral_project_ref_deps (struct
       type t = Abstract.Dom.t prod_join_state
-      let name = Printf.sprintf "Verified_multidim.Prod_join_%d" hook_id and label = "Arr"
-      let dependencies = eval_deps
-      let create = mk_pj_state
+      let name = Printf.sprintf "Verified_multidim.Prod_join_%d" hook_id and label = "Arr" and dependencies = eval_deps
+      let create () = { pe_params = pj_params (); pe_arr = Array.make pj_size PEmpty }
       let clear s = Array.fill s.pe_arr 0 pj_size PEmpty
     end) in
     let () = register_cfg_clear_hook (fun () -> Array.fill !Pure_join_ref.cell 0 pure_size QEmpty) in
     let () = register_cfg_clear_hook (fun () -> Array.fill (!Prod_join_ref.cell).pe_arr 0 pj_size PEmpty) in
     let sync_pj_params s =
-      let od = Parameters.OracleDepth.get ()
-      and rd = Parameters.ReductionDepth.get ()
-      and wpc = Parameters.WarnPointerComparison.get ()
-      and upcp = Parameters.UndefinedPointerComparisonPropagateAll.get ()
-      and wscd = Parameters.WarnSignedConvertedDowncast.get ()
-      and sub = Parameters.SubdivideNonLinear.get ()
-      and subf = Parameters.SubdivideNonLinearFunction.get ()
-      and sl = Parameters.SLevel.get ()
-      and slf = Parameters.SlevelFunction.get () in
-      if s.pe_od <> od || s.pe_rd <> rd || s.pe_wpc <> wpc || s.pe_upcp <> upcp
-         || s.pe_wscd <> wscd || s.pe_sub <> sub || s.pe_subf != subf
-         || s.pe_sl <> sl || s.pe_slf != slf
-      then (
-        Array.fill s.pe_arr 0 pj_size PEmpty;
-        s.pe_od <- od; s.pe_rd <- rd; s.pe_wpc <- wpc; s.pe_upcp <- upcp;
-        s.pe_wscd <- wscd; s.pe_sub <- sub; s.pe_subf <- subf;
-        s.pe_sl <- sl; s.pe_slf <- slf
-      )
-    in
+      let p = pj_params () in if not (pj_params_eq s.pe_params p) then (Array.fill s.pe_arr 0 pj_size PEmpty; s.pe_params <- p) in
     let slot_idx mask ha hb = ((ha * 65599) lxor (hb * 17) lxor (hb lsr 12)) land mask in
     let module Dom = struct
       include Abstract.Dom
@@ -661,20 +514,14 @@ let () =
           else begin
             let r = join (set Domain.key C.api_glue_cm_top a) (set Domain.key C.api_glue_cm_top b) in
             ignore (current_cfg ());
-            let pure_arr = !Pure_join_ref.cell in
-            let qidx = slot_idx pure_mask (hash_state sa) (hash_state sb) in
+            let pure_arr = !Pure_join_ref.cell and qidx = slot_idx pure_mask (hash_state sa) (hash_state sb) in
             match Array.unsafe_get pure_arr qidx with
-            | QEntry (sa', sb', cm) when equal_state sa sa' && equal_state sb sb' ->
-              set Domain.key cm r
+            | QEntry (sa', sb', cm) when equal_state sa sa' && equal_state sb sb' -> set Domain.key cm r
             | _ ->
-              let pjs = !Prod_join_ref.cell in
-              sync_pj_params pjs;
-              let pj_arr = pjs.pe_arr in
-              let idx = slot_idx pj_mask (Abstract.Dom.hash a) (Abstract.Dom.hash b) in
+              let pjs = !Prod_join_ref.cell in sync_pj_params pjs;
+              let pj_arr = pjs.pe_arr and idx = slot_idx pj_mask (Abstract.Dom.hash a) (Abstract.Dom.hash b) in
               match Array.unsafe_get pj_arr idx with
-              | PEntry (a', b', cm)
-                when (a == a' || Abstract.Dom.equal a a') && (b == b' || Abstract.Dom.equal b b') ->
-                set Domain.key cm r
+              | PEntry (a', b', cm) when (a == a' || Abstract.Dom.equal a a') && (b == b' || Abstract.Dom.equal b b') -> set Domain.key cm r
               | _ ->
                 let queried = ref false in
                 let eval_side side_state =
@@ -682,11 +529,9 @@ let () =
                   fun exp ->
                     queried := true;
                     match fst (Eval_mod.evaluate ~valuation:!vref side_state exp) with
-                    | `Bottom -> Cvalue.V.top | `Value (valuation, vl) -> vref := valuation; get_cval vl
-                in
+                    | `Bottom -> Cvalue.V.top | `Value (valuation, vl) -> vref := valuation; get_cval vl in
                 let cm = join_states_with_oracles (mk_exp_oracle (eval_side a) sa) (mk_exp_oracle (eval_side b) sb) sa sb in
-                if not !queried then Array.unsafe_set pure_arr qidx (QEntry (sa, sb, cm))
-                else Array.unsafe_set pj_arr idx (PEntry (a, b, cm));
+                if not !queried then Array.unsafe_set pure_arr qidx (QEntry (sa, sb, cm)) else Array.unsafe_set pj_arr idx (PEntry (a, b, cm));
                 set Domain.key cm r
           end
     end in

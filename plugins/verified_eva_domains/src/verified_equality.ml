@@ -16,37 +16,24 @@ module Parameters = Eva__Parameters
 module Cvalue_forward = Eva__Cvalue_forward
 
 (* Weak hash-consing + lazy Ephemeron.K1 unique tags via Dropin_bridge *)
-
 let rec hash_list_k k f acc = function
-  | [] -> acc
-  | _ when k <= 0 -> acc
-  | x :: tl -> hash_list_k (k - 1) f (B.mix acc (f x)) tl
-
-let hash_unop o = Z.hash (C.unop_tag o)
-let hash_binop o = Z.hash (C.binop_tag o)
-
+  | [] -> acc | _ when k <= 0 -> acc | x :: tl -> hash_list_k (k - 1) f (B.mix acc (f x)) tl
+let hash_unop o = Z.hash (C.unop_tag o) and hash_binop o = Z.hash (C.binop_tag o)
 let hash_sty = function C.TyInt (b, s) -> B.mix3 1 (Z.hash b) (B.hash_bool s) | C.TyFloat d -> B.mix 2 (B.hash_bool d) | C.TyPtr -> 3
 let rec hash_sym_d d = function
   | C.EConstInt (v, b, s) -> B.mix4 11 (Z.hash v) (Z.hash b) (B.hash_bool s)
   | C.EConstFloat (v, dbl) -> B.mix3 12 (Z.hash v) (B.hash_bool dbl)
   | C.ELVar (v, t, vol) -> B.mix4 13 (Z.hash v) (hash_sty t) (B.hash_bool vol)
-  | C.ELMem (p, t, vol) ->
-    let hp = if d <= 0 then 0 else hash_sym_d (d - 1) p in
-    B.mix4 14 hp (hash_sty t) (B.hash_bool vol)
+  | C.ELMem (p, t, vol) -> B.mix4 14 (if d <= 0 then 0 else hash_sym_d (d - 1) p) (hash_sty t) (B.hash_bool vol)
   | C.EAddrOf l -> B.mix 15 (if d <= 0 then 0 else hash_sym_d (d - 1) l)
-  | C.EUnOp (o, a, t) ->
-    let ha = if d <= 0 then 0 else hash_sym_d (d - 1) a in
-    B.mix4 16 (hash_unop o) ha (hash_sty t)
+  | C.EUnOp (o, a, t) -> B.mix4 16 (hash_unop o) (if d <= 0 then 0 else hash_sym_d (d - 1) a) (hash_sty t)
   | C.EBinOp (o, a, b, t) ->
-    let ha = if d <= 0 then 0 else hash_sym_d (d - 1) a in
-    let hb = if d <= 0 then 0 else hash_sym_d (d - 1) b in
+    let ha = if d <= 0 then 0 else hash_sym_d (d - 1) a and hb = if d <= 0 then 0 else hash_sym_d (d - 1) b in
     B.mix (B.mix4 17 (hash_binop o) ha hb) (hash_sty t)
   | C.ECast (t, a) -> B.mix3 18 (hash_sty t) (if d <= 0 then 0 else hash_sym_d (d - 1) a)
 let hash_sym e = hash_sym_d 5 e
-
 let sym_fast_eq (a : C.sym_expr) (b : C.sym_expr) = a == b || C.api_sym_expr_eqb a b
 module Sym_hc = B.Make_tagged_weak (struct type t = C.sym_expr let equal = sym_fast_eq and hash = hash_sym and initial_size = 4096 end)
-
 let rec intern_sym = function
   | (C.EConstInt _ | C.EConstFloat _ | C.ELVar _) as e -> Sym_hc.intern e
   | C.ELMem (p, t, vol) -> Sym_hc.intern (C.ELMem (intern_sym p, t, vol))
@@ -54,22 +41,15 @@ let rec intern_sym = function
   | C.EUnOp (o, a, t) -> Sym_hc.intern (C.EUnOp (o, intern_sym a, t))
   | C.EBinOp (o, a, b, t) -> Sym_hc.intern (C.EBinOp (o, intern_sym a, intern_sym b, t))
   | C.ECast (t, a) -> Sym_hc.intern (C.ECast (t, intern_sym a))
-
 let hash_itv = function
   | C.IItvBot -> 1 | C.IItvTop -> 2
   | C.IItvList l -> hash_list_k 16 (fun (a, b) -> B.mix (Z.hash a) (Z.hash b)) (List.length l) l
-
-let rec hash_zmap acc = function
-  | [] -> acc
-  | (k, i) :: tl -> hash_zmap (B.mix (B.mix acc (Z.hash k)) (hash_itv i)) tl
-let rec hash_zlist acc = function
-  | [] -> acc
-  | x :: tl -> hash_zlist (B.mix acc (Z.hash x)) tl
+let rec hash_zmap acc = function [] -> acc | (k, i) :: tl -> hash_zmap (B.mix (B.mix acc (Z.hash k)) (hash_itv i)) tl
+let rec hash_zlist acc = function [] -> acc | x :: tl -> hash_zlist (B.mix acc (Z.hash x)) tl
 let hash_zone = function
   | C.ZTop (C.BSTop, o) -> B.mix 5 (Z.hash o)
   | C.ZTop (C.BSFin l, o) -> hash_zlist (B.mix 6 (Z.hash o)) l
   | C.ZMap m -> hash_zmap 7 m
-
 let zone_fast_eq (a : C.zone) (b : C.zone) = a == b || C.api_zone_eqb a b
 module Zone_hc = B.Make_tagged_weak (struct type t = C.zone let equal = zone_fast_eq and hash = hash_zone and initial_size = 4096 end)
 let z_bottom_hc = Zone_hc.intern C.z_bottom and z_top_hc = Zone_hc.intern C.z_top
