@@ -70,11 +70,13 @@ let check_no_abi_attrs (ctx : string) (attrs : attributes) : unit =
 let fc_lit_canon : (string, string) Hashtbl.t = Hashtbl.create 32
 let emitted_strlit_canons : (string, unit) Hashtbl.t = Hashtbl.create 32
 let fc_strlit_payload : (int, string) Hashtbl.t = Hashtbl.create 32
+let fc_wstrlit_payload : (int, int64 list) Hashtbl.t = Hashtbl.create 32
 
 let reset_strlits () =
   Hashtbl.clear fc_lit_canon;
   Hashtbl.clear emitted_strlit_canons;
-  Hashtbl.clear fc_strlit_payload
+  Hashtbl.clear fc_strlit_payload;
+  Hashtbl.clear fc_wstrlit_payload
 
 let is_fc_strlit_name (nm : string) : bool =
   String.starts_with ~prefix:"__fc_lit_string" nm
@@ -510,6 +512,34 @@ let local_char_array_str_init (arr_ty : typ) (init : init) : (int * typ * string
        | _ -> None)
   | _ -> None
 
+let local_wchar_array_str_init (arr_ty : typ) (init : init) : (int * typ * int64 list) option =
+  let rec unwrap_str_exp (e : exp) : exp =
+    match e.enode with
+    | CastE (_, inner) -> unwrap_str_exp inner
+    | _ -> e
+  in
+  match (Ast_types.C.unroll arr_ty).tnode, init with
+  | TArray (et, Some len_e), SingleInit e ->
+    let is_wchar =
+      match (Ast_types.C.unroll et).tnode with
+      | TInt (IInt | IUInt) -> true
+      | _ -> false
+    in
+    if not is_wchar then None
+    else
+      let wstr_opt =
+        match (unwrap_str_exp e).enode with
+        | Lval (Var lit_vi, NoOffset) | StartOf (Var lit_vi, NoOffset) | AddrOf (Var lit_vi, NoOffset) ->
+          Hashtbl.find_opt fc_wstrlit_payload lit_vi.vid
+        | _ -> None
+      in
+      (match wstr_opt, Cil.constFoldToInt len_e with
+       | Some ws, Some n when Z.gt n Z.zero && Z.leq n (Z.of_int 1024) && Z.fits_int n ->
+         let len = Z.to_int n in
+         if len >= List.length ws then Some (len, et, ws) else None
+       | _ -> None)
+  | _ -> None
+
 let rec export_local_init (vi : varinfo) (off : offset) (init : init) =
   match local_char_array_str_init (Cil.typeOfLval (Var vi, off)) init with
   | Some (len, et, s) ->
@@ -531,6 +561,31 @@ let rec export_local_init (vi : varinfo) (off : offset) (init : init) =
       export_assign_or_vstore (Var vi, Cil.addOffset (Index (idx_e, NoOffset)) off) rhs_j
     ) |> List.concat
   | None ->
+    match local_wchar_array_str_init (Cil.typeOfLval (Var vi, off)) init with
+    | Some (len, et, ws) ->
+      let signed_wchar =
+        match (Ast_types.C.unroll et).tnode with
+        | TInt IInt -> true
+        | TInt IUInt -> false
+        | _ -> false
+      in
+      let arr = Array.of_list ws in
+      let slen = Array.length arr in
+      List.init len (fun i ->
+        let raw = if i < slen then Int64.logand arr.(i) 0xffffffffL else 0L in
+        let w =
+          if signed_wchar && Int64.compare raw 0x80000000L >= 0 then
+            Z.sub (Z.of_int64 raw) (Z.of_int64 0x100000000L)
+          else Z.of_int64 raw
+        in
+        let rhs_j = `Assoc [
+          ("kind", str "const_int"); ("value", z_j w);
+          ("type", export_type et);
+        ] in
+        let idx_e = Cil.dummy_exp (Const (CInt64 (Z.of_int i, IInt, None))) in
+        export_assign_or_vstore (Var vi, Cil.addOffset (Index (idx_e, NoOffset)) off) rhs_j
+      ) |> List.concat
+    | None ->
     match init with
     | SingleInit e -> export_set_lval (Var vi, off) e
     | CompoundInit (cty, items) ->
@@ -750,16 +805,20 @@ and exp_has_volatile (e : exp) : bool =
   | BinOp (_, e1, e2, _) -> exp_has_volatile e1 || exp_has_volatile e2
   | _ -> false
 
+let typ_unrolled_eq (t1 : typ) (t2 : typ) : bool =
+  Cil_datatype.Typ.equal (Ast_types.C.unroll t1) (Ast_types.C.unroll t2)
+
 let rec exp_struct_eq (e1 : exp) (e2 : exp) : bool =
   match e1.enode, e2.enode with
   | Const _, Const _ ->
     (match Cil.constFoldToInt e1, Cil.constFoldToInt e2 with
-     | Some z1, Some z2 -> Z.equal z1 z2
+     | Some z1, Some z2 -> Z.equal z1 z2 && typ_unrolled_eq (Cil.typeOf e1) (Cil.typeOf e2)
      | _ -> false)
   | Lval lv1, Lval lv2 -> lval_struct_eq_idx lv1 lv2
-  | CastE (_, a1), CastE (_, a2) -> exp_struct_eq a1 a2
-  | UnOp (op1, a1, _), UnOp (op2, a2, _) -> op1 = op2 && exp_struct_eq a1 a2
-  | BinOp (op1, a1, b1, _), BinOp (op2, a2, b2, _) -> op1 = op2 && exp_struct_eq a1 a2 && exp_struct_eq b1 b2
+  | CastE (t1, a1), CastE (t2, a2) -> typ_unrolled_eq t1 t2 && exp_struct_eq a1 a2
+  | UnOp (op1, a1, t1), UnOp (op2, a2, t2) -> op1 = op2 && typ_unrolled_eq t1 t2 && exp_struct_eq a1 a2
+  | BinOp (op1, a1, b1, t1), BinOp (op2, a2, b2, t2) ->
+    op1 = op2 && typ_unrolled_eq t1 t2 && exp_struct_eq a1 a2 && exp_struct_eq b1 b2
   | _ -> false
 
 and offset_struct_eq_idx (a : offset) (b : offset) : bool =
@@ -797,30 +856,138 @@ and exp_mentions_lval (target : lval) (e : exp) : bool =
   | BinOp (_, e1, e2, _) -> exp_mentions_lval target e1 || exp_mentions_lval target e2
   | _ -> false
 
+(* Provably disjoint non-aliasing lvalues without TBAA assumptions:
+   CompCert C has no strict TBAA, and ISO C99 permits distinct struct types
+   to overlap inside a union. Two lvalues are treated as provably disjoint
+   only when they are:
+   (a) distinct Var IDs (or same Var with provably disjoint constant/struct offsets),
+   (b) a non-global, non-address-taken Var vs any Mem dereference, or
+   (c) two Mem dereferences with identical unrolled base pointer types,
+       structurally identical base pointers, and provably disjoint
+       constant/struct offsets. *)
+let provably_disjoint_lvals ((h1, o1) as lv1 : lval) ((h2, o2) as lv2 : lval) : bool =
+  if lval_struct_eq_idx lv1 lv2 then false
+  else
+    match h1, h2 with
+    | Var v1, Var v2 -> v1.vid <> v2.vid || segs_disjoint (offset_segs o1) (offset_segs o2)
+    | Var v1, Mem _ -> (not v1.vglob) && (not v1.vaddrof)
+    | Mem _, Var v2 -> (not v2.vglob) && (not v2.vaddrof)
+    | Mem e1, Mem e2 ->
+      typ_unrolled_eq (Cil.typeOf e1) (Cil.typeOf e2)
+      && exp_struct_eq e1 e2
+      && segs_disjoint (offset_segs o1) (offset_segs o2)
+
+let rec offset_disjoint_from_lv (lv : lval) = function
+  | NoOffset -> true
+  | Field (_, rest) -> offset_disjoint_from_lv lv rest
+  | Index (idx_e, rest) -> exp_disjoint_from_lv lv idx_e && offset_disjoint_from_lv lv rest
+
+and exp_disjoint_from_lv (lv : lval) (e : exp) : bool =
+  match e.enode with
+  | Const _ | SizeOf _ | SizeOfE _ | AlignOf _ | AlignOfE _ -> true
+  | Lval ((h, off) as lv_e) ->
+    not (lval_has_volatile_deep lv_e)
+    && not (lval_struct_eq_idx lv lv_e)
+    && provably_disjoint_lvals lv lv_e
+    && offset_disjoint_from_lv lv off
+    && (match h with
+        | Var _ -> true
+        | Mem base ->
+          (match fst lv with
+           | Mem lv_base when typ_unrolled_eq (Cil.typeOf base) (Cil.typeOf lv_base) && exp_struct_eq base lv_base -> true
+           | _ -> exp_disjoint_from_lv lv base))
+  | AddrOf (h, off) | StartOf (h, off) ->
+    offset_disjoint_from_lv lv off
+    && (match h with Var _ -> true | Mem base -> exp_disjoint_from_lv lv base)
+  | UnOp (_, e1, _) | CastE (_, e1) -> exp_disjoint_from_lv lv e1
+  | BinOp (_, e1, e2, _) -> exp_disjoint_from_lv lv e1 && exp_disjoint_from_lv lv e2
+
 (* Safe single non-volatile post-increment idiom:
    [0] tmp = lv;
    [1] lv = lv +/- const;
-   [2] dst = rhs (using tmp, not mentioning lv directly, non-volatile, no calls)
+   [optional pure local-only ternary if (cond) tmp_t = e1; else tmp_t = e2;
+    reading neither lv nor dst, with tmp_t read by [2]]
+   [2] dst = rhs (using tmp, provably disjoint from lv in both dst and rhs,
+    non-volatile, no calls)
    [optional 3] tmp2 = const;
    Strictly rejects dual volatile reads, effectful calls, self-writes (i = i++),
-   and multiple increments (i++ + i++). Sequential agreement is verified by Rocq. *)
+   index dependence (a[i] = i++), potentially aliasing Mem dst/rhs (`*q = ( *p )++`),
+   multiple increments (i++ + i++), any Mem/global/address-taken/volatile access
+   or reference to lv/dst inside an intervening ternary. Sequential agreement is
+   verified by Rocq. *)
+let pure_local_temp_if_var (lv0 : lval) (dst_opt : lval option) (s : stmt) : varinfo option =
+  let rec exp_pure_local_only (e : exp) : bool =
+    match e.enode with
+    | Const _ | SizeOf _ | SizeOfE _ | AlignOf _ | AlignOfE _ -> true
+    | Lval ((Var vi, NoOffset) as lv) ->
+      (not vi.vglob) && (not vi.vaddrof) && not (is_type_volatile vi.vtype)
+      && not (lval_struct_eq_idx lv0 lv)
+      && (match dst_opt with None -> true | Some dst -> not (lval_struct_eq_idx dst lv))
+    | Lval _ | AddrOf _ | StartOf _ -> false
+    | UnOp (_, e1, _) | CastE (_, e1) -> exp_pure_local_only e1
+    | BinOp (_, e1, e2, _) -> exp_pure_local_only e1 && exp_pure_local_only e2
+  in
+  let rec unwrap_single_block (st : stmt) : stmt =
+    match st.skind with
+    | Block { bstmts = [ inner ]; _ } when st.labels = [] && not st.ghost -> unwrap_single_block inner
+    | _ -> st
+  in
+  let branch_temp_var (blk : block) : varinfo option =
+    match blk.bstmts with
+    | [ st ] ->
+      let u = unwrap_single_block st in
+      (match u.skind with
+       | Instr (Set ((Var vi, NoOffset), rhs, _))
+         when st.labels = [] && not st.ghost && u.labels = [] && not u.ghost
+              && is_cil_temp vi
+              && not (is_type_volatile vi.vtype) && exp_pure_local_only rhs ->
+         Some vi
+       | _ -> None)
+    | _ -> None
+  in
+  let us = unwrap_single_block s in
+  match us.skind with
+  | If (cond, tb, eb, _) when s.labels = [] && not s.ghost && us.labels = [] && not us.ghost && exp_pure_local_only cond ->
+    (match branch_temp_var tb, branch_temp_var eb with
+     | Some v1, Some v2 when v1.vid = v2.vid -> Some v1
+     | _ -> None)
+  | _ -> None
+
 let is_safe_single_postinc_seq items : bool =
-  let check3 s0 s1 s2 =
+  let check3 ?(extra_tmp = None) s0 s1 s2 =
     match s0.skind, s1.skind with
     | Instr (Set ((Var tmp, NoOffset), { enode = Lval lv0; _ }, _)),
       Instr (Set (lv1, { enode = BinOp ((PlusPI | MinusPI | PlusA | MinusA), { enode = Lval lv2; _ }, { enode = Const _; _ }, _); _ }, _))
-      when is_cil_temp tmp && not (lval_has_volatile_deep lv0) && not (lval_has_volatile_deep lv1)
-           && lval_struct_eq_idx lv0 lv1 && lval_struct_eq_idx lv1 lv2 ->
-      let uses_tmp = List.mem tmp.vname (stmt_read_temps s2) in
-      if not uses_tmp then false
+      when is_cil_temp tmp && not (lval_struct_eq_idx lv0 (Var tmp, NoOffset))
+           && not (lval_has_volatile_deep lv0) && not (lval_has_volatile_deep lv1)
+           && lval_struct_eq_idx lv0 lv1 && lval_struct_eq_idx lv1 lv2
+           && (match extra_tmp with None -> true | Some tv -> tv.vid <> tmp.vid) ->
+      let read_temps = stmt_read_temps s2 in
+      let uses_tmp = List.mem tmp.vname read_temps in
+      let uses_extra = match extra_tmp with None -> true | Some tv -> List.mem tv.vname read_temps in
+      if not (uses_tmp && uses_extra) then false
       else
         (match s2.skind with
          | Instr (Set (dst, rhs, _)) ->
-           not (lval_has_volatile_deep dst) && not (exp_has_volatile rhs)
-           && (match fst dst with Mem e -> not (exp_has_volatile e) && not (exp_mentions_lval lv0 e) | Var _ -> true)
-           && not (lval_struct_eq_idx lv0 dst) && not (exp_mentions_lval lv0 rhs)
+           let dst_ok =
+             not (lval_has_volatile_deep dst)
+             && not (lval_struct_eq_idx lv0 dst)
+             && not (lval_addr_mentions lv0 dst)
+             && offset_disjoint_from_lv lv0 (snd dst)
+             && (match fst dst with
+                 | Var _ -> true
+                 | Mem base ->
+                   (match fst lv0 with
+                    | Mem lv0_base when typ_unrolled_eq (Cil.typeOf base) (Cil.typeOf lv0_base) && exp_struct_eq base lv0_base -> true
+                    | _ -> exp_disjoint_from_lv lv0 base))
+             && provably_disjoint_lvals lv0 dst
+           in
+           dst_ok && not (exp_has_volatile rhs) && exp_disjoint_from_lv lv0 rhs
          | Instr (Local_init (dst, AssignInit (SingleInit rhs), _)) ->
-           not (is_type_volatile dst.vtype) && not (exp_has_volatile rhs) && not (exp_mentions_lval lv0 rhs)
+           not (is_type_volatile dst.vtype)
+           && provably_disjoint_lvals lv0 (Var dst, NoOffset)
+           && not (exp_has_volatile rhs)
+           && exp_disjoint_from_lv lv0 rhs
          | _ -> false)
     | _ -> false
   in
@@ -832,49 +999,122 @@ let is_safe_single_postinc_seq items : bool =
       | Instr (Set ((Var vi, NoOffset), { enode = Const _; _ }, _)) when is_cil_temp vi -> true
       | _ -> false
     in
-    s3_const_tmp && check3 s0 s1 s2
+    if s3_const_tmp && check3 s0 s1 s2 then true
+    else
+      (match s0.skind with
+       | Instr (Set ((Var tmp, NoOffset), { enode = Lval lv0; _ }, _)) when is_cil_temp tmp ->
+         let dst_opt =
+           match s3.skind with
+           | Instr (Set (dst, _, _)) -> Some dst
+           | Instr (Local_init (dst, AssignInit (SingleInit _), _)) -> Some (Var dst, NoOffset)
+           | _ -> None
+         in
+         (match pure_local_temp_if_var lv0 dst_opt s2 with
+          | Some tv -> check3 ~extra_tmp:(Some tv) s0 s1 s3
+          | None -> false)
+       | _ -> false)
   | _ -> false
 
-(* C99 6.5.3.1: pre-increment/decrement deref of --p or ++p into a non-address-taken,
-   non-volatile local is strictly sequenced (decrement/increment completes before deref).
-   Strictly rejects volatile accesses, memory destinations (ptr-deref writes), and
-   multi-read unsequenced expressions (e.g. (++i) + i). *)
-let is_sequenced_preincdec_deref (sti : stmt) (stj : stmt) : bool =
+(* C99 6.5.3.1: pre-increment/decrement deref of --p or ++p (optionally selecting
+   a non-volatile member/const offset of *p) into:
+   (1) a provably-disjoint non-volatile destination (non-address-taken local Var,
+       or a provably-disjoint Mem struct field on the same base pointer with zero
+       TBAA assumptions, e.g. `parser->state = *(--parser->states.top)`),
+   (2) a discarded `(void)` deref into a CIL temp, or
+   (3) a function call argument (`yaml_free(POP(parser, parser->aliases).anchor)`)
+       where the decrement completes strictly before the call sequence point and
+       no other argument or return lval touches `lv`.
+   Strictly rejects volatile accesses, potentially aliasing destinations (e.g.
+   `*q = *(--p)` or union-overlapping fields), and multi-read unsequenced
+   expressions (e.g. `(++i) + i`). *)
+let is_sequenced_preincdec_deref (sti : stmt) (stj : stmt) (stj_writes : lval list) (stj_reads : lval list) : bool =
+  let rec strip_casts (e : exp) = match e.enode with CastE (_, inner) -> strip_casts inner | _ -> e in
+  let rec is_const_field_or_index_offset = function
+    | NoOffset -> true
+    | Field (_, rest) -> is_const_field_or_index_offset rest
+    | Index (idx_e, rest) -> Cil.constFoldToInt idx_e <> None && is_const_field_or_index_offset rest
+  in
+  let is_deref_lval_of_lv (lv : lval) ((h, off) as deref_lv : lval) : bool =
+    match h with
+    | Mem { enode = Lval lv3; _ } ->
+      not (lval_has_volatile_deep deref_lv)
+      && is_const_field_or_index_offset off
+      && not (offset_mentions_lval lv off)
+      && lval_struct_eq lv lv3
+    | _ -> false
+  in
+  let is_deref_of_lv (lv : lval) (e : exp) : bool =
+    match (strip_casts e).enode with
+    | Lval deref_lv -> is_deref_lval_of_lv lv deref_lv
+    | _ -> false
+  in
+  let dst_safe_for_lv (lv : lval) (dst : lval) : bool =
+    match dst with
+    | (Var vi, NoOffset) when is_cil_temp vi -> not (is_type_volatile vi.vtype)
+    | (h, off) ->
+      not (lval_has_volatile_deep dst)
+      && not (lval_addr_mentions lv dst)
+      && not (lval_addr_mentions dst lv)
+      && offset_disjoint_from_lv lv off
+      && (match h with
+          | Var _ -> true
+          | Mem base ->
+            (match fst lv with
+             | Mem lv_base when typ_unrolled_eq (Cil.typeOf base) (Cil.typeOf lv_base) && exp_struct_eq base lv_base -> true
+             | _ -> exp_disjoint_from_lv lv base))
+      && provably_disjoint_lvals lv dst
+  in
   match sti.skind with
   | Instr (Set (lv, { enode = BinOp ((PlusPI | MinusPI), { enode = Lval lv2; _ }, { enode = Const _; _ }, _); _ }, _))
-    when not (lval_is_volatile lv) && lval_struct_eq lv lv2 ->
-    let dst_rhs_opt =
-      match stj.skind with
-      | Instr (Set ((Var dst, NoOffset), rhs, _)) -> Some (dst, rhs)
-      | Instr (Local_init (dst, AssignInit (SingleInit rhs), _)) -> Some (dst, rhs)
-      | _ -> None
-    in
-    (match dst_rhs_opt with
-     | Some (dst, rhs) when not dst.vglob && not dst.vaddrof && not (is_type_volatile dst.vtype) ->
-       let rec strip_casts (e : exp) = match e.enode with CastE (_, inner) -> strip_casts inner | _ -> e in
-       (match (strip_casts rhs).enode with
-        | Lval ((Mem { enode = Lval lv3; _ }, NoOffset) as deref_lv) ->
-          not (lval_is_volatile deref_lv) && lval_struct_eq lv lv3
-        | _ -> false)
+    when not (lval_has_volatile_deep lv) && lval_struct_eq lv lv2 ->
+    (match stj.skind with
+     | Instr (Set (dst, rhs, _)) ->
+       dst_safe_for_lv lv dst && is_deref_of_lv lv rhs
+     | Instr (Local_init (dst, AssignInit (SingleInit rhs), _)) ->
+       dst_safe_for_lv lv (Var dst, NoOffset) && is_deref_of_lv lv rhs
+     | Instr (Call (ret_opt, Var _, args, _)) ->
+       let ret_ok =
+         match ret_opt with
+         | None -> true
+         | Some dst -> dst_safe_for_lv lv dst
+       in
+       let deref_cnt = ref 0 in
+       let args_ok =
+         List.for_all (fun a ->
+           if exp_has_volatile a then false
+           else if is_deref_of_lv lv a then (incr deref_cnt; true)
+           else exp_disjoint_from_lv lv a
+         ) args
+       in
+       ret_ok && args_ok && !deref_cnt = 1
+     | Instr (Local_init (dst, ConsInit (_, args, _), _)) ->
+       let ret_ok = dst_safe_for_lv lv (Var dst, NoOffset) in
+       let deref_cnt = ref 0 in
+       let args_ok =
+         List.for_all (fun a ->
+           if exp_has_volatile a then false
+           else if is_deref_of_lv lv a then (incr deref_cnt; true)
+           else exp_disjoint_from_lv lv a
+         ) args
+       in
+       ret_ok && args_ok && !deref_cnt = 1
+     | Instr (Skip _) ->
+       stj_writes = [] &&
+       List.for_all (fun r ->
+         not (lval_has_volatile_deep r) &&
+         (is_deref_lval_of_lv lv r ||
+          (not (lval_struct_eq_idx lv r)
+           && provably_disjoint_lvals lv r
+           && offset_disjoint_from_lv lv (snd r)
+           && (match fst r with
+               | Var _ -> true
+               | Mem base ->
+                 (match fst lv with
+                  | Mem lv_base when typ_unrolled_eq (Cil.typeOf base) (Cil.typeOf lv_base) && exp_struct_eq base lv_base -> true
+                  | _ -> exp_disjoint_from_lv lv base))))
+       ) stj_reads
      | _ -> false)
   | _ -> false
-
-(* Provably disjoint non-aliasing lvalues without TBAA assumptions:
-   CompCert C has no strict TBAA, and ISO C99 permits distinct struct types
-   to overlap inside a union. Two lvalues are treated as provably disjoint
-   only when they are:
-   (a) distinct Var IDs (or same Var with provably disjoint constant/struct offsets),
-   (b) a non-global, non-address-taken Var vs any Mem dereference, or
-   (c) two Mem dereferences with structurally identical base pointers and
-       provably disjoint constant/struct offsets. *)
-let provably_disjoint_lvals ((h1, o1) as lv1 : lval) ((h2, o2) as lv2 : lval) : bool =
-  if lval_struct_eq_idx lv1 lv2 then false
-  else
-    match h1, h2 with
-    | Var v1, Var v2 -> v1.vid <> v2.vid || segs_disjoint (offset_segs o1) (offset_segs o2)
-    | Var v1, Mem _ -> (not v1.vglob) && (not v1.vaddrof)
-    | Mem _, Var v2 -> (not v2.vglob) && (not v2.vaddrof)
-    | Mem e1, Mem e2 -> exp_struct_eq e1 e2 && segs_disjoint (offset_segs o1) (offset_segs o2)
 
 (* Safe single non-volatile pre-increment assignment idiom (`dst = ++lv`):
    [0] lv = lv +/- const;
@@ -973,6 +1213,52 @@ let stmt_compound_init_vid (s : stmt) : int option =
     Some vi.vid
   | _ -> None
 
+(* Safe dual non-volatile post-increment copy idiom (`*(a++) = *(b++)`) strictly
+   on distinct non-global, non-address-taken, non-volatile local pointer variables
+   (closing C99 `unsigned char *` aliasing of struct-member pointers with zero
+   TBAA assumptions):
+   [0] ta = a; [1] a = a +/- c1;
+   [2] tb = b; [3] b = b +/- c2;
+   [4] *ta = *tb (or with [2][3] preceding [0][1]).
+   Strictly rejects volatile accesses, Mem/struct/global/address-taken pointers,
+   identical pointers (`*p++ = *p++`), and calls. *)
+let is_safe_dual_disjoint_postinc_copy items : bool =
+  let is_distinct_local_var = function
+    | (Var v, NoOffset) -> (not v.vglob) && (not v.vaddrof) && not (is_type_volatile v.vtype)
+    | _ -> false
+  in
+  let match_postinc s_snap s_inc =
+    match s_snap.skind, s_inc.skind with
+    | Instr (Set ((Var tmp, NoOffset), { enode = Lval lv0; _ }, _)),
+      Instr (Set (lv1, { enode = BinOp ((PlusPI | MinusPI), { enode = Lval lv2; _ }, { enode = Const _; _ }, _); _ }, _))
+      when is_cil_temp tmp && is_distinct_local_var lv0 && is_distinct_local_var lv1
+           && lval_struct_eq_idx lv0 lv1 && lval_struct_eq_idx lv1 lv2 ->
+      Some (tmp, lv0)
+    | _ -> None
+  in
+  let rec strip_casts (e : exp) = match e.enode with CastE (_, inner) -> strip_casts inner | _ -> e in
+  let check5 s0 s1 s2 s3 s4 =
+    match match_postinc s0 s1, match_postinc s2 s3, s4.skind with
+    | Some (ta, (Var va, NoOffset as lva)), Some (tb, (Var vb, NoOffset as lvb)),
+      Instr (Set ((Mem dst_e, NoOffset) as dst, rhs, _))
+      when ta.vid <> tb.vid && va.vid <> vb.vid
+           && not (lval_has_volatile_deep dst) && not (exp_has_volatile rhs)
+           && not (exp_mentions_lval lva dst_e) && not (exp_mentions_lval lvb dst_e)
+           && not (exp_mentions_lval lva rhs) && not (exp_mentions_lval lvb rhs) ->
+      (match (strip_casts dst_e).enode, (strip_casts rhs).enode with
+       | Lval (Var dt, NoOffset), Lval (Mem src_e, NoOffset) ->
+         (match (strip_casts src_e).enode with
+          | Lval (Var st, NoOffset) ->
+            (dt.vid = ta.vid && st.vid = tb.vid) || (dt.vid = tb.vid && st.vid = ta.vid)
+          | _ -> false)
+       | _ -> false)
+    | _ -> false
+  in
+  match items with
+  | [ (s0, _, _, _, _); (s1, _, _, _, _); (s2, _, _, _, _); (s3, _, _, _, _); (s4, _, _, _, _) ] ->
+    check5 s0 s1 s2 s3 s4
+  | _ -> false
+
 let has_unsequenced_conflict items : bool =
   let has_any_volatile =
     List.exists (fun (st, _, _, _, _) ->
@@ -995,21 +1281,22 @@ let has_unsequenced_conflict items : bool =
   let allow_ro_mem = (not has_any_volatile) && (not has_non_temp_write) in
   if List.length (List.filter (fun (st, _, _, _, _) -> stmt_is_effectful_call ~allow_ro_mem st) items) >= 2 then true
   else if is_safe_single_postinc_seq items then false
+  else if is_safe_dual_disjoint_postinc_copy items then false
   else if is_safe_single_preinc_assign items then false
   else if is_safe_chained_const_assign items then false
   else
     (* C99 6.5p2 / CIL UnspecifiedSequence conflict check (write-write or non-dependent write-read). *)
     let indexed = List.mapi (fun idx (st, _, writes, reads, _) ->
-      (idx, st, non_temp_lvals writes, non_temp_lvals ~skip_array_addr:true reads,
+      (idx, st, writes, reads, non_temp_lvals writes, non_temp_lvals ~skip_array_addr:true reads,
        stmt_produced_temps st, stmt_read_temps st)
     ) items in
-    List.exists (fun (i, sti, wi, _, _, tri) ->
-      List.exists (fun (j, stj, wj, rj, tpj, _) ->
+    List.exists (fun (i, sti, _, _, wi, _, _, tri) ->
+      List.exists (fun (j, stj, raw_wj, raw_rj, wj, rj, tpj, _) ->
         i <> j &&
         let ww = List.exists (fun a -> List.exists (lval_tag_conflicts a) wj) wi in
         let wr = List.exists (fun a -> List.exists (lval_tag_conflicts a) rj) wi in
         let i_dep_j = List.exists (fun t -> List.mem t tpj) tri in
-        let seq_pre = i < j && is_sequenced_preincdec_deref sti stj in
+        let seq_pre = i < j && is_sequenced_preincdec_deref sti stj raw_wj raw_rj in
         let seq_compound =
           i < j && not has_any_volatile &&
           match stmt_compound_init_vid sti with
@@ -1017,7 +1304,8 @@ let has_unsequenced_conflict items : bool =
             List.for_all (function LVVar (v, _) -> v = cvid | LVMem _ -> false) wi
           | None -> false
         in
-        ww || (wr && not i_dep_j && not (is_pure_temp_snapshot stj) && not seq_pre && not seq_compound)
+        let ww_eff = ww && not seq_pre in
+        ww_eff || (wr && not i_dep_j && not (is_pure_temp_snapshot stj) && not seq_pre && not seq_compound)
       ) indexed
     ) indexed
 
@@ -1081,26 +1369,60 @@ let rec stmt_node_count (s : stmt) : int =
 and stmt_list_node_count (stmts : stmt list) : int =
   List.fold_left (fun acc st -> acc + stmt_node_count st) 0 stmts
 
+let rec first_synth_sc_sid (s : stmt) : int option =
+  if List.exists is_synth_sc_label s.labels then Some s.sid
+  else
+    match s.skind with
+    | UnspecifiedSequence ((s0, _, _, _, _) :: _) -> first_synth_sc_sid s0
+    | Block { bstmts = s0 :: _; _ } -> first_synth_sc_sid s0
+    | _ -> None
+
+let rec stmt_always_exits (s : stmt) : bool =
+  match s.skind with
+  | Return _ | Break _ | Continue _ | Goto _ -> true
+  | If (_, tb, eb, _) -> stmts_always_exit tb.bstmts && stmts_always_exit eb.bstmts
+  | Block blk -> stmts_always_exit blk.bstmts
+  | UnspecifiedSequence items -> List.exists (fun (st, _, _, _, _) -> stmt_always_exits st) items
+  | _ -> false
+
+and stmts_always_exit (stmts : stmt list) : bool =
+  List.exists stmt_always_exits stmts
+
 let collect_synth_sc_targets (stmts : stmt list) : (int, stmt list * int) Hashtbl.t =
   let tbl = Hashtbl.create 8 in
-  let check_branch = function
-    | (s :: _) as bs when List.exists is_synth_sc_label s.labels && not (List.exists stmt_has_user_label bs) ->
-      Hashtbl.replace tbl s.sid (bs, stmt_list_node_count bs)
-    | _ -> ()
+  let register_if_eligible ~allow_fallthrough bs =
+    match bs with
+    | [] -> ()
+    | s :: _ ->
+      (match first_synth_sc_sid s with
+       | Some target_sid
+         when not (List.exists stmt_has_user_label bs)
+              && (allow_fallthrough || stmts_always_exit bs) ->
+         if not (Hashtbl.mem tbl target_sid) then
+           Hashtbl.replace tbl target_sid (bs, stmt_list_node_count bs)
+       | _ -> ())
+  in
+  let rec check_seq ~is_if_branch_head = function
+    | [] -> ()
+    | (_ :: rest) as bs ->
+      register_if_eligible ~allow_fallthrough:is_if_branch_head bs;
+      check_seq ~is_if_branch_head:false rest
   in
   let rec visit (s : stmt) =
     match s.skind with
     | If (_, tb, eb, _) ->
-      check_branch tb.bstmts;
-      check_branch eb.bstmts;
+      check_seq ~is_if_branch_head:true tb.bstmts;
+      check_seq ~is_if_branch_head:true eb.bstmts;
       List.iter visit tb.bstmts;
       List.iter visit eb.bstmts
     | Switch (_, blk, _, _) | Loop (_, blk, _, _, _) | Block blk ->
+      check_seq ~is_if_branch_head:false blk.bstmts;
       List.iter visit blk.bstmts
     | UnspecifiedSequence items ->
       List.iter (fun (st, _, _, _, _) -> visit st) items
     | _ -> ()
   in
+  check_seq ~is_if_branch_head:false stmts;
   List.iter visit stmts;
   tbl
 
@@ -1109,26 +1431,43 @@ let max_sc_per_target = 12
 let default_sc_inline_budget = 96
 let default_sc_node_budget = 3072
 
+let synth_sc_label_name (sid : int) : string =
+  Printf.sprintf "__fc_sc_lbl_%d" sid
+
 let rec export_stmt_list ?(sc_targets = Hashtbl.create 1)
     ?(sc_target_uses = Hashtbl.create 1)
     ?(sc_inline_budget = ref default_sc_inline_budget)
     ?(sc_node_budget = ref default_sc_node_budget)
+    ?(used_synth_labels = Hashtbl.create 1)
+    ?(emit_synth_labels = Hashtbl.create 1)
+    ?(emitted_synth_labels = Hashtbl.create 1)
     ?(cont_sids = []) ?(inlining = []) (stmts : stmt list) : J.t =
   seq_json
     (List.concat_map
-       (export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining)
+       (export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget
+          ~used_synth_labels ~emit_synth_labels ~emitted_synth_labels ~cont_sids ~inlining)
        stmts)
 
 and export_stmt ?(sc_targets = Hashtbl.create 1)
     ?(sc_target_uses = Hashtbl.create 1)
     ?(sc_inline_budget = ref default_sc_inline_budget)
     ?(sc_node_budget = ref default_sc_node_budget)
+    ?(used_synth_labels = Hashtbl.create 1)
+    ?(emit_synth_labels = Hashtbl.create 1)
+    ?(emitted_synth_labels = Hashtbl.create 1)
     ?(cont_sids = []) ?(inlining = []) (s : stmt) : J.t list =
   if s.ghost then []
-  else
+  else begin
   let user_labels =
     List.filter_map (function Label (nm, _, true) -> Some nm | _ -> None) s.labels
   in
+  let synth_labels =
+    if inlining = [] && Hashtbl.mem emit_synth_labels s.sid && not (Hashtbl.mem emitted_synth_labels s.sid) then begin
+      Hashtbl.replace emitted_synth_labels s.sid ();
+      [ synth_sc_label_name s.sid ]
+    end else []
+  in
+  let all_labels = user_labels @ synth_labels in
   let inner =
     match s.skind with
     | Instr i -> export_instr i
@@ -1145,9 +1484,11 @@ and export_stmt ?(sc_targets = Hashtbl.create 1)
            [ `Assoc [ ("kind", str "return"); ("expr", Option.fold ~none:`Null ~some:export_exp e_opt) ] ]
          | _ ->
            let used = Option.value ~default:0 (Hashtbl.find_opt sc_target_uses target.sid) in
+           let has_synth_target = is_synth && List.exists is_synth_sc_label target.labels in
            (match Hashtbl.find_opt sc_targets target.sid with
             | Some (sc_stmts, sz)
               when not (List.mem target.sid inlining)
+                   && not (Hashtbl.mem emit_synth_labels target.sid)
                    && List.length inlining < max_sc_inline_depth
                    && used < max_sc_per_target
                    && !sc_inline_budget > 0
@@ -1156,20 +1497,29 @@ and export_stmt ?(sc_targets = Hashtbl.create 1)
               decr sc_inline_budget;
               sc_node_budget := !sc_node_budget - sz;
               List.concat_map
-                (export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids
+                (export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget
+                   ~used_synth_labels ~emit_synth_labels ~emitted_synth_labels ~cont_sids
                    ~inlining:(target.sid :: inlining))
                 sc_stmts
             | _ ->
               (match List.find_map (function Label (nm, _, true) -> Some nm | _ -> None) target.labels with
                | Some nm -> [ `Assoc [ ("kind", str "goto"); ("label", str nm) ] ]
-               | None -> [ `Assoc [ ("kind", str "goto"); ("id", int_j (Fclib.Fileloc.line loc)) ] ])))
+               | None ->
+                 if has_synth_target then begin
+                   let snm = synth_sc_label_name target.sid in
+                   Hashtbl.replace used_synth_labels target.sid ();
+                   [ `Assoc [ ("kind", str "goto"); ("label", str snm) ] ]
+                 end else
+                   [ `Assoc [ ("kind", str "goto"); ("id", int_j (Fclib.Fileloc.line loc)) ] ])))
     | Break _ -> [ `Assoc [ ("kind", str "break") ] ]
     | Continue _ -> [ `Assoc [ ("kind", str "continue") ] ]
     | If (cond, tb, eb, _) ->
       [ `Assoc [
           ("kind", str "if"); ("cond", export_exp cond);
-          ("then", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining tb.bstmts);
-          ("else", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining eb.bstmts);
+          ("then", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget
+                     ~used_synth_labels ~emit_synth_labels ~emitted_synth_labels ~cont_sids ~inlining tb.bstmts);
+          ("else", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget
+                     ~used_synth_labels ~emit_synth_labels ~emitted_synth_labels ~cont_sids ~inlining eb.bstmts);
         ] ]
     | Switch (e, blk, _, _) ->
       let has_switch_label st =
@@ -1199,16 +1549,20 @@ and export_stmt ?(sc_targets = Hashtbl.create 1)
           | [] ->
             (match acc with
              | (k, body) :: rest ->
-               (k, body @ export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining st) :: rest
+               (k, body @ export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget
+                            ~used_synth_labels ~emit_synth_labels ~emitted_synth_labels ~cont_sids ~inlining st) :: rest
              | [] ->
-               let st_j = export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining st in
+               let st_j = export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget
+                            ~used_synth_labels ~emit_synth_labels ~emitted_synth_labels ~cont_sids ~inlining st in
                if st_j <> [] then
                  failwith "export_cil: non-empty statement before first case/default label in switch"
                else acc)
           | [ k ] ->
-            (k, export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining st) :: acc
+            (k, export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget
+                  ~used_synth_labels ~emit_synth_labels ~emitted_synth_labels ~cont_sids ~inlining st) :: acc
           | ks ->
-            let b = export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining st in
+            let b = export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget
+                      ~used_synth_labels ~emit_synth_labels ~emitted_synth_labels ~cont_sids ~inlining st in
             let rec add_ks a = function
               | [] -> a
               | [ k ] -> (k, b) :: a
@@ -1225,38 +1579,46 @@ and export_stmt ?(sc_targets = Hashtbl.create 1)
        | Some (csid, body_stmts, incr_stmts) ->
          [ `Assoc [
              ("kind", str "loop");
-             ("body", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids:(csid :: cont_sids) ~inlining body_stmts);
-             ("incr", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining incr_stmts);
+             ("body", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget
+                        ~used_synth_labels ~emit_synth_labels ~emitted_synth_labels ~cont_sids:(csid :: cont_sids) ~inlining body_stmts);
+             ("incr", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget
+                        ~used_synth_labels ~emit_synth_labels ~emitted_synth_labels ~cont_sids ~inlining incr_stmts);
            ] ]
        | None ->
          [ `Assoc [
              ("kind", str "loop");
-             ("body", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining blk.bstmts);
+             ("body", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget
+                        ~used_synth_labels ~emit_synth_labels ~emitted_synth_labels ~cont_sids ~inlining blk.bstmts);
              ("incr", `Assoc [ ("kind", str "skip") ]);
            ] ])
     | Block blk ->
-      List.concat_map (export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining) blk.bstmts
+      List.concat_map
+        (export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget
+           ~used_synth_labels ~emit_synth_labels ~emitted_synth_labels ~cont_sids ~inlining)
+        blk.bstmts
     | UnspecifiedSequence items ->
       if has_unsequenced_conflict items then
         [ `Assoc [ ("kind", str "side_effect_hazard"); ("id", int_j s.sid) ] ]
       else
         List.concat_map
           (fun (st, _, _, _, _) ->
-            export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget ~cont_sids ~inlining st)
+            export_stmt ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget
+              ~used_synth_labels ~emit_synth_labels ~emitted_synth_labels ~cont_sids ~inlining st)
           items
     | Throw _ | TryCatch _ | TryFinally _ | TryExcept _ ->
       [ `Assoc [ ("kind", str "gnu_ext"); ("id", int_j s.sid) ] ]
   in
-  match user_labels with
+  match all_labels with
   | [] -> inner
   | _ ->
     let wrapped =
       List.fold_right
         (fun nm acc -> `Assoc [ ("kind", str "label"); ("label", str nm); ("stmt", acc) ])
-        user_labels
+        all_labels
         (seq_json inner)
     in
     [ wrapped ]
+  end
 
 let require_bytes_sizeof (ctx : string) (ty : typ) : int =
   let sz =
@@ -2059,7 +2421,8 @@ let export_all (out_path : string) =
      falsely flagged as evaluation-order side-effect hazards. *)
   Hashtbl.clear pure_fns;
   Hashtbl.clear readonly_mem_fns;
-  (* Seed pure_fns strictly with audited ExtPure math/char functions (zero global/memory/volatile side effects).
+  (* Seed pure_fns strictly with audited ExtPure math/char/byte-order functions
+     (zero global/memory/volatile side effects).
      NEVER include volatile or impure functions (mbedtls_ct_compiler_opaque, time, getpid, random, strerror, etc.). *)
   List.iter (fun nm -> Hashtbl.replace pure_fns nm ())
     [ "abs"; "labs"; "llabs"; "tolower"; "toupper";
@@ -2070,7 +2433,8 @@ let export_all (out_path : string) =
       "sin"; "sinf"; "cos"; "cosf"; "tan"; "tanf";
       "asin"; "acos"; "atan"; "atan2"; "atan2f";
       "log"; "logf"; "log10"; "fmod"; "fmodf";
-      "isnan"; "isinf"; "isfinite"; "__isnan"; "__isinf"; "__finite" ];
+      "isnan"; "isinf"; "isfinite"; "__isnan"; "__isinf"; "__finite";
+      "ntohl"; "htonl"; "ntohs"; "htons" ];
   (* Audited ExtReadOnlyMem libc functions: pure only when an UnspecifiedSequence performs zero memory writes
      and zero volatile accesses. *)
   List.iter (fun nm -> Hashtbl.replace readonly_mem_fns nm ())
@@ -2166,7 +2530,8 @@ let export_all (out_path : string) =
          Hashtbl.replace fc_lit_canon vi.vname ("__fc_strlit_" ^ Digest.to_hex (Digest.string s));
          Hashtbl.replace fc_strlit_payload vi.vid s
        | Some (StrInit (Wstr ws)) when is_fc_wstrlit_name vi.vname ->
-         Hashtbl.replace fc_lit_canon vi.vname (wstrlit_canon_name ws)
+         Hashtbl.replace fc_lit_canon vi.vname (wstrlit_canon_name ws);
+         Hashtbl.replace fc_wstrlit_payload vi.vid ws
        | _ -> ())
     | _ -> ()
   ) file.globals;
@@ -2253,9 +2618,10 @@ let export_all (out_path : string) =
     | CompoundInit (_, xs) -> List.iter (fun (o, si) -> mark_offset o; mark_init si) xs
   in
   let rec mark_local_init (vi : varinfo) (off : offset) (init : init) =
-    match local_char_array_str_init (Cil.typeOfLval (Var vi, off)) init with
-    | Some _ -> ()
-    | None ->
+    let lval_ty = Cil.typeOfLval (Var vi, off) in
+    match local_char_array_str_init lval_ty init, local_wchar_array_str_init lval_ty init with
+    | Some _, _ | _, Some _ -> ()
+    | None, None ->
       (match init with
        | SingleInit e -> mark_exp e
        | CompoundInit (_, xs) ->
@@ -2523,14 +2889,50 @@ let export_all (out_path : string) =
           failwith (Printf.sprintf "export_cil: non-function type on function definition %s" fd.svar.vname)
       in
       let sc_targets = collect_synth_sc_targets fd.sbody.bstmts in
-      let sc_target_uses = Hashtbl.create 16 in
-      let sc_inline_budget = ref default_sc_inline_budget in
-      let sc_node_budget = ref default_sc_node_budget in
+      let export_body_with_labels emit_synth_labels =
+        let sc_target_uses = Hashtbl.create 16 in
+        let sc_inline_budget = ref default_sc_inline_budget in
+        let sc_node_budget = ref default_sc_node_budget in
+        let used_synth_labels = Hashtbl.create 8 in
+        let emitted_synth_labels = Hashtbl.create 8 in
+        let body_j =
+          export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget
+            ~used_synth_labels ~emit_synth_labels ~emitted_synth_labels fd.sbody.bstmts
+        in
+        (body_j, used_synth_labels)
+      in
+      let emit_synth_labels = Hashtbl.create 8 in
+      let (body_j0, used0) = export_body_with_labels emit_synth_labels in
+      let body_j =
+        if Hashtbl.length used0 = 0 then body_j0
+        else begin
+          let cur_body = ref body_j0 in
+          let cur_used = ref used0 in
+          let added = ref true in
+          let iter_n = ref 0 in
+          while !added && !iter_n < 16 do
+            added := false;
+            Hashtbl.iter (fun sid () ->
+              if not (Hashtbl.mem emit_synth_labels sid) then begin
+                Hashtbl.replace emit_synth_labels sid ();
+                added := true
+              end
+            ) !cur_used;
+            if !added then begin
+              incr iter_n;
+              let (b_next, u_next) = export_body_with_labels emit_synth_labels in
+              cur_body := b_next;
+              cur_used := u_next
+            end
+          done;
+          !cur_body
+        end
+      in
       functions := (`Assoc [
         ("name", str fn_out_name); ("return_type", export_type ret_ty);
         ("params", `List (List.map mk_var_json non_ghost_formals));
         ("locals", `List (List.map mk_var_json non_ghost_locals));
-        ("body", export_stmt_list ~sc_targets ~sc_target_uses ~sc_inline_budget ~sc_node_budget fd.sbody.bstmts);
+        ("body", body_j);
       ]) :: !functions;
       if fd.svar.vstorage <> Static then
         exports := (`Assoc [

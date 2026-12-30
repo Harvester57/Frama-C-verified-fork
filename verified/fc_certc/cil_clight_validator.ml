@@ -18,11 +18,15 @@ let name_to_zlist (s : string) : BigZ.t list =
 (* Shared deterministic symbol tables (positive Z IDs)                       *)
 (* ========================================================================= *)
 
+type cil_anon_full_sig =
+  bool * int * int * bool * int * (string * int * bool * int * int * bool * int option * string) list
+
 type id_tables = {
   syms : (string, BigZ.t) Hashtbl.t;
   next_sym : int ref;
   comps : (string, BigZ.t) Hashtbl.t;
   canonical_comps : (string, BigZ.t) Hashtbl.t;
+  anon_cil_comps : (string, (string * cil_anon_full_sig * BigZ.t) list) Hashtbl.t;
   next_comp : int ref;
   fields : (string, BigZ.t) Hashtbl.t;
   next_field : int ref;
@@ -37,6 +41,7 @@ let create_tables () = {
   next_sym = ref 1;
   comps = Hashtbl.create 16;
   canonical_comps = Hashtbl.create 16;
+  anon_cil_comps = Hashtbl.create 16;
   next_comp = ref 1;
   fields = Hashtbl.create 32;
   next_field = ref 1;
@@ -100,17 +105,19 @@ let error_name = function
 (* ========================================================================= *)
 
 let target_cfg_of_name = function
-  | "x86_64-linux" -> (api_x86_64_compcert_cfg, true, true)
-  | "aarch64-linux" -> (api_aarch64_compcert_cfg, true, false)
-  | "riscv64-linux" -> (api_riscv64_compcert_cfg, true, false)
-  | "x86_32-linux" -> (Mk_compcert_target_cfg (false, false, true, z 4, z 4), false, true)
-  | "powerpc-linux" -> (Mk_compcert_target_cfg (false, true, false, z 8, z 8), false, false)
+  | "x86_64-linux" -> (api_x86_64_compcert_cfg, true, true, true)
+  | "aarch64-linux" -> (api_aarch64_compcert_cfg, true, false, false)
+  | "riscv64-linux" -> (api_riscv64_compcert_cfg, true, false, true)
+  | "x86_32-linux" -> (Mk_compcert_target_cfg (false, false, true, z 4, z 4), false, true, true)
+  | "powerpc-linux" -> (Mk_compcert_target_cfg (false, true, false, z 8, z 8), false, false, true)
   | other -> failwith ("Unknown target: " ^ other)
 
 let audited_extern_catalogue (ptr64 : bool) (char_signed : bool)
     : (string * btype * extern_effect_class * string) list =
   let t_void = BTvoid in
   let t_i32s = BTint (BI32, BSigned, false) in
+  let t_u16 = BTint (BI16, BUnsigned, false) in
+  let t_u32 = BTint (BI32, BUnsigned, false) in
   let t_long_s = if ptr64 then BTlong (BSigned, false) else t_i32s in
   let t_ulong = if ptr64 then BTlong (BUnsigned, false) else BTint (BI32, BUnsigned, false) in
   let t_ll_s = BTlong (BSigned, false) in
@@ -151,6 +158,11 @@ let audited_extern_catalogue (ptr64 : bool) (char_signed : bool)
     ("fabsf", BTfunction ([ t_f32 ], t_f32), ExtPure, "fabsf(float) -> float");
     ("sqrtf", BTfunction ([ t_f32 ], t_f32), ExtPure, "sqrtf(float) -> float");
     ("cbrtf", BTfunction ([ t_f32 ], t_f32), ExtPure, "cbrtf(float) -> float");
+    ("ntohl", BTfunction ([ t_u32 ], t_u32), ExtPure, "ntohl(uint32_t) -> uint32_t");
+    ("htonl", BTfunction ([ t_u32 ], t_u32), ExtPure, "htonl(uint32_t) -> uint32_t");
+    ("ntohs", BTfunction ([ t_u16 ], t_u16), ExtPure, "ntohs(uint16_t) -> uint16_t");
+    ("htons", BTfunction ([ t_u16 ], t_u16), ExtPure, "htons(uint16_t) -> uint16_t");
+    ("getpid", BTfunction ([], t_i32s), ExtIoPure, "getpid(void) -> int");
     (* ExtReadOnlyMem *)
     ("memcmp", BTfunction ([ t_void_p; t_void_p; t_size ], t_i32s), ExtReadOnlyMem, "memcmp(const void*, const void*, size_t) -> int");
     ("memchr", BTfunction ([ t_void_p; t_i32s; t_size ], t_void_p), ExtReadOnlyMem, "memchr(const void*, int, size_t) -> void*");
@@ -2764,10 +2776,111 @@ let prepare_tu ?(clightgen_v : string option) tbl target_cfg ptr64 char_signed
     | P.TFunc (args, ret, _) ->
       Printf.sprintf "fn(%s)->%s" (String.concat "," (List.map cl_type_struct_sig args)) (cl_type_struct_sig ret)
   in
-  (* Clear any stale Clight anonymous tag aliases from previous TUs in multi-TU mode. *)
-  let stale_cl_anons = Hashtbl.fold (fun k _ acc -> if is_cl_anon k then k :: acc else acc) tbl.comps [] in
-  List.iter (Hashtbl.remove tbl.comps) stale_cl_anons;
+  (* Clear stale per-TU aliases (Clight anon tags and non-canonical CIL anon aliases)
+     while preserving tbl.canonical_comps across TUs in multi-TU mode. *)
+  Hashtbl.clear tbl.comps;
+  Hashtbl.iter (fun k v -> Hashtbl.replace tbl.comps k v) tbl.canonical_comps;
   let cil_comp_jsons = JU.(cil_json |> member "composites" |> to_list) in
+  (* C99 6.2.7p1 cross-TU compatible anonymous struct/union typedef canonicalization:
+     Frama-C assigns per-TU counters (e.g. __anonstruct___mpz_struct_8 vs _9) to
+     identical header typedefs. Alias a later TU's anonymous tag to an earlier TU's
+     canonical comp_id ONLY when the typedef stem and full layout (is_struct, sizeof,
+     alignof, packed=false, exact field names, offsets, bitfield widths, types,
+     signedness, volatile) match uniquely and bit-for-bit. Rocq still validates
+     both TUs' full composite definitions and cross-TU compatibility lockstep. *)
+  let cil_anon_stem (nm : string) : string option =
+    if not (is_cil_anon nm) then None
+    else
+      match String.rindex_opt nm '_' with
+      | Some idx when idx > 0 && idx + 1 < String.length nm ->
+        let suf = String.sub nm (idx + 1) (String.length nm - idx - 1) in
+        if String.for_all (fun c -> c >= '0' && c <= '9') suf then
+          Some (String.sub nm 0 idx)
+        else None
+      | _ -> None
+  in
+  let rec json_type_full_sig (j : J.t) : string =
+    let k = JU.(j |> member "kind" |> to_string) in
+    let vol = if opt_bool_field "btype" j "volatile" false then "v:" else "" in
+    match k with
+    | "void" -> "void"
+    | "int" ->
+      Printf.sprintf "%sint:%s:%s" vol JU.(j |> member "size" |> to_string) JU.(j |> member "signed" |> to_string)
+    | "float" -> Printf.sprintf "%sfloat:%s" vol JU.(j |> member "size" |> to_string)
+    | "pointer" -> Printf.sprintf "%sptr(%s)" vol (json_type_full_sig JU.(j |> member "elem"))
+    | "array" ->
+      Printf.sprintf "%sarr(%s,%s)" vol (json_type_full_sig JU.(j |> member "elem")) JU.(j |> member "len" |> to_string)
+    | "struct" ->
+      let nm = JU.(j |> member "name" |> to_string) in
+      Printf.sprintf "%sstruct:%s" vol nm
+    | "union" ->
+      let nm = JU.(j |> member "name" |> to_string) in
+      Printf.sprintf "%sunion:%s" vol nm
+    | "function" ->
+      let args = List.map json_type_full_sig JU.(j |> member "args" |> to_list) in
+      Printf.sprintf "fn(%s)->%s" (String.concat "," args) (json_type_full_sig JU.(j |> member "ret"))
+    | other -> other
+  in
+  let cil_anon_full_sig_of_json (cj : J.t) : cil_anon_full_sig =
+    let is_s = JU.(cj |> member "is_struct" |> to_bool) in
+    let sz = JU.(cj |> member "sizeof" |> to_int) in
+    let al = JU.(cj |> member "alignof" |> to_int) in
+    let pk = opt_bool_field "composite" cj "packed" false in
+    let flds =
+      List.map (fun fj ->
+        let is_bf = opt_bool_field "field" fj "is_bitfield" false in
+        let bit_off = opt_int_field "field" fj "bit_offset" 0 in
+        let bit_w = opt_int_field "field" fj "bit_width" 0 in
+        let pad = opt_bool_field "field" fj "padding" false in
+        let alignas =
+          match JU.(fj |> member "alignas") with
+          | `Int a -> Some a
+          | `Null -> None
+          | _ -> Some (-1)
+        in
+        (JU.(fj |> member "name" |> to_string),
+         JU.(fj |> member "offset" |> to_int),
+         is_bf,
+         bit_off,
+         bit_w,
+         pad,
+         alignas,
+         json_type_full_sig JU.(fj |> member "type"))
+      ) JU.(cj |> member "fields" |> to_list)
+    in
+    (is_s, sz, al, pk, List.length flds, flds)
+  in
+  let new_anon_entries : (string * string * cil_anon_full_sig * BigZ.t) list ref = ref [] in
+  let used_canon_in_tu : (string, unit) Hashtbl.t = Hashtbl.create 16 in
+  List.iter (fun cj ->
+    let nm = JU.(cj |> member "name" |> to_string) in
+    match Hashtbl.find_opt tbl.comps nm with
+    | Some cid -> Hashtbl.replace used_canon_in_tu (BigZ.to_string cid) ()
+    | None -> ()
+  ) cil_comp_jsons;
+  List.iter (fun cj ->
+    let nm = JU.(cj |> member "name" |> to_string) in
+    let pk = opt_bool_field "composite" cj "packed" false in
+    if not pk && not (Hashtbl.mem tbl.comps nm) then
+      match cil_anon_stem nm with
+      | Some stem ->
+        let fsig = cil_anon_full_sig_of_json cj in
+        let existing = Option.value ~default:[] (Hashtbl.find_opt tbl.anon_cil_comps stem) in
+        let exact = List.filter (fun (_, s0, _) -> s0 = fsig) existing in
+        (match exact with
+         | [ (_, _, canon_id) ] when not (Hashtbl.mem used_canon_in_tu (BigZ.to_string canon_id)) ->
+           Hashtbl.replace used_canon_in_tu (BigZ.to_string canon_id) ();
+           Hashtbl.replace tbl.comps nm canon_id
+         | _ ->
+           let cid = comp_id tbl nm in
+           Hashtbl.replace used_canon_in_tu (BigZ.to_string cid) ();
+           new_anon_entries := (stem, nm, fsig, cid) :: !new_anon_entries)
+      | None -> ()
+  ) cil_comp_jsons;
+  List.iter (fun (stem, nm, fsig, cid) ->
+    let existing = Option.value ~default:[] (Hashtbl.find_opt tbl.anon_cil_comps stem) in
+    Hashtbl.replace tbl.anon_cil_comps stem ((nm, fsig, cid) :: existing)
+  ) !new_anon_entries;
   let cil_comps_all = List.map (comp_of_json tbl) cil_comp_jsons in
   let cil_bf_comps = List.map (bf_comp_of_json tbl) cil_comp_jsons in
   let cil_bf_types = build_bf_field_type_map cil_bf_comps in
@@ -2803,10 +2916,35 @@ let prepare_tu ?(clightgen_v : string option) tbl target_cfg ptr64 char_signed
      such as `yaml_parser_s.buffer` vs `yaml_parser_s.raw_buffer`). Every
      composite's sizeof, alignof, field names, offsets, and types are still
      validated lockstep by Rocq. *)
+  (* Align named composites that CompCert -dclight alpha-renamed with a `__<N>`
+     suffix to avoid colliding with a function or variable of the same name
+     (e.g. `struct stat__1` <-> `struct stat`, `struct sigaction__1` <-> `struct sigaction`).
+     Strictly 1-to-1 and fail-closed on ambiguity or collision; Rocq still checks
+     every field, offset, sizeof, and alignof lockstep. *)
   let cil_comp_by_name = Hashtbl.create 32 in
   List.iter (fun cj -> Hashtbl.replace cil_comp_by_name JU.(cj |> member "name" |> to_string) cj) cil_comp_jsons;
   let cl_comp_by_name = Hashtbl.create 32 in
   List.iter (fun (c : P.cl_comp) -> Hashtbl.replace cl_comp_by_name c.P.cc_name c) cl_prog_raw.P.pr_composites;
+  let cl_shadow_comp_counts : (string, int) Hashtbl.t = Hashtbl.create 8 in
+  List.iter (fun (c : P.cl_comp) ->
+    if not (is_cl_anon c.P.cc_name) && not (Hashtbl.mem cil_comp_by_name c.P.cc_name) then
+      match parse_cl_shadow_name c.P.cc_name with
+      | Some (base, _) when Hashtbl.mem cil_comp_by_name base && not (Hashtbl.mem cl_comp_by_name base) ->
+        let cnt = Option.value ~default:0 (Hashtbl.find_opt cl_shadow_comp_counts base) in
+        Hashtbl.replace cl_shadow_comp_counts base (cnt + 1)
+      | _ -> ()
+  ) cl_prog_raw.P.pr_composites;
+  List.iter (fun (c : P.cl_comp) ->
+    if not (is_cl_anon c.P.cc_name) && not (Hashtbl.mem cil_comp_by_name c.P.cc_name) then
+      match parse_cl_shadow_name c.P.cc_name with
+      | Some (base, _) when Hashtbl.find_opt cl_shadow_comp_counts base = Some 1 ->
+        (match Hashtbl.find_opt cil_comp_by_name base with
+         | Some cj when JU.(cj |> member "is_struct" |> to_bool) = c.P.cc_is_struct ->
+           Hashtbl.replace tbl.comps c.P.cc_name (comp_id tbl base);
+           Hashtbl.replace cl_comp_by_name base c
+         | _ -> ())
+      | _ -> ()
+  ) cl_prog_raw.P.pr_composites;
   let rec align_comp_fields (cj : J.t) (kc : P.cl_comp) : unit =
     let cl_fmap = Hashtbl.create 16 in
     List.iter (fun (f : P.cl_field) -> if f.P.cf_name <> "" then Hashtbl.replace cl_fmap f.P.cf_name f.P.cf_type) kc.P.cc_fields;
@@ -3249,7 +3387,7 @@ let parse_id_bindings_json (j : J.t) : id_binding list =
 
 let resolve_file_cid (tbl : id_tables) (va_named : (string * bfunsig) list) : BigZ.t =
   match List.find_map (fun (nm, bfs) ->
-    if nm = "fprintf" then
+    if nm = "fprintf" || nm = "fscanf" || nm = "__isoc99_fscanf" then
       match bfs_args bfs with
       | BTpointer (BTstruct (cid, _), _) :: _ -> Some cid
       | _ -> None
@@ -3261,7 +3399,7 @@ let resolve_file_cid (tbl : id_tables) (va_named : (string * bfunsig) list) : Bi
      | Some cid -> cid
      | None -> Option.value ~default:(z 1) (Hashtbl.find_opt tbl.comps "__fc_FILE"))
 
-let vararg_specs_of_named (ptr64 : bool) (char_signed : bool) (file_cid : BigZ.t)
+let vararg_specs_of_named (ptr64 : bool) (char_signed : bool) (wchar_signed : bool) (file_cid : BigZ.t)
     (va_named : (string * bfunsig) list) : vararg_extern_spec_entry list * string list =
   let seen = Hashtbl.create 8 in
   List.filter_map (fun (nm, bfs) ->
@@ -3270,7 +3408,7 @@ let vararg_specs_of_named (ptr64 : bool) (char_signed : bool) (file_cid : BigZ.t
       Hashtbl.replace seen nm ();
       let znm = name_to_zlist nm in
       let eff =
-        match api_lookup_audited_vararg_libc_template ptr64 char_signed file_cid znm with
+        match api_lookup_audited_vararg_libc_template ptr64 char_signed wchar_signed file_cid znm with
         | Some tpl -> avt_effect tpl
         | None -> ExtIoPure
       in
@@ -3301,25 +3439,11 @@ let build_fn_verdicts ?(tu_prefix = "") (pt : prepared_tu) : J.t list =
       then `Assoc [ ("function", `String (label nm)); ("status", `String "ok"); ("note", `String "unreferenced_cil_only_static") ]
       else `Assoc [ ("function", `String (label nm)); ("status", `String "error"); ("error_kind", `String "ControlFlowMismatch") ]
     | Some kf ->
-      let cf_c =
-        if has_bf then norm_cil_function_tierc_uncond cf
-        else norm_cil_function_tierc cf
-      in
-      let kf_c =
-        if has_bf then norm_clight_fn_for_cil_tierc_uncond cf kf
-        else norm_clight_fn_for_cil_tierc cf kf
-      in
       let fn_res =
-        match api_validate_function_bf_va pt.pt_cil_bf_comps pt.pt_cl_bf_comps_aligned
-                pt.pt_cil_va_sigs pt.pt_cl_va_sigs_aligned
-                pt.pt_cil_comps pt.pt_cl_comps_aligned cf_c kf_c with
-        | VOk () -> VOk ()
-        | VErr _ ->
-          let cf_n = norm_cil_function_tierd has_bf pt.pt_cil_globals cf in
-          let kf_n = norm_clight_fn_for_cil_tierd has_bf cf kf in
-          api_validate_function_bf_va pt.pt_cil_bf_comps pt.pt_cl_bf_comps_aligned
-            pt.pt_cil_va_sigs pt.pt_cl_va_sigs_aligned
-            pt.pt_cil_comps pt.pt_cl_comps_aligned cf_n kf_n
+        api_validate_function_tierd_pair has_bf pt.pt_cil_globals
+          pt.pt_cil_bf_comps pt.pt_cl_bf_comps_aligned
+          pt.pt_cil_va_sigs pt.pt_cl_va_sigs_aligned
+          pt.pt_cil_comps pt.pt_cl_comps_aligned cf kf
       in
       (match fn_res with
        | VOk () -> `Assoc [ ("function", `String (label nm)); ("status", `String "ok") ]
@@ -3363,7 +3487,7 @@ let () =
     incr i
   done;
   let tbl = create_tables () in
-  let (target_cfg, ptr64, char_signed) = target_cfg_of_name !target in
+  let (target_cfg, ptr64, char_signed, wchar_signed) = target_cfg_of_name !target in
   let emit_verdict verdict status_s =
     let out_str = J.pretty_to_string verdict ^ "\n" in
     if !out_path <> "" then (let oc = open_out_bin !out_path in output_string oc out_str; close_out oc)
@@ -3442,7 +3566,7 @@ let () =
       in
       let file_cid = resolve_file_cid tbl all_va_named in
       let active_vararg_specs, active_vararg_labels =
-        vararg_specs_of_named ptr64 char_signed file_cid all_va_named
+        vararg_specs_of_named ptr64 char_signed wchar_signed file_cid all_va_named
       in
       let hazard_opt = List.find_map (fun (_, _, pt, _) -> pt.pt_hazard_opt) prepared in
       let md_ok = List.for_all (fun (_, _, pt, _) -> match api_check_machdep pt.pt_cil_md target_cfg with VOk () -> true | VErr _ -> false) prepared in
@@ -3460,7 +3584,7 @@ let () =
         bind (check_tu_id_tables (fun z0 -> CrossTuCompositeMismatch z0) global_comps tu_comp_tbls tu_units) (fun () ->
         bind (api_check_tu_ids_covered global_syms global_comps tu_units) (fun () ->
         bind (api_validate_extern_spec_table global_syms active_extern_specs) (fun wl ->
-        bind (api_validate_vararg_extern_table_audited ptr64 char_signed file_cid global_syms active_vararg_specs) (fun _va_sigs ->
+        bind (api_validate_vararg_extern_table_audited ptr64 char_signed wchar_signed file_cid global_syms active_vararg_specs) (fun _va_sigs ->
           match prepared with
           | [] -> VErr (ControlFlowMismatch (z 90))
           | (_, _, _, u0) :: _ ->
@@ -3485,8 +3609,9 @@ let () =
             let full_wl = wl @ List.map vararg_spec_to_sym_sig active_vararg_specs in
             bind (check_tus prepared) (fun () ->
             bind (check_all_composites_compat tu_units) (fun () ->
+            bind (api_check_all_bf_composites_compat (List.map (fun (_, _, pt, _) -> pt.pt_cil_bf_comps) prepared)) (fun () ->
             bind (check_no_dup_exports all_exps) (fun () ->
-              check_all_imports_resolved all_exps full_wl tu_units))))))))))
+              check_all_imports_resolved all_exps full_wl tu_units)))))))))))
       in
       let multi_res =
         match hazard_opt with
@@ -3581,9 +3706,9 @@ let () =
           | VOk () ->
             if (not !compile_only) && pt.pt_cil_va_named <> [] then begin
               let file_cid = resolve_file_cid tbl pt.pt_cil_va_named in
-              let va_specs, _ = vararg_specs_of_named ptr64 char_signed file_cid pt.pt_cil_va_named in
+              let va_specs, _ = vararg_specs_of_named ptr64 char_signed wchar_signed file_cid pt.pt_cil_va_named in
               let global_syms = bindings_of_hashtbl tbl.syms in
-              match api_validate_vararg_extern_table_audited ptr64 char_signed file_cid global_syms va_specs with
+              match api_validate_vararg_extern_table_audited ptr64 char_signed wchar_signed file_cid global_syms va_specs with
               | VOk _ -> VOk ()
               | VErr err -> VErr err
             end else

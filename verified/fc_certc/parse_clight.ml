@@ -1603,26 +1603,28 @@ let rec parse_global_init ?(preserve_zeros = false) st (ty : cl_type) : cl_init 
           end else begin
             let n = checked_array_len len "array initializer" in
             let esz = sizeof_cl st et in
-            let acc = ref [] in
+            let acc_rev = ref [] in
+            let emit_all xs = List.iter (fun x -> acc_rev := x :: !acc_rev) xs in
             let i = ref 0 in
             while !i < n do
               pull_skips ();
               if is_sym st "}" && !pending_skip = 0 then begin
                 let rem = (n - !i) * esz in
-                if rem > 0 then acc := !acc @ [ CI_Space rem ];
+                if rem > 0 then acc_rev := CI_Space rem :: !acc_rev;
                 i := n
               end else if !pending_skip >= esz && esz > 0 then begin
                 let skip_elems = min (n - !i) (!pending_skip / esz) in
                 pending_skip := !pending_skip - (skip_elems * esz);
-                acc := !acc @ [ CI_Space (skip_elems * esz) ];
+                acc_rev := CI_Space (skip_elems * esz) :: !acc_rev;
                 i := !i + skip_elems
               end else begin
-                acc := !acc @ consume_flat et;
+                emit_all (consume_flat et);
                 incr i
               end
             done;
-            if preserve_zeros then coalesce_spaces_cl !acc
-            else coalesce_trailing_zero_inits !acc
+            let acc = List.rev !acc_rev in
+            if preserve_zeros then coalesce_spaces_cl acc
+            else coalesce_trailing_zero_inits acc
           end
         | TStruct (nm, _) ->
           if is_sym st "{" then begin
@@ -1636,7 +1638,8 @@ let rec parse_global_init ?(preserve_zeros = false) st (ty : cl_type) : cl_init 
               | Some _ -> failwith (Printf.sprintf "parse_clight: composite '%s' is a union, expected struct in initializer" nm)
               | None -> failwith (Printf.sprintf "parse_clight: initializer for undefined struct '%s'" nm)
             in
-            let acc = ref [] in
+            let acc_rev = ref [] in
+            let emit_all xs = List.iter (fun x -> acc_rev := x :: !acc_rev) xs in
             let cur_off = ref 0 in
             let last_bf_unit : (int * int) option ref = ref None in
             List.iter (fun f ->
@@ -1659,10 +1662,10 @@ let rec parse_global_init ?(preserve_zeros = false) st (ty : cl_type) : cl_init 
                       else if !pending_skip > 0 then
                         failwith (Printf.sprintf "parse_clight: misaligned /* skip %d */ for struct '%s' bitfield gap %d at token %d"
                                     !pending_skip nm gap st.pos);
-                      acc := !acc @ [ CI_Space gap ];
+                      acc_rev := CI_Space gap :: !acc_rev;
                       cur_off := f.cf_offset
                     end;
-                    acc := !acc @ consume_flat (TInt (u_sz, Unsigned, false));
+                    emit_all (consume_flat (TInt (u_sz, Unsigned, false)));
                     last_bf_unit := Some (f.cf_offset, u_bytes);
                     cur_off := f.cf_offset + u_bytes
                 end
@@ -1676,10 +1679,10 @@ let rec parse_global_init ?(preserve_zeros = false) st (ty : cl_type) : cl_init 
                   else if !pending_skip > 0 then
                     failwith (Printf.sprintf "parse_clight: misaligned /* skip %d */ for struct '%s' padding gap %d at token %d"
                                 !pending_skip nm gap st.pos);
-                  acc := !acc @ [ CI_Space gap ];
+                  acc_rev := CI_Space gap :: !acc_rev;
                   cur_off := f.cf_offset
                 end;
-                acc := !acc @ consume_flat f.cf_type;
+                emit_all (consume_flat f.cf_type);
                 cur_off := f.cf_offset + sizeof_cl st f.cf_type
               end
             ) comp.cc_fields;
@@ -1691,9 +1694,9 @@ let rec parse_global_init ?(preserve_zeros = false) st (ty : cl_type) : cl_init 
               else if !pending_skip > 0 then
                 failwith (Printf.sprintf "parse_clight: misaligned /* skip %d */ for struct '%s' tail padding %d at token %d"
                             !pending_skip nm tail st.pos);
-              acc := !acc @ [ CI_Space tail ]
+              acc_rev := CI_Space tail :: !acc_rev
             end;
-            coalesce_spaces_cl !acc
+            coalesce_spaces_cl (List.rev !acc_rev)
           end
         | TUnion (nm, _) ->
           if is_sym st "{" then begin
