@@ -847,6 +847,300 @@ module V_Or_Uninitialized = struct
     | C_init_esc v
     | C_init_noesc v -> v
 
+  (* Verified pointer-carrying Model_core_rocq bridge (w2 ptr_model_v23). *)
+  module MC_v = struct
+    module MC = Frama_c_verified_cores.Model_core_rocq
+    module BS = Hptmap.Shape (Base.Base)
+
+    let is_null_key (k : Base.t) (_ : Ival.t) : bool = Base.is_null k
+
+    let sign_bit64 = 0x8000_0000_0000_0000L
+    let impl_bit64 = 0x0010_0000_0000_0000L
+    let frac_mask64 = 0x000F_FFFF_FFFF_FFFFL
+
+    let float_to_mc (f : float) : MC.binary_float =
+      let bits = Int64.bits_of_float f in
+      let sign = Int64.logand bits sign_bit64 <> 0L in
+      let exp_bits =
+        Int64.to_int (Int64.logand (Int64.shift_right_logical bits 52) 0x7FFL)
+      in
+      let frac = Int64.logand bits frac_mask64 in
+      if exp_bits = 0x7FF then
+        if frac = 0L then MC.B754_infinity sign else MC.B754_nan
+      else if exp_bits = 0 then
+        if frac = 0L then MC.B754_zero sign
+        else MC.B754_finite (sign, Z.of_int64 frac, Z.of_int (-1074))
+      else
+        MC.B754_finite
+          (sign, Z.of_int64 (Int64.logor frac impl_bit64), Z.of_int (exp_bits - 1075))
+
+    let rec norm_subnormal m e =
+      if Int64.compare m impl_bit64 < 0 && e > -1074 then
+        norm_subnormal (Int64.shift_left m 1) (e - 1)
+      else (m, e)
+
+    let mc_to_float (bf : MC.binary_float) : float =
+      match bf with
+      | MC.B754_zero false -> 0.0
+      | MC.B754_zero true -> -0.0
+      | MC.B754_infinity false -> infinity
+      | MC.B754_infinity true -> neg_infinity
+      | MC.B754_nan -> Float.nan
+      | MC.B754_finite (sign, mant, exp) ->
+        let sbit = if sign then sign_bit64 else 0L in
+        let m, e = norm_subnormal (Z.to_int64 mant) (Z.to_int exp) in
+        if Int64.compare m impl_bit64 < 0 then
+          Int64.float_of_bits (Int64.logor sbit m)
+        else
+          let exp_bits = Int64.shift_left (Int64.of_int (e + 1075)) 52 in
+          let frac = Int64.logand m frac_mask64 in
+          Int64.float_of_bits (Int64.logor sbit (Int64.logor exp_bits frac))
+
+    let to_mc_fval (f : Fval.t) : MC.fval =
+      match Fval.min_and_max f with
+      | None, _ -> MC.FNaN
+      | Some (b, e), nan ->
+        MC.FItv (float_to_mc (Fval.F.to_float b),
+                 float_to_mc (Fval.F.to_float e),
+                 nan)
+
+    (* Fval.t stores no precision (float_interval.ml:1258-1260); binary32 values
+       are exact in binary64, so IFloat64 <-> Fval.Double is lossless. *)
+    let of_mc_fval (cf : MC.fval) : Fval.t =
+      match cf with
+      | MC.FNaN -> Fval.nan
+      | MC.FItv (b, e, nan) ->
+        Fval.inject ~nan Fval.Double
+          (Fval.F.of_float (mc_to_float b))
+          (Fval.F.of_float (mc_to_float e))
+
+    let to_mc_ival (iv : Ival.t) : MC.ival =
+      if Ival.is_bottom iv then MC.ISet []
+      else
+        match Ival.project_int_val iv with
+        | Some i ->
+          (match Int_val.project_small_set i with
+           | Some l -> MC.ISet l
+           | None ->
+             let min, max, rem, modu = Int_val.min_max_rem_modu i in
+             MC.ITop { MC.min; max; rem; modu })
+        | None -> MC.IFloat64 (to_mc_fval (Ival.project_float iv))
+
+    let of_mc_ival (iv : MC.ival) : Ival.t =
+      match iv with
+      | MC.ISet [] -> Ival.bottom
+      | MC.ISet [ x ] -> Ival.inject_singleton x
+      | MC.ISet (hd :: tl) ->
+        List.fold_left
+          (fun acc x -> Ival.join acc (Ival.inject_singleton x))
+          (Ival.inject_singleton hd) tl
+      | MC.ITop t ->
+        Ival.inject_interval ~min:t.MC.min ~max:t.MC.max
+          ~rem:t.MC.rem ~modu:t.MC.modu
+      | MC.IFloat32 fv | MC.IFloat64 fv -> Ival.inject_float (of_mc_fval fv)
+
+    let flags_to_mc (t : t) : MC.v_flags =
+      let fl = flags_to_om t in
+      { MC.v_init = fl.OM_vou.v_init; v_esc = fl.OM_vou.v_esc }
+
+    let record_base (bases : (Z.t * Base.t) list ref) (id : Z.t) (b : Base.t) =
+      if not (Base.is_null b) then bases := (id, b) :: !bases
+
+    let lookup_base (bases : (Z.t * Base.t) list) (id : Z.t) : Base.t =
+      if Z.is_zero id then Base.null
+      else
+        let rec find = function
+          | [] -> Base.null
+          | (k, b) :: tl -> if Z.equal k id then b else find tl
+        in
+        find bases
+
+    let make_lookup (bases : (Z.t * Base.t) list) : Z.t -> Base.t =
+      let len = List.length bases in
+      if len <= 16 then lookup_base bases
+      else
+        let tbl = Hashtbl.create len in
+        List.iter (fun (id, b) -> Hashtbl.replace tbl (Z.to_int id) b) bases;
+        fun id ->
+          if Z.is_zero id then Base.null
+          else match Hashtbl.find_opt tbl (Z.to_int id) with
+            | Some b -> b
+            | None -> Base.null
+
+    let base_id_z (b : Base.t) : Z.t =
+      if Base.is_null b then Z.zero else Z.of_int (Base.id b)
+
+    let to_cv_ro (v : V.t) : MC.cval =
+      match v with
+      | V.Top (Base.SetLattice.Top, _) -> MC.CVTop (MC.BSTop, Z.one)
+      | V.Top (Base.SetLattice.Set bs, _) ->
+        let ids =
+          Base.Hptset.fold
+            (fun b acc -> if Base.is_null b then acc else base_id_z b :: acc)
+            bs []
+        in
+        MC.CVTop (MC.BSFin (List.sort_uniq Z.compare ids), Z.one)
+      | V.Map m ->
+        let sh = V.M.shape m in
+        if BS.is_empty sh then MC.CVMap []
+        else
+          match BS.is_singleton sh with
+          | Some (k, iv) ->
+            MC.CVMap [ (base_id_z k, to_mc_ival iv) ]
+          | None ->
+            let entries =
+              V.M.fold
+                (fun b iv acc -> (base_id_z b, to_mc_ival iv) :: acc)
+                m []
+            in
+            (match entries with
+             | [] | [ _ ] -> MC.CVMap entries
+             | _ ->
+               MC.CVMap (List.sort (fun (a, _) (b, _) -> Z.compare a b) entries))
+
+    let to_cvou_ro (t : t) : MC.cval_or_uninit =
+      { MC.cvou_flags = flags_to_mc t; cvou_val = to_cv_ro (get_v t) }
+
+    let to_cv_track (bases : (Z.t * Base.t) list ref) (orig_tag : Z.t) (v : V.t)
+      : MC.cval * Origin.t option =
+      match v with
+      | V.Top (Base.SetLattice.Top, o) ->
+        MC.CVTop (MC.BSTop, orig_tag), Some o
+      | V.Top (Base.SetLattice.Set bs, o) ->
+        let ids =
+          Base.Hptset.fold
+            (fun b acc ->
+               if Base.is_null b then acc
+               else
+                 let id = base_id_z b in
+                 record_base bases id b;
+                 id :: acc)
+            bs []
+        in
+        MC.CVTop (MC.BSFin (List.sort_uniq Z.compare ids), orig_tag), Some o
+      | V.Map m ->
+        let sh = V.M.shape m in
+        if BS.is_empty sh then MC.CVMap [], None
+        else
+          match BS.is_singleton sh with
+          | Some (k, iv) ->
+            let id = base_id_z k in
+            record_base bases id k;
+            MC.CVMap [ (id, to_mc_ival iv) ], None
+          | None ->
+            let entries =
+              V.M.fold
+                (fun b iv acc ->
+                   let id = base_id_z b in
+                   record_base bases id b;
+                   (id, to_mc_ival iv) :: acc)
+                m []
+            in
+            (match entries with
+             | [] | [ _ ] -> MC.CVMap entries, None
+             | _ ->
+               MC.CVMap (List.sort (fun (a, _) (b, _) -> Z.compare a b) entries), None)
+
+    let to_cvou_track (bases : (Z.t * Base.t) list ref) (orig_tag : Z.t) (t : t)
+      : MC.cval_or_uninit * Origin.t option =
+      let cv, orig = to_cv_track bases orig_tag (get_v t) in
+      { MC.cvou_flags = flags_to_mc t; cvou_val = cv }, orig
+
+    let resolve_origin ~(fallback_orig : Origin.t) ~orig1 ~orig2 (o_tag : Z.t) : Origin.t =
+      if Z.equal o_tag Z.one then
+        match orig1 with Some o -> o | None -> fallback_orig
+      else if Z.equal o_tag (Z.of_int 2) then
+        match orig2 with Some o -> o | None -> fallback_orig
+      else
+        match orig1, orig2 with
+        | Some o1, Some o2 -> Origin.join o1 o2
+        | Some o, None | None, Some o -> o
+        | None, None -> fallback_orig
+
+    let of_cv_raw ~bases ~fallback_orig ~orig1 ~orig2 (cv : MC.cval) : V.t =
+      match cv with
+      | MC.CVMap [] -> V.bottom
+      | MC.CVMap [ (id, iv) ] ->
+        if Z.is_zero id then V.inject_ival (of_mc_ival iv)
+        else
+          let iv' = of_mc_ival iv in
+          if Ival.is_bottom iv' then V.bottom
+          else V.inject (lookup_base bases id) iv'
+      | MC.CVMap entries ->
+        let lookup = make_lookup bases in
+        List.fold_left
+          (fun acc (id, iv) ->
+             let b = lookup id in
+             let iv' = of_mc_ival iv in
+             if Ival.is_bottom iv' then acc else V.add b iv' acc)
+          V.bottom entries
+      | MC.CVTop (bs_cv, o_tag) ->
+        let orig = resolve_origin ~fallback_orig ~orig1 ~orig2 o_tag in
+        match bs_cv with
+        | MC.BSTop -> V.top_with_origin orig
+        | MC.BSFin ids ->
+          let lookup = make_lookup bases in
+          let s =
+            List.fold_left
+              (fun acc id -> Base.Hptset.add (lookup id) acc)
+              Base.Hptset.empty ids
+          in
+          V.inject_top_origin orig s
+
+    let of_cv ~bases ~fallback ~orig1 ~orig2 (cv : MC.cval) : V.t =
+      of_cv_raw ~bases ~fallback_orig:(Origin.current fallback) ~orig1 ~orig2 cv
+
+    let of_cvou (cvou : MC.cval_or_uninit) : t =
+      let fl = cvou.MC.cvou_flags in
+      let v =
+        of_cv_raw ~bases:[] ~fallback_orig:Origin.unknown ~orig1:None ~orig2:None
+          cvou.MC.cvou_val
+      in
+      match fl.MC.v_init, fl.MC.v_esc with
+      | false, true -> C_uninit_esc v
+      | false, false -> C_uninit_noesc v
+      | true, true -> C_init_esc v
+      | true, false -> C_init_noesc v
+
+    let join_mc t1 t2 fl =
+      let bases = ref [] in
+      let c1, orig1 = to_cvou_track bases Z.one t1 in
+      let c2, orig2 = to_cvou_track bases (Z.of_int 2) t2 in
+      let res = MC.pmv_join_v2 (V.CV_v.sc ()) c1 c2 in
+      let v_res =
+        of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2
+          res.MC.cvou_val
+      in
+      of_om_flags fl v_res
+
+    let narrow_mc t1 t2 fl =
+      let bases = ref [] in
+      let c1, orig1 = to_cvou_track bases Z.one t1 in
+      let c2, orig2 = to_cvou_track bases (Z.of_int 2) t2 in
+      let res = MC.pmv_narrow_v2 (V.CV_v.sc ()) c1 c2 in
+      let v_res =
+        of_cv ~bases:!bases ~fallback:Origin.Arith ~orig1 ~orig2
+          res.MC.cvou_val
+      in
+      of_om_flags fl v_res
+
+    let unspecify_mc ~exact is_local t v =
+      let bases = ref [] in
+      let c, orig1 = to_cvou_track bases Z.one t in
+      let base_tbl = !bases in
+      let lookup = make_lookup base_tbl in
+      let is_esc_id bid = not (Z.is_zero bid) && is_local (lookup bid) in
+      let rem = MC.cv_has_escaping_base is_esc_id c.MC.cvou_val in
+      let nv =
+        if rem && exact then
+          let res = MC.pmv_unspecify_escaping_locals is_esc_id c in
+          of_cv ~bases:base_tbl ~fallback:Origin.Arith ~orig1 ~orig2:None
+            res.MC.cvou_val
+        else v
+      in
+      rem, nv
+  end
+
   let is_indeterminate v = OM_vou.vou_flags_is_indeterminate (flags_to_om v)
 
   let create : int -> V.t -> t = fun flags v ->
@@ -868,14 +1162,45 @@ module V_Or_Uninitialized = struct
     V.equal (get_v t1) (get_v t2)
 
   let join t1 t2 =
-    of_om_flags
-      (OM_vou.vou_flags_join (flags_to_om t1) (flags_to_om t2))
-      (V.join (get_v t1) (get_v t2))
+    let fl = OM_vou.vou_flags_join (flags_to_om t1) (flags_to_om t2) in
+    let v1 = get_v t1 and v2 = get_v t2 in
+    if v1 == v2 then of_om_flags fl v1
+    else
+      match v1, v2 with
+      | V.Map m1, V.Map m2 ->
+        let s1 = V.M.shape m1 and s2 = V.M.shape m2 in
+        if MC_v.BS.is_empty s1 then of_om_flags fl v2
+        else if MC_v.BS.is_empty s2 then of_om_flags fl v1
+        else if MC_v.BS.on_singleton MC_v.is_null_key s1 &&
+                MC_v.BS.on_singleton MC_v.is_null_key s2 then
+          let iv1 = V.M.find Base.null m1 and iv2 = V.M.find Base.null m2 in
+          let iv = Ival.join iv1 iv2 in
+          if iv == iv1 then of_om_flags fl v1
+          else if iv == iv2 then of_om_flags fl v2
+          else of_om_flags fl (V.inject_ival iv)
+        else MC_v.join_mc t1 t2 fl
+      | _ -> MC_v.join_mc t1 t2 fl
 
   let narrow t1 t2 =
-    of_om_flags
-      (OM_vou.vou_flags_narrow (flags_to_om t1) (flags_to_om t2))
-      (V.narrow (get_v t1) (get_v t2))
+    let fl = OM_vou.vou_flags_narrow (flags_to_om t1) (flags_to_om t2) in
+    let v1 = get_v t1 and v2 = get_v t2 in
+    if v1 == v2 then of_om_flags fl v1
+    else
+      match v1, v2 with
+      | V.Map m1, V.Map m2 ->
+        let s1 = V.M.shape m1 and s2 = V.M.shape m2 in
+        if MC_v.BS.is_empty s1 then of_om_flags fl v1
+        else if MC_v.BS.is_empty s2 then of_om_flags fl v2
+        else if MC_v.BS.on_singleton MC_v.is_null_key s1 &&
+                MC_v.BS.on_singleton MC_v.is_null_key s2 then
+          let iv1 = V.M.find Base.null m1 and iv2 = V.M.find Base.null m2 in
+          let iv = Ival.narrow iv1 iv2 in
+          if Ival.is_bottom iv then of_om_flags fl V.bottom
+          else if iv == iv1 then of_om_flags fl v1
+          else if iv == iv2 then of_om_flags fl v2
+          else of_om_flags fl (V.inject_ival iv)
+        else MC_v.narrow_mc t1 t2 fl
+      | _ -> MC_v.narrow_mc t1 t2 fl
 
   let link t1 t2 =
     of_om_flags
@@ -893,14 +1218,14 @@ module V_Or_Uninitialized = struct
       (OM_vou.vou_flags_join (flags_to_om v1) (flags_to_om v2))
       (f (get_v v1) (get_v v2))
 
-  let bottom = of_om_flags OM_vou.vou_flags_bottom V.bottom
-  let top = of_om_flags OM_vou.vou_flags_top V.top
+  let bottom = MC_v.of_cvou MC_v.MC.cvou_bottom
+  let top = MC_v.of_cvou MC_v.MC.cvou_top
   let top_opt = Some top
 
   let is_bottom t =
     OM_vou.vou_flags_is_bottom (flags_to_om t) (V.is_bottom (get_v t))
 
-  let uninitialized = of_om_flags OM_vou.vou_flags_uninitialized V.bottom
+  let uninitialized = MC_v.of_cvou MC_v.MC.cvou_uninitialized
   let initialized v = of_om_flags { OM_vou.v_init = true; v_esc = false } v
 
   let inject_or_bottom = function
@@ -908,8 +1233,22 @@ module V_Or_Uninitialized = struct
     | `Value v -> v
 
   let is_included t1 t2 =
-    OM_vou.vou_flags_is_included (flags_to_om t1) (flags_to_om t2) &&
-    V.is_included (get_v t1) (get_v t2)
+    (t1 == t2) ||
+    (OM_vou.vou_flags_is_included (flags_to_om t1) (flags_to_om t2) &&
+     let v1 = get_v t1 and v2 = get_v t2 in
+     (v1 == v2) ||
+     (match v1, v2 with
+      | V.Map m1, V.Map m2 ->
+        let s1 = V.M.shape m1 and s2 = V.M.shape m2 in
+        if MC_v.BS.is_empty s1 then true
+        else if MC_v.BS.is_empty s2 then false
+        else if MC_v.BS.on_singleton MC_v.is_null_key s1 &&
+                MC_v.BS.on_singleton MC_v.is_null_key s2 then
+          Ival.is_included (V.M.find Base.null m1) (V.M.find Base.null m2)
+        else
+          MC_v.MC.pmv_is_included_v2 (MC_v.to_cvou_ro t1) (MC_v.to_cvou_ro t2)
+      | _ ->
+        MC_v.MC.pmv_is_included_v2 (MC_v.to_cvou_ro t1) (MC_v.to_cvou_ro t2)))
 
   let pretty_aux pp fmt t =
     let no_escaping_adr = is_noesc t in
@@ -1008,7 +1347,7 @@ module V_Or_Uninitialized = struct
       (OM_vou.vou_flags_anisotropic_cast (flags_to_om t))
       (V.anisotropic_cast ~size (get_v t))
 
-  let singleton_zero = C_init_noesc (V.singleton_zero)
+  let singleton_zero = MC_v.of_cvou MC_v.MC.cvou_zero
   let merge_neutral_element = singleton_zero
 
   let apply_unspecify_flags removed t v v' (fl', use_filtered) =
@@ -1018,7 +1357,17 @@ module V_Or_Uninitialized = struct
 
   let unspecify_escaping_locals ~exact is_local t =
     let v = get_v t in
-    let removed, v' = V.remove_escaping_locals is_local v in
+    let removed, v' =
+      match v with
+      | V.Top (Base.SetLattice.Top, _) -> true, v
+      | V.Map m ->
+        let sh = V.M.shape m in
+        if MC_v.BS.is_empty sh || MC_v.BS.on_singleton MC_v.is_null_key sh then
+          false, v
+        else MC_v.unspecify_mc ~exact is_local t v
+      | V.Top (Base.SetLattice.Set _, _) ->
+        MC_v.unspecify_mc ~exact is_local t v
+    in
     apply_unspecify_flags removed t v v'
       (OM_vou.vou_flags_unspecify_escaping_locals exact removed (flags_to_om t))
 

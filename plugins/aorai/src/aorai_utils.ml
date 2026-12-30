@@ -259,53 +259,49 @@ let isCrossableAtInit tr func =
       aux t
     end
   in
+  let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
+  let sp_b3_of_bool b = if b then SP.B3True else SP.B3False in
   let eval_rel_at_init rel t1 t2 =
     let t1 = eval_term_at_init (Cil.constFoldTerm t1) in
     let t2 = eval_term_at_init (Cil.constFoldTerm t2) in
     let comp =
-      match rel with
-      | Req -> ((=) 0)
-      | Rneq -> ((<>) 0)
-      | Rge | Rgt | Rle | Rlt ->
-        let module SP = Frama_c_verified_v5_cores.Specialized_plugins_core_rocq in
-        let op = match rel with
-          | Rlt -> SP.RLt | Rle -> SP.RLe | Rgt -> SP.RGt | Rge -> SP.RGe
-          | Req -> SP.REq | Rneq -> SP.RNe
-        in
-        fun cmp -> SP.eval_rel op (Z.of_int cmp) Z.zero
+      let op = match rel with
+        | Rlt -> SP.RLt | Rle -> SP.RLe | Rgt -> SP.RGt | Rge -> SP.RGe
+        | Req -> SP.REq | Rneq -> SP.RNe
+      in
+      fun cmp -> SP.eval_rel op (Z.of_int cmp) Z.zero
     in
     let rec comparison t1 t2 =
       match t1.term_node,t2.term_node with
       | TConst (Integer(i1,_)), TConst (Integer(i2,_)) ->
-        Bool3.bool3_of_bool (comp (Z.compare i1 i2))
+        sp_b3_of_bool (comp (Z.compare i1 i2))
       | TConst (LChr c1), TConst (LChr c2) ->
-        Bool3.bool3_of_bool (comp (Char.compare c1 c2))
+        sp_b3_of_bool (comp (Char.compare c1 c2))
       | TConst(LReal r1), TConst (LReal r2) ->
-        Bool3.bool3_of_bool (comp (compare r1.r_nearest r2.r_nearest))
+        sp_b3_of_bool (comp (compare r1.r_nearest r2.r_nearest))
       | TCast (false, Ctype ty1,t1), TCast (false, Ctype ty2,t2)
         when Cil_datatype.Typ.equal ty1 ty2 ->
         comparison t1 t2
-      | _ -> Bool3.Undefined
+      | _ -> SP.B3Undef
     in
     comparison t1 t2
   in
   let rec isCross = function
-    | TOr  (c1, c2) -> Bool3.bool3or (isCross c1) (isCross c2)
-    | TAnd (c1, c2) -> Bool3.bool3and (isCross c1) (isCross c2)
-    | TNot (c1) -> Bool3.bool3not (isCross c1)
-    | TCall (s,None) -> Bool3.bool3_of_bool (Kernel_function.equal s func)
-    | TCall (s, Some _) when Kernel_function.equal s func -> Undefined
-    | TCall _ -> Bool3.False
-    | TReturn _ -> Bool3.False
-    | TTrue -> Bool3.True
-    | TFalse -> Bool3.False
+    | TOr  (c1, c2) -> SP.api_b3_or (isCross c1) (isCross c2)
+    | TAnd (c1, c2) -> SP.api_b3_and (isCross c1) (isCross c2)
+    | TNot (c1) -> SP.api_b3_not (isCross c1)
+    | TCall (s,None) -> sp_b3_of_bool (Kernel_function.equal s func)
+    | TCall (s, Some _) when Kernel_function.equal s func -> SP.B3Undef
+    | TCall _ -> SP.B3False
+    | TReturn _ -> SP.B3False
+    | TTrue -> SP.B3True
+    | TFalse -> SP.B3False
     | TRel(rel,t1,t2) -> eval_rel_at_init rel t1 t2
-
   in
   if Data_for_aorai.isObservableFunction func then begin
     match isCross tr.cross with
-    | Bool3.True | Bool3.Undefined -> true
-    | Bool3.False -> false
+    | SP.B3True | SP.B3Undef -> true
+    | SP.B3False -> false
   end else true
 
 (* ************************************************************************* *)

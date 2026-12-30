@@ -54,10 +54,9 @@ module BoolInfo = struct
     visible
 
   let param_visible (fm, kf) n =
-    if not (Fps_rocq.can_prune_params (fun_sig_flags kf)) then true
-    else
-      let key = PdgIndex.Key.param_key n in
-      key_visible "param_visible" fm key
+    let key = PdgIndex.Key.param_key n in
+    let vis = key_visible "param_visible" fm key in
+    Fps_rocq.api_prune_call_params (fun_sig_flags kf) [vis] [Z.of_int n] <> []
 
   let loc_var_visible (fm,_) var =
     let key = PdgIndex.Key.decl_var_key var in

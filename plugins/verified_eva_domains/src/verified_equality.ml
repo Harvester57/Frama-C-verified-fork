@@ -17,19 +17,32 @@ module Cvalue_forward = Eva__Cvalue_forward
 
 (* Weak hash-consing + lazy Ephemeron.K1 unique tags via Dropin_bridge *)
 
+let rec hash_list_k k f acc = function
+  | [] -> acc
+  | _ when k <= 0 -> acc
+  | x :: tl -> hash_list_k (k - 1) f (B.mix acc (f x)) tl
+
 let hash_unop o = Z.hash (C.unop_tag o)
 let hash_binop o = Z.hash (C.binop_tag o)
 
 let hash_sty = function C.TyInt (b, s) -> B.mix3 1 (Z.hash b) (B.hash_bool s) | C.TyFloat d -> B.mix 2 (B.hash_bool d) | C.TyPtr -> 3
-let rec hash_sym = function
+let rec hash_sym_d d = function
   | C.EConstInt (v, b, s) -> B.mix4 11 (Z.hash v) (Z.hash b) (B.hash_bool s)
-  | C.EConstFloat (v, d) -> B.mix3 12 (Z.hash v) (B.hash_bool d)
+  | C.EConstFloat (v, dbl) -> B.mix3 12 (Z.hash v) (B.hash_bool dbl)
   | C.ELVar (v, t, vol) -> B.mix4 13 (Z.hash v) (hash_sty t) (B.hash_bool vol)
-  | C.ELMem (p, t, vol) -> B.mix4 14 (hash_sym p) (hash_sty t) (B.hash_bool vol)
-  | C.EAddrOf l -> B.mix 15 (hash_sym l)
-  | C.EUnOp (o, a, t) -> B.mix4 16 (hash_unop o) (hash_sym a) (hash_sty t)
-  | C.EBinOp (o, a, b, t) -> B.mix (B.mix4 17 (hash_binop o) (hash_sym a) (hash_sym b)) (hash_sty t)
-  | C.ECast (t, a) -> B.mix3 18 (hash_sty t) (hash_sym a)
+  | C.ELMem (p, t, vol) ->
+    let hp = if d <= 0 then 0 else hash_sym_d (d - 1) p in
+    B.mix4 14 hp (hash_sty t) (B.hash_bool vol)
+  | C.EAddrOf l -> B.mix 15 (if d <= 0 then 0 else hash_sym_d (d - 1) l)
+  | C.EUnOp (o, a, t) ->
+    let ha = if d <= 0 then 0 else hash_sym_d (d - 1) a in
+    B.mix4 16 (hash_unop o) ha (hash_sty t)
+  | C.EBinOp (o, a, b, t) ->
+    let ha = if d <= 0 then 0 else hash_sym_d (d - 1) a in
+    let hb = if d <= 0 then 0 else hash_sym_d (d - 1) b in
+    B.mix (B.mix4 17 (hash_binop o) ha hb) (hash_sty t)
+  | C.ECast (t, a) -> B.mix3 18 (hash_sty t) (if d <= 0 then 0 else hash_sym_d (d - 1) a)
+let hash_sym e = hash_sym_d 5 e
 
 let sym_fast_eq (a : C.sym_expr) (b : C.sym_expr) = a == b || C.api_sym_expr_eqb a b
 module Sym_hc = B.Make_tagged_weak (struct type t = C.sym_expr let equal = sym_fast_eq and hash = hash_sym and initial_size = 4096 end)
@@ -42,56 +55,108 @@ let rec intern_sym = function
   | C.EBinOp (o, a, b, t) -> Sym_hc.intern (C.EBinOp (o, intern_sym a, intern_sym b, t))
   | C.ECast (t, a) -> Sym_hc.intern (C.ECast (t, intern_sym a))
 
+let hash_itv = function
+  | C.IItvBot -> 1 | C.IItvTop -> 2
+  | C.IItvList l -> hash_list_k 16 (fun (a, b) -> B.mix (Z.hash a) (Z.hash b)) (List.length l) l
+
+let rec hash_zmap acc = function
+  | [] -> acc
+  | (k, i) :: tl -> hash_zmap (B.mix (B.mix acc (Z.hash k)) (hash_itv i)) tl
+let rec hash_zlist acc = function
+  | [] -> acc
+  | x :: tl -> hash_zlist (B.mix acc (Z.hash x)) tl
 let hash_zone = function
   | C.ZTop (C.BSTop, o) -> B.mix 5 (Z.hash o)
-  | C.ZTop (C.BSFin l, o) -> B.hash_list Z.hash (B.mix 6 (Z.hash o)) l
-  | C.ZMap m -> B.hash_list (fun (k, i) ->
-      B.mix (Z.hash k) (match i with C.IItvBot -> 1 | C.IItvTop -> 2 | C.IItvList l -> B.hash_z_pairs 3 l)) 7 m
+  | C.ZTop (C.BSFin l, o) -> hash_zlist (B.mix 6 (Z.hash o)) l
+  | C.ZMap m -> hash_zmap 7 m
 
 let zone_fast_eq (a : C.zone) (b : C.zone) = a == b || C.api_zone_eqb a b
 module Zone_hc = B.Make_tagged_weak (struct type t = C.zone let equal = zone_fast_eq and hash = hash_zone and initial_size = 4096 end)
 let z_bottom_hc = Zone_hc.intern C.z_bottom and z_top_hc = Zone_hc.intern C.z_top
 
-module Pt = B.Make_ptree_hc_family (struct
-  type 'a t = 'a C.ptree
-  let empty = C.Empty and is_empty = function C.Empty -> true | _ -> false
-  let leaf k v = C.Leaf (k, v) and branch p m l r = C.Branch (p, m, l, r)
-  let case n ~on_empty ~on_leaf ~on_branch = match n with
-    | C.Empty -> on_empty () | C.Leaf (k, v) -> on_leaf k v | C.Branch (p, m, l, r) -> on_branch p m l r
-end)
+(* Zero-closure weak hash-consing for C.ptree (avoids Dropin_bridge CPS case closures).
+   Uses balanced bounded leaf sampling (budget 8, descending to a leaf when b <= 1). *)
+module Make_ptree_hc_fast (V : sig type t val eq : t -> t -> bool val hash : t -> int val val_size : int val size : int end) = struct
+  module Val_hc = B.Make_weak_val (struct type t = V.t let equal = V.eq and hash = V.hash and initial_size = V.val_size end)
+  let rec descend_leaf acc = function
+    | C.Empty -> acc
+    | C.Leaf (k, v) -> B.mix_pt (B.mix_pt acc (Z.hash k)) (V.hash v)
+    | C.Branch (p, m, l, r) ->
+      let hp = Z.hash p and hm = Z.hash m in
+      let acc' = B.mix_pt (B.mix_pt acc hp) hm in
+      descend_leaf acc' (if (hp lxor hm) land 1 = 0 then l else r)
+  let rec sample_balanced b acc = function
+    | C.Empty -> acc
+    | C.Leaf (k, v) -> B.mix_pt (B.mix_pt acc (Z.hash k)) (V.hash v)
+    | C.Branch (p, m, l, r) ->
+      let hp = Z.hash p and hm = Z.hash m in
+      let acc' = B.mix_pt (B.mix_pt acc hp) hm in
+      if b <= 1 then descend_leaf acc' (if (hp lxor hm) land 1 = 0 then l else r)
+      else let h = b lsr 1 in sample_balanced (b - h) (sample_balanced h acc' l) r
+  let node_hash = function
+    | C.Empty -> 0x13579bdf
+    | C.Leaf (k, v) -> B.fmix (B.mix_pt (B.mix_pt 1 (Z.hash k)) (V.hash v))
+    | C.Branch (p, m, l, r) ->
+      let acc0 = B.mix_pt (B.mix_pt 2 (Z.hash p)) (Z.hash m) in
+      B.fmix (sample_balanced 4 (sample_balanced 4 acc0 l) r)
+  let equal_node a b =
+    a == b || match a, b with
+    | C.Empty, C.Empty -> true
+    | C.Leaf (k1, v1), C.Leaf (k2, v2) -> v1 == v2 && Z.equal k1 k2
+    | C.Branch (p1, m1, l1, r1), C.Branch (p2, m2, l2, r2) -> l1 == l2 && r1 == r2 && Z.equal m1 m2 && Z.equal p1 p2
+    | _ -> false
+  module W = B.Make_tagged_weak (struct type t = V.t C.ptree let equal = equal_node and hash = node_hash and initial_size = V.size end)
+  let intern n = match n with
+    | C.Empty -> C.Empty
+    | C.Leaf (k, v) -> let v' = Val_hc.intern v in W.merge (if v' == v then n else C.Leaf (k, v'))
+    | C.Branch _ -> W.merge n
+  let rec intern_rec ?(rehash_val = Val_hc.intern) n = match n with
+    | C.Empty -> C.Empty
+    | C.Leaf (k, v) -> let v' = rehash_val v in W.merge (if v' == v then n else C.Leaf (k, v'))
+    | C.Branch (p, m, l, r) ->
+      let l' = intern_rec ~rehash_val l and r' = intern_rec ~rehash_val r in
+      W.merge (if l' == l && r' == r then n else C.Branch (p, m, l', r'))
+  let tag_of n = match n with C.Empty -> 0 | _ -> W.tag_of_nonempty intern n
+end
 
-let eq_class_equal c1 c2 = B.list_equal sym_fast_eq c1 c2 and eq_class_hash c = B.hash_list hash_sym 7 c
-module Eqs_hc = Pt.Make (struct
-  type t = C.eq_bucket let intern_val = Fun.id and size = 8192
+let hash_sym_list l = hash_list_k 16 hash_sym 7 l
+let eq_class_equal c1 c2 = B.list_equal sym_fast_eq c1 c2 and eq_class_hash c = hash_sym_list c
+(* Hash-cons bucket values via Make_ptree_hc_fast so identical buckets share pointer
+   identity and hooks' ( == ) value equality hits in O(1) with zero CPS closures. *)
+module Eqs_hc = Make_ptree_hc_fast (struct
+  type t = C.eq_bucket let val_size = 16384 and size = 16384
   let eq = B.list_equal (fun (e1, c1) (e2, c2) -> sym_fast_eq e1 e2 && eq_class_equal c1 c2)
-  let hash = B.hash_list (fun (e, c) -> B.mix (hash_sym e) (eq_class_hash c)) 11
+  let hash = hash_list_k 16 (fun (e, c) -> B.mix (hash_sym e) (eq_class_hash c)) 11
 end)
-module Dep_hc = Pt.Make (struct
-  type t = C.dep_bucket let intern_val = Fun.id and size = 8192
+module Dep_hc = Make_ptree_hc_fast (struct
+  type t = C.dep_bucket let val_size = 16384 and size = 16384
   let eq = B.list_equal (fun (e1, z1) (e2, z2) -> sym_fast_eq e1 e2 && zone_fast_eq z1 z2)
-  let hash = B.hash_list (fun (e, z) -> B.mix (hash_sym e) (hash_zone z)) 13
+  let hash = hash_list_k 16 (fun (e, z) -> B.mix (hash_sym e) (hash_zone z)) 13
 end)
-module Rev_hc = Pt.Make (struct type t = C.sym_expr list let eq = eq_class_equal and hash = eq_class_hash and intern_val = Fun.id and size = 8192 end)
+module Rev_hc = Make_ptree_hc_fast (struct
+  type t = C.sym_expr list let eq = eq_class_equal and hash = eq_class_hash and val_size = 16384 and size = 16384
+end)
 
 let hooks : C.eq_hc_hooks =
   C.api_mk_eq_hc_hooks Eqs_hc.intern ( == ) ( == ) Dep_hc.intern ( == ) ( == ) Rev_hc.intern ( == ) ( == ) Zone_hc.intern ( == )
 let register_deps deps st = C.api_eq_register_deps_hc hooks deps st
 
 let equal_state (s1 : C.eq_domain_state) (s2 : C.eq_domain_state) =
-  s1 == s2 || (Eqs_hc.tag_of s1.C.eds_eqs = Eqs_hc.tag_of s2.C.eds_eqs
-               && Dep_hc.tag_of s1.C.eds_deps = Dep_hc.tag_of s2.C.eds_deps
-               && Zone_hc.tag_of s1.C.eds_modified = Zone_hc.tag_of s2.C.eds_modified)
+  s1 == s2 || ((s1.C.eds_eqs == s2.C.eds_eqs || Eqs_hc.tag_of s1.C.eds_eqs = Eqs_hc.tag_of s2.C.eds_eqs)
+               && (s1.C.eds_deps == s2.C.eds_deps || Dep_hc.tag_of s1.C.eds_deps = Dep_hc.tag_of s2.C.eds_deps)
+               && (s1.C.eds_modified == s2.C.eds_modified || Zone_hc.tag_of s1.C.eds_modified = Zone_hc.tag_of s2.C.eds_modified))
 let cmp_state (s1 : C.eq_domain_state) (s2 : C.eq_domain_state) =
   if s1 == s2 then 0 else
     B.cmp3 (Int.compare (Eqs_hc.tag_of s1.C.eds_eqs) (Eqs_hc.tag_of s2.C.eds_eqs))
       (fun () -> Int.compare (Dep_hc.tag_of s1.C.eds_deps) (Dep_hc.tag_of s2.C.eds_deps))
       (fun () -> Int.compare (Zone_hc.tag_of s1.C.eds_modified) (Zone_hc.tag_of s2.C.eds_modified))
-let hash_state (s : C.eq_domain_state) = B.mix3 (Eqs_hc.tag_of s.C.eds_eqs) (Dep_hc.tag_of s.C.eds_deps) (Zone_hc.tag_of s.C.eds_modified)
+let hash_state (s : C.eq_domain_state) =
+  B.mix3 (Eqs_hc.node_hash s.C.eds_eqs) (Dep_hc.node_hash s.C.eds_deps) (hash_zone s.C.eds_modified)
 let rehash_state (s : C.eq_domain_state) : C.eq_domain_state =
-  { C.eds_eqs = Eqs_hc.intern_rec ~rehash_val:(List.map (fun (e, c) -> (intern_sym e, List.map intern_sym c))) s.C.eds_eqs;
-    eds_deps = Dep_hc.intern_rec ~rehash_val:(List.map (fun (e, z) -> (intern_sym e, Zone_hc.intern z))) s.C.eds_deps;
+  { C.eds_eqs = Eqs_hc.intern_rec ~rehash_val:(fun b -> Eqs_hc.Val_hc.intern (List.map (fun (e, c) -> (intern_sym e, List.map intern_sym c)) b)) s.C.eds_eqs;
+    eds_deps = Dep_hc.intern_rec ~rehash_val:(fun b -> Dep_hc.Val_hc.intern (List.map (fun (e, z) -> (intern_sym e, Zone_hc.intern z)) b)) s.C.eds_deps;
     eds_modified = Zone_hc.intern s.C.eds_modified;
-    eds_rev = { C.eri_by_base = Rev_hc.intern_rec ~rehash_val:(List.map intern_sym) s.C.eds_rev.C.eri_by_base;
+    eds_rev = { C.eri_by_base = Rev_hc.intern_rec ~rehash_val:(fun l -> Rev_hc.Val_hc.intern (List.map intern_sym l)) s.C.eds_rev.C.eri_by_base;
                 eri_top = List.map intern_sym s.C.eds_rev.C.eri_top } }
 
 let rec pretty_sym_raw fmt = function
@@ -195,6 +260,7 @@ and proj_off zlv t = function
 
 let intern_encoded e (k, d) =
   let k = intern_sym k in remember k e; Some (k, List.map (fun (dk, dz) -> (intern_sym dk, Zone_hc.intern dz)) d)
+let intern_encoded_key e (k, _) = let k = intern_sym k in remember k e; Some k
 
 (* Fail closed on translation failure: queries widen to Top, assigns kill wz, assumes keep state. *)
 let proj_cexp_opt zlv e = try Some (proj_cexp zlv e) with Untranslatable | Cil.Not_representable | Top_location -> None
@@ -206,14 +272,138 @@ let encode_lval zlv lv = Stdlib.Option.bind (proj_clval_opt zlv lv) (encode_clva
 
 (* State & Eva Domain *)
 
-let relate_result = function C.BSFin [] -> Base.SetLattice.empty | _ -> Base.SetLattice.top
+let relate_result = function
+  | C.BSTop -> Base.SetLattice.top
+  | C.BSFin [] -> Base.SetLattice.empty
+  | C.BSFin ids -> B.base_set_of_zids ids
 let empty_state : C.eq_domain_state = { C.api_eqd_empty with C.eds_modified = z_bottom_hc }
 let top_state : C.eq_domain_state = { C.api_eqd_top with C.eds_modified = z_top_hc }
+let no_zone_static _ = z_bottom_hc
+
+module Exp_key_memo = B.Make_project_ephemeron_cache (struct
+  type key = Eva_ast.exp type value = C.sym_expr option
+  let name = "Verified_equality.Exp_key_memo" and equal = Eva_ast.Exp.equal and hash = Eva_ast.Exp.hash and initial_size = 2048
+end)
+module Lval_key_memo = B.Make_project_ephemeron_cache (struct
+  type key = Eva_ast.lval type value = C.sym_expr option
+  let name = "Verified_equality.Lval_key_memo" and equal = Eva_ast.Lval.equal and hash = Eva_ast.Lval.hash and initial_size = 2048
+end)
+let encode_cexp_key_core e ce = Stdlib.Option.bind (C.api_eq_encode_cexp ce) (intern_encoded_key e)
+let encode_clval_key_core lv clv = Stdlib.Option.bind (C.api_eq_encode_clval clv) (intern_encoded_key (Eva_ast.Build.lval lv))
+let encode_exp_key_raw e =
+  let e' = Eva_ast.const_fold e in
+  Stdlib.Option.bind (proj_cexp_opt no_zone_static e') (encode_cexp_key_core e')
+let encode_lval_key_raw lv =
+  Stdlib.Option.bind (proj_clval_opt no_zone_static lv) (encode_clval_key_core lv)
+let encode_exp_key = Exp_key_memo.memo encode_exp_key_raw
+let encode_lval_key = Lval_key_memo.memo encode_lval_key_raw
+
 let call_init_state kf =
   let s = try Parameters.EqualityCallFunction.find kf with Not_found -> Parameters.EqualityCall.get () in
   match s with "all" -> C.CallISCaller | "none" -> C.CallISEmpty | _ -> C.CallISFormals
 
-module Caches = B.Make_domain_caches (struct type t = C.eq_domain_state let name = "Verified_equality" and equal = equal_state and hash = hash_state end)
+(* Bounded project-scoped binary caches keyed on hash-consed component pointers
+   (zero Ephemeron tag lookups on hits; cleared on Ast.self, swapped on Project.set_current). *)
+let rev_fast_eq (r1 : C.eq_rev_index) (r2 : C.eq_rev_index) =
+  r1 == r2 || (r1.C.eri_by_base == r2.C.eri_by_base && B.list_equal sym_fast_eq r1.C.eri_top r2.C.eri_top)
+let rev_hash (r : C.eq_rev_index) = B.mix (Rev_hc.node_hash r.C.eri_by_base) (hash_sym_list r.C.eri_top)
+
+module Eqs_inc_cache = struct
+  include B.Make_binary_cache (struct
+    type key = C.eq_set type res = bool
+    let name = "Verified_equality.Eqs_inc" and equal = ( == ) and hash = Eqs_hc.node_hash and symmetric = false and size = 16384
+  end)
+  let merge_no_mod f (a : C.eq_domain_state) (b : C.eq_domain_state) =
+    let e1 = a.C.eds_eqs and e2 = b.C.eds_eqs in
+    if e1 == e2 then true
+    else
+      let arr = !Ref.cell and idx = slot_idx (Eqs_hc.node_hash e2) (Eqs_hc.node_hash e1) in
+      match Array.unsafe_get arr idx with
+      | Entry (a', b', r) when e2 == a' && e1 == b' -> r
+      | _ ->
+        let r = f { a with C.eds_modified = z_bottom_hc } { b with C.eds_modified = z_bottom_hc } in
+        Array.unsafe_set arr idx (Entry (e2, e1, r)); r
+end
+module Mod_inc_cache = struct
+  include B.Make_binary_cache (struct
+    type key = C.zone type res = bool
+    let name = "Verified_equality.Mod_inc" and equal = ( == ) and hash = hash_zone and symmetric = false and size = 8192
+  end)
+  let merge_reflexive_or1 pred on_true f1 a b =
+    if a == b || pred a b then on_true
+    else
+      let arr = !Ref.cell and idx = slot_idx (hash_zone a) (hash_zone b) in
+      match Array.unsafe_get arr idx with
+      | Entry (a', b', r) when a == a' && b == b' -> r
+      | _ -> let r = f1 b in Array.unsafe_set arr idx (Entry (a, b, r)); r
+end
+module Mod_join_cache = struct
+  include B.Make_binary_cache (struct
+    type key = C.zone type res = C.zone
+    let name = "Verified_equality.Mod_join" and equal = ( == ) and hash = hash_zone and symmetric = true and size = 8192
+  end)
+  let merge_intern1 intern f1 a b =
+    if a == b then a
+    else if a == z_top_hc || b == z_top_hc then z_top_hc
+    else if a == z_bottom_hc then b
+    else if b == z_bottom_hc then a
+    else
+      let arr = !Ref.cell and idx = slot_idx (hash_zone a) (hash_zone b) in
+      match Array.unsafe_get arr idx with
+      | Entry (a', b', r) when (a == a' && b == b') || (a == b' && b == a') -> r
+      | _ -> let r = intern (f1 b) in Array.unsafe_set arr idx (Entry (a, b, r)); r
+end
+module Join_ed_cache = struct
+  type slot =
+    | JEmpty
+    | JEntry of C.eq_set * C.dep_map * C.eq_rev_index * C.eq_set * C.dep_map * C.eq_rev_index * C.eq_set * C.dep_map * C.eq_rev_index
+  let size = 16384 and mask = 16383
+  module Ref = B.Make_ephemeral_project_ref (struct
+    type t = slot array let name = "Verified_equality.Join_ed" and label = "Arr"
+    let create () = Array.make size JEmpty and clear a = Array.fill a 0 (Array.length a) JEmpty
+  end)
+  let slot_idx ha hb =
+    let lo, hi = if ha <= hb then ha, hb else hb, ha in
+    ((lo * 65599) lxor (hi * 17) lxor (hi lsr 12)) land mask
+  let ed_hash e d r = B.mix3 (Eqs_hc.node_hash e) (Dep_hc.node_hash d) (rev_hash r)
+  let merge_join mod_join_fn f (a : C.eq_domain_state) (b : C.eq_domain_state) : C.eq_domain_state =
+    if a == b then a
+    else
+      let e1 = a.C.eds_eqs and e2 = b.C.eds_eqs in
+      if e1 == C.Empty || e2 == C.Empty then
+        { empty_state with C.eds_modified = mod_join_fn a.C.eds_modified b.C.eds_modified }
+      else
+        let d1 = a.C.eds_deps and d2 = b.C.eds_deps in
+        if e1 == e2 && d1 == d2 then
+          { a with C.eds_modified = mod_join_fn a.C.eds_modified b.C.eds_modified }
+        else
+          let r1 = a.C.eds_rev and r2 = b.C.eds_rev in
+          let arr = !Ref.cell in
+          let idx = slot_idx (ed_hash e1 d1 r1) (ed_hash e2 d2 r2) in
+          match Array.unsafe_get arr idx with
+          | JEntry (ae, ad, ar, be, bd, br, re, rd, rr)
+            when (e1 == ae && d1 == ad && e2 == be && d2 == bd && rev_fast_eq r1 ar && rev_fast_eq r2 br)
+              || (e1 == be && d1 == bd && e2 == ae && d2 == ad && rev_fast_eq r1 br && rev_fast_eq r2 ar) ->
+            { C.eds_eqs = re; eds_deps = rd; eds_modified = mod_join_fn a.C.eds_modified b.C.eds_modified; eds_rev = rr }
+          | _ ->
+            let res = f a b in
+            Array.unsafe_set arr idx (JEntry (e1, d1, r1, e2, d2, r2, res.C.eds_eqs, res.C.eds_deps, res.C.eds_rev));
+            res
+end
+module Widen_cache = B.Make_binary_cache (struct
+  type key = C.eq_domain_state type res = C.eq_domain_state
+  let name = "Verified_equality.Widen" and equal = equal_state and hash = hash_state and symmetric = false and size = 4096
+end)
+module Narrow_cache = B.Make_binary_cache (struct
+  type key = C.eq_domain_state type res = C.eq_domain_state
+  let name = "Verified_equality.Narrow" and equal = equal_state and hash = hash_state and symmetric = false and size = 4096
+end)
+
+let mod_join m1 m2 = Mod_join_cache.merge_intern1 Zone_hc.intern (C.api_eq_z_join m1) m1 m2
+let mod_inc m1 m2 = Mod_inc_cache.merge_reflexive_or1 (fun a b -> b == z_top_hc || a == z_bottom_hc) true (C.z_is_included m1) m1 m2
+let eqs_inc a b = Eqs_inc_cache.merge_no_mod (C.api_eqd_is_included_hc hooks) a b
+let join_states a b = Join_ed_cache.merge_join mod_join (C.api_eqd_join_fast_hc hooks ( == )) a b
+
 module Internal = struct
   include B.Make_domain_state (struct
     type t = C.eq_domain_state
@@ -221,10 +411,10 @@ module Internal = struct
     let compare = cmp_state and equal = equal_state and hash = hash_state and copy = Datatype.identity and pretty = pretty_state and rehash = rehash_state
   end)
   type state = t
-  let is_included a b = Caches.Inc.merge_reflexive true (C.api_eqd_is_included_hc hooks) a b
-  let join a b = Caches.Join.merge_idempotent_with Fun.id (C.api_eqd_join_fast_hc hooks ( == )) a b
-  let widen _kf _stmt a b = Caches.Widen.merge_idempotent_with Fun.id (C.api_eqd_widen_fast_hc hooks ( == )) a b
-  let narrow a b = B.to_value (Caches.Narrow.merge_idempotent_with Fun.id (C.api_eqd_narrow_fast_hc hooks ( == )) a b)
+  let is_included a b = a == b || (eqs_inc a b && mod_inc a.C.eds_modified b.C.eds_modified)
+  let join a b = join_states a b
+  let widen _kf _stmt a b = Widen_cache.merge_idempotent_with Fun.id (C.api_eqd_widen_fast_hc hooks ( == )) a b
+  let narrow a b = B.to_value (Narrow_cache.merge_idempotent_with Fun.id (C.api_eqd_narrow_fast_hc hooks ( == )) a b)
 end
 module Store = Domain_builder.Complete (Internal)
 
@@ -233,7 +423,7 @@ module Make (Context : Domain.Context) (Value : Domain.Value with type context =
   include Store
   let get_cvalue = Value.get Main_values.CVal.key
   type context = Context.t and value = Value.t and location = Precise_locs.precise_location and origin
-  let build_context _ = `Value Context.top and no_zone _ = z_bottom_hc and top_q = `Value (Value.top, None), Alarmset.all
+  let build_context _ = `Value Context.top and top_q = `Value (Value.top, None), Alarmset.all
   let find_loc valuation lv = match valuation.Abstract_domain.find_loc lv with `Top -> raise Top_location | `Value r -> r.Eval.loc
   let lval_zone valuation (lv : Eva_ast.lval) = match lv.node with
     | Eva_ast.Var vi, Eva_ast.NoOffset -> zone_of (Locations.zone_of_varinfo vi)
@@ -242,18 +432,36 @@ module Make (Context : Domain.Context) (Value : Domain.Value with type context =
     | None -> fun v -> v
     | Some get -> fun v -> let c = get v in if Cvalue.V.is_imprecise c then Value.set Main_values.CVal.key (Cvalue.V.topify_with_origin Origin.unknown c) v else v
   (* Keep #198 Alarmset.all so domain product preserves cvalue's alarms. *)
-  let coop_eval oracle state key = match equivalent_exps key state with
-    | [] -> top_q
-    | exps ->
-      let v = List.fold_left (fun acc e -> Lattice_bounds.Bottom.narrow Value.narrow acc (fst (oracle e))) (`Value Value.top) exps in
-      Lattice_bounds.Bottom.map (fun v -> imprecise_origin v, None) v, Alarmset.all
+  let coop_eval oracle state key =
+    let rec go acc = function
+      | [] -> Lattice_bounds.Bottom.map (fun v -> imprecise_origin v, None) acc
+      | s :: rest ->
+        if sym_fast_eq s key then go acc rest
+        else match eva_exp_of s with
+          | None -> go acc rest
+          | Some e ->
+            let acc' = Lattice_bounds.Bottom.narrow Value.narrow acc (fst (oracle e)) in
+            match acc' with `Bottom -> `Bottom | `Value _ -> go acc' rest
+    in
+    let rec go_any = function
+      | [] -> `Value (Value.top, None)
+      | s :: rest ->
+        if sym_fast_eq s key then go_any rest
+        else match eva_exp_of s with
+          | None -> go_any rest
+          | Some e ->
+            match fst (oracle e) with
+            | `Bottom -> `Bottom
+            | `Value _ as v -> go v rest
+    in
+    go_any (C.api_eqd_find_equivalents key state), Alarmset.all
   let extract_expr ~oracle _ctx state expr =
-    if eqs_is_empty state then top_q else Stdlib.Option.fold ~none:top_q ~some:(fun (k, _) -> coop_eval oracle state k) (encode_exp no_zone (Eva_ast.const_fold expr))
+    if eqs_is_empty state then top_q else Stdlib.Option.fold ~none:top_q ~some:(fun k -> coop_eval oracle state k) (encode_exp_key expr)
   let extract_lval ~oracle _ctx state lval _loc =
-    if eqs_is_empty state then top_q else Stdlib.Option.fold ~none:top_q ~some:(fun (k, _) -> coop_eval oracle state k) (encode_lval no_zone lval)
+    if eqs_is_empty state then top_q else Stdlib.Option.fold ~none:top_q ~some:(fun k -> coop_eval oracle state k) (encode_lval_key lval)
   let reduce_further state expr value =
-    if eqs_is_empty state then [] else match encode_exp no_zone expr with None -> []
-    | Some (key, _) -> List.filter_map (fun e -> if Eva_ast.Exp.equal e expr then None else Some (e, value)) (equivalent_exps key state)
+    if eqs_is_empty state then [] else match encode_exp_key expr with None -> []
+    | Some key -> List.filter_map (fun e -> if Eva_ast.Exp.equal e expr then None else Some (e, value)) (equivalent_exps key state)
   let kill kt z state = C.api_eqd_kill_prune_hc hooks kt (zone_of z) state
   (* Fail closed on `Bottom or `Top valuation: widen to Value.top so assume skips equality. *)
   let find_val valuation e = match valuation.Abstract_domain.find e with
@@ -322,12 +530,15 @@ module Make (Context : Domain.Context) (Value : Domain.Value with type context =
 
   let show_eqs_class fmt k eqs = Stdlib.Option.iter (pretty_class fmt) (C.api_eqs_find k eqs)
   let show_expr _valuation state fmt expr =
-    if not (eqs_is_empty state) then Stdlib.Option.iter (fun (k, _) -> show_eqs_class fmt k state.C.eds_eqs) (encode_exp no_zone expr)
+    if not (eqs_is_empty state) then Stdlib.Option.iter (fun k -> show_eqs_class fmt k state.C.eds_eqs) (encode_exp_key expr)
   let logic_assign _assigns loc state = kill C.KModified (B.write_zone_of_ploc loc) state
-  let enter_scope _kind vars state = C.api_eqd_enter_scope_fast_hc hooks (zone_of_vars vars) state
-  let leave_scope _kf vars state = C.api_eqd_leave_scope_fast_hc hooks (zone_of_vars vars) state
+  let scope_zone vars state = if eqs_is_empty state || vars = [] then z_bottom_hc else zone_of_vars vars
+  let enter_scope _kind vars state = C.api_eqd_enter_scope_fast_hc hooks (scope_zone vars state) state
+  let leave_scope _kf vars state = C.api_eqd_leave_scope_fast_hc hooks (scope_zone vars state) state
   let empty () = empty_state and initialize_variable = B.default_init_var and initialize_variable_using_type = B.default_init_var_type
-  let relate _bases state = relate_result (C.api_eqd_relate state)
+  let relate bases state =
+    let ids = if eqs_is_empty state then [] else G.zids_of_hptset bases in
+    relate_result (C.api_eqd_relate ids state)
   let overwrite bases ~on ~by:_ = kill C.KModified (Memory_zone.of_bases bases) on
 end
 
