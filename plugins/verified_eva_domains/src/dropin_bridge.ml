@@ -540,6 +540,7 @@ end) = struct
     | Entry (a', b', r) when (C.equal a a' && C.equal b b') || (C.symmetric && C.equal a b' && C.equal b a') -> r
     | _ -> let r = f a b in Array.unsafe_set arr idx (Entry (a, b, r)); r
   let merge_idempotent_with on_eq f a b = if C.equal a b then on_eq a else merge f a b
+  let merge_idempotent_ctx on_eq mk_ctx f a b = if C.equal a b then on_eq a else merge (fun x y -> f (mk_ctx x y) x y) a b
   let merge_reflexive on_true f a b = if C.equal a b then on_true else merge f a b
   let merge_reflexive_or pred on_true f a b = if C.equal a b || pred a b then on_true else merge f a b
   let clear () = let arr = !Ref.cell in Array.fill arr 0 (Array.length arr) Empty

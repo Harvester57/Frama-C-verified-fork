@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dropin_version": "v23",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "41b380c16f99731525e5337af2d8a0faf2d33334efe8c4762b1d84812fa78064",
+  "source_commit": "b9945274b9b2332380e5bcf6bc9ad735561f23175c965e9fb9b361b6e494f425",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -2137,7 +2137,7 @@
       "source": "dropin-integration/eva_plugins/common/dropin_bridge.ml",
       "kind": "adapter",
       "layer": "eva_domains",
-      "sha256": "0f049a654eb0c44da40174b270a0e8d8612ebe3c0e88c1ef5c85131c4d922124"
+      "sha256": "0879ae462dc129653d54f76f518913f93662db00dbc66c47bfb799e160d5b64b"
     },
     {
       "path": "plugins/verified_eva_domains/src/dropin_glue.ml",
@@ -2190,7 +2190,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "aeae7f28bebdb7ed24a3639779de78f8c8135ab1ca6a4c3c2272153665c05a9a"
+      "sha256": "85a54278bbcc6f56cf63c548a39589e0c056b3f855828e8010c6b2cd4b45a379"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_octagon.ml",

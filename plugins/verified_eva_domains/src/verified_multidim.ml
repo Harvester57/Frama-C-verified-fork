@@ -349,9 +349,7 @@ module Lattice = struct
     let compare = compare_state and equal = equal_state and hash = hash_state and copy = Datatype.identity and pretty = pretty_state and rehash = rehash_state
   end)
   let is_included a b = Inc_cache.merge_reflexive_or (fun _ b -> b.C.cm_map == C.Empty) true (C.api_glue_cm_is_included_hc hc) a b
-  let join a b =
-    let cfg = current_cfg () in
-    Join_map_cache.merge_idempotent_with Fun.id (fun x y -> C.api_glue_cm_join_fast_hc hc equal_state cfg (mk_bioracle x y) x y) a b
+  let join a b = Join_map_cache.merge_idempotent_ctx Fun.id mk_bioracle (C.api_glue_cm_join_fast_hc hc equal_state (current_cfg ())) a b
   let widen kf stmt a b = Widen_cache.merge_widen kf stmt mk_bioracle (C.api_glue_cm_widen_fast_hc hc equal_state (current_cfg ())) a b
   let narrow a b = B.to_value (Narrow_cache.merge_idempotent_with Fun.id (C.api_glue_cm_narrow_fast_hc hc equal_state) a b)
 end
