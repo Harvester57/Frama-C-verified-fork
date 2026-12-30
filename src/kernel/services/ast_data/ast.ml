@@ -98,7 +98,10 @@ let force_compute () =
   Kernel.feedback ~level:2 "computing the AST";
   !default_initialization ();
   Computing.set false;
-  let s = get () in After_building.apply s; s
+  let s = get () in
+  After_building.apply s;
+  Cil.enable_align_cache ();
+  s
 
 let get () = memo (fun () -> force_compute ())
 
@@ -117,12 +120,14 @@ let set_file file =
     (memo ~change
        (fun () ->
           mark_as_computed ();
-          if not (Computing.get ()) then
+          if not (Computing.get ()) then begin
             (* if we are computing the Ast through force_compute, the hooks
                will be applied by force_compute itself, and trying to do that
                here might trigger a Bad_Initialization (see gitlab issue #209)
             *)
             After_building.apply file;
+            Cil.enable_align_cache ()
+          end;
           file))
 
 module UntypedFiles = struct

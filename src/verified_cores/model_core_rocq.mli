@@ -1,9 +1,13 @@
 
+val implb : bool -> bool -> bool
+
 val negb : bool -> bool
 
 val fst : ('a1 * 'a2) -> 'a1
 
 val snd : ('a1 * 'a2) -> 'a2
+
+val length : 'a1 list -> int
 
 val app : 'a1 list -> 'a1 list -> 'a1 list
 
@@ -11,16 +15,49 @@ val app : 'a1 list -> 'a1 list -> 'a1 list
 
 module Pos :
  sig
+  type mask =
+  | IsNul
+  | IsPos of Zarith_shim.z
+  | IsNeg
+
   val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
 
   val iter_op : ('a1 -> 'a1 -> 'a1) -> Zarith_shim.z -> 'a1 -> 'a1
 
   val to_nat : Zarith_shim.z -> int
+
+  val of_succ_nat : int -> Zarith_shim.z
+ end
+
+module Coq_Pos :
+ sig
+  type mask = Pos.mask =
+  | IsNul
+  | IsPos of Zarith_shim.z
+  | IsNeg
+
+  val succ_double_mask : mask -> mask
+
+  val double_mask : mask -> mask
+
+  val double_pred_mask : Zarith_shim.z -> mask
+
+  val sub_mask : Zarith_shim.z -> Zarith_shim.z -> mask
+
+  val sub_mask_carry : Zarith_shim.z -> Zarith_shim.z -> mask
+
+  val compare_cont : int -> Zarith_shim.z -> Zarith_shim.z -> int
+
+  val size_nat : Zarith_shim.z -> int
+
+  val gcdn : int -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
  end
 
 module Z :
  sig
   val to_nat : Zarith_shim.z -> int
+
+  val of_nat : int -> Zarith_shim.z
 
   val pos_div_eucl :
     Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z * Zarith_shim.z
@@ -138,13 +175,109 @@ type offsetmap = slice list
 
 val om_create_isotropic : Zarith_shim.z -> v_or_uninit -> offsetmap
 
+type binary_float =
+| B754_zero of bool
+| B754_infinity of bool
+| B754_nan
+| B754_finite of bool * Zarith_shim.z * Zarith_shim.z
+
+type itv = { min : Zarith_shim.z option; max : Zarith_shim.z option;
+             rem : Zarith_shim.z; modu : Zarith_shim.z }
+
+type 'a or_bottom0 =
+| Bottom0
+| Value0 of 'a
+
+val min_le_elt : Zarith_shim.z option -> Zarith_shim.z -> bool
+
+val max_ge_elt : Zarith_shim.z option -> Zarith_shim.z -> bool
+
+val min_is_lower : Zarith_shim.z option -> Zarith_shim.z option -> bool
+
+val max_is_greater : Zarith_shim.z option -> Zarith_shim.z option -> bool
+
+val min_min :
+  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z option
+
+val max_max :
+  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z option
+
+val bound_eqb : Zarith_shim.z option -> Zarith_shim.z option -> bool
+
+val itv_eqb : itv -> itv -> bool
+
+val round_up_to_r :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val round_down_to_r :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z
+
+val top : itv
+
+val inject_singleton : Zarith_shim.z -> itv
+
+val make_or_bottom :
+  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
+  Zarith_shim.z -> itv or_bottom0
+
+val mem : Zarith_shim.z -> itv -> bool
+
+val rem_is_included :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z -> bool
+
+val is_included : itv -> itv -> bool
+
+type flt = binary_float
+
+val flt_zero : Zarith_shim.z -> Zarith_shim.z -> bool -> flt
+
+val flt_pos_zero : Zarith_shim.z -> Zarith_shim.z -> flt
+
+val flt_is_nan : Zarith_shim.z -> Zarith_shim.z -> flt -> bool
+
+val flt_total_compare : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> int
+
+val flt_leb : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool
+
+val flt_eqb : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> bool
+
+val flt_min : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt
+
+val flt_max : Zarith_shim.z -> Zarith_shim.z -> flt -> flt -> flt
+
+type fval =
+| FNaN
+| FItv of flt * flt * bool
+
+type 'a or_bottom1 =
+| Bottom1
+| Value1 of 'a
+
+val singleton : Zarith_shim.z -> Zarith_shim.z -> flt -> fval
+
+val contains_pos_zero : Zarith_shim.z -> Zarith_shim.z -> fval -> bool
+
+type int_set = Zarith_shim.z list
+
+type ival =
+| ISet of int_set
+| IFloat32 of fval
+| IFloat64 of fval
+| ITop of itv
+
 type base_id = Zarith_shim.z
+
+val base_null : base_id
 
 type base_set =
 | BSTop
 | BSFin of base_id list
 
 type origin = Zarith_shim.z
+
+type cval =
+| CVTop of base_set * origin
+| CVMap of (base_id * ival) list
 
 type base_id0 = base_id
 
@@ -212,6 +345,141 @@ type 'v lat_ops = { lo_join : ('v -> 'v -> 'v);
                     'v; lo_default : 'v; lo_default_is_bottom : bool }
 
 type 'v bit_offsetmap = ((Zarith_shim.z * Zarith_shim.z) * 'v) list
+
+val euclid_ext_aux :
+  Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z * (Zarith_shim.z * Zarith_shim.z)
+
+val euclid_ext :
+  Zarith_shim.z -> Zarith_shim.z ->
+  Zarith_shim.z * (Zarith_shim.z * Zarith_shim.z)
+
+val join : itv -> itv -> itv
+
+val compute_first_common :
+  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
+  Zarith_shim.z -> Zarith_shim.z option
+
+val compute_last_common :
+  Zarith_shim.z option -> Zarith_shim.z option -> Zarith_shim.z ->
+  Zarith_shim.z -> Zarith_shim.z option
+
+val narrow : itv -> itv -> itv or_bottom0
+
+val is_singleton : Zarith_shim.z -> int_set
+
+val is_mem : Zarith_shim.z -> int_set -> bool
+
+val is_subset_aux : int_set -> int_set -> bool
+
+val is_subset : int_set -> int_set -> bool
+
+val is_union : int_set -> int_set -> int_set
+
+val is_inter : int_set -> int_set -> int_set
+
+val is_filter : (Zarith_shim.z -> bool) -> int_set -> int_set
+
+val is_last : Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z
+
+val gcd_diffs :
+  Zarith_shim.z -> Zarith_shim.z -> Zarith_shim.z list -> Zarith_shim.z
+
+val is_to_itv : int_set -> itv
+
+val gen_arith : int -> Zarith_shim.z -> Zarith_shim.z -> int_set
+
+val is_of_itv_opt : Zarith_shim.z -> itv -> int_set option
+
+val is_promote_or_set : Zarith_shim.z -> int_set -> ival
+
+val is_included0 : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> bool
+
+val join0 : Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval
+
+val narrow0 :
+  Zarith_shim.z -> Zarith_shim.z -> fval -> fval -> fval or_bottom1
+
+val iv_of_itv : Zarith_shim.z -> itv -> ival
+
+val iv_of_itv_or_bottom : Zarith_shim.z -> itv or_bottom0 -> ival
+
+val iv_bottom : ival
+
+val iv_top : ival
+
+val iv_inject_singleton : Zarith_shim.z -> Zarith_shim.z -> ival
+
+val iv_is_bottom : ival -> bool
+
+val iv_is_zero : ival -> bool
+
+val iv_is_top : ival -> bool
+
+val fval_is_pos_zero_only : Zarith_shim.z -> Zarith_shim.z -> fval -> bool
+
+val iv_is_included : ival -> ival -> bool
+
+val iv_narrow : Zarith_shim.z -> ival -> ival -> ival
+
+val sorted_mem_b : Zarith_shim.z -> Zarith_shim.z list -> bool
+
+val sorted_union :
+  Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list
+
+val sorted_inter :
+  Zarith_shim.z list -> Zarith_shim.z list -> Zarith_shim.z list
+
+val sorted_subset_b : Zarith_shim.z list -> Zarith_shim.z list -> bool
+
+val bs_mem_b : base_id -> base_set -> bool
+
+val bs_subset_b : base_set -> base_set -> bool
+
+val bs_union : base_set -> base_set -> base_set
+
+val bs_inter : base_set -> base_set -> base_set
+
+val bs_filter : (base_id -> bool) -> base_set -> base_set
+
+val cv_map_filter :
+  (base_id -> bool) -> (base_id * ival) list -> (base_id * ival) list
+
+val cv_map_bases_list : (base_id * ival) list -> base_id list
+
+val cv_map_bases : (base_id * ival) list -> base_set
+
+val ival_is_bottom_b : ival -> bool
+
+val cv_bottom : cval
+
+val cv_top : cval
+
+val cv_singleton_zero : cval
+
+val cv_filter_base : (base_id -> bool) -> cval -> cval
+
+val cv_remove_escaping_locals : (base_id -> bool) -> cval -> cval
+
+val cv_map_merge_opt :
+  (ival -> ival -> ival option) -> (base_id * ival) list -> (base_id * ival)
+  list -> (base_id * ival) list option
+
+type cval_or_uninit = { cvou_flags : v_flags; cvou_val : cval }
+
+val cvou_bottom : cval_or_uninit
+
+val cvou_uninitialized : cval_or_uninit
+
+val cvou_zero : cval_or_uninit
+
+val cvou_top : cval_or_uninit
+
+val flags_is_included : v_flags -> v_flags -> bool
+
+val flags_join : v_flags -> v_flags -> v_flags
+
+val flags_narrow : v_flags -> v_flags -> v_flags
 
 val tag : Zarith_shim.z list -> (Zarith_shim.z * unit) list
 
@@ -733,3 +1001,51 @@ val api_lmb_top_bot_filter_base :
   ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
 
 val api_lmb_top_bot_map : ('a1 -> 'a1) -> 'a1 lmap_state -> 'a1 lmap_state
+
+val iv_is_top0 : ival -> bool
+
+val ival_narrow_full : Zarith_shim.z -> ival -> ival -> ival
+
+val cv_has_escaping_base : (base_id -> bool) -> cval -> bool
+
+val pmv_unspecify_escaping_locals :
+  (base_id -> bool) -> cval_or_uninit -> cval_or_uninit
+
+val itv_norm_rm : itv -> Zarith_shim.z * Zarith_shim.z
+
+val itv_is_included_v2 : itv -> itv -> bool
+
+val itv_join_v2 : itv -> itv -> itv
+
+val iv_is_included_v2 : ival -> ival -> bool
+
+val iv_join_v2 : Zarith_shim.z -> ival -> ival -> ival
+
+val cv_map_is_included_v2 :
+  (base_id * ival) list -> (base_id * ival) list -> bool
+
+val cv_map_narrow_v2 :
+  Zarith_shim.z -> (base_id * ival) list -> (base_id * ival) list ->
+  (base_id * ival) list
+
+val cv_is_included_v2 : cval -> cval -> bool
+
+val cv_join_v2 : Zarith_shim.z -> cval -> cval -> cval
+
+val cv_narrow_v2 : Zarith_shim.z -> cval -> cval -> cval
+
+val pmv_is_included_v2 : cval_or_uninit -> cval_or_uninit -> bool
+
+val pmv_join_v2 :
+  Zarith_shim.z -> cval_or_uninit -> cval_or_uninit -> cval_or_uninit
+
+val pmv_narrow_v2 :
+  Zarith_shim.z -> cval_or_uninit -> cval_or_uninit -> cval_or_uninit
+
+val pmv_cvou_bottom : cval_or_uninit
+
+val pmv_cvou_uninitialized : cval_or_uninit
+
+val pmv_cvou_zero : cval_or_uninit
+
+val pmv_cvou_top : cval_or_uninit

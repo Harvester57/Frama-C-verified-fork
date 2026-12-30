@@ -1889,6 +1889,9 @@ val bitsSizeOfBitfield: typ -> int
 val selfTypSize: State.t
 (** Cache for sizeof *)
 
+val enable_align_cache: unit -> unit
+(** Enable composite-type alignment caching after AST construction finishes. *)
+
 (** Returns a unique number representing the integer
     conversion rank. *)
 val rank: ikind -> int

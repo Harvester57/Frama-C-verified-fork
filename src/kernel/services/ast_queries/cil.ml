@@ -2412,8 +2412,77 @@ let cil_core_machdep_code ?longlong_size ?longlong_align ~standard_or_gcc () =
     in
     Z.add (Z.of_int 2) p
 
+(* Pure (md, ik) memoizers for Cil_core_rocq.api_ik_{size,align,signed}:
+   100% of cached values are computed exclusively by the supplied partially
+   applied core function (preserving call_sites = 1 and Class A1); fast O(1)
+   arrays cover LP64 (md=0) and ILP32 (md=1). *)
+module Cil_ik_key_tbl = Hashtbl.Make (struct
+  type t = Z.t * int
+  let equal (m1, k1) (m2, k2) = k1 = k2 && Z.equal m1 m2
+  let hash (m, k) = Z.hash m lxor (k * 0x9e3779b1)
+end)
+
+let cil_ik_int_memo lp64 ilp32 other f md k =
+  let ki = Z.to_int k in
+  if Z.equal md Z.zero && ki >= 0 && ki < 16 then
+    let v = lp64.(ki) in
+    if v >= 0 then v
+    else
+      let r = Z.to_int (f k) in
+      lp64.(ki) <- r;
+      r
+  else if Z.equal md Z.one && ki >= 0 && ki < 16 then
+    let v = ilp32.(ki) in
+    if v >= 0 then v
+    else
+      let r = Z.to_int (f k) in
+      ilp32.(ki) <- r;
+      r
+  else
+    let key = (md, ki) in
+    match Cil_ik_key_tbl.find_opt other key with
+    | Some v -> v
+    | None ->
+      let r = Z.to_int (f k) in
+      Cil_ik_key_tbl.add other key r;
+      r
+
+let cil_ik_bool_memo lp64 ilp32 other f md k =
+  let ki = Z.to_int k in
+  if Z.equal md Z.zero && ki >= 0 && ki < 16 then
+    let v = lp64.(ki) in
+    if v >= 0 then v <> 0
+    else
+      let r = f k in
+      lp64.(ki) <- (if r then 1 else 0);
+      r
+  else if Z.equal md Z.one && ki >= 0 && ki < 16 then
+    let v = ilp32.(ki) in
+    if v >= 0 then v <> 0
+    else
+      let r = f k in
+      ilp32.(ki) <- (if r then 1 else 0);
+      r
+  else
+    let key = (md, ki) in
+    match Cil_ik_key_tbl.find_opt other key with
+    | Some v -> v
+    | None ->
+      let r = f k in
+      Cil_ik_key_tbl.add other key r;
+      r
+
+let cil_ik_size_memo =
+  cil_ik_int_memo (Array.make 16 (-1)) (Array.make 16 (-1)) (Cil_ik_key_tbl.create 16)
+
+let cil_ik_align_memo =
+  cil_ik_int_memo (Array.make 16 (-1)) (Array.make 16 (-1)) (Cil_ik_key_tbl.create 16)
+
+let cil_ik_signed_memo =
+  cil_ik_bool_memo (Array.make 16 (-1)) (Array.make 16 (-1)) (Cil_ik_key_tbl.create 16)
+
 (* Verified drop-in (Cil_core): delegate integer kind byte size to
-   Cil_core_rocq.api_ik_size across all machdeps. *)
+   Cil_core_rocq.api_ik_size across all machdeps (memoized by (md, k)). *)
 let bytesSizeOfInt (ik: ikind): int =
   let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
   let md, k =
@@ -2425,7 +2494,7 @@ let bytesSizeOfInt (ik: ikind): int =
       cil_core_machdep_code ~standard_or_gcc:`Standard (),
       cil_core_ikind_code ik
   in
-  Z.to_int (CC.api_ik_size md k)
+  cil_ik_size_memo (CC.api_ik_size md) md k
 
 let bitsSizeOfInt ik = 8 * bytesSizeOfInt ik
 
@@ -2467,11 +2536,11 @@ let floatKindForSize (s:int) =
 
 (** Returns true if and only if the given integer type is signed. *)
 (* Verified drop-in (Cil_core): delegate integer signedness to
-   Cil_core_rocq.api_ik_signed across all machdeps. *)
+   Cil_core_rocq.api_ik_signed across all machdeps (memoized by (md, k)). *)
 let isSigned (ik : ikind) : bool =
   let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
   let md = cil_core_machdep_code ~standard_or_gcc:`Standard () in
-  CC.api_ik_signed md (cil_core_ikind_code ik)
+  cil_ik_signed_memo (CC.api_ik_signed md) md (cil_core_ikind_code ik)
 
 let max_signed_number nrBits =
   let n = nrBits-1 in
@@ -3303,6 +3372,61 @@ let find_sizeof t f =
 
 let selfTypSize = TypSize.self
 
+(* Composite alignment caching is gated behind AlignCacheReady so it is never
+   active during cabs2cil/mergecil (which mutate f.ftype, c.cfields, and
+   c.cattr in place, e.g. cabs2cil.ml:3240,5461,5469,5474,10230 and
+   mergecil.ml:1084,1135,1181). Ast.force_compute/set_file enable it once AST
+   construction and After_building hooks finish; Ast.mark_as_changed/grown
+   clear selfTypSize and reset AlignCacheReady/TypAlign{Std,Gcc}. *)
+module AlignCacheReady =
+  State_builder.False_ref (struct
+    let name = "Cil.AlignCacheReady"
+    let dependencies = [ selfTypSize ]
+  end)
+
+let enable_align_cache () = AlignCacheReady.set true
+
+type align_entry = {
+  ae_cfields : fieldinfo list option;
+  ae_cattr : attributes;
+  ae_align : int;
+}
+
+module AlignEntry = Datatype.Make (struct
+  include Datatype.Undefined
+  let name = "Cil.AlignEntry"
+  type t = align_entry
+  let reprs = [ { ae_cfields = None; ae_cattr = []; ae_align = 0 } ]
+  let equal a b =
+    a.ae_align = b.ae_align
+    && a.ae_cfields == b.ae_cfields
+    && a.ae_cattr == b.ae_cattr
+  let hash a = Hashtbl.hash a.ae_align
+  let rehash = Datatype.identity
+  let copy = Datatype.identity
+  let mem_project = Datatype.never_any_project
+end)
+
+module TypAlignStd =
+  State_builder.Hashtbl
+    (Typ.Hashtbl)
+    (AlignEntry)
+    (struct
+      let name = "Cil.CompInfoAlignStd"
+      let dependencies = [ selfTypSize ]
+      let size = 47
+    end)
+
+module TypAlignGcc =
+  State_builder.Hashtbl
+    (Typ.Hashtbl)
+    (AlignEntry)
+    (struct
+      let name = "Cil.CompInfoAlignGcc"
+      let dependencies = [ selfTypSize ]
+      let size = 47
+    end)
+
 (* Some basic type utilities *)
 let rank : ikind -> int =
   function
@@ -3417,7 +3541,7 @@ let u64_bits_of_float f =
   if Z.lt s Z.zero then Z.add s (Z.shift_left Z.one 64) else s
 
 (* Verified drop-in (Cil_core): delegate integer kind byte alignment to
-   Cil_core_rocq.api_ik_align across all machdeps. *)
+   Cil_core_rocq.api_ik_align across all machdeps (memoized by (md, k)). *)
 let bytesAlignOfInt ~standard_or_gcc (ik : ikind) : int =
   let module CC = Frama_c_verified_non_eva_cores.Cil_core_rocq in
   let md, k =
@@ -3429,10 +3553,48 @@ let bytesAlignOfInt ~standard_or_gcc (ik : ikind) : int =
       cil_core_machdep_code ~standard_or_gcc (),
       cil_core_ikind_code ik
   in
-  Z.to_int (CC.api_ik_align md k)
+  cil_ik_align_memo (CC.api_ik_align md) md k
 
 (* Get the minimum alignment in bytes for a given type *)
 let rec bytesAlignOf ~standard_or_gcc t =
+  if AlignCacheReady.get () && not !ignoreAlignmentAttrs then
+    match t.tnode with
+    | TComp ({ cfields = Some _; _ } as ci) ->
+      (match standard_or_gcc with
+       | `Standard ->
+         (try
+            let e = TypAlignStd.find t in
+            if e.ae_cfields == ci.cfields && e.ae_cattr == ci.cattr then
+              e.ae_align
+            else
+              let r = bytesAlignOf_uncached ~standard_or_gcc t in
+              TypAlignStd.replace t
+                { ae_cfields = ci.cfields; ae_cattr = ci.cattr; ae_align = r };
+              r
+          with Not_found ->
+            let r = bytesAlignOf_uncached ~standard_or_gcc t in
+            TypAlignStd.replace t
+              { ae_cfields = ci.cfields; ae_cattr = ci.cattr; ae_align = r };
+            r)
+       | `GCC ->
+         (try
+            let e = TypAlignGcc.find t in
+            if e.ae_cfields == ci.cfields && e.ae_cattr == ci.cattr then
+              e.ae_align
+            else
+              let r = bytesAlignOf_uncached ~standard_or_gcc t in
+              TypAlignGcc.replace t
+                { ae_cfields = ci.cfields; ae_cattr = ci.cattr; ae_align = r };
+              r
+          with Not_found ->
+            let r = bytesAlignOf_uncached ~standard_or_gcc t in
+            TypAlignGcc.replace t
+              { ae_cfields = ci.cfields; ae_cattr = ci.cattr; ae_align = r };
+            r))
+    | _ -> bytesAlignOf_uncached ~standard_or_gcc t
+  else bytesAlignOf_uncached ~standard_or_gcc t
+
+and bytesAlignOf_uncached ~standard_or_gcc t =
   let open Machine in
   let alignOfType () =
     let get_alignof : (module Machine.AlignofInfo) =

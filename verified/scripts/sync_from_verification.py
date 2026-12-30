@@ -290,6 +290,12 @@ CLASS_A_WAVE4_V22_SUBPATCHES = (
     "v22_class_c_lift",
 )
 
+W2_PTR_STAGED_V23_SUBPATCHES = (
+    "ptr_model_v23",
+    "non_derived_v23",
+    "cil_align_memo_v23",
+)
+
 FC_CERTC_FILES = [
     ("cil-clight-bridge/rocq/zarith_shim.ml", "zarith_shim.ml", "audited_shim"),
     (
@@ -1312,6 +1318,17 @@ def apply_v22_patches(
     )
 
 
+def apply_v23_patches(
+    ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
+) -> None:
+    di = ver_root / "dropin-integration" / "w2_ptr_staged_v23_patch"
+    apply_patch_list(
+        [di / sub / f"{sub}.patch" for sub in W2_PTR_STAGED_V23_SUBPATCHES],
+        root,
+        failures,
+    )
+
+
 def apply_upstream_patches(
     ver_root: Path, root: Path = FORK_ROOT, failures: dict[str, str] | None = None
 ) -> None:
@@ -1349,6 +1366,7 @@ def apply_upstream_patches(
     apply_v20_patches(ver_root, root, failures)
     apply_v21_patches(ver_root, root, failures)
     apply_v22_patches(ver_root, root, failures)
+    apply_v23_patches(ver_root, root, failures)
 
 
 def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
@@ -1457,6 +1475,10 @@ def patched_files_by_layer(di: Path) -> dict[str, list[str]]:
     for sub in CLASS_A_WAVE4_V22_SUBPATCHES:
         patched_by_layer[f"v22_{sub}"] = extract_patch_files(
             di / "class_a_wave4_v22_patch" / sub / f"{sub}.patch"
+        )
+    for sub in W2_PTR_STAGED_V23_SUBPATCHES:
+        patched_by_layer[f"v23_{sub}"] = extract_patch_files(
+            di / "w2_ptr_staged_v23_patch" / sub / f"{sub}.patch"
         )
     return patched_by_layer
 
@@ -1761,6 +1783,11 @@ def main() -> int:
         help="Apply the 3 Drop-In v22 (class_a_wave4_v22_patch) Layer 27 sub-patches onto an already v21-patched fork.",
     )
     parser.add_argument(
+        "--apply-v23-patches",
+        action="store_true",
+        help="Apply the 3 Drop-In v23 (w2_ptr_staged_v23_patch) Layer 28 sub-patches onto an already v22-patched fork.",
+    )
+    parser.add_argument(
         "--check-patched-files",
         action="store_true",
         help=(
@@ -1831,6 +1858,8 @@ def main() -> int:
         apply_v21_patches(ver_root)
     elif args.apply_v22_patches:
         apply_v22_patches(ver_root)
+    elif args.apply_v23_patches:
+        apply_v23_patches(ver_root)
 
     manifest_files: list[dict[str, Any]] = []
     manifest_cores: list[dict[str, Any]] = []
@@ -2264,7 +2293,7 @@ def main() -> int:
 
     manifest: dict[str, Any] = {
         "schema_version": 1,
-        "dropin_version": "v22",
+        "dropin_version": "v23",
         "source_repo": "https://github.com/Harvester57/Frama-C-verification",
         "source_commit": git_rev_parse(ver_root, "HEAD"),
         "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",

@@ -560,6 +560,11 @@ module Make_domain_caches (S : sig type t val name : string val equal : t -> t -
 
 let mix_pt h x = (h * 65599) lxor x
 
+let fmix h =
+  let h = h lxor (h lsr 16) in
+  let h = h * 0x45d9f3b in
+  h lxor (h lsr 16)
+
 module Make_weak_val (V : sig type t val equal : t -> t -> bool val hash : t -> int val initial_size : int end) = struct
   module W = Weak.Make (V)
   let tbl = W.create V.initial_size
@@ -585,7 +590,12 @@ module Make_tagged_weak (K : sig type t val equal : t -> t -> bool val hash : t 
   let phys_eq a b = a == b
 end
 
-(* Generic weak hash-consing for HptmapVerified Patricia trees across all cores. *)
+(* Generic weak hash-consing for HptmapVerified Patricia trees across all cores.
+   Top-level non-capturing callbacks write into functor-local scratch refs so
+   equal_node, mk_hash, sample_balanced, intern, and intern_rec allocate zero
+   CPS closures and zero per-node tuples.  All fields are copied to locals and
+   cleared before any nested N.eq / N.hash / N.intern_val / recursive call so
+   re-entrancy and GC liveness stay exact (single-threaded Frama-C). *)
 module Make_ptree_node_hc (N : sig
   type node
   type value
@@ -599,36 +609,116 @@ module Make_ptree_node_hc (N : sig
   val intern_val : value -> value
   val size : int
 end) = struct
-  let rec sample b acc n =
-    N.case n ~on_empty:(fun () -> acc)
-      ~on_leaf:(fun k v -> mix_pt (mix_pt acc (Z.hash k)) (N.hash v))
-      ~on_branch:(fun p m l r ->
-        if b <= 1 then mix_pt (mix_pt acc (Z.hash p)) (Z.hash m)
-        else let h = b lsr 1 in sample (b - h) (sample h acc l) r)
+  let u_tag = ref 0
+  let u_k = ref Z.zero
+  let u_p = ref Z.zero
+  let u_h = ref 0
+  let u_v : N.value option ref = ref None
+  let u_l = ref N.empty
+  let u_r = ref N.empty
+  let clear_pt_refs () =
+    u_v := None; u_l := N.empty; u_r := N.empty; u_k := Z.zero; u_p := Z.zero
+  let set_empty () = u_tag := 0
+  let set_leaf_val k v = u_tag := 1; u_k := k; u_v := Some v
+  let set_leaf_hash k v =
+    let hk = Z.hash k in
+    let hv = N.hash v in
+    u_h := mix_pt hk hv;
+    u_tag := 1
+  let set_branch p m l r = u_tag := 2; u_p := p; u_k := m; u_l := l; u_r := r
+  let set_branch_tag _p _m _l _r = u_tag := 2
+  let rec sample_balanced b acc n =
+    N.case n ~on_empty:set_empty ~on_leaf:set_leaf_hash ~on_branch:set_branch;
+    match !u_tag with
+    | 0 -> acc
+    | 1 -> mix_pt acc !u_h
+    | _ ->
+      let p = !u_p and m = !u_k and l = !u_l and r = !u_r in
+      u_l := N.empty; u_r := N.empty; u_k := Z.zero; u_p := Z.zero;
+      let hp = Z.hash p and hm = Z.hash m in
+      let acc0 = mix_pt (mix_pt acc hp) hm in
+      if b <= 1 then
+        sample_balanced 1 acc0 (if (hp lxor hm) land 1 = 0 then l else r)
+      else
+        let h = b lsr 1 in
+        sample_balanced (b - h) (sample_balanced h acc0 l) r
   let mk_hash b n =
-    N.case n ~on_empty:(fun () -> 0x13579bdf)
-      ~on_leaf:(fun k v -> mix_pt (mix_pt 1 (Z.hash k)) (N.hash v))
-      ~on_branch:(fun p m l r -> mix_pt (mix_pt (mix_pt 2 (Z.hash p)) (Z.hash m)) (sample b (sample b 17 l) r))
-  let shallow_hash = mk_hash 1 and node_hash = mk_hash 4
+    N.case n ~on_empty:set_empty ~on_leaf:set_leaf_hash ~on_branch:set_branch;
+    match !u_tag with
+    | 0 -> 0x13579bdf
+    | 1 -> fmix (mix_pt 1 !u_h)
+    | _ ->
+      let p = !u_p and m = !u_k and l = !u_l and r = !u_r in
+      u_l := N.empty; u_r := N.empty; u_k := Z.zero; u_p := Z.zero;
+      let hp = Z.hash p and hm = Z.hash m in
+      let acc0 = mix_pt (mix_pt 2 hp) hm in
+      let acc1 =
+        if b <= 1 then
+          sample_balanced 1 acc0 (if (hp lxor hm) land 1 = 0 then l else r)
+        else
+          let h = b lsr 1 in
+          sample_balanced (b - h) (sample_balanced h acc0 l) r
+      in
+      fmix acc1
+  let shallow_hash = mk_hash 1 and node_hash = mk_hash 8
   let equal_node a b =
-    a == b || N.case a
-      ~on_empty:(fun () -> N.is_empty b)
-      ~on_leaf:(fun k1 v1 -> N.case b ~on_empty:(fun () -> false)
-        ~on_leaf:(fun k2 v2 -> Z.equal k1 k2 && (v1 == v2 || N.eq v1 v2)) ~on_branch:(fun _ _ _ _ -> false))
-      ~on_branch:(fun p1 m1 l1 r1 -> N.case b ~on_empty:(fun () -> false) ~on_leaf:(fun _ _ -> false)
-        ~on_branch:(fun p2 m2 l2 r2 -> l1 == l2 && r1 == r2 && Z.equal m1 m2 && Z.equal p1 p2))
+    a == b || (
+      N.case a ~on_empty:set_empty ~on_leaf:set_leaf_val ~on_branch:set_branch;
+      match !u_tag with
+      | 0 -> N.is_empty b
+      | 1 ->
+        let k1 = !u_k and ov1 = !u_v in
+        u_v := None; u_k := Z.zero;
+        N.case b ~on_empty:set_empty ~on_leaf:set_leaf_val ~on_branch:set_branch;
+        if !u_tag <> 1 then (clear_pt_refs (); false)
+        else
+          let k2 = !u_k and ov2 = !u_v in
+          u_v := None; u_k := Z.zero;
+          (match ov1, ov2 with
+           | Some v1, Some v2 -> Z.equal k1 k2 && (v1 == v2 || N.eq v1 v2)
+           | _ -> false)
+      | _ ->
+        let p1 = !u_p and m1 = !u_k and l1 = !u_l and r1 = !u_r in
+        u_l := N.empty; u_r := N.empty; u_k := Z.zero; u_p := Z.zero;
+        N.case b ~on_empty:set_empty ~on_leaf:set_leaf_val ~on_branch:set_branch;
+        if !u_tag <> 2 then (clear_pt_refs (); false)
+        else
+          let p2 = !u_p and m2 = !u_k and l2 = !u_l and r2 = !u_r in
+          u_l := N.empty; u_r := N.empty; u_k := Z.zero; u_p := Z.zero;
+          l1 == l2 && r1 == r2 && Z.equal m1 m2 && Z.equal p1 p2)
   module W = Make_tagged_weak (struct type t = N.node let equal = equal_node and hash = node_hash and initial_size = N.size end)
   let intern n =
     if N.is_empty n then N.empty
-    else W.merge (N.case n ~on_empty:(fun () -> N.empty)
-      ~on_leaf:(fun k v -> let v' = N.intern_val v in if v' == v then n else N.leaf k v')
-      ~on_branch:(fun _ _ _ _ -> n))
+    else (
+      N.case n ~on_empty:set_empty ~on_leaf:set_leaf_val ~on_branch:set_branch_tag;
+      match !u_tag with
+      | 0 -> N.empty
+      | 1 ->
+        let k = !u_k and ov = !u_v in
+        u_v := None; u_k := Z.zero;
+        (match ov with
+         | Some v ->
+           let v' = N.intern_val v in
+           W.merge (if v' == v then n else N.leaf k v')
+         | None -> W.merge n)
+      | _ -> W.merge n)
   let rec intern_rec ?(rehash_val = N.intern_val) n =
-    N.case n ~on_empty:(fun () -> N.empty)
-      ~on_leaf:(fun k v -> let v' = rehash_val v in W.merge (if v' == v then n else N.leaf k v'))
-      ~on_branch:(fun p m l r ->
-        let l' = intern_rec ~rehash_val l and r' = intern_rec ~rehash_val r in
-        W.merge (if l' == l && r' == r then n else N.branch p m l' r'))
+    N.case n ~on_empty:set_empty ~on_leaf:set_leaf_val ~on_branch:set_branch;
+    match !u_tag with
+    | 0 -> N.empty
+    | 1 ->
+      let k = !u_k and ov = !u_v in
+      u_v := None; u_k := Z.zero;
+      (match ov with
+       | Some v ->
+         let v' = rehash_val v in
+         W.merge (if v' == v then n else N.leaf k v')
+       | None -> W.merge n)
+    | _ ->
+      let p = !u_p and m = !u_k and l = !u_l and r = !u_r in
+      u_l := N.empty; u_r := N.empty; u_k := Z.zero; u_p := Z.zero;
+      let l' = intern_rec ~rehash_val l and r' = intern_rec ~rehash_val r in
+      W.merge (if l' == l && r' == r then n else N.branch p m l' r')
   let rehash_tree n = intern_rec ~rehash_val:N.intern_val n
   let tag_of n = if N.is_empty n then 0 else W.tag_of_nonempty intern n
   let tag_of_rec n = if N.is_empty n then 0 else W.tag_of_nonempty rehash_tree n

@@ -262,6 +262,7 @@ def main() -> int:
     v19_seen: dict[str, str] = {}
     v21_seen: dict[str, str] = {}
     v22_seen: dict[str, str] = {}
+    v23_seen: dict[str, str] = {}
     strict_seen: dict[str, str] = {}
     engine_eva_ext_allowed = {
         "plugins/eva/src/dune",
@@ -340,6 +341,9 @@ def main() -> int:
         "src/kernel/services/abstract_interp/lmap_bitwise.ml",
         "src/kernel/services/abstract_interp/locations.ml",
         "src/kernel/services/abstract_interp/offsetmap.ml",
+    }
+    kernel_v23_allowed = {
+        "src/kernel/services/abstract_interp/cvalue.ml",
     }
     for layer, plist in patched.items():
         for rel in plist:
@@ -466,6 +470,12 @@ def main() -> int:
                         f"Overlapping v22 sub-patch file across {v22_seen[rel]} and {layer}: {rel}"
                     )
                 v22_seen[rel] = layer
+            elif layer.startswith("v23_"):
+                if rel in v23_seen:
+                    errors.append(
+                        f"Overlapping v23 sub-patch file across {v23_seen[rel]} and {layer}: {rel}"
+                    )
+                v23_seen[rel] = layer
     for layer, plist in patched.items():
         if layer not in ("kernel", "engine"):
             for rel in plist:
@@ -558,6 +568,12 @@ def main() -> int:
                         strict_seen[rel] == "kernel"
                         and layer.startswith("v22_")
                         and rel in kernel_v22_allowed
+                    ):
+                        continue
+                    if (
+                        strict_seen[rel] == "kernel"
+                        and layer.startswith("v23_")
+                        and rel in kernel_v23_allowed
                     ):
                         continue
                     errors.append(

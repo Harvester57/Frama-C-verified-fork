@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "dropin_version": "v22",
+  "dropin_version": "v23",
   "source_repo": "https://github.com/Harvester57/Frama-C-verification",
-  "source_commit": "3f21a1a7dec3a1e012be58f9625bb306eb8bdefeecbf5a14507b833acc704ebc",
+  "source_commit": "cf88567b42cfe13fb1425a9e29a2f4fd25f1eedf84f19d6855196c01848f1157",
   "upstream_repo": "https://git.frama-c.com/pub/frama-c.git",
   "upstream_base_commit": "861727a35658592cf297e731a8f58af522c839fd",
   "core_count": 49,
@@ -991,9 +991,21 @@
       "plugins/wp/src/Vset.ml",
       "src/kernel/services/abstract_interp/int_set.ml",
       "src/kernel/services/ast_queries/cil.ml"
+    ],
+    "v23_ptr_model_v23": [
+      "src/kernel/services/abstract_interp/cvalue.ml"
+    ],
+    "v23_non_derived_v23": [
+      "plugins/aorai/src/aorai_utils.ml",
+      "plugins/sparecode/src/transform.ml"
+    ],
+    "v23_cil_align_memo_v23": [
+      "src/kernel/services/ast_data/ast.ml",
+      "src/kernel/services/ast_queries/cil.ml",
+      "src/kernel/services/ast_queries/cil.mli"
     ]
   },
-  "patched_upstream_file_count": 406,
+  "patched_upstream_file_count": 408,
   "patched_upstream_sha256": {
     "plugins/acsl-importer/src/dune": "3d129c4947851fa28e0798f1f7168dccad6eef539f987442140151ec4464c13a",
     "plugins/acsl-importer/src/import.ml": "21d84f7038ca1d0026552ac2351d93fc53db3113ef77b207c1d27c4bdfd51e67",
@@ -1002,7 +1014,7 @@
     "plugins/alias/src/abstract_state.ml": "81f76f630dc89c8e36617f9fbe8d708b6e1f084f631ddf7672e5d119f8ea7358",
     "plugins/alias/src/dune": "f9df35b8eb6141e3db5d374662d2d0fa7d93855461bd730a241ed7e4eb6806e6",
     "plugins/aorai/src/aorai_dataflow.ml": "7a1c823fab942b29659e892cce1aeced52da6a7d7b5cb4175493f9e48435057d",
-    "plugins/aorai/src/aorai_utils.ml": "b7c93713a4f737cc4bf29be4923560863f233b6cf647135bd0cc5c897e89c16c",
+    "plugins/aorai/src/aorai_utils.ml": "89ac7657b9d2ade5a41bf9a5d32b44f3b8ece5ade4d01e94d43b31c865eeeab2",
     "plugins/aorai/src/data_for_aorai.ml": "5709ef0a8a8dbad05d6ff767f6fb8d18a48c55e58d331fd298f7f30def35bf65",
     "plugins/aorai/src/dune": "4dca2217ed8304ad603dd2794ffe01ebfc2c631f89a9bdd8f6dedd81ef9abd42",
     "plugins/aorai/src/logic_simplification.ml": "268ab8024c7fe7ac0baea3c167d2346c222fa990a8429792cfb1fd24b7114416",
@@ -1229,7 +1241,7 @@
     "plugins/slicing/src/slicingCmds.ml": "de5898908283a9ed8049bb531f71f8abba2ff5b8d580c22244bb752827ee0bc1",
     "plugins/slicing/src/slicingTransform.ml": "1545d78cb836ffe5fbf84db56492d37b1535a02f200189a039d233d5b1fbc5f9",
     "plugins/sparecode/src/dune": "9b3efb769fd306a9bd2ab34a5d12781717f2b128029f28081160224df09aec57",
-    "plugins/sparecode/src/transform.ml": "b2d35de6bda84b3d826ce93022b8659b0e2cf550578784567ac55d27f720996e",
+    "plugins/sparecode/src/transform.ml": "4a7f0d74fb53c6dbfa6482beb85ed1d2f7fc59bd6de115c39e8c09cf7f15f5b8",
     "plugins/volatile/src/dune": "0260422db771b28bab4a50f4802bcdb606c4743d86b85ebcd24124917619875f",
     "plugins/volatile/src/register.ml": "03b2efcd1900ad7d4b3513786a0dc78ba0d37148799073f27c72791c62d56f0f",
     "plugins/wp/share/why3/frama_c_wp/cfloat.mlw": "46540d6bbd44bd511f25264789a9d8b917d6701faf51d7a179a392cb731b42df",
@@ -1358,7 +1370,7 @@
     "src/kernel/internals/typing/unfold_loops.ml": "fe9a2dcfaca7e58c14ba0a635c30e0e94980447dd9ee6ab97d65a7e4bb0ac7ca",
     "src/kernel/services/abstract_interp/addresses.ml": "64e6457c59d1b944d2431c6b33c04a57303305249ed783f4cec1de14f6035c4b",
     "src/kernel/services/abstract_interp/base.ml": "8c92307c5fe26fd754e0a722f60eeda5d4eee0af1f8518f7d44f874c5b9edb2e",
-    "src/kernel/services/abstract_interp/cvalue.ml": "083c9e517797de1caf21e9138e542ab71fa5333a6afc653cccd5bcded82acba0",
+    "src/kernel/services/abstract_interp/cvalue.ml": "584b69800827bf33199a3d8a3a38b780730b0c09c39256db6eed92a264114b7f",
     "src/kernel/services/abstract_interp/float_interval.ml": "e465b346c8496922bc05af5067d55f38e30b25d7858378dee25dd1756fa05ebf",
     "src/kernel/services/abstract_interp/float_interval.mli": "09358241b452cf6ae373a167a420362e3be3a75d67d92092bc2e3a9c1f72069a",
     "src/kernel/services/abstract_interp/fval.ml": "d55ce6a819d7648a00589ad25475bb3f7745560881366ac6e501cfd29b02cd67",
@@ -1377,10 +1389,12 @@
     "src/kernel/services/analysis/service_graph.ml": "dfe6ab904aec5e13b3547eb99c877be8a824f99d69fda1cb6ca5d458c42ba5bc",
     "src/kernel/services/analysis/undefined_sequence.ml": "8423f3f1ef62381c172b0db21fdb8e5091f5a2f75c3eecd6932ccaed59f91018",
     "src/kernel/services/ast_data/alarms.ml": "77eee6991b60d94505b128f991093261de4aca5b7ef26ef06c24b1fc6f1b895f",
+    "src/kernel/services/ast_data/ast.ml": "ea0a8e249769003571f2e4d270afdb060bac95c9bf0f6e46541a0e7ddfadc2cb",
     "src/kernel/services/ast_data/property_status.ml": "ddd9c01a884716a035cfb939a23f3df9c76a0e8d959ba799994fe88bdd07966d",
     "src/kernel/services/ast_data/statuses_by_call.ml": "664fdc99b720bedc1e3186f9d07c8a6b6c9696ad9314230955ff53dacd265cbc",
     "src/kernel/services/ast_printing/cil_printer.ml": "13a921e220e9c7d9848a8c36b79ad2cf61e62d9c9ee4b1bf0ded9636654ee642",
-    "src/kernel/services/ast_queries/cil.ml": "4a27a61afd92da83fa2f5d87b33404c02ddd7319d74ea07deeb100f2e9b921ea",
+    "src/kernel/services/ast_queries/cil.ml": "ac7f45b779b845eb2dc50ee5326b4abb4c2bac65055f1f2e8ff595250367558d",
+    "src/kernel/services/ast_queries/cil.mli": "c51d24eaa0f7677de53f5ef9ccd3a24b47d9f2f4cbb91dedfcc21e40bef3f2a0",
     "src/kernel/services/ast_queries/logic_const.ml": "3a0df4e5a7aad8fdd2b0613f287bf4cf4c39b09639ee60d720f953e19b4d9586",
     "src/kernel/services/ast_queries/logic_typing.ml": "ea421c192cd4a441d621ed1b209c53495e9322d84497c1ba97f87b2a42111c62",
     "src/kernel/services/ast_queries/logic_utils.ml": "761ba9ad301b25fe147a6aedca75f95dba15ad94b04af2cfcb69b9ab986d7cf9",
@@ -1992,7 +2006,7 @@
       "layer": "eva_domains",
       "stage": "equality-verified",
       "core": "Equality_core",
-      "sha256": "f79340bfb79be27b62441ab6d0eee1237d8f39df4008a0d7fd774c40f03e44f3"
+      "sha256": "87f67462b1b20797d9a4b6b0b7e3da487e9d7d99a7a849a74ef5b494e25c595a"
     },
     {
       "path": "plugins/verified_eva_domains/cores/equality_core_rocq.mli",
@@ -2001,7 +2015,7 @@
       "layer": "eva_domains",
       "stage": "equality-verified",
       "core": "Equality_core",
-      "sha256": "b3b5231490c18793b76d5673c2ba0df20daf9a6dfc577f72bd2f3837b31673bf"
+      "sha256": "7a5cb824b1b69fd8c5f9b215ea1414910e72e14ec7a9e7f4ce97e3476568049d"
     },
     {
       "path": "plugins/verified_eva_domains/cores/gauges_core_rocq.ml",
@@ -2123,7 +2137,7 @@
       "source": "dropin-integration/eva_plugins/common/dropin_bridge.ml",
       "kind": "adapter",
       "layer": "eva_domains",
-      "sha256": "33f3b5c8b3e471731bae768e02adf9a5d10a2f84132e9fa1877514f6cb898dbe"
+      "sha256": "51f8626db65ddde2cff472bfe5622aabfcf06d6c24d3529a8ec28aebc00783ec"
     },
     {
       "path": "plugins/verified_eva_domains/src/dropin_glue.ml",
@@ -2153,7 +2167,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "ec960f74ec1afe1c01281d836fff6dc0c820a0613ca633c0377111dfbf901520"
+      "sha256": "7fd43d2348a5d76d809ee1736ea40258248f2a3ea837b6e841a168222b7fe365"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_gauges.ml",
@@ -2176,7 +2190,7 @@
       "kind": "adapter",
       "layer": "eva_domains",
       "overlay_applied": false,
-      "sha256": "17beb182425c1c715af7c3e5e0b109f2b4a030aaebc6d259be39e575b01474bc"
+      "sha256": "48a8207e34c0106426fb320a50701204dfaa841fe9b93e2b88a834607b5e8881"
     },
     {
       "path": "plugins/verified_eva_domains/src/verified_octagon.ml",
@@ -2335,7 +2349,7 @@
       "layer": "kernel",
       "stage": "model-verified",
       "core": "Model_core",
-      "sha256": "779b87500b20b22aa64b90d6337b87125e169317b361cae87855ebd8b9e07ddc"
+      "sha256": "96e7be11d158f11548ba547a1c40ff9429d324f3b25030e8063e8d37cc949621"
     },
     {
       "path": "src/verified_cores/model_core_rocq.mli",
@@ -2344,7 +2358,7 @@
       "layer": "kernel",
       "stage": "model-verified",
       "core": "Model_core",
-      "sha256": "2602c29ea670a43670a09e41a5080d8152a9ed938182ed1ebfe3867630cf3c02"
+      "sha256": "30e773453afa47d2ece322892c94574456b58d50448b79979a28e6d485531258"
     },
     {
       "path": "src/verified_cores/offsetmap_core_rocq.ml",

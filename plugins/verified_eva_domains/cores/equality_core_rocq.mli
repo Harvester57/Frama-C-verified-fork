@@ -9,6 +9,8 @@ val app : 'a1 list -> 'a1 list -> 'a1 list
 
 
 
+val eqb : bool -> bool -> bool
+
 module Pos :
  sig
   val iter : ('a1 -> 'a1) -> 'a1 -> Zarith_shim.z -> 'a1
@@ -37,6 +39,8 @@ module Z :
  end
 
 val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
+
+val rev_append : 'a1 list -> 'a1 list -> 'a1 list
 
 val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1
 
@@ -164,8 +168,6 @@ val itv_list_union :
   (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
   -> (Zarith_shim.z * Zarith_shim.z) list
 
-val itv_join : int_intervals -> int_intervals -> int_intervals
-
 val intersect_one :
   Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
   (Zarith_shim.z * Zarith_shim.z) list
@@ -248,12 +250,6 @@ val z_get_bases : zone -> base_set0
 
 val z_is_included : zone -> zone -> bool
 
-val z_join_map :
-  (base_id0 * int_intervals) list -> (base_id0 * int_intervals) list ->
-  (base_id0 * int_intervals) list
-
-val z_join : zone -> zone -> zone
-
 val z_narrow_map :
   (base_id0 * int_intervals) list -> (base_id0 * int_intervals) list ->
   (base_id0 * int_intervals) list
@@ -332,11 +328,7 @@ val scalar_ty_eqb : scalar_ty -> scalar_ty -> bool
 
 val unop_tag : unop -> Zarith_shim.z
 
-val unop_cmp : unop -> unop -> int
-
 val binop_tag : binop -> Zarith_shim.z
-
-val binop_cmp : binop -> binop -> int
 
 val expr_ctor_tag : sym_expr -> Zarith_shim.z
 
@@ -355,6 +347,27 @@ val hash_bool : bool -> Zarith_shim.z
 val hash_scalar_ty : scalar_ty -> Zarith_shim.z
 
 val sym_expr_hash : sym_expr -> Zarith_shim.z
+
+val itv_drain_rev :
+  Zarith_shim.z -> Zarith_shim.z -> (Zarith_shim.z * Zarith_shim.z) list ->
+  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
+
+val itv_merge_aux :
+  (Zarith_shim.z * Zarith_shim.z) list -> Zarith_shim.z -> Zarith_shim.z ->
+  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
+  -> (Zarith_shim.z * Zarith_shim.z) list
+
+val eq_itv_list_union :
+  (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
+  -> (Zarith_shim.z * Zarith_shim.z) list
+
+val eq_itv_join : int_intervals -> int_intervals -> int_intervals
+
+val eq_z_join_map :
+  (base_id0 * int_intervals) list -> (base_id0 * int_intervals) list ->
+  (base_id0 * int_intervals) list
+
+val eq_z_join : zone -> zone -> zone
 
 val zpair_list_eqb :
   (Zarith_shim.z * Zarith_shim.z) list -> (Zarith_shim.z * Zarith_shim.z) list
@@ -391,7 +404,7 @@ val dep_add_hc :
 
 val dep_bucket_eqb : dep_bucket -> dep_bucket -> bool
 
-val expr_deps : dep_map -> sym_expr -> zone
+val eq_expr_deps : dep_map -> sym_expr -> zone
 
 type eq_class = sym_expr list
 
@@ -534,11 +547,9 @@ val eqs_kill_zone_indexed_hc :
   eq_hc_hooks -> dep_map -> zone -> eq_set -> eq_rev_index ->
   eq_set * eq_rev_index
 
-val dep_bucket_join_raw : dep_bucket -> dep_bucket -> dep_bucket
+val eq_dep_bucket_join_raw : dep_bucket -> dep_bucket -> dep_bucket
 
-val dep_bucket_join : dep_bucket -> dep_bucket -> dep_bucket option
-
-val dep_bucket_join_idem : dep_bucket -> dep_bucket -> dep_bucket option
+val eq_dep_bucket_join_idem : dep_bucket -> dep_bucket -> dep_bucket option
 
 val dep_join_hc : eq_hc_hooks -> dep_map -> dep_map -> dep_map
 
@@ -628,7 +639,7 @@ val eqd_finalize_recursive_call_hc :
   eq_hc_hooks -> call_init_mode -> (base_id0 * base_id0) list -> base_id0 list
   -> eq_domain_state -> eq_domain_state -> eq_domain_state
 
-val eqd_relate : eq_domain_state -> base_set0
+val eqd_relate_bases : base_id0 list -> eq_domain_state -> base_set0
 
 val eq_aty : scalar_ty
 
@@ -721,7 +732,9 @@ val api_eqd_finalize_recursive_call_hc :
   eq_hc_hooks -> call_init_mode -> (base_id0 * base_id0) list -> base_id0 list
   -> eq_domain_state -> eq_domain_state -> eq_domain_state
 
-val api_eqd_relate : eq_domain_state -> base_set0
+val api_eqd_relate : base_id0 list -> eq_domain_state -> base_set0
+
+val api_eq_z_join : zone -> zone -> zone
 
 val api_eq_zone_of_vars : (base_id0 * zone) list -> zone
 
