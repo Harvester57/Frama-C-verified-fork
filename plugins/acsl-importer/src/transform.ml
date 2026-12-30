@@ -55,12 +55,12 @@ end
 
 let has_unroll_loop li =
   List.exists Logic_ptree.(function
-      | AExtended (_,_,{ext_name="unfold"}) -> true
+      | AExtended (_,_,{ext_clause="unfold"}) -> true
       | _ -> false) li
 
 let has_only_unroll_loop li =
   not (List.exists Logic_ptree.(function
-      | AExtended (_,_,{ext_name="unfold"})-> false
+      | AExtended (_,_,{ext_clause="unfold"})-> false
       | _ -> true) li)
 
 module S = struct
@@ -167,9 +167,9 @@ let transform_cabs cabs =
             else unroll_specs
           in
           let ext = Logic_ptree.{
-              ext_name = "unfold";
+              ext_clause = "unfold";
               ext_plugin = "kernel";
-              ext_content = unroll_specs
+              ext_content = Ext_list unroll_specs
             }
           in
           li@[ Logic_ptree.(AExtended([],true,ext)) ]

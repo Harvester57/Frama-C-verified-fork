@@ -131,7 +131,7 @@ let type_of_number_ty lv = function
   | C_float _ when Options.Optimisations.Gmp_only.get () -> Gmp_types.Q.t_as_ptr ()
   | C_float fk -> Cil_const.mk_tfloat fk
   (* for the time being, no reals but rationals instead *)
-  | Rational -> Gmp_types.Q.t ()
+  | Rational -> Gmp_types.Q.t_as_ptr ()
   | Real -> Error.not_yet "real number"
   | Nan -> Typing.typ_of_lty lv.lv_type
 
@@ -222,11 +222,10 @@ let generate_kf ~loc fname env params_ty ret_ty params_ival li =
       let assigns_from =
         match assigns_from with
         | Some assigns_from ->
+          let open Fun.Operators in
           let identified_terms =
             List.map
-              (fun e ->
-                 Logic_const.new_identified_term
-                   (Logic_utils.expr_to_term e))
+              (Logic_const.new_identified_term $ Logic_utils.expr_to_term)
               assigns_from
           in
           From identified_terms
@@ -456,7 +455,19 @@ let function_to_exp ~loc ?tapp fname env kf li params_ty ret_ty params_ival args
            the exact type of the parameter is only computed when the function is
            generated *)
         List.map2
-          (fun (_, newt, _) e -> Cil.mkCast ~force:false ~newt e)
+          (fun (_, newt, _) e ->
+             let oldt = Cil.typeOf e in
+             if (Cil_datatype.Typ.equal oldt (Gmp_types.Z.t()) &&
+                 Cil_datatype.Typ.equal newt (Gmp_types.Z.t_as_ptr()))
+             || (Cil_datatype.Typ.equal oldt (Gmp_types.Q.t()) &&
+                 Cil_datatype.Typ.equal newt (Gmp_types.Q.t_as_ptr()))
+             then begin (* special case to deal with the decay of array as ptr *)
+               match e.enode with
+               | Lval lv -> Cil.mkAddrOrStartOf ~loc:e.eloc lv
+               | _ -> Options.fatal "non lval with Gmp type: %a"
+                        Printer.pp_exp e
+             end else
+               Cil.mkCast ~force:false ~newt e)
           params
           args
       | _ -> assert false

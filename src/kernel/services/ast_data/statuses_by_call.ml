@@ -124,7 +124,7 @@ and calls_annot_for_vi called_vi stmt =
   List.iter
     (fun ca ->
        match ca.annot_content with
-       | AExtended (_, _, { ext_name = "calls"; ext_kind = Ext_terms terms }) ->
+       | AExtended (_, _, { ext_clause = "calls"; ext_content = Ext_terms terms }) ->
          found_annot := true;
          List.iter
            (fun t ->

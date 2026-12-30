@@ -2131,8 +2131,8 @@ val pp_block_ref: (Format.formatter -> block -> unit) ref
 val pp_varinfo_ref: (Format.formatter -> varinfo -> unit) ref
 
 val set_extension_handler:
-  visit:(plugin:string -> string -> cilVisitor -> acsl_extension_kind ->
-         acsl_extension_kind visitAction) ->
+  visit:(plugin:string -> string -> cilVisitor -> acsl_extension_content ->
+         acsl_extension_content visitAction) ->
   unit
 (** Used to setup a reference related to the handling of ACSL extensions.
     @since 21.0-Scandium

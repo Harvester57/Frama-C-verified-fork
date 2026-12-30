@@ -56,9 +56,9 @@ val print_global: Cil_types.global -> bool
 
 val set_extension_handler:
   print:(plugin:string -> string -> Printer_api.extensible_printer_type ->
-         Format.formatter -> Cil_types.acsl_extension_kind -> unit) ->
+         Format.formatter -> Cil_types.acsl_extension_content -> unit) ->
   short_print:(plugin:string -> string -> Printer_api.extensible_printer_type ->
-               Format.formatter -> Cil_types.acsl_extension_kind -> unit) ->
+               Format.formatter -> Cil_types.acsl_extension_content -> unit) ->
   unit
 (** Used to setup a reference related to the handling of ACSL extensions.
     If your name is not [Acsl_extension], do not call this.

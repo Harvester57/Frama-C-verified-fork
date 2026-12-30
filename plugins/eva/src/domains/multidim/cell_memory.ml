@@ -713,7 +713,7 @@ struct
     reduce predicate truth state
 
   let interpret_acsl_extension extension _env state =
-    match extension.Cil_types.ext_name with
+    match extension.Cil_types.ext_clause with
     | "array_partition" ->
       let annotation = Eva_annotations.read_array_segmentation extension in
       let vi,offset,bounds = annotation in

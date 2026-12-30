@@ -43,8 +43,7 @@ let rec is_ptr_free typ = match Ast_types.C.unroll_node typ with
    For the argument [__e_acsl_mpz_struct * x], this function generates the
    expression [*(( __e_acsl_mpz_struct * )x)] *)
 let deref_gmp_arg ~loc var =
-  Smart_exp.lval ~loc
-    (Mem (Cil.mkAddrOrStartOf ~loc (Var var , NoOffset)), NoOffset)
+  Smart_exp.deref ~loc (Smart_exp.lval ~loc (Cil.var var))
 
 let rec get_assigns_from ~loc env lprofile lv =
   match lprofile with

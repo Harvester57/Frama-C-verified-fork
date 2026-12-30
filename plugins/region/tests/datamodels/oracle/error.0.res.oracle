@@ -10,9 +10,13 @@
 [region] error.c:10: User Error: 
   The clause pcase should not be used at top-level.
 [region] error.c:13: User Error: 
-  The clause pcase should not be used directly inside a pcase.
+  Unexpected declaration inside a pcase:
+  \region::pcase B {
+    
+  }
 [region] error.c:13: User Error: 
-  The clause pwhen should not be used directly inside a datamodel.
+  Unexpected declaration inside a datamodel:
+  \region::pwhen b;
 [region] Deferred error message was emitted during execution:
   error.c:6: The clause pmodel should not be used at top-level.
 [kernel] Plug-in region aborted: invalid user input.

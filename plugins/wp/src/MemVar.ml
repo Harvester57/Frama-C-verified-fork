@@ -919,6 +919,30 @@ struct
       end
 
   (* -------------------------------------------------------------------------- *)
+  (* ---  Comparable                                                        --- *)
+  (* -------------------------------------------------------------------------- *)
+
+  let comparable sigma l1 l2 =
+    match l1, l2 with
+    | Ref x, Ref y when Cil_datatype.Varinfo.equal x y -> p_true
+    | Ref _, _ | _, Ref _ -> p_false
+    | Loc l1, Loc l2 -> M.comparable sigma l1 l2
+    | Val (m1, x1, p1), Val (m2, x2, p2) ->
+      if not @@ Cil_datatype.Varinfo.equal x1 x2
+      then p_false
+      else begin try
+          let valid_l1 = valid_offset_path sigma OBJ m1 x1 p1 in
+          let valid_l2 = valid_offset_path sigma OBJ m2 x2 p2 in
+          p_and valid_l1 valid_l2
+        with ShiftMismatch ->
+          if is_heap_allocated m1 && is_heap_allocated m2
+          then M.comparable sigma (mloc_of_loc l1) (mloc_of_loc l2)
+          else Wp_parameters.fatal "Invalid shift (%a or %a)" pretty l1 pretty l2
+      end
+    | Loc _, Val _ | Val _, Loc _ ->
+      M.comparable sigma (mloc_of_loc l1) (mloc_of_loc l2)
+
+  (* -------------------------------------------------------------------------- *)
   (* ---  Danglingness                                                      --- *)
   (* -------------------------------------------------------------------------- *)
 

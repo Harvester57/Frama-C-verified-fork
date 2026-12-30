@@ -93,7 +93,7 @@ let tplus ?loc t1 t2 =
     | _ -> PlusA
   in
   term ?loc (TBinOp(plus, t1, t2))
-    (Ast_types.Acsl.set_conversion t1.term_type t2.term_type)
+    (Ast_types.Acsl.set_lifting ~source:t1.term_type ~lift:t2.term_type)
 
 let tdivide ?loc t1 t2 =
   term ?loc (TBinOp(Div, t1, t2)) Linteger
@@ -138,7 +138,9 @@ let taccess ?loc ptr offset =
     let lval = get_lval ptr.term_node in
     let lval = addTermOffsetLval (TIndex(offset, TNoOffset)) lval in
     term ?loc (TLval lval)
-      (Ast_types.Acsl.set_conversion (ttype_of_pointed ptr.term_type) offset.term_type)
+      (Ast_types.Acsl.set_lifting
+         ~source:(ttype_of_pointed ptr.term_type)
+         ~lift:offset.term_type)
   | _ -> Options.fatal "taccess on a non pointer type"
 
 let sizeofpointed = function

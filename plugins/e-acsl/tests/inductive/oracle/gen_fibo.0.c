@@ -53,7 +53,7 @@ logic integer fibo2_fun2(integer i) =
 
 */
 void __gen_e_acsl_fibo2_fun2(__e_acsl_mpz_t *__retres_arg,
-                             __e_acsl_mpz_struct * i);
+                             __e_acsl_mpz_struct *i);
 
 /*@ predicate fibo2(integer i, integer x) = fibo2_fun2(i) == x;
  */
@@ -462,16 +462,15 @@ int __gen_e_acsl_fibo(int i, int x)
 }
 
 /*@ assigns (*__retres_arg)[0];
-    assigns (*__retres_arg)[0] \from *(&(i[0]));
- */
+    assigns (*__retres_arg)[0] \from *i; */
 void __gen_e_acsl_fibo2_fun2(__e_acsl_mpz_t *__retres_arg,
-                             __e_acsl_mpz_struct * i)
+                             __e_acsl_mpz_struct *i)
 {
   __e_acsl_mpz_t __gen_e_acsl__4;
   int __gen_e_acsl_eq_2;
   __e_acsl_mpz_t __gen_e_acsl_if_7;
   __gmpz_init_set_si(__gen_e_acsl__4,0L);
-  __gen_e_acsl_eq_2 = __gmpz_cmp((__e_acsl_mpz_struct const *)(i),
+  __gen_e_acsl_eq_2 = __gmpz_cmp((__e_acsl_mpz_struct const *)i,
                                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__4));
   if (__gen_e_acsl_eq_2 == 0) {
     __e_acsl_mpz_t __gen_e_acsl__5;
@@ -485,7 +484,7 @@ void __gen_e_acsl_fibo2_fun2(__e_acsl_mpz_t *__retres_arg,
     int __gen_e_acsl_eq_3;
     __e_acsl_mpz_t __gen_e_acsl_if_6;
     __gmpz_init_set_si(__gen_e_acsl__6,1L);
-    __gen_e_acsl_eq_3 = __gmpz_cmp((__e_acsl_mpz_struct const *)(i),
+    __gen_e_acsl_eq_3 = __gmpz_cmp((__e_acsl_mpz_struct const *)i,
                                    (__e_acsl_mpz_struct const *)(__gen_e_acsl__6));
     if (__gen_e_acsl_eq_3 == 0) {
       __e_acsl_mpz_t __gen_e_acsl__7;
@@ -502,7 +501,7 @@ void __gen_e_acsl_fibo2_fun2(__e_acsl_mpz_t *__retres_arg,
       __e_acsl_mpz_t __gen_e_acsl_if_5;
       __gmpz_init_set_si(__gen_e_acsl__8,1L);
       __gmpz_init(__gen_e_acsl_sub);
-      __gmpz_sub(__gen_e_acsl_sub,(__e_acsl_mpz_struct const *)(i),
+      __gmpz_sub(__gen_e_acsl_sub,(__e_acsl_mpz_struct const *)i,
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__8));
       __gmpz_init_set_si(__gen_e_acsl__9,0L);
       __gen_e_acsl_gt = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl_sub),
@@ -520,10 +519,10 @@ void __gen_e_acsl_fibo2_fun2(__e_acsl_mpz_t *__retres_arg,
         __e_acsl_mpz_t __gen_e_acsl_if_4;
         __gmpz_init_set_si(__gen_e_acsl__10,1L);
         __gmpz_init(__gen_e_acsl_sub_2);
-        __gmpz_sub(__gen_e_acsl_sub_2,(__e_acsl_mpz_struct const *)(i),
+        __gmpz_sub(__gen_e_acsl_sub_2,(__e_acsl_mpz_struct const *)i,
                    (__e_acsl_mpz_struct const *)(__gen_e_acsl__10));
         __gen_e_acsl_fibo2_fun2(& __gen_e_acsl_fibo2_fun2_3,
-                                (__e_acsl_mpz_struct *)__gen_e_acsl_sub_2);
+                                __gen_e_acsl_sub_2);
         __gmpz_init_set(__gen_e_acsl_f1_2,
                         (__e_acsl_mpz_struct const *)(__gen_e_acsl_fibo2_fun2_3));
         __gmpz_init(__gen_e_acsl_sub_3);
@@ -531,14 +530,14 @@ void __gen_e_acsl_fibo2_fun2(__e_acsl_mpz_t *__retres_arg,
                    (__e_acsl_mpz_struct const *)(__gen_e_acsl_sub_2),
                    (__e_acsl_mpz_struct const *)(__gen_e_acsl__10));
         __gen_e_acsl_fibo2_fun2(& __gen_e_acsl_fibo2_fun2_5,
-                                (__e_acsl_mpz_struct *)__gen_e_acsl_sub_3);
+                                __gen_e_acsl_sub_3);
         __gmpz_init_set(__gen_e_acsl_f2_2,
                         (__e_acsl_mpz_struct const *)(__gen_e_acsl_fibo2_fun2_5));
         __gmpz_init(__gen_e_acsl_add_2);
         __gmpz_add(__gen_e_acsl_add_2,
                    (__e_acsl_mpz_struct const *)(__gen_e_acsl_sub_2),
                    (__e_acsl_mpz_struct const *)(__gen_e_acsl__10));
-        __gen_e_acsl_eq_4 = __gmpz_cmp((__e_acsl_mpz_struct const *)(i),
+        __gen_e_acsl_eq_4 = __gmpz_cmp((__e_acsl_mpz_struct const *)i,
                                        (__e_acsl_mpz_struct const *)(__gen_e_acsl_add_2));
         if (__gen_e_acsl_eq_4 == 0) {
           __e_acsl_mpz_t __gen_e_acsl_add_3;
@@ -626,8 +625,7 @@ int __gen_e_acsl_fibo2(int i, int x)
   __e_acsl_mpz_t __gen_e_acsl_x_2;
   int __gen_e_acsl_eq_5;
   __gmpz_init_set_si(__gen_e_acsl_i,(long)i);
-  __gen_e_acsl_fibo2_fun2(& __gen_e_acsl_fibo2_fun2_6,
-                          (__e_acsl_mpz_struct *)__gen_e_acsl_i);
+  __gen_e_acsl_fibo2_fun2(& __gen_e_acsl_fibo2_fun2_6,__gen_e_acsl_i);
   __gmpz_init_set_si(__gen_e_acsl_x_2,(long)x);
   __gen_e_acsl_eq_5 = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl_fibo2_fun2_6),
                                  (__e_acsl_mpz_struct const *)(__gen_e_acsl_x_2));

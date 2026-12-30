@@ -272,17 +272,15 @@
 
 % \acknowledgeprogram{<flag image file>}{<text inside box>}
 \newcommand{\acknowledgeprogram}[2]{
-  \noindent\fbox{%
-    \parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{%
-      \begin{minipage}{1.2cm}%
-        \includegraphics[width=\textwidth]{#1}%
-      \end{minipage}%
-      \hfill%
-      \begin{minipage}{0.9\textwidth}%
-        This project has received funding from #2.%
-      \end{minipage}%
-    }%
-  }%
+  {\centering\framebox[\textwidth]{%
+    \begin{minipage}{1.2cm}%
+      \includegraphics[width=\textwidth]{#1}%
+    \end{minipage}%
+    \hspace{.01\textwidth}%
+    \begin{minipage}{0.9\textwidth}%
+      This project has received funding from #2.%
+    \end{minipage}%
+  }\par}%
 }
 
 \newcommand{\acknowledgeANR}[1]{

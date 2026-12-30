@@ -207,45 +207,29 @@ let rec parse_region (env:env) p =
     env.rpaths <- Alias(p.lexpr_loc,lv) :: env.rpaths
 
 let parse_datamodel_case p =
-  match p.extended_node with
-  | Ext_lexpr(e) when e.ext_name = "pinvariant" ->
-    ()
-  | Ext_lexpr(e) when e.ext_name = "pframe" ->
-    ()
-  | Ext_lexpr(e) when e.ext_name = "pwhen" ->
-    ()
-  | Ext_lexpr(e) ->
-    Options.error ~current:true "The clause %s should not be used directly \
-                                 inside a pcase."
-      e.ext_name ;
-    ()
-  | Ext_extension(ext) ->
-    Options.error ~current:true "The clause %s should not be used directly \
-                                 inside a pcase."
-      ext.gext_name ;
-    ()
+  match p.decl_node with
+  | LDextended e when e.ext_clause = "pinvariant" -> ()
+  | LDextended e when e.ext_clause = "pframe" -> ()
+  | LDextended e when e.ext_clause = "pwhen" -> ()
+  | _ -> Options.error ~current:true
+           "Unexpected declaration inside a pcase:@;@[%a@]"
+           Logic_print.print_decl p
 
 let parse_datamodel_component p =
-  match p.extended_node with
-  | Ext_lexpr(e) when e.ext_name = "pmodel" ->
-    ()
-  | Ext_lexpr(e) when e.ext_name = "pinvariant" ->
-    ()
-  | Ext_lexpr(e) when e.ext_name = "pframe" ->
-    ()
-  | Ext_lexpr(e) ->
-    Options.error ~current:true "The clause %s should not be used directly \
-                                 inside a datamodel."
-      e.ext_name ;
-    ()
-  | Ext_extension(ext) when ext.gext_name = "pcase" ->
-    List.iter parse_datamodel_case ext.gext_content ;
-    ()
-  | Ext_extension(ext) ->
-    Options.error ~current:true "The clause %s should not be used directly \
-                                 inside a datamodel."
-      ext.gext_name ;
-    ()
+  match p.decl_node with
+  | LDextended e when e.ext_clause = "pinvariant" -> ()
+  | LDextended e when e.ext_clause = "pframe" -> ()
+  | LDextended e when e.ext_clause = "pmodel" -> ()
+  | LDextended e when e.ext_clause = "pcase" ->
+    begin
+      match e.ext_content with
+      | Ext_block (_,content) ->
+        List.iter parse_datamodel_case content
+      | _ -> Options.error ~current:true "Unexpected extension content."
+    end
+  | _ -> Options.error ~current:true
+           "Unexpected declaration inside a datamodel:@;@[%a@]"
+           Logic_print.print_decl p
 
 (* -------------------------------------------------------------------------- *)
 (* --- Spec Typechecking & Printing                                       --- *)
@@ -256,7 +240,7 @@ let registry = Hashtbl.create 0
 
 let of_extid id = try Hashtbl.find registry id with Not_found -> []
 let of_extension = function
-  | { ext_name="region" ; ext_kind = Ext_id k } -> of_extid k
+  | { ext_clause="region" ; ext_content = Ext_id k } -> of_extid k
   | _ -> []
 let of_code_annot = function
   | { annot_content = AExtended(_,_,e) } -> of_extension e
@@ -264,23 +248,24 @@ let of_code_annot = function
 
 let of_behavior bhv = List.concat_map of_extension bhv.b_extended
 
-let typecheck typing_context loc ps =
-  let env = {
-    source = loc ;
-    named = "" ;
-    flags = Attr.empty ;
-    context = typing_context ;
-    rpaths = [] ; regions = [] ;
-  } in
-  List.iter (parse_region env) ps ;
-  let id = !kspec in incr kspec ;
-  flush loc env ;
-  Hashtbl.add registry id @@ List.rev env.regions ;
-  Ext_id id
-
-let parse_datamodel _ _ ps =
-  List.iter parse_datamodel_component (snd ps) ;
-  Ext_id 1
+let typecheck typing_context loc = function
+  | Ext_list ps ->
+    let env = {
+      source = loc ;
+      named = "" ;
+      flags = Attr.empty ;
+      context = typing_context ;
+      rpaths = [] ; regions = [] ;
+    } in
+    List.iter (parse_region env) ps ;
+    let id = !kspec in incr kspec ;
+    flush loc env ;
+    Hashtbl.add registry id @@ List.rev env.regions ;
+    Ext_id id
+  | Ext_block (_,ps) ->
+    List.iter parse_datamodel_component ps ;
+    Ext_id 1
+  | _ -> typing_context.Logic_typing.error loc "Unexpected extension content."
 
 let typecheck_fail clause _ _ _ =
   Options.error ~current:true "The clause %s should not be used at top-level."
@@ -298,36 +283,36 @@ let printer _pp fmt = function
 
 let () =
   begin
-    Acsl_extension.register_behavior
-      ~plugin:"region" "region" typecheck ~printer false ;
-    Acsl_extension.register_code_annot
-      ~plugin:"region" "alias" typecheck ~printer false ;
-    Acsl_extension.register_global_block
-      ~plugin: "region" "datamodel" parse_datamodel false ;
-    Acsl_extension.register_global
-      ~plugin:"region" "pmodel" (typecheck_fail "pmodel") false ;
-    Acsl_extension.register_global
-      ~plugin:"region" "pwhen" (typecheck_fail "pwhen") false ;
-    Acsl_extension.register_global
-      ~plugin:"region" "pinvariant" (typecheck_fail "pinvariant") false ;
-    Acsl_extension.register_global
-      ~plugin:"region" "pframe" (typecheck_fail "pframe") false ;
-    Acsl_extension.register_global_block
-      ~plugin:"region" "pcase" (typecheck_fail "pcase") false ;
-    Acsl_extension.register_code_annot
-      ~plugin:"region" "heap" typecheck_tmp false ;
-    Acsl_extension.register_code_annot
-      ~plugin:"region" "call" typecheck_tmp false ;
-    Acsl_extension.register_code_annot
-      ~plugin:"region" "consume" typecheck_tmp false ;
-    Acsl_extension.register_code_annot
-      ~plugin:"region" "produce" typecheck_tmp false ;
-    Acsl_extension.register_code_annot_next_both
-      ~plugin:"region" "frame" typecheck_tmp false ;
-    Acsl_extension.register_behavior
-      ~plugin:"region" "consumes" typecheck_tmp false ;
-    Acsl_extension.register_behavior
-      ~plugin:"region" "produces" typecheck_tmp false ;
+    Acsl_extension.register ~plugin:"region" "region" Esyntax_list Ext_contract
+      typecheck ~printer false ;
+    Acsl_extension.register ~plugin:"region" "alias" Esyntax_list
+      Ext_code_annot_stmt typecheck ~printer false ;
+    Acsl_extension.register ~plugin: "region" "datamodel" Esyntax_block
+      Ext_global typecheck false ~scope:["model", Esyntax_list];
+    Acsl_extension.register ~plugin:"region" "pmodel" Esyntax_list Ext_global
+      (typecheck_fail "pmodel") false ;
+    Acsl_extension.register ~plugin:"region" "pwhen" Esyntax_list Ext_global
+      (typecheck_fail "pwhen") false ;
+    Acsl_extension.register ~plugin:"region" "pinvariant" Esyntax_list
+      Ext_global (typecheck_fail "pinvariant") false ;
+    Acsl_extension.register ~plugin:"region" "pframe" Esyntax_list Ext_global
+      (typecheck_fail "pframe") false ;
+    Acsl_extension.register ~plugin:"region" "pcase" Esyntax_block Ext_global
+      (typecheck_fail "pcase") false ~scope:["model", Esyntax_list];
+    Acsl_extension.register ~plugin:"region" "heap" Esyntax_list
+      Ext_code_annot_stmt typecheck_tmp false ;
+    Acsl_extension.register ~plugin:"region" "call" Esyntax_list
+      Ext_code_annot_stmt typecheck_tmp false ;
+    Acsl_extension.register ~plugin:"region" "consume" Esyntax_list
+      Ext_code_annot_stmt typecheck_tmp false ;
+    Acsl_extension.register ~plugin:"region" "produce"
+      Esyntax_list Ext_code_annot_stmt typecheck_tmp false ;
+    Acsl_extension.register ~plugin:"region" "frame" Esyntax_list
+      Ext_code_annot_loop_and_stmt typecheck_tmp false ;
+    Acsl_extension.register ~plugin:"region" "consumes" Esyntax_list
+      Ext_contract typecheck_tmp false ;
+    Acsl_extension.register ~plugin:"region" "produces" Esyntax_list
+      Ext_contract typecheck_tmp false ;
   end
 
 

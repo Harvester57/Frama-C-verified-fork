@@ -1337,10 +1337,7 @@ module V_Or_Uninitialized = struct
       (OM_vou.vou_flags_merge_distinct_bits (flags_to_om value) (flags_to_om t))
       (V.merge_distinct_bits ~topify ~conflate_bottom (get_v value) (get_v t))
 
-  let topify_with_origin o t =
-    create
-      (get_flags t)
-      (V.topify_with_origin o (get_v t))
+  let topify_with_origin o = map (V.topify_with_origin o)
 
   let anisotropic_cast ~size t =
     of_om_flags
@@ -1393,7 +1390,6 @@ module V_Or_Uninitialized = struct
     | C_init_noesc(v) -> vcard v
     | C_uninit_noesc(v) | C_init_esc(v) -> Z.succ (vcard v)
     | C_uninit_esc(v) -> Z.add 2z (vcard v)
-
 end
 
 module V_Offsetmap = struct

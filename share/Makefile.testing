@@ -191,7 +191,7 @@ tests::
 	@echo "Warning: cannot run some tests related to WP plugin since FRAMAC_WP_CACHEDIR variable is undefined."
 	@echo "Fix proposal:"
 	@echo "> cd <DIR>"
-	@echo "> git clone git@git.frama-c.com:frama-c/wp-cache.git"
+	@echo "> git clone git@git.frama-c.com:/frama-c/wp-cache.git"
 	@echo "> FRAMAC_WP_CACHEDIR=<DIR>/wp-cache make tests"
 	@echo "Otherwise, use 'make PTEST_USE_WP_CACHE=no tests' to remove this warning"
 

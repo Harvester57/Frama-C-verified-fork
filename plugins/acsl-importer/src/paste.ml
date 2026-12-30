@@ -1588,14 +1588,17 @@ let clause_extension = "ensures_and_exits"
 
 (* Register the grammar extension for "ensures_and_exits" clauses. *)
 let () =
-  let clause_typer typing_context loc ps =
-    if Options.AddonEnsuresAndExits.get () then
-      ensures_and_exits_typer ~typing_context ~loc ps
-    else typing_context.Logic_typing.error loc
-        "[Setting error] Rejected clause extension: %s." clause_extension
+  let clause_typer typing_context loc = function
+    | Logic_ptree.Ext_list ps ->
+      if Options.AddonEnsuresAndExits.get () then
+        ensures_and_exits_typer ~typing_context ~loc ps
+      else typing_context.Logic_typing.error loc
+          "[Setting error] Rejected clause extension: %s." clause_extension
+    | _ -> typing_context.Logic_typing.error loc "Unexpected extension content."
   in
-  Acsl_extension.register_behavior ~plugin:"acsl_importer"
-    clause_extension clause_typer false
+  Acsl_extension.register
+    ~plugin:"acsl_importer" clause_extension Esyntax_list Ext_contract
+    clause_typer false
 
 let () =
   let dkey = Options.register_category "trace-ensures-and-exits" in
@@ -1638,7 +1641,7 @@ let () =
         method! vbehavior bhv =
           let my_ext =
             List.filter
-              (fun {ext_name} -> ext_name = clause_extension) bhv.b_extended
+              (fun {ext_clause} -> ext_clause = clause_extension) bhv.b_extended
           in
           match my_ext with
           | [] -> Cil.SkipChildren
@@ -1662,7 +1665,7 @@ let () =
               List.concat
                 (List.map
                    (function
-                     | {ext_kind = Ext_preds l} -> List.map mk_clause l
+                     | {ext_content = Ext_preds l} -> List.map mk_clause l
                      | _ ->
                        Options.fatal
                          "Unrecognized content of extension %s"

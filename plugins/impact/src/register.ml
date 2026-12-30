@@ -87,17 +87,18 @@ let slice (stmts:stmt list) =
 
 (* Register impact ACSL extension. *)
 let () =
-  let typer typing_context loc args =
-    match args with
-    | [] -> Ext_terms []
-    | _ -> typing_context.Logic_typing.error loc "Invalid impact directive"
+  let typer typing_context loc = function
+    | Logic_ptree.Ext_list [] -> Ext_terms []
+    | Ext_list _ ->
+      typing_context.Logic_typing.error loc "Invalid impact directive"
+    | _ -> typing_context.Logic_typing.error loc "Unexpected extension content."
   in
-  Acsl_extension.register_code_annot_next_both
-    ~plugin:"impact" "impact_stmt" typer false
+  Acsl_extension.register ~plugin:"impact" "impact_stmt" Esyntax_list
+    Ext_code_annot_loop_and_stmt typer false
 
 let is_impact_annot code_annot =
   match code_annot.annot_content with
-  | AExtended (_, _, { ext_name = "impact_stmt"; }) -> true
+  | AExtended (_, _, { ext_clause = "impact_stmt"; }) -> true
   | _ -> false
 
 let compute_annots () =

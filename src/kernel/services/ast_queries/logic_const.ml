@@ -46,13 +46,13 @@ let refresh_predicate p = { p with ip_id = PredicateId.next () }
 let new_identified_term t =
   { it_id = TermId.next (); it_content = t }
 
-let new_acsl_extension ~plugin:ext_plugin ext_name ext_loc ext_has_status ext_kind = {
+let new_acsl_extension ~plugin:ext_plugin ext_clause ext_loc ext_has_status ext_content = {
   ext_id = ExtendedId.next ();
-  ext_name;
+  ext_clause;
   ext_plugin;
   ext_loc;
   ext_has_status;
-  ext_kind
+  ext_content
 }
 
 let fresh_term_id = TermId.next
@@ -372,7 +372,7 @@ let pvalid_index ?loc ?names (l,t1,t2) =
       | TStartOf lv ->
         TAddrOf (addTermOffsetLval (TIndex(t2,TNoOffset)) lv)
       | _ -> TBinOp (PlusPI, t1, t2)),
-             Ast_types.Acsl.set_conversion ty1 ty2 in
+             Ast_types.Acsl.set_lifting ~source:ty1 ~lift:ty2 in
   let t = term ?loc t ty in
   pvalid ?loc ?names (l,t)
 (* the range should be a range of integers *)
@@ -416,7 +416,7 @@ let type_of_list_elem = Ast_types.Acsl.list_element
 
 let is_set_type = Ast_types.Acsl.is_plain_set
 
-let set_conversion = Ast_types.Acsl.set_conversion
+let set_conversion x y = Ast_types.Acsl.set_lifting ~source:x ~lift:y
 
 let make_set_type = Ast_types.Acsl.make_set
 

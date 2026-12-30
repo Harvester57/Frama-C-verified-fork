@@ -6,9 +6,9 @@
 (*                                                                        *)
 (**************************************************************************)
 
-open Cil_types
 open Logic_typing
 open Logic_ptree
+open Cil_types
 open Cil_datatype
 
 (* -------------------------------------------------------------------------- *)
@@ -20,21 +20,22 @@ let find_call env loc f =
   with Not_found ->
     env.error loc "Unknown function '%s'" f
 
-let typecheck typing_context loc ps =
-  ignore loc ;
-  let fs =
-    List.map
-      (fun p ->
-         let loc = p.lexpr_loc in
-         match p.lexpr_node with
-         | PLvar f ->
-           let fv = find_call typing_context loc f in
-           Logic_const.term ~loc (TLval(TVar fv,TNoOffset)) fv.lv_type
-         | _ ->
-           typing_context.error loc "Function name expected for calls"
-      ) ps
-  in
-  Ext_terms fs
+let typecheck typing_context loc = function
+  | Ext_list ps ->
+    let fs =
+      List.map
+        (fun p ->
+           let loc = p.lexpr_loc in
+           match p.lexpr_node with
+           | PLvar f ->
+             let fv = find_call typing_context loc f in
+             Logic_const.term ~loc (TLval(TVar fv,TNoOffset)) fv.lv_type
+           | _ ->
+             typing_context.error loc "Function name expected for calls"
+        ) ps
+    in
+    Ext_terms fs
+  | _ -> typing_context.Logic_typing.error loc "Unexpected extension content."
 
 (* -------------------------------------------------------------------------- *)
 (* --- Recover                                                            --- *)
@@ -50,7 +51,7 @@ let get_calls ecmd bhvs : (string * Kernel_function.t list) list =
        let fs = ref [] in
        List.iter
          (function
-           | {ext_name; ext_kind = Ext_terms ts} when ext_name = ecmd ->
+           | {ext_clause; ext_content = Ext_terms ts} when ext_clause = ecmd ->
              fs := !fs @ List.map get_call ts
            | _ -> ())
          bhv.Cil_types.b_extended ;
@@ -121,7 +122,7 @@ class dyncall =
       match ca.annot_content with
       | Cil_types.AExtended
           (bhvs, _,
-           ({ext_name = "calls"; ext_kind = Ext_terms calls} as extended)) ->
+           ({ext_clause = "calls"; ext_content = Ext_terms calls} as extended)) ->
         if calls <> [] && (scope <> [] || not (Stack.is_empty block_calls))
         then begin
           let bhvs =
@@ -235,10 +236,11 @@ let get ?bhv stmt =
 (* -------------------------------------------------------------------------- *)
 
 let register_extensions () =
-  Acsl_extension.register_code_annot_next_stmt ~plugin:"kernel"
-    "calls" typecheck true;
-  Acsl_extension.register_behavior ~plugin:"kernel"
-    "instanceof" typecheck true
+  let plugin = "kernel" in
+  Acsl_extension.register
+    ~plugin "calls" Esyntax_list Ext_code_annot_next_stmt typecheck true;
+  Acsl_extension.register
+    ~plugin "instanceof" Esyntax_list Ext_contract typecheck true
 
 let register_once, _ =
   State_builder.apply_once "Dyncall.register_extensions" [] register_extensions

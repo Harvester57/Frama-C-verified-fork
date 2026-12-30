@@ -1420,14 +1420,18 @@ and childrenBehavior vis b =
   b
 
 and visitCilExtended vis orig =
-  let visit = Extensions.visit orig.ext_name in
-  let e' = doVisitCil vis id (visit ~plugin:orig.ext_plugin vis) childrenCilExtended orig.ext_kind in
+  let visit = Extensions.visit orig.ext_clause in
+  let startvisit = (visit ~plugin:orig.ext_plugin vis) in
+  let e' =
+    doVisitCil
+      vis id startvisit (visitCilExtendedContent startvisit) orig.ext_content
+  in
   if Visitor_behavior.is_fresh vis#behavior then
-    Logic_const.new_acsl_extension ~plugin:orig.ext_plugin orig.ext_name
+    Logic_const.new_acsl_extension ~plugin:orig.ext_plugin orig.ext_clause
       orig.ext_loc orig.ext_has_status e'
-  else if orig.ext_kind == e' then orig else {orig with ext_kind = e'}
+  else if orig.ext_content == e' then orig else {orig with ext_content = e'}
 
-and childrenCilExtended vis p =
+and visitCilExtendedContent startvisit vis p =
   match p with
   | Ext_id _ -> p
   | Ext_terms terms ->
@@ -1436,9 +1440,15 @@ and childrenCilExtended vis p =
   | Ext_preds preds ->
     let preds' = List.map_no_copy (visitCilPredicate vis) preds in
     if preds == preds' then p else Ext_preds preds'
-  | Ext_annot (id,annots) ->
-    let annots' = List.map_no_copy (visitCilExtended vis) annots in
-    if annots == annots' then p else Ext_annot (id,annots')
+  | Ext_record (clause,annots) ->
+    let visit_record record =
+      let s,c = record in
+      let c' =
+        doVisitCil vis id startvisit (visitCilExtendedContent startvisit) c
+      in
+      if c == c' then record else (s,c') in
+    let annots' = List.map_no_copy visit_record annots in
+    if annots == annots' then p else Ext_record (clause,annots')
 
 and visitCilPredicates vis ps = List.map_no_copy (visitCilIdPredicate vis) ps
 
@@ -3229,7 +3239,7 @@ let rec typeOfTermLval = function
   | TMem addr, off ->
     let t = Ast_types.Acsl.direct_pointed_ctype addr.term_type in
     let lt = typeTermOffset (Ctype t) off in
-    Ast_types.Acsl.set_conversion lt addr.term_type
+    Ast_types.Acsl.set_lifting ~source:lt ~lift:addr.term_type
 
 and typeTermOffset basetyp =
   let blendAttributes baseAttrs t =
@@ -3278,8 +3288,9 @@ and typeTermOffset basetyp =
         | Lvar s -> Kernel.fatal ~current:true "typeTermOffset: Index on a non-C type ('%s)" s
         | Larrow _ -> Kernel.fatal ~current:true "typeTermOffset: Index on a function type"
       in
-      Ast_types.Acsl.set_conversion
-        (Ast_types.Acsl.transform_element elt_type basetyp) e.term_type
+      Ast_types.Acsl.set_lifting
+        ~source:(Ast_types.Acsl.transform_element elt_type basetyp)
+        ~lift:e.term_type
     end
   | TModel (m,o) -> typeTermOffset m.mi_field_type o
   | TField (fi, o) ->

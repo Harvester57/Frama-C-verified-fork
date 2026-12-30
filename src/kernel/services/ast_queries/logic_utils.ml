@@ -219,7 +219,7 @@ let mk_logic_pointer_or_StartOf t =
 (* Does the same kind of optimization than [Cil.mkCastT] for [Ctype]. *)
 let mk_cast ?loc ?(force=false) newt t =
   let newt' = Ast_types.C.remove_attributes_for_logic_type newt in
-  let target = Ast_types.Acsl.set_conversion (Ctype newt) t.term_type in
+  let target = Ast_types.Acsl.set_lifting ~source:(Ctype newt) ~lift:t.term_type in
   if is_compatible_ltype t.term_type target then t
   else
     let rec unroll_cast e = match e.term_node with
@@ -539,7 +539,7 @@ let rec numeric_coerce ltyp t =
     { t with term_node = Tcomprehension (numeric_coerce ltyp t,qs,cond) ;
              term_type = Ast_types.Acsl.make_set ltyp }
   | _ ->
-    let ltyp = Ast_types.Acsl.set_conversion ltyp oldt in
+    let ltyp = Ast_types.Acsl.set_lifting ~source:ltyp ~lift:oldt in
     if Cil_datatype.Logic_type.equal oldt ltyp then t
     else mk_coerce ltyp t
 
@@ -617,40 +617,46 @@ let type_of_term_node =
     Ok Linteger
   | TUnOp (Neg, t) ->
     let ty = if Ast_types.Acsl.is_integral t.term_type then Linteger else Lreal in
-    Ok (Ast_types.Acsl.set_conversion ty t.term_type)
-  | TUnOp (BNot, t) -> Ok (Ast_types.Acsl.set_conversion Linteger t.term_type)
-  | TUnOp (LNot, t) -> Ok (Ast_types.Acsl.set_conversion Lboolean t.term_type)
+    Ok (Ast_types.Acsl.set_lifting ~source:ty ~lift:t.term_type)
+  | TUnOp (BNot, t) -> Ok (Ast_types.Acsl.set_lifting ~source:Linteger ~lift:t.term_type)
+  | TUnOp (LNot, t) -> Ok (Ast_types.Acsl.set_lifting ~source:Lboolean ~lift:t.term_type)
   | TBinOp (PlusPI, t1, t2)| TBinOp (MinusPI, t1, t2)  ->
-    Ok (Ast_types.Acsl.set_conversion t1.term_type t2.term_type)
+    Ok (Ast_types.Acsl.set_lifting ~source:t1.term_type ~lift:t2.term_type)
   | TBinOp (MinusPP, t1, t2) ->
-    Ok Ast_types.Acsl.(set_conversion (set_conversion Linteger t1.term_type) t2.term_type)
+    Ok Ast_types.Acsl.(set_lifting
+                         ~source:(set_lifting ~source:Linteger ~lift:t1.term_type)
+                         ~lift:t2.term_type)
   | TBinOp (PlusA, t1, t2) | TBinOp (MinusA, t1, t2)
   | TBinOp (Mult,t1,t2) | TBinOp (Div,t1,t2) | TBinOp (Mod,t1,t2) ->
     let open Ast_types.Acsl in
     let ty1 = t1.term_type and ty2 = t2.term_type in
     if plain_or_set is_plain_real_or_float ty1 || plain_or_set is_plain_real_or_float ty2
-    then Ok (set_conversion (set_conversion Lreal ty1) ty2)
-    else Ok (set_conversion (set_conversion Linteger ty1) ty2)
+    then Ok (set_lifting ~source:(set_lifting ~source:Lreal ~lift:ty1) ~lift:ty2)
+    else Ok (set_lifting ~source:(set_lifting ~source:Linteger ~lift:ty1) ~lift:ty2)
   | TBinOp (Shiftlt,t1,t2) | TBinOp (Shiftrt,t1,t2)
   | TBinOp (BAnd,t1,t2) | TBinOp (BXor,t1,t2) | TBinOp (BOr,t1,t2) ->
-    Ok (Ast_types.Acsl.(set_conversion (set_conversion Linteger t1.term_type) t2.term_type))
+    Ok (Ast_types.Acsl.(set_lifting
+                          ~source:(set_lifting ~source:Linteger ~lift:t1.term_type)
+                          ~lift:t2.term_type))
   | TBinOp (Lt,t1,t2) | TBinOp (Gt,t1,t2) | TBinOp (Le,t1,t2)
   | TBinOp (Ge,t1,t2) | TBinOp (LAnd,t1,t2) | TBinOp (LOr,t1,t2) ->
-    Ok (Ast_types.Acsl.(set_conversion(set_conversion Lboolean t1.term_type) t2.term_type))
+    Ok (Ast_types.Acsl.(set_lifting
+                          ~source:(set_lifting ~source:Lboolean ~lift:t1.term_type)
+                          ~lift:t2.term_type))
   | TBinOp (Eq,_, _) | TBinOp (Ne, _, _) -> Ok Lboolean
-  | TCast (_, ty, t) -> Ok (Ast_types.Acsl.set_conversion ty t.term_type)
+  | TCast (_, ty, t) -> Ok (Ast_types.Acsl.set_lifting ~source:ty ~lift:t.term_type)
   | TAddrOf lv ->
     let open Ast_types.Acsl in
     let ty = Cil.typeOfTermLval lv in
     let plain_ptr = plain_or_set (fun l -> Ctype (Cil_const.mk_tptr (get_ctype l))) ty in
-    Ok (set_conversion plain_ptr ty)
+    Ok (set_lifting ~source:plain_ptr ~lift:ty)
   | TStartOf lv ->
     let open Ast_types.Acsl in
     let ty = Cil.typeOfTermLval lv in
     let plain_ptr =
       plain_or_set (fun l -> Ctype (Cil_const.mk_tptr (direct_array_element_ctype l))) ty
     in
-    Ok (set_conversion plain_ptr ty)
+    Ok (set_lifting ~source:plain_ptr ~lift:ty)
   | Tapp (li, _, args) ->
     let none =
       (Format.asprintf "%a is a predicate but is used as a logic function"
@@ -786,63 +792,69 @@ let get_bool_kind e =
 let rec expr_to_term ?(coerce:[`Always|`Never|`Minimize_cast]=`Never) e =
   let loc = e.eloc in
   let typ = Cil.typeOf e in
-  let ctyp = Ctype typ in
-  let node,ltyp =
+  let node =
     match e.enode with
-    | Const c -> TConst (constant_to_lconstant c) , coerce_type typ
-    | StartOf lv -> TStartOf (lval_to_term_lval lv) , ctyp
-    | AddrOf lv -> TAddrOf (lval_to_term_lval lv) , ctyp
+    | Const c -> TConst (constant_to_lconstant c)
+    | StartOf lv -> TStartOf (lval_to_term_lval lv)
+    | AddrOf lv -> TAddrOf (lval_to_term_lval lv)
     | BinOp (op, _, _, _) when is_boolean_binop op ->
       let p = expr_to_predicate e in
-      Tif (p, Cil.lone ~loc (), Cil.lzero ~loc ()),
-      Linteger
+      Tif (p, Cil.lone ~loc (), Cil.lzero ~loc ())
     | BinOp (op, a, b, _) ->
       begin match get_float_binop op typ with
         | Some phi ->
-          let va = expr_to_term a in
-          let vb = expr_to_term b in
-          Tapp(phi,[],[va;vb]) , ctyp
+          let va = expr_to_term ~coerce:`Never a in
+          let vb = expr_to_term ~coerce:`Never b in
+          Tapp(phi,[],[va;vb])
         | None ->
           let va = expr_to_term ~coerce:`Always a in
           let vb = expr_to_term ~coerce:`Always b in
-          TBinOp(op,va,vb) , coerce_type typ
+          TBinOp(op,va,vb)
       end
     | UnOp (LNot, c, _) ->
       let p = expr_to_predicate c in
-      Tif (p, Cil.lzero ~loc (), Cil.lone ~loc ()),
-      Linteger
+      Tif (p, Cil.lzero ~loc (), Cil.lone ~loc ())
     | UnOp(op, a, _) ->
       begin match get_float_unop op typ with
         | Some phi ->
-          let va = expr_to_term ~coerce:`Always a in
-          Tapp(phi,[],[va]) , ctyp
+          let va = expr_to_term ~coerce:`Never a in
+          Tapp(phi,[],[va])
         | None ->
           let va = expr_to_term ~coerce:`Always a in
-          TUnOp(op,va) , coerce_type typ
+          TUnOp(op,va)
       end
-    | SizeOf t -> TSizeOf t, Linteger
-    | SizeOfE e -> TSizeOf (Cil.typeOf e), Linteger
-    | AlignOf (typ, `Standard) -> TAlignOf typ, Linteger
-    | AlignOfE (e, `Standard) -> TAlignOf (Cil.typeOf e), Linteger
+    | SizeOf t -> TSizeOf t
+    | SizeOfE e -> TSizeOf (Cil.typeOf e)
+    | AlignOf (typ, `Standard) -> TAlignOf typ
+    | AlignOfE (e, `Standard) -> TAlignOf (Cil.typeOf e)
     | AlignOf (_, `GCC) ->
       begin match Cil.constFoldToInt e with
-        | Some value -> TConst (Integer (value, None)), Linteger
+        | Some value -> TConst (Integer (value, None))
         | None -> Kernel.fatal ""
       end
     | AlignOfE (_, `GCC) ->
       begin match Cil.constFoldToInt e with
-        | Some value -> TConst (Integer (value, None)), Linteger
+        | Some value -> TConst (Integer (value, None))
         | None -> Kernel.fatal ""
       end
-    | Lval lv -> TLval (lval_to_term_lval lv), ctyp
+    | Lval lv -> TLval (lval_to_term_lval lv)
     | CastE (ty,e) ->
       let coerce =
         if Ast_types.C.is_integral (Cil.typeOf e) then `Minimize_cast else `Never
       in
       let t = mk_cast ~loc ty (expr_to_term ~coerce e) in
-      t.term_node , t.term_type
+      t.term_node
   in
-  let v = mk_cast ~loc typ @@ Logic_const.term ~loc node ltyp in
+  let ltyp =
+    match type_of_term_node node with
+    | Ok typ -> typ
+    | Error msg ->
+      Kernel.fatal "Ill-formed term node %a: %s"
+        Cil_types.pp_term_node node msg
+  in
+  let v = mk_cast ~loc typ @@
+    Logic_const.term ~loc node ltyp
+  in
   match coerce with
   | `Never -> v
   | `Always when Ast_types.C.is_arithmetic typ ->
@@ -1007,16 +1019,16 @@ let is_trivially_true p =
 let is_annot_next_stmt c =
   match c.annot_content with
   | AStmtSpec _ -> true
-  | AExtended(_,is_loop,{ext_name; ext_plugin}) ->
+  | AExtended(_,is_loop,{ext_clause; ext_plugin}) ->
     let warn_not_a_code_annot () =
       Kernel.(
         warning ~wkey:wkey_acsl_extension
-          "%s is not a code annotation extension" ext_name)
+          "%s is not a code annotation extension" ext_clause)
     in
-    (match Logic_env.extension_category ~plugin:ext_plugin ext_name with
-     | Ext_code_annot (Ext_here | Ext_next_loop)-> false
-     | Ext_code_annot Ext_next_stmt-> true
-     | Ext_code_annot Ext_next_both-> not is_loop
+    (match Logic_env.extension_category ~plugin:ext_plugin ext_clause with
+     | Ext_code_annot_stmt | Ext_code_annot_loop -> false
+     | Ext_code_annot_next_stmt -> true
+     | Ext_code_annot_loop_and_stmt -> not is_loop
      | Ext_contract | Ext_global -> warn_not_a_code_annot () ; false)
   | AAssert _ | AInvariant _ | AVariant _
   | AAssigns _ | AAllocation _ -> false
@@ -1476,17 +1488,22 @@ let is_same_logic_type_info t1 t2 =
   is_same_opt is_same_logic_type_def t1.lt_def t2.lt_def
 
 let rec is_same_extension x1 x2 =
-  Datatype.String.equal x1.ext_name x2.ext_name &&
+  Datatype.String.equal x1.ext_clause x2.ext_clause &&
   (x1.ext_has_status = x2.ext_has_status) &&
-  match x1.ext_kind, x2.ext_kind with
+  is_same_extension_content x1.ext_content x2.ext_content
+
+and is_same_extension_content c1 c2 =
+  match c1, c2 with
   | Ext_id i1, Ext_id i2 -> i1 = i2
   | Ext_terms t1, Ext_terms t2 ->
     is_same_list is_same_term t1 t2
   | Ext_preds p1, Ext_preds p2 ->
     is_same_list is_same_predicate p1 p2
-  | Ext_annot (id1, a1), Ext_annot (id2, a2) ->
-    is_same_string id1 id2 && is_same_list is_same_extension a1 a2
-  | (Ext_id _ | Ext_preds _ | Ext_terms _ | Ext_annot _ ), _ -> false
+  | Ext_record (id1, a1), Ext_record (id2, a2) ->
+    let is_same_record (id1,c1) (id2,c2) =
+      is_same_string id1 id2 && is_same_extension_content c1 c2 in
+    is_same_string id1 id2 && is_same_list is_same_record a1 a2
+  | (Ext_id _ | Ext_preds _ | Ext_terms _ | Ext_record _ ), _ -> false
 
 let is_same_code_annotation (ca1:code_annotation) (ca2:code_annotation) =
   match ca1.annot_content, ca2.annot_content with

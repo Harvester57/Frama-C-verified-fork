@@ -267,30 +267,33 @@ let add_ensures ~map ~called ~kf ~ki ~bhv ~formals ~result ensures =
        add_ipred { map ; context ; formals ; result } (snd kp)
     ) ensures
 
-let rec add_extension ~map ~called ~kf ~ki ~formals ~result acsl =
+let add_extension ~map ~called ~kf ~ki ~formals ~result acsl =
   let eloc =
     match ki with
     | Kglobal -> Property.ELContract kf
     | Kstmt stmt -> Property.ELStmt (kf, stmt) in
   let context = context ~called ~kf @@ Property.ip_of_extended eloc acsl in
   let env = { map ; context ; formals ; result } in
-  match acsl.ext_kind with
-  | Ext_id id ->
-    if acsl.ext_plugin = "region" then
-      match called with
-      | None ->
-        List.iter (Logic.add_region env) (Spec.of_extid id)
-      | Some _stmt ->
-        List.iter (Logic.add_object env) (Spec.of_extid id)
-    else
-      let loc = Access.location context in
-      Options.not_yet_implemented ~loc
-        "Unsupported \\%s:%s extensions" acsl.ext_plugin acsl.ext_name
+  let rec add_extension_content = function
+    | Ext_id id ->
+      if acsl.ext_plugin = "region" then
+        match called with
+        | None ->
+          List.iter (Logic.add_region env) (Spec.of_extid id)
+        | Some _stmt ->
+          List.iter (Logic.add_object env) (Spec.of_extid id)
+      else
+        let loc = Access.location context in
+        Options.not_yet_implemented ~loc
+          "Unsupported \\%s:%s extensions" acsl.ext_plugin acsl.ext_clause
 
-  | Ext_terms ts -> List.iter (iadd_term env) ts
-  | Ext_preds ps -> List.iter (add_predicate env) ps
-  | Ext_annot (_,acsls) ->
-    List.iter (add_extension ~map ~called ~kf ~ki ~formals ~result) acsls
+    | Ext_terms ts -> List.iter (iadd_term env) ts
+    | Ext_preds ps -> List.iter (add_predicate env) ps
+    | Ext_record (_, acsls) ->
+      let add_record (_, c) = add_extension_content c in
+      List.iter add_record acsls
+  in
+  add_extension_content acsl.ext_content
 
 let add_behavior ~map ~called ~kf ~ki ~formals ~result bhv =
   begin

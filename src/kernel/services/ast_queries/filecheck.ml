@@ -663,30 +663,32 @@ module Base_checker = struct
         in
         let my_labels =
           match ca.annot_content with
-          | AExtended (_, is_loop, {ext_name; ext_plugin}) ->
-            (match Logic_env.extension_category ~plugin:ext_plugin ext_name, is_loop with
-             | Ext_code_annot (Ext_next_stmt | Ext_next_both), false ->
+          | AExtended (_, is_loop, {ext_clause; ext_plugin}) ->
+            (match Logic_env.extension_category ~plugin:ext_plugin ext_clause, is_loop with
+             | Ext_code_annot_next_stmt, false
+             | Ext_code_annot_loop_and_stmt, false ->
                Logic_const.post_label :: my_labels
-             | Ext_code_annot Ext_here, false -> my_labels
-             | Ext_code_annot (Ext_next_loop | Ext_next_both), true ->
+             | Ext_code_annot_stmt, false -> my_labels
+             | Ext_code_annot_loop, true
+             | Ext_code_annot_loop_and_stmt, true ->
                Logic_const.loop_current_label ::
                Logic_const.loop_entry_label :: my_labels
-             | Ext_code_annot (Ext_here | Ext_next_stmt), true ->
+             | Ext_code_annot_stmt, true | Ext_code_annot_next_stmt, true ->
                Kernel.(
                  warning ~wkey:wkey_acsl_extension
                    "%s is a code annotation extension, \
-                    but used as a loop annotation" ext_name);
+                    but used as a loop annotation" ext_clause);
                my_labels
-             | Ext_code_annot (Ext_next_loop), false ->
+             | Ext_code_annot_loop, false ->
                Kernel.(
                  warning ~wkey:wkey_acsl_extension
                    "%s is a loop annotation extension, \
-                    but used as a code annotation" ext_name;
+                    but used as a code annotation" ext_clause;
                  my_labels)
              | (Ext_contract | Ext_global), _ ->
                Kernel.(
                  warning ~wkey:wkey_acsl_extension
-                   "%s is not a code annotation extension" ext_name);
+                   "%s is not a code annotation extension" ext_clause);
                my_labels)
           | AAssert _ | AStmtSpec _ | AInvariant _ | AVariant _
           | AAssigns _ | AAllocation _ -> my_labels

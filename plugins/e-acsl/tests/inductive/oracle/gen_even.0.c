@@ -23,7 +23,7 @@ predicate __gen_e_acsl_even_here(integer x) =
           Here),
       Here);
  */
-int __gen_e_acsl_even_here(__e_acsl_mpz_struct * x);
+int __gen_e_acsl_even_here(__e_acsl_mpz_struct *x);
 
 /*@
 predicate even{L}(integer x) =
@@ -43,7 +43,7 @@ int main(void)
     int __gen_e_acsl_even_here_6;
     __e_acsl_assert_data_t __gen_e_acsl_assert_data = {.values = (void *)0};
     __gmpz_init_set_str(__gen_e_acsl_,"2",10);
-    __gen_e_acsl_even_here_6 = __gen_e_acsl_even_here((__e_acsl_mpz_struct *)__gen_e_acsl_);
+    __gen_e_acsl_even_here_6 = __gen_e_acsl_even_here(__gen_e_acsl_);
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data,"even(2)",0,
                                  __gen_e_acsl_even_here_6);
     __gen_e_acsl_assert_data.blocking = 1;
@@ -63,7 +63,7 @@ int main(void)
     __e_acsl_assert_data_t __gen_e_acsl_assert_data_2 =
       {.values = (void *)0};
     __gmpz_init_set_str(__gen_e_acsl__10,"3",10);
-    __gen_e_acsl_even_here_8 = __gen_e_acsl_even_here((__e_acsl_mpz_struct *)__gen_e_acsl__10);
+    __gen_e_acsl_even_here_8 = __gen_e_acsl_even_here(__gen_e_acsl__10);
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_2,"even(3)",0,
                                  __gen_e_acsl_even_here_8);
     __gen_e_acsl_assert_data_2.blocking = 1;
@@ -83,7 +83,7 @@ int main(void)
     __e_acsl_assert_data_t __gen_e_acsl_assert_data_3 =
       {.values = (void *)0};
     __gmpz_init_set_str(__gen_e_acsl__11,"-4",10);
-    __gen_e_acsl_even_here_10 = __gen_e_acsl_even_here((__e_acsl_mpz_struct *)__gen_e_acsl__11);
+    __gen_e_acsl_even_here_10 = __gen_e_acsl_even_here(__gen_e_acsl__11);
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_3,"even(-4)",0,
                                  __gen_e_acsl_even_here_10);
     __gen_e_acsl_assert_data_3.blocking = 1;
@@ -103,7 +103,7 @@ int main(void)
     __e_acsl_assert_data_t __gen_e_acsl_assert_data_4 =
       {.values = (void *)0};
     __gmpz_init_set_str(__gen_e_acsl__12,"-3",10);
-    __gen_e_acsl_even_here_12 = __gen_e_acsl_even_here((__e_acsl_mpz_struct *)__gen_e_acsl__12);
+    __gen_e_acsl_even_here_12 = __gen_e_acsl_even_here(__gen_e_acsl__12);
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_4,"even(-3)",0,
                                  __gen_e_acsl_even_here_12);
     __gen_e_acsl_assert_data_4.blocking = 1;
@@ -123,14 +123,14 @@ int main(void)
 }
 
 /*@ assigns \result;
-    assigns \result \from *(&(x[0])); */
-int __gen_e_acsl_even_here(__e_acsl_mpz_struct * x)
+    assigns \result \from *x; */
+int __gen_e_acsl_even_here(__e_acsl_mpz_struct *x)
 {
   __e_acsl_mpz_t __gen_e_acsl_zero;
   int __gen_e_acsl_eq;
   int __gen_e_acsl_or_2;
   __gmpz_init_set_si(__gen_e_acsl_zero,(long)zero);
-  __gen_e_acsl_eq = __gmpz_cmp((__e_acsl_mpz_struct const *)(x),
+  __gen_e_acsl_eq = __gmpz_cmp((__e_acsl_mpz_struct const *)x,
                                (__e_acsl_mpz_struct const *)(__gen_e_acsl_zero));
   if (__gen_e_acsl_eq == 0) __gen_e_acsl_or_2 = 1;
   else {
@@ -143,7 +143,7 @@ int __gen_e_acsl_even_here(__e_acsl_mpz_struct * x)
     int __gen_e_acsl_or;
     __gmpz_init_set_si(__gen_e_acsl__2,2L);
     __gmpz_init(__gen_e_acsl_sub);
-    __gmpz_sub(__gen_e_acsl_sub,(__e_acsl_mpz_struct const *)(x),
+    __gmpz_sub(__gen_e_acsl_sub,(__e_acsl_mpz_struct const *)x,
                (__e_acsl_mpz_struct const *)(__gen_e_acsl__2));
     __gmpz_init_set_si(__gen_e_acsl__3,0L);
     __gen_e_acsl_ge = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl_sub),
@@ -154,9 +154,9 @@ int __gen_e_acsl_even_here(__e_acsl_mpz_struct * x)
       int __gen_e_acsl_even_here_3;
       __gmpz_init_set_si(__gen_e_acsl__4,2L);
       __gmpz_init(__gen_e_acsl_sub_2);
-      __gmpz_sub(__gen_e_acsl_sub_2,(__e_acsl_mpz_struct const *)(x),
+      __gmpz_sub(__gen_e_acsl_sub_2,(__e_acsl_mpz_struct const *)x,
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__4));
-      __gen_e_acsl_even_here_3 = __gen_e_acsl_even_here((__e_acsl_mpz_struct *)__gen_e_acsl_sub_2);
+      __gen_e_acsl_even_here_3 = __gen_e_acsl_even_here(__gen_e_acsl_sub_2);
       __gen_e_acsl_and = __gen_e_acsl_even_here_3;
       __gmpz_clear(__gen_e_acsl__4);
       __gmpz_clear(__gen_e_acsl_sub_2);
@@ -169,13 +169,13 @@ int __gen_e_acsl_even_here(__e_acsl_mpz_struct * x)
       int __gen_e_acsl_eq_2;
       __gmpz_init_set_si(__gen_e_acsl__5,2L);
       __gmpz_init(__gen_e_acsl_sub_3);
-      __gmpz_sub(__gen_e_acsl_sub_3,(__e_acsl_mpz_struct const *)(x),
+      __gmpz_sub(__gen_e_acsl_sub_3,(__e_acsl_mpz_struct const *)x,
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__5));
       __gmpz_init(__gen_e_acsl_add);
       __gmpz_add(__gen_e_acsl_add,
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl_sub_3),
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__5));
-      __gen_e_acsl_eq_2 = __gmpz_cmp((__e_acsl_mpz_struct const *)(x),
+      __gen_e_acsl_eq_2 = __gmpz_cmp((__e_acsl_mpz_struct const *)x,
                                      (__e_acsl_mpz_struct const *)(__gen_e_acsl_add));
       __gen_e_acsl_and_2 = __gen_e_acsl_eq_2 == 0;
       __gmpz_clear(__gen_e_acsl__5);
@@ -193,7 +193,7 @@ int __gen_e_acsl_even_here(__e_acsl_mpz_struct * x)
       int __gen_e_acsl_and_4;
       __gmpz_init_set_si(__gen_e_acsl__6,2L);
       __gmpz_init(__gen_e_acsl_add_2);
-      __gmpz_add(__gen_e_acsl_add_2,(__e_acsl_mpz_struct const *)(x),
+      __gmpz_add(__gen_e_acsl_add_2,(__e_acsl_mpz_struct const *)x,
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__6));
       __gmpz_init_set_si(__gen_e_acsl__7,0L);
       __gen_e_acsl_le = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl_add_2),
@@ -204,9 +204,9 @@ int __gen_e_acsl_even_here(__e_acsl_mpz_struct * x)
         int __gen_e_acsl_even_here_5;
         __gmpz_init_set_si(__gen_e_acsl__8,2L);
         __gmpz_init(__gen_e_acsl_add_3);
-        __gmpz_add(__gen_e_acsl_add_3,(__e_acsl_mpz_struct const *)(x),
+        __gmpz_add(__gen_e_acsl_add_3,(__e_acsl_mpz_struct const *)x,
                    (__e_acsl_mpz_struct const *)(__gen_e_acsl__8));
-        __gen_e_acsl_even_here_5 = __gen_e_acsl_even_here((__e_acsl_mpz_struct *)__gen_e_acsl_add_3);
+        __gen_e_acsl_even_here_5 = __gen_e_acsl_even_here(__gen_e_acsl_add_3);
         __gen_e_acsl_and_3 = __gen_e_acsl_even_here_5;
         __gmpz_clear(__gen_e_acsl__8);
         __gmpz_clear(__gen_e_acsl_add_3);
@@ -219,13 +219,13 @@ int __gen_e_acsl_even_here(__e_acsl_mpz_struct * x)
         int __gen_e_acsl_eq_3;
         __gmpz_init_set_si(__gen_e_acsl__9,2L);
         __gmpz_init(__gen_e_acsl_add_4);
-        __gmpz_add(__gen_e_acsl_add_4,(__e_acsl_mpz_struct const *)(x),
+        __gmpz_add(__gen_e_acsl_add_4,(__e_acsl_mpz_struct const *)x,
                    (__e_acsl_mpz_struct const *)(__gen_e_acsl__9));
         __gmpz_init(__gen_e_acsl_sub_4);
         __gmpz_sub(__gen_e_acsl_sub_4,
                    (__e_acsl_mpz_struct const *)(__gen_e_acsl_add_4),
                    (__e_acsl_mpz_struct const *)(__gen_e_acsl__9));
-        __gen_e_acsl_eq_3 = __gmpz_cmp((__e_acsl_mpz_struct const *)(x),
+        __gen_e_acsl_eq_3 = __gmpz_cmp((__e_acsl_mpz_struct const *)x,
                                        (__e_acsl_mpz_struct const *)(__gen_e_acsl_sub_4));
         __gen_e_acsl_and_4 = __gen_e_acsl_eq_3 == 0;
         __gmpz_clear(__gen_e_acsl__9);

@@ -84,6 +84,7 @@ let valid _sigma _acs _l = Warning.error ~source "No validity"
 let invalid _sigma _l = Warning.error ~source "No validity"
 let initialized _sigma _l = Warning.error ~source "MemEmpty: No initialized"
 let dangling _sigma _l = Warning.error ~source "MemEmpty: No dangling"
+let comparable _sigma _l = Warning.error ~source "MemEmpty: No comparable"
 let global _sigma _p = p_true
 
 let included _s1 _s2 = no_pointer ()

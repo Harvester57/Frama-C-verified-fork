@@ -10283,33 +10283,34 @@ and doBody local_env (blk: Cabs.block) : chunk =
                    true
                  | CODE_ANNOT
                      (Logic_ptree.AExtended(_,is_loop,ext),loc) ->
-                   let kind =
-                     Logic_env.extension_category ~plugin:ext.ext_plugin ext.ext_name
+                   let cat =
+                     Logic_env.extension_category ~plugin:ext.ext_plugin ext.ext_clause
                    in
-                   (match kind, is_loop with
-                    | Ext_code_annot Ext_here, false -> [], false
-                    | Ext_code_annot Ext_next_stmt, false -> [], true
-                    | Ext_code_annot Ext_next_loop, true -> [], false
-                    | Ext_code_annot Ext_next_both, _ -> [], not is_loop
-                    | Ext_code_annot (Ext_here | Ext_next_stmt), true ->
+                   (match cat, is_loop with
+                    | Ext_code_annot_stmt, false -> [], false
+                    | Ext_code_annot_next_stmt, false -> [], true
+                    | Ext_code_annot_loop, true -> [], false
+                    | Ext_code_annot_loop_and_stmt, _ -> [], not is_loop
+                    | Ext_code_annot_stmt, true
+                    | Ext_code_annot_next_stmt, true ->
                       Kernel.(
                         warning
                           ~loc ~wkey:wkey_acsl_extension
                           "%s is a code annotation extension, \
-                           but used here as a loop annotation" ext.ext_name);
+                           but used here as a loop annotation" ext.ext_clause);
                       [], false
-                    | Ext_code_annot Ext_next_loop, false ->
+                    | Ext_code_annot_loop, false ->
                       Kernel.(
                         warning
                           ~loc ~wkey:wkey_acsl_extension
                           "%s is a loop annotation extension, \
-                           but used here as a code annotation" ext.ext_name);
+                           but used here as a code annotation" ext.ext_clause);
                       [], false
                     | (Ext_global | Ext_contract), _ ->
                       Kernel.(
                         warning
                           ~loc ~wkey:wkey_acsl_extension
-                          "%s is not a code annotation extension" ext.ext_name);
+                          "%s is not a code annotation extension" ext.ext_clause);
                       [], false)
                  | _ -> [], false
                in

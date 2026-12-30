@@ -11,7 +11,7 @@ logic integer f(integer n) =
   n <= 2147483647 + 1 || n >= 9223372036854775807L + 1 ? 0 : f(n + 1) + n;
 
 */
-void __gen_e_acsl_f(__e_acsl_mpz_t *__retres_arg, __e_acsl_mpz_struct * n);
+void __gen_e_acsl_f(__e_acsl_mpz_t *__retres_arg, __e_acsl_mpz_struct *n);
 
 int main(void)
 {
@@ -23,7 +23,7 @@ int main(void)
     int __gen_e_acsl_eq;
     __e_acsl_assert_data_t __gen_e_acsl_assert_data = {.values = (void *)0};
     __gmpz_init_set_str(__gen_e_acsl_,"0",10);
-    __gen_e_acsl_f(& __gen_e_acsl_f_4,(__e_acsl_mpz_struct *)__gen_e_acsl_);
+    __gen_e_acsl_f(& __gen_e_acsl_f_4,__gen_e_acsl_);
     __gen_e_acsl_eq = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl_f_4),
                                  (__e_acsl_mpz_struct const *)(__gen_e_acsl_));
     __e_acsl_assert_register_mpz(& __gen_e_acsl_assert_data,"f(0)",0,
@@ -50,8 +50,7 @@ int main(void)
       {.values = (void *)0};
     __gen_e_acsl_n = 9223372036854775807UL;
     __gmpz_init_set_si(__gen_e_acsl_n_2,__gen_e_acsl_n);
-    __gen_e_acsl_f(& __gen_e_acsl_f_6,
-                   (__e_acsl_mpz_struct *)__gen_e_acsl_n_2);
+    __gen_e_acsl_f(& __gen_e_acsl_f_6,__gen_e_acsl_n_2);
     __gmpz_init_set_si(__gen_e_acsl__6,0L);
     __gen_e_acsl_ne = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl_f_6),
                                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__6));
@@ -81,23 +80,22 @@ int main(void)
 }
 
 /*@ assigns (*__retres_arg)[0];
-    assigns (*__retres_arg)[0] \from *(&(n[0]));
- */
-void __gen_e_acsl_f(__e_acsl_mpz_t *__retres_arg, __e_acsl_mpz_struct * n)
+    assigns (*__retres_arg)[0] \from *n; */
+void __gen_e_acsl_f(__e_acsl_mpz_t *__retres_arg, __e_acsl_mpz_struct *n)
 {
   __e_acsl_mpz_t __gen_e_acsl__2;
   int __gen_e_acsl_le;
   int __gen_e_acsl_or;
   __e_acsl_mpz_t __gen_e_acsl_if;
   __gmpz_init_set_ui(__gen_e_acsl__2,2147483648UL);
-  __gen_e_acsl_le = __gmpz_cmp((__e_acsl_mpz_struct const *)(n),
+  __gen_e_acsl_le = __gmpz_cmp((__e_acsl_mpz_struct const *)n,
                                (__e_acsl_mpz_struct const *)(__gen_e_acsl__2));
   if (__gen_e_acsl_le <= 0) __gen_e_acsl_or = 1;
   else {
     __e_acsl_mpz_t __gen_e_acsl__3;
     int __gen_e_acsl_ge;
     __gmpz_init_set_ui(__gen_e_acsl__3,9223372036854775808UL);
-    __gen_e_acsl_ge = __gmpz_cmp((__e_acsl_mpz_struct const *)(n),
+    __gen_e_acsl_ge = __gmpz_cmp((__e_acsl_mpz_struct const *)n,
                                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__3));
     __gen_e_acsl_or = __gen_e_acsl_ge >= 0;
     __gmpz_clear(__gen_e_acsl__3);
@@ -116,14 +114,13 @@ void __gen_e_acsl_f(__e_acsl_mpz_t *__retres_arg, __e_acsl_mpz_struct * n)
     __e_acsl_mpz_t __gen_e_acsl_add_2;
     __gmpz_init_set_si(__gen_e_acsl__5,1L);
     __gmpz_init(__gen_e_acsl_add);
-    __gmpz_add(__gen_e_acsl_add,(__e_acsl_mpz_struct const *)(n),
+    __gmpz_add(__gen_e_acsl_add,(__e_acsl_mpz_struct const *)n,
                (__e_acsl_mpz_struct const *)(__gen_e_acsl__5));
-    __gen_e_acsl_f(& __gen_e_acsl_f_3,
-                   (__e_acsl_mpz_struct *)__gen_e_acsl_add);
+    __gen_e_acsl_f(& __gen_e_acsl_f_3,__gen_e_acsl_add);
     __gmpz_init(__gen_e_acsl_add_2);
     __gmpz_add(__gen_e_acsl_add_2,
                (__e_acsl_mpz_struct const *)(__gen_e_acsl_f_3),
-               (__e_acsl_mpz_struct const *)(n));
+               (__e_acsl_mpz_struct const *)n);
     __gmpz_init_set(__gen_e_acsl_if,
                     (__e_acsl_mpz_struct const *)(__gen_e_acsl_add_2));
     __gmpz_clear(__gen_e_acsl__5);

@@ -524,32 +524,26 @@ module Extensions = struct
   let initialized = ref false
   let ref_is_extension = ref (fun ~plugin:_ _ -> assert false)
   let ref_typer = ref (fun ~plugin:_ _ _ _ _ -> assert false)
-  let ref_typer_block = ref (fun ~plugin:_ _ _ _ _ -> assert false)
   let ref_importer = ref (fun ~plugin:_ _ _ _ _ -> assert false)
 
-  let set_handler ~is_extension ~typer ~typer_block ~importer =
+  let set_handler ~is_extension ~typer ~importer =
     assert (not !initialized) ;
     ref_is_extension := is_extension ;
     ref_typer := typer ;
-    ref_typer_block := typer_block;
     ref_importer := importer ;
     initialized := true
 
-  let is_extension ~plugin name = !ref_is_extension ~plugin name
+  let is_extension ~plugin clause = !ref_is_extension ~plugin clause
 
-  let typer ~plugin name ~typing_context:typing_context ~loc =
-    !ref_typer ~plugin name typing_context loc
+  let typer ~plugin clause ~typing_context:typing_context ~loc =
+    !ref_typer ~plugin clause typing_context loc
 
-  let typer_block ~plugin name ~typing_context:typing_context ~loc =
-    !ref_typer_block ~plugin name typing_context loc
-
-  let importer ~plugin name ~builder ~loc (moduleId: string list) : unit =
-    !ref_importer ~plugin name builder loc moduleId
+  let importer ~plugin clause ~builder ~loc (moduleId: string list) : unit =
+    !ref_importer ~plugin clause builder loc moduleId
 
 end
 let set_extension_handler = Extensions.set_handler
 let get_typer = Extensions.typer
-let get_typer_block = Extensions.typer_block
 let get_importer = Extensions.importer
 
 let mk_mem ?loc t ofs =
@@ -569,7 +563,7 @@ let is_same_c_type ctyp1 ctyp2 =
   Cil_datatype.Logic_type.equal (Ctype ctyp1) (Ctype ctyp2)
 
 let logic_coerce t e =
-  let real_type = Ast_types.Acsl.set_conversion t e.term_type in
+  let real_type = Ast_types.Acsl.set_lifting ~source:t ~lift:e.term_type in
   let rec aux e =
     match e.term_node with
     | Tcomprehension(e,q,p) ->
@@ -608,7 +602,9 @@ let location_to_char_ptr t =
       let loc = t.term_loc in
       let sizeof = term ~loc (TSizeOf (Ast_types.Acsl.get_ctype ptd_type)) Linteger in
       let range = trange ~loc (Some (Cil.lzero ~loc ()), Some sizeof) in
-      let converted_type = Ast_types.Acsl.set_conversion (Ctype Cil_const.charPtrType) t.term_type
+      let converted_type =
+        Ast_types.Acsl.set_lifting
+          ~source:(Ctype Cil_const.charPtrType) ~lift:t.term_type
       in
       let cast = term ~loc (TCast(false, Ctype Cil_const.charPtrType, t)) converted_type in
       term ~loc (TBinOp(PlusPI,cast,range)) (Ast_types.Acsl.make_set converted_type)
@@ -1999,7 +1995,7 @@ struct
         (TLval
            (Logic_const.addTermOffsetLval
               (TIndex (idx, TNoOffset)) array))
-        (Ast_types.Acsl.set_conversion t_elt idx.term_type)
+        (Ast_types.Acsl.set_lifting ~source:t_elt ~lift:idx.term_type)
     in
     let here_idx = mk_at_here idx in
     match t.term_node with
@@ -2020,7 +2016,7 @@ struct
       let b =
         { term_node = TBinOp (PlusPI, t, idx); term_name = [];
           term_loc = loc;
-          term_type = Ast_types.Acsl.set_conversion t.term_type idx.term_type }
+          term_type = Ast_types.Acsl.set_lifting ~source:t.term_type ~lift:idx.term_type }
       in
       mk_mem b TNoOffset
 
@@ -2135,7 +2131,7 @@ struct
   type conversion = NoConv | ArithConv | IntegralConv | PointerConv
 
   let location_set_conversion loc transform_pointer_set t ot nt env =
-    let ot = Ast_types.Acsl.set_conversion ot nt in
+    let ot = Ast_types.Acsl.set_lifting ~source:ot ~lift:nt in
     if is_same_type ot nt then transform_pointer_set, ot
     else if Ast_types.Acsl.is_integral ot && Ast_types.Acsl.is_integral nt then
       let typ = Ast_types.Acsl.arithmetic_conversion ot nt in IntegralConv, typ
@@ -3035,7 +3031,7 @@ struct
                   (TIndex (t2,TNoOffset)) lv)
            | _ ->
              TBinOp (PlusPI, t1, mk_cast t2 (integral_promotion ty2))),
-          Ast_types.Acsl.set_conversion ty1 ty2
+          Ast_types.Acsl.set_lifting ~source:ty1 ~lift:ty2
         | Badd when Ast_types.Acsl.is_integral ty1 && is_C_array_or_ptr t2 ->
           let t2 = mk_logic_pointer_or_StartOf t2 in
           let ty2 = t2.term_type in
@@ -3046,11 +3042,11 @@ struct
                Logic_const.addTermOffsetLval (TIndex(t1,TNoOffset)) lv)
            | _ ->
              TBinOp (PlusPI, t2, mk_cast t1 (integral_promotion ty1))),
-          Ast_types.Acsl.set_conversion ty2 ty1
+          Ast_types.Acsl.set_lifting ~source:ty2 ~lift:ty1
         | Bsub when is_C_array_or_ptr t1 && Ast_types.Acsl.is_integral ty2 ->
           let t1 = mk_logic_pointer_or_StartOf t1 in
           TBinOp (MinusPI, t1, mk_cast t2 (integral_promotion ty2)),
-          Ast_types.Acsl.set_conversion ty1 ty2
+          Ast_types.Acsl.set_lifting ~source:ty1 ~lift:ty2
         | Bsub when is_C_array_or_ptr t1 && is_C_array_or_ptr t2 ->
           let t1 = mk_logic_pointer_or_StartOf t1 in
           let t2 = mk_logic_pointer_or_StartOf t2 in
@@ -3127,7 +3123,7 @@ struct
               if env.Lenv.keep_qualifiers then typ
               else Ast_types.Acsl.remove_qualifiers typ
             in
-            (t1, t2, Ast_types.Acsl.set_conversion typ t2.term_type)
+            (t1, t2, Ast_types.Acsl.set_lifting ~source:typ ~lift:t2.term_type)
           end
         else if Ast_types.Acsl.is_integral t1.term_type && is_C_array_or_ptr t2
         then begin
@@ -3140,7 +3136,7 @@ struct
             if env.Lenv.keep_qualifiers then typ
             else Ast_types.Acsl.remove_qualifiers typ
           in
-          (t2, t1, Ast_types.Acsl.set_conversion typ t1.term_type)
+          (t2, t1, Ast_types.Acsl.set_lifting ~source:typ ~lift:t1.term_type)
         end
         else if (* purely logical array access. *)
           Ast_types.Acsl.is_array t1.term_type && Ast_types.Acsl.is_integral t2.term_type
@@ -3952,20 +3948,32 @@ struct
       old_behaviors
       behaviors
 
-  let type_extended ~typing_context ~loc {ext_name; ext_plugin; ext_content} =
+  let type_extended ~typing_context ~loc {ext_clause; ext_plugin; ext_content} =
     let loc = match ext_content with
-      | [] -> loc
-      | p::_ -> p.lexpr_loc
+      | Ext_list [] -> loc
+      | Ext_list (p::_) -> p.lexpr_loc
+      | Ext_default -> loc
+      | Ext_behavior _ -> loc
+      | Ext_value lexpr -> lexpr.lexpr_loc
+      | Ext_block (_str, []) -> loc
+      | Ext_block (_str,decl::_)-> decl.decl_loc
+      | Ext_control (lexpr, _block) -> lexpr.lexpr_loc
+      | Ext_function (_name, _labels, _tvar, _rt, _prms, Abstract) ->
+        loc
+      | Ext_function (_name, _labels, _tvar, _rt, _prms, Def def) ->
+        def.lexpr_loc
+      | Ext_typedef _ -> loc
     in
-    if Extensions.is_extension ~plugin:ext_plugin ext_name then
-      let status , kind =
-        Extensions.typer ext_name ~plugin:ext_plugin ~typing_context ~loc
-          ext_content
+    if Extensions.is_extension ~plugin:ext_plugin ext_clause then
+      let status, content =
+        Extensions.typer
+          ext_clause ~plugin:ext_plugin ~typing_context ~loc ext_content
       in
-      Logic_const.new_acsl_extension ~plugin:ext_plugin ext_name loc status kind
+      Logic_const.new_acsl_extension
+        ~plugin:ext_plugin ext_clause loc status content
     else
       C.error
-        loc "No type-checking function registered for extension %s" ext_name
+        loc "No type-checking function registered for extension %s" ext_clause
 
   (* This module is used to sort the list of behaviors in [complete] and
      [disjoint] clauses, in order to remove duplicate clauses. *)
@@ -4181,42 +4189,43 @@ struct
         let ctxt = base_ctxt env in
         Cil_types.AAssigns(behav, type_assign ctxt ~accept_formal:true env a)
       | AExtended (behav, is_loop, ext) ->
-        let name, plugin = ext.ext_name, ext.ext_plugin in
-        let kind = Logic_env.extension_category ~plugin name in
+        let clause, plugin = ext.ext_clause, ext.ext_plugin in
+        let category = Logic_env.extension_category ~plugin clause in
         let pre_state, post_state =
-          match kind,is_loop with
+          match category,is_loop with
           | exception Not_found ->
             Kernel.(
               warning
                 ~loc ~wkey:wkey_acsl_extension
-                "%s is not an extension" name);
+                "%s is not an extension" clause);
             code_annot_env (), fun _ -> Lenv.empty()
-          | Ext_code_annot Ext_here, false ->
+          | Ext_code_annot_stmt, false ->
             code_annot_env (), fun _ -> Lenv.empty ()
-          | Ext_code_annot (Ext_next_stmt | Ext_next_both), false ->
+          | Ext_code_annot_next_stmt, false
+          | Ext_code_annot_loop_and_stmt, false ->
             let env = append_old_and_post_labels (code_annot_env()) in
             (env, function [Normal] -> env | _ -> Lenv.empty ())
-          | Ext_code_annot (Ext_next_loop | Ext_next_both), true ->
+          | Ext_code_annot_loop, true | Ext_code_annot_loop_and_stmt, true ->
             loop_annot_env(), fun _ -> Lenv.empty ()
-          | Ext_code_annot Ext_next_loop, false ->
+          | Ext_code_annot_loop, false ->
             Kernel.(
               warning
                 ~loc ~wkey:wkey_acsl_extension
                 "%s is a loop annotation extension, \
-                 but used here as code annotation" name);
+                 but used here as code annotation" clause);
             code_annot_env (), fun _ -> Lenv.empty()
-          | Ext_code_annot (Ext_here | Ext_next_stmt), true ->
+          | Ext_code_annot_stmt, true | Ext_code_annot_next_stmt, true ->
             Kernel.(
               warning
                 ~loc ~wkey:wkey_acsl_extension
                 "%s is a code annotation extension, \
-                 but used here as loop annotation" name);
+                 but used here as loop annotation" clause);
             code_annot_env (), fun _ -> Lenv.empty()
           | (Ext_global | Ext_contract),_ ->
             Kernel.(
               warning
                 ~loc ~wkey:wkey_acsl_extension
-                "%s is not a code annotation extension" name);
+                "%s is not a code annotation extension" clause);
             code_annot_env (), fun _ -> Lenv.empty()
         in
         let assigns_env = Lenv.empty() in
@@ -5201,23 +5210,13 @@ struct
       let wvi_opt = get_volatile_fct checks_writes_fct wr_opt in
       Some (Dvolatile (tsets, rvi_opt, wvi_opt, [], loc))
 
-    | LDextended (Ext_lexpr ext) ->
-      let plugin, name = ext.ext_plugin, ext.ext_name in
+    | LDextended ext ->
+      let plugin, clause = ext.ext_plugin, ext.ext_clause in
       let typing_context = base_ctxt (Lenv.empty ()) in
       let status,tcontent =
-        Extensions.typer ~plugin name ~typing_context ~loc ext.ext_content
+        Extensions.typer ~plugin clause ~typing_context ~loc ext.ext_content
       in
-      let textended = Logic_const.new_acsl_extension ~plugin name loc status tcontent in
-      Some (Dextended (textended, [], loc))
-
-    | LDextended (Ext_extension gext) ->
-      let plugin, name = gext.gext_plugin, gext.gext_name in
-      let typing_context = base_ctxt (Lenv.empty ()) in
-      let status,tcontent =
-        Extensions.typer_block name ~plugin ~typing_context ~loc
-          (gext.gext_kind,gext.gext_content)
-      in
-      let textended = Logic_const.new_acsl_extension ~plugin name loc status tcontent in
+      let textended = Logic_const.new_acsl_extension ~plugin clause loc status tcontent in
       Some (Dextended (textended, [], loc))
 
   let annot = C.on_error

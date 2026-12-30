@@ -2,15 +2,16 @@ open Logic_ptree
 open Cil_types
 open Logic_typing
 
-let type_foo typing_context loc l =
-  let _loc = loc in
-  let preds =
-    List.map
-      (typing_context.type_predicate
-         typing_context typing_context.pre_state)
-      l
-  in
-  Ext_preds preds
+let type_foo typing_context loc = function
+  | Ext_list l ->
+    let preds =
+      List.map
+        (typing_context.type_predicate
+           typing_context typing_context.pre_state)
+        l
+    in
+    Ext_preds preds
+  | _ -> typing_context.Logic_typing.error loc "Unexpected extension content."
 
 module Count = State_builder.Counter(struct let name = "Count" end)
 
@@ -24,17 +25,18 @@ module Bar_table =
       let size = 3
     end)
 
-let type_bar typing_context loc l =
-  let _loc = loc in
-  let i = Count.next() in
-  let p =
-    List.map
-      (typing_context.type_predicate
-         typing_context
-         (typing_context.post_state [Normal])) l
-  in
-  Bar_table.add i p;
-  Ext_id i
+let type_bar typing_context loc = function
+  | Ext_list l ->
+    let i = Count.next() in
+    let p =
+      List.map
+        (typing_context.type_predicate
+           typing_context
+           (typing_context.post_state [Normal])) l
+    in
+    Bar_table.add i p;
+    Ext_id i
+  | _ -> typing_context.Logic_typing.error loc "Unexpected extension content."
 
 let print_bar prt fmt ext =
   match ext with
@@ -42,8 +44,8 @@ let print_bar prt fmt ext =
     let l = Bar_table.find idx in
     Pretty_utils.pp_list
       ~pre:"@[<hov 2>" ~sep:",@ " ~suf:"@]" prt#predicate fmt l
-  | Ext_preds _ | Ext_terms _ | Ext_annot _ ->
-    Kernel.fatal "bar extension should have ids as arguments"
+  | Ext_preds _ | Ext_terms _ | Ext_record _ ->
+    Kernel.fatal "Bar extension should have ids as arguments."
 
 let visit_bar vis ext =
   match ext with
@@ -58,15 +60,17 @@ let visit_bar vis ext =
       Bar_table.replace idx l';
       Cil.SkipChildren
     end
-  | Ext_terms _ | Ext_preds _ | Ext_annot _ ->
-    Kernel.fatal "bar extension should have ids as arguments"
+  | Ext_terms _ | Ext_preds _ | Ext_record _ ->
+    Kernel.fatal "Bar extension should have ids as arguments."
 
-let type_baz typing_context _loc l =
-  let t =
-    List.map
-      (typing_context.type_term typing_context typing_context.pre_state) l
-  in
-  Ext_terms t
+let type_baz typing_context loc = function
+  | Ext_list l ->
+    let t =
+      List.map
+        (typing_context.type_term typing_context typing_context.pre_state) l
+    in
+    Ext_terms t
+  | _ -> typing_context.Logic_typing.error loc "Unexpected extension content."
 
 module Count_bla = State_builder.Counter(struct let name = "Count_bla" end)
 
@@ -88,54 +92,85 @@ let add_builtin () =
 
 let () = add_builtin ()
 
-let type_bla typing_context _loc l =
-  let type_predicate ctxt env p =
-    match p.lexpr_node with
-    | PLapp("\\trace", [], [pred]) ->
-      let pred = typing_context.type_predicate typing_context env pred in
-      let li = List.hd (Logic_env.find_all_logic_functions "\\trace") in
-      let i = Count.next () in
-      let ti = Logic_const.tinteger ~loc:pred.pred_loc i in
-      Bla_table.add i pred;
-      Logic_const.papp ~loc:p.lexpr_loc (li,[],[ti])
-    | _ -> typing_context.type_predicate ctxt env p
-  in
-  let ctxt = { typing_context with type_predicate } in
-  let l =
-    List.map (type_predicate ctxt ctxt.pre_state) l
-  in
-  Ext_preds l
+let type_bla typing_context loc = function
+  | Ext_list l ->
+    begin
+      let type_predicate ctxt env p =
+        match p.lexpr_node with
+        | PLapp("\\trace", [], [pred]) ->
+          let pred = typing_context.type_predicate typing_context env pred in
+          let li = List.hd (Logic_env.find_all_logic_functions "\\trace") in
+          let i = Count.next () in
+          let ti = Logic_const.tinteger ~loc:pred.pred_loc i in
+          Bla_table.add i pred;
+          Logic_const.papp ~loc:p.lexpr_loc (li,[],[ti])
+        | _ -> typing_context.type_predicate ctxt env p
+      in
+      let ctxt = { typing_context with type_predicate } in
+      let l =
+        List.map (type_predicate ctxt ctxt.pre_state) l
+      in
+      Ext_preds l
+    end
+  | _ -> typing_context.Logic_typing.error loc "Unexpected extension content."
 
-let type_block_foo ctxt loc (name, decls) =
-  let type_foo d =
-    match d.extended_node with
-    | Ext_lexpr ({ext_name = "inner_block_foo"; _} as ext) ->
-      Logic_const.new_acsl_extension ~plugin:ext.ext_plugin "inner_block_foo" loc false
-        (Ext_preds
-           (List.map
-              (ctxt.type_predicate ctxt (Logic_typing.Lenv.empty())) ext.ext_content))
-    | _ -> ctxt.error d.extended_loc "Unexpected extension in block_foo"
-  in
-  Ext_annot(name, List.map type_foo decls)
+let type_block_foo ctxt loc = function
+  | Ext_block (name, decls) ->
+    begin
+      let type_foo d =
+        match d.decl_node with
+        | LDextended ext when ext.ext_clause = "inner_block_foo" ->
+          begin
+            match ext.ext_content with
+            | Ext_list ls ->
+              "inner_block_foo",
+              Ext_preds (
+                List.map (ctxt.type_predicate ctxt (Logic_typing.Lenv.empty()))
+                  ls)
+            | _ ->
+              ctxt.Logic_typing.error d.decl_loc "Unexpected extension content."
+          end
+        | _ -> ctxt.error d.decl_loc "Unexpected declaration in block_foo."
+      in
+      Ext_record(name, List.map type_foo decls)
+    end
+  | _ -> ctxt.Logic_typing.error loc "Unexpected extension content."
 
-let type_inner_block_foo c loc l =
-  match l with
-  | [p] ->
-    let p = c.type_predicate c (Logic_typing.Lenv.empty()) p in
-    Ext_preds [p]
-  | _ -> c.error loc "Expected only one predicate in inner_block_foo"
+let type_inner_block_foo c loc = function
+  | Ext_list l ->
+    begin
+      match l with
+      | [p] ->
+        let p = c.type_predicate c (Logic_typing.Lenv.empty()) p in
+        Ext_preds [p]
+      | _ -> c.error loc "Expected only one predicate in inner_block_foo."
+    end
+  | _ -> c.Logic_typing.error loc "Unexpected extension content."
 
 let () =
-  Acsl_extension.register_behavior ~plugin:"test" "foo" type_foo false;
-  Acsl_extension.register_behavior ~plugin:"test" "bar" ~visitor:visit_bar ~printer:print_bar type_bar  false;
-  Acsl_extension.register_behavior ~plugin:"test" "bla" type_bla false;
-  Acsl_extension.register_code_annot_next_both ~plugin:"test" "baz" type_baz false;
-  Acsl_extension.register_code_annot_next_loop ~plugin:"test" "lfoo" type_foo false;
-  Acsl_extension.register_code_annot ~plugin:"test" "ca_foo" type_foo false;
-  Acsl_extension.register_code_annot_next_stmt ~plugin:"test" "ns_foo" type_foo false;
-  Acsl_extension.register_global ~plugin:"test" "global_foo" type_foo false;
-  Acsl_extension.register_global_block ~plugin:"test" "block_foo" type_block_foo false;
-  Acsl_extension.register_global ~plugin:"test" "inner_block_foo" type_inner_block_foo false
+  Acsl_extension.register
+    ~plugin:"test" "foo" Esyntax_list Ext_contract type_foo false;
+  Acsl_extension.register
+    ~plugin:"test" "bar" Esyntax_list Ext_contract ~visitor:visit_bar
+    ~printer:print_bar type_bar  false;
+  Acsl_extension.register
+    ~plugin:"test" "bla" Esyntax_list Ext_contract type_bla false;
+  Acsl_extension.register
+    ~plugin:"test" "baz" Esyntax_list Ext_code_annot_loop_and_stmt type_baz
+    false;
+  Acsl_extension.register
+    ~plugin:"test" "lfoo" Esyntax_list Ext_code_annot_loop_and_stmt type_foo
+    false;
+  Acsl_extension.register
+    ~plugin:"test" "ca_foo" Esyntax_list Ext_code_annot_stmt type_foo false;
+  Acsl_extension.register
+    ~plugin:"test" "ns_foo" Esyntax_list Ext_code_annot_next_stmt type_foo
+    false;
+  Acsl_extension.register
+    ~plugin:"test" "global_foo" Esyntax_list Ext_global type_foo false;
+  Acsl_extension.register
+    ~plugin:"test" "block_foo" Esyntax_block Ext_global type_block_foo false
+    ~scope:["inner_block_foo",Esyntax_list]
 
 let run () =
   Ast.compute ();

@@ -11,7 +11,7 @@ set -eu
 
 git_hash="master"
 clone_dir="frama-c-clones"
-repository_path="git@git.frama-c.com:frama-c/frama-c"
+repository_path="git@git.frama-c.com:/frama-c/frama-c"
 show_usage=""
 
 while [[ $# > 0 ]]

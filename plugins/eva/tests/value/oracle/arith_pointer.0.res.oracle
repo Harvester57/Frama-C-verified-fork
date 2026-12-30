@@ -15,21 +15,21 @@
   computing for function main2 <- main.
   Called from arith_pointer.c:70.
 [eva:alarm] arith_pointer.c:30: Warning: 
-  pointer subtraction. assert \base_addr(p1) ≡ \base_addr(p2);
+  pointer subtraction. assert \pointer_comparable(p1,p2);
 [eva:show] arith_pointer.c:36: Frama_C_show_each: {-1}
 [eva:show] arith_pointer.c:40: Frama_C_show_each: {0}
 [eva:alarm] arith_pointer.c:49: Warning: 
-  pointer subtraction. assert \base_addr(p2) ≡ \base_addr(p1);
+  pointer subtraction. assert \pointer_comparable(p2,p1);
 [eva:show] arith_pointer.c:50: Frama_C_show_each: {6; 11}
 [eva:alarm] arith_pointer.c:51: Warning: 
-  pointer subtraction. assert \base_addr(p2) ≡ \base_addr(p2);
+  pointer subtraction. assert \pointer_comparable(p2,p2);
 [eva:show] arith_pointer.c:52: Frama_C_show_each: {0}
 [eva:alarm] arith_pointer.c:54: Warning: 
   pointer downcast. assert (unsigned int)(&x) ≤ 2147483647;
 [eva:garbled-mix:write] arith_pointer.c:54: 
   Assigning imprecise value to p1 because of arithmetic operation on addresses.
 [eva:alarm] arith_pointer.c:56: Warning: 
-  pointer subtraction. assert \base_addr(p2) ≡ \base_addr(p1);
+  pointer subtraction. assert \pointer_comparable(p2,p1);
 [eva:alarm] arith_pointer.c:56: Warning: 
   signed overflow. assert -2147483648 ≤ p2 - p1;
 [eva:alarm] arith_pointer.c:56: Warning: 
@@ -49,8 +49,6 @@
     arith_pointer.c:54: arithmetic operation on addresses
       (read in 2 statements, propagated through 2 statements)
       garbled mix of &{x}
-[eva] arith_pointer.c:30: 
-  assertion 'Eva,differing_blocks' got final status invalid.
 [eva] ====== VALUES COMPUTED ======
 [eva:final-states] Values at end of function main1:
   t[0..1] ∈ {-3}

@@ -423,7 +423,7 @@ let code_annot_names ca = match ca.annot_content with
   | AAssert (_, pred)  -> "@assert" :: user_pred_names pred
   | AInvariant (_,_,pred) -> "@invariant":: user_pred_names pred
   | AVariant (term, _) -> "@variant"::(ident_names term.term_name)
-  | AExtended(_,_,{ext_name}) -> [Printf.sprintf "@%s" ext_name]
+  | AExtended(_,_,{ext_clause}) -> [Printf.sprintf "@%s" ext_clause]
   | _ -> [] (* TODO : add some more names ? *)
 
 (** This is used to give the name of the property that the user can give
@@ -433,7 +433,7 @@ let user_prop_names p =
   | IPPredicate {ip_kind; ip_pred} ->
     Format.asprintf  "@@%a" Property.pretty_predicate_kind ip_kind ::
     user_pred_names ip_pred.ip_content
-  | IPExtended {ie_ext={ext_name}} -> [ Printf.sprintf "@%s" ext_name ]
+  | IPExtended {ie_ext={ext_clause}} -> [ Printf.sprintf "@%s" ext_clause ]
   | IPCodeAnnot {ica_ca} -> code_annot_names ica_ca
   | IPComplete {ic_bhvs} ->
     let kind_name = "@complete_behaviors" in
@@ -646,7 +646,7 @@ let property_hints hs =
       Datatype.String.Set.iter (add_required hs) ic_bhvs
     | IPPredicate {ip_pred} ->
       List.iter (add_hint hs) ip_pred.ip_content.tp_statement.pred_name
-    | IPExtended {ie_ext={ext_name}} -> List.iter (add_hint hs) [ext_name]
+    | IPExtended {ie_ext={ext_clause}} -> List.iter (add_hint hs) [ext_clause]
     | IPCodeAnnot {ica_ca} -> annot_hints hs ica_ca.annot_content
     | IPAssigns {ias_froms} -> assigns_hints hs ias_froms
     | IPAllocation _ (* TODO *)

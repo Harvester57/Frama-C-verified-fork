@@ -58,9 +58,9 @@ chmod 400 nix/frama-c-public/id_ed25519
 
 if [[ "$REPOSITORY" != "frama-c" ]] ; then
   DIRECTORY="nix/frama-c-public/$REPOSITORY"
-  git clone "git@git.frama-c.com:frama-c/$REPOSITORY.git" "$DIRECTORY"
+  git clone "git@git.frama-c.com:/frama-c/$REPOSITORY.git" "$DIRECTORY"
 else
   DIRECTORY="."
 fi
 
-git -C "$DIRECTORY" push "git@git.frama-c.com:pub/$REPOSITORY" "origin/$BRANCH":"refs/heads/$BRANCH"
+git -C "$DIRECTORY" push "git@git.frama-c.com:/pub/$REPOSITORY" "origin/$BRANCH":"refs/heads/$BRANCH"

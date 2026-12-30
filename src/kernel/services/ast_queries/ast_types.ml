@@ -680,8 +680,7 @@ module Acsl = struct
     if is_plain_set ty then ty
     else Ltype(Logic_env.find_logic_type "set",[ty])
 
-  let set_conversion ty1 ty2 =
-    if is_plain_set ty2 then make_set ty1 else ty1
+  let set_lifting ~source ~lift = if is_plain_set lift then make_set source else source
 
   let rec set_element ty = match ty with
     | Ltype ({lt_name = "set"},[t]) -> t
@@ -698,7 +697,7 @@ module Acsl = struct
       end
     | t -> f t
 
-  let transform_element f t = set_conversion (plain_or_set f t) t
+  let transform_element f t = set_lifting ~source:(plain_or_set f t) ~lift:t
 
   let is_plain ty = not (is_plain_set ty)
 
@@ -710,6 +709,10 @@ module Acsl = struct
   let is_arithmetic = plain_or_set is_plain_arithmetic
 
   let is_integral = plain_or_set is_plain_integral
+
+  let is_boolean = plain_or_set is_plain_boolean
+
+  let is_pure_boolean = plain_or_set is_plain_pure_boolean
 
   let plain_or_set_ctype f =
     plain_or_set (fold_plain_ctype ~default:false f)
@@ -802,6 +805,10 @@ module Acsl = struct
         ~current:true
         "arithmetic conversion between non arithmetic types %a and %a"
         Cil_datatype.Logic_type.pretty ty1 Cil_datatype.Logic_type.pretty ty2
+
+  (* Deprecated *)
+  let set_conversion source lift = set_lifting ~source ~lift
+
 end
 
 (* Deprecated logic functions *)

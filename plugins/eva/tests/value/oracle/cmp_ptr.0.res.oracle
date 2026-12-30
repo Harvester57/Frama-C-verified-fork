@@ -42,7 +42,7 @@
 [eva:pointer-comparison] cmp_ptr.i:22: 
   invalid pointer comparison: invalid pointer(s)
 [eva:alarm] cmp_ptr.i:22: Warning: 
-  pointer comparison. assert \pointer_comparable((void *)0,&y + 2);
+  pointer comparison. assert \pointer_comparable(\null,&y + 2);
 [eva:alarm] cmp_ptr.i:23: Warning: 
   pointer downcast. assert (unsigned int)(&y + 2) ≤ 2147483647;
 [eva:pointer-comparison] cmp_ptr.i:24: 
@@ -68,7 +68,7 @@
 [eva:pointer-comparison] cmp_ptr.i:32: 
   invalid pointer comparison: invalid pointer(s)
 [eva:alarm] cmp_ptr.i:32: Warning: 
-  pointer comparison. assert \pointer_comparable((void (*)())0,&f + 3);
+  pointer comparison. assert \pointer_comparable(\null,&f + 3);
 [eva:progress] Recording results for main
 [eva:progress] Done for function main
 [eva] ====== VALUES COMPUTED ======

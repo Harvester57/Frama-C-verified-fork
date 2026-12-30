@@ -401,16 +401,20 @@ module ExtMerging =
   Merging
     (struct
       type t = acsl_extension
-      let rec hash (e : acsl_extension) =
-        let hash_ext_kind = function
+      let hash (e : acsl_extension) =
+        let rec hash_ext_content = function
           | Ext_id i -> Datatype.Int.hash i
           | Ext_terms terms -> 29 * (hash_list Logic_utils.hash_term terms)
           | Ext_preds preds -> 47 * (hash_list Logic_utils.hash_predicate preds)
-          | Ext_annot (id, annots) -> Datatype.String.hash id + 5 * (hash_list hash annots)
+          | Ext_record (id, annots) ->
+            let hash_record (id, c) =
+              Datatype.String.hash id + 3 * hash_ext_content c
+            in
+            Datatype.String.hash id + 5 * (hash_list hash_record annots)
         in
-        Datatype.String.hash e.ext_name + 5 * hash_ext_kind e.ext_kind
-      let rec compare (e1 : acsl_extension) (e2 : acsl_extension) =
-        let compare_ext_kind k1 k2 =
+        Datatype.String.hash e.ext_clause + 5 * hash_ext_content e.ext_content
+      let compare (e1 : acsl_extension) (e2 : acsl_extension) =
+        let rec compare_ext_content k1 k2 =
           match k1, k2 with
           | Ext_id i1, Ext_id i2 -> Datatype.Int.compare i1 i2
           | Ext_id _, _ -> 1 | _, Ext_id _ -> -1
@@ -420,22 +424,28 @@ module ExtMerging =
           | Ext_preds p1, Ext_preds p2 ->
             List.compare Logic_utils.compare_predicate p1 p2
           | Ext_preds _, _ -> 1 | _, Ext_preds _ -> -1
-          | Ext_annot (id1, a1) , Ext_annot (id2, a2)  ->
+          | Ext_record (id1, a1) , Ext_record (id2, a2)  ->
             match String.compare id1 id2 with
-            | 0 -> List.compare compare a1 a2
+            | 0 ->
+              let compare_record (id1, c1) (id2, c2) =
+                match String.compare id1 id2 with
+                | 0 -> compare_ext_content c1 c2
+                | n -> n
+              in
+              List.compare compare_record a1 a2
             | n -> n
         in
-        let res = Datatype.String.compare e1.ext_name e2.ext_name in
+        let res = Datatype.String.compare e1.ext_clause e2.ext_clause in
         if res <> 0 then res
         else
           let res = Datatype.Bool.compare e1.ext_has_status e2.ext_has_status in
           if res <> 0 then res
           else
-            compare_ext_kind e1.ext_kind e2.ext_kind
+            compare_ext_content e1.ext_content e2.ext_content
       let equal x y = compare x y = 0
       let merge_synonym _ = true
-      let output fmt {ext_name} =
-        Format.fprintf fmt "global ACSL extension %s" ext_name
+      let output fmt {ext_clause} =
+        Format.fprintf fmt "global ACSL extension %s" ext_clause
     end)
 
 type volatile_kind = R | W

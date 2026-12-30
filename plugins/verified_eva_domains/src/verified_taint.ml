@@ -431,8 +431,8 @@ let interpret_taint_logic (module Abstract : Eva__Abstractions.S) : (module Eva_
         | `Value state -> let cvalue_env, taint = get_states env state in `Value (Abstract.Dom.set Domain.key (reduce_taint_pred cvalue_env taint predicate positive) state)
       let interpret_acsl_extension (extension : Cil_types.acsl_extension) env state =
         let state = Abstract.Dom.interpret_acsl_extension extension env state in
-        if String.equal extension.Cil_types.ext_name "taint" || String.equal extension.Cil_types.ext_name "taints" then
-          match extension.Cil_types.ext_kind with
+        if String.equal extension.Cil_types.ext_clause "taint" || String.equal extension.Cil_types.ext_clause "taints" then
+          match extension.Cil_types.ext_content with
           | Cil_types.Ext_terms terms -> let cvalue_env, taint = get_states env state in Abstract.Dom.set Domain.key (interpret_taint_extension cvalue_env taint terms) state
           | _ -> Self.warning ~wkey ~current:true ~once:true "Invalid taint annotation %a; ignoring." Printer.pp_extended extension; state
         else state

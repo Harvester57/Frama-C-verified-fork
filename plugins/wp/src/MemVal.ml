@@ -615,6 +615,8 @@ struct
 
   let invalid = fun _ _ -> F.p_true (* TODO *)
 
+  let comparable = fun _ _ _ -> F.p_false (* TODO *)
+
   let dangling = fun _ _ -> F.p_false (* TODO *)
 
   (* -------------------------------------------------------------------------- *)

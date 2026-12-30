@@ -651,36 +651,19 @@ let create_predicate ?(loc=Kernel.gen_loc) alarm =
     | Pointer_comparison(e1, e2) ->
       (* \pointer_comparable(e1, e2) *)
       let loc = best_loc ~loc e2.eloc in
-      let t1 = match e1 with
-        | None -> begin
-            let typ =
-              match Ast_types.C.unroll_deep_node (Cil.typeOf e2) with
-              | TPtr { tnode = TFun _ } ->
-                Cil_const.(mk_tptr (mk_tfun voidType None false))
-              | _ -> Cil_const.voidPtrType
-            in
-            let zero = Cil.lzero () in
-            Logic_const.term (TCast (false, Ctype typ, zero)) (Ctype typ)
-          end
-        | Some e -> Logic_utils.expr_to_term e
-      in
       let t2 = Logic_utils.expr_to_term e2 in
+      let t1 = match e1 with
+        | Some e -> Logic_utils.expr_to_term e
+        | None -> Logic_const.term ~loc Tnull t2.term_type
+      in
       Logic_utils.pointer_comparable ~loc t1 t2
 
     | Differing_blocks(e1, e2) ->
-      (* \base_addr(e1) == \base_addr(e2) *)
+      (* \pointer_comparable(e1, e2) *)
       let loc = best_loc ~loc e1.eloc in
       let t1 = Logic_utils.expr_to_term e1 in
-      let here = Logic_const.here_label in
-      let typ = Ctype Cil_const.charPtrType in
-      let t1 =
-        Logic_const.term ~loc:(best_loc ~loc e1.eloc) (Tbase_addr(here, t1)) typ
-      in
       let t2 = Logic_utils.expr_to_term e2 in
-      let t2 =
-        Logic_const.term ~loc:(best_loc ~loc e2.eloc) (Tbase_addr(here, t2)) typ
-      in
-      Logic_const.prel ~loc (Req, t1, t2)
+      Logic_utils.pointer_comparable ~loc t1 t2
 
     | Overflow(kind, e, n, bound) ->
       (* n <= e or e <= n according to bound *)

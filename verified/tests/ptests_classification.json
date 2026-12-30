@@ -2289,6 +2289,16 @@
     ],
     "layer": "wp_gap_v9_patch"
   },
+  "plugins/wp/tests/wp_acsl/pointer_comparable.1": {
+    "category": "soundness_fix",
+    "reason": "WpGap_core #424 (wp_gap_v9_patch LogicSemantics.ml): upstream -wp-model bytes variant of pointer_comparable.0; enforces \\null-aware ACSL 2.13 pointer comparability via Wp_gap_core_rocq.api_ptr_comparable.",
+    "attribution": "this layer",
+    "impact": "soundness",
+    "issues": [
+      424
+    ],
+    "layer": "wp_gap_v9_patch"
+  },
   "plugins/wp/tests/wp_acsl/terminates_call_options.0": {
     "category": "soundness_fix",
     "reason": "Tier 1: changes at v6_patch; credited by this layer's former list (#399). Tier 2: #399 layer-attributed (entangled hunks).",

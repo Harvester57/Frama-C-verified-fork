@@ -985,13 +985,16 @@ struct
         make_nullable vi ; term
       | t -> ctxt.error loc "Not a formal pointer: %a" Cil_printer.pp_term t
 
-    let typer ctxt loc l =
-      Ext_terms (List.map (type_term ctxt loc) l)
+    let typer ctxt loc = function
+      | Logic_ptree.Ext_list l ->
+        Ext_terms (List.map (type_term ctxt loc) l)
+      | _ -> ctxt.Logic_typing.error loc "Unexpected extension content."
   end
 
   let () =
-    Acsl_extension.register_behavior ~plugin:"wp"
-      "nullable_args" Nullable_extension.typer false
+    Acsl_extension.register
+      ~plugin:"wp" "nullable_args" Esyntax_list Ext_contract
+      Nullable_extension.typer false
 
   module HasNullable =
     State_builder.Option_ref(Datatype.Bool)

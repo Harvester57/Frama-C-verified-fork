@@ -64,7 +64,7 @@ let extract_unroll_spec global_find_init s =
   let infos = ref empty_info in
   Annotations.iter_code_annot (fun e (ca: code_annotation) ->
       match ca.annot_content with
-      | AExtended (_,_, { ext_name = "unfold" ; ext_kind = Ext_terms args }) ->
+      | AExtended (_,_, { ext_clause = "unfold" ; ext_content = Ext_terms args }) ->
         infos := List.fold_left (update_info global_find_init e) !infos args
       | _ -> ()
     ) s ;
@@ -899,15 +899,18 @@ let () =
            (module Kernel.UnfoldingForce:Parameter_sig.S)]
     transform compute
 
-let unroll_typer (ctxt: Logic_typing.typing_context) (_loc:Fileloc.t) args =
-  let open Logic_typing in
-  let env =
-    Lenv.empty () |> append_here_label |> append_pre_label
-  in Ext_terms (List.map (ctxt.type_term ctxt env) args)
-
+let unroll_typer (ctxt: Logic_typing.typing_context) (loc:Fileloc.t) = function
+  | Logic_ptree.Ext_list args ->
+    let open Logic_typing in
+    let env =
+      Lenv.empty () |> append_here_label |> append_pre_label
+    in
+    Ext_terms (List.map (ctxt.type_term ctxt env) args)
+  | _ -> ctxt.Logic_typing.error loc "Unexpected extension content."
 let register_extensions () =
-  Acsl_extension.register_code_annot_next_loop
-    ~plugin:"kernel" "unfold" unroll_typer false
+  Acsl_extension.register
+    ~plugin:"kernel" "unfold" Esyntax_list Ext_code_annot_loop_and_stmt
+    unroll_typer false
 
 let register_once, _ =
   State_builder.apply_once "Unfold_loops.register_extensions" [] register_extensions

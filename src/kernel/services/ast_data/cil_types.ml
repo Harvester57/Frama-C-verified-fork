@@ -1760,7 +1760,7 @@ and spec = {
     annotation, the clause of a function contract, a code annotation,
     or a loop annotation.
     An extension can be registered through the function
-    [Acsl_extension.register_xxx].
+    [Acsl_extension.register].
 
     It is _not_ possible to register the same keyword for annotations at two
     different levels (e.g. [global] and [behavior]), as this would make the
@@ -1769,37 +1769,24 @@ and spec = {
     @see <https://frama-c.com/download/frama-c-plugin-development-guide.pdf> *)
 and acsl_extension = {
   ext_id : int;
-  ext_name : string;
+  ext_clause : string; (** @before Frama-C+dev was ext_name *)
   ext_plugin : string; (** @since 30.0-Zinc *)
   ext_loc : Fileloc.t;
   ext_has_status : bool;
-  ext_kind : acsl_extension_kind
+  ext_content : acsl_extension_content
 }
 [@@deriving show { with_path = false } ]
 
-(** @see <https://frama-c.com/download/frama-c-plugin-development-guide.pdf> *)
-and acsl_extension_kind =
+(** @before Frama-C+dev Ext_record was Ext_annot of string * acsl_extension
+    list.
+    @see <https://frama-c.com/download/frama-c-plugin-development-guide.pdf> *)
+and acsl_extension_content =
   | Ext_id of int (** id used internally by the extension itself. *)
-  | Ext_terms of term list
-  | Ext_preds of predicate list
-  (** a list of predicates, the most common case of for extensions *)
-  | Ext_annot of string * acsl_extension list
-
-(** Where are we expected to find corresponding extension keyword.
-    @see <https://frama-c.com/download/frama-c-plugin-development-guide.pdf>
-    @since 18.0-Argon
-*)
-and ext_category =
-  | Ext_contract
-  | Ext_global
-  | Ext_code_annot of ext_code_annot_context
-
-(** @see <https://frama-c.com/download/frama-c-plugin-development-guide.pdf> *)
-and ext_code_annot_context =
-  | Ext_here (** at current program point. *)
-  | Ext_next_stmt (** covers next statement. *)
-  | Ext_next_loop (** covers next loop. *)
-  | Ext_next_both (** can be found both as normal code annot or loop annot. *)
+  | Ext_terms of term list      (** a list of terms *)
+  | Ext_preds of predicate list (** a list of predicates *)
+  | Ext_record of string * (string * acsl_extension_content) list
+  (** A named record with named fields of extension contents.
+      @since Frama-C+dev Generalises old Ext_annot contents *)
 
 (** Behavior of a function or statement. This type shares the name of its
     constructors with {!Logic_ptree.behavior}.

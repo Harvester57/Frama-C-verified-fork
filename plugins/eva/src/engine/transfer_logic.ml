@@ -156,7 +156,7 @@ let pp_code_annot fmt ca =
   | AInvariant (_, _, { tp_statement }) ->
     Format.fprintf fmt "loop invariant%a" Description.pp_named tp_statement
   | AExtended (_, _, extension) ->
-    Format.fprintf fmt "%s annotation" extension.ext_name;
+    Format.fprintf fmt "%s annotation" extension.ext_clause;
   | AVariant _ | AAssigns _ | AAllocation _ | AStmtSpec _ ->
     assert false (* currently not treated by Eva *)
 
@@ -244,14 +244,14 @@ let get_call term =
    or raise exception Not_found if it is not a proper "calls" annotation. *)
 let get_calls_kf code_annot =
   match code_annot.annot_content with
-  | AExtended (_, _, { ext_kind = Ext_terms terms }) -> List.map get_call terms
+  | AExtended (_, _, { ext_content = Ext_terms terms }) -> List.map get_call terms
   | _ -> raise Not_found
 
 (* Returns the "calls" annotations at statement [stmt]. *)
 let get_calls_annotations stmt =
   let filter code_annot =
     match code_annot.annot_content with
-    | AExtended (_, _, e) -> e.ext_name = "calls" && e.ext_has_status
+    | AExtended (_, _, e) -> e.ext_clause = "calls" && e.ext_has_status
     | _ -> false
   in
   Annotations.code_annot ~filter stmt

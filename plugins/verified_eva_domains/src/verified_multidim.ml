@@ -436,7 +436,7 @@ module Domain :
     C.api_glue_cexp_logic_assign_hc hc (current_cfg ()) is_weak_base base_typ_fn (mk_mem_oracle state) dst empty_from state
 
   let interpret_acsl_extension extension _env state =
-    let ext = match extension.Cil_types.ext_name with
+    let ext = match extension.Cil_types.ext_clause with
       | "array_partition" ->
         let vi, offset, bounds = Eva_annotations.read_array_segmentation extension in
         let o = mk_mem_oracle state in

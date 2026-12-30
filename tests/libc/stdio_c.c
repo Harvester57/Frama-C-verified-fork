@@ -56,5 +56,9 @@ int main() {
     //@ assert at_least_one_char: \initialized(&buf[0]);
   }
 
+  bool ok = is_valid_mode("r") && is_valid_mode("wb") && is_valid_mode("a+b");
+  bool ko = is_valid_mode("k") || is_valid_mode("ro") || is_valid_mode("rb-");
+  //@ assert valid_mode_test: ok && !ko;
+
   return 0;
 }

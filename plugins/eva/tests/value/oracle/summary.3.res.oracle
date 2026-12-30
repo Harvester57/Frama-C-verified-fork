@@ -37,7 +37,7 @@
 [eva:alarm] summary.i:38: Warning: 
   overflow in conversion from floating-point to integer. assert d < 2147483648;
 [eva:alarm] summary.i:41: Warning: 
-  pointer subtraction. assert \base_addr(p) ≡ \base_addr(q);
+  pointer subtraction. assert \pointer_comparable(p,q);
 [eva:alarm] summary.i:42: Warning: 
   pointer comparison. assert \pointer_comparable(p,q);
 [eva:locals-escaping] summary.i:45: Warning: 

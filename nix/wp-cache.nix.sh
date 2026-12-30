@@ -19,7 +19,7 @@ cat >./nix/wp-cache.nix << EOL
 stdenv.mkDerivation rec {
   name = "frama-c-wp-cache";
   src = fetchGit {
-           url = "git@git.frama-c.com:frama-c/wp-cache.git" ;
+           url = "git@git.frama-c.com:/frama-c/wp-cache.git" ;
            rev = "$commit" ;
            shallow = true ;
          };

@@ -23,7 +23,7 @@ predicate signum(real x, enum sign_t r) =
   (x == 0. && r == ZERO) || (x > 0. && r == POS) || (x < 0. && r == NEG);
 
 */
-int __gen_e_acsl_signum_5(__e_acsl_mpq_t x, int r);
+int __gen_e_acsl_signum_5(__e_acsl_mpq_struct *x, int r);
 
 int __gen_e_acsl_signum(double x, int r);
 
@@ -127,8 +127,8 @@ int __gen_e_acsl_signum(double x, int r)
 }
 
 /*@ assigns \result;
-    assigns \result \from *(&(x[0])), r; */
-int __gen_e_acsl_signum_5(__e_acsl_mpq_t x, int r)
+    assigns \result \from *x, r; */
+int __gen_e_acsl_signum_5(__e_acsl_mpq_struct *x, int r)
 {
   __e_acsl_mpq_t __gen_e_acsl__3;
   int __gen_e_acsl_eq;
@@ -136,7 +136,7 @@ int __gen_e_acsl_signum_5(__e_acsl_mpq_t x, int r)
   int __gen_e_acsl_or_4;
   __gmpq_init(__gen_e_acsl__3);
   __gmpq_set_d(__gen_e_acsl__3,0.);
-  __gen_e_acsl_eq = __gmpq_cmp((__e_acsl_mpq_struct const *)(x),
+  __gen_e_acsl_eq = __gmpq_cmp((__e_acsl_mpq_struct const *)x,
                                (__e_acsl_mpq_struct const *)(__gen_e_acsl__3));
   if (__gen_e_acsl_eq == 0) __gen_e_acsl_and_4 = (unsigned int)r == 1U;
   else __gen_e_acsl_and_4 = 0;
@@ -148,7 +148,7 @@ int __gen_e_acsl_signum_5(__e_acsl_mpq_t x, int r)
     int __gen_e_acsl_or_3;
     __gmpq_init(__gen_e_acsl__4);
     __gmpq_set_d(__gen_e_acsl__4,0.);
-    __gen_e_acsl_gt = __gmpq_cmp((__e_acsl_mpq_struct const *)(x),
+    __gen_e_acsl_gt = __gmpq_cmp((__e_acsl_mpq_struct const *)x,
                                  (__e_acsl_mpq_struct const *)(__gen_e_acsl__4));
     if (__gen_e_acsl_gt > 0) __gen_e_acsl_and_5 = (unsigned int)r == 0U;
     else __gen_e_acsl_and_5 = 0;
@@ -159,7 +159,7 @@ int __gen_e_acsl_signum_5(__e_acsl_mpq_t x, int r)
       int __gen_e_acsl_and_6;
       __gmpq_init(__gen_e_acsl__5);
       __gmpq_set_d(__gen_e_acsl__5,0.);
-      __gen_e_acsl_lt = __gmpq_cmp((__e_acsl_mpq_struct const *)(x),
+      __gen_e_acsl_lt = __gmpq_cmp((__e_acsl_mpq_struct const *)x,
                                    (__e_acsl_mpq_struct const *)(__gen_e_acsl__5));
       if (__gen_e_acsl_lt < 0) __gen_e_acsl_and_6 = (unsigned int)r == 2U;
       else __gen_e_acsl_and_6 = 0;
