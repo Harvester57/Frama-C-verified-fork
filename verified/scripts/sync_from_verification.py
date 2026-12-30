@@ -661,6 +661,14 @@ UPSTREAM_E0C3E9DE_PTESTS_CLASSIFICATION: dict[str, dict[str, Any]] = {
         "issues": [424],
         "layer": "wp_gap_v9_patch",
     },
+    "tests/spec/const_fold_term.0": {
+        "category": "soundness_fix",
+        "reason": "KernelStdlibAux_core #404 (v6_patch cil_printer.ml): upstream c984d3e992 updated const_fold_term.0 with TCast coercions over relational/logical terms; verified cil_printer prints sound parenthesization (Z)(0 != 0 || 21 != 0) instead of upstream ((Z)0 != 0 || 21 != 0).",
+        "attribution": "this layer",
+        "impact": "soundness",
+        "issues": [404],
+        "layer": "v6_patch",
+    },
 }
 
 # Readers of dropin-integration/<layer>/ptests_classification.json. Each file is read in the
