@@ -63,8 +63,8 @@ let annotations stmt =
   let collect _emitter annot acc =
     match annot.annot_content with
     | Cil_types.AExtended (_, _, {
-        ext_name="probe" ;
-        ext_kind=Ext_terms ps ;
+        ext_clause="probe" ;
+        ext_content=Ext_terms ps ;
       }) -> List.rev_append ps acc
     | _ -> acc in
   let mk_probe t =
@@ -75,17 +75,21 @@ let annotations stmt =
   in List.rev_map mk_probe (Annotations.fold_code_annot collect stmt [])
 
 let parse_probe : Acsl_extension.extension_typer =
-  fun context _loc terms ->
-  (* use default context of the code-annotation (like an assert clause) *)
-  let parse_term = context.type_term context context.pre_state in
-  Ext_terms (List.map parse_term terms)
+  fun context loc content ->
+  match content with
+  | Ext_list terms ->
+    (* use default context of the code-annotation (like an assert clause) *)
+    let parse_term = context.type_term context context.pre_state in
+    Ext_terms (List.map parse_term terms)
+  | _ -> context.Logic_typing.error loc "Unexpected extension content."
 
 let registered = ref false
 let register () =
   if not !registered && Wp_parameters.Probes.get () then
     begin
       registered := true ;
-      Acsl_extension.register_code_annot ~plugin:"wp" "probe" parse_probe false ;
+      Acsl_extension.register
+        ~plugin:"wp" "probe" Esyntax_list Ext_code_annot_stmt parse_probe false;
     end
 
 let () = Cmdline.run_after_configuring_stage register

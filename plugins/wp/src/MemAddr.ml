@@ -41,6 +41,7 @@ let f_table_to_offset = Lang.extern_f "frama_c_wp.memaddr.MemAddr.table_to_offse
 let p_valid_rd = Lang.extern_f "frama_c_wp.memaddr.MemAddr.valid_rd"
 let p_valid_rw = Lang.extern_f "frama_c_wp.memaddr.MemAddr.valid_rw"
 let p_valid_obj = Lang.extern_f "frama_c_wp.memaddr.MemAddr.valid_obj"
+let p_comparable = Lang.extern_f "frama_c_wp.memaddr.MemAddr.comparable"
 let p_invalid = Lang.extern_f "frama_c_wp.memaddr.MemAddr.invalid"
 let p_separated = Lang.extern_f "frama_c_wp.memaddr.MemAddr.separated"
 let p_included = Lang.extern_f "frama_c_wp.memaddr.MemAddr.included"
@@ -78,6 +79,7 @@ let linked memory = p_call !@p_linked [ memory ]
 let valid_rd alloc addr size = p_call !@p_valid_rd [ alloc ; addr ; size ]
 let valid_rw alloc addr size = p_call !@p_valid_rw [ alloc ; addr ; size ]
 let valid_obj alloc addr = p_call !@p_valid_obj [ alloc ; addr ]
+let comparable alloc addr1 addr2 = p_call !@p_comparable [ alloc ; addr1 ; addr2 ]
 let invalid alloc addr size = p_call !@p_invalid [ alloc ; addr ; size ]
 
 (* Physical addresses *)

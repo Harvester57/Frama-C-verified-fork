@@ -1083,6 +1083,10 @@ let segment phi = function
 
 let valid sigma acs = segment (s_valid sigma acs)
 let invalid sigma = segment (s_invalid sigma)
+
+let comparable sigma l1 l2 =
+  MemAddr.comparable (State.value sigma T_alloc) l1 l2
+
 let dangling sigma = function
   | Rloc(_, l) | Rrange (l, _, _, _) ->
     F.p_and

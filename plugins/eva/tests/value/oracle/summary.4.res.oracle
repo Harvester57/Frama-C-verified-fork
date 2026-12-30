@@ -57,7 +57,7 @@
 [eva:alarm] summary.i:38: Warning: 
   assertion 'rte,float_to_int' got status unknown.
 [eva:alarm] summary.i:41: Warning: 
-  pointer subtraction. assert \base_addr(p) ≡ \base_addr(q);
+  pointer subtraction. assert \pointer_comparable(p,q);
 [eva:alarm] summary.i:42: Warning: 
   pointer comparison. assert \pointer_comparable(p,q);
 [eva:locals-escaping] summary.i:45: Warning: 

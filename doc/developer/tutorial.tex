@@ -301,10 +301,10 @@ values:
 Visible results of the registration include:
 \begin{itemize}
 \item ``hello world'' appears in the list of available plug-ins;
-  you can check it by running
-  \verb|dune exec -- frama-c -plugins|;
-\item default options for the plug-in work, including the inline help
-  (available with \verb|dune exec -- frama-c -hello-help|).
+  you can check it by running:\\
+  \lstinline|dune exec -- frama-c -plugins|;
+\item default options for the plug-in work, including the inline help, available with:\\
+  \lstinline|dune exec -- frama-c -hello-help|.
 \end{itemize}
 
 \subsection{Displaying Messages}\label{tut2:messages}
@@ -595,7 +595,8 @@ can be summarized as:
 \item Dune runs its tests inside a {\em sandboxed} environment, in directory
   \verb|_build/default|, which is (approximately) a copy of the plug-in
   file tree;
-\item Dune compared two files, none of which existed before running the test:
+\item In a second time, dune compares two files, none of which existed before
+  running the test:
   \verb|result/hello_test.0.res.log| and \verb|oracle/hello_test.0.res.oracle|;
 \item The last lines (which should be colored, if your terminal supports colors)
   show the textual difference between the expected and actual outputs.
@@ -801,7 +802,8 @@ Then, we add some documentation tags to our modules:
 \ocamlinput{./tutorial/hello/v7-doc//hello_run.ml}
 \sscodeidx{Boot}{Main}{extend}
 
-Running \verb|dune build @doc| will generate documentation files in
+Running \verb|dune build @doc| will generate all the documentation files in the
+following folder:
 \texttt{./\_build/default/\_doc/\_html}. Open \texttt{index.html} in your
 browser and navigate to see them. Note that \odoc may report some warnings
 due to absence of annotation data for \framac's modules:
@@ -1290,8 +1292,8 @@ Registering a state is done by a functor application:
 \scodeidx{Ast}{self}
 \sscodeidx{Eva}{Analysis}{self}
 
-The \texttt{State\_builder} module provides several functors that help
-registering states. \texttt{State\_builder.Hashtbl} allows the developer to
+The \texttt{State\_builder} module provides several functors that are useful to
+help register states. \texttt{State\_builder.Hashtbl} allows the developer to
 create a hash table. It is parameterized by a module describing the hash table
 and its key, a module describing the data associated to keys, and
 other information.

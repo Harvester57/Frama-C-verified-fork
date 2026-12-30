@@ -1,18 +1,18 @@
-[kernel:acsl-extension] Debug: Registering acsl extension unfold
-[kernel:acsl-extension] Debug: Registering acsl extension calls
-[kernel:acsl-extension] Debug: Registering acsl extension instanceof
-[kernel:acsl-extension] Debug: Registering acsl extension \eva::widen_hints
-[kernel:acsl-extension] Debug: Registering acsl extension \eva::slevel
-[kernel:acsl-extension] Debug: Registering acsl extension \eva::unroll
-[kernel:acsl-extension] Debug: Registering acsl extension \eva::split
-[kernel:acsl-extension] Debug: Registering acsl extension \eva::merge
-[kernel:acsl-extension] Debug: Registering acsl extension \eva::dynamic_split
-[kernel:acsl-extension] Debug: Registering acsl extension \eva::subdivide
-[kernel:acsl-extension] Debug: Registering acsl extension \eva::eva_allocate
-[kernel:acsl-extension] Debug: Registering acsl extension \eva::array_partition
-[kernel:acsl-extension] Debug: Registering acsl extension \eva::eva_domain_scope
-[kernel:acsl-extension] Debug: Registering acsl extension \eva::taints
-[kernel:acsl-extension] Debug: Registering acsl extension \eva::taint
+[kernel:acsl-extension] Debug: Registering ACSL extension unfold
+[kernel:acsl-extension] Debug: Registering ACSL extension calls
+[kernel:acsl-extension] Debug: Registering ACSL extension instanceof
+[kernel:acsl-extension] Debug: Registering ACSL extension \eva::widen_hints
+[kernel:acsl-extension] Debug: Registering ACSL extension \eva::slevel
+[kernel:acsl-extension] Debug: Registering ACSL extension \eva::unroll
+[kernel:acsl-extension] Debug: Registering ACSL extension \eva::split
+[kernel:acsl-extension] Debug: Registering ACSL extension \eva::merge
+[kernel:acsl-extension] Debug: Registering ACSL extension \eva::dynamic_split
+[kernel:acsl-extension] Debug: Registering ACSL extension \eva::subdivide
+[kernel:acsl-extension] Debug: Registering ACSL extension \eva::eva_allocate
+[kernel:acsl-extension] Debug: Registering ACSL extension \eva::array_partition
+[kernel:acsl-extension] Debug: Registering ACSL extension \eva::eva_domain_scope
+[kernel:acsl-extension] Debug: Registering ACSL extension \eva::taints
+[kernel:acsl-extension] Debug: Registering ACSL extension \eva::taint
 [test-import] Linking.
 [kernel:acsl-extension] Debug: 
   Registering module importer extension \myplugin1::foo

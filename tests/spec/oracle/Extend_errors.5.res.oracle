@@ -1,0 +1,19 @@
+[test-extend_errors] Linking.
+[kernel] Parsing Extend_errors.c (with preprocessing)
+[kernel:annot-error] Extend_errors.c:45: Warning: 
+  Attribute annotation 'edef' are not supported anymore, use regular C attributes instead.
+[kernel:annot-error] Extend_errors.c:47: Warning: unexpected token 'econt'
+[kernel:annot-error] Extend_errors.c:49: Warning: unexpected token 'efunc'
+[kernel:annot-error] Extend_errors.c:52: Warning: 
+  Attribute annotation 'ebeha' are not supported anymore, use regular C attributes instead.
+[kernel:annot-error] Extend_errors.c:54: Warning: 
+  Attribute annotation 'evalu' are not supported anymore, use regular C attributes instead.
+[kernel] Extend_errors.c:55: User Error: 
+  Cannot resolve variable y
+  53    
+  54      /*@ evalu (x==0): */
+  55      y = x++;
+          ^
+  56      return x;
+  57    }
+[kernel] Frama-C aborted: invalid user input.

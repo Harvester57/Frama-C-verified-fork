@@ -15,5 +15,5 @@
       pcase B {}
     }
     pwhen b;
-} 
+}
 */

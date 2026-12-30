@@ -14,16 +14,10 @@ open Cil_types
 (** {2 registered ACSL extensions } *)
 
 (** Return [true] if an extension is registered for the given plugin.
-    @before Frama-C+def the function took one less argument, [plugin], which is
+    @before 30.0-Zinc the function took one less argument, [plugin], which is
     now used to avoid ambiguity if plugins use the same name for an extension
 *)
 val is_extension: plugin:string -> string -> bool
-
-(** Return [true] if an extension block is registered for the given plugin.
-    @before Frama-C+def the function took one less argument, [plugin], which is
-    now used to avoid ambiguity if plugins use the same name for an extension
-*)
-val is_extension_block: plugin:string -> string -> bool
 
 (** Return [true] if a module importer is registered for the given name and
     plugin.
@@ -33,25 +27,30 @@ val is_importer: plugin:string -> string -> bool
 
 (** Return the extension category.
     @raise Not_found if the extension is not registered
-    @before Frama-C+def the function took one less argument, [plugin], which is
+    @before 30.0-Zinc the function took one less argument, [plugin], which is
     now used to avoid ambiguity if plugins use the same name for an extension
 *)
-val extension_category: plugin:string -> string -> ext_category
+val extension_category: plugin:string -> string -> Logic_ptree.ext_category
+
+(** Return the extension syntax.
+    @raise Not_found if the extension is not registered
+    @since Frama-C+dev
+*)
+val extension_syntax: plugin:string -> string -> Logic_ptree.ext_syntax
+
+(** Return the extension scope.
+    @raise Not_found if the extension is not registered
+    @since Frama-C+dev
+*)
+val extension_scope:
+  plugin:string -> string -> (string * Logic_ptree.ext_syntax) list
 
 (** Return the extension preprocessor.
-    @before Frama-C+def the function took one less argument, [plugin], which is
+    @before 30.0-Zinc the function took one less argument, [plugin], which is
     now used to avoid ambiguity if plugins use the same name for an extension
 *)
 val preprocess_extension: plugin:string -> string ->
-  Logic_ptree.lexpr list -> Logic_ptree.lexpr list
-
-(** Return the extension block preprocessor.
-    @before Frama-C+def the function took one less argument, [plugin], which is
-    now used to avoid ambiguity if plugins use the same name for an extension
-*)
-val preprocess_extension_block:
-  plugin:string -> string -> string * Logic_ptree.extended_decl list ->
-  string * Logic_ptree.extended_decl list
+  Logic_ptree.extension_content -> Logic_ptree.extension_content
 
 (** Return the plugin name of the ACSL extension. If [~plugin] is [None], we try
     to find an extension with this [name] in our tables (can crash in case of
@@ -227,7 +226,6 @@ val remove_logic_info_gen:
 (** [remove_logic_type s] removes the definition of logic type [s]. If [s] is
     a sum type, also removes the associated constructors. Does nothing in case
     [s] is not a known logic type.
-
 *)
 val remove_logic_type: string -> unit
 
@@ -260,29 +258,50 @@ val builtin_types_as_typenames: unit -> unit
 
 (** {2 Internal use} *)
 
-val set_extension_handler:
-  category:(plugin:string -> string -> ext_category) ->
-  is_extension:(plugin:string -> string -> bool) ->
-  is_importer:(plugin:string -> string -> bool) ->
-  preprocess: (plugin:string -> string -> Logic_ptree.lexpr list ->
-               Logic_ptree.lexpr list) ->
-  is_extension_block:(plugin:string -> string -> bool) ->
-  preprocess_block:
-    (plugin:string -> string -> string * Logic_ptree.extended_decl list ->
-     string * Logic_ptree.extended_decl list) ->
-  extension_from:(?plugin:string -> string -> string) ->
-  importer_from:(?plugin:string -> string -> string) ->
-  unit
 (** Used to setup references related to the handling of ACSL extensions.
     If your name is not [Acsl_extension], do not call this.
     @since 21.0-Scandium
     @before 30.0-Zinc functions did not take a [plugin:string] parameter.
     [get_plugins], [is_importer] and [importer_from] did not exist, and
     [extension_from] did not take an optional plugin parameter.
+    @before Frama-C+dev [syntax] and [scope] did not exist and preprocess was
+    duplicated for the only two syntaxes of extension.
 *)
+val set_extension_handler:
+  category:(plugin:string -> string -> Logic_ptree.ext_category) ->
+  syntax:(plugin:string -> string -> Logic_ptree.ext_syntax) ->
+  scope:(plugin:string -> string -> (string * Logic_ptree.ext_syntax) list) ->
+  is_extension:(plugin:string -> string -> bool) ->
+  is_importer:(plugin:string -> string -> bool) ->
+  preprocess: (plugin:string -> string -> Logic_ptree.extension_content ->
+               Logic_ptree.extension_content) ->
+  extension_from:(?plugin:string -> string -> string) ->
+  importer_from:(?plugin:string -> string -> string) ->
+  unit
 [@@alert acsl_extension_handler
     "This function can only be called by Acsl_extension"]
 
-val init_dependencies: State.t -> unit
+(** Init the scope of local clauses.*)
+val init_scope: unit -> unit
+
+(** Push the scope of local clauses of a given pair of a clause and a plugin as
+    the current scope.*)
+val push_scope: string * string -> unit
+
+(** Pop the current scope of local clauses.*)
+val pop_scope: unit -> unit
+
+(** Resolve clause in the current scope. Returns name of the plugin and syntax
+    of the clause.
+    @raises Not_found if the clause is not in the current scope.
+    @raises Parsing.Parse_error if a full clause is used in a non-empty scope.
+    @since Frama-C+dev
+*)
+val find_in_scope:
+  plugin:string option -> string -> string * Logic_ptree.ext_syntax
+
 (** Used to postpone dependency of Lenv global tables wrt Cil_state, which
-    is initialized afterwards. *)
+    is initialized afterwards.
+    @since Frama-C+dev
+*)
+val init_dependencies: State.t -> unit

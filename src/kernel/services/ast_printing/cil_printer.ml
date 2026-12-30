@@ -72,11 +72,11 @@ module Extensions = struct
     initialized := true ;
     ()
 
-  let pp printer fmt {ext_name; ext_kind; ext_plugin} =
-    !ref_print ~plugin:ext_plugin ext_name printer fmt ext_kind
+  let pp printer fmt {ext_clause; ext_content; ext_plugin} =
+    !ref_print ~plugin:ext_plugin ext_clause printer fmt ext_content
 
-  let pp_short printer fmt {ext_name; ext_kind; ext_plugin} =
-    !ref_short_print ~plugin:ext_plugin ext_name printer fmt ext_kind
+  let pp_short printer fmt {ext_clause; ext_content; ext_plugin} =
+    !ref_short_print ~plugin:ext_plugin ext_clause printer fmt ext_content
 
 end
 let set_extension_handler = Extensions.set_handler

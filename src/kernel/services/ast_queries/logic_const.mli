@@ -61,7 +61,7 @@ val new_predicate: ?kind:predicate_kind -> predicate -> identified_predicate
     used to set the [ext_plugin] field.
 *)
 val new_acsl_extension: plugin:string -> string -> Fileloc.t -> bool ->
-  acsl_extension_kind -> acsl_extension
+  acsl_extension_content -> acsl_extension
 
 (** Gives a new id to an existing predicate.
     @since Oxygen-20120901
@@ -388,8 +388,8 @@ val is_set_type: logic_type -> bool
     it is itself a set-type (i.e. we do not build set of sets that way).
 *)
 val set_conversion: logic_type -> logic_type -> logic_type
-[@@deprecated "Use Ast_types.Acsl.set_conversion instead"]
-[@@migrate { repl = Ast_types.Acsl.set_conversion }]
+[@@deprecated "Use Ast_types.Acsl.set_lifting instead"]
+[@@migrate { repl = fun x y -> Ast_types.Acsl.set_lifting ~source:x ~lift:y}]
 
 (** converts a type into the corresponding set type if needed. Does nothing
     if the argument is already a set type. *)

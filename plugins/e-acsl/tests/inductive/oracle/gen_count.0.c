@@ -29,8 +29,8 @@ predicate __gen_e_acsl_CountInd_here
    __gen_e_acsl_CountInd_here(arr, len - 1, val, count));
 
 */
-int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
-                               __e_acsl_mpz_struct * count);
+int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct *len, int val,
+                               __e_acsl_mpz_struct *count);
 
 /*@
 predicate CountInd{L}(int *arr, integer len, integer val, integer count) =
@@ -79,9 +79,9 @@ int main(void)
       __e_acsl_assert_clean(& __gen_e_acsl_assert_data_2);
     }
     __gen_e_acsl_CountInd_here_6 = __gen_e_acsl_CountInd_here(ptr,
-                                                              (__e_acsl_mpz_struct *)__gen_e_acsl__2,
+                                                              __gen_e_acsl__2,
                                                               2,
-                                                              (__e_acsl_mpz_struct *)__gen_e_acsl_);
+                                                              __gen_e_acsl_);
     __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data,"ptr",
                                  (void *)ptr);
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data,
@@ -129,9 +129,9 @@ int main(void)
       __e_acsl_assert_clean(& __gen_e_acsl_assert_data_14);
     }
     __gen_e_acsl_CountInd_here_8 = __gen_e_acsl_CountInd_here(ptr,
-                                                              (__e_acsl_mpz_struct *)__gen_e_acsl__19,
+                                                              __gen_e_acsl__19,
                                                               3,
-                                                              (__e_acsl_mpz_struct *)__gen_e_acsl__18);
+                                                              __gen_e_acsl__18);
     __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_13,"ptr",
                                  (void *)ptr);
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_13,
@@ -180,9 +180,9 @@ int main(void)
       __e_acsl_assert_clean(& __gen_e_acsl_assert_data_16);
     }
     __gen_e_acsl_CountInd_here_10 = __gen_e_acsl_CountInd_here(ptr,
-                                                               (__e_acsl_mpz_struct *)__gen_e_acsl__21,
+                                                               __gen_e_acsl__21,
                                                                3,
-                                                               (__e_acsl_mpz_struct *)__gen_e_acsl__20);
+                                                               __gen_e_acsl__20);
     __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_15,"ptr",
                                  (void *)ptr);
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_15,
@@ -209,21 +209,21 @@ int main(void)
 }
 
 /*@ assigns \result; */
-int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
-                               __e_acsl_mpz_struct * count)
+int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct *len, int val,
+                               __e_acsl_mpz_struct *count)
 {
   __e_acsl_mpz_t __gen_e_acsl__3;
   int __gen_e_acsl_le;
   int __gen_e_acsl_and;
   int __gen_e_acsl_or_2;
   __gmpz_init_set_si(__gen_e_acsl__3,0L);
-  __gen_e_acsl_le = __gmpz_cmp((__e_acsl_mpz_struct const *)(len),
+  __gen_e_acsl_le = __gmpz_cmp((__e_acsl_mpz_struct const *)len,
                                (__e_acsl_mpz_struct const *)(__gen_e_acsl__3));
   if (__gen_e_acsl_le <= 0) {
     __e_acsl_mpz_t __gen_e_acsl__4;
     int __gen_e_acsl_eq;
     __gmpz_init_set_si(__gen_e_acsl__4,0L);
-    __gen_e_acsl_eq = __gmpz_cmp((__e_acsl_mpz_struct const *)(count),
+    __gen_e_acsl_eq = __gmpz_cmp((__e_acsl_mpz_struct const *)count,
                                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__4));
     __gen_e_acsl_and = __gen_e_acsl_eq == 0;
     __gmpz_clear(__gen_e_acsl__4);
@@ -239,7 +239,7 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
     int __gen_e_acsl_or;
     __gmpz_init_set_si(__gen_e_acsl__5,0L);
     __gen_e_acsl_lt = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl__5),
-                                 (__e_acsl_mpz_struct const *)(len));
+                                 (__e_acsl_mpz_struct const *)len);
     if (__gen_e_acsl_lt < 0) {
       int __gen_e_acsl_aligned_2;
       __e_acsl_mpz_t __gen_e_acsl__6;
@@ -277,12 +277,12 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
       __gmpz_init_set_si(__gen_e_acsl__6,(-9223372036854775807L-1L));
       __gmpz_init_set_si(__gen_e_acsl__7,1L);
       __gmpz_init(__gen_e_acsl_sub);
-      __gmpz_sub(__gen_e_acsl_sub,(__e_acsl_mpz_struct const *)(len),
+      __gmpz_sub(__gen_e_acsl_sub,(__e_acsl_mpz_struct const *)len,
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__7));
       __gen_e_acsl_le_2 = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl__6),
                                      (__e_acsl_mpz_struct const *)(__gen_e_acsl_sub));
       __e_acsl_assert_register_mpz(& __gen_e_acsl_assert_data_4,"len",0,
-                                   (__e_acsl_mpz_struct const *)(len));
+                                   (__e_acsl_mpz_struct const *)len);
       if (__gen_e_acsl_le_2 <= 0) {
         __e_acsl_mpz_t __gen_e_acsl__8;
         __e_acsl_mpz_t __gen_e_acsl_sub_2;
@@ -290,13 +290,13 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
         int __gen_e_acsl_le_3;
         __gmpz_init_set_si(__gen_e_acsl__8,1L);
         __gmpz_init(__gen_e_acsl_sub_2);
-        __gmpz_sub(__gen_e_acsl_sub_2,(__e_acsl_mpz_struct const *)(len),
+        __gmpz_sub(__gen_e_acsl_sub_2,(__e_acsl_mpz_struct const *)len,
                    (__e_acsl_mpz_struct const *)(__gen_e_acsl__8));
         __gmpz_init_set_ui(__gen_e_acsl__9,9223372036854775807UL);
         __gen_e_acsl_le_3 = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl_sub_2),
                                        (__e_acsl_mpz_struct const *)(__gen_e_acsl__9));
         __e_acsl_assert_register_mpz(& __gen_e_acsl_assert_data_4,"len",0,
-                                     (__e_acsl_mpz_struct const *)(len));
+                                     (__e_acsl_mpz_struct const *)len);
         __gen_e_acsl_and_2 = __gen_e_acsl_le_3 <= 0;
         __gmpz_clear(__gen_e_acsl__8);
         __gmpz_clear(__gen_e_acsl_sub_2);
@@ -326,7 +326,7 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
       __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_5,"arr",
                                    (void *)arr);
       __e_acsl_assert_register_mpz(& __gen_e_acsl_assert_data_5,"len",0,
-                                   (__e_acsl_mpz_struct const *)(len));
+                                   (__e_acsl_mpz_struct const *)len);
       __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_5,
                                    "\"pointer alignment\": \\aligned(arr + (len - 1),4)",
                                    0,__gen_e_acsl_aligned_3);
@@ -352,7 +352,7 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
       __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_6,"arr",
                                    (void *)arr);
       __e_acsl_assert_register_mpz(& __gen_e_acsl_assert_data_6,"len",0,
-                                   (__e_acsl_mpz_struct const *)(len));
+                                   (__e_acsl_mpz_struct const *)len);
       __e_acsl_assert_register_ulong(& __gen_e_acsl_assert_data_6,
                                      "sizeof(int)",0,sizeof(int));
       __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_6,
@@ -387,10 +387,10 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
       int __gen_e_acsl_CountInd_here_3;
       __gmpz_init_set_si(__gen_e_acsl__10,1L);
       __gmpz_init(__gen_e_acsl_sub_6);
-      __gmpz_sub(__gen_e_acsl_sub_6,(__e_acsl_mpz_struct const *)(count),
+      __gmpz_sub(__gen_e_acsl_sub_6,(__e_acsl_mpz_struct const *)count,
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__10));
       __gmpz_init(__gen_e_acsl_sub_7);
-      __gmpz_sub(__gen_e_acsl_sub_7,(__e_acsl_mpz_struct const *)(len),
+      __gmpz_sub(__gen_e_acsl_sub_7,(__e_acsl_mpz_struct const *)len,
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__10));
       __e_acsl_assert_data_t __gen_e_acsl_assert_data_7 =
         {.values = (void *)0};
@@ -413,9 +413,9 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
         __e_acsl_assert_clean(& __gen_e_acsl_assert_data_7);
       }
       __gen_e_acsl_CountInd_here_3 = __gen_e_acsl_CountInd_here(arr,
-                                                                (__e_acsl_mpz_struct *)__gen_e_acsl_sub_7,
+                                                                __gen_e_acsl_sub_7,
                                                                 val,
-                                                                (__e_acsl_mpz_struct *)__gen_e_acsl_sub_6);
+                                                                __gen_e_acsl_sub_6);
       __gen_e_acsl_and_4 = __gen_e_acsl_CountInd_here_3;
       __gmpz_clear(__gen_e_acsl__10);
       __gmpz_clear(__gen_e_acsl_sub_6);
@@ -429,13 +429,13 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
       int __gen_e_acsl_eq_2;
       __gmpz_init_set_si(__gen_e_acsl__11,1L);
       __gmpz_init(__gen_e_acsl_sub_8);
-      __gmpz_sub(__gen_e_acsl_sub_8,(__e_acsl_mpz_struct const *)(count),
+      __gmpz_sub(__gen_e_acsl_sub_8,(__e_acsl_mpz_struct const *)count,
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__11));
       __gmpz_init(__gen_e_acsl_add);
       __gmpz_add(__gen_e_acsl_add,
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl_sub_8),
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__11));
-      __gen_e_acsl_eq_2 = __gmpz_cmp((__e_acsl_mpz_struct const *)(count),
+      __gen_e_acsl_eq_2 = __gmpz_cmp((__e_acsl_mpz_struct const *)count,
                                      (__e_acsl_mpz_struct const *)(__gen_e_acsl_add));
       __gen_e_acsl_and_5 = __gen_e_acsl_eq_2 == 0;
       __gmpz_clear(__gen_e_acsl__11);
@@ -451,7 +451,7 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
       int __gen_e_acsl_and_8;
       __gmpz_init_set_si(__gen_e_acsl__12,0L);
       __gen_e_acsl_lt_2 = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl__12),
-                                     (__e_acsl_mpz_struct const *)(len));
+                                     (__e_acsl_mpz_struct const *)len);
       if (__gen_e_acsl_lt_2 < 0) {
         int __gen_e_acsl_aligned_5;
         __e_acsl_mpz_t __gen_e_acsl__13;
@@ -490,12 +490,12 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
         __gmpz_init_set_si(__gen_e_acsl__13,(-9223372036854775807L-1L));
         __gmpz_init_set_si(__gen_e_acsl__14,1L);
         __gmpz_init(__gen_e_acsl_sub_9);
-        __gmpz_sub(__gen_e_acsl_sub_9,(__e_acsl_mpz_struct const *)(len),
+        __gmpz_sub(__gen_e_acsl_sub_9,(__e_acsl_mpz_struct const *)len,
                    (__e_acsl_mpz_struct const *)(__gen_e_acsl__14));
         __gen_e_acsl_le_4 = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl__13),
                                        (__e_acsl_mpz_struct const *)(__gen_e_acsl_sub_9));
         __e_acsl_assert_register_mpz(& __gen_e_acsl_assert_data_9,"len",0,
-                                     (__e_acsl_mpz_struct const *)(len));
+                                     (__e_acsl_mpz_struct const *)len);
         if (__gen_e_acsl_le_4 <= 0) {
           __e_acsl_mpz_t __gen_e_acsl__15;
           __e_acsl_mpz_t __gen_e_acsl_sub_10;
@@ -503,13 +503,13 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
           int __gen_e_acsl_le_5;
           __gmpz_init_set_si(__gen_e_acsl__15,1L);
           __gmpz_init(__gen_e_acsl_sub_10);
-          __gmpz_sub(__gen_e_acsl_sub_10,(__e_acsl_mpz_struct const *)(len),
+          __gmpz_sub(__gen_e_acsl_sub_10,(__e_acsl_mpz_struct const *)len,
                      (__e_acsl_mpz_struct const *)(__gen_e_acsl__15));
           __gmpz_init_set_ui(__gen_e_acsl__16,9223372036854775807UL);
           __gen_e_acsl_le_5 = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl_sub_10),
                                          (__e_acsl_mpz_struct const *)(__gen_e_acsl__16));
           __e_acsl_assert_register_mpz(& __gen_e_acsl_assert_data_9,"len",0,
-                                       (__e_acsl_mpz_struct const *)(len));
+                                       (__e_acsl_mpz_struct const *)len);
           __gen_e_acsl_and_6 = __gen_e_acsl_le_5 <= 0;
           __gmpz_clear(__gen_e_acsl__15);
           __gmpz_clear(__gen_e_acsl_sub_10);
@@ -539,7 +539,7 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
         __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_10,"arr",
                                      (void *)arr);
         __e_acsl_assert_register_mpz(& __gen_e_acsl_assert_data_10,"len",0,
-                                     (__e_acsl_mpz_struct const *)(len));
+                                     (__e_acsl_mpz_struct const *)len);
         __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_10,
                                      "\"pointer alignment\": \\aligned(arr + (len - 1),4)",
                                      0,__gen_e_acsl_aligned_6);
@@ -568,7 +568,7 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
         __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_11,"arr",
                                      (void *)arr);
         __e_acsl_assert_register_mpz(& __gen_e_acsl_assert_data_11,"len",0,
-                                     (__e_acsl_mpz_struct const *)(len));
+                                     (__e_acsl_mpz_struct const *)len);
         __e_acsl_assert_register_ulong(& __gen_e_acsl_assert_data_11,
                                        "sizeof(int)",0,sizeof(int));
         __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_11,
@@ -604,7 +604,7 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
         int __gen_e_acsl_CountInd_here_5;
         __gmpz_init_set_si(__gen_e_acsl__17,1L);
         __gmpz_init(__gen_e_acsl_sub_14);
-        __gmpz_sub(__gen_e_acsl_sub_14,(__e_acsl_mpz_struct const *)(len),
+        __gmpz_sub(__gen_e_acsl_sub_14,(__e_acsl_mpz_struct const *)len,
                    (__e_acsl_mpz_struct const *)(__gen_e_acsl__17));
         __e_acsl_assert_data_t __gen_e_acsl_assert_data_12 =
           {.values = (void *)0};
@@ -628,7 +628,7 @@ int __gen_e_acsl_CountInd_here(int *arr, __e_acsl_mpz_struct * len, int val,
           __e_acsl_assert_clean(& __gen_e_acsl_assert_data_12);
         }
         __gen_e_acsl_CountInd_here_5 = __gen_e_acsl_CountInd_here(arr,
-                                                                  (__e_acsl_mpz_struct *)__gen_e_acsl_sub_14,
+                                                                  __gen_e_acsl_sub_14,
                                                                   val,count);
         __gen_e_acsl_and_8 = __gen_e_acsl_CountInd_here_5;
         __gmpz_clear(__gen_e_acsl__17);

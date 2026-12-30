@@ -43,20 +43,14 @@ module Make() = struct
   (* create a unique shared representation in order to use [==] in [is_t] *)
   let t_as_ptr_info =
     lazy
-      {
-        torig_name = "";
-        tname = !t_struct_torig_ref.tname ^ " *";
-        ttype =
-          Cil_const.(mk_tarray (mk_tnamed !t_struct_torig_ref)
-                       (Some (Cil.one ~loc:Options.gen_loc)));
-        treferenced = true;
-      }
+      Cil_const.(mk_tptr (mk_tnamed !t_struct_torig_ref))
 
-  let t_as_ptr () = Cil_const.mk_tnamed (Lazy.force t_as_ptr_info)
+  let t_as_ptr () = Lazy.force t_as_ptr_info
 
   let is_t ty = match ty.tnode with
     | TNamed tinfo ->
-      tinfo == !t_torig_ref || tinfo == Lazy.force t_as_ptr_info
+      tinfo == !t_torig_ref
+    | TPtr { tnode = TNamed tinfo } -> tinfo == !t_struct_torig_ref
     | _ -> false
 
 end

@@ -266,9 +266,9 @@ let rec pp_prop kfopt kiopt kloc fmt = function
       pp_for bs
       pp_top tp
       (pp_kloc kloc) tp.tp_statement.pred_loc
-  | IPCodeAnnot {ica_ca={annot_content=AExtended(bs,_,{ext_name})};ica_stmt} ->
+  | IPCodeAnnot {ica_ca={annot_content=AExtended(bs,_,{ext_clause})};ica_stmt} ->
     Format.fprintf fmt "%a%a %a"
-      pp_capitalize ext_name pp_for bs (pp_stmt kloc) ica_stmt
+      pp_capitalize ext_clause pp_for bs (pp_stmt kloc) ica_stmt
   | IPCodeAnnot {ica_stmt} ->
     Format.fprintf fmt "Annotation %a" (pp_stmt kloc) ica_stmt
   | IPAllocation {ial_kf; ial_kinstr=Kglobal; ial_bhv=Id_contract (_,bhv);
@@ -517,10 +517,10 @@ let rec ip_order = function
     [I 18; F ii_kf; K (Kstmt ii_stmt)] @ ip_order ii_ip
   | IPTypeInvariant {iti_name=a} -> [I 19; S a]
   | IPGlobalInvariant {igi_name=a} -> [I 20; S a]
-  | IPExtended {ie_loc=ELContract kf;ie_ext={ext_name}} -> [I 21;F kf; S ext_name]
-  | IPExtended {ie_loc=ELStmt (kf, stmt);ie_ext={ext_name}} ->
-    [ I 22; F kf; K (Kstmt stmt); S ext_name]
-  | IPExtended {ie_loc=ELGlob; ie_ext={ext_name}} -> [ I 23; S ext_name]
+  | IPExtended {ie_loc=ELContract kf;ie_ext={ext_clause}} -> [I 21;F kf; S ext_clause]
+  | IPExtended {ie_loc=ELStmt (kf, stmt);ie_ext={ext_clause}} ->
+    [ I 22; F kf; K (Kstmt stmt); S ext_clause]
+  | IPExtended {ie_loc=ELGlob; ie_ext={ext_clause}} -> [ I 23; S ext_clause]
 
 let pp_compare p q = cmp (ip_order p) (ip_order q)
 

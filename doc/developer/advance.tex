@@ -64,7 +64,7 @@ precisely, or fail when specific features are requested.
 
 Most dependencies (OCaml library dependencies, such as other plug-ins or OCaml
 modules) are specified using Dune's \verb|library| stanza%
-\footnote{Full documentation about Dune's \texttt|library| stanza is available
+\footnote{Full documentation about Dune's \texttt{library} stanza is available
 at \url{https://dune.readthedocs.io/en/stable/concepts.html\#library-deps}}.
 As is often the case, examples are very instructive; here is an example of
 mandatory dependencies from the \textsf{Dive} plug-in's \verb|dune| file:
@@ -76,7 +76,8 @@ mandatory dependencies from the \textsf{Dive} plug-in's \verb|dune| file:
 )
 \end{lstlisting}
 
-The \verb|libraries| field contains \verb|frama-c.kernel| (essential for all
+The \verb|libraries| field contains \verb|frama-c.kernel| (which is essential
+for all
 plug-ins), but also \verb|frama-c-studia.core| and \verb|frama-c-server.core|,
 meaning this plug-in requires both the \textsf{Studia} and \textsf{Server}
 plug-ins to be enabled. If any of them is disabled (either due to
@@ -154,11 +155,11 @@ line, with each dependency as a subitem:
  (alias frama-c-configure)
  (deps (universe))
  (action (progn
-          (echo "Clang:" %{lib-available:frama-clang.core} "\n")
-          (echo "  - zarith:" %{lib-available:zarith} "\n")
-          (echo "  - camlp5:" %{lib-available:camlp5} "\n") ; for gen_ast
-          (echo "  - camlp-streams:" %{lib-available:camlp-streams} "\n")
-          (echo "  - wp:" %{lib-available:frama-c-wp.core} "\n")
+        (echo "Clang:" %{lib-available:frama-clang.core} "\n")
+        (echo "  - zarith:" %{lib-available:zarith} "\n")
+        (echo "  - camlp5:" %{lib-available:camlp5} "\n") ; for gen_ast
+        (echo "  - camlp-streams:" %{lib-available:camlp-streams} "\n")
+        (echo "  - wp:" %{lib-available:frama-c-wp.core} "\n")
   )
   )
 )
@@ -407,8 +408,9 @@ The \verb|result| directory contains the generated Dune files produced by
   structure. Nowadays, it could be called \verb|targets|, for instance.
 \end{important}
 
-Oracle files are named \verb|<test_name><optional_test_number>.<stream>.oracle|.
-\verb|<test_name>| is simply the filename of the test file, minus its
+The oracle files are named \texttt{<test\_name><optional\_test\_number>.%
+<stream>.oracle.}
+\texttt{<test\_name>} is simply the filename of the test file, minus its
 extension\footnote{Note that this prevents having two tests in the same
 suite which differ only by their extension, e.g. \texttt{test1.c} and
 \texttt{test1.i}.}. \verb|<optional_test_number>| is a 0-numbered list of
@@ -536,7 +538,7 @@ Table~\ref{fig:test-directives} shows all the directives that can be used in
 the configuration header of a test (or a test suite). Those whose name are
 underlined are the directives that {\em actually} create test cases; the others
 modify or disable test cases.
-\begin{longtable}{|l|p{9cm}|p{4cm}|}
+\begin{longtable}{|l|p{8cm}|p{4cm}|}
 \hline
 \textbf{Name} & \textbf{Specification} & \textbf{default}\\
 \hline
@@ -757,15 +759,17 @@ In the following, we detail some aspects of several directives.
   used as values for this directive and they will be expanded before exporting
   the environment variable.
 \item The \texttt{MODULE}\nscodeidx{Test!Directive}{MODULE}
- directive takes as argument the name of a \texttt{.cmxs}
+  directive takes as argument the name of a \texttt{.cmxs}
   module. It will then add a directive to compile this file with the
   command \texttt{@PTEST\_MAKE\_MODULE@ <MODULE>} where
   \texttt{@PTEST\_MAKE\_MODULE@} defaults to \texttt{make -s}. Option
   \texttt{-load-module <MODULE>} will then be appended to any subsequent Frama-C
   command triggered by the test.
 \item The \texttt{LIBS}\nscodeidx{Test!Directive}{LIBS}
- directive takes as argument the name of a \texttt{.cmxs}
-  module. The \texttt{-load-module <LIBS>} will then be appended to any subsequent Frama-C command triggered by the test. The compilation is not managed by \texttt{ptests}.
+  directive takes as argument the name of a \texttt{.cmxs}
+  module. The \texttt{-load-module <LIBS>} will then be appended to any
+  subsequent Frama-C command triggered by the test. The compilation is not
+  managed by \texttt{ptests}.
 \item The \texttt{FILEREG}\nscodeidx{Test!Directive}{FILEREG}
   directive contains a regular expression indicating which files in
   the directory containing the current test suite are actually part of
@@ -782,12 +786,14 @@ In the following, we detail some aspects of several directives.
   That allows running a \texttt{diff} command with the oracle or result of
   another test configuration \texttt{config}:
   \begin{code}
-FILTER: diff --new-file %{dep:@PTEST_SUITE_DIR@/result_config/@PTEST_RESULT@} -
+    FILTER: diff --new-file %{dep:@PTEST_SUITE_DIR@/result_config/
+            @PTEST_RESULT@} -
   \end{code}
   It is recommended to run \texttt{diff} against \texttt{@PTEST\_RESULT\_FILE@}
   so that the dependencies between test configuration are correctly set up by
   the build system.
-  Chaining multiple filter commands is possible by defining several \texttt{FILTER} directives (they are applied in the reverse order),
+  Chaining multiple filter commands is possible by defining several
+  \texttt{FILTER} directives (they are applied in the reverse order),
   and an empty command drops the previous \texttt{FILTER} directives.
 \item The \texttt{DEPS}\nscodeidx{Test!Directive}{DEPS} directive takes a set
   of filepaths and adds them to the set of dependencies for the next
@@ -2164,7 +2170,7 @@ follows.
 \begin{ocamlcode}
 val get: plugin:string -> string -> 'a Type.t -> 'a
 \end{ocamlcode}
-The arguments must be the same than the ones used at value registration time
+The arguments must be the same as those used at value registration time
 (with \texttt{Dynamic.register}\scodeidx{Dynamic}{register}). Otherwise,
 depending on the case, you will get a compile-time or a runtime error.
 
@@ -2905,8 +2911,8 @@ module Print: Parameter_sig.Bool
 \end{ocamlcode}
 
 Another example is the parameter corresponding to the option
-\texttt{-impact-annot} of the plug-in \texttt{impact}. This parameter is
-defined by the module \texttt{Annot} (defined in the file
+\texttt{-impact-annot} of the plug-in \texttt{impact}. It is
+defined by the module \texttt{Annot} (in the file
 \texttt{plugins/impact/src/options.ml}). It is implemented as follows.
 \sscodeidx{Parameter\_sig}{Builder}{Kernel\_function\_set}
 \begin{ocamlcode}
@@ -2954,7 +2960,7 @@ in order to know whether callsite-wise dependencies have been required.
 \end{example}
 
 Using a parameter of a plug-in $p$ in another plug-in $p'$ requires the use of
-module \texttt{Dynamic.Parameter}\scodeidx{Dynamic}{Parameter}: since the
+the module \texttt{Dynamic.Parameter}\scodeidx{Dynamic}{Parameter}: since the
 module defining the parameter is not visible from the outside of its plug-in,
 you have to use the dynamic API of plug-in $p$ in which $p$'s parameters are
 automatically registered (see Section~\ref{adv:dynamic-registration}). The
@@ -2993,7 +2999,7 @@ let () = Calls.set_range ~min:0 ~max:3
 \end{ocamlcode}
 \end{example}
 
-Functions which can be applied before applying the functor are defined in the
+The functions that can be applied before applying the functor are defined in the
 module \texttt{Parameter\_customize}\codeidxdef{Parameter\_customize}.
 \begin{example}
 Here is how the opposite of option "-safe-arrays" is renamed into
@@ -3057,9 +3063,9 @@ the kernel services of \framac are internally registered as hooks routines to
 be executed at a specific stage of the initialization process, among plug-ins
 ones.
 
-From the plug-in developer point of view, the hooks are registered by
-calling the \texttt{run\_after\_$xxx$\_stage} routines in
-\texttt{Cmdline}\codeidx{Cmdline} module and \texttt{extend} routine
+From the plug-in developer's point of view, these hooks are registered by
+calling one of the \texttt{run\_after\_$xxx$\_stage} routines in the
+\texttt{Cmdline}\codeidx{Cmdline} module and the \texttt{extend} routine
 in the \texttt{Boot.Main}\sscodeidx{Boot}{Main}{extend} module.
 
 The initialization phases and stages of \framac are described below, in
@@ -3271,13 +3277,15 @@ type-checked. Transformation hooks are registered through
     information related to the AST have not yet been filled.
   \item after clean-up. At this stage, index tables are filled, and can thus
     be used. On the other hand, the transformation must take care itself
-    of keeping in sync the AST and the tables
+    of keeping in sync the AST and the tables.
   \end{enumerate}
-  Registering a transformation for this stage is done through the function
+  The registration of a transformation for the former stage and the latter stage
+  is done through the corresponding functions
   \verb+File.add_code_transformation_before_cleanup+%
   \scodeidxdefsmall{File}{add\_code\_transformation\_before\_cleanup}
-  (respectively \verb+File.add_code_transformation_after_cleanup+%
-  \scodeidxdefsmall{File}{add\_code\_transformation\_after\_cleanup}). If such a
+  and \verb+File.add_code_transformation_after_cleanup+%
+  \scodeidxdefsmall{File}{add\_code\_transformation\_after\_cleanup},
+  respectively. If such a
   transformation modify the control-flow graph of a function \texttt{f}, in
   particular by adding statements, it must call
   \verb|File.must_recompute_cfg|\scodeidxdef{File}{must\_recompute\_cfg}, in
@@ -3598,22 +3606,23 @@ As said above, there is a method for each type in the \cil AST\index{AST}
 \mbox{\emph{astType}$\rightarrow$\emph{astType'}~\texttt{visitAction}}, where
 \emph{astType'} is either \emph{astType} or \emph{astType}~\texttt{list} (for
 instance, one can transform a \verb+global+\scodeidx{Cil\_types}{global} into
-several ones). \texttt{visitAction}\scodeidxdef{Cil}{visitAction} describes
-what should be done for the children of the resulting AST node, and is
+several ones). The type \texttt{visitAction}\scodeidxdef{Cil}{visitAction}
+describes what should be done for the children of the transformed AST node and is
 presented in the next section. In addition, some types have two modes
-of visit: one for the declaration and one for use. This is the case for
+of visit: one for the declaration and one for use. This is the case for the
+following types:
 \verb+varinfo+\scodeidx{Cil\_types}{varinfo}
 (\verb+vvdec+\sscodeidxdef{Cil}{cilVisitor}{vvdec} and
 \verb+vvrbl+\sscodeidxdef{Cil}{cilVisitor}{vvrbl}),
 \verb+logic_var+\scodeidx{Cil\_types}{logic\_var}
 (\verb+vlogic_var_decl+\sscodeidxdef{Cil}{cilVisitor}{vlogic\_var\_decl} and
-\verb+vlogic_var_use+\sscodeidxdef{Cil}{cilVisitor}{vlogic\_var\_use})
+\verb+vlogic_var_use+\sscodeidxdef{Cil}{cilVisitor}{vlogic\_var\_use}),
 \verb+logic_info+\scodeidx{Cil\_types}{logic\_info}
 (\verb+vlogic_info_decl+\sscodeidxdef{Cil}{cilVisitor}{vlogic\_info\_decl} and
 \verb+vlogic_info_use+\sscodeidxdef{Cil}{cilVisitor}{vlogic\_info\_use}),
 \verb+logic_type_info+\scodeidx{Cil\_types}{logic\_type\_info}
 (\verb+vlogic_type_info_decl+\sscodeidxdef{Cil}{cilVisitor}{vlogic\_type\_info\_decl} and
-\verb+vlogic_type_info_use+\sscodeidxdef{Cil}{cilVisitor}{vlogic\_type\_info\_use}), and
+\verb+vlogic_type_info_use+\sscodeidxdef{Cil}{cilVisitor}{vlogic\_type\_info\_use}), and finally
 \verb+logic_ctor_info+\scodeidx{Cil\_types}{logic\_ctor\_info}
 (\verb+vlogic_ctor_info_decl+\sscodeidxdef{Cil}{cilVisitor}{vlogic\_ctor\_info\_decl} and
 \verb+vlogic_ctor_info_use+\sscodeidxdef{Cil}{cilVisitor}{vlogic\_ctor\_info\_use}).
@@ -3788,7 +3797,7 @@ The list of such indices is given Figure~\ref{fig:idx-visitor}.
 
   When in doubt, a safe solution is to use
   \verb+JustCopy+\sscodeidx{Cil}{visitAction}{JustCopy} instead of
-  \verb+SkipChildren+\sscodeidx{Cil}{visitAction}{SkipChildren} and
+  \verb+SkipChildren+\sscodeidx{Cil}{visitAction}{SkipChildren} and similarly
   \verb+ChangeDoChildrenPost(x,fun x -> x)+%
   \sscodeidx{Cil}{visitAction}{ChangeDoChildrenPost} instead of
   \verb+ChangeTo(x)+\sscodeidx{Cil}{visitAction}{ChangeTo}.
@@ -4034,27 +4043,32 @@ mode and generate default specifications.
 \framac supports the possibility of adding specific ACSL annotations in the
 form of special clauses.
 Such clauses can be of different categories, as described by
-\scodeidx{Cil\_types}{ext\_category}\texttt{Cil\_types.ext\_category}.
+\scodeidx{Logic\_ptree}{ext\_category}\texttt{Logic\_ptree.ext\_category}.
 \begin{itemize}
-\item A contract extension will be
-stored in the \texttt{b\_extended}\scodeidx{Cil\_types.behavior}{b\_extended} field of
-\texttt{Cil\_types.behavior}\scodeidx{Cil\_types}{behavior}.
-\item A global extension will be found as a global ACSL annotation in the form of a
-\sscodeidx{Cil\_types}{global\_annotation}{Dextended}\texttt{Cil\_types.Dextended} constructor.
-\item A code annotation extension will be stored with the
-\sscodeidx{Cil\_types}{code\_annotation\_node}{AExtended}\texttt{Cil\_types.AExtended}
-constructor. Such an extension has itself
-different flavors, determined by the \scodeidx{Cil\_types}{ext\_code\_annot\_context} type:
-\begin{itemize}
-\item it can be meant to be evaluated exactly at the current program point
- (like an ACSL \texttt{assert}), or
-\item it can be related to the next statement (or block), like an ACSL statement contract, or
-\item it can be a loop extension, or
-\item it can be used both as a loop extension or be related to the next (non-loop) statement.
-\end{itemize}
+  \item A contract extension will be stored in the \texttt{b\_extended}
+        \scodeidx{Cil\_types.behavior}{b\_extended} field of
+        \texttt{Cil\_types.behavior}\scodeidx{Cil\_types}{behavior}.
+  \item A global extension will be found in the form of a global ACSL annotation
+        constructed with the
+        \sscodeidx{Cil\_types}{global\_annotation}{Dextended}
+        \texttt{Cil\_types.Dextended} constructor.
+  \item A code annotation extension will be stored with the
+        \sscodeidx{Cil\_types}{code\_annotation\_node}{AExtended}
+        \texttt{Cil\_types.AExtended} constructor. Such an extension itself has
+        different flavours, determined by the
+        \scodeidx{Cil\_types}{ext\_code\_annot\_context} type:
+        \begin{itemize}
+          \item it can be meant to be evaluated exactly at the current program
+                point (like an ACSL \texttt{assert});
+          \item it can be related to the next statement (or block), like an ACSL
+                statement contract;
+          \item it can be a loop extension;
+          \item it can be used both as a loop extension or be related to the
+                next (non-loop) statement.
+        \end{itemize}
 \end{itemize}
 
-An extension is characterized by its introducing keyword \texttt{kw}, or
+An extension is characterised by its introducing keyword \texttt{kw}, or
 \texttt{loop kw} for a loop extension. Having the same keyword for two distinct
 extensions is not possible, especially if they belong to different categories,
 as this would lead to ambiguities in the parser.
@@ -4062,115 +4076,254 @@ as this would lead to ambiguities in the parser.
 Moreover, when writing extended ACSL annotations, it is advised to prefix the
 keyword with the plug-in that registers it, for example
 \lstinline{\wp::strategy}. By doing this, one ensures that when the plug-in that
-registers the extension is not available, the extension will be ignored (with a
-warning) and the parsing will continue. Note however that the plug-in name is
-\emph{not} part of the extension name, so that two different plug-ins cannot
+registers the extension is unavailable, the extension will be ignored (with a
+warning) and parsing will continue. Note, however, that the plug-in name is
+\emph{not} part of the extension name; hence, two different plug-ins cannot
 register an extension with the same keyword.
 
-Once an extension is registered with keyword \lstinline|kw|,
-a clause of the form \verb|kw e1,...,en;|,
-where each \verb|ei| can be any syntactically valid ACSL term or predicate,
-will be treated by the parser as belonging to the extension \verb|kw|.
+An extension can be either a stand-alone annotation or a whole block
+of declarations; the latter follows the syntax of \texttt{axiomatic} blocks.
+It depends on the chosen syntax; they are described latter. Inside blocks, the
+plug-in-prefixed syntax for extensions cannot be used.
 
-Contract extension clauses must occur after \verb|assumes| clauses if any. They can be
-freely mixed with \verb|requires| clauses in pre-clauses, but also with other
-clauses (\verb|terminates|, \verb|decreases|, post-conditions, \verb|assigns|,
-\verb|frees| and \verb|allocates|) in post-clauses.
+Contract extension clauses must occur after \texttt{assumes} clauses if any.
+They can be freely mixed with \texttt{requires} clauses in pre-clauses, but also
+with other clauses (\texttt{terminates}, \texttt{decreases}, post-conditions,
+\texttt{assigns}, \texttt{frees} and \texttt{allocates}) in post-clauses.
 
-Similarly, in a loop annotation, \verb|loop kw e1, ..., en;| will be treated as belonging to the
-\verb|kw| extension. In case the loop annotation has a \verb|loop variant|, the extension must
-occur before. Otherwise, there is no ordering constraint with other loop annotations clauses.
+Similarly, in a loop annotation, if the loop annotation has a
+\texttt{loop variant}, the extension must occur before. Otherwise, there is
+no ordering constraint with other loop annotation clauses.
 
-Global extensions can either be a standalone global annotation, or a whole block
-of global extensions, the latter case following the syntax of
-\texttt{axiomatic} blocks.
+Global extensions are not restricted; they may appear anywhere at the top-level.
 
-Finally, a code annotation extension must appear as a single code annotation, like any code annotation.
+Finally, a code annotation extension must appear as a single code annotation,
+like any other code annotation.
 
-Code (and loop) extensions can be made specific to a
-set of existing behaviors using the standard ACSL \verb|for| construction.
-Namely, \verb|for bhv: loop kw e1, ..., en;| will indicate that the
-(loop) extension is supposed to be considered only when behavior \verb|bhv| is
-active (although it is ultimately up to the plugin to decide what to do with
-this information).
+Code (and loop) extensions can be made specific to a set of existing behaviors
+using the standard ACSL \texttt{for} construction.
+Namely, \texttt{for bhv: loop kw \dots} will indicate that the (loop) extension
+is supposed to be considered only when behavior \texttt{bhv} is active, although
+it is ultimately up to the plug-in to decide what to do with this information.
+
+While registering an extension, one of the possible syntaxes for clauses must
+be declared. They are described by \scodeidx{Logic\_ptree}{ext\_syntax}
+\texttt{Logic\_ptree.ext\_syntax}. The possible syntaxes are the following:
+\begin{itemize}
+  \item \texttt{Esyntax\_list}:
+\begin{lstlisting}[style=c]
+/*@ kw <lexpr>, ..., <lexpr>; */
+\end{lstlisting}
+        where each \texttt{lexpr}
+        can be any syntactically valid ACSL term or predicate;
+  \item \texttt{Esyntax\_block}:
+\begin{lstlisting}[style=c]
+/*@ kw <id> { <clause>* } */
+\end{lstlisting}
+        where \texttt{id} is a valid ACSL identifier and \texttt{clause} can be
+        any syntactically valid top-level ACSL declaration or any syntactically
+        valid local extension clause whose \texttt{kw} is contained in the local
+        scope and syntax follows the corresponding given \texttt{ext\_syntax};
+  \item \texttt{Esyntax\_control}:
+\begin{lstlisting}[style=c]
+/*@ kw (<lexpr>) { <clause>* } */
+\end{lstlisting}
+        where \texttt{lexpr} can be any syntactically valid ACSL term or
+        predicate and \texttt{clause} can be any syntactically valid top-level
+        ACSL declaration or any syntactically valid local extension clause whose
+        \texttt{kw} is contained in the local scope and syntax follows the
+        corresponding given \texttt{ext\_syntax};
+  \item \texttt{Esyntax\_function}:
+\begin{lstlisting}[style=c]
+/*@ kw <type-expr> <poly-id-labeled> <parameters>? <def> */
+\end{lstlisting}
+        where \texttt{type-expr} is a C-type expression or a logic type name,
+        \texttt{poly-id-labeled} is an identifier possibly with formal types or
+        label arguments, \texttt{parameters} is a list of formal parameter, and
+        \texttt{def} is either \texttt{;} or \texttt{= <lexpr>;} where
+        \texttt{lexpr} can be any syntactically valid ACSL term or predicate;
+  \item \texttt{Esyntax\_predicate}:
+\begin{lstlisting}[style=c]
+/*@ kw <poly-id-labeled> <parameters>? <def> */
+\end{lstlisting}
+        where \texttt{poly-id-labeled} is an identifier possibly with formal
+        types or label arguments, \texttt{parameters} is a list of formal
+        parameter, and \texttt{def} is either \texttt{;} or \texttt{= <lexpr>;}
+        where \texttt{<lexpr>} can be any syntactically valid ACSL term or
+        predicate;
+  \item \texttt{Esyntax\_typedef}:
+\begin{lstlisting}[style=c]
+/*@ kw <poly-id> <def-type> */
+\end{lstlisting}
+        where \texttt{poly-id} is and identifier possibly with formal types and
+        \texttt{def-type} is either \texttt{;} or \texttt{= <logic-type>;} where
+        \texttt{logic-type} is a logic type definition.
+\end{itemize}
+
+Along with these syntaxes, three other syntaxes are defined in order to be
+declared in scope and be used inside block-like syntax as separators similarly
+to behaviors in ACSL. The notion of scope is defined later. These additional
+syntaxes are the following:
+\begin{itemize}
+  \item \texttt{Esyntax\_default}:
+\begin{lstlisting}[style=c]
+/*@ kw: */
+\end{lstlisting}
+  \item \texttt{Esyntax\_behavior}:
+\begin{lstlisting}[style=c]
+/*@ kw <id>: */
+\end{lstlisting}
+        where \texttt{id} is a valid ACSL identifier;
+  \item \texttt{Esyntax\_value}:
+\begin{lstlisting}[style=c]
+/*@ kw (<lexpr>): */
+\end{lstlisting}
+        where \texttt{lexpr} can be any syntactically valid ACSL term or
+        predicate.
+\end{itemize}
+
+While registering an extension with the block or the control syntaxes, a scope
+must be given as a list of pairs of a keyword and an extension syntax.
+
+Once an extension is registered with keyword \lstinline|kw|, a clause of the
+syntax \texttt{kw \dots} will be treated by the parser as belonging to the
+extension \texttt{kw}.
+
+Similarly, in a loop annotation, \texttt{loop kw \dots} will be treated as
+belonging to the \texttt{kw} extension.
 
 An \texttt{acsl\_extension}\scodeidx{Cil\_types}{acsl\_extension} is a record
 with:
 \begin{itemize}
-  \item \texttt{ext\_id}: its unique ID, used in annotation tables and generated
-        by \scodeidx{Logic\_const}{new\_acsl\_extension}\texttt{Logic\_const.new\_acsl\_extension},
-  \item \texttt{ext\_name}: the keyword that identifies the extension,
-  \item \texttt{ext\_loc}: the location of the extension in the source file,
-  \item \texttt{ext\_status}: the fact that a property status is associated to
-        the extension, or not. It is set during extension registration,
-  \item \texttt{ext\_kind} is an \texttt{acsl\_extension\_kind}\scodeidx{Cil\_types}{acsl\_extension\_kind}
-        that can take three forms:
+  \item \texttt{ext\_id}: its unique ID, which is used in annotation tables and
+        generated by the function \scodeidx{Logic\_const}{new\_acsl\_extension}
+        \texttt{Logic\_const.new\_acsl\_extension};
+  \item \texttt{ext\_clause}: the keyword that identifies the extension;
+  \item \texttt{ext\_plugin}: the plug-in that registers the extension;
+  \item \texttt{ext\_loc}: the location of the extension in the source file;
+  \item \texttt{ext\_status}: the fact that a property status is associated with
+        the extension, or not. It is set during extension registration;
+  \item \texttt{ext\_content}: an \texttt{acsl\_extension\_content}
+        \scodeidx{Cil\_types}{acsl\_extension\_content}
+        that can take four forms:
         \begin{itemize}
-          \item \texttt{Ext\_id id} with \texttt{id} an \texttt{int}
-                that the plugin can use to refer to the annotation in its
+          \item \texttt{Ext\_id id}: where \texttt{id} is an \texttt{int}
+                that the plug-in can use to refer to the annotation in its
                 internal state. This identifier is under the full responsibility
-                of the plugin and will never be used by the kernel,
-          \item \texttt{Ext\_preds preds} with \texttt{preds} a possibly empty
-                list of predicates (traversed normally by the visitor,
-                see section~\ref{adv:visitors}),
-          \item \texttt{Ext\_terms terms} with \texttt{terms} a possibly empty
-                list of terms (traversed normally by the visitor,
-                see section~\ref{adv:visitors}).
+                of the plug-in and will never be used by the kernel;
+          \item \texttt{Ext\_preds preds}: where \texttt{preds} is a possibly
+                empty list of predicates (traversed normally by the visitor,
+                see section~\ref{adv:visitors});
+          \item \texttt{Ext\_terms terms}: where \texttt{terms} is a possibly
+                empty list of terms (traversed normally by the visitor,
+                see section~\ref{adv:visitors});
+          \item \texttt{Ext\_record id ext-field-list}: where \texttt{id} is a
+                \texttt{string} used as identifier, which is under the full
+                responsibility of the plug-in, and \texttt{ext-field-list} is a
+                list of pairs of a keyword and an
+                \texttt{acsl\_extension\_content}
+                (the \texttt{acsl\_extension\_content} is visited recursively
+                with the current visitor, see section~\ref{adv:visitors}).
         \end{itemize}
 \end{itemize}
 
-In order for the extension to be recognized by the parser, it must be
-registered by one of the following functions, depending on its category.
-\begin{itemize}
-\item \texttt{Acsl\_extension.register\_behavior}%
-\scodeidx{Acsl\_extension}{register\_behavior}
-\item \texttt{Acsl\_extension.register\_global}%
-\scodeidx{Acsl\_extension}{register\_global}
-\item \texttt{Acsl\_extension.register\_global\_block}%
-\scodeidx{Acsl\_extension}{register\_global\_block}
-\item \texttt{Acsl\_extension.register\_code\_annot}%
-\scodeidx{Acsl\_extension}{register\_code\_annot}
-\item \texttt{Acsl\_extension.register\_code\_annot\_next\_stmt}%
-\scodeidx{Acsl\_extension}{register\_code\_annot\_next\_stmt}
-\item \texttt{Acsl\_extension.register\_code\_annot\_next\_loop}%
-\scodeidx{Acsl\_extension}{register\_code\_annot\_next\_both}
-\item \texttt{Acsl\_extension.register\_code\_annot\_next\_both}%
-\scodeidx{Acsl\_extension}{register\_code\_annot\_next\_loop}
-\item \texttt{Acsl\_extension.register\_module\_importer}%
-\scodeidx{Acsl\_extension}{register\_module\_importer}
-\end{itemize}
+In order for the extension to be recognised by the parser, it must be
+registered by the function \texttt{Acsl\_extension.register}
+\scodeidx{Acsl\_extension}{register}\footnote{This function replace the
+functions \texttt{Acsl\_extension.register\_xxx}, used before \framac 35.0.}.
 
-Each function takes the following mandatory arguments:
+It takes the following mandatory arguments:
 \begin{itemize}
-\item \texttt{$\sim$plugin} the plug-in that registers the extension
-      (\texttt{"kernel"} for the kernel),
-\item \texttt{kw} the name of the extension,
-\item \texttt{typer} the type-checking function itself.
-\item \texttt{status}, a boolean flag indicating whether the extended
+  \item \texttt{$\sim$plugin}: the plug-in that registers the extension
+        (\texttt{"kernel"} for the kernel);
+  \item \texttt{kw}: the name of the extension;
+  \item \texttt{syntax}: the syntax of the extension;
+  \item \texttt{category}: the category of the extension;
+  \item \texttt{?scope}: a local scope for block-like syntax;
+  \item \texttt{typer}: the type-checking function itself;
+  \item \texttt{status}: a boolean flag indicating whether the extended
   annotation may have a validity status.
 \end{itemize}
 
-The last function has a different behavior and is used to load external
-\acsl modules with the \verb+import+ clause. It is treated at the end
-of the section (see p.~\pageref{par:ext-modules}).
+The syntaxes \texttt{Esyntax\_list} and \texttt{Esyntax\_block} can be
+registered with any category; the syntaxes \texttt{Esyntax\_control},
+\texttt{Esyntax\_function}, \texttt{Esyntax\_predicate}, and
+\texttt{Esyntax\_typedef} can only be registered with the category
+\texttt{Ext\_global}; and the other syntaxes cannot be registered directly.
+If an incompatible pair of syntax and category is used, the exception
+\texttt{Invalid\_argument} is raised.
 
-During type-checking, the list \verb|[e1;...;en]| will be given to \verb|typer|,
-together with the current typing environment (which allows discriminating
-between contract and loop extensions and will have the appropriate logic labels
-set in the local environment). \verb|typer| must return the corresponding
-\verb|acsl_extension_kind| (possibly adding an entry for key \verb|id|
-in an internal table if it chooses to return \verb|Ext_id id|).
+A scope is a list containing pairs of a string, corresponding to a clause, and
+an \texttt{ext\_syntax}. It defines local extension clauses to the block. They
+can only be used in the corresponding block. They cannot be used with the
+plug-in-prefixed syntax.
+The default value for the \texttt{scope} argument is the empty list. For
+syntaxes \texttt{Esyntax\_block} and \texttt{Esyntax\_control}, a non-empty
+scope must be given. For the other syntaxes, the scope must be empty.
+If not, the exception \texttt{Invalid\_argument} is raised.
+Note that inner extensions with block-like syntax do not change the local scope;
+therefore, all nested block-like extensions have the \emph{same} scope.
 
-The first argument of \verb|typer| is a \verb|Logic_typing.typing_context|%
-\scodeidx{Logic\_typing}{typing\_context} which provides lookup functions for the
-various kinds of identifiers that are present in the environment, as well as
+During the parsing, the parser will create for each extension clause a record
+\texttt{extension}\scodeidx{Logic\_ptree}{extension} which is composed of:
+\begin{itemize}
+  \item \texttt{ext\_clause}: the keyword that identifies the extension;
+  \item \texttt{ext\_plugin}: the plug-in that registers the extension;
+  \item \texttt{ext\_content}: an \texttt{extension\_content}
+        \scodeidx{Logic\_ptree}{extension\_content} that can take eight forms,
+        corresponding to the possible syntaxes:
+        \begin{itemize}
+          \item \texttt{Ext\_list lexpr\_list}: where \texttt{lexpr\_list}
+                contains the list of the parsed elements given after the
+                keyword;
+          \item \texttt{Ext\_default};
+          \item \texttt{Ext\_behavior str}: where \texttt{str} is the
+                identifier of the clause;
+          \item \texttt{Ext\_value lexpr}: where \texttt{lexpr} is the
+                parsed value given in the clause;
+          \item \texttt{Ext\_block (str, decl\_list)}: where \texttt{str} is
+                the identifier of the block and \texttt{decl\_list} is the list
+                of the parsed declarations contained in the block;
+          \item \texttt{Ext\_control (lexpr, decl\_list)}: where \texttt{lexpr}
+                is the parsed value controlling the block and
+                \texttt{decl\_list} is the list of the parsed declarations
+                contained in the block;
+          \item \texttt{Ext\_block (name, labels, type\_params, return\_type,
+                params, body)}: in which \texttt{name} is the name of the
+                function or the predicate,
+                \texttt{labels} is the string list of the labels,
+                \texttt{type\_params} is the string list of the type parameters,
+                \texttt{return\_type} is an option of either the logic type of
+                the return type for the functions
+                or \texttt{None} for the predicates, \texttt{params} is a
+                list of arguments of the form of a logic type and a name, and
+                \texttt{body} is either \texttt{Abstract} or
+                \texttt{Def lexpr} with \texttt{lexpr} the parsed value of the
+                body of the function or predicate;
+          \item \texttt{Ext\_typedef (str, str\_list, typedef)}: where
+                \texttt{str} is the type defined, \texttt{str\_list} its
+                parameters, and \texttt{typedef} is the definition of the type.
+        \end{itemize}
+\end{itemize}
+
+During type-checking, the \texttt{ext\_content} will be given to the
+\texttt{typer}, along with the current typing environment (which allows
+distinguishing between contract and loop extensions and will have the
+appropriate logic labels set in the local environment). The \texttt{typer} must
+return an \texttt{acsl\_extension\_content} (possibly adding an entry for key
+\texttt{id} in an internal table if it chooses to return \texttt{Ext\_id id}).
+
+The first argument of the \texttt{typer} is a
+\texttt{Logic\_typing.typing\_context}\scodeidx{Logic\_typing}{typing\_context},
+which provides lookup functions for
+the various kinds of identifiers present in the environment, as well as
 extensible type-checking functions for predicates, terms, and assigns clauses.
-Indeed, these functions take themselves as argument a \verb|typing_context|
-\verb|ctxt| and will use the functions of \verb|ctxt| to type-check the children
-of the current node. Extensions can take advantage of this open recursion to
-recognize only subtrees of an otherwise normal ACSL predicate or term. For
-instance, the following code will let extension \verb|foo| replace all
-occurrences of \verb|\foo| by \verb|42|.
+Indeed, these functions take themselves a \texttt{typing\_context}
+\texttt{ctxt} as an argument and will use its functions to type-check the
+children of the current node. Extensions can take advantage of this open
+recursion to recognise only subtrees of an otherwise normal ACSL predicate or
+term. For instance, the following code will let extension \texttt{foo} replace
+all occurrences of \texttt{\textbackslash foo} with \texttt{42}.
 
 \ocamlinput{./examples/acsl_extension_foo/acsl_extension_foo.ml}
 
@@ -4184,77 +4337,80 @@ as the following type-checked AST fragment:
 /*@ \my_plugin::foo 84 == 42 + 42; */
 \end{lstlisting}
 
-If the extended clause is of kind \verb|Ext_preds l| or \verb|Ext_terms l|,
-and all the information of the extension is contained in the list \verb|l|,
+If the extended clause is of kind \texttt{Ext\_preds l} or \texttt{Ext\_terms l},
+and all the information of the extension is contained in the list \texttt{l},
 no function other than the typing function needs to be registered. The parsing
 will use the standard way to parse untyped predicates and terms. After
-typing, the visitor will traverse each element of \verb|l| as well as any
+typing, the visitor will traverse each element of \texttt{l} as well as any
 predicate or term present in the AST. The pretty-printer will output these
-elements as a comma-separated list preceded by \verb|kw| (or \verb|loop kw| if
-the extension is a loop annotation).
+elements as a comma-separated list preceded by \texttt{kw} (or \texttt{loop kw}
+if the extension is a loop annotation).
 
 However, depending on the situation, the following optional functions can be
 provided to the registration function in order to modify how ACSL extensions
 are handled by Frama-C:
 
 \begin{itemize}
-\item \texttt{preprocessor} a transformer to apply on the untyped term or
-  predicate read during the parsing phase,
-\item \texttt{visitor} the visitor function to be applied when visiting
-  the extension,
-\item \texttt{printer} the pretty-printing function associated to the
-  extension,
-\item \texttt{short\_printer} a function used to provide a brief textual
-  representation of an extension.
+  \item \texttt{preprocessor}: a transformer to apply to the untype clause
+        read during the parsing phase;
+  \item \texttt{visitor}: the visitor function to be applied when visiting
+        the extension;
+  \item \texttt{printer}: the pretty-printing function associated with the
+        extension;
+  \item \texttt{short\_printer}: a function used to provide a brief textual
+        representation of an extension.
 \end{itemize}
 
-The \verb|preprocessor| function is applied just after parsing the extension
-terms. It takes the list of untyped terms or predicates and can either return
-the same list (but reading it to do some stuff) or return a new list. By
-default, this function is the identity.
+The \texttt{preprocessor} function is applied just after parsing the extension
+content, and before the following clause is parsed.
+It takes an \texttt{extension\_content}  and can either return
+the same \texttt{extension\_content} (but read it to do some stuff) or return
+a new one. By default, this function is the identity.
 
-The \verb|visitor| function is used by the Frama-C visitors. It takes the
-current visitor, together with the \verb|acsl_extension_kind| of the extended
-clause and must returns a \verb|Cil.visitAction|. By default, this function
-just returns \verb|Cil.DoChildren|.
+The \texttt{visitor} function is used by the Frama-C visitors. It takes the
+current visitor, together with the \texttt{acsl\_extension\_content} of the
+extended clause and must return a \texttt{Cil.visitAction}. By default, this
+function just returns \texttt{Cil.DoChildren}. If the visitor visits an
+\texttt{Ext\_record}, the same visitor is used on the elements of the list of
+declarations.
 
-The \verb|printer| function is used by the \verb|Cil_printer.pp_extended|
+The \texttt{printer} function is used by the \texttt{Cil\_printer.pp\_extended}
 function. It takes the current pretty-printer, the formatter, together with
-the \verb|acsl_extension_kind| of the extended clause. By default, it prints
-the list of terms or predicates if the kind is \verb|Ext_preds l| or
-\verb|Ext_terms l|. If the kind is \verb|Ext_id i|, it only prints the
-integer \verb|i|.
+the \texttt{acsl\_extension\_content} of the extended clause. By default, it
+prints the list of terms or predicates if the content is \texttt{Ext\_preds l}
+or \texttt{Ext\_terms l}. If the content is \texttt{Ext\_id i}, it only prints
+the integer \texttt{i}. If the content is \texttt{Ext\_record}, the same
+printer is used on the elements of the list of declarations.
 
-The \verb|short_printer| function is a function that can be useful for
-debugging or user-feedback. As an alternative to \verb|Cil_printer.pp_extended|,
-the \verb|Cil_printer.pp_short_extended| can be used to get brief description
-of the content of the extension. It is for example used by the GUI to get
-a more informative name for the extension in the file tree. By default, it
-does not print anything about the content of the extension, so that the
-result is \verb|"kwd"| or \verb|"loop kwd"|.
+The \texttt{short\_printer} function is a function that can be useful for
+debugging or user feedback. \texttt{Cil\_printer.pp\_short\_extended} can be
+used as an alternative to \texttt{Cil\_printer.pp\_extended} to obtain a brief
+description of the content of the extension. It is, for example, used by the GUI
+to provide a more informative name for the extension in the file tree.
+By default, it does not print anything about the content of the
+extension, so the result is \texttt{"kw"} or \texttt{"loop kw"}.
 
-When the extension kind is \verb|Ext_id|, it is common that the plugin
-defining the extension contains a table that associates some data to this
-identifier. In such a case, a \verb|printer| might be needed to reconstruct
-the source code from the data so that a pretty printed code can be parsed
-again. For the same reason, an extension that registers a \verb|preprocessor|
-that modifies the AST should probably register a \verb|printer| to recover
+When the extension content is \texttt{Ext\_id}, it is common for the plug-in
+defining the extension to include a table that associates some data with this
+identifier. In such a case, a \texttt{printer} might be needed to reconstruct
+the source code from the data so that the pretty-printed code can be parsed
+again. For the same reason, an extension that registers a \texttt{preprocessor}
+modifying the AST should probably also register a \texttt{printer} to recover
 the original content.
 
-It is also common, when the kind is \verb|Ext_id|, to define a particular
+It is also common, when the content is \texttt{Ext\_id}, to define a particular
 visitor for the extension, either to ignore the content of the extension as
-it is in an internal table of the plugin (thus returning a \verb|SkipChildren|
-action) or, on the opposite, to give the possibility to a user defined visitor
+it is in an internal table of the plug-in (thus returning a \texttt{SkipChildren}
+action) or, on the contrary, to give the possibility to a user-defined visitor
 to get an access to this content.
 
-The following code shows a more complete extension example. It provides the
-user a way to load some types (assumed to be external to Frama-C) so that they
-can be used in ACSL specification.
+The following code shows a more complete example of an extension. It provides
+the user with a way to load certain types (assumed to be external to Frama-C) so
+that they can be used in an ACSL specification.
 
 \ocamlinput{./examples/acsl_extension_ext_types/acsl_extension_ext_types.ml}
 
-Namely, specification:
-
+Namely, the specification:
 \begin{lstlisting}[style=c]
 /*@ \tloader::ext_type load: foo ; */
 /*@
@@ -4264,11 +4420,12 @@ Namely, specification:
 */
 /*@ lemma X: \forall foo f ; P(f) ; */
 \end{lstlisting}
-
-is correctly parsed and typed by Frama-C and leads to the following displayed
+is correctly parsed and typed by Frama-C, leading to the following displayed
 version in the interface:
 
-\includegraphics[width=\textwidth]{examples/acsl_extension_ext_types/acsl_extension_ext_types}
+\begin{center}
+  \includegraphics[width=.9\textwidth]{examples/acsl_extension_ext_types/acsl_extension_ext_types}
+\end{center}
 
 \paragraph{Extended ACSL syntax.}
 \label{par:ext-acsl-syntax}
@@ -4277,8 +4434,8 @@ An extension can use an extended part of the ACSL syntax that is parsed but not
 typed in pure ACSL annotations. Those extended terms can be typed by the typer
 of the extension.
 
-Currently, the only implemented extension of the ACSL syntax is an extension of functional
-update.
+Currently, the only implemented extension to the ACSL syntax is an extension to
+functional update.
 
 The syntax is similar to the functional update of a structure, but without a dot
 at the beginning of an element, with semicolons instead of commas and with more
@@ -4288,10 +4445,11 @@ supported operators:
 \end{lstlisting}
 
 The final semicolon of the update is optional. The list of supported operator
-is \verb|=|, \verb|==|, \verb|:=|, \verb|+=|,\verb|-=|, \verb|*=|, \verb|/=|,
-\verb|%=|, \verb\|=\, \verb|^=|, \verb|<-|, and \verb|->|.
+is \texttt{=}, \texttt{==}, \texttt{:=}, \texttt{+=},\texttt{-=}, \texttt{*=},
+\texttt{/=}, \texttt{\%=}, \texttt{|=}, \texttt{\textasciicircum =},
+\texttt{<-}, and \texttt{->}.
 
-The corresponding term is PLupdExt.
+The corresponding term is \texttt{PLupdExt}.
 
 \paragraph{External Modules.}
 \label{par:ext-modules}
@@ -4316,17 +4474,17 @@ registering the module importer extension. For instance:
 
 Here, \verb+Foo:+ specifies the name of the \acsl extension responsible for
 importing the module, and \verb+foo::bar::Jazz+ is the name of the module to be
-imported. Like \acsl extensions, an extended syntax with a plugin name (required
+imported. Like \acsl extensions, an extended syntax with a plug-in name (required
 when registering the extension) can be used to avoid ambiguities if two or
-more plugins choose the same name for an importer extension:
+more plug-ins choose the same name for an importer extension:
 
 \begin{lstlisting}[style=c]
   //@ import \myplugin::Foo: foo::bar::Jazz ;
 \end{lstlisting}
 
-To define such an external module importer, a plug-in shall call the
-\scodeidxdef{Acsl\_extension}{register\_module\_importer}
-\verb+Acsl_extension.register_module_importer+ with a suitable plugin name and
+In order to define such an external module importer, a plug-in has to call the
+function \scodeidxdef{Acsl\_extension}{register\_module\_importer}
+\verb+Acsl_extension.register_module_importer+ with a suitable plug-in name and
 importer function. The importer function is responsible for resolving the module
 name and defining the associated \acsl logic types, functions and predicates.
 Here is an example of such a loader function:
@@ -4334,9 +4492,11 @@ Here is an example of such a loader function:
 \scodeidx{Logic\_typing}{module\_builder}
 \begin{lstlisting}[language=OCaml]
 open Cil_types
+open Logic_ptree
 open Logic_typing
 
-let importer (ctxt: module_builder) (loc: location) (path: string list) =
+let importer (ctxt: module_builder) (loc: location)
+                 (path: string list) =
   begin
     (* in the example above, path is ["foo","bar","Jazz"] *)
     (* ... read some file .. *)
@@ -4351,7 +4511,9 @@ let importer (ctxt: module_builder) (loc: location) (path: string list) =
     (* ... *)
   end
 
-let () = Acsl_extension.register_module_importer ~plugin:"myplugin" "Foo" importer
+let () =
+  Acsl_extension.register_module_importer ~plugin:"myplugin" "Foo"
+    importer
 \end{lstlisting}
 
 Added types and functions shall use local names, as in the example above.
@@ -4548,8 +4710,8 @@ this purpose, functors of the abstract interpretation toolbox%
 \section{Packaging}
 \label{sec:dune-packaging}
 
-If you intend to release your plug-in, a possible way is to take advantage of
-the \texttt{opam} integration within
+If you intend to release your plug-in, one possible option is to take advantage
+of the \texttt{opam} integration within
 \texttt{dune}\footnote{\url{https://dune.readthedocs.io/en/stable/opam.html}}.
 Basically, the \index{dune-project}\texttt{dune-project} file
 (see Section~\ref{tut2:hello}) should contain a stanza
@@ -4587,8 +4749,8 @@ OCAML_LANDMARKS=<options> frama-c [files] [options]
   The easiest setup is \texttt{OCAML\_LANDMARKS=auto}, which will instrument
   everything and output timing information to \texttt{stderr} after
   program termination.
-  You can also use \texttt{OCAML\_LANDMARKS=auto,output=landmarks.log} to
-  output the timing information to file \texttt{landmarks.log}.
+  It is also possible to use \texttt{OCAML\_LANDMARKS=auto,output=landmarks.log}
+  to output the timing information to file \texttt{landmarks.log}.
 \item you can also run the instrumented \framac without installing it, via
   \texttt{dune exec}:
 \begin{logs}
@@ -4634,6 +4796,7 @@ To profile your own plug-in using Landmarks, do the following:
 \end{dunecode}
 \item Create a \verb|dune-workspace.bench| file in your plugin's top-level
   directory:
+
   \listingname{dune-workspace.bench}
   \duneinput{dune-workspace.bench}
 \item Add \verb|--workspace=dune-workspace.bench| to the \verb|dune build|

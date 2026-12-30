@@ -376,6 +376,10 @@ let segment phi = function
 let valid sigma acs =
   Wp_parameters.debug ~level:2 ~dkey:dkey_model "%s.valid _ _" datatype ;
   segment (s_valid sigma acs)
+
+let comparable sigma l1 l2 =
+  MemAddr.comparable (Sigma.value sigma m_alloc) l1 l2
+
 let invalid sigma =
   Wp_parameters.debug ~level:2 ~dkey:dkey_model "%s.invalid _ _" datatype ;
   segment (s_invalid sigma)
@@ -866,10 +870,10 @@ let loc_of_int _ loc =
     "%s.loc_of_int _ %a" datatype pretty loc ;
   MemAddr.addr_of_int loc
 
-let int_of_loc _ loc =
+let int_of_loc iota loc =
   Wp_parameters.debug ~level:3 ~dkey:dkey_model
     "%s.int_of_loc _ %a" datatype pretty loc ;
-  MemAddr.int_of_addr loc
+  Cint.of_integer iota @@ MemAddr.int_of_addr loc
 
 
 (* -------------------------------------------------------------------------- *)

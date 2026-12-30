@@ -39,8 +39,8 @@ predicate __gen_e_acsl_linked_n_here
 
 */
 int __gen_e_acsl_linked_n_here(struct list *root, struct list **cArr,
-                               __e_acsl_mpz_struct * index,
-                               __e_acsl_mpz_struct * n, struct list *bound);
+                               __e_acsl_mpz_struct *index,
+                               __e_acsl_mpz_struct *n, struct list *bound);
 
 /*@
 predicate linked_n{L}
@@ -63,8 +63,8 @@ int main(void)
     __gmpz_init_set_str(__gen_e_acsl_,"0",10);
     __gen_e_acsl_linked_n_here_4 = __gen_e_acsl_linked_n_here((struct list *)0,
                                                               (struct list **)0,
-                                                              (__e_acsl_mpz_struct *)__gen_e_acsl_,
-                                                              (__e_acsl_mpz_struct *)__gen_e_acsl_,
+                                                              __gen_e_acsl_,
+                                                              __gen_e_acsl_,
                                                               (struct list *)0);
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data,
                                  "linked_n((struct list *)0, (struct list **)0, 0, 0, (struct list *)0)",
@@ -102,8 +102,8 @@ int main(void)
     __gmpz_init_set_str(__gen_e_acsl__12,"2",10);
     __gmpz_init_set_str(__gen_e_acsl__13,"0",10);
     __gen_e_acsl_linked_n_here_6 = __gen_e_acsl_linked_n_here(& root,cArr,
-                                                              (__e_acsl_mpz_struct *)__gen_e_acsl__13,
-                                                              (__e_acsl_mpz_struct *)__gen_e_acsl__12,
+                                                              __gen_e_acsl__13,
+                                                              __gen_e_acsl__12,
                                                               (struct list *)0);
     __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_16,"&(cArr[0])",
                                  (void *)(cArr));
@@ -137,8 +137,8 @@ int main(void)
     __gmpz_init_set_str(__gen_e_acsl__14,"2",10);
     __gmpz_init_set_str(__gen_e_acsl__15,"0",10);
     __gen_e_acsl_linked_n_here_8 = __gen_e_acsl_linked_n_here(& root,cArr2,
-                                                              (__e_acsl_mpz_struct *)__gen_e_acsl__15,
-                                                              (__e_acsl_mpz_struct *)__gen_e_acsl__14,
+                                                              __gen_e_acsl__15,
+                                                              __gen_e_acsl__14,
                                                               (struct list *)0);
     __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_17,"&(cArr2[0])",
                                  (void *)(cArr2));
@@ -171,8 +171,8 @@ int main(void)
 
 /*@ assigns \result; */
 int __gen_e_acsl_linked_n_here(struct list *root, struct list **cArr,
-                               __e_acsl_mpz_struct * index,
-                               __e_acsl_mpz_struct * n, struct list *bound)
+                               __e_acsl_mpz_struct *index,
+                               __e_acsl_mpz_struct *n, struct list *bound)
 {
   __e_acsl_mpz_t __gen_e_acsl__2;
   int __gen_e_acsl_le;
@@ -182,12 +182,12 @@ int __gen_e_acsl_linked_n_here(struct list *root, struct list **cArr,
   int __gen_e_acsl_or;
   __gmpz_init_set_si(__gen_e_acsl__2,0L);
   __gen_e_acsl_le = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl__2),
-                               (__e_acsl_mpz_struct const *)(index));
+                               (__e_acsl_mpz_struct const *)index);
   if (__gen_e_acsl_le <= 0) {
     __e_acsl_mpz_t __gen_e_acsl__3;
     int __gen_e_acsl_le_2;
     __gmpz_init_set_si(__gen_e_acsl__3,10L);
-    __gen_e_acsl_le_2 = __gmpz_cmp((__e_acsl_mpz_struct const *)(index),
+    __gen_e_acsl_le_2 = __gmpz_cmp((__e_acsl_mpz_struct const *)index,
                                    (__e_acsl_mpz_struct const *)(__gen_e_acsl__3));
     __gen_e_acsl_and = __gen_e_acsl_le_2 <= 0;
     __gmpz_clear(__gen_e_acsl__3);
@@ -197,7 +197,7 @@ int __gen_e_acsl_linked_n_here(struct list *root, struct list **cArr,
     __e_acsl_mpz_t __gen_e_acsl__4;
     int __gen_e_acsl_eq;
     __gmpz_init_set_si(__gen_e_acsl__4,0L);
-    __gen_e_acsl_eq = __gmpz_cmp((__e_acsl_mpz_struct const *)(n),
+    __gen_e_acsl_eq = __gmpz_cmp((__e_acsl_mpz_struct const *)n,
                                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__4));
     __gen_e_acsl_and_2 = __gen_e_acsl_eq == 0;
     __gmpz_clear(__gen_e_acsl__4);
@@ -261,13 +261,13 @@ int __gen_e_acsl_linked_n_here(struct list *root, struct list **cArr,
     int __gen_e_acsl_and_10;
     __gmpz_init_set_si(__gen_e_acsl__5,0L);
     __gen_e_acsl_lt = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl__5),
-                                 (__e_acsl_mpz_struct const *)(n));
+                                 (__e_acsl_mpz_struct const *)n);
     if (__gen_e_acsl_lt < 0) {
       __e_acsl_mpz_t __gen_e_acsl__6;
       int __gen_e_acsl_le_3;
       __gmpz_init_set_si(__gen_e_acsl__6,0L);
       __gen_e_acsl_le_3 = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl__6),
-                                     (__e_acsl_mpz_struct const *)(index));
+                                     (__e_acsl_mpz_struct const *)index);
       __gen_e_acsl_and_4 = __gen_e_acsl_le_3 <= 0;
       __gmpz_clear(__gen_e_acsl__6);
     }
@@ -278,8 +278,8 @@ int __gen_e_acsl_linked_n_here(struct list *root, struct list **cArr,
       int __gen_e_acsl_le_4;
       __gmpz_init_set_si(__gen_e_acsl__7,0L);
       __gmpz_init(__gen_e_acsl_add);
-      __gmpz_add(__gen_e_acsl_add,(__e_acsl_mpz_struct const *)(index),
-                 (__e_acsl_mpz_struct const *)(n));
+      __gmpz_add(__gen_e_acsl_add,(__e_acsl_mpz_struct const *)index,
+                 (__e_acsl_mpz_struct const *)n);
       __gen_e_acsl_le_4 = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl__7),
                                      (__e_acsl_mpz_struct const *)(__gen_e_acsl_add));
       __gen_e_acsl_and_5 = __gen_e_acsl_le_4 <= 0;
@@ -292,8 +292,8 @@ int __gen_e_acsl_linked_n_here(struct list *root, struct list **cArr,
       __e_acsl_mpz_t __gen_e_acsl__8;
       int __gen_e_acsl_le_5;
       __gmpz_init(__gen_e_acsl_add_2);
-      __gmpz_add(__gen_e_acsl_add_2,(__e_acsl_mpz_struct const *)(index),
-                 (__e_acsl_mpz_struct const *)(n));
+      __gmpz_add(__gen_e_acsl_add_2,(__e_acsl_mpz_struct const *)index,
+                 (__e_acsl_mpz_struct const *)n);
       __gmpz_init_set_si(__gen_e_acsl__8,10L);
       __gen_e_acsl_le_5 = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl_add_2),
                                      (__e_acsl_mpz_struct const *)(__gen_e_acsl__8));
@@ -387,17 +387,17 @@ int __gen_e_acsl_linked_n_here(struct list *root, struct list **cArr,
         {.values = (void *)0};
       __gmpz_init_set_si(__gen_e_acsl__9,(-9223372036854775807L-1L));
       __gen_e_acsl_le_6 = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl__9),
-                                     (__e_acsl_mpz_struct const *)(index));
+                                     (__e_acsl_mpz_struct const *)index);
       __e_acsl_assert_register_mpz(& __gen_e_acsl_assert_data_7,"index",0,
-                                   (__e_acsl_mpz_struct const *)(index));
+                                   (__e_acsl_mpz_struct const *)index);
       if (__gen_e_acsl_le_6 <= 0) {
         __e_acsl_mpz_t __gen_e_acsl__10;
         int __gen_e_acsl_le_7;
         __gmpz_init_set_ui(__gen_e_acsl__10,9223372036854775807UL);
-        __gen_e_acsl_le_7 = __gmpz_cmp((__e_acsl_mpz_struct const *)(index),
+        __gen_e_acsl_le_7 = __gmpz_cmp((__e_acsl_mpz_struct const *)index,
                                        (__e_acsl_mpz_struct const *)(__gen_e_acsl__10));
         __e_acsl_assert_register_mpz(& __gen_e_acsl_assert_data_7,"index",0,
-                                     (__e_acsl_mpz_struct const *)(index));
+                                     (__e_acsl_mpz_struct const *)index);
         __gen_e_acsl_and_8 = __gen_e_acsl_le_7 <= 0;
         __gmpz_clear(__gen_e_acsl__10);
       }
@@ -419,13 +419,13 @@ int __gen_e_acsl_linked_n_here(struct list *root, struct list **cArr,
       }
       __e_acsl_assert_data_t __gen_e_acsl_assert_data_8 =
         {.values = (void *)0};
-      __gen_e_acsl_index = __gmpz_get_si((__e_acsl_mpz_struct const *)(index));
+      __gen_e_acsl_index = __gmpz_get_si((__e_acsl_mpz_struct const *)index);
       __gen_e_acsl_aligned_6 = __e_acsl_aligned((void *)(cArr + (long long)__gen_e_acsl_index),
                                                 8UL);
       __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_8,"cArr",
                                    (void *)cArr);
       __e_acsl_assert_register_mpz(& __gen_e_acsl_assert_data_8,"index",0,
-                                   (__e_acsl_mpz_struct const *)(index));
+                                   (__e_acsl_mpz_struct const *)index);
       __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_8,
                                    "\"pointer alignment\": \\aligned(cArr + index,8)",
                                    0,__gen_e_acsl_aligned_6);
@@ -441,10 +441,10 @@ int __gen_e_acsl_linked_n_here(struct list *root, struct list **cArr,
         __e_acsl_assert(__gen_e_acsl_aligned_6,& __gen_e_acsl_assert_data_8);
         __e_acsl_assert_clean(& __gen_e_acsl_assert_data_8);
       }
-      __gen_e_acsl_index_2 = __gmpz_get_si((__e_acsl_mpz_struct const *)(index));
+      __gen_e_acsl_index_2 = __gmpz_get_si((__e_acsl_mpz_struct const *)index);
       __e_acsl_assert_data_t __gen_e_acsl_assert_data_9 =
         {.values = (void *)0};
-      __gen_e_acsl_index_3 = __gmpz_get_si((__e_acsl_mpz_struct const *)(index));
+      __gen_e_acsl_index_3 = __gmpz_get_si((__e_acsl_mpz_struct const *)index);
       /*@ assert
             Eva: mem_access:
               \valid_read(cArr + (long long)__gen_e_acsl_index_3);
@@ -471,7 +471,7 @@ int __gen_e_acsl_linked_n_here(struct list *root, struct list **cArr,
       }
       __e_acsl_assert_data_t __gen_e_acsl_assert_data_10 =
         {.values = (void *)0};
-      __gen_e_acsl_index_4 = __gmpz_get_si((__e_acsl_mpz_struct const *)(index));
+      __gen_e_acsl_index_4 = __gmpz_get_si((__e_acsl_mpz_struct const *)index);
       __gen_e_acsl_valid_read = __e_acsl_valid_read((void *)(cArr + (long long)__gen_e_acsl_index_4),
                                                     sizeof(struct list *),
                                                     (void *)cArr,
@@ -479,7 +479,7 @@ int __gen_e_acsl_linked_n_here(struct list *root, struct list **cArr,
       __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_10,"cArr",
                                    (void *)cArr);
       __e_acsl_assert_register_mpz(& __gen_e_acsl_assert_data_10,"index",0,
-                                   (__e_acsl_mpz_struct const *)(index));
+                                   (__e_acsl_mpz_struct const *)index);
       __e_acsl_assert_register_ulong(& __gen_e_acsl_assert_data_10,
                                      "sizeof(struct list *)",0,
                                      sizeof(struct list *));
@@ -539,10 +539,10 @@ int __gen_e_acsl_linked_n_here(struct list *root, struct list **cArr,
       }
       __gmpz_init_set_si(__gen_e_acsl__11,1L);
       __gmpz_init(__gen_e_acsl_sub);
-      __gmpz_sub(__gen_e_acsl_sub,(__e_acsl_mpz_struct const *)(n),
+      __gmpz_sub(__gen_e_acsl_sub,(__e_acsl_mpz_struct const *)n,
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__11));
       __gmpz_init(__gen_e_acsl_add_3);
-      __gmpz_add(__gen_e_acsl_add_3,(__e_acsl_mpz_struct const *)(index),
+      __gmpz_add(__gen_e_acsl_add_3,(__e_acsl_mpz_struct const *)index,
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__11));
       __e_acsl_assert_data_t __gen_e_acsl_assert_data_12 =
         {.values = (void *)0};
@@ -635,8 +635,8 @@ int __gen_e_acsl_linked_n_here(struct list *root, struct list **cArr,
       }
       __gen_e_acsl_linked_n_here_3 = __gen_e_acsl_linked_n_here(root->next,
                                                                 cArr,
-                                                                (__e_acsl_mpz_struct *)__gen_e_acsl_add_3,
-                                                                (__e_acsl_mpz_struct *)__gen_e_acsl_sub,
+                                                                __gen_e_acsl_add_3,
+                                                                __gen_e_acsl_sub,
                                                                 bound);
       __gen_e_acsl_and_10 = __gen_e_acsl_linked_n_here_3;
       __gmpz_clear(__gen_e_acsl__11);

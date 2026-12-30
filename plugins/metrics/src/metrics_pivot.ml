@@ -133,7 +133,7 @@ let name_of_global_annotation = function
   | Dtype ({lt_name = name}, _)
   | Dlemma (name, _, _, _, _, _)
   | Dmodel_annot ({mi_name = name}, _)
-  | Dextended ({ext_name = name}, _, _) -> Some name
+  | Dextended ({ext_clause = name}, _, _) -> Some name
 
 let node_of_predicate_kind = function
   | Assert -> "assert"

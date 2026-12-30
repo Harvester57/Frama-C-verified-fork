@@ -157,7 +157,7 @@ hello.tar.gz: hello.tar
 clean:
 	rm -f *.aux *~ *.log *.blg *.bbl *.toc *.lof *.idx *.ilg *.ind *.fdb_latexmk
 	rm -rf _whizzy* *.raux *.wdvi *.out
-	rm -f *.haux *.htoc
+	rm -f *.haux *.htoc *.fls *.synctex.gz*
 
 distclean dist-clean: clean
 	rm -f $(filter-out mechanism.pdf, $(wildcard *.pdf))

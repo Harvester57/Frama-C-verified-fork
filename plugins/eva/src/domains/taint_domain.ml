@@ -920,12 +920,15 @@ let terms_of_parsed_taint_namespaces typing_context loc args kind =
 (* Registers ACSL extension "taint" (statement annotation)
    and "taints" (behavior extension). *)
 let () =
-  let typer kind context loc args =
-    Ext_terms (terms_of_parsed_taint_namespaces context loc args kind)
+  let typer kind context loc = function
+    | Logic_ptree.Ext_list args ->
+      Ext_terms (terms_of_parsed_taint_namespaces context loc args kind)
+    | _ -> context.Logic_typing.error loc "Unexpected extension content."
   in
-  Acsl_extension.register_behavior ~plugin:"eva" "taints" (typer `Post) false;
-  Acsl_extension.register_code_annot_next_stmt ~plugin:"eva" "taint"
-    (typer `Pre) false
+  Acsl_extension.register ~plugin:"eva" "taints" Esyntax_list Ext_contract
+    (typer `Post) false;
+  Acsl_extension.register ~plugin:"eva" "taint"
+    Esyntax_list Ext_code_annot_next_stmt (typer `Pre) false
 
 (* -------------------------------------------------------------------------- *)
 (*                     Interpretation of taint annotations                    *)
@@ -1157,10 +1160,10 @@ let interpret_taint_logic
           `Value (Abstract.Dom.set key taint state)
 
       let interpret_acsl_extension extension env state =
-        if String.equal extension.ext_name "taint"
-        || String.equal extension.ext_name "taints"
+        if String.equal extension.ext_clause "taint"
+        || String.equal extension.ext_clause "taints"
         then
-          match extension.ext_kind with
+          match extension.ext_content with
           | Ext_terms terms ->
             let cvalue_env, taint = get_states env state in
             let taint =

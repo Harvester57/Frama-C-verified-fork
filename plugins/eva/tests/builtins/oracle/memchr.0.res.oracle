@@ -332,7 +332,7 @@
 [eva:alarm] memchr.c:277: Warning: 
   function memchr: precondition 'danglingness' got status unknown.
 [eva:alarm] memchr.c:277: Warning: 
-  pointer subtraction. assert \base_addr(_ss) ≡ \base_addr(tab_str[i]);
+  pointer subtraction. assert \pointer_comparable(_ss,tab_str[i]);
 [eva:show] memchr.c:277: Frama_C_show_each_mymemchr: [0..13]
 [eva:progress] memchr.c:278: assertion got status valid.
 [eva:progress] Recording results for memchr_misc_array
@@ -355,7 +355,7 @@
 [eva:alarm] memchr.c:310: Warning: 
   function memchr: precondition 'danglingness' got status unknown.
 [eva:alarm] memchr.c:310: Warning: 
-  pointer subtraction. assert \base_addr(_ss) ≡ \base_addr(str);
+  pointer subtraction. assert \pointer_comparable(_ss,str);
 [eva:show] memchr.c:310: Frama_C_show_each_mymemchr: {12; 14}
 [eva:progress] memchr.c:311: assertion got status valid.
 [eva:progress] memchr.c:313: Call to builtin memchr
@@ -423,7 +423,7 @@
 [eva:alarm] memchr.c:332: Warning: 
   function memchr: precondition 'danglingness' got status unknown.
 [eva:alarm] memchr.c:332: Warning: 
-  pointer subtraction. assert \base_addr(_ss) ≡ \base_addr(s1);
+  pointer subtraction. assert \pointer_comparable(_ss,s1);
 [eva:show] memchr.c:332: Frama_C_show_each_mymemchr2: {3; 4}
 [eva:progress] memchr.c:333: assertion got status valid.
 [eva:progress] memchr.c:336: Call to builtin memchr
@@ -434,7 +434,7 @@
 [eva:alarm] memchr.c:336: Warning: 
   function memchr: precondition 'danglingness' got status unknown.
 [eva:alarm] memchr.c:336: Warning: 
-  pointer subtraction. assert \base_addr(_ss_0) ≡ \base_addr(s1);
+  pointer subtraction. assert \pointer_comparable(_ss_0,s1);
 [eva:show] memchr.c:336: Frama_C_show_each_mymemchr2: {3; 4}
 [eva:progress] memchr.c:337: assertion got status valid.
 [eva:progress] memchr.c:341: Call to builtin memchr
@@ -445,7 +445,7 @@
 [eva:progress] memchr.c:341: 
   function memchr: precondition 'danglingness' got status valid.
 [eva:alarm] memchr.c:341: Warning: 
-  pointer subtraction. assert \base_addr(_ss_1) ≡ \base_addr(s1);
+  pointer subtraction. assert \pointer_comparable(_ss_1,s1);
 [eva:show] memchr.c:341: Frama_C_show_each_mymemchr: {3; 4}
 [eva:progress] memchr.c:342: assertion got status valid.
 [eva:partition] memchr.c:340: starting to merge loop iterations

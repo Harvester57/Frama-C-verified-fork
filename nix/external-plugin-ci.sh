@@ -78,7 +78,7 @@ cd "$(mktemp -d)"
 mkdir "$plugin"
 cd "$plugin"
 plugin_repo="$(readlink -f .)"
-plugin_url="git@git.frama-c.com:frama-c/$plugin.git"
+plugin_url="git@git.frama-c.com:/frama-c/$plugin.git"
 
 plugin_branch="$(get_matching_branch "$plugin_url" "$git_current_branch")"
 echo "using branch $plugin_branch of $plugin_url"

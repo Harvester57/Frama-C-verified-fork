@@ -90,6 +90,9 @@ val valid_rw : term -> term -> term -> pred
 val valid_obj : term -> term -> pred
 (** [valid_obj(m: malloc)(a: addr)] *)
 
+val comparable : term -> term -> term -> pred
+(** [comparable(m: malloc)(a1 a2: addr)] *)
+
 val invalid : term -> term -> term -> pred
 (** [invalid(m: malloc)(a: addr)(l: length)]
     Invalidity means that the {i entire} range of addresses is invalid.

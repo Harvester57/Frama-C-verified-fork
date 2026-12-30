@@ -1,8 +1,8 @@
 \test::global_foo imported: \forall integer x; x < x + 1 ;
 
 \test::block_foo Imported {
-  \test::inner_block_foo test: \true;
-  \test::inner_block_foo test2: \true;
+  inner_block_foo test: \true;
+  inner_block_foo test2: \true;
 }
 
 function f:

@@ -8,20 +8,28 @@
 [wp] [Valid] Goal var_terminates (Cfg) (Trivial)
 [wp] [Valid] Goal with_cast_exits (Cfg) (Unreachable)
 [wp] [Valid] Goal with_cast_terminates (Cfg) (Trivial)
-[wp] 5 goals scheduled
+[wp] 12 goals scheduled
 [wp] [Valid] typed_var_assert (Qed)
 [wp] [Valid] typed_var_assert_2 (Qed)
-[wp] [Valid] typed_typed_assert (Qed)
-[wp] [Valid] typed_typed_assert_2 (Qed)
+[wp] [Valid] typed_var_assert_3 (Qed)
+[wp] [Valid] typed_typed_assert (Alt-Ergo) (Cached)
+[wp] [Valid] typed_typed_assert_2 (Alt-Ergo) (Cached)
+[wp] [Valid] typed_typed_assert_3 (Alt-Ergo) (Cached)
 [wp] [Unsuccess] typed_with_cast_assert (Alt-Ergo) (Cached)
-[wp] Proved goals:   10 / 11
+[wp] [Unsuccess] typed_with_cast_assert_2 (Alt-Ergo) (Cached)
+[wp] [Unsuccess] typed_with_cast_assert_3 (Alt-Ergo) (Cached)
+[wp] [Unsuccess] typed_with_cast_assert_lack (Alt-Ergo) (Cached)
+[wp] [Unsuccess] typed_with_cast_assert_4 (Alt-Ergo) (Cached)
+[wp] [Unsuccess] typed_with_cast_assert_lack_2 (Alt-Ergo) (Cached)
+[wp] Proved goals:   12 / 18
   Terminating:     3
   Unreachable:     3
-  Qed:             4
-  Unsuccess:       1
+  Qed:             3
+  Alt-Ergo:        3
+  Unsuccess:       6
 ------------------------------------------------------------
  Functions                 WP     Alt-Ergo  Total   Success
-  var                       4        -        4       100%
-  typed                     4        -        4       100%
-  with_cast                 2        -        3      66.7%
+  var                       5        -        5       100%
+  typed                     2        3        5       100%
+  with_cast                 2        -        8      25.0%
 ------------------------------------------------------------

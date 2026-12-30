@@ -292,6 +292,8 @@ sig
       (according to {!acs}) in the given memory state.
   *)
 
+  val comparable : sigma -> loc -> loc -> pred
+
   val frame : sigma -> pred list
   (** Assert the memory is a proper heap state preceding the function
       entry point. *)

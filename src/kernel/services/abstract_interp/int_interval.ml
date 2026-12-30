@@ -638,7 +638,7 @@ let c_rem t1 t2 =
   match t2.min, t2.max with
   | None, _ | _, None -> `Value top
   | Some min2, Some max2 ->
-    if Z.is_zero max2
+    if Z.is_zero min2 && Z.is_zero max2
     then `Bottom (* completely undefined. *)
     else
       (* Result is of the sign of x. Also, compute |x| to bound the result *)

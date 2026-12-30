@@ -14,45 +14,74 @@ module Extensions = struct
   let ref_is_extension = ref (fun ~plugin:_ _ -> assert false)
   let ref_is_importer = ref (fun ~plugin:_ _ -> assert false)
   let ref_category = ref (fun ~plugin:_ _ -> assert false)
+  let ref_syntax = ref (fun ~plugin:_ _ -> assert false)
+  let ref_scope = ref (fun ~plugin:_ _ -> assert false)
   let ref_preprocess = ref (fun ~plugin:_ _ -> assert false)
-  let ref_is_extension_block = ref (fun ~plugin:_ _ -> assert false)
-  let ref_preprocess_block = ref (fun ~plugin:_ _ -> assert false)
   let ref_extension_from = ref (fun ?plugin:_ _ -> assert false)
   let ref_importer_from = ref (fun  ?plugin:_ _ -> assert false)
 
-  let set_extension_handler ~category ~is_extension ~is_importer ~preprocess
-      ~is_extension_block ~preprocess_block ~extension_from ~importer_from =
+  let set_extension_handler ~category ~syntax ~scope ~is_extension ~is_importer ~preprocess
+      ~extension_from ~importer_from =
     assert (not !initialized) ;
     ref_is_extension := is_extension ;
     ref_is_importer := is_importer ;
     ref_category := category ;
+    ref_syntax := syntax ;
+    ref_scope := scope ;
     ref_preprocess := preprocess ;
-    ref_is_extension_block := is_extension_block;
-    ref_preprocess_block := preprocess_block;
     ref_extension_from := extension_from;
     ref_importer_from := importer_from;
     initialized := true ;
     ()
 
-  let is_extension ~plugin name = !ref_is_extension ~plugin name
-  let is_extension_block ~plugin name = !ref_is_extension_block ~plugin name
-  let is_importer ~plugin name = !ref_is_importer ~plugin name
-  let category ~plugin name = !ref_category ~plugin name
-  let preprocess ~plugin name = !ref_preprocess ~plugin name
-  let preprocess_block ~plugin name = !ref_preprocess_block ~plugin name
-  let extension_from ?plugin name = !ref_extension_from ?plugin name
-  let importer_from ?plugin name = !ref_importer_from ?plugin name
+  let is_extension ~plugin clause = !ref_is_extension ~plugin clause
+  let is_importer ~plugin clause = !ref_is_importer ~plugin clause
+  let category ~plugin clause = !ref_category ~plugin clause
+  let syntax ~plugin clause = !ref_syntax ~plugin clause
+  let scope ~plugin clause = !ref_scope ~plugin clause
+  let preprocess ~plugin clause = !ref_preprocess ~plugin clause
+  let extension_from ?plugin clause = !ref_extension_from ?plugin clause
+  let importer_from ?plugin clause = !ref_importer_from ?plugin clause
 end
+
+let scope = ref None
+let level = ref 0
 
 let set_extension_handler = Extensions.set_extension_handler
 let is_extension = Extensions.is_extension
-let is_extension_block = Extensions.is_extension_block
 let is_importer = Extensions.is_importer
 let extension_category = Extensions.category
-let preprocess_extension = Extensions.preprocess
-let preprocess_extension_block = Extensions.preprocess_block
+let extension_syntax = Extensions.syntax
+let extension_scope = Extensions.scope
 let extension_from = Extensions.extension_from
 let importer_from = Extensions.importer_from
+let preprocess_extension ~plugin clause =
+  if !level = 0 then
+    Extensions.preprocess ~plugin clause
+  else
+    Fun.id
+
+let push_scope (clause,plugin) =
+  if !level = 0 then
+    scope := Some(plugin, extension_scope ~plugin clause);
+  incr level
+
+let init_scope () =
+  begin
+    scope := None;
+    level := 0;
+  end
+
+let pop_scope () =
+  decr level;
+  if !level <= 0 then
+    scope := None
+
+let find_in_scope ~plugin clause =
+  match plugin,!scope with
+  | _ , None -> raise Not_found
+  | Some(_), Some(_) -> raise Parsing.Parse_error
+  | None, Some(plugin,syntaxes) -> plugin, List.assoc clause syntaxes
 
 let error loc fstring =
   Kernel.abort ~loc ("In annotation: " ^^ fstring)

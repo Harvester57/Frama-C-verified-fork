@@ -546,7 +546,7 @@ let forward_lt_int i1 i2 =
 
 let forward_eq_int i1 i2 =
   if cardinal_zero_or_one i1 && equal i1 i2 then True
-  else if intersects i2 i2 then Unknown
+  else if intersects i1 i2 then Unknown
   else False
 
 let forward_comp (op: Cil_types.relation) i1 i2 =

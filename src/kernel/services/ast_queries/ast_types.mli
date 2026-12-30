@@ -904,6 +904,16 @@ module Acsl : sig
 
   val is_integral : logic_type -> bool
 
+  (** true for boolean or bool only.
+      @since Frama-C+dev
+  *)
+  val is_pure_boolean: logic_type -> bool
+
+  (** true for booleans or integral types.
+      @since Frama-C+dev
+  *)
+  val is_boolean : logic_type -> bool
+
   val is_fun_ptr : logic_type -> bool
 
   val is_array : logic_type -> bool
@@ -933,11 +943,13 @@ module Acsl : sig
   *)
   val make_arrow : logic_var list -> logic_type -> logic_type
 
-  (** [set_conversion ty1 ty2] returns a set type as soon as [ty1] and/or [ty2]
-      is a set. Elements have type [ty1], or the type of the elements of [ty1] if
-      it is itself a set-type (i.e. we do not build set of sets that way).
+  (** [set_lifting ~source ~lift] returns [source] if it is already a set type,
+      or if [lift] is not a set type, and [set<source>] if [lift] is a set type
+      and [source] is not.
+
+      @before Frama-C+dev this function was named set_conversion and did not take labels.
   *)
-  val set_conversion : logic_type -> logic_type -> logic_type
+  val set_lifting : source:logic_type -> lift:logic_type -> logic_type
 
   (** [transform_element f t] is the same as
       [set_conversion (plain_or_set f t) t]
@@ -980,6 +992,13 @@ module Acsl : sig
   val direct_array_element_ctype : logic_type -> typ
 
   val arithmetic_conversion : logic_type -> logic_type -> logic_type
+
+  (** {4 deprecated functions, do not use in new developments} *)
+
+  (** superseded by {!set_lifting} *)
+  val set_conversion: logic_type -> logic_type -> logic_type
+  [@@ deprecated "Use Ast_types.Acsl.set_lifting instead"]
+  [@@ migrate { repl = fun x y -> Ast_types.Acsl.set_lifting ~source:x ~lift:y }]
 end
 
 (** Expands logic type definitions. If the [unroll_typedef] flag is set to

@@ -13,15 +13,15 @@
 [eva:pointer-comparison] lazy.i:11: 
   invalid pointer comparison: invalid pointer(s)
 [eva:alarm] lazy.i:11: Warning: 
-  pointer comparison. assert \pointer_comparable((void *)0,q);
+  pointer comparison. assert \pointer_comparable(\null,q);
 [eva:pointer-comparison] lazy.i:14: 
   invalid pointer comparison: invalid pointer(s)
 [eva:alarm] lazy.i:14: Warning: 
-  pointer comparison. assert \pointer_comparable((void *)0,s);
+  pointer comparison. assert \pointer_comparable(\null,s);
 [eva:pointer-comparison] lazy.i:19: 
   invalid pointer comparison: invalid pointer(s)
 [eva:alarm] lazy.i:19: Warning: 
-  pointer comparison. assert \pointer_comparable((void *)0,&a + 2);
+  pointer comparison. assert \pointer_comparable(\null,&a + 2);
 [eva:progress] Recording results for main
 [eva:progress] Done for function main
 [eva] ====== VALUES COMPUTED ======

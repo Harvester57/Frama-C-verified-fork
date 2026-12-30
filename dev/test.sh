@@ -31,7 +31,7 @@ DUNE_OPT_POST=()
 DUNE_LOG=./.test-errors.log
 ALIAS_NAME=ptests
 LOCAL_WP_CACHE=$(pwd -P)/.wp-cache
-FRAMAC_WP_CACHE_GIT=git@git.frama-c.com:frama-c/wp-cache.git
+FRAMAC_WP_CACHE_GIT=git@git.frama-c.com:/frama-c/wp-cache.git
 
 TEST_DIRS="tests plugins/*"
 

@@ -24,7 +24,7 @@ predicate __gen_e_acsl_null_vector_here(int *a, integer size) =
           Here),
       Here);
  */
-int __gen_e_acsl_null_vector_here(int *a, __e_acsl_mpz_struct * size);
+int __gen_e_acsl_null_vector_here(int *a, __e_acsl_mpz_struct *size);
 
 /*@
 predicate null_vector{L}(int *a, integer size) =
@@ -62,7 +62,7 @@ int main(void)
     __e_acsl_assert_data_t __gen_e_acsl_assert_data = {.values = (void *)0};
     __gmpz_init_set_str(__gen_e_acsl_,"0",10);
     __gen_e_acsl_null_vector_here_4 = __gen_e_acsl_null_vector_here((int *)(& arr),
-                                                                    (__e_acsl_mpz_struct *)__gen_e_acsl_);
+                                                                    __gen_e_acsl_);
     __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data,"&arr",
                                  (void *)(& arr));
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data,
@@ -87,7 +87,7 @@ int main(void)
       {.values = (void *)0};
     __gmpz_init_set_str(__gen_e_acsl__5,"1",10);
     __gen_e_acsl_null_vector_here_6 = __gen_e_acsl_null_vector_here((int *)(& arr),
-                                                                    (__e_acsl_mpz_struct *)__gen_e_acsl__5);
+                                                                    __gen_e_acsl__5);
     __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_6,"&arr",
                                  (void *)(& arr));
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_6,
@@ -112,7 +112,7 @@ int main(void)
       {.values = (void *)0};
     __gmpz_init_set_str(__gen_e_acsl__6,"2",10);
     __gen_e_acsl_null_vector_here_8 = __gen_e_acsl_null_vector_here((int *)(& arr),
-                                                                    (__e_acsl_mpz_struct *)__gen_e_acsl__6);
+                                                                    __gen_e_acsl__6);
     __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_7,"&arr",
                                  (void *)(& arr));
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_7,
@@ -137,7 +137,7 @@ int main(void)
       {.values = (void *)0};
     __gmpz_init_set_str(__gen_e_acsl__7,"3",10);
     __gen_e_acsl_null_vector_here_10 = __gen_e_acsl_null_vector_here((int *)(& arr),
-                                                                    (__e_acsl_mpz_struct *)__gen_e_acsl__7);
+                                                                    __gen_e_acsl__7);
     __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_8,"&arr",
                                  (void *)(& arr));
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_8,
@@ -183,7 +183,7 @@ int main(void)
       __e_acsl_assert_clean(& __gen_e_acsl_assert_data_10);
     }
     __gen_e_acsl_null_vector_here_12 = __gen_e_acsl_null_vector_here(& arr[1],
-                                                                    (__e_acsl_mpz_struct *)__gen_e_acsl__8);
+                                                                    __gen_e_acsl__8);
     __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_9,"&arr[1]",
                                  (void *)(& arr[1]));
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_9,
@@ -229,7 +229,7 @@ int main(void)
       __e_acsl_assert_clean(& __gen_e_acsl_assert_data_12);
     }
     __gen_e_acsl_null_vector_here_14 = __gen_e_acsl_null_vector_here(& arr[1],
-                                                                    (__e_acsl_mpz_struct *)__gen_e_acsl__9);
+                                                                    __gen_e_acsl__9);
     __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_11,"&arr[1]",
                                  (void *)(& arr[1]));
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_11,
@@ -275,7 +275,7 @@ int main(void)
       __e_acsl_assert_clean(& __gen_e_acsl_assert_data_14);
     }
     __gen_e_acsl_null_vector_here_16 = __gen_e_acsl_null_vector_here(& arr[1],
-                                                                    (__e_acsl_mpz_struct *)__gen_e_acsl__10);
+                                                                    __gen_e_acsl__10);
     __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_13,"&arr[1]",
                                  (void *)(& arr[1]));
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_13,
@@ -321,7 +321,7 @@ int main(void)
       __e_acsl_assert_clean(& __gen_e_acsl_assert_data_16);
     }
     __gen_e_acsl_null_vector_here_18 = __gen_e_acsl_null_vector_here(& arr[2],
-                                                                    (__e_acsl_mpz_struct *)__gen_e_acsl__11);
+                                                                    __gen_e_acsl__11);
     __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_15,"&arr[2]",
                                  (void *)(& arr[2]));
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_15,
@@ -367,7 +367,7 @@ int main(void)
       __e_acsl_assert_clean(& __gen_e_acsl_assert_data_18);
     }
     __gen_e_acsl_null_vector_here_20 = __gen_e_acsl_null_vector_here(& arr[2],
-                                                                    (__e_acsl_mpz_struct *)__gen_e_acsl__12);
+                                                                    __gen_e_acsl__12);
     __e_acsl_assert_register_ptr(& __gen_e_acsl_assert_data_17,"&arr[2]",
                                  (void *)(& arr[2]));
     __e_acsl_assert_register_int(& __gen_e_acsl_assert_data_17,
@@ -392,13 +392,13 @@ int main(void)
 }
 
 /*@ assigns \result; */
-int __gen_e_acsl_null_vector_here(int *a, __e_acsl_mpz_struct * size)
+int __gen_e_acsl_null_vector_here(int *a, __e_acsl_mpz_struct *size)
 {
   __e_acsl_mpz_t __gen_e_acsl__2;
   int __gen_e_acsl_eq;
   int __gen_e_acsl_or;
   __gmpz_init_set_si(__gen_e_acsl__2,0L);
-  __gen_e_acsl_eq = __gmpz_cmp((__e_acsl_mpz_struct const *)(size),
+  __gen_e_acsl_eq = __gmpz_cmp((__e_acsl_mpz_struct const *)size,
                                (__e_acsl_mpz_struct const *)(__gen_e_acsl__2));
   if (__gen_e_acsl_eq == 0) __gen_e_acsl_or = 1;
   else {
@@ -407,7 +407,7 @@ int __gen_e_acsl_null_vector_here(int *a, __e_acsl_mpz_struct * size)
     int __gen_e_acsl_and;
     int __gen_e_acsl_and_2;
     __gmpz_init_set_si(__gen_e_acsl__3,0L);
-    __gen_e_acsl_gt = __gmpz_cmp((__e_acsl_mpz_struct const *)(size),
+    __gen_e_acsl_gt = __gmpz_cmp((__e_acsl_mpz_struct const *)size,
                                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__3));
     if (__gen_e_acsl_gt > 0) {
       __e_acsl_mpz_t __gen_e_acsl__4;
@@ -416,7 +416,7 @@ int __gen_e_acsl_null_vector_here(int *a, __e_acsl_mpz_struct * size)
       int __gen_e_acsl_null_vector_here_3;
       __gmpz_init_set_si(__gen_e_acsl__4,1L);
       __gmpz_init(__gen_e_acsl_sub);
-      __gmpz_sub(__gen_e_acsl_sub,(__e_acsl_mpz_struct const *)(size),
+      __gmpz_sub(__gen_e_acsl_sub,(__e_acsl_mpz_struct const *)size,
                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__4));
       __e_acsl_assert_data_t __gen_e_acsl_assert_data_2 =
         {.values = (void *)0};
@@ -439,7 +439,7 @@ int __gen_e_acsl_null_vector_here(int *a, __e_acsl_mpz_struct * size)
         __e_acsl_assert_clean(& __gen_e_acsl_assert_data_2);
       }
       __gen_e_acsl_null_vector_here_3 = __gen_e_acsl_null_vector_here
-      (a + 1,(__e_acsl_mpz_struct *)__gen_e_acsl_sub);
+      (a + 1,__gen_e_acsl_sub);
       __gen_e_acsl_and = __gen_e_acsl_null_vector_here_3;
       __gmpz_clear(__gen_e_acsl__4);
       __gmpz_clear(__gen_e_acsl_sub);

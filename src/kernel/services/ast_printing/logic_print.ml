@@ -333,33 +333,74 @@ let print_plugin fmt (name, plugin) =
   then pp_print_string fmt name
   else fprintf fmt "\\%s::%s" plugin name
 
-let rec print_extended_decl fmt d =
-  let aux fmt d = print_extended_decl fmt d.extended_node in
-  match d with
-  | Ext_lexpr ext ->
-    fprintf fmt "@[<2>%a@ %a@]"
-      print_plugin (ext.ext_name, ext.ext_plugin)
-      (pp_list ~sep:",@ " print_lexpr) ext.ext_content
-  | Ext_extension ext ->
+let rec print_extension fmt ext =
+  match ext.ext_content with
+  | Ext_list lexpr_list ->
+    fprintf fmt "@[<2>%a@ %a;@]"
+      print_plugin (ext.ext_clause, ext.ext_plugin)
+      (pp_list ~sep:",@ " print_lexpr) lexpr_list
+  | Ext_default ->
+    fprintf fmt "@[<2>%a:@]"
+      print_plugin (ext.ext_clause, ext.ext_plugin)
+  | Ext_behavior str ->
+    fprintf fmt "@[<2>%a@ %s:@]"
+      print_plugin (ext.ext_clause, ext.ext_plugin) str
+  | Ext_value lexpr ->
+    fprintf fmt "@[<2>%a@ (%a):@]"
+      print_plugin (ext.ext_clause, ext.ext_plugin) print_lexpr lexpr
+  | Ext_block (str,decl_list) ->
     fprintf fmt "@[<2>%a@ %s@ {@\n%a@]@\n}"
-      print_plugin (ext.gext_name, ext.gext_plugin)
-      ext.gext_kind
-      (pp_list ~sep:"@\n" aux) ext.gext_content
+      print_plugin (ext.ext_clause, ext.ext_plugin)
+      str
+      (pp_list ~sep:"@\n" print_decl) decl_list
+  | Ext_control (lexpr,decl_list) ->
+    fprintf fmt "@[<2>%a@ (%a)@ {@\n%a@]@\n}"
+      print_plugin (ext.ext_clause, ext.ext_plugin)
+      print_lexpr lexpr
+      (pp_list ~sep:"@\n" print_decl) decl_list
+  | Ext_function(name,labels,tvar,Some rt,prms,body) ->
+    fprintf fmt "@[<2>%a@ %a@ %s%a%a%a%a"
+      print_plugin (ext.ext_clause, ext.ext_plugin)
+      (print_logic_type None) rt name
+      (pp_list ~pre:"{@[" ~sep:",@ " ~suf:"@]}" pp_print_string) labels
+      (pp_list ~pre:"<@[" ~sep:",@ " ~suf:"@]>" pp_print_string) tvar
+      (pp_list ~pre:"(@[" ~sep:",@ " ~suf:"@])" print_typed_ident) prms
+      print_ext_def body
+  | Ext_function(name,labels,tvar, None, prms,body) ->
+    fprintf fmt "@[<2>%a@ %s%a%a%a%a"
+      print_plugin (ext.ext_clause, ext.ext_plugin) name
+      (pp_list ~pre:"{@[" ~sep:",@ " ~suf:"@]}" pp_print_string) labels
+      (pp_list ~pre:"<@[" ~sep:",@ " ~suf:"@]>" pp_print_string) tvar
+      (pp_list ~pre:"(@[" ~sep:",@ " ~suf:"@])" print_typed_ident) prms
+      print_ext_def body
+  | Ext_typedef(name,labels,typedef) ->
+    fprintf fmt "@[<2>%a@ %s%a%a"
+      print_plugin (ext.ext_clause, ext.ext_plugin) name
+      (pp_list ~pre:"{@[" ~sep:",@ " ~suf:"@]}" pp_print_string) labels
+      print_ext_def_typ typedef
 
-let rec print_decl fmt d =
+and print_ext_def_typ fmt = function
+  | Abstract_typ -> fprintf fmt ";@]"
+  | Def_typ typedef -> fprintf fmt "@ =@ %a@];" print_typedef typedef
+
+and print_ext_def fmt = function
+  | Abstract -> fprintf fmt ";@]"
+  | Def lexpr -> fprintf fmt "@ =@ %a@];" print_lexpr lexpr
+
+and print_decl fmt d =
   match d.decl_node with
   | LDlogic_def(name,labels,tvar,rt,prms,body) ->
     fprintf fmt "@[<2>logic@ %a@ %s%a%a%a@ =@ %a;@]"
       (print_logic_type None) rt name
       (pp_list ~pre:"{@[" ~sep:",@ " ~suf:"@]}" pp_print_string) labels
-      (pp_list ~pre:"<@[" ~sep:",@ " ~suf:"@>}" pp_print_string) tvar
+      (pp_list ~pre:"<@[" ~sep:",@ " ~suf:"@]>" pp_print_string) tvar
       (pp_list ~pre:"(@[" ~sep:",@ " ~suf:"@])" print_typed_ident) prms
       print_lexpr body
   | LDlogic_reads(name,labels,tvar,rt,prms,reads) ->
     fprintf fmt "@[<2>logic@ %a@ %s%a%a%a@ =@ %a;@]"
       (print_logic_type None) rt name
       (pp_list ~pre:"{@[" ~sep:",@ " ~suf:"@]}" pp_print_string) labels
-      (pp_list ~pre:"<@[" ~sep:",@ " ~suf:"@>}" pp_print_string) tvar
+      (pp_list ~pre:"<@[" ~sep:",@ " ~suf:"@]>" pp_print_string) tvar
       (pp_list ~pre:"(@[" ~sep:",@ " ~suf:"@])" print_typed_ident) prms
       (pp_opt ~pre:"@[<2>reads@ " (pp_list ~sep:",@ " print_lexpr)) reads
   | LDtype(name,tvar,def) ->
@@ -420,7 +461,7 @@ let rec print_decl fmt d =
       (pp_list ~pre:"@[" ~sep:",@ " ~suf:"@]" print_lexpr) tsets
       (pp_opt ~pre:"@ reads@ " pp_print_string) read
       (pp_opt ~pre:"@ writes@ " pp_print_string) write
-  | LDextended d -> print_extended_decl fmt d
+  | LDextended d -> print_extension fmt d
 
 let print_deps fmt deps =
   match deps with
@@ -487,10 +528,6 @@ let print_spec fmt spec =
     (pp_list ~pre:"disjoint@ behaviors@ "
        ~sep:"@\n" ~suf:"@\n" (pp_list ~sep:",@ " pp_print_string))
     spec.spec_disjoint_behaviors
-
-let print_extension fmt ext =
-  fprintf fmt "%a %a" print_plugin (ext.ext_name, ext.ext_plugin)
-    (pp_list ~sep:",@ " print_lexpr) ext.ext_content
 
 let print_code_annot fmt ca =
   let print_behaviors fmt bhvs =

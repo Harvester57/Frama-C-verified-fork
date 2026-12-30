@@ -298,46 +298,35 @@ val post_state_env: termination_kind -> logic_type -> Lenv.t
 
 (** {2 Internal use} *)
 
-val set_extension_handler:
-  is_extension:(plugin:string -> string -> bool) ->
-  typer: (plugin:string -> string -> typing_context -> Fileloc.t ->
-          Logic_ptree.lexpr list -> (bool * acsl_extension_kind)) ->
-  typer_block:(plugin:string -> string -> typing_context -> Fileloc.t ->
-               string * Logic_ptree.extended_decl list ->
-               bool * Cil_types.acsl_extension_kind) ->
-  importer: (plugin:string -> string -> module_builder -> Fileloc.t ->
-             string list -> unit) ->
-  unit
 (** Used to setup references related to the handling of ACSL extensions.
     @since 21.0-Scandium
     @before 30.0-Zinc functions did not take a [plugin:string] parameter and
     the function [importer] did not exists.
+    @before Frama-C+dev typer was duplicated for the only two forms of
+    extension.
 *)
+val set_extension_handler:
+  is_extension:(plugin:string -> string -> bool) ->
+  typer: (plugin:string -> string -> typing_context -> Fileloc.t ->
+          Logic_ptree.extension_content -> (bool * acsl_extension_content)) ->
+  importer: (plugin:string -> string -> module_builder -> Fileloc.t ->
+             string list -> unit) ->
+  unit
 [@@alert acsl_extension_handler
     "This function can only be called by Acsl_extension"]
 
 (** Type the given extension.
     @before 30.0-Zinc the function took one less argument, [plugin], which is
     now used to avoid ambiguity if plugins use the same name for an extension
+    @before Frama-C+dev get_typer was duplicated for the only two forms of
+    extension.
 *)
 val get_typer :
   plugin:string ->
   string ->
   typing_context:typing_context ->
   loc:Fileloc.t ->
-  Logic_ptree.lexpr list -> bool * Cil_types.acsl_extension_kind
-
-(** Type the given extension block.
-    @before 30.0-Zinc the function took one less argument, [plugin], which is
-    now used to avoid ambiguity if plugins use the same name for an extension
-*)
-val get_typer_block:
-  plugin:string ->
-  string ->
-  typing_context:typing_context ->
-  loc:Fileloc.t ->
-  string * Logic_ptree.extended_decl list ->
-  bool * Cil_types.acsl_extension_kind
+  Logic_ptree.extension_content -> bool * Cil_types.acsl_extension_content
 
 (** Load the given module importer extension.
     @since 30.0-Zinc

@@ -168,15 +168,6 @@ type toplevel_predicate =
   { tp_kind: Cil_types.predicate_kind; tp_statement: lexpr }
 [@@deriving show { with_path = false } ]
 
-(** ACSL extension.
-    @before 30.0-Zinc Was of type [string * lexpr list].
-*)
-type extension = {
-  ext_name: string;
-  ext_plugin: string;
-  ext_content: lexpr list;
-} [@@deriving show { with_path = false } ]
-
 (** type invariant. *)
 type type_annot =  {
   inv_name: string;
@@ -199,16 +190,80 @@ type typedef =
   | TDsyn of logic_type (** synonym of an existing type *)
 [@@deriving show { with_path = false } ]
 
+(** loader type used by module importers.
+    @since 30.0-Zinc
+*)
 type loader = {
   loader_name: string;
   loader_plugin: string;
 } [@@deriving show { with_path = false } ]
-(** loader type used by module importers.
-    @since 30.0-Zinc
-*)
 
-(** global declarations. *)
-type decl = {
+(** Where are we expected to find corresponding extension keyword.
+    @see <https://frama-c.com/download/frama-c-plugin-development-guide.pdf>
+    @since 18.0-Argon
+*)
+type ext_category =
+  | Ext_global (** at top level.*)
+  | Ext_contract (** inside a function contract. *)
+  | Ext_code_annot_stmt (** at current program point. *)
+  | Ext_code_annot_next_stmt (** covers next statement. *)
+  | Ext_code_annot_loop (** covers next loop. *)
+  | Ext_code_annot_loop_and_stmt (** can be found both as normal code annot or loop annot. *)
+
+(** What is the synctactic syntax of the extension.
+    @see <https://frama-c.com/download/frama-c-plugin-development-guide.pdf>
+    @since Frama-C+dev
+*)
+type ext_syntax =
+  | Esyntax_list      (** [@clause <expr>,… ;]        list of expressions *)
+  | Esyntax_default   (** [@clause:]                  separator (inside blocks) *)
+  | Esyntax_behavior  (** [@clause <name>:]           named separator (inside blocks) *)
+  | Esyntax_value     (** [@clause (<expr>):]         valued separator (inside blocks) *)
+  | Esyntax_block     (** [@clause <name> { … }]      named block *)
+  | Esyntax_control   (** [@clause (<expr>) { … }]    control block *)
+  | Esyntax_function  (** [@clause <func> (=<def>)?;] logic function *)
+  | Esyntax_predicate (** [@clause <pred> (=<def>)?;] logic predicate *)
+  | Esyntax_typedef   (** [@clause <type> (=<def>)?;] logic type definition. *)
+
+(** ACSL extension.
+    @before 30.0-Zinc Was of type [string * lexpr list].
+    @before 30.0-Zinc global_extension was of type [string * lexpr list] or
+    [string * string * extended_decl list].
+    @before Frama-C+dev global_extension was of type Ext_lexpr of extension or
+    Ext_extension of { gext_name:string; gext_plugin:string; gext_kind: string;
+                       gext_content: extended_decl list; }
+*)
+type extension = {
+  ext_clause: string;
+  ext_plugin: string;
+  ext_content: extension_content; (** @before Frama-C+dev Was lexpr list. *)
+} [@@deriving show { with_path = false } ]
+
+(** Content of the extension. *)
+and extension_content =
+  | Ext_list of lexpr list
+  | Ext_default
+  | Ext_behavior of string
+  | Ext_value of lexpr
+  | Ext_block of string * decl list
+  | Ext_control of lexpr * decl list
+  | Ext_function of
+      string * string list * string list *
+      logic_type option * (logic_type * string) list * ext_def
+  | Ext_typedef of string * string list * ext_typedef
+
+(** Body of Ext_function and Ext_predicate.*)
+and ext_def =
+  | Abstract
+  | Def of lexpr
+
+(** Body of Ext_typedef.*)
+and ext_typedef =
+  | Abstract_typ
+  | Def_typ of typedef
+
+(** Global declarations. *)
+and decl = {
   decl_node : decl_node; (** kind of declaration. *)
   decl_loc : Fileloc.t (** position in the source code. *)
 }
@@ -285,8 +340,7 @@ and decl_node =
   | LDmodel_annot of model_annot    (** model field. *)
   | LDvolatile of lexpr list * (string option * string option)
   (** volatile clause read/write. *)
-  | LDextended of global_extension (** extended global annotation. *)
-
+  | LDextended of extension (** extended global annotation. *)
 
 (** dependencies of an assigned location. *)
 and deps =
@@ -310,25 +364,6 @@ and allocation =
 
 (** variant of a loop or a recursive function. *)
 and variant = lexpr * string option
-
-
-(** Global ACSL extension. *)
-and global_extension =
-  | Ext_lexpr of extension
-  (** @before 30.0-Zinc Was of type [string * lexpr list]. *)
-
-  | Ext_extension of {
-      gext_name:string;
-      gext_plugin:string;
-      gext_kind: string;
-      gext_content: extended_decl list;
-    }
-  (** @before 30.0-Zinc Was of type [string * string * extended_decl list]. *)
-
-and extended_decl = {
-  extended_node : global_extension;
-  extended_loc : Fileloc.t
-}
 
 (** Behavior in a specification. This type shares the name of its constructors
     with {!Cil_types.behavior}. *)

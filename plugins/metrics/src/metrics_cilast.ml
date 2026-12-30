@@ -312,7 +312,7 @@ class slocVisitor ~libc : sloc_visitor = object(self)
         | Dinvariant (toto, _) -> toto.l_var_info.lv_name
         | Dtype_annot (ta, _) -> ta.l_var_info.lv_name
         | Dmodel_annot (mi, _) -> mi.mi_name
-        | Dextended ({ext_name}, _, _) -> " (Extension " ^ ext_name ^ ")"
+        | Dextended ({ext_clause}, _, _) -> " (Extension " ^ ext_clause ^ ")"
       end
 
   method private images (globs:global list) =

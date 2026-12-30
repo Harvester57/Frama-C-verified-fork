@@ -1,5 +1,6 @@
 open Logic_typing
 open Cil_types
+open Logic_ptree
 
 let load_theory = function
   | { pred_content =
@@ -9,18 +10,19 @@ let load_theory = function
     raise Not_found
   | _ -> assert false
 
-let typer typing_context loc lexprs =
-  ignore loc ;
-  let type_predicate =
-    typing_context.type_predicate typing_context (Lenv.empty ())
-  in
-  let predicates = List.map type_predicate lexprs in
-  List.iter load_theory predicates ;
-  Ext_preds predicates
-
+let typer typing_context loc = function
+  | Logic_ptree.Ext_list lexprs ->
+    let type_predicate =
+      typing_context.type_predicate typing_context (Lenv.empty ())
+    in
+    let predicates = List.map type_predicate lexprs in
+    List.iter load_theory predicates ;
+    Ext_preds predicates
+  | _ -> typing_context.Logic_typing.error loc "Unexpected extension content."
 
 let () =
-  Acsl_extension.register_global ~plugin:"test" "why3" typer false
+  Acsl_extension.register
+    ~plugin:"test" "why3" Esyntax_list Ext_global typer false
 
 let main () =
   try

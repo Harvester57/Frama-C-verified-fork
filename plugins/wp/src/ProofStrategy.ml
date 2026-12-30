@@ -289,18 +289,22 @@ let parse_strategy_name ctxt loc = function
 let parse_alternatives ctxt ps =
   List.concat @@ List.map (parse_alternative ctxt) ps
 
-let parse_strategy ctxt loc ps =
-  let name,ps = parse_strategy_name ctxt loc ps in
-  try
-    let old = Hashtbl.find strategies name.value in
-    error ctxt loc "Duplicate strategy definition ('%s', at %a)"
-      name.value Fileloc.pretty old.name.loc
-  with Not_found ->
-    let alternatives = parse_alternatives ctxt ps in
-    let strategy = { name ; alternatives } in
-    let id = incr kid ; !kid in
-    Hashtbl.add strategies name.value strategy ;
-    Hashtbl.add sid id strategy ; Ext_id id
+let parse_strategy ctxt loc = function
+  | Ext_list ps ->
+    begin
+      let name,ps = parse_strategy_name ctxt loc ps in
+      try
+        let old = Hashtbl.find strategies name.value in
+        error ctxt loc "Duplicate strategy definition ('%s', at %a)"
+          name.value Fileloc.pretty old.name.loc
+      with Not_found ->
+        let alternatives = parse_alternatives ctxt ps in
+        let strategy = { name ; alternatives } in
+        let id = incr kid ; !kid in
+        Hashtbl.add strategies name.value strategy ;
+        Hashtbl.add sid id strategy ; Ext_id id
+    end
+  | _ -> error ctxt loc "Unexpected extension content."
 
 (* -------------------------------------------------------------------------- *)
 (* --- Proof Parser                                                       --- *)
@@ -313,16 +317,18 @@ let parse_hints ctxt p =
   | PLconstant(StringConstant x) -> String.split_on_char ',' x
   | _ -> error ctxt loc "Proof hint expected (see -wp-prop) (%a)" debug p
 
-let parse_proofs ctxt loc ps =
-  let name , ps = parse_strategy_name ctxt loc ps in
-  let strategy = name.value in
-  if not (Hashtbl.mem strategies strategy) then
-    error ctxt name.loc "Unknown strategy '%s'" strategy ;
-  let props = List.concat @@ List.map (parse_hints ctxt) ps in
-  let hint = (strategy, props) in
-  revhints := hint :: !revhints ;
-  let id = incr kid ; !kid in
-  Hashtbl.add hid id hint ; Ext_id id
+let parse_proofs ctxt loc = function
+  | Ext_list ps ->
+    let name , ps = parse_strategy_name ctxt loc ps in
+    let strategy = name.value in
+    if not (Hashtbl.mem strategies strategy) then
+      error ctxt name.loc "Unknown strategy '%s'" strategy ;
+    let props = List.concat @@ List.map (parse_hints ctxt) ps in
+    let hint = (strategy, props) in
+    revhints := hint :: !revhints ;
+    let id = incr kid ; !kid in
+    Hashtbl.add hid id hint ; Ext_id id
+  | _ -> error ctxt loc "Unexpected extension content."
 
 (* -------------------------------------------------------------------------- *)
 (* --- Strategy ACSL Extensions                                           --- *)
@@ -338,9 +344,11 @@ let register () =
       let printer hmap pp _ fmt = function
         | Ext_id id -> Option.iter (pp fmt) (Hashtbl.find_opt hmap id)
         | _ -> () in
-      Acsl_extension.register_global ~plugin:"wp" "strategy"
+      Acsl_extension.register
+        ~plugin:"wp" "strategy" Esyntax_list Ext_global
         ~printer:(printer sid pp_strategy) parse_strategy false ;
-      Acsl_extension.register_global ~plugin:"wp" "proof"
+      Acsl_extension.register
+        ~plugin:"wp" "proof" Esyntax_list Ext_global
         ~printer:(printer hid pp_hint) parse_proofs false ;
     end
 

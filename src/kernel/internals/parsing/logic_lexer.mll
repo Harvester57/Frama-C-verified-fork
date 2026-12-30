@@ -90,19 +90,42 @@
     Buffer.add_utf_8_uchar buffer uchar;
     find_utf8 (Buffer.contents buffer)
 
-  let extension ~plugin name =
+
+  let global_ext_token ~plugin clause = function
+   | Logic_ptree.Esyntax_list -> EXT_GLOBAL_ELIST (clause, plugin)
+   | Esyntax_default -> EXT_GLOBAL_EDEFAULT (clause, plugin)
+   | Esyntax_behavior -> EXT_GLOBAL_EBEHAVIOR (clause, plugin)
+   | Esyntax_value -> EXT_GLOBAL_EVALUE (clause, plugin)
+   | Esyntax_block -> EXT_GLOBAL_EBLOCK (clause, plugin)
+   | Esyntax_control -> EXT_GLOBAL_ECONTROL (clause, plugin)
+   | Esyntax_function -> EXT_GLOBAL_EFUNCTION (clause, plugin)
+   | Esyntax_predicate -> EXT_GLOBAL_EPREDICATE (clause, plugin)
+   | Esyntax_typedef -> EXT_GLOBAL_ETYPEDEF (clause, plugin)
+
+  let extension ~plugin clause =
     try
       (* extension_from will raise Not_found or fatal, if extension does not
-         exist or if there are ambiguities between extension names and the
+         exist or if there are ambiguities between extension clauses and the
          plugin is not provided. *)
-      let plugin = Logic_env.extension_from ?plugin name in
-      match Logic_env.extension_category ~plugin name with
-      | Cil_types.Ext_contract -> Some (EXT_CONTRACT (name, plugin))
-      | Cil_types.Ext_global ->
-          if Logic_env.is_extension_block ~plugin name
-          then Some (EXT_GLOBAL_BLOCK (name, plugin))
-          else Some (EXT_GLOBAL (name, plugin))
-      | Cil_types.Ext_code_annot _ -> Some (EXT_CODE_ANNOT (name, plugin))
+      let plugin = Logic_env.extension_from ?plugin clause in
+      let syntax = Logic_env.extension_syntax ~plugin clause in
+      match Logic_env.extension_category ~plugin clause with
+      | Logic_ptree.Ext_contract ->
+        begin match syntax with
+          | Esyntax_list -> Some (EXT_CONTRACT_ELIST (clause, plugin))
+          | Esyntax_block -> Some (EXT_CONTRACT_EBLOCK (clause, plugin))
+          | _ -> None
+        end
+      | Logic_ptree.Ext_code_annot_stmt
+      | Logic_ptree.Ext_code_annot_next_stmt
+      | Logic_ptree.Ext_code_annot_loop
+      | Logic_ptree.Ext_code_annot_loop_and_stmt ->
+        begin match syntax with
+          | Esyntax_list -> Some (EXT_CODE_ANNOT_ELIST (clause, plugin))
+          | Esyntax_block -> Some (EXT_CODE_ANNOT_EBLOCK (clause, plugin))
+          | _ -> None
+        end
+      | Logic_ptree.Ext_global -> Some (global_ext_token ~plugin clause syntax)
     with Not_found ->
       (* We need to distinguish here which token was parsed (with or without
          plugin) to help the parser (cf. ext_loader rule). *)
@@ -111,15 +134,15 @@
         begin
           try
             (* importer_from will raise Not_found or fatal, if extension does not
-              exist or if there are ambiguities between extension names and the
+              exist or if there are ambiguities between extension clauses and the
               plugin is not provided. *)
-            let plugin = Logic_env.importer_from name in
-            Some (EXT_LOADER (name, plugin))
+            let plugin = Logic_env.importer_from clause in
+            Some (EXT_LOADER (clause, plugin))
           with Not_found -> None
         end
       | Some plugin ->
-        if Logic_env.is_importer ~plugin name then
-          Some (EXT_LOADER_PLUGIN (name, plugin))
+        if Logic_env.is_importer ~plugin clause then
+          Some (EXT_LOADER_PLUGIN (clause, plugin))
         else None
   [@@alert "-acsl_extension_from"]
 
@@ -207,16 +230,20 @@
       ["integer", INTEGER; "real", REAL; "boolean", BOOLEAN; ];
     (fun ~plugin s loc ->
       try
-        (Hashtbl.find all_kw s)
-        loc
+        let plugin, syntax = Logic_env.find_in_scope ~plugin s in
+        global_ext_token ~plugin s syntax
       with Not_found ->
-        match extension ~plugin s with
-        | None ->
-          if Logic_env.typename_status s then TYPENAME s
-          else
-            (try Hashtbl.find type_kw s
-             with Not_found -> IDENTIFIER s)
-        | Some lex -> lex
+        try
+          (Hashtbl.find all_kw s)
+          loc
+        with Not_found ->
+          match extension ~plugin s with
+          | None ->
+            if Logic_env.typename_status s then TYPENAME s
+            else
+              (try Hashtbl.find type_kw s
+               with Not_found -> IDENTIFIER s)
+          | Some lex -> lex
     ),
     (fun s -> Hashtbl.mem all_kw s || Hashtbl.mem type_kw s)
 
@@ -326,10 +353,19 @@
         Kernel.warning ~once:true ~wkey:Kernel.wkey_plugin_not_loaded ~loc
           "Ignoring extension '%s' for unloaded plug-in %s" s plugin;
       IDENTIFIER_EXT s
-    | EXT_CODE_ANNOT (s, _)
-    | EXT_GLOBAL (s, _)
-    | EXT_GLOBAL_BLOCK (s, _)
-    | EXT_CONTRACT (s, _) ->
+    | EXT_CODE_ANNOT_ELIST (s, _)
+    | EXT_CODE_ANNOT_EBLOCK (s, _)
+    | EXT_GLOBAL_ELIST (s, _)
+    | EXT_GLOBAL_EDEFAULT (s, _)
+    | EXT_GLOBAL_EBEHAVIOR (s, _)
+    | EXT_GLOBAL_EVALUE (s, _)
+    | EXT_GLOBAL_EBLOCK (s, _)
+    | EXT_GLOBAL_ECONTROL (s, _)
+    | EXT_GLOBAL_EFUNCTION (s, _)
+    | EXT_GLOBAL_EPREDICATE (s, _)
+    | EXT_GLOBAL_ETYPEDEF (s, _)
+    | EXT_CONTRACT_ELIST (s, _)
+    | EXT_CONTRACT_EBLOCK (s, _) ->
       if String.equal plugin "kernel" then
         Kernel.abort ~loc
           "Extension '%s' from frama-c's kernel should not be used with the \
@@ -402,16 +438,16 @@ rule token = parse
            then comment lexbuf
            else lex_error lexbuf "unexpected block-comment opening"
          }
-  | '\\' (rIdentifier as plugin) "::" (rIdentifier as name) ":" {
+  | '\\' (rIdentifier as plugin) "::" (rIdentifier as clause) ":" {
      let loc = Lexing.(lexeme_start_p lexbuf, lexeme_end_p lexbuf) in
      let cabsloc = Errorloc.convert_loc loc in
-     let tok = identifier ~plugin:(Some plugin) name cabsloc in
+     let tok = identifier ~plugin:(Some plugin) clause cabsloc in
      check_ext_importer cabsloc plugin tok
      }
-  | '\\' (rIdentifier as plugin) "::" (rIdentifier as name) {
+  | '\\' (rIdentifier as plugin) "::" (rIdentifier as clause) {
      let loc = Lexing.(lexeme_start_p lexbuf, lexeme_end_p lexbuf) in
      let cabsloc = Errorloc.convert_loc loc in
-     let tok = identifier ~plugin:(Some plugin) name cabsloc in
+     let tok = identifier ~plugin:(Some plugin) clause cabsloc in
      check_ext_plugin cabsloc plugin tok
      }
   | '\\' rIdentifier { bs_identifier lexbuf }
@@ -625,6 +661,7 @@ and comment = parse
     dest_lexbuf.lex_abs_pos <- src_pos.pos_cnum
 
   let parse_from_position f (pos, s : Filepos.t * string) =
+    Logic_env.init_scope ();
     let open Current_loc.Operators in
     let lb = from_string s in
     let get_pos () = Errorloc.convert_pos lb.Lexing.lex_curr_p in

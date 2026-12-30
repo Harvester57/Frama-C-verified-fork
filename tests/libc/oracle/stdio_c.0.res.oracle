@@ -452,6 +452,37 @@
 [eva:progress] Done for function fgets
 [eva:alarm] stdio_c.c:56: Warning: 
   assertion 'at_least_one_char' got status unknown.
+[eva:progress] 
+  computing for function is_valid_mode <- main.
+  Called from stdio_c.c:59.
+[eva:progress] Recording results for is_valid_mode
+[eva:progress] Done for function is_valid_mode
+[eva:progress] 
+  computing for function is_valid_mode <- main.
+  Called from stdio_c.c:59.
+[eva:progress] Recording results for is_valid_mode
+[eva:progress] Done for function is_valid_mode
+[eva:progress] 
+  computing for function is_valid_mode <- main.
+  Called from stdio_c.c:59.
+[eva:progress] Recording results for is_valid_mode
+[eva:progress] Done for function is_valid_mode
+[eva:progress] 
+  computing for function is_valid_mode <- main.
+  Called from stdio_c.c:60.
+[eva:progress] Recording results for is_valid_mode
+[eva:progress] Done for function is_valid_mode
+[eva:progress] 
+  computing for function is_valid_mode <- main.
+  Called from stdio_c.c:60.
+[eva:progress] Recording results for is_valid_mode
+[eva:progress] Done for function is_valid_mode
+[eva:progress] 
+  computing for function is_valid_mode <- main.
+  Called from stdio_c.c:60.
+[eva:progress] Recording results for is_valid_mode
+[eva:progress] Done for function is_valid_mode
+[eva:progress] stdio_c.c:61: assertion 'valid_mode_test' got status valid.
 [eva:progress] Recording results for main
 [eva:progress] Done for function main
 [eva] ====== VALUES COMPUTED ======
@@ -470,7 +501,7 @@
   errno ∈ [--..--]
   Frama_C_entropy_source ∈ [--..--]
 [eva:final-states] Values at end of function is_valid_mode:
-  __retres ∈ {1}
+  __retres ∈ {0; 1}
 [eva:final-states] Values at end of function fmemopen:
   __fc_heap_status ∈ [--..--]
   errno ∈ [--..--]
@@ -524,6 +555,8 @@
   buf[0..8] ∈ [--..--] or UNINITIALIZED
      [9] ∈ {0} or UNINITIALIZED
   r_1 ∈ {{ NULL ; &buf[0] }} or UNINITIALIZED
+  ok ∈ {1} or UNINITIALIZED
+  ko ∈ {0} or UNINITIALIZED
   __retres ∈ {0; 1}
   __malloc_w_getline_l53[0..1] ∈ [--..--] or UNINITIALIZED
   __realloc_w_getline_l84[0..2147483645] ∈ [--..--] or UNINITIALIZED

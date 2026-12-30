@@ -23,7 +23,7 @@
 
 ##########################################################################
 
-JSON_API_GIT="git@git.frama-c.com:frama-c/frama-c-api-json.git"
+JSON_API_GIT="git@git.frama-c.com:/frama-c/frama-c-api-json.git"
 JSON_API_DIR="frama-c-api-json"
 ARTIFACT="./api/frama-c-api-json.tar.gz"
 

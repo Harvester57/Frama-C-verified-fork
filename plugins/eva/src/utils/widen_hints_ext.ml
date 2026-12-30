@@ -121,18 +121,20 @@ let widen_hint_terms_of_terms terms =
   with
     Invalid_hint -> None
 
-let typer typing_context loc args =
-  let var_term, hint_terms =
-    terms_of_parsed_widen_hints typing_context loc args
-  in
-  let terms = var_term :: hint_terms in
-  Ext_terms terms
+let typer typing_context loc = function
+  | Logic_ptree.Ext_list args ->
+    let var_term, hint_terms =
+      terms_of_parsed_widen_hints typing_context loc args
+    in
+    let terms = var_term :: hint_terms in
+    Ext_terms terms
+  | _ -> typing_context.Logic_typing.error loc "Unexpected extension content."
 
 let printer _pp fmt ext =
   match ext with
   | Ext_id _ -> assert false
   | Ext_preds _ -> assert false
-  | Ext_annot _ -> assert false
+  | Ext_record _ -> assert false
   | Ext_terms terms ->
     match widen_hint_terms_of_terms terms with
     | Some (hint_lval, hint_terms) ->
@@ -144,15 +146,16 @@ let printer _pp fmt ext =
       Format.fprintf fmt "<invalid widen_hints>"
 
 let () =
-  Acsl_extension.register_code_annot_next_both
-    ~plugin:"eva" "widen_hints" typer ~printer false
+  Acsl_extension.register
+    ~plugin:"eva" "widen_hints" Esyntax_list Ext_code_annot_loop_and_stmt
+    typer ~printer false
 
 let get_widen_hints_annots stmt =
   Annotations.fold_code_annot
     (fun _emitter annot acc ->
        match annot with
        | {annot_content =
-            AExtended (_, _, {ext_name = "widen_hints"; ext_kind = Ext_terms terms})} ->
+            AExtended (_, _, {ext_clause = "widen_hints"; ext_content = Ext_terms terms})} ->
          (* loop widen_hints *)
          acc @ [terms]
        | _ -> acc

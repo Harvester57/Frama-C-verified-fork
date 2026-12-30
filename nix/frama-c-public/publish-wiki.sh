@@ -26,7 +26,7 @@
 
 ##########################################################################
 
-PUB_WIKI_GIT="git@git.frama-c.com:pub/frama-c.wiki.git"
+PUB_WIKI_GIT="git@git.frama-c.com:/pub/frama-c.wiki.git"
 PUB_WIKI_DIR="pub-wiki"
 SRC_WIKI_DIR="wiki"
 

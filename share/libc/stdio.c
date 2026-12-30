@@ -26,14 +26,14 @@ __PUSH_FC_STDLIB
   assigns \result \from mode[0 .. strlen(mode)];
  */
 static bool is_valid_mode(char const *mode) {
-  if (!(mode[0] != 'r' || mode[0] != 'w' || mode[0] != 'a')) return false;
+  if (!(mode[0] == 'r' || mode[0] == 'w' || mode[0] == 'a')) return false;
   // single-char mode string; ok
   if (!mode[1]) return true;
   // two- or three-char mode string
-  if (!(mode[1] != 'b' || mode[1] != '+')) return false;
+  if (!(mode[1] == 'b' || mode[1] == '+')) return false;
   // two-char mode string; ok
   if (!mode[2]) return true;
-  if (mode[2] == mode[1] || !(mode[2] != 'b' || mode[2] != '+')) return false;
+  if (mode[2] == mode[1] || !(mode[2] == 'b' || mode[2] == '+')) return false;
   // a three-char mode string is ok; everything else is not
   return !mode[3];
 }

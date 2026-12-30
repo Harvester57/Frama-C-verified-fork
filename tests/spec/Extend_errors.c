@@ -7,6 +7,7 @@
   EXIT: 1
   STDOPT: +"-cpp-extra-args=-DWARN_EXT_UNKNOWN"
   STDOPT: +"-cpp-extra-args=-DERR_EXT_AMBIGUITY"
+  STDOPT: +"-cpp-extra-args=-DERR_EXT_CAT"
 */
 
 /*@ \myplugin1::foo x == 0;
@@ -37,4 +38,21 @@ int kernel(int x) {
 // Using an extension registered 2 times or more with different plugins
 #ifdef ERR_EXT_AMBIGUITY
 //@ foo x == 0;
+#endif
+
+// Using an extension registered with an unauthorised category.
+#ifdef ERR_EXT_CAT
+/*@ edef: */;
+int nok(int x) {
+  /*@ loop econt (x == 0) {}*/
+  for (int i = 0; i < 2; i++) x = i;
+  /*@ loop efunc int A(x);}*/
+  for (int i = 0; i < 2; i++) x = i;
+
+  /*@ ebeha A: */
+
+  /*@ evalu (x==0): */
+  y = x++;
+  return x;
+}
 #endif

@@ -6,8 +6,8 @@
 (*                                                                        *)
 (**************************************************************************)
 
-open Cil_types
 open Logic_ptree
+open Cil_types
 
 type slevel_annotation =
   | SlevelMerge
@@ -51,7 +51,7 @@ type allocation_kind = By_stack | Fresh | Fresh_weak | Imprecise
 exception Parse_error
 
 (* Where an Eva directive is applied. *)
-type kind =
+type category =
   | Here (* The directive is applied when encountered. *)
   | Stmt (* The directive has effect on the next statement. *)
   | Loop (* The directive concerns a loop. *)
@@ -60,11 +60,11 @@ module type Annotation =
 sig
   type t
 
-  val name : string
-  val kind : kind
+  val clause : string
+  val category : category
   val parse : typing_context:Logic_typing.typing_context -> lexpr list -> t
-  val export : t -> acsl_extension_kind
-  val import : acsl_extension_kind -> t
+  val export : t -> acsl_extension_content
+  val import : acsl_extension_content -> t
   val print : Format.formatter -> t -> unit
 end
 
@@ -72,29 +72,34 @@ module Register (M : Annotation) =
 struct
   include M
 
-  let typer typing_context loc args =
-    try export (parse ~typing_context args)
-    with Parse_error ->
-      typing_context.Logic_typing.error loc "Invalid %s directive" name
+  let typer typing_context loc = function
+    | Ext_list args ->
+      begin
+        try export (parse ~typing_context args)
+        with Parse_error ->
+          typing_context.Logic_typing.error loc "Invalid %s directive" clause
+      end
+    | _ -> typing_context.Logic_typing.error loc "Unexpected extension content."
 
   let printer _pp fmt lp =
     print fmt (import lp)
 
   let () =
-    let register =
-      match kind with
-      | Here -> Acsl_extension.register_code_annot
-      | Stmt -> Acsl_extension.register_code_annot_next_stmt
-      | Loop -> Acsl_extension.register_code_annot_next_loop
+    let cat =
+      match category with
+      | Here -> Ext_code_annot_stmt
+      | Stmt -> Ext_code_annot_next_stmt
+      | Loop -> Ext_code_annot_loop_and_stmt
     in
-    register ~plugin:"eva" name typer ~printer false
+    Acsl_extension.register ~plugin:"eva" clause Esyntax_list cat typer
+      ~printer false
 
   let get stmt =
     let filter_add _emitter annot acc =
       match annot.annot_content with
-      | Cil_types.AExtended (_, is_loop_annot, {ext_name=name'; ext_kind})
-        when name' = name && is_loop_annot = (kind = Loop) ->
-        import ext_kind :: acc
+      | Cil_types.AExtended (_, is_loop_annot, {ext_clause=clause'; ext_content})
+        when clause' = clause && is_loop_annot = (category = Loop) ->
+        import ext_content :: acc
       | _ -> acc
     in
     List.rev (Annotations.fold_code_annot filter_add stmt [])
@@ -103,9 +108,9 @@ struct
     let loc = Cil_datatype.Stmt.loc stmt in
     let param = M.export annot in
     let extension =
-      Logic_const.new_acsl_extension ~plugin:"eva" name loc false param
+      Logic_const.new_acsl_extension ~plugin:"eva" clause loc false param
     in
-    let annot_node = Cil_types.AExtended ([], kind = Loop, extension) in
+    let annot_node = Cil_types.AExtended ([], category = Loop, extension) in
     let code_annotation = Logic_const.new_code_annotation annot_node in
     Annotations.add_code_annot emitter stmt code_annotation
 end
@@ -114,8 +119,8 @@ end
 module Slevel = Register (struct
     type t = slevel_annotation
 
-    let name = "slevel"
-    let kind = Here
+    let clause = "slevel"
+    let category = Here
 
     let parse ~typing_context:_ = function
       | [{lexpr_node = PLvar "default"}] -> SlevelDefault
@@ -159,8 +164,8 @@ module Slevel = Register (struct
 module Unroll = Register (struct
     type t = unroll_annotation
 
-    let name = "unroll"
-    let kind = Loop
+    let clause = "unroll"
+    let category = Loop
 
     let parse ~typing_context = function
       | [] -> UnrollFull
@@ -203,7 +208,7 @@ module SplitTermAnnotation =
 struct
   type t = split_term
 
-  let kind = Here
+  let category = Here
 
   let parse ~typing_context:context = function
     | [{lexpr_node = PLvar "\\cases"}] ->
@@ -246,17 +251,17 @@ end
 
 module Split = Register (struct
     include SplitTermAnnotation
-    let name = "split"
+    let clause = "split"
   end)
 
 module Merge = Register (struct
     include SplitTermAnnotation
-    let name = "merge"
+    let clause = "merge"
   end)
 
 module DynamicSplit = Register (struct
     include SplitTermAnnotation
-    let name = "dynamic_split"
+    let clause = "dynamic_split"
   end)
 
 let get_slevel_annot stmt =
@@ -287,8 +292,8 @@ let add_flow_annot ~emitter stmt flow_annotation =
 
 module Subdivision = Register (struct
     type t = int
-    let name = "subdivide"
-    let kind = Stmt
+    let clause = "subdivide"
+    let category = Stmt
 
     let parse ~typing_context:_ = function
       | [{lexpr_node = PLconstant (IntConstant i)}] ->
@@ -337,8 +342,8 @@ module Allocation = struct
 
   include Register (struct
       type t = allocation_kind
-      let name = "eva_allocate"
-      let kind = Stmt
+      let clause = "eva_allocate"
+      let category = Stmt
 
       let parse ~typing_context:_ = function
         | [{lexpr_node = PLvar s}] -> Option.get ~exn:Parse_error (of_string s)
@@ -377,8 +382,8 @@ let get_allocation = Allocation.get
 
 module ArraySegmentation = Register (struct
     type t = Cil_types.varinfo * Cil_types.offset * Cil_types.exp list
-    let name = "array_partition"
-    let kind = Here
+    let clause = "array_partition"
+    let category = Here
 
     let convert = function
       | {term_node =  TLval (TVar {lv_origin=Some vi}, toffset)} :: tbounds ->
@@ -418,13 +423,13 @@ module ArraySegmentation = Register (struct
 
 type array_segmentation = ArraySegmentation.t
 let add_array_segmentation = ArraySegmentation.add
-let read_array_segmentation ext = ArraySegmentation.import ext.ext_kind
+let read_array_segmentation ext = ArraySegmentation.import ext.ext_content
 
 
 module DomainScope = Register (struct
     type t = string * Cil_types.varinfo list
-    let name = "eva_domain_scope"
-    let kind = Here
+    let clause = "eva_domain_scope"
+    let category = Here
 
     let parse ~typing_context:context =
       let parse_domain = function
@@ -472,4 +477,4 @@ module DomainScope = Register (struct
 
 type domain_scope = DomainScope.t
 let add_domain_scope = DomainScope.add
-let read_domain_scope ext = DomainScope.import ext.ext_kind
+let read_domain_scope ext = DomainScope.import ext.ext_content

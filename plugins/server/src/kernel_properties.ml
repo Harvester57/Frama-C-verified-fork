@@ -86,7 +86,7 @@ struct
         | PKEnsures(_,Returns) -> t_returns
         | PKTerminates -> t_terminates
       end
-    | IPExtended { ie_ext={ ext_name=_ } } -> t_ext
+    | IPExtended { ie_ext={ ext_clause=_ } } -> t_ext
     | IPAxiomatic _ -> t_axiomatic
     | IPModule _ -> t_module
     | IPLemma { il_pred = { tp_kind = Admit } } -> t_axiom
@@ -106,7 +106,7 @@ struct
         | AVariant _ -> t_loop_variant
         | AAssigns _ -> t_loop_assigns
         | AAllocation _ -> t_loop_allocates
-        | AExtended(_,_,{ext_name=_}) -> t_ext
+        | AExtended(_,_,{ext_clause=_}) -> t_ext
       end
     | IPAllocation _ -> t_allocates
     | IPAssigns _ -> t_assigns

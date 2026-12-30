@@ -30,7 +30,7 @@
 
 ##########################################################################
 
-PUB_WEBSITE_GIT="git@git.frama-c.com:pub/pub.frama-c.com.git"
+PUB_WEBSITE_GIT="git@git.frama-c.com:/pub/pub.frama-c.com.git"
 PUB_WEBSITE_DIR="pub-website"
 SRC_WEBSITE_DIR="website"
 

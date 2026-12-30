@@ -708,39 +708,27 @@ module V_Or_Uninitialized = struct
     | 3 -> C_init_noesc v
     | _ -> assert false
 
+
+  let map f v = create (get_flags v) (f (get_v v))
+  let map2 f_flags f_v v1 v2 =
+    create (f_flags (get_flags v1) (get_flags v2)) (f_v (get_v v1) (get_v v2))
+
+  let map2_join_flags = map2 (land)
+  let map2_narrow_flags = map2 (lor)
+
   (* let (==>) = (fun x y -> (not x) || y) *)
 
   type widen_hint = V.widen_hint
-  let widen ?size ?hint t1 t2 =
-    create (get_flags t2) (V.widen ?size ?hint (get_v t1) (get_v t2))
+  let widen ?size ?hint = map2_join_flags (V.widen ?size ?hint)
 
   let equal t1 t2 =
     (get_flags t1) = (get_flags t2) &&
     V.equal (get_v t1) (get_v t2)
 
-  let join t1 t2 =
-    create
-      ((get_flags t1) land (get_flags t2))
-      (V.join (get_v t1) (get_v t2))
-
-  let narrow t1 t2 =
-    create
-      ((get_flags t1) lor (get_flags t2))
-      (V.narrow (get_v t1) (get_v t2))
-
-  let link t1 t2 =
-    create
-      ((get_flags t1) land (get_flags t2))
-      (V.link (get_v t1) (get_v t2))
-
-  let meet t1 t2 =
-    create
-      ((get_flags t1) lor (get_flags t2))
-      (V.meet (get_v t1) (get_v t2))
-
-  let map f v = create (get_flags v) (f (get_v v))
-  let map2 f v1 v2 =
-    create ((get_flags v1) land (get_flags v2)) (f (get_v v1) (get_v v2))
+  let join = map2_join_flags V.join
+  let link = map2_join_flags V.link
+  let narrow = map2_narrow_flags V.narrow
+  let meet = map2_narrow_flags V.meet
 
   let bottom = C_init_noesc V.bottom
   let top = C_uninit_esc V.top
@@ -843,25 +831,15 @@ module V_Or_Uninitialized = struct
     inform_extract_pointer_bits,
     create (get_flags t) v
 
-  let shift_bits ~topify ~offset ~size t =
-    create
-      (get_flags t)
-      (V.shift_bits ~topify ~offset ~size (get_v t))
+  let shift_bits ~topify ~offset ~size =
+    map (V.shift_bits ~topify ~offset ~size)
 
-  let merge_distinct_bits ~topify ~conflate_bottom value t =
-    create
-      ((get_flags t) land (get_flags value))
-      (V.merge_distinct_bits ~topify ~conflate_bottom (get_v value) (get_v t))
+  let merge_distinct_bits ~topify ~conflate_bottom =
+    map2_join_flags (V.merge_distinct_bits ~topify ~conflate_bottom)
 
-  let topify_with_origin o t =
-    create
-      (get_flags t)
-      (V.topify_with_origin o (get_v t))
+  let topify_with_origin o = map (V.topify_with_origin o)
 
-  let anisotropic_cast ~size t =
-    create
-      (get_flags t)
-      (V.anisotropic_cast ~size (get_v t))
+  let anisotropic_cast ~size = map (V.anisotropic_cast ~size)
 
   let singleton_zero = C_init_noesc (V.singleton_zero)
   let merge_neutral_element = singleton_zero
@@ -907,6 +885,7 @@ module V_Or_Uninitialized = struct
     | C_uninit_noesc(v) | C_init_esc(v) -> Z.succ (vcard v)
     | C_uninit_esc(v) -> Z.add 2z (vcard v)
 
+  let map2 = map2_join_flags
 end
 
 module V_Offsetmap = struct

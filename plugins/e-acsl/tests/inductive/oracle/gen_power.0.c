@@ -19,7 +19,7 @@ logic integer power_fun3(integer x, integer y) =
 
 */
 void __gen_e_acsl_power_fun3(__e_acsl_mpz_t *__retres_arg, int x,
-                             __e_acsl_mpz_struct * y);
+                             __e_acsl_mpz_struct *y);
 
 /*@ predicate power(integer x, integer y, integer p) = power_fun3(x, y) == p;
  */
@@ -40,7 +40,7 @@ logic integer power2_fun3(integer x, integer y) =
 
 */
 void __gen_e_acsl_power2_fun3(__e_acsl_mpz_t *__retres_arg, int x,
-                              __e_acsl_mpz_struct * y);
+                              __e_acsl_mpz_struct *y);
 
 /*@
 predicate power2(integer x, integer y, integer p) = power2_fun3(x, y) == p;
@@ -129,16 +129,15 @@ int main(void)
 }
 
 /*@ assigns (*__retres_arg)[0];
-    assigns (*__retres_arg)[0] \from x, *(&(y[0]));
- */
+    assigns (*__retres_arg)[0] \from x, *y; */
 void __gen_e_acsl_power_fun3(__e_acsl_mpz_t *__retres_arg, int x,
-                             __e_acsl_mpz_struct * y)
+                             __e_acsl_mpz_struct *y)
 {
   __e_acsl_mpz_t __gen_e_acsl_;
   int __gen_e_acsl_eq;
   __e_acsl_mpz_t __gen_e_acsl_if;
   __gmpz_init_set_si(__gen_e_acsl_,0L);
-  __gen_e_acsl_eq = __gmpz_cmp((__e_acsl_mpz_struct const *)(y),
+  __gen_e_acsl_eq = __gmpz_cmp((__e_acsl_mpz_struct const *)y,
                                (__e_acsl_mpz_struct const *)(__gen_e_acsl_));
   if (__gen_e_acsl_eq == 0) {
     __e_acsl_mpz_t __gen_e_acsl__2;
@@ -156,10 +155,9 @@ void __gen_e_acsl_power_fun3(__e_acsl_mpz_t *__retres_arg, int x,
     __e_acsl_mpz_t __gen_e_acsl_mul;
     __gmpz_init_set_si(__gen_e_acsl__3,1L);
     __gmpz_init(__gen_e_acsl_sub);
-    __gmpz_sub(__gen_e_acsl_sub,(__e_acsl_mpz_struct const *)(y),
+    __gmpz_sub(__gen_e_acsl_sub,(__e_acsl_mpz_struct const *)y,
                (__e_acsl_mpz_struct const *)(__gen_e_acsl__3));
-    __gen_e_acsl_power_fun3(& __gen_e_acsl_power_fun3_3,x,
-                            (__e_acsl_mpz_struct *)__gen_e_acsl_sub);
+    __gen_e_acsl_power_fun3(& __gen_e_acsl_power_fun3_3,x,__gen_e_acsl_sub);
     __gmpz_init_set(__gen_e_acsl_q,
                     (__e_acsl_mpz_struct const *)(__gen_e_acsl_power_fun3_3));
     __gmpz_init_set_si(__gen_e_acsl_x,(long)x);
@@ -192,8 +190,7 @@ int __gen_e_acsl_power(int x, int y, int p)
   __e_acsl_mpz_t __gen_e_acsl_p;
   int __gen_e_acsl_eq_2;
   __gmpz_init_set_si(__gen_e_acsl_y,(long)y);
-  __gen_e_acsl_power_fun3(& __gen_e_acsl_power_fun3_4,x,
-                          (__e_acsl_mpz_struct *)__gen_e_acsl_y);
+  __gen_e_acsl_power_fun3(& __gen_e_acsl_power_fun3_4,x,__gen_e_acsl_y);
   __gmpz_init_set_si(__gen_e_acsl_p,(long)p);
   __gen_e_acsl_eq_2 = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl_power_fun3_4),
                                  (__e_acsl_mpz_struct const *)(__gen_e_acsl_p));
@@ -205,16 +202,15 @@ int __gen_e_acsl_power(int x, int y, int p)
 }
 
 /*@ assigns (*__retres_arg)[0];
-    assigns (*__retres_arg)[0] \from x, *(&(y[0]));
- */
+    assigns (*__retres_arg)[0] \from x, *y; */
 void __gen_e_acsl_power2_fun3(__e_acsl_mpz_t *__retres_arg, int x,
-                              __e_acsl_mpz_struct * y)
+                              __e_acsl_mpz_struct *y)
 {
   __e_acsl_mpz_t __gen_e_acsl__4;
   int __gen_e_acsl_eq_3;
   __e_acsl_mpz_t __gen_e_acsl_if_3;
   __gmpz_init_set_si(__gen_e_acsl__4,0L);
-  __gen_e_acsl_eq_3 = __gmpz_cmp((__e_acsl_mpz_struct const *)(y),
+  __gen_e_acsl_eq_3 = __gmpz_cmp((__e_acsl_mpz_struct const *)y,
                                  (__e_acsl_mpz_struct const *)(__gen_e_acsl__4));
   if (__gen_e_acsl_eq_3 == 0) {
     __e_acsl_mpz_t __gen_e_acsl__5;
@@ -231,10 +227,10 @@ void __gen_e_acsl_power2_fun3(__e_acsl_mpz_t *__retres_arg, int x,
     __e_acsl_mpz_t __gen_e_acsl_if_2;
     __gmpz_init_set_si(__gen_e_acsl__6,1L);
     __gmpz_init(__gen_e_acsl_sub_2);
-    __gmpz_sub(__gen_e_acsl_sub_2,(__e_acsl_mpz_struct const *)(y),
+    __gmpz_sub(__gen_e_acsl_sub_2,(__e_acsl_mpz_struct const *)y,
                (__e_acsl_mpz_struct const *)(__gen_e_acsl__6));
     __gen_e_acsl_power2_fun3(& __gen_e_acsl_power2_fun3_3,x,
-                             (__e_acsl_mpz_struct *)__gen_e_acsl_sub_2);
+                             __gen_e_acsl_sub_2);
     __gmpz_init_set(__gen_e_acsl_q_2,
                     (__e_acsl_mpz_struct const *)(__gen_e_acsl_power2_fun3_3));
     if (x == x) {
@@ -292,8 +288,7 @@ int __gen_e_acsl_power2(int x, int y, int p)
   __e_acsl_mpz_t __gen_e_acsl_p_2;
   int __gen_e_acsl_eq_4;
   __gmpz_init_set_si(__gen_e_acsl_y_2,(long)y);
-  __gen_e_acsl_power2_fun3(& __gen_e_acsl_power2_fun3_4,x,
-                           (__e_acsl_mpz_struct *)__gen_e_acsl_y_2);
+  __gen_e_acsl_power2_fun3(& __gen_e_acsl_power2_fun3_4,x,__gen_e_acsl_y_2);
   __gmpz_init_set_si(__gen_e_acsl_p_2,(long)p);
   __gen_e_acsl_eq_4 = __gmpz_cmp((__e_acsl_mpz_struct const *)(__gen_e_acsl_power2_fun3_4),
                                  (__e_acsl_mpz_struct const *)(__gen_e_acsl_p_2));

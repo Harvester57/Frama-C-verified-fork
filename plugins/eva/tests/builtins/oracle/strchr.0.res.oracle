@@ -235,7 +235,7 @@
 [eva:progress] strchr.c:271: 
   function strchr: precondition 'valid_string_s' got status valid.
 [eva:alarm] strchr.c:271: Warning: 
-  pointer subtraction. assert \base_addr(_ss) ≡ \base_addr(tab_str[i]);
+  pointer subtraction. assert \pointer_comparable(_ss,tab_str[i]);
 [eva:show] strchr.c:271: Frama_C_show_each_mystrchr: [0..13]
 [eva:progress] strchr.c:272: assertion got status valid.
 [eva:progress] Recording results for strchr_misc_array
@@ -250,7 +250,7 @@
 [eva:progress] strchr.c:304: 
   function strchr: precondition 'valid_string_s' got status valid.
 [eva:alarm] strchr.c:304: Warning: 
-  pointer subtraction. assert \base_addr(_ss) ≡ \base_addr(str);
+  pointer subtraction. assert \pointer_comparable(_ss,str);
 [eva:show] strchr.c:304: Frama_C_show_each_mystrchr: {12; 14}
 [eva:progress] strchr.c:305: assertion got status valid.
 [eva:progress] strchr.c:307: Call to builtin strchr
@@ -290,21 +290,21 @@
 [eva:progress] strchr.c:326: 
   function strchr: precondition 'valid_string_s' got status valid.
 [eva:alarm] strchr.c:326: Warning: 
-  pointer subtraction. assert \base_addr(_s) ≡ \base_addr(s1);
+  pointer subtraction. assert \pointer_comparable(_s,s1);
 [eva:show] strchr.c:326: Frama_C_show_each_mystrchr2: {3; 4}
 [eva:progress] strchr.c:327: assertion got status valid.
 [eva:progress] strchr.c:330: Call to builtin strchr
 [eva:progress] strchr.c:330: 
   function strchr: precondition 'valid_string_s' got status valid.
 [eva:alarm] strchr.c:330: Warning: 
-  pointer subtraction. assert \base_addr(_s_0) ≡ \base_addr(s1);
+  pointer subtraction. assert \pointer_comparable(_s_0,s1);
 [eva:show] strchr.c:330: Frama_C_show_each_mystrchr2: {3; 4}
 [eva:progress] strchr.c:331: assertion got status valid.
 [eva:progress] strchr.c:335: Call to builtin strchr
 [eva:progress] strchr.c:335: 
   function strchr: precondition 'valid_string_s' got status valid.
 [eva:alarm] strchr.c:335: Warning: 
-  pointer subtraction. assert \base_addr(_ss) ≡ \base_addr(s1);
+  pointer subtraction. assert \pointer_comparable(_ss,s1);
 [eva:show] strchr.c:335: Frama_C_show_each_mystrchr: {3; 4}
 [eva:progress] strchr.c:336: assertion got status valid.
 [eva:partition] strchr.c:334: starting to merge loop iterations
@@ -661,14 +661,14 @@
 [eva:alarm] strchr.c:528: Warning: 
   function strchr: precondition 'valid_string_s' got status unknown.
 [eva:alarm] strchr.c:528: Warning: 
-  pointer subtraction. assert \base_addr(_ss_1) ≡ \base_addr(s);
+  pointer subtraction. assert \pointer_comparable(_ss_1,s);
 [eva:show] strchr.c:528: Frama_C_show_each_mystrchr: [-1..29]
 [eva:progress] strchr.c:529: assertion got status valid.
 [eva:progress] strchr.c:530: Call to builtin strchr
 [eva:alarm] strchr.c:530: Warning: 
   function strchr: precondition 'valid_string_s' got status unknown.
 [eva:alarm] strchr.c:530: Warning: 
-  pointer subtraction. assert \base_addr(_ss_2) ≡ \base_addr(s);
+  pointer subtraction. assert \pointer_comparable(_ss_2,s);
 [eva:show] strchr.c:530: Frama_C_show_each_mystrchr: [-1..29]
 [eva:progress] strchr.c:531: assertion got status valid.
 [eva:progress] Recording results for strchr_unbounded
@@ -684,7 +684,7 @@
 [eva:alarm] strchr.c:538: Warning: 
   pointer comparison. assert \pointer_comparable(_ss,(char *)0);
 [eva:alarm] strchr.c:538: Warning: 
-  pointer subtraction. assert \base_addr(_ss) ≡ \base_addr(s);
+  pointer subtraction. assert \pointer_comparable(_ss,s);
 [eva:alarm] strchr.c:538: Warning: 
   signed overflow. assert -2147483648 ≤ _ss - s;
 [eva:alarm] strchr.c:538: Warning: 

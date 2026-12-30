@@ -786,6 +786,12 @@ struct
     let addrs = C.logic env t in
     p_all (L.valid sigma acs) (L.region (Ctypes.object_of te) addrs)
 
+  let comparable env label t1 t2 =
+    let sigma = C.mem_at env (Clabels.of_logic label) in
+    let l1 = loc_of_term env t1 in
+    let l2 = loc_of_term env t2 in
+    M.comparable sigma l1 l2
+
   let initialized env label t =
     let te = Ast_types.Acsl.direct_pointed_ctype t.term_type in
     let sigma = C.mem_at env (Clabels.of_logic label) in
@@ -882,14 +888,7 @@ struct
     | Pvalid_read(label,t) -> valid env RD label t
     | Pobject_pointer(label,t) -> valid env OBJ label t
 
-    | Ppointer_comparable (_label, a, b) ->
-      let rec strip t =
-        match t.term_node with (* we want to keep a pointer type in the end *)
-        | TCast(_, _, t) when Ast_types.Acsl.is_ptr t.term_type -> strip t
-        | _ -> t
-      in
-      let base t = M.base_addr @@ loc_of_term env @@ strip t in
-      M.loc_eq (base a) (base b)
+    | Ppointer_comparable (label, a, b) -> comparable env label a b
 
     | Pinitialized(label, t) -> initialized env label t
     | Pdangling (label, t) -> dangling env label t

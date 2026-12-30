@@ -424,6 +424,7 @@ struct
   let valid sigma acs r = M.valid sigma acs @@ rloc r
   let dangling sigma r = M.dangling sigma @@ rloc r
   let invalid sigma r = M.invalid sigma (rloc r)
+  let comparable sigma l1 l2 = M.comparable sigma (LOADER.loc l1) (LOADER.loc l2)
 
   let included (a : segment) (b : segment) =
     match rloc_region a, rloc_region b with

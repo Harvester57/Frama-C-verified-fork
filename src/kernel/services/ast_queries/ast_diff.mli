@@ -117,7 +117,7 @@ val is_same_predicate: predicate -> predicate -> is_same_env -> bool
 val set_extension_diff:
   is_same_ext:
     (plugin:string -> string ->
-     acsl_extension_kind -> acsl_extension_kind -> is_same_env -> bool)
+     acsl_extension_content -> acsl_extension_content -> is_same_env -> bool)
   -> unit
 (** access custom comparison functions for ACSL extensions
     @before 30.0-Zinc This function did not take a [plugin:string] parameter

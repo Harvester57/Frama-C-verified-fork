@@ -59,6 +59,9 @@ theory MemAddr
   predicate valid_obj (m: malloc) (p: addr) =
     0 <> p.base /\ 0 <= p.offset /\ p.offset <= m[p.base] /\ m[p.base] > 0
 
+  predicate comparable (m: malloc) (p: addr) (q: addr) =
+    valid_obj m p /\ valid_obj m q /\ p.base = q.base
+
   predicate invalid (m : malloc) (p:addr) (n:int) =
     n <= 0 \/ p.base = 0 \/ m[p.base] <= p.offset \/ p.offset + n <= 0
 

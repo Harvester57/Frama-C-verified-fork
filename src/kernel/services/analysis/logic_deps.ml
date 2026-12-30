@@ -20,37 +20,43 @@ let compute_term_deps = ref (fun _stmt _expr -> None)
 (* Register slice ACSL extensions: these are directives for the slicing plugin,
    but they are processed in this file so we also register them here. *)
 let () =
-  let typer typing_context loc args =
-    match args with
-    | [] -> Ext_terms []
-    | _ -> typing_context.Logic_typing.error loc "Invalid slice directive"
+  let typer typing_context loc = function
+    | Logic_ptree.Ext_list [] -> Ext_terms []
+    | Logic_ptree.Ext_list _ ->
+      typing_context.Logic_typing.error loc "Invalid slice directive"
+    | _ -> typing_context.Logic_typing.error loc "Unexpected extension content."
   in
-  Acsl_extension.register_code_annot_next_stmt
-    ~plugin:"slicing" "slice_preserve_stmt" typer false;
-  Acsl_extension.register_code_annot
-    ~plugin:"slicing" "slice_preserve_ctrl" typer false;
-  let expr_typer typing_context loc args =
-    match args with
-    | [] -> typing_context.Logic_typing.error loc "Invalid slice directive"
-    | _ ->
+  Acsl_extension.register
+    ~plugin:"slicing" "slice_preserve_stmt" Esyntax_list Ext_code_annot_loop_and_stmt
+    typer false;
+  Acsl_extension.register
+    ~plugin:"slicing" "slice_preserve_ctrl" Esyntax_list Ext_code_annot_stmt
+    typer false;
+  let expr_typer typing_context loc =
+    function
+    | Logic_ptree.Ext_list [] ->
+      typing_context.Logic_typing.error loc "Invalid slice directive"
+    | Logic_ptree.Ext_list args ->
       let type_term =
         let open Logic_typing in
         typing_context.type_term typing_context typing_context.pre_state
       in
       Ext_terms (List.map type_term args)
+    | _ -> typing_context.Logic_typing.error loc "Unexpected extension content."
   in
-  Acsl_extension.register_code_annot
-    ~plugin:"slicing" "slice_preserve_expr" expr_typer false
+  Acsl_extension.register
+    ~plugin:"slicing" "slice_preserve_expr" Esyntax_list Ext_code_annot_stmt
+    expr_typer false
 
 type slice_directive = Stmt | Ctrl | Terms of term list
 
 let slice_directive acsl_extension =
-  match acsl_extension.ext_name with
+  match acsl_extension.ext_clause with
   | "slice_preserve_stmt" -> Some Stmt
   | "slice_preserve_ctrl" -> Some Ctrl
   | "slice_preserve_expr" ->
     begin
-      match acsl_extension.ext_kind with
+      match acsl_extension.ext_content with
       | Ext_terms terms -> Some (Terms terms)
       | _ -> assert false
     end
@@ -536,7 +542,7 @@ let get_zone_from_annot a (ki,kf) loop_body_opt results =
         (* to select the reachability of the directive *)
         add_ctrl_slice ki
       | None ->
-        match acsl_extension.ext_kind with
+        match acsl_extension.ext_content with
         | Ext_preds preds ->
           (* to select the declaration of the variables *)
           List.fold_left

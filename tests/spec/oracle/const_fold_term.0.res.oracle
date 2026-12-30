@@ -1,11 +1,12 @@
 [kernel] Parsing const_fold_term.i (no preprocessing)
 Custom terms :
-  !(21 + 21) folds to 0
-  !(21 - 21) folds to 1
-  0 < (42 ∧ 21) folds to 1
-  1 > (0 ∨ 21) folds to 0
-  0 ≢ (0 ≤ (42 ∧ 21)) folds to 1
-  1 ≡ (1 ≥ (1 ∨ 0)) folds to 1
+  !(21 + 21 ≢ 0) folds to 0
+  !(21 - 21 ≢ 0) folds to 1
+  0 < ((ℤ)(42 ≢ 0 ∧ 21 ≢ 0)) folds to 0 < ((ℤ)(42 ≢ 0 ∧ 21 ≢ 0))
+  1 > ((ℤ)0 ≢ 0 ∨ 21 ≢ 0) folds to 1 > ((ℤ)0 ≢ 0 ∨ 21 ≢ 0)
+  0 ≢ ((ℤ)0 ≤ ((ℤ)(42 ≢ 0 ∧ 21 ≢ 0))) folds to 0 ≢
+                                               ((ℤ)0 ≤ ((ℤ)(42 ≢ 0 ∧ 21 ≢ 0)))
+  1 ≡ ((ℤ)1 ≥ ((ℤ)1 ≢ 0 ∨ 0 ≢ 0)) folds to 1 ≡ ((ℤ)1 ≥ ((ℤ)1 ≢ 0 ∨ 0 ≢ 0))
 File terms :
   -(21 + 21) folds to -42
   ~21 folds to -22

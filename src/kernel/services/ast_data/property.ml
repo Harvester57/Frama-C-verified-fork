@@ -922,7 +922,7 @@ let rec short_pretty fmt p = match p with
     (match (Logic_const.pred_of_id_pred ip_pred).pred_name with
      | name :: _ -> Format.pp_print_string fmt name
      | [] -> pretty fmt p)
-  | IPExtended {ie_ext={ext_name}} -> Format.pp_print_string fmt ext_name
+  | IPExtended {ie_ext={ext_clause}} -> Format.pp_print_string fmt ext_clause
   | IPLemma {il_name=n}
   | IPTypeInvariant {iti_name=n} | IPGlobalInvariant {igi_name=n}
   | IPAxiomatic {iax_name=n} | IPModule {im_name=n} ->
@@ -1052,8 +1052,8 @@ struct
     | IPCodeAnnot {ica_kf=kf; ica_stmt=stmt; ica_ca={annot_content=AStmtSpec _}} ->
       [ K kf ; A "contract" ; S stmt ]
     | IPCodeAnnot {ica_kf=kf; ica_stmt=stmt;
-                   ica_ca={annot_content=AExtended (_, _, {ext_name})}} ->
-      [ K kf ; A ext_name ; S stmt ]
+                   ica_ca={annot_content=AExtended (_, _, {ext_clause})}} ->
+      [ K kf ; A ext_clause ; S stmt ]
     | IPCodeAnnot {ica_kf=kf; ica_ca={annot_content=AAssert (_,p)}} ->
       let a = Cil_printer.string_of_assert p.tp_kind in
       [K kf ; A a ; P p.tp_statement ]
@@ -1100,10 +1100,10 @@ struct
     | IPOther {io_name=name; io_loc=OLContract kf} -> [ K kf ; A name ]
     | IPOther {io_name=name; io_loc=OLStmt (kf, s)} -> [ K kf ; A name ; S s ]
 
-    | IPExtended {ie_loc=ELGlob; ie_ext={ext_name}} -> [A ext_name]
-    | IPExtended {ie_loc=ELContract kf; ie_ext={ext_name}} -> [K kf ; A ext_name]
-    | IPExtended {ie_loc=ELStmt (kf,s); ie_ext={ext_name}} ->
-      [K kf ; A ext_name ; S s]
+    | IPExtended {ie_loc=ELGlob; ie_ext={ext_clause}} -> [A ext_clause]
+    | IPExtended {ie_loc=ELContract kf; ie_ext={ext_clause}} -> [K kf ; A ext_clause]
+    | IPExtended {ie_loc=ELStmt (kf,s); ie_ext={ext_clause}} ->
+      [K kf ; A ext_clause ; S s]
 
     | IPPropertyInstance {ii_ip} -> parts_of_property ii_ip
 

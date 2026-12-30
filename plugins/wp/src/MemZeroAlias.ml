@@ -261,6 +261,7 @@ let scope _seq _s _xs = []
 let valid _sigma _acs _l = Warning.error ~source "No validity"
 let invalid _sigma _l = Warning.error ~source "No validity"
 let dangling _sigma _l = Warning.error ~source "No danglingness"
+let comparable _sigma _l = Warning.error ~source "No comparable"
 let initialized _sigma _l = Warning.error ~source "Mem0Alias: No initialized"
 let global _sigma _p = p_true
 

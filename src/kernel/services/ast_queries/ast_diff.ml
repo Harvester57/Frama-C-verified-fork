@@ -179,15 +179,15 @@ type is_same_env =
     enumitem: enumitem Cil_datatype.Enumitem.Map.t;
   }
 
-let is_same_acsl_extension_kind = ref (fun ~plugin:_ _ _ _ _ -> assert false)
+let is_same_acsl_extension_content = ref (fun ~plugin:_ _ _ _ _ -> assert false)
 
 let set_extension_diff ~is_same_ext =
-  is_same_acsl_extension_kind := is_same_ext
+  is_same_acsl_extension_content := is_same_ext
 
 let is_same_acsl_extension ext1 ext2 env =
-  ext1.ext_name = ext2.ext_name &&
+  ext1.ext_clause = ext2.ext_clause &&
   ext1.ext_plugin = ext2.ext_plugin &&
-  !is_same_acsl_extension_kind ~plugin:ext1.ext_plugin ext1.ext_name ext1.ext_kind ext2.ext_kind env
+  !is_same_acsl_extension_content ~plugin:ext1.ext_plugin ext1.ext_clause ext1.ext_content ext2.ext_content env
 
 module type Correspondence_table = sig
   include State_builder.Hashtbl

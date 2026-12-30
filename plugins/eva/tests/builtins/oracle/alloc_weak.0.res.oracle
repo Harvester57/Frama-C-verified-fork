@@ -76,7 +76,7 @@
 [eva:alarm] alloc_weak.c:62: Warning: 
   accessing uninitialized left-value. assert \initialized(&r);
 [eva:alarm] alloc_weak.c:62: Warning: 
-  pointer subtraction. assert \base_addr(q) ≡ \base_addr(r);
+  pointer subtraction. assert \pointer_comparable(q,r);
 [eva:alarm] alloc_weak.c:63: Warning: 
   pointer comparison. assert \pointer_comparable(q,r);
 [eva:progress] Recording results for main3
@@ -124,7 +124,7 @@
 [eva:progress] Done for function convergence_issue
 [eva:progress] Recording results for main
 [eva:progress] Done for function main
-[scope:rm_asserts] removing 1 assertion(s)
+[scope:rm_asserts] removing 2 assertion(s)
 [eva] ====== VALUES COMPUTED ======
 [eva:final-states] Values at end of function convergence_issue:
   __fc_heap_status ∈ [--..--]

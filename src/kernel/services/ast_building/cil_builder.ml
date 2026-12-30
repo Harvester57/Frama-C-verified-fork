@@ -610,6 +610,22 @@ struct
     | Addr lv ->
       Cil.mkAddrOrStartOf ~loc (build_lval ~scope ~loc lv)
 
+  let check_term t =
+    if Kernel.Check.get () then begin
+      match Logic_utils.type_of_term_node t.Cil_types.term_node with
+      | Ok typ when Cil_datatype.Logic_type.equal typ t.term_type -> ()
+      | Ok typ ->
+        Kernel.add_debug_keys Kernel.dkey_print_logic_coercions;
+        Kernel.fatal "Cil_builder has built an ill-typed ACSL term %a: \
+                      declared type is %a, expected type was %a"
+          Printer.pp_term t Printer.pp_logic_type t.term_type
+          Printer.pp_logic_type typ
+      | Error msg ->
+        Kernel.add_debug_keys Kernel.dkey_print_logic_coercions;
+        Kernel.fatal "Error while type-checking %a: %s"
+          Printer.pp_term t msg
+    end
+
   (* restyp is the type of result *)
   let rec build_term_lval ~scope ~loc ~restyp = function
     | Result -> Cil_types.(TResult (Option.get restyp), TNoOffset)
@@ -627,7 +643,7 @@ struct
           host, Logic_const.addTermOffset offset' offset
         | Ctype { tnode = TPtr _ } ->
           let base = Logic_const.term ~loc (TLval tlv') lty in
-          let aty = Ast_types.Acsl.set_conversion lty t'.term_type in
+          let aty = Ast_types.Acsl.set_lifting ~source:lty ~lift:t'.term_type in
           let addr = Logic_const.term ~loc (TBinOp (PlusPI,base,t')) aty in
           TMem addr, TNoOffset
         | _ -> typing_error "trying to index a term lvalue which is not a C \
@@ -662,8 +678,12 @@ struct
       let t' = build_term ~scope ~loc ~restyp t in
       Cil_types.TMem t'
 
+  and build_term ~scope ~loc ~restyp e =
+    let res = build_term_aux ~scope ~loc ~restyp e in
+    check_term res;
+    res
 
-  and build_term ~scope ~loc ~restyp = function
+  and build_term_aux ~scope ~loc ~restyp = function
     | Const (CilConstant c) ->
       Logic_utils.expr_to_term ~coerce:`Never @@
       Cil.new_exp ~loc (Cil_types.Const c)
@@ -681,46 +701,78 @@ struct
       Logic_const.term ~loc Cil_types.(TLval tlval) (Cil.typeOfTermLval tlval)
     | Unop (op,t) ->
       let t' = build_term t ~scope ~loc ~restyp in
+      let ty = t'.term_type in
+      let t' =
+        match op with
+        | Neg | BNot ->
+          let integer_or_real =
+            if Ast_types.Acsl.is_boolean ty
+            then Ast_types.Acsl.set_lifting ~source:Linteger ~lift:ty
+            else Ast_types.Acsl.set_lifting ~source:Lreal ~lift:ty
+          in
+          Logic_utils.numeric_coerce integer_or_real t'
+        | Cil_types.LNot -> Logic_utils.scalar_term_to_boolean t'
+      in
       let ty = t'.Cil_types.term_type in
-      (* TODO: type conversion *)
       Logic_const.term ~loc Cil_types.(TUnOp (op,t')) ty
     | Binop (op,t1,t2) ->
       let t1' = build_term ~scope ~loc ~restyp t1
       and t2' = build_term ~scope ~loc ~restyp t2 in
-      let ty = t1'.Cil_types.term_type in
-      let integer_or_real =
-        if Ast_types.Acsl.is_integral ty && Ast_types.Acsl.is_integral t2'.term_type
-        then Ast_types.Acsl.set_conversion Linteger ty
-        else Ast_types.Acsl.set_conversion Lreal ty
+      let ty1 = t1'.Cil_types.term_type in
+      let ty2 = t2'.Cil_types.term_type in
+      let double_lift source =
+        let source = Ast_types.Acsl.set_lifting ~source ~lift:ty1 in
+        Ast_types.Acsl.set_lifting ~source ~lift:ty2
       in
-      let op', ty', t1'', t2'' =
+      let integer_or_real =
+        if Ast_types.Acsl.is_boolean ty1 && Ast_types.Acsl.is_boolean ty2
+        then double_lift Linteger
+        else double_lift Lreal
+      in
+      let node, ty' =
         match op with (* Normalize operation and perform coercions if needed. *)
-        | PlusA when Logic_utils.is_C_array_or_ptr t1' ->
-          Cil_types.PlusPI, ty, t1', t2'
-        | (MinusA | MinusPP) when
+        | (PlusA | PlusPI) when Logic_utils.is_C_array_or_ptr t1' ->
+          Cil_types.(TBinOp (PlusPI, t1', t2')), double_lift ty1
+        | (MinusA | MinusPP | MinusPI) when
             Logic_utils.is_C_array_or_ptr t1'
             && Ast_types.Acsl.is_integral t2'.term_type ->
-          Cil_types.MinusPI, ty, t1', t2'
-        | (MinusA | MinusPI) when
+          TBinOp (MinusPI, t1', t2'), double_lift ty1
+        | (MinusA | MinusPI | MinusPP) when
             Logic_utils.is_C_array_or_ptr t1'
             && Ast_types.Acsl.is_ptr t2'.term_type ->
           (* TODO: check pointed types compatible. *)
-          Cil_types.MinusPP, Linteger, t1', t2'
-        | PlusPI when Ast_types.Acsl.is_arithmetic t1'.term_type ->
-          Cil_types.PlusA, integer_or_real,
-          Logic_utils.numeric_coerce integer_or_real t1',
-          Logic_utils.numeric_coerce integer_or_real t2'
-        | MinusPI | MinusPP when Ast_types.Acsl.is_arithmetic t1'.term_type ->
-          Cil_types.MinusA, integer_or_real,
-          Logic_utils.numeric_coerce integer_or_real t1',
-          Logic_utils.numeric_coerce integer_or_real t2'
-        | op ->
-          op, integer_or_real,
-          Logic_utils.numeric_coerce integer_or_real t1',
-          Logic_utils.numeric_coerce integer_or_real t2'
+          TBinOp (MinusPP, t1', t2'), double_lift Linteger
+        | (PlusA | PlusPI) when Ast_types.Acsl.is_arithmetic t1'.term_type ->
+          let t1' = Logic_utils.numeric_coerce integer_or_real t1' in
+          let t2' = Logic_utils.numeric_coerce integer_or_real t2' in
+          TBinOp(PlusA, t1', t2'), integer_or_real
+        | (MinusA | MinusPI | MinusPP) when Ast_types.Acsl.is_arithmetic t1'.term_type ->
+          let t1' = Logic_utils.numeric_coerce integer_or_real t1' in
+          let t2' = Logic_utils.numeric_coerce integer_or_real t2' in
+          TBinOp(MinusA, t1', t2'), integer_or_real
+        | PlusA | PlusPI ->
+          Kernel.fatal "Ill-typed operands for addition: %a (type %a) and %a (type %a)"
+            Printer.pp_term t1' Printer.pp_logic_type t1'.term_type
+            Printer.pp_term t2' Printer.pp_logic_type t2'.term_type
+        | MinusA | MinusPI | MinusPP ->
+          Kernel.fatal "Ill-typed operands for subtraction: %a (type %a) and %a (type %a)"
+            Printer.pp_term t1' Printer.pp_logic_type t1'.term_type
+            Printer.pp_term t2' Printer.pp_logic_type t2'.term_type
+        | Mult | Div | Mod | Shiftlt | Shiftrt | BAnd
+        | BXor | BOr ->
+          let t1' = Logic_utils.numeric_coerce integer_or_real t1' in
+          let t2' = Logic_utils.numeric_coerce integer_or_real t2' in
+          TBinOp(op, t1', t2'), integer_or_real
+        | Lt | Gt | Le | Ge | Eq | Ne ->
+          let t1' = Logic_utils.numeric_coerce integer_or_real t1' in
+          let t2' = Logic_utils.numeric_coerce integer_or_real t2' in
+          TBinOp(op, t1', t2'), double_lift Lboolean
+        | LAnd | LOr ->
+          let t1' = Logic_utils.scalar_term_to_boolean t1' in
+          let t2' = Logic_utils.scalar_term_to_boolean t2' in
+          TBinOp(op, t1', t2'), double_lift Lboolean
       in
-      let ty'' = Ast_types.Acsl.set_conversion ty' t2''.term_type in
-      Logic_const.term ~loc Cil_types.(TBinOp (op',t1'',t2'')) ty''
+      Logic_const.term ~loc node ty'
     | Cast (Ctype ct, t) ->
       let t' = build_term ~scope ~loc ~restyp t in
       Logic_utils.mk_cast ~loc ct t'

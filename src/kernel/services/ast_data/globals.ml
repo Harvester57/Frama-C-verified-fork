@@ -1009,7 +1009,7 @@ let get_annotation_name ga = match ga with
   | Dinvariant ({l_var_info = {lv_name = name}}, _)
   | Dtype_annot ({l_var_info = {lv_name = name}}, _)
   | Dmodel_annot ({mi_name = name}, _)
-  | Dextended ({ext_name = name}, _, _) -> Some name
+  | Dextended ({ext_clause = name}, _, _) -> Some name
   | Dvolatile _ -> None
 
 let get_name g = match g with

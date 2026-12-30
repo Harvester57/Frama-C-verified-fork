@@ -1,6 +1,6 @@
 [test-extend_errors] Linking.
 [kernel] Parsing Extend_errors.c (with preprocessing)
-[kernel] Extend_errors.c:39: User Error: 
+[kernel] Extend_errors.c:40: User Error: 
   Conflicts on extension named 'foo' registered by different plugins (myplugin2,
-  myplugin1), use '\plugin::ext_name' syntax to avoid this ambiguity
+  myplugin1), use '\plugin::ext_clause' syntax to avoid this ambiguity
 [kernel] Frama-C aborted: invalid user input.

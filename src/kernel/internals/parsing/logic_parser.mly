@@ -97,6 +97,41 @@
       else
         ()
 
+  let check_ext_loop plugin clause loc =
+    try
+      begin match Logic_env.extension_category ~plugin clause with
+        | Ext_code_annot_loop | Ext_code_annot_loop_and_stmt -> ()
+        | Ext_code_annot_stmt | Ext_code_annot_next_stmt ->
+          raise
+            (Not_well_formed
+              (loc, clause ^ " is not a loop annotation extension."))
+        | _ -> raise Not_found
+      end
+    with Not_found ->
+      Kernel.fatal ~loc
+        "%s is not a code annotation extension. Parser got wrong lexeme." clause
+
+  let check_ext_code_annot plugin clause loc =
+    try
+      begin match Logic_env.extension_category ~plugin clause with
+        | Ext_code_annot_stmt
+        | Ext_code_annot_next_stmt
+        | Ext_code_annot_loop_and_stmt -> ()
+        | Ext_code_annot_loop ->
+          raise
+            (Not_well_formed
+              (loc,
+                Printf.sprintf
+                  "%s is a loop annotation extension. It can't be used as a \
+                  plain code annotation extension. Did you mean 'loop %s'?"
+                  clause clause))
+        | _ -> raise Not_found
+      end
+    with Not_found ->
+      Kernel.fatal ~loc
+        "%s is not a code annotation extension. Parser got wrong lexeme."
+        clause
+
   type sense_of_relation = Unknown | Disequal | Less | Greater
 
   let check_empty (loc,msg) l =
@@ -138,8 +173,6 @@
     List.iter Logic_env.remove_typename l
 
   let loc_decl start_end d = { decl_node = d; decl_loc = loc start_end }
-
-  let loc_ext start_end d = { extended_node = d; extended_loc = loc start_end }
 
   let filter_from l = function
     | FromAny ->
@@ -287,11 +320,8 @@
 
   let toplevel_pred tp_kind tp_statement = { tp_kind; tp_statement }
 
-  let extension ext_name ext_plugin ext_content =
-    {ext_name; ext_plugin; ext_content}
-
-  let global_extension gext_name gext_plugin gext_kind gext_content =
-    Ext_extension {gext_name; gext_plugin; gext_kind; gext_content}
+  let extension ext_clause ext_plugin ext_content =
+    {ext_clause; ext_plugin; ext_content}
 
   let import loader module_name module_alias =
     let import_loader =
@@ -337,7 +367,13 @@
 %token CHECK_ENSURES CHECK_EXITS CHECK_CONTINUES CHECK_BREAKS CHECK_RETURNS
 %token ADMIT_REQUIRES ADMIT_LOOP ADMIT_INVARIANT ADMIT_LEMMA
 %token ADMIT_ENSURES ADMIT_EXITS ADMIT_CONTINUES ADMIT_BREAKS ADMIT_RETURNS
-%token <string * string> EXT_CODE_ANNOT EXT_GLOBAL EXT_GLOBAL_BLOCK EXT_CONTRACT
+%token <string * string> EXT_GLOBAL_ELIST EXT_GLOBAL_EDEFAULT
+%token <string * string> EXT_GLOBAL_EBEHAVIOR EXT_GLOBAL_EVALUE
+%token <string * string> EXT_GLOBAL_EBLOCK EXT_GLOBAL_ECONTROL
+%token <string * string> EXT_GLOBAL_EFUNCTION EXT_GLOBAL_EPREDICATE
+%token <string * string> EXT_GLOBAL_ETYPEDEF
+%token <string * string> EXT_CODE_ANNOT_ELIST EXT_CODE_ANNOT_EBLOCK
+%token <string * string> EXT_CONTRACT_ELIST EXT_CONTRACT_EBLOCK
 %token <string * string> EXT_LOADER EXT_LOADER_PLUGIN
 %token EXITS BREAKS CONTINUES RETURNS
 %token VOLATILE READS WRITES
@@ -1076,10 +1112,19 @@ full_identifier:
 | EXT_SPEC_INCLUDE { "include" }
 | EXT_SPEC_AT { "at" }
 | EXT_SPEC_LET { "let" }
-| id = EXT_CODE_ANNOT { fst id }
-| id = EXT_CONTRACT { fst id }
-| id = EXT_GLOBAL { fst id }
-| id = EXT_GLOBAL_BLOCK { fst id }
+| id = EXT_CODE_ANNOT_ELIST { fst id }
+| id = EXT_CODE_ANNOT_EBLOCK { fst id }
+| id = EXT_CONTRACT_ELIST { fst id }
+| id = EXT_CONTRACT_EBLOCK { fst id }
+| id = EXT_GLOBAL_ELIST { fst id }
+| id = EXT_GLOBAL_EDEFAULT { fst id }
+| id = EXT_GLOBAL_EBEHAVIOR { fst id }
+| id = EXT_GLOBAL_EVALUE { fst id }
+| id = EXT_GLOBAL_EBLOCK { fst id }
+| id = EXT_GLOBAL_ECONTROL { fst id }
+| id = EXT_GLOBAL_EFUNCTION { fst id }
+| id = EXT_GLOBAL_EPREDICATE { fst id }
+| id = EXT_GLOBAL_ETYPEDEF { fst id }
 | id = EXT_LOADER { fst id }
 | id = EXT_LOADER_PLUGIN { fst id }
 | id = IDENTIFIER_EXT { id }
@@ -1324,9 +1369,9 @@ ne_complete_or_disjoint:
     { clause_order $loc($2) "requires" "complete behaviors"}
 | DISJOINT BEHAVIORS behavior_name_list SEMICOLON ADMIT_REQUIRES
     { clause_order $loc($2) "requires" "disjoint behaviors"}
-| COMPLETE BEHAVIORS behavior_name_list SEMICOLON EXT_CONTRACT
+| COMPLETE BEHAVIORS behavior_name_list SEMICOLON ext_kw
     { clause_order $loc($2) "extension" "complete behaviors"}
-| DISJOINT BEHAVIORS behavior_name_list SEMICOLON EXT_CONTRACT
+| DISJOINT BEHAVIORS behavior_name_list SEMICOLON ext_kw
     { clause_order $loc($2) "extension" "disjoint behaviors"}
 | COMPLETE BEHAVIORS behavior_name_list SEMICOLON TERMINATES
     { clause_order $loc($2) "terminates" "complete behaviors"}
@@ -1350,6 +1395,11 @@ ne_complete_or_disjoint:
     { clause_order $loc($2) "assigns" "disjoint behaviors"}
 ;
 
+ext_kw:
+| EXT_CONTRACT_ELIST {}
+| EXT_CONTRACT_EBLOCK {}
+;
+
 clauses_list:
 | /* epsilon */ { empty_clauses_list () }
 | ASSUMES lexpr SEMICOLON clauses_list
@@ -1366,12 +1416,9 @@ clauses_list:
     { check_clause_order $loc($2) $4 "requires" Pre_clauses;
       { $4 with requires = toplevel_pred Admit $2::$4.requires }
     }
-| EXT_CONTRACT extension_content SEMICOLON clauses_list
-    { check_clause_order $loc($2) $4 "extended" Pre_clauses;
-      let name, plugin = $1 in
-      let processed = Logic_env.preprocess_extension ~plugin name $2 in
-      let ext = extension name plugin processed in
-      { $4 with extended = ext::$4.extended }
+| contract_extension clauses_list
+    { check_clause_order $loc($1) $2 "extended" Pre_clauses;
+      { $2 with extended = $1::$2.extended }
     }
 | TERMINATES lexpr SEMICOLON clauses_list
     { if $4.terminates <> None
@@ -1412,12 +1459,33 @@ clauses_list:
 | REQUIRES lexpr clause_kw { missing $loc($2) ";" $3 }
 | CHECK_REQUIRES lexpr clause_kw { missing $loc($2) ";" $3 }
 | ADMIT_REQUIRES lexpr clause_kw { missing $loc($2) ";" $3 }
-| EXT_CONTRACT ne_extension_content clause_kw { missing $loc($2) ";" $3 }
+| EXT_CONTRACT_ELIST ne_extension_content clause_kw { missing $loc($2) ";" $3 }
 | TERMINATES lexpr clause_kw { missing $loc($2) ";" $3 }
 | DECREASES variant clause_kw { missing $loc($2) ";" $3 }
 | post_cond_kind lexpr clause_kw { missing $loc($2) ";" $3 }
 | allocation clause_kw { missing $loc($1) ";" $2 }
 | ASSIGNS assigns clause_kw { missing $loc($2) ";" $3 }
+;
+
+contract_extension:
+| EXT_CONTRACT_ELIST extension_content SEMICOLON
+    { let clause, plugin = $1 in
+      let content =
+        Logic_env.preprocess_extension ~plugin clause (Ext_list $2)
+      in
+      extension clause plugin content
+    }
+| ext_contract_eblock_header LBRACE ext_pe_decl_list RBRACE
+    { let (clause, plugin), id = $1 in
+      let content =
+        Logic_env.preprocess_extension ~plugin clause (Ext_block (id, $3))
+      in
+      extension clause plugin content
+    }
+;
+
+ext_contract_eblock_header:
+| EXT_CONTRACT_EBLOCK any_identifier { Logic_env.push_scope $1; $1,$2 }
 ;
 
 variant:
@@ -1464,7 +1532,8 @@ clause_kw:
 | FREES {"frees"}
 | COMPLETE {"complete"}
 | DISJOINT {"disjoint"}
-| EXT_CONTRACT { fst $1 }
+| EXT_CONTRACT_ELIST { fst $1 }
+| EXT_CONTRACT_EBLOCK { fst $1 }
 | id=IDENTIFIER_EXT { id }
 | EOF { "end of annotation" }
 ;
@@ -1625,23 +1694,21 @@ loop_variant:
 /* Grammar Extensibility for plugins */
 
 loop_grammar_extension:
-| LOOP EXT_CODE_ANNOT extension_content SEMICOLON
-    { let open Cil_types in
-      let name, plugin = $2 in
-      try
-        begin match Logic_env.extension_category ~plugin name with
-          | Ext_code_annot (Ext_next_loop | Ext_next_both) ->
-            let processed = Logic_env.preprocess_extension ~plugin name $3 in
-            {ext_name = name; ext_plugin = plugin; ext_content = processed}
-          | Ext_code_annot (Ext_here | Ext_next_stmt) ->
-            raise
-              (Not_well_formed
-                (loc $loc($2), name ^ " is not a loop annotation extension."))
-          | _ -> raise Not_found
-        end
-      with Not_found ->
-        Kernel.fatal ~loc:(loc $loc($2))
-          "%s is not a code annotation extension. Parser got wrong lexeme." name
+| LOOP EXT_CODE_ANNOT_ELIST extension_content SEMICOLON
+    { let clause, plugin = $2 in
+      check_ext_loop plugin clause (loc $loc($2));
+      let content =
+        Logic_env.preprocess_extension ~plugin clause (Ext_list $3)
+      in
+      extension clause plugin content
+    }
+| LOOP ext_code_annot_eblock_header LBRACE ext_pe_decl_list RBRACE
+    { let (clause, plugin), id = $2 in
+      check_ext_loop plugin clause (loc $loc($2));
+      let content =
+        Logic_env.preprocess_extension ~plugin clause (Ext_block (id, $4))
+      in
+      extension clause plugin content
     }
 ;
 
@@ -1657,7 +1724,8 @@ beg_code_annotation:
 | ADMIT_INVARIANT {}
 | CHECK_LOOP {}
 | ADMIT_LOOP {}
-| EXT_CODE_ANNOT {}
+| EXT_CODE_ANNOT_ELIST {}
+| EXT_CODE_ANNOT_EBLOCK {}
 ;
 
 code_annotation:
@@ -1673,33 +1741,39 @@ code_annotation:
     { fun bhvs -> AInvariant (bhvs,false,toplevel_pred Check $2) }
 | ADMIT_INVARIANT lexpr SEMICOLON
     { fun bhvs -> AInvariant (bhvs,false,toplevel_pred Admit $2) }
-| EXT_CODE_ANNOT extension_content SEMICOLON
-    { fun bhvs ->
-      let open Cil_types in
-      let name, plugin = $1 in
-      try
-        begin match Logic_env.extension_category ~plugin name with
-          | Ext_code_annot (Ext_here | Ext_next_stmt | Ext_next_both) ->
-            let processed = Logic_env.preprocess_extension ~plugin name $2 in
-            let ext = extension name plugin processed in
-            Logic_ptree.AExtended(bhvs,false,ext)
-          | Ext_code_annot Ext_next_loop ->
-            raise
-              (Not_well_formed
-                (loc $loc($1),
-                  Printf.sprintf
-                    "%s is a loop annotation extension. It can't be used as a \
-                    plain code annotation extension. Did you mean 'loop %s'?"
-                    name name))
-          | _ -> raise Not_found
-        end
-      with Not_found ->
-        Kernel.fatal ~loc:(from_pos $startpos($1))
-          "%s is not a code annotation extension. Parser got wrong lexeme." name
+| code_annotation_extension
+    { fun bhvs -> AExtended (bhvs,false,$1) }
+;
+
+code_annotation_extension:
+| EXT_CODE_ANNOT_ELIST extension_content SEMICOLON
+    { let clause, plugin = $1 in
+      check_ext_code_annot plugin clause (loc $loc($1));
+      let content =
+        Logic_env.preprocess_extension ~plugin clause (Ext_list $2)
+      in
+      extension clause plugin content
+    }
+| ext_code_annot_eblock_header LBRACE ext_pe_decl_list RBRACE
+    { let (clause, plugin), id = $1 in
+      check_ext_code_annot plugin clause (loc $loc($1));
+      let content =
+        Logic_env.preprocess_extension ~plugin clause (Ext_block (id, $3))
+      in
+      extension clause plugin content
     }
 ;
 
+ext_code_annot_eblock_header:
+| EXT_CODE_ANNOT_EBLOCK any_identifier { Logic_env.push_scope $1; $1,$2 }
+;
+
 /*** declarations and logical definitions ***/
+
+ext_pe_decl_list:
+| /* epsilon */ { Logic_env.pop_scope (); [] }
+| decl_list     { Logic_env.pop_scope (); $1 }
+;
 
 decl_list:
 | decl           { [loc_decl $sloc $1] }
@@ -1713,33 +1787,98 @@ decl:
 | type_annot {LDtype_annot $1}
 | model_annot {LDmodel_annot $1}
 | logic_decl { $1 }
-| ext_decl { LDextended $1 }
+| decl_extension { LDextended $1 }
 ;
 
-ext_decl:
-| EXT_GLOBAL extension_content SEMICOLON
-    { let name, plugin = $1 in
-      let processed = Logic_env.preprocess_extension ~plugin name $2 in
-      let ext = extension name plugin processed in
-      Ext_lexpr ext
-    }
-| EXT_GLOBAL_BLOCK any_identifier LBRACE ext_decls RBRACE
-    { let name, plugin = $1 in
-      let processed_id,processed_block =
-        Logic_env.preprocess_extension_block ~plugin name ($2,$4)
+decl_extension:
+| EXT_GLOBAL_ELIST extension_content SEMICOLON
+    { let clause, plugin = $1 in
+      let content =
+        Logic_env.preprocess_extension ~plugin clause (Ext_list $2)
       in
-      global_extension name plugin processed_id processed_block
+      extension clause plugin content
+    }
+| EXT_GLOBAL_EDEFAULT COLON
+    { let clause, plugin = $1 in
+      let content =
+        Logic_env.preprocess_extension ~plugin clause Ext_default
+      in
+      extension clause plugin content
+    }
+| EXT_GLOBAL_EBEHAVIOR any_identifier COLON
+    { let clause, plugin = $1 in
+      let content =
+        Logic_env.preprocess_extension ~plugin clause (Ext_behavior $2)
+      in
+      extension clause plugin content
+    }
+| EXT_GLOBAL_EVALUE LPAR lexpr RPAR COLON
+    { let clause, plugin = $1 in
+      let content =
+        Logic_env.preprocess_extension ~plugin clause (Ext_value $3)
+      in
+      extension clause plugin content
+    }
+| ext_global_eblock_header LBRACE ext_pe_decl_list RBRACE
+    { let (clause, plugin), id = $1 in
+      let content =
+        Logic_env.preprocess_extension ~plugin clause (Ext_block (id, $3))
+      in
+      extension clause plugin content
+    }
+| ext_global_econtrol_header LBRACE ext_pe_decl_list RBRACE
+    { let (clause, plugin), lexpr = $1 in
+      let content =
+        Logic_env.preprocess_extension ~plugin clause (Ext_control (lexpr, $3))
+      in
+      extension clause plugin content
+    }
+| EXT_GLOBAL_EFUNCTION logic_rt_type poly_id opt_parameters ext_clause_def
+    { let clause, plugin = $1 in
+      let id, labels, tvars = $3 in
+      let content =
+        Logic_env.preprocess_extension ~plugin clause
+          (Ext_function (id, labels, tvars, Some $2, $4, $5))
+      in
+      extension clause plugin content
+    }
+| EXT_GLOBAL_EPREDICATE poly_id opt_parameters ext_clause_def
+    { let clause, plugin = $1 in
+      let id, labels, tvars = $2 in
+      let content =
+        Logic_env.preprocess_extension ~plugin clause
+          (Ext_function (id, labels, tvars, None, $3, $4))
+      in
+      extension clause plugin content
+    }
+| EXT_GLOBAL_ETYPEDEF poly_id_type_add_typename ext_clause_def_typ
+    { let clause, plugin = $1 in
+      let (id, labels) = $2 in
+      exit_type_variables_scope ();
+      let content =
+        Logic_env.preprocess_extension ~plugin clause
+          (Ext_typedef (id, labels, $3))
+      in
+      extension clause plugin content
     }
 ;
 
-ext_decls:
-| /* epsilon */                         { [] }
-| unknown_extension SEMICOLON ext_decls { $3 }
-| ext_decl_loc ext_decls                { $1::$2 }
+ext_clause_def_typ:
+| EQUAL typedef SEMICOLON { Def_typ ($2) }
+| SEMICOLON { Abstract_typ }
 ;
 
-ext_decl_loc:
-| ext_decl { loc_ext $sloc $1 }
+ext_clause_def:
+| EQUAL lexpr SEMICOLON { Def ($2) }
+| SEMICOLON { Abstract }
+;
+
+ext_global_eblock_header:
+| EXT_GLOBAL_EBLOCK any_identifier { Logic_env.push_scope $1; $1,$2 }
+;
+
+ext_global_econtrol_header:
+| EXT_GLOBAL_ECONTROL LPAR lexpr RPAR { Logic_env.push_scope $1; $1,$3 }
 ;
 
 volatile_opt:
@@ -2113,26 +2252,35 @@ post_cond:
 ;
 
 is_acsl_spec:
-| post_cond      { snd $1 }
-| EXT_CONTRACT   { fst $1 }
-| ASSIGNS        { "assigns" }
-| ASSUMES        { "assumes" }
-| ALLOCATES      { "allocates" }
-| FREES          { "frees" }
-| BEHAVIOR       { "behavior" }
-| REQUIRES       { "requires" }
-| CHECK_REQUIRES { "check requires" }
-| ADMIT_REQUIRES { "admit requires" }
-| TERMINATES     { "terminates" }
-| COMPLETE       { "complete" }
-| DECREASES      { "decreases" }
-| DISJOINT       { "disjoint" }
+| post_cond           { snd $1 }
+| EXT_CONTRACT_ELIST  { fst $1 }
+| EXT_CONTRACT_EBLOCK { fst $1 }
+| ASSIGNS             { "assigns" }
+| ASSUMES             { "assumes" }
+| ALLOCATES           { "allocates" }
+| FREES               { "frees" }
+| BEHAVIOR            { "behavior" }
+| REQUIRES            { "requires" }
+| CHECK_REQUIRES      { "check requires" }
+| ADMIT_REQUIRES      { "admit requires" }
+| TERMINATES          { "terminates" }
+| COMPLETE            { "complete" }
+| DECREASES           { "decreases" }
+| DISJOINT            { "disjoint" }
 ;
 
 is_acsl_decl_or_code_annot:
-| EXT_CODE_ANNOT { fst $1 }
-| EXT_GLOBAL { fst $1 }
-| EXT_GLOBAL_BLOCK { fst $1 }
+| EXT_CODE_ANNOT_ELIST { fst $1 }
+| EXT_CODE_ANNOT_EBLOCK { fst $1 }
+| EXT_GLOBAL_ELIST { fst $1 }
+| EXT_GLOBAL_EDEFAULT { fst $1 }
+| EXT_GLOBAL_EBEHAVIOR { fst $1 }
+| EXT_GLOBAL_EVALUE { fst $1 }
+| EXT_GLOBAL_EBLOCK { fst $1 }
+| EXT_GLOBAL_ECONTROL { fst $1 }
+| EXT_GLOBAL_EFUNCTION { fst $1 }
+| EXT_GLOBAL_EPREDICATE { fst $1 }
+| EXT_GLOBAL_ETYPEDEF { fst $1 }
 | EXT_LOADER { fst $1 }
 | EXT_LOADER_PLUGIN { fst $1 }
 | IDENTIFIER_EXT { $1 }

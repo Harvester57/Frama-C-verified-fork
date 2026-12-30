@@ -219,6 +219,12 @@ struct
       Sigma.pretty s (pp_rloc pretty) seg pp_pred p;
     p
 
+  let comparable s l1 l2 =
+    let p = M.comparable s l1 l2 in
+    debug_valid "@[comparable %a@, %a@, %a ->@, %a@]@."
+      Sigma.pretty s pretty l1 pretty l2 pp_pred p ;
+    p
+
   let scope = M.scope
   let global = M.global
 
