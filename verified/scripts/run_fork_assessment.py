@@ -4764,10 +4764,13 @@ def main() -> int:
     )
 
     # 6..6p. Run Non-Eva v3, v4, v5, hptmap_kernel, v6, eva_ext, eva_core_v7, v8a, v8b, v9a, v9b, v10, v10b, v11, v18, and class_a_workloads checkers concurrently
-    with ThreadPoolExecutor(max_workers=16) as pool:
+    # Respect --jobs so 4-vCPU CI runners are not oversubscribed by 16 outer + 8 nested workers.
+    outer_workers = max(1, min(16, args.jobs))
+    inner_jobs = 1 if args.jobs <= 4 else max(1, args.jobs // 2)
+    with ThreadPoolExecutor(max_workers=outer_workers) as pool:
         fut_non_eva = pool.submit(check_non_eva)
-        fut_v4 = pool.submit(check_v4_subsystems, args.jobs)
-        fut_v5 = pool.submit(check_v5_subsystems, args.jobs)
+        fut_v4 = pool.submit(check_v4_subsystems, inner_jobs)
+        fut_v5 = pool.submit(check_v5_subsystems, inner_jobs)
         fut_hk = pool.submit(check_hptmap_kernel)
         fut_v6 = pool.submit(check_v6_subsystems)
         fut_ee = pool.submit(check_eva_ext)

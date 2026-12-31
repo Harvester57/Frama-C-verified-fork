@@ -410,6 +410,11 @@ def cmd_coverage(args: argparse.Namespace) -> int:
         f"called_analyses={called_analyses} unexpected_diffs={comparison['unexpected_differences']} "
         f"ptests_identical={comparison['upstream_suites_identical']}"
     )
+    for sec in comparison["unexpected_differences"]:
+        sec_data = harness_data.get(sec)
+        if isinstance(sec_data, dict):
+            fails = sec_data.get("failures") or sec_data.get("runner_errors") or []
+            print(f"[live-coverage] unexpected diff detail for {sec}: {json.dumps(fails[:10], default=str)[:1500]}")
     return 0 if clean else 1
 
 
